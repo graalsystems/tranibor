@@ -5,9 +5,11 @@ person unable to decide anything their own agents propose: separation of duties 
 release approval of `services/agent_releases.py`), an approver group and a human step addressed to a group
 (groups an identity provider would carry, which an owner-ticket session does not), an exclusion of ADR 0196
 §2, and an approver count above one. When the `installation` row says `personal` and exactly one person holds
-a membership, that person meets them alone, never without a fresh authentication (the rule's
-`step_up_minutes`, or 10 minutes when it names none, a step's answer included), and the decision entry and its
-audit row carry `sole_member: true` with what the rule asked.
+a membership, that person meets them alone, and the decision entry and its audit row carry
+`sole_member: true` with what the rule asked. Every decision that person takes needs a fresh authentication
+(the rule's `step_up_minutes`, or 10 minutes when it names none), whether or not a rule was waived: an
+approval, a rejection, a settlement, every release vote and a step's answer, one addressed to nobody
+included. The contract names the two marks as optional, and an answer carries them only when they are set.
 
 Every case runs twice: in `personal`, the owner signed in with the owner key on the loopback door (S87-12),
 and in `prod`, the same one person signed in, where each case keeps today's answer and message. A personal
@@ -17,6 +19,7 @@ nothing alone either.
 
 from __future__ import annotations
 
+import contextlib
 import pathlib
 import time
 from collections.abc import AsyncIterator, Iterator
@@ -24,7 +27,9 @@ from dataclasses import dataclass
 from typing import Any
 
 import pytest
+import tranibor_contracts as contracts
 from httpx import AsyncClient
+from jsonschema import Draft202012Validator
 from sqlalchemy import select
 from tranibor_core.owner_ticket import generate_owner_key_pair, sign_owner_ticket
 
@@ -219,6 +224,31 @@ async def _pending(bench: Bench) -> list[dict[str, Any]]:
     return list(response.json()["items"])
 
 
+def _held_to_the_contract(name: str, answer: dict[str, Any]) -> None:
+    """The answer validates against the contract's schema `name`."""
+    schema = {"$ref": f"#/components/schemas/{name}", "components": contracts.load_openapi()["components"]}
+    Draft202012Validator(schema).validate(answer)
+
+
+def _properties(name: str, *path: str) -> set[str]:
+    """The properties the contract names for schema `name`, or for the object `path` leads to in it."""
+    node: dict[str, Any] = contracts.load_openapi()["components"]["schemas"][name]
+    for step in path:
+        node = node[step]
+    return set(node["properties"])
+
+
+@contextlib.contextmanager
+def _stale_by(minutes: int) -> Iterator[None]:
+    """Every sign-in `minutes` older, around the decision only (not around what sets it up)."""
+    from tranibor_api import freshness
+
+    later = time.time() + minutes * 60
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(freshness.time, "time", lambda: later)
+        yield
+
+
 # ───────────────────────── a governed action: separation of duties ─────────────────────────
 
 
@@ -241,6 +271,8 @@ async def test_an_action_the_person_s_own_agent_proposed(bench: Bench) -> None:
     assert entry["by"] == ME and entry["sole_member"] is True
     assert entry["rule_asked"] == ["separation_of_duties"]
     assert isinstance(entry["auth_age_seconds"], int) and entry["auth_age_seconds"] < 600
+    _held_to_the_contract("Action", body)
+    assert set(entry) <= _properties("Action", "properties", "decisions", "items"), "named by the contract"
     (audited,) = await _audit("action.decide")
     assert audited["sole_member"] is True and audited["rule_asked"] == ["separation_of_duties"]
 
@@ -264,13 +296,14 @@ async def test_a_stale_sign_in_decides_nothing_alone(
     assert rejected.status_code == (401 if bench.personal else 422), rejected.text
 
 
-async def _in_doubt(bench: Bench) -> str:
+async def _in_doubt(bench: Bench, proposed_by: str | None = None) -> str:
     """An approved action whose one write was sent and never answered (ADR 0149 §5), as its workflow closes
-    it, proposed by the person's own agent under a rule that names no `step_up_minutes`."""
+    it, proposed by the person's own agent (unless `proposed_by` names another) under a rule that names no
+    `step_up_minutes`."""
     from tranibor_api.db.models import Action, ActionEffect
     from tranibor_api.db.session import session_scope
 
-    action_id = await _action(bench, proposed_by=await _my_agent(bench), step_up_minutes=None)
+    action_id = await _action(bench, proposed_by=proposed_by or await _my_agent(bench), step_up_minutes=None)
     async with session_scope(orgs="*") as session:
         row = await session.get(Action, action_id)
         assert row is not None
@@ -313,6 +346,8 @@ async def test_an_action_in_doubt_is_settled_alone_freshly(bench: Bench, fresh: 
     assert settled.status_code == 200, settled.text
     settlement = settled.json()["settlement"]
     assert (settlement["sole_member"], settlement["rule_asked"]) == (True, ["separation_of_duties"])
+    _held_to_the_contract("Action", settled.json())
+    assert set(settlement) <= _properties("ActionSettlement"), "named by the contract"
     (audited,) = await _audit("action.settle")
     assert (audited["sole_member"], audited["rule_asked"]) == (True, ["separation_of_duties"])
 
@@ -361,6 +396,41 @@ async def test_what_a_rule_asks_of_other_people(bench: Bench, case: str) -> None
     assert (audited["sole_member"], audited["rule_asked"]) == (True, asked)
 
 
+@pytest.mark.parametrize("gesture", ["approve", "reject", "settle"])
+async def test_a_stale_sign_in_decides_nothing_alone_even_where_nothing_is_waived(
+    bench: Bench, gesture: str
+) -> None:
+    """Freshness does not hang on a waiver. An action somebody else's agent proposed, under a rule that names
+    no `step_up_minutes` and asks nothing of another person: anyone else decides or settles it with the
+    sign-in they have, as today; the sole member, only freshly signed in."""
+    if gesture == "settle":
+        action_id = await _in_doubt(bench, proposed_by="agent:nobody")
+    else:
+        action_id = await _action(bench, step_up_minutes=None)
+    with _stale_by(11):
+        if gesture == "settle":
+            answered = await bench.client.post(
+                f"/api/v1/projects/{bench.project_id}/actions/{action_id}/settlement",
+                json={"outcome": "not_made", "note": "nothing in the firewall's log"},
+            )
+        else:
+            answered = await _decide(bench, action_id, gesture, reason="not now")
+    if bench.personal:
+        assert answered.status_code == 401, answered.text
+        assert answered.json()["errors"][0]["error"] == "step_up_required"
+        assert "alone as this installation's one person" in answered.json()["detail"]
+        row = await _action_row(action_id)
+        assert row.status == ("in_doubt" if gesture == "settle" else "pending_approval")
+        assert not row.decisions
+        return
+    assert answered.status_code == 200, answered.text
+    body = answered.json()
+    # Nothing was met alone: the answer is the one the contract gave before the marks existed.
+    marked = body["settlement"] if gesture == "settle" else body["decisions"][0]
+    assert "sole_member" not in marked and "rule_asked" not in marked
+    _held_to_the_contract("Action", body)
+
+
 async def test_a_decision_nobody_waived_is_not_marked(bench: Bench) -> None:
     """The mark says what the person met alone: an action no rule asked another person for carries none."""
     action_id = await _action(bench)
@@ -375,8 +445,9 @@ async def test_a_decision_nobody_waived_is_not_marked(bench: Bench) -> None:
 # ───────────────────────── a human step addressed to a group ─────────────────────────
 
 
-async def _waiting_brief(bench: Bench) -> tuple[str, str]:
-    """A work item of `default-request` waiting at `t-approve-brief`, addressed to `product-owners`."""
+async def _waiting_brief(bench: Bench, transition_id: str | None = "t-approve-brief") -> tuple[str, str]:
+    """A work item of `default-request` waiting at `t-approve-brief`, addressed to `product-owners`; with
+    `transition_id=None`, at a step addressed to nobody."""
     from tranibor_api.db.models import HumanRequest
     from tranibor_api.db.session import session_scope
     from tranibor_core import utcnow
@@ -390,7 +461,7 @@ async def _waiting_brief(bench: Bench) -> tuple[str, str]:
         row = HumanRequest(
             work_item_id=item_id,
             project_id=bench.project_id,
-            transition_id="t-approve-brief",
+            transition_id=transition_id,
             kind="approval",
             payload={"summary": "Approve the brief?"},
             requested_at=utcnow(),
@@ -449,6 +520,23 @@ async def test_a_step_answered_alone_needs_a_fresh_sign_in(bench: Bench, stale: 
         assert answered.status_code == 202, answered.text  # the override asks nothing more, as today
 
 
+async def test_a_stale_answer_to_a_step_addressed_to_nobody(bench: Bench, stale: None) -> None:
+    """A step addressed to nobody asks nothing of another person, so nothing is waived: anyone with the rank
+    answers it with the sign-in they have, as today, and the sole member only freshly signed in."""
+    item_id, request_id = await _waiting_brief(bench, transition_id=None)
+    answered = await bench.client.post(f"/api/v1/work-items/{item_id}/decisions", json={"kind": "approve"})
+    if bench.personal:
+        assert answered.status_code == 401, answered.text
+        assert answered.json()["errors"][0]["error"] == "step_up_required"
+        assert (await _request_row(request_id)).decided_at is None
+        assert await _audit("workitem.decision") == []
+        return
+    assert answered.status_code == 202, answered.text
+    row = await _request_row(request_id)
+    assert row.decided_at is not None and "sole_member" not in (row.decision or {})
+    assert await _audit("workitem.decision.group_override") == []
+
+
 # ───────────────────────── an agent release ─────────────────────────
 
 APPROVAL_POLICY = {"on_publish": "candidate", "stable": {"approvals": 1}}
@@ -496,20 +584,66 @@ async def test_a_release_the_person_asked_for(bench: Bench, approvals: int) -> N
     assert agent["stable_version"] == 2
 
 
-async def test_a_release_approved_alone_needs_a_fresh_sign_in(bench: Bench) -> None:
-    from tranibor_api import freshness
+#: A vote as the release row stored it before the marks existed, and still stores it when nothing is waived.
+VOTE_KEYS = {"by", "decision", "reason", "at", "auth_age_seconds"}
 
+
+async def _stored_votes(release_id: str) -> list[dict[str, Any]]:
+    from tranibor_api.db.models import AgentRelease
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        row = await session.get(AgentRelease, release_id)
+        assert row is not None
+        return list(row.decisions or [])
+
+
+async def test_a_release_approved_alone_is_stored_and_answered_as_such(bench: Bench) -> None:
+    """The vote the release row keeps, and the one the answer shows, say the person approved alone and what
+    the policy asked; the contract names both fields."""
     release_id = await _waiting_release(bench, APPROVAL_POLICY)
-    later = time.time() + 11 * 60
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(freshness.time, "time", lambda: later)
-        refused = await bench.client.post(
-            f"{ORG}/agents/reviewer/releases/{release_id}/decision", json={"decision": "approve"}
+    decided = await bench.client.post(
+        f"{ORG}/agents/reviewer/releases/{release_id}/decision", json={"decision": "approve"}
+    )
+    if not bench.personal:
+        assert decided.status_code == 422, decided.text
+        assert await _stored_votes(release_id) == []
+        return
+    assert decided.status_code == 200, decided.text
+    (stored,) = await _stored_votes(release_id)
+    assert set(stored) == VOTE_KEYS | {"sole_member", "rule_asked"}
+    assert (stored["by"], stored["sole_member"], stored["rule_asked"]) == (ME, True, ["separation_of_duties"])
+    _held_to_the_contract("AgentRelease", decided.json())
+    (answered,) = decided.json()["decisions"]
+    assert answered == stored
+    assert set(answered) <= _properties("AgentRelease", "properties", "decisions", "items")
+
+
+@pytest.mark.parametrize("vote", ["approve", "reject", "cancel"])
+async def test_every_release_vote_alone_needs_a_fresh_sign_in(bench: Bench, vote: str) -> None:
+    """Not only the approval: the sole member's rejection and cancellation are freshly signed in too, though
+    they waive nothing. Anyone else rejects or cancels with the sign-in they have, as today, and the vote is
+    stored as it was before the marks existed."""
+    release_id = await _waiting_release(bench, APPROVAL_POLICY)
+    with _stale_by(11):
+        answered = await bench.client.post(
+            f"{ORG}/agents/reviewer/releases/{release_id}/decision",
+            json={"decision": vote, **({"reason": "not this one"} if vote == "reject" else {})},
         )
-    assert refused.status_code == 401, refused.text
-    assert refused.json()["errors"][0]["error"] == "step_up_required"
-    agent = (await bench.client.get(f"{ORG}/agents/reviewer")).json()
-    assert agent["stable_version"] == 1 and agent["pending_release"]["decisions"] == []
+    if bench.personal or vote == "approve":
+        # An approval's step-up is everyone's, as today; the rejection and the cancellation are the story's.
+        assert answered.status_code == 401, answered.text
+        assert answered.json()["errors"][0]["error"] == "step_up_required"
+        assert await _stored_votes(release_id) == []
+        agent = (await bench.client.get(f"{ORG}/agents/reviewer")).json()
+        assert agent["stable_version"] == 1 and agent["pending_release"]["status"] == "pending_approval"
+        return
+    assert answered.status_code == 200, answered.text
+    assert answered.json()["status"] == ("rejected" if vote == "reject" else "cancelled")
+    (stored,) = await _stored_votes(release_id)
+    assert set(stored) == VOTE_KEYS, "nothing was met alone: no mark, stored or answered"
+    (shown,) = answered.json()["decisions"]
+    assert set(shown) == VOTE_KEYS
 
 
 # ───────────────────────── who is the sole member ─────────────────────────

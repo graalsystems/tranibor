@@ -1126,7 +1126,19 @@ export type Action = {
   approval?: {
     [key: string]: unknown;
   };
+  /** one entry per person who decided, in order */
   decisions?: Array<{
+    /** who decided (their e-mail) */
+    by?: string;
+    decision?: "approve" | "reject";
+    reason?: string | null;
+    at?: string;
+    /** how old their authentication was, in seconds, when they decided */
+    auth_age_seconds?: number | null;
+    /** present, and true, only when a personal installation's one person decided alone what the rule asked of other people (ADR 0228 §3); absent otherwise */
+    sole_member?: boolean;
+    /** beside `sole_member` only: what the rule asked of other people that the one person met alone (`separation_of_duties`, `group:<name>`, `excluded`, `approvers:<n>`) */
+    rule_asked?: Array<string>;
     [key: string]: unknown;
   }>;
   /** `in_doubt` ends what the platform does by itself, like `succeeded`, `failed` and `rejected`: one of the action's effects was sent and nobody knows whether it was executed (ADR 0149 §5). Nothing replays it and nothing it had done is compensated automatically. Only a person moves it on: they check the system the write was for and settle the action (`settleAction`), which makes it `approved` again, to end `succeeded` or `failed`. The journal says which effect, and what was sent */
@@ -1179,6 +1191,10 @@ export type ActionSettlement = {
   in_doubt: Array<{
     [key: string]: unknown;
   }>;
+  /** present, and true, only when a personal installation's one person settled it alone, meeting what the rule asked of other people (ADR 0228 §3); absent otherwise */
+  sole_member?: boolean;
+  /** beside `sole_member` only: what the rule asked of other people that the one person met alone (`separation_of_duties`, `group:<name>`, `excluded`) */
+  rule_asked?: Array<string>;
 };
 
 export type ReadinessFix = {
@@ -2697,6 +2713,10 @@ export type AgentRelease = {
     at: string;
     /** how old the person's sign-in was when they decided */
     auth_age_seconds?: number | null;
+    /** present, and true, only when a personal installation's one person approved alone what the policy asked of other people (ADR 0228 §3); absent otherwise */
+    sole_member?: boolean;
+    /** beside `sole_member` only: what the policy asked of other people that the one person met alone (`separation_of_duties`, `approvals:<n>`) */
+    rule_asked?: Array<string>;
   }>;
   requested_by?: string | null;
   requested_at: string;

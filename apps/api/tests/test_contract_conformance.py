@@ -113,3 +113,57 @@ async def test_health_endpoints(client: Any) -> None:
     assert (await client.get("/healthz")).json() == {"status": "ok"}
     ready = await client.get("/readyz")
     assert ready.status_code == 200
+
+
+#: What a decision the sole member of a personal installation took alone carries (ADR 0228 §3, S87-11).
+SOLE_MEMBER_MARKS = ("sole_member", "rule_asked")
+
+
+def test_the_sole_member_s_marks_are_optional_fields_the_contract_names() -> None:
+    """A settlement, a release vote and an action's decision entry the sole member took alone carry
+    `sole_member` and `rule_asked`. The contract names them, optional (an addition, ADR 0168), and the DTOs
+    answer them only when they are set, so every other answer is the one the contract gave before them."""
+    from datetime import UTC, datetime
+
+    from jsonschema import Draft202012Validator
+    from tranibor_api.schemas.actions import ActionSettlementDto
+    from tranibor_api.schemas.agents import AgentReleaseVote
+
+    components = contracts.load_openapi()["components"]
+    schemas = components["schemas"]
+    entry = schemas["Action"]["properties"]["decisions"]["items"]
+    vote_schema = schemas["AgentRelease"]["properties"]["decisions"]["items"]
+    for where, schema in (("ActionSettlement", schemas["ActionSettlement"]), ("Action.decisions", entry),
+                          ("AgentRelease.decisions", vote_schema)):  # fmt: skip
+        for mark in SOLE_MEMBER_MARKS:
+            assert mark in schema["properties"], f"{where} does not name `{mark}`"
+            assert mark not in schema.get("required", []), f"{where} makes `{mark}` required: a break"
+    # Every field a DTO answers is one the contract names, and the contract names nothing the DTO lacks.
+    assert set(ActionSettlementDto.model_fields) == set(schemas["ActionSettlement"]["properties"])
+    assert set(AgentReleaseVote.model_fields) == set(vote_schema["properties"])
+
+    at = datetime(2026, 11, 27, tzinfo=UTC)
+    settled: dict[str, Any] = {
+        "position": 0,
+        "outcome": "made",
+        "by": "me@home.test",
+        "at": at,
+        "note": "seen",
+    }
+    voted: dict[str, Any] = {"by": "me@home.test", "decision": "approve", "at": at}
+    alone: dict[str, Any] = {"sole_member": True, "rule_asked": ["separation_of_duties"]}
+    cases: list[tuple[str, dict[str, Any], Any, Any]] = [
+        ("ActionSettlement", {"$ref": "#/components/schemas/ActionSettlement"},
+         ActionSettlementDto(**settled), ActionSettlementDto(**settled, **alone)),
+        ("AgentRelease.decisions", vote_schema,
+         AgentReleaseVote(**voted), AgentReleaseVote(**voted, **alone)),
+    ]  # fmt: skip
+    for name, schema, plain, marked in cases:
+        validator = Draft202012Validator({"components": components, **schema})
+        answered = plain.model_dump(mode="json")
+        assert not set(SOLE_MEMBER_MARKS) & set(answered), f"{name}: an unmarked answer carries no mark"
+        assert plain.model_dump_json() == plain.model_dump_json(exclude=set(SOLE_MEMBER_MARKS)), name
+        validator.validate(answered)
+        answered = marked.model_dump(mode="json")
+        assert {mark: answered[mark] for mark in SOLE_MEMBER_MARKS} == alone, name
+        validator.validate(answered)

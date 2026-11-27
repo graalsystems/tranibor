@@ -26,10 +26,11 @@ the installation itself, and its posture.
 - **The sole member decides alone** (ADR 0228 §3, S87-11): `sole_member` is true only when the row says
   `personal` and exactly one person holds a membership. That person, in their own session
   (`decides_alone`), meets what a rule asks of other people: separation of duties, an approver group, a
-  human step addressed to a group, an exclusion of ADR 0196 §2 and an approver count above one. Never
-  without a fresh authentication (`require_fresh_alone`: the rule's `step_up_minutes`, or 10 minutes when
-  it names none), and the decision entry and its audit row say so (`decided_alone`: `sole_member: true`
-  and what the rule asked).
+  human step addressed to a group, an exclusion of ADR 0196 §2 and an approver count above one. Every
+  decision that person takes (an approval, a rejection, a settlement, a step's answer, a release vote)
+  needs a fresh authentication (`require_fresh_alone`: the rule's `step_up_minutes`, or 10 minutes when it
+  names none), whether or not the rule asked anything of another person; when it did, the decision entry
+  and its audit row say so (`decided_alone`: `sole_member: true` and what the rule asked).
 
 Outside the personal posture nothing changes: the row says `organisation`, the trigger lets every
 membership through, the start-up only records it, and nobody decides alone.
@@ -265,7 +266,8 @@ async def decides_alone(session: AsyncSession, org_id: str, principal: Principal
     """Whether `principal` is the sole member of `org_id`, deciding in their own session.
 
     A decision is still the person's gesture (ADR 0029 §5, ADR 0154 §7): an API token, an MCP client, a
-    machine account or a run never decides alone, whatever the posture."""
+    machine account or a run never decides alone, whatever the posture. When it is true, every decision the
+    person takes asks `require_fresh_alone`, not only the ones that waive a rule."""
     if not holds_a_person_session(principal) or principal.authenticated_at is None:
         return False
     return await the_sole_member(session, org_id) == principal.user_id
@@ -275,7 +277,10 @@ def require_fresh_alone(principal: Principal, step_up_minutes: int | None, *, ge
     """The age of the sole member's authentication, or the usual 401 `step_up_required`.
 
     Freshness is what stands in for the second person: the rule's `step_up_minutes`, or 10 minutes when it
-    names none, whatever the decision and even where the rule would have asked nothing of another person."""
+    names none, whatever the decision and even where the rule would have asked nothing of another person.
+    Every decision path calls it whenever `decides_alone` holds: `services/actions.py` (`decide`, `settle`),
+    `services/agent_releases.py` (`decide_release`, each vote) and `routers/workitems.py` (`post_decision`,
+    each step, addressed or not)."""
     minutes = STEP_UP_MINUTES if step_up_minutes is None else step_up_minutes
     return require_fresh_authentication(
         principal, minutes, gesture=f"{gesture}, alone as this installation's one person (ADR 0228),"

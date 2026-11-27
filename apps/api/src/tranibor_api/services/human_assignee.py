@@ -149,7 +149,8 @@ async def step_verdict(
     """`decider_verdict`, and what the step asked of other people that a personal installation's one person
     met alone (ADR 0228 §3): `["group:<name>"]` when the step is addressed to a group they are outside of,
     which no identity provider gives them; empty otherwise. When it is not empty the verdict is `ok`, and
-    the caller asks for a fresh authentication and records it (`personal_installation.decided_alone`)."""
+    the caller records it (`personal_installation.decided_alone`). The fresh authentication does not hang on
+    it: the caller asks it of the sole member for every step they answer (ADR 0228 §3)."""
     verdict = decider_verdict(principal, org_slug, assignee, after_sla=after_sla)
     if verdict == "ok" or assignee is None:
         return verdict, []

@@ -8529,7 +8529,20 @@ components:
         effects: { type: array, items: { type: object, additionalProperties: true } }
         proposed_by: { type: object, additionalProperties: true }
         approval: { type: object, additionalProperties: true }
-        decisions: { type: array, items: { type: object, additionalProperties: true } }
+        decisions:
+          type: array
+          description: one entry per person who decided, in order
+          items:
+            type: object
+            additionalProperties: true
+            properties:
+              by: { type: string, description: "who decided (their e-mail)" }
+              decision: { type: string, enum: [approve, reject] }
+              reason: { type: [string, "null"] }
+              at: { type: string, format: date-time }
+              auth_age_seconds: { type: [integer, "null"], description: "how old their authentication was, in seconds, when they decided" }
+              sole_member: { type: boolean, description: "present, and true, only when a personal installation's one person decided alone what the rule asked of other people (ADR 0228 §3); absent otherwise" }
+              rule_asked: { type: array, items: { type: string }, description: "beside `sole_member` only: what the rule asked of other people that the one person met alone (`separation_of_duties`, `group:<name>`, `excluded`, `approvers:<n>`)" }
         status: { type: string, enum: [pending_approval, rejected, approved, running, awaiting_evidence, succeeded, failed, in_doubt], description: "`in_doubt` ends what the platform does by itself, like `succeeded`, `failed` and `rejected`: one of the action's effects was sent and nobody knows whether it was executed (ADR 0149 §5). Nothing replays it and nothing it had done is compensated automatically. Only a person moves it on: they check the system the write was for and settle the action (`settleAction`), which makes it `approved` again, to end `succeeded` or `failed`. The journal says which effect, and what was sent" }
         result: { type: [object, "null"], additionalProperties: true }
         error: { type: [string, "null"] }
@@ -8567,6 +8580,8 @@ components:
         result: { type: [object, "null"], additionalProperties: true, description: "the result the person stated, with `made`" }
         auth_age_seconds: { type: [integer, "null"], description: "how old their authentication was, as on a decision" }
         in_doubt: { type: array, items: { type: object, additionalProperties: true }, description: "what was sent and never answered, one entry per delivery, as the effect in doubt held it (`outpost`, `endpoint`, `operation`, `call_id`, `instance_id`, `claimed_at`, `arguments_sha256`)" }
+        sole_member: { type: boolean, description: "present, and true, only when a personal installation's one person settled it alone, meeting what the rule asked of other people (ADR 0228 §3); absent otherwise" }
+        rule_asked: { type: array, items: { type: string }, description: "beside `sole_member` only: what the rule asked of other people that the one person met alone (`separation_of_duties`, `group:<name>`, `excluded`)" }
     ReadinessFix:
       type: object
       required: [by]
@@ -10093,6 +10108,8 @@ components:
               reason: { type: [string, "null"] }
               at: { type: string, format: date-time }
               auth_age_seconds: { type: [integer, "null"], description: how old the person's sign-in was when they decided }
+              sole_member: { type: boolean, description: "present, and true, only when a personal installation's one person approved alone what the policy asked of other people (ADR 0228 §3); absent otherwise" }
+              rule_asked: { type: array, items: { type: string }, description: "beside `sole_member` only: what the policy asked of other people that the one person met alone (`separation_of_duties`, `approvals:<n>`)" }
         requested_by: { type: [string, "null"] }
         requested_at: { type: string, format: date-time }
         done_at: { type: [string, "null"], format: date-time }
