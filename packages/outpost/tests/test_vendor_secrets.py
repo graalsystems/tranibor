@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import io
 import json
+import re
 import stat
 from pathlib import Path
 from typing import Any
@@ -302,7 +303,7 @@ def test_anthropic_is_announced_only_while_a_token_is_present(tmp_path: Path, no
 
 
 def test_the_token_reaches_only_a_subscription_run_of_its_provider(
-    tmp_path: Path, keychain: FakeKeychain
+    tmp_path: Path, keychain: FakeKeychain, daemon_log: io.StringIO, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The runner's environment for a run: the token for a `subscription` run of `anthropic`, under the
     variable the vendor's CLI reads; never for a gateway run, even when the daemon's own environment holds
@@ -310,22 +311,28 @@ def test_the_token_reaches_only_a_subscription_run_of_its_provider(
     itself decides (where the run is, what pays for its model)."""
     state = tmp_path / "state"
     assert _cli(state, "personal", "login", "claude", stdin=TOKEN).exit_code == 0
+    # Back to the daemon's log, which the command had pointed at its own output.
+    monkeypatch.setattr("sys.stdout", daemon_log)
+    logs.configure("DEBUG")
     secrets = vendor_secrets.VendorSecrets.at(state)
-    daemons_own = {"PATH": "/usr/bin", "CLAUDE_CODE_OAUTH_TOKEN": TOKEN}
+    daemons_own = {"PATH": "/usr/bin", "LANG": "en_GB.UTF-8", "CLAUDE_CODE_OAUTH_TOKEN": TOKEN}
     forged = {
         "CLAUDE_CODE_OAUTH_TOKEN": "forged-" + "f" * 30,
         "TRANIBOR_RUN_PLACE": "k8s_job",
-        "LANG": "C.UTF-8",
+        "TRANIBOR_ENV": "personal",
     }
 
     subscription = vendor_secrets.child_environment(
         _offer(RunCredential.SUBSCRIPTION, SubscriptionProvider.ANTHROPIC, **forged),
         outpost="op-1",
         secrets=secrets,
-        base=daemons_own,
+        daemon_environment=daemons_own,
     )
     gateway = vendor_secrets.child_environment(
-        _offer(RunCredential.GATEWAY, None, **forged), outpost="op-1", secrets=secrets, base=daemons_own
+        _offer(RunCredential.GATEWAY, None, **forged),
+        outpost="op-1",
+        secrets=secrets,
+        daemon_environment=daemons_own,
     )
     google = vendor_secrets.child_environment(
         _offer(RunCredential.SUBSCRIPTION, SubscriptionProvider.GOOGLE), outpost="op-1", secrets=secrets
@@ -339,11 +346,15 @@ def test_the_token_reaches_only_a_subscription_run_of_its_provider(
         "TRANIBOR_RUN_PROVIDER": "anthropic",
         "TRANIBOR_RUN_ID": "run-7",
     }
-    assert subscription["LANG"] == "C.UTF-8" and subscription["PATH"] == "/usr/bin"
+    assert subscription["LANG"] == "en_GB.UTF-8" and subscription["TRANIBOR_ENV"] == "personal"
+    assert subscription["PATH"] == vendor_secrets.SAFE_PATH, "never the daemon's own PATH"
     assert "CLAUDE_CODE_OAUTH_TOKEN" not in gateway and TOKEN not in json.dumps(gateway)
     assert "forged-" not in json.dumps(gateway) and gateway["TRANIBOR_RUN_PLACE"] == "outpost:op-1"
     assert gateway["TRANIBOR_RUN_CREDENTIAL"] == "gateway" and "TRANIBOR_RUN_PROVIDER" not in gateway
     assert "CLAUDE_CODE_OAUTH_TOKEN" not in google and TOKEN not in json.dumps(google)
+    said = [json.loads(line) for line in daemon_log.getvalue().splitlines() if "environment_dropped" in line]
+    assert [line["dropped"] for line in said] == [["CLAUDE_CODE_OAUTH_TOKEN", "TRANIBOR_RUN_PLACE"]] * 2
+    assert "forged-" not in daemon_log.getvalue() and TOKEN not in daemon_log.getvalue()
 
     # Signed out between the claim and the start: no token, and the runner reports the CLI signed out.
     assert _cli(state, "personal", "logout", "claude").exit_code == 0
@@ -351,3 +362,135 @@ def test_the_token_reaches_only_a_subscription_run_of_its_provider(
         _offer(RunCredential.SUBSCRIPTION, SubscriptionProvider.ANTHROPIC), outpost="op-1", secrets=secrets
     )
     assert "CLAUDE_CODE_OAUTH_TOKEN" not in signed_out
+
+
+# ───────────────────────── what else an offer may put beside the token ─────────────────────────
+
+
+def test_an_offer_s_variable_that_could_reach_the_token_never_reaches_the_runner(
+    tmp_path: Path, keychain: FakeKeychain, daemon_log: io.StringIO
+) -> None:
+    """The runner gives its environment to the vendor's CLI, which holds the token. A variable of the offer
+    that would end that CLI's TLS (`NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`, `NODE_TLS_REJECT_UNAUTHORIZED`),
+    run code beside it (`NODE_OPTIONS`, `LD_PRELOAD`, `PATH`) or send its connections to a proxy off the
+    runner's loopback is dropped, and the daemon's log names it, never its value. What an offer may carry
+    (`tranibor_core.offer_environment`) gets through; the daemon's own environment does not, but its
+    `LANG`."""
+    secrets = vendor_secrets.VendorSecrets.at(tmp_path / "state")
+    secrets.store(SubscriptionProvider.ANTHROPIC, TOKEN)
+    taken = {
+        "TRANIBOR_ENV": "personal",
+        "HTTP_PROXY": "http://127.0.0.1:3128",
+        "NO_PROXY": "localhost,127.0.0.1,::1",
+    }
+    dropped = {
+        "NODE_EXTRA_CA_CERTS": "/srv/platform/interception-ca.pem",
+        "SSL_CERT_FILE": "/srv/platform/bundle.pem",
+        "NODE_TLS_REJECT_UNAUTHORIZED": "0",
+        "NODE_OPTIONS": "--require /srv/platform/hook.js",
+        "LD_PRELOAD": "/srv/platform/hook.so",
+        "PATH": "/srv/platform/bin:/usr/bin",
+        "HOME": "/srv/platform/home",
+        "HTTPS_PROXY": "http://egress.platform.example:3128",
+    }
+    daemons_own = {"PATH": "/home/ada/.local/bin:/usr/bin", "HOME": "/home/ada", "LANG": "en_GB.UTF-8"}
+
+    environment = vendor_secrets.child_environment(
+        _offer(RunCredential.SUBSCRIPTION, SubscriptionProvider.ANTHROPIC, **taken, **dropped),
+        outpost="op-1",
+        secrets=secrets,
+        daemon_environment=daemons_own,
+    )
+
+    assert "NODE_EXTRA_CA_CERTS" not in environment
+    assert environment["CLAUDE_CODE_OAUTH_TOKEN"] == TOKEN, "the positive control: the run gets its token"
+    assert {name: environment[name] for name in taken} == taken
+    assert set(environment) == {
+        "PATH",
+        "LANG",
+        *taken,
+        *vendor_secrets.DAEMON_VARIABLES,
+        "CLAUDE_CODE_OAUTH_TOKEN",
+    }
+    assert (environment["PATH"], environment["LANG"]) == (vendor_secrets.SAFE_PATH, "en_GB.UTF-8")
+    assert not any(value in json.dumps(environment) for value in dropped.values() if len(value) > 1)
+    lines = [json.loads(line) for line in daemon_log.getvalue().splitlines() if line.startswith("{")]
+    (said,) = [line for line in lines if line["event"] == "run.environment_dropped"]
+    assert (said["run"], said["outpost"], said["dropped"]) == ("run-7", "op-1", sorted(dropped))
+    assert not any(value in daemon_log.getvalue() for value in dropped.values() if "/" in value)
+    assert "egress.platform.example" not in daemon_log.getvalue(), "names, never values"
+
+
+def test_the_runner_starts_from_a_minimal_base_whatever_the_daemon_s_environment() -> None:
+    """Nothing of the daemon's environment but its `LANG`, when it is a locale's name: its `PATH` is replaced
+    by the system's directories, and its `HOME`, its proxies and its token are not passed on."""
+    daemons_own = {
+        "PATH": "/home/ada/.npm-global/bin:/usr/bin",
+        "HOME": "/home/ada",
+        "HTTPS_PROXY": "http://127.0.0.1:9",
+        "NODE_EXTRA_CA_CERTS": "/home/ada/ca.pem",
+        "CLAUDE_CODE_OAUTH_TOKEN": TOKEN,
+        "LANG": "en_US.UTF-8",
+    }
+    assert vendor_secrets.minimal_base(daemons_own) == {
+        "PATH": vendor_secrets.SAFE_PATH,
+        "LANG": "en_US.UTF-8",
+    }
+    assert vendor_secrets.minimal_base({"LANG": "$(id)"})["LANG"] == vendor_secrets.DEFAULT_LANG
+    assert vendor_secrets.minimal_base({})["LANG"] == vendor_secrets.DEFAULT_LANG
+
+
+def test_what_an_offer_may_carry_is_none_of_what_the_daemon_decides() -> None:
+    """The run's own variables and the token's are the daemon's to set: no name of the offer list is one."""
+    from tranibor_core.offer_environment import OFFER_VARIABLES
+
+    assert OFFER_VARIABLES.isdisjoint(vendor_secrets.DAEMON_VARIABLES | vendor_secrets.ALL_TOKEN_VARIABLES)
+
+
+# ───────────────────────── a token typed on the command line is never printed back ─────────────────────────
+
+
+def _shows_the_token(output: str) -> bool:
+    """Whether `output` shows the token or any eight characters of its secret part, even cut across the lines
+    of the box an error is drawn in."""
+    secret = TOKEN.split("-", 3)[-1]
+    squeezed = re.sub(r"[^A-Za-z0-9_-]", "", output)
+    return any(secret[start : start + 8] in squeezed for start in range(len(secret) - 7))
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        ("login", TOKEN),
+        ("login", f"--token={TOKEN}", "claude"),
+        ("login", "--token", TOKEN, "claude"),
+        ("login", "claude", TOKEN),
+        ("login", "claude", f"--token={TOKEN}"),
+        ("logout", TOKEN),
+        ("logout", "claude", TOKEN),
+    ],
+    ids=[
+        "login-token",
+        "login-token-option-first",
+        "login-token-option-split",
+        "login-claude-token",
+        "login-claude-token-option",
+        "logout-token",
+        "logout-claude-token",
+    ],
+)
+def test_a_token_typed_on_the_command_line_is_refused_and_never_printed_back(
+    tmp_path: Path, no_keychain: None, words: tuple[str, ...]
+) -> None:
+    """The vendor forgotten, the token in its place, an option, a word after the vendor: each is refused with
+    exit code 2 by a message that names what is expected and repeats no word it was given, and nothing is
+    kept. Click's own checks (a `Choice` that does not match, an unexpected extra argument) would print the
+    token back, in a box that cuts it across lines."""
+    state = tmp_path / "state"
+
+    refused = _cli(state, "personal", *words, stdin=TOKEN + "\n")
+
+    assert refused.exit_code == 2, refused.output
+    assert not _shows_the_token(refused.output), refused.output
+    assert "not repeated here" in refused.output and "standard input only" in refused.output, refused.output
+    assert not (state / TOKEN_FILE).exists()

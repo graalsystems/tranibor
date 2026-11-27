@@ -232,7 +232,8 @@ def _fault(words: list[str]) -> str | None:
             known = _options(current)
             arguments = [parameter for parameter in current.params if parameter.param_type_name == "argument"]
         elif arguments:
-            choices = getattr(arguments.pop(0).type, "choices", None)
+            argument = arguments.pop(0)
+            choices = getattr(argument.type, "choices", None) or _checked_by_hand(argument.name)
             if choices is not None and word not in choices:
                 return f"`{command}` takes one of {sorted(choices)}, and is given `{word}`"
         else:
@@ -240,6 +241,15 @@ def _fault(words: list[str]) -> str | None:
     if path and _is_group(current):
         return f"`{' '.join(path)}` is a group: it takes one of its commands"
     return None
+
+
+def _checked_by_hand(argument: str | None) -> tuple[str, ...] | None:
+    """The choices of an argument the daemon checks itself rather than through Click's `Choice`: the vendor
+    of `personal login` and `personal logout`, where a token typed in its place must never be printed back,
+    which Click's refusal of a choice does."""
+    from tranibor_outpost.secrets import VENDORS
+
+    return tuple(VENDORS) if argument == "vendor" else None
 
 
 def _is_group(command: Any) -> bool:

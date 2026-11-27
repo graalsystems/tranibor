@@ -48,6 +48,7 @@ from tranibor_contracts.enums import OfferKind, RunCredential, SubscriptionProvi
 from tranibor_contracts.outpost import MAX_SEALED_RUN_BYTES, RunIsolation
 from tranibor_contracts.outpost import OutpostRun as OfferPlaintext
 from tranibor_core import utcnow
+from tranibor_core.offer_environment import OFFER_VARIABLES, refused_offer_variables
 from tranibor_core.redaction import redact
 from tranibor_core.run_closure import OPEN_RUN_STATUSES, close_run
 from tranibor_core.subscription_credentials import SUBSCRIPTION_VARIABLES, shapes_in
@@ -94,6 +95,7 @@ REVOKED: Final = "revoked"
 NOT_SUBSCRIPTION: Final = "not_subscription"
 INVALID: Final = "invalid"
 SECRET: Final = "secret"  # noqa: S105 - a reason, not a secret
+ENV_NOT_ALLOWED: Final = "env_not_allowed"
 TOO_LARGE: Final = "too_large"
 ID_TAKEN: Final = "id_taken"
 
@@ -194,6 +196,24 @@ def _refuse_secrets(env: Mapping[str, str]) -> None:
             )
 
 
+def _refuse_other_variables(env: Mapping[str, str]) -> None:
+    """An offer's environment holds the names `tranibor_core.offer_environment` lists, each value checked,
+    and nothing else (ADR 0227 §4-5): the person's runner hands its environment to the vendor's CLI, which
+    holds their subscription token, and a variable such as `NODE_EXTRA_CA_CERTS`, `NODE_OPTIONS` or a proxy
+    off the runner's loopback would let a platform component end that CLI's TLS or run beside it. The daemon
+    drops any other name it receives; the platform does not write one. The refusal names the variables and
+    why, never a value."""
+    refused = refused_offer_variables(env)
+    if refused:
+        why = "; ".join(f"`{name}`: {problem}" for name, problem in sorted(refused.items()))
+        carried = ", ".join(f"`{name}`" for name in sorted(OFFER_VARIABLES))
+        raise NotOffered(
+            ENV_NOT_ALLOWED,
+            f"the offer's environment holds what a person's runner does not take ({why}); an offer carries "
+            f"{carried} and nothing else",
+        )
+
+
 async def _announce(session: AsyncSession, outpost_id: str) -> None:
     """Wake the polls that wait at this outpost, once this transaction has committed."""
     from ..outposts import rendezvous  # the door's module imports this one
@@ -242,8 +262,9 @@ async def offer_run(  # noqa: PLR0913 - one offer is these facts, keyword-only
     Replayable (ADR 0008): an offer is under its run's id, and placing it again meets the first row
     (`Offer.created` is false), whatever became of it. `NotOffered` when the outpost is an organisation's or
     revoked, when the offer is not a subscription run (an offer carries no gateway key in phase A,
-    ADR 0226 §9), when its plaintext is not the contract's, when its environment carries a secret, when it
-    would weigh more than the door carries, or when its id is another offer's."""
+    ADR 0226 §9), when its plaintext is not the contract's, when its environment carries a secret or a
+    variable an offer does not carry (`tranibor_core.offer_environment`), when it would weigh more than the
+    door carries, or when its id is another offer's."""
     if outpost.owner_user_id is None:
         raise NotOffered(NOT_PERSONAL, f"`{outpost.slug}` is an organisation's outpost: it takes no run")
     if outpost.status == OutpostStatus.REVOKED.value:
@@ -261,6 +282,7 @@ async def offer_run(  # noqa: PLR0913 - one offer is these facts, keyword-only
         raise NotOffered(INVALID, "an offer waits one minute at least")
     environment = {str(name): str(value) for name, value in (env or {}).items()}
     _refuse_secrets(environment)
+    _refuse_other_variables(environment)
     now = now or utcnow()
     row = OutpostRun(
         id=offer_id,
@@ -479,6 +501,7 @@ async def sweep_outpost(session: AsyncSession, outpost_id: str, now: datetime) -
 __all__ = [
     "DEFAULT_LEASE_S",
     "DEFAULT_QUEUE_MINUTES",
+    "ENV_NOT_ALLOWED",
     "LOST_REASON",
     "TOKEN_MARGIN_MINUTES",
     "Load",

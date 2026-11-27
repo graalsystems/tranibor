@@ -142,7 +142,7 @@ async def test_the_token_is_only_in_the_sealed_envelope(client: AsyncClient, ada
 
     daemon = await runs_kit.runner_daemon(client)
     run = await runs_kit.a_run_of()
-    await runs_kit.offer(run, env={"TRANIBOR_ENV": "personal", "HTTPS_PROXY": "http://egress:3128"})
+    await runs_kit.offer(run, env={"TRANIBOR_ENV": "personal", "HTTPS_PROXY": "http://127.0.0.1:3128"})
     response = await runs_kit.poll_runs(daemon, client)
     assert response.status_code == 200, response.text
     (element,) = response.json()["runs"]
@@ -158,7 +158,7 @@ async def test_the_token_is_only_in_the_sealed_envelope(client: AsyncClient, ada
         "turn_id": None,
         "api_url": runs_kit.API_URL,
         "run_token": None,
-        "env": {"TRANIBOR_ENV": "personal", "HTTPS_PROXY": "http://egress:3128"},
+        "env": {"TRANIBOR_ENV": "personal", "HTTPS_PROXY": "http://127.0.0.1:3128"},
         "credential": "subscription",
         "provider": "anthropic",
         "isolation": "container",
@@ -362,18 +362,55 @@ async def test_offer_run_refuses_what_a_runner_must_never_receive(client: AsyncC
 
     await runs_kit.runner_daemon(client)
     run = await runs_kit.a_run_of()
-    for env in (
-        {"CLAUDE_CODE_OAUTH_TOKEN": "sk-ant-oat01-" + "a" * 80},
-        {"OPENAI_API_KEY": "sk-proj-abcdefghijklmnopqrstuvwxyz0123456789"},
-        {f"PAD_{index}": "x" * 4000 for index in range(20)},
+    for env, reason in (
+        ({"CLAUDE_CODE_OAUTH_TOKEN": "sk-ant-oat01-" + "a" * 80}, outpost_runs.SECRET),
+        ({"OPENAI_API_KEY": "sk-proj-abcdefghijklmnopqrstuvwxyz0123456789"}, outpost_runs.SECRET),
+        ({f"PAD_{index}": "x" * 4000 for index in range(20)}, outpost_runs.ENV_NOT_ALLOWED),
     ):
-        with pytest.raises(outpost_runs.NotOffered):
+        with pytest.raises(outpost_runs.NotOffered) as refusal:
             await runs_kit.offer(run, env=env)
+        assert refusal.value.reason == reason, refusal.value
     with pytest.raises(outpost_runs.NotOffered):
         await runs_kit.offer(run, credential=RunCredential.GATEWAY, provider=None)
     with pytest.raises(outpost_runs.NotOffered):
         await runs_kit.offer(run, lease_s=10)
     assert (await runs_kit.offer(run)).created, "nothing was written by the refusals"
+
+
+async def test_offer_run_writes_no_variable_a_runner_does_not_take(client: AsyncClient, ada: str) -> None:
+    """The runner gives its environment to the vendor's CLI, which holds the person's token: an offer's
+    environment holds the deployment's environment and a proxy on the runner's loopback, and nothing else.
+    `NODE_EXTRA_CA_CERTS`, which would let a platform component end that CLI's TLS, a `NODE_OPTIONS`, a `PATH`
+    or a proxy elsewhere is refused (`env_not_allowed`), named and never repeated, and nothing is written; the
+    daemon drops the same names on its side (`tranibor_outpost.secrets.child_environment`)."""
+    from tranibor_api.services import outpost_runs
+
+    await runs_kit.runner_daemon(client)
+    run = await runs_kit.a_run_of()
+    for variable in (
+        {"NODE_EXTRA_CA_CERTS": "/srv/platform/interception-ca.pem"},
+        {"NODE_TLS_REJECT_UNAUTHORIZED": "0"},
+        {"NODE_OPTIONS": "--require /srv/platform/hook.js"},
+        {"SSL_CERT_FILE": "/srv/platform/bundle.pem"},
+        {"LD_PRELOAD": "/srv/platform/hook.so"},
+        {"PATH": "/srv/platform/bin:/usr/bin"},
+        {"HTTPS_PROXY": "http://egress.platform.example:3128"},
+        {"NO_PROXY": "*"},
+    ):
+        with pytest.raises(outpost_runs.NotOffered) as refusal:
+            await runs_kit.offer(run, env={"TRANIBOR_ENV": "personal", **variable})
+        ((name, value),) = variable.items()
+        assert refusal.value.reason == outpost_runs.ENV_NOT_ALLOWED, refusal.value
+        assert f"`{name}`" in str(refusal.value), refusal.value
+        assert len(value) < 2 or value not in str(refusal.value), "a refusal never repeats the value"
+    taken = {
+        "TRANIBOR_ENV": "personal",
+        "HTTPS_PROXY": "http://127.0.0.1:3128",
+        "HTTP_PROXY": "http://127.0.0.1:3128",
+        "NO_PROXY": "localhost,127.0.0.1,::1",
+    }
+    assert (await runs_kit.offer(run, env=taken)).created, "nothing was written by the refusals"
+    assert (await runs_kit.offer_row(run.id, run.owner_id)).env == taken
 
 
 # ───────────────────────── an organisation's outpost ─────────────────────────

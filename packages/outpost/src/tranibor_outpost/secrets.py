@@ -19,6 +19,14 @@ sees it: the daemon announces the provider in its runner block only while a usab
 (`runner_block`), and puts the token only in the environment of a run whose credential is `subscription`
 with that provider (`child_environment`), where the runner hands it to the vendor's CLI and nothing else.
 
+That environment is built from nothing the daemon or the platform could slip a variable into: a fixed `PATH`
+and the daemon's `LANG`, the offer's variables that `tranibor_core.offer_environment` lists (the
+deployment's environment, a proxy on the runner's own loopback), then the run's own. Whatever else an offer
+carries (`NODE_EXTRA_CA_CERTS`, `NODE_OPTIONS`, `SSL_CERT_FILE`, `LD_PRELOAD`, a proxy elsewhere...) would
+reach the vendor's CLI beside the token, so it is dropped, and the daemon's log names it, never its value.
+The daemon's own environment is not passed on: neither its `HOME` (the runner sets the agent's) nor
+anything a shell profile put there.
+
 The daemon loop that calls `runner_block` at each poll and `child_environment` for each run it starts is
 S87-25's; `choregos local runner login claude` and the desktop app pass the person's standard input through
 to this command without reading it (ADR 0229 §5, §8).
@@ -38,8 +46,11 @@ from typing import Protocol, TextIO
 
 from tranibor_contracts.enums import OfferKind, RunCredential, SubscriptionProvider
 from tranibor_contracts.outpost import OutpostRun, OutpostRunner, RunnerMode
+from tranibor_core.offer_environment import refused_offer_variables
 from tranibor_core.redaction import remember_secret
 from tranibor_core.subscription_credentials import SUBSCRIPTION_SHAPES, SUBSCRIPTION_VARIABLES
+
+from . import logs
 
 #: The vendors a person signs in to with `personal login`, and the provider each one's subscription is.
 #: Claude only (ADR 0227 §12): no Google sign-in path is allowed for this use yet.
@@ -81,6 +92,13 @@ DAEMON_VARIABLES = frozenset(
 #: Every variable that holds a person's subscription token: none comes from the offer or the daemon's own
 #: environment; the one a run gets is the daemon's to put there.
 ALL_TOKEN_VARIABLES = frozenset(TOKEN_VARIABLES.values()) | SUBSCRIPTION_VARIABLES
+#: The `PATH` a run's runner starts with, whatever the daemon's own holds: the system's directories, which
+#: only the machine's administrator writes (a directory a person or a package manager writes would let it
+#: put a `node` or a `git` of its own before the real one).
+SAFE_PATH = "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+#: The locale a run gets when the daemon's `LANG` is unset or is not a locale's name.
+DEFAULT_LANG = "C.UTF-8"
+_LOCALE = re.compile(r"[A-Za-z0-9_.@-]{1,64}")
 
 
 class SecretError(Exception):
@@ -322,23 +340,41 @@ def runner_block(
     )
 
 
-def child_environment(
-    run: OutpostRun, *, outpost: str, secrets: VendorSecrets, base: Mapping[str, str] | None = None
-) -> dict[str, str]:
-    """The environment of the runner a run starts (ADR 0226 §9, ADR 0227 §2, §4): `base` (what the daemon
-    lets a run inherit) and the offer's `env`, then what the daemon alone decides, where the run is
-    (`TRANIBOR_RUN_PLACE=outpost:<outpost>`), what pays for its model, its id, its API and its token.
+def minimal_base(daemon_environment: Mapping[str, str] | None = None) -> dict[str, str]:
+    """What a run's runner inherits from the daemon: `PATH` from a fixed list (`SAFE_PATH`) and `LANG` when
+    the daemon's is a locale's name. Nothing else of the daemon's environment (`os.environ` by default): its
+    `HOME` is its person's, with their vendor configuration in it, and the runner sets the agent's."""
+    environment = os.environ if daemon_environment is None else daemon_environment
+    lang = environment.get("LANG", "")
+    return {"PATH": SAFE_PATH, "LANG": lang if _LOCALE.fullmatch(lang) else DEFAULT_LANG}
 
-    The person's token is put there for a run whose credential is `subscription` with a provider that has
-    one on this runner, under the variable its CLI reads, and for no other run. Neither `base` nor the offer
-    can name a token or a variable the daemon decides: theirs are dropped. A subscription run claimed while a
-    token was there and started after it went gets none, and its runner reports the CLI signed out
-    (`subscription_login_required`)."""
-    environment = {
-        name: value
-        for name, value in {**(base or {}), **run.env}.items()
-        if name not in DAEMON_VARIABLES and name not in ALL_TOKEN_VARIABLES
-    }
+
+def child_environment(
+    run: OutpostRun,
+    *,
+    outpost: str,
+    secrets: VendorSecrets,
+    daemon_environment: Mapping[str, str] | None = None,
+) -> dict[str, str]:
+    """The environment of the runner a run starts (ADR 0226 §9, ADR 0227 §2, §4): a minimal base
+    (`minimal_base`), the offer's variables that an offer may carry (`tranibor_core.offer_environment`), then
+    what the daemon alone decides: where the run is (`TRANIBOR_RUN_PLACE=outpost:<outpost>`), what pays for
+    its model, its id, its API and its token.
+
+    Any other variable of the offer is dropped, and the daemon's log names the dropped ones (never a value):
+    the runner gives its environment to the vendor's CLI, which holds the person's token, and a variable such
+    as `NODE_EXTRA_CA_CERTS` or `NODE_OPTIONS` would let a platform component end that CLI's TLS or run
+    beside it. The person's token is put there for a run whose credential is `subscription` with a provider
+    that has one on this runner, under the variable its CLI reads, and for no other run. A subscription run
+    claimed while a token was there and started after it went gets none, and its runner reports the CLI
+    signed out (`subscription_login_required`)."""
+    environment = minimal_base(daemon_environment)
+    refused = refused_offer_variables(run.env)
+    if refused:
+        logs.get_logger().warning(
+            "run.environment_dropped", run=run.id, outpost=outpost, dropped=sorted(refused)
+        )
+    environment.update({name: value for name, value in run.env.items() if name not in refused})
     environment.update(
         {
             "TRANIBOR_RUN_ID": run.run_id or run.id,
@@ -365,6 +401,7 @@ __all__ = [
     "announced",
     "check_shape",
     "child_environment",
+    "minimal_base",
     "read_token",
     "runner_block",
     "system_keychain",

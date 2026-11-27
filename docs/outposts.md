@@ -250,6 +250,12 @@ only ([Deployment](deployment.md#outposts-adrs-0147-0149)).
   executor when it reads the offer, a revocation at once. The run's API then answers 409 `run_closed`.
 - **A withdrawn offer** (the platform stopped waiting) is carried in `cancel_runs` to the machine that runs
   it. An organisation's outpost announcing `runs` is refused (422 `invalid_request`).
+- **An offer's environment is four names.** The runner gives its environment to the vendor's CLI, which
+  holds the person's subscription token, so an offer carries `TRANIBOR_ENV`, `HTTPS_PROXY` and `HTTP_PROXY`
+  on the runner's own loopback, and `NO_PROXY` naming loopback hosts, and nothing else
+  (`tranibor_core.offer_environment`): `offer_run` refuses any other (`env_not_allowed`), and the daemon
+  drops any other it receives, its log naming the dropped variables and never their values. The runner
+  starts from a fixed `PATH` and the daemon's `LANG`, nothing else of the daemon's own environment.
 
 `services/outpost_runs.py` places, reads and withdraws an offer (`offer_run`, `status`, `withdraw`); the
 outpost executor that calls them is S87-17's, and until it lands no run is placed on a runner.

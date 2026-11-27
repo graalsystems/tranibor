@@ -1023,8 +1023,9 @@ answered for the first check that fails, in the contract's order (`apps/api/src/
   again; only then does the door mint the run token (valid the run's maximum minutes plus 15), seal it with
   the assignment to the claiming machine's key under the run's id and sign the envelope with its own key
   (`x-run-signature`): the row never holds the token. An offer carries no secret: a subscription credential
-  or a visible secret in its environment is refused where it is placed, and in phase A it is a subscription
-  run, never a gateway one. A lease that lapses, or a revocation, loses the offer; the platform then closes
+  or a visible secret in its environment is refused where it is placed, as is any variable but
+  `TRANIBOR_ENV` and a proxy on the runner's loopback (`env_not_allowed`), and in phase A it is a
+  subscription run, never a gateway one. A lease that lapses, or a revocation, loses the offer; the platform then closes
   the run through [ADR 0143](adr/0143-a-run-that-ended-stays-ended.md)'s closure (its sweep, the executor's
   status read, or the revocation itself), and the run's API answers the late process 409 `run_closed`. The
   door marks an offer lost and does not close the run: it cannot see a personal space's run, and the window
@@ -1200,7 +1201,15 @@ personal outpost's daemon started with `TRANIBOR_RUN_CREDENTIAL=subscription`, t
   presence and where it is kept, never its value; the daemon's log masks it. The daemon announces `anthropic`
   only while a usable token is there, and the environment it builds for a run's runner carries
   `CLAUDE_CODE_OAUTH_TOKEN` only for a run whose credential is `subscription` with the provider `anthropic`;
-  neither the offer's environment nor the daemon's own can put it there. In the runner, nothing it starts
+  neither the offer's environment nor the daemon's own can put it there. Nor can either put anything beside
+  it that would reach the vendor's CLI: the runner's environment starts from a fixed `PATH` and the daemon's
+  `LANG`, and takes from the offer only the names `tranibor_core.offer_environment` lists (`TRANIBOR_ENV`, a
+  proxy on the runner's own loopback, loopback hosts around it). `NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`,
+  `NODE_TLS_REJECT_UNAUTHORIZED`, `NODE_OPTIONS`, `LD_PRELOAD`, a `PATH` or a proxy elsewhere, which would
+  let a platform component end the CLI's TLS or run beside it, are refused by `offer_run`
+  (`env_not_allowed`) and dropped by the daemon, whose log names them and never their values
+  (`packages/outpost/tests/test_vendor_secrets.py`, `apps/api/tests/test_outpost_door_runs.py`). A token
+  typed on the command line by mistake is refused without being printed back. In the runner, nothing it starts
   inherits the token (`agent_base_environment`: not the project's checks, not its own version control, not a
   gateway run's agent, whatever the step's launch environment says); only the agent of a subscription run
   gets it, by name. Claude Code then runs on the provider's own model id (`ModelRef.provider_model` without

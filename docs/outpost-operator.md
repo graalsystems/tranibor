@@ -425,13 +425,19 @@ choregos-outpost personal login claude      # paste what it printed, then Enter 
 
 `personal login claude` reads the token from standard input only: given as an argument or an option it is
 refused, since the shell's history and the process list keep both, and an environment variable is not
-read. It checks the token's shape (an API key is refused: it belongs to a deployment's model gateway) and
+read. The refusal never prints back what was typed, even when the token took the vendor's place
+(`personal login <token>`): it names what is expected, `claude`, and nothing else. It checks the token's shape (an API key is refused: it belongs to a deployment's model gateway) and
 keeps it in the OS keychain when the machine has one (macOS Keychain, a Secret Service; install the package
 with its `keychain` extra, which brings `keyring`), otherwise in `secrets/anthropic.token` under the state
 directory, mode 0600. A file that its group or others may read is not used. Nothing else holds it: `doctor`
 says whether it is there and where, the daemon's log masks it, its journal never receives it, and the
 platform never sees it. The runner announces `anthropic` to the door only while a usable token is there,
-and puts it only in the environment of a run whose credential is `subscription` with that provider. A run
+and puts it only in the environment of a run whose credential is `subscription` with that provider. That
+environment starts from a fixed `PATH` (`/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin`) and the daemon's
+`LANG`, never from the daemon's own environment (its `HOME`, its proxies, what a shell profile set), and
+takes from the offer only `TRANIBOR_ENV` and a proxy on the runner's own loopback: any other variable of an
+offer (`NODE_EXTRA_CA_CERTS`, `NODE_OPTIONS`, `SSL_CERT_FILE`...) is dropped, and the log's
+`run.environment_dropped` line names it, never its value. A run
 whose CLI turns out to be signed out ends `subscription_login_required`: sign in again here.
 `personal logout claude` forgets the token, wherever it was kept.
 

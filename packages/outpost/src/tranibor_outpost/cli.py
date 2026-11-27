@@ -24,12 +24,12 @@ import socket
 import sys
 import time
 from datetime import UTC, datetime
-from enum import StrEnum
 from pathlib import Path
 from typing import Annotated
 
 import httpx
 import typer
+from tranibor_contracts.enums import SubscriptionProvider
 from tranibor_contracts.outpost import OutpostEnrolmentAnswer, OutpostPolicy
 
 from . import PROTOCOL, __version__, doctor, identity, logs, policy, uplink
@@ -319,31 +319,50 @@ personal = typer.Typer(
 app.add_typer(personal, name="personal")
 
 
-class Vendor(StrEnum):
-    """The vendors a person signs in to here (ADR 0227 §12: Claude only)."""
-
-    CLAUDE = "claude"
-
-
-#: Anything after the vendor: a token typed there would stay in the shell's history and the process list.
+#: Every word after the command reaches it, an unknown option included, and is refused by hand: Click would
+#: print it back (a `Choice` that does not match, "Got unexpected extra argument"), and a word typed there may
+#: be the token, which must then reach no terminal, no log and no screen recording.
 _EXTRA = {"allow_extra_args": True, "ignore_unknown_options": True}
+#: Why a token is never a word of the command line.
+_STANDARD_INPUT_ONLY = (
+    "A token is read from standard input only, never from an argument or an option: those stay in the "
+    "shell's history and the process list."
+)
+
+
+def _provider_of(context: typer.Context, command: str, vendor: str) -> SubscriptionProvider:
+    """The provider of the vendor named on the command line, checked by hand. A refusal names what is
+    expected and never repeats what was given, which may be a token typed in the wrong place: neither the
+    vendor's word nor any other word or option of the command."""
+    expected = ", ".join(f"`{name}`" for name in vendor_secrets.VENDORS)
+    then = " Run `choregos-outpost personal login claude` and paste it when asked, or pipe it in."
+    if context.args:
+        raise _fail(
+            f"`personal {command}` takes the vendor's name and nothing else (what else was given is not "
+            f"repeated here). {_STANDARD_INPUT_ONLY}{then if command == 'login' else ''}",
+            2,
+        )
+    provider = vendor_secrets.VENDORS.get(vendor)
+    if provider is None:
+        raise _fail(
+            f"`personal {command}` takes the vendor's name: one of {expected} (what was given is not "
+            f"repeated here). {_STANDARD_INPUT_ONLY}{then if command == 'login' else ''}",
+            2,
+        )
+    return provider
 
 
 @personal.command("login", context_settings=_EXTRA)
 def personal_login(
     context: typer.Context,
-    vendor: Annotated[Vendor, typer.Argument(help="The vendor whose CLI the subscription runs use.")],
+    vendor: Annotated[
+        str,
+        typer.Argument(metavar="VENDOR", help="The vendor whose CLI the subscription runs use: `claude`."),
+    ],
 ) -> None:
     """Keep the token `claude setup-token` printed, read from standard input only."""
     settings: Settings = context.obj
-    provider = vendor_secrets.VENDORS[vendor.value]
-    if context.args:
-        raise _fail(
-            "the token is read from standard input only, never from an argument or an option: those stay in "
-            f"the shell's history and the process list. Run `choregos-outpost personal login {vendor.value}` "
-            "and paste it when asked, or pipe it in.",
-            2,
-        )
+    provider = _provider_of(context, "login", vendor)
     secrets = vendor_secrets.VendorSecrets.at(settings.state_dir)
     try:
         where = secrets.store(provider, vendor_secrets.read_token(sys.stdin, sys.stderr, provider))
@@ -351,20 +370,20 @@ def personal_login(
         raise _fail(f"nothing was kept: {error}", 2) from error
     except OSError as error:
         raise _fail(f"nothing was kept: {error.strerror or error}", CANNOT_START) from error
-    _say(f"Signed in to {vendor.value}: the token is kept in {where}, and nowhere else.")
+    _say(f"Signed in to {vendor}: the token is kept in {where}, and nowhere else.")
     _say(f"This runner announces `{provider.value}` to the platform while it is there, by name only.")
 
 
-@personal.command("logout")
+@personal.command("logout", context_settings=_EXTRA)
 def personal_logout(
     context: typer.Context,
-    vendor: Annotated[Vendor, typer.Argument(help="The vendor to sign out of.")],
+    vendor: Annotated[str, typer.Argument(metavar="VENDOR", help="The vendor to sign out of: `claude`.")],
 ) -> None:
     """Forget the vendor's token: this runner no longer announces its subscription."""
     settings: Settings = context.obj
-    provider = vendor_secrets.VENDORS[vendor.value]
+    provider = _provider_of(context, "logout", vendor)
     removed = vendor_secrets.VendorSecrets.at(settings.state_dir).remove(provider)
-    _say(f"Signed out of {vendor.value}." if removed else f"No {vendor.value} token was kept here.")
+    _say(f"Signed out of {vendor}." if removed else f"No {vendor} token was kept here.")
 
 
 def main() -> None:
