@@ -225,8 +225,10 @@ class DeviceAuthorization(Base, PkMixin, TimestampMixin):
 
     Only the hashes of the two codes are kept. `status`: `pending`, `approved` or `denied` by the person at
     the console's `/device` page, then `consumed` once the surface has exchanged its device code for a
-    session: a device code is single-use. Under forced RLS, platform scope only: the surface that polls has
-    no principal, and the person's approval is written by the route in platform scope too."""
+    session: a device code is single-use. A phone's pairing (`client_kind` `browser`, ADR 0228 §4) is written
+    `approved` by the computer, and becomes `revoked` when the person creates a newer one before any phone
+    exchanged it. Under forced RLS, platform scope only: the surface that polls has no principal, and the
+    person's approval is written by the route in platform scope too."""
 
     __tablename__ = "device_authorizations"
 

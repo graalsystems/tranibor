@@ -21,7 +21,10 @@ A personal installation pairs a phone the other way round (ADR 0228 §4): the co
 authorization, already approved, and the phone exchanges it. `POST /me/device-pairings` is the owner's, on
 the loopback door, with a console session whose authentication is less than 10 minutes old: a row of kind
 `browser` (never `cli`, `editor` or `runner`, and never started by a surface), valid 5 minutes, whose device
-code is shown once in the fragment of `https://<relay host>/pair#<code>`, as a QR code.
+code is shown once in the fragment of `https://<relay host>/pair#<code>`, as a QR code. Its guards answer in
+the order a person can act on: who asks (401, 403), how fresh their sign-in is (401 `step_up_required`), then
+the installation's state (409 without a relay host). A new pairing revokes the person's earlier unexpired
+ones, so one QR code at most is valid at a time: a link left on a screen stops working once another is shown.
 `POST /auth/device/session`, on the relay door only, exchanges it once for a browser session with the relay
 door's cookie: the same conditional update as a surface's poll decides who consumes it. The device flow's own
 routes never see a pairing: the poll and the approval page refuse a row of that kind, so a pairing is never
@@ -84,8 +87,10 @@ PAIRING_FRESHNESS_MINUTES = 10
 PAIRING_CHANNEL = "pairing"
 #: What of the phone's `User-Agent` names it under My account (`device_authorizations.client_name`'s width).
 CLIENT_NAME_CHARS = 80
-#: The one answer to a pairing code that opens nothing: unknown, already exchanged or expired.
+#: The one answer to a pairing code that opens nothing: unknown, already exchanged, revoked or expired.
 PAIRING_REFUSED = "this pairing link is not valid: show a new one on the computer"
+#: The status of a pairing a newer one replaced before any phone exchanged it.
+PAIRING_REVOKED = "revoked"
 
 
 def _hash(value: str) -> str:
@@ -392,18 +397,35 @@ async def create_my_device_pairing(
         owner = await the_owner(session)
         if owner is None or owner.id != principal.user_id:
             raise forbidden("only the installation's person pairs a phone with it")
-        base = relay_base(settings)
-        if base is None:
-            raise conflict(
-                "this installation is reachable through no relay yet, so a phone could not open the link: "
-                "run `choregos local relay enable` on this computer, then create the pairing again"
-            )
+        # Freshness before the installation's state: a stale sign-in is asked to sign in again whatever the
+        # relay, and a person told to enable one is never then told their sign-in is too old.
         require_fresh_authentication(
             principal, PAIRING_FRESHNESS_MINUTES, gesture="creating a pairing", reauth=OWNER_REAUTH
         )
         authenticated_at = principal.authenticated_at
         if authenticated_at is None:  # pragma: no cover - the freshness check refuses a session without one
             raise unauthorized()
+        base = relay_base(settings)
+        if base is None:
+            raise conflict(
+                "this installation is reachable through no relay yet, so a phone could not open the link: "
+                "run `choregos local relay enable` on this computer, then create the pairing again"
+            )
+        now = utcnow()
+        # One valid link at a time: the person's earlier pairings no phone has exchanged yet are revoked, in
+        # the transaction that writes the new one. An exchange racing this update loses it or wins it whole:
+        # the exchange's own conditional update asks for `approved`.
+        revoked = await session.execute(
+            update(DeviceAuthorization)
+            .where(
+                DeviceAuthorization.user_id == owner.id,
+                DeviceAuthorization.client_kind == PAIRING_KIND,
+                DeviceAuthorization.status == "approved",
+                DeviceAuthorization.expires_at > now,
+            )
+            .values(status=PAIRING_REVOKED)
+            .execution_options(synchronize_session=False)
+        )
         device_code = secrets.token_urlsafe(32)
         row = DeviceAuthorization(
             device_hash=_hash(device_code),
@@ -414,7 +436,7 @@ async def create_my_device_pairing(
             status="approved",
             user_id=owner.id,
             auth_time=datetime.fromtimestamp(authenticated_at, tz=UTC),
-            expires_at=utcnow() + PAIRING_TTL,
+            expires_at=now + PAIRING_TTL,
             interval_s=settings.device_poll_interval_s,
         )
         session.add(row)
@@ -427,6 +449,7 @@ async def create_my_device_pairing(
             target_type="device_authorization",
             target_id=row.id,
             kind=PAIRING_KIND,
+            revoked=int(getattr(revoked, "rowcount", 0) or 0),
         )
         await session.flush()  # while the scope still sees the row (see `poll_device_token`)
     response.headers["Cache-Control"] = "no-store"

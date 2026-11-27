@@ -234,6 +234,58 @@ async def test_creation_without_a_relay_hostname_is_a_clear_409(
     assert await _rows() == []
 
 
+async def test_a_stale_sign_in_without_a_relay_is_asked_to_sign_in_again_first(
+    computer: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Freshness before the installation's state: told to enable a relay, the person would come back only to
+    be told their sign-in is too old. A stale sign-in hears 401 `step_up_required` whatever the relay."""
+    from tranibor_api.config import reset_settings_cache
+
+    monkeypatch.setenv("TRANIBOR_PUBLIC_URL", "http://localhost:3000")
+    reset_settings_cache()
+    _stale(computer, 11)
+    refused = await computer.post(PAIRINGS, headers=LOOPBACK)
+    assert refused.status_code == 401, refused.text
+    assert refused.json()["errors"][0]["error"] == "step_up_required"
+    assert "relay" not in refused.json()["detail"]
+    assert await _rows() == []
+    _stale(computer, 9)  # fresh again: now the relay is what is missing
+    assert (await computer.post(PAIRINGS, headers=LOOPBACK)).status_code == 409
+
+
+async def test_a_new_pairing_revokes_the_earlier_ones_so_one_code_is_valid_at_a_time(
+    computer: AsyncClient, phones: Any
+) -> None:
+    """A link left on a screen, or photographed, stops opening anything once the person shows another. A
+    pairing a phone already exchanged, or one that expired, is not touched: it opens nothing either way."""
+    from tranibor_api.db.models import AuditLog
+    from tranibor_api.db.session import session_scope
+
+    exchanged = _code(await _pair(computer))
+    assert (await _exchange(phones(), exchanged)).status_code == 204
+    shown_first = _code(await _pair(computer))
+    shown_last = _code(await _pair(computer))
+    refused = await _exchange(phones(), shown_first)
+    assert refused.status_code == 401, refused.text
+    assert refused.json()["detail"] == "this pairing link is not valid: show a new one on the computer"
+    assert not refused.headers.get_list("set-cookie")
+    assert (await _exchange(phones(), shown_last)).status_code == 204
+    by_code = {row.device_hash: row.status for row in await _rows()}
+    assert by_code == {
+        hashlib.sha256(exchanged.encode()).hexdigest(): "consumed",
+        hashlib.sha256(shown_first.encode()).hexdigest(): "revoked",
+        hashlib.sha256(shown_last.encode()).hexdigest(): "consumed",
+    }
+    async with session_scope(orgs="*") as session:
+        created = (
+            (await session.execute(select(AuditLog).where(AuditLog.action == "device.pairing.create")))
+            .scalars()
+            .all()
+        )
+    # The first had nothing to revoke, the second found the first already exchanged, the third revoked one.
+    assert sorted(entry.payload["revoked"] for entry in created) == [0, 0, 1]
+
+
 # ───────────────────────── the phone exchanges it, once, through the relay ─────────────────────────
 
 
