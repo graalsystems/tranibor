@@ -1,4 +1,4 @@
-# 0228 — The documentation is published on graal.systems, beside the other products of graal
+# 0229 — The documentation is published on graal.systems, beside the other products of graal
 
 - **Status**: accepted, 2026-11-27 (decided by the product owner on 2026-11-27: "the documentation must
   only be on the main site", for every product of graal); story S84-09

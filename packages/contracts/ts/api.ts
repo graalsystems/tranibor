@@ -1141,6 +1141,8 @@ export type Action = {
   project_slug?: string | null;
   created_at?: string | null;
   finished_at?: string | null;
+  /** Proposed by a demonstration history import (ADR 0216, point 14): deciding it records the decision and plays nothing; its effects, when it is `succeeded`, were never played. */
+  imported?: boolean;
   journal?: Array<ActionEffect>;
   /** what a person recorded once the action was in doubt (`settleAction`): the same record as on the effect it concerns. Null for an action that was never settled */
   settlement?: ActionSettlement | null;
@@ -4298,6 +4300,58 @@ export type PluginUninstallResult = {
   kept: PluginKept;
 };
 
+export type PluginServerInstanceCreate = {
+  /** the instance's connector name, unique among the organisation's connectors; its tools are `<name>__<operation>` */
+  name: string;
+};
+
+export type PluginServerInstance = {
+  /** the instance's connector name, whose routes configure it */
+  name: string;
+  /** the server of the plugin this is an instance of */
+  server: string;
+  /** the instance named after the server, created by the install; only an uninstall removes it */
+  default: boolean;
+  state: "unconfigured" | "starting" | "ready" | "failing";
+  /** the connector's own status the state is derived from */
+  status: string;
+  last_error: string | null;
+};
+
+export type PluginServerInstanceList = {
+  items: Array<PluginServerInstance>;
+};
+
+export type PluginProfileTool = {
+  name: string;
+  access: "read" | "write" | "admin";
+  description?: string | null;
+};
+
+export type PluginProfileImplementation = {
+  /** the plugin whose server implements the profile */
+  plugin: string;
+  server: string;
+  /** the default instance first, then the named ones */
+  instances: Array<PluginServerInstance>;
+};
+
+export type PluginProfile = {
+  name: string;
+  /** the plugin that declares the profile */
+  plugin: string;
+  /** `<plugin>/<name>@<version>`, as `implements` and an agent's `profile` entry write it */
+  profile: string;
+  version: number;
+  description: string;
+  tools: Array<PluginProfileTool>;
+  implementations: Array<PluginProfileImplementation>;
+};
+
+export type PluginProfileList = {
+  items: Array<PluginProfile>;
+};
+
 export type PluginUpgrade = {
   /** an exact version or a range; absent, the newest admissible */
   version?: string;
@@ -6840,6 +6894,8 @@ export type DemoHistoryCounts = {
   findings: number;
   /** Requests that wait for a person (`pending`). */
   pending: number;
+  /** Governed actions its transitions proposed (`actions`), pending or done. */
+  actions?: number;
 };
 
 /** What removing a project's imported demonstration history deleted (ADR 0216); all zero when nothing was imported. */
@@ -6852,6 +6908,8 @@ export type DemoHistoryRemoval = {
   cost_lines: number;
   /** The declared cost of the removed cost lines, in USD. */
   cost_usd?: number;
+  /** Governed actions an import proposed (`imported`), with their effects' log. */
+  actions?: number;
 };
 
 export type InboundEvent = S.InboundEvent;
@@ -6940,6 +6998,7 @@ export interface Operations {
   createOrgGroup: { method: "POST"; path: "/orgs/{org}/groups"; body: OrgGroupCreate; response: OrgGroup };
   createOutpost: { method: "POST"; path: "/orgs/{org}/outposts"; body: OutpostCreate; response: Outpost };
   createOutpostEnrolment: { method: "POST"; path: "/orgs/{org}/outposts/{slug}/enrolments"; body: OutpostEnrolmentCreate; response: OutpostEnrolmentCreated };
+  createPluginServerInstance: { method: "POST"; path: "/orgs/{org}/plugins/{name}/servers/{server}/instances"; body: PluginServerInstanceCreate; response: PluginServerInstance };
   createProject: { method: "POST"; path: "/orgs/{org}/projects"; body: ProjectCreate; response: Project };
   createProjectKnowledgeBase: { method: "POST"; path: "/projects/{id}/knowledge"; body: ProjectKnowledgeBaseCreate; response: KnowledgeBase };
   createProjectMemory: { method: "POST"; path: "/projects/{id}/memories"; body: ProjectMemoryCreate; response: MemoryStore };
@@ -6973,6 +7032,7 @@ export interface Operations {
   deleteOrgSaml: { method: "DELETE"; path: "/orgs/{org}/saml"; body: never; response: void };
   deleteOutboundProxy: { method: "DELETE"; path: "/orgs/{org}/outbound-proxy"; body: never; response: void };
   deleteOutpost: { method: "DELETE"; path: "/orgs/{org}/outposts/{slug}"; body: never; response: void };
+  deletePluginServerInstance: { method: "DELETE"; path: "/orgs/{org}/plugins/{name}/servers/{server}/instances/{instance}"; body: never; response: void };
   deleteProject: { method: "DELETE"; path: "/projects/{id}"; body: never; response: void };
   deleteTeamsDelivery: { method: "DELETE"; path: "/orgs/{org}/assistants/{slug}/delivery/teams"; body: never; response: void };
   deleteTrackerIdentity: { method: "DELETE"; path: "/orgs/{org}/members/{user_id}/tracker-identities/{tracker}"; body: never; response: void };
@@ -7262,6 +7322,8 @@ export interface Operations {
   listPlatformModels: { method: "GET"; path: "/platform/models"; body: never; response: GatewayModelPage };
   listPluginApprovals: { method: "GET"; path: "/orgs/{org}/plugin-approvals"; body: never; response: PluginApprovalList };
   listPluginAssistants: { method: "GET"; path: "/orgs/{org}/plugins/{name}/assistants"; body: never; response: PluginAssistantList };
+  listPluginProfiles: { method: "GET"; path: "/orgs/{org}/plugin-profiles"; body: never; response: PluginProfileList };
+  listPluginServerInstances: { method: "GET"; path: "/orgs/{org}/plugins/{name}/servers/{server}/instances"; body: never; response: PluginServerInstanceList };
   listPluginSources: { method: "GET"; path: "/orgs/{org}/plugin-sources"; body: never; response: PluginSources };
   listPlugins: { method: "GET"; path: "/orgs/{org}/plugins"; body: never; response: PluginList };
   listProcedures: { method: "GET"; path: "/procedures"; body: never; response: Array<ProcedureSummary> };
@@ -7404,6 +7466,11 @@ export interface Operations {
   searchRunKnowledge: { method: "POST"; path: "/internal/runs/{id}/knowledge/search"; body: KnowledgeSearchRequest; response: KnowledgeSearchResult };
   searchRunMemory: { method: "POST"; path: "/internal/runs/{id}/memory/search"; body: RunMemorySearch; response: Array<RunMemoryHit> };
   sendMyConversationMessage: { method: "POST"; path: "/me/conversations/{conversation_id}/messages"; body: ConversationMessageCreate; response: AgentResponse };
+  servicenowWebhook: { method: "POST"; path: "/webhooks/servicenow"; body: {
+  [key: string]: unknown;
+} | Array<{
+  [key: string]: unknown;
+}>; response: WebhookAck };
   setAgentReleasePolicy: { method: "PUT"; path: "/orgs/{org}/agents/{slug}/release-policy"; body: AgentReleasePolicy; response: Agent };
   setConnectorSecret: { method: "PUT"; path: "/projects/{id}/connectors/{kind}/secrets/{field}"; body: SecretValue; response: Connector };
   setOrgConnectorSecret: { method: "PUT"; path: "/orgs/{org}/connectors/{name}/secrets/{field}"; body: SecretValue; response: OrgConnector };

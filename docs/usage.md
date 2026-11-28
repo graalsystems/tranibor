@@ -455,7 +455,7 @@ vendor). `ready` is true when no item is `todo`.
 | `connector-<kind>-secrets` | a secret field of the type is not set (webhook secrets excepted) | |
 | `connector-<kind>-stale` | | the last passing test is older than 7 days |
 | `github-app-<kind>` | the repository's owner has no installation claimed by the organisation ([ADR 0073](adr/0073-github-app-installations-are-discovered-not-typed.md)); `not_needed` without an App | |
-| `runtime-class` | the policy says `sandbox.runtime: gvisor` and the `agent_sandbox` warm pool runs another RuntimeClass (`global.runner.runtimeClass`): every run would be refused at start. Not listed for another executor, under fakes, when the policy asks for none, or when the deployment never set `global.runner.runtimeClass` (the pool's class is then unknown) | |
+| `runtime-class` | the policy says `sandbox.runtime: gvisor` (or `kata`) and the deployment cannot give it: the `agent_sandbox` warm pool runs another RuntimeClass, or, under any executor, `global.runner.runtimeClass` is not a class of that family (`kata-vm-isolation` or `runc` for `gvisor`): every run would be refused at start. Done, naming the class, when `k8s_job` or `tekton` runs it. Not listed for another executor, under fakes, when the policy asks for none, or when the deployment never set `global.runner.runtimeClass` (its class is then unknown); under `k8s_job` and `tekton` neither when it is set empty (the pod names `gvisor` or `kata` itself, which only the cluster can judge) | |
 | `agent-isolation` | the deployment runs every agent in a container of its own (`global.runner.agentIsolation: container`, [ADR 0146](adr/0146-the-runner-and-the-agent-do-not-share-a-container.md)) and the project's executor does not declare `separate_agent`: every run would be refused at start, with the same sentence. Under `process` it is listed only in `staging` and `prod` ([ADR 0222](adr/0222-an-agent-does-not-ship-unisolated-in-production-without-a-named-opt-out.md)): `todo` when every run would be refused, `check` when the operator named `TRANIBOR_AGENT_ISOLATION=none-accepted`. Not listed otherwise, nor under fakes | |
 | `repository` | a repository is needed and has no URL | |
 | `repository-checks` | | no `delivery.repo.test_command` and no `dod.facts`: the runner measures nothing |
@@ -3576,16 +3576,17 @@ long after signing in — and the journal, key by key.
 ## 5. Let a ticket run
 
 Label a ticket `agent-ready` in your tracker (or create it in Tranibor with
-`tracker: internal`). The platform starts one workflow per ticket, with a deterministic id —
+`tracker: internal`). A tracker without labels (ServiceNow) starts its items by a project's start rule
+instead, such as `item_type: incident` with `states: [New]`. The platform starts one workflow per ticket, with a deterministic id —
 so a webhook delivered twice starts nothing twice. If a webhook is lost, a reconciliation
 pass every 60 seconds catches up.
 
 You can also file a work item yourself. On a project's board, **New work item** opens a drawer: the workflow, the inputs that workflow declares, a title, a description, a size and an optional budget (which only tightens the workflow's). MCP does the same with `create_work_item`. With
-an internal tracker (or none) the platform mints the key. With GitHub, Jira, Azure Boards or GitLab it creates
-the issue there first (Azure Boards: a work item, tagged), labelled `source:tranibor` and never `agent-ready`, and records the work
+an internal tracker (or none) the platform mints the key. With GitHub, Jira, Azure Boards, ServiceNow or GitLab it creates
+the issue there first (Azure Boards: a work item, tagged; ServiceNow: an incident, once per text, by its `correlation_id`, and without labels), labelled `source:tranibor` and never `agent-ready`, and records the work
 item under the issue's key, with its creation inputs, workflow and budget (ADR 0059). The tracker's
 credentials need the right to create issues (GitHub App: *Issues: read and write*; Jira: create
-issue on the project; Azure Boards: *Create work items* on the project; GitLab: `api` scope). If the tracker refuses, you get a 502 and nothing is created.
+issue on the project; Azure Boards: *Create work items* on the project; ServiceNow: `itil`, which creates incidents; GitLab: `api` scope). If the tracker refuses, you get a 502 and nothing is created.
 
 A `/tranibor approve`, `reject`, `answer` or `scope` comment on a routed ticket does nothing to the
 workflow: a decision stays in the console, after a fresh sign-in. Tranibor replies on the ticket with a
@@ -3596,7 +3597,7 @@ verified by its HMAC (`TRANIBOR_GITHUB_WEBHOOK_SECRET` is set), by a github.com 
 of the project's organisation. The command runs with that member's own rights (a developer or
 above), is audited as `workitem.pause`, `workitem.resume` or `workitem.stop` on the channel `tracker`,
 and Tranibor confirms on the ticket. A login is never matched, so a renamed account inherits nothing.
-Jira, Azure Boards and GitLab comments, and any delivery that carries only the shared secret, are never honoured: a
+Jira, Azure Boards, ServiceNow and GitLab comments, and any delivery that carries only the shared secret, are never honoured: a
 display name or a username is not a stable identity. Anyone else gets the console link, with a note on
 how to link their account. A reply that cannot be posted never fails the webhook.
 

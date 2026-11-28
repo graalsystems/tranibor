@@ -197,7 +197,6 @@
 2	apps/api/tests/test_delegations.py
 2	apps/api/tests/test_deliverables_api.py
 8	apps/api/tests/test_delivery_sections_migration.py
-4	apps/api/tests/test_demo_history_import.py
 3	apps/api/tests/test_demo_history_pending.py
 1	apps/api/tests/test_demo_inline_worker.py
 1	apps/api/tests/test_device_sign_in.py
@@ -469,7 +468,7 @@
 2	apps/web/src/mocks/joiners-leavers.json
 1	apps/web/src/mocks/paging.ts
 1	apps/web/src/mocks/plugins.ts
-145	apps/web/src/mocks/procedures.json
+87	apps/web/src/mocks/procedures.json
 4	apps/web/src/mocks/procedures.ts
 1	apps/web/src/mocks/theme-sample.ts
 148	apps/web/src/styles/theme.css
@@ -505,7 +504,7 @@
 2	apps/web/tests/mcp-gateway.test.tsx
 1	apps/web/tests/organisation-theme.test.tsx
 3	apps/web/tests/plugins-page.test.tsx
-3	apps/web/tests/procedure-panel.test.tsx
+1	apps/web/tests/procedure-panel.test.tsx
 3	apps/web/tests/project-settings.test.tsx
 2	apps/web/tests/proxy.test.ts
 2	apps/web/tests/remembered-org.test.ts
@@ -576,7 +575,7 @@
 2	charts/tranibor/templates/guard.yaml
 2	charts/tranibor/templates/hosted-images-policy.yaml
 3	charts/tranibor/templates/monitoring.yaml
-30	charts/tranibor/templates/networkpolicies.yaml
+31	charts/tranibor/templates/networkpolicies.yaml
 3	charts/tranibor/templates/outposts-door.yaml
 1	charts/tranibor/templates/plugin-servers-rbac.yaml
 1	charts/tranibor/templates/values/keys/merged/first.yaml
@@ -699,7 +698,6 @@
 1	examples/agents/plain/src/choregos_agent_examples/__init__.py
 1	examples/agents/pydantic-ai/pyproject.toml
 1	examples/agents/pydantic-ai/src/pydantic_ai_triager/__init__.py
-2	examples/demo-plugin-servers/servicenow.yaml
 1	examples/hosted/README.md
 2	examples/hosted/agent-framework-foundry/main.py
 2	examples/hosted/claude-agent-sdk-node/package-lock.json
@@ -760,7 +758,7 @@
 1	packages/adapters/src/tranibor_adapters/fakes/batch.py
 1	packages/adapters/src/tranibor_adapters/fakes/forge_accounts.py
 2	packages/adapters/src/tranibor_adapters/fakes/github_app.py
-3	packages/adapters/src/tranibor_adapters/fakes/in_process_plugin_servers.py
+1	packages/adapters/src/tranibor_adapters/fakes/in_process_plugin_servers.py
 1	packages/adapters/src/tranibor_adapters/fakes/oauth_provider.py
 5	packages/adapters/src/tranibor_adapters/fakes/plugin_tracker.py
 1	packages/adapters/src/tranibor_adapters/fakes/scenes.py
@@ -1405,7 +1403,7 @@
 1	tests/fixtures/plugins/investment-assistant/plugin.yaml
 1	tests/fixtures/plugins/investment-assistant/workflows/morning-brief.yaml
 1	tests/fixtures/plugins/investment-assistant/workflows/threshold-alert.yaml
-2	tests/fixtures/plugins/servicenow/evals/matrix/itsm-triage-similar-incidents.yaml
+1	tests/fixtures/plugins/servicenow/evals/matrix/itsm-triage-similar-incidents.yaml
 1	tests/fixtures/plugins/servicenow/plugin.yaml
 2	tests/fixtures/plugins/servicenow/servers/servicenow.yaml
 1	tests/fixtures/repos/node-toy/README.md
@@ -1435,7 +1433,7 @@
 2	tests/live/test_keycloak_exchange_live.py
 4	tests/live/test_llm_guard_live.py
 5	tests/live/test_otel_collector_live.py
-11	tests/live/test_servicenow_live.py
+13	tests/live/test_servicenow_live.py
 1	tests/live/test_vault_transit_temporal_keys_live.py
 5	tests/packaging/conftest.py
 10	tests/packaging/test_console_scripts.py
@@ -1447,7 +1445,6 @@
 3	tests/packaging/test_outpost_image.py
 1	tests/packaging/test_python_toy_brings_its_test_runner.py
 3	tests/packaging/test_workspace_python_is_not_the_runner.py
-1	tests/procedures/test_export_docs.py
 2	tests/test_runner_git_dir_in_tests.py
 1	tests/testkit/src/tranibor_testkit/api.py
 1	tests/testkit/src/tranibor_testkit/delivery/shipped_workflows.py
@@ -1476,11 +1473,11 @@
 420	tools/load/results/2026-11-26-single-node-0.30.0.json
 420	tools/load/results/2026-11-26-single-node-inbox.json
 420	tools/load/results/2026-11-26-single-node-main.json
+420	tools/load/results/2026-11-27-single-node-worker-pool.json
 2	tools/load/single_node_load.py
 2	tools/local_install_check.py
 1	tools/package_charts.py
 1	tools/plugins/update_lock.py
-2	tools/procedures/export_docs.py
 9	tools/rename_env_vars.py
 27	tools/rename_python_packages.py
 3	tools/rename_tenant_names.py

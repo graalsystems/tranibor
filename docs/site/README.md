@@ -1,7 +1,7 @@
 # The public user documentation: how to write it
 
 This folder is the source of the public documentation of Tranibor, published at
-<https://graal.systems/en/docs/agentic-platform/>, beside the other products of graal (ADR 0228): the
+<https://graal.systems/en/docs/agentic-platform/>, beside the other products of graal (ADR 0229): the
 site's repository imports this folder at each release tag, with the connector pages. A change made here
 is published with the next release. This page is for the people who write it. It is not published: the
 build (`website/`, ADR 0185, which only proves the pages build here) leaves every `README.md` out.

@@ -50,8 +50,8 @@ off, no endpoint) says `not applicable` and why. The command exits 1 when any ch
 reach the API server.
 
 The last three checks need pods, so the command creates one namespace of its own
-(`tranibor-preflight-…`), a NetworkPolicy that mirrors `tranibor-runner-egress` (DNS to `kube-system`,
-nothing else), and three small pods admitted under the `restricted` Pod Security level: a server, a probe
+(`tranibor-preflight-…`), a NetworkPolicy that mirrors `tranibor-runner-egress` (DNS to the resolver `networkPolicies.dns`
+names in the values files given with `-f`, `kube-system` by default; nothing else), and three small pods admitted under the `restricted` Pod Security level: a server, a probe
 under no policy (the baseline: without it, "denied" could mean "down"), and a probe with the runner pods'
 labels, which runs the egress gate's own loop (three failed attempts in a row, one-second connection
 timeouts, 0.25 s apart) against the gate's target, then against the server. The namespace is deleted at the
@@ -82,7 +82,7 @@ this page when it differs from the record, and any page that calls a provider su
 | :-- | :-- | :-- | :-- | :-- | :-- | :-- |
 | The first operator's dev cluster (bare metal) | k3s 1.31 | gVisor (`gvisor` RuntimeClass) | Cilium 1.16 | `agent_sandbox`, `k8s_job` | 2026-11-21, 0.27.17: real agent runs on both executors, the agent's own container under gVisor, the egress gate, the operator's suspension and resumption (`docs/plan/status/S65.md`, `docs/adr/0146-the-runner-and-the-agent-do-not-share-a-container.md`) | **supported** |
 | The first operator's production cluster (bare metal) | k3s 1.31 | gVisor (`gvisor` RuntimeClass) | Cilium 1.16 | `agent_sandbox`, `k8s_job` | 2026-11-20, 0.27.16: real agent runs on the warm pool and on k8s_job, the agent's own container under gVisor (`docs/plan/status/S65.md`, `docs/adr/0146-the-runner-and-the-agent-do-not-share-a-container.md`) | **supported** |
-| kind (CI and development) | kind, Kubernetes 1.34.0 | runc | Calico 3.28.2 | `k8s_job` | 2026-11-12: the outposts end to end (the chart's door, the real daemon) on kind-tranibor; the hosted pods on k8s_job (S41-24, undated) (`docs/plan/status/S65.md`, `docs/plan/status/S41.md`) | **supported** |
+| kind (CI and development) | kind, Kubernetes 1.34.0 | runc | Calico 3.28.2 | `k8s_job` | 2026-11-27, chart 0.30.0 with S87-09, images built from that tree: tools/cluster-proof/proof.sh from a clean install - the preflight, the all-in-one chart (with tools/cluster-proof/small-node.yaml), an agent pod's reach, the object store, the egress gate's first packets, the agent's own container, one work item to approved (S87-09); before it, the outposts end to end and the hosted pods on k8s_job (S41-24) (`docs/plan/status/S87.md`, `docs/plan/status/S65.md`, `docs/plan/status/S41.md`) | **supported** |
 | One k3s node (the single-node profile) | k3s v1.35.5 in k3d 5.9.0 | runc | k3s's embedded kube-router | `k8s_job` | 2026-11-18, main at c8cb64fdc: install, a work item to approved, backup, the node destroyed, restore (`tools/single-node/proof.sh`) (`docs/plan/status/S80.md`, [run](https://github.com/graalsystems/tranibor/actions/runs/44275902560)) | **supported** |
 | Azure Container Apps, the ACA executor alone (no installation of the platform on Azure) | Container Apps jobs, Consumption environment | Container Apps | none | `aca` | 2026-11-25, 0.29.4 (runner image with `launcher --until-file`, built from this tree): the executor's own two-container job on a real subscription (francecentral), the agent's container out of the runner's secrets, the execution ending with the runner (S87-07, S87-08); the six earlier live tests of S13-05 (`docs/plan/status/S87.md`, `tests/live/test_aca_two_containers_live.py`, `docs/runbooks/aca-live.md`) | **supported** |
 | Amazon EKS | — | — | — | — | never run | **unknown** |
@@ -94,11 +94,26 @@ this page when it differs from the record, and any page that calls a provider su
 
 <!-- support-matrix:end -->
 
+**The install proof.** `tools/cluster-proof/proof.sh`, given a kube context and the site's domain, runs the
+preflight above, installs the chart (`values/all-in-one.yaml`, then a provider profile and the files you
+give), checks from a pod with an agent's labels that the API, the gateway, the memory and the egress proxy
+open and PostgreSQL, Temporal and the object store do not, writes, reads back and deletes an object through
+the API's own object store settings, checks that an agent pod's first packet out is refused (the egress
+gate), runs the agent-isolation probe under the deployment's RuntimeClass, and carries one work item to
+`approved` (its agent simulated). Whatever the outcome it removes the release and its namespace
+(`PROOF_KEEP=1` keeps them), keeps the evidence (and, on a failure, every pod's description and logs), and
+archives it as `<PROOF_EVIDENCE>.tar.gz`. `tools/cluster-proof/cluster.sh up kind|k3d <name> <domain>` makes
+a throwaway local cluster what a managed one gives (Calico on kind, k3s's own engine on k3d; a default
+IngressClass; the site's names resolving from the pods to the ingress controller) and loads the images
+of a commit (`PROOF_LOAD_IMAGES`, with `PROOF_IMAGE_TAG`). The profile is sized for 8 vCPU: on a 4 vCPU
+node, add `tools/cluster-proof/small-node.yaml`, which lowers only the platform's CPU requests so that an
+agent pod is scheduled beside it. The `cluster-proof` CI job runs both, on kind and on k3d.
+
 ## Install
 
 ```bash
 helm upgrade --install tranibor oci://ghcr.io/graalsystems/charts/tranibor \
-  --version 0.30.0 --namespace tranibor --create-namespace \
+  --version 0.30.1 --namespace tranibor --create-namespace \
   -f my-values.yaml
 ```
 
@@ -120,7 +135,7 @@ run on each provider proves them; the support matrix says which have one.
 | What | The setting | Default |
 | :-- | :-- | :-- |
 | The Kubernetes version | `kubeVersion: ">=1.29.0-0"` in `Chart.yaml`: Helm and Argo CD refuse an older cluster before anything is applied. `-0` admits the providers' suffixed versions (`v1.29.4-eks-…`, `v1.30.5-gke.…`) | — |
-| The cluster's resolver | `networkPolicies.dns`: `namespace`, `podLabels` (its pods, as `matchLabels`), `cidrs` (addresses no namespace holds), `ports` (`[{port, protocol}]`, for every policy at once). An empty `namespace` with no `cidrs` fails the render | `kube-system`, every pod, no address; UDP 53 for the platform's own pods, UDP and TCP 53 for the runner pods, the egress proxy, the outposts' door and the builder (what each policy always opened) |
+| The cluster's resolver | `networkPolicies.dns`: `namespace`, `podLabels` (its pods, as `matchLabels`), `cidrs` (addresses no namespace holds), `ports` (`[{port, protocol}]`, for every policy at once). An empty `namespace` with no `cidrs` fails the render. The policies the platform writes itself follow it too (#2277): the chart renders it into the ConfigMap `tranibor-dns-policy`, which the API and every worker read as `TRANIBOR_DNS_POLICY`, so a plugin server's NetworkPolicy (and its CiliumNetworkPolicy's `dns` rule) and a project namespace's `allow-platform-egress` and `tranibor-egress-out` open the same resolver. It is rendered whether or not `networkPolicies.enabled` is, and `global.extraEnv` may not set it | `kube-system`, every pod, no address; UDP 53 for the platform's own pods, UDP and TCP 53 for the runner pods, the egress proxy, the outposts' door and the builder (what each policy always opened). Written by code: UDP and TCP 53 for a plugin server, UDP 53 for a project namespace, and with Cilium CoreDNS's pods (`k8s-app: kube-dns`) on 53, as before |
 | The Prometheus Operator's types | `monitoring.skipCrdCheck`: rendered when the cluster serves them, or when this says so for an offline render ([Verifying an installation](#verifying-an-installation)) | `false` |
 | TLS on an Ingress | `tranibor-api.ingress.tls`, `tranibor-web.ingress.tls` (`kind: ingress`): the Ingress's `spec.tls`, as written | `[]` |
 | The outposts door's timeouts | `global.outposts.door.ingressController` (`ingress-nginx` or `""`) and `global.outposts.door.annotations`, verbatim ([Outposts](#outposts-adrs-0147-0149)) | `ingress-nginx` |
@@ -162,6 +177,34 @@ Under another Ingress controller, the door's equivalents of ingress-nginx's read
 are that controller's: for example NGINX Inc.'s `nginx.org/proxy-read-timeout: "60s"` and
 `nginx.org/proxy-buffering: "false"`, or OpenShift's router `haproxy.router.openshift.io/timeout: 60s`
 (from their documentation, not run).
+
+### Provider profiles
+
+`charts/tranibor/values/{gke,eks,aks}.yaml` hold what differs per provider and nothing else, each value
+commented with the cluster setting it relies on. A profile is layered on the all-in-one profile and before
+the site's own file:
+
+```bash
+helm install tranibor charts/tranibor -n tranibor --create-namespace \
+  -f charts/tranibor/values/all-in-one.yaml -f charts/tranibor/values/<gke|eks|aks>.yaml -f my-site.yaml
+```
+
+| Profile | Agent pods' RuntimeClass (`global.runner.runtimeClass`) | Routes | DNS, volumes | What the cluster needs | Proved |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| `gke.yaml` | `gvisor` (GKE Sandbox) | the API and the console as HTTPRoutes on the operator's Gateway (class `gke-l7-global-external-managed`); Keycloak through GKE's Ingress (annotation `kubernetes.io/ingress.class: gce`) | NodeLocal DNSCache's `169.254.20.10/32` beside kube-dns; the default `standard-rwo` | `--enable-dataplane-v2`, `--addons NodeLocalDNS`, `--gateway-api=standard`, a node pool with `--sandbox type=gvisor --image-type cos_containerd` beside a non-sandbox one | the render only |
+| `eks.yaml` | `""`: runc, the cluster's default (EKS has no managed sandboxed runtime); the agent is separated by its own container | one ALB (`alb`, `target-type: ip`, one `group.name`) for the API, the console and Keycloak | the defaults; `gp2` for every volume (a cluster made on 1.30 or later has no default StorageClass) | the VPC CNI add-on with `{"enableNetworkPolicy": "true"}`, the AWS Load Balancer Controller, the EBS CSI driver add-on | the render only |
+| `aks.yaml` | `kata-vm-isolation` (AKS pod sandboxing) | the application routing add-on's class, `webapprouting.kubernetes.azure.com` | the defaults; the default `managed-csi` | `--os-sku AzureLinux --workload-runtime KataVmIsolation`, `--network-dataplane cilium`, `az aks approuting enable` | the render, and installed on AKS 1.35 (S87-13) |
+
+**What the tests prove** (`tests/charts/test_provider_profiles.py`): each profile renders on the all-in-one
+profile and kubeconform accepts every object, strictly, with no schema skipped (the HTTPRoutes against a
+pinned CRD catalogue); a profile that names a RuntimeClass puts it on the warm pool's template (the runner's
+container and the agent's own container, one pod) and hands it to the API and every worker, from which a
+`k8s_job` Job's pod takes it; and no profile changes `global.runner.agentIsolation` (`container`), its opt-out,
+the executor or the egress gate. **What they do not prove**: that a GKE or EKS cluster runs the profile; no such
+cluster ran it, and the support matrix above says so. The questions a run there answers first (S87-11, S87-12):
+whether GKE Sandbox refuses or ignores the agent pods' `seccompProfile: RuntimeDefault`, the GKE Gateway's
+health check of the API (`/` unless a HealthCheckPolicy says otherwise), Keycloak's behind GKE's Ingress, and
+the VPC CNI's timing on a new agent pod's policy (the egress gate stays on).
 
 ## Dependencies: embedded or external
 
@@ -938,12 +981,16 @@ until the real run gets a 409: it cannot read a run's token (the assignment is s
 pod's key), but it can deny the run its sandbox.
 
 Every pod an agent runs in carries the same labels, whichever executor started it (the warm pool's
-template and `k8s_job`'s Jobs): `app.kubernetes.io/name: choregos-runner`, `app.kubernetes.io/component:
-runner`, and `tranibor/sandbox: "true"` with, until 0.32.0, its former `choregos/sandbox: "true"`. A
+template, `k8s_job`'s Jobs and the agent stage of `tekton`'s PipelineRuns): `app.kubernetes.io/name:
+choregos-runner`, `app.kubernetes.io/component: runner`, and `tranibor/sandbox: "true"` with, until 0.32.0, its former `choregos/sandbox: "true"`. A
 platform that holds agent pods with a policy of its own (a Cilium refusal of everything but the API, the
 model gateway, the egress proxy and the memory, say) selects `tranibor/sandbox: "true"` (a policy written
 before 0.30.0 selects the former key, which still matches) and holds both. Up to 0.27.17 a `k8s_job` pod lacked that label and was outside
-such a policy (finding #2082); `tests/charts/test_run_pod_labels.py` fails when the two sets part again.
+such a policy (finding #2082), and up to 0.30.0 a `tekton` agent stage's pod lacked all three (finding #2278);
+`tests/charts/test_run_pod_labels.py` fails when the sets part again. On Tekton the labels are the agent
+stage's embedded Task's `metadata.labels`, which Tekton gives its TaskRun and pod (a `podTemplate` takes no
+labels); the clone's pod (the catalogue's `git-clone`, which runs nothing of the agent's and reaches the git
+host) does not carry them.
 
 How a run goes ([ADR 0053](adr/0053-agent-sandbox-as-built.md)): the executor writes the run's
 token into a Secret owned by the run's `SandboxClaim`; the controller binds a warm sandbox to
@@ -981,7 +1028,9 @@ and the launcher's port. Tekton waits for a sidecar to be ready before the first
 `await-sidecar-readiness: "true"`; the sidecar's startup probe is the launcher listening) and stops it
 after the last step; with Tekton's `enable-kubernetes-sidecar` feature flag (Kubernetes 1.29+) the sidecar
 is a native one. The executor renders the same Task for either: Tekton's controller makes the difference.
-Both were run on kind (runc) and on AKS (Kata) with Tekton Pipelines v1.6.0 (S87-06), not under gVisor.
+Both were run on kind (runc) and on AKS (Kata) with Tekton Pipelines v1.6.0 (S87-06). Under gVisor
+every step of the agent stage fails, `failed to load /tekton/bin/entrypoint: permission denied` (#2361):
+do not set `global.runner.runtimeClass: gvisor` with the `tekton` executor.
 A Tekton sidecar needs no Kubernetes version of its own,
 so `tekton` does not refuse an older cluster as `k8s_job` does.
 
@@ -2173,7 +2222,11 @@ instant, before the runner.
 
 **What it does.** Every pod that runs agent code gets, as its FIRST init container, `egress-gate`: the
 `k8s_job` pod (before the ADR 0146 agent container and a hosted agent's sidecar) and the `agent_sandbox`
-template (before the ADR 0146 agent container). It runs from the runner's image (`python -m tranibor_core.egress_gate`), tries a
+template (before the ADR 0146 agent container). On `tekton` it is the agent stage's FIRST step,
+`egress-gate` (finding #2278): a Tekton `podTemplate` takes no init containers, and Tekton runs a Task's
+steps in order, so the runner's step starts only once the gate exited 0. The agent's sidecar under
+`container` starts with the pod, before the gate ends, as Tekton starts sidecars before the first step: it
+holds only the launcher, which runs nothing of the agent's until the runner's step asks it. It runs from the runner's image (`python -m tranibor_core.egress_gate`), tries a
 direct TCP connection to `target` again and again, and exits 0 once three attempts in a row did not
 connect (refused, reset, unreachable or timed out: a REJECT rule answers like a closed port, a DROP rule
 like a dead host). An attempt that connects starts the count again. Still open after
@@ -2244,7 +2297,7 @@ catalogue). A ticket still in its initial state after fifteen minutes is not wai
 dead; `temporal workflow describe` says why. `demo/README.md` has the rest, including what
 this bench does **not** prove.
 
-**Hardened runtime for agent pods.** `global.runner.runtimeClass` (gVisor, Kata; `""` = the cluster's) applies to every agent pod unless the project policy demands gVisor, which always wins. It is the RuntimeClass of the `agent_sandbox` warm pool's template and reaches the API and every worker (`TRANIBOR_RUNNER_RUNTIME_CLASS`); it is deliberately not set by default. An install that sets only `tranibor-orchestrator.runner.runtimeClass` renders as before, but the API is then told nothing and cannot judge a gVisor policy (no `runtime-class` item, no false alarm); both set must agree, else the render is refused. With `global.runner.runtimeClass` set, a project whose policy asks for gVisor on a pool that does not run it sees a `runtime-class` item in its readiness (`docs/usage.md`) instead of a run stuck in `queued`. The strict Kyverno rule in `infra/policies/pod-security.yaml` refuses any pod of a platform or project namespace without a non-root, seccomp-profiled security context — the chart's own pods are checked against it by `tests/charts`.
+**Hardened runtime for agent pods.** `global.runner.runtimeClass` (gVisor, Kata; `""` = the cluster's) applies to every agent pod. A project policy's `sandbox.runtime` names a family, never a class: `gvisor` runs under the deployment's class when it is a gVisor class (`gvisor`, `runsc`), `kata` when it is a Kata class (`kata`, `kata-<flavour>`, so `kata-vm-isolation` on AKS), and either is refused at the run's start, with the sentence on the run and the work item escalated, when the deployment's class is of another family or is runc (a pod naming a class the cluster lacks is never admitted, and the run waited for its timeout); with no class set, the pod names the family itself (`gvisor`, `kata`), so a project can still ask for gVisor on a cluster that has it without making it every pod's (`tranibor_core.runtime_class`, finding #2349). It is the RuntimeClass of the `agent_sandbox` warm pool's template and reaches the API and every worker (`TRANIBOR_RUNNER_RUNTIME_CLASS`); it is deliberately not set by default. An install that sets only `tranibor-orchestrator.runner.runtimeClass` renders as before, but the API is then told nothing and cannot judge a gVisor policy (no `runtime-class` item, no false alarm); both set must agree, else the render is refused. With `global.runner.runtimeClass` set, a project whose policy asks for gVisor (or Kata) on a pool that does not run it, or on a deployment on `k8s_job` or `tekton` whose class is not of that family, sees a `runtime-class` item in its readiness (`docs/usage.md`) instead of a run stuck in `queued`. The strict Kyverno rule in `infra/policies/pod-security.yaml` refuses any pod of a platform or project namespace without a non-root, seccomp-profiled security context — the chart's own pods are checked against it by `tests/charts`.
 
 **Installing the admission policies.** `kubectl apply -k infra/policies` installs the five default ClusterPolicies; they need Kyverno ≥ 1.12 and the agent-sandbox operator's CRDs, nothing else (`tests/charts/test_policies_install_on_a_bare_cluster.py`). Where Tekton runs (`global.runner.executor: tekton`), add `kubectl apply -k infra/policies/tekton`: its `PipelineRun` rule is kept apart because Kyverno refuses a whole policy whose kinds the cluster does not know.
 
@@ -2276,7 +2329,7 @@ and Ecphoria the chart already carried, the two pieces a bare cluster lacked:
 | The egress proxy and NetworkPolicies | **On**, with the egress gate; the object store and Keycloak are walled like the PostgreSQL (the store admits only the API, the backup and its bucket Job; a runner reaches neither) |
 
 ```bash
-helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.30.0 \
+helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.30.1 \
   -n tranibor --create-namespace \
   -f values/all-in-one.yaml -f my-site.yaml     # all-in-one.yaml is in charts/tranibor/values/ of the chart
 ```
@@ -2796,7 +2849,7 @@ being killed by its liveness probe (#2139) can return to the defaults.
 
 ```bash
 curl -s https://<api-host>/edition
-{"edition":"community","features":[],"version":"0.30.0","publisher":null,"edition_version":null}
+{"edition":"community","features":[],"version":"0.30.1","publisher":null,"edition_version":null}
 ```
 
 `version` is the core's. `publisher` and `edition_version` are announced by the edition's plugin:
@@ -2879,7 +2932,9 @@ the chart already assumes.
 `TRANIBOR_GITHUB_WEBHOOK_SECRET` signs GitHub deliveries (HMAC). `TRANIBOR_GENERIC_WEBHOOK_SECRET` is
 the shared secret of every other webhook — Argo CD, Alertmanager, Jira, GitLab, Azure DevOps Boards, Repos
 and Pipelines (the password of the service hook's basic authentication, or an `X-Tranibor-Secret` header),
-Jenkins (`…/api/v1/webhooks/jenkins`, the secret in `X-Tranibor-Secret` or `?token=`) and **Tekton since
+Jenkins (`…/api/v1/webhooks/jenkins`, the secret in `X-Tranibor-Secret` or `?token=`), ServiceNow
+(`…/api/v1/webhooks/servicenow`, the secret in `X-Tranibor-Secret`; a ServiceNow tracker connector's own
+`webhook_secret` is accepted too, and then routes to that connector's projects only, ADR 0228) and **Tekton since
 0.10.1**: Tekton's CloudEvents sink is configured by URL and cannot add a header, so the secret goes in
 the sink URL, `…/api/v1/webhooks/tekton?token=<secret>` (the former spelling was removed in 0.24.0,
 see "Upgrading to 0.24"). On any deployed instance (`staging` or `prod`, or any instance served over https whatever its
@@ -3285,6 +3340,7 @@ and by every executor and the runner at run time, unless the operator names the 
 | `dev`, `test`, the fakes, `make demo` | Unchanged. | Nothing. |
 | `docker compose up` | Runs each agent in a container of its own (`TRANIBOR_RUNNER_AGENT_ISOLATION=container`), and the default `TRANIBOR_RUNNER_VERSION` is now `0.29.3` (it was `0.17.12`, which has no launcher): the first run pulls that runner image. | Update a `TRANIBOR_RUNNER_VERSION` pinned in `.env`: below `0.27.17` the image cannot isolate the agent. |
 | A cluster that has gVisor | Not defaulted: a pod naming a RuntimeClass the cluster lacks is never admitted, and the chart cannot look the class up under `helm template` or Argo CD. | Set `global.runner.runtimeClass: gvisor` (Landlock does not exist under gVisor, ADR 0094). |
+| A project whose policy sets `sandbox.runtime: gvisor` on a deployment whose `global.runner.runtimeClass` is not a gVisor class (`kata-vm-isolation` on AKS, `runc`), or `kata` on one that is not a Kata class | Since finding #2349, each run is refused at its start (`executor_configuration_refused`, the work item escalates with the sentence) and `/readiness` lists `runtime-class` as to do, whatever the executor; it used to name `gvisor` on the pod, which the cluster never admitted. A `kata` policy now runs under the deployment's Kata class (it used to run under whatever class the deployment named), and under `kata` when none is named. | Run the project on a deployment that offers the runtime, or change its policy's `sandbox.runtime`. |
 
 ## Upgrading to 0.29.0: software delivery lives in the `delivery` sections only
 

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tranibor API
-  version: 0.30.0
+  version: 0.30.1
   description: |
     The Tranibor platform API. The console and the CLI use this API and nothing else.
     Auth: an OIDC session (cookie) or `Authorization: Bearer <api_token>`.
@@ -5273,6 +5273,61 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+  /orgs/{org}/plugins/{name}/servers/{server}/instances:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/PluginName" }
+      - { $ref: "#/components/parameters/PluginServerName" }
+    get:
+      tags: [agents]
+      operationId: listPluginServerInstances
+      description: >-
+        The instances of one server of an installed plugin (ADR 0224 §3): the default instance, named after the
+        server, then the named ones, each an organisation connector with its own configuration, sealed secrets,
+        operations and Kubernetes objects. `state` is derived from the connector: `unconfigured` until its
+        configuration satisfies the server's schema, `starting` once deployed, `ready` after a check that reached
+        the server, `failing` after one that did not. Any member of the organisation reads it.
+      responses:
+        "200": { description: The instances, content: { application/json: { schema: { $ref: "#/components/schemas/PluginServerInstanceList" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [agents]
+      operationId: createPluginServerInstance
+      description: >-
+        Adds a named instance of a server of an installed plugin (ADR 0224 §3): a new organisation connector of that
+        name, `unconfigured`, with its own `_server_token`, its own `ConnectorOperation` rows at the floor of the
+        server's declaration, and its own Deployment, Service, NetworkPolicy and Secret. Its tools are
+        `<name>__<operation>`. 409 when the organisation already has a connector of that name. The connector routes
+        keep refusing to create a plugin's connector directly (ADR 0096 §4). Administrators of the organisation only,
+        as for installing a plugin. Audited as `org.connector.create`.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/PluginServerInstanceCreate" } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/PluginServerInstance" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/plugins/{name}/servers/{server}/instances/{instance}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/PluginName" }
+      - { $ref: "#/components/parameters/PluginServerName" }
+      - { $ref: "#/components/parameters/PluginInstanceName" }
+    delete:
+      tags: [agents]
+      operationId: deletePluginServerInstance
+      description: >-
+        Removes a named instance (ADR 0224 §3): its Kubernetes objects, its connector, its operations and its sealed
+        values. The default instance, named after the server, cannot be deleted alone: 409, uninstall the plugin.
+        Administrators of the organisation only. Audited as `org.connector.delete`.
+      responses:
+        "204": { description: Deleted }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
   /orgs/{org}/plugins/{name}/assistants:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -5630,6 +5685,21 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/plugin-profiles:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      tags: [agents]
+      operationId: listPluginProfiles
+      description: >-
+        The profiles the installed plugins declare (ADR 0224), each with its contract of tools and the servers that
+        say they implement it, with the instances the organisation runs of each. Read only and from what is
+        installed: the profile documents of the installed versions and the servers' `implements` as installed. A
+        profile no installed server implements has an empty `implementations`. Any member of the organisation reads it.
+      responses:
+        "200": { description: The profiles, content: { application/json: { schema: { $ref: "#/components/schemas/PluginProfileList" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /orgs/{org}/plugin-approvals:
     parameters: [{ $ref: "#/components/parameters/Org" }]
     get:
@@ -6314,6 +6384,18 @@ paths:
         - { name: Authorization, in: header, required: false, schema: { type: string }, description: "`Basic` whose password is the shared webhook secret" }
       requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
       responses: { "202": { description: Accepted, content: { application/json: { schema: { $ref: "#/components/schemas/WebhookAck" } } } } }
+  /webhooks/servicenow:
+    post:
+      tags: [webhooks]
+      security: []
+      operationId: servicenowWebhook
+      parameters:
+        - { name: X-Tranibor-Secret, in: header, required: false, schema: { type: string }, description: "The connector's `webhook_secret`, or the platform's shared webhook secret. Required." }
+      requestBody: { required: true, content: { application/json: { schema: { oneOf: [ { type: object, additionalProperties: true }, { type: array, items: { type: object, additionalProperties: true } } ] } } } }
+      responses:
+        "202": { description: Accepted, content: { application/json: { schema: { $ref: "#/components/schemas/WebhookAck" } } } }
+        "400": { description: The body is not what the Business Rule posts }
+        "401": { $ref: "#/components/responses/Unauthorized" }
   /webhooks/gitlab:
     post:
       tags: [webhooks]
@@ -7160,6 +7242,8 @@ components:
       description: a capability; the registry says which ones exist (`GET /connectors/types`, ADR 0034)
       schema: { type: string, pattern: "^[a-z][a-z0-9_]{1,31}$" }
     PluginName: { name: name, in: path, required: true, schema: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,62}$" } }
+    PluginServerName: { name: server, in: path, required: true, schema: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,62}$" } }
+    PluginInstanceName: { name: instance, in: path, required: true, schema: { type: string, pattern: "^[a-z][a-z0-9-]{1,47}$" } }
     OrgGroupSlug: { name: slug, in: path, required: true, schema: { type: string, pattern: "^[a-z][a-z0-9-]{1,62}$" } }
     OutpostSlug: { name: slug, in: path, required: true, schema: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,62}$" } }
     OutpostInstanceId: { name: instance_id, in: path, required: true, schema: { type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$" } }
@@ -8217,6 +8301,7 @@ components:
         project_slug: { type: [string, "null"] }
         created_at: { type: [string, "null"], format: date-time }
         finished_at: { type: [string, "null"], format: date-time }
+        imported: { type: boolean, description: "Proposed by a demonstration history import (ADR 0216, point 14): deciding it records the decision and plays nothing; its effects, when it is `succeeded`, were never played." }
         journal: { type: array, items: { $ref: "#/components/schemas/ActionEffect" } }
         settlement: { oneOf: [{ $ref: "#/components/schemas/ActionSettlement" }, { type: "null" }], description: "what a person recorded once the action was in doubt (`settleAction`): the same record as on the effect it concerns. Null for an action that was never settled" }
     ActionSettlementRequest:
@@ -11389,6 +11474,63 @@ components:
         version: { type: string }
         removed: { $ref: "#/components/schemas/PluginKept" }
         kept: { $ref: "#/components/schemas/PluginKept", description: "what the organisation changed, a project pins, or a kept agent still carries: now the organisation's own" }
+    PluginServerInstanceCreate:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { type: string, pattern: "^[a-z][a-z0-9-]{1,47}$", description: "the instance's connector name, unique among the organisation's connectors; its tools are `<name>__<operation>`" }
+    PluginServerInstance:
+      type: object
+      additionalProperties: false
+      required: [name, server, default, state, status, last_error]
+      properties:
+        name: { type: string, description: "the instance's connector name, whose routes configure it" }
+        server: { type: string, description: "the server of the plugin this is an instance of" }
+        default: { type: boolean, description: "the instance named after the server, created by the install; only an uninstall removes it" }
+        state: { type: string, enum: [unconfigured, starting, ready, failing] }
+        status: { type: string, description: "the connector's own status the state is derived from" }
+        last_error: { type: [string, "null"] }
+    PluginServerInstanceList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/PluginServerInstance" } }
+    PluginProfileTool:
+      type: object
+      additionalProperties: false
+      required: [name, access]
+      properties:
+        name: { type: string }
+        access: { type: string, enum: [read, write, admin] }
+        description: { type: [string, "null"] }
+    PluginProfileImplementation:
+      type: object
+      additionalProperties: false
+      required: [plugin, server, instances]
+      properties:
+        plugin: { type: string, description: "the plugin whose server implements the profile" }
+        server: { type: string }
+        instances: { type: array, items: { $ref: "#/components/schemas/PluginServerInstance" }, description: "the default instance first, then the named ones" }
+    PluginProfile:
+      type: object
+      additionalProperties: false
+      required: [name, plugin, profile, version, description, tools, implementations]
+      properties:
+        name: { type: string }
+        plugin: { type: string, description: "the plugin that declares the profile" }
+        profile: { type: string, description: "`<plugin>/<name>@<version>`, as `implements` and an agent's `profile` entry write it" }
+        version: { type: integer }
+        description: { type: string }
+        tools: { type: array, items: { $ref: "#/components/schemas/PluginProfileTool" } }
+        implementations: { type: array, items: { $ref: "#/components/schemas/PluginProfileImplementation" } }
+    PluginProfileList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/PluginProfile" } }
     PluginUpgrade:
       type: object
       additionalProperties: false
@@ -14105,6 +14247,7 @@ components:
         decisions: { type: integer }
         findings: { type: integer }
         pending: { type: integer, description: "Requests that wait for a person (`pending`)." }
+        actions: { type: integer, description: "Governed actions its transitions proposed (`actions`), pending or done." }
     DemoHistoryRemoval:
       type: object
       description: What removing a project's imported demonstration history deleted (ADR 0216); all zero when nothing was imported.
@@ -14116,6 +14259,7 @@ components:
         findings: { type: integer }
         cost_lines: { type: integer }
         cost_usd: { type: number, description: "The declared cost of the removed cost lines, in USD." }
+        actions: { type: integer, description: "Governed actions an import proposed (`imported`), with their effects' log." }
     InboundEvent: { $ref: "./schemas/inbound-event.schema.json" }
     ChoregosEvent: { $ref: "./schemas/event.schema.json" }
     HumanDecision: { $ref: "./schemas/human-decision.schema.json" }

@@ -6438,7 +6438,7 @@ stories:
       - "tests/docs/test_docs_site_pipeline.py refuses a release trigger"
     notes: "v0.29.4, published by hand, built the site and failed to deploy it: the github-pages environment deploys from main only. A release published by the release workflow (GITHUB_TOKEN) starts no workflow."
   - id: S84-09
-    title: "docs(site): the documentation is published on graal.systems only, no GitHub Pages (ADR 0228)"
+    title: "docs(site): the documentation is published on graal.systems only, no GitHub Pages (ADR 0229)"
     stream: S84
     sprint: 1
     priority: 5

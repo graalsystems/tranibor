@@ -30,7 +30,7 @@ def test_the_site_is_served_where_the_publishing_identity_says() -> None:
 
 
 def test_the_documentation_is_published_on_graal_systems_beside_the_other_products() -> None:
-    """ADR 0228: one documentation for every product of graal, on its site; never a second copy here."""
+    """ADR 0229: one documentation for every product of graal, on its site; never a second copy here."""
     url = urlparse(IDENTITY["documentation"])
     assert url.scheme == "https" and url.hostname == "graal.systems"
     assert url.path == "/en/docs/agentic-platform", "the site serves this product's pages there"
@@ -46,7 +46,7 @@ def test_the_site_reads_the_pages_of_this_repository() -> None:
 
 
 def test_the_workflow_only_builds_and_publishes_nothing() -> None:
-    """ADR 0228: the pages are proved here and published by graal.systems; no Pages deploy, no
+    """ADR 0229: the pages are proved here and published by graal.systems; no Pages deploy, no
     Pages permission, no schedule that would only have republished them."""
     text = WORKFLOW.read_text("utf-8")
     triggers = text.split("\npermissions:", 1)[0]
