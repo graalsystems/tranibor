@@ -1225,6 +1225,15 @@ is sound and not complete: it refuses what it cannot show to be inside, and the 
 the direction and the path (`list_notes of notes/notes@1, input does not accept what the profile
 accepts: /limit: maximum is 100 for the server but 200 for the profile`).
 
+**`pattern` and `format` are compared as text, not by meaning.** A bound (`minimum`, `maxLength`...) is
+compared by value, but a server's `pattern` or `format` must be **equal** to the profile's: a regex that
+accepts the same strings written another way (`^[a-z][-a-z0-9]*$` for `^[a-z][a-z0-9-]*$`), a stricter one,
+or a `format` another implies, is refused, though it may conform (the check is sound, not complete, and
+never evaluates a regex). When a profile constrains a string with a `pattern` or a `format`, **copy the
+profile's schema for that property into the server's `input_schema` and `output_schema`** instead of
+rewriting it. The message says it: ``/tag: `pattern` is '...' for the server but '...' for the profile
+(`pattern` is compared as written, not by meaning: copy the profile's)``. No richer comparison is planned.
+
 The profile of another plugin is a file: pass its plugin directory (or a folder of them) with
 `--profiles-from`. Without it the profile is not checked and validate says so. At install, the check runs
 again against the profiles stored with the **installed** version of the plugin that declares them, so a
