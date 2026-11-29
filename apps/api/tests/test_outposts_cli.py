@@ -15,7 +15,9 @@ contract's own model of a policy file and against the daemon's own command line.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import re
+import sys
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -26,6 +28,7 @@ import pytest
 import typer
 import yaml
 from httpx import ASGITransport, AsyncClient, Response
+from rich.console import Console
 from tranibor_contracts import OutpostPolicy
 from typer.testing import CliRunner, Result
 
@@ -49,6 +52,24 @@ class _Wire:
         """The test owns `http`."""
 
 
+def _at_the_width_of_the_environment() -> contextlib.ExitStack:
+    """The CLI's module-level consoles, drawn for one command at the width `COLUMNS` says now (#2356).
+
+    A Rich console reads `COLUMNS` once, when it is built, and keeps that width for good; built without
+    it, it reads `COLUMNS` at each print. The CLI's consoles are built when its modules are imported, and
+    a suite imports them at collection (`tests/docs/test_terminal_page.py` imports `tranibor_cli.main`),
+    before the fixture below sets `COLUMNS`: under `COLUMNS=80 pytest`, a table of nine columns then folds
+    its cells at 80 whatever this file sets. Alone, the file imports the CLI after its fixture, which is
+    why it passed alone. `packages/cli/tests/conftest.py` does the same for the CLI's own suite (#2350)."""
+    stack = contextlib.ExitStack()
+    for name, module in list(sys.modules.items()):
+        if name == "tranibor_cli" or name.startswith("tranibor_cli."):
+            for value in list(vars(module).values()):
+                if isinstance(value, Console):
+                    stack.enter_context(mock.patch.object(value, "_width", None))
+    return stack
+
+
 async def cli(http: AsyncClient, *words: str) -> Result:
     """Run `tranibor outposts <words>` for the organisation of the fixtures."""
     from tranibor_cli import main
@@ -63,7 +84,7 @@ async def cli(http: AsyncClient, *words: str) -> Result:
         return api
 
     def invoke() -> Result:
-        with mock.patch.object(main, "client", connected):
+        with mock.patch.object(main, "client", connected), _at_the_width_of_the_environment():
             return CliRunner().invoke(main.app, ["outposts", *words, "--org", kit.ORG])
 
     return await asyncio.to_thread(invoke)
@@ -151,6 +172,26 @@ async def test_an_outpost_is_created_listed_and_shown_with_the_keys_to_pin(
     assert taken.exit_code == 1 and f"409 — `{SLUG}` is already an outpost of {kit.ORG}" in said(taken)
     unknown = await cli(token_holder, "show", "nowhere")
     assert unknown.exit_code == 1 and "404" in unknown.output
+
+
+async def test_a_console_built_under_a_narrow_terminal_still_draws_the_list_whole(
+    client: AsyncClient, token_holder: AsyncClient, door: kit.Door, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#2356: the CLI imported before this file's fixture, under `COLUMNS=80`, keeps a console of 80
+    columns. Each command is still drawn at the width of this file's environment, and no cell is cut."""
+    from tranibor_cli import outposts
+
+    monkeypatch.setenv("COLUMNS", "80")
+    monkeypatch.setattr(outposts, "console", Console())  # what the import leaves under `COLUMNS=80`
+    monkeypatch.setenv("COLUMNS", "200")
+    await kit.create(client, SLUG, display_name="The factory floor")
+
+    listed = await cli(token_holder, "list")
+    assert listed.exit_code == 0, listed.output
+    (row,) = [line for line in listed.output.splitlines() if SLUG in line]
+    cells = [cell.strip() for cell in row.split("│")[1:-1]]
+    whole = [SLUG, "The factory floor", "active", "0", "0", "0", "never seen", "—", "—"]
+    assert cells == whole, listed.output
 
 
 async def test_the_token_command_prints_what_the_operator_pastes(
