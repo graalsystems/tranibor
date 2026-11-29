@@ -234,6 +234,12 @@ only ([Deployment](deployment.md#outposts-adrs-0147-0149)).
 **The runs lane** (door protocol 2, [ADR 0226](adr/0226-a-person-s-own-machine-runs-that-person-s-runs.md)
 §3-5) is served to a runner's machines, and to no organisation's outpost:
 
+- **An offer goes to its work owner's runner only.** `offer_run` takes the run's work owner and refuses
+  (`not_work_owner`) unless it is the runner's owner and the work is theirs, in the runner's organisation: a
+  stage's run of their personal space (its project is required, and the run named must be of it; a shared
+  project never places on a runner in phase A), a conversation's turn of a conversation they opened. On
+  PostgreSQL only the platform places an offer, its owner's session moves one only to `lost`, and what an
+  offer names is frozen once it is placed.
 - **An offer is claimed once.** A run placed on a person's runner is an offer (`outpost_runs`). A poll of
   protocol 2 from one of its machines, which announces `runs` and says what it takes (`runner`: its modes,
   the providers whose sign-in it holds, the offer kinds it knows, its capacity), is handed offers it can

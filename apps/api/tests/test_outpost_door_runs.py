@@ -15,6 +15,7 @@ Row-level security of `outpost_runs` is the PostgreSQL cases' at the end (`TRANI
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -413,6 +414,79 @@ async def test_offer_run_writes_no_variable_a_runner_does_not_take(client: Async
     assert (await runs_kit.offer_row(run.id, run.owner_id)).env == taken
 
 
+async def test_a_run_is_offered_to_its_work_owner_s_runner_and_no_other_person_s(
+    client: AsyncClient, org: str
+) -> None:
+    """Invariant 4 (ADR 0226 §8, §11): a run goes to the runner of its work owner, the owner of the personal
+    space it belongs to, in the runner's organisation; a conversation's turn to the runner of the person who
+    opened the conversation there. At Ada's runner each of these is refused, and nothing is written: another
+    person as work owner, a stage's run that names no project or another project's slug, Bob's run, Bob's
+    run named under Ada's space, a team project's run, Ada's run in her space of another organisation; Bob's
+    conversation, Ada's conversation in another organisation, a turn that names no conversation or another
+    project than its conversation's. Ada's own run and turn are offered and claimed."""
+    from tranibor_api.services import outpost_runs
+    from tranibor_contracts.enums import OfferKind
+
+    await login(client, BOB)
+    await login(client, ADA)
+    daemon = await runs_kit.runner_daemon(client)
+    await runs_kit.an_organisation("elsewhere")
+    hers, his = await runs_kit.a_run_of(ADA), await runs_kit.a_run_of(BOB)
+    team = await runs_kit.a_team_run(ADA)
+    abroad = await runs_kit.a_run_of(ADA, org="elsewhere")
+    assert abroad.project_slug == hers.project_slug, "a person's spaces share their slug"
+    at_hers = {"work_owner_user_id": hers.owner_id}
+
+    for changes, reason in (
+        ({"work_owner_user_id": his.owner_id}, outpost_runs.NOT_WORK_OWNER),
+        ({"project_id": None}, outpost_runs.INVALID),
+        ({"project_slug": team.project_slug}, outpost_runs.INVALID),
+    ):
+        with pytest.raises(outpost_runs.NotOffered) as refusal:
+            await runs_kit.offer(hers, **changes)
+        assert refusal.value.reason == reason, (changes, refusal.value)
+    # Placed on Ada's runner (the kit finds the runner of the run's `owner_id`), with Ada said to own it.
+    for other, changes in (
+        (his, {}),
+        (his, {"project_id": hers.project_id, "project_slug": hers.project_slug}),
+        (team, {}),
+        (abroad, {}),
+    ):
+        with pytest.raises(outpost_runs.NotOffered) as refusal:
+            await runs_kit.offer(replace(other, owner_id=hers.owner_id), **at_hers, **changes)
+        assert refusal.value.reason == outpost_runs.NOT_WORK_OWNER, (other, refusal.value)
+
+    conversation, space, owner = await runs_kit.a_conversation_of(ADA)
+    bobs_conversation, *_ = await runs_kit.a_conversation_of(BOB)
+    far_conversation, far_space, _ = await runs_kit.a_conversation_of(ADA, org="elsewhere")
+
+    def turn_of(conversation_id: str, project_id: str = space) -> runs_kit.PersonalRun:
+        return runs_kit.PersonalRun(f"turn-{conversation_id}-1", project_id, hers.project_slug, "chat", owner)
+
+    def as_turn(conversation_id: str) -> dict[str, Any]:
+        return {
+            "kind": OfferKind.CONVERSATION_TURN,
+            "conversation_id": conversation_id,
+            "token_subject": f"turn-{conversation_id}-1",
+        }
+
+    for placed, changes, reason in (
+        (turn_of(bobs_conversation), as_turn(bobs_conversation), outpost_runs.NOT_WORK_OWNER),
+        (turn_of(far_conversation, far_space), as_turn(far_conversation), outpost_runs.NOT_WORK_OWNER),
+        (turn_of(conversation), as_turn(conversation) | {"conversation_id": None}, outpost_runs.INVALID),
+        (turn_of(conversation, team.project_id), as_turn(conversation), outpost_runs.INVALID),
+    ):
+        with pytest.raises(outpost_runs.NotOffered) as refusal:
+            await runs_kit.offer(placed, **changes)
+        assert refusal.value.reason == reason, (placed, changes, refusal.value)
+    assert (await runs_kit.offer(turn_of(conversation), **as_turn(conversation))).created
+    assert (await runs_kit.offer(hers)).created, "nothing was written by the refusals"
+    answer = await runs_kit.handed(daemon, client, runner={"run_capacity": 2})
+    assert sorted(element["kind"] for element in answer["runs"]) == ["conversation_turn", "stage_run"]
+    (turn,) = [element for element in answer["runs"] if element["kind"] == "conversation_turn"]
+    assert runs_kit.opened(daemon, turn)["conversation_id"] == conversation
+
+
 # ───────────────────────── an organisation's outpost ─────────────────────────
 
 
@@ -448,6 +522,7 @@ async def test_an_organisation_outpost_is_still_refused(client: AsyncClient, adm
                 session,
                 organisation_outpost,
                 offer_id="a-run-of-a-team-project",
+                work_owner_user_id="nobody's runner",
                 project_slug="billing-api",
                 work_item_key="northwind/billing-api#1",
                 api_url=runs_kit.API_URL,
@@ -591,3 +666,88 @@ async def test_on_postgres_the_door_claims_a_personal_runner_s_offer_under_row_l
         await rendezvous.sweep()
         assert (await runs_kit.run_row(run.id)).result["reason"] == "lost"
         assert _is_run_closed(await pg_client.get(f"{RUNS}/{run.id}/input", headers=_bearer(token)))
+
+
+#: An offer of the person's runner as a raw statement would place it, bypassing `offer_run`.
+_RAW_OFFER = text(
+    "INSERT INTO outpost_runs (id, org_id, outpost_id, kind, state, credential, isolation, env, api_url, "
+    "token_subject, project_slug, work_item_key, max_minutes, lease_s, expires_at) SELECT :id, org_id, id, "
+    "'stage_run', 'offered', 'subscription', 'container', '{}', 'http://127.0.0.1:8000', :id, 'p', 'w', 30, "
+    "60, now() + interval '1 hour' FROM outposts WHERE id = :outpost"
+)
+
+
+async def _write_as(
+    statement: str | Any, *, user: str | None, outpost: str, door: bool = False, orgs: Any = None
+) -> int:
+    """One statement in a transaction of its own, under the application role and row-level security: as a
+    person (`user`), as the door (`door`), or under the platform's scope (`orgs="*"`). How many rows it
+    wrote."""
+    from tranibor_api.db.session import mark_the_door, name_the_outpost, name_the_user, session_scope
+
+    async with session_scope(orgs=orgs or [kit.ORG]) as session:
+        await name_the_user(session, user)
+        await name_the_outpost(session, outpost)
+        if door:
+            await mark_the_door(session)
+        done = await session.execute(text(statement) if isinstance(statement, str) else statement)
+        return int(done.rowcount or 0)  # type: ignore[attr-defined]
+
+
+@without_postgres
+async def test_on_postgres_an_owner_places_no_offer_and_moves_one_only_to_lost(
+    pg_client: AsyncClient,
+) -> None:
+    """The owner's session sees the offers of their runner (`outpost_runs_personal_owner`), and writes them
+    only as far as the RESTRICTIVE `WITH CHECK` policies let it: no offer placed (an offer is the platform's,
+    `outpost_runs_insert_platform`), no move but to `lost` (`outpost_runs_update_writers`), so neither what
+    the claim's run token will name nor the claim itself. The door places none either. What an offer names
+    is frozen after its placement for every session, the platform's included (`outpost_runs_frozen`): an
+    owner's move to `lost` cannot carry the offer's id onto another run, which the sweep would close."""
+    await login(pg_client, ADA)
+    daemon = await runs_kit.runner_daemon(pg_client)
+    run = await runs_kit.a_run_of()
+    await runs_kit.offer(run)
+    hers = (await runs_kit.runner_of(run.owner_id)).id
+    owner: dict[str, Any] = {"user": run.owner_id, "outpost": hers}
+    door: dict[str, Any] = {"user": None, "outpost": hers, "door": True}
+    platform: dict[str, Any] = {"user": None, "outpost": hers, "orgs": "*"}
+    where = f"WHERE id = '{run.id}'"
+
+    for statement, who in (
+        (_RAW_OFFER.bindparams(id="placed-by-the-owner", outpost=hers), owner),
+        (_RAW_OFFER.bindparams(id="placed-by-the-door", outpost=hers), door),
+        (
+            f"UPDATE outpost_runs SET state = 'claimed', instance_id = '{daemon.instance_id}', "
+            f"claimed_at = now(), lease_until = now() + interval '1 hour' {where}",
+            owner,
+        ),
+        (f"UPDATE outpost_runs SET cancel_told_at = now() {where}", owner),
+    ):
+        with pytest.raises(DBAPIError, match="row-level security"):
+            await _write_as(statement, **who)
+    for frozen, who in (
+        (f"UPDATE outpost_runs SET token_subject = 'another-run' {where}", owner),
+        (f"UPDATE outpost_runs SET project_slug = 'billing-api', work_item_key = 'billing#1' {where}", owner),
+        (f"UPDATE outpost_runs SET state = 'lost', id = 'another-run' {where}", owner),
+        (f"UPDATE outpost_runs SET token_subject = 'another-run' {where}", door),
+        (f'UPDATE outpost_runs SET env = \'{{"NODE_OPTIONS": "x"}}\' {where}', platform),
+    ):
+        with pytest.raises(DBAPIError, match="written once"):
+            await _write_as(frozen, **who)
+    row = await runs_kit.offer_row(run.id, run.owner_id)
+    assert (row.state, row.token_subject, row.project_slug, row.instance_id) == (
+        "offered",
+        run.id,
+        run.project_slug,
+        None,
+    ), "nothing the refusals sent was written"
+
+    assert (
+        await _write_as(f"UPDATE outpost_runs SET state = 'lost', finished_at = now() {where}", **owner) == 1
+    )
+    assert (await runs_kit.offer_row(run.id, run.owner_id)).state == "lost"
+    claimed = await runs_kit.a_run_of()
+    await runs_kit.offer(claimed)
+    (element,) = (await runs_kit.handed(daemon, pg_client))["runs"]
+    assert element["id"] == claimed.id, "the door still claims, renews and ends under its mark"

@@ -1018,8 +1018,16 @@ answered for the first check that fails, in the contract's order (`apps/api/src/
   there would receive that person's runs (`apps/api/tests/test_personal_outposts.py`).
 - *A run offered to a person's runner* (door protocol 2,
   [ADR 0226](adr/0226-a-person-s-own-machine-runs-that-person-s-runs.md) §3-5). An offer is a row of
-  `outpost_runs`, under the same two policies as the runner's other rows. It is claimed once, by one machine,
-  with `FOR UPDATE SKIP LOCKED` and a compare-and-set on a row no machine ever claimed, and never handed over
+  `outpost_runs`, under the same two policies as the runner's other rows, and two RESTRICTIVE `WITH CHECK`
+  policies on what each may write: an offer is placed under the platform's scope only
+  (`outpost_runs_insert_platform`), and moves under the platform's scope, in the door's marked session, or in
+  its owner's session to `lost` only (`outpost_runs_update_writers`); a trigger (`outpost_runs_frozen`)
+  freezes what it names after its placement for every session, among it what the claim's run token will
+  name (`token_subject`, `project_slug`, `work_item_key`) and its id. It is offered only to the runner of the
+  run's work owner (`offer_run` refuses `not_work_owner` otherwise), in the runner's organisation: a stage's
+  run of that person's personal space, never a shared project's in phase A; a conversation's turn of a
+  conversation that person opened. It is claimed once, by one machine, with `FOR UPDATE SKIP LOCKED` and a
+  compare-and-set on a row no machine ever claimed, and never handed over
   again; only then does the door mint the run token (valid the run's maximum minutes plus 15), seal it with
   the assignment to the claiming machine's key under the run's id and sign the envelope with its own key
   (`x-run-signature`): the row never holds the token. An offer carries no secret: a subscription credential

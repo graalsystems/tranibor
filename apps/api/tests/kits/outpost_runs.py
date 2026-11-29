@@ -194,6 +194,88 @@ async def a_run_of(email: str = ADA, org: str = kit.ORG) -> PersonalRun:
         )
 
 
+async def a_team_run(owner_email: str = ADA, org: str = kit.ORG) -> PersonalRun:
+    """A queued run of a team's project (a `standard` one), as if it were offered for `owner_email`: in
+    phase A it never places on a person's runner (ADR 0226 §8)."""
+    from tranibor_api.db.models import Organization, Project, Run, User, WorkItem
+    from tranibor_api.db.session import session_scope
+
+    number = next(_NUMBERS)
+    async with session_scope(orgs="*") as session:
+        user = (await session.execute(select(User).where(User.email == owner_email))).scalar_one()
+        organisation = (
+            await session.execute(select(Organization).where(Organization.slug == org))
+        ).scalar_one()
+        project = Project(org_id=organisation.id, slug=f"billing-api-{number}", name="Billing API")
+        session.add(project)
+        await session.flush()
+        item = WorkItem(project_id=project.id, tracker_key=f"billing#{number}", title="Fix", state="open")
+        session.add(item)
+        await session.flush()
+        run_id = f"{project.slug}-{number}-t-implement-1"
+        session.add(
+            Run(
+                id=run_id,
+                work_item_id=item.id,
+                project_id=project.id,
+                stage_role="implement",
+                transition_id="t-implement",
+                attempt=1,
+                status="queued",
+                stage_input={},
+                allowed_paths=[],
+            )
+        )
+        await session.flush()
+        return PersonalRun(
+            id=run_id,
+            project_id=str(project.id),
+            project_slug=str(project.slug),
+            work_item_key=str(item.tracker_key),
+            owner_id=str(user.id),
+        )
+
+
+async def a_conversation_of(email: str = ADA, org: str = kit.ORG) -> tuple[str, str, str]:
+    """A conversation the person opened in their personal space (ADR 0134), created as the platform: its
+    id, its project's id and its owner's id."""
+    from datetime import timedelta
+
+    from tranibor_api.db.models import AgentSessionRecord, Organization, User
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.personal_spaces import personal_space
+    from tranibor_core import utcnow
+
+    async with session_scope(orgs="*") as session:
+        user = (await session.execute(select(User).where(User.email == email))).scalar_one()
+        organisation = (
+            await session.execute(select(Organization).where(Organization.slug == org))
+        ).scalar_one()
+        space = await personal_space(session, organisation, user)
+        record = AgentSessionRecord(
+            org_id=organisation.id,
+            project_id=space.id,
+            agent_slug="assistant",
+            agent_version=1,
+            user_id=user.id,
+            status="open",
+            kind="conversation",
+            expires_at=utcnow() + timedelta(hours=1),
+        )
+        session.add(record)
+        await session.flush()
+        return str(record.id), str(space.id), str(user.id)
+
+
+async def an_organisation(slug: str) -> None:
+    """Another organisation, created as the platform: where a person can have a second personal space."""
+    from tranibor_api.db.models import Organization
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        session.add(Organization(slug=slug, name=slug.title()))
+
+
 async def runner_of(owner_id: str) -> Any:
     """The person's runner (`outposts` row), read as the platform."""
     from tranibor_api.db.models import Outpost
@@ -212,6 +294,7 @@ async def offer(run: PersonalRun, **changes: Any) -> Any:
 
     arguments: dict[str, Any] = {
         "offer_id": run.id,
+        "work_owner_user_id": run.owner_id,
         "project_id": run.project_id,
         "project_slug": run.project_slug,
         "work_item_key": run.work_item_key,

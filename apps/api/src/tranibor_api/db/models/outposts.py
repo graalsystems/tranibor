@@ -255,7 +255,8 @@ class OutpostRun(Base, TimestampMixin):
 
     `state` is one of `offered`, `claimed`, `ended`, `lost`, `cancelled`, `expired`
     (`services.outpost_runs.OutpostRunState`). The rows of a personal outpost are under its restrictive
-    policy (`20261127_1400_s87_16_outpost_runs`)."""
+    policy, an offer is written by the platform and moved by the door (its owner's session moves it to
+    `lost` only), and what it names is frozen once placed (`20261127_1400_s87_16_outpost_runs`)."""
 
     __tablename__ = "outpost_runs"
     __table_args__ = (Index("ix_outpost_runs_outpost_state", "outpost_id", "state"),)

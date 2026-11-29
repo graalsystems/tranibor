@@ -24,7 +24,9 @@ personal space is not visible to it. From the close on, the run's API answers 40
 
 Row-level security (ADR 0148 §6, ADR 0226 §1). Every statement here names the offer's outpost
 (`in_outpost_scope`); a personal outpost's offers exist only under the platform's scope, for the door, and
-for a session of their owner (`outpost_runs_personal_owner`).
+for a session of their owner (`outpost_runs_personal_owner`). Only the platform's scope places one
+(`outpost_runs_insert_platform`); the platform and the door move one, the owner's session only to `lost`
+(`outpost_runs_update_writers`); what an offer names is frozen once placed (`outpost_runs_frozen`).
 
 This module is imported by the door: it imports nothing that reaches an organisation's connectors
 (ADR 0148 §12), and the rendezvous only when it wakes a poll.
@@ -53,7 +55,7 @@ from tranibor_core.redaction import redact
 from tranibor_core.run_closure import OPEN_RUN_STATUSES, close_run
 from tranibor_core.subscription_credentials import SUBSCRIPTION_VARIABLES, shapes_in
 
-from ..db.models import Outpost, OutpostRun, Run
+from ..db.models import AgentSessionRecord, Outpost, OutpostRun, Project, Run
 from ..db.session import in_outpost_scope
 from ..logging import get_logger
 
@@ -91,6 +93,7 @@ _NO_TOKEN_YET: Final = "x.y.z"  # noqa: S105 - a shape, not a token
 
 #: Why `offer_run` wrote nothing.
 NOT_PERSONAL: Final = "not_personal"
+NOT_WORK_OWNER: Final = "not_work_owner"
 REVOKED: Final = "revoked"
 NOT_SUBSCRIPTION: Final = "not_subscription"
 INVALID: Final = "invalid"
@@ -214,6 +217,54 @@ def _refuse_other_variables(env: Mapping[str, str]) -> None:
         )
 
 
+async def _refuse_another_persons_work(
+    session: AsyncSession,
+    outpost: Outpost,
+    *,
+    kind: OfferKind,
+    offer_id: str,
+    work_owner_user_id: str,
+    project_id: str | None,
+    project_slug: str,
+    conversation_id: str | None,
+) -> None:
+    """A run goes to its work owner's runner and to no other person's (ADR 0226 §8, §11): the outpost's
+    owner is the run's work owner, and the work is that person's own, in the outpost's organisation. A
+    stage's run is of a personal space whose owner is the outpost's (in phase A a shared project never places
+    on a runner, whatever its policy: a team's project has no owner, `projects.personal_has_owner`), and the
+    run named by the offer is of that space; a conversation's turn is of a conversation its owner opened.
+    Read under the session's scope: what it cannot see is nobody's work it may offer."""
+    owner = outpost.owner_user_id
+    elsewhere = f"`{outpost.slug}` is another person's runner"
+    if work_owner_user_id != owner:
+        raise NotOffered(NOT_WORK_OWNER, f"{elsewhere}: a run goes to its work owner's runner only")
+    if kind is OfferKind.STAGE_RUN:
+        if project_id is None:
+            raise NotOffered(INVALID, "a stage's run names its project, whose owner the runner must be")
+        project = await session.get(Project, project_id)
+        if project is None or project.org_id != outpost.org_id or project.owner_user_id != owner:
+            raise NotOffered(
+                NOT_WORK_OWNER,
+                f"{elsewhere}: the run's project is not its owner's personal space (in phase A a shared "
+                "project never places on a runner)",
+            )
+        if project.slug != project_slug:
+            raise NotOffered(INVALID, "the offer's project slug is not its project's")
+        run_project = (
+            await session.execute(select(Run.project_id).where(Run.id == offer_id))
+        ).scalar_one_or_none()
+        if run_project != project_id:
+            raise NotOffered(NOT_WORK_OWNER, f"{elsewhere}: the run is not of its owner's personal space")
+        return
+    if conversation_id is None:
+        raise NotOffered(INVALID, "a conversation turn's offer names its conversation")
+    conversation = await session.get(AgentSessionRecord, conversation_id)
+    if conversation is None or conversation.org_id != outpost.org_id or conversation.user_id != owner:
+        raise NotOffered(NOT_WORK_OWNER, f"{elsewhere}: the conversation is not its owner's")
+    if project_id is not None and project_id != conversation.project_id:
+        raise NotOffered(INVALID, "the offer's project is not its conversation's")
+
+
 async def _announce(session: AsyncSession, outpost_id: str) -> None:
     """Wake the polls that wait at this outpost, once this transaction has committed."""
     from ..outposts import rendezvous  # the door's module imports this one
@@ -240,6 +291,7 @@ async def offer_run(  # noqa: PLR0913 - one offer is these facts, keyword-only
     outpost: Outpost,
     *,
     offer_id: str,
+    work_owner_user_id: str,
     project_slug: str,
     work_item_key: str,
     api_url: str,
@@ -262,9 +314,11 @@ async def offer_run(  # noqa: PLR0913 - one offer is these facts, keyword-only
     Replayable (ADR 0008): an offer is under its run's id, and placing it again meets the first row
     (`Offer.created` is false), whatever became of it. `NotOffered` when the outpost is an organisation's or
     revoked, when the offer is not a subscription run (an offer carries no gateway key in phase A,
-    ADR 0226 §9), when its plaintext is not the contract's, when its environment carries a secret or a
-    variable an offer does not carry (`tranibor_core.offer_environment`), when it would weigh more than the
-    door carries, or when its id is another offer's."""
+    ADR 0226 §9), when the outpost's owner is not the run's work owner or the work is not theirs
+    (`not_work_owner`: a stage's run of their personal space, `project_id` required; a turn of a
+    conversation they opened; ADR 0226 §8, §11), when its plaintext is not the contract's, when its
+    environment carries a secret or a variable an offer does not carry (`tranibor_core.offer_environment`),
+    when it would weigh more than the door carries, or when its id is another offer's."""
     if outpost.owner_user_id is None:
         raise NotOffered(NOT_PERSONAL, f"`{outpost.slug}` is an organisation's outpost: it takes no run")
     if outpost.status == OutpostStatus.REVOKED.value:
@@ -280,6 +334,16 @@ async def offer_run(  # noqa: PLR0913 - one offer is these facts, keyword-only
         raise NotOffered(INVALID, "a conversation turn's offer names the subject of its token (`turn-…`)")
     if queue_minutes < 1:
         raise NotOffered(INVALID, "an offer waits one minute at least")
+    await _refuse_another_persons_work(
+        session,
+        outpost,
+        kind=kind,
+        offer_id=offer_id,
+        work_owner_user_id=work_owner_user_id,
+        project_id=project_id,
+        project_slug=project_slug,
+        conversation_id=conversation_id,
+    )
     environment = {str(name): str(value) for name, value in (env or {}).items()}
     _refuse_secrets(environment)
     _refuse_other_variables(environment)
@@ -503,6 +567,7 @@ __all__ = [
     "DEFAULT_QUEUE_MINUTES",
     "ENV_NOT_ALLOWED",
     "LOST_REASON",
+    "NOT_WORK_OWNER",
     "TOKEN_MARGIN_MINUTES",
     "Load",
     "NotOffered",

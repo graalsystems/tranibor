@@ -18,6 +18,23 @@ Row-level security, as an outpost's other own rows:
   marks its own sessions (`app.current_door = 'outposts'`), and for a session of the outpost's owner; for no
   other person, and for no session that merely names no person.
 
+What each of them may write is narrower than what it sees. The owner's session sees its offers, and a
+policy without `WITH CHECK` would let it write them too: place an offer of its own, or rename what the run
+token minted at the claim names (`token_subject`, `project_slug`, `work_item_key`) and have the door mint a
+token for another run. So:
+
+- `outpost_runs_insert_platform`, RESTRICTIVE, `FOR INSERT`: an offer is placed under the platform's scope
+  only (`services.outpost_runs.offer_run`, from the orchestrator), never by the door or a person;
+- `outpost_runs_update_writers`, RESTRICTIVE, `FOR UPDATE`: an offer moves under the platform's scope (a
+  withdrawal, a lapse, a revocation), in the door's marked session (a claim, a lease, an end, a cancel told),
+  and in its owner's session only to `lost` (the owner revoking one of their machines loses what it held);
+- `outpost_runs_frozen`, a `BEFORE UPDATE` trigger: what the offer names is written once, at its placement,
+  and no session changes it afterwards, the platform's included: its id, organisation, outpost, kind,
+  credential, provider, isolation, environment, API address, the token's subject, project slug and work item,
+  its conversation, its maximum minutes, lease and queue bound; its project only to null (the project's
+  deletion, `ON DELETE SET NULL`). Without it an owner's move to `lost` could rename the offer's id onto
+  another run, which the platform's sweep would then close.
+
 A new table, no row written: nothing to scope. The downgrade drops it, and with it every offer: a run that
 waits for a person's runner then waits for nothing, and its queue bound closes it.
 
@@ -63,6 +80,61 @@ USING (
   )
 )
 """
+#: An offer is placed by the platform, never by the door or a person.
+INSERT_PLATFORM = """
+CREATE POLICY outpost_runs_insert_platform ON outpost_runs AS RESTRICTIVE FOR INSERT
+WITH CHECK ('*' = ANY(choregos_current_orgs()))
+"""
+#: An offer moves under the platform's scope, in the door's marked session, and in its owner's session only to
+#: `lost`.
+UPDATE_WRITERS = """
+CREATE POLICY outpost_runs_update_writers ON outpost_runs AS RESTRICTIVE FOR UPDATE
+USING (true)
+WITH CHECK (
+  '*' = ANY(choregos_current_orgs())
+  OR current_setting('app.current_door', true) = 'outposts'
+  OR (
+    state = 'lost'
+    AND EXISTS (
+      SELECT 1 FROM outposts
+      WHERE outposts.id = outpost_runs.outpost_id
+        AND outposts.owner_user_id = choregos_utilisateur_courant()
+    )
+  )
+)
+"""
+#: What an offer names is written once, at its placement (see the module's docstring).
+FROZEN_FUNCTION = """
+CREATE OR REPLACE FUNCTION choregos_outpost_runs_frozen() RETURNS trigger AS $$
+BEGIN
+  IF NEW.id IS DISTINCT FROM OLD.id
+     OR NEW.org_id IS DISTINCT FROM OLD.org_id
+     OR NEW.outpost_id IS DISTINCT FROM OLD.outpost_id
+     OR (NEW.project_id IS DISTINCT FROM OLD.project_id AND NEW.project_id IS NOT NULL)
+     OR NEW.kind IS DISTINCT FROM OLD.kind
+     OR NEW.credential IS DISTINCT FROM OLD.credential
+     OR NEW.provider IS DISTINCT FROM OLD.provider
+     OR NEW.isolation IS DISTINCT FROM OLD.isolation
+     OR NEW.env IS DISTINCT FROM OLD.env
+     OR NEW.api_url IS DISTINCT FROM OLD.api_url
+     OR NEW.token_subject IS DISTINCT FROM OLD.token_subject
+     OR NEW.project_slug IS DISTINCT FROM OLD.project_slug
+     OR NEW.work_item_key IS DISTINCT FROM OLD.work_item_key
+     OR NEW.conversation_id IS DISTINCT FROM OLD.conversation_id
+     OR NEW.max_minutes IS DISTINCT FROM OLD.max_minutes
+     OR NEW.lease_s IS DISTINCT FROM OLD.lease_s
+     OR NEW.expires_at IS DISTINCT FROM OLD.expires_at THEN
+    RAISE EXCEPTION 'outpost_runs: what an offer names is written once, at its placement (ADR 0226 §4)'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  RETURN NEW;
+END
+$$ LANGUAGE plpgsql;
+"""
+FROZEN_TRIGGER = (
+    f"CREATE TRIGGER {TABLE}_frozen BEFORE UPDATE ON {TABLE} "
+    "FOR EACH ROW EXECUTE FUNCTION choregos_outpost_runs_frozen()"
+)
 
 
 def _postgres() -> bool:
@@ -129,10 +201,18 @@ def upgrade() -> None:
     op.execute(f"ALTER TABLE {TABLE} FORCE ROW LEVEL SECURITY")
     op.execute(ORG_ISOLATION)
     op.execute(OWNER_ONLY)
+    op.execute(INSERT_PLATFORM)
+    op.execute(UPDATE_WRITERS)
+    op.execute(FROZEN_FUNCTION)
+    op.execute(FROZEN_TRIGGER)
 
 
 def downgrade() -> None:
     if _postgres():
+        op.execute(f"DROP TRIGGER IF EXISTS {TABLE}_frozen ON {TABLE}")
+        op.execute("DROP FUNCTION IF EXISTS choregos_outpost_runs_frozen()")
+        op.execute(f"DROP POLICY IF EXISTS {TABLE}_update_writers ON {TABLE}")
+        op.execute(f"DROP POLICY IF EXISTS {TABLE}_insert_platform ON {TABLE}")
         op.execute(f"DROP POLICY IF EXISTS {TABLE}_personal_owner ON {TABLE}")
         op.execute(f"DROP POLICY IF EXISTS {TABLE}_org_isolation ON {TABLE}")
     op.drop_index(f"ix_{TABLE}_outpost_state", table_name=TABLE)
