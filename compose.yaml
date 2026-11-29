@@ -330,7 +330,7 @@ services:
     # Optional: `docker compose --profile memory up`. Its embeddings need an OpenAI key in `.env`:
     # LiteLLM serves `platform/embed` only then (Anthropic has no embeddings), #438.
     profiles: [memory]
-    image: ghcr.io/graalsystems/ecphoria:0.2.6-memory@sha256:c019a8d1e4222f0e628dd22d213287b508c5cac3be2568395d0f98dd35dc10a1
+    image: ghcr.io/graalsystems/ecphoria:0.2.9-memory@sha256:2810efd8d104a14a70c12ef9cc54025fc7703c7c9f9cae22507e3edcdc00ea48
     environment:
       ECPHORIA_EMBEDDING__PROVIDER: openai_compatible
       ECPHORIA_EMBEDDING__OPENAI_BASE_URL: http://litellm:4000/v1
