@@ -63,3 +63,7 @@ administrator overriding, audited. Two needs are not met:
 - The project's readiness page does not list a person who is not a member; the workflow validation
   does.
 - A reassignment is not undone by a gesture of its own: a second reassignment replaces it.
+
+## Amendment, 2026-11-29: the person a step is addressed to is told in person (ADR 0232)
+
+The second bullet of "Limits" no longer holds as written. The project's channels still get their message, now with the open link as its only button: the Approve and Send back buttons, which never posted back, go (ADR 0232 §6, story S87-69). The person a step is addressed to, by the actor's `user` (§1) or by an administrator's reassignment (§4), is also told in person: one notice per request in a per-person outbox, written with the request or the reassignment, delivered on the first channel of the person's order that takes it (Web Push, a Slack direct message to their verified Slack id, their own e-mail address), and a reminder of their own once the request's SLA has passed (ADR 0232 §1 to §5). A notice carries a kind, a title, one line of references and a link to the console, never the step's question (`WITHHELD` for a marked work item), and it never fails the request. Reassigning a request stays an organisation administrator's gesture (§4), and the decision is still taken in the console, in the person's session.
