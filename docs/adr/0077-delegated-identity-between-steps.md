@@ -105,3 +105,7 @@ cannot tell *which person* an agent acted for, and the record cannot show the ch
   refused at creation, with the reason.
 - Not decided here: SPIFFE as the actor's identity (ADR 0021 stays proposed); delegation across
   organisations.
+
+## Amendment, 2026-11-29: a new initiator kind, the subscriber (ADR 0231)
+
+The kinds of §2 gain `subscriber:<email>`: work a person's standing subscription or own rule started while that person was not signed in at the door (an assistant task's schedule, poll or event, an event rule's `task` or `start`; ADR 0231 §12). `run_now` keeps `person:<email>`. It is written once at birth, like every initiator, and copied onto each run; `services/initiator.py` `KINDS` gains it. Whom such a run acts for is ADR 0097's, as amended by ADR 0231.

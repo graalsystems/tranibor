@@ -57,3 +57,7 @@ The product owner asked for the agent to act with the rights of the person who l
   where it used to be served. The sentence says why; the fix is to lift `restricted`, or to start the work
   item as a person who reads the base.
 - No migration and no new route; the contract's descriptions of `restricted` change (contract-change PR).
+
+## Amendment, 2026-11-29: a subscriber names a person only under a valid delegation (ADR 0231)
+
+§1 gains the initiator kind `subscriber:<email>`, written for work a person's standing subscription or own rule started (a schedule, a poll, an event, ADR 0231 §12). It names that person only while the work item's task is backed by a delegation of ADR 0137 §3 (`documents.task.delegation_id`) that `assistant_delegations.check` accepts, checked at each read as §3 checks a grant; otherwise it names no person, and a restricted base is refused with a sentence that names the subscriber. Such runs used to be stamped `person:<email>` and served what the person reads; they no longer are without a delegation.
