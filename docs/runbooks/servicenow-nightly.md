@@ -96,6 +96,16 @@ prove the platform's path (the poll, the agent, the write-back), which the deplo
   of the three secrets is not set) and `instance-hibernating` (the instance answered a redirect or an HTML page
   to the integration user instead of JSON). A skipped night is not a green night. Anything else is red and
   reaches the night's alert issue: an instance that does not answer, a wrong password (`401`), a failed test.
+- **OAuth for the built-in tracker** (optional secrets `TRANIBOR_LIVE_SERVICENOW_CLIENT_ID` and
+  `_CLIENT_SECRET`). Unset, `test_an_incident_carried_by_oauth_client_credentials` skips and says so; set, it
+  carries an incident by OAuth client credentials as the same CI user. To make the client, as the instance's
+  admin: *System OAuth → Application Registry → New*, an **OAuth Client** whose **Inbound Grant Type** is
+  **Client Credentials** and whose **OAuth Application User** is the CI user (never the deployment's user, nor
+  admin); save, then read its **Client ID** and **Client Secret**. The system property
+  `glide.oauth.inbound.client.credential.grant_type.enabled` must be `true` (the plugin's procedure set it on
+  the first instance; without it `/oauth_token.do` answers `401 access_denied`). Then
+  `gh secret set TRANIBOR_LIVE_SERVICENOW_CLIENT_ID` and `gh secret set TRANIBOR_LIVE_SERVICENOW_CLIENT_SECRET`
+  (each reads the value from the prompt, never the command line), and run the job alone.
 - Run it alone: `gh workflow run nightly.yml -f job=servicenow-live` (the other jobs are left out).
 - Rotate its password: reset `choregos.ci`'s password as the instance's admin, then
   `gh secret set TRANIBOR_LIVE_SERVICENOW_PASSWORD` from a file or the environment, never on the command line.
