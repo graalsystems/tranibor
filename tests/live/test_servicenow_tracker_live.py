@@ -51,23 +51,40 @@ CONFIG = ProjectConfig(
 CANCELED = "4"
 
 
+def built_tracker(auth: dict[str, str]) -> ServiceNowTracker:
+    """The connector's configuration as the console saves it, checked by the registry as a project's is."""
+    url = require("TRANIBOR_LIVE_SERVICENOW_URL")["TRANIBOR_LIVE_SERVICENOW_URL"]
+    config = {"instance_url": url, **auth, "assignment_groups": [GROUP], "webhook_secret": SECRET}
+    built = registry.build("tracker", "servicenow", config)
+    assert isinstance(built, ServiceNowTracker), "the built-in adapter, not a fake"
+    return built
+
+
 @pytest.fixture
 async def tracker() -> AsyncIterator[ServiceNowTracker]:
-    env = require(*(f"TRANIBOR_LIVE_SERVICENOW_{name}" for name in ("URL", "USERNAME", "PASSWORD")))
-    # The connector's configuration as the console saves it: the registry checks it, as it does a project's.
-    built = registry.build(
-        "tracker",
-        "servicenow",
+    env = require("TRANIBOR_LIVE_SERVICENOW_USERNAME", "TRANIBOR_LIVE_SERVICENOW_PASSWORD")
+    built = built_tracker(
         {
-            "instance_url": env["TRANIBOR_LIVE_SERVICENOW_URL"],
             "auth": "basic",
             "username": env["TRANIBOR_LIVE_SERVICENOW_USERNAME"],
             "password": env["TRANIBOR_LIVE_SERVICENOW_PASSWORD"],
-            "assignment_groups": [GROUP],
-            "webhook_secret": SECRET,
-        },
+        }
     )
-    assert isinstance(built, ServiceNowTracker), "the built-in adapter, not a fake"
+    try:
+        yield built
+    finally:
+        await built.client.aclose()
+
+
+@pytest.fixture
+async def oauth_tracker() -> AsyncIterator[ServiceNowTracker]:
+    """By OAuth client credentials, when the CI user has an OAuth client (the runbook says how to make one).
+    Read without `require()`: a night without the client skips this test, it is not a missing secret."""
+    client_id = os.environ.get("TRANIBOR_LIVE_SERVICENOW_CLIENT_ID", "")
+    client_secret = os.environ.get("TRANIBOR_LIVE_SERVICENOW_CLIENT_SECRET", "")
+    if not (client_id and client_secret):
+        pytest.skip("no OAuth client: TRANIBOR_LIVE_SERVICENOW_CLIENT_ID and _CLIENT_SECRET are not set")
+    built = built_tracker({"auth": "oauth", "client_id": client_id, "client_secret": client_secret})
     try:
         yield built
     finally:
@@ -98,9 +115,18 @@ async def test_the_connectors_test_reads_the_instance(tracker: ServiceNowTracker
 
 
 async def test_an_incident_carried_on_a_real_instance(tracker: ServiceNowTracker) -> None:
+    await carry_an_incident(tracker, "basic")
+
+
+async def test_an_incident_carried_by_oauth_client_credentials(oauth_tracker: ServiceNowTracker) -> None:
+    assert (await oauth_tracker.test())["ok"] is True
+    await carry_an_incident(oauth_tracker, "oauth")
+
+
+async def carry_an_incident(tracker: ServiceNowTracker, mode: str) -> None:
     group = await group_id(tracker)
     new = NewItem(
-        title=f"{TAG} carried by the built-in tracker",
+        title=f"{TAG} carried by the built-in tracker ({mode})",
         body=f"Filed by the core's live suite, run {RUN}.",
         fields={"assignment_group": group},
     )
@@ -129,7 +155,7 @@ async def test_an_incident_carried_on_a_real_instance(tracker: ServiceNowTracker
         for _ in range(2):
             await tracker.upsert_status_comment(key, status, "<!-- tranibor:status -->")
         # An accent, an emoji and a caret: the encoding is the point.
-        text = f"Run {RUN}: the triage started — é, ✅, ^ORactive=false."  # lang: fr-ok
+        text = f"Run {RUN} ({mode}): the triage started — é, ✅, ^ORactive=false."  # lang: fr-ok
         first = await tracker.comment(key, text)
         assert await tracker.comment(key, text) == first
 

@@ -357,6 +357,10 @@ jobs:
       TRANIBOR_LIVE_SERVICENOW_URL: ${{ secrets.TRANIBOR_LIVE_SERVICENOW_URL }}
       TRANIBOR_LIVE_SERVICENOW_USERNAME: ${{ secrets.TRANIBOR_LIVE_SERVICENOW_USERNAME }}
       TRANIBOR_LIVE_SERVICENOW_PASSWORD: ${{ secrets.TRANIBOR_LIVE_SERVICENOW_PASSWORD }}
+      # The CI user's OAuth client (client credentials), optional: unset, the built-in tracker's OAuth test
+      # skips and names why; set, it carries an incident by OAuth too (runbook, "The CI nightly").
+      TRANIBOR_LIVE_SERVICENOW_CLIENT_ID: ${{ secrets.TRANIBOR_LIVE_SERVICENOW_CLIENT_ID }}
+      TRANIBOR_LIVE_SERVICENOW_CLIENT_SECRET: ${{ secrets.TRANIBOR_LIVE_SERVICENOW_CLIENT_SECRET }}
       # Past the gate, nothing may skip for want of a variable.
       TRANIBOR_LIVE_REQUIRED: servicenow
     steps:
