@@ -1062,23 +1062,31 @@ async def test_a_poll_answers_what_it_holds_that_is_awaited_no_more(
 async def test_a_poll_with_nothing_to_hand_over_answers_at_the_end_of_its_wait(
     client: AsyncClient, daemon: Daemon, quick_looks: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The lower bound is the clock's (a loaded runner only makes a wait longer); "at once" is read
-    from the pauses the poll took, not from the clock (#1710, #1725)."""
+    """The wait is read on a fake clock the poll's pauses advance, not on the real one: a loaded
+    runner stretched a real wait past any bound (#1710, #1725, #2324). It answers neither at once
+    (the pauses add up to its wait, a tenth sooner at most, the jitter) nor late (never more)."""
     from tranibor_api.outposts import door as door_module
 
-    pauses = daemon_kit.record_pauses(monkeypatch)
-    started = time.monotonic()
-    assert await daemon.calls(client, wait_s=2) == []
-    waited = time.monotonic() - started
+    clock = [1000.0]
+    paused: list[float] = []
+    woken: list[bool] = []
+
+    async def pause(event: asyncio.Event, gone: Any, seconds: float) -> None:
+        paused.append(seconds)
+        woken.append(event.is_set())
+        clock[0] += seconds
+        await asyncio.sleep(0)
+
+    monkeypatch.setattr(door_module, "_now", lambda: clock[0])
+    monkeypatch.setattr(door_module, "_pause", pause)
     assert door_module.JITTER <= 0.1
-    assert waited >= 2 * 0.9 - 0.05, "the wait asked for, a tenth sooner at most (jitter)"
-    assert pauses.woken and not any(pauses.woken), "it waited between its looks, and nothing woke it"
-    # Far below the 25 seconds of a poll that would not have read its `wait_s`.
-    assert waited < 15
-    pauses.woken.clear()
-    pauses.began = 0
+    assert await daemon.calls(client, wait_s=2) == []
+    assert clock[0] - 1000.0 >= 2 * 0.9 - 1e-9, "the wait asked for, a tenth sooner at most (jitter)"
+    assert clock[0] - 1000.0 <= 2 + 1e-9, "and no later than asked"
+    assert paused and not any(woken), "it waited between its looks, and nothing woke it"
+    paused.clear()
     assert await daemon.calls(client, wait_s=0) == []
-    assert pauses.began == 0, "0 answers at once: one look, and no pause after it"
+    assert paused == [], "0 answers at once: one look, and no pause after it"
 
 
 async def test_a_waiting_poll_answers_as_soon_as_a_call_is_placed(

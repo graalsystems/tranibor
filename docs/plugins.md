@@ -932,8 +932,8 @@ DELETE /orgs/{org}/plugins/{plugin}/servers/{server}/instances/{name} → 204
 ```
 
 - **A name** is `^[a-z][a-z0-9-]{1,47}$` and unique among the organisation's connectors (any connector, not
-  only a plugin's): 409 otherwise. (ADR 0224 writes `{0,47}`; a one-letter name would not be a valid path of
-  the connector routes, which need two letters, so the contract asks for two.)
+  only a plugin's): 409 otherwise. (A one-letter name would not be a valid path of the connector routes, which need
+  two letters; ADR 0224 §3 was amended to say so.)
 - **Each instance is its own organisation connector**, `unconfigured` until its configuration satisfies the
   server's schema: its own configuration and sealed secrets (ADR 0058), its own `_server_token`, its own
   `ConnectorOperation` rows at the floor of the declaration (so policies, groups and prices are set per
@@ -1229,7 +1229,14 @@ The profile of another plugin is a file: pass its plugin directory (or a folder 
 `--profiles-from`. Without it the profile is not checked and validate says so. At install, the check runs
 again against the profiles stored with the **installed** version of the plugin that declares them, so a
 server proven against one version is refused if the organisation holds another that it does not keep. An
-upgrade of the declaring plugin does not re-check the servers installed earlier (not yet).
+upgrade of the declaring plugin re-checks, in the same way, every installed server (of any plugin) that
+`implements` one of its profiles, against the profiles of the version being installed and the range its
+plugin `requires`. A server that no longer keeps one makes the upgrade a **409** whose detail and
+`servers` extension name each server and why (`server `shelf/shelf`: ... /limit: maximum is 500 for the
+server but 1000 for the profile`); nothing is written, and the same check runs when the upgrade waits
+for a second approval. Move the server first (upgrade the implementing plugin to a version that keeps both the
+installed and the new profile, or uninstall it), then upgrade the declaring plugin: a silent drift would break the
+agents bound to the profile.
 
 ## Default plugins
 
