@@ -74,8 +74,10 @@ connector's `base_url` and secret, and nothing else: the projects and the schedu
 
 The repository's `nightly` workflow has a `servicenow-live` job (S80-50): it runs the plugin's own live suite
 (`plugins/servicenow/server/tests/live` of the agents repository, at the commit that published the server image)
-and the core's `tests/live/test_servicenow_live.py` through the published server image, on the instance. It
-proves the server and the core's `tracker/plugin` adapter against a real instance every night; it does not
+and the core's `tests/live/test_servicenow_live.py` through the published server image, on the instance, then
+the core's built-in tracker (`tests/live/test_servicenow_tracker_live.py`, ADR 0228) straight to the instance,
+without the server. It proves the server, the core's `tracker/plugin` adapter and its built-in
+`tracker/servicenow` adapter against a real instance every night; it does not
 prove the platform's path (the poll, the agent, the write-back), which the deployment's nightly does.
 
 - Its credentials are repository secrets: `TRANIBOR_LIVE_SERVICENOW_URL`, `TRANIBOR_LIVE_SERVICENOW_USERNAME`,

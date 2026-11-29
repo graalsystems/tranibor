@@ -7,7 +7,7 @@ plugin's server in between. The suite runs as the integration user of the proced
 (`docs/procedures/connector.tracker.servicenow.md`), by basic authentication:
 
     TRANIBOR_LIVE_SERVICENOW_URL=https://<instance>.service-now.com \\
-    TRANIBOR_LIVE_SERVICENOW_USERNAME=choregos.ci TRANIBOR_LIVE_SERVICENOW_PASSWORD=… \\
+    TRANIBOR_LIVE_SERVICENOW_USERNAME=<integration user> TRANIBOR_LIVE_SERVICENOW_PASSWORD=… \\
     TRANIBOR_LIVE_SERVICENOW_GROUP="Tranibor CI" \\
       uv run pytest tests/live/test_servicenow_tracker_live.py -m live
 
