@@ -116,7 +116,19 @@ from .saml import OrgSamlIdp, SamlConsumedAssertion
 from .secrets import OrgSecret, RemoteCredential, TemporalDataKey
 from .skills import Skill, SkillVersion
 from .tasks import Delegation, TaskEvent, TaskSubscription
-from .work_items import Event, Finding, HumanRequest, Run, RunEvent, WorkItem
+from .work_items import (
+    RESPONSIBILITY_AUDIT_ACTIONS,
+    RESPONSIBILITY_GESTURES,
+    RESPONSIBLE_SOURCES,
+    RESPONSIBLE_STATES,
+    Event,
+    Finding,
+    HumanRequest,
+    Run,
+    RunEvent,
+    WorkItem,
+    WorkItemResponsibility,
+)
 
 ALL_TABLES = [
     Organization,
@@ -201,6 +213,10 @@ def is_core_object(obj: Any, name: str | None, type_: str, reflected: bool, comp
 
 __all__ = [
     "ALL_TABLES",
+    "RESPONSIBILITY_AUDIT_ACTIONS",
+    "RESPONSIBILITY_GESTURES",
+    "RESPONSIBLE_SOURCES",
+    "RESPONSIBLE_STATES",
     "A2aPushConfig",
     "Action",
     "ActionEffect",
@@ -324,6 +340,7 @@ __all__ = [
     "UserSession",
     "WebhookDelivery",
     "WorkItem",
+    "WorkItemResponsibility",
     "WorkflowDef",
     "datetime",
     "false",

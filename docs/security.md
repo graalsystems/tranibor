@@ -611,6 +611,17 @@ embeds); a document a person edited since is not credited to the run that wrote 
 /runs/{id}/access` shows the result as `chain`: the initiator, then each run with its agent and
 version, earliest first, walked within the work item. A run recorded before S40-22 has no `chain`.
 
+Beside its initiator, never instead of it, a work item may name a **responsible person**, the one who
+carries it ([ADR 0233](adr/0233-a-work-item-has-a-responsible-person.md) §1): `WorkItem.responsible` gives
+their id, e-mail and display name, whether the item is only `offered` to them or `accepted` by them, since
+when, and the door or the gesture that named them (`source`). A page of work items reads its holders in one
+query; a holder the caller cannot see is served by id alone, and a redacted entry names nobody. Every change
+of holder is kept in `work_item_responsibility`, under forced row-level security keyed on the project as
+`work_items` is, where the API's role may read and insert and holds no policy to update or delete
+(`apps/api/tests/test_work_item_responsible.py`). Nothing changes `initiated_by`, and the responsible person
+changes no run. No gesture sets a holder yet: claiming, handing over, accepting and releasing come with
+S87-76, each audited `workitem.responsible.<gesture>` and emitting `choregos.workitem.responsible_changed`.
+
 A step reads an earlier step's artefact only through its declared inputs: `GET
 /internal/runs/{id}/inputs/{name}` answers 404 for any other name, and leaves no read receipt. Not yet
 partitioned: `GET /internal/runs/{id}/ticket` still gives every step the spec and the plan (#890). A

@@ -31,6 +31,7 @@ from ..db.models import (
     Project,
     Release,
     Run,
+    User,
     WorkflowDef,
     WorkItem,
 )
@@ -44,6 +45,7 @@ from ..schemas import (
     HumanRequestDto,
     ReleaseDto,
     ReleaseItemDto,
+    ResponsibleDto,
     RunDto,
     RunSummary,
     TimelineEntry,
@@ -218,8 +220,8 @@ async def work_item_dtos(
     """The DTOs of a page of the project's work items, in their order.
 
     Each fact a DTO reads beyond its row (its workflow, its current run, its waiting request, its ledger,
-    its repository, its estimate) is read for the whole page in one query of its kind, never one per work
-    item: the board read 84 statements for 21 work items before (#2285)."""
+    its repository, its estimate, its responsible person) is read for the whole page in one query of its
+    kind, never one per work item: the board read 84 statements for 21 work items before (#2285)."""
     if not items:
         return []
     ids = [item.id for item in items]
@@ -262,6 +264,7 @@ async def work_item_dtos(
     }
     repositories = await repository_views(session, project, items)
     estimates = await estimate_costs(session, project.id, items)
+    holders = await _responsible_people(session, items)
     dtos = []
     for item in items:
         row = definitions[item.id]
@@ -276,9 +279,39 @@ async def work_item_dtos(
                 booked=booked.get(item.id, (None, None)),
                 repository=repositories[item.id],
                 estimate=estimates[item.id],
+                responsible=_responsible(item, holders),
             )
         )
     return dtos
+
+
+async def _responsible_people(session: AsyncSession, items: Sequence[WorkItem]) -> dict[str, tuple[str, str]]:
+    """The e-mail and display name of each person a page's work items are held by (ADR 0233 §1), in one
+    query for the whole page, none when nobody holds any of them. A person the session does not see (under
+    the row-level security of `users`) is left out."""
+    ids = {item.responsible_user_id for item in items if item.responsible_user_id}
+    if not ids:
+        return {}
+    rows = await session.execute(select(User.id, User.email, User.display_name).where(User.id.in_(ids)))
+    return {str(user_id): (email, name) for user_id, email, name in rows}
+
+
+def _responsible(item: WorkItem, people: dict[str, tuple[str, str]]) -> ResponsibleDto | None:
+    """Who holds the work item, or `None`. A holder the caller does not see keeps their id, and nothing
+    else: never an address or a name the caller could not read."""
+    if not item.responsible_user_id:
+        return None
+    email, name = people.get(item.responsible_user_id, (None, None))
+    return ResponsibleDto.model_validate(
+        {
+            "user_id": item.responsible_user_id,
+            "email": email,
+            "display_name": name,
+            "state": item.responsible_state,
+            "since": item.responsible_since,
+            "source": item.responsible_source,
+        }
+    )
 
 
 def _work_item_dto(  # noqa: PLR0913 - the facts of one work item, read for its whole page
@@ -292,6 +325,7 @@ def _work_item_dto(  # noqa: PLR0913 - the facts of one work item, read for its 
     booked: tuple[Any, Any],
     repository: tuple[str | None, bool],
     estimate: CostEstimate | None,
+    responsible: ResponsibleDto | None,
 ) -> WorkItemDto:
     state = workflow.states.get(item.state)
     totals = totals_from(item.totals)
@@ -333,6 +367,7 @@ def _work_item_dto(  # noqa: PLR0913 - the facts of one work item, read for its 
         estimate=estimate,
         initiated_by=item.initiated_by,
         reporter=item.reporter,
+        responsible=responsible,
         restricted_knowledge=list(item.restricted_knowledge or []),
         created_at=item.created_at,
         closed_at=item.closed_at,

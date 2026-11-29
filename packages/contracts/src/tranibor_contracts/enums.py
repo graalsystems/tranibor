@@ -194,6 +194,10 @@ class EventType(StrEnum):
     #: The tracker did not take the work item's status comment once its retries were spent: the work
     #: item goes on (S62-17), and this says the board may lag until the next state rewrites the comment.
     WORKITEM_STATUS_COMMENT_MISSED = "choregos.workitem.status_comment_missed"
+    #: The work item's responsible person changed (ADR 0233 §5): offered, accepted, refused, handed over,
+    #: assigned or released. Its data carries the gesture, the states and the people's ids, never the
+    #: reason; a marked work item's carries no content (ADR 0114 §6).
+    WORKITEM_RESPONSIBLE_CHANGED = "choregos.workitem.responsible_changed"
     RUN_QUEUED = "choregos.run.queued"
     RUN_STARTED = "choregos.run.started"
     RUN_PROGRESS = "choregos.run.progress"

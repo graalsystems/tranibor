@@ -5593,12 +5593,28 @@ export type WorkItem = {
   initiated_by?: string | null;
   /** Who filed the work item, as its tracker names them: Jira's reporter (`Name <e-mail>`, the name alone when the site hides the e-mail), the author's login on GitHub or GitLab, the person's e-mail in the console. Personal data: empty in a redacted entry. Null for a work item from before it was recorded. */
   reporter?: string | null;
+  /** Who holds the work item (ADR 0233 §1), beside `initiated_by` and never instead of it: the initiator stays who started it, the responsible person is who carries it. Null when nobody holds it, for every work item born before it was recorded, and in a redacted entry. */
+  responsible?: Responsible | null;
   /** The restricted knowledge bases its runs were served (ADR 0114), only ever added to. Reading the work item, its runs, artefacts and receipts needs reading every one of them; otherwise the detail answers 404 and a list shows it `redacted`. */
   restricted_knowledge?: Array<string>;
   /** True in a list when the caller does not read every base in `restricted_knowledge` (ADR 0114): only `id`, `project_slug`, `tracker_key`, `title`, `state`, `state_display`, `state_outcome`, `workflow_name`, `workflow_version`, `url`, dates and `restricted_knowledge` are filled; everything else is empty. */
   redacted?: boolean;
   created_at?: string;
   closed_at?: string | null;
+};
+
+/** The person who holds a work item (ADR 0233 §1-2). `offered` names them and gives nothing: they are told, and act for nobody, until they accept. `accepted` is set by the person themself, from their own session; nobody accepts for someone else. */
+export type Responsible = {
+  user_id: string;
+  /** Null when the person is not visible to the caller (no longer a member of an organisation the caller sees): their id is served, never another organisation's address. */
+  email: string | null;
+  /** Null when `email` is. */
+  display_name: string | null;
+  state: "offered" | "accepted";
+  /** Since when they hold it in that state. */
+  since: string;
+  /** The door or the gesture that named them: `door` at birth through the console, REST, MCP or a personal space; `launch` and `event` for a confirmed launch or event proposal; `trigger` for an HTTP trigger's pointer; `tracker` for a forge assignee with a proven link; `claim`, `handover` and `assign` for the gestures. */
+  source: "door" | "claim" | "handover" | "assign" | "tracker" | "trigger" | "launch" | "event";
 };
 
 export type Totals = {

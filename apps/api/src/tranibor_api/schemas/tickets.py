@@ -155,6 +155,21 @@ class LinkDto(Dto):
     url: str
 
 
+class ResponsibleDto(Dto):
+    """Who holds a work item (ADR 0233 §1-2): `offered` names the person and gives nothing until they
+    accept; `accepted` is set by the person themself, from their own session."""
+
+    user_id: str
+    #: `None` when the person is not visible to the caller (no longer a member of an organisation the caller
+    #: sees): the holder's id is served, never another organisation's address or name.
+    email: str | None
+    display_name: str | None
+    state: Literal["offered", "accepted"]
+    since: datetime
+    #: The door or the gesture that named them (`RESPONSIBLE_SOURCES` of the model).
+    source: Literal["door", "claim", "handover", "assign", "tracker", "trigger", "launch", "event"]
+
+
 class WorkItemDto(Dto):
     id: str
     fields: dict[str, Any] = Field(default_factory=dict)
@@ -198,6 +213,9 @@ class WorkItemDto(Dto):
     #: Who filed it, as its tracker names them (#1179): Jira's reporter (`Name <e-mail>`), the author's
     #: login on GitHub or GitLab, the person's e-mail in the console; `None` before 0.21.5.
     reporter: str | None = None
+    #: Who holds it (ADR 0233 §1), beside `initiated_by` and never instead of it; `None` when nobody does,
+    #: every work item born before S87-75 included, and in a redacted entry.
+    responsible: ResponsibleDto | None = None
     #: The restricted knowledge bases its runs were served (ADR 0114).
     restricted_knowledge: list[str] = Field(default_factory=list)
     #: A list entry the caller may not read (ADR 0114, point B): only the listed fields are filled.

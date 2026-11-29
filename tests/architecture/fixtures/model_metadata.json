@@ -13327,7 +13327,20 @@
   ]
  },
  "work_items": {
-  "checks": [],
+  "checks": [
+   [
+    "ck_work_items_responsible_named",
+    "(responsible_user_id IS NULL) = (responsible_state IS NULL) AND (responsible_user_id IS NULL) = (responsible_since IS NULL) AND (responsible_user_id IS NULL) = (responsible_source IS NULL)"
+   ],
+   [
+    "ck_work_items_responsible_source",
+    "responsible_source IN ('door', 'claim', 'handover', 'assign', 'tracker', 'trigger', 'launch', 'event')"
+   ],
+   [
+    "ck_work_items_responsible_state",
+    "responsible_state IN ('offered', 'accepted')"
+   ]
+  ],
   "columns": [
    {
     "default": null,
@@ -13526,6 +13539,34 @@
     "type": "Boolean()"
    },
    {
+    "default": null,
+    "name": "responsible_user_id",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "responsible_state",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=16)"
+   },
+   {
+    "default": null,
+    "name": "responsible_since",
+    "nullable": true,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": null,
+    "name": "responsible_source",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=16)"
+   },
+   {
     "default": "<function uuid7>",
     "name": "id",
     "nullable": false,
@@ -13572,6 +13613,17 @@
    ],
    [
     [
+     "responsible_user_id"
+    ],
+    [
+     "users.id"
+    ],
+    "RESTRICT",
+    null,
+    "fk_work_items_responsible_user_id_users"
+   ],
+   [
+    [
      "workflow_def_id"
     ],
     [
@@ -13595,6 +13647,13 @@
     [
      "work_items.project_id",
      "work_items.state"
+    ],
+    false
+   ],
+   [
+    "ix_work_items_responsible_user_id",
+    [
+     "work_items.responsible_user_id"
     ],
     false
    ],
@@ -16168,5 +16227,185 @@
    ]
   ],
   "indexes": []
+ },
+ "work_item_responsibility": {
+  "checks": [
+   [
+    "ck_work_item_responsibility_named_state",
+    "(to_user_id IS NULL) = (state IS NULL)"
+   ],
+   [
+    "ck_work_item_responsibility_source",
+    "source IN ('door', 'claim', 'handover', 'assign', 'tracker', 'trigger', 'launch', 'event')"
+   ],
+   [
+    "ck_work_item_responsibility_state",
+    "state IN ('offered', 'accepted')"
+   ]
+  ],
+  "columns": [
+   {
+    "default": null,
+    "name": "work_item_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "project_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "from_user_id",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "to_user_id",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "state",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=16)"
+   },
+   {
+    "default": null,
+    "name": "gesture",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=16)"
+   },
+   {
+    "default": null,
+    "name": "source",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=16)"
+   },
+   {
+    "default": null,
+    "name": "reason",
+    "nullable": true,
+    "server_default": null,
+    "type": "Text()"
+   },
+   {
+    "default": null,
+    "name": "by_user_id",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "via",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=32)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": "<function uuid7>",
+    "name": "id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   }
+  ],
+  "foreign_keys": [
+   [
+    [
+     "by_user_id"
+    ],
+    [
+     "users.id"
+    ],
+    "RESTRICT",
+    null,
+    "fk_work_item_responsibility_by_user_id_users"
+   ],
+   [
+    [
+     "from_user_id"
+    ],
+    [
+     "users.id"
+    ],
+    "RESTRICT",
+    null,
+    "fk_work_item_responsibility_from_user_id_users"
+   ],
+   [
+    [
+     "project_id"
+    ],
+    [
+     "projects.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_work_item_responsibility_project_id_projects"
+   ],
+   [
+    [
+     "to_user_id"
+    ],
+    [
+     "users.id"
+    ],
+    "RESTRICT",
+    null,
+    "fk_work_item_responsibility_to_user_id_users"
+   ],
+   [
+    [
+     "work_item_id"
+    ],
+    [
+     "work_items.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_work_item_responsibility_work_item_id_work_items"
+   ]
+  ],
+  "indexes": [
+   [
+    "ix_work_item_responsibility_item_at",
+    [
+     "work_item_responsibility.work_item_id",
+     "work_item_responsibility.at"
+    ],
+    false
+   ],
+   [
+    "ix_work_item_responsibility_project_id",
+    [
+     "work_item_responsibility.project_id"
+    ],
+    false
+   ]
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "uniques": []
  }
 }

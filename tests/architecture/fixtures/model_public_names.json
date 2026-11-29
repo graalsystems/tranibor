@@ -120,5 +120,10 @@
  "SamlConsumedAssertion",
  "AuditChainHead",
  "AuditCheckpoint",
- "Installation"
+ "Installation",
+ "WorkItemResponsibility",
+ "RESPONSIBLE_STATES",
+ "RESPONSIBLE_SOURCES",
+ "RESPONSIBILITY_GESTURES",
+ "RESPONSIBILITY_AUDIT_ACTIONS"
 ]
