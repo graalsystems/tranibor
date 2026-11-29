@@ -54,9 +54,10 @@ TREES = (
 ALLOWED_FILES = frozenset({"packages/core/src/tranibor_core/mcp_catalogue/catalogue.yaml"})
 
 #: The name, unless it is a wheel tag, the publisher (`graalsystems`, `graal.systems`, GRAAL.SYSTEMS SAS,
-#: ADR 0186, and `systems.graal`, its domain reversed as the Android app's package name, ADR 0193) or the
+#: ADR 0186, and `systems.graal` or `systems/graal`, its domain reversed as the Android app's package and
+#: source path, ADR 0193) or the
 #: edition's product name.
-GRAAL = re.compile(r"(?<!systems\.)graal(?!py|systems|\.systems|\s+agentic\s+platform)", re.IGNORECASE)
+GRAAL = re.compile(r"(?<!systems[./])graal(?!py|systems|\.systems|\s+agentic\s+platform)", re.IGNORECASE)
 
 #: A data platform's private surface: the prefix of its API keys and the path of its model
 #: endpoint. Either one in what ships is a direct coupling, whatever the name around it. No
@@ -106,6 +107,7 @@ def test_the_pattern_catches_a_dependency_and_spares_the_branding() -> None:
         'publisher: "GraalSystems"',
         "Graal Agentic Platform · Enterprise edition by GraalSystems · built on Tranibor",
         'applicationId = "systems.graal.tranibor"',
+        "apps/android/app/src/main/java/systems/graal/tranibor/Graph.kt",
     )
     assert all(GRAAL.search(text) for text in caught), "the pattern no longer sees graal"
     assert not any(GRAAL.search(text) for text in spared), "the pattern flags the branding"
