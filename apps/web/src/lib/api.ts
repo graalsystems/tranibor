@@ -7,6 +7,7 @@
  */
 import { type CliManifest, MANIFEST_PATH } from "./cli-download";
 import { clearEmbedToken, embedHeaders, isFrameSession } from "./embed-token";
+import { asksForPasskey } from "./passkeys";
 import type {
   Action,
   ActivityList,
@@ -115,6 +116,10 @@ import type {
   ApiTokenCreated,
   AuthMethods,
   DevicePairing,
+  Passkey,
+  PasskeyAssertionOptions,
+  PasskeyList,
+  PasskeyRegistrationOptions,
   DeviceRequest,
   EndedSessions,
   Artifact,
@@ -422,10 +427,15 @@ function asksForReauthentication(problem: { errors?: unknown[] }): boolean {
   return first?.error === "step_up_required";
 }
 
-function versLaReauthentification(): void {
+function versLaReauthentification(problem: { errors?: unknown[] }): void {
   if (typeof window === "undefined") return;
   const ici = window.location.pathname + window.location.search;
-  window.location.assign(new URL(api.loginUrl(ici, undefined, true), window.location.origin).toString());
+  // On a personal installation's relay door the way to authenticate again is a passkey (ADR 0228 §4): the
+  // sign-in page asks for it, then comes back here. Elsewhere, the identity provider's re-authentication.
+  const target = asksForPasskey(problem)
+    ? `/login?reauth=passkey&next=${encodeURIComponent(ici)}`
+    : api.loginUrl(ici, undefined, true);
+  window.location.assign(new URL(target, window.location.origin).toString());
 }
 
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -455,7 +465,7 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
       // A frame under a frame token: its token expired. The frame asks the person again; it never navigates.
       clearEmbedToken();
     } else if (response.status === 401) {
-      if (asksForReauthentication(problem)) versLaReauthentification();
+      if (asksForReauthentication(problem)) versLaReauthentification(problem);
       else versLaConnexion();
     }
     throw new ApiError(response.status, problem);
@@ -663,6 +673,50 @@ export const api = {
       credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ code }),
+      cache: "no-store",
+    });
+    if (!response.ok) throw new ApiError(response.status, await problemOf(response));
+  },
+  /** The caller's passkeys, newest first: names and dates, never a key (ADR 0228 §4). */
+  listMyPasskeys: () => request<PasskeyList>("/me/passkeys"),
+  /**
+   * The options of a passkey's registration, issued to this session, on the relay door (ADR 0228 §4): `public_key`
+   * goes to `navigator.credentials.create`.
+   */
+  startMyPasskeyRegistration: () =>
+    request<PasskeyRegistrationOptions>("/me/passkeys/options", { method: "POST" }),
+  /** Registers the browser's answer to those options under `name`. A 422 is an answer that did not verify. */
+  registerMyPasskey: (name: string, credential: Record<string, unknown>) =>
+    request<Passkey>("/me/passkeys", { method: "POST", body: JSON.stringify({ name, credential }) }),
+  /** Deletes one of the caller's passkeys: every session it opened ends with it, this one included. */
+  deleteMyPasskey: (id: string) => request<void>(`/me/passkeys/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  /**
+   * The options of a passkey sign-in or re-authentication, on the relay door (ADR 0228 §4): `public_key` goes to
+   * `navigator.credentials.get`. Read without a session, so a refusal never sends the page to `/login`.
+   */
+  startPasskeySignIn: async (): Promise<PasskeyAssertionOptions> => {
+    if (IS_MOCK) {
+      return { public_key: { challenge: "ZGVtbw", rpId: window.location.hostname, userVerification: "required" } };
+    }
+    const response = await fetch(`${API_BASE}/auth/passkey/options`, {
+      method: "POST",
+      credentials: "include",
+      cache: "no-store",
+    });
+    if (!response.ok) throw new ApiError(response.status, await problemOf(response));
+    return (await response.json()) as PasskeyAssertionOptions;
+  },
+  /**
+   * Posts a passkey's assertion: it opens a session on the relay door, or re-authenticates the current one
+   * (ADR 0228 §4). A 401 is an assertion that did not verify, the caller's to show: it does not go to `/login`.
+   */
+  signInWithPasskey: async (credential: Record<string, unknown>): Promise<void> => {
+    if (IS_MOCK) return;
+    const response = await fetch(`${API_BASE}/auth/passkey`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ credential }),
       cache: "no-store",
     });
     if (!response.ok) throw new ApiError(response.status, await problemOf(response));

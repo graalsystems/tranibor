@@ -54,8 +54,8 @@ from ..db.session import in_platform_scope
 from ..deps import Config, Db, Me, PlatformDb
 from ..doors import RELAY, door_of, set_session_cookie
 from ..errors import ApiError, conflict, forbidden, not_found, unauthorized
-from ..freshness import require_fresh_authentication
-from ..owner_sign_in import OWNER_REAUTH, on_the_loopback_door, the_owner
+from ..freshness import OWNER_REAUTH, require_fresh_authentication
+from ..owner_sign_in import on_the_loopback_door, the_owner
 from ..schemas.identity import (
     DeviceAuthorizationDto,
     DeviceAuthorizationRequestDto,

@@ -268,6 +268,8 @@ async def current_principal(
     # time the session was opened (`iat`), which overestimates it after a silent SSO reconnection.
     when = payload.get("auth_time", payload.get("iat"))
     principal.authenticated_at = int(when) if isinstance(when, int | float) else None
+    door = payload.get("door")
+    principal.door = door if isinstance(door, str) else None
     return principal
 
 

@@ -282,3 +282,12 @@ Temporal upgrade on an unattended personal installation.
   `create_all()` lays (`apps/api/tests/test_personal_single_member.py` compares them with the migration's); what
   stands is that the API refuses to start a personal installation on SQLite, a development database that no
   migration follows.
+
+## Amended, 2026-11-29: the step-up names the door's way (S87-14)
+
+- 2026-11-29: §4 said `freshness.REAUTH` names the OIDC re-authentication only. `freshness.reauth_for` now names
+  the way of the door the session's cookie was issued on: `choregos local open` on the loopback door,
+  `POST /api/v1/auth/passkey` on the relay door, the identity provider's elsewhere; `require_fresh_authentication`
+  and `check_gesture` (ADR 0170's `approval_freshness_s` and an extension's `reauth` refusal) answer with it, and
+  the console sends a step-up that names the passkey to `/login?reauth=passkey` (`apps/api/tests/test_passkeys.py`,
+  `apps/web/tests/passkeys.test.tsx`).

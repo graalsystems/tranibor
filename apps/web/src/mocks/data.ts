@@ -53,6 +53,7 @@ import type {
   ImplicitAgent,
   ApiToken,
   BrowserSession,
+  Passkey,
   ProjectAgent,
   ProjectAgentPut,
   BudgetAlert,
@@ -2348,6 +2349,15 @@ export const agentCredentials: AgentCredential[] = [
   },
 ];
 
+/** The demo person's passkeys (ADR 0228 §4): the demo simulates a personal installation's relay door. */
+let myPasskeys: Passkey[] = [];
+
+/** Random bytes in base64url, as the API writes a WebAuthn challenge or user handle. */
+function demoBase64url(length: number): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(length));
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
 /** The demo person's browser sessions (ADR 0130): this one, a phone, and a laptop left signed in. */
 let mySessions: BrowserSession[] = [
   {
@@ -3791,6 +3801,46 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     } as T;
   }
   if (deviceCode && method === "POST") return undefined as T;
+  // Passkeys (ADR 0228 §4): the options name the page's own host as RP ID, so a browser's authenticator (or a
+  // test's virtual one) can answer them; the demo keeps what is registered and verifies nothing.
+  if (method === "GET" && bare === "/me/passkeys") return { items: structuredClone(myPasskeys) } as T;
+  if (method === "POST" && bare === "/me/passkeys/options") {
+    return {
+      public_key: {
+        rp: { name: "Choregos", id: window.location.hostname },
+        user: { id: demoBase64url(16), name: me.email, displayName: me.display_name ?? me.email },
+        challenge: demoBase64url(32),
+        pubKeyCredParams: [
+          { type: "public-key", alg: -8 },
+          { type: "public-key", alg: -7 },
+          { type: "public-key", alg: -257 },
+        ],
+        timeout: 300000,
+        excludeCredentials: [],
+        authenticatorSelection: { residentKey: "required", requireResidentKey: true, userVerification: "required" },
+        attestation: "none",
+      },
+    } as T;
+  }
+  if (method === "POST" && bare === "/me/passkeys") {
+    const registered = body as { name: string; credential: { id?: unknown; response?: { attestationObject?: unknown } } };
+    if (typeof registered.credential?.response?.attestationObject !== "string") {
+      throw new ApiError(422, { title: "Unprocessable entity", detail: "this passkey could not be registered" });
+    }
+    const passkey: Passkey = {
+      id: `pk-${myPasskeys.length + 1}`,
+      name: registered.name,
+      created_at: new Date().toISOString(),
+      last_used_at: null,
+    };
+    myPasskeys = [passkey, ...myPasskeys];
+    return structuredClone(passkey) as T;
+  }
+  if (method === "DELETE" && /^\/me\/passkeys\/[^/]+$/.test(bare)) {
+    const id = decodeURIComponent(bare.split("/").at(-1)!);
+    myPasskeys = myPasskeys.filter((passkey) => passkey.id !== id);
+    return undefined as T;
+  }
   if (method === "POST" && path === "/me/sessions/end-others") {
     const ended = mySessions.filter((s) => !s.current).length;
     mySessions = mySessions.filter((s) => s.current);

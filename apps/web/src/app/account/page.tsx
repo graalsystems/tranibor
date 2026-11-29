@@ -47,6 +47,7 @@ export default function AccountPage() {
     enabled: !IS_MOCK,
   });
   const pairsPhones = methods.data?.posture === "personal" && methods.data.door === "loopback";
+  const personal = methods.data?.posture === "personal";
   const groups = membershipGroups(me?.memberships ?? [], { multiOrg: isMultiOrg(edition.data), currentOrg: org });
   const name = me ? personName(me) : "";
   const fullName = [me?.given_name, me?.family_name].filter(Boolean).join(" ");
@@ -134,6 +135,15 @@ export default function AccountPage() {
               <Link href="/account/devices">Pair a phone</Link>{" "}
               <span className="text-ink-muted">
                 with this installation: it then reaches it through the relay, signed in as you.
+              </span>
+            </p>
+          )}
+
+          {personal && (
+            <p className="text-sm" data-testid="passkeys-link">
+              <Link href="/account/passkeys">Passkeys</Link>{" "}
+              <span className="text-ink-muted">
+                sign you in through the relay with your device&apos;s screen lock.
               </span>
             </p>
           )}

@@ -218,6 +218,10 @@ class UserSession(Base, PkMixin, TimestampMixin):
     #: When the person authenticated at their identity provider, in the sign-in that opened or approved it.
     auth_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     idle_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: The passkey that opened it (ADR 0228 §4): deleting the passkey ends the session.
+    passkey_id: Mapped[str | None] = mapped_column(
+        ForeignKey("passkeys.id", ondelete="SET NULL"), nullable=True, index=True
+    )
 
 
 class DeviceAuthorization(Base, PkMixin, TimestampMixin):

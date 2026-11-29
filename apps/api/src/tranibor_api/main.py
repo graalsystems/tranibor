@@ -103,6 +103,7 @@ from .routers import (
     org_security,
     outbound_proxy,
     outposts,
+    passkeys,
     pending,
     platform_identity,
     plugin_sources,
@@ -540,6 +541,7 @@ def create_app() -> FastAPI:
     core_routers = (
         auth.router,
         device_sign_in.router,
+        passkeys.router,
         my_sessions.router,
         org_security.router,
         saml.router,

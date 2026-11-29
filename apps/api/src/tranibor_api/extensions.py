@@ -308,7 +308,8 @@ _NATURES = {"forbidden", "conflict", "reauth"}
 
 class GestureRefused(Exception):  # noqa: N818 - a decision, not an error
     """`nature` picks the answer: `forbidden` (403), `conflict` (409), `reauth` (401: sign in again
-    with `GET /api/v1/auth/login?reauth=1`, then the gesture)."""
+    with `GET /api/v1/auth/login?reauth=1`, or a personal installation's door's way, `freshness.reauth_for`,
+    then the gesture)."""
 
     def __init__(self, reason: str, nature: str = "forbidden") -> None:
         if nature not in _NATURES:
@@ -334,6 +335,7 @@ async def check_gesture(session: Any, request: GestureRequest) -> None:
     import inspect
 
     from .errors import conflict, forbidden, unauthorized
+    from .freshness import reauth_for
 
     # The core's own check comes first: an extension can only refuse more (ADR 0170).
     await _approval_freshness(session, request)
@@ -347,7 +349,8 @@ async def check_gesture(session: Any, request: GestureRequest) -> None:
             if refusal.nature == "conflict":
                 raise conflict(reason) from refusal
             if refusal.nature == "reauth":
-                raise unauthorized(f"{reason} — sign in again (GET /api/v1/auth/login?reauth=1)") from refusal
+                again = reauth_for(request.principal)
+                raise unauthorized(f"{reason} — sign in again ({again})") from refusal
             raise forbidden(reason) from refusal
 
 
@@ -358,6 +361,7 @@ async def _approval_freshness(session: Any, request: GestureRequest) -> None:
     from .approval_freshness import is_approval, stale_reason
     from .db.models import Organization
     from .errors import unauthorized
+    from .freshness import reauth_for
 
     if not is_approval(request.gesture, request.target):
         return
@@ -368,7 +372,9 @@ async def _approval_freshness(session: Any, request: GestureRequest) -> None:
         return
     reason = stale_reason(organisation, getattr(request.principal, "authenticated_at", None), request.org)
     if reason is not None:
-        raise unauthorized(f"approval_freshness: {reason} — sign in again (GET /api/v1/auth/login?reauth=1)")
+        # On a personal installation, the request's door's way (ADR 0228 §4): a passkey through the relay.
+        again = reauth_for(request.principal)
+        raise unauthorized(f"approval_freshness: {reason} — sign in again ({again})")
 
 
 def reset_gesture_checks() -> None:

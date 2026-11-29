@@ -19,6 +19,8 @@ const CHANNELS: Record<string, string> = {
   saml: "SAML single sign-on",
   renewed: "renewed when the other sessions ended",
   pairing: "a pairing code shown on the computer",
+  passkey: "a passkey",
+  owner: "the owner key",
 };
 
 /**

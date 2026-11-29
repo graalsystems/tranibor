@@ -10742,6 +10742,215 @@
   "checks": [],
   "indexes": []
  },
+ "passkey_challenges": {
+  "columns": [
+   {
+    "name": "challenge_hash",
+    "type": "String(length=64)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "purpose",
+    "type": "String(length=16)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "user_id",
+    "type": "String(length=36)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "session_id",
+    "type": "String(length=36)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "expires_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": "<function uuid7>",
+    "server_default": null
+   },
+   {
+    "name": "created_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   },
+   {
+    "name": "updated_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   }
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "foreign_keys": [
+   [
+    [
+     "user_id"
+    ],
+    [
+     "users.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_passkey_challenges_user_id_users"
+   ]
+  ],
+  "uniques": [
+   [
+    "uq_passkey_challenges_challenge_hash",
+    [
+     "challenge_hash"
+    ]
+   ]
+  ],
+  "checks": [],
+  "indexes": [
+   [
+    "ix_passkey_challenges_expires_at",
+    [
+     "passkey_challenges.expires_at"
+    ],
+    false
+   ]
+  ]
+ },
+ "passkeys": {
+  "columns": [
+   {
+    "name": "user_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "name",
+    "type": "String(length=80)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "credential_id",
+    "type": "String(length=1400)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "public_key",
+    "type": "LargeBinary()",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "sign_count",
+    "type": "BigInteger()",
+    "nullable": false,
+    "default": "0",
+    "server_default": null
+   },
+   {
+    "name": "rp_id",
+    "type": "String(length=253)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "transports",
+    "type": "Json()",
+    "nullable": false,
+    "default": "<function list>",
+    "server_default": null
+   },
+   {
+    "name": "last_used_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": "<function uuid7>",
+    "server_default": null
+   },
+   {
+    "name": "created_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   },
+   {
+    "name": "updated_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   }
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "foreign_keys": [
+   [
+    [
+     "user_id"
+    ],
+    [
+     "users.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_passkeys_user_id_users"
+   ]
+  ],
+  "uniques": [
+   [
+    "uq_passkeys_credential_id",
+    [
+     "credential_id"
+    ]
+   ]
+  ],
+  "checks": [],
+  "indexes": [
+   [
+    "ix_passkeys_user_id",
+    [
+     "passkeys.user_id"
+    ],
+    false
+   ]
+  ]
+ },
  "policies": {
   "checks": [],
   "columns": [
@@ -12843,6 +13052,13 @@
     "server_default": null
    },
    {
+    "name": "passkey_id",
+    "type": "String(length=36)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
     "name": "id",
     "type": "String(length=36)",
     "nullable": false,
@@ -12870,6 +13086,17 @@
   "foreign_keys": [
    [
     [
+     "passkey_id"
+    ],
+    [
+     "passkeys.id"
+    ],
+    "SET NULL",
+    null,
+    "fk_user_sessions_passkey_id_passkeys"
+   ],
+   [
+    [
      "user_id"
     ],
     [
@@ -12883,6 +13110,13 @@
   "uniques": [],
   "checks": [],
   "indexes": [
+   [
+    "ix_user_sessions_passkey_id",
+    [
+     "user_sessions.passkey_id"
+    ],
+    false
+   ],
    [
     "ix_user_sessions_user_id",
     [

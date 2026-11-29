@@ -438,7 +438,12 @@ async def test_a_pairing_is_not_a_device_code_a_surface_may_poll(computer: Async
 
 async def test_the_relay_door_names_device_pairing(computer: AsyncClient) -> None:
     methods = await computer.get("/api/v1/auth/methods", headers=RELAY)
-    assert methods.json() == {"posture": "personal", "door": "relay", "methods": ["device_pairing"]}
+    # With a relay hostname, a passkey too (S87-14).
+    assert methods.json() == {
+        "posture": "personal",
+        "door": "relay",
+        "methods": ["device_pairing", "passkey"],
+    }
     _schema("AuthMethods").validate(methods.json())
 
 

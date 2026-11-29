@@ -125,18 +125,6 @@ NO_CLIENT_YET: dict[str, str] = {
     "is API-only in the core; the enterprise edition's platform route has no console screen either",
     "/orgs/{org}/saml": "the organisation's SAML provider (ADR 0170, D5) is API-only in the core; the "
     "enterprise edition's console section writes it today",
-    # S87-08: a personal installation's sign-in (ADR 0228 §4); S87-14 serves it and gives it a client
-    # (S87-12 served `/auth/methods` and `/auth/owner`, which the sign-in and `/auth/owner` pages call; S87-13
-    # `/me/device-pairings` and `/auth/device/session`, which My account › Devices and `/pair` call).
-    "/me/passkeys": "My account's passkeys page lists and registers them; S87-14 serves it and gives it "
-    "its client",
-    "/me/passkeys/options": "My account's passkeys page asks for the registration's options; S87-14 serves "
-    "it and gives it its client",
-    "/me/passkeys/{id}": "My account's passkeys page deletes one; S87-14 serves it and gives it its client",
-    "/auth/passkey/options": "the relay door's sign-in page and its step-up ask for an assertion's options; "
-    "S87-14 serves it and gives it its client",
-    "/auth/passkey": "the relay door's sign-in page and its step-up post the assertion; S87-14 serves it "
-    "and gives it its client",
     # S87-08: a person's own runner (ADR 0226 §2), served by S87-15.
     "/me/runners": "the console's My runner (S87-54) and `choregos local status` (S87-29) read it; S87-15 "
     "serves it",

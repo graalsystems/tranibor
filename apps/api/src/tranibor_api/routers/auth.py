@@ -60,6 +60,7 @@ from ..errors import ApiError, forbidden, not_found, unauthorized, unprocessable
 from ..keyset import keyset_page
 from ..logging import get_logger
 from ..owner_sign_in import on_the_loopback_door, owner_key_configured, take_owner_ticket
+from ..passkeys import relying_party
 from ..rbac import Permission, rank_of
 from ..schemas import ApiTokenCreate, ApiTokenCreated, ApiTokenPage, MeDto, MembershipDto
 from ..schemas.identity import AuthMethodsDto, OwnerTicketExchangeDto, SignInMethod
@@ -1223,7 +1224,8 @@ async def auth_methods(request: Request, settings: Config) -> AuthMethodsDto:
 
     An organisation's installation signs in through its identity provider, and has no doors. A personal one
     names the methods its door serves: the owner key on the loopback door; on the relay door, a phone paired
-    from the computer (`exchangeDevicePairing`), and passkeys once S87-14 serves them.
+    from the computer (`exchangeDevicePairing`), and a passkey (`signInWithPasskey`) once the installation has
+    a relay hostname to be their relying party.
     """
     if not is_personal(settings.env):
         return AuthMethodsDto(posture="organisation", door=None, methods=["identity_provider"])
@@ -1233,6 +1235,8 @@ async def auth_methods(request: Request, settings: Config) -> AuthMethodsDto:
         methods.append("owner")
     elif door == RELAY:
         methods.append("device_pairing")
+        if relying_party(settings) is not None:
+            methods.append("passkey")
     return AuthMethodsDto(posture="personal", door=door, methods=methods)
 
 
