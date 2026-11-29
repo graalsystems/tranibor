@@ -1,0 +1,285 @@
+# SPDX-License-Identifier: Apache-2.0
+"""S87-25: the docker host starts a run's runner with its agent in a container of its own (ADR 0146, ADR 0226
+§10), and passes every secret by name (#439).
+
+The runner's container joins the runs network; the agent's container (the launcher) joins the runner's
+network namespace and holds nothing of the run's. The run token and the person's subscription token are named
+on Docker's command line and their values travel in the `docker` process's own environment: a value on a
+command line is readable by anyone on the machine (`ps`). The first tests drive a scripted `docker` that
+records what it was given; the last one runs a real container of a trivial image when a Docker daemon
+answers, and is skipped with the reason otherwise.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+from tranibor_contracts.enums import SubscriptionProvider
+from tranibor_contracts.outpost import OutpostRun
+from tranibor_outpost.runhost_docker import DockerRunHost, HostUnavailableError
+from tranibor_outpost.secrets import VendorSecrets, child_environment
+
+TOKEN = "sk-ant-oat01-" + "Kc3" * 30
+RUN_TOKEN = "eyJhbGciOiJFZERTQSJ9.eyJzdWIiOiJydW4tZG9ja2VyLTEifQ." + "S" * 86
+#: The names the scripted `docker` reports from its own environment, beside its arguments.
+WATCHED = ("TRANIBOR_RUN_TOKEN", "CHOREGOS_RUN_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN")
+
+FAKE_DOCKER = """#!{python}
+import json, os, sys
+LOG, STATE = {log!r}, {state!r}
+args = sys.argv[1:]
+with open(LOG, "a", encoding="utf-8") as f:
+    f.write(json.dumps({{"argv": args, "env": {{n: os.environ.get(n) for n in {watched!r}}}}}) + "\\n")
+try:
+    with open(STATE, encoding="utf-8") as f:
+        containers = json.load(f)
+except FileNotFoundError:
+    containers = {{}}
+verb = args[0] if args else ""
+if verb == "inspect":
+    name = args[-1]
+    if os.environ.get("FAKE_DOCKER_DOWN"):
+        sys.stderr.write("Cannot connect to the Docker daemon at unix:///var/run/docker.sock\\n")
+        sys.exit(1)
+    if name not in containers:
+        sys.stderr.write("Error: No such object: " + name + "\\n")
+        sys.exit(1)
+    print(json.dumps([{{"State": containers[name]}}]))
+elif verb == "run":
+    name = args[args.index("--name") + 1]
+    containers[name] = {{"Running": True, "ExitCode": 0}}
+    print("0123456789ab")
+elif verb == "rm":
+    for name in args[1:]:
+        containers.pop(name, None)
+with open(STATE, "w", encoding="utf-8") as f:
+    json.dump(containers, f)
+"""
+
+
+class Docker:
+    """A scripted `docker` executable: what it was given, and the containers it pretends to hold."""
+
+    def __init__(self, root: Path) -> None:
+        root.mkdir(parents=True, exist_ok=True)
+        self.log, self.state = root / "calls.jsonl", root / "containers.json"
+        self.path = root / "docker"
+        self.path.write_text(
+            FAKE_DOCKER.format(
+                python=sys.executable, log=str(self.log), state=str(self.state), watched=WATCHED
+            ),
+            encoding="utf-8",
+        )
+        self.path.chmod(0o755)
+
+    def calls(self) -> list[dict[str, Any]]:
+        return [json.loads(line) for line in self.log.read_text(encoding="utf-8").splitlines()]
+
+    def runs(self) -> list[dict[str, Any]]:
+        return [call for call in self.calls() if call["argv"][0] == "run"]
+
+    def set(self, name: str, **state: Any) -> None:
+        containers = json.loads(self.state.read_text(encoding="utf-8"))
+        containers[name] = state
+        self.state.write_text(json.dumps(containers), encoding="utf-8")
+
+
+def _offer(run_id: str = "run-docker-1", **changed: Any) -> OutpostRun:
+    return OutpostRun.model_validate(
+        {
+            "id": run_id,
+            "kind": "stage_run",
+            "run_id": run_id,
+            "api_url": "http://edge.runs.internal:8080",
+            "run_token": RUN_TOKEN,
+            "env": {"TRANIBOR_ENV": "personal"},
+            "credential": "subscription",
+            "provider": "anthropic",
+            "isolation": "container",
+            "lease_s": 60,
+            "max_minutes": 30,
+            **changed,
+        }
+    )
+
+
+def _environment(tmp_path: Path, run: OutpostRun) -> dict[str, str]:
+    secrets = VendorSecrets(tmp_path / "state", None)
+    secrets.store(SubscriptionProvider.ANTHROPIC, TOKEN)
+    return child_environment(run, outpost="instance-1", secrets=secrets, base={})
+
+
+def _pairs(argv: list[str]) -> list[str]:
+    """The values of every `--env` of a command line."""
+    return [argv[index + 1] for index, arg in enumerate(argv[:-1]) if arg == "--env"]
+
+
+async def test_the_secrets_are_named_never_valued_on_the_command_line(tmp_path: Path) -> None:
+    docker = Docker(tmp_path / "docker")
+    host = DockerRunHost(
+        image="registry.example/choregos-runner:0.29.5", network="choregos_runs", docker=str(docker.path)
+    )
+    run = _offer()
+    await host.start(run, _environment(tmp_path, run))
+
+    every_argument = "\n".join(" ".join(call["argv"]) for call in docker.calls())
+    assert RUN_TOKEN not in every_argument and TOKEN not in every_argument
+    runner = next(call for call in docker.runs() if "launcher" not in call["argv"])
+    agent = next(call for call in docker.runs() if "launcher" in call["argv"])
+    name = runner["argv"][runner["argv"].index("--name") + 1]
+    assert name == "choregos-run-run-docker-1"
+    # Named on the command line; the values are in docker's own environment, and only the runner's start
+    # has them.
+    named = _pairs(runner["argv"])
+    assert {"TRANIBOR_RUN_TOKEN", "CHOREGOS_RUN_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"} <= set(named)
+    assert runner["env"] == {
+        "TRANIBOR_RUN_TOKEN": RUN_TOKEN,
+        "CHOREGOS_RUN_TOKEN": RUN_TOKEN,
+        "CLAUDE_CODE_OAUTH_TOKEN": TOKEN,
+    }
+    # What is not secret is given by value: where the run is, what pays for its model, where its API is.
+    for pair in (
+        "TRANIBOR_RUN_ID=run-docker-1",
+        "TRANIBOR_API_URL=http://edge.runs.internal:8080",
+        "TRANIBOR_RUN_PLACE=outpost:instance-1",
+        "TRANIBOR_RUN_CREDENTIAL=subscription",
+        "TRANIBOR_RUN_PROVIDER=anthropic",
+        "TRANIBOR_ENV=personal",
+        "TRANIBOR_RUNNER_AGENT_ISOLATION=container",
+    ):
+        assert pair in named, pair
+    argv = runner["argv"]
+    assert argv[argv.index("--network") + 1] == "choregos_runs"
+    assert argv[-2:] == ["registry.example/choregos-runner:0.29.5", "run"]
+    # The agent's own container: in the runner's network namespace, holding nothing of the run's.
+    assert agent["argv"][agent["argv"].index("--network") + 1] == f"container:{name}"
+    assert agent["env"] == dict.fromkeys(WATCHED)
+    assert not [pair for pair in _pairs(agent["argv"]) if pair.split("=")[0] not in ("TMPDIR", "HOME")]
+
+
+async def test_a_gateway_run_gets_no_subscription_token(tmp_path: Path) -> None:
+    docker = Docker(tmp_path / "docker")
+    host = DockerRunHost(image="registry.example/runner:1", network="choregos_runs", docker=str(docker.path))
+    run = _offer(credential="gateway", provider=None)
+    await host.start(run, _environment(tmp_path, run))
+    runner = docker.runs()[0]
+    assert (
+        "CLAUDE_CODE_OAUTH_TOKEN" not in _pairs(runner["argv"])
+        and runner["env"]["CLAUDE_CODE_OAUTH_TOKEN"] is None
+    )
+
+
+async def test_the_host_reads_a_runs_state_and_stops_it(tmp_path: Path) -> None:
+    docker = Docker(tmp_path / "docker")
+    host = DockerRunHost(image="registry.example/runner:1", network="choregos_runs", docker=str(docker.path))
+    for run_id in ("run-a", "run-b"):
+        run = _offer(run_id)
+        await host.start(run, _environment(tmp_path, run))
+    assert (await host.state("run-a")).running
+    docker.set("choregos-run-run-a", Running=False, ExitCode=3)
+    ended = await host.state("run-a")
+    assert (ended.running, ended.exit_code) == (False, 3)
+    # A run that ended keeps its code when it is stopped; one that runs is stopped, its agent with it.
+    assert await host.stop("run-a") == 3
+    assert await host.stop("run-b") == 137
+    removed = [call["argv"] for call in docker.calls() if call["argv"][0] == "rm"]
+    assert any("choregos-run-run-b" in argv and "choregos-run-run-b-agent" in argv for argv in removed)
+    gone = await host.state("run-b")
+    assert gone.gone and not gone.running
+    # A Docker that does not answer is not a run that is gone.
+    os.environ["FAKE_DOCKER_DOWN"] = "1"
+    try:
+        with pytest.raises(HostUnavailableError):
+            await host.state("run-a")
+    finally:
+        del os.environ["FAKE_DOCKER_DOWN"]
+
+
+async def test_the_host_refuses_a_native_offer(tmp_path: Path) -> None:
+    docker = Docker(tmp_path / "docker")
+    host = DockerRunHost(image="registry.example/runner:1", network="choregos_runs", docker=str(docker.path))
+    run = _offer(isolation="process")
+    with pytest.raises(ValueError, match="docker"):
+        await host.start(run, _environment(tmp_path, run))
+    assert not docker.log.exists(), "docker was not even asked"
+
+
+# ───────────────────────── a real container ─────────────────────────
+
+TRIVIAL_IMAGE = "choregos-s87-25-trivial-runner:1"
+#: A stand-in for the runner's image, with its two verbs: `run` checks that the secrets arrived by name and
+#: ends with 7; `launcher` waits, as the agent's container does.
+DOCKERFILE = """FROM alpine:3.20
+RUN mkdir -p /workspace /exchange && printf '%s\\n' '#!/bin/sh' \\
+  'case "$1" in' \\
+  '  run) sleep 2' \\
+  '    [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] && [ -n "$TRANIBOR_RUN_TOKEN" ] || exit 1' \\
+  '    [ "$TRANIBOR_RUN_PLACE" = outpost:instance-1 ] && exit 7; exit 1;;' \\
+  '  launcher) exec sleep 600;;' \\
+  'esac' 'exit 2' > /entry && chmod 755 /entry
+ENTRYPOINT ["/entry"]
+"""
+
+
+def _docker_answers() -> str | None:
+    """Why a real container cannot be run here, or None when it can."""
+    if shutil.which("docker") is None:
+        return "no docker command on this machine"
+    try:
+        answered = subprocess.run(["docker", "info"], capture_output=True, timeout=20, check=False)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return f"the Docker daemon does not answer ({error})"
+    if answered.returncode != 0:
+        return "the Docker daemon does not answer: " + answered.stderr.decode(errors="replace")[:200]
+    built = subprocess.run(
+        ["docker", "build", "--quiet", "--tag", TRIVIAL_IMAGE, "-"],
+        input=DOCKERFILE.encode(),
+        capture_output=True,
+        timeout=300,
+        check=False,
+    )
+    if built.returncode != 0:
+        return (
+            "the trivial image could not be built (alpine:3.20 unreachable?): "
+            + built.stderr.decode(errors="replace")[:200]
+        )
+    return None
+
+
+async def test_a_real_docker_runs_a_trivial_runner_with_its_secrets_by_name(tmp_path: Path) -> None:
+    why = await asyncio.to_thread(_docker_answers)
+    if why is not None:
+        pytest.skip(why)
+    run = _offer(f"run-s87-25-{os.getpid()}")
+    host = DockerRunHost(image=TRIVIAL_IMAGE, network="bridge")
+    name = f"choregos-run-{run.id}"
+    try:
+        await host.start(run, _environment(tmp_path, run))
+        async with asyncio.timeout(60):
+            while (state := await host.state(run.id)).running:
+                await asyncio.sleep(0.5)
+        assert state.exit_code == 7, "the runner did not find its secrets"
+        inspected = json.loads(
+            subprocess.run(["docker", "inspect", name], capture_output=True, check=True).stdout
+        )[0]
+        # Docker keeps a container's environment, as it must; its command line holds no secret.
+        assert f"CLAUDE_CODE_OAUTH_TOKEN={TOKEN}" in inspected["Config"]["Env"]
+        assert TOKEN not in json.dumps(inspected["Args"]) and RUN_TOKEN not in json.dumps(inspected["Args"])
+        assert inspected["HostConfig"]["CapDrop"] == ["ALL"]
+    finally:
+        # A run that ended is kept for `docker logs`, as the executor keeps its ten newest: this one is not.
+        await host.stop(run.id)
+        subprocess.run(["docker", "rm", "--force", name, f"{name}-agent"], capture_output=True, check=False)
+        subprocess.run(
+            ["docker", "volume", "rm", "--force", f"{name}-tree", f"{name}-exchange"],
+            capture_output=True,
+            check=False,
+        )

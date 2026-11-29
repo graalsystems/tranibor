@@ -6,9 +6,11 @@ what it says. It pins the door's keys whose calls the outpost makes (ADR 0148 §
 the only copy of each endpoint's address and credential (ADR 0147 §7).
 
 A file that is not valid is not a policy, and the daemon does not start on it: an outpost that
-cannot check who orders it does not serve (ADR 0101). Valid means three things, checked in this
+cannot check who orders it does not serve (ADR 0101). Valid means four things, checked in this
 order and all reported: the document is what `outpost-policy.schema.json` describes, the model
-`OutpostPolicy` reads it, and every entry of `door_keys` parses as an Ed25519 public key.
+`OutpostPolicy` reads it, every entry of `door_keys` parses as an Ed25519 public key, and a policy
+that enables runs describes a person's runner this daemon serves: one that serves no endpoint
+(ADR 0226 §1), in a mode this daemon runs (`docker`; the native mode is not served yet).
 
 Deny by default: an alias the file does not hold, a tool outside an endpoint's patterns, a write
 where `writes` is not `allow`, a payload above the ceiling are each refused by the daemon, with one
@@ -30,6 +32,8 @@ from jsonschema import Draft202012Validator
 from pydantic import ValidationError
 from tranibor_contracts import load_schema
 from tranibor_contracts.outpost import OutpostEndpoint, OutpostPolicy
+
+from .runs import SERVED_MODES, runs_on
 
 POLICY_SCHEMA = "outpost-policy.schema.json"
 
@@ -87,9 +91,28 @@ def faults_of(document: Any) -> list[str]:
     if faults:
         return faults
     try:
-        OutpostPolicy.model_validate(document)
+        policy = OutpostPolicy.model_validate(document)
     except ValidationError as error:
-        faults = [f"{_where(item['loc'])}: {item['msg']}" for item in error.errors()]
+        return [f"{_where(item['loc'])}: {item['msg']}" for item in error.errors()]
+    return runner_faults(policy)
+
+
+def runner_faults(policy: OutpostPolicy) -> list[str]:
+    """Why a policy that enables runs is not a person's runner this daemon serves; empty otherwise."""
+    runs = runs_on(policy)
+    if runs is None:
+        return []
+    faults: list[str] = []
+    if runs.mode not in SERVED_MODES:
+        faults.append(
+            f"runs.mode: `{runs.mode}` is not served by this version of the daemon, which runs each run in "
+            "Docker: set `docker`"
+        )
+    if policy.endpoints:
+        faults.append(
+            "runs.enabled: a person's runner announces `runs` and nothing else (ADR 0226 §1): its "
+            "`endpoints` is empty, and an organisation's tools go to an outpost of their own"
+        )
     return faults
 
 

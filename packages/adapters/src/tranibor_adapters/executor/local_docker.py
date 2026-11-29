@@ -84,6 +84,18 @@ class LocalDockerExecutor:
             volumes = [v for name in stale for v in (_workspace_volume(name), *_shared_volumes(name))]
             await self._run("volume", "rm", "--force", *volumes)
 
+    def run_secrets(self, spec: StageJobSpec) -> dict[str, str]:
+        """The runner's secrets, by name: each is named on `docker run`'s command line and its value
+        travels in the `docker` process's own environment (#439), never in an argument. A person's runner
+        adds the subscription token of its runs here (`tranibor_outpost.runhost_docker`)."""
+        secrets = {"TRANIBOR_RUN_TOKEN": spec.run_token}
+        # The run's gateway key next to its token (#523), never read from the run's input.
+        if spec.gateway_key:
+            secrets[RUN_GATEWAY_KEY_ENV] = spec.gateway_key
+        if spec.remote_token:
+            secrets[RUN_REMOTE_TOKEN_ENV] = spec.remote_token
+        return with_legacy(secrets)  # the job's image may still read the former names (ADR 0176 R4)
+
     async def start(self, spec: StageJobSpec) -> ExecRef:
         refuse_unless_separate(str(self.kind), self.capabilities, spec)
         name = self._name(spec.run_id)
@@ -91,13 +103,7 @@ class LocalDockerExecutor:
         if code == 0:
             return ExecRef(kind=self.kind, name=name, run_id=spec.run_id)
         await self._prune_finished()
-        secrets = {"TRANIBOR_RUN_TOKEN": spec.run_token}
-        # The run's gateway key next to its token (#523), never read from the run's input.
-        if spec.gateway_key:
-            secrets[RUN_GATEWAY_KEY_ENV] = spec.gateway_key
-        if spec.remote_token:
-            secrets[RUN_REMOTE_TOKEN_ENV] = spec.remote_token
-        secrets = with_legacy(secrets)  # the job's image may still read the former names (ADR 0176 R4)
+        secrets = self.run_secrets(spec)
         args = [
             "run",
             "--detach",

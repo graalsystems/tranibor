@@ -32,11 +32,12 @@ import typer
 from tranibor_contracts.enums import SubscriptionProvider
 from tranibor_contracts.outpost import OutpostEnrolmentAnswer, OutpostPolicy
 
-from . import PROTOCOL, __version__, doctor, identity, logs, policy, uplink
+from . import PROTOCOL, RUNS_PROTOCOL, __version__, doctor, identity, logs, policy, runs, uplink
 from . import secrets as vendor_secrets
 from .audit import AuditLog, AuditWriteError
 from .daemon import Daemon, Exit
 from .journal import Journal, JournalError
+from .runhost_docker import DockerRunHost
 from .settings import DEFAULT_POLICY, DEFAULT_STATE_DIR, Settings, SettingsError
 from .toolhost import ToolHost
 
@@ -68,7 +69,7 @@ def _fail(text: str, code: int = 1) -> typer.Exit:
 
 def _version(value: bool) -> None:
     if value:
-        _say(f"choregos-outpost {__version__} (protocol {PROTOCOL})")
+        _say(f"choregos-outpost {__version__} (protocol {PROTOCOL}, {RUNS_PROTOCOL} for a person's runner)")
         raise typer.Exit
 
 
@@ -184,7 +185,12 @@ def enrol(
     async def present() -> OutpostEnrolmentAnswer:
         async with _http(settings, loaded.control_plane) as http:
             door = uplink.Uplink(loaded.control_plane, own, http)
-            return await door.enrol(secret, {} if no_facts else _facts())
+            return await door.enrol(
+                secret,
+                {} if no_facts else _facts(),
+                protocol=runs.protocol_of(loaded),
+                capabilities=runs.capabilities_of(loaded),
+            )
 
     try:
         answer = asyncio.run(present())
@@ -224,10 +230,10 @@ def enrol(
             "Something between this machine and the door rewrote the enrolment: do not approve it.",
             err=True,
         )
-    if answer.protocol.minimum > PROTOCOL:
+    if answer.protocol.minimum > runs.protocol_of(loaded):
         typer.echo(
             f"choregos-outpost: WARNING: the door serves protocol {answer.protocol.minimum} and above; this "
-            f"daemon speaks {PROTOCOL}. Upgrade it before it runs.",
+            f"daemon speaks {runs.protocol_of(loaded)}. Upgrade it before it runs.",
             err=True,
         )
 
@@ -244,6 +250,14 @@ async def _serve(
         typer.echo(f"choregos-outpost: {error}", err=True)
         journal.close()
         return int(Exit.CANNOT_RECORD)
+    host: runs.RunHost | None = None
+    if (asked := runs.runs_on(loaded)) is not None:
+        try:
+            host = DockerRunHost.of(asked)
+        except ValueError as error:
+            typer.echo(f"choregos-outpost: {error}", err=True)
+            journal.close()
+            return CANNOT_START
     door = uplink.Uplink(
         loaded.control_plane,
         own,
@@ -260,6 +274,8 @@ async def _serve(
         audit=audit,
         tools=ToolHost(loaded, verify=settings.trust()),
         grace_s=grace_s,
+        host=host,
+        secrets=vendor_secrets.VendorSecrets.at(settings.state_dir),
     )
     loop = asyncio.get_running_loop()
     for wanted in (signal.SIGTERM, signal.SIGINT):

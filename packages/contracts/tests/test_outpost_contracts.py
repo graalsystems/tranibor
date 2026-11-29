@@ -17,7 +17,7 @@ import hashlib
 import json
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 import tranibor_contracts as contracts
@@ -353,6 +353,26 @@ BROKEN_POLICIES: list[tuple[str, tuple[str | int, ...], dict[str, Any]]] = [
         ("concurrency",),
         _changed(("concurrency",), outpost.MAX_CONCURRENCY + 1),
     ),
+    ("runs that are not a block", ("runs",), _changed(("runs",), "yes")),
+    ("runs enabled by a word", ("runs", "enabled"), _changed(("runs",), {"enabled": "maybe"})),
+    ("a mode no runner has", ("runs", "mode"), _changed(("runs",), {"enabled": True, "mode": "kubernetes"})),
+    ("no run at once", ("runs", "max_concurrent"), _changed(("runs",), {"max_concurrent": 0})),
+    (
+        "more runs at once than a poll hands over",
+        ("runs", "max_concurrent"),
+        _changed(("runs",), {"max_concurrent": outpost.MAX_RUN_CAPACITY + 1}),
+    ),
+    (
+        "an image Docker would read as an option",
+        ("runs", "image"),
+        _changed(("runs",), {"image": "--privileged"}),
+    ),
+    ("a network name with a space", ("runs", "network"), _changed(("runs",), {"network": "choregos runs"})),
+    (
+        "a key the runs block does not have",
+        ("runs", "workspace_root"),
+        _changed(("runs",), {"enabled": True, "workspace_root": "/srv/runs"}),
+    ),
     ("no audit log", ("audit",), _changed(("audit",), ...)),
     ("an audit log that names no file", ("audit", "file"), _changed(("audit",), {})),
     (
@@ -402,6 +422,7 @@ def test_the_broken_policies_cover_every_field_of_the_file() -> None:
         | {(*TRACKER, name) for name in endpoint}
         | {(*TRACKER, "auth", name) for name in endpoint["auth"]["properties"]}
         | {("audit", name) for name in schema["$defs"]["audit"]["properties"]}
+        | {("runs", name) for name in schema["$defs"]["runs"]["properties"]}
     )
     broken = {tuple(step for step in where if not isinstance(step, int)) for _, where, _ in BROKEN_POLICIES}
     assert fields - {(*TRACKER, "auth")} <= broken, sorted(fields - broken)
@@ -425,6 +446,11 @@ SAME_FIELDS: list[tuple[str, dict[str, Any], type[BaseModel]]] = [
         "policy.audit",
         contracts.load_schema("outpost-policy.schema.json")["$defs"]["audit"],
         outpost.OutpostAuditTarget,
+    ),
+    (
+        "policy.runs",
+        contracts.load_schema("outpost-policy.schema.json")["$defs"]["runs"],
+        outpost.OutpostRunsPolicy,
     ),
     ("call", contracts.load_schema("outpost-call.schema.json"), outpost.OutpostCall),
     (
@@ -1093,6 +1119,14 @@ def test_the_bounds_of_the_document_are_the_constants() -> None:
     assert outpost.MIN_RUN_LEASE_S > outpost.MAX_WAIT_S, "a poll renews a lease before it lapses"
     policy = contracts.load_schema("outpost-policy.schema.json")
     assert policy["properties"]["concurrency"]["maximum"] == outpost.MAX_CONCURRENCY
+    runs = policy["$defs"]["runs"]["properties"]
+    assert runs["max_concurrent"]["maximum"] == outpost.MAX_RUN_CAPACITY
+    assert runs["mode"]["enum"] == list(get_args(outpost.RunnerMode))
+    assert runs["network"]["default"] == outpost.DEFAULT_RUNS_NETWORK
+    assert (runs["image"]["pattern"], runs["network"]["pattern"]) == (
+        outpost.IMAGE_REFERENCE_PATTERN,
+        outpost.DOCKER_NETWORK_PATTERN,
+    )
     assert policy["$defs"]["endpoint"]["properties"]["timeout_s"]["maximum"] == outpost.MAX_LEASE_S
     minutes = API_SCHEMAS["OutpostEnrolmentCreate"]["properties"]["expires_in_minutes"]
     assert minutes["maximum"] * 60 == outpost.ENROLMENT_TTL_S and minutes["default"] == minutes["maximum"]

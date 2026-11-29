@@ -287,6 +287,12 @@ deployment, or a project, whose executor is `outpost`.
 `/me/runners` counts the offers that wait for a runner and those each machine runs; what a machine announces
 (its modes, providers and capacity) is said in each poll and not kept, so it reads empty there.
 
+On the machine, the daemon `choregos-outpost` speaks protocol 2 when its policy enables runs: it verifies
+each offer's signature under its pinned keys, opens it, journals it and only then starts it, in docker mode
+(the runner's container and the agent's own, secrets passed by name), never one offer twice, after a
+restart too; it lists what it runs in each poll and reports each end in the next one
+([the operator's guide](outpost-operator.md#a-persons-own-runner-its-runs)).
+
 ## Rotating the door's key
 
 An outpost makes only the calls signed by a key its policy file pins, and no message of the platform

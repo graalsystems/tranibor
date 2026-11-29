@@ -1,0 +1,445 @@
+# SPDX-License-Identifier: Apache-2.0
+"""S87-25: the daemon runs a person's runs, and never one run twice (ADR 0226 §3-§5, §10; door protocol 2).
+
+A personal runner's daemon speaks protocol 2 when its policy enables runs: it announces `runs` and nothing
+else, and says what it takes (`runner`: its mode, the providers whose sign-in it holds, the kinds it runs, its
+room). For each offer the door hands it, in the contract's order (`x-run-signature`, `checks`): its journal
+decides first; the door's signature is verified under the pinned keys before the envelope is opened; the
+envelope is opened with the instance's sealing key; the offer is journaled; only then is it started. While it
+lives it is listed in `runs_running`, which renews its lease; its end is reported in the next poll with its
+exit code; `cancel_runs` stops it.
+
+These run against the fake door and a scripted host (`FakeRunHost`, which stands for Docker and outlives the
+daemon as containers do). The docker host itself is `test_runhost_docker.py`.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import io
+import json
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from tranibor_adapters.fakes.mcp import FakeMcpServer
+from tranibor_contracts.enums import SubscriptionProvider
+from tranibor_outpost import __version__, uplink
+from tranibor_outpost import identity as identities
+from tranibor_outpost import policy as policies
+from tranibor_outpost.daemon import Daemon, Exit
+from tranibor_outpost.fakes import FakeDoor, FakeRunHost
+from tranibor_outpost.runs import capabilities_of, protocol_of
+from tranibor_outpost.secrets import VendorSecrets
+
+from ._bench import Bench, bench, write_policy
+
+#: What `claude setup-token` prints: an OAuth token of a Claude subscription (the S87-20 shape).
+TOKEN = "sk-ant-oat01-" + "Kc3" * 30
+IMAGE = "registry.example/choregos-runner:0.29.5"
+
+
+def runs_policy(door: FakeDoor, root: Path, **runs: Any) -> dict[str, Any]:
+    """A person's runner: no endpoint, the runs lane on in docker mode, the bench door's key pinned."""
+    return {
+        "control_plane": door.origin,
+        "door_keys": [door.public_key],
+        "endpoints": {},
+        "runs": {"enabled": True, "mode": "docker", "max_concurrent": 2, "image": IMAGE, **runs},
+        "audit": {"file": str(root / "log" / "audit.jsonl")},
+    }
+
+
+@dataclass
+class RunsBench(Bench):
+    host: FakeRunHost = field(default_factory=FakeRunHost)
+    secrets: VendorSecrets | None = None
+
+    async def start(self, **more: Any) -> Daemon:  # type: ignore[override]
+        return await super().start(host=self.host, secrets=self.secrets, run_watch_s=0.01, **more)
+
+    def polls(self) -> list[dict[str, Any]]:
+        """The bodies of the polls the door took, in order."""
+        return list(self.door.poll_documents)
+
+    def listed(self, run_id: str) -> list[bool]:
+        return [run_id in poll.get("runs_running", []) for poll in self.polls()]
+
+    def reported(self, run_id: str) -> list[list[dict[str, Any]]]:
+        return [[e for e in poll.get("runs_ended", []) if e["id"] == run_id] for poll in self.polls()]
+
+    def written(self) -> str:
+        """Every file the daemon writes, as text: the state directory (the vendor token's own file aside)
+        and the audit log, which lives outside it."""
+        own = self.state / "secrets" / "anthropic.token"
+        files = [path for path in sorted(self.state.rglob("*")) if path.is_file() and path != own]
+        files.append(self.audit_path)
+        return "\n".join(path.read_text(encoding="utf-8", errors="replace") for path in files)
+
+
+async def runs_bench(root: Path, log: io.StringIO, *, signed_in: bool = True, **runs: Any) -> RunsBench:
+    """An approved instance of a person's own outpost, with Claude signed in on it unless said otherwise."""
+    door = FakeDoor(personal=True)
+    policy = policies.load(write_policy(root, runs_policy(door, root, **runs)))
+    identity = identities.create(root / "state" / "identity")
+    async with uplink.client(transport=door.transport()) as http:
+        answer = await uplink.Uplink(door.origin, identity, http).enrol(
+            door.enrolment_token(), {}, protocol=protocol_of(policy), capabilities=capabilities_of(policy)
+        )
+    door.approve(answer.instance_id, identity.fingerprint)
+    secrets = VendorSecrets(root / "state", None)
+    if signed_in:
+        secrets.store(SubscriptionProvider.ANTHROPIC, TOKEN)
+    server = FakeMcpServer(tools=[])
+    return RunsBench(root, door, server, policy, identity, answer.instance_id, log, secrets=secrets)
+
+
+async def until(reached: Callable[[], Any], timeout_s: float = 5.0) -> None:
+    async with asyncio.timeout(timeout_s):
+        while not reached():
+            await asyncio.sleep(0.005)
+
+
+# ───────────────────────── what a runner announces ─────────────────────────
+
+
+async def test_a_runner_speaks_protocol_2_and_announces_runs_and_what_it_takes(
+    tmp_path: Path, daemon_log: io.StringIO
+) -> None:
+    b = await runs_bench(tmp_path, daemon_log)
+    await b.start()
+    await b.door.polled(2)
+    assert await b.stop() is Exit.STOPPED
+    enrolment = next(json.loads(body) for verb, _, body in b.door.received if verb == "enrol")
+    assert (enrolment["protocol"], enrolment["capabilities"]) == (2, ["runs"])
+    poll = b.polls()[0]
+    assert (poll["protocol"], poll["capabilities"], poll["capacity"], poll["endpoints"]) == (
+        2,
+        ["runs"],
+        0,
+        [],
+    )
+    # Computed: the mode of its policy, the providers whose sign-in it holds now, the kinds it runs, its room.
+    assert poll["runner"] == {
+        "version": __version__,
+        "modes": ["docker"],
+        "subscriptions": ["anthropic"],
+        "offer_kinds": ["stage_run"],
+        "run_capacity": 2,
+    }
+
+
+async def test_a_runner_signed_out_announces_no_provider(tmp_path: Path, daemon_log: io.StringIO) -> None:
+    b = await runs_bench(tmp_path, daemon_log, signed_in=False, max_concurrent=3)
+    await b.start()
+    await b.door.polled(1)
+    await b.stop()
+    assert b.polls()[0]["runner"]["subscriptions"] == []
+    assert b.polls()[0]["runner"]["run_capacity"] == 3
+
+
+async def test_an_outpost_without_runs_still_speaks_protocol_1_and_announces_tools(
+    tmp_path: Path, daemon_log: io.StringIO
+) -> None:
+    b = await bench(tmp_path, daemon_log)
+    await b.start()
+    await b.door.polled(1)
+    await b.stop()
+    poll = b.door.poll_documents[0]
+    assert (poll["protocol"], poll["capabilities"]) == (1, ["tools"])
+    assert not {"runner", "runs_running", "runs_ended"} & set(poll), "protocol 1 carries nothing of the lane"
+
+
+# ───────────────────────── one offer, started once ─────────────────────────
+
+
+async def test_a_run_is_started_once_even_after_a_restart(tmp_path: Path, daemon_log: io.StringIO) -> None:
+    b = await runs_bench(tmp_path, daemon_log)
+    offer = b.door.submit_run()
+    journalled_first: list[bool] = []
+    runs_file = b.state / "journal" / "runs.jsonl"
+    b.host.on_start = lambda run: journalled_first.append(run.id in runs_file.read_text(encoding="utf-8"))
+    await b.start()
+    await until(lambda: len(b.host.started) == 1)
+    run, _ = b.host.started[0]
+    assert run.id == offer.id and journalled_first == [True], "journaled before it is started"
+    await until(lambda: any(b.listed(offer.id)))
+    handed = b.door.handed_runs[0]
+    await b.kill()
+
+    # The door, or whoever sits on the path, hands the same offer again to the restarted daemon.
+    b.door.hand_run_as_is(handed)
+    before = len(b.polls())
+    await b.start()
+    await until(lambda: len(b.polls()) >= before + 3)
+    await b.stop()
+    assert b.host.attempts == [offer.id], "started once"
+    # The run still lives: the restarted daemon holds it, lists it, and its lease is renewed.
+    assert all(b.listed(offer.id)[before:])
+    assert (offer.state, offer.handed) == ("claimed", 1)
+    events = [line["event"] for line in b.lines(offer.id)]
+    assert events[0] == "received" and events.count("received") == 1 and "replayed" in events
+    assert b.logged("run.adopted") and b.logged("run.replayed")
+
+
+async def test_a_run_journalled_and_never_started_is_not_started_after_a_restart(
+    tmp_path: Path, daemon_log: io.StringIO
+) -> None:
+    b = await runs_bench(tmp_path, daemon_log)
+    offer = b.door.submit_run()
+    b.host.gate = asyncio.Event()  # Docker never answers: the daemon is killed while it starts the run
+    await b.start()
+    await until(lambda: b.host.attempts == [offer.id])
+    await b.kill()
+    b.host.gate = None
+
+    b.door.hand_run_as_is(b.door.handed_runs[0])
+    before = len(b.polls())
+    await b.start()
+    await until(lambda: len(b.polls()) >= before + 3)
+    await b.stop()
+    # Whether Docker started it is unknown, and nothing is there: it is not started again, nor listed. Its
+    # lease lapses and the platform closes the run as lost (ADR 0226 §5).
+    assert b.host.attempts == [offer.id] and b.host.started == []
+    assert not any(b.listed(offer.id)[before:])
+    assert b.logged("run.lost")
+    executed = [line for line in b.lines(offer.id) if line["event"] == "executed"]
+    assert [line["outcome"] for line in executed] == ["unanswered"]
+
+
+# ───────────────────────── its end, its cancellation ─────────────────────────
+
+
+def _listed_until_reported(b: RunsBench, run_id: str, exit_code: int) -> None:
+    """Listed in `runs_running` from the poll after the claim, then reported once, with its exit code, in the
+    poll that no longer lists it, and never again: no poll forgets it in between."""
+    listed = [index for index, running in enumerate(b.listed(run_id)) if running]
+    reported = [index for index, ended in enumerate(b.reported(run_id)) if ended]
+    assert listed, "never listed while it lived"
+    assert listed == list(range(listed[0], listed[-1] + 1)), "a poll in between forgot it"
+    assert reported == [listed[-1] + 1], "not reported in the poll after it ended, or reported twice"
+    assert b.reported(run_id)[reported[0]] == [{"id": run_id, "exit_code": exit_code}]
+
+
+async def test_an_ended_run_is_reported_in_the_next_poll_with_its_exit_code(
+    tmp_path: Path, daemon_log: io.StringIO
+) -> None:
+    b = await runs_bench(tmp_path, daemon_log)
+    offer = b.door.submit_run()
+    await b.start()
+    await until(lambda: any(b.listed(offer.id)))
+    first_lease = offer.lease_until
+    await until(lambda: sum(b.listed(offer.id)) >= 2)
+    assert offer.lease_until is not None and first_lease is not None and offer.lease_until > first_lease
+    b.host.finish(offer.id, 3)
+    await until(lambda: offer.exit_code is not None)
+    await b.door.polled(2)
+    await b.stop()
+    assert (offer.state, offer.exit_code) == ("ended", 3)
+    _listed_until_reported(b, offer.id, 3)
+    executed = [line for line in b.lines(offer.id) if line["event"] == "executed"]
+    assert [line["outcome"] for line in executed] == ["result"]
+    assert b.logged("run.ended")[0]["exit_code"] == 3
+
+
+async def test_cancel_stops_the_run_and_its_end_is_reported(tmp_path: Path, daemon_log: io.StringIO) -> None:
+    b = await runs_bench(tmp_path, daemon_log)
+    offer = b.door.submit_run()
+    await b.start()
+    await until(lambda: any(b.listed(offer.id)))
+    b.door.cancel_run(offer.id)
+    await until(lambda: offer.exit_code is not None)
+    await b.door.polled(2)
+    await b.stop()
+    assert b.host.stopped == [offer.id], "stopped, its agent with it"
+    # 128 plus SIGKILL's number, as a shell reports a process a signal ended.
+    assert (offer.state, offer.exit_code) == ("cancelled", 137)
+    _listed_until_reported(b, offer.id, 137)
+
+
+async def test_a_runner_takes_no_more_runs_than_its_room(tmp_path: Path, daemon_log: io.StringIO) -> None:
+    b = await runs_bench(tmp_path, daemon_log, max_concurrent=1)
+    first, second = b.door.submit_run(), b.door.submit_run()
+    await b.start()
+    await until(lambda: len(b.host.started) == 1)
+    await until(lambda: sum(b.listed(first.id)) >= 2)
+    assert second.state == "offered" and b.polls()[-1]["runner"]["run_capacity"] == 0
+    b.host.finish(first.id, 0)
+    await until(lambda: len(b.host.started) == 2)
+    await b.stop()
+    assert [run.id for run, _ in b.host.started] == [first.id, second.id]
+
+
+# ───────────────────────── what never leaves the runner ─────────────────────────
+
+
+async def test_the_tokens_are_in_no_file_of_the_state_dir_nor_the_audit_log(
+    tmp_path: Path, daemon_log: io.StringIO
+) -> None:
+    b = await runs_bench(tmp_path, daemon_log)
+    offer = b.door.submit_run()
+    await b.start()
+    await until(lambda: b.host.started)
+    b.host.finish(offer.id, 0)
+    await until(lambda: offer.exit_code is not None)
+    await b.stop()
+    run, environment = b.host.started[0]
+    assert offer.token is not None and run.run_token == offer.token
+    # The runner gets both, by name (`test_runhost_docker.py`), and knows where it runs.
+    assert environment["TRANIBOR_RUN_TOKEN"] == offer.token
+    assert environment["CLAUDE_CODE_OAUTH_TOKEN"] == TOKEN
+    assert environment["TRANIBOR_RUN_PLACE"] == f"outpost:{b.instance_id}"
+    written = b.written()
+    assert offer.id in written, "the journal and the audit log do name the run"
+    assert offer.token not in written and TOKEN not in written
+    assert offer.token not in daemon_log.getvalue() and TOKEN not in daemon_log.getvalue()
+
+
+# ───────────────────────── what the daemon refuses ─────────────────────────
+
+FORGERIES: dict[str, Callable[[FakeDoor, str, str, str], str | None]] = {
+    "unsigned": lambda door, run_id, instance, sealed: None,
+    "signed by a key the policy does not pin": lambda door, run_id, instance, sealed: door.run_signature_for(
+        run_id, instance, sealed, signed_with=Ed25519PrivateKey.generate()
+    ),
+    "naming the pinned key, signed by another": lambda door, run_id, instance, sealed: door.run_signature_for(
+        run_id, instance, sealed, signed_with=Ed25519PrivateKey.generate(), kid=door.public_key
+    ),
+    "signed for another instance": lambda door, run_id, instance, sealed: door.run_signature_for(
+        run_id, "another-instance", sealed
+    ),
+    "signed for another offer": lambda door, run_id, instance, sealed: door.run_signature_for(
+        "another-run", instance, sealed
+    ),
+    "a call's signature": lambda door, run_id, instance, sealed: door.signature_for(run_id, instance, sealed),
+    "over another envelope": lambda door, run_id, instance, sealed: door.run_signature_for(
+        run_id, instance, sealed[:-4] + "AAAA"
+    ),
+    "with a claim more": lambda door, run_id, instance, sealed: door.run_signature_for(
+        run_id, instance, sealed, deadline="2099-01-01T00:00:00Z"
+    ),
+}
+
+
+@pytest.mark.parametrize("forgery", list(FORGERIES))
+async def test_an_unsigned_or_foreign_signed_run_is_refused(
+    tmp_path: Path, daemon_log: io.StringIO, forgery: str
+) -> None:
+    b = await runs_bench(tmp_path, daemon_log)
+    run_id = "run-forged-1"
+    sealed = b.door.sealed_run_for(b.instance_id, run_id, b.door.run_plaintext(run_id))
+    offer: dict[str, Any] = {"id": run_id, "kind": "stage_run", "sealed": sealed}
+    signature = FORGERIES[forgery](b.door, run_id, b.instance_id, sealed)
+    if signature is not None:
+        offer["signature"] = signature
+    b.door.hand_run_as_is(offer)
+    await b.start()
+    await until(lambda: b.lines(run_id))
+    await b.door.polled(2)
+    assert await b.stop() is Exit.STOPPED
+    assert b.host.attempts == [], "not started"
+    assert not any(b.listed(run_id)), "never listed: its lease lapses"
+    # One line, which names the class and nothing the envelope held: it was not opened.
+    (line,) = b.lines(run_id)
+    assert (line["event"], line["refusal"]) == ("refused", "signature_refused")
+    assert "kind" not in line and "signed_by" not in line
+
+
+def _offer(b: RunsBench, case: str) -> tuple[str, dict[str, Any]]:
+    """An offer the door signed for this instance, whose content is not one this runner starts."""
+    run_id = "run-odd-1"
+    plaintext = b.door.run_plaintext(run_id)
+    clear_kind = "stage_run"
+    recipient = b.instance_id
+    sealed: str | None = None
+    if case == "sealed to another key":
+        from tranibor_adapters import sealing
+
+        other = identities.Identity(Ed25519PrivateKey.generate(), _x25519())
+        sealed = sealing.seal(other.sealing_key, run_id, plaintext)
+    elif case == "the envelope names another offer":
+        plaintext |= {"id": "run-odd-2", "run_id": "run-odd-2"}
+    elif case == "not an offer":
+        plaintext = {"id": run_id, "kind": "stage_run", "hello": "world"}
+    elif case == "the clear kind is not the envelope's":
+        clear_kind = "conversation_turn"
+    elif case == "a kind it does not run":
+        plaintext = b.door.run_plaintext(run_id, kind="conversation_turn")
+        clear_kind = "conversation_turn"
+    elif case == "an isolation of a mode it does not run":
+        plaintext |= {"isolation": "process"}
+    elif case == "a provider it holds no sign-in for":
+        plaintext |= {"provider": "google"}
+    if sealed is None:
+        sealed = b.door.sealed_run_for(recipient, run_id, plaintext)
+    signature = b.door.run_signature_for(run_id, b.instance_id, sealed)
+    return run_id, {"id": run_id, "kind": clear_kind, "sealed": sealed, "signature": signature}
+
+
+def _x25519() -> Any:
+    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+
+    return X25519PrivateKey.generate()
+
+
+@pytest.mark.parametrize(
+    ("case", "refusal"),
+    [
+        ("sealed to another key", "call_unreadable"),
+        ("the envelope names another offer", "call_unreadable"),
+        ("not an offer", "call_unreadable"),
+        ("the clear kind is not the envelope's", "call_unreadable"),
+        ("a kind it does not run", "unsupported_kind"),
+        ("an isolation of a mode it does not run", "unsupported_kind"),
+        ("a provider it holds no sign-in for", "unsupported_kind"),
+    ],
+)
+async def test_an_offer_signed_by_the_door_that_this_runner_cannot_start_is_refused(
+    tmp_path: Path, daemon_log: io.StringIO, case: str, refusal: str
+) -> None:
+    b = await runs_bench(tmp_path, daemon_log)
+    run_id, offer = _offer(b, case)
+    b.door.hand_run_as_is(offer)
+    b.door.hand_run_as_is(offer)  # handed twice: the journal decides the second time
+    await b.start()
+    await until(lambda: len(b.lines(run_id)) >= 3)
+    await b.stop()
+    assert b.host.attempts == [] and not any(b.listed(run_id))
+    received, refused, again = b.lines(run_id)[:3]
+    assert received["event"] == "received" and received["signed_by"] == b.door.public_key
+    assert (refused["event"], refused["refusal"]) == ("refused", refusal)
+    assert again["event"] == "replayed"
+
+
+# ───────────────────────── what the policy says ─────────────────────────
+
+
+def _faults(tmp_path: Path, document: dict[str, Any]) -> list[str]:
+    with pytest.raises(policies.PolicyError) as refused:
+        policies.parse(yaml.safe_dump(document), tmp_path / "policy.yaml")
+    return refused.value.faults
+
+
+def test_native_mode_is_refused_with_a_clear_message(tmp_path: Path) -> None:
+    faults = _faults(tmp_path, runs_policy(FakeDoor(personal=True), tmp_path, mode="native"))
+    (fault,) = [fault for fault in faults if fault.startswith("runs.mode:")]
+    assert "native" in fault and "docker" in fault
+
+
+def test_a_runner_serves_no_endpoint(tmp_path: Path) -> None:
+    door = FakeDoor(personal=True)
+    document = runs_policy(door, tmp_path)
+    document["endpoints"] = {"tracker": {"url": "http://tracker.internal/mcp", "tools": []}}
+    faults = _faults(tmp_path, document)
+    assert any(fault.startswith("runs.enabled:") and "endpoints" in fault for fault in faults)
+
+
+def test_runs_switched_off_is_an_outpost_of_tools(tmp_path: Path) -> None:
+    door = FakeDoor()
+    document = runs_policy(door, tmp_path, enabled=False)
+    policy = policies.parse(yaml.safe_dump(document), tmp_path / "policy.yaml")
+    assert (protocol_of(policy), capabilities_of(policy)) == (1, ["tools"])

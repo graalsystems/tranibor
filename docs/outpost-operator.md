@@ -179,6 +179,7 @@ Every key:
 | `endpoints.<alias>.max_payload_kb` | `256` | The most a call's arguments, or its result, may weigh, in KiB of JSON, 1 to 1024. Arguments above it are refused; a result above it is not sent, and the platform is told the call was made and its result was too large |
 | `concurrency` | `4` | Calls in progress at once, all endpoints together, 1 to 64. One more is refused `busy`, never queued |
 | `audit.file` | required | An absolute path: [the local audit log](#the-local-audit-log) |
+| `runs` | none | A person's own runner only: the runs it takes ([below](#a-persons-own-runner-its-runs)). Absent, or without `enabled: true`, the outpost serves tools and speaks protocol 1 as before |
 
 There is no key that names a project, an agent or a person, on purpose (above).
 
@@ -444,6 +445,56 @@ the work item waits for you, with a request that says what to do (sign in again 
 your plan resets, at the time Claude Code gave when it gave one).
 `personal logout claude` forgets the token, wherever it was kept.
 
+### A person's own runner: its runs
+
+A runner's policy file enables runs, and serves no endpoint:
+
+```yaml
+control_plane: http://127.0.0.1:8080
+door_keys: ["<the key the console shows>"]
+endpoints: {}
+runs:
+  enabled: true
+  mode: docker                 # the only mode this version runs
+  max_concurrent: 1            # 1 to 16
+  image: null                  # null: the published runner image of this daemon's release
+  network: choregos_runs       # the personal installation's runs network
+audit: { file: /var/lib/choregos-outpost/audit.jsonl }
+```
+
+With `runs.enabled`, the daemon enrols and polls with door protocol 2 and announces `runs` and nothing else
+([ADR 0226](adr/0226-a-person-s-own-machine-runs-that-person-s-runs.md) §1, §3). Each poll says what it takes:
+its mode, the providers whose sign-in it holds at that moment ([above](#a-persons-own-runner-the-vendor-sign-in)),
+the runs of a stage it knows, and the room it has left (`max_concurrent` less what it runs). A policy that
+enables runs and lists endpoints, or that names `mode: native`, is refused at start: the native mode, the
+runner as a process, is not served by this version.
+
+For each offer the door hands over, in this order: the journal decides first, and an id it holds is never
+started again, whoever sends it, after a restart too; the door's signature is checked against `door_keys`
+before anything is opened; the envelope is opened with the instance's key and must be a run of a stage, for
+this runner's mode and, for a subscription run, a provider signed in here; the offer is written to the
+journal (`journal/runs.jsonl`); only then is it started. An offer that fails a check is not started and not
+listed, its lease lapses and the platform closes the run as lost. The audit log has one line per step, with
+the codes it uses for calls: `signature_refused` (the envelope was not opened), `call_unreadable`,
+`unsupported_kind`, `busy`, `cannot_record`; `replayed` for an id the journal already held; `executed` when
+the run ends (`result`), when its host could not start it (`error`) or when how it ended is unknown
+(`unanswered`).
+
+In docker mode each run is two containers, started as the platform's local executor starts them: the
+runner's, on `network`, every capability dropped, and the agent's own, in the runner's network namespace,
+under another uid, read-only, holding no secret. The run token and the subscription token are named on
+`docker run`'s command line and their values travel in the `docker` process's environment, never in an
+argument; Docker keeps them in the container's configuration, as it keeps every variable it gives a
+container. The runner calls the run's API at the address the offer names, a run door, never the outposts'
+door. The daemon needs a Docker it can reach, and so holds what a Docker socket gives.
+
+While a run lives the daemon lists it in each poll, which renews its lease. When it ends, the next poll
+reports its exit code and no longer lists it. When the door waits for it no more (`cancel_runs`), the daemon
+removes both containers and reports 137; a run Docker could not start is reported 125. Stopping the daemon
+leaves its runs to Docker: the next start asks Docker about each run its journal holds, takes back the ones
+that still live, reports the ones that ended, and starts none. The run token and the subscription token are
+in no file of the state directory and in no line of the audit log or of the daemon's own log.
+
 ### Exit codes
 
 `run` ends with a code that says why:
@@ -649,9 +700,10 @@ Not there in this version:
   doubt** and is never sent again (ADR 0149 §5). Your audit log and the system behind the alias are
   where the answer is: a person on the platform's side checks it with you. Nothing closes such an
   action automatically.
-- **Runs.** A whole run executing at an outpost is not decided
-  ([ADR 0149](adr/0149-a-tool-may-live-at-an-outpost.md) §12). The daemon announces one capability,
-  `tools`.
+- **Runs at an organisation's outpost.** A whole run executing at an organisation's outpost is not
+  decided ([ADR 0149](adr/0149-a-tool-may-live-at-an-outpost.md) §12): such an outpost announces one
+  capability, `tools`. A person's own runner runs that person's runs in docker mode
+  ([above](#a-persons-own-runner-its-runs)); its native mode and a conversation's turns are not there yet.
 - **A person's token.** A call reaches your server under the credential the policy names for the
   alias, and under no other identity.
 - **A generic relay.** The platform names an alias and a tool, never a host: an internal API is

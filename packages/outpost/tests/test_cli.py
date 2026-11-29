@@ -73,7 +73,10 @@ def test_the_command_has_three_verbs_and_says_its_version() -> None:
     for verb in ("enrol", "run", "doctor"):
         assert re.search(rf"^\W*{verb}\b", text, re.M), verb
     assert "only dials out" in " ".join(text.split())
-    assert runner.invoke(app, ["--version"]).output.strip() == f"choregos-outpost {__version__} (protocol 1)"
+    assert (
+        runner.invoke(app, ["--version"]).output.strip()
+        == f"choregos-outpost {__version__} (protocol 1, 2 for a person's runner)"
+    )
     # Nothing that would make the daemon fetch or run something: no such verb exists (ADR 0147 §9).
     assert not re.search(r"upgrade|update|install|exec", text, re.I)
 

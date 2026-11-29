@@ -188,6 +188,14 @@ RUN_TOKEN_PATTERN: Final = r"^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$"  
 RUN_API_URL_PATTERN: Final = r"^https?://[^\s@?#]+$"
 #: A name of a run's environment, as a shell takes it (`HTTPS_PROXY` and `https_proxy` alike).
 ENV_NAME_PATTERN: Final = r"^[A-Za-z_][A-Za-z0-9_]{0,127}$"
+#: A container image reference as `docker run` takes it: a name, a tag or a digest, no space, and never a
+#: first character that Docker would read as an option.
+IMAGE_REFERENCE_PATTERN: Final = r"^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,511}$"
+#: A Docker network's name.
+DOCKER_NETWORK_PATTERN: Final = r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"
+#: The network a person's runner starts a run's container on, unless its policy names another: the personal
+#: installation's `runs` network as its bundle names it (ADR 0226 §10, ADR 0228 §7).
+DEFAULT_RUNS_NETWORK: Final = "choregos_runs"
 
 OutpostSlug = Annotated[str, Field(pattern=OUTPOST_SLUG_PATTERN)]
 EndpointAlias = Annotated[str, Field(pattern=ENDPOINT_ALIAS_PATTERN)]
@@ -268,6 +276,23 @@ class OutpostAuditTarget(Strict):
     file: Annotated[str, Field(pattern=r"^/.+$", max_length=1024)]
 
 
+class OutpostRunsPolicy(Strict):
+    """The runs a person's runner takes (door protocol 2, ADR 0226 §3, §10): what its daemon announces and how
+    it starts each offer, from its own file. Off unless `enabled`: an outpost without it is an outpost of
+    tools, which speaks protocol 1 as before."""
+
+    #: The daemon speaks protocol 2 and announces `runs`, and nothing else (ADR 0226 §1).
+    enabled: bool = False
+    #: `docker`: the runner's container and the agent's own (`separate_agent`, ADR 0146).
+    mode: RunnerMode = "docker"
+    #: Runs at once; the daemon announces what is left as its `run_capacity`.
+    max_concurrent: Annotated[int, Field(ge=1, le=MAX_RUN_CAPACITY)] = 1
+    #: The runner's image in docker mode; null, the published runner image of the daemon's own release.
+    image: Annotated[str, Field(pattern=IMAGE_REFERENCE_PATTERN, max_length=512)] | None = None
+    #: The Docker network the runner's container joins in docker mode.
+    network: Annotated[str, Field(pattern=DOCKER_NETWORK_PATTERN)] = DEFAULT_RUNS_NETWORK
+
+
 class OutpostPolicy(Strict):
     """The local policy file of an outpost: what its daemon checks alone, from a file the control
     plane cannot write (ADR 0147 §6). Nothing in it names a project, an agent or a version: those are
@@ -282,6 +307,8 @@ class OutpostPolicy(Strict):
     #: Calls in progress at once, all endpoints together.
     concurrency: Annotated[int, Field(ge=1, le=MAX_CONCURRENCY)] = 4
     audit: OutpostAuditTarget
+    #: A person's runner (ADR 0226): the runs it takes. Absent, the outpost serves tools only.
+    runs: OutpostRunsPolicy | None = None
 
     @field_validator("door_keys")
     @classmethod
