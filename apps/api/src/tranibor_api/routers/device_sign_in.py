@@ -29,6 +29,14 @@ ones, so one QR code at most is valid at a time: a link left on a screen stops w
 door's cookie: the same conditional update as a surface's poll decides who consumes it. The device flow's own
 routes never see a pairing: the poll and the approval page refuse a row of that kind, so a pairing is never
 turned into a surface's bearer.
+
+A personal runner's daemon on a hosted deployment enrols through this flow (ADR 0234 §10, ADR 0226 §2). Its
+request is of kind `runner` and names its organisation and the fingerprint of the key it made; the page shows
+that fingerprint for the person to compare with what their machine printed, and approving needs a sign-in less
+than `RUNNER_FRESHNESS_MINUTES` old. The session the poll then opens is of kind `runner`: 10 minutes, never
+renewed, carrying the fingerprint and the organisation it was granted for. The principal resolution
+(`deps.refuse_outside_the_runner_routes`) lets it reach `createMyRunnerEnrolment` and
+`approveMyRunnerInstance` only, and `routers/me_runners.py` spends it on one enrolment.
 """
 
 from __future__ import annotations
@@ -46,7 +54,7 @@ from sqlalchemy.exc import IntegrityError
 from tranibor_core import utcnow
 
 from ..audit import record
-from ..browser_sessions import open_surface_session, surface_credential
+from ..browser_sessions import RUNNER_SESSION_TTL, open_surface_session, surface_credential
 from ..config import Settings, get_settings
 from ..db.models import DeviceAuthorization, Membership, Organization, User
 from ..db.org_aliases import current_slug
@@ -57,6 +65,7 @@ from ..errors import ApiError, conflict, forbidden, not_found, unauthorized
 from ..freshness import OWNER_REAUTH, require_fresh_authentication
 from ..owner_sign_in import on_the_loopback_door, the_owner
 from ..schemas.identity import (
+    RUNNER_CLIENT,
     DeviceAuthorizationDto,
     DeviceAuthorizationRequestDto,
     DeviceDecisionDto,
@@ -66,6 +75,7 @@ from ..schemas.identity import (
     DeviceTokenDto,
     DeviceTokenRequestDto,
 )
+from ..services import personal_runners
 from ..tenant_host import org_base_url, request_base_url
 from .auth import open_signed_session
 
@@ -91,6 +101,10 @@ CLIENT_NAME_CHARS = 80
 PAIRING_REFUSED = "this pairing link is not valid: show a new one on the computer"
 #: The status of a pairing a newer one replaced before any phone exchanged it.
 PAIRING_REVOKED = "revoked"
+#: How recent the sign-in that approves a runner must be: the runner session then approves its instance under
+#: that same sign-in, which `approveMyRunnerInstance` wants less than `APPROVAL_STEP_UP_MINUTES` (10) old, so
+#: the daemon is left five minutes at least to enrol.
+RUNNER_FRESHNESS_MINUTES = 5
 
 
 def _hash(value: str) -> str:
@@ -124,6 +138,9 @@ async def start_device_sign_in(
     body: DeviceAuthorizationRequestDto, request: Request, session: Db, settings: Config
 ) -> DeviceAuthorizationDto:
     """Two codes: the surface keeps `device_code`; the person is shown `user_code` at `verification_uri`."""
+    if body.client_kind == RUNNER_CLIENT:
+        # A runner whose deployment serves no personal runner would be approved for nothing: 404 first.
+        personal_runners.require_served()
     org_slug: str | None = None
     async with in_platform_scope(session):
         if body.org:
@@ -141,6 +158,7 @@ async def start_device_sign_in(
                 client_kind=body.client_kind,
                 client_name=(body.client_name or "").strip()[:80] or None,
                 org_slug=org_slug,
+                fingerprint=body.fingerprint,
                 status="pending",
                 expires_at=utcnow() + timedelta(seconds=settings.device_code_ttl_s),
                 interval_s=settings.device_poll_interval_s,
@@ -227,6 +245,14 @@ async def _poll(
     user = await session.get(User, row.user_id) if row.user_id else None
     if user is None:
         return _error("access_denied", "the account no longer exists")
+    granted: Organization | None = None
+    if row.client_kind == RUNNER_CLIENT:
+        # The organisation whose runner the person approved this machine for, as the session will carry it.
+        granted = (
+            await session.execute(select(Organization).where(Organization.slug == row.org_slug))
+        ).scalar_one_or_none()
+        if granted is None or row.fingerprint is None:
+            return _error("access_denied", "the organisation this runner was approved for no longer exists")
     opened = await open_surface_session(
         session,
         user,
@@ -236,6 +262,11 @@ async def _poll(
         request=request,
         settings=settings,
     )
+    if granted is not None:
+        # The grant the person approved, carried by the session: this fingerprint, in this organisation.
+        opened.runner_fingerprint = row.fingerprint
+        opened.runner_org_id = granted.id
+        await session.flush()
     await record(
         session,
         None,
@@ -246,11 +277,16 @@ async def _poll(
         kind=row.client_kind,
         user_id=user.id,
     )
+    lifetime = (
+        int(RUNNER_SESSION_TTL.total_seconds())
+        if row.client_kind == RUNNER_CLIENT
+        else settings.surface_session_idle_s
+    )
     return DeviceTokenDto(
         access_token=surface_credential(opened, settings),
         session_id=opened.id,
         kind=row.client_kind,
-        expires_in=settings.surface_session_idle_s,
+        expires_in=lifetime,
         auth_time=row.auth_time,
     )
 
@@ -291,6 +327,7 @@ async def get_device_request(user_code: str, session: Db, principal: Me) -> Devi
             client_kind=row.client_kind,
             client_name=row.client_name,
             org=row.org_slug,
+            fingerprint=row.fingerprint,
             expires_at=row.expires_at,
         )
 
@@ -336,6 +373,11 @@ async def decide_device_request(
                     f"this sign-in asks for the identity provider of {row.org_slug}: "
                     "yours is not that organisation's"
                 )
+            if row.client_kind == RUNNER_CLIENT:
+                # Who first, then how fresh: a person who may not approve it is not sent to sign in again.
+                require_fresh_authentication(
+                    principal, RUNNER_FRESHNESS_MINUTES, gesture="approving a machine as your personal runner"
+                )
             row.status = "approved"
             row.user_id = user.id
             moment = principal.authenticated_at
@@ -350,6 +392,8 @@ async def decide_device_request(
             target_type="device_authorization",
             target_id=row.id,
             kind=row.client_kind,
+            # A runner's: which machine the person approved or refused, as the page showed it to them.
+            **({"fingerprint": row.fingerprint} if row.fingerprint else {}),
         )
         await session.flush()  # while the scope still sees the row (see `poll_device_token`)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

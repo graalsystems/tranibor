@@ -23,6 +23,11 @@ import { shortDate } from "@/lib/format";
  *
  * `fresh=1` (from `choregos login --fresh`) sends the person through their identity provider once more
  * first, so that the sign-in this approves is a recent one.
+ *
+ * A personal runner's daemon asks here too, on a hosted deployment (ADR 0234 §10): the page then names the
+ * machine and shows the fingerprint of the key it made, which the person compares with what their machine
+ * printed before approving. Approving one needs a recent sign-in: the API answers `step_up_required` to an
+ * older one, and the console sends the person through their identity provider and back here.
  */
 export default function DevicePage() {
   return (
@@ -66,17 +71,25 @@ function Device() {
   const done = decide.isSuccess ? decide.variables : undefined;
   const missing =
     request.error instanceof ApiError && request.error.status === 404;
+  const runner = request.data?.client_kind === "runner";
 
   return (
     <div className="mx-auto max-w-md space-y-6 py-12">
       <div className="space-y-3">
         <Heading as="h1" size="xl">
-          Sign in a developer tool
+          {runner ? "Enrol a personal runner" : "Sign in a developer tool"}
         </Heading>
         <Lead>
           Approve only a code that a tool of yours is showing you right now.
         </Lead>
       </div>
+      {runner && !done && (
+        <Lead>
+          A machine asks to become your personal runner: it will run your runs
+          on your own subscription. Approve it only if the fingerprint below is
+          exactly the one that machine printed.
+        </Lead>
+      )}
       {code === "" || missing ? (
         <form
           className="space-y-2 text-sm"
@@ -105,8 +118,12 @@ function Device() {
       ) : done ? (
         <p role="status" className="text-sm text-ink">
           {done === "approve"
-            ? "Approved. You can go back to the tool: it is signed in as you. End it any time from My account."
-            : "Refused. The tool is not signed in."}
+            ? runner
+              ? "Approved. The machine enrols itself as your personal runner, then its sign-in ends. Revoke it any time from My runner."
+              : "Approved. You can go back to the tool: it is signed in as you. End it any time from My account."
+            : runner
+              ? "Refused. The machine is not enrolled."
+              : "Refused. The tool is not signed in."}
         </p>
       ) : (
         <div className="space-y-4">
@@ -129,6 +146,14 @@ function Device() {
                   <div className="flex gap-2">
                     <dt className="text-ink-muted">Organisation</dt>
                     <dd>{request.data.org}</dd>
+                  </div>
+                )}
+                {runner && request.data.fingerprint && (
+                  <div className="flex flex-col gap-1">
+                    <dt className="text-ink-muted">Machine fingerprint</dt>
+                    <dd className="break-all font-mono">
+                      {request.data.fingerprint}
+                    </dd>
                   </div>
                 )}
                 <div className="flex gap-2">

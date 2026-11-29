@@ -5397,8 +5397,10 @@ export type DeviceAuthorizationRequest = {
   client_kind: "cli" | "editor" | "runner";
   /** How the surface names itself, shown to the person before they approve. */
   client_name?: string;
-  /** The organisation whose identity provider must have signed the approver in (ADR 0108). */
+  /** The organisation whose identity provider must have signed the approver in (ADR 0108). Required with `runner`: the organisation whose runner the machine enrols into. */
   org?: string;
+  /** With `runner` only, and required there: the fingerprint of the signing key the daemon made, as it printed it. The person compares it on `/device`, and the runner session approves only the instance whose fingerprint it is (ADR 0234 §10). */
+  fingerprint?: string;
 };
 
 export type DeviceAuthorization = {
@@ -5447,6 +5449,8 @@ export type DeviceRequest = {
   client_kind: "cli" | "editor" | "browser" | "runner";
   client_name?: string | null;
   org?: string | null;
+  /** A `runner` request's: the fingerprint of the machine's signing key, to compare with what that machine printed before approving (ADR 0234 §10). `null` for any other kind. */
+  fingerprint?: string | null;
   expires_at: string;
 };
 

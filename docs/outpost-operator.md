@@ -324,7 +324,7 @@ What else to know:
 
 ## Running the daemon
 
-Three commands, and two more on a person's own runner. The program's own options come before the
+Three commands, and three more on a person's own runner. The program's own options come before the
 command, a command's options after it, and most can come from the environment instead:
 
 ```bash
@@ -333,7 +333,18 @@ choregos-outpost run       # poll the door and make the calls the policy file al
 choregos-outpost doctor    # check the policy, the path to the door, the clock and each endpoint
 choregos-outpost personal login claude    # keep the token `claude setup-token` printed (standard input only)
 choregos-outpost personal logout claude   # forget it
+choregos-outpost personal enrol --url https://choregos.example.com --org acme   # enrol as your own runner
 ```
+
+`personal enrol` is a hosted deployment's way to enrol a person's own machine
+([ADR 0234](adr/0234-a-responsible-person-s-step-runs-at-their-runner.md) §10): it makes the keys if there
+are none, prints a code, the console's `/device` link and the machine's fingerprint, and waits while you
+approve it there after comparing the fingerprint. It then asks for its one enrolment token, enrols at the door
+with its signed `enrol` verb, approves that instance and stops; the sign-in it used ends with the approval and
+was never written to disk. It prints the door's origin and the keys to pin in the policy file `run` reads. The
+platform's address must be https (plain http only on the loopback); it exits 2 on any other, and 1 when the
+enrolment stopped (refused, expired, or a door answer that echoed another fingerprint, in which case nothing
+was approved).
 
 | Option | Environment | Default | What |
 | :-- | :-- | :-- | :-- |

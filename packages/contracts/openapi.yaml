@@ -267,12 +267,17 @@ paths:
         `POST /auth/device/token`. The request is JSON, not form-encoded as RFC 8628 has it. Nothing is
         authenticated here: the codes are the proof, `device_code` single-use and secret to the surface,
         `user_code` short and typed by the person. `org` names the organisation whose identity provider must
-        have signed the approver in; without it the instance's own sign-in rules apply.
+        have signed the approver in; without it the instance's own sign-in rules apply. A personal runner's
+        daemon on a hosted deployment asks with `client_kind` `runner` (ADR 0234 §10, ADR 0226 §2): its request
+        names `org` and the `fingerprint` of the instance key it made, which the `/device` page shows the
+        person to compare with what their machine printed (422 without either, and 422 for a `fingerprint` on
+        any other kind); 404 where personal runners are not served (`TRANIBOR_PERSONAL_RUNNERS`).
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/DeviceAuthorizationRequest" } } }
       responses:
         "200": { description: The codes, content: { application/json: { schema: { $ref: "#/components/schemas/DeviceAuthorization" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/ValidationError" }
         "429": { description: Too many sign-ins started from this address }
   /auth/device/token:
@@ -289,7 +294,11 @@ paths:
         `access_denied` (the person refused, or the approver's sign-in belongs to another organisation's
         provider than the one the request named), `invalid_grant` (unknown code), `unsupported_grant_type`.
         The credential is presented as `Authorization: Bearer` on every other route of the REST API and is
-        listed, with its kind, on `GET /me/sessions`.
+        listed, with its kind, on `GET /me/sessions`. A `runner` session is not: it lives 10 minutes
+        (`expires_in` 600, never renewed), opens `createMyRunnerEnrolment` and `approveMyRunnerInstance` and
+        answers 403 (`code` `runner_session`) on every other route, and serves one enrolment: one token in the
+        organisation the request named, then the approval of the instance that token enrolled, whose
+        fingerprint must be the one the person approved; that approval ends it (ADR 0234 §10).
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/DeviceTokenRequest" } } }
@@ -322,7 +331,10 @@ paths:
         Approving binds the surface session to the approver and to the approving sign-in's authentication
         time (`auth_time`): a surface session is as fresh as the sign-in that approved it, never fresher.
         403 when the approver's sign-in belongs to another organisation's identity provider than the one the
-        request named. 409 when the request was decided or has expired.
+        request named. 409 when the request was decided or has expired. Approving a `runner` request needs a
+        sign-in less than 5 minutes old, asked after the organisation's check: 401 `step_up_required`
+        otherwise, so that the runner session, whose approval of its instance needs a sign-in less than
+        `approval_step_up_minutes` old, has the time to enrol (ADR 0234 §10).
       parameters:
         - { name: user_code, in: path, required: true, schema: { type: string, maxLength: 32 } }
       requestBody:
@@ -3650,13 +3662,18 @@ paths:
         another subscription (ADR 0227). `choregos-outpost enrol` presents it with the door's signed `enrol` verb;
         the instance it enrols is born pending until its owner approves it (`approveMyRunnerInstance`). Audited as
         `outpost.create` the first time, then `outpost.enrol`. 404 for an organisation the caller is not a member
-        of. 409 `outposts_disabled`, `door_key_missing` or `outpost_revoked`.
+        of. 409 `outposts_disabled`, `door_key_missing` or `outpost_revoked`. A `runner` session of the device
+        flow (ADR 0234 §10) issues one token, in the organisation its request named: 403 with the `code`
+        `runner_session` for a second one or another organisation.
       requestBody:
         required: false
         content: { application/json: { schema: { $ref: "#/components/schemas/OutpostEnrolmentCreate" } } }
       responses:
         "201": { description: Issued, content: { application/json: { schema: { $ref: "#/components/schemas/OutpostEnrolmentCreated" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: "`code` `runner_session`: a runner session that already issued its token, or asks in another organisation than the one its request named"
+          content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/OutpostConflict" }
         "422": { $ref: "#/components/responses/ValidationError" }
@@ -3674,7 +3691,10 @@ paths:
         less than `approval_step_up_minutes` old (`PersonalRunnerInstance`); 401 `step_up_required` otherwise. An
         API token cannot approve: 403 with the `code` `approval_requires_session`. Audited as `outpost.approve`.
         404 for an instance of another person's runner, as for an unknown one. 409 `instance_not_pending` or
-        `outpost_revoked`.
+        `outpost_revoked`. A `runner` session of the device flow (ADR 0234 §10) approves the instance its own
+        enrolment token enrolled and no other (403, `code` `runner_session`), and only with the fingerprint the
+        person approved on `/device`, which must also be the one the door recorded (409 `fingerprint_mismatch`
+        otherwise); the approval ends the session, and is audited with `via` `device_flow`.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/OutpostInstanceApprove" } } }
@@ -3686,7 +3706,7 @@ paths:
             that approving an instance needs a sign-in less than `approval_step_up_minutes` old
           content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
         "403":
-          description: "`code` `approval_requires_session`: an API token, or any caller that is not a person's session, cannot approve"
+          description: "`code` `approval_requires_session`: an API token, or any caller that is not a person's session, cannot approve; `code` `runner_session`: a runner session's instance is the one its own token enrolled"
           content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/OutpostConflict" }
@@ -12840,7 +12860,8 @@ components:
       properties:
         client_kind: { type: string, enum: [cli, editor, runner], description: "What asks: it becomes the session's `kind`. `runner` is a personal runner's daemon (ADR 0226 §2). Never `browser`: a phone's device authorization is created on the computer, already approved (`createMyDevicePairing`, ADR 0228 §4), and is never started here." }
         client_name: { type: string, maxLength: 80, description: "How the surface names itself, shown to the person before they approve." }
-        org: { type: string, maxLength: 120, description: "The organisation whose identity provider must have signed the approver in (ADR 0108)." }
+        org: { type: string, maxLength: 120, description: "The organisation whose identity provider must have signed the approver in (ADR 0108). Required with `runner`: the organisation whose runner the machine enrols into." }
+        fingerprint: { type: string, pattern: "^SHA256:[A-Za-z0-9_-]{43}$", description: "With `runner` only, and required there: the fingerprint of the signing key the daemon made, as it printed it. The person compares it on `/device`, and the runner session approves only the instance whose fingerprint it is (ADR 0234 §10)." }
     DeviceAuthorization:
       type: object
       required: [device_code, user_code, verification_uri, verification_uri_complete, expires_in, interval]
@@ -12883,6 +12904,7 @@ components:
         client_kind: { type: string, enum: [cli, editor, browser, runner], description: "What asked: a surface (`cli`, `editor`), a personal runner's daemon (`runner`), or a phone's pairing (`browser`), which the computer created already approved (ADR 0228 §4)." }
         client_name: { type: [string, "null"] }
         org: { type: [string, "null"] }
+        fingerprint: { type: [string, "null"], description: "A `runner` request's: the fingerprint of the machine's signing key, to compare with what that machine printed before approving (ADR 0234 §10). `null` for any other kind." }
         expires_at: { type: string, format: date-time }
     DeviceDecision:
       type: object

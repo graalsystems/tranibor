@@ -6,8 +6,9 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from tranibor_contracts import Role
+from tranibor_contracts.outpost import FINGERPRINT_PATTERN
 from tranibor_core.agent_completeness import OrgCompleteAgents
 from tranibor_core.tool_scripts_switch import OrgToolScripts
 
@@ -116,8 +117,9 @@ class BrowserSessionDto(Dto):
     id: str
     #: How it was opened: `oidc`, `saml`, `dev`...
     channel: str
-    #: What holds it (ADR 0154 §6): the console's cookie, `choregos login`, an editor extension.
-    kind: Literal["browser", "cli", "editor"] = "browser"
+    #: What holds it (ADR 0154 §6): the console's cookie, `choregos login`, an editor extension, or a personal
+    #: runner's daemon enrolling through the device flow (ADR 0234 §10).
+    kind: Literal["browser", "cli", "editor", "runner"] = "browser"
     created_at: datetime
     expires_at: datetime
     last_seen_at: datetime | None = None
@@ -225,10 +227,29 @@ class IntegrationsDto(Dto):
     version: str
 
 
+#: What starts a device authorization: a developer surface, or a personal runner's daemon (ADR 0234 §10).
+DeviceClientKind = Literal["cli", "editor", "runner"]
+#: The kind of a personal runner's daemon: its session opens its runner's enrolment and approval only.
+RUNNER_CLIENT = "runner"
+
+
 class DeviceAuthorizationRequestDto(Dto):
-    client_kind: Literal["cli", "editor"]
+    client_kind: DeviceClientKind
     client_name: str | None = Field(default=None, max_length=80)
     org: str | None = Field(default=None, max_length=120)
+    #: A runner's: the fingerprint of the signing key its daemon made, which the person compares on `/device`.
+    fingerprint: str | None = Field(default=None, pattern=FINGERPRINT_PATTERN)
+
+    @model_validator(mode="after")
+    def _a_runner_names_its_organisation_and_its_key(self) -> DeviceAuthorizationRequestDto:
+        if self.client_kind == RUNNER_CLIENT and (self.fingerprint is None or not self.org):
+            raise ValueError(
+                "a runner's device authorization names its organisation (`org`) and the fingerprint of the "
+                "instance key its daemon made (`fingerprint`)"
+            )
+        if self.client_kind != RUNNER_CLIENT and self.fingerprint is not None:
+            raise ValueError("`fingerprint` is a runner's: a developer surface enrols no key")
+        return self
 
 
 class DeviceAuthorizationDto(Dto):
@@ -283,16 +304,18 @@ class DeviceTokenDto(Dto):
     access_token: str
     token_type: Literal["Bearer"] = "Bearer"  # noqa: S105 - the scheme, not a secret
     session_id: str
-    kind: Literal["cli", "editor"]
+    kind: DeviceClientKind
     expires_in: int
     auth_time: datetime | None = None
 
 
 class DeviceRequestDto(Dto):
     user_code: str
-    client_kind: Literal["cli", "editor"]
+    client_kind: DeviceClientKind
     client_name: str | None = None
     org: str | None = None
+    #: A runner's: the fingerprint the person compares with what their machine printed.
+    fingerprint: str | None = None
     expires_at: datetime
 
 

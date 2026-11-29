@@ -8,11 +8,15 @@
 - `doctor` checks what stands between this machine and a working outpost, one line per check.
 - `personal login claude` keeps the token `claude setup-token` printed, read from standard input only, for
   the person's own subscription runs; `personal logout claude` forgets it (`secrets.py`, ADR 0227 §4).
+- `personal enrol --url <platform> --org <org>` enrols this machine as the person's own runner on a hosted
+  deployment, through the device flow: the person approves it on the console's `/device` page, and no
+  session token is kept (`personal.py`, ADR 0234 §10).
 
 Exit codes of `run`: 0 stopped on request; 2 it could not start (the policy, the identity, the
 files); 3 the door no longer serves this daemon's protocol (upgrade it); 4 the instance or its
 outpost was revoked; 5 the disk refused the journal or the audit log. `personal login` exits 2 on
-anything but one token of the vendor's shape on standard input, and keeps nothing then.
+anything but one token of the vendor's shape on standard input, and keeps nothing then. `personal enrol`
+exits 2 on an address it will not send a sign-in to, and 1 when the enrolment stopped.
 """
 
 from __future__ import annotations
@@ -33,6 +37,7 @@ from tranibor_contracts.enums import SubscriptionProvider
 from tranibor_contracts.outpost import OutpostEnrolmentAnswer, OutpostPolicy
 
 from . import PROTOCOL, RUNS_PROTOCOL, __version__, doctor, identity, logs, policy, runs, uplink
+from . import personal as runner_enrolment
 from . import secrets as vendor_secrets
 from .audit import AuditLog, AuditWriteError
 from .daemon import Daemon, Exit
@@ -400,6 +405,66 @@ def personal_logout(
     provider = _provider_of(context, "logout", vendor)
     removed = vendor_secrets.VendorSecrets.at(settings.state_dir).remove(provider)
     _say(f"Signed out of {vendor}." if removed else f"No {vendor} token was kept here.")
+
+
+@personal.command("enrol")
+def personal_enrol(
+    context: typer.Context,
+    url: Annotated[
+        str,
+        typer.Option(
+            "--url",
+            envvar="TRANIBOR_OUTPOST_PLATFORM_URL",
+            help="The platform's address, as you open its console: https://<its host>.",
+        ),
+    ],
+    org: Annotated[str, typer.Option("--org", help="The organisation whose runner this machine joins.")],
+    no_facts: Annotated[
+        bool,
+        typer.Option("--no-facts", help="Send no fact about this machine (its host name, its platform)."),
+    ] = False,
+) -> None:
+    """Enrol this machine as your own runner: you approve it on the console's device page."""
+    settings: Settings = context.obj
+    try:
+        origin = runner_enrolment.platform_origin(url)
+    except runner_enrolment.EnrolmentError as error:
+        raise _fail(str(error), CANNOT_START) from error
+
+    async def go() -> runner_enrolment.Enrolled:
+        async with _http(settings, origin) as http:
+            wiring = runner_enrolment.Wiring(
+                http=http, door_http=lambda control_plane: _http(settings, control_plane), say=_say
+            )
+            return await runner_enrolment.enrol(
+                origin,
+                org,
+                identity_dir=settings.identity_dir,
+                wiring=wiring,
+                client_name=f"choregos-outpost on {socket.gethostname()}"[:80],
+                facts={} if no_facts else _facts(),
+            )
+
+    try:
+        enrolled = asyncio.run(go())
+    except runner_enrolment.EnrolmentError as error:
+        raise _fail(str(error)) from error
+    _say("")
+    _say(
+        f"Approved: instance {enrolled.instance_id} of your runner "
+        f"{enrolled.organisation}/{enrolled.outpost} "
+        "is active. The sign-in that enrolled it is ended, and nothing of it was kept on this machine."
+    )
+    _say(
+        "The keys were made on this machine." if enrolled.new_keys else "The keys this machine had were kept."
+    )
+    _say("")
+    _say(f"Pin the door in the policy file `run` reads ({settings.policy}):")
+    _say("")
+    _say(f"    control_plane: {enrolled.control_plane}")
+    _say("    door_keys:")
+    for key in enrolled.door_keys:
+        _say(f"      - {key}")
 
 
 def main() -> None:

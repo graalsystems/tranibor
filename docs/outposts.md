@@ -223,6 +223,15 @@ only ([Deployment](deployment.md#outposts-adrs-0147-0149)).
   the fingerprint its daemon printed (`POST /api/v1/me/runners/instances/{instance}/approval`), in a
   session with a recent sign-in: an API token does not approve. `GET /api/v1/me/runners` lists the
   caller's runners and nobody else's.
+- **On a hosted deployment, through the device flow** ([ADR 0234](adr/0234-a-responsible-person-s-step-runs-at-their-runner.md)
+  §10). `choregos-outpost personal enrol --url <platform> --org <org>` makes the machine's keys and starts a
+  device sign-in of kind `runner` that carries their fingerprint; the person opens the console's `/device`
+  page, compares the fingerprint it shows with the one their machine printed and approves, under a sign-in
+  less than 5 minutes old. The daemon's session opens the enrolment token and the approval above and
+  nothing else (403 `runner_session`), for 10 minutes and one enrolment: one token in that organisation,
+  then the approval of the machine that token enrolled, with the approved fingerprint only (409
+  `fingerprint_mismatch`), and the approval ends it. No administrator and no API token takes part, and the
+  daemon writes no session token to disk. A personal installation keeps its owner ticket on the loopback door.
 - **The administrator sees the outpost and nothing of it.** It is listed among the organisation's
   outposts, and an administrator may pause, revoke and delete it. Every route that reaches its instances,
   its enrolment tokens or its calls refuses it (403 `personal_outpost`); on PostgreSQL its rows are hidden

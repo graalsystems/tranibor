@@ -91,7 +91,11 @@ async def check_session(
 #: no API token (`chg_`) looks like it.
 SURFACE_PREFIX = "chs_"
 SURFACE_PURPOSE = "surface-session"
-SURFACE_KINDS = ("cli", "editor")
+#: A personal runner's daemon enrolling through the device flow (ADR 0234 §10): a bearer of the same shape,
+#: whose session opens two routes, lives `RUNNER_SESSION_TTL` and is never renewed (`deps.runner_session`).
+RUNNER_KIND = "runner"
+SURFACE_KINDS = ("cli", "editor", RUNNER_KIND)
+RUNNER_SESSION_TTL = timedelta(minutes=10)
 
 
 def surface_credential(row: UserSession, settings: Settings) -> str:
@@ -117,20 +121,27 @@ async def open_surface_session(
     request: HTTPConnection,
     settings: Settings,
 ) -> UserSession:
-    """A developer surface's session: its limits, and the approving sign-in's time."""
+    """A developer surface's session: its limits, and the approving sign-in's time.
+
+    A runner's lives `RUNNER_SESSION_TTL` from now, its idle limit the same instant: a use never pushes it."""
     now = utcnow()
+    lifetime = (
+        RUNNER_SESSION_TTL if kind == RUNNER_KIND else timedelta(seconds=settings.surface_session_max_age_s)
+    )
     row = await open_session(
         session,
         user,
         channel="device",
-        expires_at=now + timedelta(seconds=settings.surface_session_max_age_s),
+        expires_at=now + lifetime,
         request=request,
         settings=settings,
     )
     row.kind = kind
     row.client_name = client_name
     row.auth_time = auth_time
-    row.idle_expires_at = now + timedelta(seconds=settings.surface_session_idle_s)
+    row.idle_expires_at = (
+        row.expires_at if kind == RUNNER_KIND else now + timedelta(seconds=settings.surface_session_idle_s)
+    )
     await session.flush()
     return row
 
@@ -157,7 +168,8 @@ async def check_surface_session(
         row.last_seen_at = now
         row.user_agent = agent
         row.ip = address
-        row.idle_expires_at = now + timedelta(seconds=settings.surface_session_idle_s)
+        if row.kind != RUNNER_KIND:  # a runner's 10 minutes are not renewed by its use
+            row.idle_expires_at = now + timedelta(seconds=settings.surface_session_idle_s)
     return row
 
 
