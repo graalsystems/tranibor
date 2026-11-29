@@ -733,6 +733,26 @@
   },
   {
     "capabilities": [
+      "runtime"
+    ],
+    "config_schema": {
+      "properties": {},
+      "type": "object"
+    },
+    "deprecated": false,
+    "dev_only": false,
+    "display": "outpost",
+    "has_check_config": false,
+    "has_egress": false,
+    "has_factory": true,
+    "kind": "runtime",
+    "operations": [],
+    "pooled_fields": [],
+    "secret_fields": [],
+    "type": "outpost"
+  },
+  {
+    "capabilities": [
       "memory"
     ],
     "config_schema": {

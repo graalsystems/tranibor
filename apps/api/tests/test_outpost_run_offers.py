@@ -1,0 +1,160 @@
+"""The outpost executor over the platform's port (S87-17, ADR 0226 §6, §8): `DatabaseRunOffers` places a run's
+offer on its work owner's runner and on no one else's, reads it back as the door moves it, and withdraws it.
+
+The executor is the adapters' (`OutpostRunExecutor`); the door, the daemons and the run are the runs lane's
+kit (S87-16). Here the executor starts the run, one of the owner's machines claims it, and the token is minted
+at that claim only."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+import pytest
+from httpx import AsyncClient
+
+from .conftest import login
+from .kits import outpost_daemon as daemon_kit
+from .kits import outpost_runs as runs_kit
+from .kits import outposts as kit
+from .kits.outpost_runs import ADA, API_URL, BOB
+
+
+@pytest.fixture(autouse=True)
+def door(monkeypatch: pytest.MonkeyPatch) -> kit.Door:
+    """Outposts and personal runners on, the door given its origin and its key."""
+    daemon_kit.key_wrapper(monkeypatch)
+    door = kit.switch_on(monkeypatch)
+    kit.configure(monkeypatch, personal_runners="on")
+    return door
+
+
+@pytest.fixture
+async def ada(client: AsyncClient, org: str) -> str:
+    await login(client, ADA)
+    return ADA
+
+
+def _spec(run: runs_kit.PersonalRun, owner_id: str | None = None) -> Any:
+    import tranibor_contracts
+    from tranibor_contracts import StageInput
+    from tranibor_core.domain import StageJobSpec
+
+    example = tranibor_contracts.schemas_dir() / "examples" / "stage-input.example.json"
+    step = StageInput.model_validate({**json.loads(example.read_text(encoding="utf-8")), "run_id": run.id})
+    return StageJobSpec(
+        run_id=run.id,
+        project_slug=run.project_slug,
+        namespace="choregos",
+        runner_image="registry.example/choregos-runner:1.0",
+        api_url=API_URL,
+        run_token="",
+        stage_input=step,
+        environment="test",
+        agent_isolation="container",
+        work_owner_user_id=owner_id or run.owner_id,
+        queue_timeout_minutes=30,
+    )
+
+
+def _executor() -> Any:
+    from tranibor_adapters.executor.outpost_runs import OutpostRunExecutor
+    from tranibor_api.services.outpost_run_offers import DatabaseRunOffers
+
+    return OutpostRunExecutor(DatabaseRunOffers())
+
+
+async def test_the_executor_offers_and_one_of_the_owner_s_machines_claims(
+    client: AsyncClient, ada: str
+) -> None:
+    """Started by the executor, the run waits for Ada's runner, under her name; her machine claims it at its
+    next poll and gets the token then, sealed; the executor then reads it running, then ended."""
+    from tranibor_contracts import ExecutorKind
+
+    daemon = await runs_kit.runner_daemon(client)
+    run = await runs_kit.a_run_of()
+    runner = await runs_kit.runner_of(run.owner_id)
+    executor = _executor()
+
+    ref = await executor.start(_spec(run))
+    assert (ref.kind, ref.name) == (ExecutorKind.OUTPOST, f"{runner.id}/{run.id}")
+    assert (await executor.start(_spec(run))) == ref, "a replayed start meets the first offer"
+    waiting = await executor.status(ref)
+    assert (waiting.state, waiting.message) == ("pending", "waiting for ada's runner")
+    row = await runs_kit.offer_row(run.id, run.owner_id)
+    assert (row.state, row.credential, row.provider, row.isolation) == (
+        "offered",
+        "subscription",
+        "anthropic",
+        "container",
+    )
+    assert row.env == {"TRANIBOR_ENV": "test"} and row.max_minutes > 0
+
+    (element,) = (await runs_kit.handed(daemon, client))["runs"]
+    assert runs_kit.opened(daemon, element)["run_token"], "minted at the claim, sealed to the machine"
+    assert (await executor.status(ref)).state == "running"
+    await runs_kit.handed(daemon, client, runs_ended=[{"id": run.id, "exit_code": 0}])
+    ended = await executor.status(ref)
+    assert (ended.state, ended.exit_code) == ("succeeded", 0)
+
+
+async def test_cancel_withdraws_and_the_claiming_machine_is_told(client: AsyncClient, ada: str) -> None:
+    daemon = await runs_kit.runner_daemon(client)
+    run = await runs_kit.a_run_of()
+    executor = _executor()
+    ref = await executor.start(_spec(run))
+    await runs_kit.handed(daemon, client)
+    await executor.cancel(ref)
+    assert (await executor.status(ref)).state == "cancelled"
+    answer = await runs_kit.handed(daemon, client, runs_running=[run.id])
+    assert answer["cancel_runs"] == [run.id]
+
+
+async def test_never_another_person_s_runner(client: AsyncClient, org: str) -> None:
+    """Bob has a runner and Ada has none: Ada's run is refused, never offered to Bob's machine; and the
+    service refuses an offer whose work owner is not the runner's owner (ADR 0226 §8)."""
+    from tranibor_adapters.executor.outpost_runs import RunNotOffered
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services import outpost_runs
+    from tranibor_api.services.outpost_run_offers import NO_RUNNER
+    from tranibor_contracts.enums import RunCredential, SubscriptionProvider
+
+    await login(client, ADA)
+    await login(client, BOB)
+    await runs_kit.runner_daemon(client)
+    adas = await runs_kit.a_run_of(ADA)
+    bobs_runner = await runs_kit.runner_of((await runs_kit.a_run_of(BOB)).owner_id)
+
+    with pytest.raises(RunNotOffered) as refused:
+        await _executor().start(_spec(adas))
+    assert refused.value.code == NO_RUNNER and "ada has no runner" in str(refused.value)
+    async with session_scope(orgs="*") as session:
+        with pytest.raises(outpost_runs.NotOffered) as not_offered:
+            await outpost_runs.offer_run(
+                session,
+                bobs_runner,
+                offer_id=adas.id,
+                work_owner_user_id=adas.owner_id,
+                project_slug=adas.project_slug,
+                work_item_key=adas.work_item_key,
+                api_url=API_URL,
+                credential=RunCredential.SUBSCRIPTION,
+                provider=SubscriptionProvider.ANTHROPIC,
+                isolation="container",
+                max_minutes=30,
+            )
+    assert not_offered.value.reason == outpost_runs.NOT_WORK_OWNER
+
+
+def test_the_platform_builds_the_executor_over_its_port(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The platform registers its own factory for the `outpost` runtime: over the door's runs lane, whatever
+    a configuration says."""
+    from tranibor_adapters import build
+    from tranibor_adapters.executor.outpost_runs import OutpostRunExecutor
+    from tranibor_api.adapter_wiring import attach_outposts
+    from tranibor_api.services.outpost_run_offers import DatabaseRunOffers
+
+    monkeypatch.delenv("TRANIBOR_FAKES", raising=False)
+    attach_outposts()
+    built = build("runtime", "outpost", {"offers": "a stored connector's field"})
+    assert isinstance(built, OutpostRunExecutor) and isinstance(built.offers, DatabaseRunOffers)

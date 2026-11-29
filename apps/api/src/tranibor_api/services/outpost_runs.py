@@ -101,6 +101,7 @@ SECRET: Final = "secret"  # noqa: S105 - a reason, not a secret
 ENV_NOT_ALLOWED: Final = "env_not_allowed"
 TOO_LARGE: Final = "too_large"
 ID_TAKEN: Final = "id_taken"
+NOT_WORK_OWNER: Final = "not_work_owner"
 
 
 class NotOffered(Exception):  # noqa: N818 - a decision at placement, not a failure
@@ -306,10 +307,12 @@ async def offer_run(  # noqa: PLR0913 - one offer is these facts, keyword-only
     env: Mapping[str, str] | None = None,
     lease_s: int = DEFAULT_LEASE_S,
     queue_minutes: int = DEFAULT_QUEUE_MINUTES,
+    work_owner_user_id: str | None = None,
     now: datetime | None = None,
 ) -> Offer:
     """Offer a run to a person's runner, and wake its polls. Nothing is minted here: the run token is the
-    claim's (ADR 0226 §4).
+    claim's (ADR 0226 §4). `work_owner_user_id`, when given, is whose run it is, and must be the outpost's
+    owner: a run is never offered to another person's runner (ADR 0226 §8).
 
     Replayable (ADR 0008): an offer is under its run's id, and placing it again meets the first row
     (`Offer.created` is false), whatever became of it. `NotOffered` when the outpost is an organisation's or
@@ -321,6 +324,11 @@ async def offer_run(  # noqa: PLR0913 - one offer is these facts, keyword-only
     when it would weigh more than the door carries, or when its id is another offer's."""
     if outpost.owner_user_id is None:
         raise NotOffered(NOT_PERSONAL, f"`{outpost.slug}` is an organisation's outpost: it takes no run")
+    if work_owner_user_id is not None and work_owner_user_id != outpost.owner_user_id:
+        raise NotOffered(
+            NOT_WORK_OWNER,
+            f"`{outpost.slug}` is not the work owner's runner: a run goes to its work owner's only",
+        )
     if outpost.status == OutpostStatus.REVOKED.value:
         raise NotOffered(REVOKED, f"`{outpost.slug}` is revoked: no machine of it will claim a run")
     if RunCredential(credential) is not RunCredential.SUBSCRIPTION:

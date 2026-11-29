@@ -35,6 +35,26 @@ WITHOUT_CLUSTER_TEST: Mapping[tuple[str, str], str] = {
     ("k8s_job", "renew"): "token replaced while queued: unit tests only, no cluster test yet",
 }
 
+#: An executor that runs on NO cluster: the outpost executor offers a run to a person's own machine
+#: (ADR 0226), which no cluster test can be; each of its capabilities is proved where it holds, by the test
+#: named here, which must exist. This is not an exemption from a proof, and it is closed: only an executor
+#: that runs on no cluster has a line (`test_only_an_executor_off_any_cluster_is_proved_elsewhere`).
+PROVED_OFF_CLUSTER: Mapping[tuple[str, str], str] = {
+    # The offer waits in the platform's queue, and the queue bound withdraws it.
+    ("outpost", "queue"): (
+        "apps/orchestrator/tests/test_start_run_on_outpost.py::test_queue_timeout_withdraws_the_offer"
+    ),
+    # No token minted at the start; the door mints it at the claim (S87-16's tests).
+    ("outpost", "claim"): (
+        "apps/orchestrator/tests/test_start_run_on_outpost.py::test_no_run_token_is_minted_at_start"
+    ),
+    # Offered as `container`, which the daemon's docker mode honours with the agent apart, or does not claim.
+    ("outpost", "separate_agent"): (
+        "packages/adapters/tests/test_outpost_run_executor.py::test_start_offers_the_run_and_carries_no_token"
+    ),
+}
+OFF_ANY_CLUSTER = frozenset({"outpost"})
+
 
 def cluster_proofs(directory: pathlib.Path = CLUSTER) -> dict[tuple[str, str], list[str]]:
     """`{(executor, capability): [test ids]}` read from the cluster tests' decorators.
@@ -101,11 +121,28 @@ def _announced(monkeypatch: pytest.MonkeyPatch) -> dict[str, frozenset[str]]:
 
 
 def test_every_announced_capability_has_its_cluster_test(monkeypatch: pytest.MonkeyPatch) -> None:
-    missing = missing_proofs(_announced(monkeypatch), cluster_proofs(), WITHOUT_CLUSTER_TEST)
+    missing = missing_proofs(
+        _announced(monkeypatch), cluster_proofs(), {**WITHOUT_CLUSTER_TEST, **PROVED_OFF_CLUSTER}
+    )
     assert missing == [], (
         f"{missing} announced without a test in tests/cluster marked "
         "`@pytest.mark.capability(executor, capability)`: prove it on a cluster before announcing it"
     )
+
+
+def test_only_an_executor_off_any_cluster_is_proved_elsewhere(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`PROVED_OFF_CLUSTER` names, for an executor that runs on no cluster, each capability it announces
+    and a test that exists; a cluster executor never gets a line there."""
+    announced = _announced(monkeypatch)
+    assert {name for name, _ in PROVED_OFF_CLUSTER} <= OFF_ANY_CLUSTER, (
+        "a cluster executor proves on a cluster"
+    )
+    for name in OFF_ANY_CLUSTER:
+        assert {cap for executor, cap in PROVED_OFF_CLUSTER if executor == name} == announced[name], name
+    root = CLUSTER.parents[1]
+    for proof in PROVED_OFF_CLUSTER.values():
+        path, _, test = proof.partition("::")
+        assert f"def {test}(" in (root / path).read_text(encoding="utf-8"), f"{proof} does not exist"
 
 
 def test_agent_sandbox_proves_all_five() -> None:

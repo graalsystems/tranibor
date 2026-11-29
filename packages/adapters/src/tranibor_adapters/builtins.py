@@ -660,6 +660,27 @@ def _register_runtimes() -> None:
     register("runtime", "local_docker", _SHIPPED_SPECS[("runtime", "local_docker")])(
         lambda cfg: LocalDockerExecutor(network=cfg.get("network", "choregos_default"))
     )
+    # A person's own runner (ADR 0226 §6): the platform replaces this factory with the one that supplies the
+    # door's runs lane.
+    register("runtime", "outpost")(_outpost_run_executor)
+
+
+#: Why the adapters alone build no outpost executor.
+_RUNS_LANE_ONLY_PLATFORM = (
+    "the `outpost` executor offers a run through the outposts' door, whose runs lane only the platform "
+    "holds: its factory is the platform's (`tranibor_api.adapter_wiring.attach_outposts`)"
+)
+
+
+def _outpost_run_executor(cfg: dict[str, Any]) -> Any:
+    """The outpost executor over the port the platform injects (`offers`). A stored configuration cannot
+    supply one: there is nothing to build it with otherwise, under fakes or not."""
+    from .executor.outpost_runs import OutpostRunExecutor, RunOffers
+
+    offers = cfg.get("offers")
+    if not isinstance(offers, RunOffers):
+        raise AdapterError(_RUNS_LANE_ONLY_PLATFORM)
+    return OutpostRunExecutor(offers)
 
 
 def _register_memory_and_gateways() -> None:

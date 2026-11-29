@@ -157,6 +157,10 @@
  },
  {
   "kind": "runtime",
+  "type": "outpost"
+ },
+ {
+  "kind": "runtime",
   "type": "tekton"
  },
  {

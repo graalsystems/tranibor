@@ -263,8 +263,27 @@ only ([Deployment](deployment.md#outposts-adrs-0147-0149)).
   drops any other it receives, its log naming the dropped variables and never their values. The runner
   starts from a fixed `PATH` and the daemon's `LANG`, nothing else of the daemon's own environment.
 
-`services/outpost_runs.py` places, reads and withdraws an offer (`offer_run`, `status`, `withdraw`); the
-outpost executor that calls them is S87-17's, and until it lands no run is placed on a runner.
+**The outpost executor** (`outpost`, [ADR 0226](adr/0226-a-person-s-own-machine-runs-that-person-s-runs.md)
+§6) places, reads and withdraws these offers (`services/outpost_run_offers.py`, over
+`services/outpost_runs.py`: `offer_run`, `status`, `withdraw`). It declares `queue`, `claim` and
+`separate_agent`, and starts nothing:
+
+- **No token at the start.** `start_run` mints no run token for an executor that declares `claim`; the door
+  mints it at the claim, and none crosses a workflow's history.
+- **Whose runner.** A run of a personal space is offered to its owner's runner, in its organisation, and to
+  no one else's; a shared project's run has no work owner and is refused (`no_work_owner`), and so is a
+  person without a runner (`no_runner`), never retried. A remote agent's step and a hosted agent's
+  container are not offered (`not_for_a_runner`).
+- **What the run says.** Unclaimed, the run is `queued`, "waiting for *owner*'s runner"; claimed, it runs;
+  ended, it follows the exit code; lost, it fails (`runner_lease_lost`) and the run is closed `lost`. A cancel
+  withdraws the offer, and a claimed one reaches its machine in `cancel_runs`. Its log is a pointer to the
+  run's journal (`GET /api/v1/runs/{id}/events`): the platform reads nothing of that machine.
+- **The queue bound.** The offer expires at the run's queue bound (`QUEUE_MAX_MINUTES`, six hours, or the
+  run's `queue_timeout_minutes`); at that bound the orchestrator withdraws it and closes the run
+  `queue_timeout`, as any queued run, and an offer that expired first closes it the same way.
+
+Which runs go to it is placement's (`place_run`, still to come): until then it takes the runs of a
+deployment, or a project, whose executor is `outpost`.
 `/me/runners` counts the offers that wait for a runner and those each machine runs; what a machine announces
 (its modes, providers and capacity) is said in each poll and not kept, so it reads empty there.
 

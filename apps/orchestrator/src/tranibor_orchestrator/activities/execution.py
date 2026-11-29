@@ -18,6 +18,7 @@ import structlog
 from sqlalchemy import select
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
+from tranibor_adapters.base import CLAIM
 from tranibor_adapters.errors import ConfigurationError
 from tranibor_adapters.executor.log_archive import archive_run_logs
 from tranibor_api.db.models import Run, RunEvent, WorkItem
@@ -28,6 +29,7 @@ from tranibor_contracts import EventType, StageInput, StageResult, StageStatus
 from tranibor_contracts.open_lists import STORED
 from tranibor_core import ExecRef, ExecStatus, StageJobSpec, telemetry, utcnow
 from tranibor_core.agent_isolation import AGENT_ISOLATION_ACCEPT_ENV, NONE_ACCEPTED
+from tranibor_core.domain import QUEUE_TIMEOUT
 from tranibor_core.hosted import agent_container
 from tranibor_core.production import ENVIRONMENT_VARIABLE
 from tranibor_core.redaction import REDACTED
@@ -201,6 +203,38 @@ async def snapshot_live(executor: Any, run: Run | None, ref: ExecRef, status: Ex
         run.log_archive = snapshot.model_dump(mode="json")
 
 
+def work_owner(project: Any) -> str | None:
+    """Whose run this is (ADR 0226 §8): in phase A the owner of the personal space it belongs to, never its
+    initiator, who may be a token, an automation or a teammate. A shared project's run has none, and no
+    person's runner takes it. Placement (S87-18) records it on the run."""
+    if getattr(project, "kind", None) != "personal" or not getattr(project, "owner_user_id", None):
+        return None
+    return str(project.owner_user_id)
+
+
+def _capabilities_to_start(executor: Any, spec: StageJobSpec) -> frozenset[str]:
+    """What the executor that will take THIS run can do, before it is started: a routing executor asks the one
+    it would choose (which may refuse, as its `start` would)."""
+    capabilities_to_start = getattr(executor, "capabilities_to_start", None)
+    if capabilities_to_start is not None:
+        return frozenset(capabilities_to_start(spec))
+    return frozenset(getattr(executor, "capabilities", frozenset()))
+
+
+def _run_token(bundle: Any, stage_input: StageInput) -> str:
+    """The run token, for the run's Secret only (#519): minted at the start, never stored, never carried by a
+    Temporal payload. A payload of an older history may still bring one."""
+    run_token = stage_input.callbacks.run_token
+    if run_token and run_token != REDACTED:
+        return run_token
+    return mint_run_token(
+        stage_input.run_id,
+        project_slug=bundle.slug,
+        work_item_key=stage_input.work_item.key,
+        ttl_minutes=stage_input.budget.max_minutes + 15,
+    )
+
+
 def _capabilities_for(executor: Any, ref: ExecRef, default: list[str]) -> list[str]:
     """What the executor that took THIS run can do: a routing executor has two, the second one lesser."""
     capabilities_for = getattr(executor, "capabilities_for", None)
@@ -236,16 +270,6 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
                 "reused": True,
                 "capabilities": capabilities,
             }
-        # The run token lives in the run's Secret only (#519): minted here, never stored, never
-        # carried by a Temporal payload. A payload of an older history may still bring one.
-        run_token = stage_input.callbacks.run_token
-        if not run_token or run_token == REDACTED:
-            run_token = mint_run_token(
-                stage_input.run_id,
-                project_slug=bundle.slug,
-                work_item_key=stage_input.work_item.key,
-                ttl_minutes=stage_input.budget.max_minutes + 15,
-            )
         gateway_key = await _gateway_key(session, bundle, run, stage_input)
         # A remote agent's access token (ADR 0062): exchanged from the organisation's credential,
         # short-lived, for the run's Secret only. The provider rotates the refresh token at every
@@ -274,7 +298,8 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
             or settings.runner_image,
             agent_image=stage_input.agent.image if code_agent_apart else None,
             api_url=stage_input.callbacks.api_url,
-            run_token=run_token,
+            # Set below, for an executor that does not claim its runs.
+            run_token="",
             gateway_key=gateway_key,
             remote_token=remote_token,
             stage_input=stage_input.model_copy(update={"gateway_key": None}),
@@ -294,8 +319,20 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
             # the executor refuses `process` in staging and prod otherwise.
             environment=settings.env,
             agent_isolation_accepted=settings.agent_isolation == NONE_ACCEPTED,
+            work_owner_user_id=work_owner(bundle.project),
+            queue_timeout_minutes=int(payload.get("queue_timeout_minutes", QUEUE_MAX_MINUTES)),
         )
         try:
+            if CLAIM in _capabilities_to_start(bundle.adapters.executor, spec):
+                # The run is claimed by the place that runs it, and its token is minted at that claim, never
+                # here (ADR 0226 §4): a token minted now would wait, valid, for a laptop that may sleep for
+                # hours. Such an executor writes the platform's own tables (the offer), in a transaction of
+                # its own: what this one wrote so far is committed first, so that neither waits on the other.
+                await session.commit()
+                # The scope of the transaction ended with the commit (RLS is transaction-local).
+                await limit_to_organisations(session, "*")
+            else:
+                spec = spec.model_copy(update={"run_token": _run_token(bundle, stage_input)})
             ref = await bundle.adapters.executor.start(spec)
         except ConfigurationError as refusal:
             await _fail_run_on_configuration(session, bundle, run, payload, stage_input.run_id, refusal)
@@ -504,6 +541,15 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
                     fetched = await fetcher(ref)
                 if fetched is not None:
                     return await _closed(session, run, "finished", fetched, status_of(fetched))
+                # The executor's own queue bound passed first (an offer to a person's runner that nobody
+                # claimed, ADR 0226 §6): never admitted, closed as the bound below closes a queued run.
+                if status.reason == QUEUE_TIMEOUT:
+                    never_admitted = StageResult(
+                        status=StageStatus.FAILED,
+                        summary=status.message or "never admitted: its queue bound passed",
+                        reason=QUEUE_TIMEOUT,
+                    )
+                    return await _closed(session, run, "queue_timed_out", never_admitted)
                 # The pod ended and left no result anywhere: the wait ends here, and the row says so
                 # in this transaction (ADR 0143) — a retried pod, or a process the executor counts
                 # dead too early, finds its run closed.
@@ -540,7 +586,7 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
                         f"never admitted: {in_queue / 60:.0f} min in the queue "
                         f"({status.message or 'limit reached'})"
                     ),
-                    reason="queue_timeout",
+                    reason=QUEUE_TIMEOUT,
                 )
                 return await _abandon(payload["project_id"], run_id, ref, "queue_timed_out", never_admitted)
             continue

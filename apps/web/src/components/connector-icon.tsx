@@ -73,6 +73,8 @@ const LUCIDE_OF_TYPE: Record<string, LucideIcon> = {
   // A site behind a login: no product of its own, the web.
   web: Globe,
   entra: IdCard,
+  // A person's own runner (ADR 0226): their machine, no product of its own.
+  outpost: Laptop,
 };
 
 /** What a kind does, for a type with no mark of its own. */

@@ -591,6 +591,7 @@ workers read the same setting, and `agent_sandbox` is the default.
 | `aca` | Azure Container Apps job | Verified against a real subscription; runs outside the cluster, so it needs a [run door](#the-runs-api-and-the-run-door) |
 | `local_docker` | A container on the host | Development only |
 | `agent_sandbox` | A claimed sandbox from a warm pool (`kubernetes-sigs/agent-sandbox`) | **The default**; needs the operator (the chart fails at render without it); supports queueing |
+| `outpost` | A person's own machine, through the outposts' door ([ADR 0226](adr/0226-a-person-s-own-machine-runs-that-person-s-runs.md)) | Offers a personal space's run to its owner's runner, which claims it; no run token at the start, the door mints it at the claim ([A person's own runner](outposts.md#a-persons-own-runner)) |
 
 ```yaml
 global:
