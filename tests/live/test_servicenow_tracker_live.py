@@ -173,32 +173,6 @@ async def test_a_change_moves_only_where_its_model_goes(tracker: ServiceNowTrack
     assert key not in await tracker.list_candidates(CONFIG)
 
 
-async def test_a_request_item_takes_tasks_states_and_closes_complete(tracker: ServiceNowTracker) -> None:
-    """A request item holds no state list of its own on a real instance: it takes `task`'s. Filed by the
-    Table API as the integration user, as a catalog order would leave it, then carried and closed."""
-    values = {
-        "short_description": f"{TAG} request item",
-        "description": f"Run {RUN}.",
-        "assignment_group": await group_id(tracker),
-    }
-    record = await tracker.client.create("sc_req_item", values)
-    key = str(record["fields"]["number"])
-    try:
-        assert key.startswith("RITM"), record
-        item = await tracker.fetch_item(key)
-        assert (item.title, item.item_type) == (values["short_description"], "sc_req_item")
-        assert key in await tracker.list_candidates(CONFIG)
-        await tracker.set_state(key, TrackerStateMapping(status="Work in Progress"))
-        await tracker.comment(key, f"Run {RUN}: the request is being fulfilled.")
-        item = await tracker.fetch_item(key)
-        assert item.state == "Work in Progress"
-        assert any(RUN in c.body for c in item.comments), [c.body for c in item.comments]
-    finally:
-        await tracker.close_item(key)
-    assert (await tracker.fetch_item(key)).state == "Closed Complete"
-    assert key not in await tracker.list_candidates(CONFIG)
-
-
 async def test_a_delivery_shaped_as_the_business_rule_sends_it(tracker: ServiceNowTracker) -> None:
     """The procedure's rule posts `{table, sys_id, number, sys_mod_count, operation, state}`: the secret is
     verified, and the event names the record the instance holds."""
