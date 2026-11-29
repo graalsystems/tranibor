@@ -359,6 +359,17 @@ class WorkflowEngine:
         )
         return Decision(target, escalated=True, reason=f"stage cap: {detail}" if detail else "stage cap")
 
+    def after_subscription_stopped(self, transition: Transition, reason: str) -> Decision:
+        """A run its person's own subscription stopped, signed out or at its usage limit, goes to that person,
+        **never** to a retry (ADR 0227 §8): `on_question`, where a person is asked, else the retry policy's
+        `escalate_to`, else the state the stage started from. The question state comes first, as for a
+        budget: an `escalate_to` that names an agent's state would run the stage again by another name."""
+        retry = transition.on_fail or transition.on_changes_requested
+        target = (
+            self._default_state("on_question") or (retry.escalate_to if retry else None) or transition.from_
+        )
+        return Decision(target, escalated=True, reason=reason)
+
     def after_human(self, transition: Transition, approved: bool, reason: str = "") -> Decision:
         if approved:
             return Decision(transition.to, reason=reason or "human decision: approved")

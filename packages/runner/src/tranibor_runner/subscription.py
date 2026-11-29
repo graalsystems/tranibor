@@ -16,6 +16,8 @@ The daemon of a personal outpost starts the runner for a run it claimed with
   nothing else the runner starts gets it (`config.agent_base_environment`), nor a gateway run's agent;
 - its CLI signed out (ACP `auth_required`, "Please run /login") ends it `subscription_login_required`, before
   its first prompt or after the turn that said so, and its person is told how to sign in again (`SIGN_IN`);
+  its plan at its usage limit (the SDK's synthetic message) ends it `subscription_limit`, in the CLI's words,
+  which say when the plan resets when they say it (`limit_summary`); the interpreter retries neither;
 - the runner's one client to the platform (`platform_client`) scrubs every URL and body it sends by the
   token's exact value and by the subscription shapes (`Scrubber`), and the run journals how many it took out
   (`subscription.token_redacted`), never what;
@@ -43,6 +45,7 @@ from urllib.parse import quote, quote_plus
 import httpx
 from tranibor_contracts.enums import SubscriptionProvider
 from tranibor_core.subscription_credentials import SCRUBBED, SUBSCRIPTION_VARIABLES, scrub, shapes_in
+from tranibor_core.subscription_stop import SIGN_IN
 
 from .client import InternalClient
 from .config import RunnerSettings
@@ -89,11 +92,6 @@ OUTPUT_REFUSED_REASON = "subscription_credential_in_output"
 #: The journal's event for such a deliverable: its file, the reason, whether the exact value was there and the
 #: shapes' labels, never a value.
 OUTPUT_REFUSED_EVENT = "outputs.refused"
-#: What its person does when a subscription run's vendor CLI is signed out (`subscription_login_required`): on
-#: their own machine, since no page of the platform takes a token (ADR 0227 §4).
-SIGN_IN: Mapping[SubscriptionProvider, str] = MappingProxyType(
-    {SubscriptionProvider.ANTHROPIC: "`claude setup-token`, then `choregos-outpost personal login claude`"}
-)
 #: The shortest value scrubbed by its exact value. A token is far longer; replacing a short value everywhere
 #: would only wreck what the runner sends, and hide nothing.
 MIN_EXACT_VALUE = 16
@@ -112,6 +110,12 @@ def signed_out_summary(said: str, provider: SubscriptionProvider | None) -> str:
         f"the vendor's CLI is signed out of your subscription ({said[:200]}): sign in again on your runner"
         + (f", with {how}" if how else "")
     )
+
+
+def limit_summary(said: str) -> str:
+    """What a `subscription_limit` result tells its person: their plan is at its usage limit, in the CLI's own
+    words, last, which say when it resets when they say it (the interpreter's request reads them there)."""
+    return f"your subscription is at its usage limit: {said[:200]}"
 
 
 def token_values(

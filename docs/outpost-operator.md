@@ -438,7 +438,10 @@ environment starts from a fixed `PATH` (`/usr/local/bin:/usr/bin:/bin:/usr/sbin:
 takes from the offer only `TRANIBOR_ENV` and a proxy on the runner's own loopback: any other variable of an
 offer (`NODE_EXTRA_CA_CERTS`, `NODE_OPTIONS`, `SSL_CERT_FILE`...) is dropped, and the log's
 `run.environment_dropped` line names it, never its value. A run
-whose CLI turns out to be signed out ends `subscription_login_required`: sign in again here.
+whose CLI turns out to be signed out ends `subscription_login_required`: sign in again here. A run that meets
+your plan's usage limit ends `subscription_limit`. Neither is retried, nor moved to the organisation's gateway:
+the work item waits for you, with a request that says what to do (sign in again here, or replay the stage once
+your plan resets, at the time Claude Code gave when it gave one).
 `personal logout claude` forgets the token, wherever it was kept.
 
 ### Exit codes

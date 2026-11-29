@@ -19,6 +19,7 @@ with workflow.unsafe.imports_passed_through():
     from tranibor_core.decision_ledger import declares_a_confidence
     from tranibor_core.gates import unchanged_run
     from tranibor_core.run_stop import STOPPED_BY_A_PERSON, stopped_by_a_person
+    from tranibor_core.subscription_stop import stopped_on_its_subscription, subscription_question
 
     from ...activities import decision as decision_activities
     from ...activities import stage as stage_activities
@@ -36,6 +37,7 @@ from ..interpreter import (
     IDENTICAL_FAILURE_ESCALATES,
     RUN_STOPPED_GOES_TO_A_PERSON,
     STORED_DOCUMENT,
+    SUBSCRIPTION_NEVER_RETRIES,
     SUSPEND_AROUND_HUMAN,
     TICKET_SPEND_FROM_LEDGER,
     _attempts_ceiling,
@@ -162,18 +164,15 @@ class StagesMixin(InterpreterBase):
 
         outcomes = await self._gates(params, transition, run_id)
 
-        ticket_budget = float(spend.get("ticket_budget_usd") or context.get("ticket_budget_usd", 0.0))
-        if self.cost_usd > ticket_budget > 0:
-            result = result.model_copy(
-                update={
-                    "status": StageStatus.NEEDS_HUMAN,
-                    "reason": "budget",
-                    "summary": f"{result.summary} (work item budget exceeded)",
-                }
-            )
+        result = self._within_the_work_item_budget(result, spend, context)
         for request in result.scope_changes_requested:
             await self._request_scope_change(params, transition, request)
 
+        # Signed out, or at its limit, its person's subscription stopped the run (ADR 0227 §8): a retry would
+        # meet the same, and the organisation's gateway is not the person's to spend. The condition first,
+        # `patched` next: a history without such a result never asks.
+        if stopped_on_its_subscription(result) and workflow.patched(SUBSCRIPTION_NEVER_RETRIES):
+            return await self._subscription_stopped(params, engine, transition, result, run_id)
         if (
             result.reason == "budget"
             and result.status is not StageStatus.DONE
@@ -267,6 +266,54 @@ class StagesMixin(InterpreterBase):
                     "summary": result.summary,
                     "run_id": run_id,
                     "reason": STOPPED_BY_A_PERSON,
+                },
+            )
+        return decision
+
+    def _within_the_work_item_budget(
+        self, result: StageResult, spend: dict[str, Any], context: dict[str, Any]
+    ) -> StageResult:
+        """The stage's result, or a person's decision with the reason `budget` once the work item has spent
+        more than its budget (ADR 0047). No activity: the same decision on a replay."""
+        ticket_budget = float(spend.get("ticket_budget_usd") or context.get("ticket_budget_usd", 0.0))
+        if self.cost_usd > ticket_budget > 0:
+            return result.model_copy(
+                update={
+                    "status": StageStatus.NEEDS_HUMAN,
+                    "reason": "budget",
+                    "summary": f"{result.summary} (work item budget exceeded)",
+                }
+            )
+        return result
+
+    async def _subscription_stopped(
+        self,
+        params: InterpreterInput,
+        engine: WorkflowEngine,
+        transition: Any,
+        result: StageResult,
+        run_id: str,
+    ) -> Any:
+        """The stage of a run its person's subscription stopped goes to that person, never to a retry (ADR
+        0227 §8): a person's decision, as a budget stop is. The work item waits in the question state, else
+        where a failed stage escalates (`after_subscription_stopped`), and in the question state a request
+        names the remedy: sign in again on their runner, or replay the stage once the plan resets, at the
+        time the CLI's words give. With nowhere to go, it holds where it is, paused, until a person resumes
+        it: replaying the stage now would be the retry that meets the same stop."""
+        decision = engine.after_subscription_stopped(transition, f"{result.reason}: {result.summary[:200]}")
+        if decision.next_state == transition.from_:
+            self.paused = True
+        elif decision.next_state == engine.question_state():
+            await self._create_request(
+                params,
+                transition,
+                kind="approval",
+                payload={
+                    "question": subscription_question(result),
+                    "options": [],
+                    "summary": result.summary,
+                    "run_id": run_id,
+                    "reason": result.reason,
                 },
             )
         return decision

@@ -1227,7 +1227,21 @@ personal outpost's daemon started with `TRANIBOR_RUN_CREDENTIAL=subscription`, t
   or the CLI's "Please run /login" in an error, on its error output or in what it said without calling a
   tool, ends a subscription run `subscription_login_required` (exit code 76, `SUBSCRIPTION_SIGNED_OUT`), after
   one prompt at most, its result saying how to sign in again; the runner never sends ACP `authenticate`. A
-  gateway run that meets the same error keeps its own reasons. Not retrying it is the orchestrator's (S87-23).
+  gateway run that meets the same error keeps its own reasons.
+- **At its limit, stopped for its person** (S87-23). A message that starts with one of the twelve usage-limit
+  prefixes of the pinned SDK (`USAGE_LIMIT_PREFIXES` in `packages/runner/src/tranibor_runner/budget.py`, held
+  equal to the S87-07 fixture), as the last thing the agent said or as the message of the ACP error its turn
+  failed with ("Internal error: …"), ends a subscription run `subscription_limit` (exit code 77,
+  `SUBSCRIPTION_LIMIT`) after that prompt, its result keeping the CLI's words. Read at the start of a message
+  only, and for a subscription run only: a gateway run's agent that writes about a limit, even in those words,
+  finishes as it would have. Behind the workflow marker `subscription-never-retries`, the interpreter sends
+  both reasons to the person after one run (`packages/core/src/tranibor_core/subscription_stop.py`): to the
+  question state first, else the stage's `escalate_to`, else the work item holds where it is, paused
+  (`WorkflowEngine.after_subscription_stopped`); never back to the stage, never to the organisation's
+  gateway, which would change who pays; the request names the remedy (sign in again on the runner with
+  `claude setup-token` and `choregos-outpost personal login claude`, or replay the stage once the plan
+  resets, at the time the CLI's words give when they give one). A history recorded before the marker replays
+  unchanged (`tests/replay/histories/wi-subscription-limit-before-the-marker-S87-23.json`).
 
 Not covered: a copy of the token that is split, encoded or compressed passes both the exact value and the
 shapes; the runner's local transcript, on the person's own machine, is not scrubbed; a tool server run as a

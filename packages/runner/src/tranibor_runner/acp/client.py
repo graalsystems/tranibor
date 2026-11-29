@@ -112,6 +112,9 @@ class PromptOutcome:
     #: Why the runner stopped the agent itself (S27-07): `max_turns` or `loop`; `None` otherwise.
     guard: str | None = None
     guard_detail: str = ""
+    #: The `message` of each error a prompt ended with, as the agent wrote it (`errors` keeps the whole
+    #: error): a subscription's usage limit is read at its start (ADR 0227 §8, S87-23).
+    error_messages: list[str] = field(default_factory=list)
 
 
 def _option_id(params: dict[str, Any], allowed: bool) -> str:
@@ -346,6 +349,8 @@ class AcpClient:
             return self.outcome
         if response.failed:
             self.outcome.errors.append(str(response.error))
+            if isinstance(message := (response.error or {}).get("message"), str):
+                self.outcome.error_messages.append(message[:500])
             self.outcome.stop_reason = "error"
             return self.outcome
         self.outcome.stop_reason = str((response.result or {}).get("stopReason", "end_turn"))

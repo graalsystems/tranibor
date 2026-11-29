@@ -56,8 +56,10 @@ from .acp.guard import TurnGuard
 from .backends import Backend, LaunchPlan, get_backend
 from .budget import (
     BUDGET_REASON,
+    SUBSCRIPTION_LIMIT,
     SUBSCRIPTION_LOGIN_REQUIRED,
     gateway_budget_refusal,
+    subscription_limit,
     subscription_signed_out,
 )
 from .client import InternalApiError, InternalClient
@@ -106,6 +108,7 @@ from .subscription import (
     REDACTED_EVENT,
     Scrubber,
     at_an_outpost,
+    limit_summary,
     platform_client,
     signed_out_summary,
     token_values,
@@ -627,10 +630,11 @@ class Runner:
                     tool_calls=agent.outcome.tool_calls,
                     permission_denials=guards.denials,
                     duration_s=round(time.monotonic() - self.started, 2),
-                    # The gateway refused the key (S27-01): the agent met its budget, it did not crash,
-                    # even when it had written its result before the refused call.
+                    # The gateway refused the key (S27-01), or its person's plan is at its usage limit (ADR
+                    # 0227 §8): the agent met its limit, it did not crash, even when it had written its result
+                    # before the refused call.
                     agent_exit="limit"
-                    if refused is not None and refused.reason == BUDGET_REASON
+                    if refused is not None and refused.reason in {BUDGET_REASON, SUBSCRIPTION_LIMIT}
                     else _agent_exit(agent.outcome.stop_reason, agent.outcome.cancelled),
                     dod_iterations=dod_iterations,
                     result_repairs=repairs,
@@ -1939,7 +1943,8 @@ def _diagnosis_without_result(
 @dataclass(frozen=True, slots=True)
 class _Refusal:
     """What refuses every further turn of a run, and how the run then ends: the gateway's budget refusal
-    (S27-01), or the vendor's CLI signed out of its person's subscription (ADR 0227 §8)."""
+    (S27-01), or the vendor's CLI signed out of its person's subscription, or that subscription at its usage
+    limit (ADR 0227 §8)."""
 
     reason: str
     exit_code: Exit
@@ -1956,12 +1961,11 @@ async def _turn(
 ) -> _Refusal | None:
     """One prompt turn; then the gateway's budget refusal, if the agent met one (S27-01). A turn that
     ended in an error naming none asks the gateway itself (S65-35): an agent may drop the refusal. On its
-    person's `subscription` the CLI signed out comes first: the run has no gateway (ADR 0227 §3, §8)."""
+    person's `subscription` the CLI signed out, then its plan at its limit, come first: the run has no
+    gateway (ADR 0227 §3, §8)."""
     await agent.prompt(text, timeout=timeout)
-    if subscription is not None and (said := _signed_out(agent)) is not None:
-        return _Refusal(
-            SUBSCRIPTION_LOGIN_REQUIRED, Exit.SUBSCRIPTION_SIGNED_OUT, signed_out_summary(said, subscription)
-        )
+    if subscription is not None and (stopped := _subscription_stopped(agent, subscription)) is not None:
+        return stopped
     refused = _budget_refusal(agent)
     if refused is None and probe is not None and agent.outcome.stop_reason == "error":
         refused = await probe()
@@ -1974,6 +1978,27 @@ def _budget_refusal(agent: Any) -> str | None:
     """The gateway's budget refusal, as the agent relayed it — an error, its stderr, or its text."""
     outcome: PromptOutcome = agent.outcome
     return gateway_budget_refusal(outcome.errors, agent.stderr_tail[-20:], outcome.said)
+
+
+def _subscription_stopped(agent: Any, provider: SubscriptionProvider) -> _Refusal | None:
+    """What stops a run on its person's `provider` subscription after a turn (ADR 0227 §8): its vendor's CLI
+    signed out, then its plan at its usage limit. Either refuses every further turn, and the run ends with
+    the reason that sends it to its person."""
+    if (said := _signed_out(agent)) is not None:
+        return _Refusal(
+            SUBSCRIPTION_LOGIN_REQUIRED, Exit.SUBSCRIPTION_SIGNED_OUT, signed_out_summary(said, provider)
+        )
+    if (said := _at_its_limit(agent)) is not None:
+        return _Refusal(SUBSCRIPTION_LIMIT, Exit.SUBSCRIPTION_LIMIT, limit_summary(said))
+    return None
+
+
+def _at_its_limit(agent: Any) -> str | None:
+    """What says a subscription run's plan is at its usage limit (the S87-07 fixture's prefixes): the message
+    of an ACP error a turn failed with, or the last thing the agent said, since nothing follows the CLI's
+    synthetic message. Read for a subscription run only (`_subscription_stopped`)."""
+    outcome: PromptOutcome = agent.outcome
+    return subscription_limit(outcome.error_messages, outcome.said[-1:])
 
 
 def _signed_out(agent: Any, *more: str) -> str | None:
@@ -2001,7 +2026,8 @@ def _stop(
 
     A refusal comes first: the agent's silence, or its failure, is then the gateway's doing, and
     `reason="budget"` is what keeps the workflow from retrying it with a fresh key; or its CLI is signed out
-    of its person's subscription, `subscription_login_required` (ADR 0227 §8)."""
+    of its person's subscription, `subscription_login_required`, or that subscription is at its usage limit,
+    `subscription_limit` (ADR 0227 §8): the interpreter never retries either."""
     if refused is not None and (result is None or result.status is StageStatus.FAILED):
         return refused.exit_code, refused.reason, refused.detail
     if result is None:

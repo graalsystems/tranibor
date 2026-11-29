@@ -1,0 +1,69 @@
+# SPDX-License-Identifier: Apache-2.0
+"""A run on its person's own subscription that stopped for its person (ADR 0227 §8): its reasons, and what the
+person is asked.
+
+One definition for both sides, as `run_stop` is for a run a person stopped: the runner ends a subscription run
+with one of these reasons when its vendor's CLI says it is signed out or that its plan is at its usage limit
+(`tranibor_runner.budget`); the interpreter recognises them after `await_run` and sends the stage to its
+person, never back to the stage (the same sign-out, the same limit, would stop it again) and never to the
+organisation's gateway, which would change who pays. The result is an ordinary failed `StageResult`: no
+contract changes, and every reader that does not know these reasons sees a failed stage.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping
+from types import MappingProxyType
+
+from tranibor_contracts import StageResult, StageStatus
+from tranibor_contracts.enums import SubscriptionProvider
+
+#: The vendor's CLI of a subscription run is signed out: its person signs in again on their runner, and
+#: nothing else can (ADR 0227 §4: no page of the platform takes a token).
+SUBSCRIPTION_LOGIN_REQUIRED = "subscription_login_required"
+#: The person's plan is at its usage limit: the run waits for its person, and for the plan to reset.
+SUBSCRIPTION_LIMIT = "subscription_limit"
+#: The reasons that send a stage to its person and are never retried.
+SUBSCRIPTION_STOPS = frozenset({SUBSCRIPTION_LOGIN_REQUIRED, SUBSCRIPTION_LIMIT})
+
+#: What its person runs, on their own machine, to sign in again to a provider's subscription.
+SIGN_IN: Mapping[SubscriptionProvider, str] = MappingProxyType(
+    {SubscriptionProvider.ANTHROPIC: "`claude setup-token`, then `choregos-outpost personal login claude`"}
+)
+
+#: When the plan resets, in the CLI's words ("You've hit your limit · resets 3pm (Europe/Paris)", "Your limit
+#: will reset at 5pm."): what follows "reset(s)", up to the next separator, the end of a sentence or the end.
+_RESETS = re.compile(r"\bresets?\s+(?:at\s+)?(?P<when>.+?)\s*(?:[·\n;]|\.(?:\s|$)|$)", re.IGNORECASE)
+#: The longest reset time kept: the CLI's is a few words.
+_WHEN_MAX = 80
+
+
+def stopped_on_its_subscription(result: StageResult) -> bool:
+    """Whether a run's result says its subscription stopped it: signed out, or at its limit."""
+    return result.reason in SUBSCRIPTION_STOPS and result.status is not StageStatus.DONE
+
+
+def resets_at(text: str) -> str | None:
+    """When the plan resets, when the CLI's words say so; `None` otherwise: nothing is guessed."""
+    if (found := _RESETS.search(text)) is None:
+        return None
+    return found.group("when").strip()[:_WHEN_MAX] or None
+
+
+def subscription_question(
+    result: StageResult, provider: SubscriptionProvider = SubscriptionProvider.ANTHROPIC
+) -> str:
+    """What its person is asked when their subscription stopped the run: the remedy, on their own runner.
+
+    `provider` is Claude's while it is the only one a run may be placed on (ADR 0227 §12)."""
+    unmoved = "The run is not retried, nor moved to the organisation's gateway, which would change who pays."
+    if result.reason == SUBSCRIPTION_LOGIN_REQUIRED:
+        how = SIGN_IN.get(provider)
+        sign_in = f"sign in again there with {how}" if how else "sign in again there"
+        return f"Your subscription is signed out on your runner: {sign_in}; then replay the stage. {unmoved}"
+    when = resets_at(result.summary)
+    wait = (
+        f"It resets {when}: replay the stage then." if when else "Replay the stage once your plan allows it."
+    )
+    return f"Your subscription is at its usage limit. {wait} {unmoved}"
