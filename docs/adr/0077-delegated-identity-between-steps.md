@@ -109,3 +109,7 @@ cannot tell *which person* an agent acted for, and the record cannot show the ch
 ## Amendment, 2026-11-29: a new initiator kind, the subscriber (ADR 0231)
 
 The kinds of §2 gain `subscriber:<email>`: work a person's standing subscription or own rule started while that person was not signed in at the door (an assistant task's schedule, poll or event, an event rule's `task` or `start`; ADR 0231 §12). `run_now` keeps `person:<email>`. It is written once at birth, like every initiator, and copied onto each run; `services/initiator.py` `KINDS` gains it. Whom such a run acts for is ADR 0097's, as amended by ADR 0231.
+
+## Amendment, 2026-11-29: the exchange's subject is the run's on-behalf subject (ADR 0234)
+
+In §3 the subject of the token exchange is the run's `on_behalf_of`, recorded at stage start: the work item's accepted responsible person, else the person who signed in and started it, as §3 said. Everything else in §3 holds: the exchange happens at call time, for one call, and its token is never stored, logged or returned to the run; a subject that is not a person, or a refused exchange, is a tool error, never a fallback to the service credential. §2 is unchanged: `initiated_by` is still written once, at birth.

@@ -220,3 +220,7 @@ ADR 0226 §3-6 decides `runs` for personal outposts only, from door protocol 2: 
 ## Amendment, 2026-11-26: a person's own runs on that person's own device (ADR 0226)
 
 ADR 0226 places on a person's machine only that person's own runs (the runs of their personal space and their conversation turns), never a shared project's workflow, so this refusal holds in phase A. It is lifted only in phase C, by ADR 0234, for a step of a request whose responsible person accepted it, in a project that opted in. ADR 0061 §3 stands wherever a run executes.
+
+## Amendment, 2026-11-29: a responsible person's step at their own runner (ADR 0234)
+
+The refusal of "a personal device as an execution place of a shared project's workflow" is lifted for one case: a step of a work item whose responsible person accepted it in a person session, offered to that person's own personal outpost and to no other, in a project whose `sandbox.personal_runner` opts in, on that person's own subscription where the organisation's switch, off by default and not offered before a recorded legal reading, allows it. The run's rights are made that person's (its restricted reads are judged with them), and its owner does not approve what their runner proposed outside a personal installation. Every other case stays refused: the initiator's device, another member's, an item only offered, a project that did not opt in. A personal agent still never runs in a project's workflow (ADR 0061 §3).
