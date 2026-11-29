@@ -5,8 +5,9 @@
 # What the relay sees and keeps, how to run one, and how an installation pairs: `docs/relay.md`.
 # A complete example: `values/example.yaml`. The operator's runbook: `docs/runbooks/relay-operations.md`.
 #
-# No value below holds a secret. The relay's own material comes from a Secret you create
-# (`existingSecret`), and the chart renders no Secret.
+# No value below holds a secret, and the chart renders no Secret. This release of the relay needs none:
+# its registry is in memory (`database`). The release that reads its own material takes it from a Secret
+# you create (`existingSecret`).
 
 nameOverride: ""
 fullnameOverride: ""
@@ -50,15 +51,21 @@ relay:
     hellosPerMinute: 12
     pairingsPerMinute: 12
 
-# REQUIRED. The name of a Secret you created in the release's namespace, which holds the relay's own
-# material under the keys below. The chart never creates it and never reads it: the pod does.
+# The relay's database of accounts and installations, and its own signing key (ADR 0230 §12). OFF until
+# the relay's registry is persistent: this release keeps it in memory, signs nothing of its own and
+# reads neither, so the pod gets no database variable and no signing key, and starts without any Secret
+# (`docs/relay.md`, "What is not built yet"). On, the chart requires `existingSecret`, passes the
+# database's URL as a variable from a key of it and mounts the signing key as a file the relay alone
+# reads; the relay's way out to the database is yours to add (`networkPolicy.extraEgress`).
+database:
+  enabled: false
+
+# REQUIRED with `database.enabled`, and not read without it. The name of a Secret you created in the
+# release's namespace, which holds the relay's own material under the keys below. The chart never
+# creates it and never reads it: the pod does.
 #
 #   kubectl -n relay create secret generic relay-own \
 #     --from-literal=database-url='postgresql://…' --from-file=signing-key=./signing-key.pem
-#
-# This release of the relay reads neither key: its registry of accounts and installations is in
-# memory, and it signs nothing of its own. The pod still needs both, so that the release that reads
-# them needs no new value.
 existingSecret: ""
 secretKeys:
   # The relay's database of accounts and installations.
@@ -129,11 +136,13 @@ persistence:
   existingClaim: ""
 
 # One process holds the control sessions and the registry: a second replica would close every phone
-# whose installation dialled the other, so this is not a value. A restart forgets every pairing in
-# this release; the budget below stops a drain at the relay until you move it on purpose. Give
-# `maxUnavailable: 1`, which takes the place of `minAvailable`, to let drains through.
+# whose installation dialled the other, so this is not a value. OFF by default: a single replica under
+# a budget that keeps it would stop every drain of its node. A drain then moves the relay, which in
+# this release forgets every pairing (`docs/runbooks/relay-operations.md`). On, the budget stops a drain
+# at the relay (`minAvailable: 1`) until you move it on purpose; `maxUnavailable`, when given, takes the
+# place of `minAvailable`.
 podDisruptionBudget:
-  enabled: true
+  enabled: false
   minAvailable: 1
   maxUnavailable: null
 

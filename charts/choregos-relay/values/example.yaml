@@ -1,5 +1,5 @@
-# A complete relay: the image you built, your domain, the retention you state in your terms, your
-# Secret, and the own host behind an Ingress. `helm lint` and `make charts-lint` render this file.
+# A complete relay: the image you built, your domain, the retention you state in your terms, and the
+# own host behind an Ingress. `helm lint` and `make charts-lint` render this file.
 image:
   registry: registry.example.com
   repository: choregos-relay
@@ -10,8 +10,8 @@ relay:
   domain: relay.example.com
   retentionDays: 30
 
-# Created beforehand: database-url and signing-key (`docs/relay.md`, "Run your own relay").
-existingSecret: relay-own
+# No Secret: `database.enabled` stays off until the relay's registry is persistent (`docs/relay.md`,
+# "The relay's database and signing key").
 
 passthrough:
   annotations:

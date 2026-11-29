@@ -44,6 +44,14 @@ app.kubernetes.io/component: relay
 {{- end -}}
 {{- end -}}
 
+{{/*
+"true" when the pod gets the relay's own material from the operator's Secret (`database.enabled`), empty
+otherwise: off until the relay reads it (its registry is in memory in this release).
+*/}}
+{{- define "choregos-relay.database" -}}
+{{- if (.Values.database | default dict).enabled -}}true{{- end -}}
+{{- end -}}
+
 {{/* Where things are in the pod. The metadata lines' directory and /tmp are the only writable ones. */}}
 {{- define "choregos-relay.metadataDir" -}}/var/lib/choregos-relay{{- end -}}
 {{- define "choregos-relay.secretDir" -}}/etc/choregos-relay/secret{{- end -}}
@@ -79,8 +87,8 @@ found later than a render that fails.
 {{- fail (printf "relay.limits.%s: every limit is a positive number" $name) -}}
 {{- end -}}
 {{- end -}}
-{{- if not .Values.existingSecret -}}
-{{- fail "existingSecret is required: the name of the Secret you created with the relay's own material (secretKeys). The chart creates none and no value holds a secret." -}}
+{{- if and (include "choregos-relay.database" .) (not .Values.existingSecret) -}}
+{{- fail "existingSecret is required with database.enabled: the name of the Secret you created with the relay's own material (secretKeys). The chart creates none and no value holds a secret." -}}
 {{- end -}}
 {{- $own := .Values.own -}}
 {{- if and $own.ingress.enabled $own.tls.secretName -}}

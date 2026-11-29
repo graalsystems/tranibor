@@ -4,6 +4,7 @@
 {{- $metadata := include "choregos-relay.metadataDir" . }}
 {{- $secretDir := include "choregos-relay.secretDir" . }}
 {{- $ownTls := include "choregos-relay.ownTlsDir" . }}
+{{- $database := include "choregos-relay.database" . }}
 {{- /*
 One relay process (ADR 0230 §3-4): the SNI listener and the relay's own host, in one pod.
 
@@ -13,8 +14,9 @@ installation dialled the other one. `Recreate`: the metadata lines' claim is wri
 a time.
 
 The relay's own material (its database's URL, its signing key) comes from the operator's Secret,
-named in `existingSecret`: the URL as a variable from a key of it, the key as a file only the relay's
-user reads. This release of the relay reads neither (`docs/relay.md`, "What is not built yet").
+named in `existingSecret`, with `database.enabled` only: the URL as a variable from a key of it, the key
+as a file only the relay's user reads. Off by default: this release of the relay reads neither, its
+registry being in memory (`docs/relay.md`, "What is not built yet"), and its pod starts without a Secret.
 */ -}}
 apiVersion: apps/v1
 kind: Deployment
@@ -101,6 +103,7 @@ spec:
             - { name: TRANIBOR_RELAY_OWN_TLS_CERT_FILE, value: {{ printf "%s/tls.crt" $ownTls | quote }} }
             - { name: TRANIBOR_RELAY_OWN_TLS_KEY_FILE, value: {{ printf "%s/tls.key" $ownTls | quote }} }
             {{- end }}
+            {{- if $database }}
             # The relay's own material, from the operator's Secret: never a value of this chart.
             - name: TRANIBOR_RELAY_DATABASE_URL
               valueFrom:
@@ -108,6 +111,7 @@ spec:
                   name: {{ .Values.existingSecret | quote }}
                   key: {{ .Values.secretKeys.databaseUrl | quote }}
             - { name: TRANIBOR_RELAY_SIGNING_KEY_FILE, value: {{ printf "%s/%s" $secretDir .Values.secretKeys.signingKey | quote }} }
+            {{- end }}
           # The own host only: a probe of the SNI listener would be a metadata line every time.
           readinessProbe:
             tcpSocket: { port: own }
@@ -120,7 +124,9 @@ spec:
           volumeMounts:
             - { name: metadata, mountPath: {{ $metadata }} }
             - { name: tmp, mountPath: /tmp }
+            {{- if $database }}
             - { name: secret, mountPath: {{ $secretDir }}, readOnly: true }
+            {{- end }}
             {{- if .Values.own.tls.secretName }}
             - { name: own-tls, mountPath: {{ $ownTls }}, readOnly: true }
             {{- end }}
@@ -134,12 +140,14 @@ spec:
           {{- end }}
         - name: tmp
           emptyDir: { sizeLimit: 16Mi }
+        {{- if $database }}
         - name: secret
           secret:
             secretName: {{ .Values.existingSecret | quote }}
             defaultMode: 0440
             items:
               - { key: {{ .Values.secretKeys.signingKey | quote }}, path: {{ .Values.secretKeys.signingKey | quote }} }
+        {{- end }}
         {{- if .Values.own.tls.secretName }}
         - name: own-tls
           secret:

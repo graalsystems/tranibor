@@ -4,8 +4,10 @@ The relay routes a phone's TLS by SNI to the installation that dialled out to it
 terminates that TLS (ADR 0230 §4). Its chart deploys it as it is: one process with two listeners, the
 SNI listener behind a Service on 443 that nothing in front terminates, and the relay's own host
 (pairing, control, dial-backs) behind a Service or an Ingress of its own. The relay's own material,
-its signing key and its database, comes from a Secret the operator created and names: no value of
-the chart holds a secret, and the chart renders no Secret.
+its signing key and its database, comes from a Secret the operator created and names, and only once
+`database.enabled` is on: this release of the relay reads neither, so by default its pod gets no
+database variable, mounts no Secret and needs none. No value of the chart holds a secret, and the
+chart renders no Secret.
 
 Each test renders the chart with `helm template` and reads the objects. Where the chart writes what
 the relay reads, the relay's own code reads it back (`tranibor_sni_relay.server.relay_config`).
@@ -29,14 +31,18 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 CHART = ROOT / "charts" / "choregos-relay"
 EXAMPLE = CHART / "values" / "example.yaml"
 DOMAIN = "relay.example.com"
-#: What a deployment must give: the domain, the retention, its Secret and the image it built.
+#: What a deployment must give: the domain, the retention and the image it built. No Secret.
 MINIMAL = (
     f"relay.domain={DOMAIN}",
     "relay.retentionDays=30",
-    "existingSecret=relay-own",
     "image.registry=registry.example.com",
     "image.repository=choregos-relay",
 )
+#: The relay's own material, from the operator's Secret: off until the relay reads it.
+DATABASE = ("database.enabled=true", "existingSecret=relay-own")
+#: What the pod gets from the operator's Secret, and only with `database.enabled`.
+DATABASE_ENV = {"TRANIBOR_RELAY_DATABASE_URL", "TRANIBOR_RELAY_SIGNING_KEY_FILE"}
+SECRET_DIR = "/etc/choregos-relay/secret"
 #: Where the relay writes its metadata lines and its scratch files: the only writable places.
 METADATA_DIR, TMP = "/var/lib/choregos-relay", "/tmp"
 #: Values set as strings: annotations.
@@ -190,10 +196,40 @@ def test_no_value_holds_a_secret(values: pathlib.Path) -> None:
     defaults = yaml.safe_load((CHART / "values.yaml").read_text(encoding="utf-8"))
     assert defaults["existingSecret"] == "", "the default names no Secret: the operator names theirs"
     assert defaults["secretKeys"] == {"databaseUrl": "database-url", "signingKey": "signing-key"}
+    assert defaults["database"] == {"enabled": False}, "the relay reads no database in this release"
 
 
-def test_the_relays_own_material_comes_from_the_operators_secret_and_the_chart_renders_none() -> None:
-    documents = _documents(*MINIMAL)
+def _secret_volumes(pod: dict[str, Any]) -> list[str]:
+    return [v["secret"]["secretName"] for v in pod["volumes"] if "secret" in v]
+
+
+@pytest.mark.parametrize("sets", [MINIMAL, (*MINIMAL, "existingSecret=relay-own")], ids=["bare", "named"])
+def test_by_default_the_pod_gets_no_database_variable_mounts_no_secret_and_needs_none(
+    sets: tuple[str, ...],
+) -> None:
+    """This release of the relay keeps its registry in memory and signs nothing of its own: it reads
+    no database URL and no signing key. A pod that needed a Secret for them would not start without
+    one the relay never opens, and would carry a database URL to a process that ignores it."""
+    documents = _documents(*sets)
+    assert not [d for d in documents if d["kind"] == "Secret"], "the chart renders a Secret"
+    container = _relay(documents)
+    assert not DATABASE_ENV & set(_env(container)), sorted(DATABASE_ENV & set(_env(container)))
+    assert not [item for item in container["env"] if "valueFrom" in item], "a variable from a Secret"
+    pod = _pod(documents)
+    assert not _secret_volumes(pod), _secret_volumes(pod)
+    assert "secret" not in {v["name"] for v in pod["volumes"]}
+    assert SECRET_DIR not in {m["mountPath"] for m in container["volumeMounts"]}
+    # The relay starts on what remains.
+    from tranibor_sni_relay.server import relay_config
+
+    assert relay_config(_literal_env(container)).domain == DOMAIN
+    # The example, which `make charts-lint` renders, is the same.
+    example = _documents(values=EXAMPLE)
+    assert not DATABASE_ENV & set(_env(_relay(example))) and not _secret_volumes(_pod(example))
+
+
+def test_with_the_database_the_relays_own_material_comes_from_the_operators_secret() -> None:
+    documents = _documents(*MINIMAL, *DATABASE)
     assert not [d for d in documents if d["kind"] == "Secret"], "the chart renders a Secret"
     container = _relay(documents)
     env = _env(container)
@@ -208,16 +244,20 @@ def test_the_relays_own_material_comes_from_the_operators_secret_and_the_chart_r
     assert secret["items"] == [{"key": "signing-key", "path": "signing-key"}]
     assert secret["defaultMode"] == 0o440
     mounts = {m["name"]: m for m in container["volumeMounts"]}
-    assert mounts["secret"]["readOnly"] is True
-    assert env["TRANIBOR_RELAY_SIGNING_KEY_FILE"]["value"] == f"{mounts['secret']['mountPath']}/signing-key"
+    assert mounts["secret"]["readOnly"] is True and mounts["secret"]["mountPath"] == SECRET_DIR
+    assert env["TRANIBOR_RELAY_SIGNING_KEY_FILE"]["value"] == f"{SECRET_DIR}/signing-key"
     # No variable that names a secret carries a value.
     for name, item in env.items():
         if SECRET_WORDS.search(name.removeprefix("TRANIBOR_RELAY_").replace("_FILE", "")):
             assert "value" not in item or item["value"].startswith("/"), name
     # The keys are the operator's to name.
-    renamed = _relay(_documents(*MINIMAL, "secretKeys.databaseUrl=url", "secretKeys.signingKey=key.pem"))
+    renamed = _relay(
+        _documents(*MINIMAL, *DATABASE, "secretKeys.databaseUrl=url", "secretKeys.signingKey=key.pem")
+    )
     assert _env(renamed)["TRANIBOR_RELAY_DATABASE_URL"]["valueFrom"]["secretKeyRef"]["key"] == "url"
-    assert "existingSecret" in _refusal(*MINIMAL, "existingSecret=")
+    # The Secret is required with the database, and only with it.
+    refusal = _refusal(*MINIMAL, "database.enabled=true")
+    assert "existingSecret is required with database.enabled" in refusal
 
 
 # ───────────────────────── the passthrough Service ─────────────────────────
@@ -383,24 +423,75 @@ def test_the_service_account_is_bound_to_no_role_and_its_token_is_not_mounted() 
     assert not [d for d in documents if d["kind"] in bindings]
 
 
-def test_one_relay_process_and_a_budget_that_stops_a_drain_at_it() -> None:
+def test_one_relay_process_that_a_drain_moves_unless_its_operator_stops_it() -> None:
     """The relay keeps its control sessions and its registry in one process: a second replica would
-    close every phone whose installation dialled the other; a restart forgets every pairing."""
+    close every phone whose installation dialled the other; a restart forgets every pairing. A budget
+    that keeps one replica of one would stop every drain of its node, so none is rendered unless the
+    operator asks for it."""
     documents = _documents(*MINIMAL)
     deployment = _one(documents, "Deployment")
     assert deployment["spec"]["replicas"] == 1
     assert deployment["spec"]["strategy"] == {"type": "Recreate"}
-    budget = _one(documents, "PodDisruptionBudget")
+    assert not [d for d in documents if d["kind"] == "PodDisruptionBudget"], "a drain stops at the relay"
+    assert not [d for d in _documents(values=EXAMPLE) if d["kind"] == "PodDisruptionBudget"]
+    # Asked for, it stops a drain at the relay until the operator moves it on purpose.
+    budget = _one(_documents(*MINIMAL, "podDisruptionBudget.enabled=true"), "PodDisruptionBudget")
     assert budget["spec"]["minAvailable"] == 1
     assert budget["spec"]["selector"]["matchLabels"].items() <= (
         deployment["spec"]["template"]["metadata"]["labels"].items()
     )
-    relaxed = _one(_documents(*MINIMAL, "podDisruptionBudget.maxUnavailable=1"), "PodDisruptionBudget")
+    relaxed = _one(
+        _documents(*MINIMAL, "podDisruptionBudget.enabled=true", "podDisruptionBudget.maxUnavailable=1"),
+        "PodDisruptionBudget",
+    )
     assert relaxed["spec"] == {"maxUnavailable": 1, "selector": budget["spec"]["selector"]}
     # The metadata lines outlive the pod, on a claim of their own.
     claim = _one(documents, "PersistentVolumeClaim")
     volumes = {v["name"]: v for v in _pod(documents)["volumes"]}
     assert volumes["metadata"]["persistentVolumeClaim"]["claimName"] == claim["metadata"]["name"]
+
+
+#: Renders the chart's NOTES, which `helm template` leaves out, as the one value of a ConfigMap.
+NOTES_TEMPLATE = (
+    "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: notes}\ndata:\n  notes: |\n"
+    '{{ tpl (.Files.Get "notes.txt") . | indent 4 }}\n'
+)
+
+
+def _notes(tmp: pathlib.Path, *sets: str) -> str:
+    """What `helm install` prints after it installs, from a copy of the chart."""
+    chart = tmp / "choregos-relay"
+    if not chart.exists():
+        shutil.copytree(CHART, chart)
+        (chart / "templates" / "NOTES.txt").rename(chart / "notes.txt")
+        (chart / "templates" / "notes.yaml").write_text(NOTES_TEMPLATE, encoding="utf-8")
+    command = ["helm", "template", "relay", str(chart), "--namespace", "relay"]
+    command += ["--show-only", "templates/notes.yaml"]
+    for value in sets:
+        command += ["--set", value]
+    rendered = subprocess.run(command, capture_output=True, text=True, check=False)
+    assert rendered.returncode == 0, rendered.stderr[-800:]
+    return str(yaml.safe_load(rendered.stdout)["data"]["notes"])
+
+
+def test_the_notes_name_a_secret_only_with_the_database_and_say_what_a_drain_does(
+    tmp_path: pathlib.Path,
+) -> None:
+    """The notes are what an operator reads after `helm install`: they ask for no Secret the pod does
+    not mount, and they say whether a drain moves the relay or stops at it."""
+    bare = _notes(tmp_path, *MINIMAL)
+    assert "No Secret: database.enabled is off" in bare and "must exist" not in bare
+    assert "A drain of its node moves the relay" in bare and "stops a drain" not in bare
+    named = _notes(tmp_path, *MINIMAL, "existingSecret=relay-own")
+    assert "existingSecret (relay-own) is not read without database.enabled" in named
+    database = _notes(tmp_path, *MINIMAL, *DATABASE, "podDisruptionBudget.enabled=true")
+    assert "The Secret relay-own must exist, with the keys database-url and signing-key" in database
+    assert "No Secret" not in database
+    assert "The disruption budget stops a drain at the relay" in database
+    relaxed = _notes(
+        tmp_path, *MINIMAL, "podDisruptionBudget.enabled=true", "podDisruptionBudget.maxUnavailable=1"
+    )
+    assert "A drain of its node moves the relay" in relaxed and "stops a drain" not in relaxed
 
 
 def test_the_network_policy_admits_the_two_listeners_and_lets_out_dns_alone() -> None:
@@ -459,7 +550,6 @@ def test_the_chart_is_linted_and_validated_beside_the_platforms() -> None:
         "Ingress",
         "NetworkPolicy",
         "PersistentVolumeClaim",
-        "PodDisruptionBudget",
         "Service",
         "Service",
         "ServiceAccount",

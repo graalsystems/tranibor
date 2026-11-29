@@ -427,8 +427,8 @@ jobs:
       - run: helm lint charts/choregos --set choregos-orchestrator.runner.skipOperatorCheck=true
       # The outpost's chart (S65-16) renders nothing without a policy: linted on its complete example.
       - run: helm lint charts/choregos-outpost -f charts/choregos-outpost/values/example.yaml
-      # The relay's chart (S87-44) refuses to render without a domain, a retention, a Secret and an
-      # image: linted on its complete example.
+      # The relay's chart (S87-44) refuses to render without a domain, a retention and an image:
+      # linted on its complete example.
       - run: helm lint charts/choregos-relay -f charts/choregos-relay/values/example.yaml
       - name: render the four environments (local = the bundled dependencies)
         run: |

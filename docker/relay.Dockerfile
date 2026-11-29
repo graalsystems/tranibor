@@ -4,7 +4,8 @@
 # runs this image (`charts/choregos-relay`, `docs/relay.md`). It routes a phone's TLS by SNI and never
 # terminates it, so the image holds no certificate and no key for any installation's name. Nothing of
 # the operator's is baked in: the domain, the retention and the limits are variables, the own host's
-# certificate and the operator's Secret are mounted. Two ports, both above 1024 so that a user
+# certificate is mounted when the relay terminates that TLS. This release reads no database and no
+# signing key (the chart's `database.enabled`, off by default). Two ports, both above 1024 so that a user
 # without any capability opens them: the SNI listener (9443, which a Service publishes on 443) and
 # the relay's own host (8443).
 # Extra certificate authorities for the download below, EMPTY here (`docker/build-ca.sh`): a build

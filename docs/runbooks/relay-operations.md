@@ -2,8 +2,8 @@
 
 For whoever operates a relay ([`docs/relay.md`](../relay.md),
 [ADR 0230](../adr/0230-a-hosted-relay-reaches-a-personal-installation-by-tls-passthrough.md)): abuse
-reports and suspension, rotating keys and certificates, certificate limits and the Public Suffix List,
-incidents, and the personal data the relay holds.
+reports and suspension, rotating keys and certificates, moving the relay, certificate limits and the
+Public Suffix List, incidents, and the personal data the relay holds.
 
 **What you can know, and what you cannot.** The relay never terminates an installation's TLS. You can
 read its metadata lines (an id, when, from which address, how many bytes, why it closed) and its start
@@ -71,7 +71,7 @@ Four kinds of key touch a relay; it holds two of them.
 | The installation's Ed25519 key (its agent's) | the installation | the owner pairs again: a new key gets a new id (protocol 1 has no re-key message); the old id is removed from the registry, and cut off by DNS meanwhile |
 | The installation's certificate for `<id>.relay.example.com`, its key, its ACME account key | the installation's edge | renewed there by the edge, through the relay like any connection; the relay never holds them |
 | The relay's own host certificate and its key | the Ingress controller (`own.ingress.tls.secretName`), or the relay (`own.tls.secretName`) | below |
-| The relay's Secret (`existingSecret`: `database-url`, `signing-key`) | the release's namespace | below; this release of the relay reads neither key |
+| The relay's Secret (`existingSecret`: `database-url`, `signing-key`) | the release's namespace, with `database.enabled` only | below; this release of the relay reads neither key, and the chart passes neither by default |
 
 **The own host's certificate.** Check when it expires:
 
@@ -94,6 +94,31 @@ kubectl -n relay create secret generic relay-own --dry-run=client -o yaml \
   --from-file=signing-key=signing-key.pem | kubectl apply -f -
 shred -u signing-key.pem
 ```
+
+## Moving the relay (a node drain, an upgrade)
+
+**How to know it is this.** The relay's node is drained (a cluster upgrade, a maintenance), or a
+`helm upgrade` changes its pod.
+
+The chart runs one relay process, replaced with `Recreate`, and renders no PodDisruptionBudget by
+default: one replica under a budget that keeps it would stop every drain of its node. A drain
+therefore restarts the relay on another node, and in this release a restart forgets every pairing
+(the registry is in memory): every phone's connection and every control channel drop, and every
+installation must pair again under a new id (its owner registers their passkeys again). The metadata
+lines stay on their claim (`persistence`).
+
+1. **Schedule the move**, and tell the installations' owners beforehand.
+2. **To keep drains from moving it unannounced**, set `podDisruptionBudget.enabled: true`: a drain
+   then stops at the relay (`minAvailable: 1`) and waits. When you are ready, delete its pod (a
+   deletion is not an eviction, and the budget does not stop it); the drain then goes on:
+
+   ```bash
+   kubectl -n relay delete pod -l app.kubernetes.io/instance=relay,app.kubernetes.io/component=relay
+   ```
+
+**How to check it is done.** The relay's start line is in
+`kubectl -n relay logs deployment/relay-choregos-relay`; the ids paired before the move get lines with
+`unknown_id` until their installations pair again.
 
 ## Certificate limits and the Public Suffix List
 
@@ -160,9 +185,9 @@ its image and the domain's DNS.
 gets: the metadata lines, the registry (accounts, ids, agents' public keys), and the routing, with
 which it could obtain certificates for ids and stand in the middle. Take the relay down (installations
 keep working on their own machine), rebuild it from an image you verified, rotate the own host's
-certificate and the relay's Secret, watch Certificate Transparency for every id's name, and tell the
-account holders. Personal data was at risk: notify your supervisory authority within 72 hours (GDPR
-Art. 33) and the people concerned where the risk is high (Art. 34).
+certificate and the relay's Secret if it has one (`database.enabled`), watch Certificate Transparency
+for every id's name, and tell the account holders. Personal data was at risk: notify your supervisory
+authority within 72 hours (GDPR Art. 33) and the people concerned where the risk is high (Art. 34).
 
 ## Personal data (GDPR)
 

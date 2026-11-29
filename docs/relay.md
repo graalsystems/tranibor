@@ -123,27 +123,15 @@ own host (cert-manager, or your own).
    starts and finds its contract; the image runs as user 1000 on 9443 and 8443, without any
    capability.
 
-2. **Create the relay's Secret.** The chart names it and never creates it.
-
-   ```bash
-   openssl genpkey -algorithm ed25519 -out signing-key.pem
-   kubectl create namespace relay
-   kubectl -n relay create secret generic relay-own \
-     --from-literal=database-url='postgresql://relay@db.example.com/relay' \
-     --from-file=signing-key=signing-key.pem
-   ```
-
-   This release of the relay reads neither key (its registry is in memory and it signs nothing of its
-   own); the pod mounts both, so that the release that reads them needs no new value.
-
-3. **Write your values** and install. `charts/choregos-relay/values/example.yaml` is a complete
-   example: the own host behind an nginx Ingress with a cert-manager certificate.
+2. **Write your values** and install. `charts/choregos-relay/values/example.yaml` is a complete
+   example: the own host behind an nginx Ingress with a cert-manager certificate. No Secret is needed:
+   this release of the relay has no database and no signing key of its own
+   ([below](#the-relays-database-and-signing-key)).
 
    ```yaml
    # my-relay.yaml
    image: { registry: registry.example.com, repository: choregos-relay, digest: "sha256:…" }
    relay: { domain: relay.example.com, retentionDays: 30 }
-   existingSecret: relay-own
    own:
      ingress:
        enabled: true
@@ -155,19 +143,19 @@ own host (cert-manager, or your own).
    ```
 
    ```bash
-   helm install relay charts/choregos-relay --namespace relay --values my-relay.yaml
+   helm install relay charts/choregos-relay --namespace relay --create-namespace --values my-relay.yaml
    ```
 
-   The chart refuses what the relay would refuse (no domain, no retention, no Secret, no image), an
-   annotation on the passthrough Service that would terminate TLS or prepend a PROXY header, and an
-   own host published without TLS.
+   The chart refuses what the relay would refuse (no domain, no retention, no image), an annotation on
+   the passthrough Service that would terminate TLS or prepend a PROXY header, an own host published
+   without TLS, and `database.enabled` without `existingSecret`.
 
-4. **Point DNS at it.** Two records: `*.relay.example.com` at the passthrough Service's address
+3. **Point DNS at it.** Two records: `*.relay.example.com` at the passthrough Service's address
    (`kubectl -n relay get service relay-choregos-relay-sni`), and `relay.example.com` at the Ingress
    (or at the own host's Service). A record for one name beats the wildcard: that is also how one id
    is cut off in an emergency (the runbook).
 
-5. **Check it.** `kubectl -n relay logs deployment/relay-choregos-relay` shows the one line the relay
+4. **Check it.** `kubectl -n relay logs deployment/relay-choregos-relay` shows the one line the relay
    writes when it starts. A TLS client to a name no installation holds is closed, and one line with
    `unknown_id` appears:
 
@@ -190,6 +178,12 @@ keep a control channel open for days. With `own.service.type: LoadBalancer` and 
 the relay terminates its own host's TLS and sees each agent's address, but reads a renewed certificate
 only when it restarts, which in this release forgets every pairing.
 
+**Draining the relay's node.** The chart renders no PodDisruptionBudget by default: one replica
+under a budget that keeps it would stop every drain of its node, so a drain moves the relay, and in
+this release a restart forgets every pairing. To stop drains at the relay until you move it on
+purpose, set `podDisruptionBudget.enabled: true` (`minAvailable: 1`); the runbook says what a move
+costs and how to make one ([Moving the relay](runbooks/relay-operations.md#moving-the-relay-a-node-drain-an-upgrade)).
+
 **Without Kubernetes**, the image runs as is:
 
 ```bash
@@ -202,6 +196,30 @@ docker run -d --read-only --cap-drop ALL --tmpfs /tmp \
 with a reverse proxy holding the own host's certificate in front of 8443. `choregos-relay check` reads
 the same variables and says what the relay would serve, without opening anything. The variables are
 listed in `packages/sni-relay/src/tranibor_sni_relay/server.py`.
+
+### The relay's database and signing key
+
+`database.enabled` is off, and stays off until the relay's registry is persistent: this release keeps
+its accounts and installations in memory and signs nothing of its own, so it reads no database URL and
+no signing key. Off, the pod gets no `TRANIBOR_RELAY_DATABASE_URL`, mounts no Secret, and starts
+without one; an `existingSecret` given anyway is not read.
+
+On, the chart requires `existingSecret`, the name of a Secret you create (the chart never creates or
+reads it), passes `TRANIBOR_RELAY_DATABASE_URL` from its `database-url` key and mounts its
+`signing-key` key as a file only the relay reads (`TRANIBOR_RELAY_SIGNING_KEY_FILE`). The relay's way
+out to its database is yours to add (`networkPolicy.extraEgress`).
+
+```bash
+openssl genpkey -algorithm ed25519 -out signing-key.pem
+kubectl -n relay create secret generic relay-own \
+  --from-literal=database-url='postgresql://relay@db.example.com/relay' \
+  --from-file=signing-key=signing-key.pem
+```
+
+```yaml
+database: { enabled: true }
+existingSecret: relay-own
+```
 
 ## How an installation pairs
 
@@ -234,8 +252,9 @@ Said plainly, because a relay deployed from this chart today cannot do all of th
   a pairing until a story serves it.
 - **No persistence.** The registry is in memory: a restart forgets every pairing, and every
   installation must pair again under a new id (and its owner register their passkeys again). The
-  chart therefore runs one replica and stops a drain at it (`podDisruptionBudget.minAvailable: 1`).
-  `TRANIBOR_RELAY_DATABASE_URL` and the signing key are mounted and not read.
+  chart runs one replica, which a drain moves unless `podDisruptionBudget.enabled` stops it there.
+  The relay reads no database and no signing key: the chart passes neither unless `database.enabled`,
+  off by default ([above](#the-relays-database-and-signing-key)).
 - **No operator interface.** Suspending, resuming or removing an id is a call in the relay's process
   (`Relay.suspend`); the runbook says what to do meanwhile.
 - **No published image or chart.** The CI builds and scans the image (`images` job); the release does

@@ -21,9 +21,9 @@ The configuration is the environment, `TRANIBOR_RELAY_*`, as a container and its
 - `LIMIT_<NAME>`: each of `RelayLimits` (`LIMIT_CONCURRENT_STREAMS`, `LIMIT_STREAMS_PER_MINUTE`, ...).
 
 There is no variable for a certificate or a key of an installation's name: the relay has none
-(ADR 0230 §4). The chart also passes `TRANIBOR_RELAY_DATABASE_URL` and `TRANIBOR_RELAY_SIGNING_KEY_FILE`
-from the operator's Secret; this relay reads neither, its registry being in memory
-(`pairing.RelayRegistry`).
+(ADR 0230 §4). There is none either for a database or a signing key: this relay reads neither, its
+registry being in memory (`pairing.RelayRegistry`), and its chart passes `TRANIBOR_RELAY_DATABASE_URL`
+and `TRANIBOR_RELAY_SIGNING_KEY_FILE` only with `database.enabled`, off by default.
 
 The command writes what it serves when it starts, and why it refuses a configuration, on stderr. It
 writes nothing about a connection: the relay keeps one metadata line per connection and nothing else
