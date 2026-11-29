@@ -932,8 +932,8 @@ DELETE /orgs/{org}/plugins/{plugin}/servers/{server}/instances/{name} → 204
 ```
 
 - **A name** is `^[a-z][a-z0-9-]{1,47}$` and unique among the organisation's connectors (any connector, not
-  only a plugin's): 409 otherwise. (ADR 0224 writes `{0,47}`; a one-letter name would not be a valid path of
-  the connector routes, which need two letters, so the contract asks for two.)
+  only a plugin's): 409 otherwise. (A one-letter name would not be a valid path of the connector routes, which need
+  two letters; ADR 0224 §3 was amended to say so.)
 - **Each instance is its own organisation connector**, `unconfigured` until its configuration satisfies the
   server's schema: its own configuration and sealed secrets (ADR 0058), its own `_server_token`, its own
   `ConnectorOperation` rows at the floor of the declaration (so policies, groups and prices are set per
