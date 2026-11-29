@@ -2444,7 +2444,10 @@ read by everyone with a role in the organisation (people who only belong to proj
 base also by that project's members, a group base by the group's members who hold an organisation role,
 and a restricted one only by the people granted a role (amber lock). **How runs read it** explains both
 serving modes as choices, never as a limit, and, for an index, what it holds. The **Documents** card
-colours each status and filters by it; **Sources** lists each source with its state (*Up to date*,
+colours each status and filters by it, and finds a document by its title or file name (any case); it reads
+the base's documents one page at a time — 50, then **More** — from `GET …/knowledge/{slug}/documents`
+(`q`, `status` as a comma-separated list, `cursor`, `limit`; ADR 0206), so the search and the filters reach
+every document of the base, not only those already shown; **Sources** lists each source with its state (*Up to date*,
 *Syncing*, *Sync failed* with the error, *Never synced*) and its gestures, and **Add a source** opens
 the form on a kind the organisation can sync (a connected kind only when a connector of that kind is
 declared). Its **Access** card shows who reads the base and, to those who may share it, the grants
