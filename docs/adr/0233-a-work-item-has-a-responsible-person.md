@@ -1,9 +1,10 @@
 # 0233 — A work item has a responsible person, who takes charge, hands over and releases
 
 - **Status**: proposed, 2026-11-29 (the product owner's decisions of 2026-11-26, stream S87, phase C; amends
-  [ADR 0153](0153-a-human-step-may-be-addressed-to-a-person.md) §1 and §5 and
-  [ADR 0196](0196-an-actions-approvers-come-from-its-work-item.md) §1 and §2, each clause quoted under "Amended,
-  and how"; keeps [ADR 0077](0077-delegated-identity-between-steps.md) §2: the initiator stays fixed at birth)
+  [ADR 0153](0153-a-human-step-may-be-addressed-to-a-person.md) §1, §2 and §5 and
+  [ADR 0196](0196-an-actions-approvers-come-from-its-work-item.md) §1, §2 and §4, each clause quoted under
+  "Amended, and how"; keeps [ADR 0077](0077-delegated-identity-between-steps.md) §2: the initiator stays fixed at
+  birth)
 - **Concerns**: `work_items` (four new columns) and a new append-only table `work_item_responsibility`
   (`apps/api/src/tranibor_api/db/models/work_items.py`); a new `services/responsibility.py`; `routers/workitems.py`
   (`list_work_items` and the gestures) and a new `routers/my_work.py`; the birth paths: `services/tickets.py`
@@ -27,8 +28,11 @@
   ([ADR 0226](0226-a-person-s-own-machine-runs-that-person-s-runs.md)) and the subscription
   ([ADR 0227](0227-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)), which
   name "the accepted responsible person" as the work owner of phase C; in phase B, proven chat accounts and event
-  proposals (ADR 0231) and personal notices (ADR 0232); planned for phase C, a responsible person's step at their
-  runner (ADR 0234), which is the only record that lets the responsible person change a run
+  proposals ([ADR 0231](0231-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md))
+  and personal notices ([ADR 0232](0232-a-person-is-told-in-person-by-a-link.md)); proposed beside this one for
+  phase C, a responsible person's step at their runner
+  ([ADR 0234](0234-a-responsible-person-s-step-runs-at-their-runner.md)), which is the only record
+  that lets the responsible person change a run
 
 ## Context
 
@@ -65,18 +69,18 @@ runner, whose subscription. Until it lands, the responsible person changes no ru
    source), read for a whole page in one query (`work_item_dtos`); a work item born before the migration has
    none. Held by `apps/api/tests/test_work_item_responsible.py` (S87-75:
    `::test_a_work_item_shows_its_responsible_person`, `::test_no_gesture_writes_initiated_by`).
-2. **Offered or accepted, and only the person accepts, in their own session.** `offered` names a person and
-   gives nothing: an offered person is told (ADR 0232) and acts for nobody. `accepted` is set by the person
-   themself, from a person session (`require_person_session`: a console cookie, an embedded frame's token or a
-   developer surface's session; never an API, MCP, A2A or run token), and, when it is a gesture of its own (a
-   claim, an acceptance), after a fresh authentication (`require_fresh_authentication`, 10 minutes, the default
-   of a governed action's `step_up_minutes`). Accepting is the decision that, under ADR 0234, lets runs act for
-   that person and use their runner, so it follows the product owner's rule for decisions: a signed-in session,
-   freshly signed in. At birth `accepted` comes only from the person's own creating gesture (7), which ADR 0097
-   already lets act for them. Nobody accepts for someone else, an administrator included: an assignment is an
-   offer (4). Held by `apps/api/tests/test_work_item_responsibility.py` (S87-76:
-   `::test_an_api_token_claim_is_not_accepted`, `::test_accepting_needs_a_fresh_authentication`,
-   `::test_nobody_accepts_for_someone_else`).
+2. **Offered or accepted, and only the person accepts, in their own session.** `offered` names a person and gives
+   nothing: an offered person is told (ADR 0232) and acts for nobody. `accepted` is set by the person themself, from a
+   person session (`require_person_session`: a console cookie, an embedded frame's token or a developer surface's
+   session; never an API, MCP, A2A or run token). A claim or an acceptance needs a fresh authentication as well
+   (`require_fresh_authentication`, 10 minutes, the default of a governed action's `step_up_minutes`): it is the
+   gesture that, under ADR 0234, lets runs act for that person and use their runner. It is a gesture of its own, not
+   one of the approvals ADR 0170 §1 lists, so it asks these 10 minutes whether or not the organisation sets
+   `approval_freshness_s`. At birth the creator's own person session suffices (7): creating the item in their own name
+   is the gesture ADR 0097 §1 already lets act for them, and it asks no fresher authentication than the creation did.
+   Nobody accepts for someone else, an administrator included: an assignment is an offer (4). Held by
+   `apps/api/tests/test_work_item_responsibility.py` (S87-76: `::test_an_api_token_claim_is_not_accepted`,
+   `::test_accepting_needs_a_fresh_authentication`, `::test_nobody_accepts_for_someone_else`).
 3. **Who may hold a work item.** A person (a `users` row without `is_service`: never a machine account,
    ADR 0131 §2) who is a member of the organisation, holds `item:control` in the item's project and can read
    the item (ADR 0114 §2, the bases as they are now). In a personal space, its owner and nobody else (ADR 0134
@@ -132,17 +136,19 @@ runner, whose subscription. Until it lands, the responsible person changes no ru
    |:--|:--|
    | The console and REST (`createWorkItem` gains `responsible`: `me`, a member's e-mail, or nothing) | `me`: the creator, `accepted` from a person session, `offered` from a token; an e-mail: that member, `offered`; an address that names nobody who may hold the item: 422, nothing created; nothing: nobody, the default in a shared project |
    | The MCP door | `me` or an e-mail: `offered` (the door's principal is a token) |
-   | A personal space, whatever the door | its owner: `accepted` when the item is born from the owner's own person session, `offered` otherwise (a token, a schedule, a rule of ADR 0231 started as `subscriber:<email>`) |
+   | A personal space, whatever the door | its owner, `accepted`, when the item is born from the owner's own person session; otherwise (a token, a schedule, a poll, an event or a rule of ADR 0231 started as `subscriber:<email>`) nobody: no offer, so no notice and no pending entry (5, 11), the owner being the space's work owner anyway (ADR 0226 §8); the owner may claim it (4) |
    | A launch confirmed in a conversation (ADR 0158 §5) or an event proposal confirmed (ADR 0231 §11) | the confirming person, `accepted`; `offered` when the confirmation came from a token that `TRANIBOR_LEGACY_DECISION_ROUTES` still lets through |
    | A tracker item (webhook or sync) | the assignee whose stable id a proven link names, `offered` (8); otherwise nobody |
-   | An HTTP trigger whose `TriggerConfig.responsible` points at an e-mail | that member, `offered`; a value that names nobody who may hold the item gives an item nobody holds, and the trigger's answer and its `received_events` row say `responsible_not_offered`; never guessed. A trigger bound to a chat connector offers to the member the proven account names (ADR 0231, S87-87) |
-   | A fan-out child (ADR 0199) | its parent's holder, `offered` |
+   | An HTTP trigger whose `TriggerConfig.responsible` points at an e-mail | that member, `offered`; a value that names nobody who may hold the item gives an item nobody holds, and the trigger's answer and its `received_events` row say `responsible_not_offered`; never guessed. A trigger fed by a chat event is not decided here |
+   | A fan-out child ([ADR 0199](0199-a-fan-outs-children-are-the-platforms.md)) | its parent's holder, `offered`; from then on the child's holder is its own, accepted, handed over or released for that child alone |
    | Every other door (a schedule outside a personal space, a finding, the A2A door, an evaluation, a demonstration) | nobody |
 
-   Whatever the door, a person who did not make the gesture themself is only offered the item. Held by
+   Whatever the door, a person who did not make the gesture themself is only offered the item, or, in a personal
+   space, nothing. Held by
    `apps/api/tests/test_work_item_responsible_at_birth.py` (S87-77:
    `::test_a_launch_confirmed_by_a_person_makes_them_responsible`, `::test_a_token_that_says_me_is_only_offered`,
-   `::test_an_unknown_address_is_refused_and_nothing_is_created`, `::test_a_trigger_pointer_only_offers`).
+   `::test_an_unknown_address_is_refused_and_nothing_is_created`, `::test_a_trigger_pointer_only_offers`,
+   `::test_a_scheduled_item_in_a_personal_space_offers_nothing`).
 8. **A forge assignee is offered the item, through a proven link only.** The tracker adapters carry the
    assignees' stable ids beside their logins (`WorkItemData.assignee_ids`: GitHub's and GitLab's numeric user
    ids; a tracker plugin's item may carry them too, `plugin-tracker-profile.schema.json`, a Forgejo one for
@@ -158,43 +164,45 @@ runner, whose subscription. Until it lands, the responsible person changes no ru
    `::test_a_tracker_change_after_an_acceptance_is_journaled_not_applied`).
 9. **A human step may be addressed to the responsible person.** A human actor's `user` accepts the literal
    `{{ work_item.responsible }}` beside an e-mail (`HumanActor.user`, `$defs.humanActor.user` of
-   `workflow.schema.json`). It is resolved when the request is listed or answered, never stored when the request
-   is created: the accepted holder at that moment answers, so after a hand-over the new holder answers once they
-   accept, and the previous one no longer does. An offered person answers nothing until they accept. With a
-   `group`, ADR 0153 §2 holds: the group may answer once the SLA has passed, and at once while nobody has
-   accepted, since there is no person to wait for. Without a `group` and with nobody accepted, only an
-   administrator's override (ADR 0153 §3) or a reassignment (ADR 0153 §4) moves the request, and the validator
-   warns `actor.responsible_without_group`. A request an administrator reassigned keeps its override: a hand-over
-   does not move it. The rank (`item:decide`) is still asked. `/me/pending` lists the step for the accepted
-   holder, and a hand-over that re-addresses a waiting step tells the new holder (ADR 0232, kind `human_step`,
-   whose key names the person). A workflow that does not use the template keeps its digest (ADR 0153 §8). Held
-   by `apps/api/tests/test_human_actor_responsible.py` (S87-79:
-   `::test_after_a_hand_over_the_new_responsible_answers_the_step`, `::test_an_offered_person_does_not_answer`,
-   `::test_a_reassigned_request_is_not_moved_by_a_hand_over`).
+   `workflow.schema.json`). It is resolved when the request is listed or answered, never stored when the request is
+   created: the accepted holder at that moment answers, so after a hand-over the new holder answers once they accept,
+   and the previous one no longer does. An offered person answers nothing until they accept. With a `group`, ADR 0153
+   §2 holds, with one addition (amended below): the group may answer once the SLA has passed, and at once while nobody
+   has accepted, since there is no person to wait for. Without a `group` and with nobody accepted, only an
+   administrator's override (ADR 0153 §3) or a reassignment (ADR 0153 §4) moves the request, and the validator warns
+   `actor.responsible_without_group`. A request an administrator reassigned keeps its override: a hand-over does not
+   move it. The rank (`item:decide`) is still asked. `/me/pending` lists the step for the accepted holder, and an
+   acceptance that re-addresses a waiting step tells the new holder (ADR 0232 §1, kind `human_step`, whose key names
+   the person); the hand-over before it re-addresses nothing, since an offered person answers nothing. A workflow that
+   does not use the template keeps its digest (ADR 0153 §8). Held by `apps/api/tests/test_human_actor_responsible.py`
+   (S87-79: `::test_after_a_hand_over_the_new_responsible_answers_the_step`,
+   `::test_an_offered_person_does_not_answer`, `::test_a_reassigned_request_is_not_moved_by_a_hand_over`,
+   `::test_an_acceptance_tells_the_new_holder_of_a_waiting_step`).
 10. **An action may exclude the responsible person.** `approval.excluded` may hold exactly
     `{{ work_item.responsible }}`, alone in its entry; an approver group may not read it, and the validator
-    (`_check_action_approval`) refuses it there and refuses every other `work_item.*` template. It names the
-    holder, offered or accepted. It is rendered when the action is proposed and stored, as ADR 0196 renders an
-    exclusion, and read again at each decision and settlement: whoever held the item when the action was proposed
-    and whoever holds it when it is decided are both excluded, so a hand-over never opens the decision to the
-    person who now carries the work. An item nobody held at either moment excludes nobody (ADR 0196 §2). The
-    sole member of a personal installation keeps the 2026-11-26 amendment of ADR 0196 (ADR 0228). Held by
+    (`_check_action_approval`, ADR 0196 §4 as amended below) refuses it there and refuses every other `work_item.*`
+    template. It names the holder, offered or accepted. It is rendered when the action is proposed and stored, as
+    ADR 0196 renders an exclusion, and read again at each decision and settlement: whoever held the item when the
+    action was proposed and whoever holds it when it is decided are both excluded, so a hand-over never opens the
+    decision to the person who now carries the work. An item nobody held at either moment excludes nobody (ADR 0196
+    §2). The sole member of a personal installation keeps the 2026-11-26 amendment of ADR 0196 (ADR 0228). Held by
     `apps/api/tests/test_human_actor_responsible.py::test_the_responsible_person_cannot_approve_an_excluding_action`
     and `::test_a_hand_over_does_not_lift_the_exclusion`.
 11. **My work, in every surface.** `listWorkItems` gains a `responsible` filter (`me`, `none` or a user's id);
-    `GET /me/work-items` (`listMyWorkItems`) lists what I hold and what is offered to me across the
-    organisation's projects and my personal space, readable items only (ADR 0114 §2); `/me/pending` gains the
-    kind `item_offered`, so an offer reaches the inbox and the phone as any pending gesture does. The board filters
-    Mine, Unheld and All and shows each holder; the item page shows Responsible with Take charge, Hand over,
-    Accept, Refuse and Release, each to whom it is allowed; the CLI's `choregos items mine`, `claim`, `accept`
-    and `release` go through the surface session, and `accept` asks for `choregos login` again when the
-    authentication is too old. Every new route has its web client (ADR 0099,
+    `GET /me/work-items` (`listMyWorkItems`) lists what I hold and what is offered to me across the organisation's
+    projects and my personal space, readable items only (ADR 0114 §2); `/me/pending` gains the kind `item_offered`,
+    its id the responsibility history row's id, the reference of ADR 0232's `item_offered` notice, so that ADR 0194's
+    read and the outbox tell a device of one offer once; an offer reaches the inbox and the phone as any pending
+    gesture does. The board filters Mine, Unheld and All and shows each holder; the item page shows Responsible with
+    Take charge, Hand over, Accept, Refuse and Release, each to whom it is allowed; the CLI's `choregos items mine`,
+    `claim`, `accept` and `release` go through the surface session, and `accept` asks for `choregos login` again when
+    the authentication is too old. Every new route has its web client (ADR 0099,
     `tests/web/test_api_routes_have_a_client.py`). Held by
     `apps/api/tests/test_my_work.py::test_my_work_lists_only_what_i_hold_and_what_is_offered_to_me` (S87-80).
 12. **This record changes no run.** The responsible person is a fact about the work item. Whom a run acts for
     (ADR 0097 §1, the initiator), whose runner it goes to (ADR 0226 §8: in phase A and B a personal space's owner,
     and never a shared project's run on a runner) and which credential it uses (ADR 0227 §2) do not read it.
-    ADR 0234 (planned, S87-74) decides what an `accepted` holder changes, and reads nothing else: a run's work
+    ADR 0234 (proposed, S87-74) decides what an `accepted` holder changes, and reads nothing else: a run's work
     owner and on-behalf subject; a step at that person's runner, which waits while the runner is offline and
     tells its person, and falls back to the platform only when the project chose it; never another member's
     runner, never the initiator's; and an organisation switch, shipped off, that a legal reading must precede
@@ -219,6 +227,11 @@ runner, whose subscription. Until it lands, the responsible person changes no ru
   e-mail address, matched without regard to case — and `group` becomes optional." `user` may also be the literal
   `{{ work_item.responsible }}`, which names the work item's accepted responsible person when the request is
   listed or answered (9). An actor naming nobody is still refused.
+- **ADR 0153 §2**: "Both: the person is asked first; once the request's SLA has passed (its `due_at`:
+  `sla_hours`, 24 h by default) a member of the group may answer too, and the person still may." With the
+  template as the `user` and nobody accepted, a member of the group may answer at once, since there is no
+  person to ask first; with an accepted holder, the person is asked first and the group after the SLA, as
+  written (9).
 - **ADR 0153 §5**: "**The request shows who it waits for**: `HumanRequest.assignee` (`user`, `group`,
   `reassigned`), read from the override when there is one, else from the workflow's actor at the request's
   transition." With the template and no override, the request shows the person it resolves to at the moment it
@@ -229,17 +242,20 @@ runner, whose subscription. Until it lands, the responsible person changes no ru
   is stored as rendered and also read again at each decision (10).
 - **ADR 0196 §2**: "`approval.excluded` lists up to ten identities — an e-mail address, or exactly one
   `{{ fields.<name> }}` — rendered the same way." An entry may also be exactly `{{ work_item.responsible }}`,
-  which excludes the holder when the action was proposed and the holder when it is decided (10); §4's refusal of
-  "any other template in an approval" keeps refusing every other one.
+  which excludes the holder when the action was proposed and the holder when it is decided (10).
+- **ADR 0196 §4**: "The validator refuses any other template in an approval (a filter, two fields, a field
+  beside text in an exclusion) and a field `metadata.inputs` does not declare." It accepts one template that
+  is not a field, exactly `{{ work_item.responsible }}`, alone in an exclusion's entry, and keeps refusing it in
+  an approver group, and every other `work_item.*` template anywhere (10).
 
 ## Unchanged, on purpose
 
 - **[ADR 0077](0077-delegated-identity-between-steps.md) §2**: the initiator is written once, at birth, by the
   door the work item came through. The responsible person is another column with its own history; nothing here
   writes `initiated_by`, and ADR 0231's new kind `subscriber:<email>` is written at birth like every other.
-- **ADR 0153 §2, §3, §4 and §8**: the person first and the group after the SLA; the administrator's audited
-  override; reassigning one request stays an organisation administrator's gesture, and its override wins over
-  the template; the digest of a workflow that does not use the template.
+- **ADR 0153 §3, §4 and §8**: the administrator's audited override; reassigning one request stays an organisation
+  administrator's gesture, and its override wins over the template; the digest of a workflow that does not use the
+  template.
 - **ADR 0196 §3 and §5, and its amendment of 2026-11-26** (the sole member of a personal installation, ADR 0228).
 - **[ADR 0097](0097-a-run-reads-a-restricted-base-on-behalf-of-its-initiator.md) §1, ADR 0077 §3, ADR 0226 §8
   and ADR 0227 §2**: a run acts for its initiator and goes where phase A places it; only ADR 0234 may change that,
@@ -275,20 +291,25 @@ runner, whose subscription. Until it lands, the responsible person changes no ru
   `WorkItemCreate.responsible`, the `responsible` query of `listWorkItems`, the gestures (`claimWorkItem`,
   `offerWorkItem` for a hand-over or an assignment, `acceptWorkItem`, `refuseWorkItem`, `releaseWorkItem`),
   `listWorkItemResponsibility`, `listMyWorkItems`, the pending kind `item_offered` and the `EventType`. S87-78
-  adds `assignee_ids` to the tracker plugin profile; S87-79 changes `HumanActor.user` and the validator; S87-87
-  adds `TriggerConfig.responsible` with its chat source.
+  adds `assignee_ids` to the tracker plugin profile; S87-79 changes `HumanActor.user` and the validator; S87-77
+  adds `TriggerConfig.responsible`.
 - One migration adds four columns to `work_items` and the table `work_item_responsibility`, a security path for
   human review.
 - A personal installation (ADR 0228) has one person: its sole member holds what is held there, and nothing can be
   handed over.
 - An offered person who never answers holds the item until they refuse, a project owner reassigns it or they
   leave the project.
-- Stories S87-75 to S87-80, S87-83 and S87-87 build it. This record proves nothing; each guarantee above names
-  the test that will hold it.
+- Stories S87-75 to S87-80 and S87-83 build it; the chat trigger of S87-87 is not decided here. This record proves
+  nothing; each guarantee above names the test that will hold it.
 
 ## Not decided here
 
 - Writing the responsible person back to the tracker as its assignee, and which side wins when both change.
 - Mapping Jira and Azure Boards assignees, which waits for their linked providers.
+- A trigger fed by a chat event (S87-87): which account counts (the event's author or a person it mentions), how
+  the trigger's use is journaled in `chat_events`, and what an event someone else wrote may open (ADR 0231 §10).
+  ADR 0231 §3 (a proven link addresses "and does nothing else") and §8 to §9 (an event reaches its addressee's
+  own rules only) leave no room for it as written, so S87-87 owes amendments of ADR 0231 §3 and §8 and of
+  [ADR 0113](0113-a-workflow-starts-from-a-trigger.md) before a chat event offers anything.
 - What an `accepted` holder changes for a run, and whether a person's subscription may serve a shared project:
   ADR 0234 and the legal reading it owes.

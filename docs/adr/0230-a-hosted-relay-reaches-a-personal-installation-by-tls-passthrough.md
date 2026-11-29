@@ -243,3 +243,7 @@ Safari and Android browsers through the relay on real phones.
 - 2026-11-27: §4 said the ClientHello parser is fuzzed with hypothesis. It is fuzzed by a parametrised test over
   a seeded generator (`packages/sni-relay/tests/test_sni.py`), `hypothesis` not being a dependency of the
   workspace; §4 now says so.
+
+## Amendment, 2026-11-29: catching up after a sleep is not decided (ADR 0231)
+
+§9 said: "A sender's webhook then fails and is retried on the sender's schedule; connectors catch up by polling once the installation is back (phase B)." Phase B's chat door (ADR 0231) polls nothing: it receives what a vendor delivers or retries, and Slack's Socket Mode what Slack sends while a connection is open. Catching up after a sleep is not decided, and no story of phase B delivers it; an event a vendor stops retrying is lost, and the person is not told (ADR 0231, "Recorded, and not prevented"). The verdict of the rejected store-and-forward, "connectors poll", is read the same way. The rest of §9 holds: the relay closes the connection and keeps nothing.

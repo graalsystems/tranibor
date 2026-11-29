@@ -4,8 +4,10 @@
   [ADR 0161](0161-a-member-links-their-forge-accounts.md) §1, §3, §5 and §6,
   [ADR 0102](0102-a-tracker-comment-carries-no-decision.md) §1 and §3,
   [ADR 0137](0137-a-standing-read-only-delegation.md) §1 and §2,
-  [ADR 0097](0097-a-run-reads-a-restricted-base-on-behalf-of-its-initiator.md) §1 and
-  [ADR 0077](0077-delegated-identity-between-steps.md) §2; each clause is quoted under "Amended, and how")
+  [ADR 0097](0097-a-run-reads-a-restricted-base-on-behalf-of-its-initiator.md) §1,
+  [ADR 0077](0077-delegated-identity-between-steps.md) §2 and
+  [ADR 0230](0230-a-hosted-relay-reaches-a-personal-installation-by-tls-passthrough.md) §9; each clause is quoted
+  under "Amended, and how")
 - **Concerns**: `linked_accounts` (`apps/api/src/tranibor_api/db/models/identity.py`, `services/linked_accounts.py`,
   `routers/linked_accounts.py`) and a new `packages/adapters/src/tranibor_adapters/chat_accounts.py` beside
   `forge_accounts.py`; two new organisation connector kinds, `chat_account` and `chat`; a new package of verifiers
@@ -28,9 +30,10 @@
   ([ADR 0227](0227-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)), the
   personal installation ([ADR 0228](0228-a-personal-installation-is-one-person-s-production.md)), the relay
   ([ADR 0230](0230-a-hosted-relay-reaches-a-personal-installation-by-tls-passthrough.md)), Web Push
-  ([ADR 0194](0194-a-person-s-devices-are-told-by-web-push.md)); planned for phase B, personal notices by a link
-  (ADR 0232, S87-58); planned for phase C, the responsible person (ADR 0233) and their step at their runner
-  (ADR 0234)
+  ([ADR 0194](0194-a-person-s-devices-are-told-by-web-push.md)); proposed beside this one, personal notices by a
+  link ([ADR 0232](0232-a-person-is-told-in-person-by-a-link.md), S87-58, phase B), the responsible person
+  ([ADR 0233](0233-a-work-item-has-a-responsible-person.md), phase C) and their step at their runner
+  ([ADR 0234](0234-a-responsible-person-s-step-runs-at-their-runner.md), phase C)
 
 ## Context
 
@@ -63,12 +66,13 @@ What exists:
   vendor's signature itself (ADR 0230 §10); webhook paths are public on the relay listener (ADR 0228 §6). Slack's
   Socket Mode needs no public address at all.
 
-The decisions of 2026-11-26 that bound this record: a decision is taken only in a signed-in session after a fresh
-sign-in, and a chat carries a link to it, never the decision (ADR 0102 §2 and ADR 0030 §5 kept); a subscription
-serves only its work owner, never the initiator and never another member's runner (ADR 0227 §2); a run whose
-runner is offline waits and its person is told, and only a project may opt for a fallback to the platform
-(ADR 0226 §9, ADR 0234); the switch that lets a subscription serve a shared project ships off, and a legal reading
-is owed before it is offered (ADR 0234).
+The decisions of 2026-11-26 that bound this record: a decision is taken only in a signed-in person session, and a chat
+carries a link to it, never the decision (ADR 0102 §2 and ADR 0030 §5 kept); a fresh authentication is required where
+the organisation sets `approval_freshness_s` (ADR 0170 §1), and for every decision of a personal installation's sole
+member (ADR 0228 §3); a subscription serves only its work owner, never the initiator and never another member's runner
+(ADR 0227 §2); a run whose runner is offline waits and its person is told, and only a project may opt for a fallback
+to the platform (ADR 0226 §9, ADR 0234); the switch that lets a subscription serve a shared project ships off, and a
+legal reading is owed before it is offered (ADR 0234).
 
 ## Decision
 
@@ -100,12 +104,13 @@ is owed before it is offered (ADR 0234).
    workspaces, is refused (`foreign_workspace`) until a story proves which instance it is. Why: an administrator
    who types the wrong id would route another person's events into a member's notices, proposals and personal
    space. Held by `apps/api/tests/test_chat_linked_accounts.py::test_a_chat_account_is_never_declared`.
-3. **A link addresses; it is never a principal.** A proven chat account routes an event, or a notice (ADR 0232,
-   planned), to the member who proved it, and does nothing else. It opens no session, meets neither
-   `decision_session.require_person_session` nor `freshness.require_fresh_authentication`, honours no command
-   (ADR 0102 §3's commands stay GitHub's) and grants no right: whatever the member does, they do in a Choregos
-   session, with the rights that session holds then. An addressee must still be a member of the organisation
-   (`linked_accounts.is_member`); removing the link, or the membership, stops the routing at the next event.
+3. **A link addresses; it is never a principal.** A proven chat account routes an event, or a notice
+   ([ADR 0232](0232-a-person-is-told-in-person-by-a-link.md), proposed), to the member who proved it, and does nothing
+   else. It opens no session, meets neither `decision_session.require_person_session` nor
+   `freshness.require_fresh_authentication`, honours no command (ADR 0102 §3's commands stay GitHub's) and grants no
+   right: whatever the member does, they do in a Choregos session, with the rights that session holds then. An
+   addressee must still be a member of the organisation (`linked_accounts.is_member`); removing the link, or the
+   membership, stops the routing at the next event.
 4. **Two connector kinds, both the organisation's, neither offering an operation to an agent.**
    - `chat_account` holds the OAuth client that proves accounts, as `forge_account` does (ADR 0161 §6): types
      `slack-oidc`, `entra-oidc` and `notion-oauth`, each with `client_id` in its configuration, `client_secret` as a
@@ -177,9 +182,11 @@ is owed before it is offered (ADR 0234).
    rule names its connectors, the kinds it matches, `from` (`me` or `anyone`), where (channels, Notion databases),
    an optional text it must contain, its action and `limit_per_hour`. The first rule that matches, in the
    person's order, acts, and one routed event does at most one thing; with none, the row is `no_rule`.
-   - `notify`: a personal notice (ADR 0232, planned): a kind, a title and a link, never the event's text.
+   - `notify`: a personal notice of kind `event_notice` ([ADR 0232](0232-a-person-is-told-in-person-by-a-link.md) §1,
+     proposed): a title, one line of references and a link to the person's event journal (their `chat_events` rows,
+     7), never the event's text or its author.
    - `propose`: a proposal to start a project's workflow (11).
-   - `task`: the person's enabled subscription to an installation's task (ADR 0137 §2), through
+   - `task`: the person's enabled task subscription (ADR 0137 §2) to an installation's task, through
      `assistant_tasks.gate` and `start_run`, as `subscriber:<email>` (12).
    - `start`: a work item in the person's personal space, on a workflow that space already runs, as
      `subscriber:<email>` (12). Publishing a workflow there is not decided here.
@@ -192,49 +199,54 @@ is owed before it is offered (ADR 0234).
     invoker's own gesture, on text that may be someone else's. A rule with `from: anyone` and the action `task`
     or `start` is refused when written (422); at intake, a third party's event is matched only against the
     person's `notify` and `propose` rules, whatever the table holds, so a rule changed by a migration or a bug
-    still starts nothing. Why: `task` and `start` spend the person's runner, their subscription (ADR 0227 §2) and
-    their budget, and only the person's own gesture may do that; a colleague's mention can tell them, or offer
+    still starts nothing. Why: `task` and `start` spend the person's runner, their vendor subscription (ADR 0227 §2)
+    and their budget, and only the person's own gesture may do that; a colleague's mention can tell them, or offer
     them work they confirm. Held by
     `apps/api/tests/test_event_rules.py::test_a_third_party_event_cannot_start_work_in_my_name`.
-11. **A proposal waits for its person, and only their session, freshly signed in, confirms it.** `event_proposals`
-    is owner-only like the rules: the rule, the target project and workflow, a title and the fields the rule's
-    JSON pointers took from the ChatEvent, the permalink, and an expiry seven days on. `/me/pending` lists it, a
-    new `PendingKind`, `event_proposal`, with its console path and the event's permalink, so ADR 0194 pushes it as
-    it pushes any pending item, by references only. Confirming needs a person session
-    (`require_person_session`) and a fresh authentication (`require_fresh_authentication`): the product owner's
-    rule for a decision reached from a chat. It re-checks `item:control` in the target project with the
-    confirming person's current rights, then creates the work item through the one creation path
+11. **A proposal waits for its person, and only their session, freshly signed in, confirms it.** `event_proposals` is
+    owner-only like the rules: the rule, the target project and workflow, a title and the fields the rule's JSON
+    pointers took from the ChatEvent, the permalink, and an expiry seven days on. `/me/pending` lists it, a new
+    `PendingKind`, `event_proposal`, its id the proposal's (the reference ADR 0232 keys its notice by), with its
+    console path and the event's permalink, so ADR 0194 pushes it as it pushes any pending item, by references only.
+    Confirming needs a person session (`require_person_session`) and a fresh authentication
+    (`require_fresh_authentication`, 10 minutes, as ADR 0233 §2), whatever the organisation's `approval_freshness_s`:
+    the product owner's rule for a decision reached from a chat. It re-checks `item:control` in the target project
+    with the confirming person's current rights, then creates the work item through the one creation path
     (`tickets.create_work_item`), the person as principal, as ADR 0158 §5 does for a launch: its initiator is
     `person:<email>`, its fields are validated by the workflow's inputs (422, nothing created). In phase C the
-    confirming person becomes its accepted responsible person (ADR 0233, planned; S87-77). A token is answered 403
+    confirming person becomes its accepted responsible person
+    ([ADR 0233](0233-a-work-item-has-a-responsible-person.md) §7, proposed; S87-77). A token is answered 403
     `decision_requires_session`; a person without the project right 403, nothing created; an expired proposal 409.
     Refusing needs a person session and keeps a reason. Held by `apps/api/tests/test_event_proposals.py` (S87-67:
     `::test_a_token_cannot_confirm_an_event_proposal`, `::test_confirming_files_the_work_item_as_the_person`).
-12. **What a person's standing subscription or own rule starts is `subscriber:<email>`.** A new initiator kind,
-    written by a schedule (`_run_one`), a poll (`_poll`), an event of the task door (`task_events.route_event`),
-    and a rule's `task` or `start`; `run_now` keeps `person:<email>`, the session's identity (ADR 0137 §2). It
-    names the person for restricted reads (ADR 0097) and delegated reads only while a valid ADR 0137 delegation
-    backs the run's task: the work item's `documents.task.delegation_id` names a delegation that
-    `assistant_delegations.check` accepts at that read. Otherwise the run acts for nobody, and a restricted base is
-    refused with a sentence naming the subscriber; a rule's `start` carries no delegation, so its run reads no
-    restricted base. The console says "a standing task or rule of <email>" (`apps/web/src/lib/who-writes.ts`).
-    Held by `apps/api/tests/test_knowledge_on_behalf.py::test_a_scheduled_task_run_without_delegation_reads_no_restricted_base`
+12. **What a person's task subscription (ADR 0137) or own rule starts is `subscriber:<email>`.** A new initiator kind,
+    written by a schedule (`_run_one`), a poll (`_poll`), an event of the task door (`task_events.route_event`), and a
+    rule's `task` or `start`; `run_now` keeps `person:<email>`, the session's identity (ADR 0137 §2). It names the
+    person for restricted reads (ADR 0097) and delegated reads only while a valid ADR 0137 delegation backs the run's
+    task: the work item's `documents.task.delegation_id` names a delegation that `assistant_delegations.check` accepts
+    at that read. Otherwise the run acts for nobody, and a restricted base is refused with a sentence naming the
+    subscriber; a rule's `start` carries no delegation, so its run reads no restricted base. A later acceptance of the
+    work item changes none of this ([ADR 0234](0234-a-responsible-person-s-step-runs-at-their-runner.md) §1). The
+    console says "a standing task or rule of <email>" (`apps/web/src/lib/who-writes.ts`). Held by
+    `apps/api/tests/test_knowledge_on_behalf.py::test_a_scheduled_task_run_without_delegation_reads_no_restricted_base`
     and by `apps/api/tests/test_assistant_tasks.py:89` turned to `subscriber:paris@northwind.dev` (S87-59).
 13. **Where such a run executes, and on whose subscription, is unchanged.** A `subscriber` is an initiator, never a
-    work owner. A rule's or a task's run lives in the person's personal space (ADR 0137 §1), so its work owner is
-    that space's owner (ADR 0226 §8), the same person, and ADR 0226 §9 and ADR 0227 §2 place it and choose its
-    credential: on their runner, on their subscription where the policy lists it. An offline runner makes the run
-    wait and its person is told (ADR 0226 §6, S87-55, ADR 0194); a personal installation has nothing else to run
-    it on (ADR 0228). A proposal confirmed into a shared project runs where that project's runs run: never on a
-    person's runner in phase A or B (ADR 0226 §8). A shared project's step at its responsible person's runner, the
-    project's choice of a fallback to the platform, and the organisation switch, shipped off, that would let a
-    subscription serve it, with the legal reading it owes, are ADR 0234's (planned). No subscription ever serves
-    the initiator, or runs on another member's runner.
+    work owner. A rule's or a task's run lives in the person's personal space (ADR 0137 §1), so its work owner is that
+    space's owner (ADR 0226 §8), the same person, and ADR 0226 §9 and ADR 0227 §2 place it and choose its credential:
+    on their runner, on their subscription where the policy lists it. An offline runner makes the run wait and its
+    person is told (ADR 0226 §6, S87-55, ADR 0194); a personal installation has nothing else to run it on (ADR 0228).
+    A proposal confirmed into a shared project runs where that project's runs run: never on a person's runner in phase
+    A or B (ADR 0226 §8). A shared project's step at its responsible person's runner, the project's choice of a
+    fallback to the platform, and the organisation switch, shipped off, that would let a subscription serve it, with
+    the legal reading it owes, are decided by [ADR 0234](0234-a-responsible-person-s-step-runs-at-their-runner.md)
+    (proposed). No subscription ever serves the initiator, or runs on another member's runner.
 14. **A chat carries links, never a decision.** Nothing a rule or a notice sends to Slack, Teams or Notion carries a
     control other than a link that opens the console: no approve, reject or answer. An interaction other than a
     shortcut (a Slack `block_actions`, a Teams card submission) is journaled `ignored`. S87-69 removes the approve
     and reject buttons of `notify/slack.py`, which never posted back. Decisions stay in the console, the terminal
-    and the phone, after a fresh sign-in. Held by
+    and the phone, in the person's session (`require_person_session`), with the fresh authentication ADR 0170 §1
+    asks for where the organisation sets `approval_freshness_s`, and for every decision of a personal
+    installation's sole member (ADR 0228 §3). Held by
     `packages/adapters/tests/test_slack_notifier.py::test_a_notice_has_no_button_that_needs_interactivity`.
 
 ## What is refused, and what is only recorded
@@ -249,7 +261,7 @@ member, records what it decided, and offers nothing else as a guarantee (ADR 010
 | Door | a missing, stale (300 s for Slack) or wrong signature, a changed body (401); a delivery for another instance; a second processing of one vendor event id | every outcome in `chat_events`, by member and rule, never the payload, the text or a header |
 | Addressing | routing through a declared or unverified link, a link of another instance, a former member; one routed event for two people | `unmatched`, without the vendor id of the person nobody linked |
 | Rules | a rule written or read by a token (403); `task` or `start` for events from anyone (422 at write, and at intake whatever the table holds); an event past its rule's hourly cap | each rule's hits, `no_rule` and `throttled` |
-| Decisions | a proposal confirmed by a token, the MCP door or a chat control; without a fresh sign-in; without `item:control` in the target project; after seven days (409) | who confirmed, in which session, the work item it created (audit) |
+| Decisions | a proposal confirmed by a token, the MCP door or a chat control; without a fresh authentication (10 minutes); without `item:control` in the target project; after seven days (409) | who confirmed, in which session, the work item it created (audit) |
 | Acting for | a `subscriber` run reading a restricted base without a valid delegation | each delegated read with its delegation (ADR 0137 §4) |
 
 Recorded, and not prevented:
@@ -264,7 +276,11 @@ Recorded, and not prevented:
   person's own rule or confirmation; the injection guard reads it as it reads a ticket, and a guard is not a proof.
 - **An event that arrives while the installation sleeps can be lost.** The relay stores nothing (ADR 0230 §9); a
   vendor that stops retrying loses the event, and the person is not told. Catching up by polling the vendor is not
-  decided here.
+  decided, and ADR 0230 §9, which promised it for phase B, is amended to say so.
+- **A fresh sign-in is the organisation's setting.** Where `approval_freshness_s` is absent, ADR 0170 §1 asks
+  for none outside the personal posture, so an approval reached through a chat's link is taken in the person's
+  session without one; a link changes nothing there. The product owner's "after a fresh sign-in" holds for
+  approvals only where the organisation sets it; confirming an event proposal asks one whatever the setting (11).
 
 ## Amended, and how
 
@@ -281,14 +297,14 @@ Recorded, and not prevented:
   `owner=user`, its client secret and the signed state (Notion's support of PKCE unverified); the user and its
   tenant read from the id token, `openid.connect.userInfo` or Notion's token response, and refused outside
   `allowed_tenants` (1, 4). The signed state, its cookie and the dropped token stay as written.
-- **ADR 0161 §5**: "An administrator may still declare a member's account by numeric id and login
+- **ADR 0161 §5**: "**An administrator may still declare** a member's account by numeric id and login
   (`POST /orgs/{org}/members/{user_id}/linked-accounts`), on any provider and instance". On a forge provider only:
   a chat account is proven or absent, and its declaration is answered 422 (2).
-- **ADR 0161 §6**: "The OAuth applications are organisation connectors of a new kind, `forge_account`, with three
+- **ADR 0161 §6**: "**The OAuth applications are organisation connectors** of a new kind, `forge_account`, with three
   types". A second kind, `chat_account` (`slack-oidc`, `entra-oidc`, `notion-oauth`), holds a chat vendor's OAuth
-  client with a required `allowed_tenants`; and a kind `chat` (`slack`, `teams`, `notion`) receives deliveries
-  (4). Neither offers an operation to an agent.
-- **[ADR 0102](0102-a-tracker-comment-carries-no-decision.md) §1**: "A tracker login is not a Choregos principal.
+  client with a required `allowed_tenants`; and a kind `chat` (`slack`, `teams`, `notion`) receives deliveries (4).
+  Neither offers an operation to an agent.
+- **[ADR 0102](0102-a-tracker-comment-carries-no-decision.md) §1**: "**A tracker login is not a Choregos principal.**
   The login on a comment is a name the tracker gives, not an identity Choregos authenticated." A chat account the
   member proved through the vendor's sign-in is no principal either: it addresses an event or a notice to that
   member, and confers nothing (3).
@@ -316,14 +332,22 @@ Recorded, and not prevented:
 - **[ADR 0077](0077-delegated-identity-between-steps.md) §2**: "`runs` gains `initiated_by` (the principal that
   started the work item: a person's subject, a tracker event, a schedule, an external client of the MCP or A2A
   door)", and its implementation's list of kinds ("`person:<email>` (console, REST, API token), `mcp:<email>`,
-  `schedule:<name>`, ..."). The list gains `subscriber:<email>`: work a person's standing subscription or own rule
-  started while the person was not signed in at the door (12). It is written once at birth, as every initiator.
+  `schedule:<name>`, ..."). The list gains `subscriber:<email>`: work a person's task subscription (ADR 0137) or own
+  rule started while the person was not signed in at the door (12). It is written once at birth, as every
+  initiator.
+- **[ADR 0230](0230-a-hosted-relay-reaches-a-personal-installation-by-tls-passthrough.md) §9**: "A sender's webhook
+  then fails and is retried on the sender's schedule; connectors catch up by polling once the installation is back
+  (phase B)." The chat door of this record polls nothing: it receives what a vendor delivers or retries (5), and
+  Socket Mode what Slack sends while a connection is open (6). Catching up after a sleep is not decided, and no story
+  of phase B delivers it; an event a vendor stops retrying is lost, and the person is not told ("Recorded, and not
+  prevented"). The verdict of ADR 0230's rejected store-and-forward, "connectors poll", is read the same way.
 
 ## Unchanged, on purpose
 
 - **ADR 0102 §2, ADR 0030 §5, [ADR 0170](0170-sign-in-security-moves-into-the-core.md) and
-  [ADR 0193](0193-the-phone-is-a-surface-of-the-platform.md) §5**: decisions in signed-in surfaces, after a fresh
-  sign-in; a chat links to them (14).
+  [ADR 0193](0193-the-phone-is-a-surface-of-the-platform.md) §5**: decisions in signed-in surfaces, in a person
+  session, with the fresh authentication ADR 0170 §1 asks for where the organisation sets `approval_freshness_s`
+  and for every decision of a personal installation's sole member (ADR 0228 §3); a chat links to them (14).
 - **ADR 0107 §3**: a `subscriber` acts for a person only through the exception ADR 0137 §3 already makes, and a
   vendor's signed user id is never "a person signed in" (3, 12).
 - **ADR 0161 §2, §4 and §9**: only `external_id` matched; one member per account; the signed-comment path reads
@@ -357,8 +381,9 @@ Recorded, and not prevented:
 - Contract changes, each additive (ADR 0168 §2): ChatEvent v1 (S87-62); the providers `slack`, `microsoft` and
   `notion` in `LinkedAccount`, `ForgeInstance` and the `{provider}` of `startMyLinkedAccount`, while
   `LinkedAccountDeclare` keeps the forge enum; `receiveChatEvent`, the routes of `/me/event-rules` and
-  `/me/event-proposals` (with confirm and refuse), the journal's lists, and `PendingKind` `event_proposal`, which
-  is also a new `kind` of ADR 0194's payload. The API-path guards of ADR 0099 move in the same pull requests.
+  `/me/event-proposals` (with confirm and refuse), the journal's lists, and `PendingKind` `event_proposal`, which is
+  also a new `kind` of ADR 0194's payload, as is the notice kind `event_notice` (ADR 0232 §1). The API-path guards of
+  ADR 0099 move in the same pull requests.
 - Migrations add `chat_events` (organisation RLS), `event_rules` and `event_proposals` (organisation RLS and a
   restrictive owner policy), each a security path for human review.
 - S87-59 changes existing installations: a scheduled, polled or event-driven task run without a delegation loses
