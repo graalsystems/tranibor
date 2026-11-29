@@ -30,6 +30,7 @@ from uuid import uuid4
 import pytest
 from tranibor_adapters import registry
 from tranibor_adapters.errors import ConfigurationError, UpstreamError
+from tranibor_adapters.tracker.fields import COST
 from tranibor_adapters.tracker.servicenow import ServiceNowTracker
 from tranibor_contracts import InboundEventType, ProjectConfig
 from tranibor_contracts.delivery import ProjectDelivery, RepoConfig
@@ -122,7 +123,7 @@ async def test_an_incident_carried_on_a_real_instance(tracker: ServiceNowTracker
             await tracker.set_state(key, TrackerStateMapping(status="Resolved"))
         with pytest.raises(ConfigurationError, match="priority is never written"):
             await tracker.set_fields(key, {"priority": "1"})
-        await tracker.set_fields(key, {"impact": "2", "urgency": "2", "cost": "1.2"})  # cost: skipped
+        await tracker.set_fields(key, {"impact": "2", "urgency": "2", COST: "1.2"})  # COST: skipped
 
         status = "### Tranibor\n\n| Stage | Status |\n| --- | --- |\n| triage | ✅ |"
         for _ in range(2):
