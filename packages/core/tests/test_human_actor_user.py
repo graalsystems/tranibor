@@ -61,7 +61,7 @@ def test_the_process_view_says_the_person_is_asked_first() -> None:
 
 
 TRAIN = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata: {name: ship, version: 1}
 initial: ready

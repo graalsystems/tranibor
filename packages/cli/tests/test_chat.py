@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""`choregos chat` (S67-09, ADR 0154 §2, §8, §9): the workspace, driven by Textual's pilot.
+"""`tranibor chat` (S67-09, ADR 0154 §2, §8, §9): the workspace, driven by Textual's pilot.
 
 The API is faked with respx, route by route; every payload the fake serves, and every body the workspace
 sends to a stop, is validated against `openapi.yaml` (the `contract` fixture).
@@ -203,7 +203,7 @@ def _project(pid: str, slug: str, name: str, *, active: int, month: float) -> di
     }
 
 
-#: The Live tab's workflow: three stations and a decline, enough to draw (`choregos live` has the full one).
+#: The Live tab's workflow: three stations and a decline, enough to draw (`tranibor live` has the full one).
 FLOW_GRAPH: dict[str, Any] = {
     "nodes": [
         {"id": "triage", "display": "Triage", "kind": "agent", "lane": "agent", "terminal": False},
@@ -338,7 +338,7 @@ class Platform:
         router.get(f"{V1}/projects/p-1/work-items").mock(side_effect=self._items)
         router.get(f"{V1}/projects/p-2/work-items").mock(side_effect=self._items)
         router.get(url__regex=rf"{re.escape(V1)}/work-items/[^/]+/runs").mock(side_effect=self._item_runs)
-        # The Live tab (S67-28): `choregos live`'s routes, for the project under the cursor (by slug).
+        # The Live tab (S67-28): `tranibor live`'s routes, for the project under the cursor (by slug).
         self.flow_items: list[dict[str, Any]] = [
             _flow_item("wi-12", "FIN-12", "Fix the totals rounding", "implement"),
             _flow_item("wi-9", "FIN-9", "Add the VAT column", "triage"),
@@ -764,7 +764,7 @@ def flow_lines(app: Any) -> str:
     return "\n".join(line.plain for line in flow(app).drawing.lines)
 
 
-async def test_the_live_tab_draws_the_flow_of_the_first_project_with_the_widget_of_choregos_live(
+async def test_the_live_tab_draws_the_flow_of_the_first_project_with_the_widget_of_tranibor_live(
     platform: Platform,
 ) -> None:
     from tranibor_cli import live_app
@@ -2001,6 +2001,8 @@ async def test_the_palette_lists_every_kind_with_the_key_that_also_reaches_it(pl
         for entry in entries:
             if entry.kind == "tab":
                 assert entry.reach.removeprefix("key ") in bound, entry
+            elif entry.kind == "command" and entry.reach.startswith("/"):
+                assert entry.reach == "/attach"  # a typed command of the composer (S85-19)
             elif entry.kind == "command" and entry.reach not in tree_keys:
                 assert entry.reach.lower().replace("esc", "escape").replace("-", "+") in bound, entry
             elif entry.kind == "assistant":
@@ -2253,7 +2255,7 @@ def test_the_palette_snapshot(
 # ─────────────────────────── the entry points (ADR 0154 §3, §8) ───────────────────────────
 
 
-def test_a_bare_choregos_piped_prints_the_help() -> None:
+def test_a_bare_tranibor_piped_prints_the_help() -> None:
     from tranibor_cli.main import app
 
     result = CliRunner().invoke(app, [])  # the runner's stdin and stdout are not terminals
@@ -2266,7 +2268,7 @@ def test_a_bare_choregos_piped_prints_the_help() -> None:
     )
 
 
-def test_a_bare_choregos_in_a_terminal_opens_the_workspace(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_bare_tranibor_in_a_terminal_opens_the_workspace(monkeypatch: pytest.MonkeyPatch) -> None:
     from tranibor_cli import chat
     from tranibor_cli.main import app
 
@@ -2479,3 +2481,140 @@ async def test_a_queued_runs_wait_ticks_with_the_clock(
         app.tick()
         await pilot.pause()
         assert "waiting 2h07m" in screen_text(app)
+
+
+# ─────────────────────── handing files to a work item (S85-19, ADR 0201) ───────────────────────
+
+
+def _launched(item_id: str, key: str, executed_at: str) -> dict[str, Any]:
+    return _proposal(f"act-{item_id}") | {
+        "kind": "launch",
+        "status": "executed",
+        "need": "launch",
+        "operation": "start",
+        "summary": f"File {key}",
+        "target": {"project": "billing-api", "workflow": "offer-comparison"},
+        "result": {"work_item_id": item_id, "work_item_key": key, "project": "billing-api"},
+        "executed_at": executed_at,
+    }
+
+
+def _handed_route(platform: Platform, item_id: str, *, status: int = 201, detail: str = "") -> respx.Route:
+    body: Any = [
+        {
+            "name": "offer.csv",
+            "type": "csv",
+            "kind": "file",
+            "media_type": "text/csv",
+            "version": 1,
+            "digest": "sha256:" + "0" * 64,
+            "size": 4,
+            "produced_by": {"run_id": "person:u-1"},
+            "handed_by": "person",
+        }
+    ]
+    if status != 201:
+        body = {"title": "Unprocessable", "detail": detail}
+    return platform.router.post(f"{V1}/work-items/{item_id}/files").mock(
+        return_value=Response(status, json=body)
+    )
+
+
+async def _type_in_composer(pilot: Any, text: str) -> None:
+    await show(pilot, "conversation")
+    pilot.app.query_one("#prompt").focus()
+    await pilot.press(*text, "enter")
+
+
+async def test_attach_in_the_composer_hands_the_file_to_the_last_confirmed_launch(
+    platform: Platform, tmp_path: Path
+) -> None:
+    platform.proposals = [
+        _launched("wi-old", "FIN-1", "2026-11-12T09:00:00Z"),
+        _launched("wi-77", "FIN-77", "2026-11-12T09:30:00Z"),
+        _proposal("act-open"),  # proposed, not confirmed: not a focus
+    ]
+    sent = _handed_route(platform, "wi-77")
+    offer = tmp_path / "offer.csv"
+    offer.write_bytes(b"a,b\n")
+    app = make_app(conversation=CID)
+    async with app.run_test(size=(160, 40)) as pilot:
+        await ready(pilot)
+        await _type_in_composer(pilot, f"/attach {offer}")
+        await until(pilot, lambda: sent.called, "the files route")
+        await until(pilot, lambda: "handed to FIN-77" in app.outcome, "the outcome")
+    body = sent.calls.last.request.content
+    assert b'name="files"; filename="offer.csv"' in body and b"a,b\n" in body
+    assert not [c for c in platform.router.calls if "/conversations/conv-7/messages" in str(c.request.url)]
+
+
+async def test_attach_with_nothing_in_focus_says_so_and_sends_nothing(
+    platform: Platform, tmp_path: Path
+) -> None:
+    sent = _handed_route(platform, "wi-12")
+    offer = tmp_path / "offer.csv"
+    offer.write_bytes(b"x")
+    app = make_app(conversation=CID)
+    async with app.run_test(size=(160, 40)) as pilot:
+        await ready(pilot)
+        await _type_in_composer(pilot, f"/attach {offer}")
+        await until(pilot, lambda: "no work item in focus" in app.outcome, "the refusal")
+        assert "not to conversations" in app.outcome
+    assert not sent.called
+
+
+async def test_the_palette_hands_a_file_to_the_work_item_under_the_projects_cursor(
+    platform: Platform, tmp_path: Path
+) -> None:
+    sent = _handed_route(platform, "wi-12")
+    offer = tmp_path / "offer.csv"
+    offer.write_bytes(b"a,b\n")
+    platform.currency("EUR")
+    app = make_app()
+    async with app.run_test(size=(160, 40)) as pilot:
+        await _open_projects(pilot)
+        await pilot.press("enter")
+        await until(pilot, lambda: "FIN-12" in screen_text(app), "the items")
+        await _palette(pilot, "attach")
+        await pilot.press("enter")
+        await until(pilot, lambda: "Hand files to FIN-12" in screen_text(app), "the path dialog")
+        await pilot.press(*str(offer), "enter")
+        await until(pilot, lambda: sent.called, "the files route")
+        await until(pilot, lambda: "handed to FIN-12" in app.outcome, "the outcome")
+    assert b'filename="offer.csv"' in sent.calls.last.request.content
+
+
+async def test_a_refused_attach_shows_the_apis_words_and_a_missing_file_sends_nothing(
+    platform: Platform, tmp_path: Path
+) -> None:
+    platform.proposals = [_launched("wi-77", "FIN-77", "2026-11-12T09:30:00Z")]
+    sent = _handed_route(
+        platform,
+        "wi-77",
+        status=422,
+        detail="workflow `x` takes no file from a person (no `metadata.attachments`)",
+    )
+    offer = tmp_path / "offer.csv"
+    offer.write_bytes(b"x")
+    app = make_app(conversation=CID)
+    async with app.run_test(size=(160, 40)) as pilot:
+        await ready(pilot)
+        await _type_in_composer(pilot, f"/attach {tmp_path}/absent.csv")
+        await until(pilot, lambda: "absent.csv: no such file" in app.outcome, "the local refusal")
+        assert not sent.called
+        await _type_in_composer(pilot, f"/attach {offer}")
+        await until(pilot, lambda: "takes no file from a person" in app.outcome, "the API's refusal")
+        assert app.outcome.startswith("422")
+
+
+async def test_attach_quotes_let_a_path_hold_spaces(platform: Platform, tmp_path: Path) -> None:
+    platform.proposals = [_launched("wi-77", "FIN-77", "2026-11-12T09:30:00Z")]
+    sent = _handed_route(platform, "wi-77")
+    offer = tmp_path / "my offer.csv"
+    offer.write_bytes(b"x")
+    app = make_app(conversation=CID)
+    async with app.run_test(size=(160, 40)) as pilot:
+        await ready(pilot)
+        await _type_in_composer(pilot, f'/attach "{offer}"')
+        await until(pilot, lambda: sent.called, "the files route")
+    assert b'filename="my offer.csv"' in sent.calls.last.request.content

@@ -51,7 +51,7 @@ import type {
   TeamsDelivery,
   UserErasure,
   WebhookSecret,
-} from "@choregos/contracts/api";
+} from "@tranibor/contracts/api";
 import { API_BASE, ApiError, problemOf, request } from "./api";
 
 export type {
@@ -83,7 +83,7 @@ export type {
   TaskSubscription,
   AssistantReadiness,
   AssistantReadPage,
-} from "@choregos/contracts/api";
+} from "@tranibor/contracts/api";
 
 const enc = encodeURIComponent;
 

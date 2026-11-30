@@ -1,4 +1,4 @@
-# Choregos — monorepo commands (see AGENTS.md)
+# Tranibor — monorepo commands (see AGENTS.md)
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 UV ?= uv

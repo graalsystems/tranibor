@@ -4,7 +4,7 @@ import { agentPlan } from "@/lib/agent-plan";
 import type { RunEventDto } from "@/lib/types";
 import events from "./fixtures/dev-run-opencode-events.json";
 
-// The journal of a real run on the dev tenant (choregos-sandbox-dev#25, stage implement,
+// The journal of a real run on the dev tenant (tranibor-sandbox-dev#25, stage implement,
 // 2026-10-18, opencode over ACP), trimmed to the tool calls and their todo lists: no file content.
 const journal = events as RunEventDto[];
 

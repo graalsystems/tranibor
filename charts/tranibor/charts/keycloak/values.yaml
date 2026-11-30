@@ -8,7 +8,7 @@ image:
 # values later does not change a realm that is running; change it in Keycloak, or delete it and restart).
 realm:
   name: choregos
-  displayName: Choregos
+  displayName: Tranibor
   # The bootstrap administrator of the platform: a user of the realm, member of the `org-admins` group
   # of the bootstrap organisation (`global.bootstrap.org`). Empty email: the first of
   # `global.bootstrap.admins`. Its password is drawn by the chart (Secret `<release>-keycloak`,

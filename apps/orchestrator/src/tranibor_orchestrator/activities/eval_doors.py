@@ -657,7 +657,7 @@ async def play(case: dict[str, Any], cell: str, *, workdir: Path | None = None) 
         return Played(answer_of(case, None), api.observation(cell), "mcp", api=api)
     with contextlib.ExitStack() as stack:
         directory = workdir or Path(
-            stack.enter_context(tempfile.TemporaryDirectory(prefix="choregos-eval-doors-"))
+            stack.enter_context(tempfile.TemporaryDirectory(prefix="tranibor-eval-doors-"))
         )
         ran = await through_the_bridge(api, script, directory)
     observation = api.observation(cell)

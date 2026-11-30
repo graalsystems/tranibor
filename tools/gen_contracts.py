@@ -246,7 +246,7 @@ def retire(path: Path, check: bool) -> bool:
     `index.ts` re-exported `./schemas` and `./api` together, and the two modules share names (an API
     component aliased to its schema, or a different type under the same name): TypeScript refused the
     second `export *` (TS2308) and nothing imported the entry point (S65-27, issue #1607). The package
-    is read by its two modules, `@choregos/contracts/schemas` and `@choregos/contracts/api`.
+    is read by its two modules, `@tranibor/contracts/schemas` and `@tranibor/contracts/api`.
     """
     if not path.exists():
         return False

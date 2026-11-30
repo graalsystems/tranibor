@@ -8,7 +8,7 @@
  * drops everything else, so a theme can never put anything but a colour, a name or a same-origin file
  * into the page, whatever the API says.
  */
-import type { Theme } from "@choregos/contracts/api";
+import type { Theme } from "@tranibor/contracts/api";
 
 export type ServedTheme = Theme;
 
@@ -19,7 +19,7 @@ export const DEFAULT_SERVED_THEME: ServedTheme = {
   tokens: { dark: {}, light: {} },
 };
 
-/** The colour roles a theme may override: those of the contract (`--choregos-<role>`). */
+/** The colour roles a theme may override: those of the contract (`--tranibor-<role>`). */
 // Digits since ADR 0120: the categorical hues are `cat-1-ink` … `cat-8-solid`.
 const ROLE = /^[a-z][a-z0-9-]{1,30}$/;
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -69,7 +69,7 @@ function fontFaces(font: Font | undefined): { rules: string[]; family?: string }
 function declarations(tokens: Record<string, string | undefined> | undefined): string {
   return Object.entries(tokens ?? {})
     .filter(([role, value]) => ROLE.test(role) && typeof value === "string" && HEX.test(value))
-    .map(([role, value]) => `--choregos-${role}:${value}`)
+    .map(([role, value]) => `--tranibor-${role}:${value}`)
     .join(";");
 }
 
@@ -101,13 +101,13 @@ export function themeCss(theme: ServedTheme): string {
   if (pill !== undefined) shared.push(`--radius-pill:${pill}px`);
   if (sans.family) {
     shared.push(
-      `--choregos-font-sans:"${sans.family}",var(--font-geist-sans),ui-sans-serif,system-ui,sans-serif`,
+      `--tranibor-font-sans:"${sans.family}",var(--font-geist-sans),ui-sans-serif,system-ui,sans-serif`,
     );
   }
   if (title.family) {
     shared.push(
-      `--choregos-font-title:"${title.family}",var(--choregos-font-sans)`,
-      `--choregos-font-title-weight:${weightOf(theme.fonts?.title?.weight, 600)}`,
+      `--tranibor-font-title:"${title.family}",var(--tranibor-font-sans)`,
+      `--tranibor-font-title-weight:${weightOf(theme.fonts?.title?.weight, 600)}`,
     );
   }
   if (shared.length > 0) out.push(`:root:root{${shared.join(";")}}`);

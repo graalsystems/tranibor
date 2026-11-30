@@ -3,7 +3,7 @@
  * A state is an icon, a word and a theme colour, never a colour alone (ADR 0155 §3, ADR 0120). The colours are
  * the editor's theme colours, so light, dark and high-contrast themes set the contrast.
  */
-import type { ActivityEntry } from "@choregos/contracts/api";
+import type { ActivityEntry } from "@tranibor/contracts/api";
 
 export type State = "done" | "running" | "waiting" | "queued" | "failed" | "stopped";
 

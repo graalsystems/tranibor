@@ -108,10 +108,10 @@ async def test_a_json_rpc_error_is_an_error_with_its_code() -> None:
 async def test_the_token_is_sent_as_bearer_and_only_there() -> None:
     fake = FakeA2aAgent()
     async with _client(fake, token="s3cret-value") as client:
-        await client.send(client.message([text_part("x")], metadata={"choregos": {"run_id": "r1"}}))
+        await client.send(client.message([text_part("x")], metadata={"tranibor": {"run_id": "r1"}}))
     assert fake.tokens == ["s3cret-value"]
     assert "s3cret-value" not in repr(fake.requests)
-    assert fake.requests[0]["params"]["message"]["metadata"] == {"choregos": {"run_id": "r1"}}
+    assert fake.requests[0]["params"]["message"]["metadata"] == {"tranibor": {"run_id": "r1"}}
 
 
 async def test_states_are_normalised_across_versions() -> None:

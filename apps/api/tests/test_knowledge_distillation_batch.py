@@ -116,7 +116,7 @@ async def test_a_batched_part_is_booked_at_half_the_price_with_its_batch_usage(
 async def test_a_batched_part_is_booked_once_and_on_no_run_or_work_item_budget(
     client: AsyncClient, admin: str, monkeypatch: pytest.MonkeyPatch, fake: FakeBatches
 ) -> None:
-    """ADR 0190, amendment (S4-11): the ledger line Choregos books is the distillation's one cost. The
+    """ADR 0190, amendment (S4-11): the ledger line Tranibor books is the distillation's one cost. The
     gateway prices the batch too, but under the key that called it: no run key, so `collect_spend` (which
     reads a run's key) never sees it, and no line here carries a run or a work item to be charged twice."""
     from tranibor_api.knowledge.distill import distill

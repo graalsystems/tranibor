@@ -1,4 +1,4 @@
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Template
 metadata:
   name: joiners-leavers
@@ -13,7 +13,7 @@ metadata:
     and the badge cut; the laptop is collected, received and wiped. Every write to the directory, the
     fleet, the carrier or the badge readers is a governed action.
 requires:
-  # The project: its tickets live in Choregos.
+  # The project: its tickets live in Tranibor.
   connectors:
     tracker: internal
   # The organisation: the connectors the workflows call, by NAME, and their capability.

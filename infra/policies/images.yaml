@@ -6,7 +6,7 @@ metadata:
   name: tranibor-verify-images
   annotations:
     policies.kyverno.io/description: >-
-      Verifies the cosign signature of the Choregos images and requires the reference by digest.
+      Verifies the cosign signature of the Tranibor images and requires the reference by digest.
 spec:
   validationFailureAction: Enforce
   background: false
