@@ -549,8 +549,8 @@ An administrator configures each instance in the console, in a form drawn from t
 
 The platform also gives the pod `TRANIBOR_SERVER_TOKEN`, a token per instance that it presents as
 `Authorization: Bearer` on every call: **refuse every call without it**, the health path aside. The
-reference says which variable names each core version sets: [What the server must
-do](../../plugins.md#what-the-server-must-do). From 0.30.1 the pod also gets `TRANIBOR_INSTANCE_NAME`, its
+reference says which variable names each core version sets:
+[What the server must do](../../plugins.md#what-the-server-must-do). From 0.30.1 the pod also gets `TRANIBOR_INSTANCE_NAME`, its
 connector's name, which `get_provider` answers; fall back to the server's own name on an older core.
 
 Ship a **setup procedure** with the provider (`applies_to: {connector: mcp/<server>}`, by convention
