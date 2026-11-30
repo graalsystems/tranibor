@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * The Choregos API client, typed by the generated contracts.
+ * The Tranibor API client, typed by the generated contracts.
  *
  * Two modes: `live` (the real API, relayed by Next) and `mock` (local fixtures, so that the front
  * end moves on without the API: `NEXT_PUBLIC_API_MODE=mock`).
@@ -502,7 +502,7 @@ async function artifactContent(id: string, ref: string): Promise<Blob> {
 
 /**
  * The CLI this instance bundles (S62-08), read at the root (`/downloads/cli/manifest.json`), outside
- * `/api/v1`: the install scripts and `choregos self update` read the same file. `null` when the build
+ * `/api/v1`: the install scripts and `tranibor self update` read the same file. `null` when the build
  * bundles none (the API's 404), and in the demo, which has no binaries to offer.
  */
 async function cliManifest(): Promise<CliManifest | null> {
@@ -1337,7 +1337,7 @@ export const api = {
   testConnector: (id: string, kind: string) =>
     request<ConnectorTestResult>(`/projects/${qualify(id)}/connectors/${kind}/test`, { method: "POST" }),
 
-  /** The Choregos GitHub App as the organisation sees it: its installations, never an installation id to type (ADR 0073). */
+  /** The Tranibor GitHub App as the organisation sees it: its installations, never an installation id to type (ADR 0073). */
   githubStatus: (org: string) => request<GitHubAppStatus>(`/orgs/${org}/github`),
   githubRefresh: (org: string) => request<GitHubAppStatus>(`/orgs/${org}/github/refresh`, { method: "POST" }),
   /** The repositories of the installations the organisation claimed, filtered by `q`. */

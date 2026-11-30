@@ -75,7 +75,7 @@ test("the readiness panel lists what is left, and setting a Slack channel and a 
 
   await groups.getByRole("link", { name: "Connections" }).click();
   const notifications = page.getByTestId("section-notifications");
-  await notifications.getByLabel("Slack channel").fill("#choregos-dev");
+  await notifications.getByLabel("Slack channel").fill("#tranibor-dev");
   await notifications.getByRole("button", { name: "Save notification settings" }).click();
   await expect(notifications.getByRole("status")).toHaveText("Notification settings saved");
 

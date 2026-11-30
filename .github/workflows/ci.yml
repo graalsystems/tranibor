@@ -438,7 +438,7 @@ jobs:
       - run: pnpm test
       - run: pnpm package
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: choregos-vscode, path: apps/vscode/dist/choregos-vscode.vsix, retention-days: 7 }
+        with: { name: tranibor-vscode, path: apps/vscode/dist/tranibor-vscode.vsix, retention-days: 7 }
 
   android:
     # The phone app (ADR 0193, S81-07): Android lint (warnings are errors), the JVM unit suite (the API client, the
