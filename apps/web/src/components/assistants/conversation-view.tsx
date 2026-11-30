@@ -232,6 +232,9 @@ export function ConversationView({ id, assistant, ask }: { id: string; assistant
   const lastAnswer = messages.map((m) => m.role).lastIndexOf("assistant");
   const waiting = (actions.data?.items ?? []).filter((a) => a.status === "proposed");
   const started = (actions.data?.items ?? []).filter((a) => a.kind === "launch" && a.status === "executed" && a.result);
+  // A write that went through, or that waits for a console approval: said once decided, with the way to
+  // the approval when there is one (ADR 0230: a card ends on a link to what it did, not on silence).
+  const done = (actions.data?.items ?? []).filter((a) => a.kind !== "launch" && (a.status === "executed" || a.status === "governed"));
   return (
     <div className="space-y-6">
       <OrgPageHeader
@@ -286,6 +289,25 @@ export function ConversationView({ id, assistant, ask }: { id: string; assistant
                   <span className="text-ink-muted">
                     {result.workflow} · {result.project}
                   </span>
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+      )}
+      {done.length > 0 && (
+        <Card padding="sm" title="Done from this conversation">
+          <ul className="space-y-1 text-sm">
+            {done.map((a) => {
+              const approval = (a.result as { decision_path?: string } | null | undefined)?.decision_path;
+              return (
+                <li key={a.id}>
+                  {a.summary}{" "}
+                  {approval ? (
+                    <Link href={approval}>See the approval</Link>
+                  ) : (
+                    <span className="text-ink-muted">Done</span>
+                  )}
                 </li>
               );
             })}
