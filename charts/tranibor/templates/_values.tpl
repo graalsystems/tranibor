@@ -57,6 +57,7 @@ same values.
 {{- define "tranibor.componentValues" -}}
 {{- range $component := splitList " " (include "tranibor.components" $) -}}
 {{- $current := printf "tranibor-%s" $component -}}
+{{- /* former name, read until 0.32.0 (ADR 0226) */ -}}
 {{- $former := printf "choregos-%s" $component -}}
 {{- $set := dict -}}
 {{- range $name := list $current $former -}}
