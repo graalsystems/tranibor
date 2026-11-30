@@ -773,7 +773,7 @@ def item_workflow_template(f: Facts) -> list[ReadinessItem]:
             "check",
             f"`{f.template}` ships a different version of what this project received: {differs}. "
             "A fix to the template does not reach a project on its own: publish the template's file "
-            "as the next version (`choregos workflow push`, or `PUT /projects/{id}/workflows/{name}` "
+            "as the next version (`tranibor workflow push`, or `PUT /projects/{id}/workflows/{name}` "
             "with `source: template`); a work item in progress stays on its version.",
             fix,
         )
