@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * What the owner's sign-in page reads from its address (ADR 0228 §4): the ticket in the fragment, and where to
+ * What the owner's sign-in page reads from its address (ADR 0242 §4): the ticket in the fragment, and where to
  * go once signed in.
  */
 

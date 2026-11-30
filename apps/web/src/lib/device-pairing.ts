@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * A phone paired from the computer (ADR 0228 §4): what the phone's `/pair` page reads from its address, and how
+ * A phone paired from the computer (ADR 0242 §4): what the phone's `/pair` page reads from its address, and how
  * long a pairing link the computer shows has left.
  */
 

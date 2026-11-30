@@ -63,7 +63,7 @@ async def may_answer(
 ) -> str:
     """`ok` (the person answers it themselves), `override` (an organisation administrator the step is not
     addressed to) or `refused` — the decision route's verdict, rank included. A personal installation's one
-    person answers a step addressed to a group themselves (ADR 0228 §3)."""
+    person answers a step addressed to a group themselves (ADR 0242 §3)."""
     if not principal.can(Permission.ITEM_DECIDE, org, project.slug):
         return "refused"
     assignee = await assignee_of_the_request(session, item, row)

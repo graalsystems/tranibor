@@ -27,7 +27,7 @@ GATE_OUTCOME = "gate.outcome"
 MEMORY_SKIPPED = "memory.skipped"
 
 #: Where the platform placed the run, on which credential and for whom, before it started: the line
-#: ADR 0226 §7 calls `run.placement`. Under a namespace of its own, since `run.` is the run's (`run.result`).
+#: ADR 0240 §7 calls `run.placement`. Under a namespace of its own, since `run.` is the run's (`run.result`).
 RUN_PLACEMENT = "placement.decided"
 
 #: The types the platform writes in a run's journal.

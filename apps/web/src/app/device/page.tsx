@@ -24,7 +24,7 @@ import { shortDate } from "@/lib/format";
  * `fresh=1` (from `choregos login --fresh`) sends the person through their identity provider once more
  * first, so that the sign-in this approves is a recent one.
  *
- * A personal runner's daemon asks here too, on a hosted deployment (ADR 0234 §10): the page then names the
+ * A personal runner's daemon asks here too, on a hosted deployment (ADR 0248 §10): the page then names the
  * machine and shows the fingerprint of the key it made, which the person compares with what their machine
  * printed before approving. Approving one needs a recent sign-in: the API answers `step_up_required` to an
  * older one, and the console sends the person through their identity provider and back here.

@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The run's API refuses a request that carries a model subscription credential (ADR 0227).
+"""The run's API refuses a request that carries a model subscription credential (ADR 0241).
 
 `/api/v1/internal/*` is where runners, session pods and the platform's proxies send what an agent
 produced: events, results, questions, tool calls. A personal runner scrubs every body it sends by the
-exact value of its owner's token (S87-21); this guard is the platform's own wall behind it. A request
+exact value of its owner's token (S89-21); this guard is the platform's own wall behind it. A request
 under the prefix whose URL or body holds a subscription shape (`tranibor_core.subscription_credentials`) is
 answered 422 `subscription_credential_refused` before any route reads it: nothing of it is stored,
 journaled or forwarded, and the answer names the shape, never the value. A refusal is loud on purpose:

@@ -113,7 +113,7 @@ class PromptOutcome:
     guard: str | None = None
     guard_detail: str = ""
     #: The `message` of each error a prompt ended with, as the agent wrote it (`errors` keeps the whole
-    #: error): a subscription's usage limit is read at its start (ADR 0227 §8, S87-23).
+    #: error): a subscription's usage limit is read at its start (ADR 0241 §8, S89-23).
     error_messages: list[str] = field(default_factory=list)
 
 
@@ -173,7 +173,7 @@ class AcpClient:
         # The runner's environment without the run's credentials (ADR 0115): under `k8s_job`, ACA,
         # local Docker and Tekton, the run token is in the runner's environment, never the agent's.
         # `unset` names what the agent never gets, wherever it comes from: a subscription run's gateway
-        # variables (ADR 0227 §5).
+        # variables (ADR 0241 §5).
         merged = {**agent_base_environment(), **(env or {})}
         self.env = {name: value for name, value in merged.items() if name not in unset}
         self.on_update = on_update
@@ -192,7 +192,7 @@ class AcpClient:
         self.capabilities: dict[str, Any] = {}
         #: Whether the agent answered a request with ACP's `auth_required` (-32000): `initialize` or the
         #: session before the first prompt (the pre-flight), or a prompt. A subscription run reads it as its
-        #: vendor's CLI signed out (ADR 0227 §8); the runner never answers it with `authenticate`.
+        #: vendor's CLI signed out (ADR 0241 §8); the runner never answers it with `authenticate`.
         self.auth_required = False
         self._next_id = 0
         self._pending: dict[int, asyncio.Future[Response]] = {}
@@ -268,9 +268,9 @@ class AcpClient:
 
     async def initialize(self, client_capabilities: dict[str, Any] | None = None) -> dict[str, Any]:
         """The pre-flight's first request. It declares no terminal authentication, so Claude Code's adapter
-        offers no sign-in method (the S87-07 fixture), and the runner sends no `authenticate`: a CLI that
+        offers no sign-in method (the S89-07 fixture), and the runner sends no `authenticate`: a CLI that
         answers `auth_required`, here or later, is signed out (`auth_required`), and that is reported to its
-        person, never repaired (ADR 0227 §5)."""
+        person, never repaired (ADR 0241 §5)."""
         response = await self.request(
             INITIALIZE,
             {

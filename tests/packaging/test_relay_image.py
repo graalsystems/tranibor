@@ -1,4 +1,4 @@
-"""Is the relay shipped as an image of its own, carrying the relay and nothing else? (S87-44, ADR 0230 §12)
+"""Is the relay shipped as an image of its own, carrying the relay and nothing else? (S89-44, ADR 0244 §12)
 
 The relay is not one of the platform's workloads: whoever operates a relay runs its image, from its
 chart (`charts/choregos-relay`). The image carries the relay and what it imports (the contract), runs

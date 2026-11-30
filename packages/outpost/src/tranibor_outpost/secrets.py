@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A person's vendor sign-in on their own runner, and where it may go (ADR 0227 §4).
+"""A person's vendor sign-in on their own runner, and where it may go (ADR 0241 §4).
 
 A person runs `claude setup-token` on their own machine, and gives what it printed to
 `choregos-outpost personal login claude`, which reads it from standard input only: never an argument (the
@@ -28,8 +28,8 @@ The daemon's own environment is not passed on: neither its `HOME` (the runner se
 anything a shell profile put there.
 
 The daemon loop that calls `runner_block` at each poll and `child_environment` for each run it starts is
-S87-25's; `choregos local runner login claude` and the desktop app pass the person's standard input through
-to this command without reading it (ADR 0229 §5, §8).
+S89-25's; `choregos local runner login claude` and the desktop app pass the person's standard input through
+to this command without reading it (ADR 0243 §5, §8).
 """
 
 from __future__ import annotations
@@ -53,9 +53,9 @@ from tranibor_core.subscription_credentials import SUBSCRIPTION_SHAPES, SUBSCRIP
 from . import logs
 
 #: The vendors a person signs in to with `personal login`, and the provider each one's subscription is.
-#: Claude only (ADR 0227 §12): no Google sign-in path is allowed for this use yet.
+#: Claude only (ADR 0241 §12): no Google sign-in path is allowed for this use yet.
 VENDORS: Mapping[str, SubscriptionProvider] = MappingProxyType({"claude": SubscriptionProvider.ANTHROPIC})
-#: The variable each provider's CLI reads its token from (the S87-07 fixture: `CLAUDE_CODE_OAUTH_TOKEN`).
+#: The variable each provider's CLI reads its token from (the S89-07 fixture: `CLAUDE_CODE_OAUTH_TOKEN`).
 TOKEN_VARIABLES: Mapping[SubscriptionProvider, str] = MappingProxyType(
     {SubscriptionProvider.ANTHROPIC: "CLAUDE_CODE_OAUTH_TOKEN"}
 )
@@ -78,7 +78,7 @@ _TOO_OPEN = stat.S_IRWXG | stat.S_IRWXO
 _WHOLE = {label: re.compile(pattern) for label, pattern in SUBSCRIPTION_SHAPES}
 #: An Anthropic API key, which a person might paste by mistake: it pays per call, it is not a subscription.
 _API_KEY = re.compile(r"^sk-ant-api\d{2}-")
-#: The variables the daemon sets for a run itself, which a run's offer cannot set (ADR 0226 §9, ADR 0227 §2).
+#: The variables the daemon sets for a run itself, which a run's offer cannot set (ADR 0240 §9, ADR 0241 §2).
 DAEMON_VARIABLES = frozenset(
     {
         "TRANIBOR_RUN_ID",
@@ -317,7 +317,7 @@ class VendorSecrets:
 
 def announced(secrets: VendorSecrets) -> list[SubscriptionProvider]:
     """The providers whose sign-in is on this runner and usable now: what the runner block names, and only
-    while it lasts (ADR 0227 §4). A name, never the credential."""
+    while it lasts (ADR 0241 §4). A name, never the credential."""
     return [provider for provider in TOKEN_VARIABLES if secrets.presence(provider).usable]
 
 
@@ -329,8 +329,8 @@ def runner_block(
     offer_kinds: Sequence[OfferKind],
     run_capacity: int,
 ) -> OutpostRunner:
-    """The `runner` block of a poll of protocol 2 (ADR 0226 §3), its `subscriptions` read from this runner's
-    sign-ins at the moment it is built: the daemon loop (S87-25) builds one for each poll."""
+    """The `runner` block of a poll of protocol 2 (ADR 0240 §3), its `subscriptions` read from this runner's
+    sign-ins at the moment it is built: the daemon loop (S89-25) builds one for each poll."""
     return OutpostRunner(
         version=version,
         modes=list(modes),
@@ -356,7 +356,7 @@ def child_environment(
     secrets: VendorSecrets,
     daemon_environment: Mapping[str, str] | None = None,
 ) -> dict[str, str]:
-    """The environment of the runner a run starts (ADR 0226 §9, ADR 0227 §2, §4): a minimal base
+    """The environment of the runner a run starts (ADR 0240 §9, ADR 0241 §2, §4): a minimal base
     (`minimal_base`), the offer's variables that an offer may carry (`tranibor_core.offer_environment`), then
     what the daemon alone decides: where the run is (`TRANIBOR_RUN_PLACE=outpost:<outpost>`), what pays for
     its model, its id, its API and its token.

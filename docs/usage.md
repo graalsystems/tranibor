@@ -2335,7 +2335,7 @@ no `done_at`, and production stays where it was. Other people decide with
 `POST …/releases/{id}/decision {"decision": "approve"}`; each needs the right to release the agent, a
 human session with a sign-in younger than `step_up_minutes`, and — unless `separation_of_duties` is
 switched off — to be neither the requester nor the author of the revision (`422`). Nobody approves
-twice (`409`); with `approvals: 2`, two different people. A personal installation's one person (ADR 0228
+twice (`409`); with `approvals: 2`, two different people. A personal installation's one person (ADR 0242
 §3) approves alone, the request they made and the revision they wrote included, and their approval is
 the count; every vote they cast, a `reject` or a `cancel` included, needs a sign-in younger than
 `step_up_minutes` (`401 step_up_required` otherwise), and a vote that met alone what the policy asked of
@@ -2661,7 +2661,7 @@ person who reads it: the person who started the work item (a fan-out child acts 
 A scheduled or tracker-triggered work item names no person, so its runs stop at stage start with
 `KnowledgeRefused` ([ADR 0097](adr/0097-a-run-reads-a-restricted-base-on-behalf-of-its-initiator.md)).
 A run of a person's standing task (a schedule, a poll, an event: `subscriber:<email>`,
-[ADR 0231](adr/0231-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md) §12)
+[ADR 0245](adr/0245-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md) §12)
 acts for that person only while the task's standing delegation holds, judged at each read; without one
 it acts for nobody, and the refusal names "a standing task or rule of `<email>`". Their click on the task
 is `person:<email>`.
@@ -3639,7 +3639,7 @@ member links it themself. One forge account belongs to one member of an organisa
 linked. Today a declared github.com link is honoured for the signed comments above like a verified one (it
 always was); requiring `verified` is a later switch. A verified link also makes the member the one a work item
 is **offered** to when its tracker assigns the issue to that forge account (GitHub, GitLab, a Forgejo tracker
-plugin; [ADR 0233](adr/0233-a-work-item-has-a-responsible-person.md) §8): matched by the numeric id on the same
+plugin; [ADR 0247](adr/0247-a-work-item-has-a-responsible-person.md) §8): matched by the numeric id on the same
 instance, never by login, the first assignee in the tracker's order who may hold the item. A declared link
 offers nothing until its member proves it, and the offer is never an acceptance: the member accepts it
 themself. A later assignee change in the tracker moves or withdraws the tracker's own offer; once someone

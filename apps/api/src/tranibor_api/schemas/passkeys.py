@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A personal installation's passkeys (ADR 0228 §4): the contract's `Passkey*` schemas."""
+"""A personal installation's passkeys (ADR 0242 §4): the contract's `Passkey*` schemas."""
 
 from __future__ import annotations
 

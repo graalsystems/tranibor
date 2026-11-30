@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-"""S87-27: the personal bundle, `deploy/personal/compose.yaml`, and its edge (ADR 0228 §6-7, ADR 0226-0227).
+"""S89-27: the personal bundle, `deploy/personal/compose.yaml`, and its edge (ADR 0242 §6-7, ADR 0240-0241).
 
 A personal installation is one person's production on their own computer. What these tests hold, by
-reading the two files (running them is the CI job `personal-install`, S87-32):
+reading the two files (running them is the CI job `personal-install`, S89-32):
 
 - only published images: the release's `tranibor-*` images at the CLI's version, third-party images
   pinned by digest, nothing built;
 - every platform service says `TRANIBOR_ENV=personal`;
 - no platform service mounts the Docker socket, whose holder can `docker inspect` the container that
-  carries the person's subscription token (ADR 0227 §6); the `runner` profile's one service, the
+  carries the person's subscription token (ADR 0241 §6); the `runner` profile's one service, the
   person's own runner, is the only container that does;
 - only the edge publishes a port, on `127.0.0.1`;
 - PostgreSQL keeps `fsync`, and its data lives on a named volume;
@@ -62,14 +62,14 @@ COMPOSE = BUNDLE / "compose.yaml"
 CADDYFILE = BUNDLE / "Caddyfile"
 
 #: The service names the bundle's pieces answer to: the edge is also the run door's name on the `runs`
-#: network (ADR 0226 §12), so it is spelled in the API's settings and in the Caddyfile alike.
+#: network (ADR 0240 §12), so it is spelled in the API's settings and in the Caddyfile alike.
 EDGE, API, WEB, WORKER, EGRESS, POSTGRES = "edge", "api", "web", "worker", "egress", "postgres"
 #: The profile whose one service is the person's own runner, the only container with the socket.
 RUNNER_PROFILE = "runner"
 #: The release's images the bundle runs (`tranibor_core.publishing.IMAGE_COMPONENTS`).
 PLATFORM_COMPONENTS = ("api", "orchestrator", "web")
 RUNNER_COMPONENTS = ("outpost", "runner")
-#: How the bundle names the release's version: the CLI's own (ADR 0229 §2), never a default.
+#: How the bundle names the release's version: the CLI's own (ADR 0243 §2), never a default.
 VERSION_VARIABLE = "TRANIBOR_VERSION"
 #: What a container engine's control socket looks like, whatever the engine and the path.
 SOCKETS = re.compile(r"docker\.sock|podman\.sock|/run/docker|/run/podman|TRANIBOR_DOCKER_SOCKET", re.I)
@@ -82,9 +82,9 @@ UNDURABLE = re.compile(
 #: An environment variable whose value is a secret (a path to a key is not: `_FILE`).
 SECRET_NAME = re.compile(r"SECRET|PASSWORD|PWD|KEKS|TOKEN|KEY", re.I)
 #: The variables a subscription travels in, beyond the core's list: whatever names an OAuth token or the
-#: vendor CLI's own configuration (ADR 0227 §4-5).
+#: vendor CLI's own configuration (ADR 0241 §4-5).
 SUBSCRIPTION_NAMES = re.compile(r"OAUTH|^CLAUDE_|^ANTHROPIC_AUTH_TOKEN$|^GEMINI_|^GOOGLE_", re.I)
-#: A vendor CLI's credentials on disk (ADR 0227 §6, `SECRET_FILE_PATTERNS`).
+#: A vendor CLI's credentials on disk (ADR 0241 §6, `SECRET_FILE_PATTERNS`).
 SUBSCRIPTION_FILES = re.compile(r"\.claude|\.credentials\.json|oauth_creds\.json|\.gemini|gcloud", re.I)
 
 #: Variables of the API's environment that no settings class declares, each read where it says.
@@ -96,7 +96,7 @@ READ_ELSEWHERE = {
 #: Variables `secrets.env` holds for a story that has not landed: each leaves this list when its setting
 #: exists (the test below fails until it does).
 PLANNED = {
-    "TRANIBOR_WEB_PUSH_VAPID_PRIVATE_KEY": "S87-45, Web Push (ADR 0194 §2)",
+    "TRANIBOR_WEB_PUSH_VAPID_PRIVATE_KEY": "S89-45, Web Push (ADR 0194 §2)",
 }
 
 
@@ -225,7 +225,7 @@ def _strings(node: object) -> Iterator[str]:
 
 
 def _secrets_env() -> tuple[list[str], list[str]]:
-    """The variables `secrets.env` holds, as the bundle declares them for `choregos local init` (S87-28)."""
+    """The variables `secrets.env` holds, as the bundle declares them for `choregos local init` (S89-28)."""
     declared = _bundle()["x-secrets-env"]
     return list(declared["required"]), list(declared.get("optional") or [])
 
@@ -421,7 +421,7 @@ def test_every_platform_service_says_personal() -> None:
         }:
             continue
         assert _env(service).get("TRANIBOR_ENV") == PERSONAL_ENVIRONMENT, (
-            f"{name}: `TRANIBOR_ENV: {PERSONAL_ENVIRONMENT}`, the posture of ADR 0228"
+            f"{name}: `TRANIBOR_ENV: {PERSONAL_ENVIRONMENT}`, the posture of ADR 0242"
         )
 
 
@@ -429,7 +429,7 @@ def test_every_platform_service_says_personal() -> None:
 
 
 def test_no_platform_service_mounts_the_docker_socket() -> None:
-    """ADR 0227 §6: whoever holds the socket can `docker inspect` the container that carries the person's
+    """ADR 0241 §6: whoever holds the socket can `docker inspect` the container that carries the person's
     subscription token. No platform container holds it, by a volume or by `DOCKER_HOST`."""
     platform = _platform_services()
     assert {API, WORKER, WEB, EDGE, POSTGRES, EGRESS} <= set(platform)
@@ -466,7 +466,7 @@ def test_only_the_edge_publishes_and_on_loopback() -> None:
     for name, service in _services().items():
         ports = service.get("ports") or []
         if name != EDGE:
-            assert not ports, f"{name} publishes {ports}: only the edge does (ADR 0228 §6)"
+            assert not ports, f"{name} publishes {ports}: only the edge does (ADR 0242 §6)"
             continue
         assert len(ports) == 1, "the edge publishes its loopback listener, and nothing else"
         for port in ports:
@@ -488,7 +488,7 @@ def test_the_runs_network_is_internal_and_holds_no_platform_service_but_the_edge
 
 
 def test_the_runs_network_is_the_one_a_runner_s_policy_names_by_default() -> None:
-    """A person's runner attaches each run's containers to its policy's `runs.network` (S87-25), by default
+    """A person's runner attaches each run's containers to its policy's `runs.network` (S89-25), by default
     the contract's: the bundle's `runs` network carries that name, so a runner whose policy leaves it out
     starts its runs where the edge and the egress proxy are, not on a network compose never made."""
     runs = _bundle()["networks"]["runs"]
@@ -500,7 +500,7 @@ def test_the_runs_network_is_the_one_a_runner_s_policy_names_by_default() -> Non
 
 
 def test_the_owner_s_private_key_and_the_data_directory_are_mounted_nowhere() -> None:
-    """ADR 0228 §4: the API holds the public half of the owner key only; no service mounts the data
+    """ADR 0242 §4: the API holds the public half of the owner key only; no service mounts the data
     directory, which holds the private half and `secrets.env`."""
     for name, service in _services().items():
         for mount in _mounts(service):
@@ -541,7 +541,7 @@ def test_the_long_running_services_come_back_after_a_restart() -> None:
 
 def test_no_literal_secret() -> None:
     """Every secret is a required variable of `secrets.env`, which `choregos local init` generates at mode
-    0600 (ADR 0228 §7): the file names it, never its value, and refuses to start without it."""
+    0600 (ADR 0242 §7): the file names it, never its value, and refuses to start without it."""
     required, optional = _secrets_env()
     used: set[str] = set()
     for name, service in _services().items():
@@ -593,7 +593,7 @@ def _passwords_in(value: str) -> list[tuple[str, str, str]]:
 
 
 def test_no_service_can_receive_a_subscription_credential() -> None:
-    """ADR 0227 §6: none of the bundle's services, the person's runner included, can be handed a
+    """ADR 0241 §6: none of the bundle's services, the person's runner included, can be handed a
     subscription: no variable of one is named, none passes a host's value through, and no `env_file` can
     carry one in (the runner keeps its token in its own keychain, given on standard input)."""
     for name, service in _services().items():
@@ -661,7 +661,7 @@ def test_the_api_reads_the_personal_posture_from_the_bundle(monkeypatch: pytest.
     loopback = f"http://127.0.0.1:{_loopback_port()}"
     assert settings.env == PERSONAL_ENVIRONMENT
     assert not settings.dev_login_enabled and not settings.fakes
-    assert settings.outposts, "TRANIBOR_OUTPOSTS is on: the personal runner is an outpost (ADR 0226)"
+    assert settings.outposts, "TRANIBOR_OUTPOSTS is on: the personal runner is an outpost (ADR 0240)"
     assert settings.personal_runners_on
     assert settings.outposts_door_signing_key and settings.outposts_door_keys
     assert settings.outposts_door_origin == f"http://{EDGE}:8080", "the door, as the runner reaches it"
@@ -696,7 +696,7 @@ def test_the_workers_place_runs_at_the_outpost_and_hand_them_the_edge(
     settings = OrchestratorSettings(_env_file=None)
     assert settings.env == PERSONAL_ENVIRONMENT
     assert settings.executor_kind == "outpost", (
-        "the orchestrator's executor is the outpost alone (ADR 0226 §6)"
+        "the orchestrator's executor is the outpost alone (ADR 0240 §6)"
     )
     assert "TRANIBOR_EXECUTORS_ALLOWED" not in _env(_services()[WORKER]), "no second executor"
     assert urlsplit(settings.callback_url).hostname == EDGE
@@ -749,7 +749,7 @@ def test_the_edge_listens_once_per_door() -> None:
 
 
 def test_the_edge_sets_the_door_from_the_listener_over_the_client_s() -> None:
-    """ADR 0228 §6: each listener SETS `X-Choregos-Door`, replacing what a client sent; nothing adds to it
+    """ADR 0242 §6: each listener SETS `X-Choregos-Door`, replacing what a client sent; nothing adds to it
     or sets it anywhere else."""
     for door, listener in _listeners().items():
         lines = [b.head for b in listener.site.body if b.head[:1] == ["request_header"]]
@@ -827,7 +827,7 @@ def test_the_edge_s_upstreams_are_the_bundle_s_services() -> None:
 
 def test_compose_reads_the_bundle(tmp_path: Path) -> None:
     """`docker compose config` reads the file with a generated `secrets.env`, every profile on. Skipped
-    where no Docker CLI with Compose is installed; the CI job `personal-install` (S87-32) starts it."""
+    where no Docker CLI with Compose is installed; the CI job `personal-install` (S89-32) starts it."""
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CHOREGOS_", "TRANIBOR_"))}
     docker = shutil.which("docker")
     version = [docker or "docker", "compose", "version"]

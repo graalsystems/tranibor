@@ -1,6 +1,6 @@
-# Trial 2026-12: Claude Code on a person's own subscription (S87-07)
+# Trial 2026-12: Claude Code on a person's own subscription (S89-07)
 
-Story S87-07 measures what the runner needs to run Claude Code on its owner's subscription (ADR 0226, ADR 0227):
+Story S89-07 measures what the runner needs to run Claude Code on its owner's subscription (ADR 0240, ADR 0241):
 which variables the CLI reads, what it answers when it is signed out or at a usage limit, whether a conversation
 reloads, and which hosts it reaches. Half of it is read from the pinned packages' source, here, without a token; the
 other half needs the subscription's owner and their own token, on their own machine.
@@ -14,7 +14,7 @@ other half needs the subscription's owner and their own token, on their own mach
 - the CLI pays with a subscription token from `CLAUDE_CODE_OAUTH_TOKEN`, and reads its configuration from
   `CLAUDE_CONFIG_DIR` (else `~/.claude`);
 - `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and an `apiKeyHelper` outrank a subscription: the runner removes them
-  from the CLI's environment (S87-21);
+  from the CLI's environment (S89-21);
 - `initialize` announces `loadSession`; `authMethods` are offered only to a client that declares terminal
   authentication, which the runner never does: it never offers a sign-in;
 - signed out, a turn whose result says "Please run /login" fails with the ACP error `-32000` "Authentication

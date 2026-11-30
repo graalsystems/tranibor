@@ -1,4 +1,4 @@
-"""The owner ticket (ADR 0228 §4): what `choregos local open` signs and `POST /auth/owner` verifies."""
+"""The owner ticket (ADR 0242 §4): what `choregos local open` signs and `POST /auth/owner` verifies."""
 
 from __future__ import annotations
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A machine account holding a membership does not become a second person (S87-10, ADR 0228 §2)
+"""A machine account holding a membership does not become a second person (S89-10, ADR 0242 §2)
 
 `choregos_sole_member()` (migration `8a00629d828e`) refuses a membership for a second person and accepts a
 machine account's (`users.is_service`, ADR 0131). Turning that account into a person afterwards
@@ -64,7 +64,7 @@ BEGIN
   END IF;
   PERFORM set_config('app.current_orgs', coalesce(scope, ''), true);
   IF other IS NOT NULL THEN
-    RAISE EXCEPTION 'choregos_sole_member: this installation is personal and holds one person (ADR 0228): '
+    RAISE EXCEPTION 'choregos_sole_member: this installation is personal and holds one person (ADR 0242): '
       'user % already holds a membership, user % holds one and may not become a person', other, NEW.id
       USING ERRCODE = 'check_violation';
   END IF;
@@ -93,7 +93,7 @@ BEGIN
   END IF;
   PERFORM set_config('app.current_orgs', coalesce(scope, ''), true);
   IF other IS NOT NULL THEN
-    RAISE EXCEPTION 'choregos_sole_member: this installation is personal and holds one person (ADR 0228): '
+    RAISE EXCEPTION 'choregos_sole_member: this installation is personal and holds one person (ADR 0242): '
       'user % already holds a membership, a membership for user % is refused', other, NEW.user_id
       USING ERRCODE = 'check_violation';
   END IF;
@@ -122,7 +122,7 @@ BEGIN
   END IF;
   PERFORM set_config('app.current_orgs', coalesce(scope, ''), true);
   IF other IS NOT NULL THEN
-    RAISE EXCEPTION 'choregos_sole_member: this installation is personal and holds one person (ADR 0228): '
+    RAISE EXCEPTION 'choregos_sole_member: this installation is personal and holds one person (ADR 0242): '
       'user % already holds a membership, a membership for user % is refused', other, NEW.user_id
       USING ERRCODE = 'check_violation';
   END IF;
@@ -140,7 +140,7 @@ SQLITE_BODY = (
     "AND EXISTS (SELECT 1 FROM memberships m JOIN users u ON u.id = m.user_id "
     "WHERE m.user_id <> NEW.id AND NOT u.is_service) "
     "BEGIN SELECT RAISE(ABORT, 'choregos_sole_member: this installation is personal and holds one person "
-    "(ADR 0228): a user holding a membership may not become a second person'); END"
+    "(ADR 0242): a user holding a membership may not become a second person'); END"
 )
 
 

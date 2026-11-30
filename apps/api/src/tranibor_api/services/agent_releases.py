@@ -757,7 +757,7 @@ def _vote_age(principal: Principal, step_up_minutes: int, decision: str, *, alon
 
     An approval asks it of anyone (`step_up_minutes`). A personal installation's sole member deciding alone
     is asked it for every vote, a rejection and a cancellation included, whether or not the vote waives
-    anything (ADR 0228 §3): freshness is what stands in for the second person."""
+    anything (ADR 0242 §3): freshness is what stands in for the second person."""
     if alone:
         return require_fresh_alone(principal, step_up_minutes, gesture=f"{_VOTING[decision]} this release")
     if decision == "approve":
@@ -779,7 +779,7 @@ async def decide_release(
     to approve, neither the requester nor the revision's author when `separation_of_duties`, never twice,
     and a compare-and-set on the pointer that production moves from.
 
-    A personal installation's one person (ADR 0228 §3) approves alone what they asked for or wrote, and
+    A personal installation's one person (ADR 0242 §3) approves alone what they asked for or wrote, and
     their approval is the count when the policy asks for more than one. Every vote that person casts, a
     rejection and a cancellation included, needs a sign-in no older than the policy's `step_up_minutes`
     (`require_fresh_alone`), whether or not the policy asked anything of another person; the vote and its
@@ -829,7 +829,7 @@ async def decide_release(
                     )
                 met_alone.append("separation_of_duties")
         if required > 1 and alone:
-            # Nobody else will ever approve (ADR 0228 §3): the one person's approval is the count.
+            # Nobody else will ever approve (ADR 0242 §3): the one person's approval is the count.
             met_alone.append(f"approvals:{required}")
             required = 1
         if any(d.get("by", "").lower() == me and d.get("decision") == "approve" for d in decisions):

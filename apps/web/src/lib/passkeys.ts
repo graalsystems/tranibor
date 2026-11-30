@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Passkeys on a personal installation's relay door (ADR 0228 §4): what passes between the API's JSON and the
+ * Passkeys on a personal installation's relay door (ADR 0242 §4): what passes between the API's JSON and the
  * browser's WebAuthn.
  *
  * The API speaks WebAuthn's JSON (`PublicKeyCredentialCreationOptionsJSON`, `RegistrationResponseJSON`...), with
@@ -136,7 +136,7 @@ export async function getAssertion(publicKey: Json): Promise<Json> {
   return credentialJson(got as PublicKeyCredential);
 }
 
-/** Whether a refused gesture's step-up asks for a passkey (the relay door's way, ADR 0228 §4). */
+/** Whether a refused gesture's step-up asks for a passkey (the relay door's way, ADR 0242 §4). */
 export function asksForPasskey(problem: { errors?: unknown[] }): boolean {
   const first = (problem.errors ?? [])[0] as { error?: string; reauth?: string } | undefined;
   return first?.error === "step_up_required" && first.reauth === PASSKEY_REAUTH;

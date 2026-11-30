@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""What `choregos local status|doctor --json` prints (S87-08, ADR 0229 §2): one closed shape, the only
+"""What `choregos local status|doctor --json` prints (S89-08, ADR 0243 §2): one closed shape, the only
 one the desktop app reads, held the same by the schema and the model.
 
-Contract only: `choregos local` (S87-28) prints it and `packages/cli/tests/test_local_commands.py`
-validates every `--json` output against the schema then; the desktop app's supervisor (S87-48)
+Contract only: `choregos local` (S89-28) prints it and `packages/cli/tests/test_local_commands.py`
+validates every `--json` output against the schema then; the desktop app's supervisor (S89-48)
 replays fixtures that validate against it. Here, the schema and the model cannot drift apart.
 """
 
@@ -128,7 +128,7 @@ def test_the_states_are_the_same_closed_list_in_the_schema_and_the_model(
 
 
 def test_a_field_the_shape_does_not_describe_is_refused_at_every_level() -> None:
-    """The app and the CLI are of one release (ADR 0229, "Unchanged, on purpose"): a field the app
+    """The app and the CLI are of one release (ADR 0243, "Unchanged, on purpose"): a field the app
     does not know is a bug of the CLI, not a later need."""
     status = _json("local-status.example.json")
     for path in (
@@ -144,7 +144,7 @@ def test_a_field_the_shape_does_not_describe_is_refused_at_every_level() -> None
 
 
 def test_a_runner_announces_its_providers_by_name_and_never_a_credential() -> None:
-    """ADR 0227: the subscription's token lives with the runner; what the status says is a name."""
+    """ADR 0241: the subscription's token lives with the runner; what the status says is a name."""
     status = _json("local-status.example.json")
     for name in ("claude", "codex", "a-provider"):
         assert _both(_changed(status, ("runner", "providers"), [name])) == (True, True), name
@@ -222,7 +222,7 @@ def test_the_relay_says_off_being_paired_or_on_under_its_hostname(
     ],
 )
 def test_a_console_url_is_on_the_loopback_door(url: str, accepted: bool) -> None:
-    """ADR 0229 §7: the console window stays on the loopback origin; the URL `open --print-url`
+    """ADR 0243 §7: the console window stays on the loopback origin; the URL `open --print-url`
     returns, ticket and all, is never another origin's."""
     status = _json("local-status.example.json")
     assert _both(status | {"open_url": url}) == (accepted, accepted), url

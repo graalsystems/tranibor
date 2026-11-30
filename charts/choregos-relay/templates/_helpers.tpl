@@ -80,7 +80,7 @@ found later than a render that fails.
 {{- end -}}
 {{- end -}}
 {{- if lt (int64 ($relay.retentionDays | default 0)) 1 -}}
-{{- fail "relay.retentionDays is required and at least 1: a relay keeps its metadata lines for a fixed retention, which its operator sets (ADR 0230 §7)" -}}
+{{- fail "relay.retentionDays is required and at least 1: a relay keeps its metadata lines for a fixed retention, which its operator sets (ADR 0244 §7)" -}}
 {{- end -}}
 {{- range $name, $value := $relay.limits -}}
 {{- if lt (int64 $value) 1 -}}
@@ -111,10 +111,10 @@ close every connection). Placement annotations pass.
 {{- $k := lower $key -}}
 {{- $v := lower (toString $value) -}}
 {{- if regexMatch "(ssl|cert|https|http2|http3|http-ports|tls-ports|proxy-?protocol|proxy_protocol|proxyprotocol)" $k -}}
-{{- fail (printf "passthrough.annotations: %q would terminate TLS or rewrite the stream in front of the relay, which never terminates it (ADR 0230 §4)" $key) -}}
+{{- fail (printf "passthrough.annotations: %q would terminate TLS or rewrite the stream in front of the relay, which never terminates it (ADR 0244 §4)" $key) -}}
 {{- end -}}
 {{- if and (regexMatch "protocols?$" $k) (regexMatch "(http|ssl|tls)" $v) -}}
-{{- fail (printf "passthrough.annotations: %q=%q would terminate TLS or proxy HTTP in front of the relay, which never terminates it (ADR 0230 §4)" $key (toString $value)) -}}
+{{- fail (printf "passthrough.annotations: %q=%q would terminate TLS or proxy HTTP in front of the relay, which never terminates it (ADR 0244 §4)" $key (toString $value)) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}

@@ -1,4 +1,4 @@
-"""A personal installation holds one person, on every path that writes a membership (S87-10, ADR 0228 §2).
+"""A personal installation holds one person, on every path that writes a membership (S89-10, ADR 0242 §2).
 
 The suite's own database, SQLite, carries the rule as the migrations lay it there (`create_all` lays the
 same triggers, a test below compares them), so every path is proven on every run. The posture is written
@@ -58,7 +58,7 @@ def _refused_as_one_person(response: Any) -> None:
     assert problem["code"] == "one_person", problem
     # The refusal names the record that decides it, and the way out.
     assert "personal" in problem["detail"] and "`installation`" in problem["detail"], problem
-    assert "ADR 0228" in problem["detail"], problem
+    assert "ADR 0242" in problem["detail"], problem
 
 
 async def _sign_in(client: AsyncClient, email: str) -> Any:
@@ -287,7 +287,7 @@ async def test_outside_the_personal_posture_a_machine_account_becomes_a_person_a
 
 
 async def test_the_posture_is_written_once(app: Any) -> None:
-    """No conversion (ADR 0228 §9): the row is neither changed nor removed, and a second record keeps the
+    """No conversion (ADR 0242 §9): the row is neither changed nor removed, and a second record keeps the
     first."""
     from tranibor_api.db.session import session_scope
     from tranibor_api.personal_installation import record_posture, recorded_posture

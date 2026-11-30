@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A software WebAuthn authenticator for tests, on `cryptography` alone (ADR 0228 §4, S87-14).
+"""A software WebAuthn authenticator for tests, on `cryptography` alone (ADR 0242 §4, S89-14).
 
 It answers `navigator.credentials.create` and `navigator.credentials.get` as a browser would hand the result
 to the console: `PublicKeyCredential.toJSON()`, base64url everywhere. It holds one P-256 key (ES256) per

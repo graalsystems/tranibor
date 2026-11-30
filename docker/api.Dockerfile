@@ -69,7 +69,7 @@ COPY tests/fixtures/repos tests/fixtures/repos
 # workers run: it stays out of the image. Nor is the outpost daemon (ADR 0147): it is the program an
 # outpost's operator runs in their own network, with an image of its own (`outpost.Dockerfile`), and
 # the platform serves its door without ever importing it.
-# The shims of those two stay out as well (ADR 0176 R2). Nor is the SNI relay (ADR 0230 §1): a program its
+# The shims of those two stay out as well (ADR 0176 R2). Nor is the SNI relay (ADR 0244 §1): a program its
 # operator runs elsewhere, which nothing of the core imports.
 # The procurement plugin's command (ADR 0202) runs in its own job image: not installed here either. Nor
 # is the test kit, which only the suites import.

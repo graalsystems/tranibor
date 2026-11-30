@@ -9,7 +9,7 @@ import { countdown, pairingCodeIn, secondsLeft } from "@/lib/device-pairing";
 import { encodeQr, qrPath, versionFor } from "@/lib/qr";
 
 /**
- * A phone paired from the computer (ADR 0228 §4, S87-13). My account › Devices, on the computer, asks for a
+ * A phone paired from the computer (ADR 0242 §4, S89-13). My account › Devices, on the computer, asks for a
  * pairing and shows its link as a QR code; the phone's `/pair` page reads the code from the fragment, takes it
  * out of the address and posts it once. The QR encoder has no dependency: it is held to what a reference
  * encoder (python-qrcode 8, byte mode, same version, level and mask) writes, module for module.

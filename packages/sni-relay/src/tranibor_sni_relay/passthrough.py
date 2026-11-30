@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The relay server: it routes a phone's TLS by SNI to its installation and never terminates it.
 
-Two listeners (ADR 0230 §3-4, `relay.yaml`):
+Two listeners (ADR 0244 §3-4, `relay.yaml`):
 
 - **the SNI listener** (443 in production, `*.<relay-domain>`), plain TCP. For each phone connection
   it checks the client address's rate before reading anything, reads the ClientHello within bounds
@@ -86,13 +86,13 @@ __all__ = ["Relay", "RelayConfig", "RelayConfigError", "RelayLimits"]
 @dataclass(frozen=True)
 class RelayConfig:
     """What the relay's operator sets. There is no field for a certificate or a key of the SNI
-    listener: the relay has none for any `<id>` name (ADR 0230 §4)."""
+    listener: the relay has none for any `<id>` name (ADR 0244 §4)."""
 
     #: `<relay-domain>`: an installation's name is `<id>.<relay-domain>`.
     domain: str
     #: Where the metadata lines are written.
     metadata_path: Path
-    #: How long a metadata line is kept. Required: a relay without one refuses to start (ADR 0230 §7).
+    #: How long a metadata line is kept. Required: a relay without one refuses to start (ADR 0244 §7).
     retention: timedelta | None
     #: The relay's own host, which agents dial (pairing, control, dial-backs). The domain by default.
     own_host: str | None = None

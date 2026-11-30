@@ -134,7 +134,7 @@ class PluginTracker:
             for c in found.get("comments") or []
         ]
         raw_fields = {str(k): v for k, v in dict(found.get("fields") or {}).items() if k != TRACKER_FIELD}
-        # A forge's server (a Forgejo one) names its assignees' ids and their instance (ADR 0233 §8).
+        # A forge's server (a Forgejo one) names its assignees' ids and their instance (ADR 0247 §8).
         assignee_ids, assignee_forge = from_plugin(found, self.server)
         return WorkItemData(
             key=key,

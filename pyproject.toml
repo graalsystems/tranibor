@@ -26,7 +26,7 @@ dependencies = [
   "tranibor-procurement",
   # The Vault transit key wrapper (ADR 0103, S80-19): an extension, inert until `TRANIBOR_VAULT_ADDR` is set.
   "tranibor-vault-transit",
-  # The SNI relay and the installation's relay agent (ADR 0230): a program of its own, which nothing of the
+  # The SNI relay and the installation's relay agent (ADR 0244): a program of its own, which nothing of the
   # core imports; installed here so that the workspace's tests and type checks see it.
   "tranibor-sni-relay",
   # The former names (ADR 0176 R2): empty wheels that ship the `choregos_*` import aliases.

@@ -42,7 +42,7 @@ PACKAGES = [
 
 #: Packages born after the rename: they never had a `choregos_*` name, so there is nothing to alias.
 BORN_AFTER_THE_RENAME = {
-    # The SNI relay and its agent (ADR 0230, S87-42).
+    # The SNI relay and its agent (ADR 0244, S89-42).
     "sni_relay",
 }
 

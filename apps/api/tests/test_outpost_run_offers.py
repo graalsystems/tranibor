@@ -1,8 +1,8 @@
-"""The outpost executor over the platform's port (S87-17, ADR 0226 §6, §8): `DatabaseRunOffers` places a run's
+"""The outpost executor over the platform's port (S89-17, ADR 0240 §6, §8): `DatabaseRunOffers` places a run's
 offer on its work owner's runner and on no one else's, reads it back as the door moves it, and withdraws it.
 
 The executor is the adapters' (`OutpostRunExecutor`); the door, the daemons and the run are the runs lane's
-kit (S87-16). Here the executor starts the run, one of the owner's machines claims it, and the token is minted
+kit (S89-16). Here the executor starts the run, one of the owner's machines claims it, and the token is minted
 at that claim only."""
 
 from __future__ import annotations
@@ -112,7 +112,7 @@ async def test_cancel_withdraws_and_the_claiming_machine_is_told(client: AsyncCl
 
 async def test_never_another_person_s_runner(client: AsyncClient, org: str) -> None:
     """Bob has a runner and Ada has none: Ada's run is refused, never offered to Bob's machine; and the
-    service refuses an offer whose work owner is not the runner's owner (ADR 0226 §8)."""
+    service refuses an offer whose work owner is not the runner's owner (ADR 0240 §8)."""
     from tranibor_adapters.executor.outpost_runs import RunNotOffered
     from tranibor_api.db.session import session_scope
     from tranibor_api.services import outpost_runs

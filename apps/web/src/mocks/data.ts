@@ -2349,7 +2349,7 @@ export const agentCredentials: AgentCredential[] = [
   },
 ];
 
-/** The demo person's passkeys (ADR 0228 §4): the demo simulates a personal installation's relay door. */
+/** The demo person's passkeys (ADR 0242 §4): the demo simulates a personal installation's relay door. */
 let myPasskeys: Passkey[] = [];
 
 /** Random bytes in base64url, as the API writes a WebAuthn challenge or user handle. */
@@ -3801,7 +3801,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     } as T;
   }
   if (deviceCode && method === "POST") return undefined as T;
-  // Passkeys (ADR 0228 §4): the options name the page's own host as RP ID, so a browser's authenticator (or a
+  // Passkeys (ADR 0242 §4): the options name the page's own host as RP ID, so a browser's authenticator (or a
   // test's virtual one) can answer them; the demo keeps what is registered and verifies nothing.
   if (method === "GET" && bare === "/me/passkeys") return { items: structuredClone(myPasskeys) } as T;
   if (method === "POST" && bare === "/me/passkeys/options") {

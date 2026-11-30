@@ -13,7 +13,7 @@ import type { DevicePairing } from "@/lib/types";
 
 type Refusal = "stale" | "elsewhere" | "no-relay" | "failed";
 
-/** What a refused creation says, by the API's answer (ADR 0228 §4). */
+/** What a refused creation says, by the API's answer (ADR 0242 §4). */
 function refusalOf(error: unknown): { refusal: Refusal; detail: string } {
   const detail = error instanceof Error ? error.message : String(error);
   if (error instanceof ApiError) {
@@ -26,7 +26,7 @@ function refusalOf(error: unknown): { refusal: Refusal; detail: string } {
 }
 
 /**
- * My account › Devices, on the computer a personal installation runs on: pairing a phone (ADR 0228 §4).
+ * My account › Devices, on the computer a personal installation runs on: pairing a phone (ADR 0242 §4).
  *
  * The owner, signed in on the loopback door less than ten minutes ago, asks for a pairing: a link to the relay
  * (`https://<relay host>/pair#<code>`) valid five minutes and exchanged once, shown here as a QR code for the

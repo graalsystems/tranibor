@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The policy `sandbox.personal_runner` (S87-08, ADR 0226 §9, ADR 0227 §2): an addition only.
+"""The policy `sandbox.personal_runner` (S89-08, ADR 0240 §9, ADR 0241 §2): an addition only.
 
 A policy that does not write it reads the platform's defaults (`never`, `[gateway]`, `refused`), so
 every policy stored before it means what it meant; the personal posture's own defaults (`required`,
-`[subscription]`, ADR 0228 §8) are applied by placement, not by the contract. Placement
-(`activities/placement.py`, S87-18) reads it; here, the schema and the model say the same thing.
+`[subscription]`, ADR 0242 §8) are applied by placement, not by the contract. Placement
+(`activities/placement.py`, S89-18) reads it; here, the schema and the model say the same thing.
 """
 
 from __future__ import annotations

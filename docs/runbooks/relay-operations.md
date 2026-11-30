@@ -1,7 +1,7 @@
 # Relay operations
 
 For whoever operates a relay ([`docs/relay.md`](../relay.md),
-[ADR 0230](../adr/0230-a-hosted-relay-reaches-a-personal-installation-by-tls-passthrough.md)): abuse
+[ADR 0244](../adr/0244-a-hosted-relay-reaches-a-personal-installation-by-tls-passthrough.md)): abuse
 reports and suspension, rotating keys and certificates, moving the relay, certificate limits and the
 Public Suffix List, incidents, and the personal data the relay holds.
 
@@ -129,7 +129,7 @@ Encrypt by default), and every id shares one registered domain (for `relay.examp
 - **Certificate limits.** Let's Encrypt limits the new certificates issued per registered domain per
   week, for all ids together. Past it, new installations cannot obtain a certificate until the window
   moves; renewals are counted differently. Read the current figures at Let's Encrypt's rate-limits page
-  before opening a relay to the public: they are not verified here (ADR 0230).
+  before opening a relay to the public: they are not verified here (ADR 0244).
 - **One domain for everybody.** Without an entry on the Public Suffix List, a browser treats every id
   as the same site for some purposes, another id's page can set cookies for the whole domain (the
   installation's session cookie is `__Host-` and is not exposed to that), and a blocklist that flags one
@@ -144,7 +144,7 @@ repository, proven by a `_psl` TXT record; merging takes weeks to months and bro
 still; read the list's guidelines first), which makes each `<id>.relay.example.com` a registered
 domain of its own; or ask
 Let's Encrypt for a rate-limit adjustment for the domain. One of the two is a prerequisite of opening a
-relay to the public (ADR 0230, "Consequences").
+relay to the public (ADR 0244, "Consequences").
 
 The same Certificate Transparency search is, until a story automates it, how to spot a certificate on
 an `<id>` name whose key is not the installation's (see the incidents below).

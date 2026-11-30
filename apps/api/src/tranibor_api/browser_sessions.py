@@ -91,7 +91,7 @@ async def check_session(
 #: no API token (`chg_`) looks like it.
 SURFACE_PREFIX = "chs_"
 SURFACE_PURPOSE = "surface-session"
-#: A personal runner's daemon enrolling through the device flow (ADR 0234 §10): a bearer of the same shape,
+#: A personal runner's daemon enrolling through the device flow (ADR 0248 §10): a bearer of the same shape,
 #: whose session opens two routes, lives `RUNNER_SESSION_TTL` and is never renewed (`deps.runner_session`).
 RUNNER_KIND = "runner"
 SURFACE_KINDS = ("cli", "editor", RUNNER_KIND)

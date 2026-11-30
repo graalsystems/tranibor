@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""`choregos-outpost personal enrol`: a person enrols their machine with the device flow (S87-85, ADR 0234).
+"""`choregos-outpost personal enrol`: a person enrols their machine with the device flow (S89-85, ADR 0248).
 
 The platform is the fake one (`FakePlatform`, with its `FakeDoor`), reached without a socket or served on the
 loopback for the command line. What is proved: the device request is a runner's and carries this machine's own

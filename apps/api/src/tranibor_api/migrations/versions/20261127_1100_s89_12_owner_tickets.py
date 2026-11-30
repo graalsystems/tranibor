@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The owner tickets taken: `owner_tickets` (ADR 0228 §4, S87-12)
+"""The owner tickets taken: `owner_tickets` (ADR 0242 §4, S89-12)
 
 `POST /auth/owner` records each owner ticket's `jti`, unique, in the transaction that opens the session: a
 ticket opens one session, whatever the replica that receives it. Forced RLS, platform scope only, like

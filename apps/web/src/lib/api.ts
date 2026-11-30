@@ -397,7 +397,7 @@ export async function problemOf(response: Response): Promise<Problem> {
 
 /**
  * The pages a person reaches signed out: the sign-in page, the page the owner key signs in on (`/auth/owner`,
- * ADR 0228 §4), and the page a phone's pairing link opens (`/pair`), neither of which may be sent to `/login`
+ * ADR 0242 §4), and the page a phone's pairing link opens (`/pair`), neither of which may be sent to `/login`
  * before it has posted what its fragment carries.
  */
 export function isSignInPage(pathname: string): boolean {
@@ -430,7 +430,7 @@ function asksForReauthentication(problem: { errors?: unknown[] }): boolean {
 function versLaReauthentification(problem: { errors?: unknown[] }): void {
   if (typeof window === "undefined") return;
   const ici = window.location.pathname + window.location.search;
-  // On a personal installation's relay door the way to authenticate again is a passkey (ADR 0228 §4): the
+  // On a personal installation's relay door the way to authenticate again is a passkey (ADR 0242 §4): the
   // sign-in page asks for it, then comes back here. Elsewhere, the identity provider's re-authentication.
   const target = asksForPasskey(problem)
     ? `/login?reauth=passkey&next=${encodeURIComponent(ici)}`
@@ -624,13 +624,13 @@ export const api = {
   },
   logout: () => request<void>("/auth/logout", { method: "POST" }),
   /**
-   * How a person signs in on the door this page came through (ADR 0228 §4): an organisation's identity
+   * How a person signs in on the door this page came through (ADR 0242 §4): an organisation's identity
    * provider, or, on a personal installation, the methods of its loopback or relay door.
    */
   authMethods: () => request<AuthMethods>("/auth/methods"),
   /**
    * Exchanges the owner ticket `choregos local open` put in the fragment of `/auth/owner` for a session, on
-   * the loopback door (ADR 0228 §4). A refusal is the caller's to show: a 401 here is a stale or used link,
+   * the loopback door (ADR 0242 §4). A refusal is the caller's to show: a 401 here is a stale or used link,
    * not a dead session, so it does not send the page to `/login`.
    */
   signInAsOwner: async (ticket: string): Promise<void> => {
@@ -645,7 +645,7 @@ export const api = {
     if (!response.ok) throw new ApiError(response.status, await problemOf(response));
   },
   /**
-   * A one-time link that pairs a phone, created by the owner on the computer's loopback door (ADR 0228 §4): its
+   * A one-time link that pairs a phone, created by the owner on the computer's loopback door (ADR 0242 §4): its
    * `url` carries the code in its fragment, to show as a QR code. A refusal is the caller's to show: a 401
    * `step_up_required` here asks for a new owner ticket (`choregos local open`), not the identity provider's
    * re-authentication, which a personal installation does not have.
@@ -664,7 +664,7 @@ export const api = {
   },
   /**
    * Exchanges the code a pairing link carried in its fragment for a session of this phone, on the relay door
-   * (ADR 0228 §4). A 401 is a stale or used link, the caller's to show: it does not send the page to `/login`.
+   * (ADR 0242 §4). A 401 is a stale or used link, the caller's to show: it does not send the page to `/login`.
    */
   exchangeDevicePairing: async (code: string): Promise<void> => {
     if (IS_MOCK) return;
@@ -677,10 +677,10 @@ export const api = {
     });
     if (!response.ok) throw new ApiError(response.status, await problemOf(response));
   },
-  /** The caller's passkeys, newest first: names and dates, never a key (ADR 0228 §4). */
+  /** The caller's passkeys, newest first: names and dates, never a key (ADR 0242 §4). */
   listMyPasskeys: () => request<PasskeyList>("/me/passkeys"),
   /**
-   * The options of a passkey's registration, issued to this session, on the relay door (ADR 0228 §4): `public_key`
+   * The options of a passkey's registration, issued to this session, on the relay door (ADR 0242 §4): `public_key`
    * goes to `navigator.credentials.create`.
    */
   startMyPasskeyRegistration: () =>
@@ -691,7 +691,7 @@ export const api = {
   /** Deletes one of the caller's passkeys: every session it opened ends with it, this one included. */
   deleteMyPasskey: (id: string) => request<void>(`/me/passkeys/${encodeURIComponent(id)}`, { method: "DELETE" }),
   /**
-   * The options of a passkey sign-in or re-authentication, on the relay door (ADR 0228 §4): `public_key` goes to
+   * The options of a passkey sign-in or re-authentication, on the relay door (ADR 0242 §4): `public_key` goes to
    * `navigator.credentials.get`. Read without a session, so a refusal never sends the page to `/login`.
    */
   startPasskeySignIn: async (): Promise<PasskeyAssertionOptions> => {
@@ -708,7 +708,7 @@ export const api = {
   },
   /**
    * Posts a passkey's assertion: it opens a session on the relay door, or re-authenticates the current one
-   * (ADR 0228 §4). A 401 is an assertion that did not verify, the caller's to show: it does not go to `/login`.
+   * (ADR 0242 §4). A 401 is an assertion that did not verify, the caller's to show: it does not go to `/login`.
    */
   signInWithPasskey: async (credential: Record<string, unknown>): Promise<void> => {
     if (IS_MOCK) return;

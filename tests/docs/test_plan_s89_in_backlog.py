@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""S87-00: the personal-use plan and the backlog describe the same stories, in an order that can run.
+"""S89-00: the personal-use plan and the backlog describe the same stories, in an order that can run.
 
 `docs/plan/PLAN-2026-11-26-personal-use.md` is handed to workers one story block at a time, and its waves
-are only safe if every story's dependencies are done before it starts. Three properties: every `S87` story
-heading of the plan is a backlog story, the backlog holds no `S87` story the plan does not describe, and in
+are only safe if every story's dependencies are done before it starts. Three properties: every `S89` story
+heading of the plan is a backlog story, the backlog holds no `S89` story the plan does not describe, and in
 the backlog every dependency of a story comes before it. "Before" is the backlog's own order: a lower
 `sprint` (the plan's wave), or the same wave and a lower `priority`.
 
@@ -22,8 +22,8 @@ import yaml
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 PLAN = ROOT / "docs" / "plan" / "PLAN-2026-11-26-personal-use.md"
 BACKLOG = ROOT / "docs" / "plan" / "08-backlog.yaml"
-STREAM = "S87"
-#: `### S87-04 · docs(adr): …`
+STREAM = "S89"
+#: `### S89-04 · docs(adr): …`
 HEADING = re.compile(rf"^### ({STREAM}-\d+[a-z]?) ·", re.M)
 #: `### PP-01 · feat(agents): …`
 OTHER_REPOSITORY = re.compile(r"^### (PP-\d+) ·", re.M)

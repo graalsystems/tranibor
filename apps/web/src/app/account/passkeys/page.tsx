@@ -14,7 +14,7 @@ import { ceremonyFailure, createCredential, passkeysSupported } from "@/lib/pass
 import type { Passkey } from "@/lib/types";
 
 /**
- * My account › Passkeys, on a personal installation (ADR 0228 §4): register one, list them, remove one.
+ * My account › Passkeys, on a personal installation (ADR 0242 §4): register one, list them, remove one.
  *
  * A passkey signs the owner in on the relay door, and re-authenticates them there when a gesture asks for a
  * recent sign-in. It is made for the relay's hostname, so it is registered from a browser that reaches the

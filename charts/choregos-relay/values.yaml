@@ -1,4 +1,4 @@
-# The values of one relay (ADR 0230 §12): the program `choregos-relay`, run by whoever operates a
+# The values of one relay (ADR 0244 §12): the program `choregos-relay`, run by whoever operates a
 # relay. It is not part of a platform's chart and shares nothing with it: a personal installation's
 # relay agent dials this relay, and nothing of the platform depends on it.
 #
@@ -34,14 +34,14 @@ relay:
   # a name an id could take.
   hostname: ""
   # REQUIRED. How long a metadata line is kept, in whole days: the relay refuses to start without one
-  # and deletes older lines (ADR 0230 §7). State it in your terms and notice.
+  # and deletes older lines (ADR 0244 §7). State it in your terms and notice.
   retentionDays: 0
   # Where an owner enters the user code their installation shows. Empty: `https://<own host>/pair`,
   # which this release of the relay does not serve (`docs/relay.md`, "What is not built yet").
   verificationUri: ""
   # A spliced connection across which nothing crossed this long is closed.
   idleTimeoutSeconds: 900
-  # Per installation and per client address (ADR 0230 §8). Past one, the connection is closed and its
+  # Per installation and per client address (ADR 0244 §8). Past one, the connection is closed and its
   # metadata line says which.
   limits:
     concurrentStreams: 32
@@ -51,7 +51,7 @@ relay:
     hellosPerMinute: 12
     pairingsPerMinute: 12
 
-# The relay's database of accounts and installations, and its own signing key (ADR 0230 §12). OFF until
+# The relay's database of accounts and installations, and its own signing key (ADR 0244 §12). OFF until
 # the relay's registry is persistent: this release keeps it in memory, signs nothing of its own and
 # reads neither, so the pod gets no database variable and no signing key, and starts without any Secret
 # (`docs/relay.md`, "What is not built yet"). On, the chart requires `existingSecret`, passes the

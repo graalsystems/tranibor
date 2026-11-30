@@ -1,8 +1,8 @@
-"""S87-17 (ADR 0226 §4, §6): a run on its work owner's runner is offered, waits under that person's name, and
+"""S89-17 (ADR 0240 §4, §6): a run on its work owner's runner is offered, waits under that person's name, and
 is minted nothing when it starts.
 
 The outpost executor declares `claim`: the run token is the door's, minted when one of the owner's machines
-claims the offer (S87-16), so `start_run` mints none and none crosses a Temporal payload. The offer waits in
+claims the offer (S89-16), so `start_run` mints none and none crosses a Temporal payload. The offer waits in
 the platform's queue: at the queue bound (`QUEUE_MAX_MINUTES`, or the run's `queue_timeout_minutes`) the
 orchestrator withdraws it and closes the run `queue_timeout`, as any queued run, and an offer that expired by
 its own bound first closes the run the same way.
@@ -30,7 +30,7 @@ JWT_SHAPE = re.compile(r"eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
 
 async def _ada_s_space_and_runner(setup: Fixture) -> tuple[str, str]:
     """The fixture's project made Ada's personal space (ADR 0134), with the policy that places its runs on her
-    runner (`sandbox.personal_runner`, S87-18), and Ada's runner in its organisation (ADR 0226 §1). Returns
+    runner (`sandbox.personal_runner`, S89-18), and Ada's runner in its organisation (ADR 0240 §1). Returns
     her id and her runner's."""
     from tranibor_api.db.models import Outpost, PolicyDef, Project, User
     from tranibor_api.db.session import session_scope
@@ -140,7 +140,7 @@ async def _run(run_id: str) -> Any:
 
 
 async def test_no_run_token_is_minted_at_start(setup: Fixture, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The token is the claim's (ADR 0226 §4): `start_run` mints none for an executor that declares `claim`,
+    """The token is the claim's (ADR 0240 §4): `start_run` mints none for an executor that declares `claim`,
     none reaches the workflow's history, and the offer the door will hand over holds none."""
     _, runner_id = await _ada_s_space_and_runner(setup)
     run_id, started, minted = await _started_on_the_runner(setup, monkeypatch)
@@ -189,7 +189,7 @@ async def test_an_executor_without_claim_still_gets_its_token(
 
 async def test_queued_with_the_owner_named(setup: Fixture, monkeypatch: pytest.MonkeyPatch) -> None:
     """An offer nobody claimed yet is a run in the queue, waiting for its owner's runner: the run is
-    `queued`, not `running`, and its timeline says for whom it waits (ADR 0226 §6)."""
+    `queued`, not `running`, and its timeline says for whom it waits (ADR 0240 §6)."""
     from tranibor_api.db.models import Event
     from tranibor_api.db.session import session_scope
 

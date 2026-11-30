@@ -1,16 +1,16 @@
-"""S87-21: a run on its person's own subscription, on that person's runner only, never hands the platform its
-token (ADR 0227 §2, §5, §6).
+"""S89-21: a run on its person's own subscription, on that person's runner only, never hands the platform its
+token (ADR 0241 §2, §5, §6).
 
 The daemon of a personal outpost starts the runner with `TRANIBOR_RUN_PLACE=outpost:<id>`,
 `TRANIBOR_RUN_CREDENTIAL=subscription`, `TRANIBOR_RUN_PROVIDER=anthropic`, and the token in
 `CLAUDE_CODE_OAUTH_TOKEN`. The runner refuses such a run anywhere else, opens no model listener for it,
-leaves no gateway variable in its agent's environment (the S87-07 fixture: an API key outranks a
+leaves no gateway variable in its agent's environment (the S89-07 fixture: an API key outranks a
 subscription), scrubs every URL and body it sends the platform, or forwards to an MCP server, by the token's
 exact value and its shapes, uploads no deliverable that holds either, and refuses to push a history that holds
 either, however a merge or a replace ref hides it. A gateway run is unchanged.
 
 The canary matches no subscription shape on purpose: only the exact-value scrub can catch it, so the
-platform's shape refusal (S87-20) cannot be what makes these tests pass.
+platform's shape refusal (S89-20) cannot be what makes these tests pass.
 """
 
 from __future__ import annotations
@@ -360,7 +360,7 @@ async def test_the_scrub_holds_when_the_platform_is_reached_through_a_proxy(
 
 @pytest.mark.asyncio
 async def test_the_scrub_takes_out_the_shapes_without_a_value() -> None:
-    """A provider whose token the runner cannot read (`google` has no variable yet, ADR 0227 §12) is still
+    """A provider whose token the runner cannot read (`google` has no variable yet, ADR 0241 §12) is still
     scrubbed of every subscription shape; a value too short to be a token is not scrubbed by its value."""
     from tranibor_runner.subscription import Scrubber
 
@@ -605,7 +605,7 @@ async def test_no_model_listener_for_a_subscription_run(
     credential: RunCredential,
 ) -> None:
     """With the agent in its own container, a subscription run serves it the MCP and CONNECT listeners and no
-    model listener: the vendor's CLI reaches its provider itself, through the tunnel (ADR 0227 §5). A gateway
+    model listener: the vendor's CLI reaches its provider itself, through the tunnel (ADR 0241 §5). A gateway
     run still gets its model listener and the loopback key."""
     port, _ = serving
     monkeypatch.setenv(TOKEN_VARIABLE, CANARY)
@@ -644,7 +644,7 @@ async def test_the_agent_env_has_no_gateway_variable(
     stage_input: StageInput, runner_settings: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The runner's own environment has every gateway variable and the step carries a gateway key: the agent
-    of a subscription run gets none of them (an API key outranks a subscription, S87-07), and its person's
+    of a subscription run gets none of them (an API key outranks a subscription, S89-07), and its person's
     token, which is what it runs on."""
     outrank = json.loads(FIXTURE.read_text("utf-8"))["credential"]["outrank_a_subscription"]
     named = [name for name in outrank if name.isupper()]
@@ -735,10 +735,10 @@ async def test_a_gateway_run_is_unchanged(
     toy_repo: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """No place, no credential: the run is a gateway run, as every run before ADR 0227. It is not refused, its
+    """No place, no credential: the run is a gateway run, as every run before ADR 0241. It is not refused, its
     agent keeps the gateway's variables, its client sends what it is given, and neither its push nor its
     deliverables are read. Its agent never gets the subscription token the runner's environment holds
-    (S87-22): what it says and writes here is the value as a run could carry it otherwise, in its own text."""
+    (S89-22): what it says and writes here is the value as a run could carry it otherwise, in its own text."""
     monkeypatch.setenv(TOKEN_VARIABLE, CANARY)
     monkeypatch.setenv("ANTHROPIC_API_KEY", "runner-own-key")
     agent_script(
@@ -764,7 +764,7 @@ async def test_a_gateway_run_is_unchanged(
     assert outcome.exit_code is Exit.OK, outcome.detail
     [env] = seen
     assert env["OPENAI_API_KEY"] == stage_input.gateway_key and env["ANTHROPIC_API_KEY"] == "runner-own-key"
-    assert TOKEN_VARIABLE not in env, "S87-22: a subscription token is never a gateway run's agent's"
+    assert TOKEN_VARIABLE not in env, "S89-22: a subscription token is never a gateway run's agent's"
     assert _leaks(platform.sent, CANARY), "a gateway run's client is not the subscription's"
     assert not _events(platform.events, "subscription.token_redacted")
     assert platform.outputs == [("notes.md", f"said {CANARY}\n".encode())]

@@ -6,7 +6,7 @@ be fresh, otherwise a workstation left open would approve in place of its owner.
 `step_up_required` and the re-authentication path: the console sends the user there, then back.
 It is the same format as the decision of an action, which the console already follows.
 
-The path names the way to authenticate again where the request came from (ADR 0228 §4): the identity
+The path names the way to authenticate again where the request came from (ADR 0242 §4): the identity
 provider's re-authentication, except on a personal installation, which has none: a new owner ticket on its
 loopback door, a passkey on its relay door (`reauth_for`).
 """
@@ -20,9 +20,9 @@ from .errors import ApiError
 
 REAUTH = "GET /api/v1/auth/login?reauth=1"
 #: How the owner signs in again on a personal installation's loopback door: a new owner ticket, never the
-#: identity provider's re-authentication, which a personal installation does not have (ADR 0228 §4).
+#: identity provider's re-authentication, which a personal installation does not have (ADR 0242 §4).
 OWNER_REAUTH = "choregos local open"
-#: How the owner re-authenticates on its relay door: a passkey assertion (`signInWithPasskey`, ADR 0228 §4).
+#: How the owner re-authenticates on its relay door: a passkey assertion (`signInWithPasskey`, ADR 0242 §4).
 PASSKEY_REAUTH = "POST /api/v1/auth/passkey"
 #: A personal installation's doors, and the way each one authenticates again.
 DOOR_REAUTH = {"loopback": OWNER_REAUTH, "relay": PASSKEY_REAUTH}
@@ -55,7 +55,7 @@ def require_fresh_authentication(
 ) -> int:
     """Returns the age of the authentication; 401 `step_up_required` beyond `minutes`. `gesture` names
     what asks for it, as the problem's sentence says it ("approving an instance", S65-24). `reauth` is the way
-    to sign in again the answer names: by default the request's door's (`reauth_for`, ADR 0228 §4)."""
+    to sign in again the answer names: by default the request's door's (`reauth_for`, ADR 0242 §4)."""
     reauth = reauth or reauth_for(principal)
     age = authentication_age(principal, now)
     if age is None or age > minutes * 60:

@@ -1,7 +1,7 @@
 import { expect, test, type CDPSession, type Page } from "@playwright/test";
 
 /**
- * A passkey made by a real browser's WebAuthn (ADR 0228 §4, S87-14), on the demo build: Chromium's virtual
+ * A passkey made by a real browser's WebAuthn (ADR 0242 §4, S89-14), on the demo build: Chromium's virtual
  * authenticator (the DevTools protocol's `WebAuthn` domain) answers `navigator.credentials.create` with a
  * resident, user-verified credential, as a phone's screen lock would. The demo simulates the relay door: its
  * options name the page's own host as RP ID, and it keeps what the page posts without verifying it (the API's

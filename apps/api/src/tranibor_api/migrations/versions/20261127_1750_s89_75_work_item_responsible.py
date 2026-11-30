@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A work item has a responsible person, with a history (S87-75, ADR 0233 §1 and §5)
+"""A work item has a responsible person, with a history (S89-75, ADR 0247 §1 and §5)
 
 `work_items` gains four columns, null on every existing row (nobody holds a work item born before this
 revision): `responsible_user_id` (a user, `RESTRICT`: a person who holds a work item is released before

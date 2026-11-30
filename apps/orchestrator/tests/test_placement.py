@@ -1,4 +1,4 @@
-"""S87-18 (ADR 0226 §7-10, ADR 0227 §2-3, ADR 0228 §8): a run is placed on its work owner's runner, or
+"""S89-18 (ADR 0240 §7-10, ADR 0241 §2-3, ADR 0242 §8): a run is placed on its work owner's runner, or
 refused, never downgraded.
 
 `place_run` is the first decision of `prepare_stage` once the step is known, before the model is resolved and
@@ -9,7 +9,7 @@ runner), on which credential (the organisation's gateway, or the person's own su
   teammate, a token or an automation; a shared project's run has none in phase A, whatever its policy says;
 - `required` takes the work owner's runner or nothing: no runner, or a step a laptop cannot honour, is a
   refusal a person reads, never a run on the platform instead; a runner that exists but is offline (or paused)
-  is placed, and the offer waits (S87-17);
+  is placed, and the offer waits (S89-17);
 - `preferred` takes the runner when it is online and can honour the step, otherwise the platform, on the
   gateway only, so a policy that lists only the subscription refuses rather than fall back;
 - the personal posture defaults to `required` and `subscription`;
@@ -241,7 +241,7 @@ async def test_never_another_persons_runner(setup: Fixture, monkeypatch: pytest.
 
 
 async def test_a_shared_project_never_places_on_a_runner_in_phase_a(setup: Fixture) -> None:
-    """A team's project has no work owner in phase A (ADR 0226 §8): `required` refuses, whatever its policy
+    """A team's project has no work owner in phase A (ADR 0240 §8): `required` refuses, whatever its policy
     says, and `preferred` stays on the platform, on the gateway, Bob's online runner notwithstanding."""
     await _scene(setup, personal=False, ada_runner=None, bob_runner="online", personal_runner=REQUIRED)
     error = await _refused(setup)
@@ -286,7 +286,7 @@ REQUIRED_ON_THE_GATEWAY = {"placement": "required", "credential": ["gateway"]}
     ("ada_runner", "policy", "expected"),
     [
         ("online", REQUIRED, RUNNER),
-        ("offline", REQUIRED, RUNNER),  # placed: the offer waits for her machine (S87-17)
+        ("offline", REQUIRED, RUNNER),  # placed: the offer waits for her machine (S89-17)
         ("paused", REQUIRED, RUNNER),  # placed: it waits until she resumes it
         ("revoked", REQUIRED, "no_personal_runner"),
         (None, REQUIRED, "no_personal_runner"),
@@ -351,7 +351,7 @@ async def test_preferred_keeps_on_the_platform_what_a_runner_cannot_honour(setup
 def test_a_remote_or_hosted_agent_and_another_provider_are_not_for_a_runner() -> None:
     """The rule itself (`tranibor_core.placement.decide`): an A2A step calls its agent from the platform, a
     hosted agent's container runs beside the platform's runner, and the `google` provider waits for its own
-    record (ADR 0227 §12). Each is refused under `required` and kept on the platform under `preferred`."""
+    record (ADR 0241 §12). Each is refused under `required` and kept on the platform under `preferred`."""
     from tranibor_core.placement import (
         PLATFORM as ON_THE_PLATFORM,
     )
@@ -399,7 +399,7 @@ async def test_the_personal_posture_defaults_to_required_and_subscription(
 ) -> None:
     """Nothing written: in the personal posture Ada's run goes to her runner, on her subscription, and without
     a runner it is refused; outside the posture the same policy keeps the run on the platform
-    (ADR 0228 §8)."""
+    (ADR 0242 §8)."""
     from tranibor_orchestrator.config import reset_settings_cache
 
     ids = await _scene(setup, ada_runner="offline", personal_runner=None)
@@ -461,7 +461,7 @@ async def test_a_subscription_run_names_the_provider_s_model_and_asks_no_gateway
     setup: Fixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """`platform/standard` means nothing to Anthropic: a subscription run's model is the provider's own id
-    (ADR 0227 §3), resolved without asking the gateway for its catalogue."""
+    (ADR 0241 §3), resolved without asking the gateway for its catalogue."""
     from tranibor_orchestrator.activities import stage
 
     async def no_gateway(*_: Any) -> list[Any]:

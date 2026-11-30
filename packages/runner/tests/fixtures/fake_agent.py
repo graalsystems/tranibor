@@ -81,7 +81,7 @@ def _load(message: dict[str, Any], script: dict[str, Any]) -> None:
 
 def _initialize(message_id: Any, script: dict[str, Any]) -> bool:
     """Answer `initialize`; False when the script asks the agent to fail it. `fail_initialize` may be the
-    error itself (`{"code": …, "message": …}`): a signed-out CLI's, replayed from a fixture (S87-22)."""
+    error itself (`{"code": …, "message": …}`): a signed-out CLI's, replayed from a fixture (S89-22)."""
     if failure := script.get("fail_initialize"):
         error = failure if isinstance(failure, dict) else {"code": -32000, "message": "broken"}
         send({"jsonrpc": "2.0", "id": message_id, "error": error})
@@ -264,7 +264,7 @@ def _exit_at_start(script: dict[str, Any]) -> None:
 
 def _new_session(message_id: Any, script: dict[str, Any]) -> None:
     """`fail_session_new`: opencode 1.18.31 when the port rule refused its own server (#1986), or the error
-    itself (`{"code": …, "message": …}`), as Claude Code's adapter refuses a session signed out (S87-22)."""
+    itself (`{"code": …, "message": …}`), as Claude Code's adapter refuses a session signed out (S89-22)."""
     if isinstance(failure := script.get("fail_session_new"), dict):
         send({"jsonrpc": "2.0", "id": message_id, "error": failure})
         return
@@ -280,7 +280,7 @@ def _new_session(message_id: Any, script: dict[str, Any]) -> None:
 def _from_environment(value: Any) -> Any:
     """The scenario with every `{env:NAME}` replaced by that variable of the agent's own environment
     (empty when unset): what an agent that read a credential it was given would then say or write
-    (ADR 0227, the subscription canary)."""
+    (ADR 0241, the subscription canary)."""
     if isinstance(value, str):
         return re.sub(r"\{env:([A-Za-z_][A-Za-z0-9_]*)\}", lambda m: os.environ.get(m.group(1), ""), value)
     if isinstance(value, list):

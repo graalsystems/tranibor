@@ -7,10 +7,10 @@
   policy, nor without an enrolled identity, nor when it cannot write its journal or its audit log.
 - `doctor` checks what stands between this machine and a working outpost, one line per check.
 - `personal login claude` keeps the token `claude setup-token` printed, read from standard input only, for
-  the person's own subscription runs; `personal logout claude` forgets it (`secrets.py`, ADR 0227 §4).
+  the person's own subscription runs; `personal logout claude` forgets it (`secrets.py`, ADR 0241 §4).
 - `personal enrol --url <platform> --org <org>` enrols this machine as the person's own runner on a hosted
   deployment, through the device flow: the person approves it on the console's `/device` page, and no
-  session token is kept (`personal.py`, ADR 0234 §10).
+  session token is kept (`personal.py`, ADR 0248 §10).
 
 Exit codes of `run`: 0 stopped on request; 2 it could not start (the policy, the identity, the
 files); 3 the door no longer serves this daemon's protocol (upgrade it); 4 the instance or its

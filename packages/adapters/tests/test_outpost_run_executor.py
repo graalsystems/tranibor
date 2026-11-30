@@ -1,4 +1,4 @@
-"""S87-17 (ADR 0226 §6): the outpost executor offers a run to its work owner's runner, maps the offer to a
+"""S89-17 (ADR 0240 §6): the outpost executor offers a run to its work owner's runner, maps the offer to a
 run's status, withdraws it on cancel, points its logs at the run's journal, and mints nothing."""
 
 from __future__ import annotations

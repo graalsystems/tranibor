@@ -5,7 +5,7 @@ The platform administrator configures the provider (its domains commit the insta
 through `GET /saml/{org}/login` and the provider answers `POST /saml/{org}/acs`. The verification rules are
 in `services/saml.py`; the session is opened by `terminer_la_connexion(org=...)`, as for any tenant provider.
 
-A personal installation has no identity provider (ADR 0228 §4): there the metadata, the sign-in and the
+A personal installation has no identity provider (ADR 0242 §4): there the metadata, the sign-in and the
 assertion consumer service answer 404, as the OIDC routes do (`no_identity_provider_here`), even for an
 organisation whose provider is configured.
 """
@@ -155,7 +155,7 @@ async def delete_saml(org: str, session: PlatformDb, principal: Me) -> Response:
     return Response(status_code=204)
 
 
-#: What a personal installation does not serve: an identity provider's way in (ADR 0228 §4).
+#: What a personal installation does not serve: an identity provider's way in (ADR 0242 §4).
 NO_IDENTITY_PROVIDER_HERE = [Depends(no_identity_provider_here)]
 
 

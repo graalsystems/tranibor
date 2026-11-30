@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S87-07: run by the owner of a Claude subscription, on their own machine, from a checkout of this repository.
+# S89-07: run by the owner of a Claude subscription, on their own machine, from a checkout of this repository.
 #   1. `claude setup-token` (Claude Code installed on this machine), copy the token it prints;
 #   2. `read -rs CLAUDE_CODE_OAUTH_TOKEN && export CLAUDE_CODE_OAUTH_TOKEN` (typed, never in the shell history);
 #   3. `trials/2026-12-personal-subscription/run.sh`.

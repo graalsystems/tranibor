@@ -1,6 +1,6 @@
-# 0226 — A person's own machine runs that person's runs: the personal runner is a personal outpost
+# 0240 — A person's own machine runs that person's runs: the personal runner is a personal outpost
 
-- **Status**: proposed, 2026-11-26 (the product owner's decisions of 2026-11-26, stream S87; amends
+- **Status**: proposed, 2026-11-26 (the product owner's decisions of 2026-11-26, stream S89; amends
   [ADR 0147](0147-an-outpost-only-dials-out.md) §1, §4, §11 and, for phase C only, its refused "A personal
   device as an execution place of a shared project's workflow",
   [ADR 0149](0149-a-tool-may-live-at-an-outpost.md) §12 and
@@ -28,9 +28,9 @@
   [ADR 0144](0144-the-run-s-api-answers-only-where-runs-are.md),
   [ADR 0146](0146-the-runner-and-the-agent-do-not-share-a-container.md) and
   [ADR 0148](0148-the-outpost-door-is-a-third-door-with-its-own-contract.md). Siblings of the same day: what a
-  run on a person's own subscription spends and where that credential lives (ADR 0227), the personal
-  installation (ADR 0228), the surfaces that install and start the daemon (ADR 0229), the relay (ADR 0230);
-  planned for phase C, a responsible person's step at their runner (ADR 0234)
+  run on a person's own subscription spends and where that credential lives (ADR 0241), the personal
+  installation (ADR 0242), the surfaces that install and start the daemon (ADR 0243), the relay (ADR 0244);
+  planned for phase C, a responsible person's step at their runner (ADR 0248)
 
 ## Context
 
@@ -69,15 +69,15 @@ one else's), and what the platform promises about them (what it refuses at place
    `createMyRunnerEnrolment`, `approveMyRunnerInstance`, `pauseMyRunner`, `resumeMyRunner`, `revokeMyRunner`),
    in a session that carries an authentication time; a token still cannot approve (ADR 0147 §4). The daemon
    enrols with the door's existing signed `enrol` verb. In a personal installation, `choregos local` signs the
-   owner in with an owner ticket on the loopback door (ADR 0228) and runs the three steps. A hosted deployment
-   uses the device flow later, in phase C (S87-85: `routers/device_sign_in.py`, `client_kind: runner`, a
+   owner in with an owner ticket on the loopback door (ADR 0242) and runs the three steps. A hosted deployment
+   uses the device flow later, in phase C (S89-85: `routers/device_sign_in.py`, `client_kind: runner`, a
    single-use session that opens the enrolment and approval routes of `/me/runners` only). Every administrator
    route under `/orgs/{org}/outposts/{slug}/` that reaches an instance, an enrolment or a call refuses a
    personal outpost (403 `personal_outpost`); the routes on the outpost itself accept it: list, get, pause,
    revoke, delete. A pause is lifted by the side that made it: an administrator's by `resumeOutpost`, the
    owner's by `resumeMyRunner`. Why: an administrator who could enrol a machine of theirs into a person's
    outpost would receive that person's sealed runs and run them on the administrator's own subscription
-   (ADR 0227). Held by
+   (ADR 0241). Held by
    `apps/api/tests/test_personal_outposts.py::test_every_admin_route_is_classified_for_a_personal_outpost`,
    which reads the route table of `routers/outposts.py`: a route added later is classified or the test fails.
 3. **Door protocol 2: a runs lane inside the poll, and no new verb.** `runs` is announced from protocol 2 only,
@@ -127,20 +127,20 @@ one else's), and what the platform promises about them (what it refuses at place
    `ended` follows the exit code; `lost` is lost); `cancel` puts the run in `cancel_runs`. An offer nobody
    claims is withdrawn at the queue bound (`QUEUE_MAX_MINUTES`, or the run's `queue_timeout_minutes`) and the
    run closes `queue_timeout`, as a queued run does today. The executor sits behind `RoutingExecutor` beside the
-   platform's; in a personal installation it is the only one (ADR 0228). Held by
+   platform's; in a personal installation it is the only one (ADR 0242). Held by
    `apps/orchestrator/tests/test_start_run_on_outpost.py` (`::test_queued_with_the_owner_named`,
    `::test_queue_timeout_withdraws_the_offer`) and
    `packages/adapters/tests/test_outpost_run_executor.py::test_status_maps_the_offer`.
 7. **Placement comes first, before the model and the money.** `place_run` (`activities/placement.py`) is the
    first step of `prepare_stage`, before `ModelResolver` and `_reservation`, because a run on a person's
-   subscription resolves its model and reserves differently (ADR 0227). It is a step of an existing activity,
+   subscription resolves its model and reserves differently (ADR 0241). It is a step of an existing activity,
    not a new activity: nothing under `workflows/` changes. It decides where the run executes, in which mode, and
    for whom; `runs.executed_at` (`platform` or `outpost:<id>`), `runs.work_owner_user_id` and
-   `runs.on_behalf_of` are written beside `_record_chain` (ADR 0227 §1 adds `runs.credential`), and
+   `runs.on_behalf_of` are written beside `_record_chain` (ADR 0241 §1 adds `runs.credential`), and
    `run.placement` is journaled.
 8. **Whose runner: the work owner's, never the initiator's.** A run is offered only to the personal outpost
    whose `owner_user_id` is the run's work owner: in phase A, the owner of the personal space the run belongs
-   to; in phase C, the responsible person who accepted the work item (ADR 0233 and ADR 0234, both planned).
+   to; in phase C, the responsible person who accepted the work item (ADR 0247 and ADR 0248, both planned).
    Never the initiator, who can be an API token, an automation, a rule or a teammate: none of them may drive a
    person's machine for work that is not that person's. A run is never offered to another person's runner, and
    in phase A a shared project never places on a person's runner, whatever its policy says. Held by
@@ -152,8 +152,8 @@ one else's), and what the platform promises about them (what it refuses at place
    `accepted`). `required` waits for the work owner's runner (6) and tells the person; a work owner with no
    runner is refused, not retried. `preferred` takes the runner when it is present
    (`services.outposts.presence`) and can honour the run, otherwise the platform, after `prefer_wait_minutes` at
-   most. `never` is the platform. The personal posture (ADR 0228) defaults to `required`, and elsewhere the
-   default is `never`; `credential` and its defaults are ADR 0227 §2's. In phase A a runner takes subscription
+   most. `never` is the platform. The personal posture (ADR 0242) defaults to `required`, and elsewhere the
+   default is `never`; `credential` and its defaults are ADR 0241 §2's. In phase A a runner takes subscription
    runs only: an offer carries no gateway key. A gateway key sealed for a laptop that may sleep for hours, with
    the budget it would hold, is deferred; a person without a subscription runs on a platform executor.
 10. **Docker first, native by name.** In `docker` mode the daemon starts the run with `LocalDockerExecutor` and
@@ -176,9 +176,9 @@ one else's), and what the platform promises about them (what it refuses at place
     `::test_accepted_and_logged_with_it`).
 11. **A conversation turn is an offer of its own, one per turn.** A conversation records where it runs, for its
     whole life: `agent_sessions.placement` is `platform` or `personal_runner`, and `personal_runner` by default
-    in the personal posture (ADR 0228). A conversation placed `personal_runner` offers each turn, kind
+    in the personal posture (ADR 0242). A conversation placed `personal_runner` offers each turn, kind
     `conversation_turn`, to the outpost owned by the conversation's owner (`agent_sessions.user_id`) and to no
-    other; what the turn spends and which credential it uses are ADR 0227 §10's. `respond` hands it to a new
+    other; what the turn spends and which credential it uses are ADR 0241 §10's. `respond` hands it to a new
     `respond_on_runner`; `_turn` keeps `claim_turn`, the conversation's lease, cancel and the journal. An offer
     not claimed within `claim_wait_s` (20 seconds by default) fails the turn `runner_offline`: nothing is queued
     across a sleep. The claim mints a run token whose subject is `turn-{conversation}-{n}`, valid the turn's
@@ -192,12 +192,12 @@ one else's), and what the platform promises about them (what it refuses at place
     `packages/outpost/tests/test_daemon_turns.py`.
 12. **Callbacks go to the run door, and the daemon is not a surface.** A run at a personal outpost calls the
     run's API at a run door (ADR 0144, `TRANIBOR_RUN_DOOR_HOSTS`): in a personal installation, its loopback and
-    its `runs` network (ADR 0228). Never through the outposts' door, which carries assignments and no run API
-    (ADR 0148 §12), and never through the relay (ADR 0230), whose listener answers 404 to `/outposts/*` and
+    its `runs` network (ADR 0242). Never through the outposts' door, which carries assignments and no run API
+    (ADR 0148 §12), and never through the relay (ADR 0244), whose listener answers 404 to `/outposts/*` and
     `/api/v1/internal/*`. A hosted deployment's runners wait for the run door proven on a real ingress (S65-02).
     The daemon shows nothing, signs no person in and decides nothing: it runs what the platform decided, for its
     owner. It is not a surface of ADR 0154 or ADR 0155; a surface may install, start and stop it as a separate
-    process (ADR 0229).
+    process (ADR 0243).
 
 ## What is refused, and what is only recorded
 
@@ -227,7 +227,7 @@ guarantee (ADR 0101).
   Decided here, for personal outposts only (3 to 6); an organisation's outpost still announces `tools` and
   nothing else.
 - **ADR 0147, refused**: "A personal device as an execution place of a shared project's workflow." It holds in
-  phase A: a shared project never places on a runner (8). Only ADR 0234 (planned, phase C) may lift it, for the
+  phase A: a shared project never places on a runner (8). Only ADR 0248 (planned, phase C) may lift it, for the
   runner of a work item's accepted responsible person.
 - **[ADR 0149](0149-a-tool-may-live-at-an-outpost.md) §12**: "Until a record decides it, `runs` is a capability
   no outpost announces." This record decides it for personal outposts. Of the conditions §12 lists, these hold
@@ -254,9 +254,9 @@ guarantee (ADR 0101).
 - **ADR 0061 §3**: only a project's agents run in a project's workflow, wherever the run executes.
 - **ADR 0147, "A phone as an execution place"**: refused; a phone stays a surface (ADR 0193).
 - **ADR 0147, "A local model gateway with a declared cost"**: refused; a runner hosts no model gateway, and what
-  a subscription run books is ADR 0227's unmeasured line, not a declared cost.
+  a subscription run books is ADR 0241's unmeasured line, not a declared cost.
 - What a runner-placed turn changes in ADR 0134 §3, §5 and §6, ADR 0080 §10 and the ADR 0141 table (a credential
-  per turn, a title cut from the first message, deltas relayed from the runner) is amended by ADR 0227, not
+  per turn, a title cut from the first message, deltas relayed from the runner) is amended by ADR 0241, not
   here.
 
 ## Alternatives rejected, and when each wins
@@ -277,19 +277,19 @@ guarantee (ADR 0101).
 
 ## Consequences
 
-- One contract-change PR (S87-08) carries door protocol 2, `outpost-run.schema.json`, `ExecutorKind.OUTPOST`,
+- One contract-change PR (S89-08) carries door protocol 2, `outpost-run.schema.json`, `ExecutorKind.OUTPOST`,
   the capability `claim`, `/me/runners`, `client_kind: runner`, `sandbox.personal_runner` and the run's
   `executed_at`; the migrations add a column to `outposts`, three to `runs` (`executed_at`,
-  `work_owner_user_id`, `on_behalf_of`; ADR 0227 adds `credential`) and the table `outpost_runs`, each a
+  `work_owner_user_id`, `on_behalf_of`; ADR 0241 adds `credential`) and the table `outpost_runs`, each a
   security path for human review.
 - The door mints run tokens. Where it runs as its own Deployment (ADR 0148 §8) it holds the run-token private
   key, a wider blast radius than today; the chart gives it that key only when runs are on.
 - A laptop that sleeps loses its runs, and the retry repeats their work. A sleep inhibitor held by the daemon
-  while it runs (phase A2, S87-53) reduces this; it does not remove it.
+  while it runs (phase A2, S89-53) reduces this; it does not remove it.
 - A run waiting for an offline runner holds nothing: no token, no key, no reservation.
 - Native mode, the gate change for `measured_only` and local write roots come after the first end-to-end run
-  (phase A2, S87-51 and S87-52). Until then a runner runs in docker mode only, and the status rows say so.
-- Stories S87-08, S87-15 to S87-18, S87-25, S87-34 to S87-39 and S87-51 to S87-55 build it. This record proves
+  (phase A2, S89-51 and S89-52). Until then a runner runs in docker mode only, and the status rows say so.
+- Stories S89-08, S89-15 to S89-18, S89-25, S89-34 to S89-39 and S89-51 to S89-55 build it. This record proves
   nothing; each guarantee above names the test that will hold it.
 
 ## Not proved
@@ -297,4 +297,4 @@ guarantee (ADR 0101).
 This record is the decision; it proves nothing. No run has executed on a real laptop: sleep, Docker Desktop's
 networking and macOS are untried. The run door is unproven on a real ingress (S65-02), so a hosted deployment's
 runners wait for it. Whether a person's subscription may serve a shared project's request is a reading of the
-vendor's terms that phase C waits for (ADR 0234, planned).
+vendor's terms that phase C waits for (ADR 0248, planned).

@@ -51,7 +51,7 @@ def test_read_from_a_process_environment() -> None:
 
 
 def test_a_personal_installation_is_production() -> None:
-    """ADR 0228: `personal` is production, so every refusal of staging and prod reaches it."""
+    """ADR 0242: `personal` is production, so every refusal of staging and prod reaches it."""
     assert PERSONAL_ENVIRONMENT in PRODUCTION_ENVIRONMENTS
     assert is_production("personal") and is_production(" Personal ")
     assert is_personal("personal") and not is_personal("prod") and not is_personal(None)

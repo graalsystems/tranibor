@@ -288,7 +288,7 @@ async def work_item_dtos(
 
 
 async def _responsible_people(session: AsyncSession, items: Sequence[WorkItem]) -> dict[str, tuple[str, str]]:
-    """The e-mail and display name of each person a page's work items are held by (ADR 0233 §1), in one
+    """The e-mail and display name of each person a page's work items are held by (ADR 0247 §1), in one
     query for the whole page, none when nobody holds any of them. A person the session does not see (under
     the row-level security of `users`) is left out."""
     ids = {item.responsible_user_id for item in items if item.responsible_user_id}

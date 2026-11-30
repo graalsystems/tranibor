@@ -19,7 +19,7 @@ be the host this very request was made for (`X-Forwarded-Host`, else `Host`). Th
 page on one verified host from acting on another's cookie when two of them share a registrable domain.
 An unverified host, a claimed-but-unproved one and any sibling sub-domain stay refused.
 
-A personal installation (ADR 0228 §5) has a session cookie per door, and the rule holds for both: the loopback
+A personal installation (ADR 0242 §5) has a session cookie per door, and the rule holds for both: the loopback
 door's `choregos_session` and the relay door's `__Host-choregos_session`. The console's loopback address
 (`TRANIBOR_LOOPBACK_URL`) is an origin of the console beside the public one, the relay's.
 """

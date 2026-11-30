@@ -38,7 +38,7 @@ const SECTIONS = [
 export default function AccountPage() {
   const { me, org } = useSession();
   const edition = useQuery({ queryKey: ["edition"], queryFn: () => api.edition(), staleTime: Infinity, retry: false });
-  // On a personal installation's computer (its loopback door), a phone is paired from here (ADR 0228 §4).
+  // On a personal installation's computer (its loopback door), a phone is paired from here (ADR 0242 §4).
   const methods = useQuery({
     queryKey: ["auth-methods"],
     queryFn: () => api.authMethods(),

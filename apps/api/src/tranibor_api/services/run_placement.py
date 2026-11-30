@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""What placement reads and writes on the platform's side (ADR 0226 §7-8, ADR 0234 §1).
+"""What placement reads and writes on the platform's side (ADR 0240 §7-8, ADR 0248 §1).
 
 The rule is `tranibor_core.placement`; the orchestrator's `activities/placement.py` applies it at the start of
 `prepare_stage`. This module gives it the facts and keeps its record:
@@ -11,7 +11,7 @@ The rule is `tranibor_core.placement`; the orchestrator's `activities/placement.
 - `acting_for`: the run's `on_behalf_of` in phase A, `initiator:<user_id>` for a person who started the work
   (ADR 0097 §1: `person:`, `mcp:`, `trial:`, a fan-out child's parent followed), else nothing.
 - `record`: the four columns beside the run's chain (`executed_at`, `credential`, `work_owner_user_id`,
-  `on_behalf_of`); `journal`, the `placement.decided` line of its journal (ADR 0226 §7 calls it
+  `on_behalf_of`); `journal`, the `placement.decided` line of its journal (ADR 0240 §7 calls it
   `run.placement`), the platform's, once.
 
 The orchestrator's session is the platform's (`*`); a personal runner's machines are read under its outpost's
@@ -59,7 +59,7 @@ async def name_of(session: AsyncSession, user_id: str | None) -> str:
 
 
 async def acting_for(session: AsyncSession, project_id: str, initiated_by: str | None) -> str | None:
-    """`initiator:<user_id>` when a person with an account started the work (ADR 0097 §1, ADR 0234 §1), else
+    """`initiator:<user_id>` when a person with an account started the work (ADR 0097 §1, ADR 0248 §1), else
     None: a token, an automation or a rule stands for nobody."""
     email = await person_of(session, project_id, initiated_by)
     if not email:
@@ -71,7 +71,7 @@ async def acting_for(session: AsyncSession, project_id: str, initiated_by: str |
 
 
 def record(run: Run, placement: Placement) -> None:
-    """The placement on the run's row, beside its chain (ADR 0226 §7): a snapshot, never `StageInput`."""
+    """The placement on the run's row, beside its chain (ADR 0240 §7): a snapshot, never `StageInput`."""
     run.executed_at = placement.executed_at
     run.credential = placement.credential.value
     run.work_owner_user_id = placement.work_owner_user_id

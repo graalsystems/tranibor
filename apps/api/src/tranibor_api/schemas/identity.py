@@ -118,7 +118,7 @@ class BrowserSessionDto(Dto):
     #: How it was opened: `oidc`, `saml`, `dev`...
     channel: str
     #: What holds it (ADR 0154 §6): the console's cookie, `choregos login`, an editor extension, or a personal
-    #: runner's daemon enrolling through the device flow (ADR 0234 §10).
+    #: runner's daemon enrolling through the device flow (ADR 0248 §10).
     kind: Literal["browser", "cli", "editor", "runner"] = "browser"
     created_at: datetime
     expires_at: datetime
@@ -227,7 +227,7 @@ class IntegrationsDto(Dto):
     version: str
 
 
-#: What starts a device authorization: a developer surface, or a personal runner's daemon (ADR 0234 §10).
+#: What starts a device authorization: a developer surface, or a personal runner's daemon (ADR 0248 §10).
 DeviceClientKind = Literal["cli", "editor", "runner"]
 #: The kind of a personal runner's daemon: its session opens its runner's enrolment and approval only.
 RUNNER_CLIENT = "runner"
@@ -262,15 +262,15 @@ class DeviceAuthorizationDto(Dto):
 
 
 #: A way to sign in (`AuthMethods.methods`): an organisation's identity provider, or one of a personal
-#: installation's (ADR 0228 §4).
+#: installation's (ADR 0242 §4).
 SignInMethod = Literal["identity_provider", "owner", "device_pairing", "passkey"]
 
 
 class AuthMethodsDto(Dto):
-    """How a person signs in on the door a request came through (ADR 0228 §4): `AuthMethods`."""
+    """How a person signs in on the door a request came through (ADR 0242 §4): `AuthMethods`."""
 
     posture: Literal["organisation", "personal"]
-    #: The door the edge named (ADR 0228 §6); `None` outside the personal posture, which has no doors.
+    #: The door the edge named (ADR 0242 §6); `None` outside the personal posture, which has no doors.
     door: Literal["loopback", "relay"] | None = None
     methods: list[SignInMethod]
 
@@ -282,7 +282,7 @@ class OwnerTicketExchangeDto(Dto):
 
 
 class DevicePairingDto(Dto):
-    """A one-time link that pairs a phone (ADR 0228 §4): `DevicePairing`. Its code is shown this once."""
+    """A one-time link that pairs a phone (ADR 0242 §4): `DevicePairing`. Its code is shown this once."""
 
     #: `https://<relay host>/pair#<code>`: the code is in the fragment, which no server receives or logs.
     url: str

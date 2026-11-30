@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A personal installation holds one person, and the database holds the rule (ADR 0228 §2, §9).
+"""A personal installation holds one person, and the database holds the rule (ADR 0242 §2, §9).
 
 Not `services/installation.py`, which installs a template's agents into a project: this module is about
 the installation itself, and its posture.
@@ -23,7 +23,7 @@ the installation itself, and its posture.
 - **The bootstrap records too** (`record_the_first_start`): `choregos-admin orgs bootstrap` runs it
   without the API's start-up, so it records the posture before its first membership, in the same
   transaction. A database the API never started is governed by the record from its first member on.
-- **The sole member decides alone** (ADR 0228 §3, S87-11): `sole_member` is true only when the row says
+- **The sole member decides alone** (ADR 0242 §3, S89-11): `sole_member` is true only when the row says
   `personal` and exactly one person holds a membership. That person, in their own session
   (`decides_alone`), meets what a rule asks of other people: separation of duties, an approver group, a
   human step addressed to a group, an exclusion of ADR 0196 §2 and an approver count above one. Every
@@ -66,7 +66,7 @@ BOOTSTRAP_ADMINS_VARIABLE = "TRANIBOR_BOOTSTRAP_ADMINS"
 
 
 class InstallationRefusedError(RuntimeError):
-    """The API (or the bootstrap) refuses to serve this database in this posture (ADR 0228)."""
+    """The API (or the bootstrap) refuses to serve this database in this posture (ADR 0242)."""
 
 
 def posture_of(environment: str | None) -> str:
@@ -117,7 +117,7 @@ def refuse_what_the_settings_forbid(settings: Settings) -> None:
     if settings.is_sqlite:
         raise InstallationRefusedError(
             f"{ENVIRONMENT_VARIABLE}=personal on SQLite: refused. A personal installation is one person's "
-            "production (ADR 0228): its database is PostgreSQL, migrated by "
+            "production (ADR 0242): its database is PostgreSQL, migrated by "
             "`python -m tranibor_api.migrate`, under row-level security and the audit chain. SQLite is a "
             "development database that no migration follows: set TRANIBOR_DATABASE_URL to the "
             "installation's PostgreSQL."
@@ -126,7 +126,7 @@ def refuse_what_the_settings_forbid(settings: Settings) -> None:
     if len(admins) > 1:
         raise InstallationRefusedError(
             f"{BOOTSTRAP_ADMINS_VARIABLE} names {len(admins)} addresses and {ENVIRONMENT_VARIABLE}=personal: "
-            "refused. A personal installation holds one person (ADR 0228): name that person's address "
+            "refused. A personal installation holds one person (ADR 0242): name that person's address "
             "alone, or start an organisation installation."
         )
 
@@ -142,7 +142,7 @@ def _refuse_more_than_one(persons: list[str], *, first_start: bool) -> None:
     raise InstallationRefusedError(
         f"{ENVIRONMENT_VARIABLE}=personal and {len(persons)} persons hold a membership "
         f"({', '.join(persons)}): the API refuses to start, {recorded}. A personal installation holds one "
-        "person (ADR 0228): remove the others' memberships, or serve this database as an organisation "
+        "person (ADR 0242): remove the others' memberships, or serve this database as an organisation "
         "installation."
     )
 
@@ -166,7 +166,7 @@ async def record_the_first_start(session: AsyncSession, settings: Settings) -> s
 
 
 async def check_the_installation(settings: Settings) -> str:
-    """The start-up check: record the posture at the first start, then refuse what ADR 0228 refuses.
+    """The start-up check: record the posture at the first start, then refuse what ADR 0242 refuses.
 
     Returns the recorded posture. Raises `InstallationRefusedError`, naming the setting or the record that
     refuses, before anything is written: a first start that is refused records nothing."""
@@ -179,7 +179,7 @@ async def check_the_installation(settings: Settings) -> str:
             raise InstallationRefusedError(
                 f"this database recorded `{recorded}` at its first start and {ENVIRONMENT_VARIABLE}="
                 f"{settings.env} is the `{wanted}` posture: the API refuses to start. A posture is recorded "
-                f"once and never converted (ADR 0228 §9): serve this database with {ENVIRONMENT_VARIABLE}="
+                f"once and never converted (ADR 0242 §9): serve this database with {ENVIRONMENT_VARIABLE}="
                 f"{other}, or start a `{wanted}` installation on a new database."
             )
         if recorded == PERSONAL:
@@ -194,7 +194,7 @@ def is_sole_member_refusal(error: BaseException) -> bool:
 
 #: What a refused second person reads, whichever path wrote the membership.
 ONE_PERSON_DETAIL = (
-    "this installation is personal (ADR 0228): it holds one person, as its `installation` row has recorded "
+    "this installation is personal (ADR 0242): it holds one person, as its `installation` row has recorded "
     "since its first start, and this membership would be a second person's. A machine account (ADR 0131) "
     "is not a person and is accepted; a team needs an organisation installation."
 )
@@ -211,7 +211,7 @@ def one_person_refusal() -> ApiError:
     )
 
 
-# ───────────────────────── the sole member decides alone (ADR 0228 §3) ─────────────────────────
+# ───────────────────────── the sole member decides alone (ADR 0242 §3) ─────────────────────────
 
 #: The decision entry's and the audit row's mark of a decision the sole member took alone.
 SOLE_MEMBER = "sole_member"
@@ -258,7 +258,7 @@ async def the_sole_member(session: AsyncSession, org_id: str) -> str | None:
 
 async def sole_member(session: AsyncSession, org_id: str) -> bool:
     """Whether organisation `org_id` is decided by one person alone: the recorded posture is `personal` and
-    exactly one person holds a membership (ADR 0228 §3)."""
+    exactly one person holds a membership (ADR 0242 §3)."""
     return await the_sole_member(session, org_id) is not None
 
 
@@ -283,7 +283,7 @@ def require_fresh_alone(principal: Principal, step_up_minutes: int | None, *, ge
     each step, addressed or not)."""
     minutes = STEP_UP_MINUTES if step_up_minutes is None else step_up_minutes
     return require_fresh_authentication(
-        principal, minutes, gesture=f"{gesture}, alone as this installation's one person (ADR 0228),"
+        principal, minutes, gesture=f"{gesture}, alone as this installation's one person (ADR 0242),"
     )
 
 

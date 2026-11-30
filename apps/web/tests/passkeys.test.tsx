@@ -19,7 +19,7 @@ import { DEFAULT_SERVED_THEME } from "@/lib/served-theme";
 import type { AuthMethods, Passkey } from "@/lib/types";
 
 /**
- * Passkeys on a personal installation's relay door (ADR 0228 §4, S87-14). My account › Passkeys registers one
+ * Passkeys on a personal installation's relay door (ADR 0242 §4, S89-14). My account › Passkeys registers one
  * through `navigator.credentials.create`, lists them and removes one; the relay door's sign-in page signs in,
  * or re-authenticates after a step-up, through `navigator.credentials.get`; a step-up that names the passkey
  * comes back to that page instead of the identity provider. What passes between the API's JSON and WebAuthn's

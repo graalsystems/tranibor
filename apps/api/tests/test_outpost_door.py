@@ -759,7 +759,7 @@ async def test_a_daemon_below_the_minimum_version_is_refused_with_the_minimum(
         ({"capacity": 65}, ("capacity",)),
         ({"capacity": "4"}, ("capacity",)),
         ({"wait_s": 26}, ("wait_s",)),
-        # No poll of protocol 1 announces `runs` (S87-08): the contract's model refuses it on the field.
+        # No poll of protocol 1 announces `runs` (S89-08): the contract's model refuses it on the field.
         ({"capabilities": ["runs"]}, ("capabilities",)),
         ({"capabilities": ["relay"]}, ("capabilities", "0")),
         ({"endpoints": ["Tracker"]}, ("endpoints", "0")),

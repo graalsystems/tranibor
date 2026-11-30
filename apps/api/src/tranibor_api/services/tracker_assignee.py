@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A forge assignee with a proven link is offered the work item (ADR 0233 §8, S87-78).
+"""A forge assignee with a proven link is offered the work item (ADR 0247 §8, S89-78).
 
 A tracker's assignee is a proposal, never an acceptance. The tracker adapters carry the assignees' stable
 ids beside their logins (`WorkItemData.assignee_ids`, `assignee_forge`; the webhook parsers put the same in
 an issue event's payload): GitHub's and GitLab's numeric user ids, a Forgejo tracker plugin's. An id that a
 VERIFIED linked account of the same provider and instance names (ADR 0161 §1 and §3) offers the item to that
-member, source `tracker`: the first such assignee, in the tracker's order, who may hold it (ADR 0233 §3). A
+member, source `tracker`: the first such assignee, in the tracker's order, who may hold it (ADR 0247 §3). A
 login is never compared (ADR 0161 §2), and a link an administrator declared (ADR 0161 §5) offers nothing
 until its member proves it. Nothing is ever accepted on someone's behalf, nor written back to the tracker.
 
@@ -15,7 +15,7 @@ the tracker moves or withdraws its own offer. Once anyone has accepted, or an of
 assignment, a hand-over, a door), the change is not applied, and the caller journals it in the project's
 received events (`responsible_not_applied`). Every change it does apply leaves a history row (`via: system`),
 an audit row `workitem.responsible.<gesture>` and a `choregos.workitem.responsible_changed` event, as the
-gestures of ADR 0233 §5 do. Jira and Azure Boards are not mapped: they have no linked provider.
+gestures of ADR 0247 §5 do. Jira and Azure Boards are not mapped: they have no linked provider.
 """
 
 from __future__ import annotations
@@ -53,7 +53,7 @@ log = structlog.get_logger(__name__)
 
 #: The source an offer the tracker made carries (`RESPONSIBLE_SOURCES`).
 SOURCE: Final = "tracker"
-#: The credential of a change no person made (ADR 0233 §5).
+#: The credential of a change no person made (ADR 0247 §5).
 VIA: Final = "system"
 #: The history's reason for an offer the tracker made, and for one it withdrew.
 OFFERED_REASON: Final = "tracker_assignee"
@@ -118,7 +118,7 @@ class ForgeAssignees:
 async def offer_tracker_assignee(
     session: AsyncSession, project: Project, item: WorkItem, assignees: ForgeAssignees | None
 ) -> str | None:
-    """At the work item's birth from a tracker (webhook or sync, ADR 0233 §7): the first proven assignee who
+    """At the work item's birth from a tracker (webhook or sync, ADR 0247 §7): the first proven assignee who
     may hold it is offered it. Returns who, or `None` when nobody is (no forge, no proven link)."""
     if assignees is None or item.responsible_user_id is not None:
         return None
@@ -131,7 +131,7 @@ async def offer_tracker_assignee(
 async def follow_tracker_assignees(
     session: AsyncSession, project: Project, item: WorkItem, assignees: ForgeAssignees | None
 ) -> Followed:
-    """A later change of assignee (ADR 0233 §8): followed while the item is held by the tracker's own offer
+    """A later change of assignee (ADR 0247 §8): followed while the item is held by the tracker's own offer
     or by nobody; otherwise `NOT_APPLIED`, for the caller to journal. A closed item keeps its holder (§4)."""
     if assignees is None or not assignees.changed or item.closed_at is not None:
         return Followed.UNCHANGED
@@ -160,7 +160,7 @@ async def _first_holder(
 ) -> str | None:
     """The member a verified link of the same provider and instance names, for the first assignee in the
     tracker's order who may hold the item. In a personal space, nobody: only its owner's own gesture names a
-    holder there (ADR 0233 §7)."""
+    holder there (ADR 0247 §7)."""
     if not assignees.ids or project.kind == "personal":
         return None
     linked = dict(
@@ -191,7 +191,7 @@ async def _first_holder(
 async def _may_hold(
     session: AsyncSession, project: Project, org_slug: str, item: WorkItem, user_id: str
 ) -> bool:
-    """ADR 0233 §3, read as the bases are now: a person (never a machine account), a member who holds
+    """ADR 0247 §3, read as the bases are now: a person (never a machine account), a member who holds
     `item:control` in the item's project, and who reads the item (a marked one, ADR 0114 §2)."""
     from ..deps import principal_for_user  # `deps` imports this package: read on use
 
@@ -218,7 +218,7 @@ async def _change(
     session: AsyncSession, project: Project, item: WorkItem, to: str | None, gesture: str
 ) -> bool:
     """Offer the item to `to` (or withdraw the tracker's offer), as a compare-and-set on the holder and the
-    state the caller read (ADR 0233 §4): a person's gesture that came first wins, and this one writes
+    state the caller read (ADR 0247 §4): a person's gesture that came first wins, and this one writes
     nothing."""
     before = _holder(item)
     same_holder = (
@@ -275,7 +275,7 @@ async def _change(
         reason=reason,
         via=VIA,
     )
-    # The states and the people's ids, never the reason (ADR 0233 §5).
+    # The states and the people's ids, never the reason (ADR 0247 §5).
     await persist_event(
         session,
         EventType.WORKITEM_RESPONSIBLE_CHANGED,

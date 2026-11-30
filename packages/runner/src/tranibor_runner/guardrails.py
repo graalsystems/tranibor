@@ -44,7 +44,7 @@ RTK_RENAMES: dict[str, tuple[str, ...]] = {
 _RTK = re.compile(r"(^|[\s;&|(])(?:\S*/)?rtk\s+(\S+)")
 
 #: Files an agent never reads or writes. The last two hold a person's model subscription: Claude Code's
-#: credentials file and gemini-cli's cached Google sign-in (ADR 0227).
+#: credentials file and gemini-cli's cached Google sign-in (ADR 0241).
 SECRET_FILE_PATTERNS = (
     ".env",
     ".git-credentials",

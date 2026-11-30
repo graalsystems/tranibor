@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The SNI relay routes TLS without terminating it (ADR 0230 §1-4, §6-9; S87-42).
+"""The SNI relay routes TLS without terminating it (ADR 0244 §1-4, §6-9; S89-42).
 
 Everything runs in this process, on 127.0.0.1: a relay, an installation's agent paired with it
 through its HTTP paths, the installation's edge (a PROXY v2 listener in front of a TLS server holding
@@ -92,7 +92,7 @@ async def _settled(kit: Bench) -> None:
 
 
 def test_importing_the_package_loads_no_platform_module() -> None:
-    """ADR 0230 §1: the relay imports nothing of the API, the orchestrator or the runner."""
+    """ADR 0244 §1: the relay imports nothing of the API, the orchestrator or the runner."""
     probe = (
         "import sys, tranibor_sni_relay, tranibor_sni_relay.passthrough, tranibor_sni_relay.agent;"
         "print(sorted(m for m in sys.modules if m.split('.')[0] in "
@@ -199,7 +199,7 @@ def logging_reconfigured(request: pytest.FixtureRequest) -> Iterator[None]:
 async def test_the_relay_logs_nothing_but_its_metadata_lines_whatever_the_logging_configuration(
     tmp_path: Path, caplog: pytest.LogCaptureFixture, logging_reconfigured: None
 ) -> None:
-    """ADR 0230 §7, with the root logger at DEBUG and every logger enabled again: a control session, a
+    """ADR 0244 §7, with the root logger at DEBUG and every logger enabled again: a control session, a
     phone's TLS session through the relay and its end leave the metadata line and no log record, neither
     the relay's nor the websockets library's, and nothing names the installation. A logger the relay merely
     silenced in place was enabled again by such a configuration, and websockets logged every frame."""
@@ -260,7 +260,7 @@ def _reachable(root: object) -> Iterator[object]:
 
 
 async def test_the_relay_holds_no_private_key_for_the_name(tmp_path: Path) -> None:
-    """ADR 0230 §4: no certificate and no key for any `<id>` name. The relay's own host has its own
+    """ADR 0244 §4: no certificate and no key for any `<id>` name. The relay's own host has its own
     certificate, for its own name, and that context is the only TLS material it holds."""
     async with bench(tmp_path) as kit:
         agent, relay_id, _ = await _paired(kit)
@@ -333,7 +333,7 @@ async def test_a_client_hello_that_never_completes_is_closed_at_its_bound(tmp_pa
 async def test_an_installation_without_a_control_session_is_closed_and_nothing_is_stored(
     tmp_path: Path,
 ) -> None:
-    """ADR 0230 §9: no store-and-forward; the line is all that is written."""
+    """ADR 0244 §9: no store-and-forward; the line is all that is written."""
     async with bench(tmp_path) as kit:
         relay_id = _register(kit, ed25519.Ed25519PrivateKey.generate())
         hello = client_hello(f"{relay_id}.{DOMAIN}")
@@ -352,7 +352,7 @@ async def test_an_installation_without_a_control_session_is_closed_and_nothing_i
 
 
 async def test_a_replayed_ticket_is_refused(tmp_path: Path) -> None:
-    """ADR 0230 §3: single use, bound to its stream. The bytes after the 101 are the phone's, the
+    """ADR 0244 §3: single use, bound to its stream. The bytes after the 101 are the phone's, the
     ClientHello first, unchanged."""
     async with bench(tmp_path) as kit:
         agent, relay_id, _ = await _paired(kit, dial_back=False)
@@ -413,7 +413,7 @@ async def test_a_dial_back_that_does_not_come_closes_the_phone(tmp_path: Path) -
 
 
 async def test_the_agent_refuses_an_order_naming_a_host_and_connects_nowhere(tmp_path: Path) -> None:
-    """ADR 0230 §3: `relay-open-stream` is closed; an order with a host or a port is refused."""
+    """ADR 0244 §3: `relay-open-stream` is closed; an order with a host or a port is refused."""
     async with bench(tmp_path, ticket_ttl_s=0.5) as kit:
         agent, relay_id, _ = await _paired(kit)
         session = kit.relay.control.session(relay_id)
@@ -502,7 +502,7 @@ async def test_a_valid_hello_replaces_the_live_session(tmp_path: Path) -> None:
 
 
 async def test_the_relay_serves_its_protocol_and_the_one_before_and_refuses_older(tmp_path: Path) -> None:
-    """ADR 0230 §2: a relay of protocol 3 serves 3 and 2; a hello of 1 is refused with the window."""
+    """ADR 0244 §2: a relay of protocol 3 serves 3 and 2; a hello of 1 is refused with the window."""
     async with bench(tmp_path, protocol=3) as kit:
         key = ed25519.Ed25519PrivateKey.generate()
         relay_id = _register(kit, key)
@@ -527,7 +527,7 @@ async def test_the_relay_serves_its_protocol_and_the_one_before_and_refuses_olde
 
 
 async def test_a_suspended_id_is_closed_and_its_hello_refused(tmp_path: Path) -> None:
-    """ADR 0230 §8."""
+    """ADR 0244 §8."""
     async with bench(tmp_path) as kit:
         agent, relay_id, task = await _paired(kit)
         await kit.relay.suspend(relay_id, "abuse report 2026-11-27")
@@ -553,7 +553,7 @@ async def test_a_suspended_id_is_closed_and_its_hello_refused(tmp_path: Path) ->
 
 
 async def test_the_relay_draws_the_id_and_refuses_a_pairing_that_names_one(tmp_path: Path) -> None:
-    """ADR 0230 §6: nobody chooses an id; a pairing request naming one is refused as an extra field."""
+    """ADR 0244 §6: nobody chooses an id; a pairing request naming one is refused as an extra field."""
     async with bench(tmp_path) as kit:
         agent = kit.agent()
         url = kit.relay.origin + "/relay/v1/pairing"

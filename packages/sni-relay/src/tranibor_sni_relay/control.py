@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The control channel: one signed WebSocket session per installation (`x-control`, ADR 0230 §3).
+"""The control channel: one signed WebSocket session per installation (`x-control`, ADR 0244 §3).
 
 The relay sends a challenge; the agent answers a hello signed by the installation's Ed25519 key,
 binding this relay's control URL, the id, the protocol, the challenge's nonce and an `iat` within 60
@@ -11,7 +11,7 @@ one `open_stream` per phone connection, and the agent sends nothing.
 The WebSocket is driven by websockets' Sans-I/O protocol over the relay's own connection, since the
 same host also serves an upgrade no WebSocket server hands over (`x-data`). Its logger is the relay's,
 pinned and out of any logging configuration's reach (`metadata.library_logger`): the relay logs nothing
-but its metadata lines (ADR 0230 §7).
+but its metadata lines (ADR 0244 §7).
 """
 
 from __future__ import annotations
@@ -49,7 +49,7 @@ from .pairing import Installation, RelayRegistry
 from .signing import SignatureError, verified
 from .wire import CHUNK, RequestHead, iso, problem, response
 
-#: The relay's WebSocket logs nothing: not a frame, not a close (ADR 0230 §7), whatever the process's
+#: The relay's WebSocket logs nothing: not a frame, not a close (ADR 0244 §7), whatever the process's
 #: logging configuration (`library_logger`).
 _SILENT: Final = library_logger("tranibor_sni_relay.websocket")
 #: How long a closing session waits for the agent's close frame before it drops the connection.

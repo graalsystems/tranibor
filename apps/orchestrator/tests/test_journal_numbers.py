@@ -142,7 +142,7 @@ async def test_a_run_prepared_with_a_skipped_memory_keeps_its_runners_first_line
     setup: Fixture, api: Any, tmp_path: Any
 ) -> None:
     """The issue's test: one skipped memory, the runner posts lines 1 to 3, the journal shows four, after
-    the platform's line of the run's placement (S87-18), below them too.
+    the platform's line of the run's placement (S89-18), below them too.
 
     Red before the change: `memory.skipped` took 1, the door kept it and dropped the runner's line 1
     (`accepted` 2, three lines)."""

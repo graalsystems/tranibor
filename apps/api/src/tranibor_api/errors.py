@@ -154,7 +154,7 @@ def install_error_handlers(app: FastAPI) -> None:
     async def _subscription_credential(
         request: Request, exc: SubscriptionCredentialRefusedError
     ) -> JSONResponse:
-        # A person's model subscription reached a write of the platform (ADR 0227): named, never echoed.
+        # A person's model subscription reached a write of the platform (ADR 0241): named, never echoed.
         problem = ApiError(
             status.HTTP_422_UNPROCESSABLE_ENTITY,
             "Subscription credential refused",
@@ -166,7 +166,7 @@ def install_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(IntegrityError)
     async def _integrity(request: Request, exc: IntegrityError) -> JSONResponse:
-        # The database refused a second person in a personal installation (ADR 0228), on whatever route
+        # The database refused a second person in a personal installation (ADR 0242), on whatever route
         # wrote the membership: answered as such. Any other integrity error goes on as before (a 500).
         from .personal_installation import is_sole_member_refusal, one_person_refusal
 

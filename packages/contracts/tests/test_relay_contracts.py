@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The relay (S87-08, ADR 0230): the schemas, the models and `relay.yaml` say the same thing.
+"""The relay (S89-08, ADR 0244): the schemas, the models and `relay.yaml` say the same thing.
 
-Contract only: no relay serves any of this yet (S87-42 builds the server, S87-43 the agent), so what
+Contract only: no relay serves any of this yet (S89-42 builds the server, S89-43 the agent), so what
 is proven here is what the documents say, and that the three forms a relay and an agent will read
 (JSON Schema, Python model, the relay's own document) cannot drift apart. The guarantees the ADR
 puts on the relay's behaviour are held by `packages/sni-relay/tests/` once it exists.
@@ -29,7 +29,7 @@ DOCUMENT = contracts.load_relay()
 COMPONENTS: dict[str, Any] = DOCUMENT["components"]["schemas"]
 VERBS = {"get", "post", "put", "patch", "delete"}
 
-#: The five schemas ADR 0230 §2 names, each closed to extra fields.
+#: The five schemas ADR 0244 §2 names, each closed to extra fields.
 FIVE = (
     "relay-hello.schema.json",
     "relay-open-stream.schema.json",
@@ -220,7 +220,7 @@ def test_every_relay_model_is_compared_with_a_schema() -> None:
 
 
 def test_the_five_schemas_are_closed_and_what_else_the_relay_sends_is_open() -> None:
-    """ADR 0230 §2: the five schemas are closed to extra fields, and their models are strict. What the
+    """ADR 0244 §2: the five schemas are closed to extra fields, and their models are strict. What the
     relay sends besides them is read leniently: an agent of N-1 meets the challenge before the relay
     knows its protocol."""
     for name in FIVE:
@@ -267,7 +267,7 @@ def test_a_field_outside_a_closed_schema_is_refused_by_both(
 
 
 def test_the_order_to_dial_back_has_no_host_and_no_port_and_is_closed() -> None:
-    """ADR 0230 §3 and "Why this is not ADR 0147's refused relay": neither the relay nor the control
+    """ADR 0244 §3 and "Why this is not ADR 0147's refused relay": neither the relay nor the control
     plane can name a destination. The schema has no field that could, and refuses one that tries."""
     node = _schema("relay-open-stream.schema.json")
     names = set(node["properties"]) | set(relay.RelayOpenStream.model_fields)
@@ -323,7 +323,7 @@ def test_a_client_address_is_an_ip_address_and_nothing_else() -> None:
 
 
 def test_a_pairing_request_that_names_an_id_is_refused_as_an_extra_field() -> None:
-    """ADR 0230 §6: the relay draws the id; nobody chooses one."""
+    """ADR 0244 §6: the relay draws the id; nobody chooses one."""
     request = _json("relay-pairing-request.example.json")
     assert "id" not in _schema("relay-pairing-request.schema.json")["properties"]
     for field in ("id", "hostname", "relay_id"):
@@ -397,7 +397,7 @@ def test_an_approved_hostname_is_its_id_under_the_relay_domain() -> None:
 
 
 def test_an_id_is_sixty_random_bits_in_twelve_base32_characters() -> None:
-    """ADR 0230 §6: 60 random bits, written as 12 base32 characters; nobody chooses one."""
+    """ADR 0244 §6: 60 random bits, written as 12 base32 characters; nobody chooses one."""
     assert relay.ID_BITS == 60 and relay.ID_LENGTH == 12 and relay.ID_BITS == 5 * relay.ID_LENGTH
     assert DOCUMENT["x-ids"]["bits"] == relay.ID_BITS and DOCUMENT["x-ids"]["length"] == relay.ID_LENGTH
     assert set(DOCUMENT["x-ids"]["alphabet"]) == set("abcdefghijklmnopqrstuvwxyz234567")
@@ -453,7 +453,7 @@ def test_a_ticket_and_a_device_code_hold_256_bits_at_least() -> None:
 
 
 def test_a_metadata_line_holds_the_eight_fields_and_nothing_else() -> None:
-    """ADR 0230 §7: no ALPN, no cipher list, no server name, no byte of the stream."""
+    """ADR 0244 §7: no ALPN, no cipher list, no server name, no byte of the stream."""
     fields = {
         "install_id",
         "started_at",
@@ -561,7 +561,7 @@ def test_an_unknown_code_is_read_and_named_unknown() -> None:
 
 
 def test_the_relay_serves_n_and_n_minus_1_and_refuses_older() -> None:
-    """ADR 0230 §2: the server serves protocol N and N-1, and refuses an older hello naming the minimum."""
+    """ADR 0244 §2: the server serves protocol N and N-1, and refuses an older hello naming the minimum."""
     assert DOCUMENT["info"]["version"] == f"v{relay.RELAY_PROTOCOL}"
     assert DOCUMENT["x-protocol"]["version"] == relay.RELAY_PROTOCOL
     assert DOCUMENT["x-bounds"]["protocols_served"] == relay.PROTOCOLS_SERVED == 2
@@ -654,7 +654,7 @@ def test_the_request_signature_is_described_as_the_helpers_build_it() -> None:
 
 
 def test_the_hello_signature_is_described_as_the_helpers_build_it_and_the_example_carries_it() -> None:
-    """ADR 0230 §3: a compact JWS by the installation's Ed25519 key, binding the nonce the relay issued
+    """ADR 0244 §3: a compact JWS by the installation's Ed25519 key, binding the nonce the relay issued
     and an `iat` within 60 seconds."""
     described = DOCUMENT["x-hello-signature"]
     assert described["type"] == relay.HELLO_SIGNATURE_TYPE

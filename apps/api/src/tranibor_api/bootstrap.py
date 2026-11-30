@@ -10,7 +10,7 @@ This module reads `TRANIBOR_BOOTSTRAP_ORG` and `TRANIBOR_BOOTSTRAP_ADMINS` when 
 creates what is missing and does not modify what exists: an administrator removed by hand does not
 come back at the next restart.
 
-A personal installation holds one person (ADR 0228): there the variable names one address at most, and
+A personal installation holds one person (ADR 0242): there the variable names one address at most, and
 an address that would be a second person is refused by the database, which this module says in its own
 words (`personal_installation.py`). The database refuses it because the `installation` row says
 `personal`, so the bootstrap records the posture itself before its first membership, in the same
@@ -61,7 +61,7 @@ async def bootstrap_installation(settings: Settings) -> dict[str, list[str]]:
 async def _bootstrap(settings: Settings) -> dict[str, list[str]]:
     created: dict[str, list[str]] = {ORGANISATIONS: [], ADMINISTRATORS: []}
     async with session_scope(orgs="*") as session:
-        # The posture first: the record governs the memberships written below (ADR 0228 §2), whether the
+        # The posture first: the record governs the memberships written below (ADR 0242 §2), whether the
         # API's start-up recorded it already or this is the first write to the database.
         await record_the_first_start(session, settings)
         # By slug OR by former slug: once the organisation has been renamed, the deployment's value

@@ -86,7 +86,7 @@ export function initiatorInWords(initiatedBy: string | null | undefined): string
     case "trial":
       return `a trial by ${subject}`;
     case "subscriber":
-      // A person's standing subscription or own rule, while they were away (ADR 0231 §12): not the person.
+      // A person's standing subscription or own rule, while they were away (ADR 0245 §12): not the person.
       return `a standing task or rule of ${subject}`;
     default:
       return initiatedBy;

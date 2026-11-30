@@ -169,7 +169,7 @@ class GitHubTracker:
             size=_parse_size(issue.get("labels", [])),
             risk=_parse_risk(issue.get("labels", [])),
             assignees=[a["login"] for a in issue.get("assignees", [])],
-            # The assignees' numeric ids, which a member's verified link may name (ADR 0233 §8).
+            # The assignees' numeric ids, which a member's verified link may name (ADR 0247 §8).
             assignee_ids=ids_of(issue.get("assignees")),
             assignee_forge=github_instance(getattr(self.client, "base_url", None)),
             author=(issue.get("user") or {}).get("login"),

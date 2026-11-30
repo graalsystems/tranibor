@@ -1,6 +1,6 @@
 """A person's runner as the runs lane's tests need one: machines its owner enrolled and approved through the
 door and `/me/runners`, a run of the owner's personal space, an offer placed as the outpost executor will
-place it (S87-17), and an offer checked and opened as a daemon does (`x-run-signature.checks`).
+place it (S89-17), and an offer checked and opened as a daemon does (`x-run-signature.checks`).
 
 No key is written here: the daemons make theirs, the door's come from `kits.outposts.switch_on`."""
 
@@ -196,7 +196,7 @@ async def a_run_of(email: str = ADA, org: str = kit.ORG) -> PersonalRun:
 
 async def a_team_run(owner_email: str = ADA, org: str = kit.ORG) -> PersonalRun:
     """A queued run of a team's project (a `standard` one), as if it were offered for `owner_email`: in
-    phase A it never places on a person's runner (ADR 0226 §8)."""
+    phase A it never places on a person's runner (ADR 0240 §8)."""
     from tranibor_api.db.models import Organization, Project, Run, User, WorkItem
     from tranibor_api.db.session import session_scope
 
@@ -286,7 +286,7 @@ async def runner_of(owner_id: str) -> Any:
 
 
 async def offer(run: PersonalRun, **changes: Any) -> Any:
-    """Place the run's offer on its owner's runner as the outpost executor will (S87-17): under the
+    """Place the run's offer on its owner's runner as the outpost executor will (S89-17): under the
     platform's scope, as the orchestrator works."""
     from tranibor_api.db.session import session_scope
     from tranibor_api.services import outpost_runs

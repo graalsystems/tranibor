@@ -11,7 +11,7 @@ the API before the slightest effect. The decision is guarded four ways:
 - CONCURRENCY: the row is re-read locked, and the move to `approved` is a compare-and-set; of two
   simultaneous approvals, only one starts the action.
 
-A personal installation's one person (ADR 0228 §3, `personal_installation.decides_alone`) meets alone what
+A personal installation's one person (ADR 0242 §3, `personal_installation.decides_alone`) meets alone what
 the rule asks of other people: the separation of duties, the rule's group, an exclusion (ADR 0196 §2) and a
 count above one; never the rank. Every decision and settlement that person takes needs a fresh
 authentication (`require_fresh_alone`), whether or not the rule asked anything of another person, and the
@@ -365,7 +365,7 @@ async def _one_of_its_approvers(
     """The rank, the groups and the separation of duties of the action's rule: who may approve it, and
     who may settle it once it is in doubt (S65-26). `gesture` and `verb` name the refusal.
 
-    Returns what the rule asked of other people that the installation's sole member met alone (ADR 0228
+    Returns what the rule asked of other people that the installation's sole member met alone (ADR 0242
     §3): `excluded`, `group:<name>`, `separation_of_duties`. Empty for anyone else, and whenever the
     person met the rule as written; when it is not, the caller records it. The fresh authentication is the
     caller's (`_fresh_enough`), asked of the sole member whether or not this list is empty."""
@@ -381,7 +381,7 @@ async def _one_of_its_approvers(
         return alone[0]
 
     # Named by the action itself (ADR 0196): the person it concerns, who asked for it. Before the
-    # rank, so an organisation administrator is no exception; the sole member is (ADR 0228 §3).
+    # rank, so an organisation administrator is no exception; the sole member is (ADR 0242 §3).
     if principal.email.lower() in {str(e).strip().lower() for e in approval.get("excluded") or []}:
         if not await by_themself():
             raise forbidden(
@@ -432,7 +432,7 @@ def _fresh_enough(principal: Any, freshness: Any, *, alone: bool, asked: bool, g
     `freshness` is the rule's `step_up_minutes` (`None`: the rule demands no recent authentication, which an
     extension's policy can say); `asked`: whether the rule asks it of this gesture (an approval, a
     settlement). The installation's sole member deciding in their own session (`alone`) is always asked,
-    whatever the gesture and whether or not the rule asked anything of another person (ADR 0228 §3): the
+    whatever the gesture and whether or not the rule asked anything of another person (ADR 0242 §3): the
     rule's minutes, or 10 when it names none. Freshness is what stands in for the second person."""
     if alone:
         return require_fresh_alone(principal, None if freshness is None else int(freshness), gesture=gesture)
@@ -471,11 +471,11 @@ async def decide(
     )
     if any(d.get("by", "").lower() == principal.email.lower() for d in action.decisions or []):
         raise conflict("you have already decided this action")
-    # The sole member (ADR 0228 §3): read once, unless a waiver above has already said so.
+    # The sole member (ADR 0242 §3): read once, unless a waiver above has already said so.
     alone = bool(met_alone) or await decides_alone(session, project.org_id, principal)
     minimum = max(int(a.get("min", 1)) for a in approvers)
     if decision == "approve" and minimum > 1 and alone:
-        # Nobody else will ever approve (ADR 0228 §3): the one person's approval is the count.
+        # Nobody else will ever approve (ADR 0242 §3): the one person's approval is the count.
         met_alone.append(f"approvers:{minimum}")
         minimum = 1
     # `step_up_minutes` absent (`None`): the rule demands no recent authentication, which an

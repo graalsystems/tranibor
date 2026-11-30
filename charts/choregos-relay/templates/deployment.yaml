@@ -6,7 +6,7 @@
 {{- $ownTls := include "choregos-relay.ownTlsDir" . }}
 {{- $database := include "choregos-relay.database" . }}
 {{- /*
-One relay process (ADR 0230 §3-4): the SNI listener and the relay's own host, in one pod.
+One relay process (ADR 0244 §3-4): the SNI listener and the relay's own host, in one pod.
 
 One replica, and not a value: the process holds every installation's control session and, in this
 release, the registry of installations in memory. A second replica would close every phone whose

@@ -214,7 +214,7 @@ describe("my account, your sessions (ADR 0130)", () => {
   });
 });
 
-describe("my account, on a personal installation (ADR 0228 §4)", () => {
+describe("my account, on a personal installation (ADR 0242 §4)", () => {
   it("leads to pairing a phone on the computer, and nowhere else", async () => {
     vi.mocked(api.edition).mockResolvedValue({ edition: "community", features: [] } as never);
     vi.mocked(api.authMethods).mockResolvedValue({ posture: "personal", door: "loopback", methods: ["owner"] });

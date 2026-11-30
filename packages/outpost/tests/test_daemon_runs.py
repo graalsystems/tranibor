@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""S87-25: the daemon runs a person's runs, and never one run twice (ADR 0226 §3-§5, §10; door protocol 2).
+"""S89-25: the daemon runs a person's runs, and never one run twice (ADR 0240 §3-§5, §10; door protocol 2).
 
 A personal runner's daemon speaks protocol 2 when its policy enables runs: it announces `runs` and nothing
 else, and says what it takes (`runner`: its mode, the providers whose sign-in it holds, the kinds it runs, its
@@ -38,7 +38,7 @@ from tranibor_outpost.secrets import VendorSecrets
 
 from ._bench import Bench, bench, write_policy
 
-#: What `claude setup-token` prints: an OAuth token of a Claude subscription (the S87-20 shape).
+#: What `claude setup-token` prints: an OAuth token of a Claude subscription (the S89-20 shape).
 TOKEN = "sk-ant-oat01-" + "Kc3" * 30
 IMAGE = "registry.example/choregos-runner:0.29.5"
 
@@ -203,7 +203,7 @@ async def test_a_run_journalled_and_never_started_is_not_started_after_a_restart
     await until(lambda: len(b.polls()) >= before + 3)
     await b.stop()
     # Whether Docker started it is unknown, and nothing is there: it is not started again, nor listed. Its
-    # lease lapses and the platform closes the run as lost (ADR 0226 §5).
+    # lease lapses and the platform closes the run as lost (ADR 0240 §5).
     assert b.host.attempts == [offer.id] and b.host.started == []
     assert not any(b.listed(offer.id)[before:])
     assert b.logged("run.lost")

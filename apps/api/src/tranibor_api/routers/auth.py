@@ -15,7 +15,7 @@ What this router guarantees, and why each guarantee exists:
   role on ALL the organisations of the instance.
 - **Development sign-in**: off by default, refused in staging/prod, and
   ORG_ADMIN only for the e-mails listed in `dev_admin_emails`.
-- **A personal installation** (ADR 0228 §4) has no identity provider: `/auth/login` and `/auth/callback`
+- **A personal installation** (ADR 0242 §4) has no identity provider: `/auth/login` and `/auth/callback`
   answer 404 there, `GET /auth/methods` names the methods of the request's door, and `POST /auth/owner`
   exchanges an owner ticket for a session on the loopback door (`owner_sign_in.py`). Each door has its own
   session cookie (`doors.py`).
@@ -326,8 +326,8 @@ def _check_id_token_claims(claims: dict[str, Any], *, issuer: str, client_id: st
 
 
 def no_identity_provider_here(request: Request) -> None:
-    """A personal installation has no identity provider (ADR 0228 §4): its OIDC routes answer 404, as an
-    unknown route does, the development sign-in with them (refused in production anyway, S87-09)."""
+    """A personal installation has no identity provider (ADR 0242 §4): its OIDC routes answer 404, as an
+    unknown route does, the development sign-in with them (refused in production anyway, S89-09)."""
     if is_personal(get_settings().env):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
 
@@ -1125,7 +1125,7 @@ async def open_signed_session(
     request: Request | None,
 ) -> tuple[UserSession, str]:
     """`signed_session`, with the recorded session it opened: for a sign-in that describes it further (a
-    paired phone's name and the authentication time it inherits, ADR 0228 §4)."""
+    paired phone's name and the authentication time it inherits, ADR 0242 §4)."""
     # a sign-in precedes the organisation resolution: a platform event
     await record(session, None, "auth.login", org_id=None, target_type="user", target_id=user.id, canal=canal)
     # `iat`: the authentication time. It is what a door demanding a RECENT authentication reads
@@ -1148,7 +1148,7 @@ async def open_signed_session(
     # SSO reconnection opens a new session (fresh `iat`) on an old authentication.
     if auth_time is not None:
         session_claims["auth_time"] = auth_time
-    # The door that issues it, on a personal installation (ADR 0228 §5): the cookie is read on that door only.
+    # The door that issues it, on a personal installation (ADR 0242 §5): the cookie is read on that door only.
     session_claims |= door_claims(request, settings)
     return recorded, sign_session(session_claims, settings)
 
@@ -1215,7 +1215,7 @@ async def logout(request: Request, session: PlatformDb, settings: Config, respon
     return response
 
 
-# ───────────────────────── a personal installation (ADR 0228 §4) ─────────────────────────
+# ───────────────────────── a personal installation (ADR 0242 §4) ─────────────────────────
 
 
 @router.get("/auth/methods", response_model=AuthMethodsDto, operation_id="getAuthMethods")

@@ -36,7 +36,7 @@ WITHOUT_CLUSTER_TEST: Mapping[tuple[str, str], str] = {
 }
 
 #: An executor that runs on NO cluster: the outpost executor offers a run to a person's own machine
-#: (ADR 0226), which no cluster test can be; each of its capabilities is proved where it holds, by the test
+#: (ADR 0240), which no cluster test can be; each of its capabilities is proved where it holds, by the test
 #: named here, which must exist. This is not an exemption from a proof, and it is closed: only an executor
 #: that runs on no cluster has a line (`test_only_an_executor_off_any_cluster_is_proved_elsewhere`).
 PROVED_OFF_CLUSTER: Mapping[tuple[str, str], str] = {
@@ -44,7 +44,7 @@ PROVED_OFF_CLUSTER: Mapping[tuple[str, str], str] = {
     ("outpost", "queue"): (
         "apps/orchestrator/tests/test_start_run_on_outpost.py::test_queue_timeout_withdraws_the_offer"
     ),
-    # No token minted at the start; the door mints it at the claim (S87-16's tests).
+    # No token minted at the start; the door mints it at the claim (S89-16's tests).
     ("outpost", "claim"): (
         "apps/orchestrator/tests/test_start_run_on_outpost.py::test_no_run_token_is_minted_at_start"
     ),

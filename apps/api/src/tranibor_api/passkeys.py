@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Passkeys sign the owner in, and re-authenticate them, on a personal installation's relay door (ADR 0228).
+"""Passkeys sign the owner in, and re-authenticate them, on a personal installation's relay door (ADR 0242).
 
-A personal installation reached through its relay (ADR 0230) has no identity provider and no password. Its one
+A personal installation reached through its relay (ADR 0244) has no identity provider and no password. Its one
 person registers passkeys from a session they already hold on the relay door (a phone paired from the
-computer, S87-13, or a passkey's own), and a passkey then opens a session there, or re-authenticates the
+computer, S89-13, or a passkey's own), and a passkey then opens a session there, or re-authenticates the
 current one.
 
 What holds, and why:
 
 - **The relying party is the relay's hostname.** The RP ID is the host of `TRANIBOR_PUBLIC_URL` when it is
-  https with a hostname (`choregos local relay enable` writes it, ADR 0230 §6), the expected origin that URL's
+  https with a hostname (`choregos local relay enable` writes it, ADR 0244 §6), the expected origin that URL's
   `https://host[:port]`. Without one there is no relying party: nothing is offered and every route answers
   404. The loopback door's origin (`http://127.0.0.1`) is not the RP ID's: a browser there could not use a
   passkey for the relay's host, so registration and sign-in answer 404 on that door. A passkey keeps the RP ID

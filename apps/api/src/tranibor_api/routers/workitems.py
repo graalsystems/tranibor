@@ -432,7 +432,7 @@ async def post_decision(
     # necessary, not sufficient. An organisation administrator may override — audited, never silent.
     # A personal installation's one person answers a group's step as its member, and the decision says so;
     # every step they answer, addressed to a group, to them or to nobody, is answered freshly signed in
-    # (ADR 0228 §3).
+    # (ADR 0242 §3).
     assignee = await assignee_of_the_request(session, item, request_row)
     after_sla = sla_passed(request_row)
     verdict, met_alone = await step_verdict(

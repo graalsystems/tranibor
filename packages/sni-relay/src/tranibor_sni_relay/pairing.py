@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Pairing by device code, and the relay's registry of installations (ADR 0230 §6).
+"""Pairing by device code, and the relay's registry of installations (ADR 0244 §6).
 
 The agent makes its Ed25519 key and asks for a device code (`POST /relay/v1/pairing`, signed with
 that key); the owner enters the user code in their relay account; the relay then draws an id of 60

@@ -11,15 +11,15 @@ the budget doing its job, and the stage stops with `reason="budget"`.
 An agent that relays none of the three (opencode, finding #1742) is caught by asking the gateway
 itself: `gateway_probe` (S65-35).
 
-A run on its person's own subscription has no gateway (ADR 0227 §3, §8): what stops it is its vendor's CLI
+A run on its person's own subscription has no gateway (ADR 0241 §3, §8): what stops it is its vendor's CLI
 signed out, or its person's plan at its usage limit, read here beside the gateway's words from the signatures
-the S87-07 spike took from the pinned packages' source (`tests/fixtures/subscription/from_source.json`,
+the S89-07 spike took from the pinned packages' source (`tests/fixtures/subscription/from_source.json`,
 `SUBSCRIPTION_SIGNATURES`), and for a subscription run only. ACP's `auth_required` is read by the ACP client
 (`AcpClient.auth_required`); the CLI's own words, "Please run /login", by `subscription_signed_out`; a
 synthetic message that starts with one of the SDK's usage-limit prefixes, relayed as text or in the ACP error
 the turn fails with, by `subscription_limit`. The run then ends `subscription_login_required` or
 `subscription_limit` (`tranibor_core.subscription_stop`), which the interpreter sends to its person and never
-retries (S87-23).
+retries (S89-23).
 """
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ BUDGET_REASON = "budget"
 #: run /login", "Session expired. Please run /login to sign in again."): the CLI's words, not a model's.
 SIGNED_OUT_MARKER = "Please run /login"
 #: How the SDK's synthetic message starts when its person's plan is at its usage limit:
-#: `USAGE_LIMIT_ERROR_PREFIXES` of `@anthropic-ai/claude-agent-sdk` 0.3.286, in its order, as the S87-07
+#: `USAGE_LIMIT_ERROR_PREFIXES` of `@anthropic-ai/claude-agent-sdk` 0.3.286, in its order, as the S89-07
 #: fixture read them (`usage_limit.prefixes`; a test holds the two equal). The adapter reads them at the start
 #: of the message only (`text.startsWith(prefix)`), and so does the runner.
 USAGE_LIMIT_PREFIXES: tuple[str, ...] = (

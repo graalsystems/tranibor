@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The ClientHello parser never raises on arbitrary bytes and never reads past its bound (ADR 0230 §4).
+"""The ClientHello parser never raises on arbitrary bytes and never reads past its bound (ADR 0244 §4).
 
 `hypothesis` is not a dependency of the workspace, so the fuzz is a parametrised test over byte
 strings drawn from a seeded generator: random bytes, random TLS-shaped records, and mutations (bit

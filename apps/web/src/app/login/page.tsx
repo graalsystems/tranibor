@@ -16,7 +16,7 @@ import type { AuthMethods } from "@/lib/types";
  * PKCE and `state` included), and, when the deployment allows it, the development
  * sign-in by e-mail, never in production, the API refuses it by itself.
  *
- * A personal installation (ADR 0228 §4) has no identity provider: the page asks `/auth/methods` first, and on
+ * A personal installation (ADR 0242 §4) has no identity provider: the page asks `/auth/methods` first, and on
  * the computer's own address (the loopback door) it shows the owner's way in, `choregos local open`, instead;
  * through the relay, a passkey's sign-in, and how to pair the phone from the computer. A step-up asked through
  * the relay comes here as `?reauth=passkey&next=...`: the passkey re-authenticates the session, and the page
@@ -129,7 +129,7 @@ function useAuthMethods(): AuthMethods | null {
   return methods;
 }
 
-/** A personal installation's sign-in: no identity provider, no password, one way in per door (ADR 0228 §4). */
+/** A personal installation's sign-in: no identity provider, no password, one way in per door (ADR 0242 §4). */
 function PersonalSignIn({ methods, reauth }: { methods: AuthMethods; reauth: boolean }) {
   const owner = methods.methods.includes("owner");
   const passkey = methods.door === "relay" && methods.methods.includes("passkey");
@@ -177,7 +177,7 @@ function PersonalSignIn({ methods, reauth }: { methods: AuthMethods; reauth: boo
 }
 
 /**
- * A passkey's sign-in through the relay (ADR 0228 §4): the browser's own dialogue, then the page this one was
+ * A passkey's sign-in through the relay (ADR 0242 §4): the browser's own dialogue, then the page this one was
  * sent from. With a session already open, the same gesture re-authenticates it.
  */
 function PasskeySignIn({ reauth }: { reauth: boolean }) {

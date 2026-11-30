@@ -10,7 +10,7 @@ import { DEFAULT_SERVED_THEME } from "@/lib/served-theme";
 import type { AuthMethods } from "@/lib/types";
 
 /**
- * A personal installation's sign-in (ADR 0228 §4, S87-12): the owner key signs its owner in on the computer.
+ * A personal installation's sign-in (ADR 0242 §4, S89-12): the owner key signs its owner in on the computer.
  * `choregos local open` opens `/auth/owner#<ticket>`; the page posts the ticket once and goes on. The sign-in
  * page asks `/auth/methods` and, in the personal posture, shows that way in instead of an identity provider.
  */

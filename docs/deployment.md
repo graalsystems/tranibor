@@ -591,7 +591,7 @@ workers read the same setting, and `agent_sandbox` is the default.
 | `aca` | Azure Container Apps job | Verified against a real subscription; runs outside the cluster, so it needs a [run door](#the-runs-api-and-the-run-door) |
 | `local_docker` | A container on the host | Development only |
 | `agent_sandbox` | A claimed sandbox from a warm pool (`kubernetes-sigs/agent-sandbox`) | **The default**; needs the operator (the chart fails at render without it); supports queueing |
-| `outpost` | A person's own machine, through the outposts' door ([ADR 0226](adr/0226-a-person-s-own-machine-runs-that-person-s-runs.md)) | Offers a personal space's run to its owner's runner, which claims it; no run token at the start, the door mints it at the claim ([A person's own runner](outposts.md#a-persons-own-runner)) |
+| `outpost` | A person's own machine, through the outposts' door ([ADR 0240](adr/0240-a-person-s-own-machine-runs-that-person-s-runs.md)) | Offers a personal space's run to its owner's runner, which claims it; no run token at the start, the door mints it at the claim ([A person's own runner](outposts.md#a-persons-own-runner)) |
 
 ```yaml
 global:
@@ -1238,7 +1238,7 @@ guide for whoever runs an outpost in their own network is [Running an outpost](o
 | `TRANIBOR_OUTPOSTS_CALLS_IN_FLIGHT_PER_ORGANISATION` | `512` | the same bound over all the outposts of one organisation |
 | `TRANIBOR_OUTPOSTS_CALLS_PER_MINUTE_PER_OUTPOST` | `600` | the most calls one outpost is handed in a minute: the calls placed in the last sixty seconds, counted from their rows where the next one is admitted, so every replica reads the same number. One more is refused before anything is written, and the caller is told to come back (a tool error `outpost_not_admitted`, 429) |
 | `TRANIBOR_OUTPOSTS_CALLS_PER_MINUTE_PER_ORGANISATION` | `2400` | the same bound over all the outposts of one organisation |
-| `TRANIBOR_PERSONAL_RUNNERS` | unset | whether a person may enrol their own machines as their personal runner, through `/api/v1/me/runners` ([ADR 0226](adr/0226-a-person-s-own-machine-runs-that-person-s-runs.md) §2; [Outposts](outposts.md#a-persons-own-runner)). Unset, it follows the posture: on in a personal installation (`TRANIBOR_ENV=personal`), off everywhere else; `on` or `off` overrides it. Off, every route of `/me/runners` answers 404, and so does a device sign-in of kind `runner` (`choregos-outpost personal enrol`, [ADR 0234](adr/0234-a-responsible-person-s-step-runs-at-their-runner.md) §10). An enrolment token still needs `TRANIBOR_OUTPOSTS` on and the door's signing key |
+| `TRANIBOR_PERSONAL_RUNNERS` | unset | whether a person may enrol their own machines as their personal runner, through `/api/v1/me/runners` ([ADR 0240](adr/0240-a-person-s-own-machine-runs-that-person-s-runs.md) §2; [Outposts](outposts.md#a-persons-own-runner)). Unset, it follows the posture: on in a personal installation (`TRANIBOR_ENV=personal`), off everywhere else; `on` or `off` overrides it. Off, every route of `/me/runners` answers 404, and so does a device sign-in of kind `runner` (`choregos-outpost personal enrol`, [ADR 0248](adr/0248-a-responsible-person-s-step-runs-at-their-runner.md) §10). An enrolment token still needs `TRANIBOR_OUTPOSTS` on and the door's signing key |
 
 **With the chart.** `global.outposts` renders these settings, the door's route and, if you ask for it,
 the door's own Deployment. Nothing of it is rendered while `global.outposts.enabled` is false, which
@@ -1421,7 +1421,7 @@ same name, a disruption budget, and the route then leads there.
   the session secret, the run-token key, the gateway's key, the object store's or the identity
   provider's. It mounts no service account token.
 - **Personal runners need the run-token key at the door.** Where `TRANIBOR_PERSONAL_RUNNERS` is on, the
-  door mints the run token of each run a person's machine claims ([ADR 0226](adr/0226-a-person-s-own-machine-runs-that-person-s-runs.md)
+  door mints the run token of each run a person's machine claims ([ADR 0240](adr/0240-a-person-s-own-machine-runs-that-person-s-runs.md)
   §4) with `TRANIBOR_RUN_TOKEN_PRIVATE_KEY`, the key the API verifies it with. Served alone without it,
   the door does not start in staging, prod or the personal posture. The chart does not give the door's
   own Deployment that key yet: run a deployment with personal runners on with `dedicated: false`, or pass
@@ -2147,7 +2147,7 @@ keep resolving to it, so a restart does not create a second organisation. Update
 not before the rename. The memory tenant (`org:<key>`) never changes. A platform administrator frees an
 alias with `DELETE /api/v1/orgs/<slug>/aliases/<alias>`.
 
-**The posture is recorded at the first start** ([ADR 0228](adr/0228-a-personal-installation-is-one-person-s-production.md)).
+**The posture is recorded at the first start** ([ADR 0242](adr/0242-a-personal-installation-is-one-person-s-production.md)).
 Before the bootstrap, the API writes the database's one `installation` row: `personal` when
 `TRANIBOR_ENV=personal`, `organisation` for every other environment, and nothing changes it afterwards. A
 database recorded `personal` is never served under another `TRANIBOR_ENV`, nor the reverse: the API refuses
@@ -2695,7 +2695,7 @@ is missing where it is stored, not where it is read.
 
 ## Upgrading past 0.29.5: a standing task's run is `subscriber:<email>`, and reads a restricted base only under its delegation
 
-([ADR 0231](adr/0231-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md) §12, S87-59.)
+([ADR 0245](adr/0245-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md) §12, S89-59.)
 A run of an assistant's task that the person did not start at the door — a `schedule` window, a `poll` object,
 an event posted to the task door (`trigger`) — is no longer started by `person:<email>` but by a new initiator
 kind, `subscriber:<email>`: the person's standing subscription, while they were away. A click

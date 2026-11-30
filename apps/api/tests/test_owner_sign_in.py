@@ -1,7 +1,7 @@
-"""The owner signs in on the loopback door; the edge names the door by listener (ADR 0228 §4-§6, S87-12).
+"""The owner signs in on the loopback door; the edge names the door by listener (ADR 0242 §4-§6, S89-12).
 
 A personal installation has two doors: the loopback door (the computer, `http://127.0.0.1`) and the relay
-door (a phone, through the relay of ADR 0230). The edge writes `X-Choregos-Door` from the listener a
+door (a phone, through the relay of ADR 0244). The edge writes `X-Choregos-Door` from the listener a
 request came through, over whatever the client sent; the API never reads the door from `Host`. In that
 posture a request without a door is misdirected (421), the health routes excepted.
 
@@ -64,7 +64,7 @@ def personal(app: Any, owner_key: bytes, monkeypatch: pytest.MonkeyPatch) -> Ite
     from tranibor_api.config import reset_settings_cache
 
     monkeypatch.setenv("TRANIBOR_ENV", "personal")
-    # The development sign-in is refused in production (S87-09): the settings could not be built with it.
+    # The development sign-in is refused in production (S89-09): the settings could not be built with it.
     monkeypatch.setenv("TRANIBOR_DEV_LOGIN_ENABLED", "false")
     reset_settings_cache()
     yield owner_key
@@ -116,7 +116,7 @@ async def test_a_valid_ticket_opens_a_session_of_the_one_person(
 
 
 async def test_the_session_is_freshly_authenticated(client: AsyncClient, owner: str, personal: bytes) -> None:
-    """Its authentication time is the exchange: fresh for ADR 0170 and for ADR 0228 §3."""
+    """Its authentication time is the exchange: fresh for ADR 0170 and for ADR 0242 §3."""
     from tranibor_api.config import get_settings
     from tranibor_api.security import read_session
 
@@ -343,7 +343,7 @@ async def test_the_methods_follow_the_door(client: AsyncClient, personal: bytes)
     for body in (loopback, relay):
         Draft202012Validator(schema).validate(body)
     assert loopback == {"posture": "personal", "door": "loopback", "methods": ["owner"]}
-    # A phone paired from the computer (S87-13); passkeys (S87-14) are named once they are served.
+    # A phone paired from the computer (S89-13); passkeys (S89-14) are named once they are served.
     assert relay == {"posture": "personal", "door": "relay", "methods": ["device_pairing"]}
 
 
@@ -369,7 +369,7 @@ async def _saml_provider_of(org: str) -> None:
 async def test_no_identity_provider_in_the_personal_posture(
     client: AsyncClient, org: str, personal: bytes
 ) -> None:
-    """The OIDC routes answer 404, the development sign-in with them (refused in production, S87-09), and
+    """The OIDC routes answer 404, the development sign-in with them (refused in production, S89-09), and
     so do SAML's, even for an organisation that holds a provider: a provider's metadata, its sign-in and
     its assertion consumer service are an identity provider's way in."""
     for params in ({}, {"as": "admin@northwind.dev"}):

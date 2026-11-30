@@ -1,6 +1,6 @@
-"""A personal installation holds one person, and PostgreSQL holds it under the application role (S87-10).
+"""A personal installation holds one person, and PostgreSQL holds it under the application role (S89-10).
 
-ADR 0228 §2. PostgreSQL only (`TRANIBOR_TEST_DATABASE_URL`): the schema of `python -m tranibor_api.migrate`,
+ADR 0242 §2. PostgreSQL only (`TRANIBOR_TEST_DATABASE_URL`): the schema of `python -m tranibor_api.migrate`,
 the non-superuser role the API connects as, which owns the tables, under forced row-level security. The
 trigger `choregos_sole_member()` is what answers here, whoever writes: the members route, a raw `INSERT` sent
 by the application's role from a session bounded to another organisation than the first person's, and two
@@ -121,7 +121,7 @@ async def test_a_raw_insert_is_refused_by_the_trigger_from_any_scope(owner: Asyn
     for scope in ("b", "*"):
         with pytest.raises(asyncpg.CheckViolationError, match="choregos_sole_member") as refused:
             await _as_the_application(_person("u-two"), _membership("m-two", "u-two", "b"), scope=scope)
-        assert "ADR 0228" in str(refused.value)
+        assert "ADR 0242" in str(refused.value)
     # A machine account is accepted, and the scope is the session's again once the trigger looked past
     # it: `b` sees nothing of `a`.
     connection = await asyncpg.connect(_dsn(_app_url(PG_URL)))

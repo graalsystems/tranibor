@@ -1,4 +1,4 @@
-"""The poll's birth offers the item to its forge assignee with a proven link (S87-78, ADR 0233 §7-8).
+"""The poll's birth offers the item to its forge assignee with a proven link (S89-78, ADR 0247 §7-8).
 
 A webhook lost, the catch-up files the ticket: the tracker adapter's `assignee_ids` and `assignee_forge`
 name the assignee, and a member's VERIFIED linked account of that instance is offered the item, never given

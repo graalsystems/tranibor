@@ -1,4 +1,4 @@
-"""S87-22: Claude Code on its person's own subscription, as the runner starts it (ADR 0227 §4, §5, §8).
+"""S89-22: Claude Code on its person's own subscription, as the runner starts it (ADR 0241 §4, §5, §8).
 
 The daemon of a personal outpost starts the runner of a subscription run with the person's token in
 `CLAUDE_CODE_OAUTH_TOKEN` (`tranibor_outpost.secrets.child_environment`). The runner hands it to the vendor's
@@ -7,10 +7,10 @@ never beside a gateway variable, which would outrank it. The CLI runs on the pro
 gateway alias the vendor does not know, under a configuration directory the runner owns inside the run's home,
 so that its person's `~/.claude` (MCP servers, hooks, plugins, `CLAUDE.md`) never joins a governed run.
 
-Signed out, the CLI says so in the ways the S87-07 fixture read from the pinned packages' source
+Signed out, the CLI says so in the ways the S89-07 fixture read from the pinned packages' source
 (`fixtures/subscription/from_source.json`): ACP's `auth_required` (-32000, "Authentication required"), or a
 result that holds "Please run /login". The fake ACP agent replays each, before the first prompt and in a turn,
-and the run ends `subscription_login_required`, after one prompt at most: a reason of its own, which S87-23
+and the run ends `subscription_login_required`, after one prompt at most: a reason of its own, which S89-23
 sends to the person and never retries. A gateway run that meets the same error keeps its own reasons.
 """
 
@@ -37,7 +37,7 @@ FIXTURE = json.loads(
 TOKEN_VARIABLE = FIXTURE["credential"]["token_variable"]
 CONFIG_DIR_VARIABLE = FIXTURE["credential"]["config_dir_variable"]
 SIGNED_OUT = FIXTURE["signed_out"]
-#: The person's token as the daemon put it in the runner's environment. No shape on purpose (see S87-21).
+#: The person's token as the daemon put it in the runner's environment. No shape on purpose (see S89-21).
 TOKEN = "-".join(["canary", "subscription", "7c3a" * 8])
 #: The run's model as the gateway's catalogue resolved it: the alias the run names, the model behind it.
 ALIAS = "platform/standard"
@@ -163,7 +163,7 @@ async def test_the_agent_env_has_the_token_and_no_gateway(
     config_dir = Path(env[CONFIG_DIR_VARIABLE])
     assert env["HOME"] == str(home) and config_dir.parent == home, "the runner's, inside the run's home"
     assert str(config_dir) != persons_own and not str(config_dir).startswith(str(Path.home()) + "/.claude")
-    assert TOKEN not in json.dumps(client.events), "the scrub of S87-21 still holds"
+    assert TOKEN not in json.dumps(client.events), "the scrub of S89-21 still holds"
 
 
 @pytest.mark.asyncio
@@ -193,7 +193,7 @@ async def test_a_gateway_run_has_no_token_even_when_the_runners_env_has_one(
 
 def test_the_backend_pins_the_providers_model_id(tmp_path: Path) -> None:
     """The model of a subscription run is the provider's id: the model the gateway catalogue resolved the
-    alias to (S87-18's map fills it for a subscription), without LiteLLM's route; else the run's name. Its
+    alias to (S89-18's map fills it for a subscription), without LiteLLM's route; else the run's name. Its
     environment names no gateway endpoint nor key, and keeps the CLI's own traffic off."""
     backend = get_backend("claude-code")
 
@@ -286,8 +286,8 @@ async def test_a_gateway_run_signed_out_keeps_its_own_reasons(
     signal: str,
     reason: str | None,
 ) -> None:
-    """The signatures are read for a subscription run only (ADR 0227 §8): a gateway run's agent that answers
-    `auth_required` ends as it did before S87-22, never with a reason that sends a person to a runner it does
+    """The signatures are read for a subscription run only (ADR 0241 §8): a gateway run's agent that answers
+    `auth_required` ends as it did before S89-22, never with a reason that sends a person to a runner it does
     not use."""
     prompts = tmp_path / "prompts.json"
     stage = _claude_code(stage_input, prompts)

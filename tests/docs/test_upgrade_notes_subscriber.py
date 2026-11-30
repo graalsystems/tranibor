@@ -1,4 +1,4 @@
-"""S87-59: the upgrade notes say a standing task's run is `subscriber:<email>`, what it loses, how back."""
+"""S89-59: the upgrade notes say a standing task's run is `subscriber:<email>`, what it loses, how back."""
 
 from __future__ import annotations
 

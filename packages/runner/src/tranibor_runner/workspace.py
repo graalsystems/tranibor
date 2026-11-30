@@ -631,7 +631,7 @@ class Workspace:
     async def patch_since(self, ref: str) -> CommandResult:
         """Everything a push of the commits since `ref` would carry, as text: each commit's author,
         committer, message and patch, then the whole difference between `ref` and `HEAD`, binary files as
-        text. What a subscription run's push is read for before it leaves (ADR 0227 §6); no textconv nor
+        text. What a subscription run's push is read for before it leaves (ADR 0241 §6); no textconv nor
         external diff driver runs (`git` neutralises the repository's own).
 
         A merge commit is shown against its first parent (`--diff-merges=first-parent`): plain `log

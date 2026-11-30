@@ -299,7 +299,7 @@ A task of an assistant ([ADR 0137](adr/0137-a-standing-read-only-delegation.md) 
 workflow of the plugin run in the SUBSCRIBER's personal space: one work item per run (`tracker: internal`, the
 subscriber as initiator, `documents.task` naming the task and the installation), the workflow published in the
 space from the plugin's file when it is not there at that text. The initiator follows the trigger
-([ADR 0231](adr/0231-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md) §12): a click is
+([ADR 0245](adr/0245-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md) §12): a click is
 `person:<email>`; a schedule, a poll or an event is `subscriber:<email>`, which reads a restricted knowledge
 base on the person's behalf only while the task's standing delegation holds. A person in the audience subscribes
 with `PUT /me/assistants/{org}/{slug}/tasks/{task}` (`kind` one of the task's triggers, `timezone` an IANA name,
@@ -1038,7 +1038,7 @@ A forge's server (a Forgejo one) may add two keys to its `tracker_fetch_item` an
 assignees' stable numeric ids on the forge, in the tracker's order (`assignee_ids`, strings or integers), and
 the forge they belong to (`assignee_forge: {provider: forgejo | gitlab | github, base_url}`). An id that a
 member's **verified** linked account of that provider and instance names offers them the work item at its
-birth ([ADR 0233](adr/0233-a-work-item-has-a-responsible-person.md) §8); a login in `assignees` is shown and
+birth ([ADR 0247](adr/0247-a-work-item-has-a-responsible-person.md) §8); a login in `assignees` is shown and
 never matched. Ids without a forge the platform knows offer nothing. A profile event never says the assignees
 changed, so a server's later change of assignee is not followed.
 

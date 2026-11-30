@@ -1,4 +1,4 @@
-"""A person's model subscription is recognised by its shape, and named, never echoed (S87-20, ADR 0227)."""
+"""A person's model subscription is recognised by its shape, and named, never echoed (S89-20, ADR 0241)."""
 
 from __future__ import annotations
 
@@ -66,7 +66,7 @@ def test_a_refusal_names_the_shape_and_where_never_the_value() -> None:
         refuse(f"key={CLAUDE_ACCESS}", where="the secret api_key")
     message = str(refused.value)
     assert "the secret api_key" in message and "Claude subscription token" in message
-    assert CLAUDE_ACCESS not in message and "ADR 0227" in message
+    assert CLAUDE_ACCESS not in message and "ADR 0241" in message
 
 
 def test_nested_values_are_read_keys_included() -> None:

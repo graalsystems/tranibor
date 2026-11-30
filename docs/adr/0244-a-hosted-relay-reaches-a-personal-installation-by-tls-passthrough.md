@@ -1,6 +1,6 @@
-# 0230 — A hosted relay reaches a personal installation by TLS passthrough and never terminates its TLS
+# 0244 — A hosted relay reaches a personal installation by TLS passthrough and never terminates its TLS
 
-- **Status**: proposed, 2026-11-26 (the product owner's decisions of 2026-11-26, stream S87; amends nothing, and
+- **Status**: proposed, 2026-11-26 (the product owner's decisions of 2026-11-26, stream S89; amends nothing, and
   records why it is not [ADR 0147](0147-an-outpost-only-dials-out.md)'s refused "A generic HTTP relay into the
   outpost's network")
 - **Concerns**: a new package `packages/sni-relay` (module `tranibor_sni_relay`: `sni.py`, `passthrough.py`,
@@ -8,7 +8,7 @@
   schemas `relay-hello`, `relay-open-stream`, `relay-pairing-request`, `relay-pairing-answer` and
   `relay-metadata-line` under `packages/contracts/schemas/`, and their models in a new
   `packages/contracts/src/tranibor_contracts/relay.py`; the `relay` profile of `deploy/personal/compose.yaml`
-  and the relay listener of `deploy/personal/Caddyfile` (both new with ADR 0228's bundle);
+  and the relay listener of `deploy/personal/Caddyfile` (both new with ADR 0242's bundle);
   `choregos local relay` (a new `packages/cli/src/tranibor_cli/local/relay.py`); the readiness item of
   `apps/api/src/tranibor_api/services/readiness.py`; a new chart `charts/choregos-relay`; two new pages,
   `docs/relay.md` and `docs/runbooks/relay-operations.md`. Builds on [ADR 0010](0010-gates-are-mechanisms.md),
@@ -16,18 +16,18 @@
   [ADR 0144](0144-the-run-s-api-answers-only-where-runs-are.md) and
   [ADR 0148](0148-the-outpost-door-is-a-third-door-with-its-own-contract.md) (the uplink's signature, a contract
   of our own). Siblings of the same day: the personal runner
-  ([ADR 0226](0226-a-person-s-own-machine-runs-that-person-s-runs.md)), the subscription
-  ([ADR 0227](0227-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)), the
-  personal installation ([ADR 0228](0228-a-personal-installation-is-one-person-s-production.md)), the surfaces
+  ([ADR 0240](0240-a-person-s-own-machine-runs-that-person-s-runs.md)), the subscription
+  ([ADR 0241](0241-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)), the
+  personal installation ([ADR 0242](0242-a-personal-installation-is-one-person-s-production.md)), the surfaces
   that install it
-  ([ADR 0229](0229-surfaces-may-install-and-supervise-a-personal-installation-and-its-runner.md)), Web Push
-  ([ADR 0194](0194-a-person-s-devices-are-told-by-web-push.md)); planned for phase B, the chat door (ADR 0231)
+  ([ADR 0243](0243-surfaces-may-install-and-supervise-a-personal-installation-and-its-runner.md)), Web Push
+  ([ADR 0194](0194-a-person-s-devices-are-told-by-web-push.md)); planned for phase B, the chat door (ADR 0245)
 
 ## Context
 
 The product owner wants a person to use their own installation from their phone, through a relay GraalSystems
 hosts, the installation dialling out (decisions of 2026-11-26). A personal installation publishes one port, the
-edge's, on `127.0.0.1` (ADR 0228 §7); a phone away from that machine cannot reach it, and the person has no
+edge's, on `127.0.0.1` (ADR 0242 §7); a phone away from that machine cannot reach it, and the person has no
 public address, no domain and no certificate.
 
 The usual tunnels terminate TLS at their operator: an HTTP reverse proxy of the ngrok kind, or Cloudflare
@@ -39,7 +39,7 @@ Three things already exist under related names, and this is none of them. `trani
 ([ADR 0091](0091-the-search-engines-reach-the-proxy-through-a-relay.md)) is a forward proxy in the API's image
 that carries an organisation's search traffic outward. ADR 0147 refuses "A generic HTTP relay into the outpost's
 network", in which the control plane would address hosts inside someone's network, and §11 there says an outpost
-has no `relay` capability. ADR 0226 §12 refuses to carry a personal runner's callbacks through a relay. Phase B
+has no `relay` capability. ADR 0240 §12 refuses to carry a personal runner's callbacks through a relay. Phase B
 also needs a public address: Teams and Notion deliver webhooks; Slack's Socket Mode does not.
 
 ## Decision
@@ -51,7 +51,7 @@ also needs a public address: Teams and Notion deliver webhooks; Slack's Socket M
    `tranibor_orchestrator` or `tranibor_runner` module).
 2. **A versioned contract, `packages/contracts/relay.yaml` (`/relay/v1`).** Modelled on `outpost-door.yaml`
    (ADR 0148 §2): pairing, control and data, with the five schemas above, each closed to extra fields, and
-   Strict pydantic models. A change is a `contract-change` (ADR 0001); it lands in S87-08's contract pull
+   Strict pydantic models. A change is a `contract-change` (ADR 0001); it lands in S89-08's contract pull
    request. It is not one of [ADR 0168](0168-the-surfaces-frozen-for-1-0.md)'s five frozen surfaces, but
    installations upgrade when their person chooses: the server serves protocol N and N-1, and refuses an older
    hello with a problem naming the minimum, which `choregos local doctor` and the readiness page show. Held by
@@ -106,7 +106,7 @@ also needs a public address: Teams and Notion deliver webhooks; Slack's Socket M
    base32 characters, and binds it to the account and the agent's public key. Nobody chooses an id. The command
    writes `TRANIBOR_PUBLIC_URL=https://<id>.<relay-domain>` and recreates the API, the console and the edge;
    `choregos local relay disable` stops the agent and restores the loopback URL. Passkeys are bound to that
-   hostname (ADR 0228 §4). Held by `tests/relay/test_relay_end_to_end.py` (pairing, then a session through the
+   hostname (ADR 0242 §4). Held by `tests/relay/test_relay_end_to_end.py` (pairing, then a session through the
    relay) and `packages/sni-relay/tests/test_passthrough.py` (the relay draws the id; a pairing request that
    names one is refused as an extra field).
 7. **The relay keeps metadata lines, and nothing else, for a fixed time.** One line per stream, validated
@@ -117,7 +117,7 @@ also needs a public address: Teams and Notion deliver webhooks; Slack's Socket M
    one and deletes older lines. Held by `packages/sni-relay/tests/test_passthrough.py` (every line written
    validates; none holds a byte of a stream; a line past the retention is deleted; no retention, no start) and
    by the canary `tests/e2e/test_subscription_never_reaches_platform.py`, which searches the relay's log
-   (ADR 0227 §6).
+   (ADR 0241 §6).
 8. **Limits, suspension and an abuse runbook.** Per installation: concurrent streams, new streams per minute and
    bytes per month; per client IP address: new connections per minute. Past a limit the connection is closed and
    the line says why. A suspended id has its ClientHellos closed and its control hello refused. The runbook
@@ -131,16 +131,16 @@ also needs a public address: Teams and Notion deliver webhooks; Slack's Socket M
    `packages/sni-relay/tests/test_passthrough.py` (no control session: closed, nothing written but the line).
 10. **Phase B webhooks use the same hostname and are verified at the installation.** A Teams or Notion delivery
     reaches `https://<id>.<relay-domain>/api/v1/webhooks/...`; webhook paths are public on the relay listener
-    (ADR 0228 §6). The bytes the vendor signed reach the edge unchanged, since the relay cannot alter them
-    without breaking TLS, and the signature is checked at the installation (ADR 0231, planned for phase B). The
+    (ADR 0242 §6). The bytes the vendor signed reach the edge unchanged, since the relay cannot alter them
+    without breaking TLS, and the signature is checked at the installation (ADR 0245, planned for phase B). The
     relay holds no vendor secret and no signing key. A readiness item, "reachable from the internet", probes the
-    installation through its own relay hostname. Held by `tests/relay/test_webhook_through_relay.py` (S87-70: a
+    installation through its own relay hostname. Held by `tests/relay/test_webhook_through_relay.py` (S89-70: a
     signed fake Slack event through the relay is verified by HMAC at the installation; the relay's log holds no
     body).
 11. **The relay never carries the runner, the run's API or the outposts' door.** On the relay listener,
     `/api/v1/internal/*` and `/outposts/*` answer 404, decided by the listener and never by `Host`, which a
-    relay client chooses (ADR 0228 §6), at the edge and again at the API for a request whose door is `relay`; so
-    does `/auth/owner`. A personal runner calls the run door on loopback and on the `runs` network (ADR 0226
+    relay client chooses (ADR 0242 §6), at the edge and again at the API for a request whose door is `relay`; so
+    does `/auth/owner`. A personal runner calls the run door on loopback and on the `runs` network (ADR 0240
     §12). Web Push goes from the installation to the push service, never through the relay (ADR 0194). Held by
     `tests/deploy/test_personal_compose.py::test_the_edge_routes_per_listener`,
     `apps/api/tests/test_owner_sign_in.py` (a `relay` door gets 404 on those paths) and
@@ -196,7 +196,7 @@ Recorded, and not prevented:
   blocklisted, unless the domain is on the Public Suffix List (inclusion takes weeks to months) or the operator
   obtains a limit adjustment. A prerequisite of the hosted instance's opening to the public; the current figures
   are not verified here. Until then another id's page can set cookies for the whole domain; the relay door's
-  session cookie is `__Host-` (ADR 0228 §5), which no other host can set.
+  session cookie is `__Host-` (ADR 0242 §5), which no other host can set.
 - **Personal data at the relay.** Account e-mail addresses, ids, client IP addresses and timings. The relay's
   operator is their controller and owes a notice, the retention and a hosting region; for the hosted instance
   that is GraalSystems, with EU hosting, before it opens to the public.
@@ -217,18 +217,18 @@ Recorded, and not prevented:
 | LAN exposure (`0.0.0.0`, mDNS) | at home only | it breaks the `127.0.0.1` pin and needs certificates for a LAN | **Refused** |
 | Store-and-forward of webhooks at the relay | a laptop sleeps often | it needs the plain request, so terminating TLS | **Refused**; connectors poll |
 | The relay verifying vendor signatures | the installation is often asleep | the relay would hold every person's Slack, Teams and Notion secrets | **Refused** |
-| The runner's door and the run's API through the relay | the installation is on a home server and the laptop elsewhere | the relay's operator would carry every run's token (ADR 0226 §12) | **Refused** |
+| The runner's door and the run's API through the relay | the installation is on a home server and the laptop elsewhere | the relay's operator would carry every run's token (ADR 0240 §12) | **Refused** |
 | Ids chosen by the person | memorable addresses | squatting, look-alike names for phishing | **Refused** |
 
 ## Consequences
 
-- A new package, a new contract and a new chart. Stories S87-42 (the server), S87-43 (the agent, the certificate
-  and `choregos local relay`), S87-44 (the chart, `docs/relay.md`, the runbook), S87-47 (scenario 1 end to end
-  through the relay, `tests/relay/test_scenario_one.py`) and S87-70 (webhooks) build it. This record proves
+- A new package, a new contract and a new chart. Stories S89-42 (the server), S89-43 (the agent, the certificate
+  and `choregos local relay`), S89-44 (the chart, `docs/relay.md`, the runbook), S89-47 (scenario 1 end to end
+  through the relay, `tests/relay/test_scenario_one.py`) and S89-70 (webhooks) build it. This record proves
   nothing; each guarantee above names the test that will hold it.
 - The relay protocol becomes a long-lived compatibility surface: dropping N-1 too early cuts old installations
   off their phones. The server's minimum moves only with a release note.
-- A person who changes relay or id registers their passkeys again (ADR 0228).
+- A person who changes relay or id registers their passkeys again (ADR 0242).
 - The hosted instance opens to the public only after the Public Suffix List or a limit adjustment, its terms,
   its GDPR notice and its hosting region are settled; until then it serves a pilot.
 
@@ -238,12 +238,12 @@ No relay has run. Untried: Caddy's TLS-ALPN-01 behind a passthrough on a real CA
 Let's Encrypt limits and Public Suffix List delays, the latency a dial-back adds on a mobile network, and iOS
 Safari and Android browsers through the relay on real phones.
 
-## Amended, 2026-11-27: how the parser is fuzzed (S87-42)
+## Amended, 2026-11-27: how the parser is fuzzed (S89-42)
 
 - 2026-11-27: §4 said the ClientHello parser is fuzzed with hypothesis. It is fuzzed by a parametrised test over
   a seeded generator (`packages/sni-relay/tests/test_sni.py`), `hypothesis` not being a dependency of the
   workspace; §4 now says so.
 
-## Amendment, 2026-11-29: catching up after a sleep is not decided (ADR 0231)
+## Amendment, 2026-11-29: catching up after a sleep is not decided (ADR 0245)
 
-§9 said: "A sender's webhook then fails and is retried on the sender's schedule; connectors catch up by polling once the installation is back (phase B)." Phase B's chat door (ADR 0231) polls nothing: it receives what a vendor delivers or retries, and Slack's Socket Mode what Slack sends while a connection is open. Catching up after a sleep is not decided, and no story of phase B delivers it; an event a vendor stops retrying is lost, and the person is not told (ADR 0231, "Recorded, and not prevented"). The verdict of the rejected store-and-forward, "connectors poll", is read the same way. The rest of §9 holds: the relay closes the connection and keeps nothing.
+§9 said: "A sender's webhook then fails and is retried on the sender's schedule; connectors catch up by polling once the installation is back (phase B)." Phase B's chat door (ADR 0245) polls nothing: it receives what a vendor delivers or retries, and Slack's Socket Mode what Slack sends while a connection is open. Catching up after a sleep is not decided, and no story of phase B delivers it; an event a vendor stops retrying is lost, and the person is not told (ADR 0245, "Recorded, and not prevented"). The verdict of the rejected store-and-forward, "connectors poll", is read the same way. The rest of §9 holds: the relay closes the connection and keeps nothing.

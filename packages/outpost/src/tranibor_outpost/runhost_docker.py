@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """The docker host of a person's runner: each run's runner in a container, its agent in a container of its
-own, its secrets by name (ADR 0226 §10, ADR 0146, #439).
+own, its secrets by name (ADR 0240 §10, ADR 0146, #439).
 
 It is `LocalDockerExecutor` (`tranibor_adapters.executor.local_docker`), used as it is for what it already
 does: the runner's container on the runs network, every capability dropped and `no-new-privileges`; the
@@ -10,7 +10,7 @@ already exists is not started again; the ten newest finished runs are kept for `
 module adds:
 
 - the offer turned into the executor's spec: the runner's image of the policy, the run's API at the offer's
-  `api_url` (a run door, ADR 0226 §12), its maximum minutes, and the agent in its own container, always;
+  `api_url` (a run door, ADR 0240 §12), its maximum minutes, and the agent in its own container, always;
 - every secret of the environment the daemon built for the run (`secrets.child_environment`) passed by name:
   the run token and the person's subscription token are named on `docker run`'s command line and their
   values travel in the `docker` process's own environment (`LocalDockerExecutor.run_secrets`), never in an

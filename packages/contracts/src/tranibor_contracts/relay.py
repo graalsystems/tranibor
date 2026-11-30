@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The relay: `/relay/v1`, protocol 1 (ADR 0230).
+"""The relay: `/relay/v1`, protocol 1 (ADR 0244).
 
-A personal installation publishes one port, on `127.0.0.1` (ADR 0228 §7). To reach it from a phone,
+A personal installation publishes one port, on `127.0.0.1` (ADR 0242 §7). To reach it from a phone,
 its relay agent dials out to a relay, which routes a phone's TLS connection to it by SNI and never
 terminates that TLS. Two programs nobody upgrades together speak this contract: the relay server and
 the installation's agent (`packages/sni-relay`), so what both must agree on is here, and nowhere
@@ -50,7 +50,7 @@ RELAY_PROTOCOL: Final = 1
 #: The prefix every path of the relay's own host is served under.
 RELAY_PREFIX: Final = "/relay/v1"
 #: How many protocols a relay serves: its own, N, and the one before, N-1. An older hello is refused
-#: with a problem naming the minimum (ADR 0230 §2).
+#: with a problem naming the minimum (ADR 0244 §2).
 PROTOCOLS_SERVED: Final = 2
 
 #: A pairing request and a pairing poll are signed by the agent's key: the header that carries the
@@ -78,7 +78,7 @@ TICKET_TTL_S: Final = 10
 #: A device code lives this long; the agent polls no more often than every `PAIRING_INTERVAL_S`.
 PAIRING_TTL_S: Final = 600
 PAIRING_INTERVAL_S: Final = 5
-#: The relay reads a phone's ClientHello within these bounds, or closes the connection (ADR 0230 §4).
+#: The relay reads a phone's ClientHello within these bounds, or closes the connection (ADR 0244 §4).
 CLIENT_HELLO_MAX_BYTES: Final = 16_384
 CLIENT_HELLO_TIMEOUT_S: Final = 5
 #: The most one control message weighs, either way.
@@ -87,7 +87,7 @@ MAX_CONTROL_MESSAGE_BYTES: Final = 4_096
 MAX_BODY_BYTES: Final[dict[str, int]] = {"pairing": 4_096, "pairing_poll": 4_096}
 
 #: An installation's id: 60 random bits, drawn by the relay, written as 12 lowercase base32
-#: characters (RFC 4648's alphabet). Nobody chooses one (ADR 0230 §6).
+#: characters (RFC 4648's alphabet). Nobody chooses one (ADR 0244 §6).
 ID_BITS: Final = 60
 ID_LENGTH: Final = 12
 _BASE32: Final = "abcdefghijklmnopqrstuvwxyz234567"
@@ -175,7 +175,7 @@ PROBLEM_STATUS: Final[dict[RelayProblemCode, int]] = {
 
 class RelayCloseCode(StrEnum):
     """Why the relay closes a control session, or refuses its hello. A refused hello leaves the live
-    session of its id as it was (ADR 0230 §3)."""
+    session of its id as it was (ADR 0244 §3)."""
 
     #: A message that is not one this protocol describes, or above its size.
     INVALID_MESSAGE = "invalid_message"
@@ -191,7 +191,7 @@ class RelayCloseCode(StrEnum):
     STALE_NONCE = "stale_nonce"
     #: `iat` is more than 60 seconds from the relay's clock.
     STALE_IAT = "stale_iat"
-    #: The id is suspended: its ClientHellos are closed and its hello refused (ADR 0230 §8).
+    #: The id is suspended: its ClientHellos are closed and its hello refused (ADR 0244 §8).
     SUSPENDED = "suspended"
     #: A newer session of the same id, validly signed, took this one's place.
     REPLACED = "replaced"
@@ -201,7 +201,7 @@ class RelayCloseCode(StrEnum):
 
 class RelayCloseReason(StrEnum):
     """Why a phone's connection ended, as its metadata line says. Every connection the relay accepts
-    ends with one line, routed or not (ADR 0230 §7)."""
+    ends with one line, routed or not (ADR 0244 §7)."""
 
     #: The phone closed it.
     CLIENT_CLOSED = "client_closed"
@@ -223,11 +223,11 @@ class RelayCloseReason(StrEnum):
     UNKNOWN_ID = "unknown_id"
     #: The id is suspended.
     SUSPENDED = "suspended"
-    #: The installation has no control session: closed, nothing stored (ADR 0230 §9).
+    #: The installation has no control session: closed, nothing stored (ADR 0244 §9).
     NO_CONTROL_SESSION = "no_control_session"
     #: The agent did not dial back within `TICKET_TTL_S`.
     DIAL_BACK_TIMEOUT = "dial_back_timeout"
-    #: Past a limit of the installation (ADR 0230 §8).
+    #: Past a limit of the installation (ADR 0244 §8).
     LIMIT_CONCURRENT_STREAMS = "limit_concurrent_streams"
     LIMIT_STREAMS_PER_MINUTE = "limit_streams_per_minute"
     LIMIT_BYTES_PER_MONTH = "limit_bytes_per_month"
@@ -272,7 +272,7 @@ class RelayProtocolWindow(Strict):
 
 class RelayPairingRequest(Strict):
     """`POST /relay/v1/pairing`: the agent's new Ed25519 key, and nothing that names an id. The
-    request is signed with the key it pairs (ADR 0230 §6)."""
+    request is signed with the key it pairs (ADR 0244 §6)."""
 
     protocol: Protocol
     agent_version: AgentVersion
@@ -367,7 +367,7 @@ class RelayWelcome(Lenient):
 class RelayOpenStream(Strict):
     """The order to dial back for one phone connection. It names no host and no port: the agent
     connects only to the relay's own host, and splices to the one target its own configuration
-    names (ADR 0230 §3). An order holding any other field is refused."""
+    names (ADR 0244 §3). An order holding any other field is refused."""
 
     type: Literal["open_stream"]
     stream: StreamId
@@ -415,7 +415,7 @@ class RelayProblem(Lenient):
 
 class RelayMetadataLine(Strict):
     """The one line the relay keeps of a phone's connection, and nothing else: no server name, no
-    ALPN, no cipher, no byte of the stream (ADR 0230 §7). Validated before it is written."""
+    ALPN, no cipher, no byte of the stream (ADR 0244 §7). Validated before it is written."""
 
     #: The installation's id; null when the connection ended before one was known (`UNROUTED`).
     install_id: RelayId | None

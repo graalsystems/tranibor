@@ -2,7 +2,7 @@
 """What production is, and the fakes it refuses (S80-03).
 
 Production is `TRANIBOR_ENV` set to `staging`, `prod` or `personal` (the chart's `global.environment`
-for the first two; `personal` is one person's own installation, ADR 0228): the same notion that refuses
+for the first two; `personal` is one person's own installation, ADR 0242): the same notion that refuses
 a PostgreSQL superuser, the development sign-in and the demonstration connectors there. Nothing else says
 "production": no second variable, no guess from a URL, and no other module spells the set
 (`tests/architecture/test_production_is_named_once.py`).
@@ -20,7 +20,7 @@ from __future__ import annotations
 import os
 from collections.abc import Mapping
 
-#: The posture of one person's own installation (ADR 0228): production, with rules of its own on top.
+#: The posture of one person's own installation (ADR 0242): production, with rules of its own on top.
 PERSONAL_ENVIRONMENT = "personal"
 #: The `TRANIBOR_ENV` values that are production. The one place that spells them.
 PRODUCTION_ENVIRONMENTS = frozenset({"staging", "prod", PERSONAL_ENVIRONMENT})
@@ -40,7 +40,7 @@ def is_production(environment: str | None) -> bool:
 
 
 def is_personal(environment: str | None) -> bool:
-    """Whether `TRANIBOR_ENV` names a personal installation (ADR 0228), which is also production."""
+    """Whether `TRANIBOR_ENV` names a personal installation (ADR 0242), which is also production."""
     return (environment or "").strip().lower() == PERSONAL_ENVIRONMENT
 
 

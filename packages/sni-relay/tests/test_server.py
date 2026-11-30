@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""`choregos-relay`: the command the relay's image runs (S87-44, ADR 0230 §12).
+"""`choregos-relay`: the command the relay's image runs (S89-44, ADR 0244 §12).
 
 Its configuration is the environment the chart writes (`TRANIBOR_RELAY_*`); it refuses what the relay
 would refuse before opening anything; `serve` runs the relay until SIGTERM and writes what it serves,

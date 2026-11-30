@@ -10,7 +10,7 @@ person answers, on top of the rank (`ITEM_DECIDE`):
   the group may answer too, and the person still may;
 - **an organisation administrator may always answer**, audited as `workitem.decision.group_override`
   with what it bypassed, so that a step addressed to someone who left never waits forever;
-- **a personal installation's one person** (ADR 0228 §3) answers a step addressed to a group as its
+- **a personal installation's one person** (ADR 0242 §3) answers a step addressed to a group as its
   member (`step_verdict`): the step is theirs, listed by `GET /me/pending`, answered with a fresh
   authentication and recorded `sole_member: true`.
 
@@ -123,7 +123,7 @@ def decider_verdict(
 ) -> Verdict:
     """`ok`, `override` (an organisation administrator the step is not addressed to) or `refused`.
 
-    `sole_member`: the person is a personal installation's one person (ADR 0228 §3), who meets a group's
+    `sole_member`: the person is a personal installation's one person (ADR 0242 §3), who meets a group's
     condition alone wherever the group may answer; the caller has established it (`step_verdict`)."""
     if assignee is None:
         return "ok"
@@ -147,10 +147,10 @@ async def step_verdict(
     after_sla: bool,
 ) -> tuple[Verdict, list[str]]:
     """`decider_verdict`, and what the step asked of other people that a personal installation's one person
-    met alone (ADR 0228 §3): `["group:<name>"]` when the step is addressed to a group they are outside of,
+    met alone (ADR 0242 §3): `["group:<name>"]` when the step is addressed to a group they are outside of,
     which no identity provider gives them; empty otherwise. When it is not empty the verdict is `ok`, and
     the caller records it (`personal_installation.decided_alone`). The fresh authentication does not hang on
-    it: the caller asks it of the sole member for every step they answer (ADR 0228 §3)."""
+    it: the caller asks it of the sole member for every step they answer (ADR 0242 §3)."""
     verdict = decider_verdict(principal, org_slug, assignee, after_sla=after_sla)
     if verdict == "ok" or assignee is None:
         return verdict, []

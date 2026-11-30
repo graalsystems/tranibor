@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-"""What `choregos local status|doctor --json` prints (ADR 0229 §2, `schemas/local-status.schema.json`).
+"""What `choregos local status|doctor --json` prints (ADR 0243 §2, `schemas/local-status.schema.json`).
 
-A personal installation (ADR 0228) is driven from outside by `choregos local`, and the desktop app
-knows it only through that command's `--json` (ADR 0229 §6): this shape is the only one it reads.
+A personal installation (ADR 0242) is driven from outside by `choregos local`, and the desktop app
+knows it only through that command's `--json` (ADR 0243 §6): this shape is the only one it reads.
 `status`, `doctor`, `open --print-url` and `relay enable` print it, the last two with the field that
 is theirs (`open_url`, `relay.pairing`). It is not one of ADR 0168's frozen surfaces: the app always
 calls the CLI sidecar of its own release, so both read the same version of it, and the shape is
@@ -22,8 +22,8 @@ from .outpost import DAEMON_VERSION_PATTERN
 from .relay import VERIFICATION_URI_PATTERN, RelayHostname, UserCode
 from .workflow import Strict
 
-#: A URL on the loopback door, where the edge publishes its one port (ADR 0228 §7). The console
-#: window of the desktop app stays on that origin (ADR 0229 §7).
+#: A URL on the loopback door, where the edge publishes its one port (ADR 0242 §7). The console
+#: window of the desktop app stays on that origin (ADR 0243 §7).
 LOOPBACK_URL_PATTERN: Final = r"^https?://(127\.0\.0\.1|\[::1\]|localhost)(:[0-9]{1,5})?(/[^\s]*)?$"
 SERVICE_NAME_PATTERN: Final = r"^[a-z0-9][a-z0-9_-]{0,62}$"
 PROVIDER_NAME_PATTERN: Final = r"^[a-z][a-z0-9-]{0,31}$"
@@ -40,7 +40,7 @@ StackState = Literal["not_initialised", "unavailable", "stopped", "starting", "r
 #: A service's container as Compose reports it, or `missing`: the bundle declares it, no container is.
 ServiceState = Literal["running", "created", "restarting", "paused", "exited", "dead", "removing", "missing"]
 ServiceHealth = Literal["healthy", "unhealthy", "starting"]
-#: The personal runner (ADR 0226), from its pid file and its presence in `/me/runners` (ADR 0229 §4).
+#: The personal runner (ADR 0240), from its pid file and its presence in `/me/runners` (ADR 0243 §4).
 RunnerState = Literal[
     "not_installed", "not_enrolled", "pending_approval", "stopped", "running", "disconnected"
 ]
@@ -56,7 +56,7 @@ class LocalStack(Strict):
     """The Compose stack of the personal bundle."""
 
     state: StackState
-    #: The images' version: the CLI's own (ADR 0229 §2). Null before the first `up`.
+    #: The images' version: the CLI's own (ADR 0243 §2). Null before the first `up`.
     version: Version | None = None
     #: The container engine found: Docker Engine, or Podman's Docker-compatible socket.
     engine: Literal["docker", "podman"] | None = None
@@ -74,13 +74,13 @@ class LocalService(Strict):
 
 
 class LocalRunner(Strict):
-    """The personal runner, `choregos-outpost` (ADR 0226), as `choregos local` supervises it."""
+    """The personal runner, `choregos-outpost` (ADR 0240), as `choregos local` supervises it."""
 
     state: RunnerState
     #: The daemon's own release; null when it is not installed.
     version: Version | None = None
     #: The providers its instance announces, by name only (`claude`): never a credential, never a
-    #: token's shape (ADR 0227).
+    #: token's shape (ADR 0241).
     providers: Annotated[list[ProviderName], Field(max_length=16)] = Field(default_factory=list)
 
     @field_validator("providers")
@@ -90,7 +90,7 @@ class LocalRunner(Strict):
 
 
 class LocalRelayPairing(Strict):
-    """`relay enable` while the owner has not entered the code: what the app shows them (ADR 0230 §6).
+    """`relay enable` while the owner has not entered the code: what the app shows them (ADR 0244 §6).
     The device code stays with the agent."""
 
     user_code: UserCode
@@ -99,7 +99,7 @@ class LocalRelayPairing(Strict):
 
 
 class LocalRelay(Strict):
-    """The relay agent (ADR 0230): off, being paired, or on under its hostname."""
+    """The relay agent (ADR 0244): off, being paired, or on under its hostname."""
 
     enabled: bool
     #: `<id>.<relay-domain>`, when enabled.
@@ -117,7 +117,7 @@ class LocalRelay(Strict):
 
 
 class LocalBackups(Strict):
-    """The last backup `choregos local backup` made (S87-30), and where backups go."""
+    """The last backup `choregos local backup` made (S89-30), and where backups go."""
 
     last: datetime | None = None
     #: A directory of the person's machine.
@@ -144,7 +144,7 @@ class LocalStatus(Strict):
     backups: LocalBackups
     #: `doctor` lists every check; `status` may list none.
     checks: Annotated[list[LocalCheck], Field(max_length=128)]
-    #: `open --print-url` only: the console's URL with a single-use owner ticket (ADR 0228), on the
+    #: `open --print-url` only: the console's URL with a single-use owner ticket (ADR 0242), on the
     #: loopback door.
     open_url: LoopbackUrl | None = None
 

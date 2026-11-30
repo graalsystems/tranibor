@@ -250,7 +250,7 @@ async def current_principal(
     if frame:
         return await _frame_principal(request, session, settings, frame)
 
-    # On a personal installation, the cookie of the request's door, issued for that door (ADR 0228 §5).
+    # On a personal installation, the cookie of the request's door, issued for that door (ADR 0242 §5).
     payload = read_session_cookie(request, settings)
     if payload is None:
         raise unauthorized()
@@ -298,7 +298,7 @@ async def _surface_principal(
     return principal
 
 
-#: The credential of a personal runner's daemon enrolling through the device flow (ADR 0234 §10). It is no
+#: The credential of a personal runner's daemon enrolling through the device flow (ADR 0248 §10). It is no
 #: person's session for a decision (`decision_session.PERSON_CREDENTIALS` does not hold it).
 RUNNER_CREDENTIAL = "runner"
 #: The operations a runner session opens, and no other: its enrolment token, then its instance's approval.
@@ -321,7 +321,7 @@ def refuse_outside_the_runner_routes(request: HTTPConnection) -> None:
     if getattr(route, "operation_id", None) not in RUNNER_OPERATIONS:
         raise runner_session_refusal(
             "a runner session enrols one machine into its owner's runner and opens nothing else: its "
-            "enrolment token, then the approval of that machine (ADR 0234 §10)"
+            "enrolment token, then the approval of that machine (ADR 0248 §10)"
         )
 
 

@@ -1,7 +1,7 @@
-"""The chart `choregos-relay`: a relay anyone can run (S87-44, ADR 0230 §12).
+"""The chart `choregos-relay`: a relay anyone can run (S89-44, ADR 0244 §12).
 
 The relay routes a phone's TLS by SNI to the installation that dialled out to it, and never
-terminates that TLS (ADR 0230 §4). Its chart deploys it as it is: one process with two listeners, the
+terminates that TLS (ADR 0244 §4). Its chart deploys it as it is: one process with two listeners, the
 SNI listener behind a Service on 443 that nothing in front terminates, and the relay's own host
 (pairing, control, dial-backs) behind a Service or an Ingress of its own. The relay's own material,
 its signing key and its database, comes from a Secret the operator created and names, and only once

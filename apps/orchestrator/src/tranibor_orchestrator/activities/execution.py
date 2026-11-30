@@ -206,7 +206,7 @@ async def snapshot_live(executor: Any, run: Run | None, ref: ExecRef, status: Ex
 
 
 class _PlacedElsewhereError(ConfigurationError):
-    """The executor that would take the run cannot start it where placement put it (ADR 0226 §9)."""
+    """The executor that would take the run cannot start it where placement put it (ADR 0240 §9)."""
 
     def __init__(self, code: str, message: str) -> None:
         super().__init__(message)
@@ -325,11 +325,11 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
             environment=settings.env,
             agent_isolation_accepted=settings.agent_isolation == NONE_ACCEPTED,
         )
-        # Whose run, in which mode, how long it waits: as placement decided it (ADR 0226 §7, S87-18).
+        # Whose run, in which mode, how long it waits: as placement decided it (ADR 0240 §7, S89-18).
         queue_bound = int(payload.get("queue_timeout_minutes", QUEUE_MAX_MINUTES))
         spec = spec.model_copy(update=start_facts(run, bundle, settings.env, queue_bound))
         try:
-            # Where it was placed or not at all, before any key is minted (ADR 0226 §9, ADR 0227 §2).
+            # Where it was placed or not at all, before any key is minted (ADR 0240 §9, ADR 0241 §2).
             _refuse_another_place(bundle.adapters.executor, spec, run)
         except ConfigurationError as refusal:
             await _fail_run_on_configuration(session, bundle, run, payload, stage_input.run_id, refusal)
@@ -353,7 +353,7 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
         try:
             if CLAIM in _capabilities_to_start(bundle.adapters.executor, spec):
                 # The run is claimed by the place that runs it, and its token is minted at that claim, never
-                # here (ADR 0226 §4): a token minted now would wait, valid, for a laptop that may sleep for
+                # here (ADR 0240 §4): a token minted now would wait, valid, for a laptop that may sleep for
                 # hours. Such an executor writes the platform's own tables (the offer), in a transaction of
                 # its own: what this one wrote so far is committed first, so that neither waits on the other.
                 await session.commit()
@@ -570,7 +570,7 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
                 if fetched is not None:
                     return await _closed(session, run, "finished", fetched, status_of(fetched))
                 # The executor's own queue bound passed first (an offer to a person's runner that nobody
-                # claimed, ADR 0226 §6): never admitted, closed as the bound below closes a queued run.
+                # claimed, ADR 0240 §6): never admitted, closed as the bound below closes a queued run.
                 if status.reason == QUEUE_TIMEOUT:
                     never_admitted = StageResult(
                         status=StageStatus.FAILED,

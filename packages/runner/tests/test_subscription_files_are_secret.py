@@ -1,4 +1,4 @@
-"""An agent never writes a file that holds a person's model subscription (S87-20, ADR 0227)."""
+"""An agent never writes a file that holds a person's model subscription (S89-20, ADR 0241)."""
 
 from __future__ import annotations
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A person's passkeys and their challenges: `passkeys`, `passkey_challenges` (ADR 0228 §4, S87-14)
+"""A person's passkeys and their challenges: `passkeys`, `passkey_challenges` (ADR 0242 §4, S89-14)
 
 `passkeys` holds what verifies a WebAuthn assertion (the credential's id, its COSE public key, its last
 signature counter, the RP ID it was registered for), under forced RLS read and written by its owner or in the

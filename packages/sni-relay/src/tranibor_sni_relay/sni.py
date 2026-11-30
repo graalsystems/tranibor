@@ -2,7 +2,7 @@
 """The bounded ClientHello reader: the server name of a phone's TLS connection, and nothing more.
 
 The relay routes a phone's connection by the `server_name` of its ClientHello (RFC 6066 §3) and
-never terminates its TLS (ADR 0230 §4). This module reads that one field within two bounds,
+never terminates its TLS (ADR 0244 §4). This module reads that one field within two bounds,
 `CLIENT_HELLO_MAX_BYTES` and `CLIENT_HELLO_TIMEOUT_S`, and:
 
 - reads whole TLS records, exactly as many bytes as the ClientHello's records hold and never one

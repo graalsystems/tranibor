@@ -1,6 +1,6 @@
-"""The sole member decides alone, always freshly signed in, and the decision says so (S87-11, ADR 0228 §3).
+"""The sole member decides alone, always freshly signed in, and the decision says so (S89-11, ADR 0242 §3).
 
-A personal installation holds one person (S87-10). The rules that ask for another person would leave that
+A personal installation holds one person (S89-10). The rules that ask for another person would leave that
 person unable to decide anything their own agents propose: separation of duties (`_one_of_its_approvers`, the
 release approval of `services/agent_releases.py`), an approver group and a human step addressed to a group
 (groups an identity provider would carry, which an owner-ticket session does not), an exclusion of ADR 0196
@@ -11,9 +11,9 @@ a membership, that person meets them alone, and the decision entry and its audit
 approval, a rejection, a settlement, every release vote and a step's answer, one addressed to nobody
 included. The contract names the two marks as optional, and an answer carries them only when they are set.
 
-Every case runs twice: in `personal`, the owner signed in with the owner key on the loopback door (S87-12),
+Every case runs twice: in `personal`, the owner signed in with the owner key on the loopback door (S89-12),
 and in `prod`, the same one person signed in, where each case keeps today's answer and message. A personal
-installation with two persons, which S87-10 refuses to write, is set up underneath the trigger and decides
+installation with two persons, which S89-10 refuses to write, is set up underneath the trigger and decides
 nothing alone either.
 """
 
@@ -104,7 +104,7 @@ def _switch(patch: pytest.MonkeyPatch, env: str) -> None:
     from tranibor_api.config import reset_settings_cache
 
     patch.setenv("TRANIBOR_ENV", env)
-    # The development sign-in is refused in production (S87-09): the settings could not be built with it.
+    # The development sign-in is refused in production (S89-09): the settings could not be built with it.
     patch.setenv("TRANIBOR_DEV_LOGIN_ENABLED", "false")
     reset_settings_cache()
 
@@ -125,7 +125,7 @@ async def bench(
             patch.setenv("TRANIBOR_OWNER_PUBLIC_KEY_FILE", str(tmp_path / "owner.pub"))
             _switch(patch, "personal")
             client.headers.update(LOOPBACK)
-            # The owner key, on the loopback door: a session whose authentication time is now (S87-12).
+            # The owner key, on the loopback door: a session whose authentication time is now (S89-12).
             signed_in = await client.post("/api/v1/auth/owner", json={"ticket": sign_owner_ticket(private)})
             assert signed_in.status_code == 204, signed_in.text
         else:
@@ -650,7 +650,7 @@ async def test_every_release_vote_alone_needs_a_fresh_sign_in(bench: Bench, vote
 
 
 async def test_two_persons_in_the_personal_posture_decide_nothing_alone(app: Any, org: str) -> None:
-    """S87-10's trigger refuses a second person once the posture is recorded; a database holding two before
+    """S89-10's trigger refuses a second person once the posture is recorded; a database holding two before
     the record is what is left to try. Neither decides alone, and the refusal is today's."""
     from tranibor_api.db.models import Agent, Membership, Organization, Project, User
     from tranibor_api.db.session import session_scope

@@ -49,13 +49,13 @@ class Relayed:
         )
 
 
-#: What a caller may make of every request before it leaves (the runner's subscription scrub, ADR 0227 §6).
+#: What a caller may make of every request before it leaves (the runner's subscription scrub, ADR 0241 §6).
 Rewrite = Callable[[httpx.Request], Awaitable[httpx.Request]]
 
 
 class RewritingClient(httpx.AsyncClient):
     """An `httpx.AsyncClient` that hands every request to `rewrite` before it sends it: `InternalClient`'s,
-    and the runner's MCP listener's to the servers it forwards to (ADR 0227 §6).
+    and the runner's MCP listener's to the servers it forwards to (ADR 0241 §6).
 
     Every verb of httpx (`request`, `get`, `post`, `put`, `stream`) ends in `send`, and `send` comes before
     the choice of a transport. Not a transport itself on purpose: httpx takes the proxies of the environment
@@ -74,7 +74,7 @@ class InternalClient:
     """Calls to the API's `/internal`, authenticated with the run token.
 
     `rewrite`, when given, sees every request before it leaves, whatever method made it: the runner of a
-    subscription run scrubs its person's token out of each URL and body there (ADR 0227 §6)."""
+    subscription run scrubs its person's token out of each URL and body there (ADR 0241 §6)."""
 
     def __init__(
         self,

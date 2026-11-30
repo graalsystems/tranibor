@@ -29,7 +29,7 @@ PLATFORM_PROFILES: dict[str, ModelProfile] = {
     "local": ModelProfile(litellm_model="platform/local"),
 }
 
-#: A run on a person's own subscription (ADR 0227 §3): each platform tier as its provider names it. The
+#: A run on a person's own subscription (ADR 0241 §3): each platform tier as its provider names it. The
 #: vendor's CLI calls the provider directly, with no gateway between, so a `platform/*` alias would mean
 #: nothing to it. `embed` and `local` have no subscription model: a run that asks for one is refused.
 SUBSCRIPTION_MODELS: dict[SubscriptionProvider, dict[str, str]] = {
@@ -401,7 +401,7 @@ class ModelResolver:
 
 
 class SubscriptionResolver(ModelResolver):
-    """Resolves the model of a run on a person's own subscription (ADR 0227 §3): the same profiles (the
+    """Resolves the model of a run on a person's own subscription (ADR 0241 §3): the same profiles (the
     project's, the organisation's tiers, the platform's), each mapped to the provider's own id
     (`subscription_model_id`). No gateway is asked or named: the vendor's CLI calls its provider directly
     (`base_url` is empty). The organisation's catalogue still decides, on the alias it knows and on the
@@ -442,7 +442,7 @@ class SubscriptionResolver(ModelResolver):
             raise ModelResolutionError(
                 f"the model `{profile.litellm_model}` (profile `{profile_name}`) is not one `{provider}` "
                 f"serves: a run on a person's `{provider}` subscription uses that provider's models only "
-                "(ADR 0227 §3)"
+                "(ADR 0241 §3)"
             )
         resolved = ResolvedModel(
             profile=profile_name,

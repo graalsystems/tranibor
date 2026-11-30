@@ -6,10 +6,10 @@ outpost (`outpost_instances`, `outpost_enrolments`, `outpost_calls`) also requir
 that outpost (`app.current_outpost`, ADR 0148 §6): a session that names none sees none of their rows.
 Nothing of an outpost's side is stored: no address, no credential, no private key (ADR 0147 §7).
 
-An outpost may be one person's (`owner_user_id`, ADR 0226 §1): their personal runner, one per person and
+An outpost may be one person's (`owner_user_id`, ADR 0240 §1): their personal runner, one per person and
 organisation. Its row stays the organisation's; its own rows are under a third, RESTRICTIVE policy that
 shows them to their owner, to the door and under the platform scope, and to no other person
-(`20261127_1200_s87_15_personal_outposts`).
+(`20261127_1200_s89_15_personal_outposts`).
 """
 
 from __future__ import annotations
@@ -41,14 +41,14 @@ class Outpost(Base, PkMixin, TimestampMixin):
     `status` is an `OutpostStatus`. `epoch` is moved by every revocation, of the outpost or of one of
     its instances: an answer is taken only under the epoch its call was claimed in (ADR 0147 §5).
 
-    With an `owner_user_id` it is that person's runner (ADR 0226 §1): enrolled and approved by its owner
+    With an `owner_user_id` it is that person's runner (ADR 0240 §1): enrolled and approved by its owner
     only, through `/me/runners`, and refused by every administrator route that reaches its instances, its
-    enrolment tokens or its calls (ADR 0226 §2)."""
+    enrolment tokens or its calls (ADR 0240 §2)."""
 
     __tablename__ = "outposts"
     __table_args__ = (
         UniqueConstraint("org_id", "slug", name="uq_outposts_org_slug"),
-        # One personal runner per person and organisation, as one personal space (ADR 0226 §1).
+        # One personal runner per person and organisation, as one personal space (ADR 0240 §1).
         Index(
             "uq_outposts_personal_owner",
             "org_id",
@@ -68,11 +68,11 @@ class Outpost(Base, PkMixin, TimestampMixin):
     capabilities: Mapped[list[str]] = mapped_column(Json, default=list)
     epoch: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     created_by: Mapped[str | None] = mapped_column(String(200), nullable=True)
-    #: The person whose runner it is (ADR 0226 §1); none for an organisation's outpost.
+    #: The person whose runner it is (ADR 0240 §1); none for an organisation's outpost.
     owner_user_id: Mapped[str | None] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True
     )
-    #: Who paused it, which is the side that lifts the pause (ADR 0226 §2): `administrator` or `owner`.
+    #: Who paused it, which is the side that lifts the pause (ADR 0240 §2): `administrator` or `owner`.
     #: Null while it is not paused.
     paused_by: Mapped[str | None] = mapped_column(String(16), nullable=True)
 
@@ -244,7 +244,7 @@ class OutpostCall(Base, TimestampMixin):
 
 class OutpostRun(Base, TimestampMixin):
     """An offer of the door's runs lane: a run, or a conversation's turn, placed on a person's runner
-    (ADR 0226 §4). The primary key is the run's id, or the turn's: one offer per run, and a retried
+    (ADR 0240 §4). The primary key is the run's id, or the turn's: one offer per run, and a retried
     placement meets the first row.
 
     It is claimed once, by one instance, with `FOR UPDATE SKIP LOCKED` and a compare-and-set on a row no
@@ -256,7 +256,7 @@ class OutpostRun(Base, TimestampMixin):
     `state` is one of `offered`, `claimed`, `ended`, `lost`, `cancelled`, `expired`
     (`services.outpost_runs.OutpostRunState`). The rows of a personal outpost are under its restrictive
     policy, an offer is written by the platform and moved by the door (its owner's session moves it to
-    `lost` only), and what it names is frozen once placed (`20261127_1400_s87_16_outpost_runs`)."""
+    `lost` only), and what it names is frozen once placed (`20261127_1400_s89_16_outpost_runs`)."""
 
     __tablename__ = "outpost_runs"
     __table_args__ = (Index("ix_outpost_runs_outpost_state", "outpost_id", "state"),)
@@ -264,7 +264,7 @@ class OutpostRun(Base, TimestampMixin):
     id: Mapped[str] = mapped_column(String(128), primary_key=True)
     org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
     outpost_id: Mapped[str] = mapped_column(ForeignKey("outposts.id", ondelete="CASCADE"))
-    #: The project the run belongs to: the owner's personal space in phase A (ADR 0226 §8).
+    #: The project the run belongs to: the owner's personal space in phase A (ADR 0240 §8).
     project_id: Mapped[str | None] = mapped_column(
         ForeignKey("projects.id", ondelete="SET NULL"), nullable=True, index=True
     )
@@ -277,7 +277,7 @@ class OutpostRun(Base, TimestampMixin):
     #: The isolation placement chose (`container` for the docker mode, `process` for the native one).
     isolation: Mapped[str] = mapped_column(String(16))
     env: Mapped[dict[str, str]] = mapped_column(Json, default=dict)
-    #: Where the runner calls the run's API: a run door (ADR 0226 §12).
+    #: Where the runner calls the run's API: a run door (ADR 0240 §12).
     api_url: Mapped[str] = mapped_column(String(2000))
     #: What the run token minted at the claim names: its subject (the run's id, or `turn-…`), its project
     #: and its work item.

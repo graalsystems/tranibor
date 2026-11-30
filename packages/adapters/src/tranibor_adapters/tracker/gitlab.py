@@ -86,7 +86,7 @@ class GitLabTracker:
             risk=_as_enum(Risk, metadata.get(RISK)),
             assignees=[a.get("username", "") for a in issue.get("assignees", [])],
             # The assignees' numeric ids on this instance, which a member's verified link may name
-            # (ADR 0233 §8).
+            # (ADR 0247 §8).
             assignee_ids=ids_of(issue.get("assignees")),
             assignee_forge=forge_instance("gitlab", getattr(self.client, "base_url", None)),
             author=(issue.get("author") or {}).get("username"),

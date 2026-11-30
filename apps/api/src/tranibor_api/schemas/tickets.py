@@ -156,7 +156,7 @@ class LinkDto(Dto):
 
 
 class ResponsibleDto(Dto):
-    """Who holds a work item (ADR 0233 §1-2): `offered` names the person and gives nothing until they
+    """Who holds a work item (ADR 0247 §1-2): `offered` names the person and gives nothing until they
     accept; `accepted` is set by the person themself, from their own session."""
 
     user_id: str
@@ -213,8 +213,8 @@ class WorkItemDto(Dto):
     #: Who filed it, as its tracker names them (#1179): Jira's reporter (`Name <e-mail>`), the author's
     #: login on GitHub or GitLab, the person's e-mail in the console; `None` before 0.21.5.
     reporter: str | None = None
-    #: Who holds it (ADR 0233 §1), beside `initiated_by` and never instead of it; `None` when nobody does,
-    #: every work item born before S87-75 included, and in a redacted entry.
+    #: Who holds it (ADR 0247 §1), beside `initiated_by` and never instead of it; `None` when nobody does,
+    #: every work item born before S89-75 included, and in a redacted entry.
     responsible: ResponsibleDto | None = None
     #: The restricted knowledge bases its runs were served (ADR 0114).
     restricted_knowledge: list[str] = Field(default_factory=list)
@@ -470,7 +470,7 @@ class RunDto(RunSummary):
     agent_slug: str | None = None
     agent_version: int | None = None
     initiated_by: str | None = None
-    #: Where placement put the run, and on which credential (ADR 0226 §7, ADR 0227 §1): recorded facts, null
+    #: Where placement put the run, and on which credential (ADR 0240 §7, ADR 0241 §1): recorded facts, null
     #: for a run placed before they were recorded.
     executed_at: str | None = None
     credential: Literal["gateway", "subscription"] | None = None

@@ -126,7 +126,7 @@
         "personal_runner": {
           "type": "object",
           "additionalProperties": false,
-          "description": "Whether a run may execute on its work owner's personal runner, and with what (ADR 0226 §9, ADR 0227 §2). The personal posture's defaults are its own (ADR 0228 §8); these are everyone else's.",
+          "description": "Whether a run may execute on its work owner's personal runner, and with what (ADR 0240 §9, ADR 0241 §2). The personal posture's defaults are its own (ADR 0242 §8); these are everyone else's.",
           "properties": {
             "placement": {
               "type": "string",
@@ -148,13 +148,13 @@
               "maxItems": 2,
               "uniqueItems": true,
               "default": ["gateway"],
-              "description": "The credential sources a run may use: the platform's gateway, and the work owner's own subscription, used only by the vendor's CLI on the work owner's runner (ADR 0227)"
+              "description": "The credential sources a run may use: the platform's gateway, and the work owner's own subscription, used only by the vendor's CLI on the work owner's runner (ADR 0241)"
             },
             "native": {
               "type": "string",
               "enum": ["refused", "accepted"],
               "default": "refused",
-              "description": "Whether a run may execute natively on the runner, outside a container: the organisation's named opt-out of ADR 0222, never the deployment's (ADR 0226 §10)"
+              "description": "Whether a run may execute natively on the runner, outside a container: the organisation's named opt-out of ADR 0222, never the deployment's (ADR 0240 §10)"
             }
           }
         }

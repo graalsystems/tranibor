@@ -707,7 +707,7 @@ async def reconcile_tracker(payload: dict[str, Any]) -> dict[str, Any]:
                         tracker=data.fields.get(TRACKER_FIELD),
                     ),
                 )
-                # Its forge assignee with a proven link is offered it, never given it (ADR 0233 §8).
+                # Its forge assignee with a proven link is offered it, never given it (ADR 0247 §8).
                 await offer_tracker_assignee(session, bundle.project, item, ForgeAssignees.of_item(data))
                 created.append(key)
             elif item.state == TRIAL_STATE:

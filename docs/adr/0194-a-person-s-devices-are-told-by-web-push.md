@@ -1,6 +1,6 @@
 # 0194 — A person's devices are told by Web Push: the server side, and a service worker that only notifies
 
-- **Status**: proposed, 2026-11-26 (the product owner's decisions of 2026-11-26, stream S87; amends
+- **Status**: proposed, 2026-11-26 (the product owner's decisions of 2026-11-26, stream S89; amends
   [ADR 0193](0193-the-phone-is-a-surface-of-the-platform.md)'s rejected alternative "A progressive web app", for
   notifications only; extends [ADR 0130](0130-a-browser-session-is-recorded-and-its-owner-ends-it.md) §4 without
   changing what it decides (6); the number was reserved by ADR 0193 and by stories S81-02 and S81-03)
@@ -12,7 +12,7 @@
   `TRANIBOR_WEB_PUSH_VAPID_PRIVATE_KEY`, `TRANIBOR_WEB_PUSH_SUBJECT`, `TRANIBOR_WEB_PUSH_INTERVAL_S` and
   `TRANIBOR_WEB_PUSH_CONFIRM_DAYS` (`config.py`); a new `charts/choregos/templates/web-push.yaml`;
   `choregos local init` and `secrets.env`
-  ([ADR 0228](0228-a-personal-installation-is-one-person-s-production.md) §7); `packages/contracts/openapi.yaml`
+  ([ADR 0242](0242-a-personal-installation-is-one-person-s-production.md) §7); `packages/contracts/openapi.yaml`
   and a new `packages/contracts/schemas/web-push-payload.schema.json` (S81-02); in `apps/web`, a new
   `public/sw.js` and `public/manifest.webmanifest`, the CSP of `src/proxy.ts` and a Notifications card on My
   account. Builds on ADR 0193 §4, [ADR 0005](0005-adapters-and-fakes.md),
@@ -21,11 +21,11 @@
   [ADR 0114](0114-what-a-run-writes-after-reading-a-restricted-base-stays-restricted.md) §6,
   [ADR 0154](0154-the-terminal-is-a-surface-of-the-platform.md) §4 and §7 and
   [ADR 0170](0170-sign-in-security-moves-into-the-core.md). Siblings of the same day: the personal runner
-  ([ADR 0226](0226-a-person-s-own-machine-runs-that-person-s-runs.md)), the personal installation (ADR 0228),
+  ([ADR 0240](0240-a-person-s-own-machine-runs-that-person-s-runs.md)), the personal installation (ADR 0242),
   the surfaces that install it
-  ([ADR 0229](0229-surfaces-may-install-and-supervise-a-personal-installation-and-its-runner.md)), the relay
-  ([ADR 0230](0230-a-hosted-relay-reaches-a-personal-installation-by-tls-passthrough.md)); planned for phase B,
-  personal notices (ADR 0232)
+  ([ADR 0243](0243-surfaces-may-install-and-supervise-a-personal-installation-and-its-runner.md)), the relay
+  ([ADR 0244](0244-a-hosted-relay-reaches-a-personal-installation-by-tls-passthrough.md)); planned for phase B,
+  personal notices (ADR 0246)
 
 ## Context
 
@@ -35,7 +35,7 @@ this number. Stories S81-02 and S81-03 cite it. No file was written and nothing 
 key, no sender (`docs/plan/PLAN-2026-11-26-personal-use.md` §1).
 
 The product owner's first situation (2026-11-26) makes it needed now. One person runs Choregos on their own
-computer and uses it from their phone through a relay (ADR 0230). Their agents run on their runner and stop at a
+computer and uses it from their phone through a relay (ADR 0244). Their agents run on their runner and stop at a
 decision: a human step, a governed action, a write or a launch an assistant proposes. `GET /me/pending`
 (`services/my_pending.py`) lists it, and nobody is told: the console is a browser tab the phone has closed, and
 the Android app (S81-04 to S81-07) is not built. ADR 0193 does not cover iPhones at all.
@@ -47,7 +47,7 @@ Three facts bound the answer.
   `display` is `standalone`. ADR 0193 rejected "**A progressive web app.** No foreground service for a long
   voice session, no reliable audio route, and Web Push in a mobile browser depends on the browser's vendor."
 - The relay is operated by a third party and carries connections into the installation by SNI, without
-  terminating TLS (ADR 0230). A push service is a third party too: RFC 8291 hides the payload from it, not the
+  terminating TLS (ADR 0244). A push service is a third party too: RFC 8291 hides the payload from it, not the
   endpoint, the time, the size or the sender.
 - A notification leaves the platform's rights. It sits on a lock screen, outlives a sign-out and passes a push
   service. ADR 0193 §4 already said what it may carry: "a kind, a title, one line and references, never content
@@ -81,7 +81,7 @@ The product owner decided on 2026-11-26: Web Push in the browser, with a notific
    the settings load, as `TRANIBOR_OUTPOSTS_DOOR_SIGNING_KEY` is (`config.py`): another curve or a broken key
    refuses the start. `TRANIBOR_WEB_PUSH_SUBJECT` is the RFC 8292 contact, a `mailto:` or `https:` URI, the
    public URL by default. A personal installation gets its pair from `choregos local init`, in `secrets.env` at
-   mode 0600 (ADR 0228 §7, ADR 0229). The chart reads a Secret the operator names, or draws a P-256 key at the
+   mode 0600 (ADR 0242 §7, ADR 0243). The chart reads a Secret the operator names, or draws a P-256 key at the
    first installation (`genPrivateKey "ecdsa"`, as `templates/embedded-secrets.yaml` draws the run-token key)
    into a Secret it keeps, marks immutable and reads back with `lookup`, as `templates/outposts-door.yaml` does
    for the door's key. Two installations never share a pair, and the relay never holds one. A new pair orphans
@@ -99,8 +99,8 @@ The product owner decided on 2026-11-26: Web Push in the browser, with a notific
      second replica, or a pass replayed after a crash, sends nothing twice (ADR 0008). More than three new items
      for one person in one pass become one message of kind `several`.
    - Two other sources write rows: runs that wait for the person's offline runner, one message per runner per
-     hour (S87-55, a new `services/outpost_runs.py`, kind `runner_waiting`), and in phase B the personal notices
-     of ADR 0232 (planned), whose Web Push channel is this sender. Event proposals (S87-67) are listed by
+     hour (S89-55, a new `services/outpost_runs.py`, kind `runner_waiting`), and in phase B the personal notices
+     of ADR 0246 (planned), whose Web Push channel is this sender. Event proposals (S89-67) are listed by
      `/me/pending` and come through the read with no source of their own.
    - Nothing else is pushed: no inbox delivery, agent notification, run end or conversation message. A new kind
      is a contract change of the payload's `kind`, never free text. A row whose item has left `/me/pending`
@@ -134,10 +134,10 @@ The product owner decided on 2026-11-26: Web Push in the browser, with a notific
      recorded as the subscription's `last_failure` and shown on My account.
    - The loop reads committed rows only: a push service that is down or slow never blocks, delays or fails the
      decision, the step or the run that made something wait.
-   - The relay of ADR 0230 is not on this path. Its agent dials the relay's host only and splices each stream it
-     is handed to the edge's relay listener alone (ADR 0230 §3): it carries connections into the installation,
+   - The relay of ADR 0244 is not on this path. Its agent dials the relay's host only and splices each stream it
+     is handed to the edge's relay listener alone (ADR 0244 §3): it carries connections into the installation,
      never out of it. The relay never receives an endpoint, a payload or the VAPID key, and its operator does
-     not learn that a push was sent (ADR 0230 §11 says the same from its side).
+     not learn that a push was sent (ADR 0244 §11 says the same from its side).
    - On the chart, the API's pods reach push services only where the operator's egress opens them
      (`networkPolicies.platformEgress`); with egress closed, deliveries fail and are counted, and nothing else
      changes. A log line names the push service's host, the kind and the outcome, never the endpoint's path, a
@@ -148,7 +148,7 @@ The product owner decided on 2026-11-26: Web Push in the browser, with a notific
    transaction, an effect added to ADR 0130 §4 ("`DELETE /me/sessions/{id}` ends one;
    `POST /me/sessions/end-others` ends all but the one the request came with"), which otherwise holds as
    written: signing out (`POST /auth/logout`), either of those routes, an administrator's revocation, a passkey
-   revoked (ADR 0228 §4); `browser_sessions.end_session`, `end_other_sessions` and `revoke_user_sessions` do it.
+   revoked (ADR 0242 §4); `browser_sessions.end_session`, `end_other_sessions` and `revoke_user_sessions` do it.
    A subscription not confirmed for `TRANIBOR_WEB_PUSH_CONFIRM_DAYS` (30) is stale: the loop sends it nothing
    and deletes it. A browser session's eight hours do not end it, so the person need not keep a tab open; a
    device on which nobody has opened the console for a month is told nothing. A member removed from an
@@ -161,10 +161,10 @@ The product owner decided on 2026-11-26: Web Push in the browser, with a notific
      request goes to the network as if it were absent; it opens no cache (`caches`), imports no script
      (`importScripts`) and makes no request of its own.
    - On `push` it shows the title and the line with the console's icon and no `actions`: a notification carries
-     no decision, as a tracker comment carries none (ADR 0102) and a Slack notice carries a link only (S87-69).
+     no decision, as a tracker comment carries none (ADR 0102) and a Slack notice carries a link only (S89-69).
      On `notificationclick` it focuses or opens `url` resolved against its own origin; an address on another
      origin opens the console's home. The decision is taken there, in the person's session, with the fresh
-     authentication ADR 0170 asks for (a passkey on the relay's door, ADR 0228 §4).
+     authentication ADR 0170 asks for (a passkey on the relay's door, ADR 0242 §4).
    - `apps/web/public/manifest.webmanifest` gives a name, icons, `start_url` and `scope` `/`, and
      `display: standalone`, which iOS needs to deliver Web Push to a Home Screen web app. The CSP of
      `src/proxy.ts` names `worker-src 'self'` and `manifest-src 'self'`, since its `script-src` carries
@@ -205,7 +205,7 @@ Each guarantee is held by a test written with its story (ADR 0010):
 | An item's content in a payload | no path: `payload_of` reads references only; `WITHHELD` for a marked work item | `services/web_push.py` |
 | A push to a subscription whose session was ended, or not confirmed for 30 days | not sent; the subscription deleted | `web_push_loop` |
 | A push service answering 404 or 410 | the subscription deleted | `HttpWebPushSender` |
-| A push through the relay | no path: the relay carries connections in only | ADR 0230 §3 and §11 |
+| A push through the relay | no path: the relay carries connections in only | ADR 0244 §3 and §11 |
 | A notification that approves or rejects | none: no `actions`; the console decides, freshly authenticated | `sw.js` |
 | A page served or cached by the service worker | none: no `fetch` listener, no cache | `sw.js` |
 | A subscription created, deleted or moved to another person | recorded: the audit log | `routers/push_subscriptions.py` |
@@ -227,7 +227,7 @@ Recorded, and not prevented:
 | Alternative | Wins when | Loses when | Verdict |
 |:--|:--|:--|:--|
 | A vendor's SDK (Firebase Cloud Messaging, APNs) | one vendor's devices, richer features | it names a vendor (ADR 0193 §4) and the server holds the vendor's credential | **Refused** |
-| Pushes sent or carried by the relay | the installation has no route out | the relay's operator would see every person's endpoints and timing; the relay carries connections in only (ADR 0230) | **Refused** |
+| Pushes sent or carried by the relay | the installation has no route out | the relay's operator would see every person's endpoints and timing; the relay carries connections in only (ADR 0244) | **Refused** |
 | A progressive web app (offline shell, cached pages) | a phone without a network | cached pages keep content on the device after a sign-out or a change of rights; ADR 0193's reasons hold | **Refused**, except for notifications |
 | A hook at each place an item starts to wait | no periodic read | each writer repeats who may decide (`pending_for`'s rules); a hook missed tells the wrong person, or nobody | **Refused** for `/me/pending`; kept for runs waiting, which no list holds |
 | The item's label (`what`) as the line | more useful on a lock screen | content leaves the platform's rights for a device and a push service | **Refused** |
@@ -241,11 +241,11 @@ Recorded, and not prevented:
   client in `apps/web/src/lib/api.ts`, as `tests/web/test_api_routes_have_a_client.py` asks), a sender, a
   service worker and a manifest. The migrations are security paths owed a human review.
 - The read costs one `pending_for` per subscribed person per pass: nothing on a personal installation. An
-  organisation with many subscribed members raises the interval; the outbox of ADR 0232 (planned), written with
+  organisation with many subscribed members raises the interval; the outbox of ADR 0246 (planned), written with
   the act, is the way to retire the read if it ever weighs.
 - ADR 0193 keeps the Android app, and its "iOS is not covered" now holds for the app only.
-- Stories: S87-06 writes this record; S87-45 delivers S81-02 and S81-03 for every installation; S87-55 adds runs
-  waiting; S81-06 registers the Android app; S87-46 and S87-47 use it in the phone's flow. The record proves
+- Stories: S89-06 writes this record; S89-45 delivers S81-02 and S81-03 for every installation; S89-55 adds runs
+  waiting; S81-06 registers the Android app; S89-46 and S89-47 use it in the phone's flow. The record proves
   nothing; each guarantee above names the test that will hold it.
 
 ## Not proved
@@ -255,6 +255,6 @@ hostname; how long push services keep an endpoint valid without a visit; whether
 own install for a manifest whose service worker has no `fetch` listener; `Topic` replacement across push
 services; whether `ServiceWorker.deliverPushMessage` exercises the path a real push takes.
 
-## Amendment, 2026-11-29: personal notices are a source of their own, and their kinds join the payload (ADR 0232)
+## Amendment, 2026-11-29: personal notices are a source of their own, and their kinds join the payload (ADR 0246)
 
-§3 said: "Two other sources write rows: runs that wait for the person's offline runner, one message per runner per hour (S87-55, a new `services/outpost_runs.py`, kind `runner_waiting`), and in phase B the personal notices of ADR 0232 (planned), whose Web Push channel is this sender." and "Event proposals (S87-67) are listed by `/me/pending` and come through the read with no source of their own." Once ADR 0232's outbox lands (S87-68), it is the one source beside the read: S87-55 queues `runner_waiting` there and no longer writes push rows itself, and an event proposal (ADR 0231 §11), an event notice (a rule's `notify`, ADR 0231 §9) and an offered work item (ADR 0233) are queued there too, beside the read that lists the proposal and the offer. Both write `push_deliveries` under (subscription, kind, reference) and key one thing by one reference (the request's id for a step, the proposal's id for a proposal, the responsibility history row's id for an offer, ADR 0232 §4 and ADR 0233 §11), so a device is told of it once. §4's `kind` ("one of `human_step`, `governed_action`, `conversation_action` and `launch` (the values of `PendingKind`), `several`, `runner_waiting` and `test`") gains `event_proposal` (ADR 0231) and `item_offered` (ADR 0233), new values of `PendingKind`, and `human_step_reminder` and `event_notice` (ADR 0232 §1), each a contract change of the payload as §3 asks, with its title in `TITLES` and its line by references only. The read, the sender, the payload rule and the service worker hold as written.
+§3 said: "Two other sources write rows: runs that wait for the person's offline runner, one message per runner per hour (S89-55, a new `services/outpost_runs.py`, kind `runner_waiting`), and in phase B the personal notices of ADR 0246 (planned), whose Web Push channel is this sender." and "Event proposals (S89-67) are listed by `/me/pending` and come through the read with no source of their own." Once ADR 0246's outbox lands (S89-68), it is the one source beside the read: S89-55 queues `runner_waiting` there and no longer writes push rows itself, and an event proposal (ADR 0245 §11), an event notice (a rule's `notify`, ADR 0245 §9) and an offered work item (ADR 0247) are queued there too, beside the read that lists the proposal and the offer. Both write `push_deliveries` under (subscription, kind, reference) and key one thing by one reference (the request's id for a step, the proposal's id for a proposal, the responsibility history row's id for an offer, ADR 0246 §4 and ADR 0247 §11), so a device is told of it once. §4's `kind` ("one of `human_step`, `governed_action`, `conversation_action` and `launch` (the values of `PendingKind`), `several`, `runner_waiting` and `test`") gains `event_proposal` (ADR 0245) and `item_offered` (ADR 0247), new values of `PendingKind`, and `human_step_reminder` and `event_notice` (ADR 0246 §1), each a contract change of the payload as §3 asks, with its title in `TITLES` and its line by references only. The read, the sender, the payload rule and the service worker hold as written.

@@ -1,7 +1,7 @@
-"""A subscription signed out or at its limit stops for its person, and is never retried (S87-23, ADR 0227 §8).
+"""A subscription signed out or at its limit stops for its person, and is never retried (S89-23, ADR 0241 §8).
 
 A run on its person's own subscription has no gateway: when its vendor's CLI is signed out, or its plan is at
-its usage limit, the runner ends it `subscription_login_required` or `subscription_limit` (S87-22, and
+its usage limit, the runner ends it `subscription_login_required` or `subscription_limit` (S89-22, and
 `tranibor_runner.budget` for the limit). A retry would meet the same sign-in, or the same limit; moving the
 run to the organisation's gateway would change who pays. Behind the `subscription-never-retries` marker the
 stage goes to its person after ONE run, with a request that names the remedy: sign in again on their runner,
@@ -27,7 +27,7 @@ pytestmark = pytest.mark.asyncio
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 HISTORIES = ROOT / "tests" / "replay" / "histories"
-#: The S87-07 spike's reading of the pinned packages: the CLI's words for a usage limit and for a sign-out.
+#: The S89-07 spike's reading of the pinned packages: the CLI's words for a usage limit and for a sign-out.
 FIXTURE = json.loads(
     (ROOT / "packages" / "runner" / "tests" / "fixtures" / "subscription" / "from_source.json").read_text(
         encoding="utf-8"
@@ -38,7 +38,7 @@ MARKER = "subscription-never-retries"
 #: A synthetic usage-limit message as Claude Code writes it: one of the SDK's prefixes, then when it resets.
 LIMIT = f"{FIXTURE['usage_limit']['prefixes'][0]} limit · resets 3pm (Europe/Paris)"
 SIGNED_OUT = FIXTURE["signed_out"]["result_texts"][-1]
-#: What its person runs on their own machine to sign in again (ADR 0227 §4).
+#: What its person runs on their own machine to sign in again (ADR 0241 §4).
 SIGN_IN = ("claude setup-token", "choregos-outpost personal login claude")
 
 
@@ -132,14 +132,14 @@ async def test_a_usage_limit_parks_the_work_item_after_one_run(
     assert any(reason.startswith("subscription_limit") for reason in await _state_reasons(setup))
 
     await Replayer(workflows=all_workflows()).replay_workflow(history)
-    _record("wi-subscription-limit-S87-23.json", history)
+    _record("wi-subscription-limit-S89-23.json", history)
 
 
 async def test_signed_out_parks_the_work_item_and_says_how_to_sign_in(
     setup: Fixture, temporal_env: Any, worker_factory: Any
 ) -> None:
     """Signed out, the work item waits after one run, and the request names how its person signs in again on
-    their runner: no page of the platform takes a token (ADR 0227 §4)."""
+    their runner: no page of the platform takes a token (ADR 0241 §4)."""
     await use_workflow(setup)
     started = every_run_ends(setup, ended("subscription_login_required", SIGNED_OUT))
     async with worker_factory():
@@ -187,15 +187,15 @@ async def test_a_history_from_before_the_marker_replays_unchanged(
     monkeypatch.undo()
     assert interpreter.workflow.patched is real
     await Replayer(workflows=all_workflows()).replay_workflow(history)
-    _record("wi-subscription-limit-before-the-marker-S87-23.json", history)
+    _record("wi-subscription-limit-before-the-marker-S89-23.json", history)
     assert interpreter.SUBSCRIPTION_NEVER_RETRIES == MARKER
 
 
 @pytest.mark.parametrize(
     ("name", "markers", "runs"),
     [
-        ("wi-subscription-limit-S87-23.json", {MARKER}, 1),
-        ("wi-subscription-limit-before-the-marker-S87-23.json", set(), 2),
+        ("wi-subscription-limit-S89-23.json", {MARKER}, 1),
+        ("wi-subscription-limit-before-the-marker-S89-23.json", set(), 2),
     ],
 )
 async def test_the_archived_histories_are_what_they_say(name: str, markers: set[str], runs: int) -> None:

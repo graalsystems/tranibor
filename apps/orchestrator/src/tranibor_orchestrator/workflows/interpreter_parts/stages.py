@@ -168,7 +168,7 @@ class StagesMixin(InterpreterBase):
         for request in result.scope_changes_requested:
             await self._request_scope_change(params, transition, request)
 
-        # Signed out, or at its limit, its person's subscription stopped the run (ADR 0227 §8): a retry would
+        # Signed out, or at its limit, its person's subscription stopped the run (ADR 0241 §8): a retry would
         # meet the same, and the organisation's gateway is not the person's to spend. The condition first,
         # `patched` next: a history without such a result never asks.
         if stopped_on_its_subscription(result) and workflow.patched(SUBSCRIPTION_NEVER_RETRIES):
@@ -295,7 +295,7 @@ class StagesMixin(InterpreterBase):
         run_id: str,
     ) -> Any:
         """The stage of a run its person's subscription stopped goes to that person, never to a retry (ADR
-        0227 §8): a person's decision, as a budget stop is. The work item waits in the question state, else
+        0241 §8): a person's decision, as a budget stop is. The work item waits in the question state, else
         where a failed stage escalates (`after_subscription_stopped`), and in the question state a request
         names the remedy: sign in again on their runner, or replay the stage once the plan resets, at the
         time the CLI's words give. With nowhere to go, it holds where it is, paused, until a person resumes

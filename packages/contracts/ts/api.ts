@@ -1135,7 +1135,7 @@ export type Action = {
     at?: string;
     /** how old their authentication was, in seconds, when they decided */
     auth_age_seconds?: number | null;
-    /** present, and true, only when a personal installation's one person decided alone what the rule asked of other people (ADR 0228 §3); absent otherwise */
+    /** present, and true, only when a personal installation's one person decided alone what the rule asked of other people (ADR 0242 §3); absent otherwise */
     sole_member?: boolean;
     /** beside `sole_member` only: what the rule asked of other people that the one person met alone (`separation_of_duties`, `group:<name>`, `excluded`, `approvers:<n>`) */
     rule_asked?: Array<string>;
@@ -1191,7 +1191,7 @@ export type ActionSettlement = {
   in_doubt: Array<{
     [key: string]: unknown;
   }>;
-  /** present, and true, only when a personal installation's one person settled it alone, meeting what the rule asked of other people (ADR 0228 §3); absent otherwise */
+  /** present, and true, only when a personal installation's one person settled it alone, meeting what the rule asked of other people (ADR 0242 §3); absent otherwise */
   sole_member?: boolean;
   /** beside `sole_member` only: what the rule asked of other people that the one person met alone (`separation_of_duties`, `group:<name>`, `excluded`) */
   rule_asked?: Array<string>;
@@ -1785,7 +1785,7 @@ export type ConversationSummary = {
   max_usd?: number | null;
   created_at: string;
   last_activity_at: string;
-  /** Where the conversation's turns run, recorded at its opening for its whole life (ADR 0226 §11): `platform`, or `personal_runner`, each turn offered to the runner of the conversation's owner and to no other, and run by the vendor's CLI on that person's own subscription (ADR 0227 §10). `personal_runner` by default in the personal posture (ADR 0228 §8); a conversation opened before it was recorded is `platform`. */
+  /** Where the conversation's turns run, recorded at its opening for its whole life (ADR 0240 §11): `platform`, or `personal_runner`, each turn offered to the runner of the conversation's owner and to no other, and run by the vendor's CLI on that person's own subscription (ADR 0241 §10). `personal_runner` by default in the personal posture (ADR 0242 §8); a conversation opened before it was recorded is `platform`. */
   placement?: "platform" | "personal_runner";
 };
 
@@ -1865,7 +1865,7 @@ export type ConversationCandidateAccept = {
   } | null;
 };
 
-/** A response a hosted session's person asked for, waiting for the session's pod (S41-11); or a turn of a conversation placed on its owner's runner, read by that runner with the turn's token (ADR 0226 §11), which also carries the fields a hosted session's turn leaves out: `number`, the instructions and their digest, the history, `answered_turns` and `limits`. Between turns the runner keeps no platform credential: its ACP session id, the last turn it recorded and the instructions' digest only. */
+/** A response a hosted session's person asked for, waiting for the session's pod (S41-11); or a turn of a conversation placed on its owner's runner, read by that runner with the turn's token (ADR 0240 §11), which also carries the fields a hosted session's turn leaves out: `number`, the instructions and their digest, the history, `answered_turns` and `limits`. Between turns the runner keeps no platform credential: its ACP session id, the last turn it recorded and the instructions' digest only. */
 export type AgentSessionTurn = {
   turn_id: string;
   input: string;
@@ -1883,19 +1883,19 @@ export type AgentSessionTurn = {
   limits?: AgentSessionTurnLimits;
 };
 
-/** One message of a conversation's history, as a runner-placed turn carries it (ADR 0226 §11): what was said, without the system message and the tool traffic. */
+/** One message of a conversation's history, as a runner-placed turn carries it (ADR 0240 §11): what was said, without the system message and the tool traffic. */
 export type AgentSessionHistoryMessage = {
   role: "user" | "assistant";
   text: string;
 };
 
-/** What bounds a runner-placed turn, which no USD budget does (ADR 0227 §7): the runner enforces each, and the platform's lease ends the turn regardless. */
+/** What bounds a runner-placed turn, which no USD budget does (ADR 0241 §7): the runner enforces each, and the platform's lease ends the turn regardless. */
 export type AgentSessionTurnLimits = {
   /** the platform's tool calls the turn may make */
   max_tool_calls: number;
-  /** the turn's wall-clock bound; its token is valid this long plus 5 minutes (ADR 0226 §11) */
+  /** the turn's wall-clock bound; its token is valid this long plus 5 minutes (ADR 0240 §11) */
   max_minutes: number;
-  /** whether the vendor CLI's own web tools are allowed; false denies them as every other built-in tool is denied, in the runner-owned settings and by the ACP permission handler (ADR 0227 §10) */
+  /** whether the vendor CLI's own web tools are allowed; false denies them as every other built-in tool is denied, in the runner-owned settings and by the ACP permission handler (ADR 0241 §10) */
   builtin_web_tools: boolean;
 };
 
@@ -1906,7 +1906,7 @@ export type AgentSessionPodEvent = {
   };
 };
 
-/** How the session's container answered a turn, or how a personal runner did (ADR 0226 §11). A runner's turn may also end `cancelled` (the person cancelled it and the daemon stopped it), `subscription_limited` (the person's plan is at its limit) or `subscription_unauthorized` (the vendor CLI is signed out): the last two go to the person and are never retried, nor sent to the organisation's gateway (ADR 0227 §8). */
+/** How the session's container answered a turn, or how a personal runner did (ADR 0240 §11). A runner's turn may also end `cancelled` (the person cancelled it and the daemon stopped it), `subscription_limited` (the person's plan is at its limit) or `subscription_unauthorized` (the vendor CLI is signed out): the last two go to the person and are never retried, nor sent to the organisation's gateway (ADR 0241 §8). */
 export type AgentSessionTurnResult = {
   status: "answered" | "failed" | "not_ready" | "timeout" | "max_turns" | "budget_exceeded" | "cancelled" | "subscription_limited" | "subscription_unauthorized";
   text?: string;
@@ -1921,7 +1921,7 @@ export type AgentSessionTurnResult = {
   adapter_version?: string;
 };
 
-/** A piece of a runner-placed turn's answer, numbered from 1 for the turn (ADR 0226 §11). */
+/** A piece of a runner-placed turn's answer, numbered from 1 for the turn (ADR 0240 §11). */
 export type AgentSessionTurnDelta = {
   n: number;
   text: string;
@@ -2713,7 +2713,7 @@ export type AgentRelease = {
     at: string;
     /** how old the person's sign-in was when they decided */
     auth_age_seconds?: number | null;
-    /** present, and true, only when a personal installation's one person approved alone what the policy asked of other people (ADR 0228 §3); absent otherwise */
+    /** present, and true, only when a personal installation's one person approved alone what the policy asked of other people (ADR 0242 §3); absent otherwise */
     sole_member?: boolean;
     /** beside `sole_member` only: what the policy asked of other people that the one person met alone (`separation_of_duties`, `approvals:<n>`) */
     rule_asked?: Array<string>;
@@ -3959,7 +3959,7 @@ export type OutpostStatus = "active" | "paused" | "revoked";
 /** `pending`: enrolled with a token and handed nothing until a person approves it against its fingerprint (ADR 0147 §4). */
 export type OutpostInstanceStatus = "pending" | "active" | "revoked";
 
-/** What an outpost may be used for (ADR 0147 §11). An organisation's outpost serves `tools` only. `runs` is a person's own outpost's, from door protocol 2 (ADR 0226); the door refuses it until its runs lane is served (S87-16), and no organisation can enable it on its own outposts. */
+/** What an outpost may be used for (ADR 0147 §11). An organisation's outpost serves `tools` only. `runs` is a person's own outpost's, from door protocol 2 (ADR 0240); the door refuses it until its runs lane is served (S89-16), and no organisation can enable it on its own outposts. */
 export type OutpostCapability = "tools" | "runs";
 
 /** A tool call, or a tool listing (discovery). */
@@ -4138,7 +4138,7 @@ export type OutpostCallPage = {
   meta: PageMeta;
 };
 
-/** A person's own outpost, as its owner sees it (ADR 0226 §1): one per person and organisation, each of their machines an instance. It announces `runs` and nothing else, and is offered its owner's runs only (ADR 0226 §8). */
+/** A person's own outpost, as its owner sees it (ADR 0240 §1): one per person and organisation, each of their machines an instance. It announces `runs` and nothing else, and is offered its owner's runs only (ADR 0240 §8). */
 export type PersonalRunner = {
   /** the organisation's slug */
   org: string;
@@ -4147,7 +4147,7 @@ export type PersonalRunner = {
   /** the person whose runs it runs, by address */
   owner: string;
   status: OutpostStatus;
-  /** for a paused runner, who paused it, which is the side that lifts the pause: `owner` by `resumeMyRunner`, `administrator` by `resumeOutpost` (ADR 0226 §2); null otherwise */
+  /** for a paused runner, who paused it, which is the side that lifts the pause: `owner` by `resumeMyRunner`, `administrator` by `resumeOutpost` (ADR 0240 §2); null otherwise */
   paused_by: "owner" | "administrator" | null;
   /** an active instance polled within the poll window */
   online: boolean;
@@ -4155,7 +4155,7 @@ export type PersonalRunner = {
   last_seen_at: string | null;
   /** pending ones first */
   instances: Array<PersonalRunnerInstance>;
-  /** the runs offered to it that no instance has claimed yet: each waits for one of its instances to poll, with no token, no key and no reservation held for it (ADR 0226 §6) */
+  /** the runs offered to it that no instance has claimed yet: each waits for one of its instances to poll, with no token, no key and no reservation held for it (ADR 0240 §6) */
   runs_waiting: number;
   created_at: string;
 };
@@ -4169,11 +4169,11 @@ export type PersonalRunnerInstance = {
   fingerprint: string;
   /** the daemon's own release, as it announced it last */
   daemon_version: string;
-  /** the door protocol it spoke last: runs are offered from protocol 2 only (ADR 0226 §3) */
+  /** the door protocol it spoke last: runs are offered from protocol 2 only (ADR 0240 §3) */
   protocol: number;
-  /** how it said it runs a run, in its last poll (ADR 0226 §10): `docker` (the runner and the agent in separate containers), `native` (a process, under the daemon's local opt-in); empty before its first poll of protocol 2 */
+  /** how it said it runs a run, in its last poll (ADR 0240 §10): `docker` (the runner and the agent in separate containers), `native` (a process, under the daemon's local opt-in); empty before its first poll of protocol 2 */
   modes: Array<"docker" | "native">;
-  /** the providers whose sign-in it holds, as its last poll announced them: names only, never a credential or an account; a provider is announced only while its token is present (ADR 0227 §4) */
+  /** the providers whose sign-in it holds, as its last poll announced them: names only, never a credential or an account; a provider is announced only while its token is present (ADR 0241 §4) */
   providers: Array<string>;
   /** how many runs it said it takes at once */
   capacity: number;
@@ -5373,7 +5373,7 @@ export type BrowserSession = {
   id: string;
   /** How the session was opened: `oidc`, `saml`, `dev`... */
   channel: string;
-  /** What holds the session (ADR 0154 §6): `browser` (the console's cookie, a phone paired from the computer included, ADR 0228 §4), `cli` (`choregos login`), `editor` (an editor extension, ADR 0155), `runner` (a personal runner's daemon enrolling through the device flow: a session for the enrolment and approval routes of `/me/runners` only, ADR 0226 §2). A surface session's credential is a bearer, never a cookie. */
+  /** What holds the session (ADR 0154 §6): `browser` (the console's cookie, a phone paired from the computer included, ADR 0242 §4), `cli` (`choregos login`), `editor` (an editor extension, ADR 0155), `runner` (a personal runner's daemon enrolling through the device flow: a session for the enrolment and approval routes of `/me/runners` only, ADR 0240 §2). A surface session's credential is a bearer, never a cookie. */
   kind: "browser" | "cli" | "editor" | "runner";
   /** What the surface called itself when it asked for its code (`choregos 0.27.8 on host`), for the person to recognise it; null for a browser. */
   client_name?: string | null;
@@ -5393,13 +5393,13 @@ export type BrowserSession = {
 };
 
 export type DeviceAuthorizationRequest = {
-  /** What asks: it becomes the session's `kind`. `runner` is a personal runner's daemon (ADR 0226 §2). Never `browser`: a phone's device authorization is created on the computer, already approved (`createMyDevicePairing`, ADR 0228 §4), and is never started here. */
+  /** What asks: it becomes the session's `kind`. `runner` is a personal runner's daemon (ADR 0240 §2). Never `browser`: a phone's device authorization is created on the computer, already approved (`createMyDevicePairing`, ADR 0242 §4), and is never started here. */
   client_kind: "cli" | "editor" | "runner";
   /** How the surface names itself, shown to the person before they approve. */
   client_name?: string;
   /** The organisation whose identity provider must have signed the approver in (ADR 0108). Required with `runner`: the organisation whose runner the machine enrols into. */
   org?: string;
-  /** With `runner` only, and required there: the fingerprint of the signing key the daemon made, as it printed it. The person compares it on `/device`, and the runner session approves only the instance whose fingerprint it is (ADR 0234 §10). */
+  /** With `runner` only, and required there: the fingerprint of the signing key the daemon made, as it printed it. The person compares it on `/device`, and the runner session approves only the instance whose fingerprint it is (ADR 0248 §10). */
   fingerprint?: string;
 };
 
@@ -5445,11 +5445,11 @@ export type DeviceTokenError = {
 
 export type DeviceRequest = {
   user_code: string;
-  /** What asked: a surface (`cli`, `editor`), a personal runner's daemon (`runner`), or a phone's pairing (`browser`), which the computer created already approved (ADR 0228 §4). */
+  /** What asked: a surface (`cli`, `editor`), a personal runner's daemon (`runner`), or a phone's pairing (`browser`), which the computer created already approved (ADR 0242 §4). */
   client_kind: "cli" | "editor" | "browser" | "runner";
   client_name?: string | null;
   org?: string | null;
-  /** A `runner` request's: the fingerprint of the machine's signing key, to compare with what that machine printed before approving (ADR 0234 §10). `null` for any other kind. */
+  /** A `runner` request's: the fingerprint of the machine's signing key, to compare with what that machine printed before approving (ADR 0248 §10). `null` for any other kind. */
   fingerprint?: string | null;
   expires_at: string;
 };
@@ -5463,22 +5463,22 @@ export type EndedSessions = {
   ended: number;
 };
 
-/** How a person signs in on the door a request came through (ADR 0228 §4). */
+/** How a person signs in on the door a request came through (ADR 0242 §4). */
 export type AuthMethods = {
-  /** The installation's posture, recorded at its first start and never converted (ADR 0228 §2, §9). */
+  /** The installation's posture, recorded at its first start and never converted (ADR 0242 §2, §9). */
   posture: "organisation" | "personal";
-  /** The door the edge named for the request (ADR 0228 §6): `loopback` (the computer, on `127.0.0.1`) or `relay` (through the relay, ADR 0230). Null outside the personal posture, which has no doors. */
+  /** The door the edge named for the request (ADR 0242 §6): `loopback` (the computer, on `127.0.0.1`) or `relay` (through the relay, ADR 0244). Null outside the personal posture, which has no doors. */
   door?: "loopback" | "relay" | null;
   /** The ways to sign in on that door. `identity_provider`: `authLogin`, the organisation posture's only one. `owner`: an owner ticket (`signInAsOwner`), on the loopback door. `device_pairing`: a link created on the computer (`exchangeDevicePairing`), on the relay door. `passkey` (`signInWithPasskey`), on the relay door. */
   methods: Array<"identity_provider" | "owner" | "device_pairing" | "passkey">;
 };
 
 export type OwnerTicketExchange = {
-  /** The ticket `choregos local open` signed with the owner key, as the console read it from its URL's fragment (ADR 0228 §4). */
+  /** The ticket `choregos local open` signed with the owner key, as the console read it from its URL's fragment (ADR 0242 §4). */
   ticket: string;
 };
 
-/** A one-time link that pairs a phone with a personal installation (ADR 0228 §4); its code is shown this once. */
+/** A one-time link that pairs a phone with a personal installation (ADR 0242 §4); its code is shown this once. */
 export type DevicePairing = {
   /** `https://<relay host>/pair#<code>`, to show as a QR code: the code is in the fragment, which no server receives or logs. */
   url: string;
@@ -5491,7 +5491,7 @@ export type DevicePairingExchange = {
   code: string;
 };
 
-/** One of a person's passkeys (WebAuthn, ADR 0228 §4): what tells it apart, never its public key. */
+/** One of a person's passkeys (WebAuthn, ADR 0242 §4): what tells it apart, never its public key. */
 export type Passkey = {
   /** What `deleteMyPasskey` takes. */
   id: string;
@@ -5597,7 +5597,7 @@ export type WorkItem = {
   initiated_by?: string | null;
   /** Who filed the work item, as its tracker names them: Jira's reporter (`Name <e-mail>`, the name alone when the site hides the e-mail), the author's login on GitHub or GitLab, the person's e-mail in the console. Personal data: empty in a redacted entry. Null for a work item from before it was recorded. */
   reporter?: string | null;
-  /** Who holds the work item (ADR 0233 §1), beside `initiated_by` and never instead of it: the initiator stays who started it, the responsible person is who carries it. Null when nobody holds it, for every work item born before it was recorded, and in a redacted entry. */
+  /** Who holds the work item (ADR 0247 §1), beside `initiated_by` and never instead of it: the initiator stays who started it, the responsible person is who carries it. Null when nobody holds it, for every work item born before it was recorded, and in a redacted entry. */
   responsible?: Responsible | null;
   /** The restricted knowledge bases its runs were served (ADR 0114), only ever added to. Reading the work item, its runs, artefacts and receipts needs reading every one of them; otherwise the detail answers 404 and a list shows it `redacted`. */
   restricted_knowledge?: Array<string>;
@@ -5607,7 +5607,7 @@ export type WorkItem = {
   closed_at?: string | null;
 };
 
-/** The person who holds a work item (ADR 0233 §1-2). `offered` names them and gives nothing: they are told, and act for nobody, until they accept. `accepted` is set by the person themself, from their own session; nobody accepts for someone else. */
+/** The person who holds a work item (ADR 0247 §1-2). `offered` names them and gives nothing: they are told, and act for nobody, until they accept. `accepted` is set by the person themself, from their own session; nobody accepts for someone else. */
 export type Responsible = {
   user_id: string;
   /** Null when the person is not visible to the caller (no longer a member of an organisation the caller sees): their id is served, never another organisation's address. */
@@ -5656,7 +5656,7 @@ export type ReceivedEvent = {
   source: string;
   event_type: string;
   delivery_id?: string | null;
-  /** `reopened`: an ended work item's ticket came back (reopened, its start label applied again, a trigger delivery for its key) and this event started its new pass (C1). `responsible_not_applied`: the tracker changed the work item's assignee after someone accepted it, or while an offer from elsewhere held it; the change is journaled, not applied, beside the event's own row (ADR 0233 §8). */
+  /** `reopened`: an ended work item's ticket came back (reopened, its start label applied again, a trigger delivery for its key) and this event started its new pass (C1). `responsible_not_applied`: the tracker changed the work item's assignee after someone accepted it, or while an offer from elsewhere held it; the change is journaled, not applied, beside the event's own row (ADR 0247 §8). */
   outcome: "created_work_item" | "started" | "signalled" | "boarded" | "labels_updated" | "ignored_no_item_key" | "ignored_not_agent_ready" | "already_open" | "refused" | "ignored" | "reopened" | "responsible_not_applied";
   work_item_key?: string | null;
   work_item_id?: string | null;
@@ -6004,9 +6004,9 @@ export type Run = RunSummary & {
   agent_version?: number | null;
   /** The work item's initiator, copied at stage start (ADR 0077). */
   initiated_by?: string | null;
-  /** Where the run executed, as placement recorded it before the model and the money (ADR 0226 §7): `platform`, or `outpost:<id>` for the personal runner of the run's work owner. A recorded fact, not an assurance level (ADR 0149 §12): a runner's facts are declared. Null for a run placed before it was recorded. */
+  /** Where the run executed, as placement recorded it before the model and the money (ADR 0240 §7): `platform`, or `outpost:<id>` for the personal runner of the run's work owner. A recorded fact, not an assurance level (ADR 0149 §12): a runner's facts are declared. Null for a run placed before it was recorded. */
   executed_at?: string | null;
-  /** The run's credential source (ADR 0227 §1): `gateway` (a key of the organisation's model gateway, every run on the platform's executors), or `subscription` (the work owner's own sign-in, used by the vendor's CLI on their own runner only, with no key minted and nothing reserved). It never enters `StageInput`. Null for a run placed before it was recorded. */
+  /** The run's credential source (ADR 0241 §1): `gateway` (a key of the organisation's model gateway, every run on the platform's executors), or `subscription` (the work owner's own sign-in, used by the vendor's CLI on their own runner only, with no key minted and nothing reserved). It never enters `StageInput`. Null for a run placed before it was recorded. */
   credential?: "gateway" | "subscription" | null;
   /** The organisation connectors this run's agent may call through the broker, and the account each one calls with (ADR 0107): resolved by the API, so a member who cannot read the organisation's connectors still sees them. */
   tool_connectors?: Array<ToolConnector>;

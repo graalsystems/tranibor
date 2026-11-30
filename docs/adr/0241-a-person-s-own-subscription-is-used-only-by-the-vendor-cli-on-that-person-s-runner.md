@@ -1,6 +1,6 @@
-# 0227 — A person's own subscription is used only by the vendor's CLI on their runner; the platform never holds it
+# 0241 — A person's own subscription is used only by the vendor's CLI on their runner; the platform never holds it
 
-- **Status**: proposed, 2026-11-26 (the product owner's decisions of 2026-11-26, stream S87; amends
+- **Status**: proposed, 2026-11-26 (the product owner's decisions of 2026-11-26, stream S89; amends
   [ADR 0107](0107-an-agent-acts-under-an-identity.md) §6 and §7,
   [ADR 0004](0004-cost-counted-at-the-gateway.md), [ADR 0047](0047-a-budget-is-a-reservation.md) §1,
   [ADR 0010](0010-gates-are-mechanisms.md) (the row "no budget overrun"),
@@ -9,9 +9,9 @@
   [ADR 0134](0134-every-person-has-a-personal-space-conversations-are-durable.md) §3, §5 and §6,
   [ADR 0080](0080-hosted-prompt-and-voice-agents.md) §10 (S41-11) and the table of
   [ADR 0141](0141-tokens-and-the-context-are-read-per-scope.md); each clause is quoted under "Amended, and how";
-  builds on [ADR 0226](0226-a-person-s-own-machine-runs-that-person-s-runs.md), the personal runner)
+  builds on [ADR 0240](0240-a-person-s-own-machine-runs-that-person-s-runs.md), the personal runner)
 - **Concerns**: the sealed outpost-run assignment (a new `packages/contracts/schemas/outpost-run.schema.json`,
-  S87-08) and the `runs` row (a new `credential`, beside ADR 0226's `executed_at`); the orchestrator's
+  S89-08) and the `runs` row (a new `credential`, beside ADR 0240's `executed_at`); the orchestrator's
   `prepare_stage` (`place_run`, `_reservation`, `reserve_key`), `start_run` (`_gateway_key`) and `book_spend`;
   `ClaudeCodeBackend.model_env` and the runner's ACP client (`acp/client.py`); the daemon `choregos-outpost`
   (`personal login`); the runner's client to the platform (`InternalClient`,
@@ -41,7 +41,7 @@ A person who runs Choregos for themself wants its agents to work on their own Cl
 
 What the repository did is the pattern those terms forbid:
 
-- Until S87-56, the demo (`demo/README.md`) copied `claudeAiOauth.accessToken` out of
+- Until S89-56, the demo (`demo/README.md`) copied `claudeAiOauth.accessToken` out of
   `~/.claude/.credentials.json` into a cluster-wide secret, `agent-creds`, which `demo/values-demo.yaml` handed
   to every run's pod (`envFromSecrets`) in `direct` mode. The platform collected the token, stored it and served
   it to every run.
@@ -55,7 +55,7 @@ What the repository did is the pattern those terms forbid:
   exception to its invariant "no variable, no file and no volume of the agent's container holds a credential of
   the run".
 
-ADR 0226 gives the execution place: a person's own outpost claims that person's runs. This record decides which
+ADR 0240 gives the execution place: a person's own outpost claims that person's runs. This record decides which
 credential such a run may use, and what keeps the platform from ever holding it.
 
 ## Decision
@@ -66,12 +66,12 @@ credential such a run may use, and what keeps the platform from ever holding it.
    beside `executed_at`. `StageInput` and `ModelRef` do not change: they are `Strict` with `extra="forbid"`, and
    a field there would need a runner minimum-version gate. Every run today is `gateway`, and stays so.
 2. **A subscription is used at one place: the personal outpost of the run's `work_owner`.** `place_run`
-   (ADR 0226), called in `prepare_stage` before model resolution and before any reservation, chooses
+   (ADR 0240), called in `prepare_stage` before model resolution and before any reservation, chooses
    `subscription` only when all of these hold: the run executes at the personal outpost whose owner is the run's
    `work_owner` (the personal space's owner in phase A; the accepted responsible person in phase C, under an
    organisation switch of its own, off by default); the project's effective `sandbox.personal_runner.credential`
    lists `subscription`; an instance of that outpost announces the provider. Never a runner because it is the
-   initiator's, never another member's (ADR 0226 §8). The personal posture (ADR 0228) defaults to `required` and
+   initiator's, never another member's (ADR 0240 §8). The personal posture (ADR 0242) defaults to `required` and
    `subscription`; elsewhere the default lists `gateway` only. Placement records `credential` and `executed_at`
    on the run and journals `run.placement`.
    *Refused*: a subscription run on any platform executor. `start_run` refuses it, not retried
@@ -82,7 +82,7 @@ credential such a run may use, and what keeps the platform from ever holding it.
    provider announced or not), `packages/runner/tests/test_subscription_run.py::test_refused_off_an_outpost`.
 3. **The platform reserves nothing, mints no key and writes no token.** For a subscription run, `prepare_stage`
    skips `_reservation`, `_refuse_on_budget` and `reserve_key`; `start_run`'s `_gateway_key` returns nothing;
-   the run token is minted at claim (ADR 0226), never at start. The model is the provider's id, from a
+   the run token is minted at claim (ADR 0240), never at start. The model is the provider's id, from a
    subscription map of the profiles (`ModelResolver` would resolve `platform/standard` to a gateway alias the
    vendor does not know), and `ClaudeCodeBackend` pins it. `Budget.usd` keeps a nominal value because the
    contract requires it (`tranibor_contracts.stage.Budget`, `usd > 0`); nothing reserves or mints from it, and
@@ -94,7 +94,7 @@ credential such a run may use, and what keeps the platform from ever holding it.
    keychain (macOS Keychain, Secret Service) or, without one, in a runner-local file at mode 0600.
    `choregos local runner login claude` passes standard input through without reading it, and the desktop app's
    native "Connect Claude" window writes what the person pasted to the daemon's standard input and keeps none of
-   it (ADR 0229 §5 and §8); no page the platform serves has a field for it. `doctor` reports its presence, never
+   it (ADR 0243 §5 and §8); no page the platform serves has a field for it. `doctor` reports its presence, never
    its value. The daemon announces the provider only while a token is present, and puts it only in the
    environment of a subscription run's vendor CLI (in docker mode the agent's container, passed by name, never
    in argv): ADR 0146 §7's exception, as written. Tests: `packages/outpost/tests/test_vendor_secrets.py` (never
@@ -147,9 +147,9 @@ credential such a run may use, and what keeps the platform from ever holding it.
      `CLAUDE_CODE_OAUTH_TOKEN` and leaks it into its text, stderr, a finding, a question, a tool call's
      arguments, an output and a committed file. The canary, in clear, base64 and URL-encoded, must then be
      absent from every table of the database, every decoded Temporal history, the `docker inspect` of every
-     platform container, every platform log, the object store and the relay's log (ADR 0230 §7); a positive
+     platform container, every platform log, the object store and the relay's log (ADR 0244 §7); a positive
      control proves the agent received it. It runs in process on every pull request and nightly against the
-     personal bundle (S87-33); S87-40 adds a full conversation turn
+     personal bundle (S89-33); S89-40 adds a full conversation turn
      (`tests/subscription/test_conversation_canary.py`). Removing any one mechanism above turns it red.
 
    No Temporal codec rewrites payloads to scrub them (see the alternatives).
@@ -162,7 +162,7 @@ credential such a run may use, and what keeps the platform from ever holding it.
    subscription: not measured; turns ≤ N, minutes ≤ M", with no dollar figure. Test:
    `apps/orchestrator/tests/test_subscription_spend.py::test_a_subscription_line_spares_the_project_day`.
 8. **Signed out or at its limit, a run stops for its person and is never retried.** Signatures taken from the
-   spike's fixtures (S87-07, `packages/runner/tests/fixtures/subscription/`) are read for subscription runs
+   spike's fixtures (S89-07, `packages/runner/tests/fixtures/subscription/`) are read for subscription runs
    only, in `tranibor_runner/budget.py` beside `GATEWAY_SIGNATURES`, and give the reasons
    `subscription_login_required` and `subscription_limit`. A patch marker modelled on `BUDGET_NEVER_RETRIES`
    sends both to the person (sign in on your runner; your plan resets at a time, when it is known), never back
@@ -175,7 +175,7 @@ credential such a run may use, and what keeps the platform from ever holding it.
    `subscription`. A deny list wins, and placement then refuses the subscription. A gateway run never gets a
    provider host. Test: `apps/api/tests/test_network_subscription_hosts.py`.
 10. **A conversation turn on the runner follows the same rules.** A conversation placed `personal_runner`
-    (ADR 0226 §11) runs each turn through Claude Code on its owner's subscription, with the platform's MCP tools
+    (ADR 0240 §11) runs each turn through Claude Code on its owner's subscription, with the platform's MCP tools
     only: the built-in tools are denied twice, in the runner-owned `settings.json` and by the ACP permission
     handler, which allows `mcp__choregos__*` only. The turn's credential is a `turn-{conversation}-{n}` run
     token minted at claim; nothing is reserved, no key is minted, and the turn books one `subscription` line. A
@@ -187,8 +187,8 @@ credential such a run may use, and what keeps the platform from ever holding it.
 11. **The demo's `agent-creds` is retired, and a test keeps it out.** The secret, the `jq` extraction from
     `~/.claude/.credentials.json` and the subscription path of `DEMO_GATEWAY=direct` go; `direct` stays usable
     in dev with a provider API key. Test: `tests/dev/test_no_platform_held_subscription.py` reads `charts/`,
-    `demo/`, `examples/`, `deploy/` (once ADR 0228's bundle is there), `compose.yaml` and `.env.example` for
-    `CLAUDE_CODE_OAUTH_TOKEN`, `agent-creds` and `claudeAiOauth`; it failed on the demo as it was before S87-56.
+    `demo/`, `examples/`, `deploy/` (once ADR 0242's bundle is there), `compose.yaml` and `.env.example` for
+    `CLAUDE_CODE_OAUTH_TOKEN`, `agent-creds` and `claudeAiOauth`; it failed on the demo as it was before S89-56.
 12. **Claude only in phase A.** `GeminiCliBackend` (`backends/others.py`) writes `GEMINI_API_KEY` and
     `selectedAuthType: api-key` for every run. Placement refuses the `google` provider until a spike shows a
     Google sign-in path the Google terms allow for this use, and a record of its own decides it.
@@ -246,11 +246,11 @@ runner, and for nothing else.
   the person's own token enters the agent's container on their own runner, and nowhere on the platform's side
   (4, 6).
 - **Plan decision D6**, "LiteLLM proxy; one virtual key per run; cost counted at the gateway": its row gains
-  "except a subscription run at its work owner's runner (ADR 0227), which has no key and books an unmeasured
+  "except a subscription run at its work owner's runner (ADR 0241), which has no key and books an unmeasured
   line".
 - **[ADR 0134](0134-every-person-has-a-personal-space-conversations-are-durable.md) §3**: "A key per turn, not
   per session. Each turn mints a gateway key (`turn:<conversation>:<n>`)". A runner-placed turn mints none; its
-  credential is a run token sealed to the claiming instance (10, ADR 0226 §11).
+  credential is a run token sealed to the claiming instance (10, ADR 0240 §11).
 - **ADR 0134 §5**: "The title is generated from the first exchange by the same model, within the turn's key." A
   runner-placed conversation's title is cut from the first message (`derive_title`, 10).
 - **ADR 0134 §6**: "A turn is relayed as the gateway streams it". A runner-placed turn is relayed from the
@@ -259,7 +259,7 @@ runner, and for nothing else.
   budget, booked against the project", and, as delivered for hosted agents (S41-11), "The pod's runner
   (`serve-session`) takes each turn from the internal API with a token scoped to the session". A runner-placed
   conversation has no gateway key and books `subscription` lines (7, 10); its turn is taken by the personal
-  runner's `serve-turn` with a token scoped to that one turn (`turn-{conversation}-{n}`, ADR 0226 §11).
+  runner's `serve-turn` with a token scoped to that one turn (`turn-{conversation}-{n}`, ADR 0240 §11).
 - **The table of [ADR 0141](0141-tokens-and-the-context-are-read-per-scope.md)**, the row "`prompt` (in-house
   loop), hosted sessions and conversations | the platform (`LoopRequest.body()`, `agent_sessions.respond`) |
   every section, before every call": a runner-placed turn is built by Claude Code, so it reads as the row of the
@@ -298,6 +298,6 @@ runner, and for nothing else.
 - The platform measures nothing of that use: no money figure, no `context.breakdown` (ADR 0141), no gateway-side
   guard on the model traffic. Turns, minutes and tool-call caps are what bound it, and the injection guard on
   tool answers stays.
-- Stories S87-08, S87-18 to S87-25, S87-27, S87-33, S87-34 to S87-41 and S87-56 build it; S87-20 and S87-56 have
+- Stories S89-08, S89-18 to S89-25, S89-27, S89-33, S89-34 to S89-41 and S89-56 build it; S89-20 and S89-56 have
   landed. This record proves nothing; their tests do, and each guarantee above names the test that holds it or
   will.

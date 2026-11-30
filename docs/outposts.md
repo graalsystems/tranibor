@@ -211,7 +211,7 @@ at the door is in [Security](security.md#the-outposts-door).
 ## A person's own runner
 
 A person's runner is an outpost of the organisation that one person owns
-([ADR 0226](adr/0226-a-person-s-own-machine-runs-that-person-s-runs.md) §1-2): one per person and
+([ADR 0240](adr/0240-a-person-s-own-machine-runs-that-person-s-runs.md) §1-2): one per person and
 organisation, each of their machines an instance, announcing `runs` and nothing else, so no connector
 routes to it. It is served while `TRANIBOR_PERSONAL_RUNNERS` is on: by default in a personal installation
 only ([Deployment](deployment.md#outposts-adrs-0147-0149)).
@@ -223,7 +223,7 @@ only ([Deployment](deployment.md#outposts-adrs-0147-0149)).
   the fingerprint its daemon printed (`POST /api/v1/me/runners/instances/{instance}/approval`), in a
   session with a recent sign-in: an API token does not approve. `GET /api/v1/me/runners` lists the
   caller's runners and nobody else's.
-- **On a hosted deployment, through the device flow** ([ADR 0234](adr/0234-a-responsible-person-s-step-runs-at-their-runner.md)
+- **On a hosted deployment, through the device flow** ([ADR 0248](adr/0248-a-responsible-person-s-step-runs-at-their-runner.md)
   §10). `choregos-outpost personal enrol --url <platform> --org <org>` makes the machine's keys and starts a
   device sign-in of kind `runner` that carries their fingerprint; the person opens the console's `/device`
   page, compares the fingerprint it shows with the one their machine printed and approves, under a sign-in
@@ -240,7 +240,7 @@ only ([Deployment](deployment.md#outposts-adrs-0147-0149)).
   `/me/runners`; an administrator's pause is lifted by an administrator only, and takes over the owner's.
   Either side may revoke it, which is final.
 
-**The runs lane** (door protocol 2, [ADR 0226](adr/0226-a-person-s-own-machine-runs-that-person-s-runs.md)
+**The runs lane** (door protocol 2, [ADR 0240](adr/0240-a-person-s-own-machine-runs-that-person-s-runs.md)
 §3-5) is served to a runner's machines, and to no organisation's outpost:
 
 - **An offer goes to its work owner's runner only.** `offer_run` takes the run's work owner and refuses
@@ -272,7 +272,7 @@ only ([Deployment](deployment.md#outposts-adrs-0147-0149)).
   drops any other it receives, its log naming the dropped variables and never their values. The runner
   starts from a fixed `PATH` and the daemon's `LANG`, nothing else of the daemon's own environment.
 
-**The outpost executor** (`outpost`, [ADR 0226](adr/0226-a-person-s-own-machine-runs-that-person-s-runs.md)
+**The outpost executor** (`outpost`, [ADR 0240](adr/0240-a-person-s-own-machine-runs-that-person-s-runs.md)
 §6) places, reads and withdraws these offers (`services/outpost_run_offers.py`, over
 `services/outpost_runs.py`: `offer_run`, `status`, `withdraw`). It declares `queue`, `claim` and
 `separate_agent`, and starts nothing:
@@ -293,8 +293,8 @@ only ([Deployment](deployment.md#outposts-adrs-0147-0149)).
 
 **Placement** decides which runs go to it (`place_run`,
 `apps/orchestrator/src/tranibor_orchestrator/activities/placement.py`, over the rule
-`tranibor_core.placement`; [ADR 0226](adr/0226-a-person-s-own-machine-runs-that-person-s-runs.md) §7-10,
-[ADR 0227](adr/0227-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)
+`tranibor_core.placement`; [ADR 0240](adr/0240-a-person-s-own-machine-runs-that-person-s-runs.md) §7-10,
+[ADR 0241](adr/0241-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)
 §2). It is the first decision of `prepare_stage` once the step is known, before the model is resolved and
 before anything is reserved, and it reads the policy's `sandbox.personal_runner`:
 
@@ -318,7 +318,7 @@ before anything is reserved, and it reads the policy's `sandbox.personal_runner`
   catalogue still applies.
 - **The record.** The run's row carries `executed_at` (`platform` or `outpost:<id>`), `credential`,
   `work_owner_user_id` and `on_behalf_of` (`initiator:<user_id>`) beside its chain, and its journal a
-  `placement.decided` line (ADR 0226 §7's `run.placement`), the platform's. `start_run` starts a run
+  `placement.decided` line (ADR 0240 §7's `run.placement`), the platform's. `start_run` starts a run
   where it was placed or not at all: one placed on a runner is refused by the platform's executor (`subscription_needs_personal_runner`), one
   placed on the platform is never offered to a runner (`placed_on_the_platform`), and a run on a runner is
   offered in docker mode (the agent in a container of its own) for its recorded work owner.
@@ -346,7 +346,7 @@ gives the operator's.
 
 - **Runs at an outpost.** A whole run executing at an organisation's outpost is not decided:
   [ADR 0149](adr/0149-a-tool-may-live-at-an-outpost.md) §12 lists what would have to be true first.
-  A person's own machine running that person's runs is decided (ADR 0226): door protocol 2 carries its
+  A person's own machine running that person's runs is decided (ADR 0240): door protocol 2 carries its
   runs lane inside the poll (`runs`, announced by a personal outpost's instance only), served as
   [A person's own runner](#a-persons-own-runner) says; the door serves protocol 2 and still protocol 1. At an
   organisation's outpost the door refuses an enrolment or a poll that announces `runs` (422

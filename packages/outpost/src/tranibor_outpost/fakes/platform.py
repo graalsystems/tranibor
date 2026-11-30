@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A scriptable fake of the platform's side of a personal runner's enrolment (ADR 0005, ADR 0234 §10).
+"""A scriptable fake of the platform's side of a personal runner's enrolment (ADR 0005, ADR 0248 §10).
 
 The real routes are the API's (`routers/device_sign_in.py`, `routers/me_runners.py`). This one stands in for
 them where `choregos-outpost personal enrol` is tested without a platform, in memory, one organisation, with a

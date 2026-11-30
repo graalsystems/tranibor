@@ -146,7 +146,7 @@ class ConnectorUpsert(Dto):
 
     @model_validator(mode="after")
     def _no_subscription_credential(self) -> Self:
-        """A person's model subscription is never a connector's (ADR 0227), in a field or a secret."""
+        """A person's model subscription is never a connector's (ADR 0241), in a field or a secret."""
         refuse_subscription_in_values(
             [self.config, self.secret_refs, self.secret_values], where="this connector's configuration"
         )
@@ -296,7 +296,7 @@ class OrgConnectorCreate(Dto):
 
     @model_validator(mode="after")
     def _no_subscription_credential(self) -> Self:
-        """A person's model subscription is never a connector's (ADR 0227), in a field or a secret."""
+        """A person's model subscription is never a connector's (ADR 0241), in a field or a secret."""
         refuse_subscription_in_values(
             [self.config, self.secret_refs, self.secret_values], where="this connector's configuration"
         )
@@ -316,7 +316,7 @@ class OrgConnectorUpdate(Dto):
 
     @model_validator(mode="after")
     def _no_subscription_credential(self) -> Self:
-        """A person's model subscription is never a connector's (ADR 0227), in a field or a secret."""
+        """A person's model subscription is never a connector's (ADR 0241), in a field or a secret."""
         refuse_subscription_in_values(
             [self.config, self.secret_refs, self.secret_values], where="this connector's configuration"
         )

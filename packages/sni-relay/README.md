@@ -1,7 +1,7 @@
 # tranibor-sni-relay
 
 The relay a personal installation dials out to, and the installation's side of it
-([ADR 0230](../../docs/adr/0230-a-hosted-relay-reaches-a-personal-installation-by-tls-passthrough.md)).
+([ADR 0244](../../docs/adr/0244-a-hosted-relay-reaches-a-personal-installation-by-tls-passthrough.md)).
 It is built against `packages/contracts/relay.yaml` (`/relay/v1`, protocol 1) and nothing else of the
 platform: it imports no code of the API, the orchestrator or the runner, and nothing of the core
 imports it.
@@ -13,7 +13,7 @@ page (`docs/relay.md`); the operator's procedures are `docs/runbooks/relay-opera
 
 `choregos-relay serve` runs the relay on the configuration its environment gives (`TRANIBOR_RELAY_*`,
 listed in `server.py`), until SIGTERM; `choregos-relay check` says what it would serve. Its image is
-`docker/relay.Dockerfile`, its chart `charts/choregos-relay` (S87-44).
+`docker/relay.Dockerfile`, its chart `charts/choregos-relay` (S89-44).
 
 ## What the relay does
 
@@ -40,7 +40,7 @@ listed in `server.py`), until SIGTERM; `choregos-relay check` says what it would
 ## What is not here yet
 
 - The full agent, its configuration and its certificate by TLS-ALPN-01, and `choregos local relay`
-  (S87-43). `agent.py` holds the part of the agent the relay is proven against.
+  (S89-43). `agent.py` holds the part of the agent the relay is proven against.
 - A persistent registry: `RelayRegistry` keeps accounts' installations and pairings in memory.
 - An account page and an approval door: nothing serves the verification URI yet.
 - An operator interface to suspend, resume or remove an id (`Relay.suspend` is a call in the process).

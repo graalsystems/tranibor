@@ -7,7 +7,7 @@ import { api, ApiError } from "@/lib/api";
 import { nextPath, ticketIn } from "@/lib/owner-sign-in";
 
 /**
- * Where the owner of a personal installation signs in, on the computer it runs on (ADR 0228 §4).
+ * Where the owner of a personal installation signs in, on the computer it runs on (ADR 0242 §4).
  *
  * `choregos local open` (or the desktop app) signs a ticket with the owner key and opens
  * `http://127.0.0.1:<port>/auth/owner#<ticket>`: the ticket is in the fragment, which the browser never

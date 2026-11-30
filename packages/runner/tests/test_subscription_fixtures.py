@@ -1,7 +1,7 @@
-"""S87-07: the facts the runner relies on to run Claude Code on a subscription, and where each was read.
+"""S89-07: the facts the runner relies on to run Claude Code on a subscription, and where each was read.
 
-The fixture is read by the stories that recognise a signed-out CLI or a usage limit (S87-22, S87-23) and that
-build the CLI's environment (S87-21). Each fact carries the source it was read from; a measured fixture, when
+The fixture is read by the stories that recognise a signed-out CLI or a usage limit (S89-22, S89-23) and that
+build the CLI's environment (S89-21). Each fact carries the source it was read from; a measured fixture, when
 the subscription's owner has run `trials/2026-12-personal-subscription/run.sh`, holds no token.
 """
 

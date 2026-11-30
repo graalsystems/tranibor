@@ -67,7 +67,7 @@ SUSPEND_AROUND_HUMAN = "suspend-around-human"
 #: with `reason="budget"` and no `on_budget_exceeded` was retried with a fresh key.
 BUDGET_NEVER_RETRIES = "budget-never-retries"
 #: A run on its person's own subscription whose vendor's CLI is signed out, or whose plan is at its usage
-#: limit (`subscription_login_required`, `subscription_limit`; ADR 0227 §8, S87-23), goes to its person and
+#: limit (`subscription_login_required`, `subscription_limit`; ADR 0241 §8, S89-23), goes to its person and
 #: is never retried, nor moved to the organisation's gateway: a request names the remedy (sign in again on
 #: their runner; replay once the plan resets). Asked only for such a result: no history before this marker
 #: holds the question, and one recorded before it retried the stage as a failed attempt, as it replays.

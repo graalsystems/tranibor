@@ -337,7 +337,7 @@ choregos-outpost personal enrol --url https://choregos.example.com --org acme   
 ```
 
 `personal enrol` is a hosted deployment's way to enrol a person's own machine
-([ADR 0234](adr/0234-a-responsible-person-s-step-runs-at-their-runner.md) §10): it makes the keys if there
+([ADR 0248](adr/0248-a-responsible-person-s-step-runs-at-their-runner.md) §10): it makes the keys if there
 are none, prints a code, the console's `/device` link and the machine's fingerprint, and waits while you
 approve it there after comparing the fingerprint. It then asks for its one enrolment token, enrols at the door
 with its signed `enrol` verb, approves that instance and stops; the sign-in it used ends with the approval and
@@ -426,9 +426,9 @@ the ones the door signs with, and whether anything enforces the limits of your n
 
 ### A person's own runner: the vendor sign-in
 
-On a person's own runner ([ADR 0226](adr/0226-a-person-s-own-machine-runs-that-person-s-runs.md)), the runs
+On a person's own runner ([ADR 0240](adr/0240-a-person-s-own-machine-runs-that-person-s-runs.md)), the runs
 placed on the person's subscription use the vendor's own CLI, signed in by that person
-([ADR 0227](adr/0227-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)):
+([ADR 0241](adr/0241-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)):
 
 ```bash
 claude setup-token                          # on this machine, signed in to your own Claude account
@@ -474,7 +474,7 @@ audit: { file: /var/lib/choregos-outpost/audit.jsonl }
 ```
 
 With `runs.enabled`, the daemon enrols and polls with door protocol 2 and announces `runs` and nothing else
-([ADR 0226](adr/0226-a-person-s-own-machine-runs-that-person-s-runs.md) §1, §3). Each poll says what it takes:
+([ADR 0240](adr/0240-a-person-s-own-machine-runs-that-person-s-runs.md) §1, §3). Each poll says what it takes:
 its mode, the providers whose sign-in it holds at that moment ([above](#a-persons-own-runner-the-vendor-sign-in)),
 the runs of a stage it knows, and the room it has left (`max_concurrent` less what it runs). A policy that
 enables runs and lists endpoints, or that names `mode: native`, is refused at start: the native mode, the
@@ -589,7 +589,7 @@ How long you keep it is your decision. Mind where it lives: when its disk is ful
 
 ## The native binary, on Linux and macOS
 
-A person's runner ([ADR 0226](adr/0226-a-person-s-own-machine-runs-that-person-s-runs.md)) runs on that person's
+A person's runner ([ADR 0240](adr/0240-a-person-s-own-machine-runs-that-person-s-runs.md)) runs on that person's
 own computer, which may have no Python. For it the daemon is also built as **one native file**, with Nuitka, as
 the `choregos` command line is ([ADR 0151](adr/0151-the-cli-ships-as-native-binaries.md)): nothing to install
 beside it. Four files, one per platform, under names that carry no version:
@@ -602,8 +602,8 @@ beside it. Four files, one per platform, under names that carry no version:
 | `choregos-outpost-macos-x86_64` | macOS on Intel |
 
 The file holds the daemon and the runner it starts for each run in native mode, the agent its child
-(ADR 0226 §10): called with the word `runner` first, the same file is the runner. Native mode itself is not
-served by this version (S87-51); docker mode does not use that word. Copy the file somewhere on your PATH under
+(ADR 0240 §10): called with the word `runner` first, the same file is the runner. Native mode itself is not
+served by this version (S89-51); docker mode does not use that word. Copy the file somewhere on your PATH under
 the daemon's own name, and every command of this page works as written:
 
 ```bash
@@ -619,9 +619,9 @@ read again afterwards. Each built file is then started where no Python is, and m
 `doctor --json` with the checks of its policy, its records, a door and the clock passing, and run the runner's
 commands from the same file.
 
-**Windows has no native binary.** The daemon's journal and the runner's launcher are POSIX-only (ADR 0226
+**Windows has no native binary.** The daemon's journal and the runner's launcher are POSIX-only (ADR 0240
 §10). On Windows, run `choregos-outpost-linux-x86_64` inside WSL2, or the runner's container in docker mode,
-which `choregos local up` starts there ([ADR 0229](adr/0229-surfaces-may-install-and-supervise-a-personal-installation-and-its-runner.md)
+which `choregos local up` starts there ([ADR 0243](adr/0243-surfaces-may-install-and-supervise-a-personal-installation-and-its-runner.md)
 §3). The build refuses a Windows target and says the same.
 
 **Unsigned, for now.** No code-signing certificate exists until BLOCKERS S62-07 is resolved, so these files
@@ -639,7 +639,7 @@ python3 tools/cli_binary/smoke.py dist/outpost/choregos-outpost-linux-x86_64 --e
 ```
 
 `make outpost-binary` and `make outpost-binary-smoke` do the same. The release does not publish these files
-yet, and the stack does not serve them: `choregos local` fetching the runner at the stack's version is S87-29.
+yet, and the stack does not serve them: `choregos local` fetching the runner at the stack's version is S89-29.
 
 ## Installing with the chart `choregos-outpost`
 

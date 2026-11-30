@@ -2,7 +2,7 @@
 
 One person runs Tranibor for themself, on their own computer, and uses it from the console there and,
 through a relay, from their phone
-([ADR 0228](adr/0228-a-personal-installation-is-one-person-s-production.md)). It is that person's
+([ADR 0242](adr/0242-a-personal-installation-is-one-person-s-production.md)). It is that person's
 production: `TRANIBOR_ENV=personal`, with every refusal staging and prod carry, one member held by the
 database, and no password. It is not the development install (`compose.yaml` at the root, `dev`, see
 [Getting started](getting-started.md)), and not an organisation's single-node installation
@@ -31,7 +31,7 @@ computer.
 
 No platform container mounts the Docker socket: whoever holds it can `docker inspect` the container
 that carries the person's subscription token
-([ADR 0227](adr/0227-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)
+([ADR 0241](adr/0241-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)
 §6). The subscription itself lives in the runner's own store, given on standard input; no file of the
 bundle names it, and no service can be handed one (no `env_file`, no pass-through variable).
 
@@ -51,12 +51,12 @@ without one (`/healthz` and `/readyz` excepted).
 The relay listener (8443 inside the edge) is published nowhere. It accepts a connection only with a
 PROXY v2 header, which carries the phone's address, and announces no HTTP/3. The relay agent that
 reaches it, its certificate by ACME through the passthrough and `choregos local relay` are not built
-yet (S87-43): until then the listener holds a certificate of the edge's own and no phone can reach it.
+yet (S89-43): until then the listener holds a certificate of the edge's own and no phone can reach it.
 See [Running a relay](relay.md).
 
 ## The data directory
 
-`choregos local init` (S87-28, not built yet) writes one directory, outside the bundle:
+`choregos local init` (S89-28, not built yet) writes one directory, outside the bundle:
 
 | File | What | Mounted |
 |:--|:--|:--|
@@ -107,7 +107,7 @@ bundle from a shell that exports none.
   malware, can read the owner key, `secrets.env` and the database's volume, and sign an owner ticket.
   The person's runner holds the Docker socket, which is root on the host. Nothing here mitigates it.
 - **Separation of duties is gone, on purpose.** The one person proposes, through their agents, and
-  approves. ADR 0228 §3 asks a fresh sign-in for each such decision and records it `sole_member: true`
+  approves. ADR 0242 §3 asks a fresh sign-in for each such decision and records it `sole_member: true`
   (`tranibor_api/personal_installation.py`): it proves the person was there, not that a second person
   looked.
 - **Recovery is the person's.** A lost computer is a restore from a backup plus the data directory, kept
@@ -116,15 +116,15 @@ bundle from a shell that exports none.
 ## Not built, not proved
 
 - No personal installation has run end to end: the CI job that starts the bundle to a finished work
-  item is S87-32. What `tests/deploy/test_personal_compose.py` proves is what the two files say.
+  item is S89-32. What `tests/deploy/test_personal_compose.py` proves is what the two files say.
 - The workers offer each run to the person's runner (executor `outpost`), and the runner's daemon runs
   what it takes in docker mode. Two things stand between them in this bundle. The `tranibor-outpost`
   image carries no Docker CLI, which docker mode calls, so the `runner` profile's daemon cannot start a
-  run yet (S87-29). And a run on the `runs` network has no way out: an offer names no proxy but one on
+  run yet (S89-29). And a run on the `runs` network has no way out: an offer names no proxy but one on
   the runner's own loopback (`tranibor_core.offer_environment`), and the daemon gives its runs none, so
   the egress proxy serves nobody and a run on a subscription cannot reach its provider.
-- `choregos local` (init, up, open, status, doctor) is S87-28; the runner beside the stack is S87-29;
-  backups and their restore are S87-30.
+- `choregos local` (init, up, open, status, doctor) is S89-28; the runner beside the stack is S89-29;
+  backups and their restore are S89-30.
 - A runner run natively on the computer, outside the `runner` profile, reaches the door at
   `http://127.0.0.1:8700` while the door's origin is `http://edge:8080`: one of the two must change
-  before S87-29 can enrol it.
+  before S89-29 can enrol it.

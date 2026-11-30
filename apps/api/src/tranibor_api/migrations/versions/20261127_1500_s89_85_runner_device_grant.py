@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A person enrols their runner with the device flow: the runner's grant (S87-85, ADR 0234 §10)
+"""A person enrols their runner with the device flow: the runner's grant (S89-85, ADR 0248 §10)
 
 `device_authorizations.fingerprint`: a `runner` request's instance fingerprint, which the person compares on
 `/device`. `user_sessions` gains the grant a `runner` session carries: `runner_fingerprint` (the one instance

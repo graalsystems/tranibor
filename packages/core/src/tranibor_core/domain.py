@@ -94,7 +94,7 @@ class WorkItemData(Model):
     risk: Risk | None = None
     #: The assignees as the tracker shows them (a login, a display name): shown, never matched.
     assignees: list[str] = Field(default_factory=list)
-    #: The assignees' stable ids on their forge, in the tracker's order (ADR 0233 §8): GitHub's and GitLab's
+    #: The assignees' stable ids on their forge, in the tracker's order (ADR 0247 §8): GitHub's and GitLab's
     #: numeric user ids, a tracker plugin's (a Forgejo one). Only these are matched, against a member's
     #: VERIFIED linked account of `assignee_forge` (ADR 0161 §1-2); a login never is.
     assignee_ids: list[str] = Field(default_factory=list)
@@ -344,15 +344,15 @@ class StageJobSpec(Model):
     #: The image of the agent's own container under `container` (ADR 0146 §10): the operator's, for an
     #: agent written in code (ADR 0063), whose runner is then the platform's image. None: the runner's.
     agent_image: str | None = None
-    #: Whose run this is (ADR 0226 §8): the person whose own runner may run it, never its initiator. In
+    #: Whose run this is (ADR 0240 §8): the person whose own runner may run it, never its initiator. In
     #: phase A the owner of the personal space the run belongs to; None for a shared project's run, which
     #: no runner takes. Only the outpost executor reads it.
     work_owner_user_id: str | None = None
     #: How long the run may wait to start, in minutes: the orchestrator's queue bound (`QUEUE_MAX_MINUTES`,
-    #: or the run's `queue_timeout_minutes`). An offer to a person's runner expires at it (ADR 0226 §6).
+    #: or the run's `queue_timeout_minutes`). An offer to a person's runner expires at it (ADR 0240 §6).
     #: None: the executor's own bound.
     queue_timeout_minutes: int | None = None
-    #: The vendor whose sign-in a run placed on a person's runner uses (ADR 0227 §2), as placement chose it
+    #: The vendor whose sign-in a run placed on a person's runner uses (ADR 0241 §2), as placement chose it
     #: from the run's backend (`tranibor_core.placement.provider_of`). None: no subscription, or a run
     #: placed before placement named it. Only the outpost executor reads it.
     subscription_provider: str | None = None

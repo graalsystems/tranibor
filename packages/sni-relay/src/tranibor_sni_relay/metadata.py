@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The one line the relay keeps per phone connection, and nothing else (ADR 0230 §7).
+"""The one line the relay keeps per phone connection, and nothing else (ADR 0244 §7).
 
 Every line is validated twice before it is written: by the contract's model and by the JSON Schema
 `relay-metadata-line.schema.json`. It names the installation (or none, when the connection ended
@@ -34,7 +34,7 @@ LIBRARY_LOG_LEVEL: Final = logging.WARNING
 
 
 def library_logger(name: str) -> logging.Logger:
-    """The logger the relay hands to a library it drives (websockets): it writes nothing (ADR 0230 §7).
+    """The logger the relay hands to a library it drives (websockets): it writes nothing (ADR 0244 §7).
 
     Its level is pinned at `LIBRARY_LOG_LEVEL`, so the library does not even format a frame for it, at
     whatever level the process's root logger is; its one handler is a `NullHandler`, and it does not

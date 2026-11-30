@@ -1,4 +1,4 @@
-# The relay a personal installation dials out to (ADR 0230): `choregos-relay serve`.
+# The relay a personal installation dials out to (ADR 0244): `choregos-relay serve`.
 #
 # Not one of the platform's workloads, and nothing of the platform runs it: whoever operates a relay
 # runs this image (`charts/choregos-relay`, `docs/relay.md`). It routes a phone's TLS by SNI and never

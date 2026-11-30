@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A run on its person's own subscription, as the runner keeps it (ADR 0227 §2, §5, §6).
+"""A run on its person's own subscription, as the runner keeps it (ADR 0241 §2, §5, §6).
 
 The daemon of a personal outpost starts the runner for a run it claimed with
 `TRANIBOR_RUN_PLACE=outpost:<id>`, `TRANIBOR_RUN_CREDENTIAL=subscription`, `TRANIBOR_RUN_PROVIDER`
@@ -9,7 +9,7 @@ The daemon of a personal outpost starts the runner for a run it claimed with
 - such a run anywhere but at an outpost stops before anything of it starts (`at_an_outpost`): the
   orchestrator refuses first (`start_run`), the runner repeats it on its own;
 - its agent gets no model listener and none of the gateway's variables (`GATEWAY_VARIABLES`): an API key
-  outranks a subscription in Claude Code (the S87-07 fixture, `fixtures/subscription/from_source.json`), and
+  outranks a subscription in Claude Code (the S89-07 fixture, `fixtures/subscription/from_source.json`), and
   the run was placed for the subscription;
 - its agent, the vendor's CLI, gets the token by name (`vendor_environment`), the provider's own model id
   and a configuration directory of the runner's (`Backend.subscription_model`, `Backend.subscription_env`);
@@ -29,7 +29,7 @@ The daemon of a personal outpost starts the runner for a run it claimed with
 - a deliverable of `.choregos/outputs/` that holds either is not uploaded (`OUTPUT_REFUSED_REASON`): sent
   scrubbed, it would no longer be the file the agent made, nor match the digest the platform checks.
 
-What the exact value cannot catch (a copy split, encoded or compressed) is recorded in ADR 0227, not
+What the exact value cannot catch (a copy split, encoded or compressed) is recorded in ADR 0241, not
 prevented. A gateway run meets none of this: its client sends what it is given, as before.
 """
 
@@ -56,7 +56,7 @@ OUTPOST_PLACE = "outpost:"
 TOKEN_VARIABLES: Mapping[SubscriptionProvider, tuple[str, ...]] = MappingProxyType(
     {
         SubscriptionProvider.ANTHROPIC: ("CLAUDE_CODE_OAUTH_TOKEN",),
-        # No sign-in path yet (ADR 0227 §12): placement refuses `google`, and only its shapes are scrubbed.
+        # No sign-in path yet (ADR 0241 §12): placement refuses `google`, and only its shapes are scrubbed.
         SubscriptionProvider.GOOGLE: (),
     }
 )
@@ -65,7 +65,7 @@ TOKEN_VARIABLES: Mapping[SubscriptionProvider, tuple[str, ...]] = MappingProxyTy
 ALL_TOKEN_VARIABLES = frozenset(chain(*TOKEN_VARIABLES.values())) | SUBSCRIPTION_VARIABLES
 #: What the agent of a subscription run never gets, whatever the runner's own environment or the step holds:
 #: the gateway's key and address under each backend's names. `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN`
-#: would silently take precedence over the subscription (S87-07); the others name another credential or
+#: would silently take precedence over the subscription (S89-07); the others name another credential or
 #: endpoint than the one the run was placed for.
 GATEWAY_VARIABLES = frozenset(
     {
@@ -130,7 +130,7 @@ def token_values(
 def vendor_environment(
     provider: SubscriptionProvider | None, environ: Mapping[str, str] | None = None
 ) -> dict[str, str]:
-    """The token of `provider` under its own variable, as the vendor's CLI reads it (ADR 0227 §4): what the
+    """The token of `provider` under its own variable, as the vendor's CLI reads it (ADR 0241 §4): what the
     runner hands, by name, to the agent of a subscription run and to nothing else. `agent_base_environment`
     leaves it out of everything the runner starts; empty without a provider or a token."""
     values = os.environ if environ is None else environ

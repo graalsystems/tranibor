@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The owner ticket of a personal installation (ADR 0228 §4): a compact JWS signed by the owner key.
+"""The owner ticket of a personal installation (ADR 0242 §4): a compact JWS signed by the owner key.
 
 `choregos local init` generates an Ed25519 key pair in the installation's data directory, the private half
 at mode 0600; the API holds only the public half (`TRANIBOR_OWNER_PUBLIC_KEY_FILE`). `choregos local open`
-(or the desktop app, ADR 0229) signs a ticket with `sign_owner_ticket` and opens the console's loopback URL
+(or the desktop app, ADR 0243) signs a ticket with `sign_owner_ticket` and opens the console's loopback URL
 with the ticket in the fragment, which no server receives or logs; the console posts it to
 `POST /auth/owner`, which checks it with `verify_owner_ticket` and takes its `jti` once.
 

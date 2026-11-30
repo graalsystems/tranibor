@@ -1,4 +1,4 @@
-"""A forge assignee with a proven link is offered the work item (S87-78, ADR 0233 §8, ADR 0161).
+"""A forge assignee with a proven link is offered the work item (S89-78, ADR 0247 §8, ADR 0161).
 
 The tracker's assignee is a proposal, never an acceptance: when an assignee's stable id on the forge (GitHub's
 or GitLab's numeric user id, a Forgejo tracker plugin's) is named by a VERIFIED linked account of a member, of
@@ -9,7 +9,7 @@ held by an offer the tracker made, or by nobody; once someone has accepted it, o
 elsewhere, the change is journaled in the project's received events (`responsible_not_applied`) and not
 applied. Jira and Azure Boards are not mapped: they have no linked provider.
 
-No gesture accepts yet (S87-76): an acceptance is written on the columns as that gesture will write it.
+No gesture accepts yet (S89-76): an acceptance is written on the columns as that gesture will write it.
 """
 
 from __future__ import annotations
@@ -193,7 +193,7 @@ async def _events(item_id: str) -> list[dict[str, Any]]:
 
 
 async def _accept(item_id: str) -> None:
-    """What the person's acceptance of S87-76 writes: the offered person, `accepted`, from their session."""
+    """What the person's acceptance of S89-76 writes: the offered person, `accepted`, from their session."""
     from tranibor_api.db.models import WorkItem
     from tranibor_api.db.session import session_scope
 
@@ -235,7 +235,7 @@ async def test_a_github_assignee_with_a_proven_link_is_offered_the_item(
     assert audited.payload["before"] is None and audited.payload["via"] == "system"
     [event] = await _events(item["id"])
     assert (event["to_user_id"], event["state"], event["gesture"]) == (dev, "offered", "birth")
-    assert "reason" not in event, "the event never carries the reason (ADR 0233 §5)"
+    assert "reason" not in event, "the event never carries the reason (ADR 0247 §5)"
 
 
 async def test_a_declared_link_offers_nothing(
@@ -330,7 +330,7 @@ async def test_an_offer_from_elsewhere_is_not_moved_and_an_unassignment_withdraw
     assert (await _item(client, project))["responsible"] is None, "the tracker withdraws its own offer"
     assert (await _history(item_id))[-1] == (dev, None, None, "release", None, "system", None)
 
-    # An administrator's assignment (S87-76) is an offer from elsewhere: the tracker does not move it.
+    # An administrator's assignment (S89-76) is an offer from elsewhere: the tracker does not move it.
     async with session_scope() as session:
         row = await session.get(WorkItem, item_id)
         assert row is not None
@@ -345,7 +345,7 @@ async def test_an_offer_from_elsewhere_is_not_moved_and_an_unassignment_withdraw
 async def test_an_assignee_who_may_not_hold_the_item_is_passed_over(
     client: AsyncClient, admin: str, project: dict[str, Any], forge: FakeForge, signed: None
 ) -> None:
-    """ADR 0233 §3: a viewer holds no `item:control`, so the next proven assignee is offered."""
+    """ADR 0247 §3: a viewer holds no `item:control`, so the next proven assignee is offered."""
     await _github(client, project)
     await _instance(client, forge, "github", "github")
     await _member(client, "viewer@northwind.dev", role="viewer")

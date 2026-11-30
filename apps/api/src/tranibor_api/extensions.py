@@ -372,7 +372,7 @@ async def _approval_freshness(session: Any, request: GestureRequest) -> None:
         return
     reason = stale_reason(organisation, getattr(request.principal, "authenticated_at", None), request.org)
     if reason is not None:
-        # On a personal installation, the request's door's way (ADR 0228 §4): a passkey through the relay.
+        # On a personal installation, the request's door's way (ADR 0242 §4): a passkey through the relay.
         again = reauth_for(request.principal)
         raise unauthorized(f"approval_freshness: {reason} — sign in again ({again})")
 

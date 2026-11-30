@@ -11,8 +11,8 @@ PREFIX = "/api/v1"
 # Contract-first (ADR 0001): operations the contract declares before the API serves them. Each entry
 # names the story that implements it; an entry the API does serve must be removed from here.
 CONTRACT_ONLY: dict[str, str] = {
-    # S87-08 (ADR 0226 §11): a runner-placed turn's answer, streamed from its deltas.
-    "postAgentSessionTurnDeltas": "S87-37",
+    # S89-08 (ADR 0240 §11): a runner-placed turn's answer, streamed from its deltas.
+    "postAgentSessionTurnDeltas": "S89-37",
 }
 CONTRACT_ONLY_PATHS: set[str] = {
     "/internal/agent-sessions/{id}/turns/{turn_id}/deltas",
@@ -103,7 +103,7 @@ async def test_health_endpoints(client: Any) -> None:
     assert ready.status_code == 200
 
 
-#: What a decision the sole member of a personal installation took alone carries (ADR 0228 §3, S87-11).
+#: What a decision the sole member of a personal installation took alone carries (ADR 0242 §3, S89-11).
 SOLE_MEMBER_MARKS = ("sole_member", "rule_asked")
 
 

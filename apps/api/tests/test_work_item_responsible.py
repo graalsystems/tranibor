@@ -1,4 +1,4 @@
-"""A work item has a responsible person, beside its initiator, with a history (S87-75, ADR 0233 §1 and §5).
+"""A work item has a responsible person, beside its initiator, with a history (S89-75, ADR 0247 §1 and §5).
 
 `work_items` carries who holds the work item (`responsible_user_id`), whether they were only offered it or
 accepted it (`responsible_state`), since when and through what (`responsible_since`, `responsible_source`);
@@ -6,7 +6,7 @@ accepted it (`responsible_state`), since when and through what (`responsible_sin
 the API's role may only add to it. `WorkItem.responsible` serves the holder, read for a whole page in one
 query (`work_item_dtos`), and `initiated_by` stays what the door wrote at birth.
 
-No gesture sets a holder yet (S87-76): these tests write the columns as a gesture will.
+No gesture sets a holder yet (S89-76): these tests write the columns as a gesture will.
 """
 
 from __future__ import annotations
@@ -44,7 +44,7 @@ async def _person(email: str, name: str) -> str:
 
 
 async def _hold(item_id: str, user_id: str | None, state: str | None, source: str | None) -> None:
-    """What a gesture of S87-76 writes on the work item: the holder, the state, since when, the source."""
+    """What a gesture of S89-76 writes on the work item: the holder, the state, since when, the source."""
     from tranibor_api.db.models import WorkItem
     from tranibor_api.db.session import session_scope
 
@@ -107,7 +107,7 @@ async def test_no_gesture_writes_initiated_by(
     client: AsyncClient, admin: str, project: dict[str, Any]
 ) -> None:
     """The responsible person is a column of its own: holding a work item leaves its initiator and its
-    reporter as the door wrote them (ADR 0077 §2, ADR 0233 §1), and no code of the API writes
+    reporter as the door wrote them (ADR 0077 §2, ADR 0247 §1), and no code of the API writes
     `initiated_by` after birth: a gesture that did would turn this guard red."""
     created = await _born(client, project, "Order chairs")
     door = (created["initiated_by"], created["reporter"])
@@ -374,7 +374,7 @@ async def test_the_history_stays_in_its_organisation_and_is_only_added_to(pg_app
 @without_postgres
 async def test_a_holder_the_caller_cannot_see_is_served_without_their_address(pg_app: Any) -> None:
     """Under RLS a member of `a` does not see a person of `b` alone: a work item of `a` that such a person
-    holds (a state S87-76 refuses to create) still names its holder's id, never another organisation's
+    holds (a state S89-76 refuses to create) still names its holder's id, never another organisation's
     address or name."""
     ids = await _organisations()
     await _hold(ids["a"]["item"], ids["b"]["user"], "offered", "assign")

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# The edge of a personal installation (ADR 0228 §6): the one service that publishes a port, and the one
+# The edge of a personal installation (ADR 0242 §6): the one service that publishes a port, and the one
 # that names the door a request came through.
 #
 # Two listeners, one per door. Each SETS `X-Choregos-Door` from the listener, replacing whatever the
@@ -8,9 +8,9 @@
 #
 # - `:8080`, the loopback door: published on 127.0.0.1 only (`compose.yaml`), and reached on the
 #   internal `runs` network by the person's runner and its runs, by the name `edge` (the run door, ADR
-#   0144, ADR 0226 §12; the outposts' door, ADR 0148). Plain HTTP: it never leaves the machine.
-# - `:8443`, the relay door: TLS, ended here, published nowhere. Only the relay agent reaches it (S87-43,
-#   ADR 0230), which splices a phone's bytes to it behind a PROXY v2 header carrying the phone's address.
+#   0144, ADR 0240 §12; the outposts' door, ADR 0148). Plain HTTP: it never leaves the machine.
+# - `:8443`, the relay door: TLS, ended here, published nowhere. Only the relay agent reaches it (S89-43,
+#   ADR 0244), which splices a phone's bytes to it behind a PROXY v2 header carrying the phone's address.
 #   The machines' routes, `/outposts` and `/api/v1/internal`, answer 404 here; the API refuses them on
 #   this door too (`doors.LOOPBACK_ONLY`).
 #
@@ -35,7 +35,7 @@
 			}
 			tls
 		}
-		# The relay speaks TCP only: no HTTP/3 is announced (ADR 0230 §4).
+		# The relay speaks TCP only: no HTTP/3 is announced (ADR 0244 §4).
 		protocols h1 h2
 	}
 	servers :8080 {
@@ -57,7 +57,7 @@ http://:8080 {
 }
 
 # The relay door: a phone, through the relay agent. Its certificate is issued to this edge's own key; until
-# the relay is set up (S87-43, ACME TLS-ALPN-01 through the passthrough) it is the edge's internal one.
+# the relay is set up (S89-43, ACME TLS-ALPN-01 through the passthrough) it is the edge's internal one.
 https://{$TRANIBOR_RELAY_HOST:relay.invalid}:8443 {
 	tls internal
 	request_header X-Choregos-Door relay

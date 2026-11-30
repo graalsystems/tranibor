@@ -1,4 +1,4 @@
-"""A forge's issue carries its assignees' stable ids and their instance (S87-78, ADR 0233 §8, ADR 0161 §1-2).
+"""A forge's issue carries its assignees' stable ids and their instance (S89-78, ADR 0247 §8, ADR 0161 §1-2).
 
 GitHub and GitLab name an assignee by a login, shown and never matched, and by a numeric user id of one
 instance, which a member's verified linked account may name. The issue mappings (`fetch_item`) and the

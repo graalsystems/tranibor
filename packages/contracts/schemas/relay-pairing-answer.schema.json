@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://choregos.dev/schemas/relay-pairing-answer.schema.json",
   "title": "RelayPairingAnswer",
-  "description": "The relay's answer to a pairing request and to each poll of it (ADR 0230 §6). `pending` carries the device code the agent polls with and the user code it shows the owner; `approved` carries the id the relay drew, 60 random bits written as 12 base32 characters, and the installation's hostname; `denied` and `expired` carry nothing more.",
+  "description": "The relay's answer to a pairing request and to each poll of it (ADR 0244 §6). `pending` carries the device code the agent polls with and the user code it shows the owner; `approved` carries the id the relay drew, 60 random bits written as 12 base32 characters, and the installation's hostname; `denied` and `expired` carry nothing more.",
   "type": "object",
   "required": [
     "status",

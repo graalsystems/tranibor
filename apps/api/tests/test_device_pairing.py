@@ -1,4 +1,4 @@
-"""A phone is paired from the computer with a one-time link shown as a QR code (ADR 0228 §4, S87-13).
+"""A phone is paired from the computer with a one-time link shown as a QR code (ADR 0242 §4, S89-13).
 
 The owner, on the loopback door (the computer), signed in less than 10 minutes ago, creates a pairing
 (`POST /me/device-pairings`): a device authorization of the device flow's table, already approved, of kind
@@ -438,7 +438,7 @@ async def test_a_pairing_is_not_a_device_code_a_surface_may_poll(computer: Async
 
 async def test_the_relay_door_names_device_pairing(computer: AsyncClient) -> None:
     methods = await computer.get("/api/v1/auth/methods", headers=RELAY)
-    # With a relay hostname, a passkey too (S87-14).
+    # With a relay hostname, a passkey too (S89-14).
     assert methods.json() == {
         "posture": "personal",
         "door": "relay",

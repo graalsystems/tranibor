@@ -781,7 +781,7 @@ class AgentReleaseVote(Dto):
     at: datetime
     #: How old the person's sign-in was, in seconds, when they decided.
     auth_age_seconds: int | None = None
-    #: A personal installation's one person approved alone (ADR 0228 §3), meeting what `rule_asked` asked of
+    #: A personal installation's one person approved alone (ADR 0242 §3), meeting what `rule_asked` asked of
     #: other people (`separation_of_duties`, `approvals:<n>`). Both are left out unless set, so every other
     #: vote answers, and is stored, as it was before the fields existed.
     sole_member: bool | None = Field(default=None, exclude_if=absent)

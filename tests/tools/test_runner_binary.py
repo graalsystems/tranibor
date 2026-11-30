@@ -1,8 +1,8 @@
-"""The native `choregos-outpost` binary, the daemon plus the runner (S87-26), without building one.
+"""The native `choregos-outpost` binary, the daemon plus the runner (S89-26), without building one.
 
-A person's runner (ADR 0226) is installed on a machine that may have no Python: `choregos local up` fetches
-it at the stack's version (ADR 0229 §3). This second build target makes it, for Linux and macOS only, and
-what it carries is the daemon and the runner it starts in native mode (ADR 0226 §10) and nothing of the
+A person's runner (ADR 0240) is installed on a machine that may have no Python: `choregos local up` fetches
+it at the stack's version (ADR 0243 §3). This second build target makes it, for Linux and macOS only, and
+what it carries is the daemon and the runner it starts in native mode (ADR 0240 §10) and nothing of the
 server: the build walks the import closure before Nuitka runs, lazy imports included, and stops when it
 would pull in the API, the orchestrator, SQLAlchemy or Temporal; Nuitka's report is read again after.
 

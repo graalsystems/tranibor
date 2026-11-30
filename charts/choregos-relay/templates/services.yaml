@@ -3,7 +3,7 @@
 {{- $passthrough := .Values.passthrough }}
 {{- /*
 The passthrough Service: 443, TCP, to the SNI listener. The wildcard record `*.<relay-domain>` points
-at its address. Nothing in front of the relay terminates or rewrites the stream (ADR 0230 §4): an
+at its address. Nothing in front of the relay terminates or rewrites the stream (ADR 0244 §4): an
 annotation that would fails the render (`choregos-relay.passthroughAnnotations`), and the port carries
 no application protocol, which some proxies read as leave to parse it.
 */ -}}

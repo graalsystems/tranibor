@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The installation's posture, recorded once (ADR 0228 §2, §9).
+"""The installation's posture, recorded once (ADR 0242 §2, §9).
 
 One row, written by the API's first start (`tranibor_api.personal_installation`): `personal` for one
 person's own installation (`TRANIBOR_ENV=personal`), `organisation` for every other. Nothing changes it.
 When it says `personal`, the database refuses a membership for a second person, whatever path writes it:
-on PostgreSQL the trigger `choregos_sole_member()` the migration `20261127_1000_s87_10_sole_member.py`
+on PostgreSQL the trigger `choregos_sole_member()` the migration `20261127_1000_s89_10_sole_member.py`
 lays; on SQLite, the suite's and a developer's database, the triggers below, which `create_all()` lays as
 that migration lays them (`apps/api/tests/test_personal_single_member.py` compares the two). Nor does a
 machine account holding a membership become a second person (`users.is_service` turned false):
-`choregos_sole_member_flip()` on `users`, laid by `20261127_1310_s87_10_service_flip.py`, and its SQLite
+`choregos_sole_member_flip()` on `users`, laid by `20261127_1310_s89_10_service_flip.py`, and its SQLite
 twin below.
 
 SQLite's triggers are dropped with their table: an Alembic batch operation that rebuilds `memberships`,
@@ -34,7 +34,7 @@ SOLE_MEMBER_MARK = "choregos_sole_member"
 
 
 class Installation(Base):
-    """The posture this database was first started in, and in which `TRANIBOR_ENV` (ADR 0228 §2)."""
+    """The posture this database was first started in, and in which `TRANIBOR_ENV` (ADR 0242 §2)."""
 
     __tablename__ = "installation"
     __table_args__ = (
@@ -60,11 +60,11 @@ _SECOND_PERSON = (
 )
 _SOLE_MEMBER_REFUSAL = (
     f"SELECT RAISE(ABORT, '{SOLE_MEMBER_MARK}: this installation is personal and holds one person "
-    "(ADR 0228): a membership for a second person is refused');"
+    "(ADR 0242): a membership for a second person is refused');"
 )
-_WRITTEN_ONCE_REFUSAL = "SELECT RAISE(ABORT, 'installation: the posture is written once (ADR 0228)');"
+_WRITTEN_ONCE_REFUSAL = "SELECT RAISE(ABORT, 'installation: the posture is written once (ADR 0242)');"
 #: A user who holds a membership turned into a person (`is_service` from true to false) while another
-#: person holds one (migration `20261127_1310_s87_10_service_flip.py`).
+#: person holds one (migration `20261127_1310_s89_10_service_flip.py`).
 _BECOMES_A_SECOND_PERSON = (
     "OLD.is_service AND NOT NEW.is_service "
     "AND EXISTS (SELECT 1 FROM installation WHERE posture = 'personal') "
@@ -74,7 +74,7 @@ _BECOMES_A_SECOND_PERSON = (
 )
 _FLIP_REFUSAL = (
     f"SELECT RAISE(ABORT, '{SOLE_MEMBER_MARK}: this installation is personal and holds one person "
-    "(ADR 0228): a user holding a membership may not become a second person');"
+    "(ADR 0242): a user holding a membership may not become a second person');"
 )
 
 #: SQLite's triggers, as the migration writes them (`CREATE TRIGGER IF NOT EXISTS` here: `create_all()` may

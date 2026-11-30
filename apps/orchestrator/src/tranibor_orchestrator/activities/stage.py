@@ -223,7 +223,7 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
             _hosted_call(agent, builds),
         )
         backend = plan.backend or bundle.config.agent.default_backend
-        # Placement first, before the model and the money (ADR 0226 §7): where the run executes, on which
+        # Placement first, before the model and the money (ADR 0240 §7): where the run executes, on which
         # credential, for whom; refused, never downgraded, when its work owner's runner cannot take it.
         placement = await place_run(
             session,
@@ -474,7 +474,7 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
         # What this run's prompt carries from the earlier steps, under the fingerprint of the
         # embedded revision (S25-04). Replayable: an existing receipt is not rewritten (ADR 0008).
         # From the same reads, `_record_chain` writes the run's chain on the row (ADR 0077 §2), and its
-        # placement beside it (ADR 0226 §7).
+        # placement beside it (ADR 0240 §7).
         await record(
             session,
             org_id=bundle.project.org_id,
@@ -561,7 +561,7 @@ def _stage_budget(engine: Any, plan: StagePlan, item: Any, resolved: Any) -> Bud
 async def _model_resolver(session: Any, bundle: Any, settings: Any, placement: Placement) -> ModelResolver:
     """The organisation's model catalogue (ADR 0060): a model it disabled after the agent was published
     stops the stage, before any key is minted. A subscription run's model is the provider's own id, and no
-    gateway is asked (ADR 0227 §3)."""
+    gateway is asked (ADR 0241 §3)."""
     catalogue = await load_policy(session, bundle.project.org_id)
     if placement.subscription:
         return subscription_resolver(placement, catalogue)
@@ -648,7 +648,7 @@ async def _record_chain(
 ) -> dict[str, Any]:
     """The run's chain (ADR 0077 §2), from what the platform holds, never from the agent: who started
     the work item, and the runs that produced what this step reads; beside it, where the run was placed and
-    for whom (ADR 0226 §7). Returns what the prompt embeds."""
+    for whom (ADR 0240 §7). Returns what the prompt embeds."""
     await record_placement(session, run, placement)
     embedded = read_by_the_prompt(item.documents or {}, inputs, prompt)
     run.initiated_by = item.initiated_by

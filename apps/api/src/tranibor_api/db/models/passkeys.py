@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A person's passkeys and the WebAuthn challenges issued for them (ADR 0228 §4, S87-14).
+"""A person's passkeys and the WebAuthn challenges issued for them (ADR 0242 §4, S89-14).
 
 A personal installation reached through its relay signs its one person in with a passkey: WebAuthn, the
 relay's hostname as RP ID. `passkeys` keeps what verifies an assertion and nothing that could make one: the
@@ -8,7 +8,7 @@ credential's id, its COSE public key, the signature counter it last showed and t
 its purpose, whom and which session it was issued to, and when it expires: a challenge is taken once, by
 deleting its row.
 
-Both under forced RLS (migration `20261127_1500_s87_14_passkeys.py`): a passkey is read and written by its
+Both under forced RLS (migration `20261127_1500_s89_14_passkeys.py`): a passkey is read and written by its
 owner or in the platform's scope (the sign-in has no principal yet); a challenge in the platform's scope only.
 """
 

@@ -7,7 +7,7 @@ import { api, ApiError } from "@/lib/api";
 import { pairingCodeIn } from "@/lib/device-pairing";
 
 /**
- * Where a phone lands when it scans the pairing code the computer shows (ADR 0228 §4).
+ * Where a phone lands when it scans the pairing code the computer shows (ADR 0242 §4).
  *
  * The owner, on the computer, opens My account › Devices and shows a QR code of
  * `https://<relay host>/pair#<code>`: the code is in the fragment, which the browser never sends to a server, so

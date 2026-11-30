@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A run records where it was placed, on which credential, and for whom (S87-18, ADR 0226 §7, ADR 0227 §1)
+"""A run records where it was placed, on which credential, and for whom (S89-18, ADR 0240 §7, ADR 0241 §1)
 
 `runs` gains four columns, null on every existing row (nothing placed a run before this revision):
 

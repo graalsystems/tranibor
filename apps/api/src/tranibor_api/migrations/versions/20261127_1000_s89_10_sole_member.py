@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A personal installation holds one person, and the database refuses a second (S87-10, ADR 0228 §2)
+"""A personal installation holds one person, and the database refuses a second (S89-10, ADR 0242 §2)
 
 - **`installation`**, one row (`id = 1`): the posture the API's first start recorded, `personal` or
   `organisation`, and `TRANIBOR_ENV` then. The migration writes no row: a database migrated and never
@@ -63,7 +63,7 @@ BEGIN
   END IF;
   PERFORM set_config('app.current_orgs', coalesce(scope, ''), true);
   IF other IS NOT NULL THEN
-    RAISE EXCEPTION 'choregos_sole_member: this installation is personal and holds one person (ADR 0228): '
+    RAISE EXCEPTION 'choregos_sole_member: this installation is personal and holds one person (ADR 0242): '
       'user % already holds a membership, a membership for user % is refused', other, NEW.user_id
       USING ERRCODE = 'check_violation';
   END IF;
@@ -75,7 +75,7 @@ $$ LANGUAGE plpgsql;
 WRITTEN_ONCE_FUNCTION = """
 CREATE OR REPLACE FUNCTION choregos_installation_written_once() RETURNS trigger AS $$
 BEGIN
-  RAISE EXCEPTION 'installation: the posture is written once, % refused (ADR 0228)', TG_OP
+  RAISE EXCEPTION 'installation: the posture is written once, % refused (ADR 0242)', TG_OP
     USING ERRCODE = 'check_violation';
 END
 $$ LANGUAGE plpgsql;
@@ -108,9 +108,9 @@ _SECOND_PERSON = (
 )
 _SOLE_MEMBER_REFUSAL = (
     "SELECT RAISE(ABORT, 'choregos_sole_member: this installation is personal and holds one person "
-    "(ADR 0228): a membership for a second person is refused');"
+    "(ADR 0242): a membership for a second person is refused');"
 )
-_WRITTEN_ONCE_REFUSAL = "SELECT RAISE(ABORT, 'installation: the posture is written once (ADR 0228)');"
+_WRITTEN_ONCE_REFUSAL = "SELECT RAISE(ABORT, 'installation: the posture is written once (ADR 0242)');"
 SQLITE_TRIGGERS = {
     "memberships_sole_member_insert": "BEFORE INSERT ON memberships "
     f"FOR EACH ROW WHEN {_SECOND_PERSON} BEGIN {_SOLE_MEMBER_REFUSAL} END",

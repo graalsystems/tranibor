@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * A small QR code encoder (ISO/IEC 18004), with no dependency: what My account › Devices draws a pairing link
- * with (ADR 0228 §4). Byte mode only, error correction level M by default, versions 1 to 40, the mask chosen by
+ * with (ADR 0242 §4). Byte mode only, error correction level M by default, versions 1 to 40, the mask chosen by
  * the standard's penalty rules. A link of a hundred characters is a version 6 or 7 symbol.
  *
  * `encodeQr` returns the symbol as rows of booleans (`true` is a dark module), without the quiet zone;

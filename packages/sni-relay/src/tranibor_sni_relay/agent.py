@@ -6,10 +6,10 @@ that key over the challenge's nonce), and for each order to dial back opens a ne
 relay's own host, presents the stream's ticket, writes a PROXY protocol v2 header carrying the phone's
 address to its one target, and splices. It connects to two places only: the relay's own host, named
 by `relay`, and its target, named by `target`. An order that names anything more (a host, a port) is
-refused: `RelayOpenStream` is closed (ADR 0230 §3, `x-target`).
+refused: `RelayOpenStream` is closed (ADR 0244 §3, `x-target`).
 
 The full agent, its configuration, its certificate by TLS-ALPN-01 and `choregos local relay` are the
-next story's (S87-43); this class is the part of it the relay is proven against.
+next story's (S89-43); this class is the part of it the relay is proven against.
 """
 
 from __future__ import annotations

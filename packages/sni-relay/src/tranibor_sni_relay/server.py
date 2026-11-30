@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""`choregos-relay serve | check`: the relay's command, what its image runs (ADR 0230 §12).
+"""`choregos-relay serve | check`: the relay's command, what its image runs (ADR 0244 §12).
 
 - `serve` runs the relay (`passthrough.Relay`) on the configuration its environment gives, until it
   is sent SIGTERM or SIGINT.
@@ -21,13 +21,13 @@ The configuration is the environment, `TRANIBOR_RELAY_*`, as a container and its
 - `LIMIT_<NAME>`: each of `RelayLimits` (`LIMIT_CONCURRENT_STREAMS`, `LIMIT_STREAMS_PER_MINUTE`, ...).
 
 There is no variable for a certificate or a key of an installation's name: the relay has none
-(ADR 0230 §4). There is none either for a database or a signing key: this relay reads neither, its
+(ADR 0244 §4). There is none either for a database or a signing key: this relay reads neither, its
 registry being in memory (`pairing.RelayRegistry`), and its chart passes `TRANIBOR_RELAY_DATABASE_URL`
 and `TRANIBOR_RELAY_SIGNING_KEY_FILE` only with `database.enabled`, off by default.
 
 The command writes what it serves when it starts, and why it refuses a configuration, on stderr. It
 writes nothing about a connection: the relay keeps one metadata line per connection and nothing else
-(ADR 0230 §7). An error the event loop catches is written as its type alone, never with the
+(ADR 0244 §7). An error the event loop catches is written as its type alone, never with the
 connection it came from.
 
 Exit codes: 0 stopped on request; 2 the configuration is refused, or the relay could not open its
@@ -129,7 +129,7 @@ def relay_config(environ: Mapping[str, str]) -> RelayConfig:
     if days is None:
         raise RelayConfigError(
             f"{PREFIX}RETENTION_DAYS is required: a relay keeps its metadata lines for a fixed retention, "
-            "which its operator sets (ADR 0230 §7)"
+            "which its operator sets (ADR 0244 §7)"
         )
     verification = environ.get(PREFIX + "VERIFICATION_URI", "").strip() or None
     if verification is not None and not verification.startswith("https://"):
@@ -221,7 +221,7 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="choregos-relay",
         description="The relay a personal installation dials out to: it routes a phone's TLS by SNI "
-        "and never terminates it (ADR 0230). Configured by TRANIBOR_RELAY_* variables.",
+        "and never terminates it (ADR 0244). Configured by TRANIBOR_RELAY_* variables.",
     )
     parser.add_argument(
         "--version",

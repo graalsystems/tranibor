@@ -72,7 +72,7 @@ class Backend:
     #: it serves the OpenAI, Anthropic and Gemini shapes, so a backend that speaks another keeps the
     #: run's key in its container, and the run says so.
     loopback_model: ClassVar[bool] = True
-    #: The providers whose subscription the backend's agent is the vendor's own CLI for (ADR 0227 §5): Claude
+    #: The providers whose subscription the backend's agent is the vendor's own CLI for (ADR 0241 §5): Claude
     #: Code's `anthropic`, and no other backend's. Placement offers a subscription run to no other backend.
     subscriptions: ClassVar[frozenset[SubscriptionProvider]] = frozenset()
 
@@ -84,7 +84,7 @@ class Backend:
 
     def subscription_model(self, model: ModelRef) -> ModelRef:
         """The run's model as the backend's vendor knows it, for a run on its person's own subscription
-        (ADR 0227 §3): the model the launch plan and `model_env` then pin. As it is for a backend that is no
+        (ADR 0241 §3): the model the launch plan and `model_env` then pin. As it is for a backend that is no
         vendor's CLI (`subscriptions` is empty)."""
         return model
 

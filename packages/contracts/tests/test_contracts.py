@@ -816,7 +816,7 @@ def test_the_distillation_job_is_in_the_contract() -> None:
         "/orgs/{org}/costs.csv",
     ):
         kind = next(p for p in paths[route]["get"]["parameters"] if p.get("name") == "kind")
-        # S87-08: a run on a person's own subscription books a line of its own (ADR 0227 §7).
+        # S89-08: a run on a person's own subscription books a line of its own (ADR 0241 §7).
         assert kind["schema"]["enum"] == ["model", "tool", "distill", "subscription"], route
 
 
@@ -1061,8 +1061,8 @@ def test_a_session_has_a_kind_and_surfaces_are_cli_editor_or_runner() -> None:
     session = schemas["BrowserSession"]
     assert session["properties"]["kind"]["enum"] == ["browser", "cli", "editor", "runner"]
     assert "kind" in session["required"]
-    # S87-08: a personal runner's daemon may start a device sign-in (ADR 0226 §2); a phone never does, its
-    # device authorization is created on the computer, already approved (ADR 0228 §4).
+    # S89-08: a personal runner's daemon may start a device sign-in (ADR 0240 §2); a phone never does, its
+    # device authorization is created on the computer, already approved (ADR 0242 §4).
     start = schemas["DeviceAuthorizationRequest"]
     assert start["properties"]["client_kind"]["enum"] == ["cli", "editor", "runner"]
     assert schemas["DeviceToken"]["properties"]["kind"]["enum"] == ["cli", "editor", "runner"]

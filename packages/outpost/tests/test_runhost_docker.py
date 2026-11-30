@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""S87-25: the docker host starts a run's runner with its agent in a container of its own (ADR 0146, ADR 0226
+"""S89-25: the docker host starts a run's runner with its agent in a container of its own (ADR 0146, ADR 0240
 §10), and passes every secret by name (#439).
 
 The runner's container joins the runs network; the agent's container (the launcher) joins the runner's
@@ -214,7 +214,7 @@ async def test_the_host_refuses_a_native_offer(tmp_path: Path) -> None:
 
 # ───────────────────────── a real container ─────────────────────────
 
-TRIVIAL_IMAGE = "choregos-s87-25-trivial-runner:1"
+TRIVIAL_IMAGE = "choregos-s89-25-trivial-runner:1"
 #: A stand-in for the runner's image, with its two verbs: `run` checks that the secrets arrived by name and
 #: ends with 7; `launcher` waits, as the agent's container does.
 DOCKERFILE = """FROM alpine:3.20
@@ -258,7 +258,7 @@ async def test_a_real_docker_runs_a_trivial_runner_with_its_secrets_by_name(tmp_
     why = await asyncio.to_thread(_docker_answers)
     if why is not None:
         pytest.skip(why)
-    run = _offer(f"run-s87-25-{os.getpid()}")
+    run = _offer(f"run-s89-25-{os.getpid()}")
     host = DockerRunHost(image=TRIVIAL_IMAGE, network="bridge")
     name = f"choregos-run-{run.id}"
     try:

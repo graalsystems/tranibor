@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""S87-22: a person's Claude sign-in, kept on their runner, handed to their subscription runs (ADR 0227 §4).
+"""S89-22: a person's Claude sign-in, kept on their runner, handed to their subscription runs (ADR 0241 §4).
 
 `choregos-outpost personal login claude` reads what `claude setup-token` printed from standard input, and from
 nowhere else: not an argument, which the shell's history and the process list keep, not an environment
@@ -30,7 +30,7 @@ from tranibor_outpost.cli import app
 from tranibor_outpost.settings import Settings
 from typer.testing import CliRunner
 
-#: What `claude setup-token` prints: an OAuth token of a Claude subscription (the S87-20 shape).
+#: What `claude setup-token` prints: an OAuth token of a Claude subscription (the S89-20 shape).
 TOKEN = "sk-ant-oat01-" + "Kc3" * 30
 #: An Anthropic API key: not a subscription, refused here (it belongs to the model gateway).
 API_KEY = "sk-ant-api03-" + "Pq8" * 30

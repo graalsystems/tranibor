@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Smoke test of a native `choregos` or `choregos-outpost` binary, run where no Python is available
-(S62-07, S87-26).
+(S62-07, S89-26).
 
     python tools/cli_binary/smoke.py dist/cli/choregos-linux-x86_64 --expect-version 0.25.3
     python tools/cli_binary/smoke.py dist/cli/choregos-linux-x86_64 --expect-version 0.25.3 \\
@@ -44,7 +44,7 @@ and for the dependencies to grow, not for a regression in kind:
   the whole core at start-up again (0.5 s of imports instead of 0.3) stays under it: the import
   time is guarded by the Python tests, this budget catches a binary that unpacks itself each call.
 
-`choregos-outpost` (S87-26), the daemon and the runner in one file: `--version` prints the daemon's
+`choregos-outpost` (S89-26), the daemon and the runner in one file: `--version` prints the daemon's
 version, under its own budgets; `doctor --json`, against a policy the driver writes (a person's runner in
 docker mode, no endpoint) and a fake door that refuses an unsigned poll as the real one does, answers JSON
 whose checks of the policy, the records, the door and the clock pass, with exit code 0; a missing policy
@@ -500,7 +500,7 @@ def smoke(
     return report
 
 
-# ───────────────────────────── choregos-outpost (S87-26) ─────────────────────────────
+# ───────────────────────────── choregos-outpost (S89-26) ─────────────────────────────
 
 OUTPOST = "choregos-outpost"
 OUTPOST_MAX_SIZE_MB = 80.0
@@ -566,7 +566,7 @@ def fake_outpost_door(bind: str = "127.0.0.1") -> Iterator[int]:
 
 
 def runner_policy(control_plane: str, state: str) -> str:
-    """A person's runner's policy, as `choregos local` writes one (ADR 0229 §4): docker mode, no endpoint.
+    """A person's runner's policy, as `choregos local` writes one (ADR 0243 §4): docker mode, no endpoint.
     JSON, which is YAML."""
     return json.dumps(
         {

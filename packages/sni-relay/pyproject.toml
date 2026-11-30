@@ -1,7 +1,7 @@
 [project]
 name = "tranibor-sni-relay"
 version = "0.29.5"
-description = "The relay a personal installation dials out to: it routes a phone's TLS by SNI and never terminates it (ADR 0230)"
+description = "The relay a personal installation dials out to: it routes a phone's TLS by SNI and never terminates it (ADR 0244)"
 requires-python = ">=3.12,<3.13"
 license = { text = "Apache-2.0" }
 dependencies = [
@@ -18,7 +18,7 @@ dependencies = [
 ]
 
 [project.scripts]
-# What the relay's image runs (`docker/relay.Dockerfile`): `choregos-relay serve` (ADR 0230 §12).
+# What the relay's image runs (`docker/relay.Dockerfile`): `choregos-relay serve` (ADR 0244 §12).
 choregos-relay = "tranibor_sni_relay.server:main"
 
 [build-system]

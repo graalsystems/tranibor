@@ -1,6 +1,6 @@
-"""A person enrols their runner with the device flow (S87-85, ADR 0234 §10, ADR 0226 §2).
+"""A person enrols their runner with the device flow (S89-85, ADR 0248 §10, ADR 0240 §2).
 
-On a hosted deployment the daemon cannot be handed an owner ticket (ADR 0228 §4 is a personal installation's):
+On a hosted deployment the daemon cannot be handed an owner ticket (ADR 0242 §4 is a personal installation's):
 it starts a device authorization of kind `runner` that carries the fingerprint of the key it made, and prints
 the user code with that fingerprint. The person opens `/device`, under a fresh sign-in, compares the
 fingerprint the page shows with what their machine printed and approves. The daemon then holds a session of
@@ -36,10 +36,10 @@ ADA = "ada@northwind.dev"
 BOB = "bob@northwind.dev"
 GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 ME = "/api/v1/me/runners"
-#: The two operations a runner session opens (ADR 0234 §10), and no other.
+#: The two operations a runner session opens (ADR 0248 §10), and no other.
 OPENED = frozenset({"createMyRunnerEnrolment", "approveMyRunnerInstance"})
 #: Routes that refuse every caller before they ask who calls, here 404 outside a personal installation
-#: (the device pairing, outside its loopback door; the passkeys, outside its relay door, ADR 0228 §4): a
+#: (the device pairing, outside its loopback door; the passkeys, outside its relay door, ADR 0242 §4): a
 #: runner session meets that answer, which opens nothing either.
 REFUSED_BEFORE_WHO: dict[str, int] = {
     "createMyDevicePairing": 404,

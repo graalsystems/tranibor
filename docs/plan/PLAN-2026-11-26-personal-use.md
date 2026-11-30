@@ -1,6 +1,6 @@
 # Plan — 2026-11-26: Choregos for oneself, on one's own subscription
 
-> English on purpose (ADR 0046). The plan is committed by its first story, S87-00. A supervising session may
+> English on purpose (ADR 0046). The plan is committed by its first story, S89-00. A supervising session may
 > fan it out one story per worker and one PR per story; `sprint` in the backlog is the plan's wave.
 
 Source: the product owner's requests of 2026-11-26. They asked whether Choregos could use a person's own Claude or
@@ -17,7 +17,7 @@ Throughout, agents run on the person's own machine (a **personal runner**, also 
 machine) with the person's **own subscription** (`claude setup-token` gives `CLAUDE_CODE_OAUTH_TOKEN`, valid one
 year).
 
-Stream number: **S87**. ADR numbers: **0226** to **0234**, and the reserved **0194**. Before each ADR-creating story,
+Stream number: **S89**. ADR numbers: **0240** to **0248**, and the reserved **0194**. Before each ADR-creating story,
 list `docs/adr/` on `main` and take the next free number if another session took one.
 
 ## 0. The constraint that shapes everything
@@ -37,7 +37,7 @@ credential lives in the personal runner's keychain and reaches only the child en
 canary proves it is nowhere on the platform side.
 
 The repository was on the wrong side of that line in one place: the demo's `agent-creds` cluster-wide secret, filled
-from a person's local credentials file and used by every run (`demo/values-demo.yaml`, `demo/README.md`). S87-56
+from a person's local credentials file and used by every run (`demo/values-demo.yaml`, `demo/README.md`). S89-56
 retires it.
 
 ## 1. What exists and what is missing
@@ -75,46 +75,46 @@ Everything here is community edition. Nothing reads, needs or changes the enterp
 
 ## 3. The architecture, in one page
 
-1. **The personal runner is a personal outpost** (ADR 0226). An outpost gains an owner; each machine is an
+1. **The personal runner is a personal outpost** (ADR 0240). An outpost gains an owner; each machine is an
    instance; only its owner enrols and approves it. Door protocol 2 adds a runs lane inside the poll, with no new
    verb. An offer is claimed once, the run token is minted at claim and sealed to the instance key, the poll renews
    the lease, and a lapsed lease closes the run through ADR 0143. `executed_at` records where a run executed.
    Placement happens before model resolution and reservation; the run goes to its **work owner** (the personal
    space's owner, later the accepted responsible person), never to the initiator and never to another person.
-2. **A subscription stays on its owner's machine** (ADR 0227). The credential source travels in the sealed offer,
+2. **A subscription stays on its owner's machine** (ADR 0241). The credential source travels in the sealed offer,
    never in `StageInput`. The platform reserves nothing, mints no key and books a `subscription` line. Shapes are
    refused at every platform ingress, the runner scrubs every body it sends by exact value, no platform container
    mounts the Docker socket where subscription runs are allowed, and a canary searches everything.
-3. **A personal installation is one person's production** (ADR 0228): `TRANIBOR_ENV=personal`, every production
+3. **A personal installation is one person's production** (ADR 0242): `TRANIBOR_ENV=personal`, every production
    refusal, one person enforced by the database, the sole member deciding alone with a fresh sign-in, sign-in by
    owner ticket, QR pairing and passkeys, doors told apart by the edge's listener, a bundle on published images.
-4. **Surfaces may supervise** (ADR 0229): `choregos local …` and the Tauri app start the stack and the runner as
+4. **Surfaces may supervise** (ADR 0243): `choregos local …` and the Tauri app start the stack and the runner as
    separate processes, and run no agent themselves.
-5. **A relay passes TLS through** (ADR 0230): the phone reaches the installation by SNI; the relay never terminates
+5. **A relay passes TLS through** (ADR 0244): the phone reaches the installation by SNI; the relay never terminates
    TLS and never carries the runner's traffic.
 6. **Web Push** (ADR 0194) tells the person a decision waits, straight from the installation to the push service.
 7. **Conversations run on the runner too**: one offer per turn, Claude Code with only the platform's tools.
-8. **Phase B** adds proven chat accounts and a chat door (ADR 0231) and personal notices (ADR 0232); **phase C**
-   adds the responsible person (ADR 0233) and runs their steps at their runner, under their rights (ADR 0234).
+8. **Phase B** adds proven chat accounts and a chat door (ADR 0245) and personal notices (ADR 0246); **phase C**
+   adds the responsible person (ADR 0247) and runs their steps at their runner, under their rights (ADR 0248).
 
 ## 4. Invariants, each held by a test
 
-1. No subscription credential on the platform side, for runs and conversations (S87-33, S87-40, S87-20, S87-21).
-2. No platform service mounts the Docker socket in the personal posture (S87-27).
-3. A personal outpost is enrolled and approved by its owner only (S87-15).
-4. A subscription serves only its work owner's runs, on the work owner's runner (S87-18, S87-66).
-5. The console in the desktop app gets no IPC (S87-48).
-6. A hand-over cancels what runs for the previous holder (S87-83).
+1. No subscription credential on the platform side, for runs and conversations (S89-33, S89-40, S89-20, S89-21).
+2. No platform service mounts the Docker socket in the personal posture (S89-27).
+3. A personal outpost is enrolled and approved by its owner only (S89-15).
+4. A subscription serves only its work owner's runs, on the work owner's runner (S89-18, S89-66).
+5. The console in the desktop app gets no IPC (S89-48).
+6. A hand-over cancels what runs for the previous holder (S89-83).
 7. Decisions are taken in a signed-in session with a fresh authentication (unchanged).
 
 ## 5. Waves
 
 | Waves | Phase | What lands |
 |:--|:--|:--|
-| 0 | A | the plan and six records (S87-00 to S87-06) |
-| 1 | A | the spike and the contract (S87-07, S87-08) |
+| 0 | A | the plan and six records (S89-00 to S89-06) |
+| 1 | A | the spike and the contract (S89-07, S89-08) |
 | 2 to 6 | A | the posture and its sign-in; the personal outpost, its runs lane, executor and placement; the guards; the runner side; the relay server |
-| 7 to 10 | A | the CLI, the bundle, the starter, conversations on the runner, the relay agent, Web Push, the desktop app, the proofs (S87-32, S87-33, S87-40, S87-47) |
+| 7 to 10 | A | the CLI, the bundle, the starter, conversations on the runner, the relay agent, Web Push, the desktop app, the proofs (S89-32, S89-33, S89-40, S89-47) |
 | 11 to 16 | B | chat accounts, the chat door, rules, proposals, personal notices |
 | 17 to 22 | C | the responsible person and their runner |
 
@@ -124,96 +124,96 @@ Stories of the agents repository carry a `PP-` heading and have no backlog entry
 
 **Phase A — scenario 1, a person on their own machine.**
 
-### S87-00 · docs(plan): Choregos for oneself on one's own subscription, stream S87 and its backlog stories
+### S89-00 · docs(plan): Choregos for oneself on one's own subscription, stream S89 and its backlog stories
 
 Phase A, wave 0, size S. Depends on: nothing.
 
 Acceptance:
 
-- docs/plan/PLAN-2026-11-26-personal-use.md is in the repository and every S87 story heading of the plan is a backlog story
-- tests/docs/test_plan_s87_in_backlog.py turns red when a story is removed from the backlog or when a dependency does not come before its story
+- docs/plan/PLAN-2026-11-26-personal-use.md is in the repository and every S89 story heading of the plan is a backlog story
+- tests/docs/test_plan_s89_in_backlog.py turns red when a story is removed from the backlog or when a dependency does not come before its story
 
-Where: `docs/plan/PLAN-2026-11-26-personal-use.md`, `docs/plan/status/S87.md`, `tests/docs/test_plan_s87_in_backlog.py`.
+Where: `docs/plan/PLAN-2026-11-26-personal-use.md`, `docs/plan/status/S89.md`, `tests/docs/test_plan_s89_in_backlog.py`.
 
-The test that fails without it: `tests/docs/test_plan_s87_in_backlog.py`.
+The test that fails without it: `tests/docs/test_plan_s89_in_backlog.py`.
 
 PLAN-2026-11-26-personal-use. sprint is the plan's wave. The stories of the agents repository (PP-NN) have no entry here.
 
-### S87-01 · docs(adr): 0226, a person's own machine runs that person's runs (the personal outpost)
+### S89-01 · docs(adr): 0240, a person's own machine runs that person's runs (the personal outpost)
 
-Phase A, wave 0, size S. Depends on: S87-00.
+Phase A, wave 0, size S. Depends on: S89-00.
 
 Acceptance:
 
 - The record is indexed as proposed and quotes each clause it amends: ADR 0147 §1, §11 and its refused personal device, ADR 0149 §12, ADR 0222 §2
 - Each amended record carries a dated amendment note pointing back
 
-Where: `docs/adr/0226-a-person-s-own-machine-runs-that-person-s-runs.md`, `docs/adr/README.md`.
+Where: `docs/adr/0240-a-person-s-own-machine-runs-that-person-s-runs.md`, `docs/adr/README.md`.
 
 The test that fails without it: `tests/docs/test_adr_index.py`.
 
 The product owner's decisions of 2026-11-26. ADR 0143 §9, ADR 0148 §3/§12 and ADR 0061 §3 are kept.
 
-### S87-02 · docs(adr): 0227, a person's own subscription is used only by the vendor CLI on that person's runner
+### S89-02 · docs(adr): 0241, a person's own subscription is used only by the vendor CLI on that person's runner
 
-Phase A, wave 0, size S. Depends on: S87-00.
+Phase A, wave 0, size S. Depends on: S89-00.
 
 Acceptance:
 
 - The record is indexed as proposed, starts from the vendor terms and names every mechanism with the test that will hold it
 - Plan decision D6 is amended in docs/plan/00-index.md for subscription runs only; ADR 0107 §6-7, 0004, 0047 §1, 0010, 0029 §5, 0134 §3/§5/§6, 0080 §10 and the 0141 table carry amendment notes
 
-Where: `docs/adr/0227-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md`, `docs/plan/00-index.md`.
+Where: `docs/adr/0241-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md`, `docs/plan/00-index.md`.
 
 The test that fails without it: `tests/docs/test_adr_index.py`.
 
 A decision PR for D6. ADR 0109 §1 is unchanged: a subscription is not a gateway.
 
-### S87-03 · docs(adr): 0228, a personal installation is one person's production
+### S89-03 · docs(adr): 0242, a personal installation is one person's production
 
-Phase A, wave 0, size S. Depends on: S87-00.
+Phase A, wave 0, size S. Depends on: S89-00.
 
 Acceptance:
 
 - The record is indexed as proposed; plan decisions D9 and D11 are amended for the personal posture only; ADR 0184 §1 and ADR 0029 §3 carry amendment notes
 
-Where: `docs/adr/0228-a-personal-installation-is-one-person-s-production.md`, `docs/plan/00-index.md`.
+Where: `docs/adr/0242-a-personal-installation-is-one-person-s-production.md`, `docs/plan/00-index.md`.
 
 The test that fails without it: `tests/docs/test_adr_index.py`.
 
 A decision PR for D9 and D11. The development compose.yaml stays a developer install.
 
-### S87-04 · docs(adr): 0229, surfaces may install and supervise a personal installation and its runner
+### S89-04 · docs(adr): 0243, surfaces may install and supervise a personal installation and its runner
 
-Phase A, wave 0, size S. Depends on: S87-00.
+Phase A, wave 0, size S. Depends on: S89-00.
 
 Acceptance:
 
 - The record is indexed as proposed; ADR 0154 §1/§10 and ADR 0155 §1 carry amendment notes; the desktop app is a fifth surface that runs no agent in its own process
 
-Where: `docs/adr/0229-surfaces-may-install-and-supervise-a-personal-installation-and-its-runner.md`.
+Where: `docs/adr/0243-surfaces-may-install-and-supervise-a-personal-installation-and-its-runner.md`.
 
 The test that fails without it: `tests/docs/test_adr_index.py`.
 
 ADR 0151 §3 is unchanged: the CLI binary still refuses every server module.
 
-### S87-05 · docs(adr): 0230, a hosted relay reaches a personal installation by TLS passthrough
+### S89-05 · docs(adr): 0244, a hosted relay reaches a personal installation by TLS passthrough
 
-Phase A, wave 0, size S. Depends on: S87-00.
+Phase A, wave 0, size S. Depends on: S89-00.
 
 Acceptance:
 
 - The record is indexed as proposed and says what the relay sees, keeps and never carries (runner and run-API traffic)
 
-Where: `docs/adr/0230-a-hosted-relay-reaches-a-personal-installation-by-tls-passthrough.md`.
+Where: `docs/adr/0244-a-hosted-relay-reaches-a-personal-installation-by-tls-passthrough.md`.
 
 The test that fails without it: `tests/docs/test_adr_index.py`.
 
 Amends nothing; records why it is not ADR 0147's refused generic relay.
 
-### S87-06 · docs(adr): 0194, a person's devices are told by Web Push, with a notification-only service worker
+### S89-06 · docs(adr): 0194, a person's devices are told by Web Push, with a notification-only service worker
 
-Phase A, wave 0, size S. Depends on: S87-00.
+Phase A, wave 0, size S. Depends on: S89-00.
 
 Acceptance:
 
@@ -225,9 +225,9 @@ The test that fails without it: `tests/docs/test_adr_index.py`.
 
 ADR 0193 and S81-02/S81-03 cite 0194, which had no file.
 
-### S87-07 · spike(runner): Claude Code on a subscription through claude-agent-acp, measured
+### S89-07 · spike(runner): Claude Code on a subscription through claude-agent-acp, measured
 
-Phase A, wave 1, size M. Depends on: S87-02.
+Phase A, wave 1, size M. Depends on: S89-02.
 
 Acceptance:
 
@@ -236,13 +236,13 @@ Acceptance:
 
 Where: `trials/2026-12-personal-subscription/README.md`, `packages/runner/tests/fixtures/subscription/`.
 
-The test that fails without it: the tests of S87-22 and S87-23 fail while the fixtures are missing.
+The test that fails without it: the tests of S89-22 and S89-23 fail while the fixtures are missing.
 
-Gates S87-21 to S87-24 and S87-38. A trial README records what was run and on which versions.
+Gates S89-21 to S89-24 and S89-38. A trial README records what was run and on which versions.
 
-### S87-08 · contract(schemas): personal runners, subscription runs, personal sign-in and turns on a runner
+### S89-08 · contract(schemas): personal runners, subscription runs, personal sign-in and turns on a runner
 
-Phase A, wave 1, size L. Depends on: S87-01, S87-02, S87-03, S87-04, S87-05, S87-06.
+Phase A, wave 1, size L. Depends on: S89-01, S89-02, S89-03, S89-04, S89-05, S89-06.
 
 Acceptance:
 
@@ -255,9 +255,9 @@ The test that fails without it: `packages/contracts/tests/test_outpost_contracts
 
 One contract-change PR (ADR 0001), human review owed (ADR 0180 §3). No StageInput change.
 
-### S87-09 · feat(core): personal is a production environment, and production is named in one place
+### S89-09 · feat(core): personal is a production environment, and production is named in one place
 
-Phase A, wave 2, size M. Depends on: S87-03.
+Phase A, wave 2, size M. Depends on: S89-03.
 
 Acceptance:
 
@@ -270,9 +270,9 @@ The test that fails without it: `tests/architecture/test_production_is_named_onc
 
 packages/core/src/tranibor_core/production.py is the one place.
 
-### S87-10 · feat(api): a personal installation holds one person, enforced by the database
+### S89-10 · feat(api): a personal installation holds one person, enforced by the database
 
-Phase A, wave 3, size M. Depends on: S87-09.
+Phase A, wave 3, size M. Depends on: S89-09.
 
 Acceptance:
 
@@ -284,9 +284,9 @@ The test that fails without it: `apps/api/tests/test_personal_single_member_post
 
 Proven on PostgreSQL under the application role.
 
-### S87-11 · feat(api): the sole member decides alone, with a fresh sign-in, recorded as such
+### S89-11 · feat(api): the sole member decides alone, with a fresh sign-in, recorded as such
 
-Phase A, wave 4, size M. Depends on: S87-10.
+Phase A, wave 4, size M. Depends on: S89-10.
 
 Acceptance:
 
@@ -298,9 +298,9 @@ The test that fails without it: `apps/api/tests/test_sole_member_decides.py`.
 
 services/actions.py, services/agent_releases.py, services/human_assignee.py.
 
-### S87-12 · feat(api,web): the owner signs in on the loopback door; the edge names the door by listener
+### S89-12 · feat(api,web): the owner signs in on the loopback door; the edge names the door by listener
 
-Phase A, wave 3, size L. Depends on: S87-09.
+Phase A, wave 3, size L. Depends on: S89-09.
 
 Acceptance:
 
@@ -312,9 +312,9 @@ The test that fails without it: `apps/api/tests/test_owner_sign_in.py`.
 
 The door is decided by the edge listener, never by the Host header.
 
-### S87-13 · feat(api,web): pair a phone from the computer with a one-time link shown as a QR code
+### S89-13 · feat(api,web): pair a phone from the computer with a one-time link shown as a QR code
 
-Phase A, wave 4, size M. Depends on: S87-12.
+Phase A, wave 4, size M. Depends on: S89-12.
 
 Acceptance:
 
@@ -326,9 +326,9 @@ The test that fails without it: `apps/api/tests/test_device_pairing.py`.
 
 client_kind browser; a computer-initiated pre-approved device authorization.
 
-### S87-14 · feat(api,web): passkeys sign the owner in and re-authenticate them on the relay door
+### S89-14 · feat(api,web): passkeys sign the owner in and re-authenticate them on the relay door
 
-Phase A, wave 5, size L. Depends on: S87-13.
+Phase A, wave 5, size L. Depends on: S89-13.
 
 Acceptance:
 
@@ -340,9 +340,9 @@ The test that fails without it: `apps/api/tests/test_passkeys.py`.
 
 Every route answers 404 outside the personal posture.
 
-### S87-15 · feat(outposts): a person's own outpost, enrolled and approved by its owner only
+### S89-15 · feat(outposts): a person's own outpost, enrolled and approved by its owner only
 
-Phase A, wave 2, size M. Depends on: S87-08.
+Phase A, wave 2, size M. Depends on: S89-08.
 
 Acceptance:
 
@@ -354,9 +354,9 @@ The test that fails without it: `apps/api/tests/test_personal_outposts.py`.
 
 Organisation outposts stay tools-only.
 
-### S87-16 · feat(outposts): the door's runs lane, an offer claimed once, the run token minted at claim
+### S89-16 · feat(outposts): the door's runs lane, an offer claimed once, the run token minted at claim
 
-Phase A, wave 3, size L. Depends on: S87-15.
+Phase A, wave 3, size L. Depends on: S89-15.
 
 Acceptance:
 
@@ -368,9 +368,9 @@ The test that fails without it: `apps/api/tests/test_outpost_door_runs.py`.
 
 Reuses outposts/door.py, outposts/rendezvous.py and sealing.py.
 
-### S87-17 · feat(executor): the outpost executor offers a run and mints nothing
+### S89-17 · feat(executor): the outpost executor offers a run and mints nothing
 
-Phase A, wave 4, size L. Depends on: S87-16.
+Phase A, wave 4, size L. Depends on: S89-16.
 
 Acceptance:
 
@@ -382,9 +382,9 @@ The test that fails without it: `apps/orchestrator/tests/test_start_run_on_outpo
 
 Registered as a runtime type behind RoutingExecutor.
 
-### S87-18 · feat(orchestrator): a run is placed on its work owner's runner, or refused, never downgraded
+### S89-18 · feat(orchestrator): a run is placed on its work owner's runner, or refused, never downgraded
 
-Phase A, wave 5, size M. Depends on: S87-17.
+Phase A, wave 5, size M. Depends on: S89-17.
 
 Acceptance:
 
@@ -397,9 +397,9 @@ The test that fails without it: `apps/orchestrator/tests/test_placement.py`.
 
 Refused at placement: gVisor, A2A steps, policies a laptop cannot honour.
 
-### S87-19 · feat(cost): a subscription run reserves nothing, mints no key, and is booked apart
+### S89-19 · feat(cost): a subscription run reserves nothing, mints no key, and is booked apart
 
-Phase A, wave 6, size M. Depends on: S87-18.
+Phase A, wave 6, size M. Depends on: S89-18.
 
 Acceptance:
 
@@ -411,9 +411,9 @@ The test that fails without it: `apps/orchestrator/tests/test_subscription_spend
 
 The run keeps a nominal budget.usd the contract requires, labelled not a budget.
 
-### S87-20 · feat(security): a subscription credential is refused and scrubbed on the platform side
+### S89-20 · feat(security): a subscription credential is refused and scrubbed on the platform side
 
-Phase A, wave 2, size L. Depends on: S87-08.
+Phase A, wave 2, size L. Depends on: S89-08.
 
 Acceptance:
 
@@ -423,11 +423,11 @@ Where: `packages/core/src/tranibor_core/subscription_credentials.py`, `packages/
 
 The test that fails without it: `packages/core/tests/test_subscription_credentials.py`.
 
-No Temporal scrub codec (ADR 0227).
+No Temporal scrub codec (ADR 0241).
 
-### S87-21 · feat(runner): the personal-runner mode, subscription only at an outpost, scrubbed by exact value
+### S89-21 · feat(runner): the personal-runner mode, subscription only at an outpost, scrubbed by exact value
 
-Phase A, wave 3, size M. Depends on: S87-07, S87-08.
+Phase A, wave 3, size M. Depends on: S89-07, S89-08.
 
 Acceptance:
 
@@ -439,9 +439,9 @@ The test that fails without it: `packages/runner/tests/test_subscription_run.py`
 
 The runner's single HTTP client to the platform carries the scrub.
 
-### S87-22 · feat(runner,outpost): Claude Code on the person's subscription
+### S89-22 · feat(runner,outpost): Claude Code on the person's subscription
 
-Phase A, wave 4, size M. Depends on: S87-21.
+Phase A, wave 4, size M. Depends on: S89-21.
 
 Acceptance:
 
@@ -451,11 +451,11 @@ Where: `packages/outpost/src/tranibor_outpost/secrets.py`, `packages/runner/src/
 
 The test that fails without it: `packages/runner/tests/test_claude_subscription.py`.
 
-Reads the S87-07 fixtures.
+Reads the S89-07 fixtures.
 
-### S87-23 · feat(runner,orchestrator): a subscription signed out or at its limit stops for its person
+### S89-23 · feat(runner,orchestrator): a subscription signed out or at its limit stops for its person
 
-Phase A, wave 5, size M. Depends on: S87-22.
+Phase A, wave 5, size M. Depends on: S89-22.
 
 Acceptance:
 
@@ -467,9 +467,9 @@ The test that fails without it: `apps/orchestrator/tests/test_subscription_never
 
 Like BUDGET_NEVER_RETRIES.
 
-### S87-24 · feat(network): a subscription run's egress names its provider's hosts, and only that run's
+### S89-24 · feat(network): a subscription run's egress names its provider's hosts, and only that run's
 
-Phase A, wave 6, size S. Depends on: S87-18.
+Phase A, wave 6, size S. Depends on: S89-18.
 
 Acceptance:
 
@@ -481,9 +481,9 @@ The test that fails without it: `apps/api/tests/test_network_subscription_hosts.
 
 services/network.py.
 
-### S87-25 · feat(outpost): the daemon runs runs in docker mode, never one run twice
+### S89-25 · feat(outpost): the daemon runs runs in docker mode, never one run twice
 
-Phase A, wave 5, size L. Depends on: S87-16, S87-22.
+Phase A, wave 5, size L. Depends on: S89-16, S89-22.
 
 Acceptance:
 
@@ -493,11 +493,11 @@ Where: `packages/outpost/src/tranibor_outpost/runs.py`, `packages/outpost/src/tr
 
 The test that fails without it: `packages/outpost/tests/test_daemon_runs.py`.
 
-Native mode is S87-51.
+Native mode is S89-51.
 
-### S87-26 · build(outpost): a native choregos-outpost binary for Linux and macOS
+### S89-26 · build(outpost): a native choregos-outpost binary for Linux and macOS
 
-Phase A, wave 6, size M. Depends on: S87-25.
+Phase A, wave 6, size M. Depends on: S89-25.
 
 Acceptance:
 
@@ -509,9 +509,9 @@ The test that fails without it: `tests/tools/test_runner_binary.py`.
 
 Unsigned until BLOCKERS S62-07 is resolved.
 
-### S87-27 · feat(deploy): the personal bundle on published images, with an edge, durable data and no Docker socket in the platform
+### S89-27 · feat(deploy): the personal bundle on published images, with an edge, durable data and no Docker socket in the platform
 
-Phase A, wave 6, size L. Depends on: S87-09, S87-12, S87-16.
+Phase A, wave 6, size L. Depends on: S89-09, S89-12, S89-16.
 
 Acceptance:
 
@@ -524,9 +524,9 @@ The test that fails without it: `tests/deploy/test_personal_compose.py`.
 
 The development compose.yaml is unchanged.
 
-### S87-28 · feat(cli): choregos local init, up, down, status, doctor, open and logs, by subprocess only
+### S89-28 · feat(cli): choregos local init, up, down, status, doctor, open and logs, by subprocess only
 
-Phase A, wave 7, size L. Depends on: S87-27.
+Phase A, wave 7, size L. Depends on: S89-27.
 
 Acceptance:
 
@@ -538,9 +538,9 @@ The test that fails without it: `tests/architecture/test_cli_local_imports_no_se
 
 FORBIDDEN_MODULES unchanged.
 
-### S87-29 · feat(cli): the personal runner beside the stack, started, enrolled and watched
+### S89-29 · feat(cli): the personal runner beside the stack, started, enrolled and watched
 
-Phase A, wave 8, size M. Depends on: S87-28, S87-26, S87-22.
+Phase A, wave 8, size M. Depends on: S89-28, S89-26, S89-22.
 
 Acceptance:
 
@@ -552,9 +552,9 @@ The test that fails without it: `packages/cli/tests/test_local_runner.py`.
 
 One enrolment API for the CLI and the desktop app.
 
-### S87-30 · feat(deploy,cli): backups and restore of a personal installation, with a proof
+### S89-30 · feat(deploy,cli): backups and restore of a personal installation, with a proof
 
-Phase A, wave 8, size M. Depends on: S87-28.
+Phase A, wave 8, size M. Depends on: S89-28.
 
 Acceptance:
 
@@ -564,9 +564,9 @@ Where: `deploy/personal/backup.py`, `packages/cli/src/tranibor_cli/local/backup.
 
 The test that fails without it: `tests/deploy/test_personal_backup.py`.
 
-### S87-31 · feat(api): a personal installation seeds its starter into the owner's personal space
+### S89-31 · feat(api): a personal installation seeds its starter into the owner's personal space
 
-Phase A, wave 8, size M. Depends on: S87-27.
+Phase A, wave 8, size M. Depends on: S89-27.
 
 Acceptance:
 
@@ -583,11 +583,11 @@ The plugin itself is PP-01 in the agents repository.
 In the agents repository. The plugin requires `requests` and reuses its brief writer and assistant. Its template
 `personal-request` runs brief, approval, deliverable and acceptance with no server, so it runs on a personal
 installation; its agent stages keep the `claude-code` backend. Evals and structure tests in that repository.
-S87-31 locks the published archive.
+S89-31 locks the published archive.
 
-### S87-32 · ci: the personal installation end to end on Linux, to a finished work item
+### S89-32 · ci: the personal installation end to end on Linux, to a finished work item
 
-Phase A, wave 9, size M. Depends on: S87-29, S87-11, S87-19, S87-31.
+Phase A, wave 9, size M. Depends on: S89-29, S89-11, S89-19, S89-31.
 
 Acceptance:
 
@@ -597,9 +597,9 @@ Where: `tools/personal_install_check.py`, `.github/workflows/ci.yml`.
 
 The test that fails without it: the personal-install job.
 
-### S87-33 · test(e2e): the subscription canary, the token is nowhere on the platform side
+### S89-33 · test(e2e): the subscription canary, the token is nowhere on the platform side
 
-Phase A, wave 9, size M. Depends on: S87-25, S87-21, S87-20, S87-19.
+Phase A, wave 9, size M. Depends on: S89-25, S89-21, S89-20, S89-19.
 
 Acceptance:
 
@@ -611,9 +611,9 @@ The test that fails without it: `tests/e2e/test_subscription_never_reaches_platf
 
 Runs per PR in process and nightly against the bundle.
 
-### S87-34 · feat(api): a conversation records where it runs; on the personal runner it asks no gateway
+### S89-34 · feat(api): a conversation records where it runs; on the personal runner it asks no gateway
 
-Phase A, wave 6, size S. Depends on: S87-08, S87-18.
+Phase A, wave 6, size S. Depends on: S89-08, S89-18.
 
 Acceptance:
 
@@ -625,9 +625,9 @@ The test that fails without it: `apps/api/tests/test_conversation_on_runner.py::
 
 cost_ledger.subscription added by the same migration.
 
-### S87-35 · feat(api): a turn token speaks for its turn only on the internal session routes
+### S89-35 · feat(api): a turn token speaks for its turn only on the internal session routes
 
-Phase A, wave 7, size S. Depends on: S87-34.
+Phase A, wave 7, size S. Depends on: S89-34.
 
 Acceptance:
 
@@ -639,9 +639,9 @@ The test that fails without it: `apps/api/tests/test_conversation_runner_tokens.
 
 Hosted pods' session tokens are unchanged.
 
-### S87-36 · refactor(api): one toolset for a conversation turn, served to the prompt loop and to the internal tool routes
+### S89-36 · refactor(api): one toolset for a conversation turn, served to the prompt loop and to the internal tool routes
 
-Phase A, wave 8, size M. Depends on: S87-35.
+Phase A, wave 8, size M. Depends on: S89-35.
 
 Acceptance:
 
@@ -651,9 +651,9 @@ Where: `apps/api/src/tranibor_api/services/conversation_toolset.py`.
 
 The test that fails without it: `apps/api/tests/test_conversation_runner_tools.py`.
 
-### S87-37 · feat(api): a runner-placed turn is offered to its owner's runner, streamed from its deltas, booked without a gateway
+### S89-37 · feat(api): a runner-placed turn is offered to its owner's runner, streamed from its deltas, booked without a gateway
 
-Phase A, wave 9, size L. Depends on: S87-36, S87-16.
+Phase A, wave 9, size L. Depends on: S89-36, S89-16.
 
 Acceptance:
 
@@ -663,9 +663,9 @@ Where: `apps/api/src/tranibor_api/services/runner_turns.py`, `apps/api/src/trani
 
 The test that fails without it: `apps/api/tests/test_conversation_on_runner.py`.
 
-### S87-38 · feat(runner): serve-turn, one conversation turn run by Claude Code on the subscription
+### S89-38 · feat(runner): serve-turn, one conversation turn run by Claude Code on the subscription
 
-Phase A, wave 8, size L. Depends on: S87-35, S87-22.
+Phase A, wave 8, size L. Depends on: S89-35, S89-22.
 
 Acceptance:
 
@@ -675,9 +675,9 @@ Where: `packages/runner/src/tranibor_runner/serve_turn.py`.
 
 The test that fails without it: `packages/runner/tests/test_serve_turn.py`.
 
-### S87-39 · feat(outpost): the daemon hands a conversation_turn offer to serve-turn and stops it on cancel
+### S89-39 · feat(outpost): the daemon hands a conversation_turn offer to serve-turn and stops it on cancel
 
-Phase A, wave 9, size M. Depends on: S87-38, S87-25.
+Phase A, wave 9, size M. Depends on: S89-38, S89-25.
 
 Acceptance:
 
@@ -687,9 +687,9 @@ Where: `packages/outpost/src/tranibor_outpost/daemon.py`.
 
 The test that fails without it: `packages/outpost/tests/test_daemon_turns.py`.
 
-### S87-40 · test(subscription): the canary covers a conversation turn end to end
+### S89-40 · test(subscription): the canary covers a conversation turn end to end
 
-Phase A, wave 10, size M. Depends on: S87-37, S87-39, S87-33.
+Phase A, wave 10, size M. Depends on: S89-37, S89-39, S89-33.
 
 Acceptance:
 
@@ -699,9 +699,9 @@ Where: `tests/subscription/test_conversation_canary.py`.
 
 The test that fails without it: `tests/subscription/test_conversation_canary.py`.
 
-### S87-41 · feat(web): a runner-placed conversation says where it runs and why a turn failed
+### S89-41 · feat(web): a runner-placed conversation says where it runs and why a turn failed
 
-Phase A, wave 10, size S. Depends on: S87-37.
+Phase A, wave 10, size S. Depends on: S89-37.
 
 Acceptance:
 
@@ -711,9 +711,9 @@ Where: `apps/web/src/components/assistants/conversation-view.tsx`.
 
 The test that fails without it: `apps/web/tests/assistants-conversation.test.tsx`.
 
-### S87-42 · feat(relay): the SNI relay routes TLS without terminating it
+### S89-42 · feat(relay): the SNI relay routes TLS without terminating it
 
-Phase A, wave 2, size L. Depends on: S87-05, S87-08.
+Phase A, wave 2, size L. Depends on: S89-05, S89-08.
 
 Acceptance:
 
@@ -725,9 +725,9 @@ The test that fails without it: `packages/sni-relay/tests/test_passthrough.py`.
 
 packages/sni-relay, Apache-2.0.
 
-### S87-43 · feat(relay,deploy,cli): the installation's relay agent, its own certificate, and choregos local relay
+### S89-43 · feat(relay,deploy,cli): the installation's relay agent, its own certificate, and choregos local relay
 
-Phase A, wave 8, size L. Depends on: S87-42, S87-27, S87-28.
+Phase A, wave 8, size L. Depends on: S89-42, S89-27, S89-28.
 
 Acceptance:
 
@@ -739,9 +739,9 @@ The test that fails without it: `tests/relay/test_relay_end_to_end.py`.
 
 Proven with the Pebble test CA.
 
-### S87-44 · ops(relay): a relay anyone can run, and the runbook of the hosted one
+### S89-44 · ops(relay): a relay anyone can run, and the runbook of the hosted one
 
-Phase A, wave 3, size M. Depends on: S87-42.
+Phase A, wave 3, size M. Depends on: S89-42.
 
 Acceptance:
 
@@ -753,9 +753,9 @@ The test that fails without it: `tests/charts/test_relay_chart.py`.
 
 The hosted deployment lives in an operations repository, neither the core nor the enterprise edition.
 
-### S87-45 · feat(api,web): Web Push from an installation to its person's browsers
+### S89-45 · feat(api,web): Web Push from an installation to its person's browsers
 
-Phase A, wave 8, size M. Depends on: S87-06, S87-28.
+Phase A, wave 8, size M. Depends on: S89-06, S89-28.
 
 Acceptance:
 
@@ -767,9 +767,9 @@ The test that fails without it: `apps/api/tests/test_push_subscriptions.py`.
 
 Delivers S81-02 and S81-03 for every installation.
 
-### S87-46 · feat(web): the console on a phone through the relay: pairing, passkey, inbox, approval
+### S89-46 · feat(web): the console on a phone through the relay: pairing, passkey, inbox, approval
 
-Phase A, wave 6, size M. Depends on: S87-13, S87-14.
+Phase A, wave 6, size M. Depends on: S89-13, S89-14.
 
 Acceptance:
 
@@ -779,9 +779,9 @@ Where: `apps/web/src/app/pair/page.tsx`.
 
 The test that fails without it: `apps/web/e2e/phone.spec.ts`.
 
-### S87-47 · test(e2e): scenario 1 end to end through the relay, from a phone viewport
+### S89-47 · test(e2e): scenario 1 end to end through the relay, from a phone viewport
 
-Phase A, wave 10, size M. Depends on: S87-43, S87-46, S87-32, S87-33.
+Phase A, wave 10, size M. Depends on: S89-43, S89-46, S89-32, S89-33.
 
 Acceptance:
 
@@ -793,9 +793,9 @@ The test that fails without it: `tests/relay/test_scenario_one.py`.
 
 The single proof of scenario 1.
 
-### S87-48 · feat(desktop): the Tauri app supervises the personal installation and its runner
+### S89-48 · feat(desktop): the Tauri app supervises the personal installation and its runner
 
-Phase A, wave 9, size L. Depends on: S87-28, S87-29, S87-43.
+Phase A, wave 9, size L. Depends on: S89-28, S89-29, S89-43.
 
 Acceptance:
 
@@ -807,9 +807,9 @@ The test that fails without it: `apps/desktop/src-tauri/tests/supervisor.rs`.
 
 apps/desktop.
 
-### S87-49 · test(desktop): the desktop app end to end in CI
+### S89-49 · test(desktop): the desktop app end to end in CI
 
-Phase A, wave 10, size M. Depends on: S87-48.
+Phase A, wave 10, size M. Depends on: S89-48.
 
 Acceptance:
 
@@ -819,9 +819,9 @@ Where: `apps/desktop/e2e/first-launch.spec.ts`.
 
 The test that fails without it: `apps/desktop/e2e/first-launch.spec.ts`.
 
-### S87-50 · build(desktop): signed installers and auto-update
+### S89-50 · build(desktop): signed installers and auto-update
 
-Phase A, wave 10, size M. Depends on: S87-48.
+Phase A, wave 10, size M. Depends on: S89-48.
 
 Acceptance:
 
@@ -833,9 +833,9 @@ The test that fails without it: `apps/desktop/src-tauri/tests/updater.rs`.
 
 Blocked by BLOCKERS S62-07 (certificates).
 
-### S87-51 · feat(gates,isolation): a personal runner's facts are declared; native mode needs a named acceptance
+### S89-51 · feat(gates,isolation): a personal runner's facts are declared; native mode needs a named acceptance
 
-Phase A, wave 7, size M. Depends on: S87-18, S87-25.
+Phase A, wave 7, size M. Depends on: S89-18, S89-25.
 
 Acceptance:
 
@@ -847,9 +847,9 @@ The test that fails without it: `packages/core/tests/test_gates_executed_at.py`.
 
 The daemon's native run host comes with it.
 
-### S87-52 · feat(runner,outpost): local actions, the folders a native run may write are named on the machine
+### S89-52 · feat(runner,outpost): local actions, the folders a native run may write are named on the machine
 
-Phase A, wave 8, size M. Depends on: S87-51.
+Phase A, wave 8, size M. Depends on: S89-51.
 
 Acceptance:
 
@@ -859,9 +859,9 @@ Where: `packages/runner/src/tranibor_runner/confine.py`, `packages/outpost/src/t
 
 The test that fails without it: `packages/runner/tests/test_local_write_roots.py`.
 
-### S87-53 · feat(outpost): the runner keeps the machine awake while it holds a run
+### S89-53 · feat(outpost): the runner keeps the machine awake while it holds a run
 
-Phase A, wave 6, size S. Depends on: S87-25.
+Phase A, wave 6, size S. Depends on: S89-25.
 
 Acceptance:
 
@@ -871,9 +871,9 @@ Where: `packages/outpost/src/tranibor_outpost/awake.py`.
 
 The test that fails without it: `packages/outpost/tests/test_awake.py`.
 
-### S87-54 · feat(web): My runner, and where a run executed
+### S89-54 · feat(web): My runner, and where a run executed
 
-Phase A, wave 7, size M. Depends on: S87-15, S87-18, S87-19.
+Phase A, wave 7, size M. Depends on: S89-15, S89-18, S89-19.
 
 Acceptance:
 
@@ -883,9 +883,9 @@ Where: `apps/web/src/app/me/runners/page.tsx`.
 
 The test that fails without it: `apps/web/tests/my-runners.test.tsx`.
 
-### S87-55 · feat(api): a person is told when runs wait for their offline runner
+### S89-55 · feat(api): a person is told when runs wait for their offline runner
 
-Phase A, wave 5, size S. Depends on: S87-17.
+Phase A, wave 5, size S. Depends on: S89-17.
 
 Acceptance:
 
@@ -895,11 +895,11 @@ Where: `apps/api/src/tranibor_api/services/outpost_runs.py`.
 
 The test that fails without it: `apps/api/tests/test_offline_runner_notice.py`.
 
-Carried by Web Push once S87-45 lands.
+Carried by Web Push once S89-45 lands.
 
-### S87-56 · chore(demo): retire the cluster-wide subscription secret and keep it out
+### S89-56 · chore(demo): retire the cluster-wide subscription secret and keep it out
 
-Phase A, wave 3, size S. Depends on: S87-20.
+Phase A, wave 3, size S. Depends on: S89-20.
 
 Acceptance:
 
@@ -913,35 +913,35 @@ The demo points to the personal runner.
 
 **Phase B — scenario 2, events addressed to a person.**
 
-### S87-57 · docs(adr): 0231, a member proves their chat accounts, and an event is addressed to one person
+### S89-57 · docs(adr): 0245, a member proves their chat accounts, and an event is addressed to one person
 
-Phase B, wave 11, size S. Depends on: S87-00.
+Phase B, wave 11, size S. Depends on: S89-00.
 
 Acceptance:
 
 - Indexed as proposed; amendment notes on ADR 0161, 0102, 0137, 0097 and 0077; a third party's event may only notify or propose
 
-Where: `docs/adr/0231-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md`.
+Where: `docs/adr/0245-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md`.
 
 The test that fails without it: `tests/docs/test_adr_index.py`.
 
 Decisions stay in signed-in surfaces (ADR 0102 §2 and 0030 §5 kept).
 
-### S87-58 · docs(adr): 0232, a person is told in person, by a link
+### S89-58 · docs(adr): 0246, a person is told in person, by a link
 
-Phase B, wave 11, size S. Depends on: S87-00.
+Phase B, wave 11, size S. Depends on: S89-00.
 
 Acceptance:
 
 - Indexed as proposed; amendment note on ADR 0153's limits
 
-Where: `docs/adr/0232-a-person-is-told-in-person-by-a-link.md`.
+Where: `docs/adr/0246-a-person-is-told-in-person-by-a-link.md`.
 
 The test that fails without it: `tests/docs/test_adr_index.py`.
 
-### S87-59 · fix(api): background task runs are started by subscriber:<email>, not by the person
+### S89-59 · fix(api): background task runs are started by subscriber:<email>, not by the person
 
-Phase B, wave 11, size M. Depends on: S87-57.
+Phase B, wave 11, size M. Depends on: S89-57.
 
 Acceptance:
 
@@ -953,9 +953,9 @@ The test that fails without it: `apps/api/tests/test_knowledge_on_behalf.py`.
 
 Flips the assertion at apps/api/tests/test_assistant_tasks.py:89; a release note.
 
-### S87-60 · feat(api): a member proves their Slack account by signing in with Slack
+### S89-60 · feat(api): a member proves their Slack account by signing in with Slack
 
-Phase B, wave 12, size L. Depends on: S87-57.
+Phase B, wave 12, size L. Depends on: S89-57.
 
 Acceptance:
 
@@ -967,9 +967,9 @@ The test that fails without it: `apps/api/tests/test_chat_linked_accounts.py`.
 
 Extends services/linked_accounts.py.
 
-### S87-61 · feat(api): Entra and Notion accounts are linked the same way
+### S89-61 · feat(api): Entra and Notion accounts are linked the same way
 
-Phase B, wave 13, size M. Depends on: S87-60.
+Phase B, wave 13, size M. Depends on: S89-60.
 
 Acceptance:
 
@@ -979,9 +979,9 @@ Where: `packages/adapters/src/tranibor_adapters/chat_accounts.py`.
 
 The test that fails without it: `apps/api/tests/test_chat_linked_accounts.py`.
 
-### S87-62 · contract(schemas): ChatEvent v1; feat(adapters): Slack deliveries verified and normalised
+### S89-62 · contract(schemas): ChatEvent v1; feat(adapters): Slack deliveries verified and normalised
 
-Phase B, wave 12, size M. Depends on: S87-57.
+Phase B, wave 12, size M. Depends on: S89-57.
 
 Acceptance:
 
@@ -991,9 +991,9 @@ Where: `packages/contracts/schemas/chat-event.schema.json`, `packages/adapters/s
 
 The test that fails without it: `packages/adapters/tests/test_chat_slack.py`.
 
-### S87-63 · feat(adapters): Teams activities and Notion webhooks verified and normalised
+### S89-63 · feat(adapters): Teams activities and Notion webhooks verified and normalised
 
-Phase B, wave 13, size M. Depends on: S87-62.
+Phase B, wave 13, size M. Depends on: S89-62.
 
 Acceptance:
 
@@ -1003,9 +1003,9 @@ Where: `packages/adapters/src/tranibor_adapters/chat/teams.py`, `packages/adapte
 
 The test that fails without it: `packages/adapters/tests/test_chat_teams.py`.
 
-### S87-64 · feat(api): the chat door addresses each event to one member through a proven account
+### S89-64 · feat(api): the chat door addresses each event to one member through a proven account
 
-Phase B, wave 13, size L. Depends on: S87-60, S87-62.
+Phase B, wave 13, size L. Depends on: S89-60, S89-62.
 
 Acceptance:
 
@@ -1015,9 +1015,9 @@ Where: `apps/api/src/tranibor_api/routers/chat_events.py`, `apps/api/src/tranibo
 
 The test that fails without it: `apps/api/tests/test_chat_door.py`.
 
-### S87-65 · feat(api): Slack Socket Mode feeds the same door without a public URL
+### S89-65 · feat(api): Slack Socket Mode feeds the same door without a public URL
 
-Phase B, wave 14, size M. Depends on: S87-64.
+Phase B, wave 14, size M. Depends on: S89-64.
 
 Acceptance:
 
@@ -1029,9 +1029,9 @@ The test that fails without it: `apps/api/tests/test_slack_socket_mode.py`.
 
 The default for a personal installation.
 
-### S87-66 · feat(api): a person's event rules decide what an event addressed to them does
+### S89-66 · feat(api): a person's event rules decide what an event addressed to them does
 
-Phase B, wave 14, size L. Depends on: S87-64, S87-59.
+Phase B, wave 14, size L. Depends on: S89-64, S89-59.
 
 Acceptance:
 
@@ -1041,9 +1041,9 @@ Where: `apps/api/src/tranibor_api/services/event_rules.py`.
 
 The test that fails without it: `apps/api/tests/test_event_rules.py`.
 
-### S87-67 · feat(api): an event proposal waits in my pending list and only my session confirms it
+### S89-67 · feat(api): an event proposal waits in my pending list and only my session confirms it
 
-Phase B, wave 15, size M. Depends on: S87-66.
+Phase B, wave 15, size M. Depends on: S89-66.
 
 Acceptance:
 
@@ -1053,9 +1053,9 @@ Where: `apps/api/src/tranibor_api/services/event_proposals.py`.
 
 The test that fails without it: `apps/api/tests/test_event_proposals.py`.
 
-### S87-68 · feat(api,orchestrator): the person a step is addressed to is told in person
+### S89-68 · feat(api,orchestrator): the person a step is addressed to is told in person
 
-Phase B, wave 13, size L. Depends on: S87-60, S87-58.
+Phase B, wave 13, size L. Depends on: S89-60, S89-58.
 
 Acceptance:
 
@@ -1065,9 +1065,9 @@ Where: `apps/api/src/tranibor_api/services/personal_notices.py`.
 
 The test that fails without it: `apps/orchestrator/tests/test_human_request_notices.py`.
 
-### S87-69 · fix(adapters): a Slack notice carries links, not decision buttons that never post back
+### S89-69 · fix(adapters): a Slack notice carries links, not decision buttons that never post back
 
-Phase B, wave 11, size S. Depends on: S87-57.
+Phase B, wave 11, size S. Depends on: S89-57.
 
 Acceptance:
 
@@ -1077,9 +1077,9 @@ Where: `packages/adapters/src/tranibor_adapters/notify/slack.py`.
 
 The test that fails without it: `packages/adapters/tests/test_slack_notifier.py`.
 
-### S87-70 · feat(api): inbound webhooks reach a personal installation through its relay hostname
+### S89-70 · feat(api): inbound webhooks reach a personal installation through its relay hostname
 
-Phase B, wave 14, size S. Depends on: S87-64, S87-43.
+Phase B, wave 14, size S. Depends on: S89-64, S89-43.
 
 Acceptance:
 
@@ -1089,9 +1089,9 @@ Where: `apps/api/src/tranibor_api/services/readiness.py`.
 
 The test that fails without it: `tests/relay/test_webhook_through_relay.py`.
 
-### S87-71 · feat(web): my chat accounts, event rules, proposals and notice channels
+### S89-71 · feat(web): my chat accounts, event rules, proposals and notice channels
 
-Phase B, wave 16, size M. Depends on: S87-60, S87-66, S87-67, S87-68.
+Phase B, wave 16, size M. Depends on: S89-60, S89-66, S89-67, S89-68.
 
 Acceptance:
 
@@ -1101,9 +1101,9 @@ Where: `apps/web/src/app/me/event-rules/page.tsx`.
 
 The test that fails without it: `tests/web/test_api_routes_have_a_client.py`.
 
-### S87-72 · docs(procedures): set up Slack, the Teams bot and the Notion webhook
+### S89-72 · docs(procedures): set up Slack, the Teams bot and the Notion webhook
 
-Phase B, wave 16, size S. Depends on: S87-64, S87-65, S87-70.
+Phase B, wave 16, size S. Depends on: S89-64, S89-65, S89-70.
 
 Acceptance:
 
@@ -1115,35 +1115,35 @@ The test that fails without it: make procedures-check.
 
 **Phase C — scenario 3, a person responsible for a request.**
 
-### S87-73 · docs(adr): 0233, a work item has a responsible person
+### S89-73 · docs(adr): 0247, a work item has a responsible person
 
-Phase C, wave 17, size S. Depends on: S87-00.
+Phase C, wave 17, size S. Depends on: S89-00.
 
 Acceptance:
 
 - Indexed as proposed; amendment notes on ADR 0153 §1/§5 and 0196 §1-2; ADR 0077 §2 kept
 
-Where: `docs/adr/0233-a-work-item-has-a-responsible-person.md`.
+Where: `docs/adr/0247-a-work-item-has-a-responsible-person.md`.
 
 The test that fails without it: `tests/docs/test_adr_index.py`.
 
-### S87-74 · docs(adr): 0234, a responsible person's step runs at their runner, under their rights
+### S89-74 · docs(adr): 0248, a responsible person's step runs at their runner, under their rights
 
-Phase C, wave 17, size S. Depends on: S87-01, S87-02.
+Phase C, wave 17, size S. Depends on: S89-01, S89-02.
 
 Acceptance:
 
 - Indexed as proposed; amendment notes on ADR 0097 §1, 0107 §3 and 0077 §3; lifts ADR 0147's refused personal device for an accepted responsible person only; a legal reading recorded before subscriptions serve a shared project
 
-Where: `docs/adr/0234-a-responsible-person-s-step-runs-at-their-runner.md`.
+Where: `docs/adr/0248-a-responsible-person-s-step-runs-at-their-runner.md`.
 
 The test that fails without it: `tests/docs/test_adr_index.py`.
 
 ADR 0061 §3 kept.
 
-### S87-75 · contract(openapi): a work item has a responsible person, with a history
+### S89-75 · contract(openapi): a work item has a responsible person, with a history
 
-Phase C, wave 18, size M. Depends on: S87-73.
+Phase C, wave 18, size M. Depends on: S89-73.
 
 Acceptance:
 
@@ -1153,9 +1153,9 @@ Where: `apps/api/src/tranibor_api/db/models/work_items.py`, `packages/contracts/
 
 The test that fails without it: `apps/api/tests/test_work_item_responsible.py`.
 
-### S87-76 · feat(api): take charge, hand over, accept, refuse and release a work item
+### S89-76 · feat(api): take charge, hand over, accept, refuse and release a work item
 
-Phase C, wave 19, size L. Depends on: S87-75.
+Phase C, wave 19, size L. Depends on: S89-75.
 
 Acceptance:
 
@@ -1165,9 +1165,9 @@ Where: `apps/api/src/tranibor_api/services/responsibility.py`.
 
 The test that fails without it: `apps/api/tests/test_work_item_responsibility.py`.
 
-### S87-77 · feat(api): each door sets the responsible person at birth
+### S89-77 · feat(api): each door sets the responsible person at birth
 
-Phase C, wave 20, size M. Depends on: S87-76, S87-67.
+Phase C, wave 20, size M. Depends on: S89-76, S89-67.
 
 Acceptance:
 
@@ -1177,9 +1177,9 @@ Where: `apps/api/src/tranibor_api/services/tickets.py`.
 
 The test that fails without it: `apps/api/tests/test_work_item_responsible_at_birth.py`.
 
-### S87-78 · feat(adapters,api): a forge assignee with a proven link is offered the work item
+### S89-78 · feat(adapters,api): a forge assignee with a proven link is offered the work item
 
-Phase C, wave 19, size M. Depends on: S87-75.
+Phase C, wave 19, size M. Depends on: S89-75.
 
 Acceptance:
 
@@ -1191,9 +1191,9 @@ The test that fails without it: `apps/api/tests/test_tracker_assignee_responsibl
 
 Jira and Azure Boards wait for linked providers.
 
-### S87-79 · contract(schemas): a human step and an exclusion may name the work item's responsible person
+### S89-79 · contract(schemas): a human step and an exclusion may name the work item's responsible person
 
-Phase C, wave 19, size M. Depends on: S87-75.
+Phase C, wave 19, size M. Depends on: S89-75.
 
 Acceptance:
 
@@ -1203,9 +1203,9 @@ Where: `packages/contracts/schemas/workflow.schema.json`.
 
 The test that fails without it: `apps/api/tests/test_human_actor_responsible.py`.
 
-### S87-80 · feat(api,web,cli): my work, on the board, the item page and in the terminal
+### S89-80 · feat(api,web,cli): my work, on the board, the item page and in the terminal
 
-Phase C, wave 20, size M. Depends on: S87-76.
+Phase C, wave 20, size M. Depends on: S89-76.
 
 Acceptance:
 
@@ -1215,9 +1215,9 @@ Where: `apps/api/src/tranibor_api/routers/my_work.py`.
 
 The test that fails without it: `apps/api/tests/test_my_work.py`.
 
-### S87-81 · feat(api,orchestrator): the accepted responsible person is the run's work owner and on-behalf subject
+### S89-81 · feat(api,orchestrator): the accepted responsible person is the run's work owner and on-behalf subject
 
-Phase C, wave 20, size M. Depends on: S87-76, S87-18.
+Phase C, wave 20, size M. Depends on: S89-76, S89-18.
 
 Acceptance:
 
@@ -1227,9 +1227,9 @@ Where: `apps/api/src/tranibor_api/knowledge/on_behalf.py`.
 
 The test that fails without it: `apps/api/tests/test_knowledge_on_behalf.py`.
 
-### S87-82 · feat(orchestrator): a shared project's step runs at its responsible person's runner
+### S89-82 · feat(orchestrator): a shared project's step runs at its responsible person's runner
 
-Phase C, wave 21, size L. Depends on: S87-81, S87-51, S87-74.
+Phase C, wave 21, size L. Depends on: S89-81, S89-51, S89-74.
 
 Acceptance:
 
@@ -1239,11 +1239,11 @@ Where: `apps/orchestrator/src/tranibor_orchestrator/activities/placement.py`.
 
 The test that fails without it: `apps/orchestrator/tests/test_placement_owner.py`.
 
-The legal reading of ADR 0234 comes before the switch is offered.
+The legal reading of ADR 0248 comes before the switch is offered.
 
-### S87-83 · feat(api): a hand-over cancels what runs for the previous holder
+### S89-83 · feat(api): a hand-over cancels what runs for the previous holder
 
-Phase C, wave 22, size S. Depends on: S87-82.
+Phase C, wave 22, size S. Depends on: S89-82.
 
 Acceptance:
 
@@ -1253,9 +1253,9 @@ Where: `apps/api/src/tranibor_api/services/responsibility.py`.
 
 The test that fails without it: `apps/api/tests/test_work_item_responsibility.py`.
 
-### S87-84 · feat(api): who ran a step on their own machine does not approve what it proposed
+### S89-84 · feat(api): who ran a step on their own machine does not approve what it proposed
 
-Phase C, wave 20, size S. Depends on: S87-18, S87-11, S87-74.
+Phase C, wave 20, size S. Depends on: S89-18, S89-11, S89-74.
 
 Acceptance:
 
@@ -1265,11 +1265,11 @@ Where: `apps/api/src/tranibor_api/services/actions.py`.
 
 The test that fails without it: `apps/api/tests/test_actions_personal_runner_sod.py`.
 
-The sole member of a personal installation keeps S87-11's rule.
+The sole member of a personal installation keeps S89-11's rule.
 
-### S87-85 · feat(auth): a person enrols their runner with the device flow
+### S89-85 · feat(auth): a person enrols their runner with the device flow
 
-Phase C, wave 18, size M. Depends on: S87-15, S87-74.
+Phase C, wave 18, size M. Depends on: S89-15, S89-74.
 
 Acceptance:
 
@@ -1281,9 +1281,9 @@ The test that fails without it: `apps/api/tests/test_device_runner_enrolment.py`
 
 For a hosted deployment; the personal installation enrols with an owner ticket.
 
-### S87-86 · feat(chart): personal runners on a hosted deployment
+### S89-86 · feat(chart): personal runners on a hosted deployment
 
-Phase C, wave 19, size M. Depends on: S87-16, S87-85.
+Phase C, wave 19, size M. Depends on: S89-16, S89-85.
 
 Acceptance:
 
@@ -1295,9 +1295,9 @@ The test that fails without it: the chart render tests under charts/choregos/tes
 
 Proving the run door on a real ingress stays S65-02's job.
 
-### S87-87 · feat(api): a project trigger may take a verified chat event and offer the item to the linked member
+### S89-87 · feat(api): a project trigger may take a verified chat event and offer the item to the linked member
 
-Phase C, wave 21, size M. Depends on: S87-64, S87-77.
+Phase C, wave 21, size M. Depends on: S89-64, S89-77.
 
 Acceptance:
 

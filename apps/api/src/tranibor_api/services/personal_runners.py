@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A person's own runner: a personal outpost, enrolled and approved by its owner only (ADR 0226 §1-2).
+"""A person's own runner: a personal outpost, enrolled and approved by its owner only (ADR 0240 §1-2).
 
 A personal runner is an outpost of the organisation that one person owns (`outposts.owner_user_id`), one
 per person and organisation (`uq_outposts_personal_owner`), whose instances are that person's machines. It
@@ -12,11 +12,11 @@ Its owner reaches it through `/me/runners` (`routers/me_runners.py`): the enrolm
 against the fingerprint, pause, resume and revocation, each the management routes' own gesture
 (`services.outposts`) on the owner's outpost. Every other person meets a 404 there: the outpost is looked
 up among the caller's own, and its instances, enrolment tokens and calls are under a restrictive
-row-level policy that shows them to no other person (`20261127_1200_s87_15_personal_outposts`). The
+row-level policy that shows them to no other person (`20261127_1200_s89_15_personal_outposts`). The
 organisation's administrators reach the outpost itself and nothing of it (`refuse_personal`).
 
 What waits for a runner and what each of its machines runs are counted from its offers
-(`services.outpost_runs`, door protocol 2, S87-16). What a machine announces of the lane (its modes, the
+(`services.outpost_runs`, door protocol 2, S89-16). What a machine announces of the lane (its modes, the
 providers whose sign-in it holds, its capacity) is said in each poll and not kept: it reads empty.
 """
 
@@ -128,7 +128,7 @@ async def runner_of_instance(session: AsyncSession, principal: Principal, instan
 async def ensure_runner(
     session: AsyncSession, organisation: Organization, principal: Principal
 ) -> tuple[Outpost, bool]:
-    """The caller's runner in the organisation, created on first use (ADR 0226 §1), and whether it was
+    """The caller's runner in the organisation, created on first use (ADR 0240 §1), and whether it was
     created now. Nothing is created where no enrolment token could be issued (outposts off, no door key).
     Idempotent, and safe when two requests of the same person race: the unique index keeps one, and the
     loser reads it back."""

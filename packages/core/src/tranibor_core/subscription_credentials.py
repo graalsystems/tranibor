@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A person's model subscription never reaches the platform (ADR 0227).
+"""A person's model subscription never reaches the platform (ADR 0241).
 
 A Claude or Gemini subscription is the person's own: the vendors' terms let the unmodified vendor CLI,
 signed in by that person on their own machine, use it for their own work, and forbid a platform to
 collect, store, relay or intermediate it. On a personal runner the token lives in the runner's keychain
-and reaches only the child environment of the vendor CLI (S87-22). Everything on the platform side
+and reaches only the child environment of the vendor CLI (S89-22). Everything on the platform side
 refuses it here, by its shape:
 
 - the run's API refuses a request body that carries one (`tranibor_api.subscription_ingress`);
@@ -20,7 +20,7 @@ An Anthropic API key (`sk-ant-api03-…`) is not a subscription: it is refused e
 here. A refusal names the shape and where it was found, never the value.
 
 What a shape cannot catch (an encoded, split or compressed copy) is the runner's job: it scrubs every
-body it sends by the token's exact value (S87-21), and the canary of S87-33 searches for encoded forms.
+body it sends by the token's exact value (S89-21), and the canary of S89-33 searches for encoded forms.
 """
 
 from __future__ import annotations
@@ -58,7 +58,7 @@ class SubscriptionCredentialRefusedError(ValueError):
         super().__init__(
             f"{where}: refused, it carries a model subscription credential ({', '.join(labels)}). A "
             "person's Claude or Gemini subscription stays on their own machine, in their personal runner "
-            "(ADR 0227); the platform never stores, relays or forwards one. Use a provider API key through "
+            "(ADR 0241); the platform never stores, relays or forwards one. Use a provider API key through "
             "the model gateway instead."
         )
 
@@ -125,7 +125,7 @@ def refuse_in_environment(process: str, environ: Mapping[str, str] | None = None
     raise SubscriptionCredentialInEnvironmentError(
         f"the {process} refuses to start: its environment holds a model subscription credential in "
         f"{', '.join(named + shaped)}. A person's subscription stays on their own machine, in their "
-        "personal runner (ADR 0227); a platform process never holds one. Remove the variable (a "
+        "personal runner (ADR 0241); a platform process never holds one. Remove the variable (a "
         "Kubernetes Secret or a compose `.env` that carries it), and use a provider API key through the "
         "model gateway for the platform's own model calls."
     )

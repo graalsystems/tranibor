@@ -168,9 +168,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     logger.info("API starting", env=settings.env, fakes=settings.fakes)
     # The fakes are a bench's switch: in staging and prod, the API does not start on them (S80-03).
     refuse_fakes_in_production(environment=settings.env, fakes=settings.fakes, process="API")
-    # One person's own installation (ADR 0228): SQLite and two bootstrap addresses are refused there.
+    # One person's own installation (ADR 0242): SQLite and two bootstrap addresses are refused there.
     refuse_what_the_settings_forbid(settings)
-    # A person's model subscription is never a platform process's (ADR 0227).
+    # A person's model subscription is never a platform process's (ADR 0241).
     refuse_subscription_in_environment("API")
     # Temporal's histories are encrypted in staging and prod, or the operator said otherwise (ADR 0220).
     if not settings.fakes:
@@ -201,7 +201,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         # `relation "agent_backends" already exists`: the deployment failed blaming the
         # migrations, when it was the API that had taken their place.
         await create_all()
-    # The posture recorded at the first start, and what it refuses (ADR 0228): before anything starts or
+    # The posture recorded at the first start, and what it refuses (ADR 0242): before anything starts or
     # writes, the bootstrap's memberships included, which the recorded posture governs.
     await check_the_installation(settings)
     _warn_without_secrets_key(settings.fakes)
@@ -458,7 +458,7 @@ def create_app() -> FastAPI:
     # The API signs the sessions, so it alone refuses a session secret that cannot sign safely: the
     # orchestrator and the migrations Job build the same Settings without it (see `check_session_secret`).
     check_session_secret(settings)
-    # A personal installation's owner key (ADR 0228 §4): a key file that is set and unreadable stops it here.
+    # A personal installation's owner key (ADR 0242 §4): a key file that is set and unreadable stops it here.
     check_the_owner_key(settings)
     # The plugin sources and default plugins (ADR 0093): an unreadable configuration stops the API here,
     # naming the setting, rather than answering 500 at the first install.
@@ -483,7 +483,7 @@ def create_app() -> FastAPI:
     # the router's own for an unknown path, and is logged with its request id.
     install_internal_api_guard(app)
     # A body that carries a model subscription credential never reaches a route of the run's API
-    # (ADR 0227). After the guard, so outside it: a refused body is never read by anything else.
+    # (ADR 0241). After the guard, so outside it: a refused body is never read by anything else.
     install_subscription_ingress(app)
     app.add_middleware(
         CORSMiddleware,
@@ -506,7 +506,7 @@ def create_app() -> FastAPI:
     # After the limiter and before the logging middleware: logging stays outermost, so a refusal is
     # logged with its request id.
     install_origin_guard(app)
-    # A personal installation answers through its edge only, which names the door (ADR 0228 §6): outside the
+    # A personal installation answers through its edge only, which names the door (ADR 0242 §6): outside the
     # origin guard and the limiter, inside the logging middleware, so that a refusal is logged with its id.
     install_door_guard(app)
 

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://choregos.dev/schemas/local-status.schema.json",
   "title": "LocalStatus",
-  "description": "What `choregos local status|doctor --json` prints of a personal installation (ADR 0228, ADR 0229 §2): the stack, its services, the personal runner, the relay, the backups and the checks. `open --print-url --json` and `relay enable --json` print the same shape with the field that is theirs (`open_url`, `relay.pairing`). It is the only shape the desktop app reads (ADR 0229 §6), from the CLI sidecar of its own release, so the shape is closed. It carries no secret: a runner's providers are announced by name, and a pairing carries its user code, never its device code.",
+  "description": "What `choregos local status|doctor --json` prints of a personal installation (ADR 0242, ADR 0243 §2): the stack, its services, the personal runner, the relay, the backups and the checks. `open --print-url --json` and `relay enable --json` print the same shape with the field that is theirs (`open_url`, `relay.pairing`). It is the only shape the desktop app reads (ADR 0243 §6), from the CLI sidecar of its own release, so the shape is closed. It carries no secret: a runner's providers are announced by name, and a pairing carries its user code, never its device code.",
   "type": "object",
   "required": [
     "cli_version",
@@ -55,7 +55,7 @@
       ],
       "pattern": "^https?://(127\\.0\\.0\\.1|\\[::1\\]|localhost)(:[0-9]{1,5})?(/[^\\s]*)?$",
       "maxLength": 4096,
-      "description": "`open --print-url` only: the console's URL with a single-use owner ticket (ADR 0228), on the loopback door."
+      "description": "`open --print-url` only: the console's URL with a single-use owner ticket (ADR 0242), on the loopback door."
     }
   },
   "$defs": {
@@ -84,7 +84,7 @@
             "null"
           ],
           "pattern": "^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$",
-          "description": "The images' version, the CLI's own (ADR 0229 §2); null before the first `up`."
+          "description": "The images' version, the CLI's own (ADR 0243 §2); null before the first `up`."
         },
         "engine": {
           "enum": [
@@ -144,7 +144,7 @@
     },
     "runner": {
       "type": "object",
-      "description": "The personal runner, `choregos-outpost` (ADR 0226), from its pid file and its presence in `/me/runners` (ADR 0229 §4).",
+      "description": "The personal runner, `choregos-outpost` (ADR 0240), from its pid file and its presence in `/me/runners` (ADR 0243 §4).",
       "required": [
         "state"
       ],
@@ -178,13 +178,13 @@
             "pattern": "^[a-z][a-z0-9-]{0,31}$"
           },
           "default": [],
-          "description": "The providers its instance announces, by name only (`claude`): never a credential (ADR 0227)."
+          "description": "The providers its instance announces, by name only (`claude`): never a credential (ADR 0241)."
         }
       }
     },
     "relay": {
       "type": "object",
-      "description": "The relay agent (ADR 0230): off, being paired, or on under its hostname. Enabled, it has a hostname and no pairing under way; not enabled, it has no hostname.",
+      "description": "The relay agent (ADR 0244): off, being paired, or on under its hostname. Enabled, it has a hostname and no pairing under way; not enabled, it has no hostname.",
       "required": [
         "enabled"
       ],
@@ -247,7 +247,7 @@
     },
     "pairing": {
       "type": "object",
-      "description": "What the owner enters in their relay account (ADR 0230 §6). The device code stays with the agent.",
+      "description": "What the owner enters in their relay account (ADR 0244 §6). The device code stays with the agent.",
       "required": [
         "user_code",
         "verification_uri",

@@ -98,7 +98,7 @@ def _issue(delivery_id: str, payload: dict[str, Any]) -> list[InboundEvent]:
 
 def _assignees(payload: dict[str, Any]) -> dict[str, Any]:
     """Who the issue is assigned to, by numeric id, on the instance the project lives on (its relative URL
-    root included), and whether this event changed it (`changes.assignees`, ADR 0233 §8)."""
+    root included), and whether this event changed it (`changes.assignees`, ADR 0247 §8)."""
     project = payload.get("project") or {}
     attributes = payload.get("object_attributes") or {}
     people = payload.get("assignees")

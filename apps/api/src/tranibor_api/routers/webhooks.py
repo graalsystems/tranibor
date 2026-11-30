@@ -422,7 +422,7 @@ async def dispatch(
 async def _responsible_from_the_tracker(
     session: Any, project: Project, item: WorkItem, event: InboundEvent, *, created: bool
 ) -> None:
-    """A forge assignee with a proven link is offered the work item, never given it (ADR 0233 §8): at birth,
+    """A forge assignee with a proven link is offered the work item, never given it (ADR 0247 §8): at birth,
     then on each change of assignee while the tracker's own offer, or nobody, holds it. A change it may not
     apply (someone accepted, or the offer came from elsewhere) is journaled beside the event's own row."""
     assignees = ForgeAssignees.of_payload(event.payload or {})
@@ -1084,7 +1084,7 @@ async def plugin_webhook(
                     "labels": list(item.labels),
                     "item_type": item.item_type,
                     "state": item.state,
-                    # Its assignees' ids and forge, as re-read (ADR 0233 §8): a profile event never says
+                    # Its assignees' ids and forge, as re-read (ADR 0247 §8): a profile event never says
                     # the assignees changed, so they offer the item at its birth only.
                     "assignee_ids": list(item.assignee_ids),
                     "assignee_forge": item.assignee_forge.model_dump() if item.assignee_forge else None,

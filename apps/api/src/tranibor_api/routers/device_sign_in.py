@@ -17,7 +17,7 @@ What each guard is for:
 - a request that names an organisation is approved only by someone that organisation's identity provider
   may have signed in: a member of it, and, when the account is bound to a tenant provider, that same tenant's.
 
-A personal installation pairs a phone the other way round (ADR 0228 §4): the computer creates the device
+A personal installation pairs a phone the other way round (ADR 0242 §4): the computer creates the device
 authorization, already approved, and the phone exchanges it. `POST /me/device-pairings` is the owner's, on
 the loopback door, with a console session whose authentication is less than 10 minutes old: a row of kind
 `browser` (never `cli`, `editor` or `runner`, and never started by a surface), valid 5 minutes, whose device
@@ -30,7 +30,7 @@ door's cookie: the same conditional update as a surface's poll decides who consu
 routes never see a pairing: the poll and the approval page refuse a row of that kind, so a pairing is never
 turned into a surface's bearer.
 
-A personal runner's daemon on a hosted deployment enrols through this flow (ADR 0234 §10, ADR 0226 §2). Its
+A personal runner's daemon on a hosted deployment enrols through this flow (ADR 0248 §10, ADR 0240 §2). Its
 request is of kind `runner` and names its organisation and the fingerprint of the key it made; the page shows
 that fingerprint for the person to compare with what their machine printed, and approving needs a sign-in less
 than `RUNNER_FRESHNESS_MINUTES` old. The session the poll then opens is of kind `runner`: 10 minutes, never
@@ -88,7 +88,7 @@ CODE_LENGTH = 8
 SLOW_DOWN_STEP_S = 5
 GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 
-#: A phone's pairing (ADR 0228 §4): its own kind of device authorization, created by the computer only.
+#: A phone's pairing (ADR 0242 §4): its own kind of device authorization, created by the computer only.
 PAIRING_KIND = "browser"
 #: How long a pairing link lives, and how recent the sign-in that creates one must be.
 PAIRING_TTL = timedelta(minutes=5)
@@ -399,14 +399,14 @@ async def decide_device_request(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-# ───────────────────────── a phone paired from the computer (ADR 0228 §4) ─────────────────────────
+# ───────────────────────── a phone paired from the computer (ADR 0242 §4) ─────────────────────────
 
 
 def relay_base(settings: Settings) -> str | None:
     """`https://<relay host>`: the installation's public URL when it is https with a host, else `None`.
 
     A personal installation's public URL is the relay's hostname once `choregos local relay enable` has given
-    it one (ADR 0230 §6); before that it is the loopback console's, which a phone cannot open.
+    it one (ADR 0244 §6); before that it is the loopback console's, which a phone cannot open.
     """
     parts = urlsplit(settings.public_url.strip())
     if parts.scheme.lower() != "https" or not parts.hostname:

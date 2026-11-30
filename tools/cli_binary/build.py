@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds a Choregos program as ONE native, self-contained file with Nuitka (S62-07, S87-26).
+"""Builds a Choregos program as ONE native, self-contained file with Nuitka (S62-07, S89-26).
 
     python tools/cli_binary/build.py                    # the `choregos` CLI of this machine, into dist/cli/
     python tools/cli_binary/build.py --target outpost   # `choregos-outpost`, into dist/outpost/
@@ -8,8 +8,8 @@
     make cli-binary / make outpost-binary               # the latter on Linux, the former elsewhere
 
 Two targets. `cli` is the `choregos` command line (S62-07, ADR 0151), for five platforms. `outpost` is
-`choregos-outpost`, a person's runner (S87-26, ADR 0226): the daemon, and the runner it starts as a process
-of its own in native mode (ADR 0226 §10), in one file (`outpost_entry.py` hands `runner …` to the runner and
+`choregos-outpost`, a person's runner (S89-26, ADR 0240): the daemon, and the runner it starts as a process
+of its own in native mode (ADR 0240 §10), in one file (`outpost_entry.py` hands `runner …` to the runner and
 everything else to the daemon). It is built for Linux and macOS only: on Windows the daemon's journal and the
 runner's launcher are POSIX-only, and the build points to WSL2 or the runner's container instead.
 
@@ -89,7 +89,7 @@ PYGMENTS_LEFT_OUT = ("[a-oq-z]*", "p[a-xz]*", "py[a-su-z]*", "_[a-ln-z]*", "_m[b
 #: against the instance and `choregos self update` (S62-08) read `tranibor-cli`'s.
 REQUIRED_METADATA = ("tranibor-cli",)
 
-#: `choregos-outpost`'s file names (S87-26): Linux and macOS, never Windows (ADR 0226 §10).
+#: `choregos-outpost`'s file names (S89-26): Linux and macOS, never Windows (ADR 0240 §10).
 OUTPOST_TARGETS: dict[tuple[str, str], str] = {
     ("linux", "x86_64"): "choregos-outpost-linux-x86_64",
     ("linux", "arm64"): "choregos-outpost-linux-arm64",
@@ -101,8 +101,8 @@ OUTPOST_TARGETS: dict[tuple[str, str], str] = {
 OUTPOST_FORBIDDEN_MODULES = ("tranibor_api", "tranibor_orchestrator", "sqlalchemy", "temporalio")
 NO_WINDOWS_OUTPOST = (
     "there is no native choregos-outpost for Windows: the daemon's journal and the runner's launcher are "
-    "POSIX-only (ADR 0226 §10). On Windows, run choregos-outpost-linux-x86_64 inside WSL2, or the runner's "
-    "container in docker mode: `choregos local up` starts it there (ADR 0229 §3)."
+    "POSIX-only (ADR 0240 §10). On Windows, run choregos-outpost-linux-x86_64 inside WSL2, or the runner's "
+    "container in docker mode: `choregos local up` starts it there (ADR 0243 §3)."
 )
 OUTPOST_UNSIGNED = (
     "choregos-outpost is not signed: no signing certificate exists until BLOCKERS S62-07 is resolved. "

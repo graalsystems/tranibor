@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The relay's limits (ADR 0230 §8): per installation, concurrent streams, new streams per minute and
+"""The relay's limits (ADR 0244 §8): per installation, concurrent streams, new streams per minute and
 bytes per month; per client IP address, new connections per minute. Their values are the relay
 operator's; past one, the connection is closed and its metadata line says which.
 """

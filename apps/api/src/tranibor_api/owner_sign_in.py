@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The owner signs in with the owner key, on the loopback door (ADR 0228 §4).
+"""The owner signs in with the owner key, on the loopback door (ADR 0242 §4).
 
 A personal installation has no identity provider and no password. `choregos local init` generates an
 Ed25519 key pair in the installation's data directory; the API holds only its public half, in the file
@@ -12,12 +12,12 @@ console's `/auth/owner` page posts it to `POST /auth/owner`, which:
 - checks the ticket against the public key (`EdDSA`, audience `choregos-owner`, valid 60 seconds at most,
   not expired), and refuses one that does not hold with one 401 that never says why: the reason is logged;
 - finds the installation's one person, the one account that is not a machine's holding a membership
-  (ADR 0228 §2; the bootstrap writes it, S87-10's trigger keeps it alone);
+  (ADR 0242 §2; the bootstrap writes it, S89-10's trigger keeps it alone);
 - takes the ticket's `jti` once, in `owner_tickets` under a unique constraint, in the transaction that opens
   the session: two replicas given the same ticket open one session, and the loser is refused.
 
 The session is the person's: recorded (ADR 0130), listed and ended under My account, with an authentication
-time of now (fresh for ADR 0170 and ADR 0228 §3), and the loopback door's cookie (`doors.py`).
+time of now (fresh for ADR 0170 and ADR 0242 §3), and the loopback door's cookie (`doors.py`).
 """
 
 from __future__ import annotations
@@ -92,7 +92,7 @@ def check_the_owner_key(settings: Settings) -> None:
 
 def on_the_loopback_door(request: Request) -> None:
     """The owner route exists on the loopback door of a personal installation only: elsewhere, 404 as for an
-    unknown route, before the body is read (ADR 0228 §4, ADR 0230 §11)."""
+    unknown route, before the body is read (ADR 0242 §4, ADR 0244 §11)."""
     if door_of(request, get_settings()) != LOOPBACK:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
 
@@ -116,7 +116,7 @@ async def the_owner(session: AsyncSession) -> User | None:
     """The installation's one person: the one account, not a machine's (ADR 0131), holding a membership.
 
     `None` when there is none yet (no bootstrap) or more than one, which the personal posture refuses
-    (ADR 0228 §2): no ticket then says whom it signs in.
+    (ADR 0242 §2): no ticket then says whom it signs in.
     """
     members = select(Membership.user_id)
     rows = (

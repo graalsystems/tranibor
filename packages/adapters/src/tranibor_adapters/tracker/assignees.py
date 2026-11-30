@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Who a forge's issue is assigned to, as the platform may match it (ADR 0233 §8, ADR 0161 §1-2).
+"""Who a forge's issue is assigned to, as the platform may match it (ADR 0247 §8, ADR 0161 §1-2).
 
 A tracker that is a code forge (GitHub, GitLab, a Forgejo tracker plugin) names its assignees by a login,
 which is shown and never matched, and by a stable numeric user id of one instance, which a member's

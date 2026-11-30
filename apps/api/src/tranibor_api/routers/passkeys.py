@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """A personal installation's passkeys: registered, listed and deleted under My account; a sign-in or a
-re-authentication on the relay door (ADR 0228 §4). The WebAuthn ceremonies are `tranibor_api.passkeys`'.
+re-authentication on the relay door (ADR 0242 §4). The WebAuthn ceremonies are `tranibor_api.passkeys`'.
 
 - `POST /me/passkeys/options` and `POST /me/passkeys`: the installation's one person registers a passkey from
   their own console session (a cookie, never an API token, a surface's session or anyone else's), on the relay
@@ -12,7 +12,7 @@ re-authentication on the relay door (ADR 0228 §4). The WebAuthn ceremonies are 
   session, a verified assertion opens one (channel `passkey`, authentication time now, the relay door's
   `__Host-` cookie) that records the passkey; with the cookie of a session of the same person, it
   re-authenticates that session instead (a new cookie for the same session, its authentication time now).
-  Either is fresh for ADR 0170 and for ADR 0228 §3. A refused assertion still takes its challenge and is
+  Either is fresh for ADR 0170 and for ADR 0242 §3. A refused assertion still takes its challenge and is
   audited `passkey.refused`: the answer is one sentence that never says why.
 
 Every route answers 404 outside the personal posture.
@@ -85,7 +85,7 @@ def _console_session(principal: Principal) -> None:
 async def _the_one_person(session: Any, principal: Principal) -> User:
     """The installation's one person, in their own console session: nobody else registers a passkey.
 
-    Every sign-in of the posture opens a session of that person only (ADR 0228 §4); this holds even if a
+    Every sign-in of the posture opens a session of that person only (ADR 0242 §4); this holds even if a
     session of anyone else were ever presented. Read in the platform's scope, as `the_owner` reads the
     memberships."""
     _console_session(principal)

@@ -3,7 +3,7 @@ info:
   title: Choregos relay
   version: v1
   description: |
-    The relay a personal installation dials out to (ADR 0230): `/relay/v1`, protocol 1. It is not part of
+    The relay a personal installation dials out to (ADR 0244): `/relay/v1`, protocol 1. It is not part of
     `openapi.yaml`, nor of `outpost-door.yaml`: its two parties are the relay server and the installation's
     relay agent (`packages/sni-relay`), and the platform's API is neither. A change here is a
     `contract-change` (ADR 0001). It is not one of ADR 0168's frozen surfaces, but installations upgrade when
@@ -157,7 +157,7 @@ x-data:
     relay listener only, from the agent only. Either side closing closes the other.
   one_per_connection: >-
     One dial-back per phone connection: streams are never multiplexed inside the control channel or inside
-    one another (ADR 0230, "Alternatives rejected").
+    one another (ADR 0244, "Alternatives rejected").
 
 x-target:
   rule: >-
@@ -176,7 +176,7 @@ x-sni:
     session, is closed. The relay speaks TCP only.
   certificates: >-
     The relay holds no certificate and no private key for any `<id>` name. The installation's edge obtains its
-    own by ACME TLS-ALPN-01 through the passthrough (ADR 0230 §5).
+    own by ACME TLS-ALPN-01 through the passthrough (ADR 0244 §5).
 
 x-ids:
   rule: >-
@@ -213,7 +213,7 @@ x-bounds:
   limits: >-
     Per installation, concurrent streams, new streams per minute and bytes per month; per client IP address,
     new connections per minute. Their values are the relay operator's. Past a limit the connection is closed
-    and its line says which (ADR 0230 §8).
+    and its line says which (ADR 0244 §8).
 
 x-examples:
   key: >-

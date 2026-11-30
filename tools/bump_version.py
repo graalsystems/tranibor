@@ -79,7 +79,7 @@ def _files() -> list[tuple[pathlib.Path, list[tuple[re.Pattern[str], str]]]]:
     )
     subcharts = sorted((ROOT / "charts" / "choregos" / "charts").glob("*/Chart.yaml"))
     # The outpost's chart is a chart of its own, published beside the umbrella (S65-16); the relay's is
-    # one too (S87-44), not published by a release yet. Their image tag is their appVersion: no value of
+    # one too (S89-44), not published by a release yet. Their image tag is their appVersion: no value of
     # them holds a version.
     own_charts = [ROOT / "charts" / name / "Chart.yaml" for name in ("choregos-outpost", "choregos-relay")]
     for chart in [*subcharts, *own_charts]:

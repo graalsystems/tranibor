@@ -90,7 +90,7 @@ class TrackerAdapter(Protocol):
 #:                ADR 0146 §9). A property of `start`, like `queue`: no method. Under `container` an
 #:                executor without it refuses the run (`tranibor_core.agent_isolation`).
 #: - `claim`    : the place that runs the run claims it, and the run's token is minted at that claim, never
-#:                at the start (ADR 0226 §4): the orchestrator mints none for such an executor, so none
+#:                at the start (ADR 0240 §4): the orchestrator mints none for such an executor, so none
 #:                waits, valid, in a queue or crosses a payload. A property of `start`, like `queue`: no
 #:                method. The outpost executor's (`executor/outpost_runs.py`).
 EXECUTOR_CAPABILITIES: frozenset[str] = frozenset(

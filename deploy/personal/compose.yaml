@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# A personal installation: one person's production on their own computer (ADR 0228; the guide is
+# A personal installation: one person's production on their own computer (ADR 0242; the guide is
 # `docs/personal.md`). Not the development install (`compose.yaml` at the root), which stays `dev`.
 #
 #   choregos local init     # the data directory: secrets.env (mode 0600), the owner key pair, the runner's policy
@@ -20,19 +20,19 @@
 # - Only the edge publishes a port, on 127.0.0.1. The API is published nowhere and is not on the `runs`
 #   network: the edge names the door of every request (`Caddyfile`), and the API answers 421 without one.
 # - No platform service mounts the Docker socket: its holder could `docker inspect` the container that
-#   carries a person's subscription (ADR 0227 §6). The `runner` profile's one service, the person's own
+#   carries a person's subscription (ADR 0241 §6). The `runner` profile's one service, the person's own
 #   runner, is the only container that mounts it.
 # - PostgreSQL keeps fsync (and synchronous commits and full-page writes): this is the person's data.
 # - No secret is written here. Each one is a variable of `secrets.env`, which `choregos local init`
 #   generates and compose reads with `--env-file`; each service names exactly the ones it needs, so the
 #   superuser's password reaches PostgreSQL alone. No `env_file` and no pass-through entry: nothing reaches
 #   a container that this file does not name.
-# - The orchestrator places runs at the person's runner only (executor `outpost`, ADR 0226 §6). Runs and
+# - The orchestrator places runs at the person's runner only (executor `outpost`, ADR 0240 §6). Runs and
 #   the runner reach the platform on the internal `runs` network, through the edge (the run door and the
 #   outposts' door), and nothing outside but the egress proxy.
 name: choregos-personal
 
-# The variables `secrets.env` holds: what `choregos local init` generates (S87-28) and what this file reads.
+# The variables `secrets.env` holds: what `choregos local init` generates (S89-28) and what this file reads.
 x-secrets-env:
   required:
     - TRANIBOR_SESSION_SECRET
@@ -184,16 +184,16 @@ services:
     environment:
       <<: *platform-env
       TRANIBOR_SESSION_SECRET: ${TRANIBOR_SESSION_SECRET:?missing from secrets.env (choregos local init, then --env-file)}
-      # The loopback door's origin, accepted beside the public one (ADR 0228 §5).
+      # The loopback door's origin, accepted beside the public one (ADR 0242 §5).
       TRANIBOR_LOOPBACK_URL: http://127.0.0.1:${TRANIBOR_LOOPBACK_PORT:-8700}
       TRANIBOR_CORS_ORIGINS: ${TRANIBOR_PUBLIC_URL:-http://127.0.0.1:${TRANIBOR_LOOPBACK_PORT:-8700}}
       # The owner key's public half; the private half stays in the data directory, mounted nowhere.
       TRANIBOR_OWNER_PUBLIC_KEY_FILE: /etc/choregos/owner.pub
-      # The one person (ADR 0228 §2): the database refuses a second.
+      # The one person (ADR 0242 §2): the database refuses a second.
       TRANIBOR_BOOTSTRAP_ORG: ${TRANIBOR_BOOTSTRAP_ORG:-personal}
       TRANIBOR_BOOTSTRAP_ORG_NAME: ${TRANIBOR_BOOTSTRAP_ORG_NAME:-Personal}
       TRANIBOR_BOOTSTRAP_ADMINS: ${TRANIBOR_OWNER_EMAIL:?the owner's address (choregos local init asks it)}
-      # The person's runner is a personal outpost (ADR 0226): the outposts' door, at the root, on the
+      # The person's runner is a personal outpost (ADR 0240): the outposts' door, at the root, on the
       # loopback door only, as the runner reaches it on the `runs` network.
       TRANIBOR_OUTPOSTS: "on"
       TRANIBOR_OUTPOSTS_DOOR_URL: ${TRANIBOR_OUTPOSTS_DOOR_URL:-http://edge:8080}
@@ -274,11 +274,11 @@ services:
     restart: unless-stopped
     ports: ["127.0.0.1:${TRANIBOR_LOOPBACK_PORT:-8700}:8080"]
     environment:
-      # The relay door's name, `<id>.<relay-domain>`, once the relay is set up (S87-43).
+      # The relay door's name, `<id>.<relay-domain>`, once the relay is set up (S89-43).
       TRANIBOR_RELAY_HOST: ${TRANIBOR_RELAY_HOST:-relay.invalid}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      # The relay door's certificate and its key: made at the edge, they never leave it (ADR 0230 §5).
+      # The relay door's certificate and its key: made at the edge, they never leave it (ADR 0244 §5).
       - edge-data:/data
       - edge-config:/config
     depends_on:
@@ -292,7 +292,7 @@ services:
 
   litellm:
     # Optional (`--profile gateway`): the platform's own model gateway, for gateway runs. A personal
-    # installation's runs use the person's subscription at their runner and need none (ADR 0227 §10).
+    # installation's runs use the person's subscription at their runner and need none (ADR 0241 §10).
     profiles: [gateway]
     image: ghcr.io/berriai/litellm-database:v1.108.12@sha256:1a5e629eee10f0a38a4eb276afea812411ed6c27031b826525134730c57f05ce
     restart: unless-stopped
@@ -315,7 +315,7 @@ services:
 
   runner:
     # Optional (`--profile runner`), for a person without the CLI, which runs the runner beside the stack
-    # itself (S87-29): the person's own runner, `choregos-outpost` (ADR 0226). It is the ONLY container
+    # itself (S89-29): the person's own runner, `choregos-outpost` (ADR 0240). It is the ONLY container
     # that mounts the Docker socket: it starts the person's runs, each agent in a container of its own,
     # on the `runs` network. It is the person's, not the platform's: it holds the person's subscription in
     # its own store, never in this file, and the platform cannot reach the socket through it.
@@ -351,12 +351,12 @@ networks:
   # The egress proxy's way out.
   outside:
     name: choregos-personal-outside
-  # The edge's relay listener and, from S87-43, the relay agent that splices a phone's bytes to it.
+  # The edge's relay listener and, from S89-43, the relay agent that splices a phone's bytes to it.
   relay:
     name: choregos-personal-relay
     internal: true
 
-# Named, and kept across `down`: the person's data (backups, S87-30, read them by these names).
+# Named, and kept across `down`: the person's data (backups, S89-30, read them by these names).
 volumes:
   pgdata:
     name: choregos-personal-pgdata

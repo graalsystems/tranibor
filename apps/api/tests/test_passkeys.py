@@ -1,10 +1,10 @@
-"""Passkeys sign the owner in, and re-authenticate them, on the relay door (ADR 0228 §4, S87-14).
+"""Passkeys sign the owner in, and re-authenticate them, on the relay door (ADR 0242 §4, S89-14).
 
 A personal installation reached through its relay has no identity provider: a phone paired from the computer
-(S87-13) registers a passkey (WebAuthn, the relay's hostname as RP ID, user verification required, a challenge
+(S89-13) registers a passkey (WebAuthn, the relay's hostname as RP ID, user verification required, a challenge
 issued to that session, taken once, valid 5 minutes), and from then on the passkey opens a session on the
 relay door whose authentication time is now, or re-authenticates the current one. Either is fresh for ADR 0170
-and for the sole member's decisions (ADR 0228 §3): on the relay door a `step_up_required` names the passkey. A
+and for the sole member's decisions (ADR 0242 §3): on the relay door a `step_up_required` names the passkey. A
 foreign origin, a missing user verification and a signature counter that did not go up are refused; deleting a
 passkey ends the sessions it opened. Outside the personal posture, none of the six routes exists.
 
@@ -123,7 +123,7 @@ async def phones(app: Any) -> AsyncIterator[Any]:
 
 @pytest.fixture
 async def phone(computer: AsyncClient, phones: Any) -> AsyncClient:
-    """A phone paired from the computer (S87-13): a session of the owner on the relay door."""
+    """A phone paired from the computer (S89-13): a session of the owner on the relay door."""
     http: AsyncClient = phones()
     await _pair(computer, http)
     return http
@@ -636,7 +636,7 @@ async def _project(computer: AsyncClient) -> str:
 
 
 async def _action_of_my_agent(owner: str, project_id: str) -> str:
-    """A governed action the person's own agent proposed: they approve it alone, freshly (ADR 0228 §3)."""
+    """A governed action the person's own agent proposed: they approve it alone, freshly (ADR 0242 §3)."""
     from tranibor_api.db.models import Action, Agent, Organization
     from tranibor_api.db.session import session_scope
 

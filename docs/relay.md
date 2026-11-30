@@ -1,10 +1,10 @@
 # Running a relay
 
-A personal installation publishes one port, on `127.0.0.1` (ADR 0228). A phone away from that
+A personal installation publishes one port, on `127.0.0.1` (ADR 0242). A phone away from that
 machine reaches it through a **relay**: the installation's relay agent dials out to the relay, and the
 relay routes the phone's TLS connection to that installation by the name the phone asked for,
 without ever terminating it
-([ADR 0230](adr/0230-a-hosted-relay-reaches-a-personal-installation-by-tls-passthrough.md)).
+([ADR 0244](adr/0244-a-hosted-relay-reaches-a-personal-installation-by-tls-passthrough.md)).
 
 This page is for whoever runs a relay: what it sees and keeps, what it never does, how to run one,
 and how an installation pairs with it. Anyone may run one. GraalSystems runs a default one, from
@@ -91,10 +91,10 @@ it came from. Nothing about a connection.
 
 - **It never terminates an installation's TLS.** It holds no certificate and no private key for any
   `<id>` name: its configuration has no field for one, and the SNI listener is opened without TLS. A
-  wildcard certificate `*.<relay-domain>` at the relay is refused by ADR 0230, since that would be
+  wildcard certificate `*.<relay-domain>` at the relay is refused by ADR 0244, since that would be
   terminating TLS by another name. Its own host has a certificate of its own, for its own name only.
 - **It never carries a runner's traffic**, the run's API or the outposts' door. A personal runner
-  calls its installation on loopback (ADR 0226). Where TLS ends, the installation answers 404 to
+  calls its installation on loopback (ADR 0240). Where TLS ends, the installation answers 404 to
   `/api/v1/internal/*`, `/outposts/*` and `/auth/owner` for a request that came through the relay,
   decided by the door it came in by and never by `Host`
   (`apps/api/tests/test_owner_sign_in.py::test_the_relay_door_does_not_reach_the_runs_api_or_the_outposts_door`).
@@ -223,7 +223,7 @@ existingSecret: relay-own
 
 ## How an installation pairs
 
-1. On the installation, the owner runs `choregos local relay enable` (S87-43, not built yet). The
+1. On the installation, the owner runs `choregos local relay enable` (S89-43, not built yet). The
    agent makes its Ed25519 key and asks the relay for a device code
    (`POST /relay/v1/pairing`, signed with that key; the request carries no id, and one that names an
    id is refused).
@@ -240,7 +240,7 @@ existingSecret: relay-own
    Passkeys are bound to that hostname: a person who changes relay or id registers them again.
 
 An installation points at a relay by its relay URL, a setting of the agent whose default names
-GraalSystems' hosted relay (S87-43). A self-hosted relay is a peer of the hosted one: the installation
+GraalSystems' hosted relay (S89-43). A self-hosted relay is a peer of the hosted one: the installation
 names it instead.
 
 ## What is not built yet
@@ -260,7 +260,7 @@ Said plainly, because a relay deployed from this chart today cannot do all of th
 - **No published image or chart.** The CI builds and scans the image (`images` job); the release does
   not push it or the chart.
 - **No watch of Certificate Transparency** for a certificate on an `<id>` name whose key is not the
-  edge's (ADR 0230, "Recorded, and not prevented").
+  edge's (ADR 0244, "Recorded, and not prevented").
 - **One replica.** Control sessions live in one process.
 
 ## GraalSystems' hosted relay
@@ -269,5 +269,5 @@ GraalSystems operates the default relay. Its deployment (its values, its DNS, it
 its terms and its notice) lives in an operations repository that is **neither this core nor the
 enterprise edition**; nothing in the core depends on it, and it runs this same chart and image. It
 opens to the public only once the Public Suffix List entry or a certificate-limit adjustment, its
-terms, its GDPR notice and its hosting region in the EU are settled (ADR 0230, "Consequences");
+terms, its GDPR notice and its hosting region in the EU are settled (ADR 0244, "Consequences");
 until then it serves a pilot.

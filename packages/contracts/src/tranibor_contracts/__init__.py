@@ -361,7 +361,7 @@ def load_outpost_door() -> dict[str, Any]:
 
 
 def relay_path() -> Path:
-    """The contract of the relay (ADR 0230): its own document, between the relay server and the
+    """The contract of the relay (ADR 0244): its own document, between the relay server and the
     installation's relay agent, not part of `openapi.yaml`."""
     return contracts_dir() / "relay.yaml"
 

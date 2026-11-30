@@ -165,7 +165,7 @@ class EventJournal:
     #: the API (the record that counts) go on.
     local_copy: bool = True
     #: How many copies of a subscription run's token the client took out since it was last asked
-    #: (`Scrubber.take`, ADR 0227 §6); `None` for a gateway run.
+    #: (`Scrubber.take`, ADR 0241 §6); `None` for a gateway run.
     redactions: Callable[[], int] | None = None
 
     async def record(self, type_: str, payload: dict[str, Any]) -> None:
@@ -208,7 +208,7 @@ class EventJournal:
         await self._journal_redactions()
 
     async def _journal_redactions(self) -> None:
-        """`subscription.token_redacted` (ADR 0227 §6): how many copies of its person's token the runner's
+        """`subscription.token_redacted` (ADR 0241 §6): how many copies of its person's token the runner's
         client took out of what it sent since the last time, posted at once, and in the local copy too (a
         resumed run numbers on from it). A count only: its own post holds nothing to scrub, so it never calls
         for another."""
@@ -324,13 +324,13 @@ class Runner:
         self.compressor: compression.Compressor | None = None
         #: The platform's tool server, when the run serves it itself (no sidecar).
         self.tools: Any = None
-        #: What keeps a subscription run's token off the platform (ADR 0227 §6), made once from its provider's
+        #: What keeps a subscription run's token off the platform (ADR 0241 §6), made once from its provider's
         #: variable (`_scrubber`); `None` for a gateway run.
         self.scrubber: Scrubber | None = None
 
     @property
     def subscription(self) -> bool:
-        """Whether the run is on its person's own subscription (ADR 0227 §1), as the daemon that started the
+        """Whether the run is on its person's own subscription (ADR 0241 §1), as the daemon that started the
         runner says (`TRANIBOR_RUN_CREDENTIAL`)."""
         return self.settings.run_credential is RunCredential.SUBSCRIPTION
 
@@ -380,7 +380,7 @@ class Runner:
         )
         scrubber = self._scrubber()
         if scrubber is not None:
-            # Placed for its person's subscription (ADR 0227 §3): a gateway key the step may carry is used by
+            # Placed for its person's subscription (ADR 0241 §3): a gateway key the step may carry is used by
             # nothing of this run, not the agent's environment, not a listener, not the probe.
             stage_input = stage_input.model_copy(update={"gateway_key": None})
         journal = EventJournal(
@@ -554,7 +554,7 @@ class Runner:
                 budget_seconds = stage_input.budget.max_minutes * 60
                 # A key the gateway refuses for budget refuses every further turn too: no DoD
                 # retry, no reminder, no repair — each would only be refused again (S27-01). So does a
-                # vendor's CLI signed out of its person's subscription (ADR 0227 §8).
+                # vendor's CLI signed out of its person's subscription (ADR 0241 §8).
                 signed_in = self.settings.run_provider if self.subscription else None
                 refused = await _turn(agent, prompt, budget_seconds, probe, subscription=signed_in)
 
@@ -631,7 +631,7 @@ class Runner:
                     permission_denials=guards.denials,
                     duration_s=round(time.monotonic() - self.started, 2),
                     # The gateway refused the key (S27-01), or its person's plan is at its usage limit (ADR
-                    # 0227 §8): the agent met its limit, it did not crash, even when it had written its result
+                    # 0241 §8): the agent met its limit, it did not crash, even when it had written its result
                     # before the refused call.
                     agent_exit="limit"
                     if refused is not None and refused.reason in {BUDGET_REASON, SUBSCRIPTION_LIMIT}
@@ -688,7 +688,7 @@ class Runner:
         `Runner.execute` as an exception (no result, a traceback) and the other cases posted no
         result. It journals `run.failed` with the phase, a named reason, the exit code and the agent's
         last error lines, and posts a failed result that says the same. On its person's subscription, a CLI
-        that said it is signed out in this pre-flight ends it `subscription_login_required` (ADR 0227 §8)."""
+        that said it is signed out in this pre-flight ends it `subscription_login_required` (ADR 0241 §8)."""
         if not isinstance(exc, AgentDidNotStartError):
             await journal.record("agent.unreachable", {"error": str(exc)[:500]})
             await journal.flush()
@@ -917,7 +917,7 @@ class Runner:
     def _gateway_probe(self, stage_input: StageInput, journal: EventJournal) -> GatewayProbe | None:
         """Asked once, after a turn that ended in an error naming no refusal (S65-35): an agent that drops the
         provider's error (opencode, #1742) no longer hides a budget refusal. A subscription run has no gateway
-        to ask (ADR 0227 §3)."""
+        to ask (ADR 0241 §3)."""
         if self.subscription:
             return None
         return GatewayProbe(
@@ -925,13 +925,13 @@ class Runner:
         )
 
     def _agent_unset(self) -> frozenset[str]:
-        """What the agent never gets: for a subscription run, the gateway's variables (ADR 0227 §5), which
+        """What the agent never gets: for a subscription run, the gateway's variables (ADR 0241 §5), which
         would choose another credential than the one the run was placed for; for a gateway run, every
         subscription token, from the runner's environment or the step's launch environment alike (§4)."""
         return GATEWAY_VARIABLES if self.subscription else ALL_TOKEN_VARIABLES
 
     async def _refuse_off_an_outpost(self, journal: EventJournal) -> RunOutcome | None:
-        """ADR 0227 §2: a subscription is used at one place, its person's own outpost, whose daemon starts
+        """ADR 0241 §2: a subscription is used at one place, its person's own outpost, whose daemon starts
         the runner with `TRANIBOR_RUN_PLACE=outpost:<id>` for a run it claimed. Started by anything else (a
         platform executor, a hand-made start, a stale template), the run stops before anything of it starts:
         the orchestrator refuses first (`start_run`), the runner repeats it on its own."""
@@ -954,7 +954,7 @@ class Runner:
         return RunOutcome(Exit.SUBSCRIPTION_OFF_RUNNER, detail=detail)
 
     async def _subscription_in_the_push(self, workspace: Workspace, since: str) -> dict[str, Any] | None:
-        """Why a subscription run's push is refused (ADR 0227 §6): its commits since `since` (messages and
+        """Why a subscription run's push is refused (ADR 0241 §6): its commits since `since` (messages and
         patches, a merge's against its first parent) or the whole difference since `since` hold the token's
         exact value or a subscription shape, or could not be read. The answer names the shapes, never a
         value; `None`: nothing found, or a gateway run, whose push is not read."""
@@ -970,7 +970,7 @@ class Runner:
         return {"ok": False, "refused": PUSH_REFUSED_REASON, "exact_value": exact, "shapes": shapes}
 
     def _subscription_in_output(self, filename: str, data: bytes) -> dict[str, Any] | None:
-        """Why a subscription run's deliverable is not uploaded (ADR 0227 §6): its bytes, or its name, which
+        """Why a subscription run's deliverable is not uploaded (ADR 0241 §6): its bytes, or its name, which
         the upload's URL carries, hold the token's exact value or a subscription shape. The answer names the
         file and the shapes, never a value; `None`: nothing found, or a gateway run, whose deliverables are
         not read."""
@@ -1061,7 +1061,7 @@ class Runner:
         egress credentials — each held here, none in the agent's container. The model listener counts no
         turn (`max_turns` is the turn guard's) and the gateway keeps enforcing the run's budget. A run on its
         person's subscription gets no model listener: its vendor CLI reaches its provider itself, through the
-        CONNECT tunnel, which no platform component terminates (ADR 0227 §5). Stopped with the run by
+        CONNECT tunnel, which no platform component terminates (ADR 0241 §5). Stopped with the run by
         `agent_listeners`. `None`: they are serving (or the agent is the runner's child)."""
         if self.launcher is None:
             return None
@@ -1112,7 +1112,7 @@ class Runner:
         """The agent's launch plan and environment, from the step as the agent may see it. Under
         `container` (ADR 0146 §7) that is a copy with the loopback addresses and the loopback key, never
         the run's gateway key nor an MCP server's headers (the runner's own copy keeps them), and the
-        proxy variables name the loopback CONNECT proxy. On its person's subscription (ADR 0227 §3-5) the
+        proxy variables name the loopback CONNECT proxy. On its person's subscription (ADR 0241 §3-5) the
         vendor's CLI runs on the provider's own model id, under a configuration directory of the runner's
         inside the run's home, with its person's token, handed by name here and nowhere else."""
         self.agent_proxy_env = {}
@@ -1598,7 +1598,7 @@ class Runner:
         `artifacts.files` — what the runner stored, never what the agent claims. A declared file that
         was not stored fails a `done` step: the platform does not take the deck on the agent's word.
 
-        A subscription run's file that holds its person's token or a shape is not uploaded at all (ADR 0227
+        A subscription run's file that holds its person's token or a shape is not uploaded at all (ADR 0241
         §6): scrubbed on its way, it would reach the platform altered, and the digest the platform checks
         would refuse it with a reason that says nothing of the token. It is journaled `outputs.refused`, and
         a `done` step fails with `subscription_credential_in_output`."""
@@ -1859,7 +1859,7 @@ class Runner:
             await client.post_result(result)
         except Exception as exc:  # the orchestrator reads the result from the journal instead
             await journal.record("result.post_failed", {"error": str(exc)[:300]})
-        # Sends what is left: the failure above, and what the result's own post had scrubbed (ADR 0227 §6).
+        # Sends what is left: the failure above, and what the result's own post had scrubbed (ADR 0241 §6).
         # Nothing at all for a gateway run whose result was posted.
         await journal.flush()
         return result
@@ -1944,7 +1944,7 @@ def _diagnosis_without_result(
 class _Refusal:
     """What refuses every further turn of a run, and how the run then ends: the gateway's budget refusal
     (S27-01), or the vendor's CLI signed out of its person's subscription, or that subscription at its usage
-    limit (ADR 0227 §8)."""
+    limit (ADR 0241 §8)."""
 
     reason: str
     exit_code: Exit
@@ -1962,7 +1962,7 @@ async def _turn(
     """One prompt turn; then the gateway's budget refusal, if the agent met one (S27-01). A turn that
     ended in an error naming none asks the gateway itself (S65-35): an agent may drop the refusal. On its
     person's `subscription` the CLI signed out, then its plan at its limit, come first: the run has no
-    gateway (ADR 0227 §3, §8)."""
+    gateway (ADR 0241 §3, §8)."""
     await agent.prompt(text, timeout=timeout)
     if subscription is not None and (stopped := _subscription_stopped(agent, subscription)) is not None:
         return stopped
@@ -1981,7 +1981,7 @@ def _budget_refusal(agent: Any) -> str | None:
 
 
 def _subscription_stopped(agent: Any, provider: SubscriptionProvider) -> _Refusal | None:
-    """What stops a run on its person's `provider` subscription after a turn (ADR 0227 §8): its vendor's CLI
+    """What stops a run on its person's `provider` subscription after a turn (ADR 0241 §8): its vendor's CLI
     signed out, then its plan at its usage limit. Either refuses every further turn, and the run ends with
     the reason that sends it to its person."""
     if (said := _signed_out(agent)) is not None:
@@ -1994,7 +1994,7 @@ def _subscription_stopped(agent: Any, provider: SubscriptionProvider) -> _Refusa
 
 
 def _at_its_limit(agent: Any) -> str | None:
-    """What says a subscription run's plan is at its usage limit (the S87-07 fixture's prefixes): the message
+    """What says a subscription run's plan is at its usage limit (the S89-07 fixture's prefixes): the message
     of an ACP error a turn failed with, or the last thing the agent said, since nothing follows the CLI's
     synthetic message. Read for a subscription run only (`_subscription_stopped`)."""
     outcome: PromptOutcome = agent.outcome
@@ -2002,7 +2002,7 @@ def _at_its_limit(agent: Any) -> str | None:
 
 
 def _signed_out(agent: Any, *more: str) -> str | None:
-    """What says a subscription run's vendor CLI is signed out (ADR 0227 §8, the S87-07 fixture): ACP's
+    """What says a subscription run's vendor CLI is signed out (ADR 0241 §8, the S89-07 fixture): ACP's
     `auth_required`, or its "Please run /login" in an error (`more`, the pre-flight's), a prompt's error, its
     error output or, when it called no tool (signed out, it never reached its model), what it said."""
     outcome: PromptOutcome = agent.outcome
@@ -2027,7 +2027,7 @@ def _stop(
     A refusal comes first: the agent's silence, or its failure, is then the gateway's doing, and
     `reason="budget"` is what keeps the workflow from retrying it with a fresh key; or its CLI is signed out
     of its person's subscription, `subscription_login_required`, or that subscription is at its usage limit,
-    `subscription_limit` (ADR 0227 §8): the interpreter never retries either."""
+    `subscription_limit` (ADR 0241 §8): the interpreter never retries either."""
     if refused is not None and (result is None or result.status is StageStatus.FAILED):
         return refused.exit_code, refused.reason, refused.detail
     if result is None:

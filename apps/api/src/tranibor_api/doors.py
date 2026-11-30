@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A personal installation's two doors, named by the edge, and a session cookie per door (ADR 0228 §5, §6).
+"""A personal installation's two doors, named by the edge, and a session cookie per door (ADR 0242 §5, §6).
 
 A personal installation is reached by two doors: the loopback door, the computer it runs on
-(`http://127.0.0.1`), and the relay door, a phone through the relay of ADR 0230. The edge (Caddy, in
+(`http://127.0.0.1`), and the relay door, a phone through the relay of ADR 0244. The edge (Caddy, in
 `deploy/personal/`) listens once per door and writes `X-Choregos-Door: loopback` or `relay` from the
 LISTENER a request came through, over whatever the client sent. The door is never read from `Host`: a
 client through the relay chooses its `Host`, and `Host: 127.0.0.1` would otherwise be the computer.

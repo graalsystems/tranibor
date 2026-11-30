@@ -188,13 +188,13 @@ class Settings(BaseSettings):
     session_secret_previous: str = ""
     session_cookie: str = "choregos_session"
     session_max_age_s: int = 8 * 3600
-    #: A personal installation's owner key (ADR 0228 §4, `TRANIBOR_OWNER_PUBLIC_KEY_FILE`): the file holding
+    #: A personal installation's owner key (ADR 0242 §4, `TRANIBOR_OWNER_PUBLIC_KEY_FILE`): the file holding
     #: the PEM public half of the Ed25519 key `choregos local init` generated; the private half never leaves
     #: the installation's data directory. Read in the personal posture only, where `POST /auth/owner` checks
     #: an owner ticket against it; a file that is set and unreadable stops the start-up. Empty: no owner
     #: ticket opens anything.
     owner_public_key_file: str = ""
-    #: The console's address on a personal installation's loopback door (`TRANIBOR_LOOPBACK_URL`, ADR 0228
+    #: The console's address on a personal installation's loopback door (`TRANIBOR_LOOPBACK_URL`, ADR 0242
     #: §5), `http://127.0.0.1:<port>`: an origin of the console beside its public address (the relay's), so
     #: that a change made with the loopback door's cookie is accepted from it. Empty: none.
     loopback_url: str = ""
@@ -507,9 +507,9 @@ class Settings(BaseSettings):
     #: moment it is placed, whatever becomes of it.
     outposts_calls_per_minute_per_outpost: int = Field(default=600, ge=1)
     outposts_calls_per_minute_per_organisation: int = Field(default=2400, ge=1)
-    #: `TRANIBOR_PERSONAL_RUNNERS` (ADR 0226 §2): whether a person may enrol their own machines as their
+    #: `TRANIBOR_PERSONAL_RUNNERS` (ADR 0240 §2): whether a person may enrol their own machines as their
     #: personal runner through `/me/runners`, which answers 404 when it is off. Unset, it follows the
-    #: posture: on in a personal installation (`TRANIBOR_ENV=personal`, ADR 0228), off everywhere else; an
+    #: posture: on in a personal installation (`TRANIBOR_ENV=personal`, ADR 0242), off everywhere else; an
     #: operator may set it either way. Read it through `personal_runners_on`. An enrolment token still
     #: needs outposts on (`TRANIBOR_OUTPOSTS`).
     personal_runners: bool | None = None
@@ -623,7 +623,7 @@ class Settings(BaseSettings):
         Always in staging/prod; and in any environment whose public or API URL is https, because
         a deployment behind a TLS-terminating ingress is served over HTTPS whatever `env` says
         (a dev tenant on https must not send its session cookie in clear on a stray http hop).
-        A personal installation (ADR 0228) is served on http://127.0.0.1 by its loopback door: its
+        A personal installation (ADR 0242) is served on http://127.0.0.1 by its loopback door: its
         other cookies follow its URLs here, and its session cookie follows the door each request came
         through (`doors.py`: none on the loopback door, `Secure` on the relay door).
         """
@@ -633,7 +633,7 @@ class Settings(BaseSettings):
     @property
     def personal_runners_on(self) -> bool:
         """Whether `/me/runners` is served: `TRANIBOR_PERSONAL_RUNNERS` when it is set, otherwise the
-        personal posture's (ADR 0226 §2, ADR 0228)."""
+        personal posture's (ADR 0240 §2, ADR 0242)."""
         return is_personal(self.env) if self.personal_runners is None else self.personal_runners
 
     @property

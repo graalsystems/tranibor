@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A person's own runner, as its owner reaches it (ADR 0226 §1-2): `/me/runners`.
+"""A person's own runner, as its owner reaches it (ADR 0240 §1-2): `/me/runners`.
 
 A personal runner is a personal outpost, one per person and organisation, whose instances are that
 person's machines and which runs that person's runs only. Its owner, and no one else, creates it (on their
@@ -9,9 +9,9 @@ printed, pauses, resumes and revokes it. The gestures are the management routes'
 and nothing of it (`routers/outposts.py`). Another person's runner is a 404 here, as an unknown one is.
 
 Every route answers 404 while `TRANIBOR_PERSONAL_RUNNERS` is off: it is on by default in the personal
-posture (ADR 0228) and off elsewhere.
+posture (ADR 0242) and off elsewhere.
 
-On a hosted deployment the daemon enrols through the device flow (ADR 0234 §10): its `runner` session reaches
+On a hosted deployment the daemon enrols through the device flow (ADR 0248 §10): its `runner` session reaches
 the enrolment and the approval here and nothing else (`deps.refuse_outside_the_runner_routes`), and it is
 spent on one enrolment. It issues one token, in the organisation the person approved it for; it approves the
 instance that token enrolled, and only with the fingerprint the person approved on `/device`, which the door
@@ -58,7 +58,7 @@ DEVICE_FLOW = {"via": "device_flow"}
 
 
 async def _runner_grant(session: AsyncSession, principal: Principal) -> UserSession | None:
-    """The grant of the caller's `runner` session (ADR 0234 §10), or `None` for any other caller."""
+    """The grant of the caller's `runner` session (ADR 0248 §10), or `None` for any other caller."""
     if principal.credential != RUNNER_CREDENTIAL:
         return None
     row = await session.get(UserSession, principal.session_id) if principal.session_id else None
@@ -109,7 +109,7 @@ async def create_my_runner_enrolment(
     org: str, session: Db, principal: Me, body: OutpostEnrolmentCreate | None = None
 ) -> OutpostEnrolmentCreated:
     """An enrolment token for one of the caller's machines, shown once, creating their runner in this
-    organisation the first time (ADR 0226 §1-2)."""
+    organisation the first time (ADR 0240 §1-2)."""
     runners.require_served()
     grant = await _runner_grant(session, principal)
     if grant is not None:

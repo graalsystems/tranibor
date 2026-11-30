@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""S87-09: "production" is spelled in one place, `tranibor_core.production` (ADR 0228).
+"""S89-09: "production" is spelled in one place, `tranibor_core.production` (ADR 0242).
 
 Thirteen modules used to write their own `{"staging", "prod"}`. A personal installation
 (`TRANIBOR_ENV=personal`) is production too: every refusal those sets carried must reach it, and a module
@@ -57,7 +57,7 @@ def test_production_is_spelled_only_in_tranibor_core_production() -> None:
     offences = [offence for path in files for offence in _offences(path)]
     assert not offences, (
         'a module spells production as {"staging", "prod"}: call tranibor_core.production.is_production() '
-        f"so that a personal installation (ADR 0228) is production there too: {offences}"
+        f"so that a personal installation (ADR 0242) is production there too: {offences}"
     )
 
 

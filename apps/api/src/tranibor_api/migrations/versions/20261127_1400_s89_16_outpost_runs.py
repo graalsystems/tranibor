@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The door's runs lane: `outpost_runs`, an offer claimed once (S87-16, ADR 0226 §4-5)
+"""The door's runs lane: `outpost_runs`, an offer claimed once (S89-16, ADR 0240 §4-5)
 
 A run placed on a person's runner is a row of `outpost_runs`: its id is the run's (or a conversation turn's),
 its outpost the work owner's personal outpost, its state `offered` until one instance claims it, then
@@ -13,7 +13,7 @@ Row-level security, as an outpost's other own rows:
 - forced, with `outpost_runs_org_isolation` as `outpost_calls` has it: the session's organisation scope holds
   the row's organisation, and the session names the row's outpost (`app.current_outpost`), so a session that
   names none sees none of them, the platform's scope included;
-- `outpost_runs_personal_owner`, RESTRICTIVE, as `20261127_1200_s87_15_personal_outposts` wrote it for
+- `outpost_runs_personal_owner`, RESTRICTIVE, as `20261127_1200_s89_15_personal_outposts` wrote it for
   `outpost_calls`: a personal outpost's offers exist under the platform's scope (`*`), for the door, which
   marks its own sessions (`app.current_door = 'outposts'`), and for a session of the outpost's owner; for no
   other person, and for no session that merely names no person.
@@ -124,7 +124,7 @@ BEGIN
      OR NEW.max_minutes IS DISTINCT FROM OLD.max_minutes
      OR NEW.lease_s IS DISTINCT FROM OLD.lease_s
      OR NEW.expires_at IS DISTINCT FROM OLD.expires_at THEN
-    RAISE EXCEPTION 'outpost_runs: what an offer names is written once, at its placement (ADR 0226 §4)'
+    RAISE EXCEPTION 'outpost_runs: what an offer names is written once, at its placement (ADR 0240 §4)'
       USING ERRCODE = 'insufficient_privilege';
   END IF;
   RETURN NEW;
