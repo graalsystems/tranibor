@@ -150,6 +150,27 @@ def test_the_uploads_already_there_are_read_on_every_page_of_the_documents(manif
     assert "= 6 unchanged" in result.output
 
 
+def test_an_api_without_the_documents_route_is_read_from_the_base(manifest: Path) -> None:
+    """An API older than the paged route answers its path 405; its base still lists them inline."""
+    with respx.mock(assert_all_called=False) as mock:
+        mock.get(KB + "/acme").mock(return_value=Response(200, json=_existing()))
+        mock.get(KB + "/acme/documents").mock(
+            return_value=Response(405, json={"detail": "Method Not Allowed"})
+        )
+        result = _run("knowledge", "apply", "-f", str(manifest))
+        assert result.exit_code == 0, result.output
+        assert _mutations(mock) == []
+
+
+def test_another_refusal_of_the_documents_route_stops_the_plan(manifest: Path) -> None:
+    with respx.mock(assert_all_called=False) as mock:
+        mock.get(KB + "/acme").mock(return_value=Response(200, json=_existing()))
+        mock.get(KB + "/acme/documents").mock(return_value=Response(403, json={"detail": "forbidden"}))
+        result = _run("knowledge", "apply", "-f", str(manifest))
+        assert result.exit_code != 0
+        assert _mutations(mock) == []
+
+
 def test_an_eval_case_names_its_section_and_a_second_apply_still_changes_nothing(manifest: Path) -> None:
     section = "Offers > Pricing"
     text = manifest.read_text().replace(
