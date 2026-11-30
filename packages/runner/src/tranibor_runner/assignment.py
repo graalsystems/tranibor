@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A warm runner waits for its run (`choregos-runner await-assignment`, ADR 0016, ADR 0053).
+"""A warm runner waits for its run (`tranibor-runner await-assignment`, ADR 0016, ADR 0053).
 
 In a warm sandbox the runner starts BEFORE any run exists: no run id, no token, no git
 identity. It makes an X25519 key pair in memory, prints the public key on one line of its stdout

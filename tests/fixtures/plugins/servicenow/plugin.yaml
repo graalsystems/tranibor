@@ -9,7 +9,7 @@
 # itself is `tests/fixtures/plugin_fakes/servicenow.json`, a recording of that commit's server on its
 # fake instance. Once servicenow is published with `matrix_cases` and `fake` and the offline lock
 # carries it, this directory goes.
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Plugin
 metadata:
   name: servicenow

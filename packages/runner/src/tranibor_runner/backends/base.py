@@ -82,7 +82,7 @@ class Backend:
 
     @staticmethod
     def mcp_servers(stage_input: StageInput) -> list[dict[str, Any]]:
-        """MCP servers mounted in the session: `choregos-tools` and the memory."""
+        """MCP servers mounted in the session: `tranibor-tools` and the memory."""
         servers: list[dict[str, Any]] = []
         for name, server in stage_input.tools.mcp.items():
             if server.url:

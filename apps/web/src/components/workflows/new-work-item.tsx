@@ -30,7 +30,11 @@ export function NewWorkItemForm({
   tracker: TrackerInfo;
   onDone: (item: WorkItemDto) => void;
 }) {
-  const [workflow, setWorkflow] = useState(initial);
+  const [picked, setWorkflow] = useState(initial);
+  // The board can open this form before its list of workflows has loaded: `initial` is then empty and
+  // the list too. A choice frozen at that moment would read no definition, so no field and no file
+  // control. Until the person picks a workflow the list holds, the choice follows the props.
+  const workflow = picked && (workflows.length === 0 || workflows.includes(picked)) ? picked : initial || workflows[0] || "";
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [size, setSize] = useState<"S" | "M" | "L" | "XL" | "">("");
