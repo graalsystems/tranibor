@@ -331,12 +331,13 @@ jobs:
           echo "::endgroup::"
 
   servicenow-live:
-    name: ServiceNow plugin and the core's plugin tracker against a real instance
+    name: ServiceNow plugin and the core's trackers against a real instance
     # Plan P1 asks for fourteen green nights of ServiceNow (S80-20). Two suites, on the instance whose
     # URL and least-privilege integration user (the plugin procedure's three roles, never admin or itil)
     # are the repository's secrets: the plugin's own live suite, from the agents repository's commit
-    # that published the server image below, and the core's `tracker/plugin` adapter through that image
-    # (tests/live/test_servicenow_live.py). The night skips, with a reason named in its summary
+    # that published the server image below, the core's `tracker/plugin` adapter through that image
+    # (tests/live/test_servicenow_live.py), and the core's built-in `tracker/servicenow` adapter, straight
+    # to the instance (tests/live/test_servicenow_tracker_live.py, ADR 0228). The night skips, with a reason named in its summary
     # (`secrets-absent`, `instance-hibernating`), only when the secrets are not set or a Personal
     # Developer Instance sleeps (it answers a page or a redirect, not JSON); anything else that goes
     # wrong is red, a wrong password included. Runbook: docs/runbooks/servicenow-nightly.md. Forks have
@@ -349,13 +350,17 @@ jobs:
       # (tests/architecture/test_supply_chain_pinned.py), and the commit it was built from.
       SERVICENOW_IMAGE: ghcr.io/graalsystems/tranibor-agents/servicenow-mcp:0.2.22@sha256:7c92039585542231604ddbf882c4362be55cc09e161eb9770695ea475f72947b
       AGENTS_REF: fe9e75ae88cfa9b9a30f0d15386250d06431f5fa
-      # Both suites file in a group no deployment watches: the dev deployment's triage project watches the
+      # The suites file in a group no deployment watches: the dev deployment's triage project watches the
       # instance's Service Desk, opened the suites' incidents as work items and reopened them one second after
       # their resolve (graalsystems/tranibor-agents#66). One member, so that a change's group approval waits.
       TRANIBOR_LIVE_SERVICENOW_GROUP: Tranibor CI
       TRANIBOR_LIVE_SERVICENOW_URL: ${{ secrets.TRANIBOR_LIVE_SERVICENOW_URL }}
       TRANIBOR_LIVE_SERVICENOW_USERNAME: ${{ secrets.TRANIBOR_LIVE_SERVICENOW_USERNAME }}
       TRANIBOR_LIVE_SERVICENOW_PASSWORD: ${{ secrets.TRANIBOR_LIVE_SERVICENOW_PASSWORD }}
+      # The CI user's OAuth client (client credentials), optional: unset, the built-in tracker's OAuth test
+      # skips and names why; set, it carries an incident by OAuth too (runbook, "The CI nightly").
+      TRANIBOR_LIVE_SERVICENOW_CLIENT_ID: ${{ secrets.TRANIBOR_LIVE_SERVICENOW_CLIENT_ID }}
+      TRANIBOR_LIVE_SERVICENOW_CLIENT_SECRET: ${{ secrets.TRANIBOR_LIVE_SERVICENOW_CLIENT_SECRET }}
       # Past the gate, nothing may skip for want of a variable.
       TRANIBOR_LIVE_REQUIRED: servicenow
     steps:
@@ -434,10 +439,13 @@ jobs:
         env:
           TRANIBOR_LIVE_SERVICENOW_MCP_URL: http://127.0.0.1:18080/mcp
         run: uv run pytest tests/live/test_servicenow_live.py -q -m live -rs
+      - name: the core's built-in ServiceNow tracker, on the instance (ADR 0228)
+        if: steps.gate.outputs.skip == ''
+        run: uv run pytest tests/live/test_servicenow_tracker_live.py -q -m live -rs
       - name: the night's verdict
         if: steps.gate.outputs.skip == ''
         run: |
-          printf '### ServiceNow live: green\n\nBoth suites passed on the instance.\n' >> "$GITHUB_STEP_SUMMARY"
+          printf '### ServiceNow live: green\n\nThe three suites passed on the instance.\n' >> "$GITHUB_STEP_SUMMARY"
       - name: logs of the server
         if: always() && steps.gate.outputs.skip == ''
         run: docker logs servicenow 2>&1 | tail -150 || true

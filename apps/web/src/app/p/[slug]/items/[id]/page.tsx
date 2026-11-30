@@ -171,6 +171,15 @@ export default function WorkItemPage({ params }: { params: Promise<{ slug: strin
             <a href="#decision" className={buttonClasses("accent", "sm")}>
               {next.action.label}
             </a>
+          ) : next.action?.kind === "start" ? (
+            <ConfirmedGesture
+              ton="accent"
+              question="Start this ticket? Its workflow runs from its first step, and agents may spend from its budget."
+              confirmer="Start"
+              action={() => control("mark_agent_ready")}
+            >
+              Start
+            </ConfirmedGesture>
           ) : next.action?.kind === "replay" || parked(journey.data) ? (
             <ConfirmedGesture
               ton="accent"
