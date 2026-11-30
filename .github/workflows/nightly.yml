@@ -361,6 +361,9 @@ jobs:
       # skips and names why; set, it carries an incident by OAuth too (runbook, "The CI nightly").
       TRANIBOR_LIVE_SERVICENOW_CLIENT_ID: ${{ secrets.TRANIBOR_LIVE_SERVICENOW_CLIENT_ID }}
       TRANIBOR_LIVE_SERVICENOW_CLIENT_SECRET: ${{ secrets.TRANIBOR_LIVE_SERVICENOW_CLIENT_SECRET }}
+      # The catalog item the CI user orders (its sys_id), optional: unset, the built-in tracker's catalog test
+      # skips and names why; set, a request item is ordered and carried every night (runbook, "The CI nightly").
+      TRANIBOR_LIVE_SERVICENOW_CATALOG_ITEM: ${{ secrets.TRANIBOR_LIVE_SERVICENOW_CATALOG_ITEM }}
       # Past the gate, nothing may skip for want of a variable.
       TRANIBOR_LIVE_REQUIRED: servicenow
     steps:

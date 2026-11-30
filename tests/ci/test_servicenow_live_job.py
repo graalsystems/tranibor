@@ -69,6 +69,13 @@ def test_the_credentials_are_secrets_and_past_the_gate_nothing_skips() -> None:
     assert env["TRANIBOR_LIVE_REQUIRED"] == "servicenow", "past the gate, a missing variable fails"
 
 
+def test_the_catalog_item_reaches_the_suite_from_the_secrets() -> None:
+    """The catalog test skips without its item, so a job that stopped passing it would stay green while the
+    request item went unproven every night: it is read from the repository's secrets."""
+    variable = "TRANIBOR_LIVE_SERVICENOW_CATALOG_ITEM"
+    assert str(_job()["env"].get(variable, "")).replace(" ", "") == f"${{{{secrets.{variable}}}}}"
+
+
 def test_the_server_image_and_the_plugin_source_are_pinned() -> None:
     env = _job()["env"]
     image = str(env["SERVICENOW_IMAGE"])

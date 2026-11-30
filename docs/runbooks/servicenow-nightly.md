@@ -109,11 +109,24 @@ prove the platform's path (the poll, the agent, the write-back), which the deplo
   (the CI user's OAuth client `Tranibor CI`, `default_grant_type = client_credentials`, built on the instance
   2026-11-30): the field the Table API must set is `oauth_entity.default_grant_type`, not `inbound_grant_type`,
   and the token endpoint answers `401` for a minute after the entity is created or changed, then `200`.
-- **A request item** (`test_a_request_item_is_carried_when_an_admin_files_it`). The integration user cannot
-  file a request item (its insert is refused, 403 `ACL Exception Insert Failed`): one comes from a catalog
-  order. The test needs an admin to file it, read from the optional `TRANIBOR_LIVE_SERVICENOW_CLEANUP_USERNAME`
-  and `_PASSWORD`; unset, it skips. The admin password is never a repository secret (too broad for CI): run the
-  test by hand with the admin supplied out of band (proven once, 2026-11-30, RITM0010022).
+- **A request item, ordered from the catalog** (`test_a_request_item_ordered_from_the_catalog`, optional
+  secret `TRANIBOR_LIVE_SERVICENOW_CATALOG_ITEM`). The integration user cannot file a request item through the
+  Table API (its insert is refused, 403 `ACL Exception Insert Failed`): it orders one, as a person does, through
+  the Service Catalog API (`POST /api/sn_sc/servicecatalog/items/<sys_id>/order_now`), then the tracker reads
+  the item, finds it in the group's poll, moves it to `Work in Progress` with a work note and closes it
+  `Closed Complete`. Unset, the test skips and says so. To make the item, as the instance's admin: *Service
+  Catalog → Maintain Items → New*, name `Tranibor CI request`, catalog **Service Catalog**, any category, **no
+  flow and no workflow** (nothing but the suite moves the item), no price, no variables, **Fulfillment group**
+  `Tranibor CI`; its **Available for** must let the CI user order it. Save, copy its sys_id, then
+  `gh secret set TRANIBOR_LIVE_SERVICENOW_CATALOG_ITEM` and run the job alone. Two answers to read: a `403` on
+  the order is the item's **Available for**; the test failing on the poll means the request item was filed
+  without the group, which the item's fulfilment group or its flow must set (the CI user may not write a
+  request item's group). The order also files a request (`REQ…`); the test does not check that it closes with
+  its only item.
+- **A request item, filed by an admin** (`test_a_request_item_is_carried_when_an_admin_files_it`), by hand only:
+  it needs an admin, read from the optional `TRANIBOR_LIVE_SERVICENOW_CLEANUP_USERNAME` and `_PASSWORD`; unset,
+  it skips. The admin password is never a repository secret (too broad for CI): run the test by hand with the
+  admin supplied out of band (proven once, 2026-11-30, RITM0010022).
 - Run it alone: `gh workflow run nightly.yml -f job=servicenow-live` (the other jobs are left out).
 - Rotate its password: reset `choregos.ci`'s password as the instance's admin, then
   `gh secret set TRANIBOR_LIVE_SERVICENOW_PASSWORD` from a file or the environment, never on the command line.
