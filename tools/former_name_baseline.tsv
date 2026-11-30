@@ -1416,7 +1416,7 @@
 6	tests/live/test_gitlab_live.py
 1	tests/live/test_injection_classifier_live.py
 1	tests/live/test_keycloak_exchange_live.py
-3	tests/live/test_llm_guard_live.py
+5	tests/live/test_llm_guard_live.py
 5	tests/live/test_otel_collector_live.py
 12	tests/live/test_servicenow_live.py
 1	tests/live/test_vault_transit_temporal_keys_live.py
