@@ -192,7 +192,7 @@ class HubbleCli:
         return command
 
     async def flows(self, selection: FlowFilter) -> list[dict[str, Any]]:
-        with tempfile.TemporaryDirectory(prefix="choregos-hubble-") as directory:
+        with tempfile.TemporaryDirectory(prefix="tranibor-hubble-") as directory:
             files: dict[str, str] = {}
             for name, pem in (("ca", self.ca_cert), ("cert", self.client_cert), ("key", self.client_key)):
                 if pem:

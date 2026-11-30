@@ -149,7 +149,7 @@ class FakeSandboxCluster:
 
     def _new_pod(self, sandbox: FakeSandbox) -> FakePod:
         pod = FakePod(name=sandbox.name, ip=f"10.0.0.{next(self._ids)}", sandbox=sandbox.name)
-        if self.publish_keys:  # what `choregos-runner await-assignment` prints at boot
+        if self.publish_keys:  # what `tranibor-runner await-assignment` prints at boot
             pod.private, public = new_key()
             pod.log.append(key_line(public))
         sandbox.pods.append(pod)
