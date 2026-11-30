@@ -587,6 +587,60 @@ appending at each line and flushes each line to the disk, so a rotation by renam
 How long you keep it is your decision. Mind where it lives: when its disk is full the daemon stops
 ([above](#when-the-disk-refuses-a-record)).
 
+## The native binary, on Linux and macOS
+
+A person's runner ([ADR 0226](adr/0226-a-person-s-own-machine-runs-that-person-s-runs.md)) runs on that person's
+own computer, which may have no Python. For it the daemon is also built as **one native file**, with Nuitka, as
+the `choregos` command line is ([ADR 0151](adr/0151-the-cli-ships-as-native-binaries.md)): nothing to install
+beside it. Four files, one per platform, under names that carry no version:
+
+| File | Platform |
+| :-- | :-- |
+| `choregos-outpost-linux-x86_64` | Linux on Intel or AMD (glibc 2.28 and later when built in the manylinux image) |
+| `choregos-outpost-linux-arm64` | Linux on ARM |
+| `choregos-outpost-macos-arm64` | macOS on Apple silicon |
+| `choregos-outpost-macos-x86_64` | macOS on Intel |
+
+The file holds the daemon and the runner it starts for each run in native mode, the agent its child
+(ADR 0226 §10): called with the word `runner` first, the same file is the runner. Native mode itself is not
+served by this version (S87-51); docker mode does not use that word. Copy the file somewhere on your PATH under
+the daemon's own name, and every command of this page works as written:
+
+```bash
+install -m 0755 choregos-outpost-linux-x86_64 /usr/local/bin/choregos-outpost
+choregos-outpost --version
+choregos-outpost doctor --json
+```
+
+**What it never carries.** The API, the orchestrator, SQLAlchemy and Temporal are not in the file: the build
+walks every import the daemon and the runner can reach, those made inside a function included, and stops,
+naming the chain of imports, when it would pull one of them in; Nuitka's own report of what it compiled is
+read again afterwards. Each built file is then started where no Python is, and must print its version, answer
+`doctor --json` with the checks of its policy, its records, a door and the clock passing, and run the runner's
+commands from the same file.
+
+**Windows has no native binary.** The daemon's journal and the runner's launcher are POSIX-only (ADR 0226
+§10). On Windows, run `choregos-outpost-linux-x86_64` inside WSL2, or the runner's container in docker mode,
+which `choregos local up` starts there ([ADR 0229](adr/0229-surfaces-may-install-and-supervise-a-personal-installation-and-its-runner.md)
+§3). The build refuses a Windows target and says the same.
+
+**Unsigned, for now.** No code-signing certificate exists until BLOCKERS S62-07 is resolved, so these files
+are unsigned and the build passes no signing option for them, whatever the machine holds. A macOS binary
+carries Nuitka's ad hoc signature only, which Apple silicon needs to run it at all; Gatekeeper refuses one a
+browser downloaded until you remove its quarantine (`xattr -d com.apple.quarantine <file>`), and `curl` sets
+none. Check its sha256 against the one published beside it before you run it.
+
+**Building one.** A build makes the file of the machine it runs on; Nuitka does not cross-compile:
+
+```bash
+python3 tools/cli_binary/build.py --target outpost              # this machine's, into dist/outpost/
+python3 tools/cli_binary/build.py --target outpost --manylinux  # Linux: in the manylinux_2_28 image
+python3 tools/cli_binary/smoke.py dist/outpost/choregos-outpost-linux-x86_64 --expect-version 0.29.5
+```
+
+`make outpost-binary` and `make outpost-binary-smoke` do the same. The release does not publish these files
+yet, and the stack does not serve them: `choregos local` fetching the runner at the stack's version is S87-29.
+
 ## Installing with the chart `choregos-outpost`
 
 The daemon ships as a container image, `ghcr.io/graalsystems/tranibor-outpost`, and as a Helm
@@ -737,6 +791,10 @@ Not proven:
 - **The chart beyond one install.** An upgrade, a second replica, a restart on the same claim, a
   storage class other than kind's and a network plugin other than Calico are not shown.
 - **A rotation of the door's key** with real outposts.
+- **The native binary itself.** No file has yet been built to the end and started: what holds today is the
+  build's walk of the imports and the smoke test's checks run against the daemon's own code. No CI job builds
+  the files, the release does not publish them ([above](#the-native-binary-on-linux-and-macos)), and none of
+  them is signed.
 
 Read this page as what the code is written and tested to do, on a bench and on a test cluster, not as
 what has been operated.

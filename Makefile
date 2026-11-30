@@ -111,6 +111,17 @@ cli-binary-smoke:  ## Smoke-test it where no Python is available (Linux: also in
 	  --expect-version $$(sed -n 's/^version = "\(.*\)"$$/\1/p' packages/cli/pyproject.toml) \
 	  $(if $(filter Linux,$(shell uname -s)),--container debian:bookworm-slim,)
 
+# The native `choregos-outpost` of this machine, the daemon plus the runner (S87-26): Linux and macOS only.
+.PHONY: outpost-binary
+outpost-binary:  ## Build the native `choregos-outpost` binary of this machine into dist/outpost/ (Nuitka)
+	python3 tools/cli_binary/build.py --target outpost $(CLI_BINARY_FLAGS)
+
+.PHONY: outpost-binary-smoke
+outpost-binary-smoke:  ## Smoke-test it where no Python is available: --version, doctor --json, the runner
+	python3 tools/cli_binary/smoke.py dist/outpost/$$(python3 -c "import sys; sys.path.insert(0, 'tools/cli_binary'); import build; print(build.file_name(*build.host_target(), build.OUTPOST))") \
+	  --expect-version $$(sed -n 's/^version = "\(.*\)"$$/\1/p' packages/outpost/pyproject.toml) \
+	  $(if $(filter Linux,$(shell uname -s)),--container debian:bookworm-slim,)
+
 .PHONY: headroom-lock
 # certifi is exempt from the 14 days: 2026.10.19 removes root CAs with compromised keys
 # (GHSA-6q48-6c7w-9gw2, CRITICAL, #856), and Trivy refuses the image without it. The exemption
