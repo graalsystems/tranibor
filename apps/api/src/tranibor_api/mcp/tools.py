@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import __version__
@@ -31,7 +31,7 @@ from ..db.models import HumanRequest, Organization, Project, Run, WorkItem
 from ..deps import resolve_project
 from ..errors import ApiError
 from ..extensions import human_tool_providers
-from ..knowledge.marked import readable
+from ..knowledge.marked import readable, readable_ids
 from ..rbac import Permission
 from ..schemas import WorkItemCreate
 from ..services import (
@@ -147,6 +147,9 @@ async def _visible_projects(ctx: Context) -> list[tuple[Project, str]]:
         return [(ctx.project, ctx.org)]
     principal = ctx.caller.principal
     orgs = set(principal.org_roles) | {key.split("/", 1)[0] for key in principal.project_roles}
+    if ctx.org is not None:
+        # The context organisation is a fence (S63-42): the chat's discussion belongs to one organisation.
+        orgs &= {ctx.org}
     if not orgs:
         return []
     rows = await ctx.session.execute(
@@ -179,8 +182,32 @@ async def _project(ctx: Context, arguments: dict[str, Any]) -> tuple[Project, st
         raise ToolRefused(f"project `{requested}` not found") from error
     if not ctx.caller.principal.can(Permission.PROJECT_READ, org, project.slug):
         raise ToolRefused(f"project `{requested}` not found")
+    if ctx.org is not None and org != ctx.org:
+        raise ToolRefused(f"project `{requested}` not found")  # outside the context organisation (S63-42)
     ctx.target_org_id = project.org_id
     return project, org
+
+
+async def _item_by_key(ctx: Context, key: str) -> WorkItem | None:
+    """The work item of that tracker key, among the organisation's (or, with none set, the readable ones).
+
+    A key that several readable projects hold, with no organisation to say which, is refused rather than
+    guessed (S63-42): a key is unique per project, not across organisations."""
+    query = select(WorkItem, Organization.slug, Project.slug).join(Project, WorkItem.project_id == Project.id)
+    query = query.join(Organization, Project.org_id == Organization.id).where(WorkItem.tracker_key == key)
+    if ctx.project is not None:
+        query = query.where(WorkItem.project_id == ctx.project.id)
+    elif ctx.org is not None:
+        query = query.where(Organization.slug == ctx.org)
+    rows = (await ctx.session.execute(query.order_by(Organization.slug, Project.slug).limit(50))).all()
+    principal = ctx.caller.principal
+    found = [item for item, org, slug in rows if principal.can(Permission.PROJECT_READ, org, slug)]
+    if len(found) > 1:
+        raise ToolRefused(
+            f"work item key `{key}` is ambiguous: it exists in {len(found)} projects you can read. "
+            "Use the work item's id, or the project's own door."
+        )
+    return found[0] if found else None
 
 
 async def _work_item(ctx: Context, reference: object) -> tuple[WorkItem, Project, str]:
@@ -188,10 +215,7 @@ async def _work_item(ctx: Context, reference: object) -> tuple[WorkItem, Project
         raise ToolRefused("argument `work_item` missing: an id or a key like `ABC-12`")
     item = await ctx.session.get(WorkItem, reference)
     if item is None:
-        query = select(WorkItem).where(WorkItem.tracker_key == reference)
-        if ctx.project is not None:
-            query = query.where(WorkItem.project_id == ctx.project.id)
-        item = (await ctx.session.execute(query.limit(1))).scalar_one_or_none()
+        item = await _item_by_key(ctx, reference)
     if item is None or (ctx.project is not None and item.project_id != ctx.project.id):
         raise ToolRefused(f"work item `{reference}` not found")
     project, org = await resolve_project(ctx.session, item.project_id)
@@ -199,6 +223,8 @@ async def _work_item(ctx: Context, reference: object) -> tuple[WorkItem, Project
         raise ToolRefused(f"work item `{reference}` not found")
     # A work item marked by a restricted base (ADR 0114) does not exist for a caller who may not read it.
     if not await readable(ctx.session, ctx.caller.principal, item, project.org_id):
+        raise ToolRefused(f"work item `{reference}` not found")
+    if ctx.org is not None and org != ctx.org:
         raise ToolRefused(f"work item `{reference}` not found")
     ctx.target_org_id = project.org_id
     return item, project, org
@@ -316,36 +342,75 @@ async def _pending_request(session: AsyncSession, item_id: str) -> HumanRequest 
     ).scalar_one_or_none()
 
 
+def _like(needle: str) -> str:
+    """A `LIKE` pattern matching the text as typed: `%`, `_` and the escape itself are not wildcards."""
+    escaped = needle.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
 async def _search_work_items(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
-    project, org = await _project(ctx, arguments)
-    query = select(WorkItem).where(WorkItem.project_id == project.id)
+    """Filtering and the limit are the database's; the pending requests and the readable marks of the
+    page are looked up once for the page, not once per work item (S63-42)."""
+    if ctx.project is not None or arguments.get("project"):
+        targets = [await _project(ctx, arguments)]
+    else:
+        targets = await _visible_projects(ctx)
+    scope = {project.id: (project, org) for project, org in targets}
+    query = select(WorkItem).where(WorkItem.project_id.in_(list(scope)))
     if isinstance(arguments.get("state"), str) and arguments["state"]:
         query = query.where(WorkItem.state == arguments["state"])
-    rows = list((await ctx.session.execute(query.order_by(WorkItem.created_at.desc()))).scalars())
-    needle = str(arguments.get("query") or "").lower()
+    needle = str(arguments.get("query") or "")
     if needle:
-        rows = [i for i in rows if needle in i.title.lower() or needle in i.tracker_key.lower()]
+        pattern = _like(needle)
+        query = query.where(
+            or_(WorkItem.title.ilike(pattern, escape="\\"), WorkItem.tracker_key.ilike(pattern, escape="\\"))
+        )
+    if arguments.get("waiting_for_human"):
+        query = query.where(
+            exists().where(HumanRequest.work_item_id == WorkItem.id, HumanRequest.decided_at.is_(None))
+        )
+    rows = list(
+        (
+            await ctx.session.execute(
+                query.order_by(WorkItem.created_at.desc(), WorkItem.id).limit(_limit(arguments))
+            )
+        ).scalars()
+    )
+    waiting = set(
+        (
+            await ctx.session.execute(
+                select(HumanRequest.work_item_id).where(
+                    HumanRequest.work_item_id.in_([i.id for i in rows]), HumanRequest.decided_at.is_(None)
+                )
+            )
+        ).scalars()
+    )
+    readable_ids_of: dict[str, set[str]] = {}
+    for org_id in {scope[i.project_id][0].org_id for i in rows}:
+        readable_ids_of[org_id] = await readable_ids(
+            ctx.session,
+            ctx.caller.principal,
+            [i for i in rows if scope[i.project_id][0].org_id == org_id],
+            org_id,
+        )
     found = []
     for item in rows:
-        pending_item = await _pending_request(ctx.session, item.id)
-        if arguments.get("waiting_for_human") and pending_item is None:
-            continue
+        project = scope[item.project_id][0]
         found.append(
             {
                 "work_item": item.id,
                 "key": item.tracker_key,
                 "title": item.title,
                 "state": item.state,
-                "waiting_for_human": pending_item is not None,
+                "waiting_for_human": item.id in waiting,
                 # Listed, but its content is not served to this caller (ADR 0114, point B).
-                "restricted": not await readable(ctx.session, ctx.caller.principal, item, project.org_id),
+                "restricted": item.id not in readable_ids_of[project.org_id],
                 "console_url": _url(ctx, project, f"/items/{item.id}"),
             }
         )
-        if len(found) >= _limit(arguments):
-            break
+    label = _name(targets[0][1], targets[0][0]) if len(targets) == 1 else f"{len(targets)} projects"
     text = _lines(
-        f"{len(found)} work item(s) in {_name(org, project)}:",
+        f"{len(found)} work item(s) in {label}:",
         [
             f"{t['key']} [{t['state']}] {t['title']}"
             + (" — waiting for a person" if t["waiting_for_human"] else "")
@@ -443,15 +508,30 @@ async def _list_pending_decisions(ctx: Context, arguments: dict[str, Any]) -> tu
         projects = await _visible_projects(ctx)
     principal = ctx.caller.principal
     waiting = []
-    for project, org in projects:
-        rows = await ctx.session.execute(
+    by_project = {project.id: (project, org) for project, org in projects}
+    rows = (
+        await ctx.session.execute(
             select(HumanRequest, WorkItem)
             .join(WorkItem, HumanRequest.work_item_id == WorkItem.id)
-            .where(HumanRequest.project_id == project.id, HumanRequest.decided_at.is_(None))
+            .where(HumanRequest.project_id.in_(list(by_project)), HumanRequest.decided_at.is_(None))
             .order_by(HumanRequest.requested_at)
         )
-        for requested, item in rows.all():
-            if not await readable(ctx.session, principal, item, project.org_id):
+    ).all()
+    # One readability lookup per organisation, not one per request (S63-42).
+    readable_of: dict[str, set[str]] = {}
+    for org_id in {by_project[r.project_id][0].org_id for r, _ in rows}:
+        readable_of[org_id] = await readable_ids(
+            ctx.session,
+            principal,
+            [i for r, i in rows if by_project[r.project_id][0].org_id == org_id],
+            org_id,
+        )
+    per_project: dict[str, list[tuple[HumanRequest, WorkItem]]] = {}
+    for requested, item in rows:
+        per_project.setdefault(requested.project_id, []).append((requested, item))
+    for project, org in projects:
+        for requested, item in per_project.get(project.id, []):
+            if item.id not in readable_of[project.org_id]:
                 continue  # the question is the run's content (ADR 0114)
             waiting.append(
                 {
@@ -771,6 +851,7 @@ def core_tools(ctx: Context) -> list[Tool]:
     """The door's catalogue, as announced for THIS context (project or not)."""
     project = _project_schema(ctx)
     required_project = ["project"] if project else []
+    search_required: list[str] = []  # search_work_items reads every readable project when none is given
     return [
         Tool(
             "list_projects",
@@ -828,8 +909,8 @@ def core_tools(ctx: Context) -> list[Tool]:
         Tool(
             "search_work_items",
             "Search work items",
-            "Search the work items of a project, newest first: by text, by state, or only those waiting "
-            "for a person.",
+            "Search the work items of a project (of every project you can read, when none is given), "
+            "newest first: by text, by state, or only those waiting for a person.",
             {
                 "type": "object",
                 "properties": {
@@ -839,7 +920,7 @@ def core_tools(ctx: Context) -> list[Tool]:
                     "waiting_for_human": {"type": "boolean"},
                     "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 20},
                 },
-                "required": required_project,
+                "required": search_required,
                 "additionalProperties": False,
             },
             False,
