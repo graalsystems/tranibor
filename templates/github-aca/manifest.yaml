@@ -1,4 +1,4 @@
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Template
 metadata:
   name: github-aca
@@ -41,7 +41,7 @@ inputs:
   - { name: log_analytics_workspace_id, type: string, description: "Log Analytics workspace for the run logs" }
   - { name: gitops_repo, type: string, description: "GitOps repository of the environments" }
   - { name: project_number, type: int, description: "number of the Projects v2 board" }
-  - { name: slack_channel, type: string, default: "#choregos" }
+  - { name: slack_channel, type: string, default: "#tranibor" }
 steps:
   - github.install_app
   - github.ensure_labels
