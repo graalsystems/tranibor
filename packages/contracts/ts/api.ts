@@ -12,7 +12,7 @@ import type * as S from "./schemas";
 /** #rrggbb only: no var(), no name, no alpha, so it is safe to emit as CSS and measurable for contrast */
 export type ThemeColour = string;
 
-/** Sparse overrides of the console's colour roles (the names are the `--choregos-*` custom properties of `theme.css` without the prefix). A role left out keeps the console default. */
+/** Sparse overrides of the console's colour roles (the names are the `--tranibor-*` custom properties of `theme.css` without the prefix). A role left out keeps the console default. */
 export type ThemeTokens = {
   accent?: ThemeColour;
   "accent-hover"?: ThemeColour;

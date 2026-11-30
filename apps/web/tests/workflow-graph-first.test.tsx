@@ -40,7 +40,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
 });
 
 const DOCUMENT = {
-  apiVersion: "choregos/v1",
+  apiVersion: "tranibor/v1",
   kind: "Workflow",
   metadata: { name: "requests", version: 1 },
   actors: { owner: { type: "human", group: "product-owners" } },
@@ -61,7 +61,7 @@ beforeEach(() => {
   vi.mocked(api.workflowNamed).mockResolvedValue({
     name: "requests",
     version: 1,
-    yaml: "apiVersion: choregos/v1\n",
+    yaml: "apiVersion: tranibor/v1\n",
     is_active: true,
     json: DOCUMENT,
   } as never);
@@ -201,7 +201,7 @@ describe("connecting from the graph (S55-13)", () => {
       graph: twoSteps,
       process: [],
       document: DOCUMENT_TWO_STEPS,
-      yaml: "apiVersion: choregos/v1\n# connected\n",
+      yaml: "apiVersion: tranibor/v1\n# connected\n",
       diff: "+# connected",
       inverse: [],
       notices: [],

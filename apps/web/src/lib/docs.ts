@@ -91,7 +91,7 @@ export function docsBase(value: string | null | undefined): string {
   return /^https?:\/\/[^\s"'<>]+$/.test(trimmed) ? trimmed : DEFAULT_DOCS_URL;
 }
 
-/** `https://docs…/choregos/integrate/a2a`; the home is `https://docs…/choregos/`. */
+/** `https://docs…/tranibor/integrate/a2a`; the home is `https://docs…/tranibor/`. */
 export function docsUrl(base: string | null | undefined, slug: DocSlug): string {
   return `${docsBase(base)}/${slug}`;
 }

@@ -621,7 +621,7 @@ async def _relink_in_window(
         logger.warning("oidc.relink_refused", reason="ambiguous", accounts=[c.id for c in candidates])
         raise unauthorized(
             "several accounts carry this address (letter case aside): an administrator resolves them "
-            "before either is re-linked (`choregos admin identity relink` lists them)"
+            "before either is re-linked (`tranibor admin identity relink` lists them)"
         )
     (account,) = candidates
     await record(

@@ -369,7 +369,7 @@ spec:
             # keys announced for a rotation and the rate per instance. The API serves the door unless
             # `global.outposts.door.dedicated` splits it out, and in both layouts it shows the keys to
             # pin and the origin with an outpost and its enrolment token. The switch and the quotas of
-            # calls in flight come with `choregos.commonEnv`: the workers read them too.
+            # calls in flight come with `tranibor.commonEnv`: the workers read them too.
             {{- include "tranibor.outpostsDoorEnv" . | nindent 12 }}
             {{- end }}
             {{- if (.Values.global.auditExport | default dict).enabled }}

@@ -28,8 +28,8 @@ function wrap(node: React.ReactNode) {
 }
 
 const ASSERTION = {
-  issuer: "https://choregos.example.com/orgs/acme",
-  jwks_url: "https://choregos.example.com/api/v1/orgs/acme/mcp-gateway/jwks.json",
+  issuer: "https://tranibor.example.com/orgs/acme",
+  jwks_url: "https://tranibor.example.com/api/v1/orgs/acme/mcp-gateway/jwks.json",
   keys: [],
 };
 const NONE: McpGatewayState = { gateway: null, updated_by: null, updated_at: null, assertion: ASSERTION };

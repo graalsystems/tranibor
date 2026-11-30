@@ -23,15 +23,15 @@ DOOR = ROOT / "apps" / "api" / "src" / "tranibor_api" / "a2a" / "door.py"
 
 
 def _command(path: list[str]) -> Any:
-    """`choregos a2a send` as the CLI builds it (typer's own click, so read by its attributes)."""
+    """`tranibor a2a send` as the CLI builds it (typer's own click, so read by its attributes)."""
     from tranibor_cli.main import app
 
     command: Any = typer.main.get_command(app)
     for word in path:
         commands = getattr(command, "commands", None)
-        assert isinstance(commands, dict), f"`choregos {' '.join(path)}`: {word} has no subcommands"
+        assert isinstance(commands, dict), f"`tranibor {' '.join(path)}`: {word} has no subcommands"
         found = commands.get(word)
-        assert found is not None, f"`choregos {' '.join(path)}` is not a command of the CLI"
+        assert found is not None, f"`tranibor {' '.join(path)}` is not a command of the CLI"
         command = found
     return command
 
@@ -64,7 +64,7 @@ def test_each_command_and_option_shown_exists_in_the_cli(entry: dict[str, Any]) 
     command = _command(entry["command"])
     options = {name for parameter in command.params for name in getattr(parameter, "opts", [])}
     for option in entry["options"]:
-        assert option in options, f"`choregos {' '.join(entry['command'])}` has no {option} option"
+        assert option in options, f"`tranibor {' '.join(entry['command'])}` has no {option} option"
 
 
 def test_the_token_variable_shown_is_the_one_the_a2a_commands_read() -> None:

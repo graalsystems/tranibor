@@ -282,7 +282,7 @@ metadata:
 # The pull secrets too (S51-09): a job step's named image (`global.images.jobs`) or a hosted
 # agent's may sit in a private registry project, and a pod of this account pulls it.
 # `tranibor-runner` since 0.30.0 (ADR 0226, R9b): the new template names it, and the `k8s_job` executor
-# names it where the namespace has it. The former `choregos-runner` stays until 0.32.0: the former template
+# names it where the namespace has it. The former `choregos-runner` (former name, read until 0.32.0 (ADR 0226)) stays: the former template
 # and the sandboxes made from it name it, and so does a Job started before the upgrade. */}}
 {{- range $account := list "tranibor-runner" "choregos-runner" }}
 ---

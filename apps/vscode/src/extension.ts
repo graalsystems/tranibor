@@ -4,8 +4,8 @@
  * and runs nothing on the person's machine.
  */
 import * as vscode from "vscode";
-import { ChoregosClient } from "./api/client";
-import { AUTH_LABEL, AUTH_TYPE, ChoregosAuthProvider } from "./auth";
+import { TraniborClient } from "./api/client";
+import { AUTH_LABEL, AUTH_TYPE, TraniborAuthProvider } from "./auth";
 import { LiveFeed } from "./live/feed";
 import { LiveTree, statusText } from "./live/view";
 import { redact } from "./log";
@@ -13,16 +13,18 @@ import { SessionStore } from "./session";
 import { EmptyTree, VIEWS } from "./views";
 
 export const COMMANDS = {
-  showLog: "choregos.showLog",
-  signIn: "choregos.signIn",
-  signOut: "choregos.signOut",
+  showLog: "tranibor.showLog",
+  signIn: "tranibor.signIn",
+  signOut: "tranibor.signOut",
 } as const;
 
 /** How often elapsed times are redrawn while something runs. */
 export const TICK_MS = 5_000;
 
 function setting(key: "instanceUrl" | "organisation"): string {
-  return vscode.workspace.getConfiguration("choregos").get<string>(key, "");
+  const value = vscode.workspace.getConfiguration("tranibor").get<string>(key, "");
+  // former name, read until 0.32.0 (ADR 0226): a setting written under `choregos.*` before 0.30.0.
+  return value || vscode.workspace.getConfiguration("choregos").get<string>(key, "");
 }
 
 export function instanceUrl(): string {
@@ -44,7 +46,7 @@ export function sleep(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 export interface Extension {
-  auth: ChoregosAuthProvider;
+  auth: TraniborAuthProvider;
   feed: LiveFeed;
   live: LiveTree;
   status: vscode.StatusBarItem;
@@ -58,9 +60,9 @@ export function activate(context: vscode.ExtensionContext): Extension {
   };
   const manifest = context.extension.packageJSON as { version?: unknown };
   const version = String(manifest.version);
-  const userAgent = `choregos-vscode/${version}`;
+  const userAgent = `tranibor-vscode/${version}`;
 
-  const auth = new ChoregosAuthProvider({
+  const auth = new TraniborAuthProvider({
     store: new SessionStore(context.secrets),
     instanceUrl,
     userAgent,
@@ -70,7 +72,7 @@ export function activate(context: vscode.ExtensionContext): Extension {
     client: async () => {
       const session = await auth.current();
       if (!session) return undefined;
-      return new ChoregosClient({
+      return new TraniborClient({
         instanceUrl: session.origin,
         credential: () => auth.current().then((s) => s?.credential),
         userAgent,
@@ -83,14 +85,14 @@ export function activate(context: vscode.ExtensionContext): Extension {
   });
   const live = new LiveTree(feed);
   const liveView = vscode.window.createTreeView(VIEWS.live, { treeDataProvider: live });
-  const status = vscode.window.createStatusBarItem("choregos.status", vscode.StatusBarAlignment.Left, 50);
+  const status = vscode.window.createStatusBarItem("tranibor.status", vscode.StatusBarAlignment.Left, 50);
   status.name = "Tranibor";
   const draw = (): void => {
     liveView.message = live.message() ?? "";
     const { text, tooltip } = statusText(feed);
     status.text = text;
     status.tooltip = tooltip;
-    status.command = feed.state.kind === "signed-out" ? COMMANDS.signIn : "workbench.view.extension.choregos";
+    status.command = feed.state.kind === "signed-out" ? COMMANDS.signIn : "workbench.view.extension.tranibor";
     status.show();
   };
   const restart = (): void => {
@@ -107,8 +109,18 @@ export function activate(context: vscode.ExtensionContext): Extension {
     }),
     auth.onDidChangeSessions(restart),
     vscode.workspace.onDidChangeConfiguration((event) => {
-      if (event.affectsConfiguration("choregos.instanceUrl")) auth.instanceChanged();
-      else if (event.affectsConfiguration("choregos.organisation")) restart();
+      // `choregos.*`: former name, read until 0.32.0 (ADR 0226).
+      if (
+        event.affectsConfiguration("tranibor.instanceUrl") ||
+        event.affectsConfiguration("choregos.instanceUrl")
+      ) {
+        auth.instanceChanged();
+      } else if (
+        event.affectsConfiguration("tranibor.organisation") ||
+        event.affectsConfiguration("choregos.organisation")
+      ) {
+        restart();
+      }
     }),
     live,
     liveView,
@@ -130,7 +142,7 @@ export function activate(context: vscode.ExtensionContext): Extension {
     }),
     vscode.commands.registerCommand(COMMANDS.signIn, async () => {
       if (!instanceUrl()) {
-        await vscode.commands.executeCommand("workbench.action.openSettings", "choregos.instanceUrl");
+        await vscode.commands.executeCommand("workbench.action.openSettings", "tranibor.instanceUrl");
         return;
       }
       await vscode.authentication.getSession(AUTH_TYPE, [], { createIfNone: true });

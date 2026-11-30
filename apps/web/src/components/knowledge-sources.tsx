@@ -620,7 +620,7 @@ function WebAccess({
         <Textarea
           aria-label="http headers"
           className="min-h-16 font-mono text-xs"
-          placeholder={"Accept-Language: fr\nX-Requested-With: choregos"}
+          placeholder={"Accept-Language: fr\nX-Requested-With: tranibor"}
           value={headers}
           onChange={onHeaders}
         />

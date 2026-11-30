@@ -63,7 +63,7 @@ def _spec(environment: str, *, isolation: str = "process", accepted: bool = Fals
     return StageJobSpec(
         run_id="r-1",
         project_slug="demo",
-        namespace="choregos",
+        namespace="tranibor",
         runner_image="registry.example/choregos-runner:1.0",
         api_url="http://choregos-api:8000",
         run_token="token",

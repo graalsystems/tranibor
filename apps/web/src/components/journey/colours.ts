@@ -10,20 +10,20 @@ import type { StepStatus } from "./model";
  * lives wears a ring.
  */
 export const STATUS_COLOUR: Record<StepStatus, string> = {
-  upcoming: "var(--choregos-neutral-solid)",
-  running: "var(--choregos-running-ink)",
-  waiting: "var(--choregos-waiting-ink)",
-  done: "var(--choregos-succeeded-ink)",
-  sent_back: "var(--choregos-retrying-ink)",
-  failed: "var(--choregos-failed-ink)",
+  upcoming: "var(--tranibor-neutral-solid)",
+  running: "var(--tranibor-running-ink)",
+  waiting: "var(--tranibor-waiting-ink)",
+  done: "var(--tranibor-succeeded-ink)",
+  sent_back: "var(--tranibor-retrying-ink)",
+  failed: "var(--tranibor-failed-ink)",
 };
 
 /** A box's fill: tinted when it lives, the page's otherwise. */
 export function statusFill(status: StepStatus): string {
-  if (status === "running") return "var(--choregos-running-soft)";
-  if (status === "waiting") return "var(--choregos-waiting-soft)";
-  return "var(--choregos-surface)";
+  if (status === "running") return "var(--tranibor-running-soft)";
+  if (status === "waiting") return "var(--tranibor-waiting-soft)";
+  return "var(--tranibor-surface)";
 }
 
 /** A taken send-back (a review that sends back, a retry): the arc, its head and its round count. */
-export const SENT_BACK_COLOUR = "var(--choregos-retrying-ink)";
+export const SENT_BACK_COLOUR = "var(--tranibor-retrying-ink)";

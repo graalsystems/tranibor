@@ -11,7 +11,7 @@ from tranibor_adapters.identity import EntraIdentity, OutsideUnit
 def _directory(graph: FakeEntra) -> EntraIdentity:
     return EntraIdentity(
         tenant_id="acme",
-        client_id="choregos",
+        client_id="tranibor",
         client_secret="secret",
         administrative_unit_id=graph.unit,
         transport=graph.transport(),
