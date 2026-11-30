@@ -38,12 +38,15 @@ takes no inputs and its start is the assistant's own `run_task` call.
 4. **It never reads platform data as the person.** The run has no delegation (ADR 0137 §2 holds: a stored
    standing read is not needed here). Knowledge is read on the initiator's behalf through
    `knowledge/on_behalf.py` (ADR 0097), the same visibility test as `/knowledge`; everything else the run
-   knows came in as an input at point 2.
-5. **Web and restricted inputs never meet in a run.** A run that uses `web_search` or `web_fetch`
-   (ADR 0083) is refused when the question, the focus card or a file reference is restricted or comes from
-   a restricted source; the person is told, and may start a run without web. When an input is restricted,
-   the **report is marked restricted** and carries that marking into its artifact, its delivery and the
-   notice of point 8.
+   knows came in as an input at point 2. A **restricted knowledge read during the run taints the run**: web
+   tools are withdrawn for the rest of the run (the per-call rule of ADR 0235 and ADR 0238) and the report is
+   marked restricted, exactly as for a restricted input (point 5).
+5. **Web never meets files or restricted material in a run.** `web_search` and `web_fetch` (ADR 0083) are
+   refused in a run when **any file reference** is among its inputs, and when the question, the focus card
+   or a file reference is restricted or comes from a restricted source: a file's content could otherwise
+   leave in a query. The person is told, and may start a run without web (or without files). When an input
+   is restricted, the **report is marked restricted** and carries that marking into its artifact, its
+   delivery and the notice of point 8.
 6. **A cost cap per run**, charged to the personal space (ADR 0134, then the installation's budget as in
    ADR 0137 §1). A run that reaches the cap ends with what it has and says so in its report; it is never
    silently extended.
@@ -53,7 +56,8 @@ takes no inputs and its start is the assistant's own `run_task` call.
    (`POST /work-items/{id}/actions`, `stop`): no second path.
 8. **A new delivery kind, `conversation`.** When the run ends, `task_delivery` posts into the discussion,
    **with no model call**, the report's Summary section, the artifact link and the sources. Inbox delivery
-   follows, then the channels the person subscribed to (email, Teams). The next turn can read the report
+   follows, then the channels the person subscribed to (email, Teams); a report marked restricted (point 5)
+   carries its marking into each of them. The next turn can read the report
    with `read_artifact`. `conversation` is additive to the kinds of ADR 0137 §1.
 
 ## Amendment to an earlier record
