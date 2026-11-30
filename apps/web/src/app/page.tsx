@@ -3,6 +3,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
+import { DiscussPanel } from "@/components/assistants/discuss-panel";
 import { api } from "@/lib/api";
 import { hasReleaseTrain } from "@/lib/release-train";
 import { useSession } from "@/lib/session";
@@ -32,6 +33,9 @@ export default function ProjectsPage() {
           </Link>
         }
       />
+
+      {/* Everything: the question about the whole organisation, answered by its default assistant (ADR 0230). */}
+      <DiscussPanel scope={{ kind: "organisation" }} />
 
       {error && <ErrorNote>{(error as Error).message}</ErrorNote>}
       {isLoading && <Empty>Loading…</Empty>}
