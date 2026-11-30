@@ -7,7 +7,7 @@ Scripting: `respond(request) -> text` replaces the answer, `outcomes[custom_id]`
 `canceled` or `expired`, `fail_submit` makes `submit` raise; `submitted` records every batch (model and
 requests), `polls` and `cancelled` the calls. Results come back in reverse order on purpose: a caller
 that trusts the position instead of `custom_id` fails against the fake.
-Used under `CHOREGOS_FAKES=1` and by the tests.
+Used under `TRANIBOR_FAKES=1` and by the tests.
 """
 
 from __future__ import annotations
