@@ -381,9 +381,16 @@ async def _settle_turn(
         )
 
 
-async def delete_conversation(session: AsyncSession, record: AgentSessionRecord) -> None:
-    """Erases the conversation and its transcript. Its ledger lines stay (the money was spent) and lose
-    their `session_id`, as the foreign key's `SET NULL` says; done here too for a database without it."""
+async def delete_conversation(
+    session: AsyncSession, record: AgentSessionRecord, principal: Principal | None = None
+) -> None:
+    """Erases the conversation and its transcript, and the files given to it (documents, chunks, rows: one
+    audit row per file, S63-69). Its ledger lines stay (the money was spent) and lose their `session_id`, as
+    the foreign key's `SET NULL` says; done here too for a database without it. `principal` is `None` when
+    the retention loop erases it."""
+    from .discussion_files import erase_all
+
+    await erase_all(session, record, principal, why="conversation deleted" if principal else "retention")
     await session.execute(
         update(CostLedger).where(CostLedger.session_id == record.id).values(session_id=None)
     )
