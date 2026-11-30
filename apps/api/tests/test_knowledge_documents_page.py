@@ -10,7 +10,9 @@ from typing import Any
 
 from httpx import AsyncClient
 
-from .test_knowledge_bases import BASE, _base, _converted
+from .kits.knowledge import BASE
+from .kits.knowledge import converted as _converted
+from .kits.knowledge import create_base as _base
 
 
 async def _three(client: AsyncClient) -> list[dict[str, Any]]:
