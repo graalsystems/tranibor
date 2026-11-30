@@ -7,6 +7,7 @@
 import type {
   Assistant,
   AssistantBind,
+  AssistantDefaults,
   AssistantKnowledgeBind,
   AssistantInstall,
   AssistantLaunchBind,
@@ -77,6 +78,7 @@ export type {
   MemoryProfileVersion,
   MemorySpace,
   MyAssistant,
+  AssistantDefaults,
   PluginAssistant,
   SubjectErasure,
   TaskEventLine,
@@ -255,6 +257,10 @@ export const assistantsApi = {
   // The owners.
   pluginAssistants: (org: string, plugin: string) =>
     request<PluginAssistantList>(`/orgs/${enc(org)}/plugins/${enc(plugin)}/assistants`),
+  // Which assistant answers a discussion about everything, a project or a work item (ADR 0230).
+  defaults: (org: string) => request<AssistantDefaults>(`/orgs/${enc(org)}/assistant-defaults`),
+  setDefaults: (org: string, body: AssistantDefaults) =>
+    request<AssistantDefaults>(`/orgs/${enc(org)}/assistant-defaults`, { method: "PUT", body: JSON.stringify(body) }),
   installations: (org: string) => request<AssistantList>(`/orgs/${enc(org)}/assistants`),
   installation: (org: string, slug: string) => request<Assistant>(`/orgs/${enc(org)}/assistants/${enc(slug)}`),
   install: (org: string, body: AssistantInstall) =>

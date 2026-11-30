@@ -5028,6 +5028,13 @@ export type AssistantList = {
   items: Array<Assistant>;
 };
 
+/** The installed assistant (its slug) that answers a discussion about each scope (ADR 0230). */
+export type AssistantDefaults = {
+  organisation?: string | null;
+  project?: string | null;
+  work_item?: string | null;
+};
+
 export type MyAssistant = {
   org: string;
   slug: string;
@@ -5038,6 +5045,8 @@ export type MyAssistant = {
   memory_spaces?: Array<AssistantMemorySpace>;
   tasks?: Array<AssistantTaskDecl>;
   needs?: Array<AssistantNeed>;
+  /** The scopes this assistant is the organisation's default for (ADR 0230). */
+  default_for?: Array<"organisation" | "project" | "work_item">;
 };
 
 export type EmbedToken = {
@@ -7116,6 +7125,7 @@ export interface Operations {
   getAgentSessionInput: { method: "GET"; path: "/internal/agent-sessions/{id}/input"; body: never; response: StageInput };
   getAgentVersion: { method: "GET"; path: "/orgs/{org}/agents/{slug}/versions/{version}"; body: never; response: AgentVersion };
   getAssistant: { method: "GET"; path: "/orgs/{org}/assistants/{slug}"; body: never; response: Assistant };
+  getAssistantDefaults: { method: "GET"; path: "/orgs/{org}/assistant-defaults"; body: never; response: AssistantDefaults };
   getAssistantEmbed: { method: "GET"; path: "/public/assistants/{org}/{slug}/embed"; body: never; response: AssistantEmbed };
   getAssistantInstallationMemory: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/memory/{space}"; body: never; response: MemorySpace };
   getAssistantReadiness: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/readiness"; body: never; response: AssistantReadiness };
@@ -7488,6 +7498,7 @@ export interface Operations {
   [key: string]: unknown;
 }>; response: WebhookAck };
   setAgentReleasePolicy: { method: "PUT"; path: "/orgs/{org}/agents/{slug}/release-policy"; body: AgentReleasePolicy; response: Agent };
+  setAssistantDefaults: { method: "PUT"; path: "/orgs/{org}/assistant-defaults"; body: AssistantDefaults; response: AssistantDefaults };
   setConnectorSecret: { method: "PUT"; path: "/projects/{id}/connectors/{kind}/secrets/{field}"; body: SecretValue; response: Connector };
   setOrgConnectorSecret: { method: "PUT"; path: "/orgs/{org}/connectors/{name}/secrets/{field}"; body: SecretValue; response: OrgConnector };
   setOrgSaml: { method: "PUT"; path: "/orgs/{org}/saml"; body: SamlProviderIn; response: SamlProvider };

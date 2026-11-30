@@ -4,6 +4,7 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { AssistantDefaults } from "@/components/assistants/assistant-defaults";
 import { InstallAssistant } from "@/components/assistants/install-assistant";
 import { OrgPageHeader } from "@/components/org-page-header";
 import { Badge, Card, Empty, ReadState, buttonClasses } from "@/components/ui";
@@ -50,6 +51,7 @@ export function InstallationsList() {
           </Card>
         ))}
       </div>
+      {admin && items.length > 0 && <AssistantDefaults org={org} installations={items} />}
       {admin && <InstallAssistant org={org} onInstalled={(slug) => router.push(`/assistants/manage/${encodeURIComponent(slug)}`)} />}
     </div>
   );
