@@ -64,4 +64,11 @@ regexes = [
   # a type annotation the `generic-api-key` rule reads as a value. These two values only.
   '''sk-proj-abcdefghijklmnopqrstuvwxyz0123456789''',
   '''key: Ed25519PrivateKey\b''',
+  # Same branch again: two run tokens shaped like JWTs and signed by nothing. The outpost's docker test
+  # (packages/outpost/tests/test_runhost_docker.py) decodes to {"alg":"EdDSA"}, {"sub":"run-docker-1"}
+  # followed by "S" * 86; the outpost executor's test (packages/adapters/tests/test_outpost_run_executor.py)
+  # to {"alg":"ES256"}, {"sub":"run"}, "signature". They turned the `secrets` job red on every open pull
+  # request (2026-11-30). These two values only.
+  '''eyJhbGciOiJFZERTQSJ9\.eyJzdWIiOiJydW4tZG9ja2VyLTEifQ\.''',
+  '''eyJhbGciOiJFUzI1NiJ9\.eyJzdWIiOiJydW4ifQ\.c2lnbmF0dXJl''',
 ]
