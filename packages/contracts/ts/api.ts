@@ -549,7 +549,7 @@ export type GitHubInstallation = {
 };
 
 export type GitHubAppStatus = {
-  /** The deployment has a GitHub App (`CHOREGOS_GITHUB_APP_ID` and key) */
+  /** The deployment has a GitHub App (`TRANIBOR_GITHUB_APP_ID` and key) */
   configured: boolean;
   /** Read from GitHub (`GET /app`), never configured */
   app_slug?: string | null;
@@ -822,7 +822,7 @@ export type McpCatalogueEntry = {
   official: boolean;
   /** one of the modelcontextprotocol reference servers */
   reference: boolean;
-  /** the shipped catalogue, or the operator's own file (CHOREGOS_MCP_CATALOGUE_EXTRA) */
+  /** the shipped catalogue, or the operator's own file (TRANIBOR_MCP_CATALOGUE_EXTRA) */
   origin?: "catalogue" | "site";
   registry_name?: string | null;
   registry_version?: string | null;
@@ -856,7 +856,7 @@ export type McpCatalogueEntry = {
   enablement?: Array<ConnectorEnablement>;
   /** the setup procedure its install shows (`GET /procedures/{id}`): its own, else the generic MCP one (ADR 0067) */
   procedure?: string | null;
-  /** how THIS organisation can install the entry: direct (Choregos holds the credential) and/or gateway (through its MCP gateway, ADR 0105) */
+  /** how THIS organisation can install the entry: direct (Tranibor holds the credential) and/or gateway (through its MCP gateway, ADR 0105) */
   install_routes?: Array<"direct" | "gateway">;
 };
 
@@ -1186,7 +1186,7 @@ export type ActionSettlement = {
 export type ReadinessFix = {
   /** Where it is fixed: a console path, with an `#anchor` to the field */
   href?: string | null;
-  /** Who can do it: the project's owner, the organisation's administrator, the platform's operator, or someone outside Choregos (an identity provider, a vendor) */
+  /** Who can do it: the project's owner, the organisation's administrator, the platform's operator, or someone outside Tranibor (an identity provider, a vendor) */
   by: "project_owner" | "org_admin" | "platform_operator" | "external";
 };
 
@@ -1527,7 +1527,7 @@ export type AcpRuntime = {
 /** An agent written in code (ADR 0063) - an ACP agent in an image the operator named, built from the runner image. */
 export type CodeRuntime = {
   kind: "code";
-  /** the NAME of an image of the operator's `CHOREGOS_AGENT_IMAGES` map, never an image reference */
+  /** the NAME of an image of the operator's `TRANIBOR_AGENT_IMAGES` map, never an image reference */
   image: string;
   /** the argv the runner starts in the image; it speaks ACP on stdio */
   command: Array<string>;
@@ -1587,7 +1587,7 @@ export type HostedRuntime = {
   termination_grace_s?: number;
   /** `none`: the repository is not mounted; `read`: read-only; `write`: the container changes it and the runner commits and pushes */
   workspace?: "none" | "read" | "write";
-  /** non-secret variables; names are upper-case and the `CHOREGOS_`, `FOUNDRY_`, `OPENAI_`, `ANTHROPIC_` prefixes and the proxy variables are refused */
+  /** non-secret variables; names are upper-case and the `TRANIBOR_`, `FOUNDRY_`, `OPENAI_`, `ANTHROPIC_` prefixes and the proxy variables are refused */
   env?: {
     [key: string]: string;
   };
@@ -1597,7 +1597,7 @@ export type HostedRuntime = {
 
 export type HostedImageSource = {
   type: "image";
-  /** an image reference under a prefix of the operator's `CHOREGOS_HOSTED_REGISTRIES` */
+  /** an image reference under a prefix of the operator's `TRANIBOR_HOSTED_REGISTRIES` */
   ref: string;
   /** filled by the API at publication: what `ref` resolved to; runs pull `ref@digest` */
   digest?: string | null;
@@ -2994,7 +2994,7 @@ export type BuiltinMcpServer = {
 export type BuiltinAgent = {
   role: string;
   playbook: string;
-  /** `package`, `plugin` (a plugin's extension declared the role) or `deployment` (`CHOREGOS_PLAYBOOKS_DIR`). */
+  /** `package`, `plugin` (a plugin's extension declared the role) or `deployment` (`TRANIBOR_PLAYBOOKS_DIR`). */
   playbook_origin?: string | null;
   instructions?: string | null;
   instructions_error?: string | null;
@@ -3764,7 +3764,7 @@ export type OutboundProxy = {
   endpoint: string;
   /** the protocol spoken to the proxy; https targets go through CONNECT */
   scheme: "http" | "https";
-  /** provider options (country, sticky session) are encoded here as the provider documents them; Choregos does not build them */
+  /** provider options (country, sticky session) are encoded here as the provider documents them; Tranibor does not build them */
   username: string;
   password_set: boolean;
   applies_to: Array<"web_fetch" | "web_search" | "knowledge_web" | "search_engines">;
@@ -3799,7 +3799,7 @@ export type OutboundProxyTest = {
   target: string;
 };
 
-/** How Choregos authenticates to the organisation's MCP gateway (ADR 0105). The credential itself is `McpGatewayPut.secret`, sealed and never returned. */
+/** How Tranibor authenticates to the organisation's MCP gateway (ADR 0105). The credential itself is `McpGatewayPut.secret`, sealed and never returned. */
 export type McpGatewayAuth = {
   type: "bearer" | "header" | "oauth_client_credentials" | "jwt_assertion";
   /** for `header`: the header that carries the secret */
@@ -3951,9 +3951,9 @@ export type Outpost = {
 
 export type OutpostList = {
   items: Array<Outpost>;
-  /** the deployment keeps outposts switched on (`CHOREGOS_OUTPOSTS`, ADR 0147 §12); off, `createOutpost` and `createOutpostEnrolment` answer 409 `outposts_disabled`, and what exists can still be read, revoked and removed */
+  /** the deployment keeps outposts switched on (`TRANIBOR_OUTPOSTS`, ADR 0147 §12); off, `createOutpost` and `createOutpostEnrolment` answer 409 `outposts_disabled`, and what exists can still be read, revoked and removed */
   enabled: boolean;
-  /** the outposts' door has a signing key (`CHOREGOS_OUTPOSTS_DOOR_SIGNING_KEY`); without one there is no key to pin, and `createOutpostEnrolment` answers 409 `door_key_missing` (ADR 0148 §13) */
+  /** the outposts' door has a signing key (`TRANIBOR_OUTPOSTS_DOOR_SIGNING_KEY`); without one there is no key to pin, and `createOutpostEnrolment` answers 409 `door_key_missing` (ADR 0148 §13) */
   door_signing_key: boolean;
 };
 
@@ -4502,7 +4502,7 @@ export type ModelCatalogue = {
   gateway: {
     type: string;
     capabilities?: Array<string>;
-    /** Where the gateway is set: the organisation's own `gateway` connector, or the deployment's environment (`CHOREGOS_GATEWAY_TYPE`, `CHOREGOS_GATEWAY_URL`), which no screen changes. */
+    /** Where the gateway is set: the organisation's own `gateway` connector, or the deployment's environment (`TRANIBOR_GATEWAY_TYPE`, `TRANIBOR_GATEWAY_URL`), which no screen changes. */
     source?: "organisation" | "deployment";
     /** The address the platform calls. The organisation's own is shown to its members; the deployment's only to a platform administrator, null otherwise. */
     base_url?: string | null;
@@ -4594,7 +4594,7 @@ export type Org = {
   fx_rate_set_on?: string | null;
   /** the slugs the organisation had before; they still resolve to it (ADR 0090). The organisation's id never changes, its slug is an address. */
   aliases?: Array<string>;
-  /** whether the organisation's runs may be offered tool scripts (S57-05b, ADR 0122 §6): `enabled`, `disabled`, or null to follow the deployment's default (`CHOREGOS_TOOL_SCRIPTS`). Past it, the organisation's ceiling and each project's policy (`tools.scripts: offer`) decide; the deployment's brake (`CHOREGOS_TOOL_SCRIPTS_ALLOWED`) wins over it. */
+  /** whether the organisation's runs may be offered tool scripts (S57-05b, ADR 0122 §6): `enabled`, `disabled`, or null to follow the deployment's default (`TRANIBOR_TOOL_SCRIPTS`). Past it, the organisation's ceiling and each project's policy (`tools.scripts: offer`) decide; the deployment's brake (`TRANIBOR_TOOL_SCRIPTS_ALLOWED`) wins over it. */
   tool_scripts?: "enabled" | "disabled" | null;
   /** whether a new version of an internal agent must inherit nothing from its project (S60-05, ADR 0127 §8): `required` refuses it with a 422 `agent_incomplete` naming the components it leaves out; null does not. A restore and a fork reproduce a version already accepted and are not judged. */
   complete_agents?: "required" | null;
@@ -6064,7 +6064,7 @@ export type Approver = {
   email: string;
 };
 
-/** What the platform must still do: Choregos cannot change the cluster's network policy, it only shows the change. */
+/** What the platform must still do: Tranibor cannot change the cluster's network policy, it only shows the change. */
 export type PlatformChange = {
   needed: boolean;
   format?: "cilium-fqdn" | "kubernetes-networkpolicy" | "text";
@@ -6914,7 +6914,7 @@ export type DemoHistoryRemoval = {
 
 export type InboundEvent = S.InboundEvent;
 
-export type ChoregosEvent = S.Event;
+export type TraniborEvent = S.Event;
 
 export type HumanDecision = S.HumanDecision;
 
@@ -6963,7 +6963,7 @@ export interface Operations {
   status_code: number;
   result: unknown;
   remaining?: number;
-  /** The bound the API held `result` to, in bytes of JSON, its data counted once (#1383): the operation's, catalogue entry's or plugin tool's own cap, else `CHOREGOS_BROKER_RESULT_MAX_BYTES` (a page of `web_fetch`, a search), never above `CHOREGOS_BROKER_RESULT_CEILING_BYTES`. The run's tool server shows the model the result up to it, so that both doors read the same amount of it (ADR 0122 §8). `null` when nothing was bounded: a proposal (202 under approval), a job step's read (masked, never cut). */
+  /** The bound the API held `result` to, in bytes of JSON, its data counted once (#1383): the operation's, catalogue entry's or plugin tool's own cap, else `TRANIBOR_BROKER_RESULT_MAX_BYTES` (a page of `web_fetch`, a search), never above `TRANIBOR_BROKER_RESULT_CEILING_BYTES`. The run's tool server shows the model the result up to it, so that both doors read the same amount of it (ADR 0122 §8). `null` when nothing was bounded: a proposal (202 under approval), a job step's read (masked, never cut). */
   result_max_bytes?: number;
 } };
   cancelMyConversationTurn: { method: "POST"; path: "/me/conversations/{conversation_id}/cancel"; body: never; response: ConversationSummary };
@@ -7066,7 +7066,7 @@ export interface Operations {
     /** the source revision the image was built from; null when the build did not record it */
     revision: string | null;
   };
-  /** the user documentation's base URL, without a trailing slash (`CHOREGOS_DOCS_URL`, `https://graal.systems/en/docs/agentic-platform` by default): the console's help and "Learn more" links append a page's slug to it (S62-11) */
+  /** the user documentation's base URL, without a trailing slash (`TRANIBOR_DOCS_URL`, `https://graal.systems/en/docs/agentic-platform` by default): the console's help and "Learn more" links append a page's slug to it (S62-11) */
   docs_url?: string;
 } };
   enableOrgConnector: { method: "PUT"; path: "/projects/{id}/org-connectors/{connector}/enablement"; body: never; response: ProjectOrgConnector };
