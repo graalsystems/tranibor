@@ -1,5 +1,8 @@
 # 0134 — Every person has a personal space; conversations are durable
 
+> **Amended (S63-39, 2026-11-30)**: compression is relative to the model's input window with old tool results
+> kept as receipts, and the tool-call cap counts the turn, `tool_calls` staying the running total ([ADR 0235](0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md), points 4 and 7).
+
 - **Status**: accepted, 2026-11-11 (product owner's review of the same day; proposed 2026-11-10)
 - **Concerns**: `projects` (`kind`, `owner_user_id`), `agent_sessions` and `agent_session_events`
   (`services/agent_sessions.py`, `routers/agent_sessions.py`), the gateway key of a session, the cost
