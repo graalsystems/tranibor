@@ -202,9 +202,10 @@ letters are underlined. Up and Down move, Enter chooses, Esc closes. It lists:
 - the **other organisations** you may read: choosing one reads everything again for it (the same as
   starting `tranibor chat --org <slug>`);
 - the **commands**: decide what waits for you, stop the selected run or work item (`x` in Activity; it still
-  asks why), relaunch the selected failed run or work item (`r` in Activity; it asks why too), new conversation, open a conversation, choose the assistant, cancel the turn, quit.
+  asks why), relaunch the selected failed run or work item (`r` in Activity; it asks why too), new conversation, open a conversation, choose the assistant, cancel the turn, quit, and
+  [attach a file](#hand-files-to-a-work-item) to the work item in focus (typed `/attach`).
 
-Nothing is only in the palette: each line says on its right the key or the tab that reaches it too, and the
+Nothing is only in the palette: each line says on its right the key, the tab or the typed command that reaches it too, and the
 footer keeps every key. The palette does not open over a dialog.
 
 ## Watch the flow live
@@ -271,6 +272,30 @@ tranibor login --fresh
 ```
 
 and repeat the decision.
+
+## Hand files to a work item
+
+```bash
+tranibor items attach WORK_ITEM quote-a.pdf quote-b.pdf
+tranibor items files WORK_ITEM
+```
+
+A workflow that takes files from a person says so (`metadata.attachments`: the accepted types, a minimum
+and a maximum). `attach` sends the files you name, at most 50 per command; a step that declares the
+reserved input `attachments` reads them. `files` lists what a person or an application handed, who handed
+each and when (a step's own outputs are not listed); both take `--json`. The platform's refusals are said
+as it words them, with the status: the workflow takes no file, the type is not accepted, the file is over
+the project's limit (10 MiB by default), the work item is finished, or you are below the contributor role.
+A path that is missing, a directory, or two files of one name is refused before anything is sent. Handing
+a file of the same name again makes a new revision; there is no command to take a handed file back, as the
+platform has no route for it. A work item whose workflow requires files cannot be started until they are
+there: `tranibor items action WORK_ITEM mark_agent_ready` says so and points to `attach`.
+
+In the workspace, type `/attach PATH...` in the composer (quote a path holding spaces) or choose **Attach
+a file to the work item in focus** in the palette (it asks for the path). The work item in focus is the
+one highlighted or open in the Projects tab when you use the palette there, otherwise the one the
+conversation last launched after you confirmed it, otherwise the one left open in the Projects tab. With
+none in focus it says so and sends nothing: files go to work items, not to conversations.
 
 ## Artefacts
 
