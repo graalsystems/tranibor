@@ -485,7 +485,7 @@ class Settings(BaseSettings):
     procedures_extra: str = ""
     public_url: str = "http://localhost:3000"
     api_url: str = "http://localhost:8000"
-    #: Where the native `choregos` binaries, their `SHA256SUMS` and `manifest.json` lie (S62-07 puts
+    #: Where the native `tranibor` binaries, their `SHA256SUMS` and `manifest.json` lie (S62-07 puts
     #: them there in the API image). An absent directory is a build that bundles no CLI: the download
     #: routes answer 404 and say where the GitHub release is (S62-08, `routers/cli_downloads.py`). At this
     #: default, the former `/opt/choregos/cli` is read when only it exists (ADR 0226, R9b).
