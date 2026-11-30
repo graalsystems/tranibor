@@ -440,3 +440,23 @@ html[data-wall] body {
     transition: none;
   }
 }
+
+/* The Ask side panel (S63-53): slides in from the right edge, not at all under reduced motion. */
+@keyframes tranibor-side-panel-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+.tranibor-side-panel {
+  animation: tranibor-side-panel-in 160ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tranibor-side-panel {
+    animation: none;
+  }
+}
