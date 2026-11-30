@@ -76,8 +76,8 @@ def test_the_demo_type_is_refused_in_staging_and_prod_and_reaches_the_fakes_proc
         with pytest.raises(ConfigurationError, match="refused"):
             build("cd", "demo", {})
     monkeypatch.setenv("TRANIBOR_ENV", "dev")
-    remote: Any = build("cd", "demo", {"url": "http://choregos-demo-fakes:8090/cd/mcp", "api_key": TOKEN})
+    remote: Any = build("cd", "demo", {"url": "http://tranibor-demo-fakes:8090/cd/mcp", "api_key": TOKEN})
     assert isinstance(remote, DemoCd) and isinstance(remote.desk, RemoteDesk)
-    assert remote.desk.client.url == "http://choregos-demo-fakes:8090/cd/mcp"
+    assert remote.desk.client.url == "http://tranibor-demo-fakes:8090/cd/mcp"
     local: Any = build("cd", "demo", {})
     assert isinstance(local.desk, Desk), "without a url: in memory"

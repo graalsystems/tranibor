@@ -188,11 +188,11 @@ def agent_git_env(env: Mapping[str, str], workspace: Path) -> dict[str, str]:
 #: write. Under `agentIsolation: container` it is also a path of the runner's own container, which
 #: the agent cannot see; in `process` mode the agent and the runner share a user id, so the wall is
 #: the confinement alone, and it is said so in docs/security.md.
-#: The default is per user id (`/var/tmp/choregos-git-<uid>`): `/var/tmp` is shared by every user of a
+#: The default is per user id (`/var/tmp/tranibor-git-<uid>`): `/var/tmp` is shared by every user of a
 #: machine, and one fixed name made the runner of a second user fail on the first one's directory (mode
 #: 0700, someone else's) — on a developer's machine, and in the test suite of anyone but the first.
 GIT_DIR_ROOT_VARIABLE = "TRANIBOR_RUNNER_GIT_DIR_ROOT"
-DEFAULT_GIT_DIR_ROOT = Path(f"/var/tmp/choregos-git-{os.getuid()}")  # noqa: S108 - not a write root of the agent
+DEFAULT_GIT_DIR_ROOT = Path(f"/var/tmp/tranibor-git-{os.getuid()}")  # noqa: S108 - not a write root of the agent
 
 
 def git_dir_for(workspace: Path, root: Path | None = None) -> Path:
@@ -791,7 +791,7 @@ def agent_home(stage_input: StageInput) -> Path:
     # Created here: a `HOME` that does not exist would make the agent fail at its first state file.
     # The path is fixed and carries the run: in a disposable pod, nobody else exists
     # to pre-empt it, and a random name would prevent replaying the same run.
-    home = Path(tempfile.gettempdir()) / f"choregos-{stage_input.run_id}"
+    home = Path(tempfile.gettempdir()) / f"tranibor-{stage_input.run_id}"
     home.mkdir(parents=True, exist_ok=True)
     return home
 
