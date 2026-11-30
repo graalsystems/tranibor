@@ -758,7 +758,8 @@ async def answer_session_tool(
     says how many calls the turn made before this one, on the session's running total otherwise), the
     schema, the connector's key resolved here (or, in `identities`, the person's exchanged token, ADR
     0135: the mode the agent version picks per connector, `service` for any it does not list), the
-    injection guard, a ledger line. What the model reads back is text: the XX"""
+    injection guard, a ledger line. What the model reads back is text: the text blocks and, when they do
+    not serialize it, the `structuredContent` (S40-18c), guarded as read."""
     from tranibor_core.policy import PolicyEngine
 
     from .broker import ArgumentsRefused, call, check_arguments
