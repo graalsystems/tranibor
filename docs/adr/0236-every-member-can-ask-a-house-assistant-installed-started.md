@@ -45,9 +45,8 @@ the person who asks a question on a work item should not have to know what an "i
    then the house assistant; then the first ready assistant of the person's audience; then an honest
    empty state that says there is none. The existing `latest_open` reuse stays: the same focus and the
    same assistant, active in the last 24 hours.
-5. **Every readable knowledge base, with an opt-out.** The house assistant may read every knowledge base
-   the person can read (ADR 0230 §3: as the person, never wider). An administrator can exclude a
-   knowledge base from it.
+5. **Knowledge breadth is not decided here.** Which knowledge bases the house assistant may read, and
+   any administrator opt-out, is decided by ADR 0238 (which amends ADR 0138 §4).
 6. **`/ask` lists the person's discussions**: server-side search of titles and text, pin, rename,
    filters, and the retention shown (90 days by default for the house assistant). A **banned-words
    list** for end-user surfaces (installation, agent, slug, model, turn, token, USD, need, operation,
@@ -74,7 +73,9 @@ the person who asks a question on a work item should not have to know what an "i
 - **ADR 0134 §5** (listed, titled, resumable): the list is searchable on text, a title can be renamed,
   a discussion pinned. **§8** (retention): the retention date is shown to the person.
 
-Each amended section carries a note naming this record.
+Each amended record carries an `Amended by` banner naming this record at the top of the file
+(ADR 0046 and ADR 0098: limited to the Ask message catalogue); the amended sections are named in the
+banner of ADR 0133, 0134 and 0230 and in the list above.
 
 ## Rejected alternatives
 
