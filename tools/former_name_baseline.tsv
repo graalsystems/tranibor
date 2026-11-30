@@ -13,6 +13,8 @@
 1	AGENTS.md
 30	Makefile
 1	NOTICE
+1	apps/android/app/src/main/java/systems/graal/tranibor/voice/RealtimeCodec.kt
+1	apps/android/app/src/test/java/systems/graal/tranibor/voice/RealtimeCodecTest.kt
 3	apps/api/pyproject.toml
 3	apps/api/src/tranibor_api/a2a/door.py
 2	apps/api/src/tranibor_api/a2a/push.py

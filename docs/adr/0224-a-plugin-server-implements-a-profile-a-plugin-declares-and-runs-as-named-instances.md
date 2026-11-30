@@ -120,8 +120,8 @@ A server may serve more tools than the profile's own. The profile's agents never
 ### 3. A plugin server runs as named instances
 
 A plugin's server is installed once by default, as today: one instance named after the server. An
-administrator may add **instances**, each with a name `^[a-z][a-z0-9-]{0,47}$` that is unique among the
-organisation's connectors, for example `dns-ovh` and `dns-ovh-customer-b` of the server `dns-ovh`.
+administrator may add **instances**, each with a name `^[a-z][a-z0-9-]{1,47}$` (two characters at least, see the note below) that is unique
+among the organisation's connectors, for example `dns-ovh` and `dns-ovh-customer-b` of the server `dns-ovh`.
 
 - **Each instance is its own organisation connector.** It owns its configuration and sealed secrets
   (ADR 0058), its `_server_token`, its `ConnectorOperation` rows (so policies and groups are set per
@@ -134,6 +134,11 @@ organisation's connectors, for example `dns-ovh` and `dns-ovh-customer-b` of the
   plugin removes every instance. Upgrading it re-applies each one.
 - **An instance's agent-facing name is its connector name**, so its tools are
   `<instance>__<operation>`, as ADR 0096 §4 already says of the single instance.
+
+*Amended 2026-11-29 (finding from S86-03, #2265): the pattern first read `{0,47}`. The organisation's
+connector routes already require two characters or more (`^[a-z][a-z0-9-]{1,62}$` in
+`org_connectors` and the contract), and an instance is a connector, so a one-letter name could not be
+addressed by them. The text now says `{1,47}`, which the code and the contract already had.*
 
 *Rejected: one server holding several providers or accounts* (an array of `{provider, credentials}` in
 one configuration). One pod would hold every provider's credentials and the union of their egress hosts,
