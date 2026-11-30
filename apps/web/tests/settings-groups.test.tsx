@@ -27,6 +27,7 @@ describe("the settings' groups", () => {
       [
         "a2a",
         "agents-models",
+        "ask-notes",
         "connections",
         "danger-zone",
         "general",

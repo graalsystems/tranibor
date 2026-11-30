@@ -4,6 +4,7 @@
 import type { ReactNode } from "react";
 import { A2aSection } from "@/components/project-settings/a2a-section";
 import { AgentsModelsSection } from "@/components/project-settings/agents-models-section";
+import { AskNotesSection } from "@/components/project-settings/ask-notes-section";
 import { ConnectionsSection } from "@/components/project-settings/connections-section";
 import { DangerZoneSection } from "@/components/project-settings/danger-zone-section";
 import { GeneralSection } from "@/components/project-settings/general-section";
@@ -32,6 +33,8 @@ export function SettingsSectionById({ id, slug }: { id: string; slug: string }):
       return <A2aSection slug={slug} />;
     case "knowledge-memory":
       return <KnowledgeMemorySection slug={slug} />;
+    case "ask-notes":
+      return <AskNotesSection slug={slug} />;
     case "guardrails":
       return <GuardrailsSection slug={slug} />;
     case "network":
