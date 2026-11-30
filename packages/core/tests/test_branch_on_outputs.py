@@ -17,7 +17,7 @@ from tranibor_core.dsl.conditions import when_holds
 # "Develop XXX, then answer: is it finished? are there findings?" — the agent loops until it says it
 # is done; findings send it to a fixer; a low confidence asks a person.
 DEVELOP = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: develop, version: 1 }
 initial: todo
