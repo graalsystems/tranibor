@@ -4,12 +4,12 @@
  * what a credential may do.
  *
  * Until the platform offers the developer-surface session of ADR 0154 §6 (gap G9), the only credential is the
- * person's own API token of scope `*`, the one `choregos login --token` stores: it reads and stops what the
+ * person's own API token of scope `*`, the one `tranibor login --token` stores: it reads and stops what the
  * person may, and it decides nothing (ADR 0154 §7). The kind is stored with the credential so that every
  * decision gesture asks `mayDecide` rather than assume.
  */
-import type { Me } from "@choregos/contracts/api";
-import { ApiError, ChoregosClient, ClientRefusal, instanceOrigin } from "./api/client";
+import type { Me } from "@tranibor/contracts/api";
+import { ApiError, TraniborClient, ClientRefusal, instanceOrigin } from "./api/client";
 
 export type CredentialKind = "api-token" | "developer-session";
 
@@ -30,7 +30,9 @@ export interface Secrets {
   delete(key: string): PromiseLike<void>;
 }
 
-const KEY_PREFIX = "choregos.session:";
+const KEY_PREFIX = "tranibor.session:";
+/** former name, read until 0.32.0 (ADR 0226): where a session signed in before 0.30.0 is kept. */
+const FORMER_KEY_PREFIX = "choregos.session:";
 
 export function secretKey(origin: string): string {
   return KEY_PREFIX + origin;
@@ -51,7 +53,8 @@ export class SessionStore {
     } catch {
       return undefined;
     }
-    const raw = await this.secrets.get(secretKey(origin));
+    const raw =
+      (await this.secrets.get(secretKey(origin))) ?? (await this.secrets.get(FORMER_KEY_PREFIX + origin));
     if (!raw) return undefined;
     try {
       const session = JSON.parse(raw) as StoredSession;
@@ -63,10 +66,12 @@ export class SessionStore {
 
   async put(session: StoredSession): Promise<void> {
     await this.secrets.store(secretKey(session.origin), JSON.stringify(session));
+    await this.secrets.delete(FORMER_KEY_PREFIX + session.origin); // the former key is never written again
   }
 
   async forget(origin: string): Promise<void> {
     await this.secrets.delete(secretKey(origin));
+    await this.secrets.delete(FORMER_KEY_PREFIX + origin);
   }
 }
 
@@ -89,9 +94,9 @@ export async function signInWithToken(pasted: string, options: SignInOptions): P
   if (!credential) throw new SignInRefused("no token was given");
   if (/\s/.test(credential))
     throw new SignInRefused("a token holds no space: paste it as the console shows it");
-  let client: ChoregosClient;
+  let client: TraniborClient;
   try {
-    client = new ChoregosClient({
+    client = new TraniborClient({
       instanceUrl: options.instanceUrl,
       credential: () => Promise.resolve(credential),
       userAgent: options.userAgent,

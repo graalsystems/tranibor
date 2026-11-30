@@ -63,7 +63,7 @@ describe("les clients MCP", () => {
 
   it("read-only, an external agent names only tools that read", () => {
     expect(versionDuClient(false)).toEqual({});
-    expect(versionDuClient(true)).toEqual({ mcp_servers: [{ connector: "choregos", tools: READ_ONLY_TOOLS }] });
+    expect(versionDuClient(true)).toEqual({ mcp_servers: [{ connector: "tranibor", tools: READ_ONLY_TOOLS }] });
     expect(READ_ONLY_TOOLS.some((motif) => /create|update|delete|decide/.test(motif))).toBe(false);
   });
 
@@ -74,7 +74,7 @@ describe("les clients MCP", () => {
         model: "profile:standard",
         skills: [{ slug: "a" }, { slug: "b" }],
         budget: { daily_usd: 5 },
-        mcp_servers: [{ connector: "choregos", tools: ["list_*"] }],
+        mcp_servers: [{ connector: "tranibor", tools: ["list_*"] }],
       }),
     ).toBe("profile:standard · 2 skills · 1 tool pattern · $5/day");
   });

@@ -19,10 +19,10 @@ describe("a workflow's snake map (S22-05)", () => {
     const forme = (id: string) => diagram.querySelector(`[data-step="${id}"] .journey-shape`)!.getAttribute("stroke");
     // Plum for the agent, blue for the person, slate for the platform, green for the train (S24-04): the colours
     // of the list-view map, so that a workflow's two views say the same thing.
-    expect(forme("t-implement")).toBe("var(--choregos-agent-ink)");
-    expect(forme("t-approve-pr")).toBe("var(--choregos-running-ink)");
-    expect(forme("t-merge")).toBe("var(--choregos-neutral-ink)");
-    expect(forme("t-release")).toBe("var(--choregos-succeeded-ink)");
+    expect(forme("t-implement")).toBe("var(--tranibor-agent-ink)");
+    expect(forme("t-approve-pr")).toBe("var(--tranibor-running-ink)");
+    expect(forme("t-merge")).toBe("var(--tranibor-neutral-ink)");
+    expect(forme("t-release")).toBe("var(--tranibor-succeeded-ink)");
     for (const [id, kind] of [["t-implement", "agent"], ["t-approve-pr", "human"], ["t-merge", "platform"], ["t-release", "train"]] as const) {
       expect(forme(id)).toBe(KIND_COLOURS[kind].border);
     }

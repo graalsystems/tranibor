@@ -344,7 +344,7 @@ function GeneralForm({
               </Select>
             )}
           </Field>
-          <Field label="Branch prefix" hint="Default choregos/">
+          <Field label="Branch prefix" hint="Default tranibor/">
             {(p) => <Input {...p} value={prefix} disabled={!hasRepo} onChange={(e) => setPrefix(e.target.value)} />}
           </Field>
           <Field label="Clone depth" hint="Default 50">
