@@ -38,7 +38,7 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
         "name": "report_finding",
         "description": (
             "Reports a problem found **outside the scope** of this work item. Do not fix it: "
-            "Choregos will turn it into a related work item, with your evidence."
+            "Tranibor will turn it into a related work item, with your evidence."
         ),
         "inputSchema": {
             "type": "object",
