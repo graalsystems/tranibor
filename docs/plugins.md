@@ -399,6 +399,11 @@ A knowledge need (`knowledge: [{name, bind: {description, required}}]`, S66-12,
 existing knowledge bases of the organisation, by reference: one `assistant_knowledge_bindings` row per base,
 nothing copied, and the base keeps its owners, grants, reach, sources and serving mode.
 
+A third form, `knowledge: [{reach: person}]` (S63-71, additive, ADR 0168), names no base: at each turn the
+assistant is offered every base the person asking may read, minus those an administrator hid from Ask
+(`hidden_from_ask`) and discussion files, ranked by the project in focus, searching at most 8 per call and
+naming the ones it left out. Permissions are per base, not per document.
+
 - **Binding.** At install, `knowledge_bindings: {name: [base slug, ...]}` in the body of
   `POST /orgs/{org}/assistants`; later, `PUT /orgs/{org}/assistants/{slug}/knowledge-bindings/{name}` with
   `{"bases": [...]}`, the whole list (empty unbinds; 20 at most; idempotent), by an organisation administrator

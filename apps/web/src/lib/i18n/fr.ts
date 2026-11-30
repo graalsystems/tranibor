@@ -17,4 +17,19 @@ export const fr: Messages = {
   "ask.thinking": "Réflexion en cours…", // lang: fr-ok
   "ask.empty": "Posez une question sur votre travail. Les réponses citent leurs sources.", // lang: fr-ok
   "ask.openFullPage": "Ouvrir en pleine page", // lang: fr-ok
+  "askReach.title": "Ce que Ask peut lire", // lang: fr-ok
+  "askReach.intro": "Ask cherche dans toutes les bases que la personne qui pose la question peut lire, sauf celles masquées ci-dessous.", // lang: fr-ok
+  "askReach.warning": "Les droits sont par base, pas par document : toute personne qui peut lire une base peut voir n'importe lequel de ses documents cités par Ask. Placez les documents sensibles dans une base restreinte.", // lang: fr-ok
+  "askReach.limit": "Ask cherche dans {n} bases au plus par question et indique celles qu'il a laissées de côté.", // lang: fr-ok
+  "askReach.base": "Base", // lang: fr-ok
+  "askReach.audience": "Qui peut la lire", // lang: fr-ok
+  "askReach.hidden": "Masquée pour Ask", // lang: fr-ok
+  "askReach.audienceOrg": "Toute l'organisation", // lang: fr-ok
+  "askReach.audienceRestricted": "Seulement les personnes et groupes ayant un rôle", // lang: fr-ok
+  "askReach.audienceGroups": "Groupes : {names}", // lang: fr-ok
+  "askReach.audienceProjects": "Projets : {names}", // lang: fr-ok
+  "askReach.granted": "Accès accordé : {names}", // lang: fr-ok
+  "askReach.empty": "Aucune base de connaissances pour l'instant.", // lang: fr-ok
+  "askReach.adminOnly": "Seul un administrateur de l'organisation voit ce que Ask peut lire.", // lang: fr-ok
+  "askReach.saveFailed": "Le changement a été refusé : {reason}", // lang: fr-ok
 };

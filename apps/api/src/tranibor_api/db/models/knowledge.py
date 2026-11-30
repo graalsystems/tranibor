@@ -182,6 +182,9 @@ class KnowledgeBase(Base, PkMixin, TimestampMixin):
     #: people read it only through a grant (or as an administrator or owning-project owner); a run
     #: is served it only on behalf of a person who reads it (S42-11e, ADR 0097)
     restricted: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    #: an administrator opted this base out of Ask (S63-71, ADR 0238): no conversation is ever served it,
+    #: whatever the person may read, whatever the installation binds
+    hidden_from_ask: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     #: the assistant installation this base belongs to (S63-05, ADR 0138): the copy of a seed made at
     #: install, offered to that installation's conversations and to no other. S63-06 sets it; null for
     #: every base made through the knowledge routes. Deleting the installation keeps the base, unlinked.

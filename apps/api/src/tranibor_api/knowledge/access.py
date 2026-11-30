@@ -29,6 +29,10 @@ from typing import Any
 from ..rbac import Permission, Principal
 from ..services.human_groups import groups_for_org
 
+#: The slug prefix of a person's "Discussion files" base (S63-69, ADR 0237). Such a base is private to
+#: its person: it is never one of the bases a house assistant reads across (`readable_bases`, S63-71).
+DISCUSSION_FILES_PREFIX = "discussion-files-"
+
 VIEWER, EDITOR, OWNER = "viewer", "editor", "owner"
 ROLES = (VIEWER, EDITOR, OWNER)
 _RANK = {VIEWER: 1, EDITOR: 2, OWNER: 3}
@@ -155,6 +159,11 @@ def decide(
         role = role_of(principal, org, base, grants)
         allowed = role is not None and _RANK[role] >= _RANK[_NEEDS[action]]
     return _ALLOWED if allowed else Decision(False, _REASONS[action])
+
+
+def is_discussion_files(base: Any) -> bool:
+    """Whether this is a person's private base of discussion files, which no search across bases serves."""
+    return str(getattr(base, "slug", "")).startswith(DISCUSSION_FILES_PREFIX)
 
 
 def served_to_project(base: Any, project_slug: str) -> bool:
