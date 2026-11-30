@@ -32,7 +32,7 @@ export function AssistantsList() {
         actions={
           <>
             <Link href="/conversations" className={buttonClasses("secondary")}>
-              My conversations
+              My discussions
             </Link>
             <Link href="/assistants/manage" className={buttonClasses("ghost")}>
               Manage installations
