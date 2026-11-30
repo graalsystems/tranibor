@@ -3,7 +3,7 @@
 - **Status**: accepted, 2026-11-30 (asked by the product owner on 2026-11-30, from finding #2422)
 - **Concerns**: [ADR 0035](0035-governed-actions-in-the-core.md) (governed actions), [ADR 0197](0197-a-workflow-files-a-work-item-in-another-project.md)
   (the other core effect that goes through a tracker), [ADR 0228](0228-servicenow-is-a-built-in-tracker.md)
-  (ServiceNow is a core tracker), ADR 0230 (a template may accept several
+  (ServiceNow is a core tracker), ADR 0233 (a template may accept several
   trackers, #2436), `apps/api/src/tranibor_api/effects.py` (`tracker.update`)
 
 ## Context
