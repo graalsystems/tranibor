@@ -1,4 +1,4 @@
-# Choregos API **and** Temporal workers: one file, two targets.
+# Tranibor API **and** Temporal workers: one file, two targets.
 #
 # The two images carry exactly the same dependencies and the same code — the worker is just the
 # API with another command. Splitting them into two Dockerfiles had a real cost:

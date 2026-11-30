@@ -43,9 +43,9 @@ const ROUTER: WorkflowDecisionActor = {
   },
 };
 
-const YAML = "apiVersion: choregos/v1\nkind: Workflow\n";
+const YAML = "apiVersion: tranibor/v1\nkind: Workflow\n";
 const DOCUMENT = {
-  apiVersion: "choregos/v1",
+  apiVersion: "tranibor/v1",
   kind: "Workflow",
   metadata: { name: "support", version: 1 },
   actors: { router: ROUTER, owner: { type: "human", group: "support", sla_hours: 24 } },
@@ -144,9 +144,9 @@ describe("a decision step is told apart from the platform (ADR 0121)", () => {
     expect(actorKind("decision")).toBe("decision");
     expect(KIND_LABEL.decision).toBe("decision");
     expect(KIND_COLOURS.decision).toEqual({
-      border: `var(--choregos-cat-${DECISION_HUE}-ink)`,
-      fill: `var(--choregos-cat-${DECISION_HUE}-soft)`,
-      text: `var(--choregos-cat-${DECISION_HUE}-ink)`,
+      border: `var(--tranibor-cat-${DECISION_HUE}-ink)`,
+      fill: `var(--tranibor-cat-${DECISION_HUE}-soft)`,
+      text: `var(--tranibor-cat-${DECISION_HUE}-ink)`,
     });
     render(<WorkflowMap graph={GRAPH} initial="inbox" actors={{ router: { type: "decision", role: "route_ticket" }, owner: { type: "human", group: "support" } }} />);
     const box = screen.getByTestId("state-inbox");

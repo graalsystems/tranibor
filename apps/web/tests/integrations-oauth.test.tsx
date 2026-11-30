@@ -11,12 +11,12 @@ vi.mock("@/lib/api", async (importOriginal) => {
 });
 
 const WITH_OAUTH: Integrations = {
-  mcp_url: "http://choregos.internal.example/mcp",
+  mcp_url: "http://tranibor.internal.example/mcp",
   protocol_versions: ["2025-06-18"],
   oauth: {
     enabled: true,
     authorization_server: "https://sso.example/realms/platform",
-    clients: { "claude-code": { client_id: "choregos-claude-code", callback_port: 33418 } },
+    clients: { "claude-code": { client_id: "tranibor-claude-code", callback_port: 33418 } },
   },
   version: "0.16.3",
 };
@@ -33,7 +33,7 @@ describe("the Integrations page offers single sign-on (S15-09)", () => {
   it("Claude Code: the OAuth command first, the token on request", async () => {
     vi.mocked(api.integrations).mockResolvedValue(WITH_OAUTH);
     mount("claude-code");
-    const extrait = await screen.findByText(/--client-id choregos-claude-code --callback-port 33418/);
+    const extrait = await screen.findByText(/--client-id tranibor-claude-code --callback-port 33418/);
     expect(extrait).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Create an access token/ })).not.toBeInTheDocument();
 
@@ -42,7 +42,7 @@ describe("the Integrations page offers single sign-on (S15-09)", () => {
     expect(screen.getByRole("button", { name: /Create an access token/ })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Sign in with single sign-on instead" }));
-    expect(await screen.findByText(/--client-id choregos-claude-code/)).toBeInTheDocument();
+    expect(await screen.findByText(/--client-id tranibor-claude-code/)).toBeInTheDocument();
   });
 
   it("a client the IdP does not know keeps its token, without offering single sign-on", async () => {

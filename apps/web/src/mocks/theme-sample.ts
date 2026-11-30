@@ -34,7 +34,7 @@ export const SAMPLE_THEME: ServedTheme = {
 };
 
 /**
- * Organisation themes of the demo build, keyed by slug: the cookie `choregos_org` picks one at the
+ * Organisation themes of the demo build, keyed by slug: the cookie `tranibor_org` picks one at the
  * first paint (S42-13). Deliberately not any real brand.
  */
 export const SAMPLE_ORG_THEMES: Record<string, ServedTheme> = {

@@ -7,8 +7,8 @@
  * feed lists every 30 seconds and says it is not live; a 401 stops it (the person must sign in again) rather
  * than retry a refused credential.
  */
-import type { ActivityList, CostReport, Me } from "@choregos/contracts/api";
-import { ApiError, type ChoregosClient } from "../api/client";
+import type { ActivityList, CostReport, Me } from "@tranibor/contracts/api";
+import { ApiError, type TraniborClient } from "../api/client";
 import { LiveModel } from "./model";
 
 export const POLL_MS = 30_000;
@@ -23,7 +23,7 @@ export type FeedState =
 
 export interface FeedDeps {
   /** A client under the person's credential, or nothing when they are not signed in. */
-  client: () => Promise<ChoregosClient | undefined>;
+  client: () => Promise<TraniborClient | undefined>;
   /** The organisation setting; empty means the person's first organisation. */
   organisation: () => string;
   sleep: (ms: number, signal: AbortSignal) => Promise<void>;
@@ -144,7 +144,7 @@ export class LiveFeed {
     this.changed({ kind: "no-organisation", reason });
   }
 
-  private async organisation(client: ChoregosClient, signal: AbortSignal): Promise<string> {
+  private async organisation(client: TraniborClient, signal: AbortSignal): Promise<string> {
     const chosen = this.deps.organisation().trim();
     if (chosen) return chosen;
     const me = await client.get<Me>("/me", undefined, signal);
@@ -153,7 +153,7 @@ export class LiveFeed {
     return first;
   }
 
-  private async list(client: ChoregosClient, org: string, signal: AbortSignal): Promise<void> {
+  private async list(client: TraniborClient, org: string, signal: AbortSignal): Promise<void> {
     const list = await client.get<ActivityList>(
       `/orgs/${encodeURIComponent(org)}/activity`,
       undefined,
@@ -165,7 +165,7 @@ export class LiveFeed {
   }
 
   /** Today's spend, read from the ledger; a person who may not read the organisation's costs sees `—`. */
-  private async spend(client: ChoregosClient, org: string, signal: AbortSignal): Promise<void> {
+  private async spend(client: TraniborClient, org: string, signal: AbortSignal): Promise<void> {
     const day = today(this.now());
     try {
       const report = await client.get<CostReport>(

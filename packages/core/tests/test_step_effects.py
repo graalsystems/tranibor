@@ -26,7 +26,7 @@ from tranibor_core.step_effects import (
 )
 
 DESK = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: incident-desk, version: 1 }
 initial: inbox

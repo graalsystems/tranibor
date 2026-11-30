@@ -543,7 +543,7 @@ async def measure(backend: str, out: Path) -> int:
         "tree": subprocess.run(
             ["ls", "-la", str(workspace)], capture_output=True, text=True, check=False
         ).stdout[-2000:],
-        "agent_logs": agent_logs(exchange / f"choregos-{stage_input.run_id}"),
+        "agent_logs": agent_logs(exchange / f"tranibor-{stage_input.run_id}"),
         "probe": read_json(exchange / "s65a-probe.json"),
         "deps": read_json(exchange / "s65a-deps.json"),
         "spend_usd": None if before is None or after is None else round(after - before, 6),

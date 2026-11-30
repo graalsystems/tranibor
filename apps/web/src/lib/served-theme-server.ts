@@ -48,7 +48,7 @@ function remember(key: string, at: number, look: ServedLook): void {
 
 async function mockTheme(org: string | null): Promise<ServedTheme> {
   // The demo build has no API: a cookie picks a fixture, so a Playwright run can see a theme.
-  const choice = (await cookies()).get("choregos_mock_theme")?.value;
+  const choice = (await cookies()).get("tranibor_mock_theme")?.value;
   const { SAMPLE_THEME, SAMPLE_ORG_THEMES } = await import("@/mocks/theme-sample");
   if (org && org in SAMPLE_ORG_THEMES) return SAMPLE_ORG_THEMES[org]!;
   return choice === "sample" ? SAMPLE_THEME : DEFAULT_SERVED_THEME;

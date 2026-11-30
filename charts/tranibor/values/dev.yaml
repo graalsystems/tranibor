@@ -1,6 +1,6 @@
 # Local development (kind): one replica of each thing, simulated connectors.
 global:
-  domain: choregos.local
+  domain: tranibor.local
   environment: dev
   fakes: true
   logLevel: DEBUG

@@ -2,7 +2,7 @@
 # governed gesture; then the laptop is collected, received (a task, its proof) and wiped; then the
 # check. A person's file of evidence is the history of their ticket: every action, every decision,
 # every attestation.
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: offboarding

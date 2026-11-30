@@ -69,7 +69,7 @@ from jsonschema import Draft202012Validator
 from tranibor_contracts import load_schema
 from tranibor_contracts.wire import API_VERSION
 
-from ..errors import ChoregosError
+from ..errors import TraniborError
 from ..paths import PathOutsideError, files_under, inside, symlinks_under
 from . import assistants as _assistant_rules
 from . import profiles as _profiles
@@ -107,7 +107,7 @@ MATRIX_CELLS = ("mcp", "scripts")
 DEFAULT_FAKE_SCENES = ("default",)
 
 
-class PluginError(ChoregosError):
+class PluginError(TraniborError):
     """A plugin that cannot be loaded; `problems` lists every reason, each with its file."""
 
     def __init__(self, problems: list[str]) -> None:
@@ -150,7 +150,7 @@ class Plugin:
 
     @property
     def extensions(self) -> tuple[str, ...]:
-        """The extensions it needs (`requires.extensions`, ADR 0181): `choregos.plugins` entry points."""
+        """The extensions it needs (`requires.extensions`, ADR 0181): `tranibor.plugins` entry points."""
         return tuple(str(name) for name in (self.manifest.get("requires") or {}).get("extensions") or [])
 
 
@@ -281,7 +281,7 @@ def _check_fake(doc: dict[str, Any], ref: str, problems: list[str]) -> None:
         return
     reached = {env: name for name, env in configuration_variables(doc).items()}
     for env in sorted(fake.get("env") or {}):
-        if env.startswith(("TRANIBOR_", "CHOREGOS_")):  # compat-ok
+        if env.startswith(("TRANIBOR_", "CHOREGOS_")):  # compat-ok, former name, read until 0.32.0 (ADR 0226)
             problems.append(f"{ref}: fake variable `{env}` is the platform's (`TRANIBOR_*`)")
         elif env in reached:
             problems.append(
@@ -925,7 +925,7 @@ def opened(path: Path) -> Iterator[Plugin]:
     if path.is_dir():
         yield load_directory(path)
         return
-    with tempfile.TemporaryDirectory(prefix="choregos-plugin-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="tranibor-plugin-") as tmp:
         try:
             _safe_extract(path, Path(tmp))
         except (tarfile.TarError, OSError, EOFError) as exc:

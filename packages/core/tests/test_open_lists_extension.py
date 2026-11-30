@@ -40,7 +40,7 @@ def plug_in():
 PLAYBOOK = "# Incident responder\\n\\nTriage the incident {{ work_item.key | default('') }}.\\n"
 
 WORKFLOW = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: incidents, version: 1 }
 initial: inbox
@@ -95,7 +95,7 @@ def extension(tmp_path: pathlib.Path) -> Iterator[None]:
     metadata = "Metadata-Version: 2.1\nName: extension_itsm_lists\nVersion: 0.1.0\n"
     (info / "METADATA").write_text(metadata, encoding="utf-8")
     (info / "entry_points.txt").write_text(
-        "[choregos.plugins]\nextension_itsm_lists = extension_itsm_lists:plug_in\n", encoding="utf-8"
+        "[tranibor.plugins]\nextension_itsm_lists = extension_itsm_lists:plug_in\n", encoding="utf-8"
     )
     sys.path.insert(0, str(root))
     try:

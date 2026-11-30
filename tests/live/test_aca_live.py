@@ -80,7 +80,7 @@ def spec(run_id: str, *, timeout_minutes: int = 2) -> StageJobSpec:
     return StageJobSpec(
         run_id=run_id,
         project_slug="live-test",
-        namespace="choregos",
+        namespace="tranibor",
         runner_image=IMAGE,
         api_url="https://choregos.invalid/api",
         run_token=f"token-{run_id}",

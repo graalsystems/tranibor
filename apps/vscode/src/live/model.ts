@@ -6,7 +6,7 @@
  * The platform names what an entry is; the model only groups and orders. Sub-agents are not derived here
  * (ADR 0154 §5): until the platform serves them (G5), an entry has no children.
  */
-import type { ActivityEntry, ActivityList } from "@choregos/contracts/api";
+import type { ActivityEntry, ActivityList } from "@tranibor/contracts/api";
 import { stateOf, type State } from "./states";
 
 /** How long a finished entry stays in the tree, as the platform lists them (`FINISHED_WINDOW`). */
