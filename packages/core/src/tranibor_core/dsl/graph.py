@@ -131,7 +131,7 @@ def to_graph(wf: Workflow) -> dict[str, Any]:
 
 
 def to_mermaid(wf: Workflow) -> str:
-    """Rendu Mermaid (documentation, `choregos workflow show`)."""
+    """Rendu Mermaid (documentation, `tranibor workflow show`)."""
     lines = ["stateDiagram-v2", f"  [*] --> {wf.initial_state}"]
     for t in wf.transitions:
         actor = wf.actors.get(t.by) if t.by else None

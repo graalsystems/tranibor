@@ -263,11 +263,11 @@ describe("the Models page", () => {
 
   it("names the deployment's gateway, its address to whom may read it, and that the environment sets it (owner review of 2026-11-03)", async () => {
     vi.mocked(api.modelCatalogue).mockResolvedValue(
-      catalogue({ gateway: { type: "litellm", capabilities: [], source: "deployment", base_url: "http://litellm.choregos-gateway:4000" } }),
+      catalogue({ gateway: { type: "litellm", capabilities: [], source: "deployment", base_url: "http://litellm.tranibor-gateway:4000" } }),
     );
     show();
     const facts = await screen.findByTestId("gateway-facts");
-    expect(facts).toHaveTextContent("http://litellm.choregos-gateway:4000");
+    expect(facts).toHaveTextContent("http://litellm.tranibor-gateway:4000");
     expect(within(facts).getByTestId("gateway-source")).toHaveTextContent("The deployment's environment (TRANIBOR_GATEWAY_TYPE, TRANIBOR_GATEWAY_URL)");
   });
 

@@ -63,7 +63,9 @@ def test_the_live_job_does_not_run_on_forks() -> None:
 
 def test_the_live_job_passes_every_variable_the_live_tests_require() -> None:
     """A variable no job passes is a test that skips every night: the AZURE, ECPHORIA, ROVO and
-    REALTIME ones were never in the env."""
+    REALTIME ones were never in the env. A job of its own may pass a service's variables instead of
+    `live`: `servicenow-live` passes the instance's, so that `live` never files in a group a deployment
+    watches (the agents repository's #66)."""
     asked: set[str] = set()
     for path in sorted(LIVE_TESTS.glob("test_*.py")):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
@@ -72,5 +74,6 @@ def test_the_live_job_passes_every_variable_the_live_tests_require() -> None:
                 asked |= {value for value in constants if isinstance(value, str)}
     asked -= NOT_SECRETS
     assert {"TRANIBOR_LIVE_ROVO_ACCESS_TOKEN", "TRANIBOR_LIVE_REALTIME_MODEL"} <= asked
-    missing = sorted(asked - set(_jobs()["live"]["env"]))
+    passed = set().union(*(set(job.get("env") or {}) for job in _jobs().values()))
+    missing = sorted(asked - passed)
     assert not missing, f"asked by tests/live, passed by no step of the live job: {missing}"

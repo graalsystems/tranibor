@@ -4,7 +4,7 @@
 The CLI's own tests fake the API with respx and check the bodies against `openapi.yaml`: they prove what the
 CLI does with an answer, not that the API gives it. Here `uvicorn tranibor_api.main:app` runs on a local port
 with `TRANIBOR_FAKES=1` and a throwaway SQLite database, exactly as `tools/e2e_live_api.py` starts it for the
-console's live journeys; a person signs in as in development (`?as=<email>`), and `choregos` is invoked as a
+console's live journeys; a person signs in as in development (`?as=<email>`), and `tranibor` is invoked as a
 subprocess, as a terminal would. What is faked is what a laptop does not have: Temporal, the tracker, the
 model.
 What is not faked: the HTTP server, the application, its routing, its guards, its database, the CLI.
@@ -36,7 +36,7 @@ class Api:
     home: Path
 
     def env(self, *, profile: str = "session", **extra: str) -> dict[str, str]:
-        """The environment of a `choregos` process: its own home and profile, never the developer's."""
+        """The environment of a `tranibor` process: its own home and profile, never the developer's."""
         env = {
             k: v for k, v in os.environ.items() if not k.startswith(("TRANIBOR_", "NO_COLOR", "FORCE_COLOR"))
         }
@@ -49,11 +49,11 @@ class Api:
         env.update(extra)
         return env
 
-    def choregos(
+    def tranibor(
         self, *args: str, profile: str = "session", stdin: str | None = None, **env: str
     ) -> subprocess.CompletedProcess[str]:
         """Run the CLI as a terminal would, with the credentials saved under `profile` (`session`: what
-        `choregos login` saved; see `sign_in`)."""
+        `tranibor login` saved; see `sign_in`)."""
         return subprocess.run(
             [sys.executable, "-m", "tranibor_cli.main", *args],
             env=self.env(profile=profile, **env),
@@ -85,7 +85,7 @@ def _free_port() -> int:
 def api(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Api]:
     root = tmp_path_factory.mktemp("cli-api")
     port = _free_port()
-    database = root / "choregos.db"
+    database = root / "tranibor.db"
     home = root / "home"
     home.mkdir()
     url = f"http://127.0.0.1:{port}"
@@ -239,7 +239,7 @@ def lay_step(
 
 
 def sign_in(api: Api, console: httpx.Client, profile: str = "session") -> None:
-    """`choregos login` against the API, as a person does: the CLI shows a code, the person approves it in
+    """`tranibor login` against the API, as a person does: the CLI shows a code, the person approves it in
     the console (here, the administrator's cookie), and the CLI saves a session of that person's."""
     import re
 
@@ -278,11 +278,11 @@ def sign_in(api: Api, console: httpx.Client, profile: str = "session") -> None:
 
 
 def save_token(api: Api, console: httpx.Client, profile: str = "token") -> None:
-    """An API token of the administrator, saved with `choregos login --token` (what a script holds)."""
+    """An API token of the administrator, saved with `tranibor login --token` (what a script holds)."""
     made = console.post("/api/v1/me/tokens", json={"name": "script", "scopes": ["*"]})
     assert made.status_code in (200, 201), made.text
     secret = made.json()["token"]
-    done = api.choregos("login", "--api-url", api.url, "--org", ORG, "--token", secret, profile=profile)
+    done = api.tranibor("login", "--api-url", api.url, "--org", ORG, "--token", secret, profile=profile)
     assert done.returncode == 0, done.stdout + done.stderr
 
 

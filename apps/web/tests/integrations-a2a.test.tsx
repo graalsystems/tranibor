@@ -51,7 +51,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind" }) }));
 
 const INFOS: Integrations = {
-  mcp_url: "https://choregos.example/mcp",
+  mcp_url: "https://tranibor.example/mcp",
   protocol_versions: ["2025-06-18"],
   oauth: { enabled: false },
   version: "0.16.3",
@@ -113,7 +113,7 @@ const DEVELOPER = {
 const ACCOUNT: MachineAccount = {
   slug: "partner-app",
   display_name: "Partner app",
-  address: "partner-app.p1@machines.choregos.invalid",
+  address: "partner-app.p1@machines.tranibor.invalid",
   writes_per_day: 500,
   created_at: "2026-11-09T10:00:00Z",
   tokens: [],
@@ -135,7 +135,7 @@ function arrange(me: MeDto = ADMIN) {
     edition: "community",
     features: [],
     version: "0.25.3",
-    docs_url: "https://docs.intranet.example/choregos",
+    docs_url: "https://docs.intranet.example/tranibor",
   } as Edition);
   vi.mocked(api.workflows).mockImplementation(async (slug: string) => SUMMARIES[slug] ?? []);
   vi.mocked(api.workflowNamed).mockImplementation(async (slug: string, name: string) => DEFINITIONS[`${slug}/${name}`]!);
@@ -169,10 +169,10 @@ describe("Integrations › An application or another agent (A2A), S62-11", () =>
   it("shows the card and the endpoint, beside /mcp under the organisation", async () => {
     arrange();
     render(wrap(<A2aIntegration org="northwind" />));
-    expect(await screen.findByText("https://choregos.example/a2a/orgs/northwind/.well-known/agent-card.json")).toBeInTheDocument();
-    expect(screen.getByTestId("a2a-endpoint")).toHaveTextContent("https://choregos.example/a2a/orgs/northwind");
-    expect(a2aCardUrl("https://choregos.example/mcp/", "northwind")).toBe(
-      "https://choregos.example/a2a/orgs/northwind/.well-known/agent-card.json",
+    expect(await screen.findByText("https://tranibor.example/a2a/orgs/northwind/.well-known/agent-card.json")).toBeInTheDocument();
+    expect(screen.getByTestId("a2a-endpoint")).toHaveTextContent("https://tranibor.example/a2a/orgs/northwind");
+    expect(a2aCardUrl("https://tranibor.example/mcp/", "northwind")).toBe(
+      "https://tranibor.example/a2a/orgs/northwind/.well-known/agent-card.json",
     );
   });
 
@@ -228,7 +228,7 @@ describe("Integrations › An application or another agent (A2A), S62-11", () =>
     expect(screen.getByTestId("a2a-token-in-snippets")).toHaveTextContent("Partner app");
     await waitFor(async () => expect(await snippet()).toContain("TRANIBOR_A2A_TOKEN=chg_application_once"));
     expect(screen.getByTestId("a2a-follow-up")).toHaveTextContent(
-      "machine:partner-app.p1@machines.choregos.invalid for Partner app",
+      "machine:partner-app.p1@machines.tranibor.invalid for Partner app",
     );
     expect(screen.getByTestId("a2a-follow-up")).toHaveTextContent(
       "tranibor machines revoke northwind:billing-api partner-app <token id>",
@@ -259,12 +259,12 @@ describe("Integrations › An application or another agent (A2A), S62-11", () =>
     await screen.findByTestId("a2a-workflow-ship-a-change");
     await waitFor(async () => expect(await snippet()).toContain("billing-api/ship-a-change"));
     const cli = await snippet();
-    expect(cli).toContain("export TRANIBOR_API_URL=https://choregos.example TRANIBOR_ORG=northwind");
+    expect(cli).toContain("export TRANIBOR_API_URL=https://tranibor.example TRANIBOR_ORG=northwind");
     expect(cli).toContain("tranibor a2a send billing-api/ship-a-change");
     expect(cli).toContain("--field 'ticket=<ticket>'");
     fireEvent.click(screen.getByRole("tab", { name: "curl (A2A 0.3.0)" }));
     const curl = await snippet();
-    expect(curl).toContain("export A2A=https://choregos.example/a2a/orgs/northwind");
+    expect(curl).toContain("export A2A=https://tranibor.example/a2a/orgs/northwind");
     expect(curl).toContain('"method": "message/send"');
     expect(curl).toContain('"skill": "billing-api/ship-a-change"');
     fireEvent.click(screen.getByRole("tab", { name: "A2A 1.0" }));
@@ -280,21 +280,21 @@ describe("Integrations › An application or another agent (A2A), S62-11", () =>
     await waitFor(() =>
       expect(within(screen.getByTestId("a2a-step-1")).getByTestId("a2a-step-1-docs")).toHaveAttribute(
         "href",
-        "https://docs.intranet.example/choregos/integrate/a2a",
+        "https://docs.intranet.example/tranibor/integrate/a2a",
       ),
     );
     const step3 = within(screen.getByTestId("a2a-step-3")).getAllByTestId("a2a-step-3-docs");
     expect(step3.map((link) => link.getAttribute("href"))).toEqual([
-      "https://docs.intranet.example/choregos/integrate/a2a",
-      "https://docs.intranet.example/choregos/cli/install",
+      "https://docs.intranet.example/tranibor/integrate/a2a",
+      "https://docs.intranet.example/tranibor/cli/install",
     ]);
     for (const n of [2, 4]) {
       expect(within(screen.getByTestId(`a2a-step-${n}`)).getAllByTestId(`a2a-step-${n}-docs`)[0]).toHaveAttribute(
         "href",
-        "https://docs.intranet.example/choregos/integrate/a2a",
+        "https://docs.intranet.example/tranibor/integrate/a2a",
       );
     }
-    expect(screen.getByTestId("a2a-guide")).toHaveAttribute("href", "https://docs.intranet.example/choregos/integrate/a2a");
+    expect(screen.getByTestId("a2a-guide")).toHaveAttribute("href", "https://docs.intranet.example/tranibor/integrate/a2a");
   });
 
   it("a project with no served workflow says the examples use a placeholder", async () => {

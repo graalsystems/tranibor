@@ -21,8 +21,8 @@ you may read; it decides nothing.
 
 ## Settings
 
-- `choregos.instanceUrl` — your instance's address, as you open its console.
-- `choregos.organisation` — the organisation the views show.
+- `tranibor.instanceUrl` — your instance's address, as you open its console.
+- `tranibor.organisation` — the organisation the views show.
 
 ## Privacy
 

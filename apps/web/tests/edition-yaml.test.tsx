@@ -25,7 +25,7 @@ vi.mock("next/dynamic", () => ({
 }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/p/rh/workflows/onboarding/yaml" }));
 
-const LU = "apiVersion: choregos/v1\nkind: Workflow\nmetadata: { name: onboarding, version: 3 }\nstates:\n  inbox: { display: Inbox }\n";
+const LU = "apiVersion: tranibor/v1\nkind: Workflow\nmetadata: { name: onboarding, version: 3 }\nstates:\n  inbox: { display: Inbox }\n";
 const graph = { nodes: [{ id: "inbox", display: "Inbox", kind: "wait", lane: "agent" }], edges: [] };
 const valid: WorkflowValidation = { valid: true, errors: [], warnings: [], graph: graph, process: [] };
 const invalide: WorkflowValidation = {

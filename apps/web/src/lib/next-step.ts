@@ -16,7 +16,9 @@ export type NextStepAction =
   /** The ticket stopped on an escalation: replaying the stage moves it on. */
   | { kind: "replay" }
   /** The ticket is paused. */
-  | { kind: "resume" };
+  | { kind: "resume" }
+  /** The ticket was filed without being started: starting it is a person's gesture (ADR 0201 §7). */
+  | { kind: "start" };
 
 export interface NextStep {
   tone: NextStepTone;
@@ -108,6 +110,17 @@ export function nextStep(item: WorkItemDto, journey?: WorkItemJourney): NextStep
       tone: "info",
       title: "An agent is working on it",
       detail: `Nothing is expected from you for now (${role}${attempt && attempt > 1 ? `, attempt ${attempt}` : ""}).`,
+    };
+  }
+  // Filed but never started: no interpreter, no move, no run. A workflow that takes files is filed
+  // first and started once they are there, and a tracker item can wait for its label; the page must
+  // offer the start, or the work item stays in its first state with no way on from the console.
+  if (!item.imported && !item.temporal_wf_id && journey && journey.moves.length === 0 && journey.steps.length === 0) {
+    return {
+      tone: "warn",
+      title: "Not started",
+      detail: `It is in ${item.state_display ?? item.state} and nothing runs until a person starts it: nothing is spent before.`,
+      action: { kind: "start" },
     };
   }
   return {

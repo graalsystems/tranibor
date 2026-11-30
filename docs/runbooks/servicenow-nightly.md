@@ -74,8 +74,10 @@ connector's `base_url` and secret, and nothing else: the projects and the schedu
 
 The repository's `nightly` workflow has a `servicenow-live` job (S80-50): it runs the plugin's own live suite
 (`plugins/servicenow/server/tests/live` of the agents repository, at the commit that published the server image)
-and the core's `tests/live/test_servicenow_live.py` through the published server image, on the instance. It
-proves the server and the core's `tracker/plugin` adapter against a real instance every night; it does not
+and the core's `tests/live/test_servicenow_live.py` through the published server image, on the instance, then
+the core's built-in tracker (`tests/live/test_servicenow_tracker_live.py`, ADR 0228) straight to the instance,
+without the server. It proves the server, the core's `tracker/plugin` adapter and its built-in
+`tracker/servicenow` adapter against a real instance every night; it does not
 prove the platform's path (the poll, the agent, the write-back), which the deployment's nightly does.
 
 - Its credentials are repository secrets: `TRANIBOR_LIVE_SERVICENOW_URL`, `TRANIBOR_LIVE_SERVICENOW_USERNAME`,
@@ -94,6 +96,24 @@ prove the platform's path (the poll, the agent, the write-back), which the deplo
   of the three secrets is not set) and `instance-hibernating` (the instance answered a redirect or an HTML page
   to the integration user instead of JSON). A skipped night is not a green night. Anything else is red and
   reaches the night's alert issue: an instance that does not answer, a wrong password (`401`), a failed test.
+- **OAuth for the built-in tracker** (optional secrets `TRANIBOR_LIVE_SERVICENOW_CLIENT_ID` and
+  `_CLIENT_SECRET`). Unset, `test_an_incident_carried_by_oauth_client_credentials` skips and says so; set, it
+  carries an incident by OAuth client credentials as the same CI user. To make the client, as the instance's
+  admin: *System OAuth → Application Registry → New*, an **OAuth Client** whose **Inbound Grant Type** is
+  **Client Credentials** and whose **OAuth Application User** is the CI user (never the deployment's user, nor
+  admin); save, then read its **Client ID** and **Client Secret**. The system property
+  `glide.oauth.inbound.client.credential.grant_type.enabled` must be `true` (the plugin's procedure set it on
+  the first instance; without it `/oauth_token.do` answers `401 access_denied`). Then
+  `gh secret set TRANIBOR_LIVE_SERVICENOW_CLIENT_ID` and `gh secret set TRANIBOR_LIVE_SERVICENOW_CLIENT_SECRET`
+  (each reads the value from the prompt, never the command line), and run the job alone. Both secrets are set
+  (the CI user's OAuth client `Tranibor CI`, `default_grant_type = client_credentials`, built on the instance
+  2026-11-30): the field the Table API must set is `oauth_entity.default_grant_type`, not `inbound_grant_type`,
+  and the token endpoint answers `401` for a minute after the entity is created or changed, then `200`.
+- **A request item** (`test_a_request_item_is_carried_when_an_admin_files_it`). The integration user cannot
+  file a request item (its insert is refused, 403 `ACL Exception Insert Failed`): one comes from a catalog
+  order. The test needs an admin to file it, read from the optional `TRANIBOR_LIVE_SERVICENOW_CLEANUP_USERNAME`
+  and `_PASSWORD`; unset, it skips. The admin password is never a repository secret (too broad for CI): run the
+  test by hand with the admin supplied out of band (proven once, 2026-11-30, RITM0010022).
 - Run it alone: `gh workflow run nightly.yml -f job=servicenow-live` (the other jobs are left out).
 - Rotate its password: reset `choregos.ci`'s password as the instance's admin, then
   `gh secret set TRANIBOR_LIVE_SERVICENOW_PASSWORD` from a file or the environment, never on the command line.

@@ -8,9 +8,9 @@ global:
   # Each agent stage is a Job of this namespace: a bench has no agent-sandbox operator.
   runner:
     executor: k8s_job
-  domain: choregos.localtest.me
-  publicUrl: http://choregos.localtest.me
-  apiUrl: http://choregos.localtest.me
+  domain: tranibor.localtest.me
+  publicUrl: http://tranibor.localtest.me
+  apiUrl: http://tranibor.localtest.me
   environment: dev
   database:
     embedded: true
@@ -48,7 +48,7 @@ tranibor-api:
     enabled: true
     kind: ingress
     className: nginx
-    hostnames: ["choregos.localtest.me"]
+    hostnames: ["tranibor.localtest.me"]
 
 tranibor-web:
   replicaCount: 1
@@ -56,7 +56,7 @@ tranibor-web:
     enabled: true
     kind: ingress
     className: nginx
-    hostnames: ["choregos.localtest.me"]
+    hostnames: ["tranibor.localtest.me"]
 
 tranibor-orchestrator:
   queues:

@@ -20,9 +20,9 @@
 # ingresses' `hostnames`, `global.oidc`, `global.bootstrap`, and `backup.target`.
 global:
   environment: prod
-  domain: choregos.example.com
-  publicUrl: https://choregos.example.com
-  apiUrl: https://choregos.example.com
+  domain: tranibor.example.com
+  publicUrl: https://tranibor.example.com
+  apiUrl: https://tranibor.example.com
   # No agent-sandbox operator on a bare k3s: each agent stage is a Job of the release namespace.
   runner:
     executor: k8s_job
@@ -85,7 +85,7 @@ tranibor-api:
     kind: ingress
     # k3s ships Traefik.
     className: traefik
-    hostnames: ["choregos.example.com"]
+    hostnames: ["tranibor.example.com"]
 
 tranibor-web:
   replicaCount: 1
@@ -97,7 +97,7 @@ tranibor-web:
     enabled: true
     kind: ingress
     className: traefik
-    hostnames: ["choregos.example.com"]
+    hostnames: ["tranibor.example.com"]
 
 tranibor-orchestrator:
   podDisruptionBudget: { enabled: false }
