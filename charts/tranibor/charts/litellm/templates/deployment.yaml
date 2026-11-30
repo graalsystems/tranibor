@@ -147,7 +147,7 @@ spec:
                   name: {{ ($.Values.database.passwordSecret).name | default (include "tranibor.databasePasswordSecret" .) }}
                   key: {{ ($.Values.database.passwordSecret).key | default "password" }}
             # DEDICATED database: virtual keys and their consumption have no business in
-            # Choregos' schema. `sslmode=prefer` encrypts when the server can, without requiring a
+            # Tranibor's schema. `sslmode=prefer` encrypts when the server can, without requiring a
             # certificate the bench's PostgreSQL does not have; `require` for a server that refuses
             # clear connections (Spilo).
             - name: DATABASE_URL

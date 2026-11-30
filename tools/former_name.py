@@ -44,6 +44,8 @@ HISTORY = (
     "apps/api/src/tranibor_api/migrations/versions/",
     # Recorded Temporal histories: evidence of a run, replayed as they were recorded (ADR 0008).
     "tests/replay/histories/",
+    # Recorded load-test results: measurements of a past run, named as the run named them.
+    "tools/load/results/",
 )
 #: A changelog, or a migration directory of any package, wherever it lives.
 GIT = shutil.which("git") or "git"

@@ -300,21 +300,21 @@ covers the times it does.
 */}}
 {{- define "tranibor-outpost.enrolScript" -}}
 set -eu
-# The new name first, then the former one, as the daemon reads them (ADR 0176 R4, ADR 0226 R9b).
+# The new name first, then the former one (former name, read until 0.32.0 (ADR 0226)), as the daemon reads them (ADR 0176 R4, ADR 0226 R9b).
 identity="${TRANIBOR_OUTPOST_IDENTITY_DIR:-${CHOREGOS_OUTPOST_IDENTITY_DIR:-${TRANIBOR_OUTPOST_STATE_DIR}/identity}}"
 for key in "$identity/signing.key" "$identity/sealing.key"; do
   if [ -f "$key" ]; then chmod 600 "$key"; fi
 done
 if [ -f "$identity/instance.json" ]; then
-  echo "choregos-outpost: this instance is already enrolled, nothing to do."
+  echo "tranibor-outpost: this instance is already enrolled, nothing to do."
   exit 0
 fi
 if [ ! -s "$ENROLMENT_TOKEN_FILE" ]; then
-  echo "choregos-outpost: this instance has no identity yet, and no enrolment token is mounted." >&2
+  echo "tranibor-outpost: this instance has no identity yet, and no enrolment token is mounted." >&2
   echo "Ask the console for an enrolment token of this outpost (single use, valid 15 minutes), then:" >&2
   echo "  kubectl -n {{ .Release.Namespace }} create secret generic {{ include "tranibor-outpost.enrolmentSecret" . }} --from-literal={{ (.Values.enrolment | default dict).key | default "token" }}=<the token>" >&2
   echo "This container starts again by itself and takes it." >&2
   exit 1
 fi
-exec choregos-outpost enrol --token-file "$ENROLMENT_TOKEN_FILE"
+exec tranibor-outpost enrol --token-file "$ENROLMENT_TOKEN_FILE"
 {{- end -}}
