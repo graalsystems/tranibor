@@ -28,7 +28,7 @@ SCRIPT = textwrap.dedent(
     from tranibor_core import telemetry
 
     assert telemetry.AVAILABLE is False
-    assert telemetry.configure_tracing("choregos-test") is False
+    assert telemetry.configure_tracing("tranibor-test") is False
     with telemetry.stage_span("run-1", stage="build", project="p", workflow="w") as span:
         telemetry.record_correlation(span, project="p", work_item="P-1", stage="build")
         telemetry.record_outcome(span, "failed", failed=True)
