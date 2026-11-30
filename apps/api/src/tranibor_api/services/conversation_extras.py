@@ -27,6 +27,8 @@ class ConversationExtras:
     tasks: dict[str, LoopTool] = field(default_factory=dict)
     #: `launch__<name>` and `launch_status` (ADR 0158), when the installation binds launches.
     launches: dict[str, LoopTool] = field(default_factory=dict)
+    #: The reads of a project or work item discussion (S63-33), the MCP door's own, as the person.
+    platform: dict[str, LoopTool] = field(default_factory=dict)
 
     @property
     def loop_tools(self) -> list[LoopTool]:
@@ -38,6 +40,7 @@ class ConversationExtras:
             + [a.loop_tool() for a in self.actions.values()]
             + list(self.tasks.values())
             + list(self.launches.values())
+            + list(self.platform.values())
         )
 
     def serves(self, name: str) -> bool:
@@ -49,9 +52,14 @@ class ConversationExtras:
             or name in self.actions
             or name in self.tasks
             or name in self.launches
+            or name in self.platform
         )
 
     async def call(self, session: AsyncSession, name: str, arguments: dict[str, Any]) -> str:
+        if name in self.platform:
+            from .conversation_platform import call as read_platform
+
+            return await read_platform(session, self.record, name, arguments)
         if name in self.launches:
             from .conversation_launches import call as launch
 
@@ -92,6 +100,12 @@ async def conversation_extras(
     from .conversation_launches import offered as offered_launches
 
     extras.launches = await offered_launches(session, record)
+    from .conversation_platform import offered as offered_platform
+    from .conversation_platform import subject_line, tell_scope
+
+    extras.platform = await offered_platform(session, record)
+    if extras.platform and (subject := await subject_line(session, record)):
+        tell_scope(messages, subject)
     # S63-05: an assistant's conversation reads the knowledge of its installation, and of no other.
     extras.knowledge = list(await installation_bases(session, record))
     if extras.knowledge:
