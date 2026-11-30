@@ -41,7 +41,6 @@ from tranibor_core import utcnow
 from tranibor_core.prompt_loop import LoopTool
 
 from ..audit import record as audit
-from ..config import get_settings
 from ..db.models import (
     AgentSessionRecord,
     AssistantRead,
@@ -55,6 +54,7 @@ from ..knowledge.marked import readable
 from ..object_store import object_store
 from ..rbac import Permission, Principal
 from ..temporal import InterpreterNotRunningError
+from ..tenant_host import org_base_url_of_id
 from .agent_sessions import journal
 from .artifacts import handed_artifacts, record_note
 from .conversation_launches import person_of
@@ -465,11 +465,11 @@ async def _save_now(
             digest=row.digest,
             conversation=record.id,
         )
-    base = get_settings().public_url.rstrip("/")
+    base = await org_base_url_of_id(session, project.org_id)
     return {
         "work_item": item.tracker_key,
         "path": path,
         "artifact": row.name,
         "version": row.version,
-        "url": f"{base}/p/{project.slug}/items/{item.id}",
+        "url": f"{base.rstrip('/')}/p/{project.slug}/items/{item.id}",
     }
