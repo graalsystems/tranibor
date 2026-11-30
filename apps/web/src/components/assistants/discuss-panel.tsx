@@ -7,6 +7,9 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Waiting } from "@/components/assistants/conversation-list";
 import { Button, Card, ErrorNote, Textarea } from "@/components/ui";
+import { AttachmentsField } from "@/components/workflows/attachments-field";
+import { api } from "@/lib/api";
+import type { AttachmentRule } from "@/lib/attachments";
 import { assistantsApi, type DiscussionScope } from "@/lib/assistants-api";
 import { assistantFor, SCOPE_CHIP, SUGGESTED_PROMPTS, type ScopeKind } from "@/lib/discussion";
 import { relative } from "@/lib/format";
@@ -17,7 +20,16 @@ import { relative } from "@/lib/format";
  * first message; once a discussion has started it stays about what it was opened for. Personal: only
  * the viewer's own discussions are listed (§7).
  */
-export function DiscussPanel({ scope, subject }: { scope: DiscussionScope; subject?: string }) {
+export function DiscussPanel({
+  scope,
+  subject,
+  files,
+}: {
+  scope: DiscussionScope;
+  subject?: string;
+  /** Only a ticket whose workflow takes files from a person, and that is still open (ADR 0201, ADR 0230 §8). */
+  files?: { itemId: string; rule: AttachmentRule; onChanged: () => void };
+}) {
   const router = useRouter();
   const [wide, setWide] = useState(false);
   const [text, setText] = useState("");
@@ -93,6 +105,7 @@ export function DiscussPanel({ scope, subject }: { scope: DiscussionScope; subje
             </form>
           </>
         )}
+        {files && scope.kind === "work_item" && !wide && <TicketFiles {...files} />}
         {start.error && <ErrorNote>{start.error instanceof Error ? start.error.message : "Could not start"}</ErrorNote>}
         {(past.data?.items ?? []).length > 0 && (
           <div className="space-y-1 border-t border-line pt-3">
@@ -115,5 +128,41 @@ export function DiscussPanel({ scope, subject }: { scope: DiscussionScope; subje
         )}
       </div>
     </Card>
+  );
+}
+
+/** Files dropped beside the discussion go to the work item itself, where its workflow reads them (ADR 0201). */
+function TicketFiles({ itemId, rule, onChanged }: { itemId: string; rule: AttachmentRule; onChanged: () => void }) {
+  const [chosen, setChosen] = useState<File[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [sent, setSent] = useState(0);
+  async function add() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.attachWorkItemFiles(itemId, chosen);
+      setSent(chosen.length);
+      setChosen([]);
+      onChanged();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "request refused");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="space-y-2 border-t border-line pt-3">
+      <AttachmentsField rule={rule} files={chosen} onChange={setChosen} disabled={busy} label="Add files to this ticket" />
+      {chosen.length > 0 && (
+        <Button size="sm" tone="primary" disabled={busy} onClick={() => void add()}>
+          Add to the ticket
+        </Button>
+      )}
+      {sent > 0 && chosen.length === 0 && !error && (
+        <p className="text-xs text-ink-muted">{sent === 1 ? "1 file" : `${sent} files`} added to the ticket.</p>
+      )}
+      {error && <ErrorNote>{error}</ErrorNote>}
+    </div>
   );
 }

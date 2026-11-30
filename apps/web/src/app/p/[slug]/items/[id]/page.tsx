@@ -465,7 +465,19 @@ export default function WorkItemPage({ params }: { params: Promise<{ slug: strin
       />
 
       {/* The files a person (or an application) handed to the work item (ADR 0201 §11). */}
-      <DiscussPanel scope={{ kind: "work_item", ref: id }} subject={data.tracker_key} />
+      <DiscussPanel
+        scope={{ kind: "work_item", ref: id }}
+        subject={data.tracker_key}
+        files={
+          attachmentRule(workflow.data?.json?.metadata) !== null && !data.closed_at
+            ? {
+                itemId: id,
+                rule: attachmentRule(workflow.data?.json?.metadata)!,
+                onChanged: () => void queryClient.invalidateQueries({ queryKey: ["artifacts", id] }),
+              }
+            : undefined
+        }
+      />
       {(attachmentRule(workflow.data?.json?.metadata) !== null || handedFiles(artifacts.data ?? []).length > 0) && (
         <Card id="files" title="Files">
           <FilesCard

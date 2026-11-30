@@ -7,6 +7,11 @@ import { DiscussPanel } from "@/components/assistants/discuss-panel";
 import { ConversationView } from "@/components/assistants/conversation-view";
 
 const push = vi.hoisted(() => vi.fn());
+const attach = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/api", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/api")>();
+  return { ...real, api: { ...real.api, attachWorkItemFiles: attach } };
+});
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }), usePathname: () => "/assistants" }));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind", me: { memberships: [] } }) }));
 
@@ -337,6 +342,34 @@ describe("discussing a project or a ticket", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Everything" }));
     fireEvent.click(screen.getByRole("button", { name: "Which decisions are waiting for me?" }));
     await waitFor(() => expect(mocks.openConversation).toHaveBeenCalledWith("northwind", "invest", undefined, { kind: "organisation" }));
+  });
+
+  it("sends files dropped on a ticket discussion to the work item, and only there", async () => {
+    mocks.myAssistants.mockResolvedValue({ items: [ready] });
+    mocks.myConversations.mockResolvedValue({ items: [], meta: { has_more: false } });
+    attach.mockResolvedValue(undefined);
+    const onChanged = vi.fn();
+    wrap(
+      <DiscussPanel
+        scope={{ kind: "work_item", ref: "w1" }}
+        subject="PROJ-42"
+        files={{ itemId: "w1", rule: { accept: ["markdown"], min: 0, max: 3 }, onChanged }}
+      />,
+    );
+    const input = (await screen.findByLabelText("Add files to this ticket")) as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [new File(["# spec"], "spec.md", { type: "text/markdown" })] } });
+    fireEvent.click(await screen.findByRole("button", { name: "Add to the ticket" }));
+    await waitFor(() => expect(attach).toHaveBeenCalledWith("w1", [expect.objectContaining({ name: "spec.md" })]));
+    expect(onChanged).toHaveBeenCalled();
+    expect(await screen.findByText("1 file added to the ticket.")).toBeInTheDocument();
+  });
+
+  it("offers no drop zone when the workflow takes no files", async () => {
+    mocks.myAssistants.mockResolvedValue({ items: [ready] });
+    mocks.myConversations.mockResolvedValue({ items: [], meta: { has_more: false } });
+    wrap(<DiscussPanel scope={{ kind: "work_item", ref: "w1" }} subject="PROJ-42" />);
+    await screen.findByLabelText("Ask the assistant");
+    expect(screen.queryByLabelText("Add files to this ticket")).not.toBeInTheDocument();
   });
 
   it("says so when no assistant is available", async () => {
