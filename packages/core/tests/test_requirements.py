@@ -24,7 +24,7 @@ from tranibor_core.step_effects import PASSED, StepEffectRequest
 
 STAFFING = Path(__file__).resolve().parents[3] / "demo/workflows/staffing.yaml"
 
-ARRIVAL = """apiVersion: choregos/v1
+ARRIVAL = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: arrival, version: 1 }
 actors:
@@ -49,7 +49,7 @@ STAND_IN = "stand-in"
 
 #: A release, on the stand-in's gate (`ledger_checked`, reads the `scm`), its step effect
 #: (`publish_notes`, through the `scm`) and the train that carries it to production (needs a `cd`).
-RELEASE = """apiVersion: choregos/v1
+RELEASE = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: release, version: 1 }
 actors:

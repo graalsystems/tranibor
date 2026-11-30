@@ -100,7 +100,7 @@ _ENDPOINT_VARIABLES = ("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "OTEL_EXPORTER_OTLP
 _INSTRUMENTATION = "choregos"
 
 #: The ids the next span must take, set only for the instant the stage span is started.
-_forced_ids: ContextVar[tuple[int, int] | None] = ContextVar("choregos_forced_span_ids", default=None)
+_forced_ids: ContextVar[tuple[int, int] | None] = ContextVar("tranibor_forced_span_ids", default=None)
 
 
 if AVAILABLE:
