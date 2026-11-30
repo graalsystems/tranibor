@@ -65,7 +65,9 @@ async def _lines(conversation: str) -> dict[str, Any]:
     from tranibor_api.db.session import session_scope
 
     async with session_scope(orgs="*") as session:
-        ledger = (await session.execute(select(CostLedger).where(CostLedger.session_id == conversation))).scalars()
+        ledger = (
+            await session.execute(select(CostLedger).where(CostLedger.session_id == conversation))
+        ).scalars()
         events = (await session.execute(select(Event).where(Event.subject == conversation))).scalars()
         reads = (
             await session.execute(select(AssistantRead).where(AssistantRead.conversation_id == conversation))
