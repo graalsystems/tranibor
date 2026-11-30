@@ -1,4 +1,4 @@
-"""Can a live eval case's tests run on a Choregos runner? (S37-14)
+"""Can a live eval case's tests run on a Tranibor runner? (S37-14)
 
 The runner's `python3` is its own virtual environment, without pytest. The first live matrix on dev
 (`evals-live-20261018`) asserted `python -m pytest -q` on five tickets: the fact was false whatever
