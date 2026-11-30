@@ -81,8 +81,8 @@ function NotifyForm({ slug, project }: { slug: string; project: ProjectDto }) {
     >
       <Card title="Channels">
         <div className="grid gap-3 md:grid-cols-2">
-          <Field label="Slack channel" hint="For example #choregos-dev. Needs a notify connector that is connected.">
-            {(p) => <Input {...p} value={channel} placeholder="#choregos-dev" onChange={(e) => setChannel(e.target.value)} />}
+          <Field label="Slack channel" hint="For example #tranibor-dev. Needs a notify connector that is connected.">
+            {(p) => <Input {...p} value={channel} placeholder="#tranibor-dev" onChange={(e) => setChannel(e.target.value)} />}
           </Field>
           <Field
             label="E-mail addresses"

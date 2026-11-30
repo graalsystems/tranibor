@@ -617,7 +617,7 @@ def create_app() -> FastAPI:
     app.include_router(a2a_door)
     _mount_the_outposts_door(app, settings)
     # The CLI, served by the instance it talks to (S62-08): at the root, where the install scripts
-    # and `choregos self update` fetch it through the console's host; outside the OpenAPI schema.
+    # and `tranibor self update` fetch it through the console's host; outside the OpenAPI schema.
     from .routers import cli_downloads
 
     app.include_router(cli_downloads.router)

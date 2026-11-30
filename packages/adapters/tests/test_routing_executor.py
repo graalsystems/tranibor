@@ -29,7 +29,7 @@ def _spec(run_id: str, image: str) -> StageJobSpec:
     return StageJobSpec(
         run_id=run_id,
         project_slug="demo",
-        namespace="choregos",
+        namespace="tranibor",
         runner_image=image,
         api_url="http://choregos-api:8000",
         run_token="token",

@@ -7283,7 +7283,7 @@ components:
     ThemeTokens:
       type: object
       description: >
-        Sparse overrides of the console's colour roles (the names are the `--choregos-*` custom
+        Sparse overrides of the console's colour roles (the names are the `--tranibor-*` custom
         properties of `theme.css` without the prefix). A role left out keeps the console default.
       additionalProperties: false
       properties:

@@ -30,8 +30,8 @@ metadata:
   labels: {{- include "tranibor.labels" . | nindent 4 }}
 data:
   # Run ONCE ONLY, at the volume's initdb. The LiteLLM gateway keeps its virtual
-  # keys and their consumption in its own database: Choregos' schema
-  # contains only what Choregos writes.
+  # keys and their consumption in its own database: Tranibor's schema
+  # contains only what Tranibor writes.
   # The role the API connects with: WITHOUT SUPERUSER. A superuser ignores
   # RLS, and organization isolation then does not exist, whatever the policies say;
   # the API detects it at startup and refuses in staging/prod. `POSTGRES_USER` remains the

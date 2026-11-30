@@ -15,7 +15,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       agentCatalogue: vi.fn(),
       installCatalogueAgent: vi.fn(),
       connectCatalogueClient: vi.fn(),
-      integrations: vi.fn().mockResolvedValue({ mcp_url: "https://choregos.example/mcp", protocol_versions: [], oauth: { enabled: false } }),
+      integrations: vi.fn().mockResolvedValue({ mcp_url: "https://tranibor.example/mcp", protocol_versions: [], oauth: { enabled: false } }),
     },
   };
 });
@@ -97,7 +97,7 @@ describe("the agent catalogue in the console (S21-18)", () => {
     await waitFor(() => expect(api.connectCatalogueClient).toHaveBeenCalledWith("acme", "claude-code", true));
     const extrait = await screen.findByTestId("extrait-claude-code");
     expect(extrait).toHaveTextContent("chg_secret_once");
-    expect(extrait).toHaveTextContent("https://choregos.example/mcp");
+    expect(extrait).toHaveTextContent("https://tranibor.example/mcp");
     expect(within(claude).getByRole("button", { name: "Connected" })).toBeDisabled();
   });
 

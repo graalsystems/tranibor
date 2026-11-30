@@ -26,9 +26,9 @@ vi.mock("@/lib/api", async (importOriginal) => {
   };
 });
 
-const YAML = "apiVersion: choregos/v1\nkind: Workflow\n";
+const YAML = "apiVersion: tranibor/v1\nkind: Workflow\n";
 const DOCUMENT = {
-  apiVersion: "choregos/v1",
+  apiVersion: "tranibor/v1",
   kind: "Workflow",
   metadata: { name: "requests", version: 1, inputs: { type: "object", properties: { start: { type: "string", format: "date" } } } },
   actors: { owner: { type: "human", group: "product-owners", sla_hours: 24 }, writer: { type: "agent", role: "refine", agent: "brief-writer" } },

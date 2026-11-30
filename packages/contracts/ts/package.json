@@ -1,5 +1,5 @@
 {
-  "name": "@choregos/contracts",
+  "name": "@tranibor/contracts",
   "version": "0.1.0",
   "description": "TypeScript types generated from packages/contracts (schemas + openapi)",
   "license": "Apache-2.0",
