@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { PageMeta } from "@choregos/contracts/api";
+import type { PageMeta } from "@tranibor/contracts/api";
 
 /** `getNextPageParam` of a keyset-paged list (ADR 0206): the cursor of the next page, or none. */
 export function nextCursor(last: { meta: PageMeta }): string | undefined {

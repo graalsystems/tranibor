@@ -1,4 +1,4 @@
-"""A Choregos policy that judges `choregos-*` namespaces also judges `choregos` itself (#911).
+"""A Tranibor policy that judges `choregos-*` namespaces also judges `choregos` itself (#911).
 
 The glob `choregos-*` does not match a namespace named exactly `choregos`, which is where a
 release is commonly installed (the dev cluster's is). Every rule of `infra/policies` scoped to

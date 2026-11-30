@@ -4667,6 +4667,70 @@ stories:
     size: S
     depends_on: [S63-28, S63-13]
     notes: "The one-on-one assistant's tasks (lot 2) read `<hr_contact>`: a task run rendered the publication samples."
+  - id: S63-31
+    title: "docs(adr): ADR 0230, a discussion is about something (everything, a project, a work item), the S63-31 to S63-38 stories"
+    stream: S63
+    sprint: 3
+    priority: 1
+    size: XS
+    depends_on: [S63-30]
+    notes: "Product owner's brief of 2026-11-30: scoped discussions, platform read tools, default assistant per scope, Discussions page."
+  - id: S63-32
+    title: "contract(openapi): a conversation has a scope; `GET /me/conversations` filters on it and lists pending proposals (ADR 0230 §2)"
+    stream: S63
+    sprint: 3
+    priority: 1
+    size: S
+    depends_on: [S63-31]
+    notes: "contract-change: `scope_kind`, `scope_ref` on open and on the list, filters, `pending_proposals`, scope display name; migration, old rows are `organisation`."
+  - id: S63-33
+    title: "feat(api): platform read tools for an assistant's project and work item discussions, as the person (ADR 0230 §3)"
+    stream: S63
+    sprint: 3
+    priority: 1
+    size: M
+    depends_on: [S63-32]
+    notes: "Project overview and workflow, search and get work item, run summary, artefacts, pending decisions, activity: the MCP door's implementations, the person's identity, never wider than the console, metered and size-bounded."
+  - id: S63-34
+    title: "feat(api,web): a default assistant per scope, set by an administrator (ADR 0230 §5)"
+    stream: S63
+    sprint: 3
+    priority: 1
+    size: S
+    depends_on: [S63-32]
+    notes: "Organisation setting for Everything, Project and Ticket; resolution order and empty state; the picker becomes secondary."
+  - id: S63-35
+    title: "feat(web): Discussions page, grouped and filterable by scope, resumable (ADR 0230 §6)"
+    stream: S63
+    sprint: 3
+    priority: 1
+    size: M
+    depends_on: [S63-32]
+    notes: "Rework of /conversations: title, last activity, pending proposals, scope filter; no installation jargon."
+  - id: S63-36
+    title: "feat(web): project Discussions panel and work item Discussion panel with the scope chip, suggested prompts and action cards (ADR 0230 §1, §4, §6)"
+    stream: S63
+    sprint: 3
+    priority: 1
+    size: L
+    depends_on: [S63-33, S63-34, S63-35]
+    notes: "The panels list the person's discussions about this and open one; the assistant sees the project or the ticket through S63-33; Confirm/Cancel cards link to what was created; citations clickable."
+  - id: S63-37
+    title: "feat(web): the launcher and the home prompt open the discussion of the current scope (ADR 0230 §9)"
+    stream: S63
+    sprint: 3
+    priority: 1
+    size: S
+    depends_on: [S63-36]
+    notes: "Header button and Ctrl+/ host the same thread, focus and Esc, mobile; home 'Ask' starts an Everything discussion; Open full page."
+  - id: S63-38
+    title: "feat(web): files dropped on a work item discussion go to the work item (ADR 0201, ADR 0230 §8)"
+    stream: S63
+    sprint: 3
+    priority: 1
+    size: S
+    depends_on: [S63-36]
+    notes: "Only when the workflow declares metadata.attachments; consumes the existing endpoint, no new API."
   - id: S64-00
     title: "docs(adr): ADRs 0141 and 0142, the S64 plan, the backlog stories"
     stream: S64
@@ -6681,6 +6745,21 @@ stories:
       - "With --skip-decided, a contract whose notes hold a renewal decision within the window is left out and counted"
       - "Without the flag the output and the facts are unchanged"
     notes: "Found by PA-09 on 2026-11-20: a monthly campaign reopened a memo for a contract decided the month before."
+
+  - id: S85-19
+    title: "feat(cli): hand files to a work item from the terminal (`tranibor items attach` / `files`, `/attach` and a palette entry in the workspace)"
+    stream: S85
+    sprint: 8
+    priority: 2
+    size: M
+    depends_on: [S85-04]
+    acceptance:
+      - "`tranibor items attach <work-item> <file>...` sends the files as the multipart field `files` and prints one line per artefact made; `--json` prints the API's list"
+      - "The API's refusals (no files accepted, wrong type, too large, terminal work item, role, unknown work item) are said with their status; a missing path, a directory or two files of one name is refused before anything is sent"
+      - "`tranibor items files <work-item>` lists the handed files only, with `--json`; a start refused for want of files points to `attach`"
+      - "In the workspace, `/attach <path>` and a palette entry hand files to the work item in focus (selected in Projects, or created by the conversation's last confirmed launch); with none in focus it says so and sends nothing"
+      - "`docs/cli.md` and the terminal page are up to date"
+    notes: "Follows ADR 0201 and ADR 0187. Out of scope: a conversation-level file API, and taking a handed file back (the API has no route for either)."
 
   - id: S13-08
     title: "Azure DevOps Repos SCM adapter and Azure Pipelines CI adapter (PAT or Entra service principal, service hooks for pull requests and builds, ci_green from Azure Pipelines results)"

@@ -8,7 +8,7 @@ from tranibor_core import ValidationError, parse_workflow
 from tranibor_core.dsl import to_graph
 
 ACCESS_YAML = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: access, version: 1 }
 actors:

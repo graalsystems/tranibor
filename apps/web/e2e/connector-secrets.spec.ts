@@ -12,7 +12,7 @@ test("declare a SharePoint connector with a typed secret, then replace it", asyn
   await page.getByPlaceholder("entra-acme").fill("globex-sharepoint");
   await page.locator("label:has(span:text-is('Type')) select").selectOption({ label: "SharePoint / OneDrive — documents" });
   await page.getByLabel("tenant id").fill("acme");
-  await page.getByLabel("client id").fill("choregos-kb");
+  await page.getByLabel("client id").fill("tranibor-kb");
   const secret = page.getByLabel("client secret value");
   await expect(secret).toHaveAttribute("type", "password");
   await secret.fill(VALUE);

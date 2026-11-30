@@ -74,8 +74,8 @@ function installed(name: string, extra: Partial<InstalledPlugin> = {}): Installe
 const SOURCES: PluginSource[] = [
   {
     name: "northwind",
-    index: "oci://registry.example/choregos-agents/index:stable",
-    trust: { mode: "keyless", identity: "https://github.com/example/choregos-agents/.*", issuer: "https://token.actions.githubusercontent.com" },
+    index: "oci://registry.example/tranibor-agents/index:stable",
+    trust: { mode: "keyless", identity: "https://github.com/example/tranibor-agents/.*", issuer: "https://token.actions.githubusercontent.com" },
     plugins: [
       {
         name: "hello",
@@ -179,7 +179,7 @@ describe("the plugins page's pure parts", () => {
     expect(isPending({ status: "pending_approval", approval_id: "x", reason: "r" })).toBe(true);
     expect(isPending(SERVICENOW)).toBe(false);
     expect(shortDigest(DIGEST)).toBe("sha256:ab12ab12ab12");
-    expect(trustLabel(SOURCES[0]!.trust)).toMatch(/choregos-agents.*token\.actions/);
+    expect(trustLabel(SOURCES[0]!.trust)).toMatch(/tranibor-agents.*token\.actions/);
     expect(trustLabel(SOURCES[1]!.trust)).toContain("sha256:9c2e");
     expect(trustLabel({ mode: "none" })).toMatch(/Offline/);
   });

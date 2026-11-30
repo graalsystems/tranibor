@@ -5,7 +5,7 @@
  * `#fff` / `#000`. No other value gets in: an eyeballed tint cannot slip in, and the look can
  * be rebuilt from a public source, borrowing nothing from anywhere else.
  *
- * And every token the console reads (`var(--choregos-…)`, in its code and its stylesheets) is declared
+ * And every token the console reads (`var(--tranibor-…)`, in its code and its stylesheets) is declared
  * by its theme: the console owns its tokens (ADR 0048), no other stylesheet supplies one, and a role
  * read but never declared would silently fall back to nothing.
  */
@@ -56,7 +56,7 @@ describe("the provenance of the console's colours", () => {
     // A card or the sidebar redefines the surface for what it holds: still a declared token.
     const read = new Set<string>();
     for (const path of sourceFiles(join(import.meta.dirname, "../src"))) {
-      for (const m of readFileSync(path, "utf8").matchAll(/var\((--choregos-[a-z0-9-]+)/g)) read.add(m[1]!);
+      for (const m of readFileSync(path, "utf8").matchAll(/var\((--tranibor-[a-z0-9-]+)/g)) read.add(m[1]!);
     }
     expect(read.size, "no token read: the test checks nothing").toBeGreaterThan(20);
     expect([...read].filter((name) => !declared.has(name)).sort()).toEqual([]);
@@ -65,7 +65,7 @@ describe("the provenance of the console's colours", () => {
   it("no stylesheet of the console declares a colour role outside its theme", () => {
     const elsewhere = sourceFiles(join(import.meta.dirname, "../src"))
       .filter((path) => path.endsWith(".css") && path !== THEME_SHEET)
-      .flatMap((path) => [...readFileSync(path, "utf8").matchAll(/^\s*(--(?:choregos|northwind)-[a-z0-9-]+)\s*:/gm)].map((m) => m[1]!));
+      .flatMap((path) => [...readFileSync(path, "utf8").matchAll(/^\s*(--(?:tranibor|northwind)-[a-z0-9-]+)\s*:/gm)].map((m) => m[1]!));
     expect(elsewhere).toEqual([]);
   });
 });

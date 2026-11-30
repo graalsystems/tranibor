@@ -1,5 +1,5 @@
 # GitHub triggers → CI PipelineRun. The webhook secret is mounted from
-# External Secrets; Choregos never sees it in clear.
+# External Secrets; Tranibor never sees it in clear.
 apiVersion: triggers.tekton.dev/v1beta1
 kind: TriggerBinding
 metadata:
@@ -25,7 +25,7 @@ spec:
       metadata:
         generateName: ci-
         labels:
-          choregos/sha: $(tt.params.revision)
+          tranibor/sha: $(tt.params.revision)
           tekton.dev/pipeline: choregos-ci
       spec:
         pipelineRef: { name: choregos-ci }
