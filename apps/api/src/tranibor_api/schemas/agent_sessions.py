@@ -146,6 +146,13 @@ class ConversationSummary(Dto):
     agent_version: int
     #: The installation of the assistant, when it is one.
     installation_id: str | None = None
+    #: What it is about (ADR 0230): everything (`organisation`), one project or one work item.
+    scope_kind: Literal["organisation", "project", "work_item"] = "organisation"
+    scope_ref: str | None = None
+    #: The project's name or the work item's title, for a list; null for `organisation`.
+    scope_name: str | None = None
+    #: Actions this conversation proposed that wait for the person's Confirm or Cancel.
+    pending_proposals: int = 0
     #: The slug of the organisation the conversation belongs to, and of the assistant's installation in it:
     #: with them a screen reaches the assistant's memory and the organisation's routes from any conversation.
     org: str | None = None

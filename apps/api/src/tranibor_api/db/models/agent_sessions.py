@@ -63,6 +63,10 @@ class AgentSessionRecord(Base, PkMixin, TimestampMixin):
     title: Mapped[str | None] = mapped_column(String(200), nullable=True)
     #: What the surface that opened the conversation told the agent: a hint, never a resolved subject.
     context: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
+    #: What the discussion is about (ADR 0230): `organisation` (everything), `project` (`scope_ref` is its
+    #: slug) or `work_item` (`scope_ref` is its key). Chosen when it opens and never changed.
+    scope_kind: Mapped[str] = mapped_column(String(16), default="organisation", server_default="organisation")
+    scope_ref: Mapped[str | None] = mapped_column(String(255), nullable=True)
     #: The subjects a resolver tool attested in this conversation, indexed for erasure.
     resolved_subjects: Mapped[list[dict[str, Any]]] = mapped_column(Json, default=list, server_default="[]")
     last_activity_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

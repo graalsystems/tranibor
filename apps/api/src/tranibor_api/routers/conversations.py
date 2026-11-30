@@ -12,18 +12,19 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import AsyncIterator
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Header, Query, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
+from sqlalchemy.sql.elements import ColumnElement
 from sse_starlette.sse import EventSourceResponse
 from tranibor_core import utcnow
 from tranibor_core.domain import aware
 
-from ..db.models import AgentSessionRecord, Organization
+from ..db.models import AgentSessionRecord, Organization, WorkItem
 from ..db.session import release_connection
 from ..deps import Db, Me, Pagination
 from ..errors import ApiError, conflict
@@ -52,7 +53,18 @@ router = APIRouter(tags=["agents"])
 
 
 @router.get("/me/conversations", response_model=ConversationPage, operation_id="listMyConversations")
-async def list_my_conversations(session: Db, principal: Me, page: Pagination) -> ConversationPage:
+async def list_my_conversations(
+    session: Db,
+    principal: Me,
+    page: Pagination,
+    scope_kind: Annotated[Literal["organisation", "project", "work_item"] | None, Query()] = None,
+    scope_ref: Annotated[str | None, Query(max_length=255)] = None,
+) -> ConversationPage:
+    """The caller's conversations, newest first; `scope_kind` and `scope_ref` keep those about one thing
+    (a project's slug, a work item's id or key; ADR 0230)."""
+    wanted = [AgentSessionRecord.scope_kind == scope_kind] if scope_kind else []
+    if scope_ref:
+        wanted.append(await _ref_filter(session, scope_kind, scope_ref))
     last_active = func.coalesce(AgentSessionRecord.last_activity_at, AgentSessionRecord.created_at)
     window, meta = await keyset_page(
         session,
@@ -63,6 +75,7 @@ async def list_my_conversations(session: Db, principal: Me, page: Pagination) ->
                 AgentSessionRecord.kind == "conversation",
                 AgentSessionRecord.user_id == principal.user_id,
                 Organization.slug.in_(list(principal.org_roles)),
+                *wanted,
             )
             .options(
                 defer(AgentSessionRecord.messages),
@@ -79,6 +92,18 @@ async def list_my_conversations(session: Db, principal: Me, page: Pagination) ->
         items=await with_assistant(session, window, [summary_of(r) for r in window]),
         meta=meta,
     )
+
+
+async def _ref_filter(session: AsyncSession, kind: str | None, ref: str) -> ColumnElement[bool]:
+    """The subject asked for, as stored: a work item by its key becomes its id (same rights as opening)."""
+    if kind == "work_item":
+        item = await session.get(WorkItem, ref)
+        if item is None:
+            item = (
+                await session.execute(select(WorkItem).where(WorkItem.tracker_key == ref).limit(1))
+            ).scalar_one_or_none()
+        return AgentSessionRecord.scope_ref == (item.id if item is not None else ref)
+    return AgentSessionRecord.scope_ref == ref
 
 
 @router.get(
