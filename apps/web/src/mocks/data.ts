@@ -4772,6 +4772,14 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
         is_active: true,
       },
     ],
+    // The assistants a person may talk to and their discussions, by what they are about (ADR 0230).
+    [/^\/me\/assistants$/, onePage([mockAssistant])],
+    [/^\/me\/conversations$/, onePage(mockDiscussions)],
+    [/^\/me\/conversations\/[^/]+\/actions$/, onePage([])],
+    [/^\/me\/conversations\/[^/]+$/, { ...mockDiscussions[1], messages: [
+      { role: "user", content: "What is waiting for a decision?" },
+      { role: "assistant", content: "Two things wait for you in **Billing API**: the review of the invoice export and the release to staging." },
+    ] }],
     [/^\/orgs\/[^/]+\/projects$/, projects],
     [/^\/projects\/[^/]*checkout-web$/, projects.items[1]],
     [/^\/projects\/[^/]+$/, projects.items[0]],
@@ -4837,6 +4845,25 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   }
   return {} as T;
 }
+
+const mockAssistant = {
+  org: "northwind",
+  slug: "assistant",
+  name: "assistant",
+  display_name: "Northwind assistant",
+  description: "Answers about your projects and tickets",
+  status: "ready",
+  memory_spaces: [],
+  tasks: [],
+  needs: [],
+  default_for: ["organisation", "project", "work_item"],
+};
+
+const mockDiscussions = [
+  { id: "d1", title: "What needs my attention today?", agent: "assistant", agent_version: 1, status: "open", turns: 2, cost_usd: 0.02, created_at: "2026-11-30T08:00:00Z", last_activity_at: "2026-11-30T08:05:00Z", scope_kind: "organisation", scope_ref: null, scope_name: null, pending_proposals: 0, org: "northwind", assistant: "assistant" },
+  { id: "d2", title: "What is waiting for a decision?", agent: "assistant", agent_version: 1, status: "open", turns: 1, cost_usd: 0.01, created_at: "2026-11-30T09:00:00Z", last_activity_at: "2026-11-30T09:02:00Z", scope_kind: "project", scope_ref: "billing-api", scope_name: "Billing API", pending_proposals: 1, org: "northwind", assistant: "assistant" },
+  { id: "d3", title: "Why is this ticket waiting?", agent: "assistant", agent_version: 1, status: "open", turns: 3, cost_usd: 0.03, created_at: "2026-11-29T15:00:00Z", last_activity_at: "2026-11-29T15:10:00Z", scope_kind: "work_item", scope_ref: "w1", scope_name: "BILL-12 Export invoices as CSV", pending_proposals: 0, org: "northwind", assistant: "assistant" },
+];
 
 /** A list the server pages (ADR 0206): the demo data fits one page, so the whole of it and no cursor. */
 function onePage<T>(items: readonly T[]) {
