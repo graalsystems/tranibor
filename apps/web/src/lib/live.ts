@@ -9,7 +9,7 @@
 
 import { useQueryClient, type Query } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { API_BASE, IS_MOCK } from "./api";
+import { API_BASE, IS_MOCK, waitsForOrganisation, withOrganisation } from "./api";
 
 /** One refetch for the events that arrive within this many milliseconds. */
 export const LIVE_DEBOUNCE_MS = 300;
@@ -24,10 +24,24 @@ export function useLiveRefresh(path: string | null, affected: (query: Query) => 
   const queryClient = useQueryClient();
   const [connected, setConnected] = useState(false);
   const named = events.join(",");
+  // A project's stream written while the session still reads the organisation (#2395) opens once it
+  // is known, on the right project; any other opens at once.
+  const [resolved, setResolved] = useState<{ written: string; path: string } | null>(null);
+  const ready = path && waitsForOrganisation(path) ? (resolved?.written === path ? resolved.path : null) : path;
   useEffect(() => {
-    if (!path || IS_MOCK || typeof EventSource === "undefined") return;
+    if (!path || !waitsForOrganisation(path)) return;
+    let stopped = false;
+    void withOrganisation(path).then((sent) => {
+      if (!stopped) setResolved({ written: path, path: sent });
+    });
+    return () => {
+      stopped = true;
+    };
+  }, [path]);
+  useEffect(() => {
+    if (!ready || IS_MOCK || typeof EventSource === "undefined") return;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const source = new EventSource(`${API_BASE}${path}`, { withCredentials: true });
+    const source = new EventSource(`${API_BASE}${ready}`, { withCredentials: true });
     const refresh = () => {
       clearTimeout(timer);
       timer = setTimeout(() => {
@@ -48,7 +62,7 @@ export function useLiveRefresh(path: string | null, affected: (query: Query) => 
     // `affected` is defined by the caller for the page's lifetime: a new function on each render
     // must not reopen the connection.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, queryClient, named]);
+  }, [ready, queryClient, named]);
   return connected;
 }
 
