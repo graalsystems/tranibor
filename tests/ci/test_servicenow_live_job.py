@@ -82,7 +82,7 @@ def test_the_server_image_and_the_plugin_source_are_pinned() -> None:
     assert agents[0]["with"]["ref"] == "${{ env.AGENTS_REF }}"
 
 
-def test_both_suites_file_in_a_group_no_deployment_watches() -> None:
+def test_the_suites_file_in_a_group_no_deployment_watches() -> None:
     """The agents repository's #66: a deployment's triage project watches the instance's Service Desk; it
     opened the suites' incidents as work items and reopened one a second after the suite resolved it."""
     group = str(_job()["env"]["TRANIBOR_LIVE_SERVICENOW_GROUP"])
@@ -102,6 +102,20 @@ def test_both_suites_run_and_every_step_past_the_gate_waits_for_it() -> None:
     assert any(d == "agents/plugins/servicenow/server" and "pytest tests/live" in r for d, r in runs)
     assert any("tests/live/test_servicenow_live.py" in r and "-m live" in r for _, r in runs)
     assert any("$SERVICENOW_IMAGE" in r for _, r in runs), "the core's suite goes through the published image"
+
+
+def test_the_built_in_tracker_runs_on_the_instance_without_the_server() -> None:
+    """ADR 0228: the core's own `tracker/servicenow` calls the instance itself; the night proves it there,
+    as the integration user of the job's secrets, after the gate and outside the plugin's server."""
+    steps = _job()["steps"]
+    built_in = [s for s in steps if "tests/live/test_servicenow_tracker_live.py" in str(s.get("run", ""))]
+    assert len(built_in) == 1, "the built-in tracker's live suite is a step of the night"
+    step = built_in[0]
+    assert "-m live" in str(step["run"]) and RAN in str(step.get("if", ""))
+    assert "TRANIBOR_LIVE_SERVICENOW_MCP_URL" not in step.get("env", {}), "straight to the instance"
+    verdict = next(i for i, s in enumerate(steps) if s.get("name") == "the night's verdict")
+    assert steps.index(step) < verdict, "the verdict says green only after it passed"
+    assert (ROOT / "tests" / "live" / "test_servicenow_tracker_live.py").is_file()
 
 
 def _run_gate(tmp_path: pathlib.Path, answer: str | None, **env: str) -> tuple[int, str, str]:
