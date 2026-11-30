@@ -254,7 +254,7 @@ async def test_an_approval_gated_write_waits_for_a_person_and_carries_their_name
     assert call.claims["action"] == action_id
 
 
-async def test_nothing_of_choregos_s_reaches_the_upstream_and_no_upstream_key_is_in_choregos(
+async def test_nothing_of_tranibor_s_reaches_the_upstream_and_no_upstream_key_is_in_choregos(
     platform: Platform, worker: Any, monkeypatch: pytest.MonkeyPatch, secret_store: Any
 ) -> None:
     from sqlalchemy import select

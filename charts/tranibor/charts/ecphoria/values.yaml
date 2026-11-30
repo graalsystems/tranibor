@@ -19,7 +19,7 @@ persistence:
   storageClass: ""
   # Adopt a volume that already holds the data: the chart renders no claim of its own and never touches it.
   existingClaim: ""
-# Embedding model, requested from Choregos' gateway (measured cost, no direct egress).
+# Embedding model, requested from Tranibor's gateway (measured cost, no direct egress).
 embedding:
   # `none` when the deployment has no gateway: memory keeps the facts, but
   # semantic search falls back to lexical. Better to say so than to let

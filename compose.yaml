@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# Choregos on one machine, with Docker only (S28, ADR none: this is a development install).
+# Tranibor on one machine, with Docker only (S28, ADR none: this is a development install).
 #
 #   cp .env.example .env      # optional: a model key; nothing means fakes
 #   docker compose up         # console on http://localhost:3000
@@ -354,7 +354,7 @@ services:
   mcp-gateway:
     # Optional: `docker compose --profile mcp-gateway up`. A fake MCP gateway in front of the demo
     # fakes: the endpoint to set in the console is http://mcp-gateway:8091/{server}/mcp. The
-    # upstream token stays here, it never enters Choregos. No port on the host.
+    # upstream token stays here, it never enters Tranibor. No port on the host.
     profiles: [mcp-gateway]
     <<: *platform-image
     command: ["python", "-m", "tranibor_adapters.fakes.mcp_gateway"]

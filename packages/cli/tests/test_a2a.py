@@ -55,7 +55,7 @@ def task(state: str, *, workflow_state: str = "inbox", parts: list[Any] | None =
         "status": {"state": state, "message": {"kind": "message", "role": "agent", "parts": parts or []}},
         "artifacts": [],
         "metadata": {
-            "choregos": {
+            "tranibor": {
                 "work_item": "t-1",
                 "key": "BIL-12",
                 "project": "acme:billing-api",
@@ -241,7 +241,7 @@ def test_send_wait_follows_through_a_decision_and_the_hour_cut_then_writes_the_a
                 "artifactId": "big@1",
                 "name": "big",
                 "parts": [{"kind": "data", "data": {"name": "big"}}],
-                "metadata": {"choregos": {"content": "not in the task: read it in the console"}},
+                "metadata": {"tranibor": {"content": "not in the task: read it in the console"}},
             },
         ],
     )
@@ -338,7 +338,7 @@ def test_a_star_token_is_refused_and_the_cli_says_which_token_opens_the_door() -
                 lambda b: Response(
                     403,
                     json={"error": "the A2A door refuses a token without its scope (`*` included)"},
-                    headers={"WWW-Authenticate": 'Bearer realm="choregos", error="insufficient_scope"'},
+                    headers={"WWW-Authenticate": 'Bearer realm="tranibor", error="insufficient_scope"'},
                 )
             ]
         }
@@ -403,5 +403,5 @@ def test_the_workflow_state_is_read_under_either_metadata_key(key: str) -> None:
     from tranibor_cli.a2a import Printer
 
     read = task("working", workflow_state="review")
-    read["metadata"] = {key: read["metadata"]["choregos"]}
+    read["metadata"] = {key: read["metadata"]["tranibor"]}
     assert Printer.mark(read) == ("working", "review", None)

@@ -70,7 +70,7 @@ def test_the_wheel_does_not_depend_on_the_core(ee_wheel: pathlib.Path) -> None:
 
 
 def test_the_module_does_not_touch_the_core_on_import(ee_wheel: pathlib.Path, tmp_path: pathlib.Path) -> None:
-    """Importable without the core: a build bench does not have Choregos installed.
+    """Importable without the core: a build bench does not have Tranibor installed.
 
     We unpack the wheel into an isolated directory and import it in an interpreter **without**
     this workspace's `sys.path` — the only way to prove that no core import fires when the

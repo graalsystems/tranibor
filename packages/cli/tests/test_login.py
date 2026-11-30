@@ -338,7 +338,7 @@ def test_login_under_wsl_starts_the_windows_browser_and_hides_its_output(
     assert "Opening your browser" in result.output
 
 
-def test_a_bare_choregos_takes_the_organisation_of_its_workspace(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_bare_tranibor_takes_the_organisation_of_its_workspace(monkeypatch: pytest.MonkeyPatch) -> None:
     opened: list[str | None] = []
     monkeypatch.setattr("tranibor_cli.chat.interactive", lambda: True)
     monkeypatch.setattr("tranibor_cli.chat.open_workspace", lambda *, org=None: opened.append(org))

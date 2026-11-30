@@ -12,8 +12,8 @@ describe("the CSS of a served theme (S39-03b)", () => {
 
   it("puts dark overrides under :not([data-theme=light]) and light ones under [data-theme=light]", () => {
     const css = themeCss(theme({ tokens: { dark: { accent: "#112233" }, light: { accent: "#445566" } } }));
-    expect(css).toContain(':root:root:not([data-theme="light"]){--choregos-accent:#112233}');
-    expect(css).toContain(':root:root[data-theme="light"]{--choregos-accent:#445566}');
+    expect(css).toContain(':root:root:not([data-theme="light"]){--tranibor-accent:#112233}');
+    expect(css).toContain(':root:root[data-theme="light"]{--tranibor-accent:#445566}');
     // A dark override can never sit in the light rule, nor the reverse.
     const [darkRule, lightRule] = css.split("\n");
     expect(darkRule).not.toContain("#445566");
@@ -22,7 +22,7 @@ describe("the CSS of a served theme (S39-03b)", () => {
 
   it("emits a served categorical hue: role names may hold digits since ADR 0120 (S55-01b)", () => {
     const css = themeCss(theme({ tokens: { dark: { "cat-1-ink": "#9eb1ff" }, light: {} } }));
-    expect(css).toContain("--choregos-cat-1-ink:#9eb1ff");
+    expect(css).toContain("--tranibor-cat-1-ink:#9eb1ff");
   });
 
   it("drops values that are not #rrggbb and role names that are not names", () => {
@@ -41,7 +41,7 @@ describe("the CSS of a served theme (S39-03b)", () => {
         },
       }),
     );
-    expect(css).toBe(':root:root:not([data-theme="light"]){--choregos-warn:#abcdef}');
+    expect(css).toBe(':root:root:not([data-theme="light"]){--tranibor-warn:#abcdef}');
   });
 
   it("emits @font-face with font-display: swap and wires the title role", () => {
@@ -49,8 +49,8 @@ describe("the CSS of a served theme (S39-03b)", () => {
     expect(css).toContain(
       '@font-face{font-family:"Sample Serif";src:url("/api/v1/mock-theme-assets/sample-serif.woff2") format("woff2");font-weight:300;font-style:normal;font-display:swap}',
     );
-    expect(css).toContain('--choregos-font-title:"Sample Serif",var(--choregos-font-sans)');
-    expect(css).toContain("--choregos-font-title-weight:300");
+    expect(css).toContain('--tranibor-font-title:"Sample Serif",var(--tranibor-font-sans)');
+    expect(css).toContain("--tranibor-font-title-weight:300");
   });
 
   it("drops a family that could close the rule, and a face from another origin", () => {
@@ -100,7 +100,7 @@ describe("the CSS of a served theme (S39-03b)", () => {
         fonts: { sans: { family: "Fine", weight: 400, faces: [{ src: "/api/v1/f.woff2", weight: 400, style: "normal" }] } },
       }),
     );
-    expect(css).toContain('--choregos-font-sans:"Fine",var(--font-geist-sans)');
+    expect(css).toContain('--tranibor-font-sans:"Fine",var(--font-geist-sans)');
   });
 });
 

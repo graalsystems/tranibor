@@ -25,7 +25,7 @@ from ..errors import AdapterError
 from ..http.pool import Pool, Strategy
 from ..http.proxy import OutboundProxyHttpError, ProxyRoutingTransport
 
-USER_AGENT = f"choregos-web-search/1.0 (+{PUBLISHING.source_repository})"
+USER_AGENT = f"tranibor-web-search/1.0 (+{PUBLISHING.source_repository})"
 #: The most results one call returns, whatever is asked.
 MAX_RESULTS = 10
 SNIPPET_CHARS = 500

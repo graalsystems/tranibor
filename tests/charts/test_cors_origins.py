@@ -42,7 +42,7 @@ def _api_env(*json_sets: str) -> dict[str, dict[str, Any]]:
 
 
 def test_cors_origins_default_to_the_public_url() -> None:
-    assert _api_env()[CORS]["value"] == "https://app.choregos.local"
+    assert _api_env()[CORS]["value"] == "https://app.tranibor.local"
     listed = _api_env('tranibor-api.corsOrigins=["https://a.example","https://b.example"]')
     assert listed[CORS]["value"] == "https://a.example,https://b.example"
 

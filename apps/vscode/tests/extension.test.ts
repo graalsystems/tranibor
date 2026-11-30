@@ -30,7 +30,7 @@ beforeEach(() => {
 describe("activation", () => {
   it("registers a provider for every view the manifest declares, and only those", () => {
     start();
-    const declared = (manifest.contributes.views.choregos ?? []).map((v) => v.id).sort();
+    const declared = (manifest.contributes.views.tranibor ?? []).map((v) => v.id).sort();
     expect([...fake.treeViews.keys()].sort()).toEqual(declared);
     expect(declared).toEqual(Object.values(VIEWS).sort());
   });
