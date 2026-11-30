@@ -352,7 +352,7 @@ class RunLane:
 
     async def _launch(self, run: OutpostRun, facts: _Facts, stop: asyncio.Event) -> None:
         started = time.monotonic()
-        environment = child_environment(run, outpost=self.instance_id, secrets=self.secrets, base={})
+        environment = child_environment(run, outpost=self.instance_id, secrets=self.secrets)
         try:
             await self.host.start(run, environment)
         except asyncio.CancelledError:

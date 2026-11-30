@@ -114,7 +114,7 @@ def _offer(run_id: str = "run-docker-1", **changed: Any) -> OutpostRun:
 def _environment(tmp_path: Path, run: OutpostRun) -> dict[str, str]:
     secrets = VendorSecrets(tmp_path / "state", None)
     secrets.store(SubscriptionProvider.ANTHROPIC, TOKEN)
-    return child_environment(run, outpost="instance-1", secrets=secrets, base={})
+    return child_environment(run, outpost="instance-1", secrets=secrets)
 
 
 def _pairs(argv: list[str]) -> list[str]:
