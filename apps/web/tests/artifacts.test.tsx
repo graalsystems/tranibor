@@ -122,7 +122,7 @@ describe("the artifacts of a work item (S31-04)", () => {
     expect(viewerOf({ type: "mp4", kind: "file", media_type: "video/mp4" })).toBe("video");
     vi.mocked(api.artifactContent).mockResolvedValue(new Blob(["x"], { type: "application/octet-stream" }));
     const file = (name: string, type: Artifact["type"], media_type: string) =>
-      artifact(name, 1, { type, kind: "file", media_type, storage_url: `s3://choregos/${name}` });
+      artifact(name, 1, { type, kind: "file", media_type, storage_url: `s3://tranibor/${name}` });
     renderArtifacts([
       file("report", "pdf", "application/pdf"),
       file("demo", "mp4", "video/mp4"),

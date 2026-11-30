@@ -43,7 +43,7 @@ def test_the_job_lints_typechecks_tests_and_packages() -> None:
         "pnpm package",
     ]
     (upload,) = [s for s in _workflow()["jobs"]["vscode"]["steps"] if "upload-artifact" in s.get("uses", "")]
-    assert upload["with"]["path"] == "apps/vscode/dist/choregos-vscode.vsix"
+    assert upload["with"]["path"] == "apps/vscode/dist/tranibor-vscode.vsix"
 
 
 def test_the_gate_waits_for_it() -> None:

@@ -25,16 +25,16 @@ const SHA = (c: string) => c.repeat(64);
 const MANIFEST: CliManifest = {
   version: "0.26.0",
   files: [
-    { name: "choregos-linux-x86_64", os: "linux", arch: "x86_64", sha256: SHA("a"), size: 31_457_280 },
-    { name: "choregos-linux-arm64", os: "linux", arch: "arm64", sha256: SHA("b"), size: 30_000_000 },
-    { name: "choregos-macos-arm64", os: "macos", arch: "arm64", sha256: SHA("c"), size: 29_000_000 },
-    { name: "choregos-macos-x86_64", os: "macos", arch: "x86_64", sha256: SHA("d"), size: 29_500_000 },
-    { name: "choregos-windows-x86_64.exe", os: "windows", arch: "x86_64", sha256: SHA("e"), size: 32_000_000 },
+    { name: "tranibor-linux-x86_64", os: "linux", arch: "x86_64", sha256: SHA("a"), size: 31_457_280 },
+    { name: "tranibor-linux-arm64", os: "linux", arch: "arm64", sha256: SHA("b"), size: 30_000_000 },
+    { name: "tranibor-macos-arm64", os: "macos", arch: "arm64", sha256: SHA("c"), size: 29_000_000 },
+    { name: "tranibor-macos-x86_64", os: "macos", arch: "x86_64", sha256: SHA("d"), size: 29_500_000 },
+    { name: "tranibor-windows-x86_64.exe", os: "windows", arch: "x86_64", sha256: SHA("e"), size: 32_000_000 },
   ],
 };
 
 const INFOS: Integrations = {
-  mcp_url: "https://choregos.example.org/mcp",
+  mcp_url: "https://tranibor.example.org/mcp",
   protocol_versions: ["2025-06-18"],
   oauth: { enabled: false },
   version: "0.26.0",
@@ -74,23 +74,23 @@ describe("the CLI the instance serves (S62-08), pure parts", () => {
   });
 
   it("recommends the file of this machine, Apple silicon for an unknown Mac", () => {
-    expect(recommendedFile(MANIFEST.files, { os: "linux", arch: "arm64" })?.name).toBe("choregos-linux-arm64");
-    expect(recommendedFile(MANIFEST.files, { os: "macos", arch: null })?.name).toBe("choregos-macos-arm64");
-    expect(recommendedFile(MANIFEST.files, { os: "linux", arch: null })?.name).toBe("choregos-linux-x86_64");
+    expect(recommendedFile(MANIFEST.files, { os: "linux", arch: "arm64" })?.name).toBe("tranibor-linux-arm64");
+    expect(recommendedFile(MANIFEST.files, { os: "macos", arch: null })?.name).toBe("tranibor-macos-arm64");
+    expect(recommendedFile(MANIFEST.files, { os: "linux", arch: null })?.name).toBe("tranibor-linux-x86_64");
     // Windows on ARM runs the x86_64 build under emulation: the only Windows file.
-    expect(recommendedFile(MANIFEST.files, { os: "windows", arch: "arm64" })?.name).toBe("choregos-windows-x86_64.exe");
+    expect(recommendedFile(MANIFEST.files, { os: "windows", arch: "arm64" })?.name).toBe("tranibor-windows-x86_64.exe");
     expect(recommendedFile(MANIFEST.files, { os: null, arch: null })).toBeNull();
   });
 
   it("writes the one-line install of each system, from this instance", () => {
-    expect(installCommand("linux", "https://choregos.example.org/")).toBe(
-      "curl -fsSL https://choregos.example.org/cli/install.sh | sh",
+    expect(installCommand("linux", "https://tranibor.example.org/")).toBe(
+      "curl -fsSL https://tranibor.example.org/cli/install.sh | sh",
     );
-    expect(installCommand("macos", "https://choregos.example.org")).toBe(
-      "curl -fsSL https://choregos.example.org/cli/install.sh | sh",
+    expect(installCommand("macos", "https://tranibor.example.org")).toBe(
+      "curl -fsSL https://tranibor.example.org/cli/install.sh | sh",
     );
-    expect(installCommand("windows", "https://choregos.example.org")).toBe(
-      "irm https://choregos.example.org/cli/install.ps1 | iex",
+    expect(installCommand("windows", "https://tranibor.example.org")).toBe(
+      "irm https://tranibor.example.org/cli/install.ps1 | iex",
     );
   });
 
@@ -100,11 +100,11 @@ describe("the CLI the instance serves (S62-08), pure parts", () => {
     expect(formatSize(31_457_280)).toBe("30.0 MiB");
     expect(formatSize(2048)).toBe("2 KiB");
     expect(formatSize(12)).toBe("12 B");
-    const posix = firstCommands("linux", "https://choregos.example.org", "acme");
-    expect(posix).toContain("tranibor login --api-url https://choregos.example.org --token <full-access token> --org acme");
-    expect(posix).toContain("export TRANIBOR_API_URL=https://choregos.example.org TRANIBOR_TOKEN=");
-    expect(firstCommands("windows", "https://choregos.example.org", "acme")).toContain(
-      '$env:TRANIBOR_API_URL = "https://choregos.example.org"',
+    const posix = firstCommands("linux", "https://tranibor.example.org", "acme");
+    expect(posix).toContain("tranibor login --api-url https://tranibor.example.org --token <full-access token> --org acme");
+    expect(posix).toContain("export TRANIBOR_API_URL=https://tranibor.example.org TRANIBOR_TOKEN=");
+    expect(firstCommands("windows", "https://tranibor.example.org", "acme")).toContain(
+      '$env:TRANIBOR_API_URL = "https://tranibor.example.org"',
     );
   });
 });
@@ -113,27 +113,27 @@ describe("the download block on Integrations › CLI", () => {
   it("offers the install command for this computer, every file with its checksum, then the first commands", async () => {
     withUserAgent(WINDOWS_UA);
     vi.mocked(api.cliManifest).mockResolvedValue(MANIFEST);
-    mount(<CliDownload origin="https://choregos.example.org" version="0.26.0" org="acme" />);
+    mount(<CliDownload origin="https://tranibor.example.org" version="0.26.0" org="acme" />);
     expect(await screen.findByTestId("cli-version")).toHaveTextContent("tranibor 0.26.0");
     expect(screen.getByTestId("cli-install-command")).toHaveTextContent(
-      "irm https://choregos.example.org/cli/install.ps1 | iex",
+      "irm https://tranibor.example.org/cli/install.ps1 | iex",
     );
     const table = screen.getByRole("table", { name: "CLI files" });
     const rows = within(table).getAllByRole("row").slice(1);
     expect(rows).toHaveLength(5);
-    const link = within(table).getByRole("link", { name: "choregos-windows-x86_64.exe" });
-    expect(link).toHaveAttribute("href", "/downloads/cli/choregos-windows-x86_64.exe");
+    const link = within(table).getByRole("link", { name: "tranibor-windows-x86_64.exe" });
+    expect(link).toHaveAttribute("href", "/downloads/cli/tranibor-windows-x86_64.exe");
     expect(link.closest("tr")).toHaveAttribute("data-recommended", "true");
     expect(within(table).getByText(SHA("c"))).toBeInTheDocument();
-    expect(screen.getByTestId("cli-first-commands")).toHaveTextContent("tranibor login --api-url https://choregos.example.org");
+    expect(screen.getByTestId("cli-first-commands")).toHaveTextContent("tranibor login --api-url https://tranibor.example.org");
     expect(screen.getByText(/tranibor self update/)).toBeInTheDocument();
 
     // Another system: its own command, and its own file first.
     fireEvent.change(screen.getByRole("combobox", { name: "System" }), { target: { value: "macos" } });
     expect(screen.getByTestId("cli-install-command")).toHaveTextContent(
-      "curl -fsSL https://choregos.example.org/cli/install.sh | sh",
+      "curl -fsSL https://tranibor.example.org/cli/install.sh | sh",
     );
-    expect(within(table).getByRole("link", { name: "choregos-macos-arm64" }).closest("tr")).toHaveAttribute(
+    expect(within(table).getByRole("link", { name: "tranibor-macos-arm64" }).closest("tr")).toHaveAttribute(
       "data-recommended",
       "true",
     );
@@ -145,8 +145,8 @@ describe("the download block on Integrations › CLI", () => {
       getHighEntropyValues: () => Promise.resolve({ architecture: "x86" }),
     });
     vi.mocked(api.cliManifest).mockResolvedValue(MANIFEST);
-    mount(<CliDownload origin="https://choregos.example.org" version="0.26.0" org="acme" />);
-    const link = await screen.findByRole("link", { name: "choregos-macos-x86_64" });
+    mount(<CliDownload origin="https://tranibor.example.org" version="0.26.0" org="acme" />);
+    const link = await screen.findByRole("link", { name: "tranibor-macos-x86_64" });
     await vi.waitFor(() => expect(link.closest("tr")).toHaveAttribute("data-recommended", "true"));
     expect(screen.getByTestId("cli-install-command")).toHaveTextContent("/cli/install.sh | sh");
   });
@@ -154,7 +154,7 @@ describe("the download block on Integrations › CLI", () => {
   it("says when this build bundles no CLI, and links the release of the version it runs", async () => {
     withUserAgent(LINUX_UA);
     vi.mocked(api.cliManifest).mockResolvedValue(null);
-    mount(<CliDownload origin="https://choregos.example.org" version="0.26.0" org="acme" />);
+    mount(<CliDownload origin="https://tranibor.example.org" version="0.26.0" org="acme" />);
     expect(await screen.findByTestId("cli-not-bundled")).toHaveTextContent("This build bundles no CLI");
     expect(screen.getByTestId("cli-release")).toHaveAttribute(
       "href",
@@ -165,13 +165,13 @@ describe("the download block on Integrations › CLI", () => {
 
   it("without the instance's version, still points at the releases", async () => {
     vi.mocked(api.cliManifest).mockResolvedValue(null);
-    mount(<CliDownload origin="https://choregos.example.org" org="acme" />);
+    mount(<CliDownload origin="https://tranibor.example.org" org="acme" />);
     expect(await screen.findByTestId("cli-not-bundled")).toHaveTextContent("GitHub releases");
   });
 
   it("shows an unreadable manifest as an error", async () => {
     vi.mocked(api.cliManifest).mockRejectedValue(new ApiError(503, { detail: "the bundled manifest.json is invalid" }));
-    mount(<CliDownload origin="https://choregos.example.org" version="0.26.0" org="acme" />);
+    mount(<CliDownload origin="https://tranibor.example.org" version="0.26.0" org="acme" />);
     expect(await screen.findByText("the bundled manifest.json is invalid")).toBeInTheDocument();
   });
 
@@ -181,7 +181,7 @@ describe("the download block on Integrations › CLI", () => {
     vi.mocked(api.cliManifest).mockResolvedValue(MANIFEST);
     mount(<IntegrationsPanel client="cli" base="/integrations" />);
     expect(await screen.findByTestId("cli-install-command")).toHaveTextContent(
-      "curl -fsSL https://choregos.example.org/cli/install.sh | sh",
+      "curl -fsSL https://tranibor.example.org/cli/install.sh | sh",
     );
   });
 

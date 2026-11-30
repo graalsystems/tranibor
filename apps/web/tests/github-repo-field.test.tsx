@@ -86,13 +86,13 @@ describe("a repository field with format github-repo (S40-04c)", () => {
 
   it("with no installation, offers to install and to refresh instead of an empty list", async () => {
     api.githubStatus.mockResolvedValue(status({ installations: [] }));
-    api.githubInstallLink.mockResolvedValue({ url: "https://github.com/apps/choregos-bot/installations/new?state=s" });
+    api.githubInstallLink.mockResolvedValue({ url: "https://github.com/apps/tranibor-bot/installations/new?state=s" });
     const assign = vi.fn();
     vi.stubGlobal("location", { ...window.location, pathname: "/p/dev/settings", search: "", assign });
     renderField();
     expect(await screen.findByText(/not installed on any GitHub account of this organisation/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Install on GitHub" }));
-    await waitFor(() => expect(assign).toHaveBeenCalledWith("https://github.com/apps/choregos-bot/installations/new?state=s"));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("https://github.com/apps/tranibor-bot/installations/new?state=s"));
     expect(api.githubInstallLink).toHaveBeenCalledWith("acme", { project: "dev", return_to: "/p/dev/settings#connections" });
     api.githubRefresh.mockResolvedValue(status());
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
