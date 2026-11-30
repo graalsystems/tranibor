@@ -409,6 +409,8 @@ export type Project = {
   /** An active workflow of the project has a `via: release_train` transition: only then does the project have trains. */
   has_release_train?: boolean;
   stats?: ProjectStats;
+  /** The notes the project's owners wrote for Ask (markdown, at most 4000 characters); null when there are none. A discussion reads them as data, never as instructions. */
+  assistant_notes?: string | null;
   created_at?: string;
   updated_at?: string;
 };
@@ -445,6 +447,8 @@ export type ProjectUpdate = {
   config?: S.Project;
   /** The `config_revision` the client read; when it is no longer current, the PATCH answers 409 `stale_base` and writes nothing; absent, the last write wins */
   base_revision?: string | null;
+  /** The notes for Ask: absent leaves them as they are, a blank text clears them; only whoever may edit the project's settings writes them */
+  assistant_notes?: string | null;
 };
 
 export type ProvisionRequest = {

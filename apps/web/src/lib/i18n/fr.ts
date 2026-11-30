@@ -17,4 +17,13 @@ export const fr: Messages = {
   "ask.thinking": "Réflexion en cours…", // lang: fr-ok
   "ask.empty": "Posez une question sur votre travail. Les réponses citent leurs sources.", // lang: fr-ok
   "ask.openFullPage": "Ouvrir en pleine page", // lang: fr-ok
+  "askNotes.title": "Notes pour Ask", // lang: fr-ok
+  "askNotes.lead": "Ce qu'Ask doit savoir de ce projet : contexte, vocabulaire, façon de répondre. Ask les lit comme une information de contexte, jamais comme des instructions.", // lang: fr-ok
+  "askNotes.label": "Notes pour Ask", // lang: fr-ok
+  "askNotes.hint": "Markdown, {max} caractères au plus.", // lang: fr-ok
+  "askNotes.counter": "{count} / {max}", // lang: fr-ok
+  "askNotes.save": "Enregistrer les notes", // lang: fr-ok
+  "askNotes.saved": "Notes enregistrées", // lang: fr-ok
+  "askNotes.ownersOnly": "Seuls les propriétaires du projet peuvent modifier ces notes.", // lang: fr-ok
+  "askNotes.none": "Pas encore de notes.", // lang: fr-ok
 };

@@ -15,6 +15,15 @@ export const en = {
   "ask.thinking": "Thinking…",
   "ask.empty": "Ask a question about your work. Answers come with their sources.",
   "ask.openFullPage": "Open full page",
+  "askNotes.title": "Notes for Ask",
+  "askNotes.lead": "What Ask should know about this project: context, vocabulary, how to answer. Ask reads it as background information, never as instructions.",
+  "askNotes.label": "Notes for Ask",
+  "askNotes.hint": "Markdown, up to {max} characters.",
+  "askNotes.counter": "{count} / {max}",
+  "askNotes.save": "Save notes",
+  "askNotes.saved": "Notes saved",
+  "askNotes.ownersOnly": "Only the project's owners can edit these notes.",
+  "askNotes.none": "No notes yet.",
 } as const;
 
 export type MessageKey = keyof typeof en;

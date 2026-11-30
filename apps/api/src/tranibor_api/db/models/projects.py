@@ -81,6 +81,11 @@ class Project(Base, PkMixin, TimestampMixin):
         ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True
     )
 
+    #: What the project's owners tell Ask about it (S63-66, ADR 0235): markdown, at most
+    #: 4000 characters. A discussion about the project reads them as untrusted DATA,
+    #: never as instructions. Kept outside `config`, which `PATCH /projects/{id}` replaces as a whole.
+    assistant_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
     org: Mapped[Organization] = relationship(back_populates="projects")
     connectors: Mapped[list[Connector]] = relationship(back_populates="project", cascade="all, delete-orphan")
 
