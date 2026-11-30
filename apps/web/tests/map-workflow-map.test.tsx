@@ -94,6 +94,6 @@ describe("the flat map, rendered (S21-07)", () => {
     const target = screen.getByTestId("state-needs_human").parentElement!;
     expect(target.style.outline).toBe("");
     fireEvent.mouseEnter(screen.getByTestId("state-dev").parentElement!);
-    expect(target.style.outline).toContain("var(--choregos-focus)");
+    expect(target.style.outline).toContain("var(--tranibor-focus)");
   });
 });

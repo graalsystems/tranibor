@@ -125,7 +125,7 @@ class GitSource:
 
     async def changes(self, cursor: dict[str, Any] | None) -> Changes:
         self.close()
-        self._checkout = Path(tempfile.mkdtemp(prefix="choregos-kb-git-"))
+        self._checkout = Path(tempfile.mkdtemp(prefix="tranibor-kb-git-"))
         await self._git(self._checkout, "init", "-q")
         token = await self._token()
         # A subprocess cannot go through the guarded transport: its host is checked up front, and a

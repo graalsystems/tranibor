@@ -79,7 +79,7 @@ class OrchestratorSettings(BaseSettings):
     # Empty: no proxy, as on the local bench, whose namespace has neither NetworkPolicy nor proxy.
     runner_egress_proxy: str = ""
     #: `run`: the runner presents its run id and run token to the egress proxy as proxy credentials
-    #: (ADR 0070): the per-run `choregos-egress` proxy of the chart sets it. Empty: no credentials.
+    #: (ADR 0070): the per-run `tranibor-egress` proxy of the chart sets it. Empty: no credentials.
     runner_egress_auth: str = ""
     #: Hosts no run of this deployment may reach (comma-separated host patterns, ADR 0070): the same
     #: value as the API's `TRANIBOR_NETWORK_INSTANCE_DENY`.

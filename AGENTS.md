@@ -1,4 +1,4 @@
-# Choregos — instructions for agents
+# Tranibor — instructions for agents
 
 > This file was **emptied by accident** on 2026-09-24 (commit `98c2a492`): switching the
 > documentation to English was meant to turn `CLAUDE.md` into a pointer to `AGENTS.md`, and

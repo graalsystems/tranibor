@@ -56,7 +56,7 @@ def test_il_y_a_des_templates() -> None:
 @pytest.mark.parametrize("path", MANIFESTS, ids=lambda p: p.parent.name)
 def test_the_manifest_is_well_formed(path: Path) -> None:
     doc = manifest(path)
-    assert doc["apiVersion"] == "choregos/v1" and doc["kind"] == "Template"
+    assert doc["apiVersion"] == "tranibor/v1" and doc["kind"] == "Template"
     metadata = doc["metadata"]
     assert metadata["name"] == path.parent.name, "the template name is the folder name"
     assert metadata["version"] and metadata["display"] and metadata["description"].strip()

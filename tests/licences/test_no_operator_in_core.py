@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The core names no operator (ADR 0157).
 
-Choregos is installed and run by operators: a company that hosts an instance for its own teams, a
+Tranibor is installed and run by operators: a company that hosts an instance for its own teams, a
 service provider that runs one for its customers. What one of them needed was written into the core
 as if it were the platform's: an operator's name in a chart's comment, its hosts in a chart test, its
 GitHub organisation in the console's demonstration data, its Jira site in a fixture. Read by anyone

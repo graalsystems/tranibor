@@ -4,7 +4,7 @@
 A trade whose work outlives a request (a release train that waits for a window, a deployment that soaks)
 needs Temporal workflows and activities. Until round D the core's workers carried only the core's, so the
 `software-delivery` plugin's train had to live in the orchestrator. An extension now declares its own from
-its `choregos.plugins` entry point:
+its `tranibor.plugins` entry point:
 
     declare_worker_parts("software-delivery", provide)
 

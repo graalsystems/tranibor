@@ -46,7 +46,7 @@ def test_the_images_are_built_and_loaded_into_the_cluster() -> None:
     assert "kind load docker-image" in runs
     env = next(step["env"] for step in _job()["steps"] if "env" in step)
     assert env["TRANIBOR_HOSTED_REFERENCE_IMAGE"] == "reference-agent:ci"
-    assert env["TRANIBOR_HOSTED_RUNNER_IMAGE"] == "choregos-runner:ci"
+    assert env["TRANIBOR_HOSTED_RUNNER_IMAGE"] == "tranibor-runner:ci"
 
 
 def test_the_gate_waits_for_the_job_and_the_filter_covers_what_it_proves() -> None:

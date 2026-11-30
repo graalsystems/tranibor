@@ -18,6 +18,6 @@ describe("who may give an application its account (member:manage, S62-11)", () =
 
 describe("a work item an application started says so (ADR 0131)", () => {
   it("names the application, not its reserved address", () => {
-    expect(initiatorInWords("machine:partner-app.p1@machines.choregos.invalid")).toBe("the application partner-app");
+    expect(initiatorInWords("machine:partner-app.p1@machines.tranibor.invalid")).toBe("the application partner-app");
   });
 });

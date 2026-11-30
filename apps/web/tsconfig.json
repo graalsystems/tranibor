@@ -32,7 +32,7 @@
       "@/*": [
         "./src/*"
       ],
-      "@choregos/contracts/*": [
+      "@tranibor/contracts/*": [
         "../../packages/contracts/ts/*"
       ]
     }

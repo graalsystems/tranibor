@@ -20,7 +20,7 @@ from tranibor_core.dsl import TEMPLATE_NAMES, template_yaml
 from tranibor_core.dsl.edition import EditRefused, edit
 from tranibor_core.dsl.validator import deployment_issues
 
-MIXED = """apiVersion: choregos/v1
+MIXED = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: {name: arrival, version: 3}  # the current version
 # Who acts

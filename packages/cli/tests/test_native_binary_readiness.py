@@ -1,6 +1,6 @@
 """What the native CLI binary relies on, proven on the Python package (S62-07).
 
-- `choregos --version` prints the release's version (the binary's smoke test checks it too);
+- `tranibor --version` prints the release's version (the binary's smoke test checks it too);
 - the CLI imports no OpenTelemetry, whatever it runs: OpenTelemetry is the `telemetry` extra of
   `tranibor-core`, which only the services that emit spans ask for;
 - every workspace package that imports `tranibor_core.telemetry`, `tranibor_core.llm_spans` or

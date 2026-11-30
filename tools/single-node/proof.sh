@@ -139,11 +139,11 @@ install() {
   [ -n "${PROOF_IMAGE_TAG:-}" ] && tag=(--set "global.imageTag=$PROOF_IMAGE_TAG")
   helm install "$RELEASE" "$ROOT/charts/tranibor" -n "$NAMESPACE" \
     -f "$ROOT/charts/tranibor/values/single-node.yaml" \
-    --set global.domain=choregos.localtest.me \
-    --set global.publicUrl=http://choregos.localtest.me \
-    --set global.apiUrl=http://choregos.localtest.me \
-    --set "tranibor-api.ingress.hostnames={choregos.localtest.me}" \
-    --set "tranibor-web.ingress.hostnames={choregos.localtest.me}" \
+    --set global.domain=tranibor.localtest.me \
+    --set global.publicUrl=http://tranibor.localtest.me \
+    --set global.apiUrl=http://tranibor.localtest.me \
+    --set "tranibor-api.ingress.hostnames={tranibor.localtest.me}" \
+    --set "tranibor-web.ingress.hostnames={tranibor.localtest.me}" \
     --set global.oidc.issuer=https://idp.invalid/realms/proof \
     --set global.bootstrap.org="$ORG" --set global.bootstrap.orgName=Proof \
     --set global.bootstrap.admins="$ADMIN" \

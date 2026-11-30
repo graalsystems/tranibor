@@ -50,7 +50,7 @@ def _spec(*, hosted: bool = True) -> StageJobSpec:
     return StageJobSpec(
         run_id="r-1",
         project_slug="demo",
-        namespace="choregos",
+        namespace="tranibor",
         runner_image=POOL,
         api_url="http://choregos-api:8000",
         run_token="run-token-secret",
