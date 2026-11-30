@@ -17,10 +17,10 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
 
+from .kits.conversation_bases import _bases, _tool_results
 from .kits.conversations import _open, _record, _say
 from .kits.synthetic_installation import synthetic_installation  # noqa: F401
 from .test_agent_sessions import INJECTION, Upstream, _agent, _policy, upstream  # noqa: F401
-from .test_conversation_knowledge import _bases, _tool_results
 
 # The installation of these tests is a row, not a plugin: its readiness is not their subject.
 pytestmark = pytest.mark.usefixtures("synthetic_installation")
