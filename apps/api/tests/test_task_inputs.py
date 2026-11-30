@@ -37,7 +37,7 @@ from .test_agent_sessions import Upstream, upstream  # noqa: F401
 
 PERSON = "mine@northwind.dev"
 
-WORKFLOW = """apiVersion: choregos/v1
+WORKFLOW = """apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: research-question
