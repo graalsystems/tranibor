@@ -89,7 +89,14 @@ async def place_run(
             f"run refused at placement (`{refusal.code}`): {refusal}", type=REFUSED_TYPE, non_retryable=True
         ) from refusal
     placed = replace(
-        placed, on_behalf_of=await acting_for(session, bundle.project.id, getattr(item, "initiated_by", None))
+        placed,
+        on_behalf_of=await acting_for(
+            session,
+            bundle.project.org_id,
+            bundle.project.id,
+            getattr(item, "initiated_by", None),
+            getattr(item, "documents", None),
+        ),
     )
     logger.info(
         "run.placed",

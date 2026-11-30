@@ -58,10 +58,17 @@ async def name_of(session: AsyncSession, user_id: str | None) -> str:
     return str(row.display_name or row.email)
 
 
-async def acting_for(session: AsyncSession, project_id: str, initiated_by: str | None) -> str | None:
+async def acting_for(
+    session: AsyncSession,
+    org_id: str,
+    project_id: str,
+    initiated_by: str | None,
+    documents: Any = None,
+) -> str | None:
     """`initiator:<user_id>` when a person with an account started the work (ADR 0097 §1, ADR 0234 §1), else
-    None: a token, an automation or a rule stands for nobody."""
-    email = await person_of(session, project_id, initiated_by)
+    None: a token, an automation or a rule stands for nobody, and a standing task or rule stands for its
+    subscriber only under a delegation its work item's `documents` name (ADR 0231)."""
+    email = await person_of(session, project_id, initiated_by, org_id=org_id, documents=documents)
     if not email:
         return None
     user_id = (
