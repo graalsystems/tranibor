@@ -680,7 +680,7 @@
 3	docs/runbooks/temporal-backup.md
 3	docs/runbooks/temporal-upgrade.md
 1	docs/runbooks/train-frozen.md
-12	docs/security.md
+11	docs/security.md
 3	docs/site/cli/reference.md
 1	docs/site/get-started.md
 5	docs/site/host/identity.md
@@ -746,7 +746,7 @@
 1	packages/adapters/src/tranibor_adapters/__init__.py
 1	packages/adapters/src/tranibor_adapters/azure_devops.py
 2	packages/adapters/src/tranibor_adapters/azure_devops_events.py
-6	packages/adapters/src/tranibor_adapters/builtins.py
+5	packages/adapters/src/tranibor_adapters/builtins.py
 1	packages/adapters/src/tranibor_adapters/documents/git.py
 2	packages/adapters/src/tranibor_adapters/documents/web.py
 2	packages/adapters/src/tranibor_adapters/errors.py
@@ -1290,6 +1290,7 @@
 7	tests/charts/test_mcp_door_oauth.py
 1	tests/charts/test_mcp_door_routed.py
 1	tests/charts/test_mcp_gateway_chart.py
+1	tests/charts/test_memory_scoped_by_id.py
 12	tests/charts/test_migration_hook.py
 1	tests/charts/test_mounted_workflow_templates.py
 4	tests/charts/test_named_images.py
@@ -1375,7 +1376,7 @@
 1	tests/conformance/templates/test_templates.py
 2	tests/core_alone/test_the_core_without_its_plugins.py
 6	tests/dev/test_local_install.py
-6	tests/docs/test_docs_name_current_names.py
+5	tests/docs/test_docs_name_current_names.py
 50	tests/docs/test_former_name.py
 2	tests/docs/test_outpost_door_contract.py
 2	tests/docs/test_outposts_pages.py

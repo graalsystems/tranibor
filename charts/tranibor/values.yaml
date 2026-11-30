@@ -564,6 +564,13 @@ global:
     url: http://ecphoria.choregos-memory.svc:8432
     # Secret (key `token`) of a memory that requires an API key. Empty: no header.
     tokenSecret: ""
+    # The by-id memory tools for agents (`memory_history`, and `update_memory`, `delete_memory` for a
+    # write binding), rendered as `TRANIBOR_MEMORY_SCOPED_BY_ID` (#2388). They are safe only against an
+    # Ecphoria that confines every by-id operation to one tenant, which it does from 0.2.7: before, an
+    # agent's id reached every project's memories. Empty: on when the memory is embedded and its image
+    # tag is 0.2.7 or later, off for an external memory (its version is not the chart's to know).
+    # `true` or `false` decide. The variable in `global.extraEnv`, under either name, wins over all three.
+    scopedById: ""
   objectStore:
     # The store's protocol (S87-17), as `TRANIBOR_OBJECT_STORE_KIND`:
     #   s3          AWS S3 and S3-compatible servers (RustFS, MinIO, Ceph); `url: s3://bucket/prefix`.
