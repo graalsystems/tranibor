@@ -22,10 +22,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..db.models import AgentSessionRecord, AssistantInstallation, Organization
 from ..errors import conflict, not_found, unprocessable
 from ..rbac import Permission, Principal
-from ..schemas.assistants import MyAssistant
+from ..schemas.assistants import ConversationScope, MyAssistant
 from . import assistants
 from .assistant_access import caps_of, holds, turn_caps
 from .assistant_catalogue import memory_spaces_of, needs_of, tasks_of
+from .conversation_scope import resolve_scope
 from .conversations import DEFAULT_CONVERSATION_USD, open_conversation
 
 
@@ -100,6 +101,7 @@ async def open_assistant_conversation(
     org: str,
     slug: str,
     context: dict[str, Any] | None,
+    scope: ConversationScope | None = None,
 ) -> AgentSessionRecord:
     organisation, row = await audience_installation(session, principal, org, slug)
     status, items = await assistants.refresh(session, row)
@@ -112,6 +114,7 @@ async def open_assistant_conversation(
     if document is None:  # ready implies the plugin ships it; kept for the type
         raise not_found("Assistant", slug)
     _check_context(document, context)
+    kind, ref = await resolve_scope(session, principal, organisation, scope)
     cap = caps_of(document, row).get("per_conversation_usd", DEFAULT_CONVERSATION_USD)
     record = await open_conversation(
         session,
@@ -121,6 +124,7 @@ async def open_assistant_conversation(
         max_usd=cap,
         context=context,
         installation_id=row.id,
+        scope=(kind, ref),
     )
     if context is not None:
         # Data the host passed, framed as such: the agent reads it, it is never a subject nor a command.

@@ -6,7 +6,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from .assistant_catalogue import AssistantMemorySpace, AssistantNeed, AssistantTaskDecl
 from .base import Dto
@@ -185,11 +185,28 @@ class MyAssistantList(Dto):
     items: list[MyAssistant]
 
 
+class ConversationScope(Dto):
+    """The subject of a discussion: `project` names a project by its slug (`org:slug` or `slug`), `work_item`
+    names a work item by its id or its key; `organisation` has no `ref`."""
+
+    kind: Literal["organisation", "project", "work_item"]
+    ref: str | None = Field(default=None, max_length=255)
+
+    @model_validator(mode="after")
+    def _ref_follows_kind(self) -> ConversationScope:
+        if (self.kind == "organisation") != (self.ref is None):
+            raise ValueError("`ref` is given for a project and a work item, and only for them")
+        return self
+
+
 class AssistantConversationOpen(Dto):
     """What opens an assistant's conversation: an optional context, validated against the manifest's
     `surfaces.embed.context_schema` and given to the agent as data, never as a resolved subject."""
 
     context: dict[str, Any] | None = None
+    #: What the discussion is about (ADR 0230); absent is everything. A project or a work item the person
+    #: cannot read is answered 404, as the console answers it.
+    scope: ConversationScope | None = None
 
 
 class AssistantEmbed(Dto):
