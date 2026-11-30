@@ -38,7 +38,7 @@ easier to reach and no more useful. Reading the code shows why:
    ("About: PROJ-42 · Everything"); it cannot change once the conversation has started.
 2. **The scope is stored on the conversation**, not only in `context`: `scope_kind`
    (`organisation` | `project` | `work_item`) and `scope_ref` (the project slug or the work item
-   reference), both nullable-by-default as `organisation`, indexed with `user_id`. `GET
+   id, not its `ACME-101` reference, which can be renamed), both nullable-by-default as `organisation`. `GET
    /me/conversations` filters on them and returns, for each, the title, `last_activity_at`, the scope
    (with a display name) and the number of pending proposals. This is a contract change (S63-32).
    `context` stays what the surface tells the agent; it no longer carries the subject.
