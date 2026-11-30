@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 import yaml
-from tranibor_adapters.errors import UpstreamError
+from tranibor_adapters.errors import RuntimeClassRefusedError, UpstreamError
 from tranibor_adapters.executor import egress_gate, separate_agent
 from tranibor_adapters.executor.k8s_job import RUNNER_POD_LABELS, KubernetesJobExecutor
 from tranibor_adapters.executor.tekton import TEKTON_API, TektonExecutor
@@ -34,7 +34,7 @@ def _spec(**changes: Any) -> StageJobSpec:
         "run_token": "token",
         "gateway_key": "gk",
         "env": {"HTTP_PROXY": "http://egress:3128"},
-        "runtime_class": "gvisor",
+        "runtime_class": "kata-vm-isolation",  # Tekton under gVisor is refused (#2361)
     }
     return StageJobSpec(**{**base, **changes})
 
@@ -79,10 +79,10 @@ def test_a_project_with_a_repository_clones_it_first_with_the_catalogue_task() -
 
 @pytest.mark.parametrize("isolation", ["process", "container"])
 def test_the_run_pod_takes_the_deployments_runtime_class(isolation: str) -> None:
-    """`global.runner.runtimeClass` (gVisor, Kata): every task's pod, the agent's sidecar included, runs
-    under it (S87-06); without one the pod takes the cluster's default."""
+    """`global.runner.runtimeClass` (Kata; gVisor is refused, #2361): every task's pod, the agent's sidecar
+    included, runs under it (S87-06); without one the pod takes the cluster's default."""
     template = _run(agent_isolation=isolation)["spec"]["taskRunTemplate"]["podTemplate"]
-    assert template["runtimeClassName"] == "gvisor"
+    assert template["runtimeClassName"] == "kata-vm-isolation"
     template = _run(agent_isolation=isolation, runtime_class=None)["spec"]["taskRunTemplate"]["podTemplate"]
     assert "runtimeClassName" not in template
 
@@ -169,6 +169,24 @@ async def test_a_container_run_reaches_the_cluster_with_the_sidecar() -> None:
     created = api.pipelineruns[ref.name]
     assert [s["name"] for s in _stage(created)["sidecars"]] == ["agent"]
     assert ("POST", f"{TEKTON_API}/namespaces/proj-demo-runners/pipelineruns") in api.calls
+
+
+@pytest.mark.parametrize("runtime_class", ["gvisor", "runsc"])
+async def test_a_run_under_gvisor_is_refused_before_anything_is_written(runtime_class: str) -> None:
+    """#2361: under gVisor no step of the agent stage starts (Tekton's entrypoint fails to load), so the
+    start refuses before the Secret or the PipelineRun exists, and the run fails with the reason."""
+    api = FakeKubernetesApi()
+    executor = TektonExecutor(client=api)  # type: ignore[arg-type]
+    with pytest.raises(RuntimeClassRefusedError, match="#2361"):
+        await executor.start(_spec(agent_isolation="container", runtime_class=runtime_class))
+    assert api.calls == [] and api.pipelineruns == {}
+
+
+async def test_a_run_under_kata_starts() -> None:
+    api = FakeKubernetesApi()
+    ref = await TektonExecutor(client=api).start(_spec(runtime_class="kata-vm-isolation"))  # type: ignore[arg-type]
+    pod_template = api.pipelineruns[ref.name]["spec"]["taskRunTemplate"]["podTemplate"]
+    assert pod_template["runtimeClassName"] == "kata-vm-isolation"
 
 
 @pytest.mark.parametrize("isolation", ["process", "container"])
