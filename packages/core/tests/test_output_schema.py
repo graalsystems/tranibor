@@ -77,7 +77,7 @@ def test_measured_only_refuses_a_declared_fact() -> None:
 
 
 WF = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata: {{ name: t, version: 1 }}
 actors:
