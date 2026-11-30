@@ -2660,6 +2660,11 @@ curl -X PUT $API/orgs/acme/knowledge/architecture/grants -H 'Content-Type: appli
 person who reads it: the person who started the work item (a fan-out child acts for its parent's).
 A scheduled or tracker-triggered work item names no person, so its runs stop at stage start with
 `KnowledgeRefused` ([ADR 0097](adr/0097-a-run-reads-a-restricted-base-on-behalf-of-its-initiator.md)).
+A run of a person's standing task (a schedule, a poll, an event: `subscriber:<email>`,
+[ADR 0231](adr/0231-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md) §12)
+acts for that person only while the task's standing delegation holds, judged at each read; without one
+it acts for nobody, and the refusal names "a standing task or rule of `<email>`". Their click on the task
+is `person:<email>`.
 A grant revoked while a run is in flight holds at the run's next read.
 What the run writes then stays with the base's readers
 ([ADR 0114](adr/0114-what-a-run-writes-after-reading-a-restricted-base-stays-restricted.md)): the work

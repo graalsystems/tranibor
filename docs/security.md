@@ -605,12 +605,15 @@ project's memory is not sent to a remote agent.
 A work item records who started it, `<kind>:<subject>`, written once by the door it came through and
 never by an agent ([ADR 0077](adr/0077-delegated-identity-between-steps.md) §2): `person:<email>`
 (console, REST, API token), `mcp:<email>`, `a2a:<client>`, `schedule:<name>`, `work_item:<key>` (a
-fan-out child), `tracker:<kind>`, `finding:<id>`, `eval`, `demo`, `trial:<email>`, or `system`. At stage
-start the orchestrator copies it onto the run and records `inputs_from`: the runs that produced the
-latest revision of each artefact the step reads (declared inputs, and the spec or plan its prompt
-embeds); a document a person edited since is not credited to the run that wrote it. `GET
-/runs/{id}/access` shows the result as `chain`: the initiator, then each run with its agent and
-version, earliest first, walked within the work item. A run recorded before S40-22 has no `chain`.
+fan-out child), `tracker:<kind>`, `finding:<id>`, `eval`, `demo`, `trial:<email>`, `subscriber:<email>`
+(a person's standing task or rule, run while they were away: it acts for that person only under the
+task's valid standing delegation,
+[ADR 0231](adr/0231-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md) §12), or
+`system`. At stage start the orchestrator copies it onto the run and records `inputs_from`: the runs
+that produced the latest revision of each artefact the step reads (declared inputs, and the spec or plan
+its prompt embeds); a document a person edited since is not credited to the run that wrote it. `GET
+/runs/{id}/access` shows the result as `chain`: the initiator, then each run with its agent and version,
+earliest first, walked within the work item. A run recorded before S40-22 has no `chain`.
 
 Beside its initiator, never instead of it, a work item may name a **responsible person**, the one who
 carries it ([ADR 0233](adr/0233-a-work-item-has-a-responsible-person.md) §1): `WorkItem.responsible` gives

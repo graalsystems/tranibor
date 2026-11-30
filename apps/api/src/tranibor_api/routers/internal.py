@@ -733,7 +733,7 @@ async def get_knowledge(id: str, session: Db, claims: OpenRunAuth, page: Paginat
     from ..knowledge.serving import KnowledgeRefusedError, deliver
 
     run, item, project = await _run_and_item(session, id)
-    on_behalf = OnBehalf(session, project.org_id, project.id, item.initiated_by)
+    on_behalf = OnBehalf.for_item(session, project.org_id, item)
     delivered: list[dict[str, Any]] = []
     served = [
         ref for ref in (run.stage_input or {}).get("knowledge", []) if ref.get("mode", "files") == "files"
@@ -765,7 +765,7 @@ async def search_knowledge(
     from ..knowledge.on_behalf import OnBehalf
 
     run, item, project = await _run_and_item(session, id)
-    on_behalf = OnBehalf(session, project.org_id, project.id, item.initiated_by)
+    on_behalf = OnBehalf.for_item(session, project.org_id, item)
     slugs = [
         str(ref.get("slug"))
         for ref in (run.stage_input or {}).get("knowledge", [])
@@ -824,7 +824,7 @@ async def read_knowledge(
         if body.knowledge_base in named
         else None
     )
-    on_behalf = OnBehalf(session, project.org_id, project.id, item.initiated_by)
+    on_behalf = OnBehalf.for_item(session, project.org_id, item)
     if base is None or await on_behalf.refusal(base, project.slug) is not None:
         raise not_found("Knowledge base of the run", body.knowledge_base)
     document = (

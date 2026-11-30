@@ -2693,6 +2693,22 @@ value>` on the first model call. Nothing said the key had never resolved.
 If the API refuses to start with `réglages non résolus`, fix the source of the secret — the key
 is missing where it is stored, not where it is read.
 
+## Upgrading past 0.29.5: a standing task's run is `subscriber:<email>`, and reads a restricted base only under its delegation
+
+([ADR 0231](adr/0231-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md) §12, S87-59.)
+A run of an assistant's task that the person did not start at the door — a `schedule` window, a `poll` object,
+an event posted to the task door (`trigger`) — is no longer started by `person:<email>` but by a new initiator
+kind, `subscriber:<email>`: the person's standing subscription, while they were away. A click
+(`POST /me/assistants/{org}/{slug}/tasks/{task}/run`, or the conversation's `run_task`) keeps `person:<email>`.
+No migration rewrites anything: work items and runs opened before the upgrade keep `person:<email>`.
+
+| What | What happens | What to do |
+| :-- | :-- | :-- |
+| A scheduled, polled or event-driven task run whose agent reads a **restricted** knowledge base | Served the base only while the task's standing delegation ([ADR 0137](adr/0137-a-standing-read-only-delegation.md)), named by the work item's `documents.task.delegation_id`, is that person's, for that task, and holds at the read (`assistant_delegations.check`: not revoked, not expired, the person still in the audience, the needs unchanged). Without one the run acts for nobody: its step stops at stage start with `KnowledgeRefused`, the sentence naming "a standing task or rule of `<email>`" and why, and the run's read door (`/internal/runs/{id}/knowledge`) answers 404. A task declared `delegation: none` has no delegation, so its standing runs read no restricted base any more. | For a task that must read a restricted base on its schedule, declare it `delegation: read_only` and have each subscriber agree to it (`POST /me/delegations`); otherwise run it on demand. A fan-out child follows its parent, under the same delegation. |
+| The access chain, the console | `GET /runs/{id}/access` shows `subscriber:<email>` as the initiator; the console reads it as "a standing task or rule of `<email>`". | A script that matched `person:` to find a person's task runs also matches `subscriber:`. |
+| A member's profile (`GET /orgs/{org}/members/{id}/profile`) | A `subscriber:<email>` run counts as that person's, beside their `person:` and `mcp:` runs: it is their work, on their subscription and budget. Task runs live in the person's personal space, which a profile never lists (ADR 0134), so the list changes only where such a run lands in a team project. | Nothing. |
+| Delegated reads in production | ADR 0137 is still proposed, so whether a `subscriber` run may read under a delegation in production waits on its acceptance; the mechanism described here ships, and no switch turns it off. | Leave restricted bases out of standing tasks until your organisation has accepted ADR 0137. |
+
 ## Upgrading past 0.29.4: the images and charts have one name, `tranibor-*`
 
 **The former names are no longer published** (S75-05, step (e) of [ADR

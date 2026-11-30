@@ -3,16 +3,35 @@
 The run is served a restricted base only when its initiator reads it (a grant, a group, ownership,
 an administrator); a fan-out child acts for its parent's initiator; a run with nobody behind it is
 refused. Checked when the run is prepared and again at every read.
+
+A run a person's standing task started (a schedule, a poll, an event: `subscriber:<email>`, ADR 0231 §12,
+S87-59) acts for that person only while the task's standing delegation (ADR 0137) holds, judged at each read;
+without one it acts for nobody, and the refusal names the subscriber. The person's own click stays
+`person:<email>`.
 """
+
+# ruff: noqa: F811 - a fixture imported from another module is redefined by the parameter that names it
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
 from httpx import AsyncClient
 
 from .conftest import login
+from .kits.assistant_tasks import (  # noqa: F401
+    ME,
+    TASKS,
+    _pass,
+    _ready,
+    _runs,
+    _subscriber,
+    at,
+    markets,
+    offline,
+)
 from .test_knowledge_files import _pinned, _run
 from .test_knowledge_index import _indexed_base
 from .test_knowledge_rights import ORG, _uid
@@ -157,3 +176,198 @@ async def test_a_grant_revoked_during_the_run_holds_at_its_next_search(
     assert await hits() > 0
     await _grant_to(client)
     assert await hits() == 0
+
+
+# ───────────────────────── a standing task's run (ADR 0231 §12, S87-59) ─────────────────────────
+
+PARIS = "paris@northwind.dev"
+ASSISTANT = "/api/v1/orgs/northwind/assistants/investment-assistant"
+#: Long enough for the simulated clock of `kits.assistant_tasks` (2030) and for today's reads.
+LONG = 3650
+#: A delegated task that reads only `news`, bound under the connector's own identity: a person agrees to it
+#: without an identity provider (the kit's delegated tasks read a `user_consent` need).
+DELEGATED_NEWS = """  - name: delegated_news
+    workflow: workflows/morning-brief.yaml
+    triggers: [{ kind: schedule, cron: "30 7 * * 1-5", user_timezone: true }]
+    delegation: read_only
+    needs: [news]
+    deliver: [inbox]
+"""
+
+
+@pytest.fixture
+def standing(offline: Path) -> Path:
+    """The kit's tasks, and `delegated_news`."""
+    manifest = offline / "investment-assistant" / "0.1.0" / "assistants" / "investment-assistant.yaml"
+    text = manifest.read_text(encoding="utf-8")
+    manifest.write_text(text.replace("tasks:\n", "tasks:\n" + DELEGATED_NEWS, 1), encoding="utf-8")
+    return offline
+
+
+async def _paris_subscribed(client: AsyncClient, app: Any, task: str) -> AsyncClient:
+    """Paris is in the assistant's audience, reads the restricted base by a grant, and runs `task` on a
+    schedule (07:30 in Paris, 06:30 UTC on the kit's Monday)."""
+    await _ready(client)
+    await _restricted(client)
+    person = await _subscriber(client, app, PARIS)
+    await _grant_to(client, {"subject_type": "user", "subject": PARIS, "role": "viewer"})
+    put = await person.put(f"{TASKS}/{task}", json={"kind": "schedule", "timezone": "Europe/Paris"})
+    assert put.status_code == 200, put.text
+    return person
+
+
+async def _task_run(item: Any, run_id: str) -> str:
+    """A run of the task's work item, prepared with the base as an administrator pins it; its token. What the
+    read door serves it then depends on the run's own initiator, judged at the read."""
+    from tranibor_api.db.models import Project, Run
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.knowledge.on_behalf import OnBehalf
+    from tranibor_api.knowledge.serving import pin
+    from tranibor_api.security import mint_run_token
+
+    async with session_scope(orgs="*") as session:
+        space = await session.get(Project, item.project_id)
+        assert space is not None
+        as_admin = OnBehalf(session, space.org_id, space.id, "person:admin@northwind.dev")
+        refs = await pin(session, space.org_id, space.slug, ["architecture"], as_admin)
+        session.add(
+            Run(
+                id=run_id,
+                work_item_id=item.id,
+                project_id=space.id,
+                stage_role="brief",
+                status="running",
+                stage_input={"knowledge": [ref.model_dump(mode="json") for ref in refs]},
+            )
+        )
+        slug = space.slug
+    return mint_run_token(run_id, project_slug=slug, work_item_key=item.tracker_key, ttl_minutes=30)
+
+
+async def _door(client: AsyncClient, run_id: str, token: str) -> int:
+    """What the run's read door answers for its pinned files (`GET /internal/runs/{id}/knowledge`)."""
+    client.cookies.clear()
+    answer = await client.get(
+        f"/api/v1/internal/runs/{run_id}/knowledge", headers={"Authorization": f"Bearer {token}"}
+    )
+    return answer.status_code
+
+
+async def _prepared(item: Any) -> list[dict[str, Any]]:
+    """The base pinned for a run of `item` by the orchestrator's stage start (`_knowledge_of_agent`), for an
+    agent that reads `architecture`; a refusal is its `KnowledgeRefused` error."""
+    from types import SimpleNamespace
+
+    from tranibor_api.db.models import Project
+    from tranibor_api.db.session import session_scope
+    from tranibor_orchestrator.activities.stage_tools import _knowledge_of_agent
+
+    agent = SimpleNamespace(
+        agent=SimpleNamespace(slug="brief"),
+        spec=SimpleNamespace(knowledge=[SimpleNamespace(slug="architecture")]),
+    )
+    async with session_scope(orgs="*") as session:
+        space = await session.get(Project, item.project_id)
+        assert space is not None
+        refs = await _knowledge_of_agent(session, SimpleNamespace(project=space), agent, item)
+    return [ref.model_dump(mode="json") for ref in refs]
+
+
+async def _child(item: Any, key: str) -> Any:
+    """A fan-out child of the task's work item, in the same personal space."""
+    from tranibor_api.db.models import WorkItem
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        child = WorkItem(
+            project_id=item.project_id,
+            tracker_key=key,
+            title="C",
+            state="ready",
+            initiated_by=f"work_item:{item.tracker_key}",
+        )
+        session.add(child)
+        await session.flush()
+        session.expunge(child)
+        return child
+
+
+async def test_a_scheduled_task_run_without_delegation_reads_no_restricted_base(
+    client: AsyncClient, org: str, app: Any, offline: Path, markets: Any
+) -> None:
+    """`morning_brief` has no delegation. Its scheduled run is the subscriber's, not the person's: though
+    Paris reads the base, the run acts for nobody, at the read door and at a stage start, and the sentence
+    names Paris. The same task on Paris's click is `person:` and is served the base."""
+    from temporalio.exceptions import ApplicationError
+
+    person = await _paris_subscribed(client, app, "morning_brief")
+    assert list((await _pass(at(6, 30))).values()) == ["schedule:20300107T0630Z"]
+    ((item, _),) = await _runs(PARIS)
+    token = await _task_run(item, "run-standing")
+
+    assert await _door(client, "run-standing", token) == 404, "a standing run reads no restricted base"
+    assert item.initiated_by == f"subscriber:{PARIS}"
+    assert item.documents["task"]["delegation_id"] is None
+    with pytest.raises(ApplicationError, match="acts for nobody") as refused:
+        await _prepared(item)
+    assert refused.value.type == "KnowledgeRefused" and refused.value.non_retryable
+    assert f"a standing task or rule of `{PARIS}`" in str(refused.value)
+    child = await _child(item, "CHILD-1")
+    with pytest.raises(ApplicationError, match=PARIS):
+        await _prepared(child)
+
+    # On demand: the session's identity, and the person reads the base.
+    ran = await person.post(f"{TASKS}/morning_brief/run")
+    assert ran.status_code == 201, ran.text
+    (manual,) = [i for i, _ in await _runs(PARIS) if i.documents["task"]["trigger"] == "on_demand"]
+    assert manual.initiated_by == f"person:{PARIS}"
+    assert await _door(client, "run-manual", await _task_run(manual, "run-manual")) == 200
+    assert (await _prepared(manual))[0]["slug"] == "architecture"
+
+
+async def test_a_scheduled_task_run_under_a_valid_delegation_reads_it_while_the_delegation_holds(
+    client: AsyncClient, org: str, app: Any, standing: Path, markets: Any
+) -> None:
+    """`delegated_news` runs under Paris's standing delegation: its run acts for Paris (and so does a
+    fan-out child) while the delegation holds, judged at each read; revoked, the next read is refused and says
+    why. The delegation backs its own person's run of its own task only."""
+    from types import SimpleNamespace
+
+    from temporalio.exceptions import ApplicationError
+
+    person = await _paris_subscribed(client, app, "delegated_news")
+    capped = await client.patch(ASSISTANT, json={"policy_overrides": {"delegation": {"max_days": LONG}}})
+    assert capped.status_code == 200, capped.text
+    agreement = {
+        "org": "northwind",
+        "assistant": "investment-assistant",
+        "task": "delegated_news",
+        "agree_to": ["news"],
+        "expires_in_days": LONG,
+    }
+    agreed = await person.post(f"{ME}/delegations", json=agreement)
+    assert agreed.status_code == 201, agreed.text
+    delegation = agreed.json()["id"]
+    assert list((await _pass(at(6, 30))).values()) == ["schedule:20300107T0630Z"]
+    ((item, _),) = await _runs(PARIS)
+    assert item.initiated_by == f"subscriber:{PARIS}"
+    assert item.documents["task"]["delegation_id"] == delegation
+    token = await _task_run(item, "run-delegated")
+
+    assert await _door(client, "run-delegated", token) == 200
+    assert (await _prepared(item))[0]["slug"] == "architecture"
+    child = await _child(item, "CHILD-2")
+    assert (await _prepared(child))[0]["slug"] == "architecture", "a fan-out child, under the same delegation"
+    # Paris's delegation backs Paris's runs, not another subscriber's work item that names it.
+    borrowed = SimpleNamespace(
+        project_id=item.project_id, initiated_by="subscriber:bogota@northwind.dev", documents=item.documents
+    )
+    with pytest.raises(ApplicationError, match="acts for nobody"):
+        await _prepared(borrowed)
+
+    revoked = await person.delete(f"{ME}/delegations/{delegation}")
+    assert revoked.status_code == 204, revoked.text
+    assert await _door(client, "run-delegated", token) == 404, "judged again at the next read"
+    with pytest.raises(ApplicationError, match="revoked") as refused:
+        await _prepared(item)
+    assert PARIS in str(refused.value)
