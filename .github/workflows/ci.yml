@@ -892,8 +892,8 @@ jobs:
       - name: the images, loaded into the cluster
         run: |
           docker build -t reference-agent:ci examples/hosted/reference
-          docker build -f tests/cluster/assets/runner.Dockerfile -t choregos-runner:ci .
-          kind load docker-image reference-agent:ci choregos-runner:ci --name choregos
+          docker build -f tests/cluster/assets/runner.Dockerfile -t tranibor-runner:ci .
+          kind load docker-image reference-agent:ci tranibor-runner:ci --name choregos
       - name: gVisor in the runners node
         run: make cluster-gvisor
       - name: Kubernetes 1.28, which cannot run a native sidecar
@@ -911,7 +911,7 @@ jobs:
         shell: bash
         env:
           TRANIBOR_HOSTED_REFERENCE_IMAGE: reference-agent:ci
-          TRANIBOR_HOSTED_RUNNER_IMAGE: choregos-runner:ci
+          TRANIBOR_HOSTED_RUNNER_IMAGE: tranibor-runner:ci
         run: |
           TRANIBOR_CLUSTER_CONTEXT=kind-choregos uv run pytest tests/cluster/test_hosted_native_sidecar.py \
             tests/cluster/test_hosted_session_pod.py tests/cluster/test_hosted_gvisor.py \
