@@ -329,6 +329,10 @@ class StageJobSpec(Model):
     #: or the run's `queue_timeout_minutes`). An offer to a person's runner expires at it (ADR 0226 §6).
     #: None: the executor's own bound.
     queue_timeout_minutes: int | None = None
+    #: The vendor whose sign-in a run placed on a person's runner uses (ADR 0227 §2), as placement chose it
+    #: from the run's backend (`tranibor_core.placement.provider_of`). None: no subscription, or a run
+    #: placed before placement named it. Only the outpost executor reads it.
+    subscription_provider: str | None = None
 
 
 #: The reason of a run that waited past its queue bound and never started (`ExecStatus.reason`, and the

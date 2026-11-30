@@ -470,6 +470,10 @@ class RunDto(RunSummary):
     agent_slug: str | None = None
     agent_version: int | None = None
     initiated_by: str | None = None
+    #: Where placement put the run, and on which credential (ADR 0226 §7, ADR 0227 §1): recorded facts, null
+    #: for a run placed before they were recorded.
+    executed_at: str | None = None
+    credential: Literal["gateway", "subscription"] | None = None
     tool_connectors: list[ToolConnector] = Field(default_factory=list)
 
 

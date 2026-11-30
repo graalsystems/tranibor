@@ -47,6 +47,12 @@ def _one_of(column: str, values: tuple[str, ...]) -> str:
     return f"{column} IN ({', '.join(repr(value) for value in values)})"
 
 
+#: A run's credential source (ADR 0227 §1, `RunCredential`).
+RUN_CREDENTIALS = ("gateway", "subscription")
+#: Where a run executed (ADR 0226 §7): the platform, or a named outpost.
+EXECUTED_AT_CHECK = "executed_at = 'platform' OR (executed_at LIKE 'outpost:%' AND length(executed_at) > 8)"
+
+
 class WorkItem(Base, PkMixin, TimestampMixin):
     __tablename__ = "work_items"
     __table_args__ = (
@@ -175,7 +181,11 @@ class WorkItemResponsibility(Base, PkMixin):
 
 class Run(Base, PkMixin, TimestampMixin):
     __tablename__ = "runs"
-    __table_args__ = (Index("ix_runs_project_status", "project_id", "status"),)
+    __table_args__ = (
+        Index("ix_runs_project_status", "project_id", "status"),
+        CheckConstraint(EXECUTED_AT_CHECK, name="executed_at"),
+        CheckConstraint(_one_of("credential", RUN_CREDENTIALS), name="credential"),
+    )
 
     # A run's identifier is NOT a UUID: it is deterministic and readable,
     # `<ticket>-<transition>-<attempt>` (activities/stage.py), and it is what makes
@@ -225,6 +235,21 @@ class Run(Base, PkMixin, TimestampMixin):
     inputs_from: Mapped[list[str] | None] = mapped_column(Json, nullable=True)
     #: Written by a demonstration history import (ADR 0216), never by a run: nothing measured it.
     imported: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    #: Where placement put the run before its model and its money (ADR 0226 §7): `platform`, or
+    #: `outpost:<id>` for its work owner's runner. A recorded fact, not an assurance level. `None` for a run
+    #: placed before S87-18, and for a step placement does not judge (a job, a decision).
+    executed_at: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    #: The run's credential source (ADR 0227 §1, `RUN_CREDENTIALS`): never in `StageInput`.
+    credential: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    #: Whose run this is (ADR 0226 §8): the owner of the personal space it belongs to, never its initiator;
+    #: `None` for a shared project's run. A snapshot beside the chain.
+    work_owner_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    #: For whom the run acts (ADR 0234 §1): `initiator:<user_id>` (a person who started the work, ADR 0097
+    #: §1), and in phase C `responsible:<user_id>` or `delegation:<id>`; `None` when nobody stands behind
+    #: it. A snapshot beside the chain, never a credential.
+    on_behalf_of: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     work_item: Mapped[WorkItem] = relationship(back_populates="runs")
     events: Mapped[list[RunEvent]] = relationship(back_populates="run", cascade="all, delete-orphan")

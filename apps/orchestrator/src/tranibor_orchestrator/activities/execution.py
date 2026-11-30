@@ -31,6 +31,7 @@ from tranibor_core import ExecRef, ExecStatus, StageJobSpec, telemetry, utcnow
 from tranibor_core.agent_isolation import AGENT_ISOLATION_ACCEPT_ENV, NONE_ACCEPTED
 from tranibor_core.domain import QUEUE_TIMEOUT
 from tranibor_core.hosted import agent_container
+from tranibor_core.placement import refusal_at_start
 from tranibor_core.production import ENVIRONMENT_VARIABLE
 from tranibor_core.redaction import REDACTED
 from tranibor_core.run_closure import close_run, status_of
@@ -39,6 +40,7 @@ from ..config import get_settings
 from ..gitops import PRIVATE_RANGES
 from .base import db, project_bundle, without_secrets
 from .outcome import close_run_spend
+from .placement import start_facts
 from .remote import mint_remote_token
 from .run_key import mint_run_key
 
@@ -203,13 +205,27 @@ async def snapshot_live(executor: Any, run: Run | None, ref: ExecRef, status: Ex
         run.log_archive = snapshot.model_dump(mode="json")
 
 
-def work_owner(project: Any) -> str | None:
-    """Whose run this is (ADR 0226 §8): in phase A the owner of the personal space it belongs to, never its
-    initiator, who may be a token, an automation or a teammate. A shared project's run has none, and no
-    person's runner takes it. Placement (S87-18) records it on the run."""
-    if getattr(project, "kind", None) != "personal" or not getattr(project, "owner_user_id", None):
-        return None
-    return str(project.owner_user_id)
+class _PlacedElsewhereError(ConfigurationError):
+    """The executor that would take the run cannot start it where placement put it (ADR 0226 §9)."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+def _refuse_another_place(executor: Any, spec: StageJobSpec, run: Run | None) -> None:
+    """A run starts where it was placed or not at all: a run placed on a person's runner never on the
+    platform's executor, a run placed on the platform never offered to a runner. A run placed before
+    placement was recorded is not judged."""
+    if run is None or (run.executed_at is None and run.credential is None):
+        return
+    refusal = refusal_at_start(
+        executed_at=run.executed_at,
+        credential=run.credential,
+        claims=CLAIM in _capabilities_to_start(executor, spec),
+    )
+    if refusal is not None:
+        raise _PlacedElsewhereError(*refusal)
 
 
 def _capabilities_to_start(executor: Any, spec: StageJobSpec) -> frozenset[str]:
@@ -270,16 +286,6 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
                 "reused": True,
                 "capabilities": capabilities,
             }
-        gateway_key = await _gateway_key(session, bundle, run, stage_input)
-        # A remote agent's access token (ADR 0062): exchanged from the organisation's credential,
-        # short-lived, for the run's Secret only. The provider rotates the refresh token at every
-        # exchange: the new one is committed BEFORE the executor starts, so that a failure after
-        # this line cannot lose it.
-        remote_token = await mint_remote_token(session, bundle.project.org_id, stage_input)
-        if stage_input.remote is not None:
-            await session.commit()
-            # The scope of the transaction ended with the commit (RLS is transaction-local).
-            await limit_to_organisations(session, "*")
         code_agent_apart = (
             settings.runner_agent_isolation == "container"
             and stage_input.job is None
@@ -298,10 +304,9 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
             or settings.runner_image,
             agent_image=stage_input.agent.image if code_agent_apart else None,
             api_url=stage_input.callbacks.api_url,
-            # Set below, for an executor that does not claim its runs.
+            # Set below, for an executor that does not claim its runs; the keys too, once the run is known
+            # to start where it was placed.
             run_token="",
-            gateway_key=gateway_key,
-            remote_token=remote_token,
             stage_input=stage_input.model_copy(update={"gateway_key": None}),
             timeout_minutes=stage_input.budget.max_minutes + 10,
             runtime_class=runtime_class(settings, bundle.policy),
@@ -319,9 +324,32 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
             # the executor refuses `process` in staging and prod otherwise.
             environment=settings.env,
             agent_isolation_accepted=settings.agent_isolation == NONE_ACCEPTED,
-            work_owner_user_id=work_owner(bundle.project),
-            queue_timeout_minutes=int(payload.get("queue_timeout_minutes", QUEUE_MAX_MINUTES)),
         )
+        # Whose run, in which mode, how long it waits: as placement decided it (ADR 0226 §7, S87-18).
+        queue_bound = int(payload.get("queue_timeout_minutes", QUEUE_MAX_MINUTES))
+        spec = spec.model_copy(update=start_facts(run, bundle, settings.env, queue_bound))
+        try:
+            # Where it was placed or not at all, before any key is minted (ADR 0226 §9, ADR 0227 §2).
+            _refuse_another_place(bundle.adapters.executor, spec, run)
+        except ConfigurationError as refusal:
+            await _fail_run_on_configuration(session, bundle, run, payload, stage_input.run_id, refusal)
+            raise ApplicationError(
+                str(refusal), type=getattr(refusal, "code", START_REFUSED), non_retryable=True
+            ) from refusal
+        # A remote agent's access token (ADR 0062): exchanged from the organisation's credential,
+        # short-lived, for the run's Secret only. The provider rotates the refresh token at every
+        # exchange: the new one is committed BEFORE the executor starts, so that a failure after
+        # this line cannot lose it.
+        spec = spec.model_copy(
+            update={
+                "gateway_key": await _gateway_key(session, bundle, run, stage_input),
+                "remote_token": await mint_remote_token(session, bundle.project.org_id, stage_input),
+            }
+        )
+        if stage_input.remote is not None:
+            await session.commit()
+            # The scope of the transaction ended with the commit (RLS is transaction-local).
+            await limit_to_organisations(session, "*")
         try:
             if CLAIM in _capabilities_to_start(bundle.adapters.executor, spec):
                 # The run is claimed by the place that runs it, and its token is minted at that claim, never

@@ -196,8 +196,9 @@ class OutpostRunExecutor:
         self, offers: RunOffers, *, provider: SubscriptionProvider = SubscriptionProvider.ANTHROPIC
     ) -> None:
         self.offers = offers
-        #: The vendor whose sign-in on the runner the run uses: Anthropic, the only one placement accepts in
-        #: phase A (ADR 0227 §12), until placement names it per run (S87-18).
+        #: The vendor whose sign-in on the runner a run uses when its placement named none: Anthropic, the
+        #: only one placement accepts in phase A (ADR 0227 §12). Placement names it per run
+        #: (`StageJobSpec.subscription_provider`, S87-18).
         self.provider = SubscriptionProvider(provider)
 
     @staticmethod
@@ -243,7 +244,7 @@ class OutpostRunExecutor:
                 api_url=spec.api_url,
                 isolation=spec.agent_isolation,
                 max_minutes=max(1, int(step.budget.max_minutes)),
-                provider=self.provider,
+                provider=SubscriptionProvider(spec.subscription_provider or self.provider),
                 queue_minutes=spec.queue_timeout_minutes,
                 # Where the run runs, and nothing else of the platform's environment: its proxies are the
                 # cluster's, and a person's machine reaches none of them.

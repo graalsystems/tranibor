@@ -1,0 +1,576 @@
+"""S87-18 (ADR 0226 §7-10, ADR 0227 §2-3, ADR 0228 §8): a run is placed on its work owner's runner, or
+refused, never downgraded.
+
+`place_run` is the first decision of `prepare_stage` once the step is known, before the model is resolved and
+before anything is reserved. It decides where the run executes (`platform`, or `outpost:<id>` for a person's
+runner), on which credential (the organisation's gateway, or the person's own subscription) and for whom:
+
+- the work owner is the owner of the personal space the run belongs to, never its initiator, who may be a
+  teammate, a token or an automation; a shared project's run has none in phase A, whatever its policy says;
+- `required` takes the work owner's runner or nothing: no runner, or a step a laptop cannot honour, is a
+  refusal a person reads, never a run on the platform instead; a runner that exists but is offline (or paused)
+  is placed, and the offer waits (S87-17);
+- `preferred` takes the runner when it is online and can honour the step, otherwise the platform, on the
+  gateway only, so a policy that lists only the subscription refuses rather than fall back;
+- the personal posture defaults to `required` and `subscription`;
+- a subscription run's model is the provider's own id, never a gateway alias, and no gateway is asked;
+- `start_run` starts a run where it was placed or not at all.
+
+The work item is started by Bob, who has a runner of his own; the space is Ada's."""
+
+from __future__ import annotations
+
+import hashlib
+from datetime import timedelta
+from typing import Any
+
+import pytest
+from sqlalchemy import select
+from temporalio.exceptions import ApplicationError
+
+from .conftest import Fixture
+
+ADA, BOB = "ada@northwind.dev", "bob@northwind.dev"
+REQUIRED = {"placement": "required", "credential": ["subscription"]}
+PREFERRED = {"placement": "preferred", "credential": ["gateway", "subscription"]}
+#: The base plan of the fixture's implementation step.
+PLAN: dict[str, Any] = {
+    "transition_id": "t-implement",
+    "role": "implement",
+    "actor": "dev",
+    "from_state": "ready",
+    "to_state": "in_progress",
+    "attempt": 1,
+}
+
+
+async def _runner(session: Any, org_id: str, owner_id: str, state: str) -> str:
+    """A person's runner in `state`: `online` (an approved machine polled just now), `offline` (one that
+    polled an hour ago), `paused` or `revoked`. Returns its id."""
+    from tranibor_api.db.models import Outpost, OutpostInstance
+    from tranibor_api.db.session import in_outpost_scope
+    from tranibor_api.services.personal_runners import runner_slug
+    from tranibor_core import utcnow
+
+    digest = hashlib.sha256(owner_id.encode()).hexdigest()
+    status = {"paused": "paused", "revoked": "revoked"}.get(state, "active")
+    runner = Outpost(
+        org_id=org_id,
+        slug=runner_slug(owner_id),
+        display_name="runner",
+        capabilities=["runs"],
+        owner_user_id=owner_id,
+        status=status,
+    )
+    session.add(runner)
+    await session.flush()
+    seen = utcnow() - (timedelta(hours=1) if state == "offline" else timedelta(seconds=1))
+    # A personal runner's machines are written and read under its outpost's name (row-level security).
+    async with in_outpost_scope(session, runner.id):
+        session.add(
+            OutpostInstance(
+                id=f"{runner.id}-machine",
+                org_id=org_id,
+                outpost_id=runner.id,
+                status="revoked" if state == "revoked" else "active",
+                signing_key=digest[:43],
+                sealing_key=digest[-43:],
+                fingerprint="SHA256:test",
+                daemon_version="0.30.0",
+                protocol=2,
+                capabilities=["runs"],
+                last_seen_at=seen,
+            )
+        )
+        await session.flush()
+    return str(runner.id)
+
+
+async def _scene(
+    setup: Fixture,
+    *,
+    personal: bool = True,
+    ada_runner: str | None = "offline",
+    bob_runner: str | None = "online",
+    personal_runner: dict[str, Any] | None = None,
+    **sandbox: Any,
+) -> dict[str, str]:
+    """Ada and Bob in the fixture's organisation; the project made Ada's personal space (or left a team's),
+    the work item started by Bob, each person's runner in the state asked, and the project's policy with the
+    `sandbox.personal_runner` (and the other `sandbox` fields) asked. Returns the ids."""
+    from tranibor_api.db.models import PolicyDef, Project, User, WorkItem
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.definitions import policy_model
+
+    async with session_scope() as session:
+        ada, bob = User(email=ADA, display_name="Ada Lovelace"), User(email=BOB, display_name="Bob")
+        session.add_all([ada, bob])
+        await session.flush()
+        project = await session.get(Project, setup.project_id)
+        item = await session.get(WorkItem, setup.work_item_id)
+        assert project is not None and item is not None
+        if personal:
+            project.kind, project.owner_user_id = "personal", ada.id
+        item.initiated_by = f"person:{BOB}"
+        ids = {"ada": str(ada.id), "bob": str(bob.id)}
+        for name, who, state in (("ada_runner", ada, ada_runner), ("bob_runner", bob, bob_runner)):
+            if state is not None:
+                ids[name] = await _runner(session, project.org_id, str(who.id), state)
+        row = (
+            await session.execute(
+                select(PolicyDef).where(PolicyDef.project_id == project.id, PolicyDef.is_active.is_(True))
+            )
+        ).scalar_one()
+        policy = policy_model(row).model_dump(mode="json", exclude_none=True)
+        policy["sandbox"] = {**policy.get("sandbox", {}), **sandbox}
+        if personal_runner is not None:
+            policy["sandbox"]["personal_runner"] = personal_runner
+        else:
+            policy["sandbox"].pop("personal_runner", None)
+        row.json_doc = policy
+        await session.flush()
+    return ids
+
+
+async def _prepare(**plan: Any) -> dict[str, Any]:
+    from tranibor_orchestrator.activities import stage
+
+    return await stage.prepare_stage({**PLAN, **plan})
+
+
+async def _prepared(setup: Fixture, **plan: Any) -> Any:
+    """Prepare the step and return its run's row."""
+    prepared = await _prepare(project_id=setup.project_id, work_item_id=setup.work_item_id, **plan)
+    return await _run(str(prepared["run_id"]))
+
+
+async def _refused(setup: Fixture, **plan: Any) -> ApplicationError:
+    with pytest.raises(ApplicationError) as refused:
+        await _prepare(project_id=setup.project_id, work_item_id=setup.work_item_id, **plan)
+    error = refused.value
+    # A refusal a person reads, escalated as a configuration the person fixes (`CONFIGURATION_REFUSALS`),
+    # never retried: retrying would not give Ada a runner.
+    assert error.type == "AgentUnavailable" and error.non_retryable, (error.type, str(error))
+    return error
+
+
+async def _run(run_id: str) -> Any:
+    from tranibor_api.db.models import Run
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope() as session:
+        run = await session.get(Run, run_id)
+        assert run is not None, f"no run {run_id}"
+        return run
+
+
+def _run_id(setup: Fixture) -> str:
+    return f"{setup.work_item_id}-{PLAN['transition_id']}-{PLAN['attempt']}"
+
+
+async def _no_run(setup: Fixture) -> None:
+    from tranibor_api.db.models import Run
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope() as session:
+        assert await session.get(Run, _run_id(setup)) is None, "a refused placement leaves no run behind"
+
+
+# ───────────────────────── whose runner ─────────────────────────
+
+
+async def test_the_run_goes_to_its_work_owner_s_runner_never_the_initiator_s(setup: Fixture) -> None:
+    """Bob started the work item and his runner is online; the space is Ada's, and her runner is offline. The
+    run is Ada's: placed on her runner (it waits for her machine), on her subscription, acting for Bob."""
+    from tranibor_api.db.models import RunEvent
+    from tranibor_api.db.session import session_scope
+
+    ids = await _scene(setup, ada_runner="offline", bob_runner="online", personal_runner=REQUIRED)
+
+    run = await _prepared(setup)
+
+    assert run.executed_at == f"outpost:{ids['ada_runner']}", "the work owner's runner, never the initiator's"
+    assert run.executed_at != f"outpost:{ids['bob_runner']}"
+    assert run.work_owner_user_id == ids["ada"]
+    assert run.on_behalf_of == f"initiator:{ids['bob']}"
+    assert run.credential == "subscription"
+    assert run.initiated_by == f"person:{BOB}", "the chain is unchanged: placement adds to it"
+    async with session_scope() as session:
+        journaled = (
+            (
+                await session.execute(
+                    select(RunEvent).where(RunEvent.run_id == run.id, RunEvent.type == "placement.decided")
+                )
+            )
+            .scalars()
+            .all()
+        )
+    assert len(journaled) == 1, journaled
+    line = journaled[0]
+    assert line.seq < 0, "the platform's line takes a number no run can take"
+    assert line.payload["executed_at"] == run.executed_at
+    assert line.payload["placement"] == "required" and line.payload["mode"] == "docker"
+    assert line.payload["credential"] == "subscription"
+
+
+async def test_never_another_persons_runner(setup: Fixture, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ada has no runner; Bob, who started the work, has one online. `required` refuses, naming Ada, before
+    any model is resolved or anything reserved: never Bob's runner, never the platform instead."""
+    from tranibor_orchestrator.activities import stage
+
+    asked: list[str] = []
+
+    async def reservation(*_: Any, **__: Any) -> Any:
+        asked.append("reservation")
+        raise AssertionError("nothing is reserved for a refused placement")
+
+    def resolve_model(*_: Any, **__: Any) -> Any:
+        asked.append("model")
+        raise AssertionError("no model is resolved for a refused placement")
+
+    monkeypatch.setattr(stage, "_reservation", reservation)
+    monkeypatch.setattr(stage, "_resolve_model", resolve_model)
+    await _scene(setup, ada_runner=None, bob_runner="online", personal_runner=REQUIRED)
+
+    error = await _refused(setup)
+
+    assert "no_personal_runner" in str(error) and "Ada Lovelace" in str(error), str(error)
+    assert "Bob" not in str(error)
+    assert asked == []
+    await _no_run(setup)
+
+
+async def test_a_shared_project_never_places_on_a_runner_in_phase_a(setup: Fixture) -> None:
+    """A team's project has no work owner in phase A (ADR 0226 §8): `required` refuses, whatever its policy
+    says, and `preferred` stays on the platform, on the gateway, Bob's online runner notwithstanding."""
+    await _scene(setup, personal=False, ada_runner=None, bob_runner="online", personal_runner=REQUIRED)
+    error = await _refused(setup)
+    assert "no_work_owner" in str(error), str(error)
+
+    await _scene_policy(setup, PREFERRED)
+    run = await _prepared(setup)
+    assert (run.executed_at, run.credential, run.work_owner_user_id) == ("platform", "gateway", None)
+
+
+async def _scene_policy(setup: Fixture, personal_runner: dict[str, Any] | None, **sandbox: Any) -> None:
+    """Change the project's `sandbox.personal_runner` (and other `sandbox` fields) only."""
+    from tranibor_api.db.models import PolicyDef
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope() as session:
+        row = (
+            await session.execute(
+                select(PolicyDef).where(
+                    PolicyDef.project_id == setup.project_id, PolicyDef.is_active.is_(True)
+                )
+            )
+        ).scalar_one()
+        policy = dict(row.json_doc)
+        policy["sandbox"] = {**policy.get("sandbox", {}), **sandbox}
+        if personal_runner is None:
+            policy["sandbox"].pop("personal_runner", None)
+        else:
+            policy["sandbox"]["personal_runner"] = personal_runner
+        row.json_doc = policy
+
+
+# ───────────────────────── the table ─────────────────────────
+
+RUNNER, PLATFORM = "runner", "platform"
+GATEWAY_ONLY = {"placement": "never", "credential": ["gateway"]}
+SUBSCRIPTION_ONLY_PREFERRED = {"placement": "preferred", "credential": ["subscription"]}
+REQUIRED_ON_THE_GATEWAY = {"placement": "required", "credential": ["gateway"]}
+
+
+@pytest.mark.parametrize(
+    ("ada_runner", "policy", "expected"),
+    [
+        ("online", REQUIRED, RUNNER),
+        ("offline", REQUIRED, RUNNER),  # placed: the offer waits for her machine (S87-17)
+        ("paused", REQUIRED, RUNNER),  # placed: it waits until she resumes it
+        ("revoked", REQUIRED, "no_personal_runner"),
+        (None, REQUIRED, "no_personal_runner"),
+        ("online", REQUIRED_ON_THE_GATEWAY, "subscription_not_listed"),
+        ("online", PREFERRED, RUNNER),
+        ("offline", PREFERRED, PLATFORM),
+        (None, PREFERRED, PLATFORM),
+        ("offline", SUBSCRIPTION_ONLY_PREFERRED, "gateway_not_listed"),
+        ("online", GATEWAY_ONLY, PLATFORM),
+    ],
+)
+async def test_placement_table(
+    setup: Fixture, ada_runner: str | None, policy: dict[str, Any], expected: str
+) -> None:
+    """A personal space's run, by the state of its owner's runner and the policy: on the runner (on the
+    subscription), on the platform (on the gateway), or refused with the code that says why. Never on the
+    platform under `required`, and never on Bob's runner."""
+    ids = await _scene(setup, ada_runner=ada_runner, bob_runner="online", personal_runner=policy)
+    if expected == RUNNER:
+        run = await _prepared(setup)
+        assert (run.executed_at, run.credential) == (f"outpost:{ids['ada_runner']}", "subscription")
+        assert run.work_owner_user_id == ids["ada"]
+    elif expected == PLATFORM:
+        run = await _prepared(setup)
+        assert (run.executed_at, run.credential) == ("platform", "gateway")
+        assert run.work_owner_user_id == ids["ada"], "the work owner is recorded wherever the run executes"
+    else:
+        error = await _refused(setup)
+        assert f"`{expected}`" in str(error), str(error)
+        await _no_run(setup)
+
+
+# ───────────────────────── what a laptop cannot honour ─────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("sandbox", "plan", "named"),
+    [
+        ({"runtime": "gvisor"}, {}, "sandbox.runtime"),
+        ({"runtime": "kata"}, {}, "sandbox.runtime"),
+        ({"llm_security_analyzer": True}, {}, "sandbox.llm_security_analyzer"),
+        ({}, {"backend": "codex"}, "codex"),
+    ],
+)
+async def test_what_a_runner_cannot_honour_is_refused_under_required(
+    setup: Fixture, sandbox: dict[str, Any], plan: dict[str, Any], named: str
+) -> None:
+    """Ada's runner is online; the step asks what a person's machine cannot honour, or what no subscription
+    runs. `required` refuses with the field named; it does not run it on the platform instead."""
+    await _scene(setup, ada_runner="online", personal_runner=REQUIRED, **sandbox)
+    error = await _refused(setup, **plan)
+    assert "not_for_a_runner" in str(error) and named in str(error), str(error)
+    await _no_run(setup)
+
+
+async def test_preferred_keeps_on_the_platform_what_a_runner_cannot_honour(setup: Fixture) -> None:
+    await _scene(setup, ada_runner="online", personal_runner=PREFERRED, runtime="gvisor")
+    run = await _prepared(setup)
+    assert (run.executed_at, run.credential) == ("platform", "gateway")
+
+
+def test_a_remote_or_hosted_agent_and_another_provider_are_not_for_a_runner() -> None:
+    """The rule itself (`tranibor_core.placement.decide`): an A2A step calls its agent from the platform, a
+    hosted agent's container runs beside the platform's runner, and the `google` provider waits for its own
+    record (ADR 0227 §12). Each is refused under `required` and kept on the platform under `preferred`."""
+    from tranibor_core.placement import (
+        PLATFORM as ON_THE_PLATFORM,
+    )
+    from tranibor_core.placement import (
+        PlacementRefused,
+        RunFacts,
+        RunnerPolicy,
+        RunnerSeen,
+        decide,
+    )
+
+    runner = RunnerSeen(outpost_id="o1", status="active", online=True)
+    for facts, named in (
+        (RunFacts(backend="a2a", remote=True), "A2A"),
+        (RunFacts(backend="hosted", hosted=True), "hosted"),
+        (RunFacts(backend="gemini-cli"), "google"),
+        (RunFacts(backend="prompt"), "prompt"),
+    ):
+        required = RunnerPolicy(placement="required", credential=("subscription",))
+        with pytest.raises(PlacementRefused) as refused:
+            decide(policy=required, work_owner="ada", owner_name="Ada", runner=runner, facts=facts)
+        assert refused.value.code == "not_for_a_runner" and named in str(refused.value), str(refused.value)
+        preferred = RunnerPolicy(placement="preferred", credential=("gateway", "subscription"))
+        placed = decide(policy=preferred, work_owner="ada", owner_name="Ada", runner=runner, facts=facts)
+        assert (placed.executed_at, placed.credential) == (ON_THE_PLATFORM, "gateway")
+    placed = decide(
+        policy=RunnerPolicy(placement="required", credential=("subscription",)),
+        work_owner="ada",
+        owner_name="Ada",
+        runner=runner,
+        facts=RunFacts(backend="claude-code"),
+    )
+    assert (placed.executed_at, placed.credential, placed.provider) == (
+        "outpost:o1",
+        "subscription",
+        "anthropic",
+    )
+
+
+# ───────────────────────── the personal posture ─────────────────────────
+
+
+async def test_the_personal_posture_defaults_to_required_and_subscription(
+    setup: Fixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Nothing written: in the personal posture Ada's run goes to her runner, on her subscription, and without
+    a runner it is refused; outside the posture the same policy keeps the run on the platform
+    (ADR 0228 §8)."""
+    from tranibor_orchestrator.config import reset_settings_cache
+
+    ids = await _scene(setup, ada_runner="offline", personal_runner=None)
+    run = await _prepared(setup)
+    assert (run.executed_at, run.credential) == ("platform", "gateway"), "outside the posture: never"
+
+    await _reset(setup)
+    monkeypatch.setenv("TRANIBOR_ENV", "personal")
+    reset_settings_cache()
+    run = await _prepared(setup)
+    assert (run.executed_at, run.credential) == (f"outpost:{ids['ada_runner']}", "subscription")
+
+    await _reset(setup)
+    await _without_runner(ids["ada_runner"])
+    error = await _refused(setup)
+    assert "no_personal_runner" in str(error), str(error)
+
+
+def test_the_posture_sets_defaults_and_keeps_what_was_written() -> None:
+    from tranibor_contracts.policy import PersonalRunnerPolicy
+    from tranibor_core.placement import effective_runner_policy
+
+    unsaid = PersonalRunnerPolicy()
+    assert effective_runner_policy(unsaid, "personal").placement == "required"
+    assert effective_runner_policy(unsaid, "personal").credential == ("subscription",)
+    assert effective_runner_policy(unsaid, "prod").placement == "never"
+    assert effective_runner_policy(unsaid, "prod").credential == ("gateway",)
+    written = PersonalRunnerPolicy(placement="preferred", credential=["gateway", "subscription"])
+    assert effective_runner_policy(written, "personal").placement == "preferred"
+    assert effective_runner_policy(written, "personal").credential == ("gateway", "subscription")
+
+
+async def _reset(setup: Fixture) -> None:
+    """Forget the prepared run, so that the step is prepared again."""
+    from sqlalchemy import delete
+    from tranibor_api.db.models import GatewayKeyRow, Run
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope() as session:
+        await session.execute(delete(GatewayKeyRow).where(GatewayKeyRow.run_id == _run_id(setup)))
+        await session.execute(delete(Run).where(Run.id == _run_id(setup)))
+
+
+async def _without_runner(runner_id: str) -> None:
+    from sqlalchemy import delete
+    from tranibor_api.db.models import Outpost, OutpostInstance
+    from tranibor_api.db.session import in_outpost_scope, session_scope
+
+    async with session_scope() as session:
+        async with in_outpost_scope(session, runner_id):
+            await session.execute(delete(OutpostInstance).where(OutpostInstance.outpost_id == runner_id))
+        await session.execute(delete(Outpost).where(Outpost.id == runner_id))
+
+
+# ───────────────────────── the model of a subscription run ─────────────────────────
+
+
+async def test_a_subscription_run_names_the_provider_s_model_and_asks_no_gateway(
+    setup: Fixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`platform/standard` means nothing to Anthropic: a subscription run's model is the provider's own id
+    (ADR 0227 §3), resolved without asking the gateway for its catalogue."""
+    from tranibor_orchestrator.activities import stage
+
+    async def no_gateway(*_: Any) -> list[Any]:
+        raise AssertionError("a subscription run asks no gateway")
+
+    monkeypatch.setattr(stage, "_gateway_catalogue", no_gateway)
+    await _scene(setup, ada_runner="online", personal_runner=REQUIRED)
+
+    run = await _prepared(setup)  # size M: `profile:by_size` is the standard tier
+
+    model = run.stage_input["model"]
+    assert run.model == "claude-sonnet-5-5"
+    assert (model["litellm_model"], model["provider_model"]) == ("claude-sonnet-5-5", "claude-sonnet-5-5")
+    assert model["base_url"] == "", "no gateway sits on a subscription run's model path"
+    assert run.backend == "claude-code"
+
+
+async def test_a_model_the_provider_does_not_serve_is_refused(setup: Fixture) -> None:
+    await _scene(setup, ada_runner="online", personal_runner=REQUIRED)
+    with pytest.raises(ApplicationError) as refused:
+        await _prepare(
+            project_id=setup.project_id, work_item_id=setup.work_item_id, model_request="openai/gpt-5"
+        )
+    assert refused.value.type == "ModelResolutionError" and "anthropic" in str(refused.value), str(
+        refused.value
+    )
+
+
+def test_the_subscription_map() -> None:
+    from tranibor_contracts.enums import SubscriptionProvider
+    from tranibor_core.models import subscription_model_id
+
+    anthropic = SubscriptionProvider.ANTHROPIC
+    assert subscription_model_id("platform/strong", anthropic) == "claude-opus-5-5"
+    assert subscription_model_id("platform/standard", anthropic) == "claude-sonnet-5-5"
+    assert subscription_model_id("platform/cheap", anthropic) == "claude-haiku-5-5"
+    assert subscription_model_id("anthropic/claude-opus-5", anthropic) == "claude-opus-5"
+    assert subscription_model_id("platform/embed", anthropic) is None
+    assert subscription_model_id("openai/gpt-5", anthropic) is None
+
+
+# ───────────────────────── started where it was placed, or not at all ─────────────────────────
+
+
+async def _start(setup: Fixture, run: Any) -> dict[str, Any]:
+    from tranibor_orchestrator.activities import stage
+
+    return await stage.start_run(
+        {
+            "project_id": setup.project_id,
+            "work_item_id": setup.work_item_id,
+            "run_id": run.id,
+            "stage_input": run.stage_input,
+        }
+    )
+
+
+async def test_a_run_placed_on_a_runner_is_never_started_on_the_platform(setup: Fixture) -> None:
+    """The project's executor is the platform's (the fake): a run placed on Ada's runner is refused at its
+    start, not retried, before a key is minted, and the platform's executor starts nothing."""
+    await _scene(setup, ada_runner="offline", personal_runner=REQUIRED)
+    run = await _prepared(setup)
+    gateway = setup.adapters.gateway
+    keys_before = dict(gateway.keys)
+
+    with pytest.raises(ApplicationError) as refused:
+        await _start(setup, run)
+
+    assert refused.value.type == "subscription_needs_personal_runner" and refused.value.non_retryable
+    assert setup.adapters.executor.started == [], "never downgraded to the platform's executor"
+    assert gateway.keys == keys_before, "no gateway key for a run placed on a person's subscription"
+    closed = await _run(run.id)
+    assert closed.status == "failed" and closed.result["reason"] == "subscription_needs_personal_runner"
+
+
+async def test_a_run_placed_on_the_platform_is_never_offered_to_a_runner(setup: Fixture) -> None:
+    """The other way round: a run placed on the platform, on the gateway, is not offered to a person's runner,
+    which would run it on their subscription."""
+    from tranibor_adapters.executor.outpost_runs import OutpostRunExecutor
+    from tranibor_adapters.fakes.outpost_runs import FakeRunOffers
+
+    await _scene(setup, ada_runner="online", personal_runner=GATEWAY_ONLY)
+    run = await _prepared(setup)
+    offers = FakeRunOffers()
+    setup.adapters.executor = OutpostRunExecutor(offers)
+
+    with pytest.raises(ApplicationError) as refused:
+        await _start(setup, run)
+
+    assert refused.value.type == "placed_on_the_platform" and refused.value.non_retryable
+    assert offers.asked == []
+
+
+async def test_the_offer_is_the_placement_s(setup: Fixture) -> None:
+    """Started on the outpost executor, the run is offered for its recorded work owner, in docker mode (the
+    agent in a container of its own), and a `preferred` run waits for the runner `prefer_wait_minutes` at
+    most."""
+    from tranibor_adapters.executor.outpost_runs import OutpostRunExecutor
+    from tranibor_adapters.fakes.outpost_runs import FakeRunOffers
+
+    ids = await _scene(setup, ada_runner="online", personal_runner={**PREFERRED, "prefer_wait_minutes": 7})
+    run = await _prepared(setup)
+    offers = FakeRunOffers()
+    setup.adapters.executor = OutpostRunExecutor(offers)
+
+    await _start(setup, run)
+
+    [offer] = offers.asked
+    assert offer.work_owner_user_id == ids["ada"]
+    assert offer.isolation == "container"
+    assert offer.queue_minutes == 7
+    assert offer.provider == "anthropic"

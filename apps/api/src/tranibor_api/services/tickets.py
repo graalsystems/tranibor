@@ -152,6 +152,8 @@ def run_dto(run: Run, project_slug: str, tool_connectors: list[ToolConnector] | 
         agent_slug=run.agent_slug,
         agent_version=run.agent_version,
         initiated_by=run.initiated_by,
+        executed_at=run.executed_at,
+        credential=run.credential,
         tool_connectors=list(tool_connectors or []),
         imported=run.imported,
     )

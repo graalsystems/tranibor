@@ -10,7 +10,7 @@ from typing import Any
 
 import structlog
 from sqlalchemy import select
-from tranibor_api.db.models import Run
+from tranibor_api.db.models import Organization, Run
 from tranibor_api.services import persist_event
 from tranibor_contracts import (
     EventType,
@@ -82,7 +82,6 @@ async def _reservation(
     Serialized per scope: the scopes this stage reserves from are locked until the transaction ends
     (`lock_budget_scopes`), so a second stage reads the first one's reservation instead of the same
     remainder."""
-    from tranibor_api.db.models import Organization
     from tranibor_api.services.agents import spend_this_month, spend_today
     from tranibor_api.services.budgets import (
         lock_budget_scopes,

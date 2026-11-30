@@ -1,0 +1,102 @@
+# SPDX-License-Identifier: Apache-2.0
+"""What placement reads and writes on the platform's side (ADR 0226 §7-8, ADR 0234 §1).
+
+The rule is `tranibor_core.placement`; the orchestrator's `activities/placement.py` applies it at the start of
+`prepare_stage`. This module gives it the facts and keeps its record:
+
+- `runner_of`: the work owner's personal runner in the run's organisation (`outposts.owner_user_id`), its
+  status, and whether one of its machines polled within the poll window (`services.outposts.presence`).
+  Nobody else's: the runner is looked up by the work owner, never by the initiator.
+- `name_of`: how the work owner is named in a refusal or a reason: their display name, else their address.
+- `acting_for`: the run's `on_behalf_of` in phase A, `initiator:<user_id>` for a person who started the work
+  (ADR 0097 §1: `person:`, `mcp:`, `trial:`, a fan-out child's parent followed), else nothing.
+- `record`: the four columns beside the run's chain (`executed_at`, `credential`, `work_owner_user_id`,
+  `on_behalf_of`); `journal`, the `placement.decided` line of its journal (ADR 0226 §7 calls it
+  `run.placement`), the platform's, once.
+
+The orchestrator's session is the platform's (`*`); a personal runner's machines are read under its outpost's
+name (`in_outpost_scope`), as every reader of them does.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_core import utcnow
+from tranibor_core.placement import Placement, RunnerSeen
+from tranibor_core.run_journal import RUN_PLACEMENT
+
+from ..db.models import Outpost, Run, RunEvent, User
+from ..knowledge.on_behalf import person_of
+from .outposts import presence
+
+
+async def runner_of(session: AsyncSession, org_id: str, user_id: str) -> RunnerSeen | None:
+    """The person's own runner in the organisation, as placement reads it; None when they have none."""
+    runner = (
+        await session.execute(
+            select(Outpost).where(Outpost.org_id == org_id, Outpost.owner_user_id == user_id)
+        )
+    ).scalar_one_or_none()
+    if runner is None:
+        return None
+    seen = await presence(session, runner)
+    return RunnerSeen(outpost_id=str(runner.id), status=str(runner.status), online=seen.online)
+
+
+async def name_of(session: AsyncSession, user_id: str | None) -> str:
+    """How a person is named in a refusal a person reads: their display name, else their address."""
+    if not user_id:
+        return "nobody"
+    row = (
+        await session.execute(select(User.display_name, User.email).where(User.id == user_id))
+    ).one_or_none()
+    if row is None:
+        return "its owner"
+    return str(row.display_name or row.email)
+
+
+async def acting_for(session: AsyncSession, project_id: str, initiated_by: str | None) -> str | None:
+    """`initiator:<user_id>` when a person with an account started the work (ADR 0097 §1, ADR 0234 §1), else
+    None: a token, an automation or a rule stands for nobody."""
+    email = await person_of(session, project_id, initiated_by)
+    if not email:
+        return None
+    user_id = (
+        await session.execute(select(User.id).where(func.lower(User.email) == email.lower()))
+    ).scalar_one_or_none()
+    return f"initiator:{user_id}" if user_id else None
+
+
+def record(run: Run, placement: Placement) -> None:
+    """The placement on the run's row, beside its chain (ADR 0226 §7): a snapshot, never `StageInput`."""
+    run.executed_at = placement.executed_at
+    run.credential = placement.credential.value
+    run.work_owner_user_id = placement.work_owner_user_id
+    run.on_behalf_of = placement.on_behalf_of
+
+
+async def journal(session: AsyncSession, run_id: str, placement: Placement) -> None:
+    """The run's `placement.decided` line, once, even when the step is prepared again. Numbered below every
+    line already there, as the platform's lines before a run starts are: a run numbers its own from 1."""
+    already = (
+        await session.execute(
+            select(func.count()).where(RunEvent.run_id == run_id, RunEvent.type == RUN_PLACEMENT)
+        )
+    ).scalar_one()
+    if already:
+        return
+    lowest = (
+        await session.execute(
+            select(func.min(RunEvent.seq)).where(RunEvent.run_id == run_id, RunEvent.seq < 0)
+        )
+    ).scalar()
+    payload: dict[str, Any] = placement.journal()
+    session.add(
+        RunEvent(run_id=run_id, seq=int(lowest or 0) - 1, type=RUN_PLACEMENT, payload=payload, ts=utcnow())
+    )
+
+
+__all__ = ["acting_for", "journal", "name_of", "record", "runner_of"]

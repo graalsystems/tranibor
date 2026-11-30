@@ -12044,7 +12044,16 @@
   ]
  },
  "runs": {
-  "checks": [],
+  "checks": [
+   [
+    "ck_runs_credential",
+    "credential IN ('gateway', 'subscription')"
+   ],
+   [
+    "ck_runs_executed_at",
+    "executed_at = 'platform' OR (executed_at LIKE 'outpost:%' AND length(executed_at) > 8)"
+   ]
+  ],
   "columns": [
    {
     "default": "<function uuid7>",
@@ -12271,6 +12280,34 @@
     "type": "Boolean()"
    },
    {
+    "default": null,
+    "name": "executed_at",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=160)"
+   },
+   {
+    "default": null,
+    "name": "credential",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=16)"
+   },
+   {
+    "default": null,
+    "name": "work_owner_user_id",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "on_behalf_of",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=255)"
+   },
+   {
     "default": "<function utcnow>",
     "name": "created_at",
     "nullable": false,
@@ -12307,6 +12344,17 @@
     "CASCADE",
     null,
     "fk_runs_work_item_id_work_items"
+   ],
+   [
+    [
+     "work_owner_user_id"
+    ],
+    [
+     "users.id"
+    ],
+    "SET NULL",
+    null,
+    "fk_runs_work_owner_user_id_users"
    ]
   ],
   "indexes": [
@@ -12350,6 +12398,13 @@
     "ix_runs_work_item_id",
     [
      "runs.work_item_id"
+    ],
+    false
+   ],
+   [
+    "ix_runs_work_owner_user_id",
+    [
+     "runs.work_owner_user_id"
     ],
     false
    ]

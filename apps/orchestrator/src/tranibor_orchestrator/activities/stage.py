@@ -47,6 +47,7 @@ from tranibor_core import (
     utcnow,
 )
 from tranibor_core.memory_bindings import merge_context_packs
+from tranibor_core.placement import Placement
 from tranibor_core.redaction import REDACTED
 from tranibor_core.workspace import write_paths_for
 
@@ -81,6 +82,7 @@ from .images import named_image
 from .injection_guard import guard_against_injection
 from .job import NO_MODEL, prepare_job
 from .outcome import collect_spend, record_run_outcome
+from .placement import place_run, record_placement, subscription_resolver
 from .plan import StagePlan
 from .remote import A2A_BACKEND, a2a_runtime, check_remote_agent, remote_budget, remote_call
 from .repositories import fix, target_of, target_or_none
@@ -102,6 +104,7 @@ from .stage_backend import (
     _require_backend_enabled,
     _reviewer_backend,
 )
+from .stage_playbook import _render_playbook_text
 from .stage_refusals import (
     _admettre,
     _daily_budget,
@@ -140,6 +143,7 @@ __all__ = [
     "cancel_run",
     "collect_spend",
     "prepare_stage",
+    "production_indicator_sources",
     "record_run_outcome",
     "runner_environment",
     "runtime_class",
@@ -218,6 +222,18 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
             a2a_runtime(agent),
             _hosted_call(agent, builds),
         )
+        backend = plan.backend or bundle.config.agent.default_backend
+        # Placement first, before the model and the money (ADR 0226 §7): where the run executes, on which
+        # credential, for whom; refused, never downgraded, when its work owner's runner cannot take it.
+        placement = await place_run(
+            session,
+            bundle,
+            item,
+            backend=backend,
+            remote=remote_runtime is not None,
+            hosted=hosted is not None,
+            environment=settings.env,
+        )
         # Before any budget is reserved: a remote agent the project cannot reach, or whose
         # credential is gone, never gets a reservation or a pod (ADR 0062).
         await check_remote_agent(
@@ -229,15 +245,7 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
         )
         # Before any budget is reserved: an image the operator did not name never reaches a pod.
         agent_image = named_image(settings, "agent", code_runtime.image) if code_runtime else None
-        # The organisation's model catalogue (ADR 0060): a model it disabled after the agent was
-        # published stops the stage here, before any key is minted.
-        resolver = ModelResolver(
-            # The gateway the key is minted on (ADR 0109): a connector's, else the deployment's.
-            gateway_url=getattr(bundle, "gateway_url", None) or settings.gateway_url,
-            gateway_models=await _gateway_catalogue(bundle),
-            catalogue=await load_policy(session, bundle.project.org_id),
-        )
-        backend = plan.backend or bundle.config.agent.default_backend
+        resolver = await _model_resolver(session, bundle, settings, placement)
         if remote_runtime is not None:
             # A remote agent brings its own model: nothing to resolve, no model catalogue to consult
             # (S39-07), no gateway key (ADR 0062).
@@ -245,9 +253,11 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
             resolved = None
             budget, reserved_usd = remote_budget(remote_runtime, plan.max_minutes)
         else:
-            # A runtime fixes its backend: the cross-backend review swaps only coding agents.
+            # A runtime fixes its backend: the cross-backend review swaps only coding agents. A run on a
+            # person's subscription is their vendor's CLI, which no review swaps.
             if (
                 not _fixed_backend(agent)
+                and not placement.subscription
                 and plan.role == str(StageRole.REVIEW)
                 and engine.cross_backend_review()
             ):
@@ -297,7 +307,6 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
         resolved_memories, context_pack = await _memories_and_pack(
             session, bundle, item, plan, agent, remote=remote_runtime is not None
         )
-        memory_scope = resolved_memories.legacy_scope or "none"
         await guard_against_injection(session, bundle, item, run_id, plan, context_pack)
         # A task run of an assistant's installation (ADR 0137) renders its `config` and its subscriber's
         # `preferences`, never the publication samples (#1784).
@@ -399,7 +408,7 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
                     switched_on=tool_scripts_on_for(bundle.org_tool_scripts, settings),
                 ),
             ),
-            memory_scope=memory_scope,
+            memory_scope=resolved_memories.legacy_scope or "none",
             memories=resolved_memories.memories,
             # The container of a hosted agent reads no file of the runner's: skills would be lost on it.
             skills=[]
@@ -464,14 +473,17 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
         await _journal_skipped_memories(session, run_id, resolved_memories.skipped)
         # What this run's prompt carries from the earlier steps, under the fingerprint of the
         # embedded revision (S25-04). Replayable: an existing receipt is not rewritten (ADR 0008).
-        # From the same reads, `_record_chain` writes the run's chain on the row (ADR 0077 §2).
+        # From the same reads, `_record_chain` writes the run's chain on the row (ADR 0077 §2), and its
+        # placement beside it (ADR 0226 §7).
         await record(
             session,
             org_id=bundle.project.org_id,
             work_item_id=item.id,
             run_id=run_id,
             stage=plan.role,
-            outputs=await _record_chain(session, run, item, list(plan.inputs or []), playbook_prompt),
+            outputs=await _record_chain(
+                session, run, item, list(plan.inputs or []), playbook_prompt, placement
+            ),
             genre=READ,
         )
         await persist_event(
@@ -546,6 +558,21 @@ def _stage_budget(engine: Any, plan: StagePlan, item: Any, resolved: Any) -> Bud
     return budget
 
 
+async def _model_resolver(session: Any, bundle: Any, settings: Any, placement: Placement) -> ModelResolver:
+    """The organisation's model catalogue (ADR 0060): a model it disabled after the agent was published
+    stops the stage, before any key is minted. A subscription run's model is the provider's own id, and no
+    gateway is asked (ADR 0227 §3)."""
+    catalogue = await load_policy(session, bundle.project.org_id)
+    if placement.subscription:
+        return subscription_resolver(placement, catalogue)
+    return ModelResolver(
+        # The gateway the key is minted on (ADR 0109): a connector's, else the deployment's.
+        gateway_url=getattr(bundle, "gateway_url", None) or settings.gateway_url,
+        gateway_models=await _gateway_catalogue(bundle),
+        catalogue=catalogue,
+    )
+
+
 def _resolve_model(resolver: ModelResolver, plan: StagePlan, bundle: Any, item: Any, backend: str) -> Any:
     """The stage's model, or a refusal that is not retried: a model the resolver refuses — unknown
     profile, no tool calling, a backend that does not take it — stays refused until an operator
@@ -616,9 +643,13 @@ async def _memories_and_pack(
     return resolved, await _context_pack(bundle, item, plan, resolved, await org_memory(session, bundle))
 
 
-async def _record_chain(session: Any, run: Run, item: Any, inputs: list[str], prompt: str) -> dict[str, Any]:
+async def _record_chain(
+    session: Any, run: Run, item: Any, inputs: list[str], prompt: str, placement: Placement
+) -> dict[str, Any]:
     """The run's chain (ADR 0077 §2), from what the platform holds, never from the agent: who started
-    the work item, and the runs that produced what this step reads. Returns what the prompt embeds."""
+    the work item, and the runs that produced what this step reads; beside it, where the run was placed and
+    for whom (ADR 0226 §7). Returns what the prompt embeds."""
+    await record_placement(session, run, placement)
     embedded = read_by_the_prompt(item.documents or {}, inputs, prompt)
     run.initiated_by = item.initiated_by
     run.inputs_from = await producing_runs(session, item.id, [*inputs, *embedded], embedded, reader=run.id)
@@ -683,68 +714,6 @@ def _render_playbook(
     return with_the_answer(item.documents or {}, text)
 
 
-def _render_playbook_text(
-    plan: StagePlan, bundle: Any, item: Any, context: ContextPack, agent: Any = None, assistant: Any = None
-) -> str:
-    from tranibor_playbooks import frame, invariants_in, render_playbook
-
-    documents = item.documents or {}
-    variables = {
-        # `fields`: what the work item was born with (ADR 0031) — a child opened by a fan-out holds
-        # there what its parent measured for it (ADR 0057, S38-15).
-        "ticket": {
-            "key": item.tracker_key,
-            "title": item.title,
-            # The body opens with who filed it (#1179): every agent reads it where it reads the
-            # request, an installed one included, without a new version of its instructions (whose
-            # checksum holds the context block they were installed with).
-            "body": _body_with_its_reporter(item),
-            "fields": dict(item.fields or {}),
-            "reporter": getattr(item, "reporter", None) or "",
-        },
-        "spec": documents.get("spec_markdown", ""),
-        "plan_markdown": documents.get("plan_markdown", ""),
-        # The inputs the transition declares (`inputs: [profils]`), read under their name: this is
-        # how a trade step receives what the previous one produced.
-        "inputs": {name: documents.get(name, "") for name in (plan.inputs or [])},
-        "allowed_paths": list(item.allowed_paths or []),
-        "context": context,
-        "project": bundle.config,
-        "production_indicators": production_indicator_sources(bundle.config, agent),
-    }
-    # The language a person reads the output in is the agent's author's to choose (ADR 0126); a
-    # built-in role, which no author wrote, writes in English.
-    language = getattr(agent.spec, "language", None) if agent is not None else None
-    if agent is not None and agent.spec.instructions.strip():
-        from jinja2 import TemplateError
-        from temporalio.exceptions import ApplicationError
-        from tranibor_core.instructions import render_instructions, render_task_instructions
-
-        # Rendered in the sandbox, then framed: the output contract is not the author's. A
-        # template that does not render (a sandbox-refused escape included) is not retried: it
-        # will not render any better the fifth time.
-        try:
-            if assistant is not None:
-                rendered = render_task_instructions(
-                    agent.spec.instructions,
-                    config=assistant["config"],
-                    preferences=assistant["preferences"],
-                    **variables,
-                )
-            else:
-                rendered = render_instructions(agent.spec.instructions, **variables)
-            return frame(rendered, language)
-        except TemplateError as error:
-            who = f"{agent.agent.slug}@{agent.version}"
-            raise ApplicationError(
-                f"the instructions of the agent `{who}` do not render: {error}",
-                type="InvalidInstructions",
-                non_retryable=True,
-            ) from error
-    # A registry agent without instructions runs its role's playbook, in its own language.
-    return render_playbook(plan.playbook or plan.role, **variables, invariants=invariants_in(language))
-
-
 def _trial_agent(plan: StagePlan) -> Any:
     """The draft version a trial runs (S32-03): it stands in for a registry agent — its
     instructions, model, backend, limits and skills — without being published."""
@@ -757,16 +726,6 @@ def _trial_agent(plan: StagePlan) -> Any:
     return SimpleNamespace(
         agent=SimpleNamespace(slug="trial"), version=0, spec=AgentSpec.model_validate(plan.trial_spec)
     )
-
-
-def _body_with_its_reporter(item: Any) -> str:
-    """The work item's body as an agent reads it: `Filed by: <reporter>` first when it is known."""
-    body = item.body_snapshot or ""
-    # A stand-in work item (an eval's, a dry run's) may not carry the column.
-    reporter = getattr(item, "reporter", None)
-    if not reporter:
-        return body
-    return f"Filed by: {reporter}\n\n{body}" if body else f"Filed by: {reporter}"
 
 
 async def _plan_agent(session: Any, bundle: Any, plan: StagePlan) -> Any:

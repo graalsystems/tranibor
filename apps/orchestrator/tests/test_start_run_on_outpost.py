@@ -29,12 +29,24 @@ JWT_SHAPE = re.compile(r"eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
 
 
 async def _ada_s_space_and_runner(setup: Fixture) -> tuple[str, str]:
-    """The fixture's project made Ada's personal space (ADR 0134), and Ada's runner in its organisation
-    (ADR 0226 §1). Returns her id and her runner's."""
-    from tranibor_api.db.models import Outpost, Project, User
+    """The fixture's project made Ada's personal space (ADR 0134), with the policy that places its runs on her
+    runner (`sandbox.personal_runner`, S87-18), and Ada's runner in its organisation (ADR 0226 §1). Returns
+    her id and her runner's."""
+    from tranibor_api.db.models import Outpost, PolicyDef, Project, User
     from tranibor_api.db.session import session_scope
+    from tranibor_api.services.definitions import policy_model
 
     async with session_scope() as session:
+        row = (
+            await session.execute(
+                select(PolicyDef).where(
+                    PolicyDef.project_id == setup.project_id, PolicyDef.is_active.is_(True)
+                )
+            )
+        ).scalar_one()
+        policy = policy_model(row).model_dump(mode="json", exclude_none=True)
+        policy["sandbox"]["personal_runner"] = {"placement": "required", "credential": ["subscription"]}
+        row.json_doc = policy
         ada = User(email="ada@northwind.dev", display_name=OWNER)
         session.add(ada)
         await session.flush()
