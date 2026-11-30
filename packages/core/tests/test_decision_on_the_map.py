@@ -19,7 +19,7 @@ from tranibor_core.dsl.edition import edit
 from tranibor_core.dsl.graph import to_graph, to_mermaid
 from tranibor_core.dsl.process import to_process
 
-WORKFLOW = """apiVersion: choregos/v1
+WORKFLOW = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: support, version: 1 }
 actors:
