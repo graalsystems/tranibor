@@ -60,6 +60,8 @@ jobs:
               - 'apps/orchestrator/**'
               - 'tools/**'
               - 'tests/**'
+              # The personal bundle (ADR 0228), which `tests/deploy` reads.
+              - 'deploy/**'
               - 'examples/**'
               - 'pyproject.toml'
               - 'uv.lock'

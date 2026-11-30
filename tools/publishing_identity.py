@@ -114,9 +114,10 @@ DERIVED: tuple[str, ...] = (
     "infra/policies/images.yaml",
     "infra/policies/plugin-servers.yaml",
     "infra/projects/applicationset.yaml",
-    # Images built FROM the platform's, and the local install.
+    # Images built FROM the platform's, the local install and the personal bundle (ADR 0228).
     ".env.example",
     "compose.yaml",
+    "deploy/personal/compose.yaml",
     "dev/compose.yaml",
     "dev/Tiltfile",
     "docker/base.Dockerfile",
