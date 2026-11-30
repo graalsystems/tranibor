@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""`choregos chat` (S67-09, ADR 0154 §2, §8, §9): the workspace, driven by Textual's pilot.
+"""`tranibor chat` (S67-09, ADR 0154 §2, §8, §9): the workspace, driven by Textual's pilot.
 
 The API is faked with respx, route by route; every payload the fake serves, and every body the workspace
 sends to a stop, is validated against `openapi.yaml` (the `contract` fixture).
@@ -203,7 +203,7 @@ def _project(pid: str, slug: str, name: str, *, active: int, month: float) -> di
     }
 
 
-#: The Live tab's workflow: three stations and a decline, enough to draw (`choregos live` has the full one).
+#: The Live tab's workflow: three stations and a decline, enough to draw (`tranibor live` has the full one).
 FLOW_GRAPH: dict[str, Any] = {
     "nodes": [
         {"id": "triage", "display": "Triage", "kind": "agent", "lane": "agent", "terminal": False},
@@ -338,7 +338,7 @@ class Platform:
         router.get(f"{V1}/projects/p-1/work-items").mock(side_effect=self._items)
         router.get(f"{V1}/projects/p-2/work-items").mock(side_effect=self._items)
         router.get(url__regex=rf"{re.escape(V1)}/work-items/[^/]+/runs").mock(side_effect=self._item_runs)
-        # The Live tab (S67-28): `choregos live`'s routes, for the project under the cursor (by slug).
+        # The Live tab (S67-28): `tranibor live`'s routes, for the project under the cursor (by slug).
         self.flow_items: list[dict[str, Any]] = [
             _flow_item("wi-12", "FIN-12", "Fix the totals rounding", "implement"),
             _flow_item("wi-9", "FIN-9", "Add the VAT column", "triage"),
@@ -764,7 +764,7 @@ def flow_lines(app: Any) -> str:
     return "\n".join(line.plain for line in flow(app).drawing.lines)
 
 
-async def test_the_live_tab_draws_the_flow_of_the_first_project_with_the_widget_of_choregos_live(
+async def test_the_live_tab_draws_the_flow_of_the_first_project_with_the_widget_of_tranibor_live(
     platform: Platform,
 ) -> None:
     from tranibor_cli import live_app
@@ -2253,7 +2253,7 @@ def test_the_palette_snapshot(
 # ─────────────────────────── the entry points (ADR 0154 §3, §8) ───────────────────────────
 
 
-def test_a_bare_choregos_piped_prints_the_help() -> None:
+def test_a_bare_tranibor_piped_prints_the_help() -> None:
     from tranibor_cli.main import app
 
     result = CliRunner().invoke(app, [])  # the runner's stdin and stdout are not terminals
@@ -2266,7 +2266,7 @@ def test_a_bare_choregos_piped_prints_the_help() -> None:
     )
 
 
-def test_a_bare_choregos_in_a_terminal_opens_the_workspace(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_bare_tranibor_in_a_terminal_opens_the_workspace(monkeypatch: pytest.MonkeyPatch) -> None:
     from tranibor_cli import chat
     from tranibor_cli.main import app
 
