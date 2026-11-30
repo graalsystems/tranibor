@@ -855,7 +855,7 @@
 1	packages/cli/tests/test_unreachable_api.py
 1	packages/cli/tests/test_validate_offline.py
 1	packages/cli/tests/test_workflows.py
-41	packages/contracts/openapi.yaml
+40	packages/contracts/openapi.yaml
 9	packages/contracts/outpost-door.yaml
 3	packages/contracts/schemas/assistant.schema.json
 2	packages/contracts/schemas/context-pack.schema.json
@@ -903,7 +903,7 @@
 4	packages/contracts/tests/test_outpost_contracts.py
 12	packages/contracts/tests/test_run_directory_names.py
 56	packages/contracts/tests/test_wire_names.py
-6	packages/contracts/ts/api.ts
+5	packages/contracts/ts/api.ts
 1	packages/contracts/ts/package.json
 27	packages/contracts/ts/schemas.ts
 2	packages/core/src/tranibor_core/__init__.py
