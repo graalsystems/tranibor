@@ -2223,6 +2223,8 @@ export type Workflow = {
     inputs?: {
       [key: string]: unknown;
     };
+    /** Whether a discussion may propose a work item of this workflow on its own (ADR 0158, amended). Absent: true. false hides the workflow from generic proposals only; bound needs, the console and the API still start it. */
+    requestable?: boolean;
     /** The finding types of this workflow, beside the core's and the plugins' (ADR 0217): valid for this workflow's work items alone, shown with their title. Absent: none. */
     finding_types?: Array<{
       name: string;

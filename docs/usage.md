@@ -3764,6 +3764,32 @@ not declare is refused with a `422` naming the workflow and the allowed types, a
 name declared twice or one the platform or a plugin already owns. The findings list returns the declared
 title as `type_title`.
 
+### Hiding a workflow from discussions
+
+By default a person's discussion may propose to start a work item of any workflow of a project where the
+person may control items, and the person confirms it ([ADR 0158](adr/0158-an-assistant-may-propose-to-start-a-project-s-workflow.md),
+amended). A workflow that should be started only on purpose says so in its metadata:
+
+```yaml
+metadata:
+  name: payroll-run
+  version: 1
+  requestable: false     # optional boolean; absent means true
+```
+
+`requestable: false` removes the workflow from those generic proposals only. The console's *New work item*,
+the API, triggers and the needs an administrator bound to the workflow still start it. An organisation
+administrator can also restrict every discussion to bound needs with the organisation setting
+`start_workflows: bound` (`person`, the default, allows generic proposals):
+
+```bash
+curl -X PATCH "$TRANIBOR_URL/api/v1/orgs/<org>" -H "Authorization: Bearer $TRANIBOR_TOKEN" \
+  -H 'Content-Type: application/json' -d '{"start_workflows": "bound"}'
+```
+
+(`null` returns to `person`; anyone but the organisation's administrator gets `403`, and each change is audited
+as `org.update`), or on *Administration → Starting workflows from a discussion*.
+
 ### Handing files to a work item
 
 A workflow that works from documents a person received says so in its metadata

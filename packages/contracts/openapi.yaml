@@ -11801,6 +11801,7 @@ components:
         aliases: { type: array, items: { type: string }, default: [], description: "the slugs the organisation had before; they still resolve to it (ADR 0090). The organisation's id never changes, its slug is an address." }
         tool_scripts: { type: [string, "null"], enum: [enabled, disabled, null], default: null, description: "whether the organisation's runs may be offered tool scripts (S57-05b, ADR 0122 §6): `enabled`, `disabled`, or null to follow the deployment's default (`TRANIBOR_TOOL_SCRIPTS`). Past it, the organisation's ceiling and each project's policy (`tools.scripts: offer`) decide; the deployment's brake (`TRANIBOR_TOOL_SCRIPTS_ALLOWED`) wins over it." }
         complete_agents: { type: [string, "null"], enum: [required, null], default: null, description: "whether a new version of an internal agent must inherit nothing from its project (S60-05, ADR 0127 §8): `required` refuses it with a 422 `agent_incomplete` naming the components it leaves out; null does not. A restore and a fork reproduce a version already accepted and are not judged." }
+        start_workflows: { type: string, enum: [person, bound], default: person, description: "who a discussion may propose to start a workflow for (S63-60, ADR 0158 amended): `person` (the default) lets it propose any workflow its person may start (`item:control`) that is not `metadata.requestable: false`; `bound` only through a need bound to a workflow." }
     OrgCreate:
       type: object
       required: [slug, name]
@@ -11817,6 +11818,7 @@ components:
         fx_rate: { type: [number, "null"], exclusiveMinimum: 0, description: "units of `currency` per 1 USD, declared by the organisation; the server stamps the date (`fx_rate_set_on`). Refused (422) with `EUR` or `USD`. Absent or null: unchanged, and dropped when the currency changes (ADR 0214)." }
         tool_scripts: { type: [string, "null"], enum: [enabled, disabled, null], description: "the organisation's switch for tool scripts (S57-05b); org_admin only, a platform administrator who is not one is refused (403). Absent: unchanged; `enabled` or `disabled`: the organisation's choice; null: back to the deployment's default. Audited in `org.update`." }
         complete_agents: { type: [string, "null"], enum: [required, null], description: "require complete agents (S60-05, ADR 0127 §8); org_admin only (403 otherwise). Absent: unchanged; `required`: required; null: no longer required. Audited in `org.update`." }
+        start_workflows: { type: [string, "null"], enum: [person, bound, null], description: "who a discussion may propose to start a workflow for (S63-60); org_admin only (403 otherwise). Absent: unchanged; `person` or `bound`: the choice; null: back to the default, `person`. Audited in `org.update`." }
     WorkItemCreate:
       type: object
       required: [title]
