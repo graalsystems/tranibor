@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { DiscussPanel } from "@/components/assistants/discuss-panel";
 import { ImportedBadge } from "@/components/imported-badge";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
@@ -464,6 +465,7 @@ export default function WorkItemPage({ params }: { params: Promise<{ slug: strin
       />
 
       {/* The files a person (or an application) handed to the work item (ADR 0201 §11). */}
+      <DiscussPanel scope={{ kind: "work_item", ref: id }} subject={data.tracker_key} />
       {(attachmentRule(workflow.data?.json?.metadata) !== null || handedFiles(artifacts.data ?? []).length > 0) && (
         <Card id="files" title="Files">
           <FilesCard

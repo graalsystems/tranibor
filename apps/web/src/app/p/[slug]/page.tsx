@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { DiscussPanel } from "@/components/assistants/discuss-panel";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { use } from "react";
@@ -43,6 +44,7 @@ export default function ProjectOverview({ params }: { params: Promise<{ slug: st
   return (
     <div className="space-y-6">
       <GettingStarted slug={slug} />
+      <DiscussPanel scope={{ kind: "project", ref: slug }} subject={project.data?.name ?? slug} />
       {enCours && !provisioning.data && <ReadState lecture={provisioning} quoi="the provisioning" />}
       {enCours && provisioning.data && (
         <Card

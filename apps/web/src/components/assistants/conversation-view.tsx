@@ -4,7 +4,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ThumbsDown, ThumbsUp } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MemoryProposals } from "@/components/assistants/assistant-memory";
 import { MarkdownView } from "@/components/markdown-view";
 import { OrgPageHeader } from "@/components/org-page-header";
@@ -145,7 +145,7 @@ function ActionCard({ action, conversation, onDecided }: { action: ConversationA
  * A conversation: what was said, the answer as it streams, cancel, thumbs, the writes waiting for me
  * and what the assistant proposes to remember. `assistant` (`org/slug`) tells which memory to show.
  */
-export function ConversationView({ id, assistant }: { id: string; assistant?: string }) {
+export function ConversationView({ id, assistant, ask }: { id: string; assistant?: string; ask?: string }) {
   const { org: sessionOrg } = useSession();
   const client = useQueryClient();
   const conversation = useQuery({ queryKey: ["conversation", id], queryFn: () => assistantsApi.conversation(id) });
@@ -165,10 +165,10 @@ export function ConversationView({ id, assistant }: { id: string; assistant?: st
   const [missing, setMissing] = useState<ConnectLink[]>([]);
   const abort = useRef<AbortController | null>(null);
 
-  async function send() {
-    const text = input.trim();
+  async function send(first?: string) {
+    const text = (first ?? input).trim();
     if (!text || busy) return;
-    setInput("");
+    if (first === undefined) setInput("");
     setPending(text);
     setStreamed("");
     setError(null);
@@ -209,6 +209,16 @@ export function ConversationView({ id, assistant }: { id: string; assistant?: st
     }
   }
 
+  // The first question typed on a project or ticket page: sent once, when the discussion is read.
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!ask || asked.current || !conversation.data) return;
+    asked.current = true;
+    void send(ask);
+    // `send` is rebuilt on every render; the guard above makes this run once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ask, conversation.data]);
+
   async function cancel() {
     abort.current?.abort();
     try {
@@ -225,9 +235,13 @@ export function ConversationView({ id, assistant }: { id: string; assistant?: st
   return (
     <div className="space-y-6">
       <OrgPageHeader
-        title={conversation.data?.title ?? "Conversation"}
+        title={conversation.data?.title ?? "Discussion"}
         eyebrow="Assistants"
-        description={conversation.data ? `${conversation.data.agent} · ${conversation.data.turns} turns` : undefined}
+        description={
+          conversation.data
+            ? `${conversation.data.scope_name ? `About ${conversation.data.scope_name} · ` : ""}${conversation.data.turns} ${conversation.data.turns === 1 ? "exchange" : "exchanges"}`
+            : undefined
+        }
         actions={
           <Link href="/conversations" className={buttonClasses("secondary")}>
             All discussions

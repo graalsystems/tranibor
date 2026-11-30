@@ -173,11 +173,17 @@ export async function streamTurn(
   }
 }
 
+/** What a discussion is about (ADR 0230): `ref` is a project slug or a work item id, absent for everything. */
+export type DiscussionScope = { kind: "organisation" } | { kind: "project" | "work_item"; ref: string };
+
 export const assistantsApi = {
   // A person's assistants.
   myAssistants: () => request<MyAssistantList>("/me/assistants"),
-  openConversation: (org: string, slug: string, context?: Record<string, unknown>) =>
-    request<Conversation>(`/me/assistants/${enc(org)}/${enc(slug)}/conversations`, post({ context: context ?? null })),
+  openConversation: (org: string, slug: string, context?: Record<string, unknown>, scope?: DiscussionScope) =>
+    request<Conversation>(
+      `/me/assistants/${enc(org)}/${enc(slug)}/conversations`,
+      post(scope ? { context: context ?? null, scope } : { context: context ?? null }),
+    ),
   eraseMyData: (org: string, slug: string) =>
     request<UserErasure>(`/me/assistants/${enc(org)}/${enc(slug)}`, { method: "DELETE" }),
   // Conversations.

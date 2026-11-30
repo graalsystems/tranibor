@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AssistantsList } from "@/components/assistants/assistants-list";
 import { ConversationList } from "@/components/assistants/conversation-list";
+import { DiscussPanel } from "@/components/assistants/discuss-panel";
 import { ConversationView } from "@/components/assistants/conversation-view";
 
 const push = vi.hoisted(() => vi.fn());
@@ -308,5 +309,49 @@ describe("a conversation", () => {
     await waitFor(() =>
       expect(mocks.memoryAction).toHaveBeenCalledWith("northwind", "invest", "preferred_sources", { action: "reject", version: 2 }, undefined),
     );
+  });
+});
+
+describe("discussing a project or a ticket", () => {
+  const ready = { ...assistant(), default_for: ["project"] };
+
+  it("opens a discussion about the project, with the answering assistant chosen for it", async () => {
+    mocks.myAssistants.mockResolvedValue({ items: [assistant(), ready] });
+    mocks.myConversations.mockResolvedValue({ items: [{ ...summary, id: "c5", title: "Budget" }], meta: { has_more: false } });
+    mocks.openConversation.mockResolvedValue({ ...summary, id: "c9" });
+    wrap(<DiscussPanel scope={{ kind: "project", ref: "alpha" }} subject="Alpha" />);
+    expect(await screen.findByRole("link", { name: "Budget" })).toHaveAttribute("href", "/conversations/c5");
+    expect(mocks.myConversations).toHaveBeenCalledWith({ kind: "project", ref: "alpha" });
+    fireEvent.click(screen.getByRole("button", { name: "What changed in this project this week?" }));
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith("/conversations/c9?ask=What%20changed%20in%20this%20project%20this%20week%3F"),
+    );
+    expect(mocks.openConversation).toHaveBeenCalledWith("northwind", "invest", undefined, { kind: "project", ref: "alpha" });
+  });
+
+  it("lets the person widen the subject to everything before asking", async () => {
+    mocks.myAssistants.mockResolvedValue({ items: [ready] });
+    mocks.myConversations.mockResolvedValue({ items: [], meta: { has_more: false } });
+    mocks.openConversation.mockResolvedValue({ ...summary, id: "c9" });
+    wrap(<DiscussPanel scope={{ kind: "work_item", ref: "w1" }} subject="PROJ-42" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Everything" }));
+    fireEvent.click(screen.getByRole("button", { name: "Which decisions are waiting for me?" }));
+    await waitFor(() => expect(mocks.openConversation).toHaveBeenCalledWith("northwind", "invest", undefined, { kind: "organisation" }));
+  });
+
+  it("says so when no assistant is available", async () => {
+    mocks.myAssistants.mockResolvedValue({ items: [assistant("incomplete")] });
+    mocks.myConversations.mockResolvedValue({ items: [], meta: { has_more: false } });
+    wrap(<DiscussPanel scope={{ kind: "project", ref: "alpha" }} subject="Alpha" />);
+    expect(await screen.findByText(/No assistant is available to you yet/)).toBeInTheDocument();
+  });
+
+  it("sends the first question once when the page opens with one", async () => {
+    mocks.conversation.mockResolvedValue({ ...summary, scope_kind: "project", scope_name: "Alpha", messages: [] });
+    mocks.streamTurn.mockResolvedValue(undefined);
+    wrap(<ConversationView id="c1" ask="Why is it late?" />);
+    await waitFor(() => expect(mocks.streamTurn).toHaveBeenCalledWith("c1", "Why is it late?", expect.anything(), expect.anything()));
+    expect(await screen.findByText(/About Alpha/)).toBeInTheDocument();
+    expect(mocks.streamTurn).toHaveBeenCalledTimes(1);
   });
 });
