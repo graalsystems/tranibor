@@ -451,14 +451,8 @@ def _mount_the_outposts_door(app: FastAPI, settings: Any) -> None:
     app.include_router(outposts_door)
 
 
-def create_app() -> FastAPI:
-    settings = get_settings()
-    attach_lexical_memory()
-    attach_outposts()
-    # The extensions installed alongside (enterprise edition, house connectors) register
-    # themselves. A declared extension that does not load stops the startup, on purpose.
-    load_extensions()
-    _check_the_edition(settings)
+def _check_the_settings(settings: Settings) -> None:
+    """What stops the API before it builds anything, naming the setting at fault."""
     # The API signs the sessions, so it alone refuses a session secret that cannot sign safely: the
     # orchestrator and the migrations Job build the same Settings without it (see `check_session_secret`).
     check_session_secret(settings)
@@ -467,6 +461,17 @@ def create_app() -> FastAPI:
     # The plugin sources and default plugins (ADR 0093): an unreadable configuration stops the API here,
     # naming the setting, rather than answering 500 at the first install.
     check_configuration(settings)
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+    attach_lexical_memory()
+    attach_outposts()
+    # The extensions installed alongside (enterprise edition, house connectors) register
+    # themselves. A declared extension that does not load stops the startup, on purpose.
+    load_extensions()
+    _check_the_edition(settings)
+    _check_the_settings(settings)
     # The conversation suites of the assistants an organisation installed count at the promotion gate
     # (S63-17): played by the `SuitePlayer` a deployment (or a test) registers, none without one.
     set_conversation_source(installed_suite_source)

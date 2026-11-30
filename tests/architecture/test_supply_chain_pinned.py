@@ -35,6 +35,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from tranibor_core.publishing import PUBLISHING
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -55,8 +56,17 @@ ARGUMENT_BASES: dict[str, str] = {
     ),
 }
 
-#: Exceptions to the rules, as (file, reference): reason. Empty, and meant to stay so.
-ALLOWED: dict[tuple[str, str], str] = {}
+#: Exceptions to the rules, as (file, reference): reason. Only the personal bundle's own images, which
+#: are this repository's releases named by the CLI's version, as the chart's own images are by their tag.
+_PERSONAL_RELEASE = "${TRANIBOR_VERSION:?the release to run (the CLI sets its own version)}"
+_PERSONAL_REASON = (
+    "this repository's own release, at the version of the CLI that starts the personal bundle (ADR 0242), "
+    "as the chart's own images are by their tag: a digest is not known when the bundle is written"
+)
+ALLOWED: dict[tuple[str, str], str] = {
+    ("deploy/personal/compose.yaml", f"{PUBLISHING.image_name(image)}:{_PERSONAL_RELEASE}"): _PERSONAL_REASON
+    for image in ("api", "orchestrator", "web", "outpost")
+}
 
 DIGEST = re.compile(r"@sha256:[0-9a-f]{64}$")
 ACTION = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}$")

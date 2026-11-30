@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 DEPLOYMENT = ROOT / "docs" / "deployment.md"
 HEADING = (
-    "## Upgrading past 0.29.5: a standing task's run is `subscriber:<email>`, "
+    "## Upgrading past 0.30.1: a standing task's run is `subscriber:<email>`, "
     "and reads a restricted base only under its delegation"
 )
 
@@ -33,7 +33,7 @@ def test_the_notes_name_the_new_initiator_what_it_loses_and_the_way_back() -> No
         "a standing task or rule of",
         "member",
     ):
-        assert name in section, f"the 0.29.5 upgrade notes do not name {name}"
+        assert name in section, f"the 0.30.1 upgrade notes do not name {name}"
 
 
 def test_the_initiator_the_notes_announce_is_a_kind_the_api_writes() -> None:
