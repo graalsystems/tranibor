@@ -164,8 +164,8 @@ def test_an_argument_cannot_climb_the_url_path() -> None:
     assert request["url"] == "https://api.github.com/repos/org%2Fother/d"
 
     # And the nominal case passes, unchanged.
-    request = build_request(tool, {"owner": "acme", "repo": "choregos"}, None)
-    assert request["url"] == "https://api.github.com/repos/acme/choregos"
+    request = build_request(tool, {"owner": "acme", "repo": "tranibor"}, None)
+    assert request["url"] == "https://api.github.com/repos/acme/tranibor"
 
 
 def test_an_argument_outside_the_schema_is_refused_before_the_call() -> None:
@@ -180,17 +180,17 @@ def test_an_argument_outside_the_schema_is_refused_before_the_call() -> None:
     tool = load_catalogue(PATH_TEMPLATE).by_name("read_a_repository")
     assert tool is not None
 
-    validate_arguments(tool, {"owner": "acme", "repo": "choregos"})  # nominal
+    validate_arguments(tool, {"owner": "acme", "repo": "tranibor"})  # nominal
 
     with pytest.raises(ArgumentRefusedError) as refused:
-        validate_arguments(tool, {"owner": "../..", "repo": "choregos"})
+        validate_arguments(tool, {"owner": "../..", "repo": "tranibor"})
     assert "owner" in str(refused.value), f"the refusal must name the argument: {refused.value}"
 
     with pytest.raises(ArgumentRefusedError):
         validate_arguments(tool, {"owner": "org"})  # `repo` required and missing
 
     with pytest.raises(ArgumentRefusedError):
-        validate_arguments(tool, {"owner": 42, "repo": "choregos"})  # wrong type
+        validate_arguments(tool, {"owner": 42, "repo": "tranibor"})  # wrong type
 
 
 def test_a_tool_without_a_schema_imposes_nothing() -> None:

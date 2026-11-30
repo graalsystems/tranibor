@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Runner CLI: `choregos-runner run`, and a few diagnostic commands."""
+"""Runner CLI: `tranibor-runner run`, and a few diagnostic commands."""
 
 from __future__ import annotations
 

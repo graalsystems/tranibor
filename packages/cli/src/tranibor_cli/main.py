@@ -20,7 +20,7 @@ from rich.console import Console
 from rich.table import Table
 from tranibor_core.repository_dir import DIRECTORY, repository_file
 
-from . import __version__, device_login, money, theme
+from . import __version__, attachments, device_login, money, theme
 from . import chat as chat_module
 from . import client as client_module
 from . import live as live_module
@@ -817,8 +817,17 @@ def items_action(
     body: dict[str, Any] = {"action": action}
     if top_up is not None:
         body["top_up_usd"] = top_up
-    client().post(f"/work-items/{item_id}/actions", json=body)
+    try:
+        client().post(f"/work-items/{item_id}/actions", json=body, quiet=True)
+    except ApiError as exc:
+        if action == "mark_agent_ready" and exc.status_code == 409 and "handed file" in str(exc):
+            fail(f"{exc}\n  hand them with `tranibor items attach {item_id} <file>...`, then start it again")
+        fail(str(exc))
     console.print(f"[green]✓[/green] action `{action}` sent")
+
+
+items_app.command("attach")(attachments.attach_command)
+items_app.command("files")(attachments.files_command)
 
 
 # ───────────────────────────── runs ─────────────────────────────

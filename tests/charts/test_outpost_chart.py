@@ -439,7 +439,7 @@ def enrolment(tmp_path: pathlib.Path) -> Any:
     state, tools, calls = tmp_path / "state", tmp_path / "bin", tmp_path / "calls"
     tools.mkdir()
     (state / "identity").mkdir(parents=True)
-    stand_in = tools / "choregos-outpost"
+    stand_in = tools / "tranibor-outpost"
     stand_in.write_text(f'#!/bin/sh\necho "$@" >> {calls}\n', encoding="utf-8")
     stand_in.chmod(0o755)
     token = tmp_path / "token"

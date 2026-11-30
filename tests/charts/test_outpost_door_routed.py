@@ -446,10 +446,10 @@ def test_a_door_hostname_that_is_also_another_entrance_fails_the_render(
 
 def test_the_default_console_hostname_is_refused_as_a_door() -> None:
     """With nothing else set: the door asked for under the chart's own console hostname."""
-    refusal = _refusal(ON, 'global.outposts.door.hostnames=["app.choregos.local"]')
+    refusal = _refusal(ON, 'global.outposts.door.hostnames=["app.tranibor.local"]')
     assert "the console's" in refusal
     # The origin counts too, when it is given without a hostname to route.
-    refusal = _refusal(ON, 'global.outposts.door.url="https://APP.choregos.local"')
+    refusal = _refusal(ON, 'global.outposts.door.url="https://APP.tranibor.local"')
     assert "the console's" in refusal
 
 

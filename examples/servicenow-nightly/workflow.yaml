@@ -6,7 +6,7 @@
 # secrets. It files an incident in the Service Desk queue, then reads it back until the triage project's
 # queue poll opened it, its agent triaged it, the platform set it In Progress and asked for the review.
 # `tracker_create_item` must be `allowed` for this project's group (a write, `approval` by default).
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: servicenow-nightly

@@ -41,7 +41,7 @@ def _spec(run_id: str, token: str = "token-1", **extra: Any) -> StageJobSpec:
     return StageJobSpec(
         run_id=run_id,
         project_slug="demo",
-        namespace="choregos",
+        namespace="tranibor",
         runner_image="harbor.example/choregos-runner:0.17.12",
         api_url="http://choregos-api:8000/api/v1/internal",
         run_token=token,
@@ -60,7 +60,7 @@ def _executor(cluster: FakeSandboxCluster, **options: Any) -> AgentSandboxExecut
 
 
 def _ref(run_id: str) -> ExecRef:
-    return ExecRef(kind=ExecutorKind.AGENT_SANDBOX, name=f"run-{run_id}", namespace="choregos", run_id=run_id)
+    return ExecRef(kind=ExecutorKind.AGENT_SANDBOX, name=f"run-{run_id}", namespace="tranibor", run_id=run_id)
 
 
 def _tokens_seen(cluster: FakeSandboxCluster) -> dict[str, list[str]]:
@@ -280,7 +280,7 @@ async def test_suspend_keeps_the_sandbox_and_its_volume_without_a_pod() -> None:
     assert (
         _crds().problems(
             {k: v for k, v in cluster.claims["run-r-1"].items() if k != "status"}
-            | {"metadata": {"name": "run-r-1", "namespace": "choregos"}}
+            | {"metadata": {"name": "run-r-1", "namespace": "tranibor"}}
         )
         == []
     )

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Choregos contracts: JSON Schemas, OpenAPI and Python types.
+"""Tranibor contracts: JSON Schemas, OpenAPI and Python types.
 
 `packages/contracts` is the **source of truth** for the interfaces between the streams.
 Any change goes through a PR labelled `contract-change` (docs/plan/01).
@@ -95,7 +95,7 @@ from .enums import (
     StateKind,
     StateOutcome,
 )
-from .events import ChoregosEvent, Control, DeployResult, HumanDecision, InboundEvent
+from .events import ChoregosEvent, Control, DeployResult, HumanDecision, InboundEvent, TraniborEvent
 from .open_lists import (
     CONNECTOR_KINDS,
     EVENT_TYPES,
@@ -432,7 +432,7 @@ __all__ = [
     "Budgets",
     "Callbacks",
     "ChoiceQuestion",
-    "ChoregosEvent",
+    "ChoregosEvent",  # former name, read until 0.32.0 (ADR 0226)
     "ConnectorKind",
     "ContextOverride",
     "ContextPack",
@@ -561,6 +561,7 @@ __all__ = [
     "ToolsOverride",
     "ToolsPolicy",
     "ToolsRef",
+    "TraniborEvent",
     "Transition",
     "TransitionAction",
     "TransitionRef",

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""`choregos activity --run ID` (S67-03, ADR 0154 §2-3, §9): a run's plan, tool calls and context.
+"""`tranibor activity --run ID` (S67-03, ADR 0154 §2-3, §9): a run's plan, tool calls and context.
 
 The API is faked with respx; the run and the breakdown it serves are validated against `openapi.yaml`.
 """

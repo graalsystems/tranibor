@@ -485,7 +485,7 @@ def test_a_workflow_that_differs_from_what_its_template_ships_now_is_to_check_na
     assert item.id == "workflow-template" and item.state == "check" and item.fix.by == "project_owner"
     assert "`campaign` v1" in item.detail and "`./workflows/campaign.yaml`" in item.detail
     assert "a" * 12 in item.detail and "b" * 12 in item.detail
-    assert "choregos workflow push" in item.detail and "source: template" in item.detail
+    assert "tranibor workflow push" in item.detail and "source: template" in item.detail
     assert item.fix.href == "/p/dev/workflows"
 
 

@@ -2,7 +2,7 @@
 """GitHub App installations: `github_installations` (S40-04, ADR 0073)
 
 Installations of the deployment's GitHub App, discovered rather than typed, and claimed by a
-Choregos organisation. Under forced RLS: a claimed row is readable by its organisation, an
+Tranibor organisation. Under forced RLS: a claimed row is readable by its organisation, an
 unclaimed one only in the platform scope.
 
 Revision ID: b3d5f7a9c1e4

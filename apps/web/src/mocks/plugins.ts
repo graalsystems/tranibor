@@ -112,7 +112,7 @@ export const pluginSources: PluginSource[] = [
   },
   {
     name: "offline",
-    index: "/opt/choregos/plugins",
+    index: "/opt/tranibor/plugins",
     trust: { mode: "none", identity: null, issuer: null, key_fingerprint: null },
     plugins: [
       {

@@ -140,7 +140,7 @@ async def test_a_work_item_carried_on_a_real_instance(
     notes = [c for c in item.comments if RUN in c.body or any(tag in c.body for tag in tags)]
     assert len(notes) == 2, [c.body for c in item.comments]  # one status, one comment: neither written twice
     # The status marker is Tranibor's `<!-- choregos:status -->` reduced to the profile's alphabet.
-    comment_marker = re.sub(r"^\[(?:tranibor|choregos):|\]$", "", first)
+    comment_marker = re.sub(r"^\[(?:tranibor|tranibor):|\]$", "", first)
     assert {c.marker for c in notes} == {"choregos:status", comment_marker}
     assert all(recent(c.ts) for c in notes)
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { Me } from "@choregos/contracts/api";
+import type { Me } from "@tranibor/contracts/api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as vscode from "vscode";
 import { activate, COMMANDS, type Extension } from "../src/extension";
@@ -119,8 +119,8 @@ describe("the extension, end to end on the fake API", () => {
   beforeEach(async () => {
     fake.reset();
     api = await FakeApi.start();
-    fake.settings.set("choregos.instanceUrl", api.url);
-    fake.settings.set("choregos.organisation", "acme");
+    fake.settings.set("tranibor.instanceUrl", api.url);
+    fake.settings.set("tranibor.organisation", "acme");
     context = extensionContext("1.2.3");
     extension = activate(context as unknown as vscode.ExtensionContext);
   });
@@ -132,7 +132,7 @@ describe("the extension, end to end on the fake API", () => {
   });
 
   it("signs in, then shows what runs in the Live view and the status line", async () => {
-    const status = fake.statusItems.get("choregos.status");
+    const status = fake.statusItems.get("tranibor.status");
     await vi.waitFor(() => {
       expect(status?.text).toBe("$(account) Tranibor: sign in");
     });
@@ -149,14 +149,14 @@ describe("the extension, end to end on the fake API", () => {
     await vi.waitFor(() => {
       expect(status?.text).toBe("$(pulse) 1 running · — waiting for you · $0.42 today");
     });
-    expect(status?.command).toBe("workbench.view.extension.choregos");
+    expect(status?.command).toBe("workbench.view.extension.tranibor");
     live.send("activity.upsert", run("r2"));
     await vi.waitFor(() => {
       expect(status?.text).toBe("$(pulse) 2 running · — waiting for you · $0.42 today");
     });
     const [request] = api.requestsTo("GET", "/api/v1/orgs/acme/activity/stream");
     expect(request?.headers.authorization).toBe("Bearer chg_ada");
-    expect(fake.treeViews.get("choregos.live")?.message).toBe("");
+    expect(fake.treeViews.get("tranibor.live")?.message).toBe("");
 
     await fake.commands.get(COMMANDS.signOut)?.();
     await vi.waitFor(() => {
