@@ -325,6 +325,15 @@ The checks on a list of extra variables (`global.extraEnv`, `global.outposts.doo
   value: {{ include "tranibor.gatewayUrl" . | quote }}
 - name: TRANIBOR_MEMORY_URL
   value: {{ include "tranibor.memoryUrl" . | quote }}
+{{- /* The by-id memory tools (#2388). A value in `global.extraEnv`, under this name or its former one,
+       is the operator's and wins: the chart then renders nothing, so a site that set it before #2388
+       renders as before (the processes adopt the former name under this one, ADR 0226). */}}
+{{- $scopedGiven := false }}
+{{- range (.Values.global.extraEnv | default list) }}{{ if eq (include "tranibor.envName" (.name | default "")) "TRANIBOR_MEMORY_SCOPED_BY_ID" }}{{ $scopedGiven = true }}{{ end }}{{ end }}
+{{- if and (not $scopedGiven) (include "tranibor.memoryScopedById" .) }}
+- name: TRANIBOR_MEMORY_SCOPED_BY_ID
+  value: "1"
+{{- end }}
 {{- with (include "tranibor.memoryTokenSecret" .) }}
 - name: TRANIBOR_MEMORY_TOKEN
   valueFrom:
@@ -796,6 +805,24 @@ http://{{ include "tranibor.gatewayServiceName" . }}:4000
 http://{{ include "tranibor.memoryServiceName" . }}:8432
 {{- else -}}
 {{ .Values.global.memory.url }}
+{{- end -}}
+{{- end -}}
+
+{{/* Whether agents get the by-id memory tools (#2388): "1" or empty. Safe only from Ecphoria 0.2.7,
+which confines every by-id operation to one tenant; before, an agent's id reached every project's
+memories. `global.memory.scopedById` decides when set; empty, it is on for the embedded memory and off
+for an external one (its version is not the chart's to know). Rendered in the subcharts, which do not
+see the Ecphoria subchart's values: the embedded image is this chart's (0.2.7 or later), and the
+parent's guard refuses an embedded tag older than 0.2.7 left on the automatic choice. */}}
+{{- define "tranibor.memoryScopedById" -}}
+{{- $mem := .Values.global.memory | default dict -}}
+{{- $set := $mem.scopedById -}}
+{{- if kindIs "bool" $set -}}
+{{- if $set }}1{{ end -}}
+{{- else if and (kindIs "string" $set) (ne $set "") -}}
+{{- if eq (lower $set) "true" }}1{{ else if ne (lower $set) "false" }}{{ fail (printf "global.memory.scopedById: %q is not true, false or empty" $set) }}{{ end -}}
+{{- else if $mem.embedded -}}
+1
 {{- end -}}
 {{- end -}}
 
