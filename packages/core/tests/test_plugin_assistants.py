@@ -335,7 +335,7 @@ def test_an_assistant_is_shipped_once(plugin: Path) -> None:
 
 def test_a_task_workflow_must_be_a_valid_workflow(plugin: Path) -> None:
     (plugin / "workflows/morning-brief.yaml").write_text(
-        "apiVersion: choregos/v1\nkind: Workflow\nmetadata: { name: morning-brief, version: 1 }\n"
+        "apiVersion: tranibor/v1\nkind: Workflow\nmetadata: { name: morning-brief, version: 1 }\n"
         "tracker: internal\n"
     )
     problems = _problems(plugin)
