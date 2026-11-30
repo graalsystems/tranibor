@@ -230,7 +230,7 @@ export function ConversationView({ id, assistant }: { id: string; assistant?: st
         description={conversation.data ? `${conversation.data.agent} · ${conversation.data.turns} turns` : undefined}
         actions={
           <Link href="/conversations" className={buttonClasses("secondary")}>
-            All conversations
+            All discussions
           </Link>
         }
       />

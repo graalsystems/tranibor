@@ -98,7 +98,24 @@ describe("my conversations", () => {
   it("says when there is none", async () => {
     mocks.myConversations.mockResolvedValue({ items: [], meta: { has_more: false } });
     wrap(<ConversationList />);
-    expect(await screen.findByText("No conversation yet")).toBeInTheDocument();
+    expect(await screen.findByText("No discussion yet")).toBeInTheDocument();
+  });
+
+  it("groups discussions by what they are about and shows what waits for me", async () => {
+    mocks.myConversations.mockResolvedValue({
+      items: [
+        { ...summary, id: "c1", title: "Rates" },
+        { ...summary, id: "c2", title: "Budget", scope_kind: "project", scope_ref: "alpha", scope_name: "Alpha", pending_proposals: 2 },
+        { ...summary, id: "c3", title: "Blocked?", scope_kind: "work_item", scope_ref: "w1", scope_name: "Fix login", pending_proposals: 1 },
+      ],
+      meta: { has_more: false },
+    });
+    wrap(<ConversationList />);
+    expect(await screen.findByRole("region", { name: "Everything" })).toHaveTextContent("Rates");
+    expect(screen.getByRole("region", { name: "Projects" })).toHaveTextContent("Alpha");
+    expect(screen.getByRole("region", { name: "Tickets" })).toHaveTextContent("Fix login");
+    expect(screen.getByText("2 waiting for your OK")).toBeInTheDocument();
+    expect(screen.getByText("Waiting for your OK")).toBeInTheDocument();
   });
 });
 
