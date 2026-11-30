@@ -28,7 +28,7 @@
 1	apps/api/src/tranibor_api/bootstrap.py
 22	apps/api/src/tranibor_api/cli_install/install.ps1
 13	apps/api/src/tranibor_api/cli_install/install.sh
-17	apps/api/src/tranibor_api/config.py
+16	apps/api/src/tranibor_api/config.py
 1	apps/api/src/tranibor_api/db/models/audit.py
 10	apps/api/src/tranibor_api/db/session.py
 1	apps/api/src/tranibor_api/demo_inline.py
@@ -52,7 +52,7 @@
 1	apps/api/src/tranibor_api/knowledge/sync.py
 8	apps/api/src/tranibor_api/local_demo.py
 1	apps/api/src/tranibor_api/logging.py
-6	apps/api/src/tranibor_api/main.py
+5	apps/api/src/tranibor_api/main.py
 1	apps/api/src/tranibor_api/mcp/__init__.py
 3	apps/api/src/tranibor_api/mcp/caller.py
 3	apps/api/src/tranibor_api/mcp/docs.py
@@ -72,14 +72,13 @@
 1	apps/api/src/tranibor_api/routers/agent_realtime.py
 1	apps/api/src/tranibor_api/routers/agents/pins.py
 1	apps/api/src/tranibor_api/routers/assistant_tasks.py
-3	apps/api/src/tranibor_api/routers/auth.py
+2	apps/api/src/tranibor_api/routers/auth.py
 8	apps/api/src/tranibor_api/routers/cli_downloads.py
 3	apps/api/src/tranibor_api/routers/internal.py
 1	apps/api/src/tranibor_api/routers/knowledge/distillation.py
 1	apps/api/src/tranibor_api/routers/machine_accounts.py
 1	apps/api/src/tranibor_api/routers/projects.py
 1	apps/api/src/tranibor_api/routers/remote_credentials.py
-1	apps/api/src/tranibor_api/routers/runs.py
 1	apps/api/src/tranibor_api/routers/saml.py
 1	apps/api/src/tranibor_api/routers/theme.py
 2	apps/api/src/tranibor_api/routers/triggers.py
@@ -124,7 +123,6 @@
 1	apps/api/src/tranibor_api/services/plugin_files.py
 8	apps/api/src/tranibor_api/services/plugin_servers.py
 2	apps/api/src/tranibor_api/services/plugin_sources.py
-1	apps/api/src/tranibor_api/services/readiness.py
 1	apps/api/src/tranibor_api/services/run_cancel.py
 1	apps/api/src/tranibor_api/services/skill_scanner.py
 3	apps/api/src/tranibor_api/services/task_delivery.py
@@ -153,7 +151,7 @@
 1	apps/api/tests/kits/identity_seams.py
 2	apps/api/tests/kits/outpost_daemon.py
 1	apps/api/tests/kits/run_git_token.py
-2	apps/api/tests/test_a2a_cli.py
+1	apps/api/tests/test_a2a_cli.py
 1	apps/api/tests/test_a2a_guide.py
 5	apps/api/tests/test_a2a_inbound.py
 3	apps/api/tests/test_a2a_metadata_names.py
@@ -189,7 +187,7 @@
 1	apps/api/tests/test_builtin_agent.py
 1	apps/api/tests/test_catalogue_plugin_injection_guard.py
 1	apps/api/tests/test_catalogue_plugin_result_bounds.py
-32	apps/api/tests/test_cli_downloads.py
+31	apps/api/tests/test_cli_downloads.py
 4	apps/api/tests/test_connected_accounts.py
 2	apps/api/tests/test_connector_secrets.py
 1	apps/api/tests/test_connectors_by_capability.py
@@ -234,11 +232,10 @@
 10	apps/api/tests/test_idp_membership_revocation.py
 1	apps/api/tests/test_in_process_plugin_servers.py
 9	apps/api/tests/test_internal_api_guard.py
-1	apps/api/tests/test_knowledge_distillation_batch.py
 1	apps/api/tests/test_knowledge_sources.py
 4	apps/api/tests/test_live_pages.py
 1	apps/api/tests/test_llm_routing.py
-3	apps/api/tests/test_local_demo.py
+2	apps/api/tests/test_local_demo.py
 4	apps/api/tests/test_local_demo_procurement.py
 2	apps/api/tests/test_logs_captured_after_a_second_configuration.py
 4	apps/api/tests/test_machine_accounts.py
@@ -247,7 +244,7 @@
 1	apps/api/tests/test_mcp_door.py
 1	apps/api/tests/test_mcp_door_in_english.py
 1	apps/api/tests/test_mcp_gateway_routing.py
-7	apps/api/tests/test_mcp_oauth.py
+6	apps/api/tests/test_mcp_oauth.py
 1	apps/api/tests/test_member_profile_claims.py
 1	apps/api/tests/test_memory_disabled_by_policy.py
 1	apps/api/tests/test_memory_loop_signals.py
@@ -280,7 +277,7 @@
 1	apps/api/tests/test_project_scoped_group.py
 1	apps/api/tests/test_rate_limit_client_address.py
 1	apps/api/tests/test_rbac_matrix.py
-2	apps/api/tests/test_readiness_items.py
+1	apps/api/tests/test_readiness_items.py
 1	apps/api/tests/test_received_events.py
 2	apps/api/tests/test_rename_tenant_names.py
 2	apps/api/tests/test_reopened_ticket_restarts.py
@@ -303,7 +300,6 @@
 1	apps/api/tests/test_template_extensions.py
 1	apps/api/tests/test_template_knowledge.py
 2	apps/api/tests/test_temporal_and_bus.py
-1	apps/api/tests/test_temporal_data_keys.py
 7	apps/api/tests/test_tenant_host.py
 21	apps/api/tests/test_tenant_host_sign_in.py
 5	apps/api/tests/test_tenant_sign_in.py
