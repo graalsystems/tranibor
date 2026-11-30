@@ -131,7 +131,7 @@ spec:
             {{- if or $hostedCosign (.Values.global.plugins | default dict).sources }}
             # Cosign's trust root cache (Sigstore's TUF metadata), for a hosted image's signature or a
             # plugin source's: the root filesystem is read-only, and without it every check fails on
-            # `mkdir ~/.sigstore` (choregos#1327).
+            # `mkdir ~/.sigstore` (tranibor#1327).
             - name: TUF_ROOT
               value: /tmp/sigstore
             {{- end }}

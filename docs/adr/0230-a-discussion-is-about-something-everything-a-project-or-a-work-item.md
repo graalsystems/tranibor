@@ -1,5 +1,12 @@
 # 0230 — A discussion is about something: everything, a project or a work item
 
+> **Amended by [ADR 0236](0236-every-member-can-ask-a-house-assistant-installed-started.md)** (2026-11-30): §5 (the house assistant is the default before the first ready assistant), §6 (the entry is `/ask`, with search, pin, rename, retention and a banned-words test) and §9 (a persistent non-modal side panel).
+
+> **Amended (S63-39, 2026-11-30)**: point 3 is **superseded** by [ADR 0235](0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md): a discussion's scope sets defaults, not a
+> fence; the platform readers are offered in every scope and limited by the person's rights and the
+> discussion's organisation. Point 1 is amended: the scope is where a discussion starts, not what it is
+> limited to. The tools are booked on one path ([ADR 0235](0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md) point 4). The other points stand.
+
 - **Status**: accepted, 2026-11-30 (product owner's brief of 2026-11-30, inspired by orca.dev's chats
   tied to a scope); stories S63-31 to S63-38
 - **Concerns**: `agent_sessions` (`kind = conversation`), `GET /me/conversations`, the assistant

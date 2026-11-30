@@ -19,7 +19,7 @@ services:
       retries: 30
 
   laya:
-    image: choregos-laya:dev
+    image: tranibor-laya:dev
     build:
       context: ../../..
       dockerfile: docker/laya.Dockerfile

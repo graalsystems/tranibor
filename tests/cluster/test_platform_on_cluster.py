@@ -22,7 +22,7 @@ from .conftest import kubectl
 pytestmark = [pytest.mark.cluster, pytest.mark.slow]
 
 NS = "choregos-platform-test"
-IMAGE = "choregos-api:dev"
+IMAGE = "tranibor-api:dev"
 
 
 def _image_present() -> bool:

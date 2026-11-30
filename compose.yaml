@@ -65,7 +65,7 @@ x-with-run-token-key: &with-run-token-key
   volumes: ["run-token-key:/keys:ro"]
 
 x-platform-image: &platform-image
-  image: choregos-api:local
+  image: tranibor-api:local
   build:
     context: .
     dockerfile: docker/api.Dockerfile
@@ -252,7 +252,7 @@ services:
 
   worker:
     <<: *with-run-token-key
-    image: choregos-orchestrator:local
+    image: tranibor-orchestrator:local
     build:
       context: .
       dockerfile: docker/api.Dockerfile
@@ -298,7 +298,7 @@ services:
     restart: "no"
 
   web:
-    image: choregos-web:local
+    image: tranibor-web:local
     build:
       context: .
       dockerfile: docker/web.Dockerfile
@@ -375,7 +375,7 @@ services:
     # offline and loads the checkpoint before it opens its port. No port on the host: only LiteLLM
     # calls it (ADR 0121: a decision goes through the gateway, where it is counted).
     profiles: [decisions]
-    image: choregos-laya:local
+    image: tranibor-laya:local
     build:
       context: .
       dockerfile: docker/laya.Dockerfile
