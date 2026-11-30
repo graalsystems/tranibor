@@ -179,6 +179,17 @@ class MyAssistant(Dto):
     memory_spaces: list[AssistantMemorySpace] = Field(default_factory=list)
     tasks: list[AssistantTaskDecl] = Field(default_factory=list)
     needs: list[AssistantNeed] = Field(default_factory=list)
+    #: The scopes this assistant is the organisation's default for (ADR 0230 section 4); a scope with none
+    #: falls back to the first assistant of the list.
+    default_for: list[Literal["organisation", "project", "work_item"]] = Field(default_factory=list)
+
+
+class AssistantDefaults(Dto):
+    """The installed assistant (its slug) that answers a discussion about each scope (ADR 0230)."""
+
+    organisation: str | None = Field(default=None, pattern=SLUG)
+    project: str | None = Field(default=None, pattern=SLUG)
+    work_item: str | None = Field(default=None, pattern=SLUG)
 
 
 class MyAssistantList(Dto):
