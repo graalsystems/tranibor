@@ -768,6 +768,20 @@ export type OutpostPolicyAudit = {
   file: string;
 };
 
+/** The runs a person's runner takes (door protocol 2, ADR 0226 §3, §10), read by its daemon alone. The daemon announces `runs` and nothing else, the mode below, the kinds it runs, the providers whose sign-in it holds and the room it has left; a policy that enables runs serves no endpoint (ADR 0226 §1). */
+export type OutpostPolicyRuns = {
+  /** The daemon speaks protocol 2 and announces `runs`. */
+  enabled?: boolean;
+  /** `docker`: each run's runner in a container on `network`, and its agent in a container of its own (`separate_agent`, ADR 0146), its secrets passed by name. `native`, the runner as a process (ADR 0226 §10), is not served by this version of the daemon, which refuses a policy that names it. */
+  mode?: "docker" | "native";
+  /** Runs at once. The daemon announces what is left as its `run_capacity`, and the door hands it no more. */
+  max_concurrent?: number;
+  /** The runner's image in docker mode, as `docker run` takes it. Null: the published runner image of the daemon's own release. */
+  image?: string | null;
+  /** The Docker network a run's runner container joins in docker mode: the personal installation's `runs` network, which reaches the run door and, outside, the egress proxy only (ADR 0228 §7). */
+  network?: string;
+};
+
 /** The local policy file of an outpost (ADR 0147 §6): what the daemon `choregos-outpost` checks alone, from a file the control plane cannot write. It pins the keys whose calls the outpost makes (ADR 0148 §13) and holds the only copy of each endpoint's address and credential (ADR 0147 §7). A file without `door_keys` is not a policy: an outpost that cannot check who orders it does not serve. Nothing in it names a project, an agent or a version: those are names the control plane asserts, and a rule on them would stop nobody who holds it. */
 export type OutpostPolicy = {
   /** The door's origin: scheme and host, with a port if any, and no path. Every connection the outpost opens goes there, and a request's signature binds this origin followed by the verb's path (`outpost-door.yaml`). `http` is for a local bench. */
@@ -781,6 +795,8 @@ export type OutpostPolicy = {
   /** Calls in progress at once, all endpoints together; beyond it a call is refused `busy`. */
   concurrency?: number;
   audit: OutpostPolicyAudit;
+  /** A person's own runner (ADR 0226): the runs it takes, which its daemon announces from door protocol 2. Absent, or not `enabled`, the outpost serves tools only and speaks protocol 1 as before. */
+  runs?: OutpostPolicyRuns;
 };
 
 /** Why an outpost did not execute a call it received: the body of the door's `refuse` verb. A code from a closed list and nothing else (ADR 0148 §9): it names a class of refusal and never the rule that produced it (ADR 0147 §10). Whatever the code, the endpoint's server did not receive the call. */

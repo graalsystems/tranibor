@@ -6,4 +6,12 @@ from .door import FakeCall, FakeDoor, FakeInstance, FakeRun
 from .platform import FakePlatform, FakeRunnerSession
 from .runhost import FakeRunHost
 
-__all__ = ["FakeCall", "FakeDoor", "FakeInstance", "FakePlatform", "FakeRun", "FakeRunHost", "FakeRunnerSession"]
+__all__ = [
+    "FakeCall",
+    "FakeDoor",
+    "FakeInstance",
+    "FakePlatform",
+    "FakeRun",
+    "FakeRunHost",
+    "FakeRunnerSession",
+]

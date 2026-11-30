@@ -12,7 +12,7 @@ The downgrade drops the columns. A `runner` session still open then holds no gra
 refused (`check_surface_session` of an older release knows no `runner` kind).
 
 Revision ID: 7be4e144da68
-Revises: 5c1e9a7d3b20
+Revises: 08d50a163e62
 Create Date: 2026-11-27 15:00:00+00:00
 """
 
@@ -24,7 +24,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "7be4e144da68"
-down_revision: str | None = "5c1e9a7d3b20"
+down_revision: str | None = "08d50a163e62"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

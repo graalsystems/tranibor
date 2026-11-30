@@ -25,7 +25,7 @@ A new table and new columns, no row written: nothing to scope. The downgrade dro
 the whole history, then the four columns, and with them who holds each work item.
 
 Revision ID: 44d3e4e20337
-Revises: 5c1e9a7d3b20
+Revises: 7be4e144da68
 Create Date: 2026-11-27 17:50:00+00:00
 """
 
@@ -37,7 +37,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "44d3e4e20337"
-down_revision: str | None = "5c1e9a7d3b20"
+down_revision: str | None = "7be4e144da68"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
