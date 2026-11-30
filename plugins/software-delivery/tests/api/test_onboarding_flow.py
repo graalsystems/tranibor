@@ -15,7 +15,7 @@ from typing import Any
 from httpx import AsyncClient
 from tranibor_core.dsl import template_yaml
 
-STUDY = """apiVersion: choregos/v1
+STUDY = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: study, version: 1 }
 actors:

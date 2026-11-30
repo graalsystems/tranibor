@@ -12,7 +12,7 @@
 # is closed with that evidence; without it, the implementation escalates to a person at once.
 #
 # States carry no effect by their name: `does` and `production` are written out (ADR 0037).
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: dev-simple

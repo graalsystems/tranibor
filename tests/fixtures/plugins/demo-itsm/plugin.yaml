@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # A test plugin that brings one server declaring its fake, run in-process by the API under the
 # demonstration switch (ADR 0218). Its server's code is `tests/fixtures/plugin_servers/demo_itsm_server`.
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Plugin
 metadata:
   name: demo-itsm

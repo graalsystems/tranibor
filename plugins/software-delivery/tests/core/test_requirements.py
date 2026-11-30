@@ -17,7 +17,7 @@ from tranibor_core.dsl.edition import edit
 from tranibor_core.dsl.requirements import requirements
 from tranibor_core.gates import gate_needs, known_gates
 
-ARRIVAL = """apiVersion: choregos/v1
+ARRIVAL = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: arrival, version: 1 }
 actors:

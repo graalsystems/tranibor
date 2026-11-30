@@ -8,7 +8,7 @@
 # if its number is still free on the default branch (`adr_number_free`); taken meanwhile by
 # another study, it returns to the architect, who renumbers.
 # No train: a study does not go to production (ADR 0041).
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: study

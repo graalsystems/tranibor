@@ -1,5 +1,5 @@
 # The project's CI: build, test, lint, scans, signed image. The result goes back as
-# CloudEvents to the Choregos API, which turns it into an InboundEvent.
+# CloudEvents to the Tranibor API, which turns it into an InboundEvent.
 apiVersion: tekton.dev/v1
 kind: Pipeline
 metadata:
