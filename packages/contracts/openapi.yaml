@@ -13160,8 +13160,8 @@ components:
         delivery_id: { type: [string, "null"] }
         outcome:
           type: string
-          enum: [created_work_item, started, signalled, boarded, labels_updated, ignored_no_item_key, ignored_not_agent_ready, already_open, refused, ignored, reopened]
-          description: "`reopened`: an ended work item's ticket came back (reopened, its start label applied again, a trigger delivery for its key) and this event started its new pass (C1)."
+          enum: [created_work_item, started, signalled, boarded, labels_updated, ignored_no_item_key, ignored_not_agent_ready, already_open, refused, ignored, reopened, responsible_not_applied]
+          description: "`reopened`: an ended work item's ticket came back (reopened, its start label applied again, a trigger delivery for its key) and this event started its new pass (C1). `responsible_not_applied`: the tracker changed the work item's assignee after someone accepted it, or while an offer from elsewhere held it; the change is journaled, not applied, beside the event's own row (ADR 0233 §8)."
         work_item_key: { type: [string, "null"] }
         work_item_id: { type: [string, "null"] }
         summary: { type: string, description: "Built from typed fields only: key, label, from → to, PR number, conclusion." }

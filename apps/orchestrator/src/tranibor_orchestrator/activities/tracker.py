@@ -10,10 +10,12 @@ from temporalio import activity
 from tranibor_api.db.models import Deployment, Finding, HumanRequest, Release, Run, WorkItem
 from tranibor_api.logging import get_logger
 from tranibor_api.services import (
+    ForgeAssignees,
     WorkItemBirth,
     came_back_since,
     new_human_request,
     new_work_item,
+    offer_tracker_assignee,
     persist_event,
     record_human_verdict,
     record_terminal_outcome,
@@ -705,6 +707,8 @@ async def reconcile_tracker(payload: dict[str, Any]) -> dict[str, Any]:
                         tracker=data.fields.get(TRACKER_FIELD),
                     ),
                 )
+                # Its forge assignee with a proven link is offered it, never given it (ADR 0233 §8).
+                await offer_tracker_assignee(session, bundle.project, item, ForgeAssignees.of_item(data))
                 created.append(key)
             elif item.state == TRIAL_STATE:
                 # Whatever lists a trial's key (the database, a tracker), no interpreter runs on it.

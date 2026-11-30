@@ -21,6 +21,7 @@ const OUTCOME: Record<string, { label: string; tone: Tone }> = {
   refused: { label: "refused", tone: "warn" },
   ignored: { label: "ignored: did not match the trigger's filter", tone: "neutral" },
   reopened: { label: "reopened: the ended work item started again", tone: "ok" },
+  responsible_not_applied: { label: "assignee change not applied: the work item is held", tone: "warn" },
 };
 
 /**

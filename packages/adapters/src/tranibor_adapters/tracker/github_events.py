@@ -29,6 +29,7 @@ from ..forge_events import (
     PR_SYNCHRONIZED,
     forge_events,
 )
+from .assignees import event_fields, ids_of, instance_of_page
 
 COMMAND_RE = re.compile(
     r"^\s*/choregos\s+(?P<verb>approve|reject|answer|scope|pause|resume|stop)\b(?P<rest>.*)$", re.I | re.M
@@ -94,6 +95,14 @@ def _issues(delivery_id: str, payload: dict[str, Any]) -> list[InboundEvent]:
         "labels": labels,
         "state": issue.get("state"),
         "reporter": (issue.get("user") or {}).get("login"),
+        # Who it is assigned to, by numeric id, on the instance the repository lives on (ADR 0233 §8).
+        **event_fields(
+            instance_of_page(
+                "github", (payload.get("repository") or {}).get("html_url"), _repo_slug(payload)
+            ),
+            ids_of(issue.get("assignees")),
+            changed=action in {"assigned", "unassigned"},
+        ),
     }
     if action == "opened":
         return [InboundEvent(type=InboundEventType.ITEM_CREATED, payload=body, **common)]

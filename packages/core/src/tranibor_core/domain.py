@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, get_args
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 from tranibor_contracts import (
@@ -64,6 +64,21 @@ TRIAL_STATE = "trial"
 REPOSITORY_FIELD = "repository"
 
 
+#: The code forges whose people a member links to their account (ADR 0161 §1).
+ForgeProvider = Literal["github", "gitlab", "forgejo"]
+FORGE_PROVIDERS: tuple[str, ...] = get_args(ForgeProvider)
+
+
+class ForgeInstance(Model):
+    """A code forge and its instance (ADR 0161 §1): `github` at `https://github.com`, `gitlab` at a
+    self-managed address (its relative URL root included), a `forgejo`. A person's numeric id is an
+    account of one instance: the same id on another instance is another person."""
+
+    provider: ForgeProvider
+    #: `https://host[:port][/root]`, without a trailing slash: compared as a string.
+    base_url: str
+
+
 class WorkItemData(Model):
     """Canonical representation of a work item, whatever the tracker."""
 
@@ -77,7 +92,15 @@ class WorkItemData(Model):
     item_type: str | None = None
     size: Size | None = None
     risk: Risk | None = None
+    #: The assignees as the tracker shows them (a login, a display name): shown, never matched.
     assignees: list[str] = Field(default_factory=list)
+    #: The assignees' stable ids on their forge, in the tracker's order (ADR 0233 §8): GitHub's and GitLab's
+    #: numeric user ids, a tracker plugin's (a Forgejo one). Only these are matched, against a member's
+    #: VERIFIED linked account of `assignee_forge` (ADR 0161 §1-2); a login never is.
+    assignee_ids: list[str] = Field(default_factory=list)
+    #: The forge and instance the ids belong to; `None` for a tracker that is no forge (Jira, Azure Boards,
+    #: the internal tracker): its assignees are offered nothing.
+    assignee_forge: ForgeInstance | None = None
     #: Who filed the item in its tracker (Jira: the reporter, `Name <e-mail>` when the site shows it).
     author: str | None = None
     created_at: datetime | None = None

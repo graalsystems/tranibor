@@ -623,8 +623,16 @@ query; a holder the caller cannot see is served by id alone, and a redacted entr
 of holder is kept in `work_item_responsibility`, under forced row-level security keyed on the project as
 `work_items` is, where the API's role may read and insert and holds no policy to update or delete
 (`apps/api/tests/test_work_item_responsible.py`). Nothing changes `initiated_by`, and the responsible person
-changes no run. No gesture sets a holder yet: claiming, handing over, accepting and releasing come with
-S87-76, each audited `workitem.responsible.<gesture>` and emitting `choregos.workitem.responsible_changed`.
+changes no run. Claiming, handing over, accepting and releasing come with S87-76, each audited
+`workitem.responsible.<gesture>` and emitting `choregos.workitem.responsible_changed`. A tracker only ever
+**offers** ([ADR 0233](adr/0233-a-work-item-has-a-responsible-person.md) §8): a GitHub, GitLab or Forgejo
+assignee whose numeric id a **verified** linked account of the same provider and instance names (a login is
+never compared, a declared link offers nothing) is offered the item, source `tracker`, if they may hold it (a
+person with `item:control` in the project who reads the item; in a personal space, nobody), with a history row
+`via: system`, its audit row and its event. A later change of assignee moves or withdraws only the tracker's
+own offer; when someone accepted the item or another door offered it, the change is journaled
+(`received_events` outcome `responsible_not_applied`) and not applied. Nothing is written back to the tracker
+(`apps/api/tests/test_tracker_assignee_responsible.py`).
 
 A step reads an earlier step's artefact only through its declared inputs: `GET
 /internal/runs/{id}/inputs/{name}` answers 404 for any other name, and leaves no read receipt. Not yet

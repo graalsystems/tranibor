@@ -1034,6 +1034,14 @@ sealed secrets. One night was green on 2026-11-24; P1 asks for fourteen in a row
 | `list_candidates(project)` | `tracker_list_candidates {limit}` → `{keys, reason?}` | `read` |
 | webhook | `tracker_parse_event {headers, body}` → `{verified, events: [{kind, item_key, delivery_id}]}` | `read` |
 
+A forge's server (a Forgejo one) may add two keys to its `tracker_fetch_item` answer, beside the core's: the
+assignees' stable numeric ids on the forge, in the tracker's order (`assignee_ids`, strings or integers), and
+the forge they belong to (`assignee_forge: {provider: forgejo | gitlab | github, base_url}`). An id that a
+member's **verified** linked account of that provider and instance names offers them the work item at its
+birth ([ADR 0233](adr/0233-a-work-item-has-a-responsible-person.md) §8); a login in `assignees` is shown and
+never matched. Ids without a forge the platform knows offer nothing. A profile event never says the assignees
+changed, so a server's later change of assignee is not followed.
+
 `link` and `set_fields` are not in the profile: the adapter skips them (a field write is an agent's
 governed operation of the server). The loader refuses a tracker server that does not declare one of the
 eight tools in `operations`, or declares a write as a `read` (that would allow it to every agent without

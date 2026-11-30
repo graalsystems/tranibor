@@ -3637,7 +3637,15 @@ An administrator still declares a member's account by its numeric id on **Admini
 (`POST /orgs/{org}/members/{user_id}/linked-accounts`): it is shown as **Declared**, not verified, until the
 member links it themself. One forge account belongs to one member of an organisation, whichever way it was
 linked. Today a declared github.com link is honoured for the signed comments above like a verified one (it
-always was); requiring `verified` is a later switch. The routes of S47-14
+always was); requiring `verified` is a later switch. A verified link also makes the member the one a work item
+is **offered** to when its tracker assigns the issue to that forge account (GitHub, GitLab, a Forgejo tracker
+plugin; [ADR 0233](adr/0233-a-work-item-has-a-responsible-person.md) §8): matched by the numeric id on the same
+instance, never by login, the first assignee in the tracker's order who may hold the item. A declared link
+offers nothing until its member proves it, and the offer is never an acceptance: the member accepts it
+themself. A later assignee change in the tracker moves or withdraws the tracker's own offer; once someone
+accepted the item, or someone else offered it, the change is listed in the project's **Received events** as
+"assignee change not applied" and the holder stays. Jira and Azure Boards assignees offer nothing: those
+trackers have no linked account. The routes of S47-14
 (`/orgs/{org}/members/{user_id}/tracker-identities/github`) still answer, deprecated: they read and write the
 member's github.com link.
 
