@@ -1,5 +1,7 @@
 # 0134 — Every person has a personal space; conversations are durable
 
+> **Amended by [ADR 0236](0236-every-member-can-ask-a-house-assistant-installed-started.md)** (2026-11-30): §5 (the list is searchable on text, a title can be renamed, a discussion pinned) and §8 (the retention is shown to the person).
+
 > **Amended (S63-39, 2026-11-30)**: compression is relative to the model's input window with old tool results
 > kept as receipts, and the tool-call cap counts the turn, `tool_calls` staying the running total ([ADR 0235](0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md), points 4 and 7).
 

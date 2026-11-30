@@ -1,5 +1,7 @@
 # 0133 — A plugin ships an assistant; an organisation installs it and publishes it to an audience
 
+> **Amended by [ADR 0236](0236-every-member-can-ask-a-house-assistant-installed-started.md)** (2026-11-30): §5 (an audience may be the reserved `@members`) and §7 (the core ships one bundled house assistant, still with no business vocabulary).
+
 > **Enforced (S63-39, 2026-11-30)**: point 6 holds for every tool call of a discussion, not only connector
 > calls: one booking path writes the `assistant_reads` line ([ADR 0235](0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md), point 4).
 
