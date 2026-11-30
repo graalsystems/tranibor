@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""`choregos live` (S67-28, ADR 0187 §4): the workflow's flow in the terminal.
+"""`tranibor live` (S67-28, ADR 0187 §4): the workflow's flow in the terminal.
 
 The API is faked with respx, route by route, every payload validated against `openapi.yaml` (the `contract`
 fixture). The screen is driven by Textual's pilot; clocks are pinned (`live_app.now`, `live_app.mono`), so
@@ -164,7 +164,7 @@ def entry(entry_id: str, **changes: Any) -> dict[str, Any]:
 
 
 class Platform:
-    """The routes `choregos live` reads, faked; the activity stream is a queue the test pushes into."""
+    """The routes `tranibor live` reads, faked; the activity stream is a queue the test pushes into."""
 
     def __init__(self, router: respx.Router, contract: Any) -> None:
         self.router, self.contract = router, contract
