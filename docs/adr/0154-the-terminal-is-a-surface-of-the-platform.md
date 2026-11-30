@@ -1,5 +1,8 @@
 # 0154 — The terminal is a surface of the platform
 
+> **Amended (S63-39, 2026-11-30)**: `tranibor ask --about <project|work item>` starts a discussion on that
+> subject ([ADR 0235](0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md), point 8).
+
 - **Status**: accepted, 2026-11-16 (the product owner's go for the whole stream S67) — proposed, 2026-11-12
   (the product owner's request of the same day; the screen model and the colours of its mock-up approved the
   same day)

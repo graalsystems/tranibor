@@ -225,12 +225,12 @@ describe("the project settings page (S40-03b)", () => {
   it("the notifications form saves the Slack channel and the addresses", async () => {
     await renderPage("connections");
     const section = await screen.findByTestId("section-notifications");
-    fireEvent.change(await within(section).findByLabelText("Slack channel"), { target: { value: "#choregos-dev" } });
+    fireEvent.change(await within(section).findByLabelText("Slack channel"), { target: { value: "#tranibor-dev" } });
     fireEvent.change(within(section).getByLabelText("E-mail addresses"), { target: { value: "po@acme.dev, lead@acme.dev" } });
     fireEvent.click(within(section).getByRole("button", { name: "Save notification settings" }));
-    await vi.waitFor(() => expect(vi.mocked(api.updateProject).mock.calls.some(([, b]) => b.config?.notify?.slack_channel === "#choregos-dev")).toBe(true));
+    await vi.waitFor(() => expect(vi.mocked(api.updateProject).mock.calls.some(([, b]) => b.config?.notify?.slack_channel === "#tranibor-dev")).toBe(true));
     const body = vi.mocked(api.updateProject).mock.calls.at(-1)![1];
-    expect(body.config?.notify).toEqual({ slack_channel: "#choregos-dev", emails: ["po@acme.dev", "lead@acme.dev"] });
+    expect(body.config?.notify).toEqual({ slack_channel: "#tranibor-dev", emails: ["po@acme.dev", "lead@acme.dev"] });
   });
 
   it("the A2A section saves the file limit in bytes, and the default is not written down", async () => {

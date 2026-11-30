@@ -8,6 +8,7 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from tranibor_core.dns_policy import UPSTREAM, DnsPolicy
 from tranibor_core.images import check_image_map
 from tranibor_core.production import FAKES_VARIABLE, refuse_fakes_in_production
 from tranibor_core.publishing import PUBLISHING
@@ -46,9 +47,9 @@ class OrchestratorSettings(BaseSettings):
     #: `http://ecphoria:8432/mcp` answers 401 in nine milliseconds.
     memory_url: str = "http://localhost:8432"
     #: The address of the tool catalogue's MCP server, as the agent sees it. It is LOCAL to the
-    #: agent pod, and someone always serves it: a `sidecar:` under Tekton
-    #: (`templates/github-tekton-argo-k8s/tekton/agent-stage.yaml`), the runner itself everywhere
-    #: else (`runner/local_tools.py`, which starts the server if nothing answers).
+    #: agent pod, and the runner itself serves it on every executor (`runner/local_tools.py`, which
+    #: starts the server if nothing answers); Tekton's former `tranibor-tools` sidecar is gone with
+    #: the Task it was in (S87-05).
     tools_mcp_url: str = "http://localhost:7777/mcp"
     runner_image: str = PUBLISHING.image_name("runner") + ":1.0.0"
     #: The images a job step may name (ADR 0056), as JSON in `TRANIBOR_JOB_IMAGES`: name → reference,
@@ -66,12 +67,19 @@ class OrchestratorSettings(BaseSettings):
     # reference.
     runner_env: dict[str, str] = {}
     runner_namespace_pattern: str = "proj-{slug}-runners"
+    #: The namespace the platform runs in, which provisioning opens to the runners and binds the executor
+    #: Role to (`gitops.py`). The chart sets its release namespace; the default is `infra/platform`'s.
+    platform_namespace: str = "choregos-system"
+    #: The cluster's resolver, which a project namespace's policies open (`gitops.py`, #2277): the chart's
+    #: `networkPolicies.dns`, as JSON in `TRANIBOR_DNS_POLICY`, the same value the API reads. Unset:
+    #: `kube-system`, UDP 53.
+    dns_policy: DnsPolicy = UPSTREAM
     # The proxy an agent pod goes out through (`HTTP_PROXY`/`HTTPS_PROXY`), with `{namespace}` for
     # the runners' one: provisioning deploys a Squid there whose allowlist is the project policy's.
     # Empty: no proxy, as on the local bench, whose namespace has neither NetworkPolicy nor proxy.
     runner_egress_proxy: str = ""
     #: `run`: the runner presents its run id and run token to the egress proxy as proxy credentials
-    #: (ADR 0070): the per-run `choregos-egress` proxy of the chart sets it. Empty: no credentials.
+    #: (ADR 0070): the per-run `tranibor-egress` proxy of the chart sets it. Empty: no credentials.
     runner_egress_auth: str = ""
     #: Hosts no run of this deployment may reach (comma-separated host patterns, ADR 0070): the same
     #: value as the API's `TRANIBOR_NETWORK_INSTANCE_DENY`.
@@ -79,9 +87,10 @@ class OrchestratorSettings(BaseSettings):
     # This proxy's image; empty: the one `gitops.py` knows. To pin by digest where Kyverno
     # requires it.
     egress_image: str = ""
-    # The `RuntimeClass` of EVERY agent pod when the project policy imposes none
-    # (`sandbox.runtime: gvisor` wins). Empty: the cluster's default runtime. A cluster that has
-    # gVisor or Kata says so here once, rather than project by project.
+    # The `RuntimeClass` of EVERY agent pod: what the cluster offers. Empty: the cluster's default
+    # runtime. A cluster that has gVisor or Kata says so here once, rather than project by project. A
+    # policy's `sandbox.runtime: gvisor` or `kata` runs under it only when it is of that family, and is
+    # refused at the run's start otherwise (`tranibor_core.runtime_class`, #2349).
     runner_runtime_class: str = ""
     #: Where every run's agent runs (ADR 0146, `tranibor_core.agent_isolation`), the chart's
     #: `global.runner.agentIsolation`: `process`, the runner's child, or `container`, a container of its
@@ -169,6 +178,13 @@ class OrchestratorSettings(BaseSettings):
     worker_max_concurrent_local_activities: int = Field(default=100, ge=1)
     #: Workflows kept in the worker's sticky cache; `0` turns the cache off.
     worker_max_cached_workflows: int = Field(default=1000, ge=0)
+    #: How long an activity waits for one of the process's pooled database connections (#2331). A
+    #: worker runs more activities at once (`worker_max_concurrent_activities` on each of its queues)
+    #: than its pool has connections (`TRANIBOR_DB_POOL_SIZE` + `TRANIBOR_DB_MAX_OVERFLOW`, sized for
+    #: PostgreSQL's `max_connections`): when the database slows down they queue for one. The API's own
+    #: wait (`TRANIBOR_DB_POOL_TIMEOUT_S`, 10 s) failed them there, each to be retried from its start.
+    #: The activity's `start_to_close_timeout` still bounds the wait.
+    worker_db_pool_timeout_s: int = Field(default=120, ge=1)
 
 
 @lru_cache(maxsize=1)

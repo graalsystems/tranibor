@@ -2,7 +2,7 @@
 """A delivered work item closes its tracker issue, naming its release (S22-28).
 
 Nothing anywhere closed an issue: `close_out` mirrored the terminal state and stopped there. On the
-dev tenant, `globex/choregos-sandbox-dev#4` and `#6` went to production with the train
+dev tenant, `globex/tranibor-sandbox-dev#4` and `#6` went to production with the train
 (`R-2026.10.10-1`, `R-2026.10.10-2`) and their GitHub issues stayed open.
 """
 
@@ -22,7 +22,7 @@ from tranibor_testkit.orchestrator import Fixture
 
 pytestmark = pytest.mark.asyncio
 
-MARKER = "<!-- choregos:delivered -->"
+MARKER = "<!-- tranibor:delivered -->"  # ADR 0226
 
 
 async def _deliver(setup: Fixture, temporal_env: Any, worker_factory: Any) -> dict[str, Any]:

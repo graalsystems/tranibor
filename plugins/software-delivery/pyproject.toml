@@ -1,6 +1,6 @@
 [project]
 name = "tranibor-software-delivery"
-version = "0.29.5"
+version = "0.30.1"
 description = "The code of the software-delivery plugin: the gates that read a diff, a pipeline or a pull request, the facts they read, the release train, and the ci and cd connector types (ADR 0181)"
 requires-python = ">=3.12,<3.13"
 license = { text = "Apache-2.0" }
@@ -19,7 +19,7 @@ dependencies = [
 ]
 
 # The plugin's code half (ADR 0181 point 4): the API and the worker load it at start-up.
-[project.entry-points."choregos.plugins"]
+[project.entry-points."tranibor.plugins"]
 software-delivery = "tranibor_software_delivery.extension:register"
 
 [build-system]

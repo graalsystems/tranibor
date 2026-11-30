@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import copy
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 from datetime import timedelta
@@ -43,6 +44,7 @@ from .metric_series import (  # noqa: F401 - the names `metrics` has always expo
     declare_series,
     emitted_names,
     forget_series,
+    former_name,
 )
 from .services.personal_spaces import PERSONAL, is_personal
 
@@ -108,68 +110,68 @@ class PlatformCollector(Collector):
         # what an operator is connected to is to call `/edition` by hand, and nothing says it in
         # the history of the metrics.
         edition = GaugeMetricFamily(
-            "choregos_edition_info", "Edition that is running (ADR 0024)", labels=["edition", "version"]
+            "tranibor_edition_info", "Edition that is running (ADR 0024)", labels=["edition", "version"]
         )
         edition.add_metric([current_edition(), __version__], 1.0)
         yield edition
-        yield GaugeMetricFamily("choregos_runs_active", "Runs queued or running", value=s.runs_active)
-        g = GaugeMetricFamily("choregos_runs_total", "Runs by final state", labels=["status"])
+        yield GaugeMetricFamily("tranibor_runs_active", "Runs queued or running", value=s.runs_active)
+        g = GaugeMetricFamily("tranibor_runs_total", "Runs by final state", labels=["status"])
         for status, n in s.runs_total.items():
             g.add_metric([status], n)
         yield g
         yield HistogramMetricFamily(
-            "choregos_run_start_seconds",
+            "tranibor_run_start_seconds",
             "From the creation of a run to its start (last 30 days)",
             buckets=s.run_start[0],
             sum_value=s.run_start[1],
         )
         g = GaugeMetricFamily(
-            "choregos_cost_usd_total", "Spend in the ledger, USD", labels=["project", "stage", "model"]
+            "tranibor_cost_usd_total", "Spend in the ledger, USD", labels=["project", "stage", "model"]
         )
         for (project, stage, model), v in s.cost.items():
             g.add_metric([project, stage, model], v)
         yield g
         g = GaugeMetricFamily(
-            "choregos_project_daily_cost_usd", "Spend of the day (UTC) per project", labels=["project"]
+            "tranibor_project_daily_cost_usd", "Spend of the day (UTC) per project", labels=["project"]
         )
         for project, v in s.daily_cost.items():
             g.add_metric([project], v)
         yield g
         g = GaugeMetricFamily(
-            "choregos_project_daily_budget_usd", "Daily budget of the policy", labels=["project"]
+            "tranibor_project_daily_budget_usd", "Daily budget of the policy", labels=["project"]
         )
         for project, v in s.daily_budget.items():
             g.add_metric([project], v)
         yield g
         g = GaugeMetricFamily(
-            "choregos_first_pass_merge_rate", "Share of PRs merged on the first pass", labels=["project"]
+            "tranibor_first_pass_merge_rate", "Share of PRs merged on the first pass", labels=["project"]
         )
         for project, v in s.first_pass.items():
             g.add_metric([project], v)
         yield g
         yield HistogramMetricFamily(
-            "choregos_lead_time_seconds",
+            "tranibor_lead_time_seconds",
             "From the creation of a ticket to its closing (last 90 days)",
             buckets=s.lead_time[0],
             sum_value=s.lead_time[1],
         )
         g = GaugeMetricFamily(
-            "choregos_permission_denials_total", "Permission requests refused", labels=["project"]
+            "tranibor_permission_denials_total", "Permission requests refused", labels=["project"]
         )
         for project, v in s.denials.items():
             g.add_metric([project], v)
         yield g
         yield GaugeMetricFamily(
-            "choregos_memory_pending", "Memory facts awaiting validation", value=s.memory_pending
+            "tranibor_memory_pending", "Memory facts awaiting validation", value=s.memory_pending
         )
         g = GaugeMetricFamily(
-            "choregos_context_pack_empty_total", "Runs started with an empty context pack", labels=["project"]
+            "tranibor_context_pack_empty_total", "Runs started with an empty context pack", labels=["project"]
         )
         for project, v in s.context_pack_empty.items():
             g.add_metric([project], v)
         yield g
         g = GaugeMetricFamily(
-            "choregos_outpost_poll_conflicts_total",
+            "tranibor_outpost_poll_conflicts_total",
             "Alerts raised for a second poll under one outpost instance's key (ADR 0148)",
             labels=["org"],
         )
@@ -177,7 +179,7 @@ class PlatformCollector(Collector):
             g.add_metric([org], v)
         yield g
         g = GaugeMetricFamily(
-            "choregos_audit_export_lag_entries",
+            "tranibor_audit_export_lag_entries",
             "Audit entries written and not yet accepted by the SIEM sink (ADR 0207)",
             labels=["sink"],
         )
@@ -185,7 +187,7 @@ class PlatformCollector(Collector):
             g.add_metric([sink], v)
         yield g
         g = GaugeMetricFamily(
-            "choregos_audit_export_progress_timestamp_seconds",
+            "tranibor_audit_export_progress_timestamp_seconds",
             "When the SIEM sink's cursors last moved (ADR 0207)",
             labels=["sink"],
         )
@@ -199,8 +201,31 @@ class PlatformCollector(Collector):
 registry.register(PlatformCollector())
 
 
+class _WithFormerNames:
+    """The registry, each `tranibor_*` family followed by its `choregos_*` twin, the same samples under the
+    former name (ADR 0226, R9b; `metric_series.PREFIX` says why and what it costs). The twin is built at
+    exposure, from the family itself: a process counter and a snapshot gauge are counted once and served
+    twice, so the two names can never disagree."""
+
+    def __init__(self, source: CollectorRegistry) -> None:
+        self.source = source
+
+    def collect(self) -> Iterable[Any]:
+        for family in self.source.collect():
+            yield family
+            twin_name = former_name(family.name)
+            if twin_name is None:
+                continue
+            twin = copy.copy(family)
+            twin.name = twin_name
+            twin.samples = [
+                sample._replace(name=former_name(sample.name) or sample.name) for sample in family.samples
+            ]
+            yield twin
+
+
 def expose() -> bytes:
-    return generate_latest(registry)
+    return generate_latest(_WithFormerNames(registry))
 
 
 async def refresh() -> Snapshot:
@@ -223,6 +248,9 @@ async def refresh() -> Snapshot:
 
     now = utcnow()
     fresh = Snapshot()
+    # A demonstration history's rows were never measured (ADR 0216): no gauge counts them.
+    measured_run = Run.imported.is_(False)
+    measured_cost = CostLedger.imported.is_(False)
     async with session_scope(orgs="*") as session:
         everything = list((await session.execute(select(Project))).scalars())
         # A personal space is one person's (ADR 0134): never a label of its own, which would name a
@@ -231,15 +259,19 @@ async def refresh() -> Snapshot:
         projects = {p.id: p for p in everything if not is_personal(p)}
 
         active = await session.execute(
-            select(func.count()).select_from(Run).where(Run.status.in_(["queued", "running"]))
+            select(func.count()).select_from(Run).where(Run.status.in_(["queued", "running"]), measured_run)
         )
         fresh.runs_active = float(active.scalar_one())
-        by_status = await session.execute(select(Run.status, func.count()).group_by(Run.status))
+        by_status = await session.execute(
+            select(Run.status, func.count()).where(measured_run).group_by(Run.status)
+        )
         fresh.runs_total = {str(st): float(n) for st, n in by_status.all()}
 
         since = now - timedelta(days=30)
         started = await session.execute(
-            select(Run.created_at, Run.started_at).where(Run.started_at.is_not(None), Run.created_at >= since)
+            select(Run.created_at, Run.started_at).where(
+                Run.started_at.is_not(None), Run.created_at >= since, measured_run
+            )
         )
         durations = [max(0.0, (_aware(s) - _aware(c)).total_seconds()) for c, s in started.all() if s and c]
         fresh.run_start = _buckets(durations, START_SECONDS)
@@ -248,7 +280,8 @@ async def refresh() -> Snapshot:
             select(
                 CostLedger.project_id, CostLedger.stage_role, CostLedger.model, func.sum(CostLedger.cost_usd)
             )
-            .where(CostLedger.project_id.is_not(None))  # an organisation-level line has no project label
+            # An organisation-level line has no project label.
+            .where(CostLedger.project_id.is_not(None), measured_cost)
             .group_by(CostLedger.project_id, CostLedger.stage_role, CostLedger.model)
         )
         fresh.cost = {
@@ -258,7 +291,7 @@ async def refresh() -> Snapshot:
         midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
         today = await session.execute(
             select(CostLedger.project_id, func.sum(CostLedger.cost_usd))
-            .where(CostLedger.ts >= midnight, CostLedger.project_id.is_not(None))
+            .where(CostLedger.ts >= midnight, CostLedger.project_id.is_not(None), measured_cost)
             .group_by(CostLedger.project_id)
         )
         fresh.daily_cost = {slug.get(str(pid), "?"): float(total or 0.0) for pid, total in today.all()}
@@ -273,7 +306,9 @@ async def refresh() -> Snapshot:
 
         closed = await session.execute(
             select(WorkItem.created_at, WorkItem.closed_at).where(
-                WorkItem.closed_at.is_not(None), WorkItem.closed_at >= now - timedelta(days=90)
+                WorkItem.closed_at.is_not(None),
+                WorkItem.closed_at >= now - timedelta(days=90),
+                WorkItem.imported.is_(False),
             )
         )
         fresh.lead_time = _buckets(
@@ -288,6 +323,7 @@ async def refresh() -> Snapshot:
             .where(
                 RunEvent.type == "session/request_permission",
                 RunEvent.payload["allowed"].as_boolean().is_(False),
+                measured_run,
             )
             .group_by(Run.project_id)
         )
@@ -299,7 +335,9 @@ async def refresh() -> Snapshot:
         fresh.memory_pending = float(pending.scalar_one())
 
         empty: Counter[str] = Counter()
-        packs = await session.execute(select(Run.project_id, Run.context_pack).where(Run.created_at >= since))
+        packs = await session.execute(
+            select(Run.project_id, Run.context_pack).where(Run.created_at >= since, measured_run)
+        )
         for pid, pack in packs.all():
             if pack is not None and not (pack.get("facts") or pack.get("items") or pack.get("snippets")):
                 empty[slug.get(str(pid), "?")] += 1

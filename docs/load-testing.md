@@ -94,9 +94,9 @@ p95 in milliseconds; "before" is the first run below (0.29.4 images), "after" th
   timeouts, `QueuePool limit of size 10 overflow 5 reached` (10 in the API's log, 18 in the worker's).
 * **The knee moved from about 10 to about 20 users.** At 10 users every read is under one second at
   p95 (the slowest, the inbox, at 0.75 s). At 20 users the inbox crosses it (1.7 s) while the board
-  is at 0.77 s. **`/me/pending` is now the slowest hot route**: it keeps a per-item pattern (each
-  waiting request asks who may answer it and whether its mark is readable), named in the row
-  `board-batched-reads` and not fixed.
+  is at 0.77 s. **`/me/pending` was then the slowest hot route**: it kept a per-item pattern (each
+  waiting request asked who may answer it and whether its mark is readable); batched since, see
+  [the third run](#the-inbox-batched-third-run-same-day).
 * **PostgreSQL is now the busiest container**: 117 % CPU at 10 users, 145 to 158 % from 20 on, while
   the API process stays at one core (93 to 105 %). The next limits are the API's single process and
   the database's CPU, not a per-item query.
@@ -173,7 +173,120 @@ asked again at its next poll.
 | 100 | 105 (125) | 155 (191) | 30 (56) | 21 (41) | 10 (25) | 736 | 432 |
 
 The API process held about 720 MiB from the first step, against 224 to 257 MiB for the 0.29.4 image:
-the image is a different build of more recent code, and the difference was not investigated.
+the image is a different build of more recent code. It did not come back: the third and fourth runs'
+API held 229 to 282 MiB ([fourth run](#after-the-interpreter-fix-fourth-run-0300)).
+
+### The inbox batched (third run, same day)
+
+The rerun named `/me/pending` as the slowest hot route: for each waiting request it read the work item's
+workflow again (and parsed it), the project's slug, and whether the caller reads the restricted mark.
+`own_requests` now filters the requests a slice of 200 at a time (`assignees_of_requests` in
+`apps/api/src/tranibor_api/services/human_assignee.py`, `readable_ids`), and the governed actions read
+their work items and marks once per organisation: on SQLite an inbox of 44 waiting requests reads the
+same 14 statements as one of 4, where it read 84
+(`apps/api/tests/test_inbox_reads_at_once.py`, red on the code before). Then the same workload again,
+on a fresh install, with the API image built from that branch (the worker and console images of the
+rerun). Raw results:
+[`tools/load/results/2026-11-26-single-node-inbox.json`](../tools/load/results/2026-11-26-single-node-inbox.json).
+
+| Users | Reads/s (rerun → inbox batched) | Inbox p95 ms | Board p95 ms | Slowest read p95 ms | Reads failed |
+|--:|:--|:--|:--|:--|:--|
+| 1 | 3.1 → 3.4 | 220 → 60 | 85 → 101 | 220 → 101 | 0 → 0 |
+| 5 | 14.0 → 16.4 | 378 → 98 | 147 → 114 | 378 → 114 | 0 → 0 |
+| 10 | 22.5 → 28.6 | 747 → 188 | 312 → 236 | 747 → 236 | 0 → 0 |
+| 20 | 26.3 → 35.4 | 1719 → 604 | 765 → 850 | 1719 → 850 | 0 → 0 |
+| 50 | 25.0 → 38.1 | 3691 → 1692 | 2644 → 1991 | 3691 → 1991 | 0 → 0 |
+| 100 | 20.5 → 36.1 | 9664 → 4478 | 7432 → 4557 | 9664 → 4557 | 5 of 2,456 → 0 of 4,336 |
+
+* **Throughput up again by about half**, to about 36 to 38 reads per second from 20 users on; no read
+  and no creation failed in any step, 100 users included (the pool timeouts of the rerun are gone).
+* **The knee moved past 20 users**: at 20 every read is under one second at p95 (the board, now the
+  slowest again, at 0.85 s); at 50 none is (1.4 to 2.0 s).
+* The workflow kept up: 581 `approved` after the drain (360 in the rerun), 61 `awaiting_approval`, 18
+  `needs_human` (the budget note). PostgreSQL is the busiest container (143 to 180 % CPU from 20 users
+  on), the API process at one core (96 to 99 %); **one API process is now the limit**.
+* The API process held 235 to 282 MiB, against about 720 MiB in the rerun with the code before; the
+  fourth run held as little (below), so the 720 MiB was the rerun's build, not the code.
+
+### After the interpreter fix (fourth run, 0.30.0)
+
+The same workload once more, on a fresh install, with **all three images built here from `d5a6307f3`**
+(`main`, version 0.30.0: the inbox batched, #2323, and the interpreter started after the commit,
+#2327), the SkillSpector stage again from the published 0.29.4 image. Raw results:
+[`tools/load/results/2026-11-26-single-node-0.30.0.json`](../tools/load/results/2026-11-26-single-node-0.30.0.json).
+
+| Users | Reads/s (inbox batched → 0.30.0) | Inbox p95 ms | Board p95 ms | Slowest read p95 ms | Reads failed |
+|--:|:--|:--|:--|:--|:--|
+| 1 | 3.4 → 3.4 | 60 → 62 | 101 → 62 | 101 → 62 | 0 → 0 of 409 |
+| 5 | 16.4 → 16.4 | 98 → 77 | 114 → 98 | 114 → 98 | 0 → 0 of 1,975 |
+| 10 | 28.6 → 30.5 | 188 → 167 | 236 → 176 | 236 → 176 | 0 → 0 of 3,665 |
+| 20 | 35.4 → 44.5 | 604 → 506 | 850 → 538 | 850 → 538 | 0 → 0 of 5,340 |
+| 50 | 38.1 → 41.5 | 1692 → 1480 | 1991 → 1815 | 1991 → 1815 | 0 → 0 of 4,975 |
+| 100 | 36.1 → 39.4 | 4478 → 3613 | 4557 → 3653 | 4557 → 3653 | 0 → 0 of 4,724 |
+
+* **No "unknown work item" any more.** The worker logged none over the steps' 676 creations and the
+  two bursts below (140 more), where the first run logged 118 (#2291). The work item relay
+  logged nothing either: no start was lost, so it had nothing to make again.
+* **Throughput a little higher again**, about 40 to 44 reads per second from 20 users on, with no read
+  and no creation failed in any step; at 20 users every read is under 0.55 s at p95. One run on a
+  shared machine: the gain over the third run is within what a rerun can move, and is not claimed
+  for #2327.
+* **Memory: about 720 MiB was that one build's.** The API process held 229 to 263 MiB (202 MiB idle
+  before the run), as in the third run (235 to 282 MiB) and the first (224 to 257 MiB). Only the
+  rerun's image held about 720 MiB; it was not kept, so why stays unexplained, but it did not come back.
+* **The worker's pool is the next failure.** The worker logged 20 `QueuePool limit of size 10 overflow
+  5 reached` during the steps (the API none): the worker runs more activities at once than its pool has
+  connections ([bottleneck 3](#bottlenecks-seen)). The activities were retried; no work item was lost
+  to it (628 `approved`, 86 `awaiting_approval`, 28 `needs_human` after the drain). Not a leak: sampled
+  every 2 s at 20 users, the worker held at most 10 connections, none idle in a transaction for more
+  than a second. **Changed since (#2331)**: the worker's activities wait up to 120 s for a connection
+  instead of failing after 10 s: none timed out in [the fifth run](#the-worker-waits-for-a-connection-fifth-run-2026-11-27).
+* The approver's 41 refused decisions are its own 409, as in the rerun.
+
+Then the rerun's two bursts on another fresh install, with nothing else running:
+
+| Burst | Created (rerun → 0.30.0) | Decided within 300 s | After both bursts |
+|:--|:--|:--|:--|
+| 40 work items, 4 at a time | 40 of 40 in 3.1 s → 40 of 40 in 2.3 s | 34 → 27 | |
+| 100 work items, 10 at a time (same install, after the first) | 100 of 100 in 6.4 s → 100 of 100 in 8.7 s | 39 → 53 | 88 → 96 `approved`, 67 → 61 `needs_human`, 1 → 1 `received` |
+
+The same picture as the rerun: every creation holds, and the work items that did not reach a decision
+were parked by the daily budget (all 61 with "the stage `plan` did not start: 0.00 $ left (bound by
+project_day ...)", [the budget note](#bursts-rerun)). The worker logged no "unknown work item" and 39
+pool timeouts.
+
+### The worker waits for a connection (fifth run, 2026-11-27)
+
+The same workload on a fresh install, with **all three images built here from `fe49d492f`** (`main` after
+#2334: a worker's activities wait up to 120 s for one of its pooled connections instead of failing after
+the API's 10 s), the SkillSpector stage again from the published 0.29.4 image, nothing else running on the
+machine. Then the two bursts on another fresh install. Raw results:
+[`tools/load/results/2026-11-27-single-node-worker-pool.json`](../tools/load/results/2026-11-27-single-node-worker-pool.json).
+The worker's start logged `worker.activities_outnumber_connections activities=80 connections=15 wait_s=120`.
+
+| Users | Reads/s (fourth → fifth run) | Inbox p95 ms | Board p95 ms | Slowest read p95 ms | Reads failed |
+|--:|:--|:--|:--|:--|:--|
+| 1 | 3.4 → 3.2 | 62 → 335 | 62 → 99 | 62 → 335 | 0 → 0 of 385 |
+| 5 | 16.4 → 15.7 | 77 → 111 | 98 → 134 | 98 → 134 | 0 → 0 of 1,879 |
+| 10 | 30.5 → 27.4 | 167 → 261 | 176 → 299 | 176 → 299 | 0 → 0 of 3,294 |
+| 20 | 44.5 → 34.4 | 506 → 611 | 538 → 841 | 538 → 841 | 0 → 0 of 4,128 |
+| 50 | 41.5 → 39.6 | 1480 → 1703 | 1815 → 1909 | 1815 → 1909 | 0 → 0 of 4,757 |
+| 100 | 39.4 → 34.6 | 3613 → 4267 | 3653 → 4711 | 3653 → 4711 | 0 → 0 of 4,156 |
+
+| Burst | Created | Decided within 300 s | After both bursts |
+|:--|:--|:--|:--|
+| 40 work items, 4 at a time | 40 of 40 in 2.5 s | 27 | |
+| 100 work items, 10 at a time (same install) | 100 of 100 in 6.3 s | 40 | 80 `approved`, 73 `needs_human` (all the budget refusal), 1 `received` |
+
+* **No pool timeout in the worker any more**: 0 in the steps (20 in the fourth run) and 0 in the bursts
+  (39), and none in the API. No "unknown work item" either, and no read and no creation failed.
+* **Throughput did not rise with it**: 34 to 40 reads per second from 20 users on, against 39 to 44 in the
+  fourth run; at 20 users the slowest read's p95 is 0.84 s (0.54 s). The images differ by every merge in
+  between (S86, S87, #2334, #2343), and this is one run on a shared machine: the gap is not attributed to
+  #2334, nor ruled out. A first attempt, made while test suites ran on the same machine, read 20 to 30 reads
+  per second and five API pool timeouts at 100 users; it was discarded and is not in the table.
+* The 73 `needs_human` all carry the budget refusal ([the budget note](#bursts-rerun)); the approver's 409
+  are its own, as in every run.
 
 ### Bursts (rerun)
 
@@ -341,7 +454,13 @@ behind the CPU, they hold their connections, the 16th waits 10 s and answers HTT
 (`QueuePool limit of size 10 overflow 5 reached`): 76 such errors in the first run, and the worker
 logged the same error on its own pool (20 concurrent activities against a pool of 15; the worker's
 concurrency is a setting since S80-07a). The pool was not changed here: raising it moves the queue to
-PostgreSQL, which was already saturated.
+PostgreSQL, which was already saturated. **The worker's side changed since (#2331)**: one worker process
+runs `worker_max_concurrent_activities` activities on each of its queues (80 for the local install's
+four) against its 15 connections, so its activities now wait for a connection up to
+`TRANIBOR_WORKER_DB_POOL_TIMEOUT_S` (120 s, bounded by each activity's deadline) instead of failing
+after the API's 10 s and being retried from their start, and its start logs
+`worker.activities_outnumber_connections`. Measured in [the fifth run](#the-worker-waits-for-a-connection-fifth-run-2026-11-27):
+no pool timeout in the worker, steps or bursts. The API keeps its 10 s: a person waits on a request.
 
 **4. Concurrent creations on one project failed with HTTP 500 (found here, fixed since, #2284).**
 `internal_work_item_key` read `max(n) + 1` over the project's keys and the unique constraint
@@ -370,7 +489,15 @@ the interpreter is started inside the creating transaction, before its commit, a
 activity (`load_context`) can read before the row is visible, then retries (2 s, at most 5 attempts).
 The key race does not start interpreters: a creation that loses it fails at its `INSERT`, before the
 start (checked on PostgreSQL without the lock: 2 created, 2 interpreters started, none on a row that
-was not committed). It is a finding of its own, #2291; it is not fixed here.
+was not committed). It was a finding of its own, #2291, **fixed since**: `start_work_item`, given the
+creating session, asks Temporal for the interpreter once the transaction has committed (`after_commit`,
+ADR 0085), and a relay in every API replica (`services/work_item_relay.py`, on the actions' relay
+interval) starts again, idempotently, the interpreter of a new work item on which nothing has run when
+the start that followed its commit was lost. `apps/api/tests/test_interpreter_after_commit.py` proves
+that at the moment of the start another session finds the row, that a rolled-back creation starts
+nothing, and that a start refused by a Temporal that is down is made by the relay (red on the code
+before, on SQLite and on PostgreSQL). Measured in [the fourth run](#after-the-interpreter-fix-fourth-run-0300):
+the worker logged no "unknown work item".
 
 **5. Not a performance failure: `needs_human` on a budget refusal.** Under a burst of 100, 41
 work items ended in `needs_human` with this event: "the stage `plan` did not start: 0.00 $ left
@@ -397,9 +524,9 @@ read, so "how many work items a project runs at once in fakes mode" stays unmeas
 * **The console.** The Next.js server and the browser were not in the path, in either run (the rerun's
   console, built from `main`, relays to the API, but the generator called the API directly); neither
   were SSE streams (`/events/stream`), uploads, or the MCP and A2A doors.
-* **Every line of the image.** The rerun's images are built from `026bc3561`, except the SkillSpector
-  stage, taken from the published 0.29.4 image (the sandbox refuses its download); no measured route
-  runs it.
+* **Every line of the image.** The rerun's images are built from `026bc3561`, the fourth run's from
+  `d5a6307f3`, the fifth run's from `fe49d492f`, each except the SkillSpector stage, taken from the published 0.29.4 image (the sandbox
+  refuses its download); no measured route runs it.
 * **Other mixes.** A different ratio of reads and writes, other routes (audit export, costs,
   knowledge), other organisation sizes, or many organisations at once.
 * **A clean machine.** The generator and the platform share the CPUs, and `fsync` is off in the

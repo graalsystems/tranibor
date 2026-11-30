@@ -19,7 +19,7 @@ Allow **about twenty minutes** the first time (building the images), a node with
 
 ```bash
 make demo-up        # single-node kind cluster, namespace, git repository, ConfigMaps, chart
-make demo-images    # builds local/choregos-*:demo and LOADS them into the kind node
+make demo-images    # builds local/tranibor-*:demo and LOADS them into the kind node
 ```
 
 The demonstration chart expects local images (`imagePullPolicy: Never`): without
@@ -45,7 +45,7 @@ Say so when showing the dashboard.
 
 ```bash
 kubectl -n choregos create secret generic agent-provider-key --from-literal=ANTHROPIC_API_KEY=sk-ant-…
-helm upgrade choregos charts/choregos -n choregos -f charts/choregos/values/local.yaml \
+helm upgrade choregos charts/tranibor -n choregos -f charts/tranibor/values/local.yaml \
   -f demo/values-demo.yaml --set global.gateway.embedded=false --reuse-values
 make demo-seed GATEWAY=direct
 ```
@@ -113,8 +113,8 @@ kubectl -n choregos exec deploy/demo-git -- sh -c \
 ## Watching
 
 ```bash
-kubectl -n choregos logs -l choregos/run-id --tail=50 -f         # the agents at work
-kubectl -n choregos port-forward deploy/choregos-web 3000:3000   # the front end
+kubectl -n choregos logs -l tranibor/run-id --tail=50 -f         # the agents at work
+kubectl -n choregos port-forward deploy/tranibor-web 3000:3000   # the front end
 ```
 
 The demonstration repository can be read back from the cluster:

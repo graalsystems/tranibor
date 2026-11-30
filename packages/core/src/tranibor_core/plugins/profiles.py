@@ -184,6 +184,7 @@ def _strings(a: _Side, b: _Side, here: str, out: list[str]) -> None:
             out.append(
                 f"{here}: `{keyword}` is {b.schema[keyword]!r} for {b.label} "
                 f"but {a.schema.get(keyword)!r} for {a.label}"
+                f" (`{keyword}` is compared as written, not by meaning: copy the profile's)"
             )
 
 

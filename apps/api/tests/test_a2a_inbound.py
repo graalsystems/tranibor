@@ -171,7 +171,9 @@ async def test_a_resent_message_is_the_same_task(client: AsyncClient, project: d
     other = await _send(client, token, message_id="m-43")
     assert first["id"] == again["id"] != other["id"]
     assert first["status"]["state"] == "working"
-    assert first["metadata"]["choregos"]["project"] == "northwind:billing-api"
+    assert first["metadata"]["tranibor"]["project"] == "northwind:billing-api"
+    # Until 0.32.0 the block is written under the former key too, the same values (ADR 0226, R9c).
+    assert first["metadata"]["choregos"] == first["metadata"]["tranibor"]
     async with session_scope() as session:
         items = list((await session.execute(select(WorkItem))).scalars())
         calls = list((await session.execute(select(AuditLog).where(AuditLog.action == "a2a.call"))).scalars())
@@ -266,9 +268,9 @@ async def test_a_file_part_is_an_input_artefact_a_step_reads(
     order: list[str] = []
     real_start, real_record = door.start_work_item, door.record_input_file
 
-    async def start(owner: Any, item: Any) -> None:
+    async def start(owner: Any, item: Any, session: Any = None) -> None:
         order.append("start")
-        await real_start(owner, item)
+        await real_start(owner, item, session)
 
     async def record_file(session: Any, **kw: Any) -> Any:
         order.append(f"record {kw['stored'].name}")

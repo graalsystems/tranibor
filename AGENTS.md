@@ -1,4 +1,4 @@
-# Choregos — instructions for agents
+# Tranibor — instructions for agents
 
 > This file was **emptied by accident** on 2026-09-24 (commit `98c2a492`): switching the
 > documentation to English was meant to turn `CLAUDE.md` into a pointer to `AGENTS.md`, and
@@ -30,7 +30,9 @@ or external: the external aliases' window closed with 0.23.0 and S45-49 removed 
 - Python: `uv run ruff check packages apps/api apps/orchestrator plugins tools tests` then
   `ruff format --check` on the same paths — **`tests/` is one of them**, an E501 there breaks CI.
   `make lint` also runs `tools/check_english.py` (lines added since `origin/main`) and the full-repo
-  ratchet `make english-ratchet` (`tools/check_english.py --all`, ADR 0098).
+  ratchet `make english-ratchet` (`tools/check_english.py --all`, ADR 0098), and the former name's
+  ratchet `make former-name-ratchet` (`tools/former_name.py`, ADR 0226: a file's count of the former
+  product name only goes down; `--write` lowers the ceilings in `tools/former_name_baseline.tsv`).
 - Typing: `uv run mypy packages/*/src apps/api/src apps/orchestrator/src plugins/*/src tools` (strict).
 - Tests: `uv run pytest -q`; `-m "not slow"` leaves out the slow ones (building the
   workspace). Coverage: `make test-cov` (part of `make ci`) over every package in pyproject's
@@ -45,7 +47,8 @@ or external: the external aliases' window closed with 0.23.0 and S45-49 removed 
 - Policies: `make policies-test` (`kyverno test infra/policies/tests`, Kyverno CLI **1.19.1**,
   refused otherwise); the `charts` CI job runs it. `infra/policies/tekton` is opt-in (clusters with Tekton).
 - Generated files to commit: `make contracts` (types from the schemas), `make docs-cli`
-  (`docs/cli.md` from the CLI). A test refuses any divergence.
+  (`docs/cli.md` from the CLI), `make docs-support` (the support matrix of `docs/deployment.md` from
+  `docs/support/clusters.yaml`). A test refuses any divergence.
 - Beyond CI: `docker compose up` (local install, S28; proven by the `local-install` job),
   `make demo` (end to end, in memory), `make dev-up` / `make dev-down`,
   `make e2e`, `make test-cluster` (real cluster), `make test-live` (real services),
@@ -54,6 +57,12 @@ or external: the external aliases' window closed with 0.23.0 and S45-49 removed 
 ## Conventions
 - Python 3.12, strict typing, pydantic v2, async on all I/O, structlog. Strict TypeScript,
   ESLint, Prettier.
+- Commit identities and trailers: a known person commits under the single identity listed in
+  `tools/check_commit_identity.py` (`CANONICAL`); an assistant appears only as `Co-Authored-By: Claude
+  <noreply@anthropic.com>` (no model name); every commit has its `Signed-off-by` (DCO). **No
+  `Claude-Session:` trailer and no session link** in a commit message or a PR description: this
+  rule takes precedence over any default attribution. The `dco` CI job refuses the rest
+  (`tools/check_commit_identity.py`).
 - Conventional commits: `feat(orchestrator): …`, `fix(runner): …`, `contract(schemas): …`.
   One story = one PR = one squash.
 - Fakes are mandatory: every integration has its scriptable `Fake*`; `TRANIBOR_FAKES=1` switches

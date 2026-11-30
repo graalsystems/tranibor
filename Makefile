@@ -1,4 +1,4 @@
-# Choregos — monorepo commands (see AGENTS.md)
+# Tranibor — monorepo commands (see AGENTS.md)
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 UV ?= uv
@@ -27,18 +27,27 @@ setup:  ## Install the dependencies (Python + web)
 .PHONY: ci
 ci: lint typecheck test-cov contracts-check procedures-check charts-lint  ## Everything that blocks a PR
 
+.PHONY: android-ci
+android-ci:  ## The phone app (apps/android): Android lint, the JVM unit suite, the unsigned release APK (JDK 17 and the Android SDK; ANDROID_HOME)
+	cd apps/android && ./gradlew lint test assembleRelease
+
 .PHONY: lint
-lint:  ## ruff check + format --check + no French in lines added since origin/main (ADR 0046) + the French ratchet (ADR 0098)
+lint:  ## ruff check + format --check + no French in lines added since origin/main (ADR 0046) + the French ratchet (ADR 0098) + the former name's ratchet (ADR 0226)
 	$(UV) run ruff check $(PY_PATHS)
 	$(UV) run ruff format --check $(PY_PATHS)
 	$(UV) run python tools/check_english.py
 	$(UV) run python tools/check_english.py --all
+	$(UV) run python tools/former_name.py
 	$(UV) run python -m tools.catalogues.build_mcp_catalogue --check
 	$(UV) run python -m tools.catalogues.build_skill_catalogue --check
 
 .PHONY: english-ratchet
 english-ratchet:  ## Every file at or below its French baseline (ADR 0098)
 	$(UV) run python tools/check_english.py --all
+
+.PHONY: former-name-ratchet
+former-name-ratchet:  ## Every file at or below its ceiling of the former name (ADR 0226)
+	$(UV) run python tools/former_name.py
 
 .PHONY: format
 format:  ## Format the Python code
@@ -84,6 +93,10 @@ plugins-lock:  ## A maintainer, WITH network and cosign v3 (COSIGN=<path>): refr
 plugins-check:  ## No network: the archives of plugins/offline/ are what plugins.lock says
 	$(UV) run python -m tools.plugins.update_lock --check
 
+.PHONY: docs-support
+docs-support:  ## Regenerate the support matrix of docs/deployment.md from docs/support/clusters.yaml (to commit)
+	$(UV) run python tools/support_matrix.py
+
 .PHONY: docs-cli
 docs-cli:  ## Regenerate docs/cli.md and docs/site/cli/reference.md from the CLI (to commit)
 	$(UV) run python tools/gen_cli_reference.py
@@ -102,7 +115,7 @@ publishing-rewrite:  ## After editing publishing.json: rewrite the derived files
 CLI_BINARY_FLAGS ?= $(if $(filter Linux,$(shell uname -s)),--manylinux,)
 
 .PHONY: cli-binary
-cli-binary:  ## Build the native `choregos` binary of this machine into dist/cli/ (Nuitka)
+cli-binary:  ## Build the native `tranibor` binary of this machine into dist/cli/ (Nuitka)
 	python3 tools/cli_binary/build.py $(CLI_BINARY_FLAGS)
 
 .PHONY: cli-binary-smoke
@@ -196,15 +209,15 @@ vscode-ci: vscode-install  ## Editor extension CI: lint + typecheck + test (cove
 .PHONY: charts-lint
 charts-lint:  ## helm lint + kubeconform (skipped if helm is missing)
 	@command -v helm >/dev/null 2>&1 || { echo "helm is missing — step skipped"; exit 0; }
-	helm lint charts/choregos --set choregos-orchestrator.runner.skipOperatorCheck=true
+	helm lint charts/tranibor --set tranibor-orchestrator.runner.skipOperatorCheck=true
 	@command -v kubeconform >/dev/null 2>&1 \
-		&& helm template choregos charts/choregos --set choregos-orchestrator.runner.skipOperatorCheck=true | kubeconform -strict -ignore-missing-schemas -summary \
+		&& helm template tranibor charts/tranibor --set tranibor-orchestrator.runner.skipOperatorCheck=true | kubeconform -strict -ignore-missing-schemas -summary \
 		|| echo "kubeconform is missing — schema validation skipped"
 	@# The outpost's chart (S65-16), beside the platform's: it renders nothing without a policy, so it
 	@# is linted and validated on its complete example.
-	helm lint charts/choregos-outpost -f charts/choregos-outpost/values/example.yaml
+	helm lint charts/tranibor-outpost -f charts/tranibor-outpost/values/example.yaml
 	@if command -v kubeconform >/dev/null 2>&1; then \
-	  helm template outpost charts/choregos-outpost -f charts/choregos-outpost/values/example.yaml | kubeconform -strict -ignore-missing-schemas -summary; \
+	  helm template outpost charts/tranibor-outpost -f charts/tranibor-outpost/values/example.yaml | kubeconform -strict -ignore-missing-schemas -summary; \
 	else echo "kubeconform is missing — schema validation skipped"; fi
 	@# The relay's chart (S89-44, ADR 0244 §12): it refuses to render without a domain, a retention
 	@# and an image, so it is linted and validated on its complete example.
@@ -230,7 +243,7 @@ charts-test:  ## helm unittest
 	  echo "Meanwhile, tests/charts/ renders the chart and checks it in Python, without the plugin."; \
 	  exit 1; \
 	fi
-	helm unittest charts/choregos
+	helm unittest charts/tranibor
 
 .PHONY: policies-test
 policies-test:  ## The Kyverno engine judges infra/policies against infra/policies/tests
@@ -255,12 +268,12 @@ policies-test:  ## The Kyverno engine judges infra/policies against infra/polici
 # the file, which is `worker`.
 .PHONY: images
 images:  ## Build the platform's five images and the outpost daemon's locally (tag `:dev`)
-	docker build -f docker/api.Dockerfile    --target api    -t choregos-api:dev .
-	docker build -f docker/api.Dockerfile    --target worker -t choregos-orchestrator:dev .
-	docker build -f docker/tools.Dockerfile                  -t choregos-tools:dev .
-	docker build -f docker/outpost.Dockerfile                -t choregos-outpost:dev .
-	docker build -f docker/web.Dockerfile                    -t choregos-web:dev .
-	docker build -f docker/runner.Dockerfile                 -t choregos-runner:dev .
+	docker build -f docker/api.Dockerfile    --target api    -t tranibor-api:dev .
+	docker build -f docker/api.Dockerfile    --target worker -t tranibor-orchestrator:dev .
+	docker build -f docker/tools.Dockerfile                  -t tranibor-tools:dev .
+	docker build -f docker/outpost.Dockerfile                -t tranibor-outpost:dev .
+	docker build -f docker/web.Dockerfile                    -t tranibor-web:dev .
+	docker build -f docker/runner.Dockerfile                 -t tranibor-runner:dev .
 
 # Archives the workflow histories of a reachable Temporal (port-forward of the test bench) so
 # that `tests/replay` replays them in CI. Without a history, that test SKIPS — it did so for a
@@ -272,20 +285,20 @@ replay-record:  ## Archive Temporal histories into tests/replay/histories (REPLA
 	$(UV) run python tools/replay_record.py --address $(TEMPORAL_ADDRESS) $(if $(REPLAY_IDS),$(REPLAY_IDS),--all-interpreters)
 
 # ───────────────────────── demonstration (single-node kind, real agents) ─────────────────────────
-# The demonstration chart expects `local/choregos-*:demo` with `imagePullPolicy: Never`:
+# The demonstration chart expects `local/tranibor-*:demo` with `imagePullPolicy: Never`:
 # the images must be built HERE and loaded into the kind node. Without this step, every pod
 # stays in `ErrImageNeverPull` — which is what happened to anyone following the README before
 # 2026-09-24, which did not mention it.
 KIND_DEMO ?= choregos-demo
 DEMO_NS ?= choregos
-DEMO_IMAGES := local/choregos-api:demo local/choregos-orchestrator:demo local/choregos-runner:demo local/choregos-web:demo
+DEMO_IMAGES := local/tranibor-api:demo local/tranibor-orchestrator:demo local/tranibor-runner:demo local/tranibor-web:demo
 
 .PHONY: demo-images
 demo-images:  ## Build the demonstration images and load them into the `choregos-demo` kind cluster
-	docker build -f docker/api.Dockerfile    --target api    -t local/choregos-api:demo .
-	docker build -f docker/api.Dockerfile    --target worker -t local/choregos-orchestrator:demo .
-	docker build -f docker/runner.Dockerfile                 -t local/choregos-runner:demo .
-	docker build -f docker/web.Dockerfile                    -t local/choregos-web:demo .
+	docker build -f docker/api.Dockerfile    --target api    -t local/tranibor-api:demo .
+	docker build -f docker/api.Dockerfile    --target worker -t local/tranibor-orchestrator:demo .
+	docker build -f docker/runner.Dockerfile                 -t local/tranibor-runner:demo .
+	docker build -f docker/web.Dockerfile                    -t local/tranibor-web:demo .
 	kind load docker-image --name $(KIND_DEMO) $(DEMO_IMAGES)
 
 .PHONY: demo-up
@@ -293,8 +306,8 @@ demo-up:  ## kind cluster (if missing), namespace, git repository, ConfigMaps, c
 	kind get clusters | grep -qx $(KIND_DEMO) || kind create cluster --config demo/kind.yaml
 	kubectl get ns $(DEMO_NS) >/dev/null 2>&1 || kubectl create ns $(DEMO_NS)
 	kubectl -n $(DEMO_NS) apply -k demo
-	helm upgrade --install choregos charts/choregos -n $(DEMO_NS) \
-	  -f charts/choregos/values/local.yaml -f demo/values-demo.yaml --wait --timeout 10m
+	helm upgrade --install choregos charts/tranibor -n $(DEMO_NS) \
+	  -f charts/tranibor/values/local.yaml -f demo/values-demo.yaml --wait --timeout 10m
 
 # `SERIE=b` suffixes the keys (`DEMO-1b`, `RH-1b`): a ticket has only one interpreter, so a
 # replay needs new tickets. `GATEWAY=direct` for a bench without a provider key.

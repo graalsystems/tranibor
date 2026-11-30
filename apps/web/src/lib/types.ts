@@ -169,9 +169,9 @@ export type {
   JourneyStep,
   ContextBreakdown,
   RunContext,
-} from "@choregos/contracts/api";
+} from "@tranibor/contracts/api";
 
-import type { Operations } from "@choregos/contracts/api";
+import type { Operations } from "@tranibor/contracts/api";
 
 export type {
   Action,
@@ -201,7 +201,7 @@ export type {
   ProjectOperation,
   ProjectOrgConnector,
   ProjectRequirement,
-} from "@choregos/contracts/api";
+} from "@tranibor/contracts/api";
 
 /** The agent registry and the skill library (ADR 0033). */
 export type {
@@ -295,7 +295,7 @@ export type {
   SkillSources,
   SkillUpdate,
   SkillVersion,
-} from "@choregos/contracts/api";
+} from "@tranibor/contracts/api";
 
 /** The organisation's model catalogue (ADR 0060). */
 export type {
@@ -308,10 +308,10 @@ export type {
   ModelSyncResult,
   ModelTiers,
   UsableModel,
-} from "@choregos/contracts/api";
+} from "@tranibor/contracts/api";
 
 /** One revision of a named output of a work item (ADR 0049). */
-export type { Artifact } from "@choregos/contracts/schemas";
+export type { Artifact } from "@tranibor/contracts/schemas";
 /** Knowledge bases (ADR 0051). */
 export type {
   KnowledgeBase,
@@ -332,7 +332,7 @@ export type {
   KnowledgeSource,
   KnowledgeSourceCreate,
   KnowledgeSourcePatch,
-} from "@choregos/contracts/api";
+} from "@tranibor/contracts/api";
 
 /** The agents' lists, one page at a time (ADR 0206). */
 export type {
@@ -343,7 +343,7 @@ export type {
   AgentReleasePage,
   AgentRunPage,
   ConversationCandidatePage,
-} from "@choregos/contracts/api";
+} from "@tranibor/contracts/api";
 
 /** The organisation's memory A/B report and the platform's gateway keys (S47-18). */
 export type {
@@ -366,7 +366,7 @@ export type {
   RunEventPage,
   RunPage,
   TimelinePage,
-} from "@choregos/contracts/api";
+} from "@tranibor/contracts/api";
 
 /** Named memories, global and project, and an agent's bindings to them (S40-11, ADR 0075). */
 export type {
@@ -378,7 +378,7 @@ export type {
   MemoryStorePatch,
   MemoryStoreUser,
   ProjectMemoryCreate,
-} from "@choregos/contracts/api";
+} from "@tranibor/contracts/api";
 
 /** An administration section declared by an extension, and its blocks (ADR 0032). */
 export type {
@@ -387,7 +387,7 @@ export type {
   UiManifestForm as AdminForm,
   UiManifestSecretOnce as AdminSecretOnce,
   UiManifestTable as AdminTable,
-} from "@choregos/contracts/schemas";
+} from "@tranibor/contracts/schemas";
 
 /** The running edition and what it allows itself (ADR 0024): the response of `GET /edition`. */
 export type Edition = Operations["edition"]["response"];
@@ -406,6 +406,13 @@ export type {
   PluginInstallPending,
   PluginKept,
   PluginList,
+  PluginProfile,
+  PluginProfileImplementation,
+  PluginProfileList,
+  PluginProfileTool,
+  PluginServerInstance,
+  PluginServerInstanceCreate,
+  PluginServerInstanceList,
   PluginSource,
   PluginSourceEntry,
   PluginSources,
@@ -413,7 +420,7 @@ export type {
   PluginUninstallResult,
   PluginUpgrade,
   PluginUpgradeResult,
-} from "@choregos/contracts/api";
+} from "@tranibor/contracts/api";
 
 /** The organisation's own groups (ADR 0160): `internal`, written here, or `scim`, pushed by an identity provider. */
 export type {
@@ -425,7 +432,7 @@ export type {
   OrgGroupMemberList,
   OrgGroupSource,
   OrgGroupUpdate,
-} from "@choregos/contracts/api";
+} from "@tranibor/contracts/api";
 
 /** Outposts (ADR 0147): places a person enrols, which only dial out, their instances and their calls. */
 export type {
@@ -446,7 +453,7 @@ export type {
   OutpostList,
   OutpostRefusalCode,
   OutpostStatus,
-} from "@choregos/contracts/api";
+} from "@tranibor/contracts/api";
 
 // The embedded assistant (S63-12).
 export type {
@@ -455,4 +462,4 @@ export type {
   Conversation,
   ConversationAction,
   ConversationActionList,
-} from "@choregos/contracts/api";
+} from "@tranibor/contracts/api";

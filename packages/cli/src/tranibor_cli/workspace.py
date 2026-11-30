@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The workspace of `choregos chat` (ADR 0154 §2, §8, §9; ADR 0187 §1), drawn with Textual.
+"""The workspace of `tranibor chat` (ADR 0154 §2, §8, §9; ADR 0187 §1), drawn with Textual.
 
 One screen of tabs, from routes that exist on `main` (ADR 0154 §4), under a one-line header
 (`org · assistant`, then `N running · N waiting for you · amount today`):
@@ -7,7 +7,7 @@ One screen of tabs, from routes that exist on `main` (ADR 0154 §4), under a one
 - **1 Conversation**: a durable conversation of ADR 0134, streamed, and a one-line composer `›` with the
   conversation's cost at its right. Ending the turn closes the stream, which cancels it on the platform
   (S63-04b).
-- **2 Activity**: the same board and the same lines as `choregos activity` (`activity.Board`,
+- **2 Activity**: the same board and the same lines as `tranibor activity` (`activity.Board`,
   `activity.group`, `activity.line`), kept live by the activity stream. `x` stops the run or the work item
   under the cursor, always with a reason (ADR 0142 §2).
 - **3 Projects**: every project the person may read (S67-23).
@@ -34,10 +34,12 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import os
+import shlex
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import partial
+from pathlib import Path
 from typing import Any, ClassVar
 
 import httpx
@@ -57,7 +59,7 @@ from textual.widgets import ContentSwitcher, Footer, Input, OptionList, Static, 
 from textual.widgets.option_list import Option
 from textual.widgets.tree import TreeNode
 
-from . import activity, decide, fuzzy, money, run_activity, theme
+from . import activity, attachments, decide, fuzzy, money, run_activity, theme
 from .client import ApiError, AsyncClient, Profile
 from .live import _workflow as default_workflow  # the command's own pick: same rule, same words
 from .live_app import LiveFlowPane
@@ -303,16 +305,22 @@ class TextScreen(ModalScreen[str | None]):
 
     BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "dismiss(None)", "Back")]
 
-    def __init__(self, title: str, placeholder: str, problem: str) -> None:
+    def __init__(
+        self,
+        title: str,
+        placeholder: str,
+        problem: str,
+        hint: str = "Enter sends the line on to the decision · Esc goes back",
+    ) -> None:
         super().__init__()
-        self.heading, self.placeholder, self.problem = title, placeholder, problem
+        self.heading, self.placeholder, self.problem, self.hint = title, placeholder, problem, hint
 
     def compose(self) -> ComposeResult:
         with Vertical(id="dialog"):
             yield Static(Text(self.heading, style="bold"))
             yield Input(placeholder=self.placeholder, id="line", max_length=2000)
             yield Static("", id="problem")
-            yield Static("Enter sends the line on to the decision · Esc goes back")
+            yield Static(self.hint)
 
     @on(Input.Submitted, "#line")
     def submit(self, event: Input.Submitted) -> None:
@@ -461,7 +469,7 @@ class PaletteScreen(ModalScreen[Entry | None]):
 
 
 class Workspace(App[None]):
-    TITLE = "choregos"
+    TITLE = "tranibor"
     ENABLE_COMMAND_PALETTE = False
     CSS = """
     Screen { layout: vertical; background: ansi_default; }
@@ -658,8 +666,19 @@ class Workspace(App[None]):
         "live": "#live-view",  # the pane takes it once it is mounted (`open_live`)
     }
 
+    @property
+    def screens_gone(self) -> bool:
+        """The app is closing: its screen stack is empty, and `self.screen` would raise `ScreenStackError`.
+
+        A message queued before the exit (a highlight, a resize, a read that lands) is still handled after
+        the last screen went (#2306): what draws or refreshes the bindings then has nothing to draw on.
+        """
+        return not self.screen_stack
+
     def on_resize(self, event: Any) -> None:
         """Below `CONTEXT_MIN` columns the context pane folds away: the main view takes the width."""
+        if self.screens_gone:
+            return
         self.screen.set_class(event.size.width < CONTEXT_MIN, "-narrow")
         self._tab_gap = 2 if event.size.width < 90 else 4
         self.draw_tabs()
@@ -723,7 +742,7 @@ class Workspace(App[None]):
         note.display = True
 
     async def open_live(self) -> None:
-        """Draw the live flow of the project's default workflow: `choregos live`'s pane, the same widget."""
+        """Draw the live flow of the project's default workflow: `tranibor live`'s pane, the same widget."""
         project = self._live_project()
         if project is None:
             pane = self._live_pane()
@@ -939,6 +958,8 @@ class Workspace(App[None]):
         self.draw_context()
 
     def redraw(self) -> None:
+        if self.screens_gone:  # a read that lands while the workspace closes
+            return
         self.draw_header()
         self.draw_tabs()
         self.draw_tree()
@@ -1482,6 +1503,8 @@ class Workspace(App[None]):
     @on(OptionList.OptionHighlighted)
     @on(Tree.NodeHighlighted)
     def selection_moved(self, event: Any) -> None:
+        if self.screens_gone:  # a highlight still queued as the workspace closes (#2306)
+            return
         self.draw_context()
         self.refresh_bindings()  # `r` is in the footer only on what can be relaunched
 
@@ -1804,6 +1827,10 @@ class Workspace(App[None]):
         text = event.value.strip()
         if not text:
             return
+        if text == "/attach" or text.startswith("/attach "):
+            event.input.value = ""
+            self.run_worker(self.attach_typed(text.removeprefix("/attach")), exit_on_error=False)
+            return
         if self._turn_running:
             self.notify("a turn is running: Esc cancels it", severity="warning")
             return
@@ -1865,7 +1892,7 @@ class Workspace(App[None]):
         return f"✓ {tokens}"
 
     async def after_turn(self) -> None:
-        """The turn's writes and the conversation's cost, as `choregos ask` reads them after it."""
+        """The turn's writes and the conversation's cost, as `tranibor ask` reads them after it."""
         await self.refresh_decisions()
         if self.conversation_id:
             summary = await self._read(f"/me/conversations/{self.conversation_id}")
@@ -1941,6 +1968,109 @@ class Workspace(App[None]):
                 self.action_new_conversation()
             self.show_welcome() if not self.conversation_id else self.draw_header()
 
+    # ───────────────────────────── handing files to a work item (S85-19) ─────────────────────────────
+
+    async def work_item_in_focus(self) -> tuple[str, str] | None:
+        """`(id, label)` of the work item a file would go to, or `None`. On the Projects tab it is the item
+        under the cursor or open; anywhere else it is the one the last confirmed launch of the conversation
+        created. A conversation has no file route of its own (ADR 0201): files belong to work items."""
+        if self.current_view == "projects" and self.depth >= 1:
+            if self.depth >= 2 and self.item:
+                picked: dict[str, Any] | None = self.item
+            else:
+                where = self._highlighted(self.query_one("#projects-list", DrillList))
+                picked = next((i for i in self.items or [] if str(i["id"]) == where), None)
+            if picked:
+                return str(picked["id"]), str(picked["tracker_key"])
+        if not self.conversation_id:
+            return self._open_item()
+        listed = await self._read(f"/me/conversations/{self.conversation_id}/actions")
+        launches = [
+            a
+            for a in (listed or {}).get("items") or []
+            if a.get("kind") == "launch"
+            and a.get("status") == "executed"
+            and (a.get("result") or {}).get("work_item_id")
+        ]
+        if not launches:
+            return self._open_item()
+        last = max(launches, key=lambda a: str(a.get("executed_at") or a.get("created_at") or ""))
+        result = last["result"]
+        return str(result["work_item_id"]), str(result.get("work_item_key") or result["work_item_id"])
+
+    def _open_item(self) -> tuple[str, str] | None:
+        """The work item open in the Projects tab, left there when another tab is on show."""
+        if self.depth >= 2 and self.item:
+            return str(self.item["id"]), str(self.item["tracker_key"])
+        return None
+
+    NO_FOCUS = (
+        "no work item in focus: select one in the Projects tab, or confirm the launch of one in the "
+        "conversation (files are handed to work items, not to conversations)"
+    )
+
+    async def attach_typed(self, argument: str) -> None:
+        """`/attach <path>...` typed in the composer."""
+        try:
+            words = shlex.split(argument)
+        except ValueError as exc:
+            self.notify(f"/attach: {exc}", severity="error")
+            return
+        if not words:
+            self.notify("usage: /attach <path> [<path>...]", severity="warning")
+            return
+        await self.attach_to_focus([Path(w) for w in words])
+
+    async def attach_to_focus(self, paths: list[Path]) -> None:
+        focus = await self.work_item_in_focus()
+        if focus is None:
+            self.outcome = self.NO_FOCUS
+            self.notify(self.NO_FOCUS, title="nothing attached", severity="warning", timeout=12)
+            return
+        item_id, label = focus
+        try:
+            uploads = await asyncio.to_thread(attachments.read_uploads, paths)
+            rows = await self.api.post(attachments.attach_path(item_id), files=[u.part() for u in uploads])
+        except attachments.AttachError as exc:
+            self.outcome = str(exc)
+            self.notify(self.outcome, title="nothing attached", severity="error", timeout=15)
+            return
+        except ApiError as exc:
+            self.outcome = attachments.explain(exc)
+            self.notify(self.outcome, title=f"{label}: files refused", severity="error", timeout=20)
+            return
+        except httpx.TransportError as exc:
+            self.outcome = str(exc) or type(exc).__name__
+            self.notify(self.outcome, title="files not sent", severity="error", timeout=20)
+            return
+        self.outcome = f"{len(rows or [])} file(s) handed to {label}"
+        self.notify(f"✓ {self.outcome}: " + ", ".join(attachments.attached_summary(rows or [])))
+
+    def action_attach(self) -> None:
+        """The palette's entry: say which work item is in focus, ask for a path, hand it."""
+        self.run_worker(self.ask_attach(), exit_on_error=False)
+
+    async def ask_attach(self) -> None:
+        focus = await self.work_item_in_focus()
+        if focus is None:
+            self.outcome = self.NO_FOCUS
+            self.notify(self.NO_FOCUS, title="nothing attached", severity="warning", timeout=12)
+            return
+
+        def chosen(line: str | None) -> None:
+            if line:
+                self.run_worker(self.attach_typed(line), exit_on_error=False)
+
+        self.push_screen(
+            TextScreen(
+                f"Hand files to {focus[1]}",
+                "path (quote one with spaces; several are separated by spaces)",
+                "a path is required: nothing was sent",
+                hint="Enter hands the files to the work item · Esc goes back",
+            ),
+            chosen,
+        )
+
     # ───────────────────────────── the palette (S67-24) ─────────────────────────────
 
     def action_palette(self) -> None:
@@ -1961,6 +2091,7 @@ class Workspace(App[None]):
             Entry("command", "Decide what waits for me", "F2", self.action_decide),
             Entry("command", "Stop the selected run or item", "x", self._stop_from_palette),
             Entry("command", "Relaunch the selected failed run or item", "r", self._relaunch_from_palette),
+            Entry("command", "Attach a file to the work item in focus", "/attach", self.action_attach),
             Entry("command", "New conversation", "Ctrl-N", self.action_new_conversation),
             Entry("command", "Open a conversation", "Ctrl-O", self.action_conversations),
             Entry("command", "Choose the assistant", "Ctrl-A", self.action_assistants),

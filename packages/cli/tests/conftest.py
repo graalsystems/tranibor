@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from tranibor_testkit import cli_width
 
 try:  # pytest-textual-snapshot 1.0 names the extension `_file_extension`; syrupy 5+ reads `file_extension`
     from pytest_textual_snapshot import SVGImageExtension
@@ -27,12 +28,25 @@ def _no_real_profile(
     from tranibor_cli import client
 
     monkeypatch.setattr(client, "CONFIG_PATH", tmp_path / "no-profile.json")
+    # The former profile (ADR 0226 R5) is read only beside the default one; never the developer's either.
+    monkeypatch.setattr(client, "FORMER_CONFIG_PATH", tmp_path / "no-former-profile.json")
     # Everything else derived from the home directory (profile, version-check cache, tokens) too (#1777).
     home = tmp_path_factory.mktemp("home")  # not under `tmp_path`: tests list that directory
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
     monkeypatch.setenv("XDG_CACHE_HOME", str(home / ".cache"))
     monkeypatch.delenv("TRANIBOR_CONFIG", raising=False)
+
+
+#: The width every CLI test's output is drawn at, whatever the terminal that runs the suite (#2280).
+TEST_COLUMNS = cli_width.TEST_COLUMNS
+
+
+@pytest.fixture(autouse=True)
+def _a_terminal_width_of_its_own(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A console built while `COLUMNS` was set keeps that width for good: each test gives every CLI console
+    # back the width of the environment (`tranibor_testkit.cli_width`, shared with the API suite, #2356).
+    cli_width.cli_consoles_follow_the_environment(monkeypatch)
 
 
 @pytest.fixture(autouse=True)

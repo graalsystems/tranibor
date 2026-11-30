@@ -12,8 +12,9 @@ the Job the executor posts, and these tests fail when they part again:
 - a Job's pod carries every label of the warm pool's pod, and the warm pool's pod every label of a
   Job's pod but the run's own identifier;
 - every NetworkPolicy the chart renders selects both shapes or neither;
-- the run-pod selector a platform is told to use (`choregos/sandbox: "true"`, docs/deployment.md)
-  selects both.
+- the run-pod selector a platform is told to use (`tranibor/sandbox: "true"`, docs/deployment.md), and
+  the former one an operator's policy written before 0.30.0 holds (`choregos/sandbox: "true"`), select
+  both (ADR 0226, R9b: the label is written under both keys for the window).
 """
 
 from __future__ import annotations
@@ -26,17 +27,21 @@ from typing import Any
 import pytest
 import yaml
 from tranibor_adapters.executor.k8s_job import RUNNER_POD_LABELS, KubernetesJobExecutor
+from tranibor_adapters.executor.tekton import AGENT_STAGE, TektonExecutor
 from tranibor_core.domain import StageJobSpec
 
 from .conftest import OPERATOR_API
 from .test_single_node_agent_network import _selects
 
-CHART = pathlib.Path(__file__).resolve().parents[2] / "charts" / "choregos"
+CHART = pathlib.Path(__file__).resolve().parents[2] / "charts" / "tranibor"
 #: What a platform that holds agent pods by a policy of its own selects (for example an operator's
 #: `choregos-sandbox-egress` and `choregos-sandbox-assignment`).
-PLATFORM_RUN_POD_SELECTOR = {"matchLabels": {"choregos/sandbox": "true"}}
+PLATFORM_RUN_POD_SELECTORS = (
+    {"matchLabels": {"tranibor/sandbox": "true"}},
+    {"matchLabels": {"choregos/sandbox": "true"}},
+)
 #: The labels a Job's pod carries that belong to ONE run, not to the family.
-PER_RUN = {"choregos/run-id"}
+PER_RUN = {"tranibor/run-id", "choregos/run-id"}
 
 pytestmark = pytest.mark.skipif(shutil.which("helm") is None, reason="helm absent")
 
@@ -54,8 +59,8 @@ def _rendered(*overrides: str) -> list[dict[str, Any]]:
 def rendered() -> list[dict[str, Any]]:
     """The chart on the warm pool, with its own NetworkPolicies and the assignment policy."""
     return _rendered(
-        "choregos-orchestrator.runner.executor=agent_sandbox",
-        "choregos-orchestrator.runner.namespacePattern=choregos",
+        "tranibor-orchestrator.runner.executor=agent_sandbox",
+        "tranibor-orchestrator.runner.namespacePattern=choregos",
         "global.rbac.jobRunner=true",
         "networkPolicies.enabled=true",
     )
@@ -116,7 +121,7 @@ async def test_every_chart_policy_selects_both_pod_shapes_or_neither(
 ) -> None:
     policies = [d for d in rendered if d["kind"] == "NetworkPolicy"]
     names = {p["metadata"]["name"] for p in policies}
-    assert {"choregos-runner-assignment", "choregos-runner-egress"} <= names, names
+    assert {"tranibor-runner-assignment", "tranibor-runner-egress"} <= names, names
     apart = [
         policy["metadata"]["name"]
         for policy in policies
@@ -125,8 +130,59 @@ async def test_every_chart_policy_selects_both_pod_shapes_or_neither(
     assert not apart, f"policies that hold one executor's agent pods and not the other's: {apart}"
 
 
-async def test_the_platform_s_run_pod_selector_selects_both_pod_shapes(
-    sandbox_pod: dict[str, str], job_pod: dict[str, str]
+@pytest.fixture
+def tekton_agent_pod() -> dict[str, str]:
+    """The labels of the agent stage's pod of the PipelineRun the `tekton` executor asks for (#2278).
+
+    As Tekton gives them: the PipelineRun's, then its own, then the embedded Task's `metadata.labels`
+    for a key not set yet (`combineTaskRunAndTaskSpecLabels`); the pod gets its TaskRun's."""
+    spec = StageJobSpec(
+        run_id="r-1",
+        project_slug="demo",
+        namespace="tranibor",
+        runner_image="harbor.example/tranibor/tranibor-runner:0.1.0",
+        api_url="http://tranibor-api:8000",
+        run_token="token",
+    )
+    run = TektonExecutor(client=object())._pipeline_run(spec, "run-r-1")  # type: ignore[arg-type]
+    [stage] = [t for t in run["spec"]["pipelineSpec"]["tasks"] if t["name"] == AGENT_STAGE]
+    labels: dict[str, str] = {
+        **run["metadata"]["labels"],
+        "tekton.dev/pipelineRun": "run-r-1",
+        "tekton.dev/pipelineTask": AGENT_STAGE,
+    }
+    for key, value in stage["taskSpec"].get("metadata", {}).get("labels", {}).items():
+        labels.setdefault(key, value)
+    return {
+        **labels,
+        "tekton.dev/taskRun": "run-r-1-agent-stage",
+        "app.kubernetes.io/managed-by": "tekton-pipelines",
+    }
+
+
+async def test_every_chart_policy_selects_a_tekton_agent_pod_as_a_job_s_pod(
+    rendered: list[dict[str, Any]], job_pod: dict[str, str], tekton_agent_pod: dict[str, str]
 ) -> None:
-    assert _selects(PLATFORM_RUN_POD_SELECTOR, sandbox_pod)
-    assert _selects(PLATFORM_RUN_POD_SELECTOR, job_pod), "a k8s_job pod is outside the run-pod policy"
+    """#2278: the agent stage's pod of a PipelineRun is held by the policies that hold a Job's pod."""
+    apart = [
+        policy["metadata"]["name"]
+        for policy in rendered
+        if policy["kind"] == "NetworkPolicy"
+        and _selects(selector := policy["spec"].get("podSelector"), job_pod)
+        != _selects(selector, tekton_agent_pod)
+    ]
+    assert not apart, f"policies that hold a Job's agent pod and not a PipelineRun's: {apart}"
+    for selector in PLATFORM_RUN_POD_SELECTORS:
+        assert _selects(selector, tekton_agent_pod), f"a tekton agent pod is outside {selector}"
+
+
+@pytest.mark.parametrize("selector", PLATFORM_RUN_POD_SELECTORS, ids=["tranibor", "choregos"])
+async def test_the_platform_s_run_pod_selector_selects_both_pod_shapes(
+    selector: dict[str, Any], sandbox_pod: dict[str, str], job_pod: dict[str, str]
+) -> None:
+    assert _selects(selector, sandbox_pod)
+    assert _selects(selector, job_pod), "a k8s_job pod is outside the run-pod policy"
+
+
+async def test_a_job_s_pod_carries_its_run_under_both_keys(job_pod: dict[str, str]) -> None:
+    assert job_pod["tranibor/run-id"] == job_pod["choregos/run-id"] == "r-1"

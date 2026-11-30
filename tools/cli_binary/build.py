@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds a Choregos program as ONE native, self-contained file with Nuitka (S62-07, S89-26).
+"""Builds a Tranibor program as ONE native, self-contained file with Nuitka (S62-07, S89-26).
 
     python tools/cli_binary/build.py                    # the `choregos` CLI of this machine, into dist/cli/
     python tools/cli_binary/build.py --target outpost   # `choregos-outpost`, into dist/outpost/
@@ -71,22 +71,42 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 HERE = pathlib.Path(__file__).resolve().parent
 REQUIREMENTS = HERE / "requirements.txt"
 ENTRY = HERE / "entry.py"
-#: The stable, version-less file names (shared contract of S62-07 and S62-08): URLs never change.
-TARGETS: dict[tuple[str, str], str] = {
-    ("linux", "x86_64"): "choregos-linux-x86_64",
-    ("linux", "arm64"): "choregos-linux-arm64",
-    ("macos", "arm64"): "choregos-macos-arm64",
-    ("macos", "x86_64"): "choregos-macos-x86_64",
-    ("windows", "x86_64"): "choregos-windows-x86_64.exe",
+#: The publishing identity (ADR 0156), read as a file: this script runs before the workspace is installed.
+PUBLISHING_JSON = ROOT / "packages" / "core" / "src" / "tranibor_core" / "publishing.json"
+#: The platforms and the end of each file's name (`tranibor_core.publishing.CLI_PLATFORMS`; a test holds
+#: the two in step).
+PLATFORMS: dict[tuple[str, str], str] = {
+    ("linux", "x86_64"): "linux-x86_64",
+    ("linux", "arm64"): "linux-arm64",
+    ("macos", "arm64"): "macos-arm64",
+    ("macos", "x86_64"): "macos-x86_64",
+    ("windows", "x86_64"): "windows-x86_64.exe",
 }
+
+
+#: The former name the files are also released under for the window of ADR 0226 R5 (through 0.31.x):
+#: `tranibor_core.publishing.FORMER_CLI_PREFIX`, repeated here as this script runs without the workspace.
+FORMER_CLI_PREFIX = "choregos"
+
+
+def prefixes() -> tuple[str, str]:
+    """The identity's `image_prefix`, the files' name, and their former name."""
+    data = json.loads(PUBLISHING_JSON.read_text(encoding="utf-8"))
+    return str(data["image_prefix"]), FORMER_CLI_PREFIX
+
+
+PREFIX, FORMER_PREFIX = prefixes()
+#: The stable, version-less file names (shared contract of S62-07 and S62-08): `<prefix>-<platform>`,
+#: `tranibor-linux-x86_64` (ADR 0226 R5). The release also attaches each under the former prefix.
+TARGETS: dict[tuple[str, str], str] = {target: f"{PREFIX}-{end}" for target, end in PLATFORMS.items()}
 #: The workspace packages the CLI's binary is built from, in install order.
 PACKAGES = ("packages/contracts", "packages/core", "packages/cli")
 #: Modules that must never be in the CLI's binary: the CLI does not trace, and the server is not its own.
 FORBIDDEN_MODULES = ("opentelemetry", "tranibor_orchestrator", "tranibor_api", "sqlalchemy", "temporalio")
 #: fnmatch patterns of the `pygments.lexers` modules left out: all but `python` and `_mapping`.
 PYGMENTS_LEFT_OUT = ("[a-oq-z]*", "p[a-xz]*", "py[a-su-z]*", "_[a-ln-z]*", "_m[b-z]*")
-#: Distributions whose metadata the CLI's binary must carry: `choregos --version`, the version check
-#: against the instance and `choregos self update` (S62-08) read `tranibor-cli`'s.
+#: Distributions whose metadata the CLI's binary must carry: `tranibor --version`, the version check
+#: against the instance and `tranibor self update` (S62-08) read `tranibor-cli`'s.
 REQUIRED_METADATA = ("tranibor-cli",)
 
 #: `choregos-outpost`'s file names (S89-26): Linux and macOS, never Windows (ADR 0240 §10).
@@ -163,7 +183,7 @@ class Target:
 
 CLI = Target(
     key="cli",
-    program="choregos",
+    program=PREFIX,
     files=TARGETS,
     packages=PACKAGES,
     exported=("tranibor-cli",),
@@ -182,7 +202,7 @@ CLI = Target(
         # by patterns: a `--nofollow-import-to` wins over an `--include-module`.
         *(f"pygments.lexers.{pattern}" for pattern in PYGMENTS_LEFT_OUT),
     ),
-    # The data `tranibor_core` and `tranibor_contracts` read at run time; the workspace (`choregos chat`,
+    # The data `tranibor_core` and `tranibor_contracts` read at run time; the workspace (`tranibor chat`,
     # S67-09): Textual's stylesheets, its themes and its Unicode tables.
     package_data=("tranibor_core", "tranibor_contracts", "jsonschema_specifications", "textual"),
     # Typer finds the shell for `--install-completion` by importing a module by name; Rich loads its
@@ -190,7 +210,7 @@ CLI = Target(
     included_packages=("shellingham", "rich._unicode_data"),
     metadata=REQUIRED_METADATA,
     version_file=ROOT / "packages" / "cli" / "pyproject.toml",
-    description="Choregos command line",
+    description="Tranibor command line",
 )
 
 OUTPOST = Target(
@@ -601,7 +621,7 @@ def nuitka_command(
         *(f"--nofollow-import-to={pattern}" for pattern in target.left_out),
         # Unpacked once per build into the user's cache, then reused: a cold start pays the
         # extraction once, every later call starts from the unpacked files.
-        f"--onefile-tempdir-spec={{CACHE_DIR}}/choregos/{target.key}-{version}-{source_digest(target)}",
+        f"--onefile-tempdir-spec={{CACHE_DIR}}/{PREFIX}/{target.key}-{version}-{source_digest(target)}",
         "--company-name=GRAAL.SYSTEMS SAS",
         f"--product-name={target.program}",
         f"--file-description={target.description}",

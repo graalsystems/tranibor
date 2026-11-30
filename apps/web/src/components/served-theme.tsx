@@ -12,7 +12,7 @@ type State = { theme: ServedTheme; apply: (theme: ServedTheme) => void; hostOrg:
 const ServedThemeContext = createContext<State | null>(null);
 
 /** The id of the `<style>` the layout renders: the organisation swap rewrites its text. */
-export const THEME_STYLE_ID = "choregos-theme";
+export const THEME_STYLE_ID = "tranibor-theme";
 
 /**
  * The theme the layout fetched on the server (the instance's), for everything that draws a name, a
@@ -92,7 +92,7 @@ export function OrganisationTheme() {
         document.documentElement.dataset.defaultTheme = theme.default_mode;
         apply(theme);
         // A person without a preference follows the theme's default mode (`ThemeProvider` listens).
-        window.dispatchEvent(new Event("choregos:theme"));
+        window.dispatchEvent(new Event("tranibor:theme"));
       } catch {
         // The theme shown stays.
       }

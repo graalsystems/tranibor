@@ -27,6 +27,10 @@ from .test_capabilities import CONFIGS
 pytestmark = pytest.mark.conformance
 
 CLUSTER = pathlib.Path(__file__).resolve().parents[2] / "cluster"
+#: An executor that does not run on a cluster proves its capabilities where it runs: a Container Apps job
+#: on a real subscription (S87-08), in a module of `tests/live` marked `live` as a whole.
+LIVE = pathlib.Path(__file__).resolve().parents[2] / "live"
+OUTSIDE_A_CLUSTER = frozenset({"aca"})
 
 #: Announced before this rule, with no cluster test yet. An entry leaves this list the day its
 #: test is written; no entry is ever added — `test_the_exemptions_only_shrink` checks both.
@@ -56,7 +60,9 @@ PROVED_OFF_CLUSTER: Mapping[tuple[str, str], str] = {
 OFF_ANY_CLUSTER = frozenset({"outpost"})
 
 
-def cluster_proofs(directory: pathlib.Path = CLUSTER) -> dict[tuple[str, str], list[str]]:
+def cluster_proofs(
+    directory: pathlib.Path = CLUSTER, marker: str = "cluster"
+) -> dict[tuple[str, str], list[str]]:
     """`{(executor, capability): [test ids]}` read from the cluster tests' decorators.
 
     Read, not imported: the cluster tests need a cluster, CI has none. A test counts only in a
@@ -65,7 +71,7 @@ def cluster_proofs(directory: pathlib.Path = CLUSTER) -> dict[tuple[str, str], l
     proofs: dict[tuple[str, str], list[str]] = {}
     for path in sorted(directory.glob("test_*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))
-        if not _module_marked_cluster(tree):
+        if not _module_marked_cluster(tree, marker):
             continue
         for node in tree.body:
             if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) or not node.name.startswith(
@@ -79,12 +85,12 @@ def cluster_proofs(directory: pathlib.Path = CLUSTER) -> dict[tuple[str, str], l
     return proofs
 
 
-def _module_marked_cluster(tree: ast.Module) -> bool:
+def _module_marked_cluster(tree: ast.Module, marker: str = "cluster") -> bool:
     for node in tree.body:
         if (
             isinstance(node, ast.Assign)
             and any(isinstance(t, ast.Name) and t.id == "pytestmark" for t in node.targets)
-            and "mark.cluster" in ast.unparse(node.value)
+            and f"mark.{marker}" in ast.unparse(node.value)
         ):
             return True
     return False
@@ -121,8 +127,9 @@ def _announced(monkeypatch: pytest.MonkeyPatch) -> dict[str, frozenset[str]]:
 
 
 def test_every_announced_capability_has_its_cluster_test(monkeypatch: pytest.MonkeyPatch) -> None:
+    live = {pair: ids for pair, ids in cluster_proofs(LIVE, "live").items() if pair[0] in OUTSIDE_A_CLUSTER}
     missing = missing_proofs(
-        _announced(monkeypatch), cluster_proofs(), {**WITHOUT_CLUSTER_TEST, **PROVED_OFF_CLUSTER}
+        _announced(monkeypatch), {**cluster_proofs(), **live}, {**WITHOUT_CLUSTER_TEST, **PROVED_OFF_CLUSTER}
     )
     assert missing == [], (
         f"{missing} announced without a test in tests/cluster marked "
@@ -180,4 +187,5 @@ def test_the_exemptions_only_shrink(monkeypatch: pytest.MonkeyPatch) -> None:
         if pair in proofs or pair[1] not in announced.get(pair[0], frozenset())
     )
     assert stale == [], f"{stale}: remove them from WITHOUT_CLUSTER_TEST"
-    assert set(WITHOUT_CLUSTER_TEST) <= {("k8s_job", "queue"), ("k8s_job", "renew")}, "no new exemption"
+    allowed = {("k8s_job", "queue"), ("k8s_job", "renew")}
+    assert set(WITHOUT_CLUSTER_TEST) <= allowed, "no new exemption"

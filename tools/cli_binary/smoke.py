@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Smoke test of a native `choregos` or `choregos-outpost` binary, run where no Python is available
+"""Smoke test of a native `tranibor` or `choregos-outpost` binary, run where no Python is available
 (S62-07, S89-26).
 
-    python tools/cli_binary/smoke.py dist/cli/choregos-linux-x86_64 --expect-version 0.25.3
-    python tools/cli_binary/smoke.py dist/cli/choregos-linux-x86_64 --expect-version 0.25.3 \\
+    python tools/cli_binary/smoke.py dist/cli/tranibor-linux-x86_64 --expect-version 0.25.3
+    python tools/cli_binary/smoke.py dist/cli/tranibor-linux-x86_64 --expect-version 0.25.3 \\
         --container debian:bookworm-slim
     python tools/cli_binary/smoke.py dist/outpost/choregos-outpost-linux-x86_64 --expect-version 0.29.5
 
@@ -19,7 +19,7 @@ binary reads, and serves a fake A2A door. The binary under test never sees a Pyt
   image has no Python at all (the driver checks that too), reaching the door as
   `host.docker.internal` (Docker's `host-gateway`, on Docker Engine and Docker Desktop alike).
 
-What it proves, in order: the size budget; `choregos --version` prints the expected version, and its
+What it proves, in order: the size budget; `tranibor --version` prints the expected version, and its
 start-up stays under budget (a cold start unpacks the binary, a warm one reuses it: the warm median
 is enforced, the cold one is printed); `workflow templates` lists the core's templates (the data
 files are inside); `workflow validate` passes a shipped template and fails a broken workflow and an
@@ -77,11 +77,11 @@ TEMPLATES = ROOT / "packages" / "core" / "src" / "tranibor_core" / "dsl" / "temp
 MAX_SIZE_MB = 40.0
 MAX_WARM_START_S = 2.0
 #: The extension the CLI reads a skill's fields from (`tranibor_cli.a2a.SKILL_FIELDS_EXTENSION`).
-SKILL_FIELDS_EXTENSION = "https://choregos.dev/a2a/extensions/skill-fields/v1"
+SKILL_FIELDS_EXTENSION = "https://tranibor.dev/a2a/extensions/skill-fields/v1"
 ORG = "smoke"
 TOKEN = "smoke-a2a-token"  # noqa: S105 - the fake door's own, valid nowhere else
 CARD: dict[str, Any] = {
-    "name": "Choregos — smoke",
+    "name": "Tranibor — smoke",
     "url": "",
     "version": "0",
     "skills": [
@@ -124,7 +124,7 @@ CARD: dict[str, Any] = {
     },
 }
 BROKEN_WORKFLOW = """\
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: broken
@@ -261,13 +261,13 @@ class Runner:
     env: dict[str, str]
     container: str | None = None
     log: list[str] = field(default_factory=list)
-    #: The program's name: `choregos`, or `choregos-outpost`.
-    name: str = "choregos"
+    #: The program's name: `tranibor`, or `choregos-outpost`.
+    name: str = "tranibor"
 
     @property
     def inside(self) -> str:
         """Where the container sees the binary; its directory is on the container's PATH."""
-        return f"/opt/choregos/{self.name}"
+        return f"/opt/tranibor/{self.name}"
 
     def expected_path(self) -> str:
         """The executable `self update` must find: the binary's real path, wherever it was called from."""
@@ -295,7 +295,7 @@ class Runner:
             )
         inside.update(
             {
-                "PATH": "/opt/choregos:/usr/sbin:/usr/bin:/sbin:/bin",
+                "PATH": "/opt/tranibor:/usr/sbin:/usr/bin:/sbin:/bin",
                 "PYTHONHOME": "/nowhere",
                 "PYTHONPATH": "/nowhere",
             }
@@ -392,7 +392,7 @@ def functional_checks(runner: Runner, version: str) -> None:
 
 
 def self_knowledge_checks(runner: Runner, version: str) -> list[dict[str, Any]]:
-    """What S62-08 relies on, asked of the binary itself (`choregos binary-info`, hidden).
+    """What S62-08 relies on, asked of the binary itself (`tranibor binary-info`, hidden).
 
     The version comes from the `tranibor-cli` distribution metadata the build embeds — not from a
     string written in the code — and is the release's; the executable `self update` would replace
@@ -429,8 +429,8 @@ def self_knowledge_checks(runner: Runner, version: str) -> list[dict[str, Any]]:
 
 
 def version_line(runner: Runner, version: str) -> str:
-    """What `--version` prints: the CLI says `tranibor <version>`, the outpost its own name."""
-    return f"tranibor {version}" if runner.name == "choregos" else f"{runner.name} {version}"
+    """What `--version` prints: the program's name, `tranibor` or the outpost's, and its version."""
+    return f"{runner.name} {version}"
 
 
 def timings(runner: Runner, version: str, warm_runs: int = 5) -> tuple[float, float]:
@@ -466,7 +466,7 @@ def smoke(
         raise SmokeError(f"no binary at {binary}")
     size = binary.stat().st_size
     bind = "0.0.0.0" if container else "127.0.0.1"  # noqa: S104 - the container reaches it from outside
-    with tempfile.TemporaryDirectory(prefix="choregos-smoke-") as tmp, fake_door(bind) as port:
+    with tempfile.TemporaryDirectory(prefix="tranibor-smoke-") as tmp, fake_door(bind) as port:
         work = pathlib.Path(tmp).resolve()
         write_inputs(work)
         runner = Runner(binary, work, bare_environment(work, f"http://127.0.0.1:{port}"))
@@ -669,7 +669,7 @@ def _summary(report: dict[str, Any]) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Smoke test of a native choregos or choregos-outpost binary."
+        description="Smoke test of a native tranibor or choregos-outpost binary."
     )
     parser.add_argument("binary", type=pathlib.Path)
     parser.add_argument("--expect-version", required=True, help="the version `--version` must print")

@@ -17,7 +17,7 @@ import re
 from dataclasses import dataclass
 from functools import total_ordering
 
-from ..errors import ChoregosError
+from ..errors import TraniborError
 
 _SEMVER = re.compile(
     r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
@@ -28,7 +28,7 @@ _PARTIAL = re.compile(r"^(\d+)(?:\.(\d+))?(?:\.(\d+))?$")
 _COMPARISON = re.compile(r"^(==|!=|>=|<=|~=|>|<)\s*(\d+(?:\.\d+){0,2})$")
 
 
-class VersionError(ChoregosError):
+class VersionError(TraniborError):
     """A version or a range that cannot be read."""
 
 

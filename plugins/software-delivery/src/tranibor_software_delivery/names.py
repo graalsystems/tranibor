@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """The plugin's name (ADR 0181 point 4): the content plugin's, published from the publishing identity's
-agents repository, and the name of this extension's `choregos.plugins` entry point; and the values of the
+agents repository, and the name of this extension's `tranibor.plugins` entry point; and the values of the
 contracts' open lists that are software delivery's, which the core's enumerations held until ADR 0181
 closed the windows C2, D-train and D (2026-11-23): the inbound event types, finding types, memory kinds and
 connector kinds of software delivery, the release train's event types and its statuses. The strings never
@@ -87,17 +87,18 @@ class ReleaseStatus(StrEnum):
 
 
 class ReleaseEvent(StrEnum):
-    """The release train's event types, declared in the contracts' `EVENT_TYPES` (round D). The strings are
-    the ones subscribers and the `events` rows key on: they never change (ADR 0176 §6)."""
+    """The release train's event types, declared in the contracts' `EVENT_TYPES` (round D):
+    `tranibor.release.*` since 0.30.0 (ADR 0226, R9c). An `events` row or a subscriber's filter under the
+    former `choregos.release.*` reads as its twin (`EVENT_TYPES.check`, `wire.event_type`) until 0.32.0."""
 
-    COLLECTED = "choregos.release.collected"
-    DEPARTED = "choregos.release.departed"
-    STAGED = "choregos.release.staged"
-    APPROVAL_REQUESTED = "choregos.release.approval_requested"
-    PROMOTED = "choregos.release.promoted"
-    VERIFIED = "choregos.release.verified"
-    ROLLED_BACK = "choregos.release.rolled_back"
-    FROZEN = "choregos.release.frozen"
+    COLLECTED = "tranibor.release.collected"
+    DEPARTED = "tranibor.release.departed"
+    STAGED = "tranibor.release.staged"
+    APPROVAL_REQUESTED = "tranibor.release.approval_requested"
+    PROMOTED = "tranibor.release.promoted"
+    VERIFIED = "tranibor.release.verified"
+    ROLLED_BACK = "tranibor.release.rolled_back"
+    FROZEN = "tranibor.release.frozen"
 
 
 #: The deployment events that interrupt a train (`cd.*`, the plugin's inbound event types since round C2).

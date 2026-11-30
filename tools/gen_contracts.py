@@ -121,9 +121,16 @@ class Emitter:
             key = name if re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]*", name) else json.dumps(name)
             lines.append(f"{pad}{key}{optional}: {self.type_of(sub, indent + 1)};")
         extra = schema.get("additionalProperties")
-        if extra not in (False, None) or not props:
+        patterned: dict[str, Any] = schema.get("patternProperties", {})
+        if extra not in (False, None) or not props or patterned:
             value = "unknown" if extra in (True, None) else self.type_of(extra, indent + 1)
-            lines.append(f"{pad}[key: string]: {value};")
+            # A key matching a pattern is not an additional one: the index holds both kinds of value.
+            values: list[str] = []
+            for one in ([value] if extra is not False else []) + [
+                self.type_of(sub, indent + 1) for sub in patterned.values()
+            ]:
+                values += [part for part in one.split(" | ") if part not in values]
+            lines.append(f"{pad}[key: string]: {' | '.join(values)};")
         if not lines:
             return "Record<string, never>"
         close = "  " * indent
@@ -246,7 +253,7 @@ def retire(path: Path, check: bool) -> bool:
     `index.ts` re-exported `./schemas` and `./api` together, and the two modules share names (an API
     component aliased to its schema, or a different type under the same name): TypeScript refused the
     second `export *` (TS2308) and nothing imported the entry point (S65-27, issue #1607). The package
-    is read by its two modules, `@choregos/contracts/schemas` and `@choregos/contracts/api`.
+    is read by its two modules, `@tranibor/contracts/schemas` and `@tranibor/contracts/api`.
     """
     if not path.exists():
         return False

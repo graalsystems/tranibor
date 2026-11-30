@@ -144,28 +144,28 @@ export function diagnostic(doc: Text, issue: Issue, severity: "error" | "warning
     to: Math.max(line.to, from),
     severity,
     message: issue.path ? `${issue.message} (${issue.path})` : issue.message,
-    source: issue.code ?? "choregos",
+    source: issue.code ?? "tranibor",
   };
 }
 
-/** The colours come from the console's tokens (`--choregos-*`): light and dark follow with no code. */
+/** The colours come from the console's tokens (`--tranibor-*`): light and dark follow with no code. */
 const THEME = EditorView.theme({
-  "&": { height: "100%", fontSize: "12px", color: "var(--choregos-ink)", backgroundColor: "var(--choregos-surface)" },
-  ".cm-scroller": { fontFamily: "var(--choregos-font-mono)", lineHeight: "1.6" },
-  ".cm-content": { caretColor: "var(--choregos-ink)" },
+  "&": { height: "100%", fontSize: "12px", color: "var(--tranibor-ink)", backgroundColor: "var(--tranibor-surface)" },
+  ".cm-scroller": { fontFamily: "var(--tranibor-font-mono)", lineHeight: "1.6" },
+  ".cm-content": { caretColor: "var(--tranibor-ink)" },
   // `ink-muted`, not `ink-subtle`: the line numbers must pass the AA contrast (axe measures it).
-  ".cm-gutters": { backgroundColor: "var(--choregos-surface-muted)", color: "var(--choregos-ink-muted)", borderRight: "1px solid var(--choregos-line)" },
-  ".cm-activeLine": { backgroundColor: "var(--choregos-surface-muted)" },
-  ".cm-activeLineGutter": { backgroundColor: "var(--choregos-surface-sunken)", color: "var(--choregos-ink)" },
-  "&.cm-focused": { outline: "2px solid var(--choregos-focus)", outlineOffset: "-2px" },
-  "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": { backgroundColor: "var(--choregos-accent-soft)" },
-  ".cm-tooltip": { backgroundColor: "var(--choregos-surface)", border: "1px solid var(--choregos-line-strong)", color: "var(--choregos-ink)" },
+  ".cm-gutters": { backgroundColor: "var(--tranibor-surface-muted)", color: "var(--tranibor-ink-muted)", borderRight: "1px solid var(--tranibor-line)" },
+  ".cm-activeLine": { backgroundColor: "var(--tranibor-surface-muted)" },
+  ".cm-activeLineGutter": { backgroundColor: "var(--tranibor-surface-sunken)", color: "var(--tranibor-ink)" },
+  "&.cm-focused": { outline: "2px solid var(--tranibor-focus)", outlineOffset: "-2px" },
+  "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": { backgroundColor: "var(--tranibor-accent-soft)" },
+  ".cm-tooltip": { backgroundColor: "var(--tranibor-surface)", border: "1px solid var(--tranibor-line-strong)", color: "var(--tranibor-ink)" },
 });
 
 const SURLIGNAGE = HighlightStyle.define([
-  { tag: [tags.propertyName, tags.definition(tags.propertyName)], color: "var(--choregos-accent-strong)" },
-  { tag: [tags.string, tags.special(tags.string)], color: "var(--choregos-ink)" },
-  { tag: [tags.number, tags.bool, tags.null, tags.atom], color: "var(--choregos-warn)" },
-  { tag: [tags.comment, tags.lineComment], color: "var(--choregos-ink-muted)", fontStyle: "italic" },
-  { tag: [tags.meta, tags.punctuation, tags.separator, tags.squareBracket, tags.brace], color: "var(--choregos-ink-muted)" },
+  { tag: [tags.propertyName, tags.definition(tags.propertyName)], color: "var(--tranibor-accent-strong)" },
+  { tag: [tags.string, tags.special(tags.string)], color: "var(--tranibor-ink)" },
+  { tag: [tags.number, tags.bool, tags.null, tags.atom], color: "var(--tranibor-warn)" },
+  { tag: [tags.comment, tags.lineComment], color: "var(--tranibor-ink-muted)", fontStyle: "italic" },
+  { tag: [tags.meta, tags.punctuation, tags.separator, tags.squareBracket, tags.brace], color: "var(--tranibor-ink-muted)" },
 ]);

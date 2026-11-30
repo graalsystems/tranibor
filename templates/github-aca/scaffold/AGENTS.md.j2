@@ -1,7 +1,7 @@
 # {{ project.display_name or project.slug }} — instructions for agents
 
 ## Context
-{{ project.description | default("This repository is driven by Choregos: an `agent-ready` work item starts a workflow, an agent works on a branch, a pull request is opened and reviewed.") }}
+{{ project.description | default("This repository is driven by Tranibor: an `agent-ready` work item starts a workflow, an agent works on a branch, a pull request is opened and reviewed.") }}
 
 ## Commands
 - Tests: `{{ project.delivery.repo.test_command or "make test" }}`
@@ -16,7 +16,7 @@
 
 ## Definition of done
 Tests green, lint green, type check green, the spec's acceptance criteria covered by tests,
-`.choregos/result.json` conforming to the contract.
+`.tranibor/result.json` conforming to the contract.
 
 ## Out of scope
 A problem found outside the work item is **reported** (`report_finding`), not fixed here.

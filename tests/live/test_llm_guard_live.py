@@ -104,14 +104,14 @@ def _chart_gateway(into: pathlib.Path) -> str:
         [
             "helm",
             "template",
-            "choregos",
-            str(ROOT / "charts" / "choregos"),
+            "choregos",  # release name: rendered names (choregos-litellm) follow it
+            str(ROOT / "charts" / "tranibor"),
             "--set",
             "global.gateway.embedded=true",
             "--set",
-            "choregos-litellm.upstream.apiBase=http://upstream:8080/v1",
+            "tranibor-litellm.upstream.apiBase=http://upstream:8080/v1",
             "--set",
-            "choregos-litellm.upstream.apiKeySecret=upstream",
+            "tranibor-litellm.upstream.apiKeySecret=upstream",
             "--api-versions",
             "extensions.agents.x-k8s.io/v1beta1/SandboxTemplate",
         ],

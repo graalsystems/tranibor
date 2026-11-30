@@ -80,6 +80,9 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // S67-27; no new dependency.
 // 2026-11-21 (ADR 0206, the paged lists): 2650 -> 2675 kB. Every list of the console reads a page and offers
 // "More" (infinite queries, server filters on the pickers): main measures 2656 kB (CI of eb7f34dd), 6 kB over.
+// 2026-11-27 (S86-05): 2675 -> 2700 kB. The plugin console (profiles, a server's named instances with their add and
+// delete forms, the profile page, and the help and link a schema field can carry) measures 2682 kB in CI, 7 kB over;
+// no new dependency.
 // 2026-11-27 (S89-13): 2675 -> 2700 kB. Pairing a phone (My account › Devices with its QR code, drawn by a small
 // encoder of our own instead of a library, and the phone's `/pair` page) takes the S89 branch from 2672 to
 // 2687 kB; no new dependency.

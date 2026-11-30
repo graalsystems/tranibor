@@ -27,8 +27,8 @@ def spec(**kw: object) -> StageJobSpec:
         "run_id": "wi-1-t-implement-1",
         "project_slug": "billing",
         "namespace": NS,
-        "runner_image": "registry.example/choregos-runner:0.3.0",
-        "api_url": "http://choregos-api:8000",
+        "runner_image": "registry.example/tranibor-runner:0.3.0",
+        "api_url": "http://tranibor-api:8000",
         "run_token": "jeton-de-run",
         "timeout_minutes": 40,
         "labels": {"choregos/work-item": "billing-12"},
@@ -64,7 +64,7 @@ async def test_start_creates_the_runs_secret_then_the_pipelinerun() -> None:
             ("POST", f"{TEKTON_API}/namespaces/{NS}/pipelineruns"): (201, {}),
         }
     )
-    ref = await TektonExecutor(k8s(wire), pipeline="choregos-agent").start(spec(runtime_class="gvisor"))
+    ref = await TektonExecutor(k8s(wire)).start(spec(runtime_class="kata-vm-isolation"))
     assert ref.name == "run-wi-1-t-implement-1" and ref.namespace == NS
     assert wire.sent("POST") == [
         ("POST", f"{CORE_API}/namespaces/{NS}/secrets"),
@@ -81,7 +81,8 @@ async def test_start_creates_the_runs_secret_then_the_pipelinerun() -> None:
     assert params["runner-image"].endswith(":0.3.0")
     assert pr["spec"]["timeouts"] == {"pipeline": "40m"}
     template = pr["spec"]["taskRunTemplate"]["podTemplate"]
-    assert template["runtimeClassName"] == "gvisor" and template["securityContext"]["runAsNonRoot"] is True
+    assert template["runtimeClassName"] == "kata-vm-isolation"
+    assert template["securityContext"]["runAsNonRoot"] is True
     assert pr["metadata"]["labels"]["choregos/work-item"] == "billing-12"
 
 
@@ -137,7 +138,10 @@ async def test_cancel_stops_the_pipelinerun_then_deletes_the_secret() -> None:
     assert wire.body(0) == {"spec": {"status": "Cancelled"}}
 
 
-async def test_the_logs_come_from_the_step_run_container_of_each_pod() -> None:
+async def test_the_logs_come_from_each_task_s_own_step_container() -> None:
+    """The clone's pod is read from the catalogue's step, the agent stage's from `step-run` (#2279).
+
+    This wire answers the same pod to both selectors: what matters is what each request asks."""
     wire = Wire(
         {
             ("GET", f"{CORE_API}/namespaces/{NS}/pods"): (200, {"items": [{"metadata": {"name": "p1"}}]}),
@@ -148,9 +152,13 @@ async def test_the_logs_come_from_the_step_run_container_of_each_pod() -> None:
         line
         async for line in TektonExecutor(k8s(wire)).logs(ExecRef(kind="tekton", name="run-1", namespace=NS))
     ]
-    assert lines == ["line 1", "line 2"]
-    assert wire.requests[0].url.params["labelSelector"] == "tekton.dev/pipelineRun=run-1"
-    assert wire.requests[1].url.params["container"] == "step-run"
+    assert lines == ["line 1", "line 2", "line 1", "line 2"]
+    selectors = [r.url.params.get("labelSelector") for r in wire.requests]
+    containers = [r.url.params.get("container") for r in wire.requests]
+    assert selectors[0] == "tekton.dev/pipelineRun=run-1,tekton.dev/pipelineTask=clone"
+    assert containers[1] == "step-clone"
+    assert selectors[2] == "tekton.dev/pipelineRun=run-1,tekton.dev/pipelineTask=agent-stage"
+    assert containers[3] == "step-run"
 
 
 async def test_ci_aggregates_the_pipelineruns_of_a_sha() -> None:
@@ -163,7 +171,8 @@ async def test_ci_aggregates_the_pipelineruns_of_a_sha() -> None:
     wire = Wire({("GET", f"{TEKTON_API}/namespaces/ci/pipelineruns"): (200, runs)})
     ci_status = await TektonCi(k8s(wire), namespace="ci").status_for("northwind/billing", "abc")
     assert ci_status.state == "running" and [c.status for c in ci_status.runs] == ["completed", "in_progress"]
-    assert wire.requests[0].url.params["labelSelector"] == "choregos/sha=abc"
+    # ADR 0226: the new label, then the former one; a run carrying both is counted once.
+    assert [r.url.params["labelSelector"] for r in wire.requests] == ["tranibor/sha=abc", "choregos/sha=abc"]
     vide = await TektonCi(
         k8s(Wire({("GET", f"{TEKTON_API}/namespaces/ci/pipelineruns"): (200, {"items": []})})), namespace="ci"
     ).status_for("r", "abc")
@@ -174,6 +183,25 @@ async def test_ci_aggregates_the_pipelineruns_of_a_sha() -> None:
             k8s(Wire({("GET", f"{TEKTON_API}/namespaces/ci/pipelineruns"): (200, echec)})), namespace="ci"
         ).status_for("r", "abc")
     ).state == "failure"
+
+
+async def test_ci_finds_a_run_labelled_only_with_the_former_sha_label() -> None:
+    """ADR 0226: a pipeline labelled before the rename carries `choregos/sha` only."""
+    import httpx
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.params["labelSelector"] == "choregos/sha=abc":
+            return httpx.Response(
+                200,
+                json={
+                    "items": [{"metadata": {"name": "old"}, "status": {"conditions": [{"status": "True"}]}}]
+                },
+            )
+        return httpx.Response(200, json={"items": []})
+
+    client = KubernetesClient(K8S, token="t", client=httpx.AsyncClient(transport=httpx.MockTransport(answer)))
+    found = await TektonCi(client, namespace="ci").status_for("r", "abc")
+    assert found.state == "success" and len(found.runs) == 1
 
 
 async def test_triggering_a_pipeline_passes_repository_and_revision() -> None:

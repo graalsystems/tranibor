@@ -62,7 +62,7 @@ def test_the_url_goes_through_decide_too() -> None:
 
 def test_websearch_has_no_url_and_is_refused_when_built_in_web_tools_are_off() -> None:
     off = rails(builtin_web_tools=False)
-    search = off.decide({"toolCall": {"title": "WebSearch: choregos agents", "rawInput": {"query": "x"}}})
+    search = off.decide({"toolCall": {"title": "WebSearch: tranibor agents", "rawInput": {"query": "x"}}})
     assert not search.allowed and "built-in web tools" in search.reason
     fetch = off.decide(
         {"toolCall": {"title": "WebFetch https://github.com", "rawInput": {"url": "https://github.com"}}}
@@ -73,7 +73,7 @@ def test_websearch_has_no_url_and_is_refused_when_built_in_web_tools_are_off() -
 def test_websearch_is_allowed_when_the_built_in_web_tools_are_on() -> None:
     on = rails(builtin_web_tools=True)
     assert on.decide(
-        {"toolCall": {"title": "WebSearch: choregos agents", "rawInput": {"query": "x"}}}
+        {"toolCall": {"title": "WebSearch: tranibor agents", "rawInput": {"query": "x"}}}
     ).allowed
 
 

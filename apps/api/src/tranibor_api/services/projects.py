@@ -72,8 +72,9 @@ async def project_stats(session: AsyncSession, project: Project) -> ProjectStats
     ).scalar_one()
     cost = (
         await session.execute(
+            # What was spent: a demonstration history's lines were never measured (ADR 0216, point 12).
             select(func.coalesce(func.sum(CostLedger.cost_eur), 0.0)).where(
-                CostLedger.project_id == project.id, CostLedger.ts >= since
+                CostLedger.project_id == project.id, CostLedger.ts >= since, CostLedger.imported.is_(False)
             )
         )
     ).scalar_one()
@@ -87,11 +88,16 @@ async def project_stats(session: AsyncSession, project: Project) -> ProjectStats
 
 
 async def first_pass_merge_rate(session: AsyncSession, project_id: str) -> float | None:
-    """Share of the closed work items whose implementation took a single attempt."""
+    """Share of the closed work items whose implementation took a single attempt. An imported work item
+    (ADR 0216) is not one: nothing measured its attempts."""
     items = (
         (
             await session.execute(
-                select(WorkItem.id).where(WorkItem.project_id == project_id, WorkItem.closed_at.is_not(None))
+                select(WorkItem.id).where(
+                    WorkItem.project_id == project_id,
+                    WorkItem.closed_at.is_not(None),
+                    WorkItem.imported.is_(False),
+                )
             )
         )
         .scalars()

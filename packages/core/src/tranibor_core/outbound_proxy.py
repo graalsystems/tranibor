@@ -18,13 +18,13 @@ from contextvars import ContextVar, Token
 from dataclasses import dataclass, field
 from urllib.parse import quote
 
-from .errors import ChoregosError
+from .errors import TraniborError
 
 KINDS: tuple[str, ...] = ("web_fetch", "web_search", "knowledge_web", "search_engines")
 SCHEMES: tuple[str, ...] = ("http", "https")
 
 
-class OutboundProxyError(ChoregosError):
+class OutboundProxyError(TraniborError):
     """The proxy could not carry the call. Names the proxy (endpoint, never the password); the
     caller never retries the call directly."""
 
@@ -57,7 +57,7 @@ class ProxyConfig:
         return tuple(form for form in forms if form)
 
 
-_PROXIES: ContextVar[Mapping[str, ProxyConfig] | None] = ContextVar("choregos_outbound_proxies", default=None)
+_PROXIES: ContextVar[Mapping[str, ProxyConfig] | None] = ContextVar("tranibor_outbound_proxies", default=None)
 
 
 def current_proxy(kind: str) -> ProxyConfig | None:

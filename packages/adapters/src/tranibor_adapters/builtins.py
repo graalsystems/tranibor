@@ -111,6 +111,21 @@ def _azure_boards_tracker(cfg: dict[str, Any]) -> Any:
     )
 
 
+def _servicenow_tracker(cfg: dict[str, Any]) -> Any:
+    """ServiceNow (ADR 0228): an OAuth client or a basic integration user, the secrets from the vault,
+    never from the repository."""
+    from .tracker.servicenow import ServiceNowTracker
+    from .tracker.servicenow_api import check_servicenow, servicenow_client
+
+    check_servicenow(cfg)
+    return ServiceNowTracker(
+        servicenow_client(cfg),
+        assignment_groups=list(cfg.get("assignment_groups") or []),
+        tables=cfg.get("tables") or None,
+        webhook_secret=str(cfg.get("webhook_secret") or ""),
+    )
+
+
 def _github_client(config: dict[str, Any]) -> Any:
     """Builds the GitHub client from the connector's configuration or the deployment's App.
 
@@ -553,6 +568,7 @@ def _register_forges() -> None:
     register("tracker", "internal", _SHIPPED_SPECS[("tracker", "internal")])(lambda cfg: InternalTracker())
     register("tracker", "jira", _SHIPPED_SPECS[("tracker", "jira")])(_jira_tracker)
     register("tracker", "azure-boards", _SHIPPED_SPECS[("tracker", "azure-boards")])(_azure_boards_tracker)
+    register("tracker", "servicenow", _SHIPPED_SPECS[("tracker", "servicenow")])(_servicenow_tracker)
     register("tracker", "plugin", _SHIPPED_SPECS[("tracker", "plugin")])(_plugin_tracker)
     register("tracker", "gitlab-issues", _SHIPPED_SPECS[("tracker", "gitlab-issues")])(
         lambda cfg: GitLabTracker(
@@ -580,7 +596,7 @@ def _register_runtimes() -> None:
     from tranibor_core.egress_gate import gate_from_env
 
     from .executor.aca import AcaExecutor, AzureArmClient
-    from .executor.agent_sandbox import DEFAULT_TTL_SECONDS, AgentSandboxExecutor
+    from .executor.agent_sandbox import DEFAULT_TTL_SECONDS, AgentSandboxExecutor, warm_pool_of
     from .executor.k8s_job import KubernetesJobExecutor
     from .executor.local_docker import LocalDockerExecutor
     from .executor.tekton import KubernetesClient, TektonExecutor
@@ -588,7 +604,14 @@ def _register_runtimes() -> None:
     register("runtime", "tekton", _SHIPPED_SPECS[("runtime", "tekton")])(
         lambda cfg: TektonExecutor(
             KubernetesClient(**cfg.get("kubernetes", {})),
-            pipeline=cfg.get("pipeline", "choregos-agent"),
+            # The PipelineRun carries its Pipeline inline (S87-05): no `pipeline` to name. A stored
+            # configuration that still names one is read and ignored.
+            cpu_limit=os.environ.get("TRANIBOR_RUNNER_CPU_LIMIT", "") or "2",
+            memory_limit=os.environ.get("TRANIBOR_RUNNER_MEMORY_LIMIT", "") or "6Gi",
+            runner_requests=_own_resources(os.environ.get("TRANIBOR_RUNNER_OWN_RESOURCES", ""), "requests"),
+            runner_limits=_own_resources(os.environ.get("TRANIBOR_RUNNER_OWN_RESOURCES", ""), "limits"),
+            # The egress gate (S80-07f, #2278), the chart's `runner.egressGate`, as `k8s_job` gets it.
+            egress_gate=gate_from_env(os.environ),
         )
     )
     register("runtime", "k8s_job")(
@@ -614,9 +637,7 @@ def _register_runtimes() -> None:
     register("runtime", "agent_sandbox", _SHIPPED_SPECS[("runtime", "agent_sandbox")])(
         lambda cfg: AgentSandboxExecutor(
             KubernetesClient(**cfg.get("kubernetes", {})),
-            warm_pool=cfg.get(
-                "warm_pool", os.environ.get("TRANIBOR_SANDBOX_WARM_POOL", "") or "choregos-runner"
-            ),
+            warm_pool=warm_pool_of(cfg.get("warm_pool"), os.environ.get("TRANIBOR_SANDBOX_WARM_POOL", "")),
             assignment_port=int(
                 cfg.get("assignment_port", os.environ.get("TRANIBOR_SANDBOX_ASSIGNMENT_PORT", "") or 8765)
             ),
@@ -698,8 +719,10 @@ def _register_memory_and_gateways() -> None:
             token=cfg.get("token", _env("TRANIBOR_MEMORY_TOKEN", "")),
             tenant=cfg.get("tenant"),
             read_timeout_ms=int(cfg.get("read_timeout_ms", 300)),
-            # Off until the deployment runs an Ecphoria that confines the by-id tools to a tenant.
-            scoped_by_id=_truthy(cfg.get("scoped_by_id", _env("CHOREGOS_MEMORY_SCOPED_BY_ID", ""))),
+            # Off until the deployment runs an Ecphoria that confines the by-id tools to a tenant. The
+            # chart sets it for its embedded memory (#2388); the former name is adopted under this one
+            # (`tranibor_contracts.env`, ADR 0226).
+            scoped_by_id=_truthy(cfg.get("scoped_by_id", _env("TRANIBOR_MEMORY_SCOPED_BY_ID", ""))),
         )
     )
     # `pgvector`: a deprecated alias of `lexical`: the name promised vectors, the code does a

@@ -62,7 +62,7 @@ tranibor demo import acme/billing history.yaml      # or: POST /api/v1/projects/
 ```
 
 ```yaml
-schema: choregos/DemoHistory/v1
+schema: tranibor/DemoHistory/v1
 prices:                              # USD per million tokens; a run without `cost_usd` is costed with it
   anthropic/claude-sonnet-5: { input_usd_per_mtok: 3.0, output_usd_per_mtok: 15.0, cached_input_usd_per_mtok: 0.3 }
 work_items:
@@ -84,6 +84,11 @@ work_items:
         model: anthropic/claude-sonnet-5
         tokens: { input: 412000, output: 18500, cached: 300000 }
         summary: Credit notes are subtracted before the VAT is computed.
+        outputs: { allowed_paths: ["src/invoices/**"] }   # what the step returned, judged as a stage result
+        evidence: { tests_passed: true, tests_run: 214 }
+        gates:                                           # in the run's journal, as a live step's verdicts
+          - { name: output_schema, passed: true }
+          - { name: tests_green, passed: true }
     decisions:
       - { id: spec-ok, kind: approval, summary: "Approve the specification?", at: 2026-11-02T10:25:00Z, by: admin@northwind.dev }
   - id: inv-150
@@ -92,6 +97,8 @@ work_items:
     history: [{ state: inbox, at: 2026-11-05T09:00:00Z }, { state: in_progress, at: 2026-11-05T09:30:00Z }]
     pending:                         # still waits for a person: the inbox lists it (not on an ended work item)
       { id: spec-review, kind: approval, summary: "Approve the localised reminders?", requested_at: 2026-11-05T09:40:00Z }
+    actions:                         # a transition's governed action, proposed by the product; deciding it plays nothing
+      - { transition: t-notify-customers, at: 2026-11-05T09:45:00Z }   # `pending`; `succeeded` names decided_by/_at
 ```
 
 The contract is `packages/contracts/schemas/demo-history.schema.json`. The whole document is checked before
@@ -102,8 +109,9 @@ row and writes nothing; an id that already holds other content is a 409.
 
 What it writes is **marked as imported demonstration data**, never as measured: `imported` on the work
 items, runs, findings and cost lines (visible in the API), `imported_usd` in every cost report, and no
-budget and no agent metric (runs, success rate, cost, the agent's daily and monthly spend) counts an
-imported line; the DORA measures read deployments and releases, which an import never writes. The console
+budget, no agent metric (runs, success rate, cost, the agent's daily and monthly spend) and no Prometheus
+gauge (runs, start delay, cost, today's cost, lead time, first-pass rate) and no project card's month cost
+counts an imported line, and the cost CSV export has an `imported_usd` column; the DORA measures read deployments and releases, which an import never writes. The console
 shows an **Imported** badge on every imported work item, run, finding and inbox request. Each import is
 audited as `demo_history.import`. Imported work items are not run by any workflow (no interpreter): they
 are history, their key is `demo:<id>`, and they take no action (`pause`, `mark_agent_ready`... answer 409,
@@ -247,7 +255,7 @@ project, not one that matters. For LiteLLM a local proxy is enough:
 
 ```bash
 docker run -d --name litellm -p 4000:4000 -v $(pwd)/dev/litellm.yaml:/app/config.yaml:ro \
-  -e LITELLM_MASTER_KEY=sk-choregos-dev -e DATABASE_URL=postgresql://… \
+  -e LITELLM_MASTER_KEY=sk-tranibor-dev -e DATABASE_URL=postgresql://… \
   ghcr.io/berriai/litellm:main-stable --config /app/config.yaml --port 4000
 ```
 
@@ -290,9 +298,9 @@ PostgreSQL — SQLite has no RLS, and that is how the policy stayed fail-open fo
 without a test noticing. CI starts a PostgreSQL service; locally:
 
 ```bash
-docker run -d --name choregos-test-pg -p 55433:5432 \
-  -e POSTGRES_USER=choregos -e POSTGRES_PASSWORD=choregos -e POSTGRES_DB=choregos_test postgres:16-alpine
-TRANIBOR_TEST_DATABASE_URL=postgresql+asyncpg://choregos:choregos@127.0.0.1:55433/choregos_test \
+docker run -d --name tranibor-test-pg -p 55433:5432 \
+  -e POSTGRES_USER=tranibor -e POSTGRES_PASSWORD=tranibor -e POSTGRES_DB=tranibor_test postgres:16-alpine
+TRANIBOR_TEST_DATABASE_URL=postgresql+asyncpg://tranibor:tranibor@127.0.0.1:55433/tranibor_test \
   uv run pytest apps/api/tests/test_rls_postgres.py apps/api/tests/test_events_postgres.py -q
 ```
 
@@ -335,9 +343,9 @@ the API would have been sent (`apps/web/e2e/creation-inputs-and-task-form.spec.t
 ## Writing a workflow
 
 ```bash
-choregos workflow templates                    # the shipped templates
-choregos workflow validate .choregos/workflow.yaml
-choregos workflow show .choregos/workflow.yaml --mermaid
+tranibor workflow templates                    # the shipped templates
+tranibor workflow validate .tranibor/workflow.yaml
+tranibor workflow show .tranibor/workflow.yaml --mermaid
 ```
 
 Validation is **local and offline**: the same code as the orchestrator, so what you see is
@@ -346,10 +354,10 @@ what will apply. Errors carry a line and a column.
 ## Debugging a run
 
 ```bash
-choregos items list <project>
-choregos runs list <ticket-id>
-choregos runs tail <run-id>      # ACP journal, live
-choregos runs diff <run-id>      # annotated diff: out-of-scope changes are marked
+tranibor items list <project>
+tranibor runs list <ticket-id>
+tranibor runs tail <run-id>      # ACP journal, live
+tranibor runs diff <run-id>      # annotated diff: out-of-scope changes are marked
 ```
 
 In the front, a run's page shows its **guarantees** (each gate and its verdict), its
@@ -358,7 +366,7 @@ In the front, a run's page shows its **guarantees** (each gate and its verdict),
 ## Shipping a workflow template from outside this tree
 
 Set `TRANIBOR_WORKFLOW_TEMPLATES_DIR` to one or more directories (separated by `:`) holding
-`<name>.yaml` workflows. They appear in `template_names()`, in `choregos workflow templates`, and
+`<name>.yaml` workflows. They appear in `template_names()`, in `tranibor workflow templates`, and
 can be loaded by name like the shipped ones.
 
 A deployment template **wins over a shipped one of the same name**, which is how a shop adapts
@@ -632,7 +640,7 @@ test plugin's extension that declares one of each and checks each reader takes i
 
 Software delivery's values (the `scm.*`, `ci.*`, `cd.*` event types, the finding types `bug`, `perf`,
 `tech-debt`, `flaky-test`, the memory kinds `flaky_test` and `hotspot`, the connector kinds `scm`, `ci`,
-`cd` and the release train's `choregos.release.*`) are not the core's: only the `software-delivery`
+`cd` and the release train's `tranibor.release.*`) are not the core's: only the `software-delivery`
 extension declares them (`tranibor_software_delivery.lists`, its enumerations in `names.py`). The readers
 that load no extension, the runner and its tools in a job's image, read a value that matches a list's
 pattern and leave the platform to judge it; the interpreter reads a recorded result as a stored document,
@@ -643,14 +651,14 @@ GitLab and Azure DevOps webhooks deliver their issue events and no pull request 
 ## Shipping a connector from outside this tree
 
 A package installed next to Tranibor can register its own connectors — no fork, no patch to the
-core. Declare an entry point in the `choregos.plugins` group. A package loaded that way is an
+core. Declare an entry point in the `tranibor.plugins` group. A package loaded that way is an
 **extension**; "plugin" means the package of [ADR 0093](adr/0093-an-agent-ships-as-a-plugin.md), see
 [plugins.md](plugins.md). An extension that brings a trade's code is that trade's plugin's code half, with
 the plugin's name ([Plugins, extensions and editions](site/build/plugins-and-trades.md)):
 
 ```toml
 # pyproject.toml of your package
-[project.entry-points."choregos.plugins"]
+[project.entry-points."tranibor.plugins"]
 my-tracker = "my_package:register_extension"
 ```
 
@@ -816,12 +824,12 @@ RUN pip install --no-deps --no-index /tmp/choregos_ee-*.whl
 
 That obvious gesture is correct **only since the images set `PIP_PYTHON`**. The virtualenv in
 `/app/.venv` is created by uv and has no `pip`; the one on the `PATH` belongs to the system. On
-`choregos-api:0.8.3` and earlier the build succeeds, the wheel lands in `~/.local`, outside the
+`tranibor-api:0.8.3` and earlier the build succeeds, the wheel lands in `~/.local`, outside the
 virtualenv, and the platform runs as `community` without a word — only the start-up guard catches
 it, and only if `global.edition: enterprise` was set. On those images, write
 `pip --python /app/.venv/bin/python install …`. `tests/packaging/test_image_ee.py` builds a real
 image FROM a community one and checks the edition the platform reports
-(`TRANIBOR_IMAGES_CE=choregos-api:local,choregos-orchestrator:local`).
+(`TRANIBOR_IMAGES_CE=tranibor-api:local,tranibor-orchestrator:local`).
 ## Shipping a schema from an extension
 
 The migrations live **inside** the `tranibor_api` package and are run by one command, the one the
@@ -834,11 +842,11 @@ python -m tranibor_api.migrate downgrade <extension_label>@base
 
 The former name of the same command was removed in 0.24.0 (`docs/deployment.md`, "Upgrading to 0.24").
 
-An extension that needs tables declares a directory of Alembic revisions in the `choregos.migrations`
+An extension that needs tables declares a directory of Alembic revisions in the `tranibor.migrations`
 entry-point group; the value it points to is a path:
 
 ```toml
-[project.entry-points."choregos.migrations"]
+[project.entry-points."tranibor.migrations"]
 mine = "my_package:MIGRATIONS_PATH"   # pathlib.Path to a versions directory
 ```
 
@@ -934,9 +942,9 @@ PostgreSQL with the schema migrated by `python -m tranibor_api.migrate` and a **
 (a superuser ignores RLS whatever the policies say):
 
 ```sh
-docker run -d --name pg -e POSTGRES_USER=choregos -e POSTGRES_PASSWORD=choregos \
-  -e POSTGRES_DB=choregos_test -p 5432:5432 postgres:16-alpine
-TRANIBOR_TEST_DATABASE_URL=postgresql+asyncpg://choregos:choregos@localhost:5432/choregos_test \
+docker run -d --name pg -e POSTGRES_USER=tranibor -e POSTGRES_PASSWORD=tranibor \
+  -e POSTGRES_DB=tranibor_test -p 5432:5432 postgres:16-alpine
+TRANIBOR_TEST_DATABASE_URL=postgresql+asyncpg://tranibor:tranibor@localhost:5432/tranibor_test \
 TRANIBOR_TEST_SUITE_ON_POSTGRES=1 uv run pytest apps/api/tests
 ```
 
@@ -998,7 +1006,7 @@ table below is the rename record, and none of the former names resolves any more
 A `GestureRequest` also reads `geste` and `cible`, a `GestureRefused` reads `raison`, and a `Quota`
 reads `memoire`, under the same warning. Not renamed here: the DSL value `verifier` of an action
 (a workflow written with it keeps running), the persisted `greffon:` prefixes and the entry-point
-group `choregos.plugins`. `load_extensions` follows in S45-10.
+group `tranibor.plugins`. `load_extensions` follows in S45-10.
 
 The edition API (`tranibor_api.edition`) and the `Principal` followed in 0.21 (S45-12):
 
@@ -1020,7 +1028,7 @@ releases, the documentation site, the security contact, the agent's commit addre
 repository and signed index) is defined once, in `packages/core/src/tranibor_core/publishing.json`
 ([ADR 0156](adr/0156-the-publishing-identity-is-one-file.md)).
 
-- In Python, read `tranibor_core.publishing.PUBLISHING` (`PUBLISHING.image("choregos-runner", tag)`,
+- In Python, read `tranibor_core.publishing.PUBLISHING` (`PUBLISHING.image("tranibor-runner", tag)`,
   `PUBLISHING.releases`, `PUBLISHING.signing_identity(ref)`, …); in the console, `@/lib/publishing`.
   Never write one of its values in code: `tests/tools/test_publishing_identity.py` refuses it.
 - A file that cannot read JSON (a chart's values, a policy, a workflow, a Dockerfile, a page of

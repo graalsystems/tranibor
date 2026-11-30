@@ -35,9 +35,9 @@ const SHIP: Served = {
 };
 const PDF_ONLY: Served = { ...SHIP, skillId: "contracts/review", inputModes: ["application/pdf"], fields: [] };
 const CONTEXTS: SnippetContext[] = [
-  { origin: "https://choregos.example/mcp", org: "acme", skill: SHIP },
-  { origin: "https://choregos.example", org: "acme", skill: SHIP, token: "chg_just_minted" },
-  { origin: "https://choregos.example", org: "acme", skill: PDF_ONLY },
+  { origin: "https://tranibor.example/mcp", org: "acme", skill: SHIP },
+  { origin: "https://tranibor.example", org: "acme", skill: SHIP, token: "chg_just_minted" },
+  { origin: "https://tranibor.example", org: "acme", skill: PDF_ONLY },
   { origin: "http://localhost:3000/mcp", org: "acme", skill: null },
 ];
 const ALL_CODE = CONTEXTS.flatMap((context) => a2aSnippets(context)).map((snippet) => snippet.code);
@@ -48,12 +48,12 @@ const EXTRA_COMMANDS = [
   revokeCommand("acme:billing-api", "partner-app"),
 ];
 
-/** Each `choregos <group> <command> …` invocation, with the options it passes (continuation lines joined). */
+/** Each `tranibor <group> <command> …` invocation, with the options it passes (continuation lines joined). */
 function invocations(code: string): Array<{ command: string[]; options: string[] }> {
   return code
     .replace(/\\\n\s*/g, " ")
     .split("\n")
-    .filter((line) => line.startsWith("choregos "))
+    .filter((line) => line.startsWith("tranibor "))
     .map((line) => {
       const words = line.split(/\s+/);
       return { command: words.slice(1, 3), options: [...line.matchAll(/(?:^|\s)(--[a-z][a-z-]*)/g)].map((m) => m[1]!) };
@@ -82,14 +82,14 @@ describe("the A2A snippets name only what the door and the CLI have (a2a-names.j
     for (const code of [...ALL_CODE, ...EXTRA_COMMANDS]) {
       for (const { command, options } of invocations(code)) {
         const key = command.join(" ");
-        expect(listed.has(key), `choregos ${key} is not in a2a-names.json`).toBe(true);
-        for (const option of options) expect(listed.get(key)!.has(option), `choregos ${key} ${option}`).toBe(true);
+        expect(listed.has(key), `tranibor ${key} is not in a2a-names.json`).toBe(true);
+        for (const option of options) expect(listed.get(key)!.has(option), `tranibor ${key} ${option}`).toBe(true);
         used.set(key, new Set([...(used.get(key) ?? []), ...options]));
       }
     }
     for (const [key, options] of listed) {
-      expect(used.has(key), `choregos ${key} is listed but no snippet shows it`).toBe(true);
-      for (const option of options) expect(used.get(key)!.has(option), `choregos ${key} ${option} unused`).toBe(true);
+      expect(used.has(key), `tranibor ${key} is listed but no snippet shows it`).toBe(true);
+      for (const option of options) expect(used.get(key)!.has(option), `tranibor ${key} ${option} unused`).toBe(true);
     }
   });
 
@@ -101,13 +101,13 @@ describe("the A2A snippets name only what the door and the CLI have (a2a-names.j
 
 describe("the A2A snippets carry the instance's values", () => {
   it("the door's address is beside /mcp, under the organisation", () => {
-    expect(a2aEndpoint("https://choregos.example/mcp", "acme")).toBe("https://choregos.example/a2a/orgs/acme");
-    expect(a2aEndpoint("https://choregos.example/", "a b")).toBe("https://choregos.example/a2a/orgs/a%20b");
+    expect(a2aEndpoint("https://tranibor.example/mcp", "acme")).toBe("https://tranibor.example/a2a/orgs/acme");
+    expect(a2aEndpoint("https://tranibor.example/", "a b")).toBe("https://tranibor.example/a2a/orgs/a%20b");
   });
 
   it("the skill, its required fields with values the schema accepts, and the token placeholder", () => {
     const [cli, curl, v1] = a2aSnippets(CONTEXTS[0]!);
-    expect(cli!.code).toContain("TRANIBOR_API_URL=https://choregos.example TRANIBOR_ORG=acme TRANIBOR_A2A_TOKEN=<token>");
+    expect(cli!.code).toContain("TRANIBOR_API_URL=https://tranibor.example TRANIBOR_ORG=acme TRANIBOR_A2A_TOKEN=<token>");
     expect(cli!.code).toContain("--field 'ticket=<ticket>'");
     expect(cli!.code).toContain("--field 'count=1'");
     expect(cli!.code).not.toContain("priority");

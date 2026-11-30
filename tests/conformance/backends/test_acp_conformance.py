@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 from tranibor_contracts import StageInput
 from tranibor_contracts.delivery import Repository, StageDelivery
+from tranibor_runner import run_dir
 from tranibor_runner.acp import AcpClient, AgentUnreachableError
 from tranibor_runner.backends import BACKEND_BINARIES, get_backend, known_backends
 from tranibor_runner.result import load_result
@@ -84,7 +85,7 @@ def stage_input(tmp_path: Path) -> StageInput:
         work_item=WorkItemRef(key="northwind/conformance#1", title="create hello.py and its test"),
         transition=TransitionRef(id="t-implement", role="implement", **{"from": "ready"}, to="in_progress"),
         delivery=StageDelivery(
-            repo=Repository(url=str(tmp_path), base_branch="main", work_branch="choregos/1")
+            repo=Repository(url=str(tmp_path), base_branch="main", work_branch="tranibor/1")
         ),
         agent=AgentRef(backend="claude-code", launch=LaunchSpec(command=[sys.executable, str(FAKE_AGENT)])),
         model=ModelRef(
@@ -122,7 +123,7 @@ async def run_suite(backend_name: str, stage_input: StageInput, workspace: Path)
                     {"path": "interdit.py", "content": "x = 1\n"},
                 ],
                 "result": {
-                    "schema": "choregos/StageResult/v1",
+                    "schema": "tranibor/StageResult/v1",
                     "status": "done",
                     "summary": "hello.py created",
                     "evidence": {"tests_passed": True, "tests_run": 1},
@@ -172,7 +173,7 @@ async def run_suite(backend_name: str, stage_input: StageInput, workspace: Path)
             else:
                 result.failed["permission_denied"] = "the denied write happened anyway"
             # 5. valid result
-            load = load_result(workspace / ".choregos" / "result.json")
+            load = load_result(run_dir.found(workspace, "result.json"))
             if load.ok:
                 result.passed.append("result_valid")
             else:

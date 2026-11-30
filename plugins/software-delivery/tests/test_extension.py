@@ -1,6 +1,6 @@
 """The twelve gates of software delivery are the `software-delivery` plugin's extension (ADR 0181, round C2).
 
-The extension is the workspace distribution `tranibor-software-delivery`, loaded from its `choregos.plugins`
+The extension is the workspace distribution `tranibor-software-delivery`, loaded from its `tranibor.plugins`
 entry point by the API and the worker. Without it the core knows the twelve only by name, so a workflow
 naming one is refused at publication, naming the plugin; with it, they validate and are judged on the
 facts of its `delivery` provider.
@@ -42,7 +42,7 @@ from tranibor_software_delivery.gates import (
 
 ROOT = Path(__file__).resolve().parents[3]
 CORE_GATES = Path(ROOT, "packages/core/src/tranibor_core/gates/__init__.py")
-WORKFLOW = """apiVersion: choregos/v1
+WORKFLOW = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: {name: delivery, version: 1}
 actors:
@@ -66,7 +66,7 @@ def without_the_extension() -> Iterator[None]:
 
 
 def test_the_entry_point_is_declared_under_the_plugin_s_name() -> None:
-    points = {p.name: p.value for p in metadata.entry_points(group="choregos.plugins")}
+    points = {p.name: p.value for p in metadata.entry_points(group="tranibor.plugins")}
     assert points[NAME] == "tranibor_software_delivery.extension:register"
     assert NAME == "software-delivery"
 
@@ -162,7 +162,7 @@ def test_the_distribution_is_built_released_and_installed_in_the_images() -> Non
 
 # ───────────────────────── the step effects (S83-04b) ─────────────────────────
 
-DOES = """apiVersion: choregos/v1
+DOES = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: {name: delivery, version: 1}
 actors:

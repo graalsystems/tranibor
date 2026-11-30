@@ -65,6 +65,8 @@ GENERATED_CODE = frozenset({"packages/contracts/ts/api.ts"})
 
 #: The files that cannot read the definition and spell it out, rewritten by `--rewrite-from`.
 DERIVED: tuple[str, ...] = (
+    # The support matrix's record cites the CI runs that proved a cluster by their URL (S87-04).
+    "docs/support/clusters.yaml",
     # Repository metadata: GitHub teams, notices, the Claude Code marketplace and plugin.
     ".claude-plugin/marketplace.json",
     "CODEOWNERS",
@@ -91,16 +93,16 @@ DERIVED: tuple[str, ...] = (
     "examples/agents/plain/Dockerfile",
     "examples/agents/pydantic-ai/Dockerfile",
     # The charts' defaults: registry, memory image, plugin source, runbook links, chart sources.
-    "charts/choregos-outpost/Chart.yaml",
-    "charts/choregos-outpost/README.md",
-    "charts/choregos-outpost/values.yaml",
+    "charts/tranibor-outpost/Chart.yaml",
+    "charts/tranibor-outpost/README.md",
+    "charts/tranibor-outpost/values.yaml",
     "charts/choregos-relay/Chart.yaml",
-    "charts/choregos/Chart.yaml",
-    "charts/choregos/charts/ecphoria/Chart.yaml",
-    "charts/choregos/charts/ecphoria/values.yaml",
-    "charts/choregos/templates/_helpers.tpl",
-    "charts/choregos/tests/tenant_test.yaml",
-    "charts/choregos/values.yaml",
+    "charts/tranibor/Chart.yaml",
+    "charts/tranibor/charts/ecphoria/Chart.yaml",
+    "charts/tranibor/charts/ecphoria/values.yaml",
+    "charts/tranibor/templates/_helpers.tpl",
+    "charts/tranibor/tests/tenant_test.yaml",
+    "charts/tranibor/values.yaml",
     # The reference infrastructure: Argo CD sources, admission policies and their tests.
     "infra/README.md",
     "infra/bootstrap/agent-sandbox.yaml",
@@ -126,8 +128,6 @@ DERIVED: tuple[str, ...] = (
     "examples/agents/plain/Dockerfile",
     "examples/agents/pydantic-ai/Dockerfile",
     "templates/github-tekton-argo-k8s/k8s/smoke-job.yaml",
-    "templates/github-tekton-argo-k8s/tekton/agent-stage.yaml",
-    "templates/github-tekton-argo-k8s/tekton/pipeline-agent.yaml",
     "templates/github-tekton-argo-k8s/tekton/pipeline-ci.yaml",
     # The plugins: the offline lock, the contract's examples, the test fixtures mirrored from them.
     "packages/contracts/schemas/examples/plugin-index.example.json",

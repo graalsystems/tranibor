@@ -6,6 +6,19 @@ labels that make it possible to find the run again from a Tekton event.
 
 The run's Secret belongs to its PipelineRun (`ownerReferences`), and goes with it however the
 run ends (#501).
+
+The PipelineRun carries its Pipeline inline (`pipelineSpec`, S87-05): the clone (the catalogue's
+`git-clone`, by reference, when the project has a repository), then the agent stage, whose Task is
+inline too (`taskSpec`). Nothing of the agent stage is read from the project's namespace, so no
+older copy of a Task can run the agent beside the runner. Tekton Chains signs a PipelineRun whose
+spec is inline as it signs one by reference.
+
+Under `container` (ADR 0146) the agent stage's Task gets the agent's own container as a sidecar
+(`separate_agent.tekton_sidecar`, the container `k8s_job` starts, holding nothing of the run's), and
+the runner's step is told where its launcher listens, on the pod's loopback.
+
+The agent stage's pod carries `k8s_job`'s run-pod labels, which the run-pod NetworkPolicies select, and the
+egress gate (S80-07f) as its first step (#2278).
 """
 
 from __future__ import annotations
@@ -13,20 +26,73 @@ from __future__ import annotations
 import base64
 import contextlib
 import os
+import time
 from collections.abc import AsyncIterator
 from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
-from tranibor_contracts import ExecutorKind, StageResult
+from tranibor_contracts import ExecutorKind, StageResult, wire
 from tranibor_contracts.delivery import repository_of
-from tranibor_core.domain import ExecRef, ExecStatus, StageJobSpec, utcnow
+from tranibor_contracts.env import with_legacy_entries
+from tranibor_core.agent_isolation import SEPARATE_AGENT
+from tranibor_core.domain import (
+    RUN_GATEWAY_KEY_ENV,
+    RUN_REMOTE_TOKEN_ENV,
+    ExecRef,
+    ExecStatus,
+    StageJobSpec,
+    utcnow,
+)
+from tranibor_core.egress_gate import EgressGate
+from tranibor_core.runtime_class import executor_runtime_refusal
 
-from ..errors import ConfigurationError, UpstreamError
+from ..errors import ConfigurationError, RuntimeClassRefusedError, UpstreamError
+from . import egress_gate, separate_agent
 from .isolation import refuse_unless_separate
 
 TEKTON_API = "/apis/tekton.dev/v1"
 CORE_API = "/api/v1"
+
+#: The runners' service account (ADR 0226, R9b). Provisioning and the chart create it beside the former
+#: one, which they keep creating for the window; a namespace provisioned before 0.30.0 has only the former.
+RUNNER_SERVICE_ACCOUNT = "tranibor-runner"
+FORMER_RUNNER_SERVICE_ACCOUNT = "choregos-runner"
+
+
+class RunnerServiceAccount:
+    """The service account a runner's pod is given in a namespace (ADR 0226, R9b).
+
+    A name the deployment configured is used as it is. Otherwise the new `tranibor-runner` when the
+    namespace has it, else the former `choregos-runner`: a project namespace provisioned before 0.30.0 has
+    only the former one, and its Role may not even let the executor read service accounts (a refusal reads
+    as "absent"). A pod named after an account that does not exist is never created, and the Job says so
+    nowhere the run can see: so the executor looks before it names one. What it found is kept, the former
+    for `recheck_s` only, so a namespace provisioned again moves to the new name without a restart.
+    """
+
+    def __init__(self, configured: str | None = None, *, recheck_s: float = 300.0) -> None:
+        self.configured = configured or None
+        self.recheck_s = recheck_s
+        self._known: dict[str, tuple[str, float]] = {}
+
+    async def name(self, client: Any, namespace: str) -> str:
+        if self.configured:
+            return self.configured
+        known = self._known.get(namespace)
+        if known is not None and known[1] > time.monotonic():
+            return known[0]
+        try:
+            found = await client.request(
+                "GET", f"{CORE_API}/namespaces/{namespace}/serviceaccounts/{RUNNER_SERVICE_ACCOUNT}"
+            )
+        except UpstreamError:
+            found = None  # a Role written before 0.30.0 cannot read service accounts: the former is there
+        if found is not None:
+            self._known[namespace] = (RUNNER_SERVICE_ACCOUNT, float("inf"))
+            return RUNNER_SERVICE_ACCOUNT
+        self._known[namespace] = (FORMER_RUNNER_SERVICE_ACCOUNT, time.monotonic() + self.recheck_s)
+        return FORMER_RUNNER_SERVICE_ACCOUNT
 
 
 class KubernetesClient:
@@ -105,22 +171,37 @@ class TektonExecutor:
     """Creates and follows the `PipelineRun`s of agent steps."""
 
     kind = ExecutorKind.TEKTON
-    #: Never `separate_agent` (ADR 0146 §9, S65-04l): under `container` every run is refused at `start`,
-    #: with the reason in `tranibor_core.agent_isolation.WHY_NOT_SEPARATE`.
-    capabilities: frozenset[str] = frozenset()
+    #: `separate_agent` (ADR 0146 §9, S87-05): under `container` the agent stage's Task carries the agent's
+    #: own container as a sidecar. Tekton's own sidecar mechanism, so no Kubernetes version is required.
+    capabilities: frozenset[str] = frozenset({SEPARATE_AGENT})
 
     def __init__(
         self,
         client: KubernetesClient | None = None,
         *,
-        pipeline: str = "choregos-agent",
-        service_account: str = "choregos-runner",
+        service_account: str | None = None,
         storage: str = "10Gi",
+        cpu_limit: str = "2",
+        memory_limit: str = "6Gi",
+        runner_requests: dict[str, str] | None = None,
+        runner_limits: dict[str, str] | None = None,
+        egress_gate: EgressGate | None = None,
     ) -> None:
         self.client = client or KubernetesClient()
-        self.pipeline = pipeline
-        self.service_account = service_account
+        #: `tranibor-runner` where the namespace has it, else the former one (ADR 0226, R9b).
+        self.service_accounts = RunnerServiceAccount(service_account)
         self.storage = storage
+        #: The agent stage's ceiling: the runner's step under `process`, the agent's container under
+        #: `container`, whose runner step then takes `separate_agent.RUNNER_REQUESTS`/`RUNNER_LIMITS`.
+        self.cpu_limit = cpu_limit
+        self.memory_limit = memory_limit
+        #: The runner step's own requests and limits beside the agent's container (ADR 0146 §12), the chart's
+        #: `runner.ownResources`, as `k8s_job`'s runner container takes them.
+        self.runner_requests = dict(runner_requests or separate_agent.RUNNER_REQUESTS)
+        self.runner_limits = dict(runner_limits or separate_agent.RUNNER_LIMITS)
+        #: The egress gate (S80-07f, #2278): the agent stage's first step, which lets the runner's step, and
+        #: so nothing of the agent's, start until a direct connection out is refused. `None`: no gate.
+        self.egress_gate = egress_gate
 
     def _name(self, run_id: str) -> str:
         return f"run-{run_id}"[:63].lower()
@@ -128,6 +209,9 @@ class TektonExecutor:
     async def start(self, spec: StageJobSpec) -> ExecRef:
         """Idempotent: if the PipelineRun already exists, it is reused."""
         refuse_unless_separate(str(self.kind), self.capabilities, spec)
+        # Before anything is written: under gVisor no step of the agent stage starts (#2361).
+        if (refusal := executor_runtime_refusal("tekton", spec.runtime_class)) is not None:
+            raise RuntimeClassRefusedError(refusal)
         if spec.agent_container is not None:
             raise ConfigurationError(
                 "a hosted agent's container runs beside the runner in one pod (ADR 0080), which "
@@ -144,8 +228,10 @@ class TektonExecutor:
             await self._attach_secret(spec.namespace, name, existing)
             return ExecRef(kind=self.kind, name=name, namespace=spec.namespace, run_id=spec.run_id)
 
+        # Which runner account the namespace has (ADR 0226, R9b), asked before anything is written.
+        account = await self.service_accounts.name(self.client, spec.namespace)
         await self._ensure_secret(spec, name)
-        body = self._pipeline_run(spec, name)
+        body = self._pipeline_run(spec, name, account)
         try:
             created = await self.client.request(
                 "POST", f"{TEKTON_API}/namespaces/{spec.namespace}/pipelineruns", json=body
@@ -211,7 +297,12 @@ class TektonExecutor:
             "metadata": {
                 "name": name,
                 "namespace": spec.namespace,
-                "labels": {"choregos/run-id": spec.run_id, "choregos/project": spec.project_slug},
+                "labels": wire.labels_with_former(
+                    {
+                        wire.label("run-id", domain=False): spec.run_id,
+                        wire.label("project", domain=False): spec.project_slug,
+                    }
+                ),
             },
             "type": "Opaque",
             "data": run_secret_data(spec),
@@ -224,7 +315,9 @@ class TektonExecutor:
                 "PUT", f"{CORE_API}/namespaces/{spec.namespace}/secrets/{name}", json=secret
             )
 
-    def _pipeline_run(self, spec: StageJobSpec, name: str) -> dict[str, Any]:
+    def _pipeline_run(
+        self, spec: StageJobSpec, name: str, service_account: str = RUNNER_SERVICE_ACCOUNT
+    ) -> dict[str, Any]:
         depot = repository_of(spec.stage_input) if spec.stage_input else None
         pod_template: dict[str, Any] = {
             "securityContext": {
@@ -238,28 +331,34 @@ class TektonExecutor:
         }
         if spec.runtime_class:
             pod_template["runtimeClassName"] = spec.runtime_class
+        if spec.agent_isolation == "container":
+            # The cluster's services are not announced to the agent's container as variables.
+            pod_template["enableServiceLinks"] = False
         return {
             "apiVersion": "tekton.dev/v1",
             "kind": "PipelineRun",
             "metadata": {
                 "name": name,
                 "namespace": spec.namespace,
-                "labels": {
-                    "choregos/run-id": spec.run_id,
-                    "choregos/project": spec.project_slug,
-                    **spec.labels,
-                },
+                "labels": wire.labels_with_former(
+                    {
+                        wire.label("run-id", domain=False): spec.run_id,
+                        wire.label("project", domain=False): spec.project_slug,
+                        **spec.labels,
+                    }
+                ),
             },
             "spec": {
-                "pipelineRef": {"name": self.pipeline},
-                "taskRunTemplate": {"serviceAccountName": self.service_account, "podTemplate": pod_template},
+                # Inline (S87-05): no Pipeline nor Task of the namespace is read to run the agent stage.
+                "pipelineSpec": self._pipeline_spec(spec, name, cloned=depot is not None),
+                "taskRunTemplate": {"serviceAccountName": service_account, "podTemplate": pod_template},
                 "timeouts": {"pipeline": f"{spec.timeout_minutes}m"},
                 "params": [
                     {"name": "run-id", "value": spec.run_id},
                     {"name": "api-url", "value": spec.api_url},
                     {"name": "runner-image", "value": spec.runner_image},
-                    # Empty when the project has no repository: the pipeline's clone task is
-                    # skipped, and the runner prepares an empty directory itself.
+                    # Empty when the project has no repository: the pipeline has no clone task, and
+                    # the runner prepares an empty directory itself.
                     {
                         "name": "repo-url",
                         "value": (depot.url if depot else ""),
@@ -282,6 +381,107 @@ class TektonExecutor:
                 ],
             },
         }
+
+    def _pipeline_spec(self, spec: StageJobSpec, name: str, *, cloned: bool) -> dict[str, Any]:
+        """The run's Pipeline: the clone when there is a repository, then the agent stage."""
+        tasks: list[dict[str, Any]] = []
+        if cloned:
+            tasks.append(
+                {
+                    "name": CLONE_TASK,
+                    "taskRef": {"name": "git-clone"},
+                    "workspaces": [{"name": "output", "workspace": "source"}],
+                    "params": [
+                        {"name": "url", "value": "$(params.repo-url)"},
+                        {"name": "revision", "value": "$(params.revision)"},
+                        {"name": "depth", "value": "50"},
+                    ],
+                }
+            )
+        tasks.append(
+            {
+                "name": AGENT_STAGE,
+                **({"runAfter": [CLONE_TASK]} if cloned else {}),
+                "taskSpec": self._agent_stage(spec, name),
+                "workspaces": [{"name": "source", "workspace": "source"}],
+            }
+        )
+        return {
+            "params": [
+                {"name": "run-id", "type": "string"},
+                {"name": "api-url", "type": "string"},
+                {"name": "runner-image", "type": "string"},
+                {"name": "repo-url", "type": "string"},
+                {"name": "revision", "type": "string", "default": "main"},
+            ],
+            "workspaces": [{"name": "source"}],
+            "results": [
+                {"name": "result-url", "value": f"$(tasks.{AGENT_STAGE}.results.result-url)"},
+                {"name": "status", "value": f"$(tasks.{AGENT_STAGE}.results.status)"},
+            ],
+            "tasks": tasks,
+        }
+
+    def _agent_stage(self, spec: StageJobSpec, name: str) -> dict[str, Any]:
+        """The agent stage's Task, inline: the runner's step and, under `container`, the agent's sidecar.
+
+        The runner's step gets what `k8s_job`'s runner container gets (`runner_env_entries`), and works in
+        the Task's workspace, which Tekton mounts at `$(workspaces.source.path)` in every step and
+        sidecar. `command` is named, so Tekton needs not read the image's entrypoint from its registry."""
+        args = list(spec.runner_command)
+        if args[:1] == ["run"]:
+            args += [
+                "--write-result-url",
+                "$(results.result-url.path)",
+                "--write-status",
+                "$(results.status.path)",
+            ]
+        step: dict[str, Any] = {
+            "name": "run",
+            "image": spec.runner_image,
+            "command": ["tranibor-runner"],
+            "args": args,
+            "workingDir": WORKSPACE_PATH,
+            "env": [*runner_env_entries(spec, name), {"name": WORKSPACE_ENV, "value": WORKSPACE_PATH}],
+            "computeResources": {
+                "requests": {"cpu": spec.cpu, "memory": spec.memory},
+                "limits": {"cpu": self.cpu_limit, "memory": self.memory_limit},
+            },
+            "securityContext": {
+                "allowPrivilegeEscalation": False,
+                "capabilities": {"drop": ["ALL"]},
+                "seccompProfile": {"type": "RuntimeDefault"},
+            },
+        }
+        # The labels `k8s_job`'s run pods carry, which the run-pod NetworkPolicies select (#2278). On the
+        # embedded Task's `metadata`: Tekton's `podTemplate` takes no labels, and the PipelineRun's own
+        # labels would put the clone's pod (the catalogue's `git-clone`, which reaches the git host and runs
+        # nothing of the agent's) under the run-pod policy too. Tekton gives a TaskRun the PipelineRun's
+        # labels then the embedded Task's `metadata.labels`, and the pod its TaskRun's labels.
+        # Imported here: `k8s_job` imports this module.
+        from .k8s_job import RUNNER_POD_LABELS
+
+        task: dict[str, Any] = {
+            "metadata": {"labels": dict(RUNNER_POD_LABELS)},
+            "workspaces": [{"name": "source"}],
+            "results": [{"name": "result-url"}, {"name": "status"}],
+            "steps": [step],
+        }
+        if spec.agent_isolation == "container":
+            separate_agent.add_to_task(
+                task,
+                # A code agent's image (ADR 0146 §10), the platform's otherwise.
+                spec.agent_image or spec.runner_image,
+                agent_requests={"cpu": spec.cpu, "memory": spec.memory},
+                agent_limits={"cpu": self.cpu_limit, "memory": self.memory_limit},
+                runner_requests=self.runner_requests,
+                runner_limits=self.runner_limits,
+            )
+        if self.egress_gate is not None:
+            # Last, so that it lands FIRST among the steps: the runner's step, which alone asks the agent's
+            # launcher to run anything, starts once the gate has seen the pod's egress policy in force.
+            egress_gate.add_to_task(task, spec.runner_image, self.egress_gate)
+        return task
 
     async def status(self, ref: ExecRef) -> ExecStatus:
         payload = await self.client.request(
@@ -325,20 +525,30 @@ class TektonExecutor:
             return StageResult.model_validate(response.json())
 
     async def logs(self, ref: ExecRef) -> AsyncIterator[str]:
-        pods = await self.client.request(
-            "GET",
-            f"{CORE_API}/namespaces/{ref.namespace}/pods",
-            params={"labelSelector": f"tekton.dev/pipelineRun={ref.name}"},
-        )
-        for pod in (pods or {}).get("items", []):
-            name = pod["metadata"]["name"]
-            text = await self.client.request(
+        """The run's log: the clone's, then the agent stage's runner step (#2279).
+
+        Each task's pod is found by its `tekton.dev/pipelineTask` label, and read from its own step
+        containers. Asking the clone's pod for the runner's `step-run` was refused (the catalogue's
+        `git-clone` has no such step), and the clone's log was never shown. The agent stage's pod is
+        read from `step-run` alone: the agent's sidecar under `container` (ADR 0146) is never what the
+        platform archives as the run's log, as `k8s_job` reads its `runner` container alone.
+        """
+        for task in (CLONE_TASK, AGENT_STAGE):
+            pods = await self.client.request(
                 "GET",
-                f"{CORE_API}/namespaces/{ref.namespace}/pods/{name}/log",
-                params={"container": "step-run"},
+                f"{CORE_API}/namespaces/{ref.namespace}/pods",
+                params={"labelSelector": f"tekton.dev/pipelineRun={ref.name},tekton.dev/pipelineTask={task}"},
             )
-            for line in str(text or "").splitlines():
-                yield line
+            for pod in (pods or {}).get("items", []):
+                name = pod["metadata"]["name"]
+                for container in _step_containers(task, pod):
+                    text = await self.client.request(
+                        "GET",
+                        f"{CORE_API}/namespaces/{ref.namespace}/pods/{name}/log",
+                        params={"container": container},
+                    )
+                    for line in str(text or "").splitlines():
+                        yield line
 
     async def cancel(self, ref: ExecRef) -> None:
         """A clean cancellation: Tekton stops the Tasks, then the secret is cleaned up."""
@@ -374,6 +584,63 @@ def _parse_time(value: Any) -> Any:
 GATEWAY_KEY_FIELD = "gateway-key"
 #: The key that holds the access token of a remote agent (ADR 0062): `TRANIBOR_RUN_REMOTE_TOKEN`.
 REMOTE_TOKEN_FIELD = "remote-token"  # noqa: S105 - a Secret key name, not a secret
+
+
+#: The agent stage's task in the inline Pipeline.
+AGENT_STAGE = "agent-stage"
+#: The clone's task in the inline Pipeline, when the project has a repository: the catalogue's `git-clone`.
+CLONE_TASK = "clone"
+#: The container Tekton runs a step named `run` in (`step-<name>`): the runner's, in the agent stage.
+RUNNER_STEP_CONTAINER = "step-run"
+#: The catalogue's `git-clone` Task has one step, `clone`, in every version of the catalogue.
+CLONE_STEP_CONTAINER = "step-clone"
+
+
+def _step_containers(task: str, pod: dict[str, Any]) -> list[str]:
+    """The containers of a task's pod whose log is the run's log.
+
+    The agent stage is ours: its runner's step alone. The clone is the namespace's `git-clone` Task, by
+    reference: its own steps, as the pod lists them (Tekton names a step's container `step-<name>`), and
+    the catalogue's `step-clone` when the pod does not list them."""
+    if task == AGENT_STAGE:
+        return [RUNNER_STEP_CONTAINER]
+    containers = ((pod.get("spec") or {}).get("containers")) or []
+    steps = [str(c["name"]) for c in containers if str(c.get("name", "")).startswith("step-")]
+    return steps or [CLONE_STEP_CONTAINER]
+
+
+#: Where Tekton mounts the Task's workspace, in the runner's step and the agent's sidecar alike, and the
+#: variable that tells the runner its working tree there.
+WORKSPACE_PATH = "$(workspaces.source.path)"
+WORKSPACE_ENV = "TRANIBOR_WORKSPACE"
+
+
+def runner_env_entries(spec: StageJobSpec, secret: str) -> list[dict[str, Any]]:
+    """The runner's environment, the same for a Job's container and a Tekton step: the run's id and API,
+    its token, gateway key and remote agent's token by reference to the run's Secret, the spec's own
+    variables, each with its former name too."""
+    return with_legacy_entries(
+        [
+            {"name": "TRANIBOR_RUN_ID", "value": spec.run_id},
+            {"name": "TRANIBOR_API_URL", "value": spec.api_url},
+            {
+                "name": "TRANIBOR_RUN_TOKEN",
+                "valueFrom": {"secretKeyRef": {"name": secret, "key": "token"}},
+            },
+            # The run's gateway key, from the same Secret (#523). Optional: a run without a key (none
+            # minted) still starts.
+            {
+                "name": RUN_GATEWAY_KEY_ENV,
+                "valueFrom": {"secretKeyRef": {"name": secret, "key": GATEWAY_KEY_FIELD, "optional": True}},
+            },
+            # The access token of a remote agent (ADR 0062), same Secret, same rule.
+            {
+                "name": RUN_REMOTE_TOKEN_ENV,
+                "valueFrom": {"secretKeyRef": {"name": secret, "key": REMOTE_TOKEN_FIELD, "optional": True}},
+            },
+            *[{"name": key, "value": value} for key, value in spec.env.items()],
+        ]
+    )
 
 
 def run_secret_data(spec: StageJobSpec) -> dict[str, str]:

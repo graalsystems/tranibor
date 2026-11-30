@@ -63,7 +63,7 @@ class Backend:
     capabilities: ClassVar[frozenset[str]] = frozenset({"acp"})
     model_constraint: ClassVar[tuple[str, ...]] = ()
     #: Where the backend reads an agent's skills (ADR 0033); `None`: it reads none, and the runner
-    #: puts them under `.choregos/skills` with their index in the prompt.
+    #: puts them under `.tranibor/skills` with their index in the prompt.
     skills_dir: ClassVar[str | None] = None
     #: The shell filters its launch plan wires (ADR 0055). Another one asked of it is not applied,
     #: and the run says so.
@@ -97,7 +97,7 @@ class Backend:
 
     @staticmethod
     def mcp_servers(stage_input: StageInput) -> list[dict[str, Any]]:
-        """MCP servers mounted in the session: `choregos-tools` and the memory."""
+        """MCP servers mounted in the session: `tranibor-tools` and the memory."""
         servers: list[dict[str, Any]] = []
         for name, server in stage_input.tools.mcp.items():
             if server.url:

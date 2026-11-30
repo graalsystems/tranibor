@@ -19,13 +19,13 @@ from sqlalchemy import select
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
 from tranibor_adapters.base import CLAIM
-from tranibor_adapters.errors import ConfigurationError
+from tranibor_adapters.errors import ConfigurationError, RuntimeClassRefusedError
 from tranibor_adapters.executor.log_archive import archive_run_logs
 from tranibor_api.db.models import Run, RunEvent, WorkItem
-from tranibor_api.db.session import limit_to_organisations
+from tranibor_api.db.session import limit_to_organisations, release_connection
 from tranibor_api.security import mint_run_token
 from tranibor_api.services import persist_event
-from tranibor_contracts import EventType, StageInput, StageResult, StageStatus
+from tranibor_contracts import EventType, StageInput, StageResult, StageStatus, wire
 from tranibor_contracts.open_lists import STORED
 from tranibor_core import ExecRef, ExecStatus, StageJobSpec, telemetry, utcnow
 from tranibor_core.agent_isolation import AGENT_ISOLATION_ACCEPT_ENV, NONE_ACCEPTED
@@ -35,6 +35,7 @@ from tranibor_core.placement import refusal_at_start
 from tranibor_core.production import ENVIRONMENT_VARIABLE
 from tranibor_core.redaction import REDACTED
 from tranibor_core.run_closure import close_run, status_of
+from tranibor_core.runtime_class import pod_runtime_class
 
 from ..config import get_settings
 from ..gitops import PRIVATE_RANGES
@@ -124,11 +125,15 @@ def runner_environment(settings: Any, namespace: str) -> dict[str, str]:
 
 
 def runtime_class(settings: Any, policy: Any) -> str | None:
-    """The `RuntimeClass` of an agent pod: the one the policy requires, else the deployment's,
-    else none. A `gvisor` policy is not bypassed by the value."""
-    if policy.sandbox.runtime == "gvisor":
-        return "gvisor"
-    return str(getattr(settings, "runner_runtime_class", "") or "") or None
+    """The `RuntimeClass` of an agent pod (`tranibor_core.runtime_class`): the deployment's when the
+    policy's `sandbox.runtime` is of its family, the family's own name when the deployment names none,
+    else none. A policy the deployment's class cannot honour (`gvisor` on `kata-vm-isolation` or on runc)
+    raises `RuntimeClassRefusedError` (finding #2349): never a pod naming a class the cluster lacks."""
+    deployment = str(getattr(settings, "runner_runtime_class", "") or "")
+    try:
+        return pod_runtime_class(str(policy.sandbox.runtime), deployment)
+    except ValueError as refusal:
+        raise RuntimeClassRefusedError(str(refusal)) from refusal
 
 
 #: How long a run may wait for a slot before being abandoned: six hours, a peak night, not
@@ -286,6 +291,15 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
                 "reused": True,
                 "capabilities": capabilities,
             }
+        try:
+            # Before any token is minted or anything is sent to the executor: a policy whose runtime the
+            # deployment cannot give is refused like the executor's own refusals (finding #2349).
+            pod_runtime = runtime_class(settings, bundle.policy)
+        except ConfigurationError as refusal:
+            await _fail_run_on_configuration(session, bundle, run, payload, stage_input.run_id, refusal)
+            raise ApplicationError(
+                str(refusal), type=getattr(refusal, "code", START_REFUSED), non_retryable=True
+            ) from refusal
         code_agent_apart = (
             settings.runner_agent_isolation == "container"
             and stage_input.job is None
@@ -309,13 +323,17 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
             run_token="",
             stage_input=stage_input.model_copy(update={"gateway_key": None}),
             timeout_minutes=stage_input.budget.max_minutes + 10,
-            runtime_class=runtime_class(settings, bundle.policy),
+            runtime_class=pod_runtime,
             env=runner_environment(settings, _runner_namespace(settings, bundle.slug)),
-            labels={
-                "choregos/project": bundle.slug,
-                "choregos/run-id": stage_input.run_id,
-                "choregos/work-item": stage_input.work_item.key.replace("/", "_").replace("#", "-"),
-            },
+            labels=wire.labels_with_former(
+                {
+                    wire.label("project", domain=False): bundle.slug,
+                    wire.label("run-id", domain=False): stage_input.run_id,
+                    wire.label("work-item", domain=False): stage_input.work_item.key.replace(
+                        "/", "_"
+                    ).replace("#", "-"),
+                }
+            ),
             # A hosted agent's container beside the runner (ADR 0080): loopback addresses only.
             agent_container=agent_container(stage_input),
             # Where the agent runs (ADR 0146): an executor that cannot start its container refuses.
@@ -351,16 +369,17 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
             # The scope of the transaction ended with the commit (RLS is transaction-local).
             await limit_to_organisations(session, "*")
         try:
-            if CLAIM in _capabilities_to_start(bundle.adapters.executor, spec):
-                # The run is claimed by the place that runs it, and its token is minted at that claim, never
-                # here (ADR 0240 §4): a token minted now would wait, valid, for a laptop that may sleep for
-                # hours. Such an executor writes the platform's own tables (the offer), in a transaction of
-                # its own: what this one wrote so far is committed first, so that neither waits on the other.
-                await session.commit()
-                # The scope of the transaction ended with the commit (RLS is transaction-local).
-                await limit_to_organisations(session, "*")
-            else:
+            # A run claimed by the place that runs it has its token minted at that claim, never here (ADR 0240
+            # §4): a token minted now would wait, valid, for a laptop that may sleep for hours.
+            if CLAIM not in _capabilities_to_start(bundle.adapters.executor, spec):
                 spec = spec.model_copy(update={"run_token": _run_token(bundle, stage_input)})
+            # The executor's call is external (Kubernetes, Tekton, a cloud, a token exchange): the session
+            # holds no pooled connection across it (#2311, as #1354 did for the API's tool calls). What was
+            # written so far (the run's key and its row) is committed; a retry finds it (`mint_run_key`). An
+            # executor that claims writes the platform's own tables (the offer) in a transaction of its own,
+            # so neither waits on the other. The statements after the call begin a new transaction in the
+            # same scope.
+            await release_connection(session)
             ref = await bundle.adapters.executor.start(spec)
         except ConfigurationError as refusal:
             await _fail_run_on_configuration(session, bundle, run, payload, stage_input.run_id, refusal)

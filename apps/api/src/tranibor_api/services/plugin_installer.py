@@ -46,7 +46,8 @@ from tranibor_core.agent_catalogue.evals import evaluate
 from tranibor_core.paths import PathOutsideError, SymlinkRefusedError, files_under, inside
 from tranibor_core.plugins import Plugin, conformance_problems, foreign_profile_names
 from tranibor_core.plugins.assistants import named_files as assistant_named_files
-from tranibor_core.plugins.profiles import profile_name
+from tranibor_core.plugins.profiles import PROFILE_NAME, profile_name
+from tranibor_core.plugins.profiles import conformance_problems as server_problems
 from tranibor_core.plugins.versions import VersionError, admits
 
 from ..audit import record
@@ -198,6 +199,57 @@ async def _check_profiles(session: AsyncSession, org_id: str, plugin: Plugin) ->
         )
 
 
+async def _check_implementers(
+    session: AsyncSession, org_id: str, plugin: Plugin, replacing: OrgPlugin | None
+) -> None:
+    """Upgrading the plugin that declares a profile: each installed server that implements one of its
+    profiles still keeps it, against the profiles of the version being installed (ADR 0224 §2, read at
+    upgrade as at install). A server that no longer does makes the upgrade a 409 naming it and why: agents
+    bound to the profile would otherwise drift silently. A first install has none installed yet."""
+    if replacing is None:
+        return
+    rows = (
+        await session.execute(
+            select(OrgPlugin).where(OrgPlugin.org_id == org_id, OrgPlugin.name != plugin.name)
+        )
+    ).scalars()
+    problems: list[str] = []
+    for other in sorted(rows, key=lambda r: r.name):
+        servers: dict[str, Any] = (other.details or {}).get("servers") or {}
+        required = {
+            str(r["name"]): str(r["version"])
+            for r in (other.manifest.get("requires") or {}).get("plugins") or []
+            if isinstance(r, dict) and r.get("name") == plugin.name
+        }
+        for name, server in sorted(servers.items()):
+            ours = [
+                i for i in server.get("implements") or []
+                if (m := PROFILE_NAME.match(str(i))) and m.group(1) == plugin.name
+            ]  # fmt: skip
+            if not ours:
+                continue
+            ref = f"server `{other.name}/{name}`"
+            if plugin.name in required:
+                try:
+                    inside = admits(required[plugin.name], plugin.version)
+                except VersionError:
+                    inside = False
+                if not inside:
+                    problems.append(
+                        f"{ref}: `{other.name}` requires `{plugin.name}` {required[plugin.name]},"
+                        f" outside which {plugin.version} falls"
+                    )
+            problems += server_problems(
+                server, ref, plugin=other.name, requires={plugin.name}, own={}, foreign=plugin.profiles
+            )
+    if problems:
+        raise conflict(
+            f"upgrading `{plugin.name}` to {plugin.version} breaks the installed servers that implement its "
+            "profiles: " + "; ".join(problems),
+            extra={"servers": problems},
+        )
+
+
 async def _prepare(
     session: AsyncSession, org_id: str, plugin: Plugin, settings: Settings, *, replacing: OrgPlugin | None
 ) -> _Prepared:
@@ -210,6 +262,7 @@ async def _prepare(
         if await _row(session, org_id, name) is None:
             raise unprocessable(f"`{plugin.name}` requires the plugin `{name}`, which is not installed")
     await _check_profiles(session, org_id, plugin)
+    await _check_implementers(session, org_id, plugin, replacing)
 
     for ref in contents.get("skills", []):
         paths = _dir_files(root, ref)

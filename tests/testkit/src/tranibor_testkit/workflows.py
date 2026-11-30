@@ -20,7 +20,7 @@ from typing import Any
 
 #: `default-simple`'s front half, on the core's gates only (see the module's docstring).
 CORE_SIMPLE = """\
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: core-simple
@@ -33,7 +33,7 @@ actors:
   checker: { type: agent, role: verify, model: "profile:standard" }
   desk: { type: system }
 states:
-  inbox: { display: To triage, kind: wait, tracker: { status: Todo, label: "choregos:inbox" } }
+  inbox: { display: To triage, kind: wait, tracker: { status: Todo, label: "tranibor:inbox" } }
   refining: { display: Refining, tracker: { status: Refining } }
   awaiting_spec_approval: { display: Spec to approve, kind: wait, tracker: { status: Needs review } }
   ready: { display: Ready, tracker: { status: Ready } }

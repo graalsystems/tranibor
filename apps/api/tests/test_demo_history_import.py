@@ -7,8 +7,6 @@ other half: off unless asked, never in production, the organisation administrato
 
 from __future__ import annotations
 
-import copy
-from collections.abc import AsyncIterator
 from typing import Any
 
 import pytest
@@ -16,119 +14,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import func, select
 
 from .conftest import login
-
-#: The workflow the document's history moves through: the test's own, so that the history holds with or
-#: without the software-delivery plugin, whose workflow a project otherwise starts with.
-INVOICES = """
-apiVersion: choregos/v1
-kind: Workflow
-metadata:
-  name: invoices
-  version: 1
-initial: inbox
-actors:
-  implementer: { type: agent, role: implement }
-  verifier: { type: agent, role: verify }
-states:
-  inbox: { display: Inbox }
-  in_progress: { display: In progress }
-  done: { display: Done, terminal: true }
-transitions:
-  - { id: t-implement, from: inbox, to: in_progress, by: implementer }
-  - { id: t-done, from: in_progress, to: done, by: verifier }
-"""
-
-DOCUMENT: dict[str, Any] = {
-    "schema": "choregos/DemoHistory/v1",
-    "workflow": "invoices",
-    "prices": {
-        "anthropic/claude-sonnet-5": {
-            "input_usd_per_mtok": 3.0,
-            "output_usd_per_mtok": 15.0,
-            "cached_input_usd_per_mtok": 0.3,
-        }
-    },
-    "work_items": [
-        {
-            "id": "inv-142",
-            "title": "Credit notes are not deducted from the invoice total",
-            "size": "M",
-            "created_by": "admin@northwind.dev",
-            "created_at": "2026-11-02T09:00:00Z",
-            "history": [
-                {"state": "inbox", "at": "2026-11-02T09:00:00Z"},
-                {"state": "in_progress", "at": "2026-11-02T10:30:00Z", "by": "admin@northwind.dev"},
-                {"state": "done", "at": "2026-11-03T08:00:00Z"},
-            ],
-            "runs": [
-                {
-                    "id": "implement-1",
-                    "stage": "implement",
-                    "status": "succeeded",
-                    "started_at": "2026-11-02T10:31:00Z",
-                    "duration_s": 3600,
-                    "model": "anthropic/claude-sonnet-5",
-                    "tokens": {"input": 412000, "output": 18500, "cached": 300000},
-                    "summary": "Credit notes are subtracted before the VAT is computed.",
-                },
-                {
-                    "id": "verify-1",
-                    "stage": "verify",
-                    "status": "failed",
-                    "started_at": "2026-11-02T12:00:00Z",
-                    "duration_s": 120,
-                    "cost_usd": 0.25,
-                },
-            ],
-            "decisions": [
-                {
-                    "id": "spec-ok",
-                    "kind": "approval",
-                    "summary": "Approve the specification?",
-                    "at": "2026-11-02T10:25:00Z",
-                    "by": "admin@northwind.dev",
-                }
-            ],
-            "findings": [
-                {
-                    "id": "reset-link",
-                    "title": "The invoice download link does not expire",
-                    "type": "security",
-                    "severity": "medium",
-                    "evidence": "src/invoices/links.py:41",
-                    "run": "implement-1",
-                }
-            ],
-        },
-        {
-            "id": "inv-143",
-            "title": "Export invoices as PDF",
-            "created_at": "2026-11-04T09:00:00Z",
-        },
-    ],
-}
-URL = "/api/v1/projects/{id}/demo-history"
-
-
-def _document() -> dict[str, Any]:
-    return copy.deepcopy(DOCUMENT)
-
-
-@pytest.fixture
-async def demo(
-    client: AsyncClient, project: dict[str, Any], monkeypatch: pytest.MonkeyPatch
-) -> AsyncIterator[None]:
-    """An instance that opted in: the variable on, outside production; the project holds `invoices`."""
-    from tranibor_api.config import reset_settings_cache
-
-    published = await client.put(
-        f"/api/v1/projects/{project['id']}/workflows/invoices", json={"yaml": INVOICES}
-    )
-    assert published.status_code in (200, 201), published.text
-    monkeypatch.setenv("TRANIBOR_DEMO_HISTORY_IMPORT", "1")
-    reset_settings_cache()
-    yield
-    reset_settings_cache()
+from .kits.demo_history import DOCUMENT, INVOICES, URL, _document, demo_history_opted_in  # noqa: F401 - the fixture `demo`
 
 
 async def _count(model: Any, *where: Any) -> int:
@@ -149,8 +35,22 @@ async def test_the_history_is_written_and_every_row_says_it_is_imported(
 
     assert answer.status_code == 200, answer.text
     body = answer.json()
-    assert body["created"] == {"work_items": 2, "runs": 2, "decisions": 1, "findings": 1, "pending": 0}
-    assert body["unchanged"] == {"work_items": 0, "runs": 0, "decisions": 0, "findings": 0, "pending": 0}
+    assert body["created"] == {
+        "work_items": 2,
+        "runs": 2,
+        "decisions": 1,
+        "findings": 1,
+        "pending": 0,
+        "actions": 0,
+    }
+    assert body["unchanged"] == {
+        "work_items": 0,
+        "runs": 0,
+        "decisions": 0,
+        "findings": 0,
+        "pending": 0,
+        "actions": 0,
+    }
     # 112000 fresh input at 3, 300000 cached at 0.3, 18500 output at 15, then the declared 0.25.
     assert body["cost_usd"] == pytest.approx(0.7035 + 0.25)
 
@@ -220,6 +120,7 @@ async def test_importing_the_same_document_again_changes_nothing(
         "decisions": 0,
         "findings": 0,
         "pending": 0,
+        "actions": 0,
     }
     assert again.json()["unchanged"] == {
         "work_items": 2,
@@ -227,6 +128,7 @@ async def test_importing_the_same_document_again_changes_nothing(
         "decisions": 1,
         "findings": 1,
         "pending": 0,
+        "actions": 0,
     }
     assert again.json()["cost_usd"] == 0.0
     assert [await _count(model) for model in models] == before
@@ -420,7 +322,7 @@ async def test_every_import_is_audited(client: AsyncClient, project: dict[str, A
 
 
 WARRANTY = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: warranty-claims
@@ -442,7 +344,7 @@ transitions:
 
 def _claim(finding_type: str, severity: str) -> dict[str, Any]:
     return {
-        "schema": "choregos/DemoHistory/v1",
+        "schema": "tranibor/DemoHistory/v1",
         "workflow": "warranty-claims",
         "work_items": [
             {

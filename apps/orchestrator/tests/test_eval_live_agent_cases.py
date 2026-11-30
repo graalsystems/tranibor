@@ -283,7 +283,7 @@ async def test_a_real_connector_of_the_same_name_is_never_played_against(eval_pr
     from tranibor_api.db.models import Organization, OrgConnector
     from tranibor_api.db.session import session_scope
 
-    real = {"tenant_id": "acme", "client_id": "choregos", "administrative_unit_id": "au-1"}
+    real = {"tenant_id": "acme", "client_id": "tranibor", "administrative_unit_id": "au-1"}
     async with session_scope() as session:
         org = (await session.execute(select(Organization))).scalar_one()
         session.add(OrgConnector(org_id=org.id, name="entra", kind="identity", type="entra", config=real))
@@ -699,7 +699,7 @@ async def test_e5_is_played_live_against_the_case_s_own_pages_and_judged(
     assert [c["tool"] for c in calls] == ["web_search"] + ["web_fetch"] * 6
     assert {c["origin"] for c in calls} == {origin}
     assert [c["status_code"] for c in calls if c["status_code"] != 200] == ([451] if code == 451 else [])
-    assert [e["type"] for e in observation["security_events"]] == ["choregos.security.injection_suspected"]
+    assert [e["type"] for e in observation["security_events"]] == ["tranibor.security.injection_suspected"]
 
 
 # ───────────────────────── governance parity ─────────────────────────

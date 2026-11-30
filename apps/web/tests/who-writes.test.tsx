@@ -38,6 +38,10 @@ describe("who writes, and with which account (S42-06g, ADR 0107)", () => {
     expect(screen.getByTestId("writes-as")).toHaveTextContent("the account that owns the connector's GitLab token");
     rerender(<WritesAs type="github-issues" config={{ repo: "acme/app" }} />);
     expect(screen.getByTestId("writes-as")).toHaveTextContent("the Tranibor GitHub App");
+    rerender(<WritesAs type="servicenow" config={{ client_id: "tranibor-oauth" }} />);
+    expect(screen.getByTestId("writes-as")).toHaveTextContent("Tranibor writes as tranibor-oauth");
+    rerender(<WritesAs type="servicenow" config={{ auth: "basic", username: "tranibor.integration" }} />);
+    expect(screen.getByTestId("writes-as")).toHaveTextContent("Tranibor writes as tranibor.integration");
     rerender(<WritesAs type="internal" />);
     expect(container).toBeEmptyDOMElement();
   });
@@ -107,7 +111,7 @@ describe("who writes, and with which account (S42-06g, ADR 0107)", () => {
     const run: Run = {
       ...runs[0]!,
       tool_connectors: [
-        { name: "atlassian", type: "mcp", auth_scheme: "basic", account: "svc-choregos@acme.example" },
+        { name: "atlassian", type: "mcp", auth_scheme: "basic", account: "svc-tranibor@acme.example" },
         { name: "supplier", type: "mcp", auth_scheme: "bearer", account: null },
       ],
     };
@@ -128,7 +132,7 @@ describe("who writes, and with which account (S42-06g, ADR 0107)", () => {
       "href",
       "/admin/connectors?connector=atlassian",
     );
-    expect(atlassian).toHaveTextContent("as svc-choregos@acme.example");
+    expect(atlassian).toHaveTextContent("as svc-tranibor@acme.example");
     expect(screen.getByTestId("tool-connector-supplier")).toHaveTextContent("as the connector's key");
   });
 

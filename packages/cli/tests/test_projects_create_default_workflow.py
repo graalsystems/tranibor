@@ -1,4 +1,4 @@
-"""`choregos projects create --default-workflow`: the default is asked for in the creation call (S80-21)."""
+"""`tranibor projects create --default-workflow`: the default is asked for in the creation call (S80-21)."""
 
 from __future__ import annotations
 

@@ -33,8 +33,8 @@ the gateway, the memory, the egress proxy). The warm-pool probe pod then carries
 a platform's run-pod policy selects, as a Job's pod does. On the dev cluster:
 
     TRANIBOR_ISOLATION_CLOSED=temporal-frontend:7233,temporal-frontend:8233,choregos-pg:5432,\
-    firecrawl-redis:6379,searxng:8080,firecrawl:3002,choregos-web:3000,choregos-demo-fakes:8090 \
-    TRANIBOR_ISOLATION_OPEN=choregos-api:8000,litellm:4000,ecphoria:8432,choregos-egress:3128 ...
+    firecrawl-redis:6379,searxng:8080,firecrawl:3002,tranibor-web:3000,tranibor-demo-fakes:8090 \
+    TRANIBOR_ISOLATION_OPEN=tranibor-api:8000,litellm:4000,ecphoria:8432,choregos-egress:3128 ...
 
 What this does NOT prove: a real agent (the probe is a shell), what a run's real CONNECT listener
 carries (a run's journal does: `hosted.egress`), the agent-sandbox operator's suspension.
@@ -69,6 +69,9 @@ WARM_POOL_TEMPLATE = os.environ.get("TRANIBOR_ISOLATION_TEMPLATE", "choregos-run
 #: In-namespace services the agent's container must not reach, and those it must (finding #2082).
 CLOSED = [t for t in os.environ.get("TRANIBOR_ISOLATION_CLOSED", "").split(",") if t]
 OPEN = [t for t in os.environ.get("TRANIBOR_ISOLATION_OPEN", "").split(",") if t]
+#: Outside a platform, the RuntimeClass the two probe pods run under (S87-13: `kata-vm-isolation` on
+#: AKS); empty leaves the cluster's default (runc).
+RUNTIME_CLASS = os.environ.get("TRANIBOR_ISOLATION_RUNTIME_CLASS", "")
 #: Objects of this test, in a namespace it does not own: a suffix of their own.
 SUFFIX = secrets.token_hex(3)
 CONFIG = f"isolation-{SUFFIX}" if PLATFORM_NS else "isolation"
@@ -184,6 +187,7 @@ def _manifest(namespace: str) -> dict[str, Any]:
         "kind": "Pod",
         "metadata": {"name": POD, "namespace": namespace},
         "spec": {
+            **({"runtimeClassName": RUNTIME_CLASS} if RUNTIME_CLASS else {}),
             "restartPolicy": "Never",
             "securityContext": {
                 "runAsNonRoot": True,
@@ -459,7 +463,7 @@ def _job_manifest(namespace: str) -> dict[str, Any]:
         run_token=SECRET,
         agent_isolation="container",
         timeout_minutes=10,
-        runtime_class=template.get("runtimeClassName") if template else None,
+        runtime_class=template.get("runtimeClassName") if template else (RUNTIME_CLASS or None),
     )
     # The agent's limits the platform gives its runs (its template's agent container): a namespace under
     # a LimitRange refuses a pod beyond them (4Gi on the dev cluster this was proven on).

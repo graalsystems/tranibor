@@ -4,7 +4,7 @@
 `does:` on a system transition says what the PLATFORM does when it takes it. It was a closed list,
 `open_pr` and `merge_pr`, written into the contract. It is now a name resolved here: those two are the
 `software-delivery` plugin's since round C2, registered by its extension under the same names, and an
-extension registers its own from its `choregos.plugins` entry point with `step_effect(...)`, which also
+extension registers its own from its `tranibor.plugins` entry point with `step_effect(...)`, which also
 declares the name in the contract's open list (`tranibor_contracts.STEP_EFFECTS`), so that a workflow
 naming it validates.
 

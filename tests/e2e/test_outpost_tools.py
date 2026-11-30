@@ -68,7 +68,7 @@ LONG_PAGE = "OPS-1 the door is stuck; OPS-2 the door is still stuck. " * 3000
 
 def _seed(label: str) -> bytes:
     """32 bytes derived from a label: the test's keys are never written in the repository."""
-    return hashlib.sha256(f"choregos e2e, outposts: {label}".encode()).digest()
+    return hashlib.sha256(f"tranibor e2e, outposts: {label}".encode()).digest()
 
 
 def _door_key(label: str) -> Any:
@@ -599,7 +599,7 @@ async def _called_events() -> list[Any]:
     from tranibor_api.db.session import session_scope
 
     async with session_scope() as session:
-        rows = await session.execute(select(Event).where(Event.type == "choregos.tool.called"))
+        rows = await session.execute(select(Event).where(Event.type == "tranibor.tool.called"))
         return [
             event for event in rows.scalars() if event.payload.get("tool") == f"{CONNECTOR}__search_issues"
         ]

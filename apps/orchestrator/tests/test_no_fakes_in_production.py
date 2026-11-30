@@ -97,4 +97,4 @@ def test_every_run_is_told_the_deployments_environment() -> None:
     settings = SimpleNamespace(
         env="prod", runner_env={"TRANIBOR_ENV": "dev", "TZ": "UTC"}, runner_egress_proxy=""
     )
-    assert runner_environment(settings, "choregos") == {"TRANIBOR_ENV": "prod", "TZ": "UTC"}
+    assert runner_environment(settings, "tranibor") == {"TRANIBOR_ENV": "prod", "TZ": "UTC"}

@@ -1,5 +1,8 @@
 # 0139 — Talking to an assistant through the MCP door and an embedded component
 
+> **Amended (S63-39, 2026-11-30)**: `ask_assistant` takes an optional `about` (a project or a work item), and a
+> discussion opened through a restricted token inherits its project and scopes ([ADR 0235](0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md), point 8).
+>
 > **Amended (S67-00, 2026-11-12)**: point 5 extends to the developer surfaces (the terminal, a code editor): a
 > write proposed in a conversation is confirmed there too, but only under the person's own session — a console
 > cookie, an embedded frame token or a developer-surface session obtained by an interactive sign-in — never under

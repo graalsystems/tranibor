@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 from tranibor_adapters.executor.aca import AcaExecutor
 from tranibor_adapters.executor.agent_sandbox import runtime_class_refusal
+from tranibor_adapters.executor.tekton import TektonExecutor
 from tranibor_api.services.readiness import (
     ConnectorFact,
     Facts,
@@ -350,7 +351,7 @@ def test_a_gvisor_policy_on_a_pool_with_the_cluster_default_is_to_do(
     assert item.state == "todo" and item.fix.by == "platform_operator"
     for wanted in (
         "sandbox.runtime: gvisor",
-        "choregos-runner",
+        "tranibor-runner",  # the warm pool, renamed in 0.30.0 (ADR 0226, R9b)
         "the cluster default",
         "runner.runtimeClass",
     ):
@@ -392,6 +393,87 @@ def test_a_sandbox_connector_with_its_own_runtime_class_is_judged_on_it(
     assert fact == RuntimeFact("gvisor", None)
 
 
+@pytest.mark.parametrize("executor", ["k8s_job", "tekton"])
+@pytest.mark.parametrize("deployment", ["kata-vm-isolation", "runc"])
+def test_a_gvisor_policy_on_a_job_executor_without_gvisor_is_to_do(
+    real_deployment: pytest.MonkeyPatch, executor: str, deployment: str
+) -> None:
+    """Finding #2349: a Job or a PipelineRun names the class per run, and a `gvisor` policy on AKS (Kata) or
+    EKS (runc) is refused at the run's start; the readiness says it before the first run."""
+    real_deployment.setenv("TRANIBOR_EXECUTOR_KIND", executor)
+    real_deployment.setenv("TRANIBOR_RUNNER_RUNTIME_CLASS", deployment)
+    fact = runtime_fact({}, _policy("gvisor"))
+    assert fact is not None and fact.refusal is not None and fact.executor == executor
+    (item,) = item_runtime_class(facts(runtime=fact))
+    assert item.state == "todo" and item.fix.by == "platform_operator"
+    assert item.title == "Agent pods run the policy's runtime"
+    for wanted in (
+        f"`{executor}`",
+        "sandbox.runtime: gvisor",
+        f"`{deployment}`",
+        "global.runner.runtimeClass",
+    ):
+        assert wanted in item.detail, item.detail
+    assert evaluate(facts(runtime=fact)).ready is False
+    connector_runtime = runtime_fact({"runtime": connector("runtime", executor)}, _policy("gvisor"))
+    assert connector_runtime == fact, "the project's own runtime connector is judged the same way"
+
+
+@pytest.mark.parametrize("executor", ["k8s_job", "tekton"])
+def test_a_policy_its_job_executor_can_honour_is_done_naming_the_class(
+    real_deployment: pytest.MonkeyPatch, executor: str
+) -> None:
+    real_deployment.setenv("TRANIBOR_EXECUTOR_KIND", executor)
+    real_deployment.setenv("TRANIBOR_RUNNER_RUNTIME_CLASS", "kata-vm-isolation")
+    (item,) = item_runtime_class(facts(runtime=runtime_fact({}, _policy("kata"))))
+    assert item.state == "done" and "`kata-vm-isolation`" in item.detail
+    if executor == "k8s_job":  # Tekton does not run under gVisor (#2361): the test below
+        real_deployment.setenv("TRANIBOR_RUNNER_RUNTIME_CLASS", "gvisor")
+        (item,) = item_runtime_class(facts(runtime=runtime_fact({}, _policy("gvisor"))))
+        assert item.state == "done" and "`gvisor`" in item.detail
+        fact = runtime_fact({}, _policy("kata"))
+        assert fact is not None and fact.refusal is not None and "sandbox.runtime: kata" in fact.refusal
+
+
+@pytest.mark.parametrize(
+    ("deployment", "policy"),
+    [("gvisor", "default"), ("runsc", "default"), ("gvisor", "gvisor"), ("", "gvisor"), (None, "gvisor")],
+)
+def test_tekton_whose_pods_would_run_under_gvisor_is_to_do(
+    real_deployment: pytest.MonkeyPatch, deployment: str | None, policy: str
+) -> None:
+    """#2361: every step of Tekton's agent stage fails under gVisor, whether the deployment names the class
+    or a `gvisor` policy makes the pod name it; the readiness says so before the first run."""
+    real_deployment.setenv("TRANIBOR_EXECUTOR_KIND", "tekton")
+    if deployment is not None:
+        real_deployment.setenv("TRANIBOR_RUNNER_RUNTIME_CLASS", deployment)
+    fact = runtime_fact({}, _policy(policy))
+    assert fact is not None and fact.refusal is not None and fact.executor == "tekton"
+    (item,) = item_runtime_class(facts(runtime=fact))
+    assert item.state == "todo" and item.fix.by == "platform_operator"
+    for wanted in ("`tekton`", "#2361", "runc or Kata"):
+        assert wanted in item.detail, item.detail
+    assert evaluate(facts(runtime=fact)).ready is False
+
+
+@pytest.mark.parametrize("deployment", ["", "kata-vm-isolation", "runc"])
+def test_tekton_under_runc_or_kata_with_no_policy_runtime_is_not_judged(
+    real_deployment: pytest.MonkeyPatch, deployment: str
+) -> None:
+    real_deployment.setenv("TRANIBOR_EXECUTOR_KIND", "tekton")
+    real_deployment.setenv("TRANIBOR_RUNNER_RUNTIME_CLASS", deployment)
+    assert runtime_fact({}, _policy("default")) is None
+
+
+def test_a_kata_policy_on_a_warm_pool_of_the_cluster_default_is_to_do(
+    real_deployment: pytest.MonkeyPatch,
+) -> None:
+    """The run names `kata` (#2349) and a sandbox cannot change runtime once made."""
+    real_deployment.setenv("TRANIBOR_RUNNER_RUNTIME_CLASS", "")
+    fact = runtime_fact({}, _policy("kata"))
+    assert fact is not None and fact.refusal is not None and "`kata`" in fact.refusal
+
+
 def _campaign(stored: str, shipped: str) -> TemplateWorkflowFact:
     return TemplateWorkflowFact("campaign", 1, stored, shipped, "./workflows/campaign.yaml")
 
@@ -403,7 +485,7 @@ def test_a_workflow_that_differs_from_what_its_template_ships_now_is_to_check_na
     assert item.id == "workflow-template" and item.state == "check" and item.fix.by == "project_owner"
     assert "`campaign` v1" in item.detail and "`./workflows/campaign.yaml`" in item.detail
     assert "a" * 12 in item.detail and "b" * 12 in item.detail
-    assert "choregos workflow push" in item.detail and "source: template" in item.detail
+    assert "tranibor workflow push" in item.detail and "source: template" in item.detail
     assert item.fix.href == "/p/dev/workflows"
 
 
@@ -456,6 +538,8 @@ def test_under_the_fakes_nothing_is_judged(isolated: pytest.MonkeyPatch) -> None
 def test_an_executor_that_cannot_isolate_is_to_do_with_the_sentence_start_raises(
     isolated: pytest.MonkeyPatch,
 ) -> None:
+    # Every shipped executor isolates since S87-08: an ACA that cannot, as before it, is the example.
+    isolated.setattr(AcaExecutor, "capabilities", frozenset())
     fact = isolation_fact({"runtime": connector("runtime", "aca")})
     assert fact is not None and fact.executor == "aca"
     assert fact.refusal == agent_isolation_refusal("container", "aca", AcaExecutor.capabilities)
@@ -471,6 +555,54 @@ def test_a_warm_pool_rendered_with_the_agents_container_is_done(isolated: pytest
     (item,) = item_agent_isolation(facts(isolation=fact))
     assert item.state == "done"
     assert "`agent_sandbox`" in item.detail
+
+
+def test_tekton_starts_the_agents_container_itself_and_is_done(isolated: pytest.MonkeyPatch) -> None:
+    """S87-05: the agent stage's Task carries the agent's sidecar; nothing is routed."""
+    isolated.setenv("TRANIBOR_EXECUTOR_KIND", "tekton")
+    isolated.setenv("TRANIBOR_CUSTOM_IMAGE_EXECUTOR", "k8s_job")
+    fact = isolation_fact({})
+    assert fact is not None and fact.executor == "tekton"
+    assert fact.refusal is None and fact.routed_to is None
+    (item,) = item_agent_isolation(facts(isolation=fact))
+    assert item.state == "done" and "`tekton` executor starts the agent" in item.detail
+
+
+@pytest.fixture
+def tekton_without_the_sidecar(isolated: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
+    """A Tekton that cannot start the agent's container, as before S87-05: what the second executor
+    (S87-02) is for, and what an executor declaring nothing still gets."""
+    isolated.setattr(TektonExecutor, "capabilities", frozenset())
+    isolated.setenv("TRANIBOR_EXECUTOR_KIND", "tekton")
+    return isolated
+
+
+def test_an_executor_with_a_second_executor_that_isolates_is_done_naming_it(
+    tekton_without_the_sidecar: pytest.MonkeyPatch,
+) -> None:
+    """S87-02: the chart renders `k8s_job` behind `tekton` under `container`; the run goes there."""
+    tekton_without_the_sidecar.setenv("TRANIBOR_CUSTOM_IMAGE_EXECUTOR", "k8s_job")
+    fact = isolation_fact({})
+    assert fact is not None and fact.executor == "tekton"
+    assert fact.refusal is None and fact.routed_to == "k8s_job"
+    (item,) = item_agent_isolation(facts(isolation=fact))
+    assert item.state == "done" and "`k8s_job`" in item.detail and "`tekton`" in item.detail
+
+
+def test_without_a_second_executor_or_behind_one_that_cannot_it_is_to_do(
+    tekton_without_the_sidecar: pytest.MonkeyPatch,
+) -> None:
+    tekton_without_the_sidecar.delenv("TRANIBOR_CUSTOM_IMAGE_EXECUTOR", raising=False)
+    alone = isolation_fact({})
+    assert alone is not None and alone.routed_to is None
+    assert alone.refusal == agent_isolation_refusal("container", "tekton", frozenset())
+    # Behind a second executor that cannot isolate either (an ACA as before S87-08).
+    tekton_without_the_sidecar.setattr(AcaExecutor, "capabilities", frozenset())
+    tekton_without_the_sidecar.setenv("TRANIBOR_CUSTOM_IMAGE_EXECUTOR", "aca")
+    behind_aca = isolation_fact({})
+    assert behind_aca is not None and behind_aca.routed_to is None and behind_aca.refusal == alone.refusal
+    (item,) = item_agent_isolation(facts(isolation=behind_aca))
+    assert item.state == "todo"
 
 
 # ADR 0222: an unisolated agent in staging and prod ─────────────────────────────────────────

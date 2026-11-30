@@ -431,7 +431,7 @@ def _select(*entities: Any) -> Any:
     """`sqlalchemy.select`, imported on first use.
 
     The runner image imports `tranibor_adapters` (for `sealing`) without SQLAlchemy;
-    a module-level import here made `choregos-runner --help` fail in that image.
+    a module-level import here made `tranibor-runner --help` fail in that image.
     """
     from sqlalchemy import select
 

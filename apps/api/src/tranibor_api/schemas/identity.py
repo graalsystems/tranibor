@@ -117,7 +117,7 @@ class BrowserSessionDto(Dto):
     id: str
     #: How it was opened: `oidc`, `saml`, `dev`...
     channel: str
-    #: What holds it (ADR 0154 §6): the console's cookie, `choregos login`, an editor extension, or a personal
+    #: What holds it (ADR 0154 §6): the console's cookie, `tranibor login`, an editor extension, or a personal
     #: runner's daemon enrolling through the device flow (ADR 0248 §10).
     kind: Literal["browser", "cli", "editor", "runner"] = "browser"
     created_at: datetime

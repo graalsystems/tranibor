@@ -12,7 +12,7 @@ import type * as S from "./schemas";
 /** #rrggbb only: no var(), no name, no alpha, so it is safe to emit as CSS and measurable for contrast */
 export type ThemeColour = string;
 
-/** Sparse overrides of the console's colour roles (the names are the `--choregos-*` custom properties of `theme.css` without the prefix). A role left out keeps the console default. */
+/** Sparse overrides of the console's colour roles (the names are the `--tranibor-*` custom properties of `theme.css` without the prefix). A role left out keeps the console default. */
 export type ThemeTokens = {
   accent?: ThemeColour;
   "accent-hover"?: ThemeColour;
@@ -549,7 +549,7 @@ export type GitHubInstallation = {
 };
 
 export type GitHubAppStatus = {
-  /** The deployment has a GitHub App (`CHOREGOS_GITHUB_APP_ID` and key) */
+  /** The deployment has a GitHub App (`TRANIBOR_GITHUB_APP_ID` and key) */
   configured: boolean;
   /** Read from GitHub (`GET /app`), never configured */
   app_slug?: string | null;
@@ -822,7 +822,7 @@ export type McpCatalogueEntry = {
   official: boolean;
   /** one of the modelcontextprotocol reference servers */
   reference: boolean;
-  /** the shipped catalogue, or the operator's own file (CHOREGOS_MCP_CATALOGUE_EXTRA) */
+  /** the shipped catalogue, or the operator's own file (TRANIBOR_MCP_CATALOGUE_EXTRA) */
   origin?: "catalogue" | "site";
   registry_name?: string | null;
   registry_version?: string | null;
@@ -856,7 +856,7 @@ export type McpCatalogueEntry = {
   enablement?: Array<ConnectorEnablement>;
   /** the setup procedure its install shows (`GET /procedures/{id}`): its own, else the generic MCP one (ADR 0067) */
   procedure?: string | null;
-  /** how THIS organisation can install the entry: direct (Choregos holds the credential) and/or gateway (through its MCP gateway, ADR 0105) */
+  /** how THIS organisation can install the entry: direct (Tranibor holds the credential) and/or gateway (through its MCP gateway, ADR 0105) */
   install_routes?: Array<"direct" | "gateway">;
 };
 
@@ -1153,6 +1153,8 @@ export type Action = {
   project_slug?: string | null;
   created_at?: string | null;
   finished_at?: string | null;
+  /** Proposed by a demonstration history import (ADR 0216, point 14): deciding it records the decision and plays nothing; its effects, when it is `succeeded`, were never played. */
+  imported?: boolean;
   journal?: Array<ActionEffect>;
   /** what a person recorded once the action was in doubt (`settleAction`): the same record as on the effect it concerns. Null for an action that was never settled */
   settlement?: ActionSettlement | null;
@@ -1200,7 +1202,7 @@ export type ActionSettlement = {
 export type ReadinessFix = {
   /** Where it is fixed: a console path, with an `#anchor` to the field */
   href?: string | null;
-  /** Who can do it: the project's owner, the organisation's administrator, the platform's operator, or someone outside Choregos (an identity provider, a vendor) */
+  /** Who can do it: the project's owner, the organisation's administrator, the platform's operator, or someone outside Tranibor (an identity provider, a vendor) */
   by: "project_owner" | "org_admin" | "platform_operator" | "external";
 };
 
@@ -1512,7 +1514,7 @@ export type AgentSpec = {
   /** The memories a run reads and writes (S40-11, ADR 0075), in precedence order (earlier wins). At most 8, no duplicates, at most one `write` (the target of the run's lessons, findings and proposals; a global target only ever receives proposals). Absent means: derive from `memory`. Sent together with a non-default `memory` it is a 422. */
   memories?: Array<AgentMemoryBinding> | null;
   network?: AgentNetwork;
-  /** The workspace a run gets (S51-03, ADR 0119); the repository is the project's. `none`: nothing is cloned and the repository's host is not on the run's network. `read`: the repository is cloned and no file of it may be written (only the step's deliverables in `.choregos/outputs/`). `write`: today's run. Absent (left out of the stored spec, so no digest moves): `write`, or the `hosted` runtime's `workspace`. Refused with an `a2a` runtime, and with a `hosted` one when it differs from `runtime.workspace`. */
+  /** The workspace a run gets (S51-03, ADR 0119); the repository is the project's. `none`: nothing is cloned and the repository's host is not on the run's network. `read`: the repository is cloned and no file of it may be written (only the step's deliverables in `.tranibor/outputs/`). `write`: today's run. Absent (left out of the stored spec, so no digest moves): `write`, or the `hosted` runtime's `workspace`. Refused with an `a2a` runtime, and with a `hosted` one when it differs from `runtime.workspace`. */
   workspace?: "none" | "read" | "write" | null;
   /** The agent's measured default for tool scripts (ADR 0122 §9, S57-15). Absent (left out of the stored spec, so no digest moves): no default. Refused with an `a2a` runtime. */
   tools?: AgentTools | null;
@@ -1541,7 +1543,7 @@ export type AcpRuntime = {
 /** An agent written in code (ADR 0063) - an ACP agent in an image the operator named, built from the runner image. */
 export type CodeRuntime = {
   kind: "code";
-  /** the NAME of an image of the operator's `CHOREGOS_AGENT_IMAGES` map, never an image reference */
+  /** the NAME of an image of the operator's `TRANIBOR_AGENT_IMAGES` map, never an image reference */
   image: string;
   /** the argv the runner starts in the image; it speaks ACP on stdio */
   command: Array<string>;
@@ -1601,7 +1603,7 @@ export type HostedRuntime = {
   termination_grace_s?: number;
   /** `none`: the repository is not mounted; `read`: read-only; `write`: the container changes it and the runner commits and pushes */
   workspace?: "none" | "read" | "write";
-  /** non-secret variables; names are upper-case and the `CHOREGOS_`, `FOUNDRY_`, `OPENAI_`, `ANTHROPIC_` prefixes and the proxy variables are refused */
+  /** non-secret variables; names are upper-case and the `TRANIBOR_`, `FOUNDRY_`, `OPENAI_`, `ANTHROPIC_` prefixes and the proxy variables are refused */
   env?: {
     [key: string]: string;
   };
@@ -1611,7 +1613,7 @@ export type HostedRuntime = {
 
 export type HostedImageSource = {
   type: "image";
-  /** an image reference under a prefix of the operator's `CHOREGOS_HOSTED_REGISTRIES` */
+  /** an image reference under a prefix of the operator's `TRANIBOR_HOSTED_REGISTRIES` */
   ref: string;
   /** filled by the API at publication: what `ref` resolved to; runs pull `ref@digest` */
   digest?: string | null;
@@ -1985,13 +1987,15 @@ export type RunTool = {
   outputSchema?: {
     [key: string]: unknown;
   };
-  /** MCP tool annotations. `readOnlyHint` is true only for `x-choregos-access: read`. */
+  /** MCP tool annotations. `readOnlyHint` is true only for `x-tranibor-access: read`. */
   annotations: {
     readOnlyHint?: boolean;
     [key: string]: unknown;
   };
-  /** `read`: a call reads (a catalogue tool — writers are not listed —, a connector read, `web_fetch`, `web_search`, a plugin tool annotated `readOnlyHint`). `write`: a connector write the policy allows, played as a governed action; or a plugin tool that does not say it only reads. `approval`: a connector operation under approval — calling it proposes an action, a person decides. A plugin tool may declare its own, beside its `name`. */
+  /** @deprecated The same value as `x-tranibor-access`, under its former name (ADR 0226), listed until 0.32.0 for a runner of an earlier release. A plugin tool may still declare it. */
   "x-choregos-access": "read" | "write" | "approval";
+  /** `read`: a call reads (a catalogue tool — writers are not listed —, a connector read, `web_fetch`, `web_search`, a plugin tool annotated `readOnlyHint`). `write`: a connector write the policy allows, played as a governed action; or a plugin tool that does not say it only reads. `approval`: a connector operation under approval — calling it proposes an action, a person decides. A plugin tool may declare its own, beside its `name` (under this key or the former `x-choregos-access`). */
+  "x-tranibor-access": "read" | "write" | "approval";
   [key: string]: unknown;
 };
 
@@ -3059,7 +3063,7 @@ export type BuiltinMcpServer = {
 export type BuiltinAgent = {
   role: string;
   playbook: string;
-  /** `package`, `plugin` (a plugin's extension declared the role) or `deployment` (`CHOREGOS_PLAYBOOKS_DIR`). */
+  /** `package`, `plugin` (a plugin's extension declared the role) or `deployment` (`TRANIBOR_PLAYBOOKS_DIR`). */
   playbook_origin?: string | null;
   instructions?: string | null;
   instructions_error?: string | null;
@@ -3829,7 +3833,7 @@ export type OutboundProxy = {
   endpoint: string;
   /** the protocol spoken to the proxy; https targets go through CONNECT */
   scheme: "http" | "https";
-  /** provider options (country, sticky session) are encoded here as the provider documents them; Choregos does not build them */
+  /** provider options (country, sticky session) are encoded here as the provider documents them; Tranibor does not build them */
   username: string;
   password_set: boolean;
   applies_to: Array<"web_fetch" | "web_search" | "knowledge_web" | "search_engines">;
@@ -3864,7 +3868,7 @@ export type OutboundProxyTest = {
   target: string;
 };
 
-/** How Choregos authenticates to the organisation's MCP gateway (ADR 0105). The credential itself is `McpGatewayPut.secret`, sealed and never returned. */
+/** How Tranibor authenticates to the organisation's MCP gateway (ADR 0105). The credential itself is `McpGatewayPut.secret`, sealed and never returned. */
 export type McpGatewayAuth = {
   type: "bearer" | "header" | "oauth_client_credentials" | "jwt_assertion";
   /** for `header`: the header that carries the secret */
@@ -4016,9 +4020,9 @@ export type Outpost = {
 
 export type OutpostList = {
   items: Array<Outpost>;
-  /** the deployment keeps outposts switched on (`CHOREGOS_OUTPOSTS`, ADR 0147 §12); off, `createOutpost` and `createOutpostEnrolment` answer 409 `outposts_disabled`, and what exists can still be read, revoked and removed */
+  /** the deployment keeps outposts switched on (`TRANIBOR_OUTPOSTS`, ADR 0147 §12); off, `createOutpost` and `createOutpostEnrolment` answer 409 `outposts_disabled`, and what exists can still be read, revoked and removed */
   enabled: boolean;
-  /** the outposts' door has a signing key (`CHOREGOS_OUTPOSTS_DOOR_SIGNING_KEY`); without one there is no key to pin, and `createOutpostEnrolment` answers 409 `door_key_missing` (ADR 0148 §13) */
+  /** the outposts' door has a signing key (`TRANIBOR_OUTPOSTS_DOOR_SIGNING_KEY`); without one there is no key to pin, and `createOutpostEnrolment` answers 409 `door_key_missing` (ADR 0148 §13) */
   door_signing_key: boolean;
 };
 
@@ -4029,7 +4033,7 @@ export type OutpostEnrolmentCreate = {
 /** An enrolment token, shown once. The platform keeps its digest. */
 export type OutpostEnrolmentCreated = {
   id: string;
-  /** The plaintext token, returned only once: what `choregos-outpost enrol` presents. */
+  /** The plaintext token, returned only once: what `tranibor-outpost enrol` presents. */
   token: string;
   expires_at: string;
   /** the door's origin, as the outpost's policy file names it (`control_plane`); null when the deployment declares none */
@@ -4052,7 +4056,7 @@ export type OutpostEnrolmentList = {
   items: Array<OutpostEnrolment>;
 };
 
-/** One copy of the daemon `choregos-outpost`, with keys made on the spot (ADR 0147 §2). Only public data: the platform never holds a private key of an instance. */
+/** One copy of the daemon `tranibor-outpost`, with keys made on the spot (ADR 0147 §2). Only public data: the platform never holds a private key of an instance. */
 export type OutpostInstance = {
   id: string;
   status: OutpostInstanceStatus;
@@ -4222,7 +4226,7 @@ export type OrgGroupUpdate = {
   description?: string | null;
 };
 
-/** A group that belongs to the organisation (ADR 0160). A person in it carries it as `choregos:<org>:<slug>` wherever a group is checked. */
+/** A group that belongs to the organisation (ADR 0160). A person in it carries it as `tranibor:<org>:<slug>` (formerly `choregos:<org>:<slug>`, read until 0.32.0, ADR 0226) wherever a group is checked. */
 export type OrgGroup = {
   slug: string;
   name: string;
@@ -4423,6 +4427,58 @@ export type PluginUninstallResult = {
   kept: PluginKept;
 };
 
+export type PluginServerInstanceCreate = {
+  /** the instance's connector name, unique among the organisation's connectors; its tools are `<name>__<operation>` */
+  name: string;
+};
+
+export type PluginServerInstance = {
+  /** the instance's connector name, whose routes configure it */
+  name: string;
+  /** the server of the plugin this is an instance of */
+  server: string;
+  /** the instance named after the server, created by the install; only an uninstall removes it */
+  default: boolean;
+  state: "unconfigured" | "starting" | "ready" | "failing";
+  /** the connector's own status the state is derived from */
+  status: string;
+  last_error: string | null;
+};
+
+export type PluginServerInstanceList = {
+  items: Array<PluginServerInstance>;
+};
+
+export type PluginProfileTool = {
+  name: string;
+  access: "read" | "write" | "admin";
+  description?: string | null;
+};
+
+export type PluginProfileImplementation = {
+  /** the plugin whose server implements the profile */
+  plugin: string;
+  server: string;
+  /** the default instance first, then the named ones */
+  instances: Array<PluginServerInstance>;
+};
+
+export type PluginProfile = {
+  name: string;
+  /** the plugin that declares the profile */
+  plugin: string;
+  /** `<plugin>/<name>@<version>`, as `implements` and an agent's `profile` entry write it */
+  profile: string;
+  version: number;
+  description: string;
+  tools: Array<PluginProfileTool>;
+  implementations: Array<PluginProfileImplementation>;
+};
+
+export type PluginProfileList = {
+  items: Array<PluginProfile>;
+};
+
 export type PluginUpgrade = {
   /** an exact version or a range; absent, the newest admissible */
   version?: string;
@@ -4573,7 +4629,7 @@ export type ModelCatalogue = {
   gateway: {
     type: string;
     capabilities?: Array<string>;
-    /** Where the gateway is set: the organisation's own `gateway` connector, or the deployment's environment (`CHOREGOS_GATEWAY_TYPE`, `CHOREGOS_GATEWAY_URL`), which no screen changes. */
+    /** Where the gateway is set: the organisation's own `gateway` connector, or the deployment's environment (`TRANIBOR_GATEWAY_TYPE`, `TRANIBOR_GATEWAY_URL`), which no screen changes. */
     source?: "organisation" | "deployment";
     /** The address the platform calls. The organisation's own is shown to its members; the deployment's only to a platform administrator, null otherwise. */
     base_url?: string | null;
@@ -4665,7 +4721,7 @@ export type Org = {
   fx_rate_set_on?: string | null;
   /** the slugs the organisation had before; they still resolve to it (ADR 0090). The organisation's id never changes, its slug is an address. */
   aliases?: Array<string>;
-  /** whether the organisation's runs may be offered tool scripts (S57-05b, ADR 0122 §6): `enabled`, `disabled`, or null to follow the deployment's default (`CHOREGOS_TOOL_SCRIPTS`). Past it, the organisation's ceiling and each project's policy (`tools.scripts: offer`) decide; the deployment's brake (`CHOREGOS_TOOL_SCRIPTS_ALLOWED`) wins over it. */
+  /** whether the organisation's runs may be offered tool scripts (S57-05b, ADR 0122 §6): `enabled`, `disabled`, or null to follow the deployment's default (`TRANIBOR_TOOL_SCRIPTS`). Past it, the organisation's ceiling and each project's policy (`tools.scripts: offer`) decide; the deployment's brake (`TRANIBOR_TOOL_SCRIPTS_ALLOWED`) wins over it. */
   tool_scripts?: "enabled" | "disabled" | null;
   /** whether a new version of an internal agent must inherit nothing from its project (S60-05, ADR 0127 §8): `required` refuses it with a 422 `agent_incomplete` naming the components it leaves out; null does not. A restore and a fork reproduce a version already accepted and are not judged. */
   complete_agents?: "required" | null;
@@ -5373,9 +5429,9 @@ export type BrowserSession = {
   id: string;
   /** How the session was opened: `oidc`, `saml`, `dev`... */
   channel: string;
-  /** What holds the session (ADR 0154 §6): `browser` (the console's cookie, a phone paired from the computer included, ADR 0242 §4), `cli` (`choregos login`), `editor` (an editor extension, ADR 0155), `runner` (a personal runner's daemon enrolling through the device flow: a session for the enrolment and approval routes of `/me/runners` only, ADR 0240 §2). A surface session's credential is a bearer, never a cookie. */
-  kind: "browser" | "cli" | "editor" | "runner";
-  /** What the surface called itself when it asked for its code (`choregos 0.27.8 on host`), for the person to recognise it; null for a browser. */
+  /** What holds the session (ADR 0154 §6): `browser` (the console's cookie), `cli` (`tranibor login`), `editor` (an editor extension, ADR 0155). A surface session's credential is a bearer, never a cookie. */
+  kind: "browser" | "cli" | "editor";
+  /** What the surface called itself when it asked for its code (`tranibor 0.30.0 on host`), for the person to recognise it; null for a browser. */
   client_name?: string | null;
   /** When the person authenticated at their identity provider, the sign-in that opened (or approved) the session; null when it is not known. */
   auth_time?: string | null;
@@ -5689,7 +5745,7 @@ export type TriggerToken = {
   name: string;
   url: string;
   token: string;
-  /** The HMAC-SHA256 key of `X-Choregos-Signature`; it changes with the token. */
+  /** The HMAC-SHA256 key of `X-Tranibor-Signature`; it changes with the token. */
   signing_secret: string;
 };
 
@@ -6233,7 +6289,7 @@ export type Approver = {
   email: string;
 };
 
-/** What the platform must still do: Choregos cannot change the cluster's network policy, it only shows the change. */
+/** What the platform must still do: Tranibor cannot change the cluster's network policy, it only shows the change. */
 export type PlatformChange = {
   needed: boolean;
   format?: "cilium-fqdn" | "kubernetes-networkpolicy" | "text";
@@ -6971,7 +7027,7 @@ export type RunKnowledgePage = {
     name?: string;
     digest: string;
     documents: Array<{
-      /** relative to `.choregos/knowledge/<slug>/` */
+      /** relative to `.tranibor/knowledge/<slug>/` */
       path: string;
       title: string;
       filename?: string;
@@ -7029,7 +7085,7 @@ export type StageResult = S.StageResult;
 
 export type Artifact = S.Artifact;
 
-/** A declared input of a run, as the runner mounts it in `.choregos/inputs/` (ADR 0049). */
+/** A declared input of a run, as the runner mounts it in `.tranibor/inputs/` (ADR 0049). */
 export type RunInputFile = {
   name: string;
   version: number;
@@ -7063,6 +7119,8 @@ export type DemoHistoryCounts = {
   findings: number;
   /** Requests that wait for a person (`pending`). */
   pending: number;
+  /** Governed actions its transitions proposed (`actions`), pending or done. */
+  actions?: number;
 };
 
 /** What removing a project's imported demonstration history deleted (ADR 0216); all zero when nothing was imported. */
@@ -7075,11 +7133,13 @@ export type DemoHistoryRemoval = {
   cost_lines: number;
   /** The declared cost of the removed cost lines, in USD. */
   cost_usd?: number;
+  /** Governed actions an import proposed (`imported`), with their effects' log. */
+  actions?: number;
 };
 
 export type InboundEvent = S.InboundEvent;
 
-export type ChoregosEvent = S.Event;
+export type TraniborEvent = S.Event;
 
 export type HumanDecision = S.HumanDecision;
 
@@ -7129,7 +7189,7 @@ export interface Operations {
   status_code: number;
   result: unknown;
   remaining?: number;
-  /** The bound the API held `result` to, in bytes of JSON, its data counted once (#1383): the operation's, catalogue entry's or plugin tool's own cap, else `CHOREGOS_BROKER_RESULT_MAX_BYTES` (a page of `web_fetch`, a search), never above `CHOREGOS_BROKER_RESULT_CEILING_BYTES`. The run's tool server shows the model the result up to it, so that both doors read the same amount of it (ADR 0122 §8). `null` when nothing was bounded: a proposal (202 under approval), a job step's read (masked, never cut). */
+  /** The bound the API held `result` to, in bytes of JSON, its data counted once (#1383): the operation's, catalogue entry's or plugin tool's own cap, else `TRANIBOR_BROKER_RESULT_MAX_BYTES` (a page of `web_fetch`, a search), never above `TRANIBOR_BROKER_RESULT_CEILING_BYTES`. The run's tool server shows the model the result up to it, so that both doors read the same amount of it (ADR 0122 §8). `null` when nothing was bounded: a proposal (202 under approval), a job step's read (masked, never cut). */
   result_max_bytes?: number;
 } };
   cancelMyConversationTurn: { method: "POST"; path: "/me/conversations/{conversation_id}/cancel"; body: never; response: ConversationSummary };
@@ -7166,6 +7226,7 @@ export interface Operations {
   createOrgGroup: { method: "POST"; path: "/orgs/{org}/groups"; body: OrgGroupCreate; response: OrgGroup };
   createOutpost: { method: "POST"; path: "/orgs/{org}/outposts"; body: OutpostCreate; response: Outpost };
   createOutpostEnrolment: { method: "POST"; path: "/orgs/{org}/outposts/{slug}/enrolments"; body: OutpostEnrolmentCreate; response: OutpostEnrolmentCreated };
+  createPluginServerInstance: { method: "POST"; path: "/orgs/{org}/plugins/{name}/servers/{server}/instances"; body: PluginServerInstanceCreate; response: PluginServerInstance };
   createProject: { method: "POST"; path: "/orgs/{org}/projects"; body: ProjectCreate; response: Project };
   createProjectKnowledgeBase: { method: "POST"; path: "/projects/{id}/knowledge"; body: ProjectKnowledgeBaseCreate; response: KnowledgeBase };
   createProjectMemory: { method: "POST"; path: "/projects/{id}/memories"; body: ProjectMemoryCreate; response: MemoryStore };
@@ -7200,6 +7261,7 @@ export interface Operations {
   deleteOrgSaml: { method: "DELETE"; path: "/orgs/{org}/saml"; body: never; response: void };
   deleteOutboundProxy: { method: "DELETE"; path: "/orgs/{org}/outbound-proxy"; body: never; response: void };
   deleteOutpost: { method: "DELETE"; path: "/orgs/{org}/outposts/{slug}"; body: never; response: void };
+  deletePluginServerInstance: { method: "DELETE"; path: "/orgs/{org}/plugins/{name}/servers/{server}/instances/{instance}"; body: never; response: void };
   deleteProject: { method: "DELETE"; path: "/projects/{id}"; body: never; response: void };
   deleteTeamsDelivery: { method: "DELETE"; path: "/orgs/{org}/assistants/{slug}/delivery/teams"; body: never; response: void };
   deleteTrackerIdentity: { method: "DELETE"; path: "/orgs/{org}/members/{user_id}/tracker-identities/{tracker}"; body: never; response: void };
@@ -7233,7 +7295,7 @@ export interface Operations {
     /** the source revision the image was built from; null when the build did not record it */
     revision: string | null;
   };
-  /** the user documentation's base URL, without a trailing slash (`CHOREGOS_DOCS_URL`, `https://graalsystems.github.io/tranibor` by default): the console's help and "Learn more" links append a page's slug to it (S62-11) */
+  /** the user documentation's base URL, without a trailing slash (`TRANIBOR_DOCS_URL`, `https://graal.systems/en/docs/agentic-platform` by default): the console's help and "Learn more" links append a page's slug to it (S62-11) */
   docs_url?: string;
 } };
   enableOrgConnector: { method: "PUT"; path: "/projects/{id}/org-connectors/{connector}/enablement"; body: never; response: ProjectOrgConnector };
@@ -7493,6 +7555,8 @@ export interface Operations {
   listPlatformModels: { method: "GET"; path: "/platform/models"; body: never; response: GatewayModelPage };
   listPluginApprovals: { method: "GET"; path: "/orgs/{org}/plugin-approvals"; body: never; response: PluginApprovalList };
   listPluginAssistants: { method: "GET"; path: "/orgs/{org}/plugins/{name}/assistants"; body: never; response: PluginAssistantList };
+  listPluginProfiles: { method: "GET"; path: "/orgs/{org}/plugin-profiles"; body: never; response: PluginProfileList };
+  listPluginServerInstances: { method: "GET"; path: "/orgs/{org}/plugins/{name}/servers/{server}/instances"; body: never; response: PluginServerInstanceList };
   listPluginSources: { method: "GET"; path: "/orgs/{org}/plugin-sources"; body: never; response: PluginSources };
   listPlugins: { method: "GET"; path: "/orgs/{org}/plugins"; body: never; response: PluginList };
   listProcedures: { method: "GET"; path: "/procedures"; body: never; response: Array<ProcedureSummary> };
@@ -7640,6 +7704,11 @@ export interface Operations {
   searchRunKnowledge: { method: "POST"; path: "/internal/runs/{id}/knowledge/search"; body: KnowledgeSearchRequest; response: KnowledgeSearchResult };
   searchRunMemory: { method: "POST"; path: "/internal/runs/{id}/memory/search"; body: RunMemorySearch; response: Array<RunMemoryHit> };
   sendMyConversationMessage: { method: "POST"; path: "/me/conversations/{conversation_id}/messages"; body: ConversationMessageCreate; response: AgentResponse };
+  servicenowWebhook: { method: "POST"; path: "/webhooks/servicenow"; body: {
+  [key: string]: unknown;
+} | Array<{
+  [key: string]: unknown;
+}>; response: WebhookAck };
   setAgentReleasePolicy: { method: "PUT"; path: "/orgs/{org}/agents/{slug}/release-policy"; body: AgentReleasePolicy; response: Agent };
   setConnectorSecret: { method: "PUT"; path: "/projects/{id}/connectors/{kind}/secrets/{field}"; body: SecretValue; response: Connector };
   setOrgConnectorSecret: { method: "PUT"; path: "/orgs/{org}/connectors/{name}/secrets/{field}"; body: SecretValue; response: OrgConnector };

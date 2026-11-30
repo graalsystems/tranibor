@@ -1,4 +1,4 @@
-"""`choregos login` signs in as the person by the device flow (ADR 0154 §6, S67-05), against a fake API."""
+"""`tranibor login` signs in as the person by the device flow (ADR 0154 §6, S67-05), against a fake API."""
 
 from __future__ import annotations
 
@@ -294,7 +294,7 @@ def test_login_names_the_organisations_it_cannot_choose_between(
     assert result.exit_code == 0, result.output
     assert json.loads(profile.read_text())["org"] == "", "no organisation is picked for the person"
     said = " ".join(result.output.split())
-    assert "acme, globex" in said and "choregos login --org <slug>" in said
+    assert "acme, globex" in said and "tranibor login --org <slug>" in said
 
 
 @respx.mock
@@ -338,7 +338,7 @@ def test_login_under_wsl_starts_the_windows_browser_and_hides_its_output(
     assert "Opening your browser" in result.output
 
 
-def test_a_bare_choregos_takes_the_organisation_of_its_workspace(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_bare_tranibor_takes_the_organisation_of_its_workspace(monkeypatch: pytest.MonkeyPatch) -> None:
     opened: list[str | None] = []
     monkeypatch.setattr("tranibor_cli.chat.interactive", lambda: True)
     monkeypatch.setattr("tranibor_cli.chat.open_workspace", lambda *, org=None: opened.append(org))

@@ -31,6 +31,7 @@ jobs:
       python: ${{ steps.filter.outputs.python }}
       web: ${{ steps.filter.outputs.web }}
       vscode: ${{ steps.filter.outputs.vscode }}
+      android: ${{ steps.filter.outputs.android }}
       charts: ${{ steps.filter.outputs.charts }}
       contracts: ${{ steps.filter.outputs.contracts }}
       docker: ${{ steps.filter.outputs.docker }}
@@ -41,6 +42,7 @@ jobs:
       hosted-gvisor: ${{ steps.filter.outputs.hosted-gvisor }}
       hosted-foundry: ${{ steps.filter.outputs.hosted-foundry }}
       hosted-cluster: ${{ steps.filter.outputs.hosted-cluster }}
+      cluster-proof: ${{ steps.filter.outputs.cluster-proof }}
       hosted-images: ${{ steps.filter.outputs.hosted-images }}
       llm-guard: ${{ steps.filter.outputs.llm-guard }}
       decisions-live: ${{ steps.filter.outputs.decisions-live }}
@@ -72,9 +74,14 @@ jobs:
             vscode:
               - 'apps/vscode/**'
               - 'packages/contracts/ts/**'
+            # The phone app (ADR 0193) reads the REST contract by hand (Kotlin DTOs), so a contract change reruns it.
+            android:
+              - 'apps/android/**'
+              - 'packages/contracts/openapi.yaml'
             charts:
               - 'charts/**'
               - 'infra/**'
+              - 'tests/charts/test_provider_profiles.py'
             contracts:
               - 'packages/contracts/**'
             docker:
@@ -120,7 +127,7 @@ jobs:
               - 'examples/hosted/reference/**'
               - 'tests/build/**'
               - 'tests/conformance/hosted/**'
-              - 'charts/choregos/templates/buildkitd.yaml'
+              - 'charts/tranibor/templates/buildkitd.yaml'
               - '.github/workflows/ci.yml'
               - 'pyproject.toml'
               - 'uv.lock'
@@ -129,13 +136,13 @@ jobs:
             hosted-cosign:
               - 'packages/adapters/src/tranibor_adapters/oci/**'
               - 'packages/adapters/tests/test_cosign*.py'
-              - 'charts/choregos/templates/hosted-images-policy*.yaml'
+              - 'charts/tranibor/templates/hosted-images-policy*.yaml'
               - 'tests/charts/test_hosted_images_policy.py'
               - 'docker/api.Dockerfile'
               - '.github/workflows/ci.yml'
             # The chart's hosted-images policy in a real Kyverno on a real cluster (S41-25).
             hosted-admission:
-              - 'charts/choregos/templates/hosted-images-policy*.yaml'
+              - 'charts/tranibor/templates/hosted-images-policy*.yaml'
               - 'tests/cluster/test_hosted_images_admission.py'
               - '.github/workflows/ci.yml'
             # A hosted agent inside gVisor (S41-17): the suite, the examples it runs, the policy that
@@ -167,9 +174,28 @@ jobs:
               - 'packages/runner/src/tranibor_runner/hosted.py'
               - 'packages/runner/src/tranibor_runner/hosted_workspace.py'
               - 'examples/hosted/reference/**'
+              # Tekton's agent stage on a cluster (S87-06): the executor, the agent's sidecar, the launcher.
+              - 'packages/adapters/src/tranibor_adapters/executor/tekton.py'
+              - 'packages/adapters/src/tranibor_adapters/executor/separate_agent.py'
+              - 'packages/runner/src/tranibor_runner/launcher.py'
               - 'Makefile'
               - '.github/workflows/ci.yml'
               - 'pyproject.toml'
+              - 'uv.lock'
+            # The install proof on a throwaway kind and k3d cluster (S87-09): the script, the cluster it
+            # makes, the chart and the images it installs, and what its steps run.
+            cluster-proof:
+              - 'tools/cluster-proof/**'
+              - 'tools/single-node/work_item.py'
+              - 'charts/**'
+              - 'docker/**'
+              - 'packages/cli/src/tranibor_cli/cluster_check.py'
+              - 'packages/adapters/src/tranibor_adapters/executor/k8s_job.py'
+              - 'packages/adapters/src/tranibor_adapters/storage/**'
+              - 'packages/core/src/tranibor_core/egress_gate.py'
+              - 'apps/api/src/tranibor_api/object_store.py'
+              - 'tests/cluster/test_agent_isolation.py'
+              - '.github/workflows/ci.yml'
               - 'uv.lock'
             # An agent written for Foundry, run unchanged (S41-19): its example, the suite, the
             # loopback model that serves the Foundry project and the managed identity, and the
@@ -211,7 +237,7 @@ jobs:
               - '.github/workflows/ci.yml'
             llm-guard:
               - 'packages/core/src/tranibor_core/llm_guardrail.py'
-              - 'charts/choregos/charts/litellm/**'
+              - 'charts/tranibor/charts/litellm/**'
               - 'tests/live/test_llm_guard_live.py'
               - 'tests/live/llm_guard_upstream.py'
               - '.github/workflows/ci.yml'
@@ -219,7 +245,7 @@ jobs:
             decisions-live:
               - 'docker/laya.Dockerfile'
               - 'docker/laya/**'
-              - 'charts/choregos/charts/litellm/**'
+              - 'charts/tranibor/charts/litellm/**'
               - 'tests/live/decisions/**'
               - 'tests/live/test_decisions_live.py'
               - '.github/workflows/ci.yml'
@@ -414,7 +440,30 @@ jobs:
       - run: pnpm test
       - run: pnpm package
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: choregos-vscode, path: apps/vscode/dist/choregos-vscode.vsix, retention-days: 7 }
+        with: { name: tranibor-vscode, path: apps/vscode/dist/tranibor-vscode.vsix, retention-days: 7 }
+
+  android:
+    # The phone app (ADR 0193, S81-07): Android lint (warnings are errors), the JVM unit suite (the API client, the
+    # sign-in, and the voice session against a fake WebSocket server), then the release APK, unsigned: signing
+    # keys exist only where a release is cut (docs/android.md). Temurin 17 and the pinned Gradle wrapper (its
+    # checksum is in gradle-wrapper.properties); the runner's own Android SDK.
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run: { working-directory: apps/android }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - run: ./gradlew --no-daemon lint test assembleRelease
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: tranibor-android, path: apps/android/app/build/outputs/apk/release/*.apk, retention-days: 7 }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with: { name: android-reports, path: apps/android/app/build/reports, retention-days: 7 }
 
   charts:
     needs: changes
@@ -426,24 +475,34 @@ jobs:
         with: { version: v3.22.0 }
       # The default executor (agent_sandbox, ADR 0072) refuses to render without its operator in the
       # cluster's API versions: an offline rendering skips that check, nothing else.
-      - run: helm lint charts/choregos --set choregos-orchestrator.runner.skipOperatorCheck=true
+      - run: helm lint charts/tranibor --set tranibor-orchestrator.runner.skipOperatorCheck=true
       # The outpost's chart (S65-16) renders nothing without a policy: linted on its complete example.
-      - run: helm lint charts/choregos-outpost -f charts/choregos-outpost/values/example.yaml
+      - run: helm lint charts/tranibor-outpost -f charts/tranibor-outpost/values/example.yaml
       # The relay's chart (S89-44) refuses to render without a domain, a retention and an image:
       # linted on its complete example.
       - run: helm lint charts/choregos-relay -f charts/choregos-relay/values/example.yaml
       - name: render the four environments (local = the bundled dependencies)
         run: |
           for env in local dev staging prod; do
-            helm template choregos charts/choregos -f charts/choregos/values/$env.yaml --set choregos-orchestrator.runner.skipOperatorCheck=true > /tmp/$env.yaml
+            helm template tranibor charts/tranibor -f charts/tranibor/values/$env.yaml --set tranibor-orchestrator.runner.skipOperatorCheck=true > /tmp/$env.yaml
           done
-          helm template outpost charts/choregos-outpost -f charts/choregos-outpost/values/example.yaml > /tmp/outpost.yaml
+          helm template outpost charts/tranibor-outpost -f charts/tranibor-outpost/values/example.yaml > /tmp/outpost.yaml
           helm template relay charts/choregos-relay -f charts/choregos-relay/values/example.yaml > /tmp/relay.yaml
       - name: kubeconform
         run: |
           curl -sSLo kubeconform.tar.gz https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz
           tar xf kubeconform.tar.gz
           ./kubeconform -strict -ignore-missing-schemas -summary /tmp/prod.yaml /tmp/outpost.yaml /tmp/relay.yaml
+      # The provider profiles (S87-10): the `python` job has no kubeconform and skips that test; here it
+      # runs, and a skip is a failure.
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+        with: { enable-cache: true }
+      - name: provider profiles (render, kubeconform, runtime class)
+        run: |
+          uv sync --frozen
+          PATH="$PWD:$PATH" uv run pytest tests/charts/test_provider_profiles.py -rs | tee pytest.out
+          test "${PIPESTATUS[0]}" -eq 0
+          ! grep -qi skipped pytest.out
       - name: helm unittest
         run: |
           # Pinned version: the plugin tracks Helm closely — `platformHooks` in its
@@ -451,7 +510,7 @@ jobs:
           # fails. The earlier `|| true` swallowed that failure and turned it into
           # "unknown command "unittest"" two lines further down.
           helm plugin install https://github.com/helm-unittest/helm-unittest --version v1.1.2
-          helm unittest charts/choregos
+          helm unittest charts/tranibor
       - name: kyverno test (the engine judges infra/policies against infra/policies/tests)
         run: |
           # Pinned and checksummed: 1.13.4 counted "want fail, got pass" as a pass.
@@ -472,6 +531,11 @@ jobs:
         run: uv run pytest tests/conformance/backends -m conformance -q -k "default or protocol or code_agent"
       - name: conformance of the templates (connectors, stages, scaffold)
         run: uv run pytest tests/conformance/templates -m conformance -q
+      - name: conformance of the object stores against Azurite, fake-gcs-server and RustFS (S87-17)
+        # Asked for: a missing Docker daemon or image is then a failure, never a skip.
+        env:
+          TRANIBOR_TEST_OBJECT_STORE_DOCKER: "1"
+        run: uv run pytest tests/conformance/object_stores -m conformance -q
 
   images:
     needs: changes
@@ -566,7 +630,7 @@ jobs:
           # Run by the id of the image just built: nothing pulled, nothing named that could move.
           docker buildx build --builder default --load -f plugins/investment-research/Dockerfile \
             --build-arg "RUNNER_IMAGE=${RUNNER_IMAGE}" --iidfile /tmp/investment-research.iid .
-          docker run --rm --entrypoint choregos-quant "$(cat /tmp/investment-research.iid)" --help >/dev/null
+          for command in tranibor-quant choregos-quant; do docker run --rm --entrypoint "$command" "$(cat /tmp/investment-research.iid)" --help >/dev/null; done
       # The `procurement` job image, the same way (ADR 0202): FROM this runner, and its command reads a real
       # PDF inside the image, handed where a job step finds its inputs. `job.json` must say the file was read.
       - name: the procurement job image builds FROM this runner, and its command reads a PDF
@@ -578,13 +642,13 @@ jobs:
             --build-arg "RUNNER_IMAGE=${RUNNER_IMAGE}" --iidfile /tmp/procurement.iid .
           image="$(cat /tmp/procurement.iid)"
           workspace="$(mktemp -d)"
-          mkdir -p "${workspace}/.choregos/inputs"
-          cp plugins/procurement/tests/fixtures/alderbrook-offer.pdf "${workspace}/.choregos/inputs/"
+          mkdir -p "${workspace}/.tranibor/inputs"
+          cp plugins/procurement/tests/fixtures/alderbrook-offer.pdf "${workspace}/.tranibor/inputs/"
           chmod -R a+rwX "${workspace}"
           # Mounted, not baked in: the command runs as a job step does, as uid 1000, in /workspace.
           docker run --rm --entrypoint tranibor-procurement -e TRANIBOR_WORKSPACE=/workspace \
             -v "${workspace}:/workspace" "${image}" extract
-          python3 - "${workspace}/.choregos/job.json" <<'PY'
+          python3 - "${workspace}/.tranibor/job.json" <<'PY'
           import json
           import sys
 
@@ -655,7 +719,7 @@ jobs:
           # that runs the builder needs the same setting (docs/security.md, "The builder").
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           printf '[registry."localhost:5000"]\n  http = true\n  insecure = true\n' > "$RUNNER_TEMP/buildkitd.toml"
-          # The profile of charts/choregos/templates/buildkitd.yaml: uid 1000, every capability
+          # The profile of charts/tranibor/templates/buildkitd.yaml: uid 1000, every capability
           # dropped but SETUID/SETGID, seccomp and AppArmor unconfined, a read-only root.
           docker run -d --name buildkitd --network host \
             --user 1000:1000 --cap-drop ALL --cap-add SETUID --cap-add SETGID \
@@ -813,10 +877,13 @@ jobs:
     # answering a turn through the real runner image, a sidecar of another user changing the files
     # the runner copied (`fsGroup`), and the pod under the `gvisor` RuntimeClass (runsc in the kind
     # node, `make cluster-gvisor`). The unit tests prove the Job's JSON; this proves a kubelet runs it.
+    # And Tekton's agent stage (S87-06): the executor's own PipelineRun with Tekton Pipelines v1.6.0, the
+    # isolation probe, then one agent run through the runner's own command, under runc: under gVisor its
+    # steps cannot load Tekton's entrypoint (#2361).
     needs: changes
     if: needs.changes.outputs.hosted-cluster == 'true' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
@@ -835,19 +902,26 @@ jobs:
       - name: the images, loaded into the cluster
         run: |
           docker build -t reference-agent:ci examples/hosted/reference
-          docker build -f tests/cluster/assets/runner.Dockerfile -t choregos-runner:ci .
-          kind load docker-image reference-agent:ci choregos-runner:ci --name choregos
+          docker build -f tests/cluster/assets/runner.Dockerfile -t tranibor-runner:ci .
+          kind load docker-image reference-agent:ci tranibor-runner:ci --name choregos
       - name: gVisor in the runners node
         run: make cluster-gvisor
       - name: Kubernetes 1.28, which cannot run a native sidecar
         run: |
           kind create cluster --name old --image kindest/node:v1.28.15@sha256:a7c05c7ae043a0b8c818f5a06188bc2c4098f6cb59ca7d1856df00375d839251 --wait 180s
           kubectl config use-context kind-choregos
+      - name: Tekton Pipelines v1.6.0, checked against its checksum
+        # The release S87-06 was proved with on kind and AKS; the file pins its images by digest.
+        run: |
+          curl -sfLo "$RUNNER_TEMP/tekton.yaml" https://github.com/tektoncd/pipeline/releases/download/v1.6.0/release.yaml
+          echo "d0f6dc1dc7afe7f8725075ee07f6bf8eb01dd246f41ea404ed32e9ab023425ba  $RUNNER_TEMP/tekton.yaml" | sha256sum -c -
+          kubectl apply -f "$RUNNER_TEMP/tekton.yaml"
+          kubectl -n tekton-pipelines wait --for=condition=Available deployment --all --timeout=300s
       - name: the hosted pods, on 1.34 and on 1.28
         shell: bash
         env:
           TRANIBOR_HOSTED_REFERENCE_IMAGE: reference-agent:ci
-          TRANIBOR_HOSTED_RUNNER_IMAGE: choregos-runner:ci
+          TRANIBOR_HOSTED_RUNNER_IMAGE: tranibor-runner:ci
         run: |
           TRANIBOR_CLUSTER_CONTEXT=kind-choregos uv run pytest tests/cluster/test_hosted_native_sidecar.py \
             tests/cluster/test_hosted_session_pod.py tests/cluster/test_hosted_gvisor.py \
@@ -857,6 +931,113 @@ jobs:
           # A skip proves nothing: a context, an image or the RuntimeClass went missing, and the job says so.
           ! grep -qi skipped pytest.out
           grep -c passed pytest.out
+          # Tekton's agent stage (S87-06): the isolation probe, then one agent run, under runc (under gVisor
+          # its steps cannot load Tekton's entrypoint, #2361). `-s` prints the run's journal, whose text may
+          # say "skipped": pytest's own skip lines and summary are read. Calico enforces NetworkPolicies, so
+          # the egress gate runs as the stage's first step (#2278).
+          TRANIBOR_CLUSTER_CONTEXT=$(kubectl config current-context) TRANIBOR_TEKTON_EGRESS_GATE=1 \
+            TRANIBOR_TEKTON_RUNNER_IMAGE="$TRANIBOR_HOSTED_RUNNER_IMAGE" uv run pytest \
+            tests/cluster/test_tekton_isolation.py tests/cluster/test_tekton_agent_run.py -m cluster -rs -s | tee tekton.out
+          ! grep -qE '^SKIPPED|[0-9]+ skipped' tekton.out
+          grep -E '^[0-9]+ passed' tekton.out
+
+  cluster-proof:
+    # The install proof (S87-09, ADR 0227 §3) on a throwaway cluster of each kind: kind with Calico, k3d
+    # with k3s's own policy engine. `tools/cluster-proof/cluster.sh` makes the cluster what a managed one
+    # gives (a CNI that enforces NetworkPolicy, a default IngressClass, DNS for the site's names) and loads
+    # the images of this commit; `tools/cluster-proof/proof.sh` runs the preflight, installs the chart
+    # (values/all-in-one.yaml), probes an agent pod's reach, the object store, the egress gate's first
+    # packets and the agent's own container, carries one work item to `approved`, then removes the
+    # release whatever the outcome. The evidence is uploaded whatever the outcome; the cluster is deleted.
+    # The profile is sized for one node of 8 vCPU; on the runner's 4, tools/cluster-proof/small-node.yaml
+    # lowers the platform's CPU requests (only them) so that an agent pod is scheduled beside it.
+    needs: changes
+    if: needs.changes.outputs.cluster-proof == 'true' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        cluster: [kind, k3d]
+    env:
+      PROOF_DOMAIN: tranibor.proof.test
+      PROOF_IMAGE_TAG: proof
+      PROOF_LOAD_IMAGES: >-
+        ghcr.io/graalsystems/tranibor-api:proof
+        ghcr.io/graalsystems/tranibor-orchestrator:proof
+        ghcr.io/graalsystems/tranibor-web:proof
+      # Each node image pinned to its index digest: kind v0.30.0's default node, and k3d 5.9.0's (as the
+      # single-node proof pins it).
+      KIND_NODE_IMAGE: kindest/node:v1.34.0@sha256:7416a61b42b1662ca6ca89f02028ac133a309a2a30ba309614e8ec94d976dc5a
+      K3D_VERSION: v5.9.0
+      K3D_SHA256: 06d8f25bc3a971c4eb29e0ff08429b180402db0f4dec838c9eac427e296800a0
+      K3S_NODE_IMAGE: rancher/k3s:v1.35.5-k3s1@sha256:2074403abe1bded11ef3dde09d457e13be8e0b64c218b1c4f8269b4565cfbc65
+      # The kubelet's default hard eviction (15 % of the image disk) is close to what a runner has left
+      # once the images are in (k3d; kind turns disk eviction off itself).
+      PROOF_EVICTION: "5%"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: room on the runner's disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/share/swift
+          docker image prune -af >/dev/null
+          # A node in a container watches many files; the runner's defaults are those of a desktop.
+          sudo sysctl -w fs.inotify.max_user_watches=524288 fs.inotify.max_user_instances=512
+          df -h /
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+        with: { enable-cache: true }
+      - run: uv sync --frozen
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with: { version: v3.22.0 }
+      - uses: helm/kind-action@ef37e7f390d99f746eb8b610417061a60e82a6cc # v1.14.0
+        if: matrix.cluster == 'kind'
+        with: { install_only: true }
+      - name: k3d ${{ env.K3D_VERSION }}, checked against its checksum
+        if: matrix.cluster == 'k3d'
+        run: |
+          curl -sfLo "$RUNNER_TEMP/k3d" "https://github.com/k3d-io/k3d/releases/download/$K3D_VERSION/k3d-linux-amd64"
+          echo "$K3D_SHA256  $RUNNER_TEMP/k3d" | sha256sum -c -
+          sudo install -m 0755 "$RUNNER_TEMP/k3d" /usr/local/bin/k3d
+      - name: the images of this commit (api, worker, web)
+        run: |
+          docker build -f docker/api.Dockerfile --target api --build-arg REVISION="$GITHUB_SHA" \
+            -t ghcr.io/graalsystems/tranibor-api:proof .
+          docker build -f docker/api.Dockerfile --target worker --build-arg REVISION="$GITHUB_SHA" \
+            -t ghcr.io/graalsystems/tranibor-orchestrator:proof .
+          docker build -f docker/web.Dockerfile -t ghcr.io/graalsystems/tranibor-web:proof .
+          docker builder prune -af >/dev/null
+          df -h /
+      - name: a ${{ matrix.cluster }} cluster, with what a managed cluster gives
+        env:
+          CLUSTER: ${{ matrix.cluster }}
+        run: |
+          if [ "$CLUSTER" = kind ]; then export PROOF_NODE_IMAGE="$KIND_NODE_IMAGE"; else export PROOF_NODE_IMAGE="$K3S_NODE_IMAGE"; fi
+          context=$(tools/cluster-proof/cluster.sh up "$CLUSTER" proof "$PROOF_DOMAIN")
+          echo "PROOF_CONTEXT=$context" >>"$GITHUB_ENV"
+      - name: the proof
+        # The profile is sized for 8 vCPU; small-node.yaml lowers only the platform's CPU requests, so that
+        # one agent pod (1 CPU) is scheduled beside it on the runner's 4.
+        run: |
+          PROOF_EVIDENCE="$RUNNER_TEMP/evidence-${{ matrix.cluster }}" \
+            tools/cluster-proof/proof.sh tools/cluster-proof/small-node.yaml
+      # The evidence, whatever the outcome: the steps, the install, the probes, and on a failure what each
+      # pod said. A throwaway site: no key of it outlives the cluster.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: cluster-proof-${{ matrix.cluster }}
+          path: ${{ runner.temp }}/evidence-${{ matrix.cluster }}.tar.gz
+          if-no-files-found: warn
+          retention-days: 14
+      - name: delete the cluster
+        if: always()
+        env:
+          CLUSTER: ${{ matrix.cluster }}
+        run: tools/cluster-proof/cluster.sh down "$CLUSTER" proof || true
 
   hosted-foundry:
     # The Foundry variant of the triager (Agent Framework's `FoundryChatClient`, azure-identity's
@@ -892,10 +1073,14 @@ jobs:
         with: { fetch-depth: 0 }
       # --verbose prints each finding's rule, file, line and commit (the secret itself stays
       # redacted): without it a red job says only "leaks found: 1".
+      # --log-opts=HEAD scans the history this run checks out (a PR's merge with main, or main),
+      # not every fetched branch: on 2026-11-30 two key-shaped fixtures on a branch with no PR
+      # turned this job red on every open PR. The nightly's `secrets-all-branches` still scans
+      # every branch, and alerts without blocking anyone else's PR.
       - name: gitleaks
         run: |
           docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.24.3@sha256:e1b35e12a8c6fa8901f060459cfb6b2fc4c484d3afbe3b029733a3bbfab07055 \
-            detect --source /repo --config /repo/.gitleaks.toml --redact --verbose --exit-code 1 --no-banner
+            detect --source /repo --config /repo/.gitleaks.toml --log-opts=HEAD --redact --verbose --exit-code 1 --no-banner
 
   dco:
     # Every commit certifies the Developer Certificate of Origin (`DCO` file) with a
@@ -929,6 +1114,10 @@ jobs:
             exit 1
           fi
           echo "all commits carry their Signed-off-by"
+      - name: every commit names its people one way, and no session
+        # A known person under one identity, an assistant as `Claude <noreply@anthropic.com>`, no
+        # `Claude-Session:` link, no placeholder identity; anyone else may contribute.
+        run: python3 tools/check_commit_identity.py '${{ github.event.pull_request.base.sha }}' '${{ github.event.pull_request.head.sha }}'
 
   english:
     # ADR 0046: everything new is in English. The guard reads only the lines the pull request adds
@@ -1125,7 +1314,7 @@ jobs:
         if: failure()
         with: { name: playwright-live-report, path: apps/web/test-results, retention-days: 7 }
   cli-binary:
-    # The `choregos` CLI as the release ships it (S62-07): the Linux x86_64 native binary, built with
+    # The `tranibor` CLI as the release ships it (S62-07): the Linux x86_64 native binary, built with
     # Nuitka in the manylinux_2_28 image exactly as `release.yml` builds it, then smoke-tested where no
     # Python is available — a bare environment, then `debian:bookworm-slim`. A change that breaks the
     # build (a dependency Nuitka cannot follow, a data file read at run time and left out) is seen on
@@ -1150,12 +1339,12 @@ jobs:
       - name: smoke test, where no Python is available
         run: |
           version="$(sed -n 's/^version = "\(.*\)"$/\1/p' packages/cli/pyproject.toml)"
-          python3 tools/cli_binary/smoke.py dist/cli/choregos-linux-x86_64 --expect-version "$version" \
+          python3 tools/cli_binary/smoke.py dist/cli/tranibor-linux-x86_64 --expect-version "$version" \
             --container debian:bookworm-slim
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: choregos-linux-x86_64
-          path: dist/cli/choregos-linux-x86_64
+          name: tranibor-linux-x86_64
+          path: dist/cli/tranibor-linux-x86_64
           retention-days: 3
 
   ci-ok:
@@ -1174,7 +1363,7 @@ jobs:
     # 2026-10-05, the hosted runners stopped acquiring jobs, `python` came back
     # `abandoned`, and a PR's gate was green without a single Python test having run. Whatever
     # GitHub invents tomorrow will close the gate too: we enumerate what passes, not what breaks.
-    needs: [changes, python, python-postgres, core-without-plugins, contracts, web, vscode, charts, conformance-backends, images, local-install, hosted-build, hosted-cosign, hosted-admission, hosted-gvisor, hosted-cluster, hosted-foundry, hosted-images, hosted-docker, llm-guard, decisions-live, skill-scanner, web-live, cli-binary, secrets, dco, english]
+    needs: [changes, python, python-postgres, core-without-plugins, contracts, web, vscode, android, charts, conformance-backends, images, local-install, hosted-build, hosted-cosign, hosted-admission, hosted-gvisor, hosted-cluster, cluster-proof, hosted-foundry, hosted-images, hosted-docker, llm-guard, decisions-live, skill-scanner, web-live, cli-binary, secrets, dco, english]
     if: always()
     runs-on: ubuntu-latest
     steps:

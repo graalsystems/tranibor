@@ -152,7 +152,7 @@ def gate(  # noqa: PLR0913 - the seam's declaration, keyword-only
     detail: Describe | None = None,
     requires: tuple[str, str] | None = None,
 ) -> Callable[[GateFn], GateFn]:
-    """Register a gate; the core's own, or an extension's from its `choregos.plugins` entry point.
+    """Register a gate; the core's own, or an extension's from its `tranibor.plugins` entry point.
 
     `needs`: the connector capabilities the guarantee reads (ADR 0034). A workflow that sets it
     requires them of its project. `reads`: the context providers whose facts the gate reads in
@@ -407,7 +407,7 @@ async def provide_facts(
     logged, with the plugin that declared the provider."""
     import structlog
 
-    log = structlog.get_logger("choregos.gates")
+    log = structlog.get_logger("tranibor.gates")
     facts: dict[str, Mapping[str, Any]] = {}
     for provider in providers_read_by([str(d["name"]) for d in declarations]):
         fn = _PROVIDERS.get(provider)
@@ -584,7 +584,7 @@ def _outputs_present(ctx: GateContext, params: dict[str, Any]) -> GateOutcome:
     # `StageOutputs` tolerates extra fields (custom roles): that is what lets
     # a trade name its own outputs without touching the contract.
     produced = ctx.result.outputs.model_dump(exclude_none=True)
-    # A file output (ADR 0049) is present when the runner stored it from `.choregos/outputs/`.
+    # A file output (ADR 0049) is present when the runner stored it from `.tranibor/outputs/`.
     produced.update(dict.fromkeys(ctx.result.artifacts.files, True))
     missing = [key for key in required if not produced.get(key)]
     return GateOutcome(

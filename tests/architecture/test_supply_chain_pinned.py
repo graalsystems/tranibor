@@ -19,7 +19,7 @@ Not a pin, so not checked here, each for a written reason:
 - `trials/`: each trial is the record of what was run on the day it was run (`trials/README.md`:
   "a trial is not re-run when a page is edited"); pinning it now would record a run that never
   happened. One of its images (`quay.io/minio/mc`) is no longer served at all.
-- The chart's own images (`charts/choregos/values.yaml`) are this repository's releases, driven by
+- The chart's own images (`charts/tranibor/values.yaml`) are this repository's releases, driven by
   their tag, and checked at admission by the chart's Kyverno policies (signature, no `latest`).
 - An image this repository builds locally and never pulls: a compose service with a `build:`, a demo
   manifest with `imagePullPolicy: Never`, a Dockerfile `FROM` an argument listed in `ARGUMENT_BASES`.
@@ -364,7 +364,7 @@ def test_compose_manifest_and_workflow_images_without_a_digest_are_caught() -> N
         "services": {
             "db": {"image": "postgres:16-alpine"},
             "ok": {"image": f"postgres:16-alpine{DIGEST_SUFFIX}"},
-            "local": {"image": "choregos-api:local", "build": {"context": "."}},
+            "local": {"image": "tranibor-api:local", "build": {"context": "."}},
         }
     }
     assert unpinned_compose_images(compose) == ["postgres:16-alpine"]
@@ -372,7 +372,7 @@ def test_compose_manifest_and_workflow_images_without_a_digest_are_caught() -> N
         "spec": {
             "containers": [
                 {"image": "alpine/git:v2.54.1"},
-                {"image": "local/choregos-api:demo", "imagePullPolicy": "Never"},
+                {"image": "local/tranibor-api:demo", "imagePullPolicy": "Never"},
             ]
         }
     }

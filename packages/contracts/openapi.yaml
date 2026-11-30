@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tranibor API
-  version: 0.29.5
+  version: 0.30.1
   description: |
     The Tranibor platform API. The console and the CLI use this API and nothing else.
     Auth: an OIDC session (cookie) or `Authorization: Bearer <api_token>`.
@@ -109,7 +109,7 @@ paths:
       operationId: endMySession
       summary: End one of the caller's sessions (browser or developer surface); its credential is refused from its next request
       description: >-
-        The same route ends a developer-surface session (`choregos logout` calls it on the session it holds):
+        The same route ends a developer-surface session (`tranibor logout` calls it on the session it holds):
         the next call with that credential is a 401.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
@@ -261,7 +261,7 @@ paths:
       security: []
       summary: Start a developer-surface sign-in (RFC 8628 device authorisation, ADR 0154 §6)
       description: >-
-        The terminal (`choregos login`) or an editor extension asks for a code, then sends the person to
+        The terminal (`tranibor login`) or an editor extension asks for a code, then sends the person to
         `verification_uri` (the console's `/device` page), where they sign in through their organisation's
         identity provider (ADR 0108) and approve the code. Meanwhile the surface polls
         `POST /auth/device/token`. The request is JSON, not form-encoded as RFC 8628 has it. Nothing is
@@ -705,7 +705,7 @@ paths:
       tags: [connectors]
       operationId: getGitHubAppStatus
       description: |
-        The Choregos GitHub App as this organisation sees it (ADR 0073): whether the deployment has an App,
+        The Tranibor GitHub App as this organisation sees it (ADR 0073): whether the deployment has an App,
         the link that installs it, and the installations this organisation has claimed. An installation
         another organisation claimed is never listed. Nobody types an installation id: it is discovered.
         Needs `connector:write` on a project of the organisation, or the organisation's administrator.
@@ -1770,10 +1770,10 @@ paths:
     post:
       tags: [work-items]
       operationId: createWorkItem
-      summary: File a work item, in Choregos and in the project's tracker when it is external
+      summary: File a work item, in Tranibor and in the project's tracker when it is external
       description: >-
         With an internal tracker (or none) the platform mints the key. With an external tracker
-        (GitHub, Jira, GitLab) it first creates the issue there, labelled `source:choregos` plus the
+        (GitHub, Jira, GitLab) it first creates the issue there, labelled `source:tranibor` (and, until 0.32.0, the former `source:choregos`) plus the
         request's labels and never `agent-ready`, and records the work item under the issue's key.
         Fields, workflow and budget are validated before the issue is created, so a 422 leaves
         nothing behind. If the tracker refuses or does not answer, nothing is created (502).
@@ -2050,7 +2050,7 @@ paths:
         - { name: download, in: query, description: "attachment rather than inline", schema: { type: boolean, default: false } }
       responses:
         "200":
-          description: The content; `X-Choregos-Digest` and `ETag` carry the digest.
+          description: The content; `X-Tranibor-Digest` (and the former `X-Choregos-Digest`, until 0.32.0) and `ETag` carry the digest.
           content: { "*/*": { schema: { type: string, format: binary } } }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -2956,7 +2956,7 @@ paths:
     post:
       tags: [admin]
       operationId: rewrapSecrets
-      description: After a key rotation (the new key first in `CHOREGOS_SECRETS_KEKS`), re-wrap the data key of every sealed secret under the active key. The values are never read out nor changed (ADR 0058). The platform administrator only.
+      description: After a key rotation (the new key first in `TRANIBOR_SECRETS_KEKS`), re-wrap the data key of every sealed secret under the active key. The values are never read out nor changed (ADR 0058). The platform administrator only.
       responses:
         "200": { description: Re-wrapped, content: { application/json: { schema: { $ref: "#/components/schemas/SecretsRewrap" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -2967,7 +2967,7 @@ paths:
       operationId: getPlatformGitHubApp
       summary: The GitHub App this instance acts as, and where it comes from
       description: |
-        `source` is `deployment` when the deployment's settings name the App (`CHOREGOS_GITHUB_APP_ID` and
+        `source` is `deployment` when the deployment's settings name the App (`TRANIBOR_GITHUB_APP_ID` and
         its key: they always win), `manifest` when a platform administrator created it from the console
         (S70-21, ADR 0167), `none` otherwise. Never a secret: the private key, webhook secret and client
         secret of a stored App are sealed (ADR 0058). Also what a new App would be asked for (the
@@ -2996,7 +2996,7 @@ paths:
         permissions and events the platform uses, `public` as chosen) and GitHub's registration page,
         with a signed `state` valid one hour. The console POSTs a form to `action_url` whose one field,
         `manifest`, is the JSON of `manifest`. 409 when the deployment's settings define the App, an App
-        is already stored, or no secrets key (`CHOREGOS_SECRETS_KEKS`) could seal its credentials. The
+        is already stored, or no secrets key (`TRANIBOR_SECRETS_KEKS`) could seal its credentials. The
         platform administrator only.
       requestBody:
         required: true
@@ -3079,7 +3079,7 @@ paths:
         address, letter case aside (`ambiguous`), and how many the provider already holds (`current`), have no
         subject yet (`unbound`) or are not the instance provider's (`not_concerned`: development subjects, a
         tenant's provider's members, machine accounts). Also says whether the deployment's window
-        (`CHOREGOS_OIDC_RELINK_UNTIL`) is open. Changes nothing. The platform administrator only.
+        (`TRANIBOR_OIDC_RELINK_UNTIL`) is open. Changes nothing. The platform administrator only.
       parameters:
         - { name: issuer, in: query, required: false, schema: { type: string, maxLength: 512 }, description: "The issuer the plan is for; default: the configured one." }
       responses:
@@ -3242,7 +3242,7 @@ paths:
       operationId: getMcpGatewayJwks
       security: []
       description: >-
-        The public keys of the organisation's assertion (ADR 0105), for the gateway to verify what Choregos sends.
+        The public keys of the organisation's assertion (ADR 0105), for the gateway to verify what Tranibor sends.
         Public keys only, unauthenticated, cacheable for 300 s. The same 404 answers an unknown organisation and an
         organisation without an assertion key.
       responses:
@@ -3388,7 +3388,7 @@ paths:
       description: >-
         Creates an outpost of this organisation, with no instance yet: an instance comes from an enrolment token
         and a person's approval (ADR 0147 §4). `outpost:manage`, audited as `outpost.create`. 409
-        `outposts_disabled` while the deployment keeps outposts switched off (`CHOREGOS_OUTPOSTS`), 409
+        `outposts_disabled` while the deployment keeps outposts switched off (`TRANIBOR_OUTPOSTS`), 409
         `outpost_exists` when the slug is taken.
       requestBody:
         required: true
@@ -3488,7 +3488,7 @@ paths:
       operationId: createOutpostEnrolment
       description: >-
         Issues an enrolment token for one instance of this outpost: single use, valid 15 minutes at most, stored
-        as a digest, and its plaintext is returned only once (ADR 0147 §4). `choregos-outpost enrol` presents
+        as a digest, and its plaintext is returned only once (ADR 0147 §4). `tranibor-outpost enrol` presents
         it; the instance it enrols is born pending. A stolen token enrols an instance nobody approves. The
         answer also carries what the operator writes in the outpost's policy file: the door's origin and the
         door's keys to pin (ADR 0148 §13).
@@ -3846,7 +3846,7 @@ paths:
       description: >-
         Deprecated (ADR 0161): use `declareMemberLinkedAccount`. Link the member to their account on the tracker by the provider's numeric user id (S47-14, ADR 0102).
         Asserted by an organisation administrator: nothing proves the member owns the account. A
-        `/choregos pause|resume|stop` comment is honoured only from a signed GitHub delivery by this id.
+        `/tranibor pause|resume|stop` comment (or the former `/choregos …`) is honoured only from a signed GitHub delivery by this id.
         Replaces the member's previous link on that tracker. 409 when the id is linked to another member.
       requestBody:
         required: true
@@ -4327,7 +4327,7 @@ paths:
       operationId: mintMyEmbedToken
       description: >-
         The frame token of the embedded component in a cross-site frame (ADR 0139 point 6): a signed value valid for
-        fifteen minutes, for the caller, their browser session and this installation, sent as `X-Choregos-Embed`. It
+        fifteen minutes, for the caller, their browser session and this installation, sent as `X-Tranibor-Embed` (the former `X-Choregos-Embed` is read until 0.32.0). It
         opens only the routes the component calls (open a conversation of the installation, read and write that
         conversation, read its memory spaces), the conversation must be the installation's, and it carries a role in
         this organisation only. Called with the console's session cookie (the sign-in popup), never with a frame
@@ -5617,6 +5617,61 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+  /orgs/{org}/plugins/{name}/servers/{server}/instances:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/PluginName" }
+      - { $ref: "#/components/parameters/PluginServerName" }
+    get:
+      tags: [agents]
+      operationId: listPluginServerInstances
+      description: >-
+        The instances of one server of an installed plugin (ADR 0224 §3): the default instance, named after the
+        server, then the named ones, each an organisation connector with its own configuration, sealed secrets,
+        operations and Kubernetes objects. `state` is derived from the connector: `unconfigured` until its
+        configuration satisfies the server's schema, `starting` once deployed, `ready` after a check that reached
+        the server, `failing` after one that did not. Any member of the organisation reads it.
+      responses:
+        "200": { description: The instances, content: { application/json: { schema: { $ref: "#/components/schemas/PluginServerInstanceList" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [agents]
+      operationId: createPluginServerInstance
+      description: >-
+        Adds a named instance of a server of an installed plugin (ADR 0224 §3): a new organisation connector of that
+        name, `unconfigured`, with its own `_server_token`, its own `ConnectorOperation` rows at the floor of the
+        server's declaration, and its own Deployment, Service, NetworkPolicy and Secret. Its tools are
+        `<name>__<operation>`. 409 when the organisation already has a connector of that name. The connector routes
+        keep refusing to create a plugin's connector directly (ADR 0096 §4). Administrators of the organisation only,
+        as for installing a plugin. Audited as `org.connector.create`.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/PluginServerInstanceCreate" } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/PluginServerInstance" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/plugins/{name}/servers/{server}/instances/{instance}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/PluginName" }
+      - { $ref: "#/components/parameters/PluginServerName" }
+      - { $ref: "#/components/parameters/PluginInstanceName" }
+    delete:
+      tags: [agents]
+      operationId: deletePluginServerInstance
+      description: >-
+        Removes a named instance (ADR 0224 §3): its Kubernetes objects, its connector, its operations and its sealed
+        values. The default instance, named after the server, cannot be deleted alone: 409, uninstall the plugin.
+        Administrators of the organisation only. Audited as `org.connector.delete`.
+      responses:
+        "204": { description: Deleted }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
   /orgs/{org}/plugins/{name}/assistants:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -5806,7 +5861,8 @@ paths:
       - { name: slug, in: path, required: true, schema: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,63}$" } }
       - { name: task, in: path, required: true, schema: { type: string, pattern: "^[a-z][a-z0-9_]{0,62}$" } }
       - { name: Idempotency-Key, in: header, required: false, schema: { type: string } }
-      - { name: X-Choregos-Signature, in: header, required: true, schema: { type: string }, description: "`sha256=<hex>`: the HMAC-SHA256 of the body under the task's event key." }
+      - { name: X-Tranibor-Signature, in: header, required: false, schema: { type: string }, description: "`sha256=<hex>`: the HMAC-SHA256 of the body under the task's event key. Required, under this name or the former one." }
+      - { name: X-Choregos-Signature, in: header, required: false, deprecated: true, schema: { type: string }, description: "The former name of `X-Tranibor-Signature` (ADR 0226), read until 0.32.0." }
     post:
       tags: [webhooks]
       security: []
@@ -5973,6 +6029,21 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/plugin-profiles:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      tags: [agents]
+      operationId: listPluginProfiles
+      description: >-
+        The profiles the installed plugins declare (ADR 0224), each with its contract of tools and the servers that
+        say they implement it, with the instances the organisation runs of each. Read only and from what is
+        installed: the profile documents of the installed versions and the servers' `implements` as installed. A
+        profile no installed server implements has an empty `implementations`. Any member of the organisation reads it.
+      responses:
+        "200": { description: The profiles, content: { application/json: { schema: { $ref: "#/components/schemas/PluginProfileList" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /orgs/{org}/plugin-approvals:
     parameters: [{ $ref: "#/components/parameters/Org" }]
     get:
@@ -6641,7 +6712,9 @@ paths:
       tags: [webhooks]
       security: []
       operationId: jiraWebhook
-      parameters: [{ name: X-Choregos-Secret, in: header, required: true, schema: { type: string } }]
+      parameters:
+        - { name: X-Tranibor-Secret, in: header, required: false, schema: { type: string }, description: "The shared webhook secret. Required, under this name or the former one." }
+        - { name: X-Choregos-Secret, in: header, required: false, deprecated: true, schema: { type: string }, description: "The former name of `X-Tranibor-Secret` (ADR 0226), read until 0.32.0." }
       requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
       responses: { "202": { description: Accepted, content: { application/json: { schema: { $ref: "#/components/schemas/WebhookAck" } } } } }
   /webhooks/azure-boards:
@@ -6650,10 +6723,23 @@ paths:
       security: []
       operationId: azureBoardsWebhook
       parameters:
-        - { name: X-Choregos-Secret, in: header, required: false, schema: { type: string }, description: "The shared webhook secret; the password of the service hook's basic authentication may carry it instead" }
+        - { name: X-Tranibor-Secret, in: header, required: false, schema: { type: string }, description: "The shared webhook secret; the password of the service hook's basic authentication may carry it instead" }
+        - { name: X-Choregos-Secret, in: header, required: false, deprecated: true, schema: { type: string }, description: "The former name of `X-Tranibor-Secret` (ADR 0226), read until 0.32.0." }
         - { name: Authorization, in: header, required: false, schema: { type: string }, description: "`Basic` whose password is the shared webhook secret" }
       requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
       responses: { "202": { description: Accepted, content: { application/json: { schema: { $ref: "#/components/schemas/WebhookAck" } } } } }
+  /webhooks/servicenow:
+    post:
+      tags: [webhooks]
+      security: []
+      operationId: servicenowWebhook
+      parameters:
+        - { name: X-Tranibor-Secret, in: header, required: false, schema: { type: string }, description: "The connector's `webhook_secret`, or the platform's shared webhook secret. Required." }
+      requestBody: { required: true, content: { application/json: { schema: { oneOf: [ { type: object, additionalProperties: true }, { type: array, items: { type: object, additionalProperties: true } } ] } } } }
+      responses:
+        "202": { description: Accepted, content: { application/json: { schema: { $ref: "#/components/schemas/WebhookAck" } } } }
+        "400": { description: The body is not what the Business Rule posts }
+        "401": { $ref: "#/components/responses/Unauthorized" }
   /webhooks/gitlab:
     post:
       tags: [webhooks]
@@ -6671,7 +6757,8 @@ paths:
       operationId: azureDevopsWebhook
       description: The service hooks of Azure Repos pull requests (`git.pullrequest.*`) and of Azure Pipelines builds and runs (`build.complete`, `ms.vss-pipelines.run-state-changed-event`).
       parameters:
-        - { name: X-Choregos-Secret, in: header, required: false, schema: { type: string }, description: "The shared webhook secret; the password of the service hook's basic authentication may carry it instead" }
+        - { name: X-Tranibor-Secret, in: header, required: false, schema: { type: string }, description: "The shared webhook secret; the password of the service hook's basic authentication may carry it instead" }
+        - { name: X-Choregos-Secret, in: header, required: false, deprecated: true, schema: { type: string }, description: "The former name of `X-Tranibor-Secret` (ADR 0226), read until 0.32.0." }
         - { name: Authorization, in: header, required: false, schema: { type: string }, description: "`Basic` whose password is the shared webhook secret" }
       requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
       responses:
@@ -6686,7 +6773,8 @@ paths:
       parameters:
         - { name: ce-type, in: header, required: true, schema: { type: string } }
         - { name: ce-id, in: header, required: true, schema: { type: string } }
-        - { name: X-Choregos-Secret, in: header, required: false, schema: { type: string }, description: "The shared webhook secret; `token` may carry it instead" }
+        - { name: X-Tranibor-Secret, in: header, required: false, schema: { type: string }, description: "The shared webhook secret; `token` may carry it instead" }
+        - { name: X-Choregos-Secret, in: header, required: false, deprecated: true, schema: { type: string }, description: "The former name of `X-Tranibor-Secret` (ADR 0226), read until 0.32.0." }
         - { name: token, in: query, required: false, schema: { type: string }, description: "The shared webhook secret, for a sink that is set by a URL and adds no header" }
       requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
       responses: { "202": { description: Accepted, content: { application/json: { schema: { $ref: "#/components/schemas/WebhookAck" } } } } }
@@ -6697,7 +6785,8 @@ paths:
       security: []
       operationId: jenkinsWebhook
       parameters:
-        - { name: X-Choregos-Secret, in: header, required: false, schema: { type: string }, description: "The shared webhook secret; `token` may carry it instead" }
+        - { name: X-Tranibor-Secret, in: header, required: false, schema: { type: string }, description: "The shared webhook secret; `token` may carry it instead" }
+        - { name: X-Choregos-Secret, in: header, required: false, deprecated: true, schema: { type: string }, description: "The former name of `X-Tranibor-Secret` (ADR 0226), read until 0.32.0." }
         - { name: token, in: query, required: false, schema: { type: string }, description: "The shared webhook secret, for a Notification plugin endpoint that is set by a URL and adds no header" }
       requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
       responses: { "202": { description: Accepted, content: { application/json: { schema: { $ref: "#/components/schemas/WebhookAck" } } } } }
@@ -6707,7 +6796,9 @@ paths:
       tags: [webhooks]
       security: []
       operationId: argocdWebhook
-      parameters: [{ name: X-Choregos-Secret, in: header, required: true, schema: { type: string } }]
+      parameters:
+        - { name: X-Tranibor-Secret, in: header, required: false, schema: { type: string }, description: "The shared webhook secret. Required, under this name or the former one." }
+        - { name: X-Choregos-Secret, in: header, required: false, deprecated: true, schema: { type: string }, description: "The former name of `X-Tranibor-Secret` (ADR 0226), read until 0.32.0." }
       requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
       responses: { "202": { description: Accepted, content: { application/json: { schema: { $ref: "#/components/schemas/WebhookAck" } } } } }
   /webhooks/alertmanager:
@@ -6715,7 +6806,9 @@ paths:
       tags: [webhooks]
       security: []
       operationId: alertmanagerWebhook
-      parameters: [{ name: X-Choregos-Secret, in: header, required: true, schema: { type: string } }]
+      parameters:
+        - { name: X-Tranibor-Secret, in: header, required: false, schema: { type: string }, description: "The shared webhook secret. Required, under this name or the former one." }
+        - { name: X-Choregos-Secret, in: header, required: false, deprecated: true, schema: { type: string }, description: "The former name of `X-Tranibor-Secret` (ADR 0226), read until 0.32.0." }
       requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
       responses: { "202": { description: Accepted, content: { application/json: { schema: { $ref: "#/components/schemas/WebhookAck" } } } } }
   /webhooks/plugins/{org}/{plugin}/{server}:
@@ -6746,8 +6839,10 @@ paths:
       - { name: project, in: path, required: true, schema: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,63}$" } }
       - { name: name, in: path, required: true, schema: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,62}$" } }
       - { name: Idempotency-Key, in: header, required: false, schema: { type: string } }
-      - { name: X-Choregos-Token, in: header, required: false, schema: { type: string } }
-      - { name: X-Choregos-Signature, in: header, required: false, schema: { type: string }, description: "`sha256=<hex or base64>` of the body, for a trigger with `auth: signature` (S56-04)." }
+      - { name: X-Tranibor-Token, in: header, required: false, schema: { type: string } }
+      - { name: X-Choregos-Token, in: header, required: false, deprecated: true, schema: { type: string }, description: "The former name of `X-Tranibor-Token` (ADR 0226), read until 0.32.0." }
+      - { name: X-Tranibor-Signature, in: header, required: false, schema: { type: string }, description: "`sha256=<hex or base64>` of the body, for a trigger with `auth: signature` (S56-04)." }
+      - { name: X-Choregos-Signature, in: header, required: false, deprecated: true, schema: { type: string }, description: "The former name of `X-Tranibor-Signature` (ADR 0226), read until 0.32.0." }
       - { name: token, in: query, required: false, schema: { type: string }, description: "For a sender that can only set a URL." }
     post:
       tags: [webhooks]
@@ -6756,13 +6851,13 @@ paths:
       summary: Another system opens a work item through the project's trigger
       description: >-
         An HTTP trigger declared in the project's configuration (S56-01, ADR 0113), called with its token
-        (`Authorization: Bearer`, `X-Choregos-Token` or `?token=`). The JSON object is mapped onto a work item (title,
+        (`Authorization: Bearer`, `X-Tranibor-Token` or `?token=`). The JSON object is mapped onto a work item (title,
         description, labels with `trigger:<name>`, fields by JSON pointer) that starts in the trigger's workflow or the
         one the project's routing picks. A replayed delivery (`Idempotency-Key`, else the body's digest) answers
         `duplicate`; a trigger with a `key` opens one work item per value and answers `already_open` after, or
         `reopened` once that work item has ended: the key starts its new pass (C1). Every call
         past the token leaves a received event, refused ones included; a payload its `when` does not match is
-        acknowledged as `ignored` (S56-05). A trigger with `auth: signature` takes `X-Choregos-Signature` instead of the
+        acknowledged as `ignored` (S56-05). A trigger with `auth: signature` takes `X-Tranibor-Signature` instead of the
         token (S56-04). 404 when the trigger does not exist or has no token, 401 on a wrong token or signature.
       requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
       responses:
@@ -6855,9 +6950,9 @@ paths:
       description: |
         Every tool THIS run may call — catalogue, plugin extension, organisation connector (broker),
         `web_fetch`, `web_search` — in MCP's `tools/list` format, with what the platform knows of
-        each (ADR 0122): MCP `annotations.readOnlyHint` and `x-choregos-access`, and `outputSchema`
+        each (ADR 0122): MCP `annotations.readOnlyHint` and `x-tranibor-access` (and the former `x-choregos-access`), and `outputSchema`
         when the operation declares one. The run's tool server (`choregos-tools`) lists them to the
-        model without `outputSchema` and without the `x-choregos-*` keys: it relays the API's whole
+        model without `outputSchema` and without the platform's `x-tranibor-*` and `x-choregos-*` keys: it relays the API's whole
         answer as `structuredContent`, which an operation's output schema does not describe.
       responses:
         "200":
@@ -6887,22 +6982,35 @@ paths:
         (run, tool, arguments) returns the same action. A write under approval (`approval`) returns
         202: a person decides.
 
-        The two `X-Choregos-*` headers say which door the call came through (ADR 0122 §4): they
+        The two `X-Tranibor-*` headers (or their former `X-Choregos-*` names, read until 0.32.0, ADR 0226)
+        say which door the call came through (ADR 0122 §4): they
         are attribution, recorded on the call's ledger line (`group_by=origin` of the cost
-        reports), on `choregos.tool.called` (`origin`, `script_sha256`) and on its `execute_tool`
+        reports), on `tranibor.tool.called` (`origin`, `script_sha256`) and on its `execute_tool`
         span (`choregos.tool.origin`, `choregos.tool.script_sha256`), and no authorisation reads
         them — a call is governed the same way whatever its origin. A job step's calls are `job`
         whatever they send, read from the run (S57-06).
       parameters:
-        - name: X-Choregos-Tool-Origin
+        - name: X-Tranibor-Tool-Origin
           in: header
           required: false
           description: "Who made the call: `model` (the agent's MCP client; the default when absent), `script` (a script, through the runner's tool bridge), `job` (a job step, ADR 0056). A job step's calls are `job` whatever this header says, and a run that is not a job step sending `job` is a 400 problem, as any other value is."
           schema: { type: string, enum: [model, script, job], default: model }
-        - name: X-Choregos-Script
+        - name: X-Tranibor-Script
           in: header
           required: false
           description: "The SHA-256 of the script that made the call, 64 lowercase hexadecimal characters; anything else is a 400 problem."
+          schema: { type: string, pattern: "^[0-9a-f]{64}$" }
+        - name: X-Choregos-Tool-Origin
+          in: header
+          required: false
+          deprecated: true
+          description: "The former name of `X-Tranibor-Tool-Origin` (ADR 0226), read when the new one is absent, until 0.32.0."
+          schema: { type: string, enum: [model, script, job], default: model }
+        - name: X-Choregos-Script
+          in: header
+          required: false
+          deprecated: true
+          description: "The former name of `X-Tranibor-Script` (ADR 0226), read when the new one is absent, until 0.32.0."
           schema: { type: string, pattern: "^[0-9a-f]{64}$" }
       requestBody:
         required: true
@@ -6923,7 +7031,7 @@ paths:
                     type: integer
                     minimum: 1
                     nullable: true
-                    description: "The bound the API held `result` to, in bytes of JSON, its data counted once (#1383): the operation's, catalogue entry's or plugin tool's own cap, else `CHOREGOS_BROKER_RESULT_MAX_BYTES` (a page of `web_fetch`, a search), never above `CHOREGOS_BROKER_RESULT_CEILING_BYTES`. The run's tool server shows the model the result up to it, so that both doors read the same amount of it (ADR 0122 §8). `null` when nothing was bounded: a proposal (202 under approval), a job step's read (masked, never cut)."
+                    description: "The bound the API held `result` to, in bytes of JSON, its data counted once (#1383): the operation's, catalogue entry's or plugin tool's own cap, else `TRANIBOR_BROKER_RESULT_MAX_BYTES` (a page of `web_fetch`, a search), never above `TRANIBOR_BROKER_RESULT_CEILING_BYTES`. The run's tool server shows the model the result up to it, so that both doors read the same amount of it (ADR 0122 §8). `null` when nothing was bounded: a proposal (202 under approval), a job step's read (masked, never cut)."
         "400": { description: "Arguments refused by the tool's schema, or an origin header that is not one of the values above or that the run contradicts (`job` from a run that is not a job step)", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
         "404": { description: "Unknown tool, or not allowed for the project", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
         "429": { description: Tool call cap reached, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
@@ -7218,7 +7326,7 @@ paths:
       description: >-
         What the egress proxy or the runner let through or refused for this run. Counters are CUMULATIVE per
         (layer, host, decision, reason): a replayed batch replaces the totals and never adds twice. The first
-        `denied` of a host for the run is journaled as `choregos.network.denied`. With the egress token, the
+        `denied` of a host for the run is journaled as `tranibor.network.denied`. With the egress token, the
         proxy's own key must come too (ADR 0145): the agent inherits the egress token, not the key, so it cannot
         rewrite its run's counters. A deployment that configured no key accepts the egress token alone, as before.
       requestBody:
@@ -7265,7 +7373,7 @@ paths:
       operationId: getRunInputs
       description: >-
         The declared inputs of the run that an earlier step produced, latest revision of each (ADR 0049).
-        The runner mounts them as files in `.choregos/inputs/`. One page at a time (ADR 0206): a page is a number of
+        The runner mounts them as files in `.tranibor/inputs/`. One page at a time (ADR 0206): a page is a number of
         DECLARED inputs, so one nothing has produced yet leaves it shorter; the runner follows `meta.next_cursor`
         to the end.
       parameters:
@@ -7298,20 +7406,21 @@ paths:
       security: [{ runToken: [] }]
       operationId: putRunOutput
       description: >-
-        A deliverable the agent wrote in `.choregos/outputs/` (ADR 0049). The API hashes the bytes,
-        refuses them unless they match `X-Choregos-Digest`, stores them in the object store and records
+        A deliverable the agent wrote in `.tranibor/outputs/` (ADR 0049). The API hashes the bytes,
+        refuses them unless they match `X-Tranibor-Digest` (or the former `X-Choregos-Digest`), stores them in the object store and records
         a typed artifact revision with its produced receipt. Same bytes, same version. Closed once the
         run's result is posted.
       parameters:
         - { name: type, in: query, required: true, description: "a type of the artifact vocabulary", schema: { type: string } }
-        - { name: X-Choregos-Digest, in: header, required: true, description: "sha256:<hex> of the body", schema: { type: string } }
+        - { name: X-Tranibor-Digest, in: header, required: false, description: "sha256:<hex> of the body. Required, under this name or the former one.", schema: { type: string } }
+        - { name: X-Choregos-Digest, in: header, required: false, deprecated: true, description: "The former name of `X-Tranibor-Digest` (ADR 0226), read until 0.32.0.", schema: { type: string } }
       requestBody:
         required: true
         content: { application/octet-stream: { schema: { type: string, format: binary } } }
       responses:
         "200": { description: Stored, content: { application/json: { schema: { $ref: "#/components/schemas/Artifact" } } } }
         "409": { $ref: "#/components/responses/Conflict" }
-        "413": { description: Larger than CHOREGOS_ARTIFACT_MAX_BYTES, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "413": { description: Larger than TRANIBOR_ARTIFACT_MAX_BYTES, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
         "422": { $ref: "#/components/responses/ValidationError" }
         "503": { description: Object store unavailable, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /internal/runs/{id}/ci-logs:
@@ -7449,8 +7558,8 @@ paths:
                     type: string
                     pattern: "^https?://"
                     description: >-
-                      the user documentation's base URL, without a trailing slash (`CHOREGOS_DOCS_URL`,
-                      `https://graalsystems.github.io/tranibor` by default): the console's help and
+                      the user documentation's base URL, without a trailing slash (`TRANIBOR_DOCS_URL`,
+                      `https://graal.systems/en/docs/agentic-platform` by default): the console's help and
                       "Learn more" links append a page's slug to it (S62-11)
   /theme:
     get:
@@ -7462,7 +7571,7 @@ paths:
         Public: the sign-in page needs it. The community edition serves its default theme; a plugin
         may provide another through `declare_theme_provider`. A theme that fails validation (schema,
         or the console's contrast budget) is never served: the response is then the default theme
-        with `X-Choregos-Theme: fallback`.
+        with `X-Tranibor-Theme: fallback` (and the same value in the former `X-Choregos-Theme`, until 0.32.0).
       parameters:
         - name: org
           in: query
@@ -7473,9 +7582,20 @@ paths:
         "200":
           description: OK
           headers:
-            X-Choregos-Theme:
+            X-Tranibor-Theme:
               description: "`default` (no provider, or nothing to provide), `provided`, or `fallback` (the provider failed or returned an invalid theme)"
               schema: { type: string, enum: [default, provided, fallback] }
+            X-Choregos-Theme:
+              description: "The same value under the former name (ADR 0226), sent until 0.32.0."
+              deprecated: true
+              schema: { type: string, enum: [default, provided, fallback] }
+            X-Tranibor-Host-Org:
+              description: "The organisation that owns the host the console was reached on, when one does (ADR 0175)."
+              schema: { type: string }
+            X-Choregos-Host-Org:
+              description: "The same value under the former name (ADR 0226), sent until 0.32.0."
+              deprecated: true
+              schema: { type: string }
             ETag: { schema: { type: string } }
           content:
             application/json:
@@ -7485,12 +7605,12 @@ paths:
     get: { tags: [session], security: [], operationId: readyz, responses: { "200": { description: OK }, "503": { description: Not ready } } }
 components:
   securitySchemes:
-    session: { type: apiKey, in: cookie, name: choregos_session }
+    session: { type: apiKey, in: cookie, name: tranibor_session, description: "The console's session; the former cookie `choregos_session` is read, set again under this name and cleared, until 0.32.0 (ADR 0226)." }
     bearer: { type: http, scheme: bearer, bearerFormat: "choregos-api-token, or a developer-surface session (`POST /auth/device/token`, ADR 0154 §6)" }
     runToken: { type: http, scheme: bearer, bearerFormat: JWT, description: "Run JWT signed with ES256, aud=internal" }
     relayToken: { type: http, scheme: bearer, bearerFormat: JWT, description: "Relay JWT signed with ES256, aud=choregos-relay, sub=the organisation's slug, expiring (ADR 0091)" }
     egressToken: { type: http, scheme: bearer, bearerFormat: JWT, description: "Egress JWT signed with ES256, aud=choregos-egress, sub=the run, expiring with its run token (ADR 0115)" }
-    egressReportKey: { type: apiKey, in: header, name: X-Choregos-Egress-Key, description: "The egress proxy's own key, shared with the API and never given to a run's pod (ADR 0145)" }
+    egressReportKey: { type: apiKey, in: header, name: X-Tranibor-Egress-Key, description: "The egress proxy's own key, shared with the API and never given to a run's pod (ADR 0145). The former `X-Choregos-Egress-Key` is read too, until 0.32.0 (ADR 0226)." }
   parameters:
     Id: { name: id, in: path, required: true, schema: { type: string } }
     Org: { name: org, in: path, required: true, schema: { type: string } }
@@ -7502,6 +7622,8 @@ components:
       description: a capability; the registry says which ones exist (`GET /connectors/types`, ADR 0034)
       schema: { type: string, pattern: "^[a-z][a-z0-9_]{1,31}$" }
     PluginName: { name: name, in: path, required: true, schema: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,62}$" } }
+    PluginServerName: { name: server, in: path, required: true, schema: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,62}$" } }
+    PluginInstanceName: { name: instance, in: path, required: true, schema: { type: string, pattern: "^[a-z][a-z0-9-]{1,47}$" } }
     OrgGroupSlug: { name: slug, in: path, required: true, schema: { type: string, pattern: "^[a-z][a-z0-9-]{1,62}$" } }
     OutpostSlug: { name: slug, in: path, required: true, schema: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,62}$" } }
     OutpostInstanceId: { name: instance_id, in: path, required: true, schema: { type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$" } }
@@ -7541,7 +7663,7 @@ components:
     ThemeTokens:
       type: object
       description: >
-        Sparse overrides of the console's colour roles (the names are the `--choregos-*` custom
+        Sparse overrides of the console's colour roles (the names are the `--tranibor-*` custom
         properties of `theme.css` without the prefix). A role left out keeps the console default.
       additionalProperties: false
       properties:
@@ -8081,7 +8203,7 @@ components:
       type: object
       required: [configured, multi_org_claim, installations]
       properties:
-        configured: { type: boolean, description: "The deployment has a GitHub App (`CHOREGOS_GITHUB_APP_ID` and key)" }
+        configured: { type: boolean, description: "The deployment has a GitHub App (`TRANIBOR_GITHUB_APP_ID` and key)" }
         app_slug: { type: [string, "null"], description: "Read from GitHub (`GET /app`), never configured" }
         app_name: { type: [string, "null"] }
         install_url: { type: [string, "null"], description: "Installs the App on a GitHub account, without a state; use install-link to come back to the console" }
@@ -8316,7 +8438,7 @@ components:
         publisher: { type: string }
         official: { type: boolean, description: "the registry namespace or the repository owner is the vendor's own" }
         reference: { type: boolean, description: "one of the modelcontextprotocol reference servers" }
-        origin: { type: string, enum: [catalogue, site], description: "the shipped catalogue, or the operator's own file (CHOREGOS_MCP_CATALOGUE_EXTRA)" }
+        origin: { type: string, enum: [catalogue, site], description: "the shipped catalogue, or the operator's own file (TRANIBOR_MCP_CATALOGUE_EXTRA)" }
         registry_name: { type: [string, "null"] }
         registry_version: { type: [string, "null"] }
         repo: { type: [string, "null"] }
@@ -8338,7 +8460,7 @@ components:
         cannot_reason: { type: [string, "null"], description: "why the entry cannot be installed by the caller: the server's sentence" }
         enablement: { type: array, items: { $ref: "#/components/schemas/ConnectorEnablement" }, description: "one per installed instance of this entry" }
         procedure: { type: [string, "null"], description: "the setup procedure its install shows (`GET /procedures/{id}`): its own, else the generic MCP one (ADR 0067)" }
-        install_routes: { type: array, uniqueItems: true, items: { type: string, enum: [direct, gateway] }, description: "how THIS organisation can install the entry: direct (Choregos holds the credential) and/or gateway (through its MCP gateway, ADR 0105)" }
+        install_routes: { type: array, uniqueItems: true, items: { type: string, enum: [direct, gateway] }, description: "how THIS organisation can install the entry: direct (Tranibor holds the credential) and/or gateway (through its MCP gateway, ADR 0105)" }
     ConnectedAccount:
       type: object
       required: [org, connector, mode, scopes, status, created_at]
@@ -8572,6 +8694,7 @@ components:
         project_slug: { type: [string, "null"] }
         created_at: { type: [string, "null"], format: date-time }
         finished_at: { type: [string, "null"], format: date-time }
+        imported: { type: boolean, description: "Proposed by a demonstration history import (ADR 0216, point 14): deciding it records the decision and plays nothing; its effects, when it is `succeeded`, were never played." }
         journal: { type: array, items: { $ref: "#/components/schemas/ActionEffect" } }
         settlement: { oneOf: [{ $ref: "#/components/schemas/ActionSettlement" }, { type: "null" }], description: "what a person recorded once the action was in doubt (`settleAction`): the same record as on the effect it concerns. Null for an action that was never settled" }
     ActionSettlementRequest:
@@ -8610,7 +8733,7 @@ components:
         by:
           type: string
           enum: [project_owner, org_admin, platform_operator, external]
-          description: "Who can do it: the project's owner, the organisation's administrator, the platform's operator, or someone outside Choregos (an identity provider, a vendor)"
+          description: "Who can do it: the project's owner, the organisation's administrator, the platform's operator, or someone outside Tranibor (an identity provider, a vendor)"
     ReadinessItem:
       type: object
       required: [id, section, title, state, detail, fix]
@@ -8950,7 +9073,7 @@ components:
           oneOf:
             - { type: string, enum: [none, read, write] }
             - { type: "null" }
-          description: "The workspace a run gets (S51-03, ADR 0119); the repository is the project's. `none`: nothing is cloned and the repository's host is not on the run's network. `read`: the repository is cloned and no file of it may be written (only the step's deliverables in `.choregos/outputs/`). `write`: today's run. Absent (left out of the stored spec, so no digest moves): `write`, or the `hosted` runtime's `workspace`. Refused with an `a2a` runtime, and with a `hosted` one when it differs from `runtime.workspace`."
+          description: "The workspace a run gets (S51-03, ADR 0119); the repository is the project's. `none`: nothing is cloned and the repository's host is not on the run's network. `read`: the repository is cloned and no file of it may be written (only the step's deliverables in `.tranibor/outputs/`). `write`: today's run. Absent (left out of the stored spec, so no digest moves): `write`, or the `hosted` runtime's `workspace`. Refused with an `a2a` runtime, and with a `hosted` one when it differs from `runtime.workspace`."
         tools:
           oneOf:
             - { $ref: "#/components/schemas/AgentTools" }
@@ -8990,7 +9113,7 @@ components:
       required: [kind, image, command]
       properties:
         kind: { type: string, enum: [code] }
-        image: { type: string, pattern: "^[a-z][a-z0-9-]{0,62}$", description: "the NAME of an image of the operator's `CHOREGOS_AGENT_IMAGES` map, never an image reference" }
+        image: { type: string, pattern: "^[a-z][a-z0-9-]{0,62}$", description: "the NAME of an image of the operator's `TRANIBOR_AGENT_IMAGES` map, never an image reference" }
         command: { type: array, minItems: 1, maxItems: 64, items: { type: string, minLength: 1, maxLength: 1024 }, description: "the argv the runner starts in the image; it speaks ACP on stdio" }
         api_format: { type: string, enum: [openai, anthropic], default: openai, description: "the model API the code calls through the gateway" }
     A2aRuntime:
@@ -9050,14 +9173,14 @@ components:
         readiness_timeout_s: { type: integer, minimum: 1, maximum: 900, default: 120 }
         termination_grace_s: { type: integer, minimum: 1, maximum: 300, default: 30 }
         workspace: { type: string, enum: [none, read, write], default: none, description: "`none`: the repository is not mounted; `read`: read-only; `write`: the container changes it and the runner commits and pushes" }
-        env: { type: object, maxProperties: 64, additionalProperties: { type: string, maxLength: 4096 }, description: "non-secret variables; names are upper-case and the `CHOREGOS_`, `FOUNDRY_`, `OPENAI_`, `ANTHROPIC_` prefixes and the proxy variables are refused" }
+        env: { type: object, maxProperties: 64, additionalProperties: { type: string, maxLength: 4096 }, description: "non-secret variables; names are upper-case and the `TRANIBOR_`, `FOUNDRY_`, `OPENAI_`, `ANTHROPIC_` prefixes and the proxy variables are refused" }
         build: { oneOf: [{ $ref: "#/components/schemas/HostedBuild" }, { type: "null" }], description: "filled by the platform for a zip source, never by the caller" }
     HostedImageSource:
       type: object
       required: [type, ref]
       properties:
         type: { type: string, enum: [image] }
-        ref: { type: string, minLength: 1, maxLength: 512, description: "an image reference under a prefix of the operator's `CHOREGOS_HOSTED_REGISTRIES`" }
+        ref: { type: string, minLength: 1, maxLength: 512, description: "an image reference under a prefix of the operator's `TRANIBOR_HOSTED_REGISTRIES`" }
         digest: { type: [string, "null"], pattern: "^sha256:[0-9a-f]{64}$", description: "filled by the API at publication: what `ref` resolved to; runs pull `ref@digest`" }
     HostedZipSource:
       type: object
@@ -9445,7 +9568,7 @@ components:
     RunTool:
       type: object
       description: "A tool a run may call, in MCP's `tools/list` format, with what the platform knows of it (ADR 0122). A plugin extension's tool may carry other MCP keys of its own."
-      required: [name, description, inputSchema, annotations, x-choregos-access]
+      required: [name, description, inputSchema, annotations, x-tranibor-access, x-choregos-access]
       additionalProperties: true
       properties:
         name: { type: string }
@@ -9458,13 +9581,18 @@ components:
         annotations:
           type: object
           additionalProperties: true
-          description: "MCP tool annotations. `readOnlyHint` is true only for `x-choregos-access: read`."
+          description: "MCP tool annotations. `readOnlyHint` is true only for `x-tranibor-access: read`."
           properties:
             readOnlyHint: { type: boolean }
         x-choregos-access:
           type: string
           enum: [read, write, approval]
-          description: "`read`: a call reads (a catalogue tool — writers are not listed —, a connector read, `web_fetch`, `web_search`, a plugin tool annotated `readOnlyHint`). `write`: a connector write the policy allows, played as a governed action; or a plugin tool that does not say it only reads. `approval`: a connector operation under approval — calling it proposes an action, a person decides. A plugin tool may declare its own, beside its `name`."
+          deprecated: true
+          description: "The same value as `x-tranibor-access`, under its former name (ADR 0226), listed until 0.32.0 for a runner of an earlier release. A plugin tool may still declare it."
+        x-tranibor-access:
+          type: string
+          enum: [read, write, approval]
+          description: "`read`: a call reads (a catalogue tool — writers are not listed —, a connector read, `web_fetch`, `web_search`, a plugin tool annotated `readOnlyHint`). `write`: a connector write the policy allows, played as a governed action; or a plugin tool that does not say it only reads. `approval`: a connector operation under approval — calling it proposes an action, a person decides. A plugin tool may declare its own, beside its `name` (under this key or the former `x-choregos-access`)."
     AgentSessionTools:
       type: object
       properties:
@@ -10478,7 +10606,7 @@ components:
       properties:
         role: { type: string }
         playbook: { type: string }
-        playbook_origin: { type: [string, "null"], description: "`package`, `plugin` (a plugin's extension declared the role) or `deployment` (`CHOREGOS_PLAYBOOKS_DIR`)." }
+        playbook_origin: { type: [string, "null"], description: "`package`, `plugin` (a plugin's extension declared the role) or `deployment` (`TRANIBOR_PLAYBOOKS_DIR`)." }
         instructions: { type: [string, "null"] }
         instructions_error: { type: [string, "null"] }
         instructions_template: { type: [string, "null"], description: "The prompt as a registry agent's instructions (rendered in the sandbox, framed after): what registering the agent gives it." }
@@ -11226,7 +11354,7 @@ components:
         enabled: { type: boolean }
         endpoint: { type: string, pattern: "^[A-Za-z0-9.-]{1,253}:[0-9]{1,5}$", description: "`host:port`, no scheme, no credentials" }
         scheme: { type: string, enum: [http, https], description: "the protocol spoken to the proxy; https targets go through CONNECT" }
-        username: { type: string, maxLength: 512, description: "provider options (country, sticky session) are encoded here as the provider documents them; Choregos does not build them" }
+        username: { type: string, maxLength: 512, description: "provider options (country, sticky session) are encoded here as the provider documents them; Tranibor does not build them" }
         password_set: { type: boolean }
         applies_to:
           type: array
@@ -11271,7 +11399,7 @@ components:
     McpGatewayAuth:
       type: object
       additionalProperties: false
-      description: "How Choregos authenticates to the organisation's MCP gateway (ADR 0105). The credential itself is `McpGatewayPut.secret`, sealed and never returned."
+      description: "How Tranibor authenticates to the organisation's MCP gateway (ADR 0105). The credential itself is `McpGatewayPut.secret`, sealed and never returned."
       required: [type]
       properties:
         type: { type: string, enum: [bearer, header, oauth_client_credentials, jwt_assertion] }
@@ -11438,8 +11566,8 @@ components:
       required: [items, enabled, door_signing_key]
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/Outpost" } }
-        enabled: { type: boolean, description: "the deployment keeps outposts switched on (`CHOREGOS_OUTPOSTS`, ADR 0147 §12); off, `createOutpost` and `createOutpostEnrolment` answer 409 `outposts_disabled`, and what exists can still be read, revoked and removed" }
-        door_signing_key: { type: boolean, description: "the outposts' door has a signing key (`CHOREGOS_OUTPOSTS_DOOR_SIGNING_KEY`); without one there is no key to pin, and `createOutpostEnrolment` answers 409 `door_key_missing` (ADR 0148 §13)" }
+        enabled: { type: boolean, description: "the deployment keeps outposts switched on (`TRANIBOR_OUTPOSTS`, ADR 0147 §12); off, `createOutpost` and `createOutpostEnrolment` answer 409 `outposts_disabled`, and what exists can still be read, revoked and removed" }
+        door_signing_key: { type: boolean, description: "the outposts' door has a signing key (`TRANIBOR_OUTPOSTS_DOOR_SIGNING_KEY`); without one there is no key to pin, and `createOutpostEnrolment` answers 409 `door_key_missing` (ADR 0148 §13)" }
     OutpostEnrolmentCreate:
       type: object
       additionalProperties: false
@@ -11452,7 +11580,7 @@ components:
       required: [id, token, expires_at, control_plane, door_keys]
       properties:
         id: { type: string }
-        token: { type: string, description: "The plaintext token, returned only once: what `choregos-outpost enrol` presents." }
+        token: { type: string, description: "The plaintext token, returned only once: what `tranibor-outpost enrol` presents." }
         expires_at: { type: string, format: date-time }
         control_plane: { type: [string, "null"], description: "the door's origin, as the outpost's policy file names it (`control_plane`); null when the deployment declares none" }
         door_keys: { type: array, minItems: 1, maxItems: 4, items: { type: string, pattern: "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$" }, description: "the door's public signing keys to pin in the outpost's policy file (`door_keys`) before the daemon starts: the first is the one that signs now, the others are announced for a rotation. The console and the CLI print them beside the enrolment command; no answer of the door itself carries them (ADR 0148 §13)" }
@@ -11475,7 +11603,7 @@ components:
     OutpostInstance:
       type: object
       additionalProperties: false
-      description: "One copy of the daemon `choregos-outpost`, with keys made on the spot (ADR 0147 §2). Only public data: the platform never holds a private key of an instance."
+      description: "One copy of the daemon `tranibor-outpost`, with keys made on the spot (ADR 0147 §2). Only public data: the platform never holds a private key of an instance."
       required: [id, status, fingerprint, daemon_version, protocol, capabilities, endpoints, facts, enrolment_id, enrolled_by, enrolled_at, approval_step_up_minutes, approved_by, approved_at, revoked_by, revoked_at, last_seen_at, online, in_flight]
       properties:
         id: { type: string }
@@ -11620,7 +11748,7 @@ components:
     OrgGroup:
       type: object
       additionalProperties: false
-      description: "A group that belongs to the organisation (ADR 0160). A person in it carries it as `choregos:<org>:<slug>` wherever a group is checked."
+      description: "A group that belongs to the organisation (ADR 0160). A person in it carries it as `tranibor:<org>:<slug>` (formerly `choregos:<org>:<slug>`, read until 0.32.0, ADR 0226) wherever a group is checked."
       required: [slug, name, source, member_count, created_at]
       properties:
         slug: { type: string }
@@ -11853,6 +11981,63 @@ components:
         version: { type: string }
         removed: { $ref: "#/components/schemas/PluginKept" }
         kept: { $ref: "#/components/schemas/PluginKept", description: "what the organisation changed, a project pins, or a kept agent still carries: now the organisation's own" }
+    PluginServerInstanceCreate:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { type: string, pattern: "^[a-z][a-z0-9-]{1,47}$", description: "the instance's connector name, unique among the organisation's connectors; its tools are `<name>__<operation>`" }
+    PluginServerInstance:
+      type: object
+      additionalProperties: false
+      required: [name, server, default, state, status, last_error]
+      properties:
+        name: { type: string, description: "the instance's connector name, whose routes configure it" }
+        server: { type: string, description: "the server of the plugin this is an instance of" }
+        default: { type: boolean, description: "the instance named after the server, created by the install; only an uninstall removes it" }
+        state: { type: string, enum: [unconfigured, starting, ready, failing] }
+        status: { type: string, description: "the connector's own status the state is derived from" }
+        last_error: { type: [string, "null"] }
+    PluginServerInstanceList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/PluginServerInstance" } }
+    PluginProfileTool:
+      type: object
+      additionalProperties: false
+      required: [name, access]
+      properties:
+        name: { type: string }
+        access: { type: string, enum: [read, write, admin] }
+        description: { type: [string, "null"] }
+    PluginProfileImplementation:
+      type: object
+      additionalProperties: false
+      required: [plugin, server, instances]
+      properties:
+        plugin: { type: string, description: "the plugin whose server implements the profile" }
+        server: { type: string }
+        instances: { type: array, items: { $ref: "#/components/schemas/PluginServerInstance" }, description: "the default instance first, then the named ones" }
+    PluginProfile:
+      type: object
+      additionalProperties: false
+      required: [name, plugin, profile, version, description, tools, implementations]
+      properties:
+        name: { type: string }
+        plugin: { type: string, description: "the plugin that declares the profile" }
+        profile: { type: string, description: "`<plugin>/<name>@<version>`, as `implements` and an agent's `profile` entry write it" }
+        version: { type: integer }
+        description: { type: string }
+        tools: { type: array, items: { $ref: "#/components/schemas/PluginProfileTool" } }
+        implementations: { type: array, items: { $ref: "#/components/schemas/PluginProfileImplementation" } }
+    PluginProfileList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/PluginProfile" } }
     PluginUpgrade:
       type: object
       additionalProperties: false
@@ -12021,7 +12206,7 @@ components:
               enum: [organisation, deployment]
               description: >-
                 Where the gateway is set: the organisation's own `gateway` connector, or the
-                deployment's environment (`CHOREGOS_GATEWAY_TYPE`, `CHOREGOS_GATEWAY_URL`), which no
+                deployment's environment (`TRANIBOR_GATEWAY_TYPE`, `TRANIBOR_GATEWAY_URL`), which no
                 screen changes.
             base_url:
               type: [string, "null"]
@@ -12121,7 +12306,7 @@ components:
         fx_rate: { type: [number, "null"], exclusiveMinimum: 0, default: null, description: "units of `currency` per 1 USD, as the organisation declared it (ADR 0214); null for `EUR` and `USD`, which need none" }
         fx_rate_set_on: { type: [string, "null"], format: date, default: null, description: "the UTC date the declared rate was set; null when there is none" }
         aliases: { type: array, items: { type: string }, default: [], description: "the slugs the organisation had before; they still resolve to it (ADR 0090). The organisation's id never changes, its slug is an address." }
-        tool_scripts: { type: [string, "null"], enum: [enabled, disabled, null], default: null, description: "whether the organisation's runs may be offered tool scripts (S57-05b, ADR 0122 §6): `enabled`, `disabled`, or null to follow the deployment's default (`CHOREGOS_TOOL_SCRIPTS`). Past it, the organisation's ceiling and each project's policy (`tools.scripts: offer`) decide; the deployment's brake (`CHOREGOS_TOOL_SCRIPTS_ALLOWED`) wins over it." }
+        tool_scripts: { type: [string, "null"], enum: [enabled, disabled, null], default: null, description: "whether the organisation's runs may be offered tool scripts (S57-05b, ADR 0122 §6): `enabled`, `disabled`, or null to follow the deployment's default (`TRANIBOR_TOOL_SCRIPTS`). Past it, the organisation's ceiling and each project's policy (`tools.scripts: offer`) decide; the deployment's brake (`TRANIBOR_TOOL_SCRIPTS_ALLOWED`) wins over it." }
         complete_agents: { type: [string, "null"], enum: [required, null], default: null, description: "whether a new version of an internal agent must inherit nothing from its project (S60-05, ADR 0127 §8): `required` refuses it with a 422 `agent_incomplete` naming the components it leaves out; null does not. A restore and a fork reproduce a version already accepted and are not judged." }
     OrgCreate:
       type: object
@@ -12843,8 +13028,8 @@ components:
       properties:
         id: { type: string }
         channel: { type: string, description: "How the session was opened: `oidc`, `saml`, `dev`..." }
-        kind: { type: string, enum: [browser, cli, editor, runner], description: "What holds the session (ADR 0154 §6): `browser` (the console's cookie, a phone paired from the computer included, ADR 0242 §4), `cli` (`choregos login`), `editor` (an editor extension, ADR 0155), `runner` (a personal runner's daemon enrolling through the device flow: a session for the enrolment and approval routes of `/me/runners` only, ADR 0240 §2). A surface session's credential is a bearer, never a cookie." }
-        client_name: { type: [string, "null"], description: "What the surface called itself when it asked for its code (`choregos 0.27.8 on host`), for the person to recognise it; null for a browser." }
+        kind: { type: string, enum: [browser, cli, editor, runner], description: "What holds the session (ADR 0154 §6): `browser` (the console's cookie, a phone paired from the computer included, ADR 0242 §4), `cli` (`tranibor login`), `editor` (an editor extension, ADR 0155), `runner` (a personal runner's daemon enrolling through the device flow: a session for the enrolment and approval routes of `/me/runners` only, ADR 0240 §2). A surface session's credential is a bearer, never a cookie." }
+        client_name: { type: [string, "null"], description: "What the surface called itself when it asked for its code (`tranibor 0.30.0 on host`), for the person to recognise it; null for a browser." }
         auth_time: { type: [string, "null"], format: date-time, description: "When the person authenticated at their identity provider, the sign-in that opened (or approved) the session; null when it is not known." }
         idle_expires_at: { type: [string, "null"], format: date-time, description: "A surface session ends after this much inactivity; null for a browser session (its `expires_at` is absolute)." }
         created_at: { type: string, format: date-time }
@@ -13189,7 +13374,7 @@ components:
         name: { type: string }
         url: { type: string }
         token: { type: string }
-        signing_secret: { type: string, description: "The HMAC-SHA256 key of `X-Choregos-Signature`; it changes with the token." }
+        signing_secret: { type: string, description: "The HMAC-SHA256 key of `X-Tranibor-Signature`; it changes with the token." }
     TriggerAck:
       type: object
       description: What a trigger call did; `outcome` is the received event's, absent on a replayed delivery.
@@ -13801,7 +13986,7 @@ components:
     PlatformChange:
       type: object
       required: [needed]
-      description: "What the platform must still do: Choregos cannot change the cluster's network policy, it only shows the change."
+      description: "What the platform must still do: Tranibor cannot change the cluster's network policy, it only shows the change."
       properties:
         needed: { type: boolean }
         format: { type: string, enum: [cilium-fqdn, kubernetes-networkpolicy, text] }
@@ -14600,7 +14785,7 @@ components:
                   type: object
                   required: [path, title, markdown]
                   properties:
-                    path: { type: string, description: "relative to `.choregos/knowledge/<slug>/`" }
+                    path: { type: string, description: "relative to `.tranibor/knowledge/<slug>/`" }
                     title: { type: string }
                     filename: { type: string }
                     markdown: { type: string }
@@ -14654,7 +14839,7 @@ components:
     Artifact: { $ref: "./schemas/artifact.schema.json" }
     RunInputFile:
       type: object
-      description: A declared input of a run, as the runner mounts it in `.choregos/inputs/` (ADR 0049).
+      description: A declared input of a run, as the runner mounts it in `.tranibor/inputs/` (ADR 0049).
       required: [name, version, filename, type, media_type, digest, size]
       properties:
         name: { type: string }
@@ -14684,6 +14869,7 @@ components:
         decisions: { type: integer }
         findings: { type: integer }
         pending: { type: integer, description: "Requests that wait for a person (`pending`)." }
+        actions: { type: integer, description: "Governed actions its transitions proposed (`actions`), pending or done." }
     DemoHistoryRemoval:
       type: object
       description: What removing a project's imported demonstration history deleted (ADR 0216); all zero when nothing was imported.
@@ -14695,6 +14881,7 @@ components:
         findings: { type: integer }
         cost_lines: { type: integer }
         cost_usd: { type: number, description: "The declared cost of the removed cost lines, in USD." }
+        actions: { type: integer, description: "Governed actions an import proposed (`imported`), with their effects' log." }
     InboundEvent: { $ref: "./schemas/inbound-event.schema.json" }
-    ChoregosEvent: { $ref: "./schemas/event.schema.json" }
+    TraniborEvent: { $ref: "./schemas/event.schema.json" }
     HumanDecision: { $ref: "./schemas/human-decision.schema.json" }

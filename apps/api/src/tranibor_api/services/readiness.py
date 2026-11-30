@@ -95,12 +95,16 @@ class ObjectStoreFact:
 
 @dataclass(frozen=True)
 class RuntimeFact:
-    """The project's policy asks for a RuntimeClass and the deployment's warm pool is known.
+    """The project's policy asks for a sandboxed runtime and the deployment's RuntimeClass is known.
 
-    `refusal` is the executor's own message (`runtime_class_refusal`), None when the pool runs it."""
+    `refusal` is the message a run would be refused with (`runtime_class_refusal` for the warm pool,
+    `policy_runtime_refusal` for every executor), None when the run gets it. `executor` is the project's
+    executor; `pod_class` the class its pods name, when the item says it."""
 
     asked: str
     refusal: str | None = None
+    executor: str = "agent_sandbox"
+    pod_class: str | None = None
 
 
 @dataclass(frozen=True)
@@ -113,6 +117,9 @@ class IsolationFact:
     #: The operator named the opt-out (`TRANIBOR_AGENT_ISOLATION=none-accepted`, ADR 0222): in staging or
     #: prod the agent runs beside the runner's credentials, by decision.
     accepted: bool = False
+    #: The second executor a run under `container` goes to because `executor` cannot isolate its agent and
+    #: this one can (`runner.customImageExecutor`, S87-02); None when `executor` keeps its runs.
+    routed_to: str | None = None
 
 
 @dataclass(frozen=True)
@@ -659,23 +666,25 @@ def item_object_store(f: Facts) -> list[ReadinessItem]:
 def item_runtime_class(f: Facts) -> list[ReadinessItem]:
     if f.runtime is None:
         return []
-    title = "Warm pool runs the policy's runtime"
+    pool = f.runtime.executor == "agent_sandbox"
+    title = "Warm pool runs the policy's runtime" if pool else "Agent pods run the policy's runtime"
     fix = ReadinessFix(href=None, by="platform_operator")
     if f.runtime.refusal is None:
-        return [
-            _item("runtime-class", "connections", title, "done", f"the pool runs `{f.runtime.asked}`.", fix)
-        ]
-    return [
-        _item(
-            "runtime-class",
-            "connections",
-            title,
-            "todo",
-            f"the policy asks for `sandbox.runtime: {f.runtime.asked}` and every run would be refused: "
-            f"{f.runtime.refusal}.",
-            fix,
+        done = (
+            f"the pool runs `{f.runtime.asked}`."
+            if pool
+            else f"the `{f.runtime.executor}` executor names RuntimeClass `{f.runtime.pod_class}`, a "
+            f"`{f.runtime.asked}` class, on every agent pod."
         )
-    ]
+        return [_item("runtime-class", "connections", title, "done", done, fix)]
+    detail = (
+        f"the policy asks for `sandbox.runtime: {f.runtime.asked}` and every run would be refused: "
+        f"{f.runtime.refusal}."
+        if pool
+        else f"every run on the `{f.runtime.executor}` executor would be refused at its start: "
+        f"{f.runtime.refusal}."
+    )
+    return [_item("runtime-class", "connections", title, "todo", detail, fix)]
 
 
 def item_agent_isolation(f: Facts) -> list[ReadinessItem]:
@@ -695,6 +704,19 @@ def item_agent_isolation(f: Facts) -> list[ReadinessItem]:
                 f"the `{f.isolation.executor}` executor runs the agent in the runner's container, which "
                 "holds the run token, the git token and the egress report key: the operator accepted it by "
                 "name (`TRANIBOR_AGENT_ISOLATION=none-accepted`, ADR 0222), and every run logs it.",
+                fix,
+            )
+        ]
+    if f.isolation.refusal is None and f.isolation.routed_to is not None:
+        return [
+            _item(
+                "agent-isolation",
+                "connections",
+                title,
+                "done",
+                f"the `{f.isolation.executor}` executor cannot start the agent's container, so an agent "
+                f"step goes to `{f.isolation.routed_to}` (`runner.customImageExecutor`), which starts the "
+                "agent in a container of its own.",
                 fix,
             )
         ]
@@ -751,7 +773,7 @@ def item_workflow_template(f: Facts) -> list[ReadinessItem]:
             "check",
             f"`{f.template}` ships a different version of what this project received: {differs}. "
             "A fix to the template does not reach a project on its own: publish the template's file "
-            "as the next version (`choregos workflow push`, or `PUT /projects/{id}/workflows/{name}` "
+            "as the next version (`tranibor workflow push`, or `PUT /projects/{id}/workflows/{name}` "
             "with `source: template`); a work item in progress stays on its version.",
             fix,
         )
@@ -975,30 +997,64 @@ async def probe_object_store() -> ObjectStoreFact:
 
 
 def runtime_fact(connectors: dict[str, ConnectorFact], policy: Any) -> RuntimeFact | None:
-    """Does the warm pool run the RuntimeClass the policy asks for? Judged only when it can be.
+    """Does a run get the sandboxed runtime the policy asks for? Judged only when it can be.
 
-    No judgment (None) when the policy asks for no gVisor (the orchestrator then gives a run the
-    pool's own class), when the executor in use is not the warm pool (a Job sets `runtimeClassName`
-    per run), under fakes, or when the deployment never told the API its pool's class
-    (`TRANIBOR_RUNNER_RUNTIME_CLASS` unset; an empty value means "the cluster default")."""
+    One comparison with the run's start (`tranibor_core.runtime_class`, finding #2349): a `gvisor` or
+    `kata` policy on a deployment whose RuntimeClass (`TRANIBOR_RUNNER_RUNTIME_CLASS`) is not of that
+    family is refused, whatever the executor; under `agent_sandbox` the warm pool must also run the
+    class the run names (`runtime_class_refusal`). `k8s_job` and `tekton` set `runtimeClassName` per
+    run: with the deployment's class named, the item says which; with none named (empty), the pod names
+    the family itself and only the cluster knows whether it has it, so nothing is judged.
+
+    No judgment (None) when the policy asks for no sandboxed runtime, under fakes, for another
+    executor, or when the deployment never told the API its class (`TRANIBOR_RUNNER_RUNTIME_CLASS`
+    unset; an empty value means "the cluster default")."""
     import os
 
     from tranibor_adapters import fakes_enabled
-    from tranibor_adapters.executor.agent_sandbox import runtime_class_refusal
+    from tranibor_adapters.executor.agent_sandbox import runtime_class_refusal, warm_pool_of
     from tranibor_adapters.registry import default_executor_kind
+    from tranibor_core.runtime_class import (
+        RUNTIME_CLASS_ENV,
+        executor_runtime_refusal,
+        pod_runtime_class,
+        policy_runtime_refusal,
+    )
 
-    # `runtime_class` (orchestrator): a `gvisor` policy is never bypassed, nothing else is asked.
-    if policy.sandbox.runtime != "gvisor" or fakes_enabled():
+    asked = str(policy.sandbox.runtime)
+    if fakes_enabled():
         return None
     runtime = connectors.get("runtime")
-    if (runtime.type if runtime else default_executor_kind()) != "agent_sandbox":
+    kind = runtime.type if runtime else default_executor_kind()
+    deployment = os.environ.get(RUNTIME_CLASS_ENV)
+    if kind == "tekton" and policy_runtime_refusal(asked, deployment) is None:
+        # The class Tekton's pods would name, whatever the policy asks (#2361): the deployment's, or the
+        # policy's family when the deployment names none. One the executor cannot run under is refused.
+        pod = pod_runtime_class(asked, deployment)
+        if (refusal := executor_runtime_refusal(kind, pod)) is not None:
+            return RuntimeFact(asked, refusal, executor=kind, pod_class=pod)
+    if asked not in ("gvisor", "kata"):
+        return None
+    if kind in ("k8s_job", "tekton"):
+        if deployment is None:
+            return None
+        refusal = policy_runtime_refusal(asked, deployment)
+        if refusal is None and not deployment:
+            return None
+        return RuntimeFact(asked, refusal, executor=kind, pod_class=deployment or None)
+    if kind != "agent_sandbox":
         return None
     config = runtime.config if runtime else {}
-    pool = config.get("runtime_class", os.environ.get("TRANIBOR_RUNNER_RUNTIME_CLASS"))
+    pool = config.get("runtime_class", deployment)
     if pool is None:
         return None
-    warm_pool = config.get("warm_pool") or os.environ.get("TRANIBOR_SANDBOX_WARM_POOL") or "choregos-runner"
-    return RuntimeFact("gvisor", runtime_class_refusal("gvisor", str(pool), str(warm_pool)))
+    refusal = policy_runtime_refusal(asked, deployment)
+    if refusal is not None:
+        return RuntimeFact(asked, refusal)
+    warm_pool = warm_pool_of(config.get("warm_pool"), os.environ.get("TRANIBOR_SANDBOX_WARM_POOL"))
+    return RuntimeFact(
+        asked, runtime_class_refusal(pod_runtime_class(asked, deployment), str(pool), str(warm_pool))
+    )
 
 
 def isolation_fact(connectors: dict[str, ConnectorFact]) -> IsolationFact | None:
@@ -1007,12 +1063,14 @@ def isolation_fact(connectors: dict[str, ConnectorFact]) -> IsolationFact | None
     Under `process` nothing is judged outside staging and prod (nor under the fakes); there (ADR 0222) it is
     refused with the sentence `start` raises, or `accepted` when the operator named the opt-out. The executor
     is the project's `runtime` connector, else the deployment's; what it declares is read from its class
-    (`declared_capabilities`), and the sentence is the one its `start` raises."""
+    (`declared_capabilities`), and the sentence is the one its `start` raises. An executor that cannot isolate
+    the agent but has a second executor behind it that can (`second_executor_kind`, S87-02) is done: its
+    runs under `container` go there."""
     import os
 
     from tranibor_adapters import fakes_enabled
     from tranibor_adapters.executor.isolation import declared_capabilities
-    from tranibor_adapters.registry import default_executor_kind
+    from tranibor_adapters.registry import default_executor_kind, second_executor_kind
     from tranibor_core.agent_isolation import (
         AGENT_ISOLATION_ACCEPT_ENV,
         agent_isolation_none_accepted,
@@ -1040,8 +1098,14 @@ def isolation_fact(connectors: dict[str, ConnectorFact]) -> IsolationFact | None
             unisolated_agent_refusal(environment, asked, kind, accepted=accepted),
             accepted=accepted,
         )
-    capabilities = declared_capabilities(kind, agent_isolation=asked)
-    return IsolationFact(kind, agent_isolation_refusal(asked, kind, capabilities))
+    refusal = agent_isolation_refusal(asked, kind, declared_capabilities(kind, agent_isolation=asked))
+    second = second_executor_kind(kind) if refusal is not None else None
+    if second is not None and (
+        agent_isolation_refusal(asked, second, declared_capabilities(second, agent_isolation=asked)) is None
+    ):
+        # The routing's own choice (`RoutingExecutor._route`): the run goes where its agent is isolated.
+        return IsolationFact(kind, None, routed_to=second)
+    return IsolationFact(kind, refusal)
 
 
 async def template_workflow_facts(
