@@ -746,6 +746,23 @@ Options:
   --help          Show this message and exit.
 ```
 
+### `tranibor items attach`
+
+```text
+Usage: tranibor items attach [OPTIONS] {work_item} {files}...
+
+  Hand files to a work item (what its workflow's `attachments` accepts); a
+  step reads them as inputs.
+
+Arguments:
+  work_item  the work item's id  [required]
+  files...   the files to hand to it  [required]
+
+Options:
+  --json  print the API's list as JSON
+  --help  Show this message and exit.
+```
+
 ### `tranibor items create`
 
 ```text
@@ -768,6 +785,22 @@ Options:
   --field <str>     `key=value` (repeatable), validated by the workflow's
                     `inputs`
   --help            Show this message and exit.
+```
+
+### `tranibor items files`
+
+```text
+Usage: tranibor items files [OPTIONS] {work_item}
+
+  The files handed to a work item, by a person or an application (a step's
+  outputs are not listed).
+
+Arguments:
+  work_item  the work item's id  [required]
+
+Options:
+  --json  print the artefacts as JSON
+  --help  Show this message and exit.
 ```
 
 ### `tranibor items list`
