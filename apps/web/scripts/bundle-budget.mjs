@@ -83,10 +83,13 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // 2026-11-27 (S86-05): 2675 -> 2700 kB. The plugin console (profiles, a server's named instances with their add and
 // delete forms, the profile page, and the help and link a schema field can carry) measures 2682 kB in CI, 7 kB over;
 // no new dependency.
-// 2026-11-27 (S89-13): 2675 -> 2700 kB. Pairing a phone (My account › Devices with its QR code, drawn by a small
-// encoder of our own instead of a library, and the phone's `/pair` page) takes the S89 branch from 2672 to
-// 2687 kB; no new dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 2700);
+// 2026-11-27 (S89-13): pairing a phone (My account › Devices with its QR code, drawn by a small encoder of our own
+// instead of a library, and the phone's `/pair` page) took the S89 branch from 2672 to 2687 kB, under a line it
+// had raised to 2700 kB before it met S86-05's; no new dependency.
+// 2026-11-30 (S89, merged with main): 2700 -> 2725 kB. Main's console measures 2688 kB in a local build, and the
+// personal-use stream's pages (pairing a phone, passkeys, the owner's sign-in, the person's runner) bring the merged
+// branch to 2717 kB, measured the same way; no new dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 2725);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {

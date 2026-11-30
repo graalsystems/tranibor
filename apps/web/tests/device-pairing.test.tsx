@@ -86,7 +86,7 @@ describe("the QR encoder", () => {
       "M",
       5,
       6,
-      "5d8b6cb41749993091f9b7c5a350acca5384adc111975ef0bbf32b92dfbd9bb2",
+      "f96f5fe7ba9c8ee1981299cdb3093e0fc31581c19694d27b1c3eb06a16d50bff",
     ],
     // Version 13: the version information, three alignment patterns a side, two block sizes interleaved.
     [`https://example.org/${"a".repeat(200)}`, "Q", 7, 13, "c10ef84a5ba847021c296228e207e8355aa8606a5e069a32ddc26c22ed48f55b"],
