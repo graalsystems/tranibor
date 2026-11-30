@@ -4667,6 +4667,70 @@ stories:
     size: S
     depends_on: [S63-28, S63-13]
     notes: "The one-on-one assistant's tasks (lot 2) read `<hr_contact>`: a task run rendered the publication samples."
+  - id: S63-31
+    title: "docs(adr): ADR 0230, a discussion is about something (everything, a project, a work item), the S63-31 to S63-38 stories"
+    stream: S63
+    sprint: 3
+    priority: 1
+    size: XS
+    depends_on: [S63-30]
+    notes: "Product owner's brief of 2026-11-30: scoped discussions, platform read tools, default assistant per scope, Discussions page."
+  - id: S63-32
+    title: "contract(openapi): a conversation has a scope; `GET /me/conversations` filters on it and lists pending proposals (ADR 0230 §2)"
+    stream: S63
+    sprint: 3
+    priority: 1
+    size: S
+    depends_on: [S63-31]
+    notes: "contract-change: `scope_kind`, `scope_ref` on open and on the list, filters, `pending_proposals`, scope display name; migration, old rows are `organisation`."
+  - id: S63-33
+    title: "feat(api): platform read tools for an assistant's project and work item discussions, as the person (ADR 0230 §3)"
+    stream: S63
+    sprint: 3
+    priority: 1
+    size: M
+    depends_on: [S63-32]
+    notes: "Project overview and workflow, search and get work item, run summary, artefacts, pending decisions, activity: the MCP door's implementations, the person's identity, never wider than the console, metered and size-bounded."
+  - id: S63-34
+    title: "feat(api,web): a default assistant per scope, set by an administrator (ADR 0230 §5)"
+    stream: S63
+    sprint: 3
+    priority: 1
+    size: S
+    depends_on: [S63-32]
+    notes: "Organisation setting for Everything, Project and Ticket; resolution order and empty state; the picker becomes secondary."
+  - id: S63-35
+    title: "feat(web): Discussions page, grouped and filterable by scope, resumable (ADR 0230 §6)"
+    stream: S63
+    sprint: 3
+    priority: 1
+    size: M
+    depends_on: [S63-32]
+    notes: "Rework of /conversations: title, last activity, pending proposals, scope filter; no installation jargon."
+  - id: S63-36
+    title: "feat(web): project Discussions panel and work item Discussion panel with the scope chip, suggested prompts and action cards (ADR 0230 §1, §4, §6)"
+    stream: S63
+    sprint: 3
+    priority: 1
+    size: L
+    depends_on: [S63-33, S63-34, S63-35]
+    notes: "The panels list the person's discussions about this and open one; the assistant sees the project or the ticket through S63-33; Confirm/Cancel cards link to what was created; citations clickable."
+  - id: S63-37
+    title: "feat(web): the launcher and the home prompt open the discussion of the current scope (ADR 0230 §9)"
+    stream: S63
+    sprint: 3
+    priority: 1
+    size: S
+    depends_on: [S63-36]
+    notes: "Header button and Ctrl+/ host the same thread, focus and Esc, mobile; home 'Ask' starts an Everything discussion; Open full page."
+  - id: S63-38
+    title: "feat(web): files dropped on a work item discussion go to the work item (ADR 0201, ADR 0230 §8)"
+    stream: S63
+    sprint: 3
+    priority: 1
+    size: S
+    depends_on: [S63-36]
+    notes: "Only when the workflow declares metadata.attachments; consumes the existing endpoint, no new API."
   - id: S64-00
     title: "docs(adr): ADRs 0141 and 0142, the S64 plan, the backlog stories"
     stream: S64
