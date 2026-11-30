@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AssistantDefaults } from "@/components/assistants/assistant-defaults";
-import { InstallAssistant } from "@/components/assistants/install-assistant";
+import { InstallAssistant, audienceLabel } from "@/components/assistants/install-assistant";
 import { OrgPageHeader } from "@/components/org-page-header";
 import { Badge, Card, Empty, ReadState, buttonClasses } from "@/components/ui";
 import { assistantsApi } from "@/lib/assistants-api";
@@ -45,6 +45,7 @@ export function InstallationsList() {
               </span>
               <Badge tone={STATUS_TONE[a.status]}>{a.status}</Badge>
             </div>
+            <p className="mt-2 text-sm text-ink-muted">Audience: {audienceLabel(a.audience_groups)}</p>
             <Link href={`/assistants/manage/${encodeURIComponent(a.slug)}`} className={buttonClasses("secondary", "sm", "mt-3")}>
               Open
             </Link>

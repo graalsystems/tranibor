@@ -206,6 +206,13 @@ describe("the installations", () => {
     expect(screen.queryByText("Install an assistant")).not.toBeInTheDocument();
   });
 
+  it("calls the reserved audience `@members` \"All members\", never its raw name", async () => {
+    mocks.installations.mockResolvedValue({ items: [installed({ audience_groups: ["@members"], owner_groups: [] })] });
+    wrap(<InstallationsList />);
+    expect(await screen.findByText("Audience: All members")).toBeInTheDocument();
+    expect(screen.queryByText(/@members/)).not.toBeInTheDocument();
+  });
+
   it("lets an administrator choose which assistant answers each kind of discussion, in plain words", async () => {
     mocks.installations.mockResolvedValue({ items: [installed()] });
     mocks.defaults.mockResolvedValue({ organisation: null, project: null, work_item: null });

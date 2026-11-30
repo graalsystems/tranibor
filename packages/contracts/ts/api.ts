@@ -5248,6 +5248,16 @@ export type AssistantConversationOpen = {
   scope?: ConversationScope | null;
 };
 
+/** What opens a discussion about something, the assistant resolved by the platform (ADR 0236 point 4). */
+export type MyConversationOpen = {
+  /** Optional for a person of one organisation. */
+  org?: string | null;
+  /** What the discussion is about; absent is everything. */
+  about?: ConversationScope | null;
+  /** `latest_open`: return the latest discussion with the same focus and assistant, active in the last 24 hours. */
+  reuse?: "latest_open" | null;
+};
+
 /** The subject of a discussion (ADR 0230): `ref` is given for a project (its slug) and a work item (its id or key), and only for them. */
 export type ConversationScope = {
   kind: "organisation" | "project" | "work_item";
@@ -7383,6 +7393,7 @@ export interface Operations {
   nextAgentSessionSocketFrames: { method: "GET"; path: "/internal/agent-sessions/{id}/socket/next"; body: never; response: AgentSessionSocketNext };
   nextAgentSessionTurn: { method: "GET"; path: "/internal/agent-sessions/{id}/turns/next"; body: never; response: AgentSessionTurn };
   openMyAssistantConversation: { method: "POST"; path: "/me/assistants/{org}/{slug}/conversations"; body: AssistantConversationOpen; response: Conversation };
+  openMyConversation: { method: "POST"; path: "/me/conversations"; body: MyConversationOpen; response: Conversation };
   pauseOutpost: { method: "POST"; path: "/orgs/{org}/outposts/{slug}/pause"; body: never; response: Outpost };
   pinProjectAgent: { method: "PUT"; path: "/projects/{id}/agents/{slug}"; body: ProjectAgentPut; response: ProjectAgent };
   pluginWebhook: { method: "POST"; path: "/webhooks/plugins/{org}/{plugin}/{server}"; body: {

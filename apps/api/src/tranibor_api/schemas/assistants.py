@@ -210,6 +210,17 @@ class ConversationScope(Dto):
         return self
 
 
+class MyConversationOpen(Dto):
+    """What opens a discussion about something, without naming an assistant (ADR 0236 point 4): the platform
+    resolves it. `org` is optional for a person of one organisation; `about` absent is everything;
+    `reuse: latest_open` returns the latest discussion with the same focus and assistant that was active in
+    the last 24 hours instead of opening another (answered 200; a new one is 201)."""
+
+    org: str | None = Field(default=None, pattern=SLUG)
+    about: ConversationScope | None = None
+    reuse: Literal["latest_open"] | None = None
+
+
 class AssistantConversationOpen(Dto):
     """What opens an assistant's conversation: an optional context, validated against the manifest's
     `surfaces.embed.context_schema` and given to the agent as data, never as a resolved subject."""

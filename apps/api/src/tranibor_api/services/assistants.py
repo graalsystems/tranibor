@@ -29,6 +29,7 @@ from ..db.models import (
     AssistantInstallation,
     AssistantToolBinding,
     ConnectorOperation,
+    Organization,
     OrgConnector,
 )
 from ..errors import conflict, forbidden, not_found, unprocessable
@@ -52,7 +53,7 @@ from . import (
     offered_knowledge,
     plugin_files,
 )
-from .assistant_access import holds
+from .assistant_access import MEMBERS, holds
 from .connector_identity import supports_identity
 
 INCOMPLETE = "incomplete"
@@ -488,6 +489,17 @@ def _check_config(document: dict[str, Any], config: dict[str, Any]) -> None:
         raise unprocessable("the configuration does not match the assistant's `config_schema`", errors)
 
 
+def check_groups(*, audience: list[str] | None = None, owners: list[str] | None = None) -> None:
+    """`@members` is the one reserved value (ADR 0236 point 2): accepted in the audience, refused in the owner
+    groups, and any other group that begins with `@` is refused so that no second reserved value appears by
+    accident."""
+    if MEMBERS in (owners or []):
+        raise unprocessable(f"`{MEMBERS}` is an audience, not an owner group: owners are named groups")
+    reserved = sorted({g for g in [*(audience or []), *(owners or [])] if g.startswith("@") and g != MEMBERS})
+    if reserved:
+        raise unprocessable(f"group names that begin with `@` are reserved: {', '.join(reserved)}")
+
+
 async def install(
     session: AsyncSession, org_id: str, org: str, body: AssistantInstall, principal: Principal
 ) -> AssistantInstallation:
@@ -506,6 +518,7 @@ async def install(
     if existing is not None:
         raise conflict(f"an assistant `{slug}` is already installed in {org}")
     _check_config(document, body.config)
+    check_groups(audience=body.audience_groups, owners=body.owner_groups)
     row = AssistantInstallation(
         org_id=org_id,
         slug=slug,
@@ -544,6 +557,7 @@ async def update(
 ) -> AssistantInstallation:
     require_manager(principal, org, row)
     changes = body.model_dump(exclude_unset=True, exclude_none=True)
+    check_groups(audience=changes.get("audience_groups"), owners=changes.get("owner_groups"))
     owners = changes.pop("owner_groups", None)
     if owners is not None and list(dict.fromkeys(owners)) != list(row.owner_groups):
         require_admin(principal, org)
@@ -578,8 +592,12 @@ async def uninstall(
     await get_secret_store().delete(session, org_id, teams_secret_name(row.slug))  # its sealed Teams URL
     await session.delete(row)
     await session.flush()
+    from .assistant_defaults import clear_default
+
+    organisation = await session.get(Organization, org_id)
+    cleared = await clear_default(session, organisation, row.slug) if organisation is not None else []
     await record(session, principal, "assistant.uninstall", org_id=org_id, target_type="assistant",
-                 target_id=row.slug)  # fmt: skip
+                 target_id=row.slug, defaults_cleared=cleared)  # fmt: skip
 
 
 #: The order of approvals: an owner moves a write up this scale, never down (S63-10).
