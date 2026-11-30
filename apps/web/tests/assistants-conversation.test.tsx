@@ -248,7 +248,9 @@ describe("a conversation", () => {
     mocks.refuseAction.mockRejectedValue(new Error("already decided"));
     wrap(<ConversationView id="c1" />);
     expect(await screen.findByText("Buy a1")).toBeInTheDocument();
-    expect(screen.queryByText("Buy a3")).not.toBeInTheDocument();
+    // A decided write is no card any more: it is said as done, with its approval when the console holds one.
+    expect(screen.queryAllByRole("button", { name: "Confirm" })).toHaveLength(2);
+    expect(screen.getByText("Buy a3")).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole("button", { name: "Confirm" })[0]!);
     await waitFor(() => expect(mocks.confirmAction).toHaveBeenCalledWith("c1", "a1"));
     fireEvent.click(screen.getAllByRole("button", { name: "Refuse" })[1]!);
@@ -262,6 +264,18 @@ describe("a conversation", () => {
     fireEvent.click(confirmation.getByRole("button", { name: "Refuse" }));
     await waitFor(() => expect(mocks.refuseAction).toHaveBeenCalledWith("c1", "a2", "wrong supplier"));
     expect(await screen.findByText("already decided")).toBeInTheDocument();
+  });
+
+  it("links a write that waits for a console approval to that approval", async () => {
+    mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
+    mocks.conversationActions.mockResolvedValue({
+      items: [
+        { id: "g1", conversation_id: "c1", need: "orders", operation: "place_order", arguments: {}, summary: "Buy g1", status: "governed", result: { action: "x", decision_path: "/p/billing-api/actions/x" }, created_at: "2026-11-10T08:00:00Z" },
+      ],
+    });
+    wrap(<ConversationView id="c1" />);
+    const link = await screen.findByRole("link", { name: "See the approval" });
+    expect(link).toHaveAttribute("href", "/p/billing-api/actions/x");
   });
 
   it("shows the diff the source previewed on a write's card, and none when there is none", async () => {
