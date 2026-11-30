@@ -215,17 +215,17 @@ def _history(turns: int, *, tool_chars: int = 0, text_chars: int = 40) -> list[d
 
 async def test_old_tool_results_become_receipts_before_any_turn_is_dropped() -> None:
     from tranibor_api.db.models import AgentSessionRecord
-    from tranibor_api.services.conversation_turns import RECEIPT_AFTER_TURNS, compress_history
+    from tranibor_api.services.conversation_turns import KEEP_TURNS, compress_history
 
     record = AgentSessionRecord()
-    record.messages = _history(6, tool_chars=8000)
+    record.messages = _history(8, tool_chars=4000)
     full = list(record.messages)
     done = await compress_history(record, "next")
     assert done.turns_summarised == 0, "the receipts were enough: no turn is dropped"
-    assert done.receipts == 6 - RECEIPT_AFTER_TURNS
+    assert done.receipts == 8 - KEEP_TURNS, "only turns older than the last four are receipted"
     tools = [m for m in record.messages if m["role"] == "tool"]
-    assert [m["content"].startswith("[receipt: read(") for m in tools] == [True] * 4 + [False] * 2
-    assert "REC-0" in tools[0]["content"] and "8000 characters" in tools[0]["content"]
+    assert [m["content"].startswith("[receipt: read(") for m in tools] == [True] * 4 + [False] * 4
+    assert "REC-0" in tools[0]["content"] and "4000 characters" in tools[0]["content"]
     assert [m for m in record.messages if m["role"] != "tool"] == [m for m in full if m["role"] != "tool"]
     assert not record.archived_messages
     again = await compress_history(record, "next")
@@ -266,27 +266,50 @@ async def _window(model: str, tokens: int) -> None:
         )
 
 
+async def _seed_long_reads(conversation: str, turns: int) -> None:
+    """Puts `turns` finished turns, each with a ~12k-character tool read, in front of the conversation."""
+    from tranibor_api.db.models import AgentSessionRecord
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        record = await session.get(AgentSessionRecord, conversation)
+        assert record is not None
+        record.messages = [*(record.messages or []), *_history(turns, tool_chars=12_000)[1:]]
+
+
+@pytest.mark.parametrize("window", [200_000, None])
 async def test_a_large_window_keeps_a_long_tool_read_in_the_history(
     client: AsyncClient,
     admin: str,
     project: dict[str, Any],
     upstream: Upstream,  # noqa: F811
+    window: int | None,
 ) -> None:
-    """Three turns of ~12k characters each are over the 6k-token floor, but a 200k window allows them."""
+    """Seven turns with a 12k-character read are over the 6k-token floor (3k tokens each) but under half
+    of a 200k window: with the row nothing is dropped; the control, with no catalogue row, is compressed."""
     await _agent(client)
     conversation = await _open("northwind", admin)
-    await _window((await _record(conversation)).model, 200_000)
-    for number in range(3):
-        upstream.model.say(f"Answer {number} " + "y" * 12_000)
-        assert (await _say(client, conversation, f"Question {number}")).status_code == 200
+    if window is not None:
+        await _window((await _record(conversation)).model, window)
+    await _seed_long_reads(conversation, 7)
+    upstream.model.say("ok")
+    assert (await _say(client, conversation, "One more question")).status_code == 200
     (_, body) = upstream.model.requests[-1]
     texts = [str(m["content"]) for m in body["messages"]]
-    assert any("Answer 1 " in t for t in texts), "the previous turn is still sent"
-    assert not any(t.startswith("Summary") for t in texts)
-    assert "conversation.compressed" not in await _events(conversation)
-    assert not [
+    summaries = [t for t in texts if t.startswith("Summary")]
+    events = await _events(conversation)
+    summary_calls = [
         b for _, b in upstream.model.side_requests if b["metadata"]["purpose"] == "conversation_summary"
     ]
+    if window is not None:
+        assert any("Question 0 " in t for t in texts), "the oldest turn is still sent"
+        assert [m for m in body["messages"] if m["role"] == "tool"] == [
+            m for m in body["messages"] if m["role"] == "tool" and m["content"] == "r" * 12_000
+        ], "no read was receipted"
+        assert not summaries and "conversation.compressed" not in events and not summary_calls
+    else:
+        assert summaries and "conversation.compressed" in events, "without the window the floor compresses"
+        assert not [m for m in body["messages"] if m["role"] == "user" and "Question 0 " in m["content"]]
 
 
 async def test_the_summary_is_written_by_the_model_on_the_turns_key(

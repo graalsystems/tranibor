@@ -6,7 +6,7 @@ one turn at a time, and cancelling the one that runs.
   conversation (`max_turns`, else `DEFAULT_CONVERSATION_TURNS`); the installation's policy replaces it later.
 - `retention_until`: moved to `now + retention_days` (30 when the conversation names none) at each turn.
 - Compression (S63-46): past `max(COMPRESS_AFTER_TOKENS, 0.5 x the model's input window)` (estimated as
-  characters / 4), tool results older than the last `RECEIPT_AFTER_TURNS` turns become one-line receipts;
+  characters / 4), tool results older than the last `KEEP_TURNS` turns become one-line receipts;
   if that is not enough the oldest turns (never the last `KEEP_TURNS`) leave the history sent to the model
   and are replaced by ONE system message, the summary. The summary is written by the model, on the turn's
   key (`conversation_summary.py`); when that call fails the DETERMINISTIC cut stands in (each message cut at
@@ -55,10 +55,9 @@ DEFAULT_RETENTION_DAYS = 30
 COMPRESS_AFTER_TOKENS = 6000
 #: The share of the model's input window the history may fill before compression starts (S63-46).
 COMPRESS_WINDOW_SHARE = 0.5
-#: The latest turns compression always leaves in the history, verbatim.
+#: The latest turns compression always leaves in the history, verbatim (tool results included); older tool
+#: results become receipts before whole turns are dropped.
 KEEP_TURNS = 4
-#: Tool results older than this many turns become receipts before whole turns are dropped.
-RECEIPT_AFTER_TURNS = 2
 RECEIPT_PREFIX = "[receipt:"
 RECEIPT_ARGS_CHARS = 80
 SUMMARY_MODEL_CHARS = 4000
@@ -202,7 +201,7 @@ async def compress_history(
 ) -> Compression:
     """Brings `record.messages` under `threshold` (estimated tokens, with the incoming message).
 
-    First the tool results older than the last `RECEIPT_AFTER_TURNS` turns become receipts; if that is not
+    First the tool results older than the last `KEEP_TURNS` turns become receipts; if that is not
     enough, the oldest turns (never the last `KEEP_TURNS`) move to `archived_messages` and are replaced
     by one summary message, written by `writer` (the model) or, when it cannot, cut deterministically."""
     messages = list(record.messages or [])
@@ -219,7 +218,7 @@ async def compress_history(
     if total <= threshold:
         return Compression()
     receipts = 0
-    for index in range(max(0, len(turns) - RECEIPT_AFTER_TURNS)):
+    for index in range(max(0, len(turns) - KEEP_TURNS)):
         before = estimate_tokens(turns[index])
         turns[index], made = _receipts(turns[index])
         receipts += made
