@@ -234,6 +234,7 @@ global:
     embedded: false                 # true deploys Ecphoria
     url: http://ecphoria.choregos-memory.svc:8432
     tokenSecret: ""                 # key `token`, empty means no auth header
+    scopedById: ""                  # the by-id memory tools: empty = on when embedded (Ecphoria >= 0.2.7), off when external
   objectStore:                      # file artifacts: decks, spreadsheets, images (ADR 0049)
     kind: s3                        # s3 (default), azure-blob or gcs (S87-17)
     url: s3://tranibor              # bucket and optional prefix (azblob://container/prefix, gs://bucket/prefix)
