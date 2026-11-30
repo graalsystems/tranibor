@@ -1104,6 +1104,10 @@ jobs:
             exit 1
           fi
           echo "all commits carry their Signed-off-by"
+      - name: every commit names its people one way, and no session
+        # A known person under one identity, an assistant as `Claude <noreply@anthropic.com>`, no
+        # `Claude-Session:` link, no placeholder identity; anyone else may contribute.
+        run: python3 tools/check_commit_identity.py '${{ github.event.pull_request.base.sha }}' '${{ github.event.pull_request.head.sha }}'
 
   english:
     # ADR 0046: everything new is in English. The guard reads only the lines the pull request adds
