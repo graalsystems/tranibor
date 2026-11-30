@@ -5429,8 +5429,8 @@ export type BrowserSession = {
   id: string;
   /** How the session was opened: `oidc`, `saml`, `dev`... */
   channel: string;
-  /** What holds the session (ADR 0154 §6): `browser` (the console's cookie), `cli` (`tranibor login`), `editor` (an editor extension, ADR 0155). A surface session's credential is a bearer, never a cookie. */
-  kind: "browser" | "cli" | "editor";
+  /** What holds the session (ADR 0154 §6): `browser` (the console's cookie, a phone paired from the computer included, ADR 0242 §4), `cli` (`tranibor login`), `editor` (an editor extension, ADR 0155), `runner` (a personal runner's daemon enrolling through the device flow: a session for the enrolment and approval routes of `/me/runners` only, ADR 0240 §2). A surface session's credential is a bearer, never a cookie. */
+  kind: "browser" | "cli" | "editor" | "runner";
   /** What the surface called itself when it asked for its code (`tranibor 0.30.0 on host`), for the person to recognise it; null for a browser. */
   client_name?: string | null;
   /** When the person authenticated at their identity provider, the sign-in that opened (or approved) the session; null when it is not known. */
