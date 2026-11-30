@@ -38,9 +38,16 @@ GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 ME = "/api/v1/me/runners"
 #: The two operations a runner session opens (ADR 0234 §10), and no other.
 OPENED = frozenset({"createMyRunnerEnrolment", "approveMyRunnerInstance"})
-#: Routes that refuse every caller before they ask who calls, here 404 outside a personal installation's
-#: loopback door: a runner session meets that answer, which opens nothing either.
-REFUSED_BEFORE_WHO: dict[str, int] = {"createMyDevicePairing": 404}
+#: Routes that refuse every caller before they ask who calls, here 404 outside a personal installation
+#: (the device pairing, outside its loopback door; the passkeys, outside its relay door, ADR 0228 §4): a
+#: runner session meets that answer, which opens nothing either.
+REFUSED_BEFORE_WHO: dict[str, int] = {
+    "createMyDevicePairing": 404,
+    "listMyPasskeys": 404,
+    "startMyPasskeyRegistration": 404,
+    "registerMyPasskey": 404,
+    "deleteMyPasskey": 404,
+}
 
 
 @pytest.fixture(autouse=True)

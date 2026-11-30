@@ -13059,6 +13059,27 @@
     "server_default": null
    },
    {
+    "name": "runner_fingerprint",
+    "type": "String(length=64)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "runner_org_id",
+    "type": "String(length=36)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "runner_enrolment_id",
+    "type": "String(length=36)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
     "name": "id",
     "type": "String(length=36)",
     "nullable": false,
@@ -13094,6 +13115,17 @@
     "SET NULL",
     null,
     "fk_user_sessions_passkey_id_passkeys"
+   ],
+   [
+    [
+     "runner_org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_user_sessions_runner_org_id_organizations"
    ],
    [
     [
@@ -15956,6 +15988,13 @@
    {
     "name": "org_slug",
     "type": "String(length=120)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "fingerprint",
+    "type": "String(length=64)",
     "nullable": true,
     "default": null,
     "server_default": null
