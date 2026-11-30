@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..db.models import AgentSessionRecord, AssistantInstallation, Organization
 from ..schemas.agent_sessions import ConversationSummary
+from .conversation_scope import pending_counts, with_scope_names
 
 
 async def with_assistant[T: ConversationSummary](
@@ -37,9 +38,13 @@ async def with_assistant[T: ConversationSummary](
             )
         )
         slugs = {row[0]: row[1] for row in found.all()}
+    names = await with_scope_names(session, records)
+    pending = await pending_counts(session, records)
     return [
         item.model_copy(
             update={
+                "scope_name": names.get(record.id),
+                "pending_proposals": pending.get(record.id, 0),
                 "org": orgs.get(record.org_id),
                 "assistant": slugs.get(record.installation_id) if record.installation_id else None,
             }
