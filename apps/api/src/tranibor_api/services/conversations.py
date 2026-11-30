@@ -107,6 +107,7 @@ async def open_conversation(  # noqa: PLR0913 - the terms of a conversation, one
     installation_id: str | None = None,
     max_turns: int | None = None,
     retention_days: int | None = None,
+    scope: tuple[str, str | None] = ("organisation", None),
 ) -> AgentSessionRecord:
     """A conversation with the agent in the caller's personal space, created on first use (S63-03).
 
@@ -141,6 +142,8 @@ async def open_conversation(  # noqa: PLR0913 - the terms of a conversation, one
             installation_id=installation_id,
             max_turns=max_turns,
             retention_days=retention_days,
+            scope_kind=scope[0],
+            scope_ref=scope[1],
         ),
     )
     if installation_id is not None and record.messages:
@@ -399,6 +402,8 @@ def summary_of(record: AgentSessionRecord) -> ConversationSummary:
         agent=record.agent_slug,
         agent_version=record.agent_version,
         installation_id=record.installation_id,
+        scope_kind=record.scope_kind,
+        scope_ref=record.scope_ref,
         status=effective_status(record),
         turns=record.turns,
         cost_usd=record.cost_usd,
