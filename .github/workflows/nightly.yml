@@ -65,9 +65,9 @@ jobs:
       - run: uv sync --frozen
       - name: API image (the platform stack needs it) and the outpost daemon's (S65-19)
         run: |
-          docker build -f docker/api.Dockerfile --target api -t choregos-api:dev .
-          docker build -f docker/outpost.Dockerfile -t choregos-outpost:dev .
-          kind load docker-image choregos-api:dev choregos-outpost:dev --name choregos
+          docker build -f docker/api.Dockerfile --target api -t tranibor-api:dev .
+          docker build -f docker/outpost.Dockerfile -t tranibor-outpost:dev .
+          kind load docker-image tranibor-api:dev tranibor-outpost:dev --name choregos
       - name: egress, restore, manifests, platform, canary, node loss
         env:
           TRANIBOR_CLUSTER_CONTEXT: kind-choregos

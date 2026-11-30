@@ -2274,7 +2274,7 @@ spends most of its twenty minutes building images.
 
 ```bash
 make demo-up        # kind cluster, namespace, in-cluster git, ConfigMaps, the chart
-make demo-images    # builds local/choregos-*:demo and LOADS them into the kind node
+make demo-images    # builds local/tranibor-*:demo and LOADS them into the kind node
 kubectl -n tranibor create secret generic platform-llm-key --from-literal=api-key=sk-ant-…
 kubectl -n tranibor rollout restart deploy/tranibor-litellm
 make demo-seed      # two projects, five tickets, one Temporal workflow per ticket
