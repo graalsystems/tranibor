@@ -314,6 +314,9 @@ def build_plan(api: Client, org: str, manifest: Manifest, uploads: list[Upload],
         current = None
     _plan_base(plan, api, root, manifest, current)
     known = current or {"sources": [], "documents": [], "eval_set": []}
+    if current is not None:
+        # The documents are read from their paged list (ADR 0206), never from the base's inline copy.
+        known = {**current, "documents": api.get_pages(f"{base_path}/documents")}
     _plan_sources(plan, api, base_path, manifest, known, prune)
     _plan_uploads(plan, api, base_path, uploads, known, prune)
     _plan_eval(plan, api, base_path, manifest, known)
