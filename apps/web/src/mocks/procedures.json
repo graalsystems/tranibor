@@ -608,7 +608,7 @@
       {
         "key": "before",
         "title": "Before you start",
-        "markdown": "- An Atlassian site with **Rovo**, and an Atlassian organisation administrator.\n- A **dedicated Atlassian account** (for example `tranibor-bot@your-domain`) licensed for Rovo, whose Jira\n  and Confluence permissions are exactly what Rovo may do for Tranibor. Rovo acts **as that user**. There\n  are no service accounts for A2A.\n- This calls the Rovo **agent**. To give your own agents Rovo's **tools** (search, Jira, Confluence) use\n  the Rovo MCP Server procedure instead; they are two different things.\n- Not run against the real service from this repository: the registration exchange with Atlassian is\n  exercised against a fake. Check the first connection on a test site."
+        "markdown": "- An Atlassian site with **Rovo**, and an Atlassian organisation administrator.\n- A **dedicated Atlassian account** (for example `choregos-bot@your-domain`) licensed for Rovo, whose Jira\n  and Confluence permissions are exactly what Rovo may do for Tranibor. Rovo acts **as that user**. There\n  are no service accounts for A2A.\n- This calls the Rovo **agent**. To give your own agents Rovo's **tools** (search, Jira, Confluence) use\n  the Rovo MCP Server procedure instead; they are two different things.\n- Not run against the real service from this repository: the registration exchange with Atlassian is\n  exercised against a fake. Check the first connection on a test site."
       },
       {
         "key": "at",
@@ -1152,7 +1152,7 @@
       {
         "key": "in_choregos",
         "title": "In Tranibor",
-        "markdown": "1. Project settings, Connectors, **CI**, type **Tekton Pipelines**.\n2. `namespace`: where the runs live. `pipeline`: the Pipeline's name, `tranibor-ci` by default."
+        "markdown": "1. Project settings, Connectors, **CI**, type **Tekton Pipelines**.\n2. `namespace`: where the runs live. `pipeline`: the Pipeline's name, `choregos-ci` by default."
       },
       {
         "key": "test",
@@ -1162,7 +1162,7 @@
       {
         "key": "fails",
         "title": "When it fails",
-        "markdown": "- `Forbidden` from the cluster: the API's service account lacks the `Role` above.\n- Status stays `unknown`: no `PipelineRun` carries the `tranibor/sha` (or `tranibor/sha`) label of that commit.\n- Tekton events refused with `401`: the secret in the sink URL differs from the platform's.\n- Events never arrive: the sink URL is unreachable from the cluster, or Tekton's `config-defaults` ConfigMap does\n  not name it in `default-cloud-events-sink`."
+        "markdown": "- `Forbidden` from the cluster: the API's service account lacks the `Role` above.\n- Status stays `unknown`: no `PipelineRun` carries the `tranibor/sha` (or `choregos/sha`) label of that commit.\n- Tekton events refused with `401`: the secret in the sink URL differs from the platform's.\n- Events never arrive: the sink URL is unreachable from the cluster, or Tekton's `config-defaults` ConfigMap does\n  not name it in `default-cloud-events-sink`."
       }
     ],
     "values": {
@@ -1171,7 +1171,7 @@
     "egress": [],
     "fields": {
       "namespace": "the namespace whose PipelineRuns carry the project's builds",
-      "pipeline": "the Pipeline's name (tranibor-ci by default)"
+      "pipeline": "the Pipeline's name (choregos-ci by default)"
     },
     "vendor_docs": [
       {
@@ -2532,7 +2532,7 @@
       "host": "the SMTP server's host name, for example smtp.example.com",
       "port": "the SMTP port: 587 (STARTTLS) or 465 (implicit TLS)",
       "username": "the SMTP account name, empty for a relay that needs no login",
-      "from_address": "the sending address, for example tranibor@example.com",
+      "from_address": "the sending address, for example choregos@example.com",
       "to": "default recipients, used when the project sets no e-mail addresses",
       "starttls": "upgrade the connection with STARTTLS (port 587)",
       "use_ssl": "use implicit TLS from the first byte (port 465)",
@@ -2575,7 +2575,7 @@
       {
         "key": "in_choregos",
         "title": "In Tranibor",
-        "markdown": "1. Project settings, Connectors, **Notify**, type **Slack** (or an organisation connector).\n2. `channel`: for example `#tranibor`.\n3. `public_url`: this platform's console address, `https://tranibor.example.com`. Messages carry a button that opens\n   the item here.\n4. Paste **one** of `webhook_url` or `bot_token` in its password field (sealed, shown once)."
+        "markdown": "1. Project settings, Connectors, **Notify**, type **Slack** (or an organisation connector).\n2. `channel`: for example `#choregos`.\n3. `public_url`: this platform's console address, `https://tranibor.example.com`. Messages carry a button that opens\n   the item here.\n4. Paste **one** of `webhook_url` or `bot_token` in its password field (sealed, shown once)."
       },
       {
         "key": "test",
@@ -2596,7 +2596,7 @@
       "hooks.slack.com"
     ],
     "fields": {
-      "channel": "the channel notifications go to, for example #tranibor",
+      "channel": "the channel notifications go to, for example #choregos",
       "public_url": "this platform's console address, used for the buttons' links",
       "webhook_url": "an incoming webhook URL (simple mode)",
       "bot_token": "a bot token (the mode that posts to any channel it is in)"
@@ -2789,7 +2789,7 @@
     "values": {},
     "egress": [],
     "fields": {
-      "warm_pool": "the SandboxWarmPool's name, tranibor-runner by default",
+      "warm_pool": "the SandboxWarmPool's name, choregos-runner by default",
       "pool_image": "the image the pool's pods are made from",
       "runtime_class": "the template's RuntimeClass, for example gvisor",
       "max_active": "concurrent runs; beyond it a run waits"
@@ -2884,7 +2884,7 @@
       {
         "key": "test",
         "title": "Test it",
-        "markdown": "Start a run: `docker ps` shows a container named `tranibor-run-<id>`.\n\nA finished run keeps its container, so `docker logs tranibor-run-<id>` still works. The ten newest\nfinished containers are kept; older ones are removed when the next run starts."
+        "markdown": "Start a run: `docker ps` shows a container named `choregos-run-<id>`.\n\nA finished run keeps its container, so `docker logs choregos-run-<id>` still works. The ten newest\nfinished containers are kept; older ones are removed when the next run starts."
       },
       {
         "key": "fails",
@@ -2895,7 +2895,7 @@
     "values": {},
     "egress": [],
     "fields": {
-      "network": "the Docker network the runner joins, tranibor_default by default"
+      "network": "the Docker network the runner joins, choregos_default by default"
     },
     "vendor_docs": [],
     "origin": "shipped"
@@ -2924,7 +2924,7 @@
       {
         "key": "permissions",
         "title": "Permissions",
-        "markdown": "The orchestrator creates, reads and deletes `PipelineRun`s and `Secret`s in the runner namespaces. A\nstage's pod runs as `tranibor-runner`, the account the chart creates: give it nothing beyond what the\nrunner needs. That account is the deployment's and is not set on a connector."
+        "markdown": "The orchestrator creates, reads and deletes `PipelineRun`s and `Secret`s in the runner namespaces. A\nstage's pod runs as `choregos-runner`, the account the chart creates: give it nothing beyond what the\nrunner needs. That account is the deployment's and is not set on a connector."
       },
       {
         "key": "in_choregos",
@@ -3135,7 +3135,7 @@
       {
         "key": "permissions",
         "title": "Permissions",
-        "markdown": "- The connector's token needs the Maintainer role and the `api` scope: it creates branches, commits,\n  merge requests and notes, sets reviewers, turns on auto-merge, and creates the per-run tokens.\n- **A run never receives that token.** Each run gets its own project access token, created when the run\n  starts: scope `write_repository` only, role Developer, named `tranibor-run-<id>`, expiring the next\n  day (UTC). GitLab counts token lifetimes in days, so a day is the shortest there is.\n- GitLab has no revoke at run end in this connector: a run token stays valid until its expiry date. The\n  next time a run starts, the connector deletes the project's expired `tranibor-run-` tokens (at most 20\n  per run, and a failure there never stops the run). Tokens with other names are never touched. Each token\n  is backed by a bot user in the project: this cleanup is what keeps them from piling up."
+        "markdown": "- The connector's token needs the Maintainer role and the `api` scope: it creates branches, commits,\n  merge requests and notes, sets reviewers, turns on auto-merge, and creates the per-run tokens.\n- **A run never receives that token.** Each run gets its own project access token, created when the run\n  starts: scope `write_repository` only, role Developer, named `choregos-run-<id>`, expiring the next\n  day (UTC). GitLab counts token lifetimes in days, so a day is the shortest there is.\n- GitLab has no revoke at run end in this connector: a run token stays valid until its expiry date. The\n  next time a run starts, the connector deletes the project's expired `choregos-run-` tokens (at most 20\n  per run, and a failure there never stops the run). Tokens with other names are never touched. Each token\n  is backed by a bot user in the project: this cleanup is what keeps them from piling up."
       },
       {
         "key": "in_choregos",
@@ -3145,7 +3145,7 @@
       {
         "key": "test",
         "title": "Test it",
-        "markdown": "Press **Test**: the connector reads the project and answers `ok`. Then start a run: a `tranibor-run-` token\nappears in the project's access tokens, expiring tomorrow, and a merge request opens. Auto-merge turns on\n\"merge when the pipeline succeeds\"; the project needs a pipeline for that to mean anything."
+        "markdown": "Press **Test**: the connector reads the project and answers `ok`. Then start a run: a `choregos-run-` token\nappears in the project's access tokens, expiring tomorrow, and a merge request opens. Auto-merge turns on\n\"merge when the pipeline succeeds\"; the project needs a pipeline for that to mean anything."
       },
       {
         "key": "fails",
