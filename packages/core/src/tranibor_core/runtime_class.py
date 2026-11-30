@@ -19,6 +19,8 @@ naming a class the cluster lacks is never admitted, and the run would wait for i
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 #: The deployment's class, read by the API (`/readiness`) and by every worker.
 RUNTIME_CLASS_ENV = "TRANIBOR_RUNNER_RUNTIME_CLASS"
 
@@ -61,6 +63,32 @@ def policy_runtime_refusal(asked: str, deployment: str | None) -> str | None:
     )
 
 
+#: The RuntimeClass families an executor's agent pods cannot run under (finding #2361). Tekton starts every
+#: step through `/tekton/bin/entrypoint`, which its `prepare` init container copies with mode 0311; under
+#: gVisor (runsc 20261005.0, Tekton Pipelines v1.6.0) every step of the agent stage then exits 128,
+#: `failed to load /tekton/bin/entrypoint: permission denied`, while `k8s_job`'s pods run under the same
+#: class. Under runc and Kata the same PipelineRun succeeds (S87-06).
+_EXECUTOR_CANNOT_RUN: dict[str, tuple[str, Callable[[str], bool]]] = {"tekton": ("gVisor", is_gvisor_class)}
+
+
+def executor_runtime_refusal(executor: str, runtime_class: str | None) -> str | None:
+    """Why the `executor`'s agent pods cannot run under `runtime_class` (None or empty: the cluster's
+    runtime), or None when they can. One sentence for the executor's start, `/readiness` and the CLI's
+    preflight."""
+    cannot = _EXECUTOR_CANNOT_RUN.get(executor)
+    if cannot is None or not runtime_class:
+        return None
+    label, matches = cannot
+    if not matches(runtime_class):
+        return None
+    return (
+        f"the `{executor}` executor cannot run its agent pods under RuntimeClass `{runtime_class}`, a "
+        f"{label} class: every step of the agent stage fails to load Tekton's entrypoint (`permission "
+        "denied`, finding #2361). Run Tekton under runc or Kata, or set `global.runner.executor: k8s_job` "
+        f"to keep {label}"
+    )
+
+
 def pod_runtime_class(asked: str, deployment: str | None) -> str | None:
     """The RuntimeClass an agent pod names (None: the cluster's runtime). Raises `ValueError` with the
     sentence of `policy_runtime_refusal` when the deployment cannot give what the policy asks."""
@@ -76,6 +104,7 @@ __all__ = [
     "GVISOR_CLASSES",
     "KATA_CLASS",
     "RUNTIME_CLASS_ENV",
+    "executor_runtime_refusal",
     "is_gvisor_class",
     "is_kata_class",
     "pod_runtime_class",

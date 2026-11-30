@@ -79,7 +79,9 @@ contents:
 - **Templates** have a `manifest.yaml` that matches `template.schema.json`. A template whose project
   tracker is a server of the plugin says `requires.connectors.tracker: plugin:<plugin>/<server>`; the
   server must be one of the same plugin and declare `implements: [tracker]` (see
-  [The tracker profile](#the-tracker-profile)).
+  [The tracker profile](#the-tracker-profile)). It may instead give a list of trackers, in order of
+  preference, such as `[plugin:servicenow/servicenow, servicenow]` (ADR 0233); every `plugin:` choice of
+  the list is checked the same way.
   A template may ship the knowledge bases its agents read (`defaults.knowledge`, see
   [Knowledge bases](#knowledge-bases)); a source that reads a template input must name an input the
   template declares.
@@ -1134,7 +1136,10 @@ approval).
 - **A project's tracker.** A template that says `requires.connectors.tracker: plugin:<plugin>/<server>`
   gives a project born from it the tracker connector `{type: plugin, config: {plugin, server}}`; the
   creation is a 422 while the plugin is not installed in the organisation or the server is not
-  `deployed` (configure it first). `PUT /projects/{id}/connectors/tracker` with `type: plugin` checks
+  `deployed` (configure it first). A template that lists several trackers (ADR 0233) gives the project the
+  first one the organisation can use: a plugin's server that does not run is passed over, a core tracker
+  type (say `servicenow`, ADR 0228) is always usable and wires nothing, the project's tracker being then set
+  with its settings like Jira's; the creation is a 422 only when no choice can be used, naming each reason. `PUT /projects/{id}/connectors/tracker` with `type: plugin` checks
   the same and accepts `plugin` and `server` only: where the server answers and its token are read from
   the organisation's connector each time the adapter is built, never typed nor stored on the project.
 - **Webhooks.** A procedure gives `{{plugin_webhook_url:<plugin>/<server>}}`; the system posts its
