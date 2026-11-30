@@ -3461,7 +3461,7 @@ curl -X POST $API/projects/acme:hr/actions/<id>/decision -d '{"decision": "appro
   card asks the next fifty, and a project's inbox asks the server for that project's alerts only
   (ADR 0206).
 
-The core ships three effects. `connector.call` is an operation of a connector of the organisation,
+The core ships four effects. `connector.call` is an operation of a connector of the organisation,
 its key resolved by the platform, its arguments checked against the operation's schema; what an MCP
 tool returns **structured** (`structuredContent`) is its result, so a later effect cites
 `effects[0].serial` as it would for a typed connector. An `approval` operation runs here — the
@@ -3481,6 +3481,14 @@ work item is filed, not started (the target's people or start rules start it), i
 work item filed it; its labels, with `from:<source>`, choose its workflow in the target's routing and
 reach an external tracker (an internal one keeps none). Played again under the same key, it files
 nothing twice. It is `approval`: a person decides.
+`tracker.update` ([ADR 0232](adr/0232-a-workflow-s-action-writes-on-its-work-item-s-tracker.md)) writes on
+the action's **own** work item, through its project's tracker: `{fields: {<name>: <value>}, note: <text>}`,
+at least one of the two. The fields go through the tracker's own rules (ServiceNow writes impact, urgency,
+category, subcategory, the assignment group, the assignee and the configuration item, never `priority`); a
+field it refuses refuses the action. The note is the tracker's status-style note (a work note on
+ServiceNow, never a comment the caller sees), marked by the effect's key, so a replay leaves one. It answers
+`{key, fields, note, tracker, written}`; an internal tracker writes nothing outside (`written: false`). It is
+`approval` and has no compensation: put it last.
 
 **An action at a date, from a workflow.** A system transition can propose the action itself. Its
 title, justification and parameters are rendered (sandboxed Jinja) with the item's `fields` and the
