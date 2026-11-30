@@ -1793,9 +1793,9 @@ export type Template = {
     description?: string;
   };
   requires: {
-    /** kind → expected type, e.g. tracker: github-issues; the tracker may be `plugin:<plugin>/<server>`, the server of a plugin that declares `implements: [tracker]` (ADR 0093, S43-05b; checked when the plugin is validated, run by S43-07), or a list of such choices in order of preference: the project gets the first one the organisation can use (ADR 0233) */
+    /** kind → expected type, e.g. tracker: github-issues; the tracker may be `plugin:<plugin>/<server>`, the server of a plugin that declares `implements: [tracker]` (ADR 0093, S43-05b; checked when the plugin is validated, run by S43-07) */
     connectors: {
-      [key: string]: string | Array<string>;
+      [key: string]: string;
     };
     cluster_capabilities?: Array<string>;
     /** Azure resource providers to register, e.g. Microsoft.App/managedEnvironments */

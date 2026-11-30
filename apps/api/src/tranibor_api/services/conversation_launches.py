@@ -51,6 +51,7 @@ from ..schemas.tickets import WorkItemCreate
 from ..tenant_host import org_base_url, org_base_url_of_id
 from . import assistant_launches, assistants
 from .agent_sessions import journal
+from .conversation_steps import note_proposal
 
 #: The tools of a launch are `launch__<name>`; a need may not be called `launch` (ADR 0158 point 1).
 PREFIX = "launch__"
@@ -237,6 +238,7 @@ async def _propose(
         "action.proposed",
         {"action_id": action.id, "need": launch_name, "operation": START, "summary": action.summary},
     )
+    note_proposal(action.id, action.summary)
     return (
         f"Action `{action.id}` is proposed and awaits the person's confirmation: {action.summary}. NOTHING "
         "was started. Tell the person what you propose and that they confirm or refuse it in the console; "

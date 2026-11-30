@@ -62,6 +62,7 @@ from .broker import (
     tool_action,
 )
 from .conversation_needs import need_identities, previews, write_tools
+from .conversation_steps import note_proposal
 from .events import persist_event
 from .identity_exchange import SERVICE, USER_CONSENT, USER_EXCHANGE, Acting
 from .mcp_gateway import RouteRefusal, route_of
@@ -285,6 +286,7 @@ async def propose(
             "action.proposed",
             {"action_id": action.id, "need": entry.need, "operation": operation, "summary": action.summary},
         )
+        note_proposal(action.id, action.summary)
         return (
             f"Action `{action.id}` is proposed as a governed action and awaits an approval in the console: "
             f"{action.summary}. NOTHING was executed. Tell the person what you propose and that it must be "
@@ -308,6 +310,7 @@ async def propose(
         "action.proposed",
         {"action_id": action.id, "need": entry.need, "operation": operation, "summary": action.summary},
     )
+    note_proposal(action.id, action.summary)
     return (
         f"Action `{action.id}` is proposed and awaits the person's confirmation: {action.summary}. "
         "NOTHING was executed. Tell the person what you propose and that they confirm or refuse it "

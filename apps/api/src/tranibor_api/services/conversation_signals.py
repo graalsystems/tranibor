@@ -77,6 +77,31 @@ async def signals_of(
     return citations, accounts
 
 
+async def latest_turn_rows(
+    session: AsyncSession, conversation_id: str, types: list[str]
+) -> list[tuple[str, dict[str, Any]]]:
+    """`(type, payload)` of the journal rows of these types after the turn's last `turn.started`, in order."""
+    started = (
+        await session.execute(
+            select(func.coalesce(func.max(AgentSessionEvent.seq), 0)).where(
+                AgentSessionEvent.session_id == conversation_id, AgentSessionEvent.type == "turn.started"
+            )
+        )
+    ).scalar_one()
+    rows = (
+        await session.execute(
+            select(AgentSessionEvent.type, AgentSessionEvent.payload)
+            .where(
+                AgentSessionEvent.session_id == conversation_id,
+                AgentSessionEvent.seq > started,
+                AgentSessionEvent.type.in_(types),
+            )
+            .order_by(AgentSessionEvent.seq)
+        )
+    ).all()
+    return [(type_, dict(payload or {})) for type_, payload in rows]
+
+
 async def note_memory_written(session: AsyncSession, record: AgentSessionRecord, space: str) -> None:
     from .agent_sessions import journal
 
@@ -128,7 +153,8 @@ async def pending_actions_of(session: AsyncSession, conversation_id: str) -> lis
 
 async def with_signals(session: AsyncSession, response: AgentResponse) -> AgentResponse:
     """The REST turn's answer says what the door's says for the same turn: the same three lists, from the
-    same reads (`signals_of`, `pending_actions_of`)."""
+    same reads (`signals_of`, `pending_actions_of`), plus the numbered `sources` and the `reach` of the
+    turn (S63-52)."""
     from ..schemas.agent_sessions import AgentCitation, AgentMissingAccount, AgentPendingAction
 
     citations, accounts = await signals_of(session, response.session_id)
@@ -137,4 +163,7 @@ async def with_signals(session: AsyncSession, response: AgentResponse) -> AgentR
     response.pending_actions = [
         AgentPendingAction.model_validate(p) for p in await pending_actions_of(session, response.session_id)
     ]
+    from .conversation_steps import sources_of
+
+    response.sources, response.reach = await sources_of(session, response.session_id)
     return response

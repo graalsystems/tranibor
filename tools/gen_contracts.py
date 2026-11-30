@@ -121,16 +121,9 @@ class Emitter:
             key = name if re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]*", name) else json.dumps(name)
             lines.append(f"{pad}{key}{optional}: {self.type_of(sub, indent + 1)};")
         extra = schema.get("additionalProperties")
-        patterned: dict[str, Any] = schema.get("patternProperties", {})
-        if extra not in (False, None) or not props or patterned:
+        if extra not in (False, None) or not props:
             value = "unknown" if extra in (True, None) else self.type_of(extra, indent + 1)
-            # A key matching a pattern is not an additional one: the index holds both kinds of value.
-            values: list[str] = []
-            for one in ([value] if extra is not False else []) + [
-                self.type_of(sub, indent + 1) for sub in patterned.values()
-            ]:
-                values += [part for part in one.split(" | ") if part not in values]
-            lines.append(f"{pad}[key: string]: {' | '.join(values)};")
+            lines.append(f"{pad}[key: string]: {value};")
         if not lines:
             return "Record<string, never>"
         close = "  " * indent
