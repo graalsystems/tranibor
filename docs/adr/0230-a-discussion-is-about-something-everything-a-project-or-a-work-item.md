@@ -1,5 +1,7 @@
 # 0230 — A discussion is about something: everything, a project or a work item
 
+> **Amended by [ADR 0236](0236-every-member-can-ask-a-house-assistant-installed-started.md)** (2026-11-30): §5 (the house assistant is the default before the first ready assistant), §6 (the entry is `/ask`, with search, pin, rename, retention and a banned-words test) and §9 (a persistent non-modal side panel).
+
 - **Status**: accepted, 2026-11-30 (product owner's brief of 2026-11-30, inspired by orca.dev's chats
   tied to a scope); stories S63-31 to S63-38
 - **Concerns**: `agent_sessions` (`kind = conversation`), `GET /me/conversations`, the assistant

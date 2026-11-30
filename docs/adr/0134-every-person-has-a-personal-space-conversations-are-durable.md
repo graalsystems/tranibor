@@ -1,5 +1,7 @@
 # 0134 — Every person has a personal space; conversations are durable
 
+> **Amended by [ADR 0236](0236-every-member-can-ask-a-house-assistant-installed-started.md)** (2026-11-30): §5 (the list is searchable on text, a title can be renamed, a discussion pinned) and §8 (the retention is shown to the person).
+
 - **Status**: accepted, 2026-11-11 (product owner's review of the same day; proposed 2026-11-10)
 - **Concerns**: `projects` (`kind`, `owner_user_id`), `agent_sessions` and `agent_session_events`
   (`services/agent_sessions.py`, `routers/agent_sessions.py`), the gateway key of a session, the cost
