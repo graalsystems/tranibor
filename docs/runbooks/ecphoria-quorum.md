@@ -2,7 +2,7 @@
 
 ## How to know it is this
 
-- The quorum alert, or `choregos_context_pack_empty_total` climbing.
+- The quorum alert, or `tranibor_context_pack_empty_total` climbing.
 - Runs carry on: **that is normal and intended** — without memory, the context pack is empty.
 
 ## Understand
