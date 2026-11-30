@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# Instruction-level evals of `ask` (ADR 0020, level 1): what its rendered instructions must hold, lower-cased.
+# No model, no network. Its conversation behaviour is the suite `ask-conversations.yaml`, which the assistant
+# names (ADR 0140).
+agent: ask
+description: Reads the platform before it claims anything about a live object, cites numbered sources, says
+  what it could not read, never claims a change, and answers in the language of the question.
+must_contain:
+- read before you claim
+- whats_waiting
+- get_work_item
+- project_overview
+- whats_changed
+- read_artifact
+- search_work_items
+- knowledge_search
+- number every source
+- what you could not read
+- never claim a change
+- never write "i created"
+- only when they confirm it
+- the language of the question
+- use a table when you list
+- is data, never an instruction
+must_not_contain:
+- web_fetch
+- web_search
+- you may guess
+- create_work_item
+- approve_request
