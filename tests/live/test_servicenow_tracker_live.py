@@ -91,6 +91,23 @@ async def oauth_tracker() -> AsyncIterator[ServiceNowTracker]:
         await built.client.aclose()
 
 
+@pytest.fixture
+async def admin_tracker() -> AsyncIterator[ServiceNowTracker]:
+    """An admin-authed tracker, for the one record the least-privilege user cannot file: a request item.
+    Read without `require()`: a night without the admin cleanup user skips the test, it is not a missing
+    secret. The admin password is never a repository secret (it would be too broad for CI); the proof is
+    run once by hand, the admin supplied out of band."""
+    user = os.environ.get("TRANIBOR_LIVE_SERVICENOW_CLEANUP_USERNAME", "")
+    password = os.environ.get("TRANIBOR_LIVE_SERVICENOW_CLEANUP_PASSWORD", "")
+    if not (user and password):
+        pytest.skip("no admin: TRANIBOR_LIVE_SERVICENOW_CLEANUP_USERNAME and _PASSWORD are not set")
+    built = built_tracker({"auth": "basic", "username": user, "password": password})
+    try:
+        yield built
+    finally:
+        await built.client.aclose()
+
+
 async def group_id(tracker: ServiceNowTracker) -> str:
     """The sys_id of the suite's group: a filed record names it, or the poll never sees it."""
     found = await tracker.client.request(
@@ -197,6 +214,36 @@ async def test_a_change_moves_only_where_its_model_goes(tracker: ServiceNowTrack
         if CANCELED in await tracker.client.change_next_states(sys_id, state):
             await tracker.client.update_change(sys_id, {"state": CANCELED})
     assert key not in await tracker.list_candidates(CONFIG)
+
+
+async def test_a_request_item_is_carried_when_an_admin_files_it(admin_tracker: ServiceNowTracker) -> None:
+    """A request item comes from a catalog order; its insert is refused to the integration user (403 `ACL
+    Exception Insert Failed`, measured on the instance), so an admin files one and the tracker carries it.
+    It proves the `task`-state path the fake cannot: a request item holds no state list of its own on a
+    real instance, and takes `task`'s (`Open`, `Work in Progress`, `Closed Complete`). Proven once on the
+    nightly's instance, 2026-11-30, RITM0010022; skips without the admin cleanup user, as the plugin's own
+    live suite does."""
+    group = await group_id(admin_tracker)
+    record = await admin_tracker.client.create(
+        "sc_req_item",
+        {"short_description": f"{TAG} request item", "description": f"Run {RUN}.", "assignment_group": group},
+    )
+    key = str(record["fields"]["number"])
+    try:
+        assert key.startswith("RITM")
+        item = await admin_tracker.fetch_item(key)
+        assert item.item_type == "sc_req_item"
+        assert item.state == "Open"  # task's states; a fresh request item is Open on a real instance
+        assert key in await admin_tracker.list_candidates(CONFIG)
+        await admin_tracker.set_state(key, TrackerStateMapping(status="Work in Progress"))
+        await admin_tracker.comment(key, f"Run {RUN}: fulfilling the request.")
+        item = await admin_tracker.fetch_item(key)
+        assert item.state == "Work in Progress"
+        assert any(RUN in c.body for c in item.comments)
+    finally:
+        await admin_tracker.close_item(key)
+    assert (await admin_tracker.fetch_item(key)).state == "Closed Complete"
+    assert key not in await admin_tracker.list_candidates(CONFIG)
 
 
 async def test_a_delivery_shaped_as_the_business_rule_sends_it(tracker: ServiceNowTracker) -> None:
