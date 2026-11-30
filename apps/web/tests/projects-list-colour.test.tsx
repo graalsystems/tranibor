@@ -8,6 +8,7 @@ import { hueOf } from "@/lib/workflow-hue";
  * The projects list tells its projects apart (S55-10, ADR 0120): each wears its initial on the hue of
  * its slug, the same on every visit; the figures above carry their icons.
  */
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => "/" }));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme", me: null }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();

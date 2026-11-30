@@ -17,15 +17,18 @@ import { relative } from "@/lib/format";
  * first message; once a discussion has started it stays about what it was opened for. Personal: only
  * the viewer's own discussions are listed (§7).
  */
-export function DiscussPanel({ scope, subject }: { scope: Exclude<DiscussionScope, { kind: "organisation" }>; subject: string }) {
+export function DiscussPanel({ scope, subject }: { scope: DiscussionScope; subject?: string }) {
   const router = useRouter();
   const [wide, setWide] = useState(false);
   const [text, setText] = useState("");
   const kind: ScopeKind = wide ? "organisation" : scope.kind;
   const mine = useQuery({ queryKey: ["my-assistants"], queryFn: assistantsApi.myAssistants });
+  // Everything has no list of its own here: the Discussions page is it.
+  const narrow = scope.kind === "organisation" ? null : { kind: scope.kind, ref: scope.ref };
   const past = useQuery({
-    queryKey: ["my-conversations", scope.kind, scope.ref],
-    queryFn: () => assistantsApi.myConversations({ kind: scope.kind, ref: scope.ref }),
+    queryKey: ["my-conversations", narrow?.kind, narrow?.ref],
+    queryFn: () => assistantsApi.myConversations(narrow ?? undefined),
+    enabled: narrow !== null,
   });
   const assistant = assistantFor(mine.data?.items ?? [], kind);
   const start = useMutation({
@@ -45,10 +48,11 @@ export function DiscussPanel({ scope, subject }: { scope: Exclude<DiscussionScop
     const trimmed = value.trim();
     if (trimmed) start.mutate(trimmed);
   };
-  const title = scope.kind === "project" ? "Discussions" : "Discussion";
+  const title = scope.kind === "project" ? "Discussions" : scope.kind === "work_item" ? "Discussion" : "Ask the assistant";
   return (
     <Card eyebrow="Assistant" title={title}>
       <div className="space-y-3">
+        {narrow && (
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="text-ink-muted">About:</span>
           <Button size="sm" tone={wide ? "default" : "primary"} aria-pressed={!wide} onClick={() => setWide(false)}>
@@ -61,6 +65,7 @@ export function DiscussPanel({ scope, subject }: { scope: Exclude<DiscussionScop
             {subject}
           </span>
         </div>
+        )}
         {mine.data && !assistant ? (
           <p className="text-sm text-ink-muted">No assistant is available to you yet. Ask an administrator to set one up.</p>
         ) : (

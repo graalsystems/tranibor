@@ -6,6 +6,7 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { OrganisationTheme, ServedThemeProvider, THEME_STYLE_ID } from "@/components/served-theme";
+import { Launcher } from "@/components/assistants/launcher";
 import { Container, Wordmark } from "@/components/ui";
 import { EditionFooterLine, FooterText } from "@/components/edition";
 import { Sidebar } from "@/components/shell/sidebar";
@@ -106,6 +107,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
                 </footer>
               </div>
             </div>
+            {/* The quick entry to a discussion about the page the person is on (ADR 0230 §9). */}
+            <Launcher />
               </>
             )}
           </Providers>
