@@ -97,7 +97,7 @@ def test_the_ceiling_refuses_a_bad_pattern_and_a_zero_rate() -> None:
 def test_deny_by_default_false_is_flagged_as_not_enforced_and_bad_patterns_as_ignored() -> None:
     policy = Policy.model_validate(
         {
-            "apiVersion": "choregos/v1",
+            "apiVersion": "tranibor/v1",
             "kind": "Policy",
             "metadata": {"name": "p", "version": 1},
             "sandbox": {"network": {"deny_by_default": False, "allow_domains": ["https://x.com"]}},
