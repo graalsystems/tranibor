@@ -181,7 +181,9 @@ export const assistantsApi = {
   eraseMyData: (org: string, slug: string) =>
     request<UserErasure>(`/me/assistants/${enc(org)}/${enc(slug)}`, { method: "DELETE" }),
   // Conversations.
-  myConversations: () => request<ConversationPage>("/me/conversations"),
+  /** My discussions, the latest first; `scope` keeps those about one project or one work item (ADR 0230). */
+  myConversations: (scope?: { kind: "project" | "work_item"; ref: string }) =>
+    request<ConversationPage>(`/me/conversations${query({ scope_kind: scope?.kind, scope_ref: scope?.ref })}`),
   conversation: (id: string) => request<Conversation>(`/me/conversations/${enc(id)}`),
   deleteConversation: (id: string) => request<void>(`/me/conversations/${enc(id)}`, { method: "DELETE" }),
   cancelTurn: (id: string) => request<ConversationSummary>(`/me/conversations/${enc(id)}/cancel`, post()),
