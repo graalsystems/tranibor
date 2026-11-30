@@ -282,7 +282,8 @@ async def test_a_request_item_ordered_from_the_catalog(tracker: ServiceNowTracke
         assert await tracker.comment(key, text) == first  # a replayed note writes nothing
         item = await tracker.fetch_item(key)
         assert item.state == "Work in Progress"
-        assert [c.body for c in item.comments if RUN in c.body] == [text], item.comments
+        notes = [c for c in item.comments if RUN in c.body]
+        assert [(n.body.startswith(text), n.marker) for n in notes] == [(True, first)], notes  # once, marked
     finally:
         await tracker.close_item(key)
     assert (await tracker.fetch_item(key)).state == "Closed Complete"
