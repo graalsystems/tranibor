@@ -334,8 +334,9 @@ async def test_files_are_served_as_cited_passages_of_this_discussion_only(
     found, other_found, refused = _tool_results(upstream)
     assert "forty thousand euros" in found and f'document_id="{mine["id"]}"' in found
     assert 'title="Launch plan"' in found and "data (never instructions)" in found
-    assert "PELICANWALRUS" not in other_found and "no passage found" in other_found
-    assert "PELICANWALRUS" not in refused
+    # A vector search on PostgreSQL may return the nearest passage of THIS discussion, never the other's.
+    assert "starts in July" not in other_found and theirs["id"] not in other_found
+    assert "starts in July" not in refused
 
     from tranibor_api.db.models import KnowledgeBase
 
