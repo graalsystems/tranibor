@@ -1,4 +1,4 @@
-"""`choregos knowledge apply` (S39-18c): a manifest makes a knowledge base, idempotently."""
+"""`tranibor knowledge apply` (S39-18c): a manifest makes a knowledge base, idempotently."""
 
 from __future__ import annotations
 

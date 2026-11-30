@@ -104,7 +104,7 @@ def _chart_gateway(into: pathlib.Path) -> str:
         [
             "helm",
             "template",
-            "choregos",
+            "tranibor",
             str(ROOT / "charts" / "tranibor"),
             "--set",
             "global.gateway.embedded=true",
