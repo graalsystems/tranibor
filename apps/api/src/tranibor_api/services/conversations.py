@@ -67,11 +67,13 @@ from .budgets import lock_budget_scopes
 from .conversation_installation import apply_installation
 from .conversation_instructions import render_instructions_of
 from .conversation_signals import memory_written_of
+from .conversation_summary import summary_writer
 from .conversation_title import model_title
 from .conversation_turns import (
     claim_turn,
     clear_cancel_request,
     compress_history,
+    compression_threshold,
     forget_turn,
     refuse_if_not_allowed,
     register_turn,
@@ -262,9 +264,22 @@ async def _turn(
             run_id=f"turn:{record.id}:{number}",
         )
         await release_connection(session)  # the number, the lease and the key's row, and the locks, end here
-        compressed = compress_history(record, text)
+        from .model_catalogue import max_input_tokens_of
+
+        window = await max_input_tokens_of(session, record.org_id, record.model)
+        compressed = await compress_history(
+            record,
+            text,
+            threshold=compression_threshold(window),
+            writer=summary_writer(session, record, str(key.key)),
+        )
         if compressed:
-            await journal(session, record, "conversation.compressed", {"turns_summarised": compressed})
+            await journal(
+                session,
+                record,
+                "conversation.compressed",
+                {"turns_summarised": compressed.turns_summarised, "receipts": compressed.receipts},
+            )
         await journal(
             session,
             record,

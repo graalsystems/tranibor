@@ -16,6 +16,7 @@ from typing import Any
 import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select
 from tranibor_core import utcnow
 
 from .conftest import login, without_postgres
@@ -183,17 +184,173 @@ async def test_a_long_history_is_summarised_and_the_model_gets_the_summary(
     assert said == [f"Question {n}" for n in range(6)], "the person still reads the whole conversation"
 
 
-def test_compression_is_a_noop_under_the_threshold_and_keeps_the_latest_turns() -> None:
+async def test_compression_is_a_noop_under_the_threshold_and_keeps_the_latest_turns() -> None:
     from tranibor_api.db.models import AgentSessionRecord
     from tranibor_api.services.conversation_turns import KEEP_TURNS, compress_history
 
     record = AgentSessionRecord()
     record.messages = [{"role": "system", "content": "Be brief."}]
-    assert compress_history(record, "hello") == 0
+    assert not await compress_history(record, "hello")
     huge = "z" * 40_000
     for n in range(KEEP_TURNS):
         record.messages += [{"role": "user", "content": f"{huge}{n}"}, {"role": "assistant", "content": "ok"}]
-    assert compress_history(record, "hi") == 0, "the latest turns are never summarised"
+    assert not await compress_history(record, "hi"), "the latest turns are never summarised"
+
+
+def _history(turns: int, *, tool_chars: int = 0, text_chars: int = 40) -> list[dict[str, Any]]:
+    messages: list[dict[str, Any]] = [{"role": "system", "content": "Be brief."}]
+    for n in range(turns):
+        messages.append({"role": "user", "content": f"Question {n} " + "q" * text_chars})
+        if tool_chars:
+            call = {
+                "id": f"c{n}",
+                "type": "function",
+                "function": {"name": "read", "arguments": f'{{"id": "REC-{n}"}}'},
+            }
+            messages.append({"role": "assistant", "content": None, "tool_calls": [call]})
+            messages.append({"role": "tool", "tool_call_id": f"c{n}", "content": "r" * tool_chars})
+        messages.append({"role": "assistant", "content": f"Answer {n} " + "a" * text_chars})
+    return messages
+
+
+async def test_old_tool_results_become_receipts_before_any_turn_is_dropped() -> None:
+    from tranibor_api.db.models import AgentSessionRecord
+    from tranibor_api.services.conversation_turns import RECEIPT_AFTER_TURNS, compress_history
+
+    record = AgentSessionRecord()
+    record.messages = _history(6, tool_chars=8000)
+    full = list(record.messages)
+    done = await compress_history(record, "next")
+    assert done.turns_summarised == 0, "the receipts were enough: no turn is dropped"
+    assert done.receipts == 6 - RECEIPT_AFTER_TURNS
+    tools = [m for m in record.messages if m["role"] == "tool"]
+    assert [m["content"].startswith("[receipt: read(") for m in tools] == [True] * 4 + [False] * 2
+    assert "REC-0" in tools[0]["content"] and "8000 characters" in tools[0]["content"]
+    assert [m for m in record.messages if m["role"] != "tool"] == [m for m in full if m["role"] != "tool"]
+    assert not record.archived_messages
+    again = await compress_history(record, "next")
+    assert not again, "a receipt is not receipted again"
+
+
+async def test_the_last_four_turns_stay_verbatim_when_older_turns_are_dropped() -> None:
+    from tranibor_api.db.models import AgentSessionRecord
+    from tranibor_api.services.conversation_turns import KEEP_TURNS, compress_history
+
+    record = AgentSessionRecord()
+    record.messages = _history(9, text_chars=400)
+    full = list(record.messages)
+    done = await compress_history(record, "next", threshold=200)
+    assert KEEP_TURNS == 4 and done.turns_summarised == 5
+    assert record.messages[-2 * KEEP_TURNS :] == full[-2 * KEEP_TURNS :], "verbatim, to the byte"
+    assert len(record.archived_messages) == 10, "the dropped turns are kept for display"
+
+
+async def test_the_threshold_follows_the_window_with_a_floor() -> None:
+    from tranibor_api.services.conversation_turns import COMPRESS_AFTER_TOKENS, compression_threshold
+
+    assert compression_threshold(None) == COMPRESS_AFTER_TOKENS == 6000
+    assert compression_threshold(4000) == 6000, "a small window never lowers the floor"
+    assert compression_threshold(200_000) == 100_000
+
+
+async def _window(model: str, tokens: int) -> None:
+    from tranibor_api.db.models import ModelCatalogueRow, Organization
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope() as session:
+        org = (
+            await session.execute(select(Organization).where(Organization.slug == "northwind"))
+        ).scalar_one()
+        session.add(
+            ModelCatalogueRow(org_id=org.id, model_name=model, gateway_facts={"max_input_tokens": tokens})
+        )
+
+
+async def test_a_large_window_keeps_a_long_tool_read_in_the_history(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,  # noqa: F811
+) -> None:
+    """Three turns of ~12k characters each are over the 6k-token floor, but a 200k window allows them."""
+    await _agent(client)
+    conversation = await _open("northwind", admin)
+    await _window((await _record(conversation)).model, 200_000)
+    for number in range(3):
+        upstream.model.say(f"Answer {number} " + "y" * 12_000)
+        assert (await _say(client, conversation, f"Question {number}")).status_code == 200
+    (_, body) = upstream.model.requests[-1]
+    texts = [str(m["content"]) for m in body["messages"]]
+    assert any("Answer 1 " in t for t in texts), "the previous turn is still sent"
+    assert not any(t.startswith("Summary") for t in texts)
+    assert "conversation.compressed" not in await _events(conversation)
+    assert not [
+        b for _, b in upstream.model.side_requests if b["metadata"]["purpose"] == "conversation_summary"
+    ]
+
+
+async def test_the_summary_is_written_by_the_model_on_the_turns_key(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tranibor_api.services import conversation_turns
+
+    monkeypatch.setattr(conversation_turns, "COMPRESS_AFTER_TOKENS", 300)
+    await _agent(client)
+    conversation = await _open("northwind", admin)
+    for number in range(7):
+        upstream.model.say(f"Answer {number} " + "y" * 200)
+        if number == 6:
+            upstream.model.say_for("conversation_summary", "The person asked six questions about orders.")
+        assert (await _say(client, conversation, f"Question {number} " + "x" * 200)).status_code == 200
+    asked = [
+        (h, b) for h, b in upstream.model.side_requests if b["metadata"]["purpose"] == "conversation_summary"
+    ]
+    (headers, side) = asked[-1]
+    assert side["metadata"] == {"purpose": "conversation_summary"}
+    assert "Question 0" in side["messages"][1]["content"], (
+        "the dropped turns are what it is asked to summarise"
+    )
+    turn_key = upstream.model.requests[-1][0]["authorization"]
+    assert headers["authorization"] == turn_key, "on the turn's own key"
+    (_, body) = upstream.model.requests[-1]
+    summary = [m for m in body["messages"] if m["role"] == "system" and m["content"].startswith("Summary")]
+    assert len(summary) == 1 and "(model-written)" in summary[0]["content"]
+    assert "six questions about orders" in summary[0]["content"]
+    assert "Question 6" in str(body["messages"][-1]["content"])
+
+
+@pytest.mark.parametrize("failure", ["refused", "empty"])
+async def test_a_summary_the_model_cannot_write_falls_back_to_the_cut(
+    failure: str,
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tranibor_api.services import conversation_turns
+
+    monkeypatch.setattr(conversation_turns, "COMPRESS_AFTER_TOKENS", 300)
+    await _agent(client)
+    conversation = await _open("northwind", admin)
+    for number in range(7):
+        upstream.model.say(f"Answer {number} " + "y" * 200)
+        if number == 6:
+            if failure == "refused":
+                upstream.model.say_for("conversation_summary", "no budget", status=400)
+            else:
+                upstream.model.say_for("conversation_summary", "  ")
+        sent = await _say(client, conversation, f"Question {number} " + "x" * 200)
+        assert sent.status_code == 200 and sent.json()["status"] == "completed", "the turn is not failed"
+    assert any(b["metadata"]["purpose"] == "conversation_summary" for _, b in upstream.model.side_requests)
+    (_, body) = upstream.model.requests[-1]
+    summary = [m for m in body["messages"] if m["role"] == "system" and m["content"].startswith("Summary")]
+    assert len(summary) == 1 and "cut, not model-written" in summary[0]["content"]
+    assert "Question 0" in summary[0]["content"]
 
 
 # ───────────────────────── cancel ─────────────────────────
