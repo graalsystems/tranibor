@@ -2,7 +2,7 @@
 """The launcher: how the runner starts a process in the agent's container (ADR 0146 §2-3).
 
 When the agent does not share the runner's container, the runner cannot start it as its child. The
-agent's container runs `choregos-runner launcher`, which listens on the pod's loopback and starts
+agent's container runs `tranibor-runner launcher`, which listens on the pod's loopback and starts
 what the runner asks for: the coding agent, and the project's checks (which run the code the agent
 wrote). One TCP connection carries one process: its command, environment and working directory in,
 its three standard streams and its exit code over the same connection.

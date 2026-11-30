@@ -1170,7 +1170,7 @@ What it does **not** protect, and is said so:
   `apps/api/tests/test_temporal_data_keys.py`, `tests/replay/test_replay_with_data_keys.py`, and against a real
   Vault 1.18.5 by `tests/live/test_vault_transit_temporal_keys_live.py`.
 - **Crypto-shredding** of one organisation: its administrator calls `POST /orgs/{org}/temporal-keys/shredding`
-  (`choregos admin temporal-keys shred --reason …`, the slug typed again; audited as `org.temporal_keys.shred`).
+  (`tranibor admin temporal-keys shred --reason …`, the slug typed again; audited as `org.temporal_keys.shred`).
   Every wrapped data key of the organisation is destroyed (a tombstone row keeps the id, time and author), and
   its Temporal payloads under those keys **never decode again**, for anyone. What it does **not** erase:
   Temporal's own metadata (workflow ids and types, queues, timestamps, status); search attributes and the

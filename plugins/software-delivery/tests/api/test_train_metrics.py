@@ -2,7 +2,7 @@
 """Train metrics read the train's real query and field (S26-03).
 
 `_trains` asked for a query named `status` — the train defines `status_query` — and read a `state`
-field the train does not return. The error was swallowed, so `choregos_train_frozen` and
+field the train does not return. The error was swallowed, so `tranibor_train_frozen` and
 `choregos_train_status` (`tranibor_*` since ADR 0226, R9b) never had a sample.
 """
 

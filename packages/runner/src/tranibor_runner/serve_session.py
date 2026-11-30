@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""`choregos-runner serve-session`: the runner of a hosted session's pod (S41-11, ADR 0080 §10).
+"""`tranibor-runner serve-session`: the runner of a hosted session's pod (S41-11, ADR 0080 §10).
 
 A session's pod is a step's pod that answers many turns: the agent's container beside the runner,
 reaching the platform only through the runner's loopback listeners — the model (the session's key,

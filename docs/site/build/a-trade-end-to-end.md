@@ -41,8 +41,9 @@ Running the seed twice changes nothing: every step looks before it writes ([ADR 
 1. Start the install, then open **http://localhost:3000** and sign in with the demo administrator, as in
    [Get started](../get-started.md). The first sign-in lands on the demo project: open the project `sourcing-demo` from the project list.
 2. Open the work item. Its artifacts list the three offers, each handed by a person.
-3. Start it from the page. A workflow that takes files cannot start before its minimum of two files is
-   there, and nothing starts by itself: the install spends nothing before you decide.
+3. Start it from the page: its banner says **Not started** and offers **Start**. A workflow that takes
+   files cannot start before its minimum of two files is there, and nothing starts by itself: the install
+   spends nothing before you decide.
 
 ### Fakes mode, and a real model
 

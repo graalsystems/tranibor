@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """The ticket triager as written for Foundry, run unchanged as a hosted agent (S41-19, ADR 0080).
 
-Nothing here points at Choregos for the model or the server. `FoundryChatClient` reads
+Nothing here points at Tranibor for the model or the server. `FoundryChatClient` reads
 `FOUNDRY_PROJECT_ENDPOINT` and `FOUNDRY_MODEL`, and `DefaultAzureCredential` finds a managed
-identity (`IDENTITY_ENDPOINT`, `IDENTITY_HEADER`): on Choregos, both are the runner's loopback model.
+identity (`IDENTITY_ENDPOINT`, `IDENTITY_HEADER`): on Tranibor, both are the runner's loopback model.
 Foundry's own hosting adapter, `ResponsesHostServer`, serves `/readiness` and `/responses` on
 `$PORT` and stops on SIGTERM. The step's MCP servers are named by URL, as a deployment names them.
 """
