@@ -829,7 +829,7 @@ virtualenv, and the platform runs as `community` without a word — only the sta
 it, and only if `global.edition: enterprise` was set. On those images, write
 `pip --python /app/.venv/bin/python install …`. `tests/packaging/test_image_ee.py` builds a real
 image FROM a community one and checks the edition the platform reports
-(`TRANIBOR_IMAGES_CE=choregos-api:local,choregos-orchestrator:local`).
+(`TRANIBOR_IMAGES_CE=tranibor-api:local,tranibor-orchestrator:local`).
 ## Shipping a schema from an extension
 
 The migrations live **inside** the `tranibor_api` package and are run by one command, the one the
