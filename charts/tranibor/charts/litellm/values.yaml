@@ -2,7 +2,7 @@ image:
   # `litellm-database`: the variant that can hold virtual keys (hence a database).
   repository: ghcr.io/berriai/litellm-database
   tag: "v1.108.12"
-# The aliases Choregos asks for (`profile:*` → `platform/*`), and what they become in
+# The aliases Tranibor asks for (`profile:*` → `platform/*`), and what they become in
 # upstream. Two possible shapes:
 #   - upstream = another gateway (the platform's own): api_base + virtual key;
 #   - upstream = a provider: model `openai/gpt-…` or `anthropic/claude-…` + its key.
@@ -10,7 +10,7 @@ image:
 upstream:
   apiKeySecret: ""
   apiBase: ""
-# Each entry: `alias` (what Choregos asks for), `model` (what LiteLLM calls), and optionally `mode`
+# Each entry: `alias` (what Tranibor asks for), `model` (what LiteLLM calls), and optionally `mode`
 # (`embedding`, `evaluation` for a decision model), `apiBase` and `apiKeyEnv` (its own endpoint and the
 # environment variable holding its key, instead of the upstream's), `inputCostPerToken` and
 # `outputCostPerToken` (USD, its internal price: ADR 0004) and `modelInfo` (the rest of its price sheet,

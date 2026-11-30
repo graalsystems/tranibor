@@ -34,7 +34,7 @@ vi.mock("@/lib/sse", () => ({ useEventStream: () => ({ events: [], connected: fa
 
 const A = "a".repeat(64);
 const B = "b".repeat(64);
-const SCRIPT_A = 'from choregos_tools import pfsense\nrules = pfsense.list_firewall_rules(interface="wan")\nprint(len(rules))';
+const SCRIPT_A = 'from tranibor_tools import pfsense\nrules = pfsense.list_firewall_rules(interface="wan")\nprint(len(rules))';
 const ts = (s: number) => new Date(Date.UTC(2026, 10, 5, 9, 0, s)).toISOString();
 const event = (seq: number, type: string, payload: Record<string, unknown>, s = seq): RunEventDto => ({ seq, type, ts: ts(s), payload });
 const call = (seq: number, tool: string, status_code: number, script_sha256: string | null, extra: Record<string, unknown> = {}) =>

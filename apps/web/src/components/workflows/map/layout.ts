@@ -76,14 +76,14 @@ export const DECISION_HUE: Hue = 2;
  * a text at 4.5:1, on the page as on a card, in both themes.
  */
 export const KIND_COLOURS: Record<ActorKind, { border: string; fill: string; text: string }> = {
-  agent: { border: "var(--choregos-agent-ink)", fill: "var(--choregos-agent-soft)", text: "var(--choregos-agent-ink)" },
-  human: { border: "var(--choregos-running-ink)", fill: "var(--choregos-running-soft)", text: "var(--choregos-running-ink)" },
-  platform: { border: "var(--choregos-neutral-ink)", fill: "var(--choregos-neutral-soft)", text: "var(--choregos-neutral-ink)" },
-  train: { border: "var(--choregos-succeeded-ink)", fill: "var(--choregos-succeeded-soft)", text: "var(--choregos-succeeded-ink)" },
+  agent: { border: "var(--tranibor-agent-ink)", fill: "var(--tranibor-agent-soft)", text: "var(--tranibor-agent-ink)" },
+  human: { border: "var(--tranibor-running-ink)", fill: "var(--tranibor-running-soft)", text: "var(--tranibor-running-ink)" },
+  platform: { border: "var(--tranibor-neutral-ink)", fill: "var(--tranibor-neutral-soft)", text: "var(--tranibor-neutral-ink)" },
+  train: { border: "var(--tranibor-succeeded-ink)", fill: "var(--tranibor-succeeded-soft)", text: "var(--tranibor-succeeded-ink)" },
   // A decision step (ADR 0121) wears the categorical teal (ADR 0120, `DECISION_HUE`): a kind of actor is an identity.
-  decision: { border: "var(--choregos-cat-2-ink)", fill: "var(--choregos-cat-2-soft)", text: "var(--choregos-cat-2-ink)" },
-  waiting: { border: "var(--choregos-waiting-ink)", fill: "var(--choregos-waiting-soft)", text: "var(--choregos-waiting-ink)" },
-  end: { border: "var(--choregos-neutral-solid)", fill: "var(--choregos-surface-sunken)", text: "var(--choregos-neutral-ink)" },
+  decision: { border: "var(--tranibor-cat-2-ink)", fill: "var(--tranibor-cat-2-soft)", text: "var(--tranibor-cat-2-ink)" },
+  waiting: { border: "var(--tranibor-waiting-ink)", fill: "var(--tranibor-waiting-soft)", text: "var(--tranibor-waiting-ink)" },
+  end: { border: "var(--tranibor-neutral-solid)", fill: "var(--tranibor-surface-sunken)", text: "var(--tranibor-neutral-ink)" },
 };
 
 const nodesOf = (graph: Graph) => graph.nodes as GraphNode[];

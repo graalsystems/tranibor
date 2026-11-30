@@ -101,7 +101,7 @@ ARG NODE_VERSION=22
 ARG NPM_VERSION=12.2.2
 ARG PNPM_VERSION=12.21.0
 # `RTK_TELEMETRY_DISABLED`: rtk carries an HTTP client for its usage telemetry, and a runner
-# reports to nobody but Choregos. `HEADROOM_OFFLINE`: headroom's one switch for all its egress
+# reports to nobody but Tranibor. `HEADROOM_OFFLINE`: headroom's one switch for all its egress
 # (beacon, update check, usage reporter, model downloads); its models are under `HF_HOME`. It does
 # not cover the litellm it imports, which fetches its price list from GitHub at every start:
 # `LITELLM_LOCAL_MODEL_COST_MAP` makes it read the copy in its own package.

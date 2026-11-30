@@ -1,7 +1,7 @@
 """Live: an RFC 8693 token exchange against a real Keycloak (S63-07, ADR 0135).
 
     TRANIBOR_LIVE_KEYCLOAK_TOKEN_URL=https://idp.example/realms/choregos/protocol/openid-connect/token \\
-    TRANIBOR_LIVE_KEYCLOAK_CLIENT_ID=choregos TRANIBOR_LIVE_KEYCLOAK_CLIENT_SECRET=... \\
+    TRANIBOR_LIVE_KEYCLOAK_CLIENT_ID=tranibor TRANIBOR_LIVE_KEYCLOAK_CLIENT_SECRET=... \\
     TRANIBOR_LIVE_KEYCLOAK_SUBJECT_TOKEN=<an access token of a test person> \\
     TRANIBOR_LIVE_KEYCLOAK_AUDIENCE=iris-mcp \\
     uv run pytest tests/live/test_keycloak_exchange_live.py -m live -rs

@@ -75,6 +75,6 @@ def test_a_series_the_core_emits_or_another_plugin_declared_is_refused() -> None
         metrics.declare_series("itsm", ["tranibor_train_status"], none)
     # A series is served under its former name too (ADR 0226, R9b): the twin is claimed with it.
     with pytest.raises(ValueError, match="core already emits"):
-        metrics.declare_series("itsm", ["choregos_runs_active"], none)
+        metrics.declare_series("itsm", ["tranibor_runs_active"], none)
     with pytest.raises(ValueError, match="already emitted by the plugin"):
-        metrics.declare_series("itsm", ["choregos_train_status"], none)
+        metrics.declare_series("itsm", ["tranibor_train_status"], none)

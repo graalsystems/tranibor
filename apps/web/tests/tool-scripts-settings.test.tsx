@@ -23,7 +23,7 @@ const policy = (tools: Tools, clamps: string[] = []): PolicyDef => ({
   name: "default",
   version: 3,
   yaml: "",
-  json: { apiVersion: "choregos/v1", kind: "Policy", metadata: { name: "default", version: 3 }, ...(tools ? { tools } : {}) },
+  json: { apiVersion: "tranibor/v1", kind: "Policy", metadata: { name: "default", version: 3 }, ...(tools ? { tools } : {}) },
   is_active: true,
   clamps,
 });

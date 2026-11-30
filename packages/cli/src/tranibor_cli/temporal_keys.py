@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""`choregos admin temporal-keys`: an organisation's Temporal data keys (ADR 0225).
+"""`tranibor admin temporal-keys`: an organisation's Temporal data keys (ADR 0225).
 
 Each organisation's Temporal payloads are sealed under a random data key, wrapped by the deployment's key
 wrapper. These commands list the keys (never a key itself), rotate the active one, and shred them all:

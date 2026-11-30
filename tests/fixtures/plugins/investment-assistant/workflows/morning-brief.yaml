@@ -1,5 +1,5 @@
 # A task workflow of the fixture assistant (S63-19): one agent writes one document, then the work item closes.
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: morning-brief

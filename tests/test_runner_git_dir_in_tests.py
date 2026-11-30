@@ -1,6 +1,6 @@
 """No test touches the runner's fixed git-directory root (#2011).
 
-The production default is `/var/tmp/choregos-git` (ADR 0146 section 5); on a shared machine another account
+The production default is `/var/tmp/tranibor-git` (ADR 0146 section 5); on a shared machine another account
 may own it. The root `conftest.py` points `TRANIBOR_RUNNER_GIT_DIR_ROOT` into a temporary directory for every
 test; this file fails when that stops being true, or when a test names the fixed path or unsets the variable.
 """
@@ -38,6 +38,6 @@ def test_no_test_names_the_fixed_root_or_unsets_the_variable() -> None:
         if path.resolve() == THIS or "/live/" in str(path):
             continue
         for number, text in enumerate(path.read_text().splitlines(), 1):
-            if "/var/tmp/choregos-git" in text or UNSET.search(text):
+            if "/var/tmp/tranibor-git" in text or UNSET.search(text):
                 offenders.append(f"{path.relative_to(REPO)}:{number}")
     assert not offenders, f"a test would touch the fixed git-dir root: {offenders}"

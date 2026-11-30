@@ -16,7 +16,7 @@
     "skipLibCheck": true,
     "types": ["node"],
     "paths": {
-      "@choregos/contracts/*": ["../../packages/contracts/ts/*"]
+      "@tranibor/contracts/*": ["../../packages/contracts/ts/*"]
     }
   },
   "include": ["src/**/*.ts", "tests/**/*.ts", "vitest.config.mts"]

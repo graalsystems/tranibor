@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[3]
 
 def _workflow(review: str, *, extra_actor: str = "", by: str = "r") -> str:
     return f"""
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata: {{ name: w, version: 1 }}
 actors:
@@ -91,7 +91,7 @@ def test_advanced_is_version_4_and_promises_no_human_review() -> None:
 def test_unenforced_governance_lists_only_the_three_codes() -> None:
     policy = parse_policy(
         """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Policy
 metadata: { name: p, version: 1 }
 delivery:

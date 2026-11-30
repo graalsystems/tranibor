@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The publishing identity is defined once, and moving it is one edit and one command (ADR 0156).
 
-`packages/core/src/tranibor_core/publishing.json` says who publishes Choregos and where. The code reads
+`packages/core/src/tranibor_core/publishing.json` says who publishes Tranibor and where. The code reads
 it, the console reads its copy, and the files that cannot read a JSON file are listed in
 `tools/publishing_identity.py`, which checks them and rewrites them. Three properties:
 

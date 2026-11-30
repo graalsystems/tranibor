@@ -20,8 +20,8 @@ data:
     if [ ! -d app.git ]; then
       mkdir -p /tmp/app && cd /tmp/app
       git init -q -b main
-      git config user.email "demo@choregos.local"
-      git config user.name "Choregos Demo"
+      git config user.email "demo@tranibor.local"
+      git config user.name "Tranibor Demo"
       mkdir -p src tests
       cat > README.md <<'EOT'
     # panier — the demonstration project

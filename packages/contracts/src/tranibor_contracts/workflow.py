@@ -628,7 +628,7 @@ MediaType = Annotated[str, Field(pattern=r"^[a-z]+/[a-z0-9.+-]+$")]
 
 class WorkflowA2a(Strict):
     """The workflow served as an A2A skill (ADR 0078). Absent, the workflow is not exposed: an agent
-    outside Choregos sees only the workflows that opt in, on the card of their organisation."""
+    outside Tranibor sees only the workflows that opt in, on the card of their organisation."""
 
     skill: Identifier
     description: str = Field(min_length=1, max_length=1000)
