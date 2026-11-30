@@ -6682,6 +6682,21 @@ stories:
       - "Without the flag the output and the facts are unchanged"
     notes: "Found by PA-09 on 2026-11-20: a monthly campaign reopened a memo for a contract decided the month before."
 
+  - id: S85-19
+    title: "feat(cli): hand files to a work item from the terminal (`tranibor items attach` / `files`, `/attach` and a palette entry in the workspace)"
+    stream: S85
+    sprint: 8
+    priority: 2
+    size: M
+    depends_on: [S85-04]
+    acceptance:
+      - "`tranibor items attach <work-item> <file>...` sends the files as the multipart field `files` and prints one line per artefact made; `--json` prints the API's list"
+      - "The API's refusals (no files accepted, wrong type, too large, terminal work item, role, unknown work item) are said with their status; a missing path, a directory or two files of one name is refused before anything is sent"
+      - "`tranibor items files <work-item>` lists the handed files only, with `--json`; a start refused for want of files points to `attach`"
+      - "In the workspace, `/attach <path>` and a palette entry hand files to the work item in focus (selected in Projects, or created by the conversation's last confirmed launch); with none in focus it says so and sends nothing"
+      - "`docs/cli.md` and the terminal page are up to date"
+    notes: "Follows ADR 0201 and ADR 0187. Out of scope: a conversation-level file API, and taking a handed file back (the API has no route for either)."
+
   - id: S13-08
     title: "Azure DevOps Repos SCM adapter and Azure Pipelines CI adapter (PAT or Entra service principal, service hooks for pull requests and builds, ci_green from Azure Pipelines results)"
     stream: S13
