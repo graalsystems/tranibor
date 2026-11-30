@@ -8,6 +8,14 @@ import { Button, Card, Empty, ErrorNote, Field, Input, Select } from "@/componen
 import { api } from "@/lib/api";
 import { assistantsApi } from "@/lib/assistants-api";
 
+/** The reserved audience: every person who holds a role in the organisation (ADR 0236). */
+export const MEMBERS = "@members";
+
+/** An audience as a person reads it: `@members` is "All members". */
+export function audienceLabel(groups: string[]): string {
+  return groups.length === 0 ? "Nobody yet" : groups.map((g) => (g === MEMBERS ? "All members" : g)).join(", ");
+}
+
 /** `a, b` as `["a", "b"]`. */
 export function groupsOf(text: string): string[] {
   return text

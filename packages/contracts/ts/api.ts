@@ -5028,6 +5028,13 @@ export type AssistantList = {
   items: Array<Assistant>;
 };
 
+/** The installed assistant (its slug) that answers a discussion about each scope (ADR 0230). */
+export type AssistantDefaults = {
+  organisation?: string | null;
+  project?: string | null;
+  work_item?: string | null;
+};
+
 export type MyAssistant = {
   org: string;
   slug: string;
@@ -5038,6 +5045,8 @@ export type MyAssistant = {
   memory_spaces?: Array<AssistantMemorySpace>;
   tasks?: Array<AssistantTaskDecl>;
   needs?: Array<AssistantNeed>;
+  /** The scopes this assistant is the organisation's default for (ADR 0230). */
+  default_for?: Array<"organisation" | "project" | "work_item">;
 };
 
 export type EmbedToken = {
@@ -5237,6 +5246,16 @@ export type AssistantConversationOpen = {
   } | null;
   /** What the discussion is about; absent is everything. A project or work item the person cannot read is 404. */
   scope?: ConversationScope | null;
+};
+
+/** What opens a discussion about something, the assistant resolved by the platform (ADR 0236 point 4). */
+export type MyConversationOpen = {
+  /** Optional for a person of one organisation. */
+  org?: string | null;
+  /** What the discussion is about; absent is everything. */
+  about?: ConversationScope | null;
+  /** `latest_open`: return the latest discussion with the same focus and assistant, active in the last 24 hours. */
+  reuse?: "latest_open" | null;
 };
 
 /** The subject of a discussion (ADR 0230): `ref` is given for a project (its slug) and a work item (its id or key), and only for them. */
@@ -7116,6 +7135,7 @@ export interface Operations {
   getAgentSessionInput: { method: "GET"; path: "/internal/agent-sessions/{id}/input"; body: never; response: StageInput };
   getAgentVersion: { method: "GET"; path: "/orgs/{org}/agents/{slug}/versions/{version}"; body: never; response: AgentVersion };
   getAssistant: { method: "GET"; path: "/orgs/{org}/assistants/{slug}"; body: never; response: Assistant };
+  getAssistantDefaults: { method: "GET"; path: "/orgs/{org}/assistant-defaults"; body: never; response: AssistantDefaults };
   getAssistantEmbed: { method: "GET"; path: "/public/assistants/{org}/{slug}/embed"; body: never; response: AssistantEmbed };
   getAssistantInstallationMemory: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/memory/{space}"; body: never; response: MemorySpace };
   getAssistantReadiness: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/readiness"; body: never; response: AssistantReadiness };
@@ -7373,6 +7393,7 @@ export interface Operations {
   nextAgentSessionSocketFrames: { method: "GET"; path: "/internal/agent-sessions/{id}/socket/next"; body: never; response: AgentSessionSocketNext };
   nextAgentSessionTurn: { method: "GET"; path: "/internal/agent-sessions/{id}/turns/next"; body: never; response: AgentSessionTurn };
   openMyAssistantConversation: { method: "POST"; path: "/me/assistants/{org}/{slug}/conversations"; body: AssistantConversationOpen; response: Conversation };
+  openMyConversation: { method: "POST"; path: "/me/conversations"; body: MyConversationOpen; response: Conversation };
   pauseOutpost: { method: "POST"; path: "/orgs/{org}/outposts/{slug}/pause"; body: never; response: Outpost };
   pinProjectAgent: { method: "PUT"; path: "/projects/{id}/agents/{slug}"; body: ProjectAgentPut; response: ProjectAgent };
   pluginWebhook: { method: "POST"; path: "/webhooks/plugins/{org}/{plugin}/{server}"; body: {
@@ -7488,6 +7509,7 @@ export interface Operations {
   [key: string]: unknown;
 }>; response: WebhookAck };
   setAgentReleasePolicy: { method: "PUT"; path: "/orgs/{org}/agents/{slug}/release-policy"; body: AgentReleasePolicy; response: Agent };
+  setAssistantDefaults: { method: "PUT"; path: "/orgs/{org}/assistant-defaults"; body: AssistantDefaults; response: AssistantDefaults };
   setConnectorSecret: { method: "PUT"; path: "/projects/{id}/connectors/{kind}/secrets/{field}"; body: SecretValue; response: Connector };
   setOrgConnectorSecret: { method: "PUT"; path: "/orgs/{org}/connectors/{name}/secrets/{field}"; body: SecretValue; response: OrgConnector };
   setOrgSaml: { method: "PUT"; path: "/orgs/{org}/saml"; body: SamlProviderIn; response: SamlProvider };

@@ -37,6 +37,8 @@ const mocks = vi.hoisted(() => ({
   installationMemory: vi.fn(),
   installationMemoryAction: vi.fn(),
   installations: vi.fn(),
+  defaults: vi.fn(),
+  setDefaults: vi.fn(),
   installation: vi.fn(),
   install: vi.fn(),
   update: vi.fn(),
@@ -202,6 +204,28 @@ describe("the installations", () => {
     wrap(<InstallationsList />);
     await screen.findByRole("link", { name: "Open" });
     expect(screen.queryByText("Install an assistant")).not.toBeInTheDocument();
+  });
+
+  it("calls the reserved audience `@members` \"All members\", never its raw name", async () => {
+    mocks.installations.mockResolvedValue({ items: [installed({ audience_groups: ["@members"], owner_groups: [] })] });
+    wrap(<InstallationsList />);
+    expect(await screen.findByText("Audience: All members")).toBeInTheDocument();
+    expect(screen.queryByText(/@members/)).not.toBeInTheDocument();
+  });
+
+  it("lets an administrator choose which assistant answers each kind of discussion, in plain words", async () => {
+    mocks.installations.mockResolvedValue({ items: [installed()] });
+    mocks.defaults.mockResolvedValue({ organisation: null, project: null, work_item: null });
+    mocks.setDefaults.mockResolvedValue({});
+    wrap(<InstallationsList />);
+    const ticket = await screen.findByLabelText("A discussion about a ticket");
+    expect(screen.queryByText(/work_item/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    fireEvent.change(ticket, { target: { value: "invest" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(mocks.setDefaults).toHaveBeenCalledWith("northwind", { organisation: null, project: null, work_item: "invest" }),
+    );
   });
 
   it("says when there is none", async () => {

@@ -179,6 +179,17 @@ class MyAssistant(Dto):
     memory_spaces: list[AssistantMemorySpace] = Field(default_factory=list)
     tasks: list[AssistantTaskDecl] = Field(default_factory=list)
     needs: list[AssistantNeed] = Field(default_factory=list)
+    #: The scopes this assistant is the organisation's default for (ADR 0230 section 4); a scope with none
+    #: falls back to the first assistant of the list.
+    default_for: list[Literal["organisation", "project", "work_item"]] = Field(default_factory=list)
+
+
+class AssistantDefaults(Dto):
+    """The installed assistant (its slug) that answers a discussion about each scope (ADR 0230)."""
+
+    organisation: str | None = Field(default=None, pattern=SLUG)
+    project: str | None = Field(default=None, pattern=SLUG)
+    work_item: str | None = Field(default=None, pattern=SLUG)
 
 
 class MyAssistantList(Dto):
@@ -197,6 +208,17 @@ class ConversationScope(Dto):
         if (self.kind == "organisation") != (self.ref is None):
             raise ValueError("`ref` is given for a project and a work item, and only for them")
         return self
+
+
+class MyConversationOpen(Dto):
+    """What opens a discussion about something, without naming an assistant (ADR 0236 point 4): the platform
+    resolves it. `org` is optional for a person of one organisation; `about` absent is everything;
+    `reuse: latest_open` returns the latest discussion with the same focus and assistant that was active in
+    the last 24 hours instead of opening another (answered 200; a new one is 201)."""
+
+    org: str | None = Field(default=None, pattern=SLUG)
+    about: ConversationScope | None = None
+    reuse: Literal["latest_open"] | None = None
 
 
 class AssistantConversationOpen(Dto):

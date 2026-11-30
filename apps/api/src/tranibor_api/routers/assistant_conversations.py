@@ -10,12 +10,13 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Path, status
+from fastapi import APIRouter, Path, Response, status
 
 from ..deps import Db, Me
 from ..schemas.agent_sessions import Conversation
-from ..schemas.assistants import SLUG, AssistantConversationOpen, MyAssistantList
+from ..schemas.assistants import SLUG, AssistantConversationOpen, MyAssistantList, MyConversationOpen
 from ..services.assistant_conversations import my_assistants, open_assistant_conversation
+from ..services.assistant_resolution import open_about
 from ..services.conversation_assistant import with_assistant
 from ..services.conversations import conversation_of
 
@@ -39,4 +40,27 @@ async def open_my_assistant_conversation(
     org: str, slug: Slug, body: AssistantConversationOpen, session: Db, principal: Me
 ) -> Conversation:
     record = await open_assistant_conversation(session, principal, org, slug, body.context, body.scope)
+    return (await with_assistant(session, principal, [record], [conversation_of(record)]))[0]
+
+
+@router.post(
+    "/me/conversations",
+    response_model=Conversation,
+    status_code=status.HTTP_201_CREATED,
+    operation_id="openMyConversation",
+    responses={
+        200: {
+            "model": Conversation,
+            "description": "The latest open discussion, reused (`reuse: latest_open`)",
+        },
+        409: {"description": "`no_assistant_available`: no ready assistant in the person's audience"},
+    },
+)
+async def open_my_conversation(
+    body: MyConversationOpen, response: Response, session: Db, principal: Me
+) -> Conversation:
+    """A discussion about something; the assistant is resolved by the platform (ADR 0236)."""
+    record, reused = await open_about(session, principal, body.org, body.about, body.reuse)
+    if reused:
+        response.status_code = status.HTTP_200_OK
     return (await with_assistant(session, principal, [record], [conversation_of(record)]))[0]
