@@ -7,7 +7,7 @@
     "strong": { "litellm_model": "anthropic/claude-opus-5", "params": { "temperature": 0 }, "max_turns_factor": 1.5 } },
     "allow_unvalidated": false },
   "cluster": "prod-eu-west",
-  "notify": { "slack_channel": "#billing-choregos", "emails": [] },
+  "notify": { "slack_channel": "#billing-tranibor", "emails": [] },
   "triggers": [ { "name": "incident", "title": "{/number} — {/short_description}", "key": "/sys_id",
     "labels": ["{/category}"], "fields": { "incident": "/number" }, "workflow": null } ],
   "labels": { "team": "payments" },

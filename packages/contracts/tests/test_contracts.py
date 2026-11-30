@@ -240,7 +240,7 @@ def test_openapi_is_coherent() -> None:
         for part in ref.removeprefix("#/").split("/"):
             assert part in node, f"broken reference: {ref}"
             node = node[part]
-    assert "choregos" in text
+    assert "tranibor" in text
 
 
 def test_openapi_external_refs_exist() -> None:
@@ -962,7 +962,7 @@ def test_the_primary_is_named_after_its_url_and_a_branch_takes_its_repository_s_
     from tranibor_contracts.delivery import name_of_url
 
     assert name_of_url("https://github.com/acme/Infra.git") == "infra"
-    assert name_of_url("git@github.com:acme/choregos_deploy.git") == "choregos-deploy"
+    assert name_of_url("git@github.com:acme/tranibor_deploy.git") == "tranibor-deploy"
     assert name_of_url("https://github.com/acme/..git") == "primary"
     config = ProjectConfig.model_validate(
         {
