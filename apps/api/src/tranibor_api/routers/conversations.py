@@ -19,12 +19,11 @@ from fastapi import APIRouter, Header, Query, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
-from sqlalchemy.sql.elements import ColumnElement
 from sse_starlette.sse import EventSourceResponse
 from tranibor_core import utcnow
 from tranibor_core.domain import aware
 
-from ..db.models import AgentSessionRecord, Organization, WorkItem
+from ..db.models import AgentSessionRecord, Organization
 from ..db.session import release_connection
 from ..deps import Db, Me, Pagination
 from ..errors import ApiError, conflict
@@ -38,6 +37,7 @@ from ..schemas.agent_sessions import (
 )
 from ..services.assistant_conversations import require_audience
 from ..services.conversation_assistant import with_assistant
+from ..services.conversation_scope import scope_filter
 from ..services.conversation_signals import with_signals
 from ..services.conversation_turns import cancel_turn, refuse_if_not_allowed
 from ..services.conversations import (
@@ -61,10 +61,11 @@ async def list_my_conversations(
     scope_ref: Annotated[str | None, Query(max_length=255)] = None,
 ) -> ConversationPage:
     """The caller's conversations, newest first; `scope_kind` and `scope_ref` keep those about one thing
-    (a project's slug, a work item's id or key; ADR 0230)."""
+    (a project's id or slug, a work item's id or key, looked up in the caller's
+    organisations; ADR 0230)."""
     wanted = [AgentSessionRecord.scope_kind == scope_kind] if scope_kind else []
     if scope_ref:
-        wanted.append(await _ref_filter(session, scope_kind, scope_ref))
+        wanted.append(await scope_filter(session, principal, scope_kind, scope_ref))
     last_active = func.coalesce(AgentSessionRecord.last_activity_at, AgentSessionRecord.created_at)
     window, meta = await keyset_page(
         session,
@@ -89,21 +90,9 @@ async def list_my_conversations(
         tiebreak_descending=False,
     )
     return ConversationPage(
-        items=await with_assistant(session, window, [summary_of(r) for r in window]),
+        items=await with_assistant(session, principal, window, [summary_of(r) for r in window]),
         meta=meta,
     )
-
-
-async def _ref_filter(session: AsyncSession, kind: str | None, ref: str) -> ColumnElement[bool]:
-    """The subject asked for, as stored: a work item by its key becomes its id (same rights as opening)."""
-    if kind == "work_item":
-        item = await session.get(WorkItem, ref)
-        if item is None:
-            item = (
-                await session.execute(select(WorkItem).where(WorkItem.tracker_key == ref).limit(1))
-            ).scalar_one_or_none()
-        return AgentSessionRecord.scope_ref == (item.id if item is not None else ref)
-    return AgentSessionRecord.scope_ref == ref
 
 
 @router.get(
@@ -111,7 +100,7 @@ async def _ref_filter(session: AsyncSession, kind: str | None, ref: str) -> Colu
 )
 async def get_my_conversation(conversation_id: str, session: Db, principal: Me) -> Conversation:
     record = await mine(session, principal, conversation_id)
-    return (await with_assistant(session, [record], [conversation_of(record)]))[0]
+    return (await with_assistant(session, principal, [record], [conversation_of(record)]))[0]
 
 
 @router.delete(
@@ -240,4 +229,4 @@ async def cancel_my_conversation_turn(
     if not await cancel_turn(conversation_id, session):
         raise conflict(f"no turn of conversation {conversation_id} is running")
     await session.refresh(record)
-    return (await with_assistant(session, [record], [summary_of(record)]))[0]
+    return (await with_assistant(session, principal, [record], [summary_of(record)]))[0]

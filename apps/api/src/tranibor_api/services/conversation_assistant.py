@@ -13,12 +13,13 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..db.models import AgentSessionRecord, AssistantInstallation, Organization
+from ..rbac import Principal
 from ..schemas.agent_sessions import ConversationSummary
 from .conversation_scope import pending_counts, with_scope_names
 
 
 async def with_assistant[T: ConversationSummary](
-    session: AsyncSession, records: list[AgentSessionRecord], items: list[T]
+    session: AsyncSession, principal: Principal, records: list[AgentSessionRecord], items: list[T]
 ) -> list[T]:
     """`items` (the summaries of `records`, same order) with `org` always set and `assistant` set when the
     conversation is an assistant's."""
@@ -38,7 +39,7 @@ async def with_assistant[T: ConversationSummary](
             )
         )
         slugs = {row[0]: row[1] for row in found.all()}
-    names = await with_scope_names(session, records)
+    names = await with_scope_names(session, principal, records)
     pending = await pending_counts(session, records)
     return [
         item.model_copy(

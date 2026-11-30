@@ -11,6 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
 
@@ -72,9 +73,9 @@ async def test_the_scope_is_stored_named_and_filterable(
     assert everything.json()["scope_kind"] == "organisation"
     assert everything.json()["scope_ref"] is None
     assert about_project.json()["scope_kind"] == "project"
-    assert about_project.json()["scope_ref"] == "billing-api"
-    # A work item is kept by its id: the key may be renamed, the id does not move.
-    assert about_item.json()["scope_ref"] == item["id"]
+    # Ids, never display names: a slug or a key may be renamed, the id does not move.
+    assert about_project.json()["scope_ref"] == project["id"] != "billing-api"
+    assert about_item.json()["scope_ref"] == item["id"] != item["tracker_key"]
 
     listed = (await person.get(f"{ME}/conversations")).json()["items"]
     by_id = {c["id"]: c for c in listed}
@@ -88,6 +89,10 @@ async def test_the_scope_is_stored_named_and_filterable(
         f"{ME}/conversations", params={"scope_kind": "work_item", "scope_ref": item["tracker_key"]}
     )
     assert [c["id"] for c in this_item.json()["items"]] == [about_item.json()["id"]]
+    this_project = await person.get(
+        f"{ME}/conversations", params={"scope_kind": "project", "scope_ref": "billing-api"}
+    )
+    assert [c["id"] for c in this_project.json()["items"]] == [about_project.json()["id"]]
     other = await person.get(
         f"{ME}/conversations", params={"scope_kind": "project", "scope_ref": "elsewhere"}
     )
@@ -155,3 +160,179 @@ async def test_the_list_counts_the_proposals_waiting(
             )
     listed = (await person.get(f"{ME}/conversations")).json()["items"]
     assert [c["pending_proposals"] for c in listed] == [2]
+
+
+async def _second_organisation(person_email: str, key: str, *, member: bool) -> dict[str, str]:
+    """An organisation `contoso` with a project `billing-api` and a work item `key`, the same names as
+    northwind's; `person_email` is a member of it when `member`."""
+    from tranibor_api.db.models import Membership, Organization, Project, User, WorkItem
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        organisation = Organization(slug="contoso", name="Contoso")
+        session.add(organisation)
+        await session.flush()
+        project = Project(org_id=organisation.id, slug="billing-api", name="Contoso billing")
+        session.add(project)
+        await session.flush()
+        item = WorkItem(project_id=project.id, tracker_key=key, title="Contoso secret title")
+        session.add(item)
+        await session.flush()
+        if member:
+            user = (await session.execute(select(User).where(User.email == person_email))).scalar_one()
+            session.add(Membership(user_id=user.id, org_id=organisation.id, role="contributor"))
+        return {"project": project.id, "item": item.id}
+
+
+async def test_the_list_filter_ignores_organisations_the_caller_is_not_in(
+    client: AsyncClient,
+    org: str,
+    app: Any,
+    offline: Path,  # noqa: F811
+) -> None:
+    person = await _person(client, app)
+    await _ready(client)
+    project = await make_project(client, "billing-api")
+    item = await _work_item(client, project)
+    opened = (await _open_about(person, {"kind": "work_item", "ref": item["tracker_key"]})).json()
+    # Another organisation, which the person is not in, has the same project slug and work item key.
+    await _second_organisation(PERSON, item["tracker_key"], member=False)
+
+    by_key = await person.get(
+        f"{ME}/conversations", params={"scope_kind": "work_item", "scope_ref": item["tracker_key"]}
+    )
+    assert by_key.status_code == 200, by_key.text
+    assert [c["id"] for c in by_key.json()["items"]] == [opened["id"]]
+    by_slug = await person.get(
+        f"{ME}/conversations", params={"scope_kind": "project", "scope_ref": "billing-api"}
+    )
+    assert by_slug.status_code == 200, by_slug.text
+
+
+async def test_the_list_filter_refuses_a_key_found_in_two_of_the_callers_organisations(
+    client: AsyncClient,
+    org: str,
+    app: Any,
+    offline: Path,  # noqa: F811
+) -> None:
+    person = await _person(client, app)
+    await _ready(client)
+    project = await make_project(client, "billing-api")
+    item = await _work_item(client, project)
+    opened = (await _open_about(person, {"kind": "work_item", "ref": item["tracker_key"]})).json()
+    other = await _second_organisation(PERSON, item["tracker_key"], member=True)
+
+    # Ambiguous: refused as the opening refuses it, never silently the first match.
+    for params in (
+        {"scope_kind": "work_item", "scope_ref": item["tracker_key"]},
+        {"scope_kind": "project", "scope_ref": "billing-api"},
+    ):
+        refused = await person.get(f"{ME}/conversations", params=params)
+        assert refused.status_code == 404, (params, refused.text)
+    # The id and the qualified form say which one is meant.
+    by_id = await person.get(
+        f"{ME}/conversations", params={"scope_kind": "work_item", "scope_ref": item["id"]}
+    )
+    assert [c["id"] for c in by_id.json()["items"]] == [opened["id"]]
+    qualified = await person.get(
+        f"{ME}/conversations", params={"scope_kind": "project", "scope_ref": "contoso:billing-api"}
+    )
+    assert qualified.status_code == 200 and qualified.json()["items"] == [], qualified.text
+    assert other["project"] != project["id"]
+
+
+async def test_a_scope_ref_without_its_kind_is_refused(
+    client: AsyncClient,
+    org: str,
+    app: Any,
+    offline: Path,  # noqa: F811
+) -> None:
+    person = await _person(client, app)
+    await _ready(client)
+    refused = await person.get(f"{ME}/conversations", params={"scope_ref": "billing-api"})
+    assert refused.status_code == 422, refused.text
+
+
+async def test_a_work_item_title_is_not_shown_to_someone_who_lost_access(
+    client: AsyncClient,
+    org: str,
+    app: Any,
+    offline: Path,  # noqa: F811
+) -> None:
+    from tranibor_api.db.models import WorkItem
+    from tranibor_api.db.session import session_scope
+
+    person = await _person(client, app)
+    await _ready(client)
+    project = await make_project(client, "billing-api")
+    item = await _work_item(client, project)
+    opened = (await _open_about(person, {"kind": "work_item", "ref": item["tracker_key"]})).json()
+    shown = (await person.get(f"{ME}/conversations")).json()["items"]
+    assert shown[0]["scope_name"] == f"{item['tracker_key']} Credit notes"
+
+    # The item is now marked with a knowledge base the person does not read.
+    async with session_scope(orgs="*") as session:
+        row = await session.get(WorkItem, item["id"])
+        assert row is not None
+        row.restricted_knowledge = ["hr"]
+    hidden = (await person.get(f"{ME}/conversations")).json()["items"]
+    assert [c["id"] for c in hidden] == [opened["id"]]
+    assert hidden[0]["scope_name"] is None
+    assert hidden[0]["scope_ref"] == item["id"]
+    one = (await person.get(f"{ME}/conversations/{opened['id']}")).json()
+    assert one["scope_name"] is None
+
+
+async def test_a_project_name_is_not_shown_to_someone_who_cannot_read_it_now(
+    client: AsyncClient,
+    org: str,
+    app: Any,
+    offline: Path,  # noqa: F811
+) -> None:
+    from tranibor_api.db.models import AgentSessionRecord
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.rbac import Principal, Role
+    from tranibor_api.services.conversation_scope import with_scope_names
+
+    person = await _person(client, app)
+    await _ready(client)
+    project = await make_project(client, "billing-api")
+    opened = (await _open_about(person, {"kind": "project", "ref": project["id"]})).json()
+    async with session_scope(orgs="*") as session:
+        record = (
+            await session.execute(select(AgentSessionRecord).where(AgentSessionRecord.id == opened["id"]))
+        ).scalar_one()
+        member = Principal(user_id="u", email=PERSON, org_roles={"northwind": Role.CONTRIBUTOR})
+        gone = Principal(user_id="u", email=PERSON, org_roles={"contoso": Role.CONTRIBUTOR})
+        assert await with_scope_names(session, member, [record]) == {record.id: "billing-api"}
+        assert await with_scope_names(session, gone, [record]) == {}
+
+
+def test_the_scope_index_is_in_the_migration_and_the_model(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import pathlib
+
+    from alembic import command
+    from alembic.config import Config
+    from sqlalchemy import create_engine, inspect
+    from tranibor_api.config import get_settings
+    from tranibor_api.db.models import AgentSessionRecord
+
+    columns = ["user_id", "scope_kind", "scope_ref", "last_activity_at"]
+    api = pathlib.Path(__file__).resolve().parents[1]
+    database = tmp_path / "scope.db"
+    monkeypatch.setenv("TRANIBOR_DATABASE_URL", f"sqlite+aiosqlite:///{database}")
+    get_settings.cache_clear()
+    config = Config(str(api / "alembic.ini"))
+    config.set_main_option("script_location", str(api / "src" / "tranibor_api" / "migrations"))
+    config.set_main_option("sqlalchemy.url", f"sqlite:///{database}")
+    command.upgrade(config, "7d2b5e9a1c34")
+    indexes = inspect(create_engine(f"sqlite:///{database}")).get_indexes("agent_sessions")
+    assert [i["column_names"] for i in indexes if i["name"] == "ix_agent_sessions_user_scope"] == [columns]
+    command.downgrade(config, "4c8e1a7d2f90")
+    indexes = inspect(create_engine(f"sqlite:///{database}")).get_indexes("agent_sessions")
+    assert "ix_agent_sessions_user_scope" not in {i["name"] for i in indexes}
+    model = {i.name: [c.name for c in i.columns] for i in AgentSessionRecord.__table__.indexes}
+    assert model["ix_agent_sessions_user_scope"] == columns
+    get_settings.cache_clear()

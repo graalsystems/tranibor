@@ -148,6 +148,7 @@ class ConversationSummary(Dto):
     installation_id: str | None = None
     #: What it is about (ADR 0230): everything (`organisation`), one project or one work item.
     scope_kind: Literal["organisation", "project", "work_item"] = "organisation"
+    #: The project's id or the work item's id, never a name or a key (they can be renamed).
     scope_ref: str | None = None
     #: The project's name or the work item's title, for a list; null for `organisation`.
     scope_name: str | None = None

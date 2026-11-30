@@ -10,6 +10,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -26,6 +27,10 @@ class AgentSessionRecord(Base, PkMixin, TimestampMixin):
     when it closes; its transcript is `agent_session_events`."""
 
     __tablename__ = "agent_sessions"
+    # "My discussions about this", newest first: the list of a person filtered by scope (ADR 0230).
+    __table_args__ = (
+        Index("ix_agent_sessions_user_scope", "user_id", "scope_kind", "scope_ref", "last_activity_at"),
+    )
 
     org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
     project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
@@ -64,7 +69,8 @@ class AgentSessionRecord(Base, PkMixin, TimestampMixin):
     #: What the surface that opened the conversation told the agent: a hint, never a resolved subject.
     context: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
     #: What the discussion is about (ADR 0230): `organisation` (everything), `project` (`scope_ref` is its
-    #: slug) or `work_item` (`scope_ref` is its key). Chosen when it opens and never changed.
+    #: id) or `work_item` (`scope_ref` is its id; names and keys are read on show). Chosen when it opens,
+    #: never changed.
     scope_kind: Mapped[str] = mapped_column(String(16), default="organisation", server_default="organisation")
     scope_ref: Mapped[str | None] = mapped_column(String(255), nullable=True)
     #: The subjects a resolver tool attested in this conversation, indexed for erasure.

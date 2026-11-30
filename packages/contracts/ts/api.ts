@@ -1762,7 +1762,7 @@ export type ConversationSummary = {
   installation_id?: string | null;
   /** what the discussion is about (ADR 0230): everything, one project, one work item */
   scope_kind?: "organisation" | "project" | "work_item";
-  /** the project's slug or the work item's id; null for `organisation` */
+  /** the project's id or the work item's id (ids, never names: a slug or a key can be renamed); null for `organisation` */
   scope_ref?: string | null;
   /** the project's name or the work item's key and title, for a list */
   scope_name?: string | null;

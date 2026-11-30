@@ -1565,6 +1565,16 @@
      "agent_sessions.user_id"
     ],
     false
+   ],
+   [
+    "ix_agent_sessions_user_scope",
+    [
+     "agent_sessions.user_id",
+     "agent_sessions.scope_kind",
+     "agent_sessions.scope_ref",
+     "agent_sessions.last_activity_at"
+    ],
+    false
    ]
   ],
   "primary_key": [

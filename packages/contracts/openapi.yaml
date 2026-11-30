@@ -4427,7 +4427,7 @@ paths:
         - { $ref: "#/components/parameters/Cursor" }
         - { $ref: "#/components/parameters/Limit" }
         - { name: scope_kind, in: query, required: false, schema: { type: string, enum: [organisation, project, work_item] }, description: "Only the discussions about everything, a project or a work item (ADR 0230)." }
-        - { name: scope_ref, in: query, required: false, schema: { type: string, maxLength: 255 }, description: "Only those about this project (slug) or work item (id or key); with `scope_kind`." }
+        - { name: scope_ref, in: query, required: false, schema: { type: string, maxLength: 255 }, description: "Only those about this project (id, slug or `org:slug`) or work item (id or key), looked up among the caller's organisations; with `scope_kind`. A key present in two of them is refused (404)." }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ConversationPage" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -8961,7 +8961,7 @@ components:
         agent_version: { type: integer }
         installation_id: { type: [string, "null"] }
         scope_kind: { type: string, enum: [organisation, project, work_item], description: "what the discussion is about (ADR 0230): everything, one project, one work item" }
-        scope_ref: { type: [string, "null"], description: "the project's slug or the work item's id; null for `organisation`" }
+        scope_ref: { type: [string, "null"], description: "the project's id or the work item's id (ids, never names: a slug or a key can be renamed); null for `organisation`" }
         scope_name: { type: [string, "null"], description: "the project's name or the work item's key and title, for a list" }
         pending_proposals: { type: integer, description: "actions this conversation proposed that wait for the person's Confirm or Cancel" }
         org: { type: [string, "null"], description: "the slug of the organisation the conversation belongs to" }
