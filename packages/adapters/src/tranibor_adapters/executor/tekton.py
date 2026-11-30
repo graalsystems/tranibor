@@ -45,8 +45,9 @@ from tranibor_core.domain import (
     utcnow,
 )
 from tranibor_core.egress_gate import EgressGate
+from tranibor_core.runtime_class import executor_runtime_refusal
 
-from ..errors import ConfigurationError, UpstreamError
+from ..errors import ConfigurationError, RuntimeClassRefusedError, UpstreamError
 from . import egress_gate, separate_agent
 from .isolation import refuse_unless_separate
 
@@ -208,6 +209,9 @@ class TektonExecutor:
     async def start(self, spec: StageJobSpec) -> ExecRef:
         """Idempotent: if the PipelineRun already exists, it is reused."""
         refuse_unless_separate(str(self.kind), self.capabilities, spec)
+        # Before anything is written: under gVisor no step of the agent stage starts (#2361).
+        if (refusal := executor_runtime_refusal("tekton", spec.runtime_class)) is not None:
+            raise RuntimeClassRefusedError(refusal)
         if spec.agent_container is not None:
             raise ConfigurationError(
                 "a hosted agent's container runs beside the runner in one pod (ADR 0080), which "

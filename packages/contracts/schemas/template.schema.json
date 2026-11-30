@@ -27,20 +27,22 @@
       "properties": {
         "connectors": {
           "type": "object",
-          "additionalProperties": { "type": "string" },
-          "if": { "required": ["tracker"] },
-          "then": {
-            "properties": {
-              "tracker": {
-                "$comment": "under `then`, not `properties`: a typed optional key beside a string index does not compile in TypeScript",
-                "anyOf": [
-                  { "pattern": "^plugin:[a-z0-9][a-z0-9-]{0,62}/[a-z0-9][a-z0-9-]{0,62}$" },
-                  { "not": { "pattern": "^plugin:" } }
-                ]
-              }
+          "patternProperties": {
+            "^tracker$": {
+              "$comment": "a pattern, not `properties`: a typed optional key beside a string index does not compile in TypeScript; each choice is a tracker type, or `plugin:<plugin>/<server>` and nothing else starting with `plugin:`",
+              "anyOf": [
+                { "type": "string", "pattern": "^(?!plugin:)|^plugin:[a-z0-9][a-z0-9-]{0,62}/[a-z0-9][a-z0-9-]{0,62}$" },
+                {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": { "type": "string", "pattern": "^(?!plugin:)|^plugin:[a-z0-9][a-z0-9-]{0,62}/[a-z0-9][a-z0-9-]{0,62}$" }
+                }
+              ]
             }
           },
-          "description": "kind → expected type, e.g. tracker: github-issues; the tracker may be `plugin:<plugin>/<server>`, the server of a plugin that declares `implements: [tracker]` (ADR 0093, S43-05b; checked when the plugin is validated, run by S43-07)"
+          "additionalProperties": { "type": "string" },
+          "description": "kind → expected type, e.g. tracker: github-issues; the tracker may be `plugin:<plugin>/<server>`, the server of a plugin that declares `implements: [tracker]` (ADR 0093, S43-05b; checked when the plugin is validated, run by S43-07), or a list of such choices in order of preference: the project gets the first one the organisation can use (ADR 0233)"
         },
         "cluster_capabilities": { "type": "array", "items": { "type": "string" } },
         "azure_capabilities": {
