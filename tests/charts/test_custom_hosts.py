@@ -72,7 +72,7 @@ def _canonical_api_paths() -> list[tuple[str, str, str]]:
 def test_off_by_default_renders_nothing_and_changes_no_guard() -> None:
     documents = _documents()
     assert not [d for d in documents if d["metadata"]["name"].startswith("choregos-host-")]
-    assert _public_hosts(documents) == ["api.choregos.local", "hooks.choregos.local"]
+    assert _public_hosts(documents) == ["api.tranibor.local", "hooks.tranibor.local"]
 
 
 def test_a_plain_ingress_routes_the_console_and_the_api_like_the_canonical_host() -> None:
@@ -151,7 +151,7 @@ def test_the_gateway_defaults_to_the_canonical_hosts() -> None:
 
 def test_the_hosts_are_public_names_for_the_api_guard() -> None:
     """Routed is public, proved or not: the run's API stays closed on the host from the first request."""
-    assert _public_hosts(_hosts("ingress")) == ["api.choregos.local", "hooks.choregos.local", HOST]
+    assert _public_hosts(_hosts("ingress")) == ["api.tranibor.local", "hooks.tranibor.local", HOST]
 
 
 def test_each_host_gets_its_own_objects() -> None:
@@ -179,10 +179,10 @@ def test_without_a_certificate_the_operator_brings_the_secret() -> None:
         ([f"global.customHosts.hosts={{{HOST}:8443}}", ISSUER], "not a bare lower-case DNS name"),
         (["global.customHosts.hosts={Agentic.Client.com}", ISSUER], "not a bare lower-case DNS name"),
         (["global.customHosts.hosts={localhost}", ISSUER], "not a bare lower-case DNS name"),
-        (["global.customHosts.hosts={api.choregos.local}", ISSUER], "is already routed by global.apiUrl"),
-        (["global.customHosts.hosts={app.choregos.local}", ISSUER], "is already routed by global.publicUrl"),
+        (["global.customHosts.hosts={api.tranibor.local}", ISSUER], "is already routed by global.apiUrl"),
+        (["global.customHosts.hosts={app.tranibor.local}", ISSUER], "is already routed by global.publicUrl"),
         (
-            ["global.customHosts.hosts={hooks.choregos.local}", ISSUER],
+            ["global.customHosts.hosts={hooks.tranibor.local}", ISSUER],
             "is already routed by tranibor-api.ingress.hostnames",
         ),
         (

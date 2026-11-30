@@ -6,7 +6,7 @@ export default defineConfig({
     alias: {
       // The editor's API exists only inside the editor: the tests run against a scriptable fake.
       vscode: resolve(import.meta.dirname, "./tests/fakes/vscode.ts"),
-      "@choregos/contracts/api": resolve(import.meta.dirname, "../../packages/contracts/ts/api.ts"),
+      "@tranibor/contracts/api": resolve(import.meta.dirname, "../../packages/contracts/ts/api.ts"),
     },
   },
   test: {

@@ -69,7 +69,7 @@ SKILL_FIELDS_EXTENSION = "https://tranibor.dev/a2a/extensions/skill-fields/v1"
 ORG = "smoke"
 TOKEN = "smoke-a2a-token"  # noqa: S105 - the fake door's own, valid nowhere else
 CARD: dict[str, Any] = {
-    "name": "Choregos — smoke",
+    "name": "Tranibor — smoke",
     "url": "",
     "version": "0",
     "skills": [

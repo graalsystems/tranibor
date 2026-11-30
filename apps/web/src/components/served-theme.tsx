@@ -12,7 +12,7 @@ type State = { theme: ServedTheme; apply: (theme: ServedTheme) => void; hostOrg:
 const ServedThemeContext = createContext<State | null>(null);
 
 /** The id of the `<style>` the layout renders: the organisation swap rewrites its text. */
-export const THEME_STYLE_ID = "choregos-theme";
+export const THEME_STYLE_ID = "tranibor-theme";
 
 /**
  * The theme the layout fetched on the server (the instance's), for everything that draws a name, a

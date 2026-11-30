@@ -53,5 +53,5 @@ def test_the_package_has_no_root_entry_that_would_re_export_both_modules() -> No
     assert "main" not in manifest
     assert "types" not in manifest
     web_paths = json.loads((WEB / "tsconfig.json").read_text(encoding="utf-8"))["compilerOptions"]["paths"]
-    assert "@choregos/contracts" not in web_paths
-    assert web_paths["@choregos/contracts/*"] == ["../../packages/contracts/ts/*"]
+    assert "@tranibor/contracts" not in web_paths
+    assert web_paths["@tranibor/contracts/*"] == ["../../packages/contracts/ts/*"]
