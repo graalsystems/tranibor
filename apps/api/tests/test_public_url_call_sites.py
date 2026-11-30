@@ -25,6 +25,10 @@ PER_ORGANISATION = {
     "apps/api/src/tranibor_api/mcp/transport.py": (2, "allowed origins + fallback of the 401's `base`"),
     "apps/api/src/tranibor_api/services/conversation_actions.py": (1, "fallback of the `base` argument"),
     "apps/api/src/tranibor_api/services/conversation_launches.py": (1, "fallback of the `base` argument"),
+    "apps/api/src/tranibor_api/services/conversation_platform.py": (
+        1,
+        "the door context's `base` for the read tools: no request in a background turn, so canonical (#2452)",
+    ),
     "apps/orchestrator/src/tranibor_orchestrator/activities/base.py": (1, "`console_base`, the one reader"),
     "apps/orchestrator/src/tranibor_orchestrator/activities/findings.py": (2, "a parameter's name"),
     "apps/orchestrator/src/tranibor_orchestrator/markdown.py": (4, "a parameter's name: `console_base`"),
