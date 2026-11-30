@@ -77,7 +77,7 @@ and sign-in, the demonstration fakes) stay refused whatever the profile.
 {{- $truthy := list "1" "true" "yes" "on" "y" "t" }}
 {{- if has (lower (toString ($g.fakes | default false))) $truthy }}{{ $fautes = append $fautes "global.fakes" }}{{ end }}
 {{- $runnerEnv := ((index .Values "orchestrator" | default dict).runner | default dict).env | default dict }}
-{{- /* Under either name (ADR 0226, R9b): a runner reads CHOREGOS_FAKES as TRANIBOR_FAKES. */}}
+{{- /* Under either name (ADR 0226, R9b; former name, read until 0.32.0 (ADR 0226)): a runner reads CHOREGOS_FAKES as TRANIBOR_FAKES. */}}
 {{- range $fakesName := list "TRANIBOR_FAKES" "CHOREGOS_FAKES" }}
 {{- if has (lower (toString (get $runnerEnv $fakesName | default false))) $truthy }}{{ $fautes = append $fautes (printf "tranibor-orchestrator.runner.env.%s" $fakesName) }}{{ end }}
 {{- end }}
