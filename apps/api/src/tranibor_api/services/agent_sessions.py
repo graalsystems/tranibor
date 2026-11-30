@@ -20,6 +20,7 @@ idempotent: a session closed twice is closed once.
 
 from __future__ import annotations
 
+import functools
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -68,6 +69,7 @@ from ..schemas.agent_sessions import (
     AgentSessionEventDto,
 )
 from ..secret_store import get_secret_store
+from .conversation_steps import Emit, finished, observing, shown
 from .events import persist_event
 from .identity_exchange import SERVICE, USER_CONSENT, USER_EXCHANGE, Acting
 from .model_stream import OnDelta, StreamRefused, stream_completion
@@ -79,6 +81,7 @@ if TYPE_CHECKING:
     from ..rbac import Principal
     from ..schemas import AgentSpec
     from .broker import BrokerTool
+    from .conversation_extras import ConversationExtras
 
 log = get_logger(__name__)
 
@@ -479,6 +482,8 @@ async def respond(
     *,
     turn_key: str | None = None,
     on_delta: OnDelta | None = None,
+    emit: Emit | None = None,
+    wants: frozenset[str] = frozenset(),
 ) -> AgentResponse:
     """One response of the session: the person's input, the agent's loop, what it said.
 
@@ -569,12 +574,15 @@ async def respond(
 
     identities = await identities_of(session, record, spec)
 
+    # S63-52: a conversation shows its work (steps, numbered sources, proposals) and journals it as labels.
+    observer = observing(record, session, extras, emit, wants)
+
+    dispatch = functools.partial(_dispatch, session, record, project, tools, extras, identities)
+
     async def call_tool(name: str, arguments: dict[str, Any]) -> str:
         await cancel_if_requested(session, record)
         made["tool_calls"] += 1
-        if extras.serves(name):
-            return await extras.call(session, name, arguments)
-        return await call_session_tool(session, record, project, tools[name], arguments, identities)
+        return await shown(observer, name, arguments, dispatch)
 
     async def on_event(type_: str, payload: dict[str, Any]) -> None:
         await journal(session, record, type_, payload)
@@ -616,6 +624,7 @@ async def respond(
             code = "budget_exceeded" if budget_refusal(str(exc)) else "model_error"
             error = AgentResponseError(code=code, message=str(exc)[:500])
         await meter.close()
+        await finished(observer)
         return await _book_the_response(session, record, response_id, messages, outcome, error)
     except Exception as failure:
         # Calls were made (and the journal may hold their lines) but the response is not booked:
@@ -629,6 +638,22 @@ async def respond(
             **made,
         )
         raise
+
+
+async def _dispatch(
+    session: AsyncSession,
+    record: AgentSessionRecord,
+    project: Project,
+    tools: dict[str, Any],
+    extras: ConversationExtras,
+    identities: Mapping[str, str],
+    name: str,
+    arguments: dict[str, Any],
+) -> str:
+    """One tool call: the conversation's own tools, else the session's."""
+    if extras.serves(name):
+        return await extras.call(session, name, arguments)
+    return await call_session_tool(session, record, project, tools[name], arguments, identities)
 
 
 async def _gateway_key(session: AsyncSession, record: AgentSessionRecord, turn_key: str | None) -> str:

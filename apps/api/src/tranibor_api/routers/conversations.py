@@ -38,6 +38,7 @@ from ..schemas.agent_sessions import (
 from ..services.assistant_conversations import require_audience
 from ..services.conversation_assistant import with_assistant
 from ..services.conversation_signals import with_signals
+from ..services.conversation_steps import attach_to_messages
 from ..services.conversation_turns import cancel_turn, refuse_if_not_allowed
 from ..services.conversations import (
     conversation_of,
@@ -86,7 +87,9 @@ async def list_my_conversations(session: Db, principal: Me, page: Pagination) ->
 )
 async def get_my_conversation(conversation_id: str, session: Db, principal: Me) -> Conversation:
     record = await mine(session, principal, conversation_id)
-    return (await with_assistant(session, [record], [conversation_of(record)]))[0]
+    conversation = conversation_of(record)
+    await attach_to_messages(session, conversation)
+    return (await with_assistant(session, [record], [conversation]))[0]
 
 
 @router.delete(
@@ -118,7 +121,7 @@ async def send_my_conversation_message(
     if is_running(conversation_id):
         raise conflict(f"a turn of conversation {conversation_id} is already running")
     await release_connection(session)  # the turn reads the conversation from a session of its own
-    run = start_turn(principal, conversation_id, body.input)
+    run = start_turn(principal, conversation_id, body.input, body.events)
     if body.stream:
         return EventSourceResponse(_sent(run, detach=body.detach))
     return await _answered(run)
