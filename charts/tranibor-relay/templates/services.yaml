@@ -1,17 +1,17 @@
-{{- include "choregos-relay.validate" . }}
-{{- $fullname := include "choregos-relay.fullname" . }}
+{{- include "tranibor-relay.validate" . }}
+{{- $fullname := include "tranibor-relay.fullname" . }}
 {{- $passthrough := .Values.passthrough }}
 {{- /*
 The passthrough Service: 443, TCP, to the SNI listener. The wildcard record `*.<relay-domain>` points
 at its address. Nothing in front of the relay terminates or rewrites the stream (ADR 0244 §4): an
-annotation that would fails the render (`choregos-relay.passthroughAnnotations`), and the port carries
+annotation that would fails the render (`tranibor-relay.passthroughAnnotations`), and the port carries
 no application protocol, which some proxies read as leave to parse it.
 */ -}}
 apiVersion: v1
 kind: Service
 metadata:
   name: {{ $fullname }}-sni
-  labels: {{- include "choregos-relay.labels" . | nindent 4 }}
+  labels: {{- include "tranibor-relay.labels" . | nindent 4 }}
     app.kubernetes.io/component: relay
   {{- with $passthrough.annotations }}
   annotations: {{- toYaml . | nindent 4 }}
@@ -27,7 +27,7 @@ spec:
   {{- with $passthrough.loadBalancerSourceRanges }}
   loadBalancerSourceRanges: {{- toYaml . | nindent 4 }}
   {{- end }}
-  selector: {{- include "choregos-relay.selectorLabels" . | nindent 4 }}
+  selector: {{- include "tranibor-relay.selectorLabels" . | nindent 4 }}
   ports:
     - name: sni
       port: 443
@@ -43,7 +43,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: {{ $fullname }}-own
-  labels: {{- include "choregos-relay.labels" . | nindent 4 }}
+  labels: {{- include "tranibor-relay.labels" . | nindent 4 }}
     app.kubernetes.io/component: relay
   {{- with $own.annotations }}
   annotations: {{- toYaml . | nindent 4 }}
@@ -53,7 +53,7 @@ spec:
   {{- if ne $own.type "ClusterIP" }}
   externalTrafficPolicy: {{ $own.externalTrafficPolicy }}
   {{- end }}
-  selector: {{- include "choregos-relay.selectorLabels" . | nindent 4 }}
+  selector: {{- include "tranibor-relay.selectorLabels" . | nindent 4 }}
   ports:
     - name: own
       port: {{ int $own.port }}

@@ -26,7 +26,15 @@ import httpx
 import pytest
 from tranibor_adapters.fakes import FakeHostedAgent
 from tranibor_adapters.fakes.mcp import FakeMcpServer
-from tranibor_contracts import ContextPack, McpServerRef, StageInput, StageStatus, ToolsRef, artifact_digest
+from tranibor_contracts import (
+    ContextPack,
+    McpServerRef,
+    StageInput,
+    StageStatus,
+    ToolsRef,
+    artifact_digest,
+    wire,
+)
 from tranibor_contracts.enums import RunCredential, SubscriptionProvider
 from tranibor_core.hosted import LOOPBACK_KEY, loopback_url
 from tranibor_core.subscription_credentials import SCRUBBED, shapes_in
@@ -122,7 +130,7 @@ class Platform:
         route = request.url.path.split(f"/runs/{self.stage_input.run_id}", 1)[-1]
         if route.startswith("/outputs/"):
             # What `routers/internal.py` does: the bytes received must hash to the digest announced.
-            if request.headers.get("x-choregos-digest") != (received := artifact_digest(body)):
+            if wire.read_header(request.headers, "Digest") != (received := artifact_digest(body)):
                 return httpx.Response(422, json={"detail": f"the bytes received hash to {received}"})
             self.outputs.append((route.removeprefix("/outputs/"), body))
             return httpx.Response(200, json={"digest": received, "size": len(body)})
@@ -420,7 +428,7 @@ async def test_push_refused_when_the_diff_holds_the_token(
     branches = subprocess.run(
         ["git", "ls-remote", "--heads", str(toy_repo)], capture_output=True, text=True, check=True
     ).stdout
-    assert "choregos/1-total" not in branches, "nothing was pushed"
+    assert stage_input.delivery.repo.work_branch not in branches, "nothing was pushed"
     assert outcome.result is not None and outcome.result.status is StageStatus.FAILED
     assert outcome.result.reason == "subscription_credential_in_diff"
     assert CANARY not in json.dumps(push) and SHAPED not in json.dumps(push)
@@ -478,7 +486,7 @@ async def test_push_refused_when_the_history_hides_the_token(
     monkeypatch.setenv(TOKEN_VARIABLE, CANARY)
     settings = _subscription(runner_settings, confinement="off", git_dir_root=tmp_path / "git")
     git_dir = git_dir_for(settings.workspace, settings.git_dir_root)
-    branch = "choregos/1-total"
+    branch = stage_input.delivery.repo.work_branch
     script = ["sh", "-c", HIDDEN_IN_HISTORY[hiding], hiding, str(git_dir), branch, ECHO]
     agent_script({"turns": [{"runs": [script], "result": valid_result()}]}, stage_input, settings.workspace)
     client = FakeInternalClient(stage_input)
@@ -527,8 +535,8 @@ async def test_an_output_holding_the_token_is_not_uploaded(
     run is stored as it was made."""
     monkeypatch.setenv(TOKEN_VARIABLE, CANARY)
     writes = [
-        {"path": ".choregos/outputs/notes.md", "content": f"the token is {leaked}\n"},
-        {"path": ".choregos/outputs/clean.md", "content": "nothing to hide\n"},
+        {"path": ".tranibor/outputs/notes.md", "content": f"the token is {leaked}\n"},
+        {"path": ".tranibor/outputs/clean.md", "content": "nothing to hide\n"},
     ]
     agent_script(
         {"turns": [{"writes": writes, "result": valid_result()}]}, stage_input, runner_settings.workspace
@@ -748,7 +756,7 @@ async def test_a_gateway_run_is_unchanged(
                     "messages": [f"said {CANARY}"],
                     "writes": [
                         {"path": "src/orders.py", "content": f"TOKEN = '{CANARY}'\n"},
-                        {"path": ".choregos/outputs/notes.md", "content": f"said {CANARY}\n"},
+                        {"path": ".tranibor/outputs/notes.md", "content": f"said {CANARY}\n"},
                     ],
                     "result": valid_result(),
                 }
@@ -774,4 +782,4 @@ async def test_a_gateway_run_is_unchanged(
     branches = subprocess.run(
         ["git", "ls-remote", "--heads", str(toy_repo)], capture_output=True, text=True, check=True
     ).stdout
-    assert "choregos/1-total" in branches
+    assert stage_input.delivery.repo.work_branch in branches

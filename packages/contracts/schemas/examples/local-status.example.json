@@ -26,11 +26,11 @@
   },
   "backups": {
     "last": "2026-11-25T22:00:04Z",
-    "location": "/home/user/.local/share/choregos/backups"
+    "location": "/home/user/.local/share/tranibor/backups"
   },
   "checks": [
     { "name": "engine", "ok": true, "detail": "Docker Engine 27.3.1, Compose v2.29.7" },
-    { "name": "data_dir", "ok": true, "detail": "/home/user/.local/share/choregos, secrets.env and the owner key at mode 0600" },
+    { "name": "data_dir", "ok": true, "detail": "/home/user/.local/share/tranibor, secrets.env and the owner key at mode 0600" },
     { "name": "stack.health", "ok": true, "detail": "7 services running, 6 healthy, 1 without a health check" },
     { "name": "runner.door", "ok": true, "detail": "the runner polls the loopback door, protocol 2" },
     { "name": "relay.protocol", "ok": true, "detail": "the relay serves protocols 1 to 1; this agent speaks 1" }

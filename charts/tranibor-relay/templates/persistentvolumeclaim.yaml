@@ -8,8 +8,8 @@ before its time nor keeps one past it.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: {{ include "choregos-relay.fullname" . }}-metadata
-  labels: {{- include "choregos-relay.labels" . | nindent 4 }}
+  name: {{ include "tranibor-relay.fullname" . }}-metadata
+  labels: {{- include "tranibor-relay.labels" . | nindent 4 }}
 spec:
   accessModes: {{- toYaml $persistence.accessModes | nindent 4 }}
   {{- with $persistence.storageClass }}

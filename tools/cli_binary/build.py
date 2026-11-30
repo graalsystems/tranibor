@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Builds a Tranibor program as ONE native, self-contained file with Nuitka (S62-07, S89-26).
 
-    python tools/cli_binary/build.py                    # the `choregos` CLI of this machine, into dist/cli/
-    python tools/cli_binary/build.py --target outpost   # `choregos-outpost`, into dist/outpost/
+    python tools/cli_binary/build.py                    # the `tranibor` CLI of this machine, into dist/cli/
+    python tools/cli_binary/build.py --target outpost   # `tranibor-outpost`, into dist/outpost/
     python tools/cli_binary/build.py --out some/dir     # elsewhere
     python tools/cli_binary/build.py --manylinux        # Linux: in the manylinux_2_28 image (docker)
     make cli-binary / make outpost-binary               # the latter on Linux, the former elsewhere
 
-Two targets. `cli` is the `choregos` command line (S62-07, ADR 0151), for five platforms. `outpost` is
-`choregos-outpost`, a person's runner (S89-26, ADR 0240): the daemon, and the runner it starts as a process
+Two targets. `cli` is the `tranibor` command line (S62-07, ADR 0151), for five platforms. `outpost` is
+`tranibor-outpost`, a person's runner (S89-26, ADR 0240): the daemon, and the runner it starts as a process
 of its own in native mode (ADR 0240 §10), in one file (`outpost_entry.py` hands `runner …` to the runner and
 everything else to the daemon). It is built for Linux and macOS only: on Windows the daemon's journal and the
 runner's launcher are POSIX-only, and the build points to WSL2 or the runner's container instead.
@@ -109,23 +109,20 @@ PYGMENTS_LEFT_OUT = ("[a-oq-z]*", "p[a-xz]*", "py[a-su-z]*", "_[a-ln-z]*", "_m[b
 #: against the instance and `tranibor self update` (S62-08) read `tranibor-cli`'s.
 REQUIRED_METADATA = ("tranibor-cli",)
 
-#: `choregos-outpost`'s file names (S89-26): Linux and macOS, never Windows (ADR 0240 §10).
+#: `tranibor-outpost`'s file names (S89-26): Linux and macOS, never Windows (ADR 0240 §10).
 OUTPOST_TARGETS: dict[tuple[str, str], str] = {
-    ("linux", "x86_64"): "choregos-outpost-linux-x86_64",
-    ("linux", "arm64"): "choregos-outpost-linux-arm64",
-    ("macos", "arm64"): "choregos-outpost-macos-arm64",
-    ("macos", "x86_64"): "choregos-outpost-macos-x86_64",
+    target: f"{PREFIX}-outpost-{end}" for target, end in PLATFORMS.items() if target[0] != "windows"
 }
 #: What a person's runner must never carry: it runs what placement sent it, and decides and stores nothing
 #: of the platform's. Never left out with `--nofollow-import-to`: a leak fails the build instead.
 OUTPOST_FORBIDDEN_MODULES = ("tranibor_api", "tranibor_orchestrator", "sqlalchemy", "temporalio")
 NO_WINDOWS_OUTPOST = (
-    "there is no native choregos-outpost for Windows: the daemon's journal and the runner's launcher are "
-    "POSIX-only (ADR 0240 §10). On Windows, run choregos-outpost-linux-x86_64 inside WSL2, or the runner's "
-    "container in docker mode: `choregos local up` starts it there (ADR 0243 §3)."
+    "there is no native tranibor-outpost for Windows: the daemon's journal and the runner's launcher are "
+    "POSIX-only (ADR 0240 §10). On Windows, run tranibor-outpost-linux-x86_64 inside WSL2, or the runner's "
+    "container in docker mode: `tranibor local up` starts it there (ADR 0243 §3)."
 )
 OUTPOST_UNSIGNED = (
-    "choregos-outpost is not signed: no signing certificate exists until BLOCKERS S62-07 is resolved. "
+    "tranibor-outpost is not signed: no signing certificate exists until BLOCKERS S62-07 is resolved. "
     "Nuitka's ad hoc signature is all a macOS binary carries; its sha256 is what a person checks."
 )
 
@@ -215,7 +212,7 @@ CLI = Target(
 
 OUTPOST = Target(
     key="outpost",
-    program="choregos-outpost",
+    program=f"{PREFIX}-outpost",
     files=OUTPOST_TARGETS,
     refused={"windows": NO_WINDOWS_OUTPOST},
     # The daemon, the runner it starts in native mode, and what they import of the workspace: the runner's
@@ -254,7 +251,7 @@ OUTPOST = Target(
         "opentelemetry-sdk",
     ),
     version_file=ROOT / "packages" / "outpost" / "pyproject.toml",
-    description="Choregos outpost daemon and runner",
+    description="Tranibor outpost daemon and runner",
     unsigned=OUTPOST_UNSIGNED,
 )
 

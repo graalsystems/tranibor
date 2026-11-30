@@ -202,7 +202,7 @@ class EventType(StrEnum):
     #: The work item's responsible person changed (ADR 0247 §5): offered, accepted, refused, handed over,
     #: assigned or released. Its data carries the gesture, the states and the people's ids, never the
     #: reason; a marked work item's carries no content (ADR 0114 §6).
-    WORKITEM_RESPONSIBLE_CHANGED = "choregos.workitem.responsible_changed"
+    WORKITEM_RESPONSIBLE_CHANGED = "tranibor.workitem.responsible_changed"
     RUN_QUEUED = "tranibor.run.queued"
     RUN_STARTED = "tranibor.run.started"
     RUN_PROGRESS = "tranibor.run.progress"

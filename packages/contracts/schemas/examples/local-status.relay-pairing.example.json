@@ -27,7 +27,7 @@
   },
   "backups": {
     "last": null,
-    "location": "/home/user/.local/share/choregos/backups"
+    "location": "/home/user/.local/share/tranibor/backups"
   },
   "checks": []
 }

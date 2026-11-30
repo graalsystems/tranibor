@@ -2,7 +2,7 @@
 """A scriptable fake of the platform's side of a personal runner's enrolment (ADR 0005, ADR 0248 §10).
 
 The real routes are the API's (`routers/device_sign_in.py`, `routers/me_runners.py`). This one stands in for
-them where `choregos-outpost personal enrol` is tested without a platform, in memory, one organisation, with a
+them where `tranibor-outpost personal enrol` is tested without a platform, in memory, one organisation, with a
 `FakeDoor` for the door's own verb (a request under `/outposts/v1` is the door's). What it does, it reads from
 `openapi.yaml` where the contract says it: each request body is validated against its schema.
 
@@ -117,7 +117,7 @@ class FakePlatform:
         device_code = secrets.token_urlsafe(32)
         self._codes[device_code] = {"grant": dict(document), "polls": 0, "consumed": False}
         user_code = "BCDF-GHJK"
-        base = "https://choregos.example.com/device"
+        base = "https://tranibor.example.com/device"
         return httpx.Response(
             200,
             json={

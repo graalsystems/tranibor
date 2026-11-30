@@ -125,7 +125,7 @@ async def main() -> int:
         os.environ.pop(variable, None)
     recorder = ConnectRecorder()
     port = await recorder.start()
-    with tempfile.TemporaryDirectory(prefix="choregos-probe-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="tranibor-probe-") as tmp:
         home, cwd = Path(tmp) / "home", Path(tmp) / "work"
         home.mkdir()
         cwd.mkdir()

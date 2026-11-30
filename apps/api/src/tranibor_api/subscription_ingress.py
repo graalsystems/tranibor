@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
+from tranibor_contracts import wire
 from tranibor_core.subscription_credentials import REFUSAL_CODE, SubscriptionCredentialRefusedError, shapes_in
 
 from .errors import PROBLEM_JSON
@@ -31,7 +32,7 @@ METHODS = frozenset({"POST", "PUT", "PATCH"})
 #: The largest body read; a larger one is served unread and logged.
 MAX_SCANNED_BYTES = 16 * 1024 * 1024
 
-logger = get_logger("choregos.subscription_ingress")
+logger = get_logger("tranibor.subscription_ingress")
 
 
 class SubscriptionIngress:
@@ -106,7 +107,7 @@ async def _refuse(send: Send, path: str, labels: list[str]) -> None:
 
     error = SubscriptionCredentialRefusedError("this request to the run's API", labels)
     problem = {
-        "type": f"https://choregos.dev/problems/{REFUSAL_CODE}",
+        "type": f"{wire.PROBLEM_BASE}{REFUSAL_CODE}",
         "title": "Subscription credential refused",
         "status": 422,
         "detail": str(error),

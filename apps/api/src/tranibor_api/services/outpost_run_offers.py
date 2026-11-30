@@ -35,7 +35,7 @@ from ..db.session import ALL_ORGS
 from ..logging import get_logger
 from . import outpost_runs
 
-logger = get_logger("choregos.outposts.run_offers")
+logger = get_logger("tranibor.outposts.run_offers")
 
 #: Why nothing was offered, beyond `services.outpost_runs`' own reasons.
 NO_RUN: Final = "no_run"

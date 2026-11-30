@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""`python -m tranibor_sni_relay`: the relay's command, as `choregos-relay` (`server.main`)."""
+"""`python -m tranibor_sni_relay`: the relay's command, as `tranibor-relay` (`server.main`)."""
 
 from __future__ import annotations
 

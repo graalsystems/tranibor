@@ -114,6 +114,6 @@ that follows from it. Rule since that day: nothing is ✅ without a test that fa
 | [S85](status/S85.md) | Procurement as a first-party plugin, and the files a person hands a work item (ADRs 0201-0202) |
 | [S86](status/S86.md) | Plugin profiles and named server instances: generic agents over decoupled implementations (ADR 0224) |
 | [S87](status/S87.md) | Every executor isolates the agent, and the managed clouds the platform claims are proved (ADR 0227) |
-| [S89](status/S89.md) | Choregos for oneself, on one's own subscription: personal runner, personal installation, relay, phone, events, responsible person (ADRs 0194, 0240-0248) |
+| [S89](status/S89.md) | Tranibor for oneself, on one's own subscription: personal runner, personal installation, relay, phone, events, responsible person (ADRs 0194, 0240-0248) |
 | [owner review](status/owner-review.md) | The owner review of 2026-11-03 |
 | [—](status/outside-backlog.md) | Rows that are not backlog stories, named by their pull request |

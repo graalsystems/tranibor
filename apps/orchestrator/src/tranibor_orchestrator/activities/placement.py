@@ -42,7 +42,7 @@ from tranibor_core.placement import (
     provider_of,
 )
 
-logger = structlog.get_logger("choregos.placement")
+logger = structlog.get_logger("tranibor.placement")
 
 #: The refusal's type: the interpreter escalates it as a configuration a person fixes
 #: (`CONFIGURATION_REFUSALS`).

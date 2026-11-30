@@ -9,8 +9,8 @@
   `relay-metadata-line` under `packages/contracts/schemas/`, and their models in a new
   `packages/contracts/src/tranibor_contracts/relay.py`; the `relay` profile of `deploy/personal/compose.yaml`
   and the relay listener of `deploy/personal/Caddyfile` (both new with ADR 0242's bundle);
-  `choregos local relay` (a new `packages/cli/src/tranibor_cli/local/relay.py`); the readiness item of
-  `apps/api/src/tranibor_api/services/readiness.py`; a new chart `charts/choregos-relay`; two new pages,
+  `tranibor local relay` (a new `packages/cli/src/tranibor_cli/local/relay.py`); the readiness item of
+  `apps/api/src/tranibor_api/services/readiness.py`; a new chart `charts/tranibor-relay`; two new pages,
   `docs/relay.md` and `docs/runbooks/relay-operations.md`. Builds on [ADR 0010](0010-gates-are-mechanisms.md),
   [ADR 0101](0101-governance-the-platform-does-not-enforce-is-refused.md),
   [ADR 0144](0144-the-run-s-api-answers-only-where-runs-are.md) and
@@ -54,7 +54,7 @@ also needs a public address: Teams and Notion deliver webhooks; Slack's Socket M
    Strict pydantic models. A change is a `contract-change` (ADR 0001); it lands in S89-08's contract pull
    request. It is not one of [ADR 0168](0168-the-surfaces-frozen-for-1-0.md)'s five frozen surfaces, but
    installations upgrade when their person chooses: the server serves protocol N and N-1, and refuses an older
-   hello with a problem naming the minimum, which `choregos local doctor` and the readiness page show. Held by
+   hello with a problem naming the minimum, which `tranibor local doctor` and the readiness page show. Held by
    `packages/sni-relay/tests/test_passthrough.py` (a hello of N-1 is served; one of N-2 is refused with the
    minimum).
 3. **The installation dials out, and only to one place.**
@@ -100,12 +100,12 @@ also needs a public address: Teams and Notion deliver webhooks; Slack's Socket M
    the default; the key still never leaves the edge. Held by `tests/relay/test_relay_end_to_end.py` (CI job
    `relay-e2e`, the Pebble test CA and a stub DNS): the console is served at `https://<id>.test` through the
    relay with a certificate issued to the edge's key.
-6. **Random ids, a relay account, pairing by device code.** `choregos local relay enable` runs the agent's
+6. **Random ids, a relay account, pairing by device code.** `tranibor local relay enable` runs the agent's
    pairing: the agent makes its Ed25519 key, asks the relay for a device code, and shows the user code to the
    owner, who enters it in their relay account. The relay then draws an id of 60 random bits, written as 12
    base32 characters, and binds it to the account and the agent's public key. Nobody chooses an id. The command
    writes `TRANIBOR_PUBLIC_URL=https://<id>.<relay-domain>` and recreates the API, the console and the edge;
-   `choregos local relay disable` stops the agent and restores the loopback URL. Passkeys are bound to that
+   `tranibor local relay disable` stops the agent and restores the loopback URL. Passkeys are bound to that
    hostname (ADR 0242 §4). Held by `tests/relay/test_relay_end_to_end.py` (pairing, then a session through the
    relay) and `packages/sni-relay/tests/test_passthrough.py` (the relay draws the id; a pairing request that
    names one is refused as an extra field).
@@ -145,7 +145,7 @@ also needs a public address: Teams and Notion deliver webhooks; Slack's Socket M
     `tests/deploy/test_personal_compose.py::test_the_edge_routes_per_listener`,
     `apps/api/tests/test_owner_sign_in.py` (a `relay` door gets 404 on those paths) and
     `tests/relay/test_relay_end_to_end.py` (internal paths answer 404 through a real relay).
-12. **Anyone may run a relay; GraalSystems runs the default one, elsewhere.** `charts/choregos-relay` deploys a
+12. **Anyone may run a relay; GraalSystems runs the default one, elsewhere.** `charts/tranibor-relay` deploys a
     passthrough listener on the wildcard name, the relay's own host and a database of accounts and
     installations, with no secret in its values. The agent's relay URL is a setting whose default names the
     hosted instance. GraalSystems operates that instance from an operations repository that is neither the core
@@ -223,7 +223,7 @@ Recorded, and not prevented:
 ## Consequences
 
 - A new package, a new contract and a new chart. Stories S89-42 (the server), S89-43 (the agent, the certificate
-  and `choregos local relay`), S89-44 (the chart, `docs/relay.md`, the runbook), S89-47 (scenario 1 end to end
+  and `tranibor local relay`), S89-44 (the chart, `docs/relay.md`, the runbook), S89-47 (scenario 1 end to end
   through the relay, `tests/relay/test_scenario_one.py`) and S89-70 (webhooks) build it. This record proves
   nothing; each guarantee above names the test that will hold it.
 - The relay protocol becomes a long-lived compatibility surface: dropping N-1 too early cuts old installations

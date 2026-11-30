@@ -1,8 +1,8 @@
-"""The native `choregos-outpost` binary's entry point (S89-26): the daemon, and the runner it starts.
+"""The native `tranibor-outpost` binary's entry point (S89-26): the daemon, and the runner it starts.
 
-One file holds both programs of a person's runner (ADR 0240). `choregos-outpost <command>` is the daemon
-(`tranibor_outpost.cli`: `enrol`, `run`, `doctor`, `personal`). `choregos-outpost runner <command>` is the
-runner (`tranibor_runner.cli`, the `choregos-runner` of a Python install): in native mode the daemon starts it
+One file holds both programs of a person's runner (ADR 0240). `tranibor-outpost <command>` is the daemon
+(`tranibor_outpost.cli`: `enrol`, `run`, `doctor`, `personal`). `tranibor-outpost runner <command>` is the
+runner (`tranibor_runner.cli`, the `tranibor-runner` of a Python install): in native mode the daemon starts it
 as a process of its own, with the agent its child (ADR 0240 §10), and a machine without Python runs it from
 the same file. `runner` is no command of the daemon, so the two never meet.
 
@@ -31,7 +31,7 @@ def main() -> None:
             stream.reconfigure(encoding="utf-8")
     which, words = program(sys.argv[1:])
     if which == "runner":
-        sys.argv = ["choregos-runner", *words]
+        sys.argv = ["tranibor-runner", *words]
         from tranibor_runner.cli import main as runner
 
         runner()

@@ -260,7 +260,7 @@ async def _serve(
         try:
             host = DockerRunHost.of(asked)
         except ValueError as error:
-            typer.echo(f"choregos-outpost: {error}", err=True)
+            typer.echo(f"tranibor-outpost: {error}", err=True)
             journal.close()
             return CANNOT_START
     door = uplink.Uplink(
@@ -356,7 +356,7 @@ def _provider_of(context: typer.Context, command: str, vendor: str) -> Subscript
     expected and never repeats what was given, which may be a token typed in the wrong place: neither the
     vendor's word nor any other word or option of the command."""
     expected = ", ".join(f"`{name}`" for name in vendor_secrets.VENDORS)
-    then = " Run `choregos-outpost personal login claude` and paste it when asked, or pipe it in."
+    then = " Run `tranibor-outpost personal login claude` and paste it when asked, or pipe it in."
     if context.args:
         raise _fail(
             f"`personal {command}` takes the vendor's name and nothing else (what else was given is not "
@@ -441,7 +441,7 @@ def personal_enrol(
                 org,
                 identity_dir=settings.identity_dir,
                 wiring=wiring,
-                client_name=f"choregos-outpost on {socket.gethostname()}"[:80],
+                client_name=f"tranibor-outpost on {socket.gethostname()}"[:80],
                 facts={} if no_facts else _facts(),
             )
 

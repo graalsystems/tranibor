@@ -405,7 +405,7 @@ async def decide_device_request(
 def relay_base(settings: Settings) -> str | None:
     """`https://<relay host>`: the installation's public URL when it is https with a host, else `None`.
 
-    A personal installation's public URL is the relay's hostname once `choregos local relay enable` has given
+    A personal installation's public URL is the relay's hostname once `tranibor local relay enable` has given
     it one (ADR 0244 §6); before that it is the loopback console's, which a phone cannot open.
     """
     parts = urlsplit(settings.public_url.strip())
@@ -453,7 +453,7 @@ async def create_my_device_pairing(
         if base is None:
             raise conflict(
                 "this installation is reachable through no relay yet, so a phone could not open the link: "
-                "run `choregos local relay enable` on this computer, then create the pairing again"
+                "run `tranibor local relay enable` on this computer, then create the pairing again"
             )
         now = utcnow()
         # One valid link at a time: the person's earlier pairings no phone has exchanged yet are revoked, in

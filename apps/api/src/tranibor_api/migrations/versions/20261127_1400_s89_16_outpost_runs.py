@@ -105,7 +105,7 @@ WITH CHECK (
 """
 #: What an offer names is written once, at its placement (see the module's docstring).
 FROZEN_FUNCTION = """
-CREATE OR REPLACE FUNCTION choregos_outpost_runs_frozen() RETURNS trigger AS $$
+CREATE OR REPLACE FUNCTION tranibor_outpost_runs_frozen() RETURNS trigger AS $$
 BEGIN
   IF NEW.id IS DISTINCT FROM OLD.id
      OR NEW.org_id IS DISTINCT FROM OLD.org_id
@@ -133,7 +133,7 @@ $$ LANGUAGE plpgsql;
 """
 FROZEN_TRIGGER = (
     f"CREATE TRIGGER {TABLE}_frozen BEFORE UPDATE ON {TABLE} "
-    "FOR EACH ROW EXECUTE FUNCTION choregos_outpost_runs_frozen()"
+    "FOR EACH ROW EXECUTE FUNCTION tranibor_outpost_runs_frozen()"
 )
 
 
@@ -210,7 +210,7 @@ def upgrade() -> None:
 def downgrade() -> None:
     if _postgres():
         op.execute(f"DROP TRIGGER IF EXISTS {TABLE}_frozen ON {TABLE}")
-        op.execute("DROP FUNCTION IF EXISTS choregos_outpost_runs_frozen()")
+        op.execute("DROP FUNCTION IF EXISTS tranibor_outpost_runs_frozen()")
         op.execute(f"DROP POLICY IF EXISTS {TABLE}_update_writers ON {TABLE}")
         op.execute(f"DROP POLICY IF EXISTS {TABLE}_insert_platform ON {TABLE}")
         op.execute(f"DROP POLICY IF EXISTS {TABLE}_personal_owner ON {TABLE}")

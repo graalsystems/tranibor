@@ -20,7 +20,7 @@
     "location": null
   },
   "checks": [
-    { "name": "engine", "ok": false, "detail": "neither the Docker Engine nor a Podman socket answered: install one, then run `choregos local doctor` again" },
-    { "name": "data_dir", "ok": false, "detail": "no data directory yet: `choregos local init` makes it" }
+    { "name": "engine", "ok": false, "detail": "neither the Docker Engine nor a Podman socket answered: install one, then run `tranibor local doctor` again" },
+    { "name": "data_dir", "ok": false, "detail": "no data directory yet: `tranibor local init` makes it" }
   ]
 }

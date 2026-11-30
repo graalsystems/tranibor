@@ -232,7 +232,7 @@ def test_a_personal_runner_policy_is_accepted_now_that_placement_reads_it() -> N
     placement reads it (S89-18, `apps/orchestrator/tests/test_placement.py`), so it is written freely."""
     from tranibor_core.policy import UNENFORCED_GOVERNANCE_CODES, parse_policy, policy_warnings
 
-    head = "apiVersion: choregos/v1\nkind: Policy\nmetadata: {name: p, version: 1}\n"
+    head = "apiVersion: tranibor/v1\nkind: Policy\nmetadata: {name: p, version: 1}\n"
     written = parse_policy(
         head + "sandbox:\n  personal_runner:\n    placement: required\n    credential: [subscription]\n"
     )

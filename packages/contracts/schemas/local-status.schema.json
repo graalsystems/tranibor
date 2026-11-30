@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://choregos.dev/schemas/local-status.schema.json",
+  "$id": "https://tranibor.dev/schemas/local-status.schema.json",
   "title": "LocalStatus",
-  "description": "What `choregos local status|doctor --json` prints of a personal installation (ADR 0242, ADR 0243 §2): the stack, its services, the personal runner, the relay, the backups and the checks. `open --print-url --json` and `relay enable --json` print the same shape with the field that is theirs (`open_url`, `relay.pairing`). It is the only shape the desktop app reads (ADR 0243 §6), from the CLI sidecar of its own release, so the shape is closed. It carries no secret: a runner's providers are announced by name, and a pairing carries its user code, never its device code.",
+  "description": "What `tranibor local status|doctor --json` prints of a personal installation (ADR 0242, ADR 0243 §2): the stack, its services, the personal runner, the relay, the backups and the checks. `open --print-url --json` and `relay enable --json` print the same shape with the field that is theirs (`open_url`, `relay.pairing`). It is the only shape the desktop app reads (ADR 0243 §6), from the CLI sidecar of its own release, so the shape is closed. It carries no secret: a runner's providers are announced by name, and a pairing carries its user code, never its device code.",
   "type": "object",
   "required": [
     "cli_version",
@@ -144,7 +144,7 @@
     },
     "runner": {
       "type": "object",
-      "description": "The personal runner, `choregos-outpost` (ADR 0240), from its pid file and its presence in `/me/runners` (ADR 0243 §4).",
+      "description": "The personal runner, `tranibor-outpost` (ADR 0240), from its pid file and its presence in `/me/runners` (ADR 0243 §4).",
       "required": [
         "state"
       ],
@@ -272,7 +272,7 @@
     },
     "backups": {
       "type": "object",
-      "description": "The last backup `choregos local backup` made, and where backups go.",
+      "description": "The last backup `tranibor local backup` made, and where backups go.",
       "additionalProperties": false,
       "properties": {
         "last": {

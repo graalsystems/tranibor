@@ -27,7 +27,7 @@ computer.
 | `objectstore` | RustFS, the files of work items | — |
 | `egress` | the per-run egress proxy, the `runs` network's one way out | the outside world, the API through the edge |
 | `litellm` (profile `gateway`) | an optional model gateway; runs on the person's subscription need none | a provider |
-| `runner` (profile `runner`) | the person's own runner, `choregos-outpost`: the only container that mounts the Docker socket | the edge, on `runs` |
+| `runner` (profile `runner`) | the person's own runner, `tranibor-outpost`: the only container that mounts the Docker socket | the edge, on `runs` |
 
 No platform container mounts the Docker socket: whoever holds it can `docker inspect` the container
 that carries the person's subscription token
@@ -37,7 +37,7 @@ bundle names it, and no service can be handed one (no `env_file`, no pass-throug
 
 ## Two doors
 
-The edge listens once per door and sets `X-Choregos-Door` from the listener, over whatever a client
+The edge listens once per door and sets `X-Tranibor-Door` from the listener, over whatever a client
 sent. The API reads the door from that header alone, never from `Host`, and answers 421 to a request
 without one (`/healthz` and `/readyz` excepted).
 
@@ -50,20 +50,20 @@ without one (`/healthz` and `/readyz` excepted).
 
 The relay listener (8443 inside the edge) is published nowhere. It accepts a connection only with a
 PROXY v2 header, which carries the phone's address, and announces no HTTP/3. The relay agent that
-reaches it, its certificate by ACME through the passthrough and `choregos local relay` are not built
+reaches it, its certificate by ACME through the passthrough and `tranibor local relay` are not built
 yet (S89-43): until then the listener holds a certificate of the edge's own and no phone can reach it.
 See [Running a relay](relay.md).
 
 ## The data directory
 
-`choregos local init` (S89-28, not built yet) writes one directory, outside the bundle:
+`tranibor local init` (S89-28, not built yet) writes one directory, outside the bundle:
 
 | File | What | Mounted |
 |:--|:--|:--|
 | `secrets.env` | every secret, mode 0600 (the list is `x-secrets-env` in the compose file) | nowhere: compose reads it with `--env-file`, and each service is given only the variables it names |
-| `owner.key` | the private half of the owner key, mode 0600; `choregos local open` signs tickets with it | nowhere |
+| `owner.key` | the private half of the owner key, mode 0600; `tranibor local open` signs tickets with it | nowhere |
 | `owner.pub` | its public half | read-only, into the API alone |
-| `runner/policy.yaml` | the runner's policy: the door it dials (`http://edge:8080`), the door keys it pins, and its `runs` block, whose `network` is `choregos_runs` by default, the bundle's `runs` network | read-only, into the runner (profile `runner`) |
+| `runner/policy.yaml` | the runner's policy: the door it dials (`http://edge:8080`), the door keys it pins, and its `runs` block, whose `network` is `tranibor_runs` by default, the bundle's `runs` network | read-only, into the runner (profile `runner`) |
 | `litellm.yaml` | the gateway's models (profile `gateway`) | read-only, into `litellm` |
 
 `secrets.env` holds the session secret, the database passwords (the superuser's reaches PostgreSQL
@@ -72,11 +72,11 @@ key, the egress proxy's report key, the gateway's master key, the object store's
 key. Compose refuses to start without each one and names the file.
 
 The database, the object store and the edge's certificates live on named volumes
-(`choregos-personal-*`), kept by `down` and deleted by `down -v`.
+(`tranibor-personal-*`), kept by `down` and deleted by `down -v`.
 
 ## Starting it by hand
 
-Until `choregos local up` exists, with a data directory written as above:
+Until `tranibor local up` exists, with a data directory written as above:
 
 ```bash
 export TRANIBOR_VERSION=<the release> TRANIBOR_DATA_DIR=<the data directory> TRANIBOR_OWNER_EMAIL=<you>
@@ -123,7 +123,7 @@ bundle from a shell that exports none.
   run yet (S89-29). And a run on the `runs` network has no way out: an offer names no proxy but one on
   the runner's own loopback (`tranibor_core.offer_environment`), and the daemon gives its runs none, so
   the egress proxy serves nobody and a run on a subscription cannot reach its provider.
-- `choregos local` (init, up, open, status, doctor) is S89-28; the runner beside the stack is S89-29;
+- `tranibor local` (init, up, open, status, doctor) is S89-28; the runner beside the stack is S89-29;
   backups and their restore are S89-30.
 - A runner run natively on the computer, outside the `runner` profile, reaches the door at
   `http://127.0.0.1:8700` while the door's origin is `http://edge:8080`: one of the two must change

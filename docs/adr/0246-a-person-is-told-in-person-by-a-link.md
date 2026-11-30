@@ -45,17 +45,17 @@ console.
   per request when its SLA, 24 hours by default, has passed) goes to the same channel.
 - **The project's Slack message carries buttons that never post back.** `create_human_request` passes two
   `MessageAction`s, "Approve" and "Send back" (`tracker.py:330-331`), and `SlackNotifier` renders each as a
-  button whose `action_id` is `choregos:<id>` (`notify/slack.py:76`). No Slack interactivity endpoint was ever
+  button whose `action_id` is `tranibor:<id>` (`notify/slack.py:76`). No Slack interactivity endpoint was ever
   written: the setup procedure tells the administrator not to enable Interactivity
   (`docs/procedures/connector.notify.slack.md`). The plan's §3.1 (`docs/plan/03-connectors-templates-front.md`)
   announced "Slack Blocks with *Approve / Send back* buttons → `POST /decisions`", and the S3-07 row
   (`docs/plan/status/S3.md`) still claims them delivered. A press does nothing; the open link beside them
-  (`choregos:open`, a URL button) is the only one that works. The Teams notifier already renders the open link
+  (`tranibor:open`, a URL button) is the only one that works. The Teams notifier already renders the open link
   only (`notify/teams.py`, `Action.OpenUrl`).
 - **A notice that failed once killed the act.** Before 2026-09-27 the project's notification was on the critical
   path of `create_human_request`: on a deployment without Slack it rolled back the request and failed the work
   item. Every courtesy since goes through `send_courtesy` (`activities/base.py`), which never raises and says
-  whether it went out (`notified` on the event `choregos.workitem.human_requested`).
+  whether it went out (`notified` on the event `tranibor.workitem.human_requested`).
 - **Phases A to C add things that wait for one person.** A run waits for its work owner's offline runner
   (ADR 0240 §6 and §9; the notice of S89-55). An event addressed to a person becomes a proposal only that
   person's session confirms, or a notice their own rule asks for (ADR 0245 §9 and §11, S89-66 and S89-67). In
@@ -172,7 +172,7 @@ is never a decision.
      for waiting runs. In a personal installation with a relay, the console address is the relay hostname (ADR 0244),
      where a phone signs in with a passkey (ADR 0242 §4).
 
-   A Slack message is a header (the title), a section (the line) and one button, the link (`choregos:open`); an
+   A Slack message is a header (the title), a section (the line) and one button, the link (`tranibor:open`); an
    e-mail is the title as its subject and the line and the link as its body. The kinds join the `kind` of
    `web-push-payload.schema.json`, a contract change as ADR 0194 §3 asks of a new kind (amended below). Held by
    `apps/api/tests/test_personal_notices.py::test_a_canary_in_the_question_reaches_no_channel` (a canary written
@@ -281,7 +281,7 @@ Recorded, and not prevented:
 
 | Alternative | Wins when | Loses when | Verdict |
 |:--|:--|:--|:--|
-| Wire the buttons: a Slack interactivity endpoint that decides for the member whose proven Slack id pressed | one tap from the chat | the vendor's signed user id is not a Choregos session and carries no fresh sign-in; it would amend ADR 0102 §2, ADR 0030 §5, ADR 0170 §1 and ADR 0193 §5 | **Refused**: the buttons go, the link stays |
+| Wire the buttons: a Slack interactivity endpoint that decides for the member whose proven Slack id pressed | one tap from the chat | the vendor's signed user id is not a Tranibor session and carries no fresh sign-in; it would amend ADR 0102 §2, ADR 0030 §5, ADR 0170 §1 and ADR 0193 §5 | **Refused**: the buttons go, the link stays |
 | Send from the act, as `send_courtesy` does for the project's channel | one channel, no table | a slow channel holds the activity; a retried activity sends twice; nothing records whether the person was told | **Refused**: an outbox written with the act |
 | Every channel at once | the person must not miss it | one step told three times, and three third parties hold a copy | **Refused**: the person's order, the next channel only when one cannot take it |
 | A periodic read, as ADR 0194's `web_push_loop` reads `pending_for` | no hook in the writers | a waiting runner and an event notice are in no list, a reminder is an event and not a state, and each channel would repeat the read of what `/me/pending` does list (a step, a proposal, an offered item, ADR 0247 §11) | **Refused** for notices; ADR 0194's read kept for devices |

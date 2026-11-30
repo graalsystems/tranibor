@@ -99,13 +99,13 @@ describe("the device sign-in page", () => {
     vi.mocked(api.deviceRequest).mockResolvedValue({
       ...asking,
       client_kind: "runner",
-      client_name: "choregos-outpost on ada-laptop",
+      client_name: "tranibor-outpost on ada-laptop",
       fingerprint: `SHA256:${"a".repeat(43)}`,
     });
     show();
     expect(
       await screen.findByText(
-        /choregos-outpost on ada-laptop \(a personal runner\)/,
+        /tranibor-outpost on ada-laptop \(a personal runner\)/,
       ),
     ).toBeTruthy();
     expect(screen.getByText(`SHA256:${"a".repeat(43)}`)).toBeTruthy();

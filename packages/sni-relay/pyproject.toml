@@ -18,8 +18,8 @@ dependencies = [
 ]
 
 [project.scripts]
-# What the relay's image runs (`docker/relay.Dockerfile`): `choregos-relay serve` (ADR 0244 §12).
-choregos-relay = "tranibor_sni_relay.server:main"
+# What the relay's image runs (`docker/relay.Dockerfile`): `tranibor-relay serve` (ADR 0244 §12).
+tranibor-relay = "tranibor_sni_relay.server:main"
 
 [build-system]
 requires = ["hatchling"]

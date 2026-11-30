@@ -9,7 +9,7 @@ import { nextPath, ticketIn } from "@/lib/owner-sign-in";
 /**
  * Where the owner of a personal installation signs in, on the computer it runs on (ADR 0242 §4).
  *
- * `choregos local open` (or the desktop app) signs a ticket with the owner key and opens
+ * `tranibor local open` (or the desktop app) signs a ticket with the owner key and opens
  * `http://127.0.0.1:<port>/auth/owner#<ticket>`: the ticket is in the fragment, which the browser never
  * sends to a server, so no server receives or logs it. This page takes it out of the address bar at once
  * (a reload or the history does not hold it), posts it to `POST /auth/owner` and, once signed in, goes on
@@ -58,12 +58,12 @@ export default function OwnerSignInPage() {
       )}
       {state === "missing" && (
         <ErrorNote>
-          This page needs the link <Code>choregos local open</Code> opens. Run it on this computer.
+          This page needs the link <Code>tranibor local open</Code> opens. Run it on this computer.
         </ErrorNote>
       )}
       {state === "refused" && (
         <ErrorNote>
-          This sign-in link has expired or was already used. Run <Code>choregos local open</Code> again.
+          This sign-in link has expired or was already used. Run <Code>tranibor local open</Code> again.
         </ErrorNote>
       )}
       {state === "elsewhere" && (

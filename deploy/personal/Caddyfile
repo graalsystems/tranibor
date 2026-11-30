@@ -2,7 +2,7 @@
 # The edge of a personal installation (ADR 0242 §6): the one service that publishes a port, and the one
 # that names the door a request came through.
 #
-# Two listeners, one per door. Each SETS `X-Choregos-Door` from the listener, replacing whatever the
+# Two listeners, one per door. Each SETS `X-Tranibor-Door` from the listener, replacing whatever the
 # client sent; the API reads the door from that header alone, never from `Host`, which a client through
 # the relay chooses (`apps/api/src/tranibor_api/doors.py`).
 #
@@ -20,7 +20,7 @@
 #
 # Checked by `tests/deploy/test_personal_compose.py`, which reads this file as Caddy routes it.
 {
-	# Nothing reconfigures the edge at run time: a change is a new container (`choregos local up`).
+	# Nothing reconfigures the edge at run time: a change is a new container (`tranibor local up`).
 	admin off
 	# No listener on :80 or :443: each site names its own port.
 	auto_https disable_redirects
@@ -45,7 +45,7 @@
 
 # The loopback door: the computer the installation runs on, and the person's runner on `runs`.
 http://:8080 {
-	request_header X-Choregos-Door loopback
+	request_header X-Tranibor-Door loopback
 
 	@api path /api/* /outposts /outposts/* /mcp /mcp/* /a2a/* /downloads/* /cli/install.sh /cli/install.ps1 /.well-known/oauth-protected-resource* /healthz /readyz
 	handle @api {
@@ -60,7 +60,7 @@ http://:8080 {
 # the relay is set up (S89-43, ACME TLS-ALPN-01 through the passthrough) it is the edge's internal one.
 https://{$TRANIBOR_RELAY_HOST:relay.invalid}:8443 {
 	tls internal
-	request_header X-Choregos-Door relay
+	request_header X-Tranibor-Door relay
 
 	@machines path /outposts /outposts/* /api/v1/internal /api/v1/internal/*
 	handle @machines {

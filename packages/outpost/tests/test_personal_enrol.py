@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""`choregos-outpost personal enrol`: a person enrols their machine with the device flow (S89-85, ADR 0248).
+"""`tranibor-outpost personal enrol`: a person enrols their machine with the device flow (S89-85, ADR 0248).
 
 The platform is the fake one (`FakePlatform`, with its `FakeDoor`), reached without a socket or served on the
 loopback for the command line. What is proved: the device request is a runner's and carries this machine's own
@@ -28,7 +28,7 @@ from typer.testing import CliRunner
 from ._wire import Background
 
 ORG = "acme"
-PLATFORM = "https://choregos.example.com"
+PLATFORM = "https://tranibor.example.com"
 FINGERPRINT = re.compile(FINGERPRINT_PATTERN.strip("^$"))
 
 
@@ -59,7 +59,7 @@ async def _enrol(platform: FakePlatform, state: Path, said: list[str], **changes
                 say=said.append,
                 sleep=_no_wait,
             ),
-            client_name="choregos-outpost on ada-laptop",
+            client_name="tranibor-outpost on ada-laptop",
             facts={"hostname": "ada-laptop", "platform": "linux/amd64"},
         )
 
@@ -77,7 +77,7 @@ async def test_no_session_token_in_the_state_dir_after_enrolment(
     (grant,) = platform.grants
     assert grant == {
         "client_kind": "runner",
-        "client_name": "choregos-outpost on ada-laptop",
+        "client_name": "tranibor-outpost on ada-laptop",
         "org": ORG,
         "fingerprint": own.fingerprint,
     }, "the device request is a runner's, with this machine's own fingerprint"
@@ -90,7 +90,7 @@ async def test_no_session_token_in_the_state_dir_after_enrolment(
 
     # The person was shown what to open and what to compare, and never the session's credential.
     printed = "\n".join(said)
-    assert "https://choregos.example.com/device?user_code=BCDF-GHJK" in printed
+    assert "https://tranibor.example.com/device?user_code=BCDF-GHJK" in printed
     assert own.fingerprint in printed and "BCDF-GHJK" in printed
 
     token = session.token.encode()
@@ -137,7 +137,7 @@ async def test_an_answer_that_echoes_another_fingerprint_is_not_approved(tmp_pat
 async def test_a_sign_in_never_goes_to_a_plain_http_platform(tmp_path: Path) -> None:
     platform = FakePlatform(organisation=ORG)
     with pytest.raises(personal.EnrolmentError, match="plain http"):
-        await _enrol(platform, tmp_path / "state", [], url="http://choregos.example.com")
+        await _enrol(platform, tmp_path / "state", [], url="http://tranibor.example.com")
     assert not platform.received
     assert personal.platform_origin("http://127.0.0.1:8080/console") == "http://127.0.0.1:8080"
 
@@ -152,7 +152,7 @@ def background() -> Iterator[Background]:
 
 
 def test_the_command_line_enrols_and_keeps_no_session(tmp_path: Path, background: Background) -> None:
-    """`choregos-outpost personal enrol --url --org`, against the fake platform served on the loopback."""
+    """`tranibor-outpost personal enrol --url --org`, against the fake platform served on the loopback."""
     platform = FakePlatform(organisation=ORG)
     platform.pending_polls, platform.interval = 0, 1
     origin = background.serve(platform.handle)

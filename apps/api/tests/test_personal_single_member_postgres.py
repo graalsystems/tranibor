@@ -2,7 +2,7 @@
 
 ADR 0242 §2. PostgreSQL only (`TRANIBOR_TEST_DATABASE_URL`): the schema of `python -m tranibor_api.migrate`,
 the non-superuser role the API connects as, which owns the tables, under forced row-level security. The
-trigger `choregos_sole_member()` is what answers here, whoever writes: the members route, a raw `INSERT` sent
+trigger `tranibor_sole_member()` is what answers here, whoever writes: the members route, a raw `INSERT` sent
 by the application's role from a session bounded to another organisation than the first person's, and two
 writers at once. A machine account (ADR 0131) is not a person. The start-up check is run as `uvicorn` runs
 it (`main.lifespan`), in the posture, and refuses each case the ADR names. The SQLite half, every path
@@ -119,7 +119,7 @@ async def test_a_raw_insert_is_refused_by_the_trigger_from_any_scope(owner: Asyn
 
     await _record("personal")
     for scope in ("b", "*"):
-        with pytest.raises(asyncpg.CheckViolationError, match="choregos_sole_member") as refused:
+        with pytest.raises(asyncpg.CheckViolationError, match="tranibor_sole_member") as refused:
             await _as_the_application(_person("u-two"), _membership("m-two", "u-two", "b"), scope=scope)
         assert "ADR 0242" in str(refused.value)
     # A machine account is accepted, and the scope is the session's again once the trigger looked past
@@ -145,7 +145,7 @@ async def test_an_update_handing_a_membership_to_a_second_person_is_refused(owne
     await _record("personal")
     await _as_the_application(_person("u-mach", machine=True), _membership("m-mach", "u-mach", "a"))
     await _as_the_application(_person("u-two", machine=False))
-    with pytest.raises(asyncpg.CheckViolationError, match="choregos_sole_member"):
+    with pytest.raises(asyncpg.CheckViolationError, match="tranibor_sole_member"):
         await _as_the_application("UPDATE memberships SET user_id = 'u-two' WHERE id = 'm-mach'")
     # A machine account's row changes as before.
     await _as_the_application("UPDATE memberships SET role = 'approver' WHERE id = 'm-mach'")
@@ -191,7 +191,7 @@ async def test_two_persons_writing_at_once_are_put_in_a_line(pg_app: Any, orgs: 
         await asyncio.sleep(0.3)
         assert not waiting.done(), "the second writer did not wait for the first"
         await one.commit()
-        with pytest.raises(asyncpg.CheckViolationError, match="choregos_sole_member"):
+        with pytest.raises(asyncpg.CheckViolationError, match="tranibor_sole_member"):
             await asyncio.wait_for(waiting, timeout=10)
     finally:
         await first.close()
@@ -210,7 +210,7 @@ async def test_a_machine_account_holding_a_membership_does_not_become_a_second_p
     await _as_the_application(_person("u-mach", machine=True), _membership("m-mach", "u-mach", "b"))
     await _as_the_application(_person("u-idle", machine=True))
     for scope in ("b", "*"):
-        with pytest.raises(asyncpg.CheckViolationError, match="choregos_sole_member") as refused:
+        with pytest.raises(asyncpg.CheckViolationError, match="tranibor_sole_member") as refused:
             await _as_the_application("UPDATE users SET is_service = false WHERE id = 'u-mach'", scope=scope)
         assert "may not become a person" in str(refused.value)
     # Without a membership it is no member, and its other columns change as before.
@@ -266,7 +266,7 @@ async def test_a_membership_and_a_flip_written_at_once_are_put_in_a_line(
         await asyncio.sleep(0.3)
         assert not waiting.done(), f"the {second} did not wait for the {first}"
         await one.commit()
-        with pytest.raises(asyncpg.CheckViolationError, match="choregos_sole_member"):
+        with pytest.raises(asyncpg.CheckViolationError, match="tranibor_sole_member"):
             await asyncio.wait_for(waiting, timeout=10)
     finally:
         await leading.close()
@@ -278,7 +278,7 @@ async def test_a_membership_and_a_flip_written_at_once_are_put_in_a_line(
 
 @pytest.fixture
 def cli(monkeypatch: pytest.MonkeyPatch, pg_app: Any) -> Iterator[Any]:
-    """`choregos-admin orgs bootstrap` in the personal posture: `bootstrap_installation(get_settings())`, on
+    """`tranibor-admin orgs bootstrap` in the personal posture: `bootstrap_installation(get_settings())`, on
     a database the API never started (the application is built, its start-up never run)."""
     from tranibor_api.bootstrap import bootstrap_installation
     from tranibor_api.config import get_settings, reset_settings_cache

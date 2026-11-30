@@ -21,7 +21,7 @@
   `services/responsibility.py`, ADR 0247); separation of duties (`_one_of_its_approvers`, `services/actions.py`);
   the device flow (`routers/device_sign_in.py`: `startDeviceSignIn`, `decideDeviceRequest`, `client_kind: runner`)
   with `routers/me_runners.py` and a new `packages/outpost/src/tranibor_outpost/personal.py`; the chart's personal
-  runners (`charts/choregos/values.yaml`). Builds on [ADR 0010](0010-gates-are-mechanisms.md),
+  runners (`charts/tranibor/values.yaml`). Builds on [ADR 0010](0010-gates-are-mechanisms.md),
   [ADR 0101](0101-governance-the-platform-does-not-enforce-is-refused.md),
   [ADR 0114](0114-what-a-run-writes-after-reading-a-restricted-base-stays-restricted.md),
   [ADR 0142](0142-a-stop-interrupts-what-is-in-flight.md),
@@ -231,7 +231,7 @@ approved by someone else (9).
     hosted deployment's runners only once the run door is proven on a real ingress (S65-02, ADR 0240 §12) and the
     chart turns them on with a run door hostname, the door receiving the run-token key only then; the prod and staging
     presets leave them off (S89-86). Held by `apps/api/tests/test_device_runner_enrolment.py` (S89-85) and
-    `charts/choregos/tests/outposts_test.yaml` (S89-86).
+    `charts/tranibor/tests/outposts_test.yaml` (S89-86).
 11. **Decisions stay where they were.** Accepting a work item is the person's own gesture, accepted under ADR 0247 §2;
     a token, an MCP client, a tracker assignment, a trigger or a chat event never makes anyone a run's subject or work
     owner. Approvals and answers are taken only in a signed-in person session

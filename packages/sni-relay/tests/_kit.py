@@ -71,7 +71,7 @@ class TestCA:
 
     def __init__(self) -> None:
         self._key = ec.generate_private_key(ec.SECP256R1())
-        name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "choregos relay test CA")])
+        name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "tranibor relay test CA")])
         now = dt.datetime.now(dt.UTC)
         self._name = name
         self.cert = (
@@ -311,7 +311,7 @@ async def dial_back(
     writer.write(
         (
             f"GET /relay/v1/data/{stream} HTTP/1.1\r\nHost: {OWN_HOST}\r\nConnection: Upgrade\r\n"
-            f"Upgrade: choregos-relay-stream\r\nRelay-Ticket: {ticket}\r\n\r\n"
+            f"Upgrade: tranibor-relay-stream\r\nRelay-Ticket: {ticket}\r\n\r\n"
         ).encode()
     )
     await writer.drain()

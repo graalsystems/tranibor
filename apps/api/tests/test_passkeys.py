@@ -33,12 +33,12 @@ from .conftest import login
 from .kits import webauthn_authenticator as authenticator
 from .kits.webauthn_authenticator import Credential
 
-LOOPBACK = {"X-Choregos-Door": "loopback"}
-RELAY = {"X-Choregos-Door": "relay"}
+LOOPBACK = {"X-Tranibor-Door": "loopback"}
+RELAY = {"X-Tranibor-Door": "relay"}
 OWNER = "me@home.test"
 RELAY_HOST = "me.relay.example"
 RELAY_URL = f"https://{RELAY_HOST}"
-RELAY_COOKIE = "__Host-choregos_session"
+RELAY_COOKIE = "__Host-tranibor_session"
 PHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148"
 PASSKEYS = "/api/v1/me/passkeys"
 REGISTRATION_OPTIONS = "/api/v1/me/passkeys/options"
@@ -453,7 +453,7 @@ async def test_a_passkey_opens_a_relay_session_whose_authentication_is_now(
     # The relay door's cookie opens nothing on the loopback door.
     value = browser.cookies[RELAY_COOKIE]
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://127.0.0.1:7878") as other:
-        for name in ("choregos_session", RELAY_COOKIE):
+        for name in ("tranibor_session", RELAY_COOKIE):
             assert (
                 await other.get("/api/v1/me", headers={**LOOPBACK, "Cookie": f"{name}={value}"})
             ).status_code == 401
@@ -733,7 +733,7 @@ async def test_a_passkey_re_authentication_is_fresh_for_the_organisation_s_appro
     ("door", "again"),
     [
         pytest.param("relay", PASSKEY_REAUTH, id="the-relay-door"),
-        pytest.param("loopback", "choregos local open", id="the-loopback-door"),
+        pytest.param("loopback", "tranibor local open", id="the-loopback-door"),
         pytest.param(None, "GET /api/v1/auth/login?reauth=1", id="no-door"),
     ],
 )
@@ -776,11 +776,11 @@ async def test_the_loopback_door_s_step_up_names_the_owner_ticket(computer: Asyn
 
     project_id = await _project(computer)
     action_id = await _action_of_my_agent(owner, project_id)
-    payload = read_session(computer.cookies["choregos_session"], get_settings())
+    payload = read_session(computer.cookies["tranibor_session"], get_settings())
     assert payload is not None
-    (held,) = [cookie for cookie in computer.cookies.jar if cookie.name == "choregos_session"]
+    (held,) = [cookie for cookie in computer.cookies.jar if cookie.name == "tranibor_session"]
     computer.cookies.set(
-        "choregos_session",
+        "tranibor_session",
         sign_session({**payload, "auth_time": int(time.time()) - 1800}, get_settings()),
         domain=held.domain,
         path=held.path,
@@ -791,7 +791,7 @@ async def test_the_loopback_door_s_step_up_names_the_owner_ticket(computer: Asyn
         headers=LOOPBACK,
     )
     assert refused.status_code == 401, refused.text
-    assert refused.json()["errors"] == [{"error": "step_up_required", "reauth": "choregos local open"}]
+    assert refused.json()["errors"] == [{"error": "step_up_required", "reauth": "tranibor local open"}]
 
 
 # ───────────────────────── deleting a passkey ends the sessions it opened ─────────────────────────

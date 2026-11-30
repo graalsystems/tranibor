@@ -245,10 +245,9 @@ async def test_the_contract_names_what_the_api_serves(
     await _hold(created["id"], ada, "accepted", "claim")
     validator.validate((await client.get(f"/api/v1/work-items/{created['id']}")).json())
 
-    assert EventType.WORKITEM_RESPONSIBLE_CHANGED == "choregos.workitem.responsible_changed"
-    assert (
-        EVENT_TYPES.check("choregos.workitem.responsible_changed") is EventType.WORKITEM_RESPONSIBLE_CHANGED
-    )
+    written = f"{contracts.wire.EVENT_TYPE_PREFIX}workitem.responsible_changed"
+    assert written == EventType.WORKITEM_RESPONSIBLE_CHANGED
+    assert EVENT_TYPES.check(written) is EventType.WORKITEM_RESPONSIBLE_CHANGED
     event_schema = contracts.load_schema("event.schema.json")["properties"]["type"]
     assert EventType.WORKITEM_RESPONSIBLE_CHANGED.value in event_schema["description"]
     named = {gesture: f"workitem.responsible.{gesture}" for gesture in RESPONSIBILITY_GESTURES}

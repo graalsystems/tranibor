@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""What `choregos local status|doctor --json` prints (ADR 0243 §2, `schemas/local-status.schema.json`).
+"""What `tranibor local status|doctor --json` prints (ADR 0243 §2, `schemas/local-status.schema.json`).
 
-A personal installation (ADR 0242) is driven from outside by `choregos local`, and the desktop app
+A personal installation (ADR 0242) is driven from outside by `tranibor local`, and the desktop app
 knows it only through that command's `--json` (ADR 0243 §6): this shape is the only one it reads.
 `status`, `doctor`, `open --print-url` and `relay enable` print it, the last two with the field that
 is theirs (`open_url`, `relay.pairing`). It is not one of ADR 0168's frozen surfaces: the app always
@@ -74,7 +74,7 @@ class LocalService(Strict):
 
 
 class LocalRunner(Strict):
-    """The personal runner, `choregos-outpost` (ADR 0240), as `choregos local` supervises it."""
+    """The personal runner, `tranibor-outpost` (ADR 0240), as `tranibor local` supervises it."""
 
     state: RunnerState
     #: The daemon's own release; null when it is not installed.
@@ -117,7 +117,7 @@ class LocalRelay(Strict):
 
 
 class LocalBackups(Strict):
-    """The last backup `choregos local backup` made (S89-30), and where backups go."""
+    """The last backup `tranibor local backup` made (S89-30), and where backups go."""
 
     last: datetime | None = None
     #: A directory of the person's machine.
@@ -133,7 +133,7 @@ class LocalCheck(Strict):
 
 
 class LocalStatus(Strict):
-    """The JSON of `choregos local status|doctor|open --print-url|relay enable --json`."""
+    """The JSON of `tranibor local status|doctor|open --print-url|relay enable --json`."""
 
     #: The CLI that printed it: the desktop app's own sidecar, of its own release.
     cli_version: Version

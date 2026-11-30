@@ -4164,7 +4164,7 @@ export type PersonalRunner = {
   created_at: string;
 };
 
-/** One of the owner's machines, running the daemon `choregos-outpost` with keys made on the spot (ADR 0147 §2): only public data, and what it announced. */
+/** One of the owner's machines, running the daemon `tranibor-outpost` with keys made on the spot (ADR 0147 §2): only public data, and what it announced. */
 export type PersonalRunnerInstance = {
   /** what `approveMyRunnerInstance` takes */
   id: string;
@@ -5530,7 +5530,7 @@ export type AuthMethods = {
 };
 
 export type OwnerTicketExchange = {
-  /** The ticket `choregos local open` signed with the owner key, as the console read it from its URL's fragment (ADR 0242 §4). */
+  /** The ticket `tranibor local open` signed with the owner key, as the console read it from its URL's fragment (ADR 0242 §4). */
   ticket: string;
 };
 

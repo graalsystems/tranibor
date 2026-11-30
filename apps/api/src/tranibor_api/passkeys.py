@@ -9,7 +9,7 @@ current one.
 What holds, and why:
 
 - **The relying party is the relay's hostname.** The RP ID is the host of `TRANIBOR_PUBLIC_URL` when it is
-  https with a hostname (`choregos local relay enable` writes it, ADR 0244 §6), the expected origin that URL's
+  https with a hostname (`tranibor local relay enable` writes it, ADR 0244 §6), the expected origin that URL's
   `https://host[:port]`. Without one there is no relying party: nothing is offered and every route answers
   404. The loopback door's origin (`http://127.0.0.1`) is not the RP ID's: a browser there could not use a
   passkey for the relay's host, so registration and sign-in answer 404 on that door. A passkey keeps the RP ID
@@ -73,10 +73,10 @@ from .db.models import Passkey, PasskeyChallenge, User
 from .doors import RELAY, door_of
 from .logging import get_logger
 
-logger = get_logger("choregos.passkeys")
+logger = get_logger("tranibor.passkeys")
 
 #: The relying party's name, as the browser shows it beside the passkey.
-RP_NAME = "Choregos"
+RP_NAME = "Tranibor"
 #: How long a challenge lives, and how long the browser is told to wait for the person (WebAuthn's `timeout`).
 CHALLENGE_TTL = timedelta(minutes=5)
 CHALLENGE_BYTES = 32

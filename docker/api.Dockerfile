@@ -181,6 +181,8 @@ COPY --from=builder --chown=1000:1000 /app /app
 # offline directory the chart's `global.plugins.offline` names by default and the catalogue reads.
 # Read only: a plugin is never changed in place.
 COPY plugins/offline /opt/choregos/plugins
+# The same directory under the new name, which the personal bundle names (`deploy/personal/compose.yaml`).
+COPY plugins/offline /opt/tranibor/plugins
 # The three sample offers the local install's seed hands to its procurement work item (S85-11): the
 # plugin's own text-layer test fixtures, copied from where they live (`PROCUREMENT_SAMPLES` of
 # `tranibor_api.local_demo`; `tests/dev/test_local_install.py` keeps the two lists equal).

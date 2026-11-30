@@ -480,14 +480,14 @@ jobs:
       - run: helm lint charts/tranibor-outpost -f charts/tranibor-outpost/values/example.yaml
       # The relay's chart (S89-44) refuses to render without a domain, a retention and an image:
       # linted on its complete example.
-      - run: helm lint charts/choregos-relay -f charts/choregos-relay/values/example.yaml
+      - run: helm lint charts/tranibor-relay -f charts/tranibor-relay/values/example.yaml
       - name: render the four environments (local = the bundled dependencies)
         run: |
           for env in local dev staging prod; do
             helm template tranibor charts/tranibor -f charts/tranibor/values/$env.yaml --set tranibor-orchestrator.runner.skipOperatorCheck=true > /tmp/$env.yaml
           done
           helm template outpost charts/tranibor-outpost -f charts/tranibor-outpost/values/example.yaml > /tmp/outpost.yaml
-          helm template relay charts/choregos-relay -f charts/choregos-relay/values/example.yaml > /tmp/relay.yaml
+          helm template relay charts/tranibor-relay -f charts/tranibor-relay/values/example.yaml > /tmp/relay.yaml
       - name: kubeconform
         run: |
           curl -sSLo kubeconform.tar.gz https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz

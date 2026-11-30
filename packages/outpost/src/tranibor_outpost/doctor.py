@@ -115,7 +115,7 @@ def subscription_checks(state_dir: Path) -> list[Check]:
     checks: list[Check] = []
     for vendor, provider in vendor_secrets.VENDORS.items():
         name = f"subscription {provider.value}"
-        login = f"`choregos-outpost personal login {vendor}`"
+        login = f"`tranibor-outpost personal login {vendor}`"
         presence = secrets.presence(provider)
         if presence.where is None:
             made_by = vendor_secrets.MADE_BY[provider]

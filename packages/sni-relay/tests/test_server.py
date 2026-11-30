@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""`choregos-relay`: the command the relay's image runs (S89-44, ADR 0244 §12).
+"""`tranibor-relay`: the command the relay's image runs (S89-44, ADR 0244 §12).
 
 Its configuration is the environment the chart writes (`TRANIBOR_RELAY_*`); it refuses what the relay
 would refuse before opening anything; `serve` runs the relay until SIGTERM and writes what it serves,
@@ -124,7 +124,7 @@ def test_check_says_what_the_relay_would_serve_and_refuses_with_code_2(
     assert "refused: TRANIBOR_RELAY_RETENTION_DAYS is required" in capsys.readouterr().err
     with pytest.raises(SystemExit) as version:
         server.main(["--version"])
-    assert version.value.code == 0 and "choregos-relay" in capsys.readouterr().out
+    assert version.value.code == 0 and "tranibor-relay" in capsys.readouterr().out
 
 
 # ───────────────────────── serve ─────────────────────────
@@ -151,7 +151,7 @@ async def test_serve_runs_the_relay_and_writes_nothing_about_a_connection(
     (line,) = [json.loads(text) for text in (tmp_path / "metadata.jsonl").read_text().splitlines()]
     assert line["close_reason"] == "malformed_client_hello" and line["client_ip"] == "127.0.0.1"
     said = capsys.readouterr().err
-    assert said.startswith("choregos-relay: serving <id>.relay.example.com") and "stopped" in said
+    assert said.startswith("tranibor-relay: serving <id>.relay.example.com") and "stopped" in said
     assert "127.0.0.1" not in said, "the command wrote a connection's address"
 
 
@@ -180,12 +180,12 @@ def test_the_command_stops_on_sigterm_and_refuses_a_port_it_cannot_open(tmp_path
     try:
         assert process.stderr is not None
         started = process.stderr.readline()
-        assert started.startswith("choregos-relay: serving"), started
+        assert started.startswith("tranibor-relay: serving"), started
         port = re.search(r"SNI listener :(\d+)", started)
         assert port is not None
         process.send_signal(signal.SIGTERM)
         assert process.wait(timeout=15) == 0
-        assert "choregos-relay: stopped" in process.stderr.read()
+        assert "tranibor-relay: stopped" in process.stderr.read()
     finally:
         if process.poll() is None:
             process.kill()
@@ -205,7 +205,7 @@ def test_the_command_stops_on_sigterm_and_refuses_a_port_it_cannot_open(tmp_path
             check=False,
         )
     assert refused.returncode == server.CANNOT_START
-    assert "choregos-relay: could not start" in refused.stderr
+    assert "tranibor-relay: could not start" in refused.stderr
 
 
 def test_a_relay_that_could_not_keep_its_lines_does_not_start(
@@ -214,4 +214,4 @@ def test_a_relay_that_could_not_keep_its_lines_does_not_start(
     (tmp_path / "a-file").write_text("not a directory")
     environ = _env(tmp_path, METADATA_PATH=str(tmp_path / "a-file" / "metadata.jsonl"))
     assert server.main(["serve"], environ) == server.CANNOT_START
-    assert "choregos-relay: could not start" in capsys.readouterr().err
+    assert "tranibor-relay: could not start" in capsys.readouterr().err

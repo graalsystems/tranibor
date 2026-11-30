@@ -36,12 +36,14 @@ ENV PYTHONUNBUFFERED=1 PATH="/app/.venv/bin:$PATH" \
 # three CRITICALs stopped release 0.16.0 at the Trivy scan.
 # The state directory (the keys, the journal of call ids) and the audit log's directory belong to
 # the daemon's user and to nobody else; a deployment mounts a volume that outlives the container
-# over the first.
+# over the first. A person's runner in the personal bundle keeps its state under the new name
+# (`TRANIBOR_OUTPOST_STATE_DIR=/var/lib/tranibor-outpost`, `deploy/personal/compose.yaml`).
 RUN apt-get update && apt-get upgrade -y --no-install-recommends \
  && apt-get install -y --no-install-recommends ca-certificates tini \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --uid 1000 --create-home --shell /usr/sbin/nologin choregos \
  && install -d -o 1000 -g 1000 -m 0700 /var/lib/choregos-outpost \
+ && install -d -o 1000 -g 1000 -m 0700 /var/lib/tranibor-outpost \
  && install -d -o 1000 -g 1000 -m 0750 /var/log/choregos-outpost
 COPY --from=builder --chown=1000:1000 /app/.venv /app/.venv
 USER 1000

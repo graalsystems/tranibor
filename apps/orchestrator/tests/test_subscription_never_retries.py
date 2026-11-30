@@ -39,7 +39,7 @@ MARKER = "subscription-never-retries"
 LIMIT = f"{FIXTURE['usage_limit']['prefixes'][0]} limit · resets 3pm (Europe/Paris)"
 SIGNED_OUT = FIXTURE["signed_out"]["result_texts"][-1]
 #: What its person runs on their own machine to sign in again (ADR 0241 §4).
-SIGN_IN = ("claude setup-token", "choregos-outpost personal login claude")
+SIGN_IN = ("claude setup-token", "tranibor-outpost personal login claude")
 
 
 def ended(reason: str, said: str) -> StageResult:

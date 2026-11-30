@@ -2,7 +2,7 @@
 """What crosses the relay's own host and the splice: bounded HTTP/1.1 heads, problems, and the pump.
 
 The relay's own host serves four paths (`relay.yaml`): two small POSTs, one WebSocket upgrade and one
-upgrade to `choregos-relay-stream`. That last one is not something an ASGI server can hand over, so
+upgrade to `tranibor-relay-stream`. That last one is not something an ASGI server can hand over, so
 the relay reads its requests' heads itself, within `MAX_HEAD_BYTES` and `HEAD_TIMEOUT_S`, one request
 per connection, and answers with `Connection: close`.
 """

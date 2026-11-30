@@ -10,12 +10,12 @@
   module that spelled `{"staging", "prod"}`; a new `apps/api/src/tranibor_api/personal_installation.py` (not
   `services/installation.py`, which installs a template's agents: the posture recorded, `sole_member`, the
   start-up check), the `installation` table and its SQLite triggers (`db/models/installation.py`), the trigger
-  `choregos_sole_member()` (migration `20261127_1000_s89_10_sole_member.py`) and `bootstrap.py`; the decision
+  `tranibor_sole_member()` (migration `20261127_1000_s89_10_sole_member.py`) and `bootstrap.py`; the decision
   paths `services/actions.py` (`_one_of_its_approvers`, `decide`), `services/agent_releases.py`,
   `services/human_assignee.py` (`decider_verdict`) and `freshness.py`; new `owner_sign_in.py` and `passkeys.py`,
   `routers/auth.py` (`redirection_sure`), `routers/device_sign_in.py`, `origin_guard.py`, `browser_sessions.py`;
-  a new `deploy/personal/` (`compose.yaml`, `Caddyfile`); `charts/choregos/templates/guard.yaml`;
-  `choregos local` (a new `packages/cli/src/tranibor_cli/local/`, ADR 0243); a new page `docs/personal.md`.
+  a new `deploy/personal/` (`compose.yaml`, `Caddyfile`); `charts/tranibor/templates/guard.yaml`;
+  `tranibor local` (a new `packages/cli/src/tranibor_cli/local/`, ADR 0243); a new page `docs/personal.md`.
   Builds on [ADR 0010](0010-gates-are-mechanisms.md),
   [ADR 0101](0101-governance-the-platform-does-not-enforce-is-refused.md),
   [ADR 0130](0130-a-browser-session-is-recorded-and-its-owner-ends-it.md),
@@ -30,7 +30,7 @@
 
 ## Context
 
-The product owner wants one person to run Choregos for themself, on their own computer, and to use it from the
+The product owner wants one person to run Tranibor for themself, on their own computer, and to use it from the
 console there and from their phone (decisions of 2026-11-26). Three installations exist; none fits.
 
 - `docker compose up` (`compose.yaml`) is a development install: `TRANIBOR_ENV: dev`, the development sign-in
@@ -72,7 +72,7 @@ rank". A person alone, whose agents propose everything, could approve nothing. A
    has landed. The chart does not offer the posture: `templates/guard.yaml` refuses
    `global.environment: personal` (`tests/charts/test_personal_is_not_a_chart_environment.py`).
 2. **One person, held by the database.** At its first start the API writes a single `installation` row recording
-   the posture. A `BEFORE INSERT OR UPDATE` trigger on `memberships`, `choregos_sole_member()`, written as the
+   the posture. A `BEFORE INSERT OR UPDATE` trigger on `memberships`, `tranibor_sole_member()`, written as the
    audit chain's trigger is (migration `20261117_2300_audit_chain.py`), refuses, when that row says `personal`,
    a membership for a second person, whatever path writes it: the members routes (`routers/admin.py`), a sign-in
    (`routers/auth.py`), a project's creation (`routers/projects.py`), `bootstrap.py` or a raw `INSERT`. A
@@ -107,10 +107,10 @@ rank". A person alone, whose agents propose everything, could approve nothing. A
    door, told apart by the edge's listener (6), never by the `Host` header, which a client through the relay
    chooses. `GET /auth/methods` names the three methods below and no other; in this posture the OIDC routes
    (`/auth/login`, `/auth/callback`) answer 404, and outside it every route of the three answers 404.
-   - *The owner key, on the loopback door.* `choregos local init` generates an Ed25519 key pair in the
+   - *The owner key, on the loopback door.* `tranibor local init` generates an Ed25519 key pair in the
      installation's data directory, the private half at mode 0600. The API holds only the public half
-     (`TRANIBOR_OWNER_PUBLIC_KEY_FILE`); no platform service mounts the private half. `choregos local open` (and
-     the desktop app, ADR 0243) signs a ticket (audience `choregos-owner`, valid 60 seconds at most, a
+     (`TRANIBOR_OWNER_PUBLIC_KEY_FILE`); no platform service mounts the private half. `tranibor local open` (and
+     the desktop app, ADR 0243) signs a ticket (audience `tranibor-owner`, valid 60 seconds at most, a
      single-use `jti`) and opens the console's loopback URL with the ticket in the fragment, which no server
      receives or logs. `POST /auth/owner` exchanges it, on the loopback door only, for a session of the
      installation's one person. Held by `apps/api/tests/test_owner_sign_in.py` (a ticket replayed, expired,
@@ -131,7 +131,7 @@ rank". A person alone, whose agents propose everything, could approve nothing. A
    A step-up answer names the method of the door it was asked on: a new owner ticket on the loopback door, a
    passkey on the relay door (`freshness.REAUTH` names the OIDC re-authentication only today).
 5. **Cookies differ per door.** On the loopback door (`http://127.0.0.1`) the session cookie is
-   `choregos_session` without `Secure`; on the relay door it is `__Host-choregos_session` with `Secure`. A
+   `tranibor_session` without `Secure`; on the relay door it is `__Host-tranibor_session` with `Secure`. A
    cookie is accepted only on the door that issued it. `redirection_sure` (`routers/auth.py`) and
    `allowed_origins` (`origin_guard.py`) accept the loopback origin (`TRANIBOR_LOOPBACK_URL`) beside the public
    URL. Held by `apps/api/tests/test_owner_sign_in.py` (the cookie's flags per door; a loopback cookie refused
@@ -139,7 +139,7 @@ rank". A person alone, whose agents propose everything, could approve nothing. A
 6. **The edge names the door by its listener.** In `deploy/personal/Caddyfile` the loopback listener is
    published on `127.0.0.1` only and also answers on the internal `runs` network, where the person's runner
    containers reach it by the edge's service name (the run door, ADR 0144, ADR 0240 §12). The relay listener is
-   published nowhere; only the relay agent reaches it (ADR 0244). Each listener sets `X-Choregos-Door`
+   published nowhere; only the relay agent reaches it (ADR 0244). Each listener sets `X-Tranibor-Door`
    (`loopback` or `relay`), replacing whatever the client sent. The API is published nowhere and is not on the
    `runs` network, so only the edge and the platform's own containers reach it; in this posture a request
    without a door is refused (421), the health routes excepted. `/outposts/*` (the door of ADR 0148, mounted at
@@ -152,14 +152,14 @@ rank". A person alone, whose agents propose everything, could approve nothing. A
    by version tag and third-party images pinned by digest; no `build:`. `TRANIBOR_ENV=personal` on every
    platform service. Only the edge (Caddy) publishes a port, on `127.0.0.1`. PostgreSQL keeps `fsync`. Backups
    run nightly and before every upgrade (S89-30) and hold no secret, as ADR 0184 §6 says of its own. Every
-   secret comes from `secrets.env`, which `choregos local init` generates at mode 0600: the session secret, the
+   secret comes from `secrets.env`, which `tranibor local init` generates at mode 0600: the session secret, the
    database passwords, `TRANIBOR_SECRETS_KEKS`, the Temporal codec keys, the run-token key pair, the outposts'
    door signing key (`TRANIBOR_OUTPOSTS_DOOR_SIGNING_KEY`) and the VAPID keys (ADR 0194). `TRANIBOR_OUTPOSTS` is
    on; `TRANIBOR_RUN_DOOR_HOSTS` names `127.0.0.1`, `localhost` and the edge's name on the `runs` network, under
    `TRANIBOR_INTERNAL_API_GUARD=enforce`; the orchestrator's executor is `outpost` alone (ADR 0240 §6); the
    `runs` network is internal and reaches outside through the egress proxy only. No platform service mounts the
    Docker socket, and none can be given a subscription variable. A person without the CLI starts the `runner`
-   profile, whose one service is their own runner (`choregos-outpost`): the only container that mounts the
+   profile, whose one service is their own runner (`tranibor-outpost`): the only container that mounts the
    socket, the person's and not the platform's, on the `runs` network. Held by
    `tests/deploy/test_personal_compose.py` (`test_no_platform_service_mounts_the_docker_socket`,
    `test_only_the_edge_publishes_and_on_loopback`, `test_postgres_keeps_fsync`, `test_no_literal_secret`,
@@ -179,7 +179,7 @@ rank". A person alone, whose agents propose everything, could approve nothing. A
 
 | Case | Answer | Where |
 |:--|:--|:--|
-| A second person's membership, on any path | refused | `choregos_sole_member()`; the start-up check |
+| A second person's membership, on any path | refused | `tranibor_sole_member()`; the start-up check |
 | A posture mismatch, two persons, two bootstrap addresses, SQLite in the posture | the API refuses to start | `tranibor_api/personal_installation.py` |
 | The development sign-in, the fakes, `direct`, a superuser, clear payloads, an unisolated agent | refused, as in prod | `production.py` and its callers |
 | An owner ticket replayed, expired, signed by another key, or on the relay door | refused (401; 404 on the relay door) | `POST /auth/owner` |
@@ -189,7 +189,7 @@ rank". A person alone, whose agents propose everything, could approve nothing. A
 | `/outposts/*` or `/api/v1/internal/*` through the relay | 404, at the edge and at the API | `Caddyfile`, the API |
 | A sole-member decision with a stale sign-in | 401 `step_up_required` | `decide`, the release and step routes |
 | A platform service with the Docker socket, a port off loopback, `fsync=off` | refused by a test | `tests/deploy/test_personal_compose.py` |
-| `global.environment: personal` | refused at render | `charts/choregos/templates/guard.yaml` |
+| `global.environment: personal` | refused at render | `charts/tranibor/templates/guard.yaml` |
 | A decision the sole member takes alone | recorded: `sole_member: true` and what the rule asked | the decision entry, the audit row |
 | A paired phone | recorded: `device.paired`, listed under My account | the audit log, `GET /me/sessions` |
 
@@ -218,7 +218,7 @@ Recorded, and not prevented:
   is a second condition". The sole member meets an approver group's condition alone (3).
 - **ADR 0196 §2**: "An excluded person may not decide or settle the action, whatever their rank". The sole
   member is the exception, with a fresh authentication and `sole_member: true` recorded (3).
-- **Plan decisions D9 and D11** keep their values ("Kubernetes, Helm umbrella `charts/choregos`, GitOps Argo CD
+- **Plan decisions D9 and D11** keep their values ("Kubernetes, Helm umbrella `charts/tranibor`, GitOps Argo CD
   app-of-apps from `choregos-infra`"; "OIDC (Keycloak in dev, the organisation's IdP in prod); RBAC with 5
   roles") and gain one clause each: D9, "a personal installation (ADR 0242) is `deploy/personal/compose.yaml` on
   published images"; D11, "a personal installation (ADR 0242) signs its one person in with an owner key on the
@@ -286,7 +286,7 @@ Temporal upgrade on an unattended personal installation.
 ## Amended, 2026-11-29: the step-up names the door's way (S89-14)
 
 - 2026-11-29: §4 said `freshness.REAUTH` names the OIDC re-authentication only. `freshness.reauth_for` now names
-  the way of the door the session's cookie was issued on: `choregos local open` on the loopback door,
+  the way of the door the session's cookie was issued on: `tranibor local open` on the loopback door,
   `POST /api/v1/auth/passkey` on the relay door, the identity provider's elsewhere; `require_fresh_authentication`
   and `check_gesture` (ADR 0170's `approval_freshness_s` and an extension's `reauth` refusal) answer with it, and
   the console sends a step-up that names the passkey to `/login?reauth=passkey` (`apps/api/tests/test_passkeys.py`,

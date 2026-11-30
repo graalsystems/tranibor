@@ -117,7 +117,7 @@ runner, whose subscription. Until it lands, the responsible person changes no ru
    resolves its organisation through `choregos_project_org`, as every project-keyed table does, so a personal
    space's history is hidden from another person as the space is (ADR 0134). Each gesture is audited
    `workitem.responsible.<gesture>` with the before, the after, the reason and `via`, and emits
-   `choregos.workitem.responsible_changed` (a new `EventType`) with the states and the people's ids, never the
+   `tranibor.workitem.responsible_changed` (a new `EventType`) with the states and the people's ids, never the
    reason; a marked item's event carries no content (ADR 0114 §6). The history is read through its own route
    (`listWorkItemResponsibility`). An offer is told to the person offered through ADR 0246's outbox
    (`item_offered`, keyed by the history row's id): a link to the item page, never a control that accepts.
@@ -194,8 +194,8 @@ runner, whose subscription. Until it lands, the responsible person changes no ru
     its id the responsibility history row's id, the reference of ADR 0246's `item_offered` notice, so that ADR 0194's
     read and the outbox tell a device of one offer once; an offer reaches the inbox and the phone as any pending
     gesture does. The board filters Mine, Unheld and All and shows each holder; the item page shows Responsible with
-    Take charge, Hand over, Accept, Refuse and Release, each to whom it is allowed; the CLI's `choregos items mine`,
-    `claim`, `accept` and `release` go through the surface session, and `accept` asks for `choregos login` again when
+    Take charge, Hand over, Accept, Refuse and Release, each to whom it is allowed; the CLI's `tranibor items mine`,
+    `claim`, `accept` and `release` go through the surface session, and `accept` asks for `tranibor login` again when
     the authentication is too old. Every new route has its web client (ADR 0099,
     `tests/web/test_api_routes_have_a_client.py`). Held by
     `apps/api/tests/test_my_work.py::test_my_work_lists_only_what_i_hold_and_what_is_offered_to_me` (S89-80).
@@ -282,7 +282,7 @@ runner, whose subscription. Until it lands, the responsible person changes no ru
 | The template resolved when the request is created | a stable assignee per request | a hand-over leaves waiting steps with the previous holder | **Refused**: resolved when listed or answered |
 | An exclusion rendered at the proposal only | ADR 0196's rule, unchanged | a hand-over lets the new holder approve what their work proposed | **Refused**: both holders excluded |
 | A trigger's delivery refused when its pointer names nobody | the caller can fix its payload | an incident is lost because an address is stale | **Refused**: born unheld, said in the answer |
-| Accepting from a chat control or a notice | one tap | a vendor's signed id is not a Choregos session (ADR 0102 §2, ADR 0030 §5) | **Refused**: a link to the console |
+| Accepting from a chat control or a notice | one tap | a vendor's signed id is not a Tranibor session (ADR 0102 §2, ADR 0030 §5) | **Refused**: a link to the console |
 | An offer that expires | stale offers clutter the board | an assignee on leave loses work offered to them without anyone deciding | **Refused** for now; the board shows each offer's age |
 
 ## Consequences

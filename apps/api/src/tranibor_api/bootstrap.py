@@ -14,7 +14,7 @@ A personal installation holds one person (ADR 0242): there the variable names on
 an address that would be a second person is refused by the database, which this module says in its own
 words (`personal_installation.py`). The database refuses it because the `installation` row says
 `personal`, so the bootstrap records the posture itself before its first membership, in the same
-transaction: `choregos-admin orgs bootstrap` runs it on a database the API may never have started, and
+transaction: `tranibor-admin orgs bootstrap` runs it on a database the API may never have started, and
 two runs naming two persons would otherwise both find no record and write both.
 """
 

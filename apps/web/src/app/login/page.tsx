@@ -17,7 +17,7 @@ import type { AuthMethods } from "@/lib/types";
  * sign-in by e-mail, never in production, the API refuses it by itself.
  *
  * A personal installation (ADR 0242 §4) has no identity provider: the page asks `/auth/methods` first, and on
- * the computer's own address (the loopback door) it shows the owner's way in, `choregos local open`, instead;
+ * the computer's own address (the loopback door) it shows the owner's way in, `tranibor local open`, instead;
  * through the relay, a passkey's sign-in, and how to pair the phone from the computer. A step-up asked through
  * the relay comes here as `?reauth=passkey&next=...`: the passkey re-authenticates the session, and the page
  * goes back to `next`.
@@ -149,7 +149,7 @@ function PersonalSignIn({ methods, reauth }: { methods: AuthMethods; reauth: boo
       {owner ? (
         <div className="space-y-2 text-sm">
           <p>
-            On this computer, run <Code>choregos local open</Code>, or open the desktop app: it signs you in with
+            On this computer, run <Code>tranibor local open</Code>, or open the desktop app: it signs you in with
             this installation&apos;s owner key and opens the console.
           </p>
           <p className="text-xs text-ink-muted">The link it opens is valid for one minute, once.</p>
@@ -169,7 +169,7 @@ function PersonalSignIn({ methods, reauth }: { methods: AuthMethods; reauth: boo
         </p>
       ) : (
         <p className="text-sm">
-          This installation has no owner key yet: run <Code>choregos local init</Code> on its computer.
+          This installation has no owner key yet: run <Code>tranibor local init</Code> on its computer.
         </p>
       )}
     </div>

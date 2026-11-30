@@ -138,7 +138,7 @@ async def test_the_bootstrap_cannot_bring_a_second_person(client: AsyncClient, a
 
 
 async def test_the_bootstrap_records_the_posture_on_a_database_never_started(app: Any, org: str) -> None:
-    """`choregos-admin orgs bootstrap` runs the bootstrap without the API's start-up: it records the posture
+    """`tranibor-admin orgs bootstrap` runs the bootstrap without the API's start-up: it records the posture
     itself, before its first membership, so the record governs that membership as every later one. Two
     runs naming two persons on a database the API never started are proven on PostgreSQL, in the posture
     (`test_personal_single_member_postgres.py`)."""
@@ -164,7 +164,7 @@ async def test_two_bootstrap_addresses_are_refused_in_the_personal_posture() -> 
     settings = get_settings().model_copy(
         update={
             "env": "personal",
-            "database_url": "postgresql+asyncpg://choregos@db/choregos",
+            "database_url": "postgresql+asyncpg://tranibor@db/tranibor",
             "bootstrap_org": "me",
             "bootstrap_admins": "one@example.org, two@example.org",
         }

@@ -20,11 +20,11 @@ it accepted.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: {{ include "choregos-relay.fullname" . }}
-  labels: {{- include "choregos-relay.labels" . | nindent 4 }}
+  name: {{ include "tranibor-relay.fullname" . }}
+  labels: {{- include "tranibor-relay.labels" . | nindent 4 }}
 spec:
   podSelector:
-    matchLabels: {{- include "choregos-relay.selectorLabels" . | nindent 6 }}
+    matchLabels: {{- include "tranibor-relay.selectorLabels" . | nindent 6 }}
   policyTypes: ["Ingress", "Egress"]
   ingress: {{- toYaml (list $sni $own) | nindent 4 }}
   egress: {{- toYaml $egress | nindent 4 }}

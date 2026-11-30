@@ -1,10 +1,10 @@
-{{- include "choregos-relay.validate" . }}
-{{- $fullname := include "choregos-relay.fullname" . }}
+{{- include "tranibor-relay.validate" . }}
+{{- $fullname := include "tranibor-relay.fullname" . }}
 {{- $relay := .Values.relay }}
-{{- $metadata := include "choregos-relay.metadataDir" . }}
-{{- $secretDir := include "choregos-relay.secretDir" . }}
-{{- $ownTls := include "choregos-relay.ownTlsDir" . }}
-{{- $database := include "choregos-relay.database" . }}
+{{- $metadata := include "tranibor-relay.metadataDir" . }}
+{{- $secretDir := include "tranibor-relay.secretDir" . }}
+{{- $ownTls := include "tranibor-relay.ownTlsDir" . }}
+{{- $database := include "tranibor-relay.database" . }}
 {{- /*
 One relay process (ADR 0244 §3-4): the SNI listener and the relay's own host, in one pod.
 
@@ -22,17 +22,17 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: {{ $fullname }}
-  labels: {{- include "choregos-relay.labels" . | nindent 4 }}
+  labels: {{- include "tranibor-relay.labels" . | nindent 4 }}
     app.kubernetes.io/component: relay
 spec:
   replicas: 1
   strategy:
     type: Recreate
   selector:
-    matchLabels: {{- include "choregos-relay.selectorLabels" . | nindent 6 }}
+    matchLabels: {{- include "tranibor-relay.selectorLabels" . | nindent 6 }}
   template:
     metadata:
-      labels: {{- include "choregos-relay.selectorLabels" . | nindent 8 }}
+      labels: {{- include "tranibor-relay.selectorLabels" . | nindent 8 }}
       {{- with .Values.podAnnotations }}
       annotations: {{- toYaml . | nindent 8 }}
       {{- end }}
@@ -65,7 +65,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: relay
-          image: {{ include "choregos-relay.image" . | quote }}
+          image: {{ include "tranibor-relay.image" . | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args: ["serve"]
           securityContext:
@@ -88,7 +88,7 @@ spec:
             - { name: TRANIBOR_RELAY_METADATA_PATH, value: {{ printf "%s/metadata.jsonl" $metadata | quote }} }
             - { name: TRANIBOR_RELAY_SNI_PORT, value: {{ int .Values.ports.sni | toString | quote }} }
             - { name: TRANIBOR_RELAY_OWN_PORT, value: {{ int .Values.ports.own | toString | quote }} }
-            - { name: TRANIBOR_RELAY_OWN_PUBLIC_PORT, value: {{ include "choregos-relay.ownPublicPort" . | quote }} }
+            - { name: TRANIBOR_RELAY_OWN_PUBLIC_PORT, value: {{ include "tranibor-relay.ownPublicPort" . | quote }} }
             {{- with $relay.verificationUri }}
             - { name: TRANIBOR_RELAY_VERIFICATION_URI, value: {{ . | quote }} }
             {{- end }}

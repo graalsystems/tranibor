@@ -1,7 +1,7 @@
-# The relay a personal installation dials out to (ADR 0244): `choregos-relay serve`.
+# The relay a personal installation dials out to (ADR 0244): `tranibor-relay serve`.
 #
 # Not one of the platform's workloads, and nothing of the platform runs it: whoever operates a relay
-# runs this image (`charts/choregos-relay`, `docs/relay.md`). It routes a phone's TLS by SNI and never
+# runs this image (`charts/tranibor-relay`, `docs/relay.md`). It routes a phone's TLS by SNI and never
 # terminates it, so the image holds no certificate and no key for any installation's name. Nothing of
 # the operator's is baked in: the domain, the retention and the limits are variables, the own host's
 # certificate is mounted when the relay terminates that TLS. This release reads no database and no
@@ -40,7 +40,7 @@ FROM python:3.12-slim-bookworm@sha256:935c3c5b12357a7e10caa9c1e6ca5692344d97cf22
 ENV PYTHONUNBUFFERED=1 PATH="/app/.venv/bin:$PATH" \
     TRANIBOR_RELAY_SNI_PORT=9443 \
     TRANIBOR_RELAY_OWN_PORT=8443 \
-    TRANIBOR_RELAY_METADATA_PATH=/var/lib/choregos-relay/metadata.jsonl
+    TRANIBOR_RELAY_METADATA_PATH=/var/lib/tranibor-relay/metadata.jsonl
 # Debian's security fixes, applied at build time: the base image (a tag, rebuilt at its own pace)
 # can carry a package already fixed in `bookworm-security`.
 # The metadata lines' directory belongs to the relay's user and to nobody else; a deployment mounts
@@ -48,18 +48,18 @@ ENV PYTHONUNBUFFERED=1 PATH="/app/.venv/bin:$PATH" \
 RUN apt-get update && apt-get upgrade -y --no-install-recommends \
  && apt-get install -y --no-install-recommends ca-certificates tini \
  && rm -rf /var/lib/apt/lists/* \
- && useradd --uid 1000 --create-home --shell /usr/sbin/nologin choregos \
- && install -d -o 1000 -g 1000 -m 0700 /var/lib/choregos-relay
+ && useradd --uid 1000 --create-home --shell /usr/sbin/nologin tranibor \
+ && install -d -o 1000 -g 1000 -m 0700 /var/lib/tranibor-relay
 COPY --from=builder --chown=1000:1000 /app/.venv /app/.venv
 USER 1000
 # The relay must START in this image and find the contract it was built against: the wheel of
 # `tranibor-contracts` carries `relay.yaml` and the metadata line's schema, and a relay that cannot
 # validate a line writes none. Checked here, where a missing file fails the build.
-RUN choregos-relay --version \
+RUN tranibor-relay --version \
  && python -c "import tranibor_contracts as c; c.relay_path().read_text(); \
       c.load_schema('relay-metadata-line.schema.json')" \
- && TRANIBOR_RELAY_DOMAIN=relay.invalid TRANIBOR_RELAY_RETENTION_DAYS=1 choregos-relay check \
+ && TRANIBOR_RELAY_DOMAIN=relay.invalid TRANIBOR_RELAY_RETENTION_DAYS=1 tranibor-relay check \
  && test ! -e /app/packages
 EXPOSE 9443 8443
-ENTRYPOINT ["/usr/bin/tini", "--", "choregos-relay"]
+ENTRYPOINT ["/usr/bin/tini", "--", "tranibor-relay"]
 CMD ["serve"]

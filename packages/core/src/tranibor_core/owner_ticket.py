@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 """The owner ticket of a personal installation (ADR 0242 §4): a compact JWS signed by the owner key.
 
-`choregos local init` generates an Ed25519 key pair in the installation's data directory, the private half
-at mode 0600; the API holds only the public half (`TRANIBOR_OWNER_PUBLIC_KEY_FILE`). `choregos local open`
+`tranibor local init` generates an Ed25519 key pair in the installation's data directory, the private half
+at mode 0600; the API holds only the public half (`TRANIBOR_OWNER_PUBLIC_KEY_FILE`). `tranibor local open`
 (or the desktop app, ADR 0243) signs a ticket with `sign_owner_ticket` and opens the console's loopback URL
 with the ticket in the fragment, which no server receives or logs; the console posts it to
 `POST /auth/owner`, which checks it with `verify_owner_ticket` and takes its `jti` once.
 
 A ticket is `base64url(header).base64url(claims).base64url(signature)` (RFC 7515 compact serialisation):
-the header is `{"alg": "EdDSA", "typ": "JWT"}` (RFC 8037), the claims are `aud` (`choregos-owner`), `iat`,
+the header is `{"alg": "EdDSA", "typ": "JWT"}` (RFC 8037), the claims are `aud` (`tranibor-owner`), `iat`,
 `exp` (no more than 60 seconds after `iat`) and `jti` (random, taken once by the API). Nothing else is
 read: no `kid`, no `jku`, no other algorithm, and a `crit` header is refused.
 
@@ -32,7 +32,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
 #: The only audience a ticket is valid for: no other token of the platform names it.
-AUDIENCE = "choregos-owner"
+AUDIENCE = "tranibor-owner"
 #: The only algorithm a ticket is signed with (RFC 8037: Ed25519 under the name `EdDSA`).
 ALGORITHM = "EdDSA"
 #: The longest a ticket lives, from `iat` to `exp`.
@@ -84,7 +84,7 @@ def _moment(now: datetime | None) -> datetime:
 def generate_owner_key_pair() -> tuple[bytes, bytes]:
     """A new owner key: `(private PEM, PKCS#8 unencrypted; public PEM, SubjectPublicKeyInfo)`.
 
-    What `choregos local init` writes: the private half at mode 0600 beside the installation's data, the
+    What `tranibor local init` writes: the private half at mode 0600 beside the installation's data, the
     public half where `TRANIBOR_OWNER_PUBLIC_KEY_FILE` names it.
     """
     private = Ed25519PrivateKey.generate()
@@ -168,7 +168,7 @@ def verify_owner_ticket(ticket: str, public_key_pem: bytes | str, now: datetime 
     """Check a ticket against the owner's public key at `now`; `OwnerTicketRefusedError` otherwise.
 
     The signature first, over the exact bytes received, then the header (`EdDSA`, no `crit`) and the claims:
-    `aud` is `choregos-owner`, `exp` is after `now`, `iat` is not more than `CLOCK_SKEW_S` ahead of it,
+    `aud` is `tranibor-owner`, `exp` is after `now`, `iat` is not more than `CLOCK_SKEW_S` ahead of it,
     `exp - iat` is 1 to 60 seconds, and `jti` is a random id. Taking the `jti` once is the caller's.
     """
     key = load_public_key(public_key_pem)

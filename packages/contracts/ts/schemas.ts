@@ -546,7 +546,7 @@ export type LocalStatusService = {
   health?: "healthy" | "unhealthy" | "starting" | null;
 };
 
-/** The personal runner, `choregos-outpost` (ADR 0240), from its pid file and its presence in `/me/runners` (ADR 0243 §4). */
+/** The personal runner, `tranibor-outpost` (ADR 0240), from its pid file and its presence in `/me/runners` (ADR 0243 §4). */
 export type LocalStatusRunner = {
   /** `disconnected`: its process runs, and the door does not see it. */
   state: "not_installed" | "not_enrolled" | "pending_approval" | "stopped" | "running" | "disconnected";
@@ -572,7 +572,7 @@ export type LocalStatusPairing = {
   expires_at: string;
 };
 
-/** The last backup `choregos local backup` made, and where backups go. */
+/** The last backup `tranibor local backup` made, and where backups go. */
 export type LocalStatusBackups = {
   /** Null when none was made. */
   last?: string | null;
@@ -587,7 +587,7 @@ export type LocalStatusCheck = {
   detail: string;
 };
 
-/** What `choregos local status|doctor --json` prints of a personal installation (ADR 0242, ADR 0243 §2): the stack, its services, the personal runner, the relay, the backups and the checks. `open --print-url --json` and `relay enable --json` print the same shape with the field that is theirs (`open_url`, `relay.pairing`). It is the only shape the desktop app reads (ADR 0243 §6), from the CLI sidecar of its own release, so the shape is closed. It carries no secret: a runner's providers are announced by name, and a pairing carries its user code, never its device code. */
+/** What `tranibor local status|doctor --json` prints of a personal installation (ADR 0242, ADR 0243 §2): the stack, its services, the personal runner, the relay, the backups and the checks. `open --print-url --json` and `relay enable --json` print the same shape with the field that is theirs (`open_url`, `relay.pairing`). It is the only shape the desktop app reads (ADR 0243 §6), from the CLI sidecar of its own release, so the shape is closed. It carries no secret: a runner's providers are announced by name, and a pairing carries its user code, never its device code. */
 export type LocalStatus = {
   /** The release of the CLI that printed it. */
   cli_version: string;
@@ -1627,7 +1627,7 @@ export type RelayHello = {
   agent_version: string;
   /** The id the relay drew at the pairing; the `kid` of the signature. */
   id: string;
-  /** A compact JWS (`alg` `EdDSA`, `typ` `choregos-relay-hello+jwt`, `kid` the id) whose claims are `htu`, `id`, `protocol`, `nonce` and `iat`. */
+  /** A compact JWS (`alg` `EdDSA`, `typ` `tranibor-relay-hello+jwt`, `kid` the id) whose claims are `htu`, `id`, `protocol`, `nonce` and `iat`. */
   signature: string;
 };
 

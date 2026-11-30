@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Smoke test of a native `tranibor` or `choregos-outpost` binary, run where no Python is available
+"""Smoke test of a native `tranibor` or `tranibor-outpost` binary, run where no Python is available
 (S62-07, S89-26).
 
     python tools/cli_binary/smoke.py dist/cli/tranibor-linux-x86_64 --expect-version 0.25.3
     python tools/cli_binary/smoke.py dist/cli/tranibor-linux-x86_64 --expect-version 0.25.3 \\
         --container debian:bookworm-slim
-    python tools/cli_binary/smoke.py dist/outpost/choregos-outpost-linux-x86_64 --expect-version 0.29.5
+    python tools/cli_binary/smoke.py dist/outpost/tranibor-outpost-linux-x86_64 --expect-version 0.29.5
 
-Which program a file is comes from its name (`choregos-outpost-*` is the outpost), or `--program`.
+Which program a file is comes from its name (`tranibor-outpost-*` is the outpost), or `--program`.
 
 This script is the DRIVER: it needs the standard library of any Python 3.12, writes the files the
 binary reads, and serves a fake A2A door. The binary under test never sees a Python:
@@ -44,7 +44,7 @@ and for the dependencies to grow, not for a regression in kind:
   the whole core at start-up again (0.5 s of imports instead of 0.3) stays under it: the import
   time is guarded by the Python tests, this budget catches a binary that unpacks itself each call.
 
-`choregos-outpost` (S89-26), the daemon and the runner in one file: `--version` prints the daemon's
+`tranibor-outpost` (S89-26), the daemon and the runner in one file: `--version` prints the daemon's
 version, under its own budgets; `doctor --json`, against a policy the driver writes (a person's runner in
 docker mode, no endpoint) and a fake door that refuses an unsigned poll as the real one does, answers JSON
 whose checks of the policy, the records, the door and the clock pass, with exit code 0; a missing policy
@@ -261,7 +261,7 @@ class Runner:
     env: dict[str, str]
     container: str | None = None
     log: list[str] = field(default_factory=list)
-    #: The program's name: `tranibor`, or `choregos-outpost`.
+    #: The program's name: `tranibor`, or `tranibor-outpost`.
     name: str = "tranibor"
 
     @property
@@ -500,9 +500,9 @@ def smoke(
     return report
 
 
-# ───────────────────────────── choregos-outpost (S89-26) ─────────────────────────────
+# ───────────────────────────── tranibor-outpost (S89-26) ─────────────────────────────
 
-OUTPOST = "choregos-outpost"
+OUTPOST = "tranibor-outpost"
 OUTPOST_MAX_SIZE_MB = 80.0
 OUTPOST_MAX_WARM_START_S = 3.0
 #: The door's path prefix (`tranibor_contracts.outpost.OUTPOST_DOOR_PREFIX`).
@@ -516,7 +516,7 @@ DOCTOR_MUST_PASS = ("policy", "records", "door", "clock")
 
 
 def program_of(binary: pathlib.Path) -> str:
-    """`outpost` for a `choregos-outpost-*` file, `cli` otherwise."""
+    """`outpost` for a `tranibor-outpost-*` file, `cli` otherwise."""
     return "outpost" if binary.name.startswith(f"{OUTPOST}-") else "cli"
 
 
@@ -566,7 +566,7 @@ def fake_outpost_door(bind: str = "127.0.0.1") -> Iterator[int]:
 
 
 def runner_policy(control_plane: str, state: str) -> str:
-    """A person's runner's policy, as `choregos local` writes one (ADR 0243 §4): docker mode, no endpoint.
+    """A person's runner's policy, as `tranibor local` writes one (ADR 0243 §4): docker mode, no endpoint.
     JSON, which is YAML."""
     return json.dumps(
         {
@@ -628,7 +628,7 @@ def outpost_smoke(
         raise SmokeError(f"no binary at {binary}")
     size = binary.stat().st_size
     bind = "0.0.0.0" if container else "127.0.0.1"  # noqa: S104 - the container reaches it from outside
-    with tempfile.TemporaryDirectory(prefix="choregos-smoke-") as tmp, fake_outpost_door(bind) as port:
+    with tempfile.TemporaryDirectory(prefix="tranibor-smoke-") as tmp, fake_outpost_door(bind) as port:
         work = pathlib.Path(tmp).resolve()
         runner = Runner(binary, work, bare_environment(work, None), name=OUTPOST)
         no_python_on(runner.env["PATH"])
@@ -669,7 +669,7 @@ def _summary(report: dict[str, Any]) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Smoke test of a native tranibor or choregos-outpost binary."
+        description="Smoke test of a native tranibor or tranibor-outpost binary."
     )
     parser.add_argument("binary", type=pathlib.Path)
     parser.add_argument("--expect-version", required=True, help="the version `--version` must print")

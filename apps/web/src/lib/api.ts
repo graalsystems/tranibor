@@ -638,7 +638,7 @@ export const api = {
    */
   authMethods: () => request<AuthMethods>("/auth/methods"),
   /**
-   * Exchanges the owner ticket `choregos local open` put in the fragment of `/auth/owner` for a session, on
+   * Exchanges the owner ticket `tranibor local open` put in the fragment of `/auth/owner` for a session, on
    * the loopback door (ADR 0242 §4). A refusal is the caller's to show: a 401 here is a stale or used link,
    * not a dead session, so it does not send the page to `/login`.
    */
@@ -656,7 +656,7 @@ export const api = {
   /**
    * A one-time link that pairs a phone, created by the owner on the computer's loopback door (ADR 0242 §4): its
    * `url` carries the code in its fragment, to show as a QR code. A refusal is the caller's to show: a 401
-   * `step_up_required` here asks for a new owner ticket (`choregos local open`), not the identity provider's
+   * `step_up_required` here asks for a new owner ticket (`tranibor local open`), not the identity provider's
    * re-authentication, which a personal installation does not have.
    */
   createMyDevicePairing: async (): Promise<DevicePairing> => {

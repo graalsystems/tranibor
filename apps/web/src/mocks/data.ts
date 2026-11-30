@@ -3807,7 +3807,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   if (method === "POST" && bare === "/me/passkeys/options") {
     return {
       public_key: {
-        rp: { name: "Choregos", id: window.location.hostname },
+        rp: { name: "Tranibor", id: window.location.hostname },
         user: { id: demoBase64url(16), name: me.email, displayName: me.display_name ?? me.email },
         challenge: demoBase64url(32),
         pubKeyCredParams: [

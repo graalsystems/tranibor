@@ -10,9 +10,9 @@ the installation itself, and its posture.
 - **One person.** When the row says `personal`, the database refuses a membership for a second person,
   whatever writes it: the members routes (`routers/admin.py`), a sign-in (`routers/auth.py`), a project or
   an organisation created (`routers/projects.py`), `bootstrap.py`, an extension or a raw `INSERT`
-  (`choregos_sole_member()` on PostgreSQL, its SQLite twin in `db/models/installation.py`). A machine
+  (`tranibor_sole_member()` on PostgreSQL, its SQLite twin in `db/models/installation.py`). A machine
   account (`users.is_service`, ADR 0131) is not a person and is accepted; it does not become one while it
-  holds a membership and another person holds one (`choregos_sole_member_flip()` on `users`). The API
+  holds a membership and another person holds one (`tranibor_sole_member_flip()` on `users`). The API
   answers such a refusal with a 409 whose `code` is `one_person` and whose detail names the record
   (`install_error_handlers`).
 - **The start-up check** (`check_the_installation`, from `main.lifespan`, before the bootstrap) refuses to
@@ -20,7 +20,7 @@ the installation itself, and its posture.
   membership in the personal posture; when `TRANIBOR_BOOTSTRAP_ADMINS` names more than one address there;
   and on SQLite in that posture, a development database that no migration follows. A first start that
   is refused records nothing.
-- **The bootstrap records too** (`record_the_first_start`): `choregos-admin orgs bootstrap` runs it
+- **The bootstrap records too** (`record_the_first_start`): `tranibor-admin orgs bootstrap` runs it
   without the API's start-up, so it records the posture before its first membership, in the same
   transaction. A database the API never started is governed by the record from its first member on.
 - **The sole member decides alone** (ADR 0242 §3, S89-11): `sole_member` is true only when the row says
@@ -57,7 +57,7 @@ from .freshness import require_fresh_authentication
 from .logging import get_logger
 from .rbac import Principal
 
-logger = get_logger("choregos.personal_installation")
+logger = get_logger("tranibor.personal_installation")
 
 #: The `code` of the problem a refused second person gets.
 ONE_PERSON = "one_person"
@@ -150,7 +150,7 @@ def _refuse_more_than_one(persons: list[str], *, first_start: bool) -> None:
 async def record_the_first_start(session: AsyncSession, settings: Settings) -> str:
     """Record the posture `TRANIBOR_ENV` names unless one is recorded, and return the recorded one.
 
-    What writes first records: the API's start-up, or the bootstrap run by `choregos-admin orgs bootstrap`
+    What writes first records: the API's start-up, or the bootstrap run by `tranibor-admin orgs bootstrap`
     on a database the API never started, before its first membership, which the record then governs. A
     first personal record is refused, and nothing recorded, when more than one person holds a membership
     already. The session must be in the platform's scope (`orgs="*"`)."""
@@ -188,7 +188,7 @@ async def check_the_installation(settings: Settings) -> str:
 
 
 def is_sole_member_refusal(error: BaseException) -> bool:
-    """Whether `error` is the database refusing a second person (`choregos_sole_member`)."""
+    """Whether `error` is the database refusing a second person (`tranibor_sole_member`)."""
     return isinstance(error, IntegrityError) and SOLE_MEMBER_MARK in str(error.orig)
 
 
@@ -221,7 +221,7 @@ RULE_ASKED = "rule_asked"
 #: How fresh the sole member's authentication must be when the rule names no `step_up_minutes`.
 STEP_UP_MINUTES = 10
 #: Where a session keeps the posture it has read (`Session.info`).
-_POSTURE_READ = "choregos.installation_posture"
+_POSTURE_READ = "tranibor.installation_posture"
 
 
 async def the_sole_member(session: AsyncSession, org_id: str) -> str | None:

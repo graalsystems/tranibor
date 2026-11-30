@@ -2,7 +2,7 @@
 """A person enrols this machine as their own runner, with the device flow (ADR 0248 §10, ADR 0240 §2).
 
 On a hosted deployment nothing hands the daemon an enrolment token: the person does, from their own sign-in,
-and the daemon never sees that sign-in. `choregos-outpost personal enrol --url <platform> --org <org>`:
+and the daemon never sees that sign-in. `tranibor-outpost personal enrol --url <platform> --org <org>`:
 
 1. makes the instance's keys, or keeps those it has (`identity.load_or_create`);
 2. starts a device authorization of kind `runner` with its organisation and the fingerprint of its signing

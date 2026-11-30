@@ -91,7 +91,7 @@ CALL_SIGNATURE_TYPE: Final = "choregos-outpost-call+jwt"
 CALL_SIGNATURE_CLAIMS: Final = ("call", "instance", "sealed_sha256")
 #: A run's offer is signed by the door as a call is, under the same pinned keys, with a `typ` and a
 #: first claim of its own, so that neither signature passes for the other (ADR 0240 §4).
-RUN_SIGNATURE_TYPE: Final = "choregos-outpost-run+jwt"
+RUN_SIGNATURE_TYPE: Final = "tranibor-outpost-run+jwt"
 RUN_SIGNATURE_CLAIMS: Final = ("run", "instance", "sealed_sha256")
 #: The most door keys a policy file pins: the one that signs, and room for a rotation.
 MAX_DOOR_KEYS: Final = 4
@@ -195,7 +195,7 @@ IMAGE_REFERENCE_PATTERN: Final = r"^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,511}$"
 DOCKER_NETWORK_PATTERN: Final = r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"
 #: The network a person's runner starts a run's container on, unless its policy names another: the personal
 #: installation's `runs` network as its bundle names it (ADR 0240 §10, ADR 0242 §7).
-DEFAULT_RUNS_NETWORK: Final = "choregos_runs"
+DEFAULT_RUNS_NETWORK: Final = "tranibor_runs"
 
 OutpostSlug = Annotated[str, Field(pattern=OUTPOST_SLUG_PATTERN)]
 EndpointAlias = Annotated[str, Field(pattern=ENDPOINT_ALIAS_PATTERN)]

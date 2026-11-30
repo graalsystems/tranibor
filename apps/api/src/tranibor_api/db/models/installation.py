@@ -4,11 +4,11 @@
 One row, written by the API's first start (`tranibor_api.personal_installation`): `personal` for one
 person's own installation (`TRANIBOR_ENV=personal`), `organisation` for every other. Nothing changes it.
 When it says `personal`, the database refuses a membership for a second person, whatever path writes it:
-on PostgreSQL the trigger `choregos_sole_member()` the migration `20261127_1000_s89_10_sole_member.py`
+on PostgreSQL the trigger `tranibor_sole_member()` the migration `20261127_1000_s89_10_sole_member.py`
 lays; on SQLite, the suite's and a developer's database, the triggers below, which `create_all()` lays as
 that migration lays them (`apps/api/tests/test_personal_single_member.py` compares the two). Nor does a
 machine account holding a membership become a second person (`users.is_service` turned false):
-`choregos_sole_member_flip()` on `users`, laid by `20261127_1310_s89_10_service_flip.py`, and its SQLite
+`tranibor_sole_member_flip()` on `users`, laid by `20261127_1310_s89_10_service_flip.py`, and its SQLite
 twin below.
 
 SQLite's triggers are dropped with their table: an Alembic batch operation that rebuilds `memberships`,
@@ -30,7 +30,7 @@ ORGANISATION = "organisation"
 PERSONAL = "personal"
 
 #: What every refusal of a second person says, whichever database writes it: the API recognises it.
-SOLE_MEMBER_MARK = "choregos_sole_member"
+SOLE_MEMBER_MARK = "tranibor_sole_member"
 
 
 class Installation(Base):

@@ -1,6 +1,6 @@
-"""The native `choregos-outpost` binary, the daemon plus the runner (S89-26), without building one.
+"""The native `tranibor-outpost` binary, the daemon plus the runner (S89-26), without building one.
 
-A person's runner (ADR 0240) is installed on a machine that may have no Python: `choregos local up` fetches
+A person's runner (ADR 0240) is installed on a machine that may have no Python: `tranibor local up` fetches
 it at the stack's version (ADR 0243 §3). This second build target makes it, for Linux and macOS only, and
 what it carries is the daemon and the runner it starts in native mode (ADR 0240 §10) and nothing of the
 server: the build walks the import closure before Nuitka runs, lazy imports included, and stops when it
@@ -32,10 +32,10 @@ from tools.cli_binary import build, outpost_entry, smoke
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SERVER_AND_STORES = {"tranibor_api", "tranibor_orchestrator", "sqlalchemy", "temporalio"}
 FILES = {
-    ("linux", "x86_64"): "choregos-outpost-linux-x86_64",
-    ("linux", "arm64"): "choregos-outpost-linux-arm64",
-    ("macos", "arm64"): "choregos-outpost-macos-arm64",
-    ("macos", "x86_64"): "choregos-outpost-macos-x86_64",
+    ("linux", "x86_64"): "tranibor-outpost-linux-x86_64",
+    ("linux", "arm64"): "tranibor-outpost-linux-arm64",
+    ("macos", "arm64"): "tranibor-outpost-macos-arm64",
+    ("macos", "x86_64"): "tranibor-outpost-macos-x86_64",
 }
 
 
@@ -44,7 +44,7 @@ FILES = {
 
 def test_the_outpost_target_names_four_files_for_linux_and_macos() -> None:
     target = build.BUILD_TARGETS["outpost"]
-    assert target is build.OUTPOST and target.program == "choregos-outpost"
+    assert target is build.OUTPOST and target.program == "tranibor-outpost"
     assert target.files == FILES
     for (os_name, arch), name in FILES.items():
         assert build.file_name(os_name, arch, build.OUTPOST) == name
@@ -57,7 +57,7 @@ def test_windows_is_pointed_to_wsl2() -> None:
     with pytest.raises(SystemExit) as refused:
         build.file_name("windows", "x86_64", build.OUTPOST)
     said = str(refused.value.code)
-    assert "WSL2" in said and "choregos-outpost-linux-x86_64" in said
+    assert "WSL2" in said and "tranibor-outpost-linux-x86_64" in said
     assert "docker" in said, "the other way on Windows: the runner's container"
 
 
@@ -112,7 +112,7 @@ def test_the_server_and_its_stores_are_refused_and_never_hidden() -> None:
         assert f"--include-package-data={data}" in command
     assert "--include-distribution-metadata=tranibor-outpost" in command
     spec = next(arg for arg in command if arg.startswith("--onefile-tempdir-spec="))
-    assert spec.startswith("--onefile-tempdir-spec={CACHE_DIR}/choregos/outpost-1.2.3-")
+    assert spec.startswith("--onefile-tempdir-spec={CACHE_DIR}/tranibor/outpost-1.2.3-")
 
 
 # ───────────────────────────── the import closure ─────────────────────────────
@@ -158,7 +158,7 @@ def test_the_check_stops_the_build_and_names_the_chain(tmp_path: pathlib.Path) -
     with pytest.raises(SystemExit) as stopped:
         build.check_closure(target, path)
     said = str(stopped.value.code)
-    assert "choregos-outpost" in said and "sqlalchemy <- daemon.stores <- daemon.loop <- daemon" in said
+    assert "tranibor-outpost" in said and "sqlalchemy <- daemon.stores <- daemon.loop <- daemon" in said
     # Nothing forbidden reachable: the closure is returned.
     (tmp_path / "daemon" / "stores.py").write_text("def open_store():\n    return None\n", encoding="utf-8")
     assert "daemon.stores" in build.check_closure(target, path).modules
@@ -295,15 +295,15 @@ def test_one_entry_runs_the_daemon_and_the_runner(tmp_path: pathlib.Path) -> Non
 
 
 def test_the_smoke_test_knows_which_program_it_tests() -> None:
-    assert smoke.program_of(pathlib.Path("dist/outpost/choregos-outpost-linux-x86_64")) == "outpost"
-    assert smoke.program_of(pathlib.Path("dist/cli/choregos-linux-x86_64")) == "cli"
+    assert smoke.program_of(pathlib.Path("dist/outpost/tranibor-outpost-linux-x86_64")) == "outpost"
+    assert smoke.program_of(pathlib.Path("dist/cli/tranibor-linux-x86_64")) == "cli"
 
 
 @pytest.mark.skipif(os.name == "nt", reason="a shebang script stands for the binary")
 def test_the_smoke_s_doctor_passes_against_the_real_daemon(tmp_path: pathlib.Path) -> None:
     """What the smoke asks of the binary, asked of the daemon's own code: its policy is valid, its fake
     door is one the daemon recognises, and `doctor --json` answers every check it expects."""
-    fake = tmp_path / "choregos-outpost-linux-x86_64"
+    fake = tmp_path / "tranibor-outpost-linux-x86_64"
     fake.write_text(
         f"#!{sys.executable}\n" + build.OUTPOST.entry.read_text(encoding="utf-8"), encoding="utf-8"
     )
@@ -313,7 +313,7 @@ def test_the_smoke_s_doctor_passes_against_the_real_daemon(tmp_path: pathlib.Pat
         # The door is on the loopback: no proxy of this machine's stands in the way.
         env = {key: value for key, value in os.environ.items() if not key.lower().endswith("_proxy")}
         env.update({"TRANIBOR_FAKES": "0", "NO_PROXY": "*"})
-        runner = smoke.Runner(fake, tmp_path, env, name="choregos-outpost")
+        runner = smoke.Runner(fake, tmp_path, env, name="tranibor-outpost")
         report = smoke.outpost_checks(runner, version, f"http://127.0.0.1:{port}")
     assert report["door"] == "ok" and report["policy"] == "ok" and report["records"] == "ok"
     assert any("doctor --json" in line for line in runner.log)
@@ -321,7 +321,7 @@ def test_the_smoke_s_doctor_passes_against_the_real_daemon(tmp_path: pathlib.Pat
 
 @pytest.mark.skipif(os.name == "nt", reason="a shebang script stands for the binary")
 def test_an_outpost_that_needs_a_python_fails_the_smoke_test(tmp_path: pathlib.Path) -> None:
-    fake = tmp_path / "choregos-outpost-linux-x86_64"
+    fake = tmp_path / "tranibor-outpost-linux-x86_64"
     fake.write_text(f"#!{sys.executable}\nfrom tranibor_outpost.cli import main\nmain()\n", encoding="utf-8")
     fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
     with pytest.raises(smoke.SmokeError, match="--version"):
@@ -342,7 +342,7 @@ def test_the_outpost_binary_stays_unsigned_until_the_certificates_exist(
     assert not [arg for arg in command if arg.startswith("--macos-sign")]
     assert "S62-07" in build.OUTPOST.unsigned
     # The CLI's own signing is unchanged.
-    cli = build.nuitka_command(pathlib.Path("python"), tmp_path, "choregos-macos-arm64", "1.2.3")
+    cli = build.nuitka_command(pathlib.Path("python"), tmp_path, "tranibor-macos-arm64", "1.2.3")
     assert "--macos-sign-identity=Developer ID Application: Someone" in cli
     guide = (ROOT / "docs" / "outpost-operator.md").read_text(encoding="utf-8")
     assert "S62-07" in guide and "WSL2" in guide and "unsigned" in guide

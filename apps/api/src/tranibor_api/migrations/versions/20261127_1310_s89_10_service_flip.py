@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 """A machine account holding a membership does not become a second person (S89-10, ADR 0242 §2)
 
-`choregos_sole_member()` (migration `8a00629d828e`) refuses a membership for a second person and accepts a
+`tranibor_sole_member()` (migration `8a00629d828e`) refuses a membership for a second person and accepts a
 machine account's (`users.is_service`, ADR 0131). Turning that account into a person afterwards
 (`UPDATE users SET is_service = false`) left two persons holding a membership, and nothing refused the
 write: only the API's next start did. Now:
 
-- **`choregos_sole_member_flip()`**, a `BEFORE UPDATE OF is_service` trigger on `users`, applies the same
+- **`tranibor_sole_member_flip()`**, a `BEFORE UPDATE OF is_service` trigger on `users`, applies the same
   rule: when the `installation` row says `personal`, a user who holds a membership and becomes a person
   (`is_service` from true to false) while another person holds one is refused (`check_violation`, its
-  message starting with `choregos_sole_member`, which the API answers with its 409 `one_person`), whoever
+  message starting with `tranibor_sole_member`, which the API answers with its 409 `one_person`), whoever
   writes it. It reads `users` and `memberships` past the session's row-level security scope, which it opens
   to `*` for its reads and gives back, and it locks the installation's row first, as the membership trigger
   does.
-- **`choregos_sole_member()`** now locks the installation's row before it reads whether the new member is a
+- **`tranibor_sole_member()`** now locks the installation's row before it reads whether the new member is a
   machine account, for every membership written in the posture, not only a person's: a membership given to
   a machine account and that account turned into a person, written at once, are then put in a line, and the
   second reads what the first committed. Before, the membership trigger read `is_service` without the lock
@@ -21,7 +21,7 @@ write: only the API's next start did. Now:
 - On **SQLite** (the suite's and a developer's database), the trigger `users_sole_member_flip`, which
   `create_all()` lays too (`tranibor_api.db.models.installation`); SQLite runs one writer at a time.
 
-The downgrade drops the new trigger and its function and puts `choregos_sole_member()` back as `8a00629d828e`
+The downgrade drops the new trigger and its function and puts `tranibor_sole_member()` back as `8a00629d828e`
 wrote it.
 
 Revision ID: 42cc5be65e2b
@@ -43,7 +43,7 @@ depends_on: str | Sequence[str] | None = None
 #: A user who holds a membership turned into a person while another person holds one: refused. The scope is
 #: opened for the reads only, and the installation's row locked before them.
 FLIP_FUNCTION = """
-CREATE OR REPLACE FUNCTION choregos_sole_member_flip() RETURNS trigger AS $$
+CREATE OR REPLACE FUNCTION tranibor_sole_member_flip() RETURNS trigger AS $$
 DECLARE
   scope text;
   other text;
@@ -64,7 +64,7 @@ BEGIN
   END IF;
   PERFORM set_config('app.current_orgs', coalesce(scope, ''), true);
   IF other IS NOT NULL THEN
-    RAISE EXCEPTION 'choregos_sole_member: this installation is personal and holds one person (ADR 0242): '
+    RAISE EXCEPTION 'tranibor_sole_member: this installation is personal and holds one person (ADR 0242): '
       'user % already holds a membership, user % holds one and may not become a person', other, NEW.id
       USING ERRCODE = 'check_violation';
   END IF;
@@ -75,7 +75,7 @@ $$ LANGUAGE plpgsql;
 
 #: The membership rule, the installation's row locked before `is_service` is read.
 SOLE_MEMBER_FUNCTION = """
-CREATE OR REPLACE FUNCTION choregos_sole_member() RETURNS trigger AS $$
+CREATE OR REPLACE FUNCTION tranibor_sole_member() RETURNS trigger AS $$
 DECLARE
   scope text;
   other text;
@@ -93,7 +93,7 @@ BEGIN
   END IF;
   PERFORM set_config('app.current_orgs', coalesce(scope, ''), true);
   IF other IS NOT NULL THEN
-    RAISE EXCEPTION 'choregos_sole_member: this installation is personal and holds one person (ADR 0242): '
+    RAISE EXCEPTION 'tranibor_sole_member: this installation is personal and holds one person (ADR 0242): '
       'user % already holds a membership, a membership for user % is refused', other, NEW.user_id
       USING ERRCODE = 'check_violation';
   END IF;
@@ -102,9 +102,9 @@ END
 $$ LANGUAGE plpgsql;
 """
 
-#: `choregos_sole_member()` as `8a00629d828e` wrote it, for the downgrade.
+#: `tranibor_sole_member()` as `8a00629d828e` wrote it, for the downgrade.
 SOLE_MEMBER_FUNCTION_BEFORE = """
-CREATE OR REPLACE FUNCTION choregos_sole_member() RETURNS trigger AS $$
+CREATE OR REPLACE FUNCTION tranibor_sole_member() RETURNS trigger AS $$
 DECLARE
   scope text;
   other text;
@@ -122,7 +122,7 @@ BEGIN
   END IF;
   PERFORM set_config('app.current_orgs', coalesce(scope, ''), true);
   IF other IS NOT NULL THEN
-    RAISE EXCEPTION 'choregos_sole_member: this installation is personal and holds one person (ADR 0242): '
+    RAISE EXCEPTION 'tranibor_sole_member: this installation is personal and holds one person (ADR 0242): '
       'user % already holds a membership, a membership for user % is refused', other, NEW.user_id
       USING ERRCODE = 'check_violation';
   END IF;
@@ -139,7 +139,7 @@ SQLITE_BODY = (
     "AND EXISTS (SELECT 1 FROM memberships WHERE user_id = NEW.id) "
     "AND EXISTS (SELECT 1 FROM memberships m JOIN users u ON u.id = m.user_id "
     "WHERE m.user_id <> NEW.id AND NOT u.is_service) "
-    "BEGIN SELECT RAISE(ABORT, 'choregos_sole_member: this installation is personal and holds one person "
+    "BEGIN SELECT RAISE(ABORT, 'tranibor_sole_member: this installation is personal and holds one person "
     "(ADR 0242): a user holding a membership may not become a second person'); END"
 )
 
@@ -156,7 +156,7 @@ def upgrade() -> None:
     op.execute(FLIP_FUNCTION)
     op.execute(
         "CREATE TRIGGER users_sole_member_flip BEFORE UPDATE OF is_service ON users "
-        "FOR EACH ROW EXECUTE FUNCTION choregos_sole_member_flip()"
+        "FOR EACH ROW EXECUTE FUNCTION tranibor_sole_member_flip()"
     )
 
 
@@ -165,5 +165,5 @@ def downgrade() -> None:
         op.execute(f"DROP TRIGGER IF EXISTS {SQLITE_TRIGGER}")
         return
     op.execute("DROP TRIGGER IF EXISTS users_sole_member_flip ON users")
-    op.execute("DROP FUNCTION IF EXISTS choregos_sole_member_flip()")
+    op.execute("DROP FUNCTION IF EXISTS tranibor_sole_member_flip()")
     op.execute(SOLE_MEMBER_FUNCTION_BEFORE)

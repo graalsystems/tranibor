@@ -21,7 +21,7 @@ from .errors import ApiError
 REAUTH = "GET /api/v1/auth/login?reauth=1"
 #: How the owner signs in again on a personal installation's loopback door: a new owner ticket, never the
 #: identity provider's re-authentication, which a personal installation does not have (ADR 0242 §4).
-OWNER_REAUTH = "choregos local open"
+OWNER_REAUTH = "tranibor local open"
 #: How the owner re-authenticates on its relay door: a passkey assertion (`signInWithPasskey`, ADR 0242 §4).
 PASSKEY_REAUTH = "POST /api/v1/auth/passkey"
 #: A personal installation's doors, and the way each one authenticates again.

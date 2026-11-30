@@ -3,7 +3,7 @@
 
 A personal installation is reached by two doors: the loopback door, the computer it runs on
 (`http://127.0.0.1`), and the relay door, a phone through the relay of ADR 0244. The edge (Caddy, in
-`deploy/personal/`) listens once per door and writes `X-Choregos-Door: loopback` or `relay` from the
+`deploy/personal/`) listens once per door and writes `X-Tranibor-Door: loopback` or `relay` from the
 LISTENER a request came through, over whatever the client sent. The door is never read from `Host`: a
 client through the relay chooses its `Host`, and `Host: 127.0.0.1` would otherwise be the computer.
 
@@ -15,8 +15,8 @@ What holds in the personal posture (`tranibor_core.production.is_personal`), and
 - **The relay door does not reach the machines' routes.** The outposts' door (`/outposts`, ADR 0148) and the
   run's API (`/api/v1/internal`, ADR 0144) answer 404 on the relay door, as an unknown route does; the edge
   does not route them there either.
-- **A cookie per door.** On the loopback door the session cookie is `choregos_session`, without `Secure`
-  (the door is plain http on loopback); on the relay door it is `__Host-choregos_session`, `Secure`, host-only
+- **A cookie per door.** On the loopback door the session cookie is `tranibor_session`, without `Secure`
+  (the door is plain http on loopback); on the relay door it is `__Host-tranibor_session`, `Secure`, host-only
   on `/`. A session's signed claims name the door that issued it, and a cookie is read on that door only: a
   loopback cookie presented through the relay, under either name, opens nothing.
 
@@ -34,6 +34,7 @@ from starlette.requests import HTTPConnection
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 from starlette.websockets import WebSocketClose
+from tranibor_contracts import wire
 from tranibor_core.production import is_personal
 
 from .config import Settings, get_settings
@@ -41,14 +42,14 @@ from .errors import PROBLEM_JSON
 from .logging import get_logger
 from .security import read_session
 
-#: The header the edge writes from its listener, replacing the client's.
-HEADER = "x-choregos-door"
+#: The header the edge writes from its listener, replacing the client's: `X-Tranibor-Door`.
+HEADER = wire.header("Door").lower()
 LOOPBACK: Literal["loopback"] = "loopback"
 RELAY: Literal["relay"] = "relay"
 Door = Literal["loopback", "relay"]
 #: Each door's session cookie. `__Host-` makes a browser refuse it without `Secure`, `Path=/` and a `Domain`.
-LOOPBACK_COOKIE = "choregos_session"
-RELAY_COOKIE = "__Host-choregos_session"
+LOOPBACK_COOKIE = wire.cookie("session")
+RELAY_COOKIE = f"__Host-{LOOPBACK_COOKIE}"
 #: The routes answered without a door: the probes of the platform's own supervisor.
 DOORLESS = frozenset({"/healthz", "/readyz"})
 #: What only the loopback door reaches: the outposts' door and the run's API, called by machines.
@@ -56,11 +57,11 @@ LOOPBACK_ONLY = ("/outposts", "/api/v1/internal")
 #: How many characters of a path a refusal's log line keeps.
 LOGGED_PATH_CHARS = 80
 
-logger = get_logger("choregos.doors")
+logger = get_logger("tranibor.doors")
 
 
 def door_named(headers: Headers) -> Door | None:
-    """The door one `X-Choregos-Door` line names; `None` for no line, two lines or an unknown value."""
+    """The door one `X-Tranibor-Door` line names; `None` for no line, two lines or an unknown value."""
     lines = headers.getlist(HEADER)
     if len(lines) != 1:
         return None
@@ -146,7 +147,7 @@ def _misdirected(path: str) -> JSONResponse:
             "title": "Misdirected Request",
             "status": 421,
             "detail": "this personal installation answers through its edge only, which names the door a "
-            "request came through (`X-Choregos-Door`: `loopback` or `relay`)",
+            "request came through (`X-Tranibor-Door`: `loopback` or `relay`)",
             "instance": path,
         },
         status_code=421,

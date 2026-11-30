@@ -14,8 +14,8 @@ incidents, personal data) are the runbook,
 
 > Where this page and the code disagree, the code wins. The relay is `packages/sni-relay`
 > (`tranibor_sni_relay`), its contract is `packages/contracts/relay.yaml` (`/relay/v1`), its
-> command is `choregos-relay` (`packages/sni-relay/src/tranibor_sni_relay/server.py`), its image is
-> `docker/relay.Dockerfile` and its chart is `charts/choregos-relay`.
+> command is `tranibor-relay` (`packages/sni-relay/src/tranibor_sni_relay/server.py`), its image is
+> `docker/relay.Dockerfile` and its chart is `charts/tranibor-relay`.
 
 ## What the relay does
 
@@ -57,7 +57,7 @@ name and ALPN), the addresses, the sizes and the timing of encrypted records.
 
 **One metadata line per connection the SNI listener accepted, and nothing else.** Each line is
 validated against `packages/contracts/schemas/relay-metadata-line.schema.json` before it is written,
-one JSON object per line, in `TRANIBOR_RELAY_METADATA_PATH` (`/var/lib/choregos-relay/metadata.jsonl`
+one JSON object per line, in `TRANIBOR_RELAY_METADATA_PATH` (`/var/lib/tranibor-relay/metadata.jsonl`
 in the image, on the chart's own volume):
 
 | Field | What |
@@ -114,8 +114,8 @@ own host (cert-manager, or your own).
 1. **Build the image.** No release publishes it yet.
 
    ```bash
-   docker build -f docker/relay.Dockerfile -t registry.example.com/choregos-relay:0.29.5 .
-   docker push registry.example.com/choregos-relay:0.29.5
+   docker build -f docker/relay.Dockerfile -t registry.example.com/tranibor-relay:0.29.5 .
+   docker push registry.example.com/tranibor-relay:0.29.5
    ```
 
    Behind a TLS-inspecting proxy, add `--build-context build-ca=<a directory holding its authority>`
@@ -123,14 +123,14 @@ own host (cert-manager, or your own).
    starts and finds its contract; the image runs as user 1000 on 9443 and 8443, without any
    capability.
 
-2. **Write your values** and install. `charts/choregos-relay/values/example.yaml` is a complete
+2. **Write your values** and install. `charts/tranibor-relay/values/example.yaml` is a complete
    example: the own host behind an nginx Ingress with a cert-manager certificate. No Secret is needed:
    this release of the relay has no database and no signing key of its own
    ([below](#the-relays-database-and-signing-key)).
 
    ```yaml
    # my-relay.yaml
-   image: { registry: registry.example.com, repository: choregos-relay, digest: "sha256:…" }
+   image: { registry: registry.example.com, repository: tranibor-relay, digest: "sha256:…" }
    relay: { domain: relay.example.com, retentionDays: 30 }
    own:
      ingress:
@@ -143,7 +143,7 @@ own host (cert-manager, or your own).
    ```
 
    ```bash
-   helm install relay charts/choregos-relay --namespace relay --create-namespace --values my-relay.yaml
+   helm install relay charts/tranibor-relay --namespace relay --create-namespace --values my-relay.yaml
    ```
 
    The chart refuses what the relay would refuse (no domain, no retention, no image), an annotation on
@@ -151,17 +151,17 @@ own host (cert-manager, or your own).
    without TLS, and `database.enabled` without `existingSecret`.
 
 3. **Point DNS at it.** Two records: `*.relay.example.com` at the passthrough Service's address
-   (`kubectl -n relay get service relay-choregos-relay-sni`), and `relay.example.com` at the Ingress
+   (`kubectl -n relay get service relay-tranibor-relay-sni`), and `relay.example.com` at the Ingress
    (or at the own host's Service). A record for one name beats the wildcard: that is also how one id
    is cut off in an emergency (the runbook).
 
-4. **Check it.** `kubectl -n relay logs deployment/relay-choregos-relay` shows the one line the relay
+4. **Check it.** `kubectl -n relay logs deployment/relay-tranibor-relay` shows the one line the relay
    writes when it starts. A TLS client to a name no installation holds is closed, and one line with
    `unknown_id` appears:
 
    ```bash
    openssl s_client -connect abcdefghijkl.relay.example.com:443 -servername abcdefghijkl.relay.example.com </dev/null
-   kubectl -n relay exec deployment/relay-choregos-relay -- tail -n 1 /var/lib/choregos-relay/metadata.jsonl
+   kubectl -n relay exec deployment/relay-tranibor-relay -- tail -n 1 /var/lib/tranibor-relay/metadata.jsonl
    ```
 
 **What the load balancer in front of the SNI listener must do**: pass TCP through on 443 and nothing
@@ -188,12 +188,12 @@ costs and how to make one ([Moving the relay](runbooks/relay-operations.md#movin
 
 ```bash
 docker run -d --read-only --cap-drop ALL --tmpfs /tmp \
-  -v relay-lines:/var/lib/choregos-relay \
+  -v relay-lines:/var/lib/tranibor-relay \
   -e TRANIBOR_RELAY_DOMAIN=relay.example.com -e TRANIBOR_RELAY_RETENTION_DAYS=30 \
-  -p 443:9443 -p 127.0.0.1:8443:8443 registry.example.com/choregos-relay:0.29.5
+  -p 443:9443 -p 127.0.0.1:8443:8443 registry.example.com/tranibor-relay:0.29.5
 ```
 
-with a reverse proxy holding the own host's certificate in front of 8443. `choregos-relay check` reads
+with a reverse proxy holding the own host's certificate in front of 8443. `tranibor-relay check` reads
 the same variables and says what the relay would serve, without opening anything. The variables are
 listed in `packages/sni-relay/src/tranibor_sni_relay/server.py`.
 
@@ -223,7 +223,7 @@ existingSecret: relay-own
 
 ## How an installation pairs
 
-1. On the installation, the owner runs `choregos local relay enable` (S89-43, not built yet). The
+1. On the installation, the owner runs `tranibor local relay enable` (S89-43, not built yet). The
    agent makes its Ed25519 key and asks the relay for a device code
    (`POST /relay/v1/pairing`, signed with that key; the request carries no id, and one that names an
    id is refused).

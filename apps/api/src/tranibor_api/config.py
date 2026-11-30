@@ -192,7 +192,7 @@ class Settings(BaseSettings):
     session_cookie: str = "tranibor_session"
     session_max_age_s: int = 8 * 3600
     #: A personal installation's owner key (ADR 0242 §4, `TRANIBOR_OWNER_PUBLIC_KEY_FILE`): the file holding
-    #: the PEM public half of the Ed25519 key `choregos local init` generated; the private half never leaves
+    #: the PEM public half of the Ed25519 key `tranibor local init` generated; the private half never leaves
     #: the installation's data directory. Read in the personal posture only, where `POST /auth/owner` checks
     #: an owner ticket against it; a file that is set and unreadable stops the start-up. Empty: no owner
     #: ticket opens anything.

@@ -20,7 +20,7 @@
   `runs.work_owner_user_id` and `runs.on_behalf_of`; the policy `sandbox.personal_runner`
   (`policy.schema.json`); a conversation's placement (`agent_sessions.placement`) and turn
   (`services/conversations.py` `_turn`, `services/agent_sessions.py` `respond`,
-  `routers/agent_session_pods.py`); the daemon `choregos-outpost` (`packages/outpost`). Builds on
+  `routers/agent_session_pods.py`); the daemon `tranibor-outpost` (`packages/outpost`). Builds on
   [ADR 0010](0010-gates-are-mechanisms.md),
   [ADR 0101](0101-governance-the-platform-does-not-enforce-is-refused.md),
   [ADR 0134](0134-every-person-has-a-personal-space-conversations-are-durable.md),
@@ -34,7 +34,7 @@
 
 ## Context
 
-The product owner wants one person to run Choregos for themself, with the agents on their own machine and their
+The product owner wants one person to run Tranibor for themself, with the agents on their own machine and their
 own vendor sign-in (decisions of 2026-11-26). The agent must therefore run where that sign-in is. What exists:
 
 - **An outpost dials out** (ADR 0147): its instances make their keys on the spot, poll a door for 25 seconds
@@ -68,7 +68,7 @@ one else's), and what the platform promises about them (what it refuses at place
    approves the instance against its fingerprint through `/me/runners` (`listMyRunners`,
    `createMyRunnerEnrolment`, `approveMyRunnerInstance`, `pauseMyRunner`, `resumeMyRunner`, `revokeMyRunner`),
    in a session that carries an authentication time; a token still cannot approve (ADR 0147 §4). The daemon
-   enrols with the door's existing signed `enrol` verb. In a personal installation, `choregos local` signs the
+   enrols with the door's existing signed `enrol` verb. In a personal installation, `tranibor local` signs the
    owner in with an owner ticket on the loopback door (ADR 0242) and runs the three steps. A hosted deployment
    uses the device flow later, in phase C (S89-85: `routers/device_sign_in.py`, `client_kind: runner`, a
    single-use session that opens the enrolment and approval routes of `/me/runners` only). Every administrator

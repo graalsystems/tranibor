@@ -5,7 +5,7 @@ info:
   description: |
     The door an outpost dials (ADR 0147, ADR 0148): `/outposts/v1`, protocol 2, and a daemon of protocol 1
     is still served (`x-protocol`). It is not part of `openapi.yaml`: its caller is neither the console nor
-    the CLI, it is the daemon `choregos-outpost`, installed in someone else's network or on a person's own
+    the CLI, it is the daemon `tranibor-outpost`, installed in someone else's network or on a person's own
     machine and upgraded on their schedule. A change here is a `contract-change` (ADR 0001), and every verb
     added is one every daemon in the field must learn.
 
@@ -196,10 +196,10 @@ x-run-signature:
     the request's signature (`x-request-signature`), which is the instance's.
   format: >-
     A compact JWS (RFC 7515). Protected header, these three members and no other: `alg` `EdDSA` (Ed25519),
-    `typ` `choregos-outpost-run+jwt`, and `kid`, the signing public key itself, written as every key of this
+    `typ` `tranibor-outpost-run+jwt`, and `kid`, the signing public key itself, written as every key of this
     contract is. Another `typ` and another first claim than a call's, so that neither passes for the other.
   algorithm: EdDSA
-  type: choregos-outpost-run+jwt
+  type: tranibor-outpost-run+jwt
   claims:
     run: >-
       The offer's id, the envelope's associated data. The run's id for a stage's run, the turn's for a turn.

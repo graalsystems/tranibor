@@ -141,7 +141,7 @@ paths:
         ADR 0193 §2 keep the device flow of the terminal, the editor and the Android app as it is). 401
         `step_up_required` for an older authentication, which a new owner ticket answers. 404 on the relay door
         and outside the personal posture. 409 when the installation is reachable through no relay
-        (`choregos local relay enable`, ADR 0244 §6): the link would have no host.
+        (`tranibor local relay enable`, ADR 0244 §6): the link would have no host.
       responses:
         "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/DevicePairing" } } } }
         "401":
@@ -358,7 +358,7 @@ paths:
         reads the code from the fragment of the link it was opened with, which no server receives or logs, and
         posts it here. The exchange is a conditional update: a code is exchanged once, and of two exchanges at the
         same time one wins and the other is refused. 204 opens a browser session of the person who created the
-        pairing and sets the relay door's cookie (`__Host-choregos_session`, `Secure`), accepted on that door only
+        pairing and sets the relay door's cookie (`__Host-tranibor_session`, `Secure`), accepted on that door only
         (ADR 0242 §5). The session's authentication time is the one of the sign-in that created the pairing, never
         fresher (as `decideDeviceRequest` binds a surface session); it is listed by `GET /me/sessions` with the
         client's name and address, ended there (ADR 0130), and audited as `device.paired`. 401 for a code that is
@@ -386,7 +386,7 @@ paths:
         the relay door only), those the request's door accepts, and no other; `/auth/login` and `/auth/callback`
         answer 404 there. In the organisation posture `methods` is `[identity_provider]` (`authLogin`) and the
         routes of the three answer 404. The door is the edge's listener, which the edge writes in
-        `X-Choregos-Door` over whatever the client sent (ADR 0242 §6), never the `Host` header, which a client
+        `X-Tranibor-Door` over whatever the client sent (ADR 0242 §6), never the `Host` header, which a client
         through the relay chooses.
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AuthMethods" } } } }
@@ -397,13 +397,13 @@ paths:
       security: []
       summary: Exchange an owner ticket for a session of the installation's one person, on the loopback door (ADR 0242 §4)
       description: >-
-        `choregos local open` (or the desktop app, ADR 0243) signs a ticket with the owner key `choregos local init`
+        `tranibor local open` (or the desktop app, ADR 0243) signs a ticket with the owner key `tranibor local init`
         generated, whose private half stays in the installation's data directory at mode 0600 (the API holds the
         public half only, `TRANIBOR_OWNER_PUBLIC_KEY_FILE`), and opens the console's loopback URL with the ticket in
         the fragment, which no server receives or logs; the console posts it here. A ticket is a compact JWS signed
-        with Ed25519, for the audience `choregos-owner`, valid 60 seconds at most, with a `jti` taken once. 204
+        with Ed25519, for the audience `tranibor-owner`, valid 60 seconds at most, with a `jti` taken once. 204
         opens a session of the installation's one person, whose authentication time is now (it is fresh for
-        ADR 0170 and for ADR 0242 §3), and sets the loopback door's cookie (`choregos_session`, without `Secure`),
+        ADR 0170 and for ADR 0242 §3), and sets the loopback door's cookie (`tranibor_session`, without `Secure`),
         accepted on that door only (ADR 0242 §5). 401 for a ticket replayed, expired, valid for more than 60
         seconds, for another audience or signed by another key, without saying which. 404 on the relay door, at
         the edge and at the API (ADR 0244 §11), and outside the personal posture.
@@ -439,7 +439,7 @@ paths:
         Verifies a WebAuthn assertion of one of the person's passkeys against a challenge `startPasskeySignIn`
         issued: the relay's hostname as RP ID, the relay origin, user verification, a signature counter that did not
         go back. Without a session, 204 opens one whose authentication time is now and sets the relay door's cookie
-        (`__Host-choregos_session`, `Secure`); with the cookie of a session of the same person, it re-authenticates
+        (`__Host-tranibor_session`, `Secure`); with the cookie of a session of the same person, it re-authenticates
         that session instead. Either counts as fresh for ADR 0170 (`approval_freshness_s`, a gesture's
         `step_up_minutes`) and for ADR 0242 §3: on the relay door, a `step_up_required` is answered with a passkey.
         The session records the passkey that opened it, and deleting the passkey ends it. 401 for an assertion that
@@ -3635,7 +3635,7 @@ paths:
         A personal runner is a personal outpost: an outpost of the organisation that one person owns
         (`outposts.owner_user_id`), whose instances are that person's machines and which runs that person's runs
         only (ADR 0240 §1). Each comes with its instances, pending ones first, each with the fingerprint its daemon
-        printed (which `choregos local up` compares before it approves, ADR 0243 §4), the modes and the providers
+        printed (which `tranibor local up` compares before it approves, ADR 0243 §4), the modes and the providers
         it announced (names only: never a credential, never an account, ADR 0241 §4) and when it was last seen;
         and with how many runs wait for it. The caller's own only: another person's runner, its instances and its
         offers are seen by their owner, by the door that names it and under the platform scope, by no other person
@@ -3659,7 +3659,7 @@ paths:
         stored as a digest, its plaintext returned only once, with the door's origin and the door's keys to pin
         (ADR 0148 §13). Only the runner's owner issues one: no administrator route enrols a machine into a
         person's runner (ADR 0240 §2), since that machine would receive the person's sealed runs and run them on
-        another subscription (ADR 0241). `choregos-outpost enrol` presents it with the door's signed `enrol` verb;
+        another subscription (ADR 0241). `tranibor-outpost enrol` presents it with the door's signed `enrol` verb;
         the instance it enrols is born pending until its owner approves it (`approveMyRunnerInstance`). Audited as
         `outpost.create` the first time, then `outpost.enrol`. 404 for an organisation the caller is not a member
         of. 409 `outposts_disabled`, `door_key_missing` or `outpost_revoked`. A `runner` session of the device
@@ -11689,7 +11689,7 @@ components:
     PersonalRunnerInstance:
       type: object
       additionalProperties: false
-      description: "One of the owner's machines, running the daemon `choregos-outpost` with keys made on the spot (ADR 0147 §2): only public data, and what it announced."
+      description: "One of the owner's machines, running the daemon `tranibor-outpost` with keys made on the spot (ADR 0147 §2): only public data, and what it announced."
       required: [id, status, fingerprint, daemon_version, protocol, modes, providers, capacity, runs_running, facts, enrolled_at, approval_step_up_minutes, approved_at, last_seen_at, online]
       properties:
         id: { type: string, description: "what `approveMyRunnerInstance` takes" }
@@ -13120,7 +13120,7 @@ components:
       additionalProperties: false
       required: [ticket]
       properties:
-        ticket: { type: string, minLength: 1, maxLength: 4096, description: "The ticket `choregos local open` signed with the owner key, as the console read it from its URL's fragment (ADR 0242 §4)." }
+        ticket: { type: string, minLength: 1, maxLength: 4096, description: "The ticket `tranibor local open` signed with the owner key, as the console read it from its URL's fragment (ADR 0242 §4)." }
     DevicePairing:
       type: object
       additionalProperties: false

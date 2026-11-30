@@ -11,7 +11,7 @@ import type { AuthMethods } from "@/lib/types";
 
 /**
  * A personal installation's sign-in (ADR 0242 §4, S89-12): the owner key signs its owner in on the computer.
- * `choregos local open` opens `/auth/owner#<ticket>`; the page posts the ticket once and goes on. The sign-in
+ * `tranibor local open` opens `/auth/owner#<ticket>`; the page posts the ticket once and goes on. The sign-in
  * page asks `/auth/methods` and, in the personal posture, shows that way in instead of an identity provider.
  */
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
@@ -150,7 +150,7 @@ describe("the sign-in page of a personal installation", () => {
   it("shows the owner's way in on the computer, and no identity provider", async () => {
     show({ posture: "personal", door: "loopback", methods: ["owner"] });
     expect(await screen.findByText(/it signs you in with/)).toBeTruthy();
-    expect(screen.getByText("choregos local open")).toBeTruthy();
+    expect(screen.getByText("tranibor local open")).toBeTruthy();
     expect(screen.queryByLabelText("Work e-mail")).toBeNull();
   });
 
@@ -175,6 +175,6 @@ describe("the sign-in page of a personal installation", () => {
     show({ posture: "organisation", door: null, methods: ["identity_provider"] });
     await waitFor(() => expect(api.authMethods).toHaveBeenCalled());
     expect(screen.getByLabelText("Work e-mail")).toBeTruthy();
-    expect(screen.queryByText("choregos local open")).toBeNull();
+    expect(screen.queryByText("tranibor local open")).toBeNull();
   });
 });

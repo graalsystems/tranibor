@@ -26,6 +26,7 @@ from httpx import AsyncClient
 from sqlalchemy import select
 from tranibor_adapters.fakes.forge_accounts import FakeForge
 from tranibor_adapters.fakes.kubernetes import FakeKubernetesApi
+from tranibor_contracts import EventType
 
 from .conftest import login
 from .test_plugin_tracker import HOOK, _ready, kube  # noqa: F401 - `kube` is a fixture used by name
@@ -185,7 +186,7 @@ async def _events(item_id: str) -> list[dict[str, Any]]:
         rows = (
             await session.execute(
                 select(Event).where(
-                    Event.work_item_id == item_id, Event.type == "choregos.workitem.responsible_changed"
+                    Event.work_item_id == item_id, Event.type == EventType.WORKITEM_RESPONSIBLE_CHANGED
                 )
             )
         ).scalars()
@@ -409,7 +410,7 @@ async def test_a_forgejo_assignee_from_a_tracker_plugin_is_offered_the_item(
     server.answers["tracker_fetch_item"] = {"structuredContent": answer}
 
     delivery = server.delivery("INC0000001", "insert")
-    sent = await client.post(HOOK, content=delivery, headers={"X-Choregos-Secret": DESK_SECRET})
+    sent = await client.post(HOOK, content=delivery, headers={"X-Tranibor-Secret": DESK_SECRET})
     assert sent.status_code == 202, sent.text
 
     projects = (await client.get(f"{ORG}/projects")).json()["items"]

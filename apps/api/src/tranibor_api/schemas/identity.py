@@ -276,7 +276,7 @@ class AuthMethodsDto(Dto):
 
 
 class OwnerTicketExchangeDto(Dto):
-    """The ticket `choregos local open` signed, as the console read it from its URL's fragment."""
+    """The ticket `tranibor local open` signed, as the console read it from its URL's fragment."""
 
     ticket: str = Field(min_length=1, max_length=4096)
 

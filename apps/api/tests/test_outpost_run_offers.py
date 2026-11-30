@@ -45,8 +45,8 @@ def _spec(run: runs_kit.PersonalRun, owner_id: str | None = None) -> Any:
     return StageJobSpec(
         run_id=run.id,
         project_slug=run.project_slug,
-        namespace="choregos",
-        runner_image="registry.example/choregos-runner:1.0",
+        namespace="tranibor",
+        runner_image="registry.example/tranibor-runner:1.0",
         api_url=API_URL,
         run_token="",
         stage_input=step,

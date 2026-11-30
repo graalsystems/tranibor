@@ -64,7 +64,7 @@ PINS = (
     "CLAUDE_CODE_SUBAGENT_MODEL",
 )
 #: What the person runs to sign in again, which a signed-out run tells them.
-SIGN_IN = "choregos-outpost personal login claude"
+SIGN_IN = "tranibor-outpost personal login claude"
 
 
 def _claude_code(stage_input: StageInput, prompts: Path) -> StageInput:

@@ -42,8 +42,8 @@ def _spec(**changes: Any) -> StageJobSpec:
     fields: dict[str, Any] = {
         "run_id": RUN,
         "project_slug": "personal-ada",
-        "namespace": "choregos",
-        "runner_image": "registry.example/choregos-runner:1.0",
+        "namespace": "tranibor",
+        "runner_image": "registry.example/tranibor-runner:1.0",
         "api_url": "http://127.0.0.1:8000",
         "run_token": "",
         "stage_input": _step(),
@@ -51,7 +51,7 @@ def _spec(**changes: Any) -> StageJobSpec:
         "agent_isolation": "container",
         "work_owner_user_id": ADA,
         "queue_timeout_minutes": 360,
-        "env": {"HTTPS_PROXY": "http://choregos-egress.proj-x.svc:3128", "TRANIBOR_ENV": "personal"},
+        "env": {"HTTPS_PROXY": "http://tranibor-egress.proj-x.svc:3128", "TRANIBOR_ENV": "personal"},
     }
     return StageJobSpec(**(fields | changes))
 
@@ -201,7 +201,7 @@ async def test_behind_a_routing_executor_its_runs_are_routed_by_kind() -> None:
     offers = FakeRunOffers(names={ADA: "Ada"})
     outpost = OutpostRunExecutor(offers)
     jobs = _Jobs(capabilities=frozenset({"queue", "renew"}))
-    routing = RoutingExecutor(outpost, jobs, "registry.example/choregos-runner:1.0")
+    routing = RoutingExecutor(outpost, jobs, "registry.example/tranibor-runner:1.0")
     # What decides whether a token is minted at the start: the executor that would take THIS run.
     assert CLAIM in routing.capabilities_to_start(_spec())
     assert CLAIM not in routing.capabilities_to_start(_spec(runner_image="registry.example/own-image:2"))

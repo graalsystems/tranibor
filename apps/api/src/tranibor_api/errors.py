@@ -160,7 +160,7 @@ def install_error_handlers(app: FastAPI) -> None:
             status.HTTP_422_UNPROCESSABLE_ENTITY,
             "Subscription credential refused",
             str(exc),
-            type_=f"https://choregos.dev/problems/{SUBSCRIPTION_REFUSAL_CODE}",
+            type_=f"{wire.PROBLEM_BASE}{SUBSCRIPTION_REFUSAL_CODE}",
         ).to_problem(str(request.url.path))
         problem["code"] = SUBSCRIPTION_REFUSAL_CODE
         return JSONResponse(problem, status_code=422, media_type=PROBLEM_JSON)

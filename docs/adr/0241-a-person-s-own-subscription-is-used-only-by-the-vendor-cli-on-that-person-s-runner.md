@@ -13,7 +13,7 @@
 - **Concerns**: the sealed outpost-run assignment (a new `packages/contracts/schemas/outpost-run.schema.json`,
   S89-08) and the `runs` row (a new `credential`, beside ADR 0240's `executed_at`); the orchestrator's
   `prepare_stage` (`place_run`, `_reservation`, `reserve_key`), `start_run` (`_gateway_key`) and `book_spend`;
-  `ClaudeCodeBackend.model_env` and the runner's ACP client (`acp/client.py`); the daemon `choregos-outpost`
+  `ClaudeCodeBackend.model_env` and the runner's ACP client (`acp/client.py`); the daemon `tranibor-outpost`
   (`personal login`); the runner's client to the platform (`InternalClient`,
   `packages/tools-mcp/src/tranibor_tools_mcp/client.py`); `tranibor_core/subscription_credentials.py`,
   `SECRET_PATTERNS`, `redaction.py`, `SECRET_FILE_PATTERNS`, `tranibor_api/subscription_ingress.py`;
@@ -22,7 +22,7 @@
 
 ## Context
 
-A person who runs Choregos for themself wants its agents to work on their own Claude subscription. They run
+A person who runs Tranibor for themself wants its agents to work on their own Claude subscription. They run
 `claude setup-token`, which signs them in through Anthropic's own flow and prints a long-lived token for
 `CLAUDE_CODE_OAUTH_TOKEN`. The vendors' terms decide where that token may go.
 
@@ -89,10 +89,10 @@ credential such a run may use, and what keeps the platform from ever holding it.
    the run page labels it "not a budget". Test:
    `apps/orchestrator/tests/test_subscription_spend.py::test_no_key_is_minted_and_no_reservation_made`.
 4. **The token lives on the runner, and reaches only the vendor CLI of a subscription run.** The person gives
-   what `claude setup-token` printed to `choregos-outpost personal login claude`, which reads it from standard
+   what `claude setup-token` printed to `tranibor-outpost personal login claude`, which reads it from standard
    input only (never an argument, never an environment variable), checks its shape and stores it in the OS
    keychain (macOS Keychain, Secret Service) or, without one, in a runner-local file at mode 0600.
-   `choregos local runner login claude` passes standard input through without reading it, and the desktop app's
+   `tranibor local runner login claude` passes standard input through without reading it, and the desktop app's
    native "Connect Claude" window writes what the person pasted to the daemon's standard input and keeps none of
    it (ADR 0243 §5 and §8); no page the platform serves has a field for it. `doctor` reports its presence, never
    its value. The daemon announces the provider only while a token is present, and puts it only in the
@@ -177,7 +177,7 @@ credential such a run may use, and what keeps the platform from ever holding it.
 10. **A conversation turn on the runner follows the same rules.** A conversation placed `personal_runner`
     (ADR 0240 §11) runs each turn through Claude Code on its owner's subscription, with the platform's MCP tools
     only: the built-in tools are denied twice, in the runner-owned `settings.json` and by the ACP permission
-    handler, which allows `mcp__choregos__*` only. The turn's credential is a `turn-{conversation}-{n}` run
+    handler, which allows `mcp__tranibor__*` only. The turn's credential is a `turn-{conversation}-{n}` run
     token minted at claim; nothing is reserved, no key is minted, and the turn books one `subscription` line. A
     personal installation makes no model call on the platform side: a title is cut from the first message
     (`derive_title`), knowledge search is full text (`get_embedder` returns nothing without a key), and a
@@ -210,7 +210,7 @@ credential such a run may use, and what keeps the platform from ever holding it.
 Recorded, and not prevented:
 
 - **The vendor account is not tied to the person.** Nothing ties the Claude account whose token sits in the
-  runner's keychain to the Choregos person who owns the outpost: on a machine two people share, the other's
+  runner's keychain to the Tranibor person who owns the outpost: on a machine two people share, the other's
   sign-in would serve the owner's runs. `doctor` shows the vendor account when the CLI exposes it (unverified
   until the spike).
 - **The terms are read, not proven.** The mechanisms prove the token never reaches the platform; they do not

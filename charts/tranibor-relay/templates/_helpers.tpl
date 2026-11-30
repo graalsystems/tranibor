@@ -1,9 +1,9 @@
 {{/* The name every object of one relay carries: the release's, with the chart's when it does not hold it. */}}
-{{- define "choregos-relay.fullname" -}}
+{{- define "tranibor-relay.fullname" -}}
 {{- if .Values.fullnameOverride -}}
 {{- .Values.fullnameOverride | trunc 52 | trimSuffix "-" -}}
 {{- else -}}
-{{- $name := default "choregos-relay" .Values.nameOverride -}}
+{{- $name := default "tranibor-relay" .Values.nameOverride -}}
 {{- if contains $name .Release.Name -}}
 {{- .Release.Name | trunc 52 | trimSuffix "-" -}}
 {{- else -}}
@@ -12,23 +12,23 @@
 {{- end -}}
 {{- end -}}
 
-{{- define "choregos-relay.labels" -}}
-app.kubernetes.io/name: choregos-relay
+{{- define "tranibor-relay.labels" -}}
+app.kubernetes.io/name: tranibor-relay
 app.kubernetes.io/instance: {{ .Release.Name }}
 app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
-app.kubernetes.io/part-of: choregos-relay
+app.kubernetes.io/part-of: tranibor-relay
 {{- end -}}
 
 {{/* What selects the relay's pod, and nothing else of the release. */}}
-{{- define "choregos-relay.selectorLabels" -}}
-app.kubernetes.io/name: choregos-relay
+{{- define "tranibor-relay.selectorLabels" -}}
+app.kubernetes.io/name: tranibor-relay
 app.kubernetes.io/instance: {{ .Release.Name }}
 app.kubernetes.io/component: relay
 {{- end -}}
 
 {{/* The relay's image: the operator's, by digest when given, by tag otherwise. No release publishes one yet. */}}
-{{- define "choregos-relay.image" -}}
+{{- define "tranibor-relay.image" -}}
 {{- $image := .Values.image -}}
 {{- if not $image.repository -}}
 {{- fail "image.repository is required: no release publishes the relay's image yet. Build docker/relay.Dockerfile, push it to your registry, and name it here (image.registry, image.repository)." -}}
@@ -48,21 +48,21 @@ app.kubernetes.io/component: relay
 "true" when the pod gets the relay's own material from the operator's Secret (`database.enabled`), empty
 otherwise: off until the relay reads it (its registry is in memory in this release).
 */}}
-{{- define "choregos-relay.database" -}}
+{{- define "tranibor-relay.database" -}}
 {{- if (.Values.database | default dict).enabled -}}true{{- end -}}
 {{- end -}}
 
 {{/* Where things are in the pod. The metadata lines' directory and /tmp are the only writable ones. */}}
-{{- define "choregos-relay.metadataDir" -}}/var/lib/choregos-relay{{- end -}}
-{{- define "choregos-relay.secretDir" -}}/etc/choregos-relay/secret{{- end -}}
-{{- define "choregos-relay.ownTlsDir" -}}/etc/choregos-relay/own-tls{{- end -}}
+{{- define "tranibor-relay.metadataDir" -}}/var/lib/tranibor-relay{{- end -}}
+{{- define "tranibor-relay.secretDir" -}}/etc/tranibor-relay/secret{{- end -}}
+{{- define "tranibor-relay.ownTlsDir" -}}/etc/tranibor-relay/own-tls{{- end -}}
 
 {{/*
 What the relay would refuse to start on, refused at render time with the value to change: the relay
 says the same when it starts (`tranibor_sni_relay.server.relay_config`), but a pod that loops on it is
 found later than a render that fails.
 */}}
-{{- define "choregos-relay.validate" -}}
+{{- define "tranibor-relay.validate" -}}
 {{- $relay := .Values.relay -}}
 {{- $host := "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$" -}}
 {{- if not $relay.domain -}}
@@ -87,7 +87,7 @@ found later than a render that fails.
 {{- fail (printf "relay.limits.%s: every limit is a positive number" $name) -}}
 {{- end -}}
 {{- end -}}
-{{- if and (include "choregos-relay.database" .) (not .Values.existingSecret) -}}
+{{- if and (include "tranibor-relay.database" .) (not .Values.existingSecret) -}}
 {{- fail "existingSecret is required with database.enabled: the name of the Secret you created with the relay's own material (secretKeys). The chart creates none and no value holds a secret." -}}
 {{- end -}}
 {{- $own := .Values.own -}}
@@ -97,7 +97,7 @@ found later than a render that fails.
 {{- if and (ne $own.service.type "ClusterIP") (not $own.tls.secretName) -}}
 {{- fail (printf "own.service.type=%s publishes the own host, and nothing would terminate its TLS: agents dial https and wss. Give own.tls.secretName, or keep ClusterIP behind an Ingress (own.ingress)." $own.service.type) -}}
 {{- end -}}
-{{- include "choregos-relay.passthroughAnnotations" . -}}
+{{- include "tranibor-relay.passthroughAnnotations" . -}}
 {{- end -}}
 
 {{/*
@@ -106,7 +106,7 @@ that reads the stream: a certificate or TLS ports (the load balancer terminates 
 protocol (it terminates, or proxies HTTP), a PROXY header (the relay would read it as a ClientHello and
 close every connection). Placement annotations pass.
 */}}
-{{- define "choregos-relay.passthroughAnnotations" -}}
+{{- define "tranibor-relay.passthroughAnnotations" -}}
 {{- range $key, $value := (.Values.passthrough.annotations | default dict) -}}
 {{- $k := lower $key -}}
 {{- $v := lower (toString $value) -}}
@@ -120,7 +120,7 @@ close every connection). Placement annotations pass.
 {{- end -}}
 
 {{/* The port agents dial the own host on: the operator's, else 443 behind an Ingress, else the Service's. */}}
-{{- define "choregos-relay.ownPublicPort" -}}
+{{- define "tranibor-relay.ownPublicPort" -}}
 {{- $own := .Values.own -}}
 {{- if $own.publicPort -}}
 {{- int $own.publicPort -}}
@@ -132,6 +132,6 @@ close every connection). Placement annotations pass.
 {{- end -}}
 
 {{/* The own host's name: the operator's, else the domain. */}}
-{{- define "choregos-relay.ownHost" -}}
+{{- define "tranibor-relay.ownHost" -}}
 {{- .Values.relay.hostname | default .Values.relay.domain -}}
 {{- end -}}

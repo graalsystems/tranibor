@@ -100,7 +100,7 @@ class Machine:
 async def _start(daemon: AsyncClient, machine: Machine, **changes: Any) -> dict[str, Any]:
     body = {
         "client_kind": "runner",
-        "client_name": "choregos-outpost on ada-laptop",
+        "client_name": "tranibor-outpost on ada-laptop",
         "org": ORG,
         "fingerprint": machine.fingerprint,
     } | changes
@@ -160,7 +160,7 @@ async def test_the_whole_flow_makes_an_active_instance(org: str, daemon: AsyncCl
     assert seen.json() | {"expires_at": None} == {
         "user_code": codes["user_code"],
         "client_kind": "runner",
-        "client_name": "choregos-outpost on ada-laptop",
+        "client_name": "tranibor-outpost on ada-laptop",
         "org": ORG,
         "fingerprint": machine.fingerprint,
         "expires_at": None,
@@ -391,7 +391,7 @@ async def test_a_member_of_another_organisation_does_not_approve_it(
 async def test_a_cli_session_is_not_limited_and_is_not_a_runner_session(
     org: str, daemon: AsyncClient, people: Any
 ) -> None:
-    """The limit is the runner kind's: a `choregos login` session still reads the person's account."""
+    """The limit is the runner kind's: a `tranibor login` session still reads the person's account."""
     start = await daemon.post("/api/v1/auth/device", json={"client_kind": "cli"})
     codes = start.json()
     assert (await _approve(await people(ADA), codes)).status_code == 204

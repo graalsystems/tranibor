@@ -1,8 +1,8 @@
 """Is the relay shipped as an image of its own, carrying the relay and nothing else? (S89-44, ADR 0244 §12)
 
 The relay is not one of the platform's workloads: whoever operates a relay runs its image, from its
-chart (`charts/choregos-relay`). The image carries the relay and what it imports (the contract), runs
-as a user without any capability on two ports above 1024, and starts `choregos-relay serve`.
+chart (`charts/tranibor-relay`). The image carries the relay and what it imports (the contract), runs
+as a user without any capability on two ports above 1024, and starts `tranibor-relay serve`.
 
 Building the image is the CI's job (`images`), and the build itself checks that the relay starts and
 finds its contract; these tests keep a later edit from undoing the lines that say so.
@@ -19,7 +19,7 @@ import yaml
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 DOCKERFILE = ROOT / "docker" / "relay.Dockerfile"
 PACKAGE = "tranibor-sni-relay"
-COMMAND = "choregos-relay"
+COMMAND = "tranibor-relay"
 MOUNT = (
     "--mount=type=bind,from=build-ca,target=/mnt/build-ca "
     "--mount=type=bind,source=docker/build-ca.sh,target=/mnt/build-ca.sh"
@@ -71,7 +71,7 @@ def test_the_relay_runs_unprivileged_on_the_ports_its_chart_targets() -> None:
     assert runtime[-2:] == [f'ENTRYPOINT ["/usr/bin/tini", "--", "{COMMAND}"]', 'CMD ["serve"]']
     (expose,) = [line for line in runtime if line.startswith("EXPOSE")]
     exposed = sorted(int(port) for port in expose.split()[1:])
-    values = yaml.safe_load((ROOT / "charts/choregos-relay/values.yaml").read_text(encoding="utf-8"))
+    values = yaml.safe_load((ROOT / "charts/tranibor-relay/values.yaml").read_text(encoding="utf-8"))
     assert exposed == sorted(values["ports"].values())
     assert all(port >= 1024 for port in exposed), "a user without any capability cannot bind below 1024"
     env = " ".join(line for line in runtime if line.startswith("ENV"))

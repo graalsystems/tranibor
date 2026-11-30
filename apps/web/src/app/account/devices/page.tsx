@@ -93,7 +93,7 @@ export default function DevicesPage() {
           )}
           {refused?.refusal === "stale" && (
             <ErrorNote>
-              Pairing a phone needs a sign-in less than ten minutes old. Run <Code>choregos local open</Code> on this
+              Pairing a phone needs a sign-in less than ten minutes old. Run <Code>tranibor local open</Code> on this
               computer, then come back here.
             </ErrorNote>
           )}
@@ -106,7 +106,7 @@ export default function DevicesPage() {
           {refused?.refusal === "no-relay" && (
             <ErrorNote>
               This installation is reachable through no relay yet, so a phone could not open the code. Run{" "}
-              <Code>choregos local relay enable</Code> on this computer, then show a pairing code.
+              <Code>tranibor local relay enable</Code> on this computer, then show a pairing code.
             </ErrorNote>
           )}
           {refused?.refusal === "failed" && <ErrorNote>{refused.detail}</ErrorNote>}

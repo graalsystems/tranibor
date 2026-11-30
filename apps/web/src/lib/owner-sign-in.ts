@@ -7,7 +7,7 @@
 /** A compact JWS: three base64url parts. */
 const COMPACT_JWS = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 
-/** The ticket the fragment carries (`#<ticket>`, as `choregos local open` writes it), or `""`. */
+/** The ticket the fragment carries (`#<ticket>`, as `tranibor local open` writes it), or `""`. */
 export function ticketIn(hash: string): string {
   const value = hash.startsWith("#") ? hash.slice(1) : hash;
   return COMPACT_JWS.test(value) ? value : "";

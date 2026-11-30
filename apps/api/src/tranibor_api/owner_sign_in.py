@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 """The owner signs in with the owner key, on the loopback door (ADR 0242 §4).
 
-A personal installation has no identity provider and no password. `choregos local init` generates an
+A personal installation has no identity provider and no password. `tranibor local init` generates an
 Ed25519 key pair in the installation's data directory; the API holds only its public half, in the file
-`TRANIBOR_OWNER_PUBLIC_KEY_FILE` names. `choregos local open` signs a ticket with the private half
+`TRANIBOR_OWNER_PUBLIC_KEY_FILE` names. `tranibor local open` signs a ticket with the private half
 (`tranibor_core.owner_ticket`) and opens the console's loopback URL with the ticket in the fragment; the
 console's `/auth/owner` page posts it to `POST /auth/owner`, which:
 
 - answers 404 outside the personal posture and on any door but the loopback one, as an unknown route does,
   before the ticket is read (`on_the_loopback_door`);
-- checks the ticket against the public key (`EdDSA`, audience `choregos-owner`, valid 60 seconds at most,
+- checks the ticket against the public key (`EdDSA`, audience `tranibor-owner`, valid 60 seconds at most,
   not expired), and refuses one that does not hold with one 401 that never says why: the reason is logged;
 - finds the installation's one person, the one account that is not a machine's holding a membership
   (ADR 0242 §2; the bootstrap writes it, S89-10's trigger keeps it alone);
@@ -46,13 +46,13 @@ from .doors import LOOPBACK, door_of
 from .errors import unauthorized
 from .logging import get_logger
 
-logger = get_logger("choregos.owner_sign_in")
+logger = get_logger("tranibor.owner_sign_in")
 
 #: The setting that names the owner's public key file.
 SETTING = "TRANIBOR_OWNER_PUBLIC_KEY_FILE"
 #: The one answer to a ticket that opens nothing, whatever the reason: replayed, expired, too long,
 #: for another audience or signed by another key.
-REFUSED = "this sign-in link is not valid: run `choregos local open` again"
+REFUSED = "this sign-in link is not valid: run `tranibor local open` again"
 
 
 def owner_key_configured(settings: Settings) -> bool:
@@ -73,7 +73,7 @@ def check_the_owner_key(settings: Settings) -> None:
         logger.warning(
             "owner_sign_in.no_key",
             detail=f"{SETTING} is not set: no owner ticket opens a session on this personal installation "
-            "(`choregos local init` writes the key pair and the setting)",
+            "(`tranibor local init` writes the key pair and the setting)",
         )
         return
     try:
@@ -81,12 +81,12 @@ def check_the_owner_key(settings: Settings) -> None:
     except OSError as error:
         raise RuntimeError(
             f"{SETTING}={path}: the file cannot be read ({type(error).__name__}). The API refuses to start: "
-            "the owner could not sign in. Point it at the public half `choregos local init` wrote."
+            "the owner could not sign in. Point it at the public half `tranibor local init` wrote."
         ) from error
     except ValueError as error:
         raise RuntimeError(
             f"{SETTING}={path}: {error}. The API refuses to start: the owner key is an Ed25519 public key in "
-            "PEM, the public half `choregos local init` wrote."
+            "PEM, the public half `tranibor local init` wrote."
         ) from error
 
 

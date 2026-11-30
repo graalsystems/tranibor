@@ -723,7 +723,7 @@
 1	packages/cli/tests/test_validate_offline.py
 1	packages/cli/tests/test_workflows.py
 40	packages/contracts/openapi.yaml
-9	packages/contracts/outpost-door.yaml
+8	packages/contracts/outpost-door.yaml
 3	packages/contracts/schemas/assistant.schema.json
 2	packages/contracts/schemas/context-pack.schema.json
 2	packages/contracts/schemas/demo-history.schema.json

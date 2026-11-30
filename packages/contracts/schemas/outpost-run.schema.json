@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://choregos.dev/schemas/outpost-run.schema.json",
+  "$id": "https://tranibor.dev/schemas/outpost-run.schema.json",
   "title": "OutpostRun",
   "description": "An offer of the outposts' door's runs lane as a personal outpost sees it once it has opened the envelope with its sealing key (door protocol 2, ADR 0240 §4, ADR 0241 §1): what it runs, where the run's API is, and the run token minted when the instance claimed the offer. It is sealed to that instance only, under the offer's id (`outpost-door.yaml`, `x-sealing`, `run`), and the row the door keeps never holds the token. It carries no gateway key and no subscription's credential: a subscription stays on its owner's runner (ADR 0241 §4). A daemon ignores a field it does not know.",
   "type": "object",

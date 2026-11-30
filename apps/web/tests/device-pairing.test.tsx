@@ -82,7 +82,7 @@ describe("the QR encoder", () => {
   it.each([
     ["https://me.relay.example/pair#abc", "M", 2, 3, "fa416393f25b27885d5ff8ddbfcd2eb18b00e89b4ab953b2bb6cbf3a5cd0d585"],
     [
-      `https://a1b2c3d4e5.relay.choregos.example/pair#${"x".repeat(43)}`,
+      `https://a1b2c3d4e5.relay.tranibor.example/pair#${"x".repeat(43)}`,
       "M",
       5,
       6,
@@ -154,9 +154,9 @@ describe("My account › Devices, on the computer", () => {
   });
 
   it.each([
-    [new ApiError(401, { title: "Authentication too old", errors: [{ error: "step_up_required" }] } as never), /choregos local open/],
+    [new ApiError(401, { title: "Authentication too old", errors: [{ error: "step_up_required" }] } as never), /tranibor local open/],
     [new ApiError(404, { title: "Not Found" }), /from the computer the installation runs on/],
-    [new ApiError(409, { title: "Conflict", detail: "no relay" }), /choregos local relay enable/],
+    [new ApiError(409, { title: "Conflict", detail: "no relay" }), /tranibor local relay enable/],
     [new Error("network down"), /network down/],
   ])("says what a refusal means: %s", async (refusal, said) => {
     vi.mocked(api.createMyDevicePairing).mockRejectedValue(refusal);

@@ -29,14 +29,14 @@ from tranibor_core.owner_ticket import generate_owner_key_pair, sign_owner_ticke
 
 from .conftest import login
 
-LOOPBACK = {"X-Choregos-Door": "loopback"}
-RELAY = {"X-Choregos-Door": "relay"}
+LOOPBACK = {"X-Tranibor-Door": "loopback"}
+RELAY = {"X-Tranibor-Door": "relay"}
 OWNER = "me@home.test"
 RELAY_URL = "https://me.relay.example"
 PAIRINGS = "/api/v1/me/device-pairings"
 EXCHANGE = "/api/v1/auth/device/session"
 PHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148"
-RELAY_COOKIE = "__Host-choregos_session"
+RELAY_COOKIE = "__Host-tranibor_session"
 
 
 @pytest.fixture
@@ -137,12 +137,12 @@ def _stale(computer: AsyncClient, minutes: int) -> None:
     from tranibor_api.security import read_session, sign_session
 
     settings = get_settings()
-    payload = read_session(computer.cookies["choregos_session"], settings)
+    payload = read_session(computer.cookies["tranibor_session"], settings)
     assert payload is not None
     stale = {**payload, "auth_time": int(time.time()) - minutes * 60}
-    (held,) = [cookie for cookie in computer.cookies.jar if cookie.name == "choregos_session"]
+    (held,) = [cookie for cookie in computer.cookies.jar if cookie.name == "tranibor_session"]
     computer.cookies.set(
-        "choregos_session", sign_session(stale, settings), domain=held.domain, path=held.path
+        "tranibor_session", sign_session(stale, settings), domain=held.domain, path=held.path
     )
 
 
@@ -199,8 +199,8 @@ async def test_creation_is_refused_with_a_sign_in_older_than_ten_minutes(compute
 
 
 async def test_creation_is_refused_on_the_relay_door(computer: AsyncClient) -> None:
-    value = computer.cookies["choregos_session"]
-    for cookie in (f"choregos_session={value}", f"{RELAY_COOKIE}={value}"):
+    value = computer.cookies["tranibor_session"]
+    for cookie in (f"tranibor_session={value}", f"{RELAY_COOKIE}={value}"):
         refused = await computer.post(PAIRINGS, headers={**RELAY, "Cookie": cookie})
         assert refused.status_code == 404, refused.text
     assert await _rows() == []
@@ -230,7 +230,7 @@ async def test_creation_without_a_relay_hostname_is_a_clear_409(
         reset_settings_cache()
         refused = await computer.post(PAIRINGS, headers=LOOPBACK)
         assert refused.status_code == 409, (public, refused.text)
-        assert "choregos local relay enable" in refused.json()["detail"]
+        assert "tranibor local relay enable" in refused.json()["detail"]
     assert await _rows() == []
 
 
@@ -303,7 +303,7 @@ async def test_the_phone_exchanges_the_code_for_a_relay_session_of_the_owner(
     # The relay door's cookie opens nothing on the loopback door.
     value = phone.cookies[RELAY_COOKIE]
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://127.0.0.1:7878") as other:
-        for name in ("choregos_session", RELAY_COOKIE):
+        for name in ("tranibor_session", RELAY_COOKIE):
             assert (
                 await other.get("/api/v1/me", headers={**LOOPBACK, "Cookie": f"{name}={value}"})
             ).status_code == 401
@@ -354,7 +354,7 @@ async def test_the_session_is_no_fresher_than_the_sign_in_that_created_the_pairi
     from tranibor_api.security import read_session
 
     _stale(computer, 8)
-    created_by = read_session(computer.cookies["choregos_session"], get_settings())
+    created_by = read_session(computer.cookies["tranibor_session"], get_settings())
     assert created_by is not None
     phone = phones()
     assert (await _exchange(phone, _code(await _pair(computer)))).status_code == 204

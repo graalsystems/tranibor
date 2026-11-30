@@ -60,7 +60,7 @@ from ..security import mint_run_token
 from ..services import outpost_runs as offers
 from . import rendezvous
 
-logger = get_logger("choregos.outposts.runs")
+logger = get_logger("tranibor.outposts.runs")
 
 #: The isolation each mode of a runner runs an agent in (ADR 0240 §10).
 ISOLATION_OF_MODE: Final[dict[str, str]] = {"docker": "container", "native": "process"}

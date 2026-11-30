@@ -22,6 +22,7 @@ import tomllib
 from pathlib import Path
 
 import pytest
+from tranibor_contracts.wire import FORMER_NAME
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -40,7 +41,8 @@ PACKAGES = [
     ("orchestrator", "orchestrator", "apps/orchestrator"),
 ]
 
-#: Packages born after the rename: they never had a `choregos_*` name, so there is nothing to alias.
+#: Packages born after the rename: they never had an import name under the former one, so there is
+#: nothing to alias.
 BORN_AFTER_THE_RENAME = {
     # The SNI relay and its agent (ADR 0244, S89-42).
     "sni_relay",
@@ -247,7 +249,7 @@ def test_every_package_has_its_shim_distribution() -> None:
     )
     assert discovered >= BORN_AFTER_THE_RENAME, "a package said to be born after the rename does not exist"
     for module in BORN_AFTER_THE_RENAME:
-        assert not (ROOT / "compat" / f"choregos-{module.replace('_', '-')}").exists()
+        assert not (ROOT / "compat" / f"{FORMER_NAME}-{module.replace('_', '-')}").exists()
     for dist, module, directory in PACKAGES:
         shim = ROOT / "compat" / f"choregos-{dist}"
         project = tomllib.loads((shim / "pyproject.toml").read_text())

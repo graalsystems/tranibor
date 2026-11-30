@@ -2,8 +2,8 @@
 # A personal installation: one person's production on their own computer (ADR 0242; the guide is
 # `docs/personal.md`). Not the development install (`compose.yaml` at the root), which stays `dev`.
 #
-#   choregos local init     # the data directory: secrets.env (mode 0600), the owner key pair, the runner's policy
-#   choregos local up       # this file, on the images of the CLI's own version
+#   tranibor local init     # the data directory: secrets.env (mode 0600), the owner key pair, the runner's policy
+#   tranibor local up       # this file, on the images of the CLI's own version
 #
 # Without the CLI, the same thing by hand:
 #
@@ -23,16 +23,16 @@
 #   carries a person's subscription (ADR 0241 §6). The `runner` profile's one service, the person's own
 #   runner, is the only container that mounts it.
 # - PostgreSQL keeps fsync (and synchronous commits and full-page writes): this is the person's data.
-# - No secret is written here. Each one is a variable of `secrets.env`, which `choregos local init`
+# - No secret is written here. Each one is a variable of `secrets.env`, which `tranibor local init`
 #   generates and compose reads with `--env-file`; each service names exactly the ones it needs, so the
 #   superuser's password reaches PostgreSQL alone. No `env_file` and no pass-through entry: nothing reaches
 #   a container that this file does not name.
 # - The orchestrator places runs at the person's runner only (executor `outpost`, ADR 0240 §6). Runs and
 #   the runner reach the platform on the internal `runs` network, through the edge (the run door and the
 #   outposts' door), and nothing outside but the egress proxy.
-name: choregos-personal
+name: tranibor-personal
 
-# The variables `secrets.env` holds: what `choregos local init` generates (S89-28) and what this file reads.
+# The variables `secrets.env` holds: what `tranibor local init` generates (S89-28) and what this file reads.
 x-secrets-env:
   required:
     - TRANIBOR_SESSION_SECRET
@@ -58,27 +58,27 @@ x-secrets-env:
 x-platform-env: &platform-env
   TRANIBOR_ENV: personal
   TRANIBOR_LOG_JSON: "true"
-  TRANIBOR_DATABASE_URL: postgresql+asyncpg://choregos_app:${TRANIBOR_DB_APP_PASSWORD:?missing from secrets.env (choregos local init, then --env-file)}@postgres:5432/choregos
+  TRANIBOR_DATABASE_URL: postgresql+asyncpg://tranibor_app:${TRANIBOR_DB_APP_PASSWORD:?missing from secrets.env (tranibor local init, then --env-file)}@postgres:5432/tranibor
   TRANIBOR_TEMPORAL_ADDRESS: temporal:7233
   # Temporal payloads are encrypted (ADR 0220), and each organisation's sit under its own wrapped key (ADR 0225).
-  TRANIBOR_TEMPORAL_CODEC_KEYS: ${TRANIBOR_TEMPORAL_CODEC_KEYS:?missing from secrets.env (choregos local init, then --env-file)}
-  TRANIBOR_SECRETS_KEKS: ${TRANIBOR_SECRETS_KEKS:?missing from secrets.env (choregos local init, then --env-file)}
+  TRANIBOR_TEMPORAL_CODEC_KEYS: ${TRANIBOR_TEMPORAL_CODEC_KEYS:?missing from secrets.env (tranibor local init, then --env-file)}
+  TRANIBOR_SECRETS_KEKS: ${TRANIBOR_SECRETS_KEKS:?missing from secrets.env (tranibor local init, then --env-file)}
   # The workers sign run tokens and the API verifies them: one key, the public half derived from it.
-  TRANIBOR_RUN_TOKEN_PRIVATE_KEY: ${TRANIBOR_RUN_TOKEN_PRIVATE_KEY:?missing from secrets.env (choregos local init, then --env-file)}
-  # The console's address: the loopback door's, or the relay's once `choregos local relay enable` set it.
+  TRANIBOR_RUN_TOKEN_PRIVATE_KEY: ${TRANIBOR_RUN_TOKEN_PRIVATE_KEY:?missing from secrets.env (tranibor local init, then --env-file)}
+  # The console's address: the loopback door's, or the relay's once `tranibor local relay enable` set it.
   TRANIBOR_PUBLIC_URL: ${TRANIBOR_PUBLIC_URL:-http://127.0.0.1:${TRANIBOR_LOOPBACK_PORT:-8700}}
   TRANIBOR_API_URL: ${TRANIBOR_PUBLIC_URL:-http://127.0.0.1:${TRANIBOR_LOOPBACK_PORT:-8700}}
   # What runs call back: the edge's loopback listener, by its name on the `runs` network (the run door).
   TRANIBOR_INTERNAL_API_URL: http://edge:8080
   TRANIBOR_GATEWAY_URL: http://litellm:4000
-  TRANIBOR_GATEWAY_MASTER_KEY: ${TRANIBOR_GATEWAY_MASTER_KEY:?missing from secrets.env (choregos local init, then --env-file)}
-  TRANIBOR_OBJECT_STORE_URL: s3://choregos
+  TRANIBOR_GATEWAY_MASTER_KEY: ${TRANIBOR_GATEWAY_MASTER_KEY:?missing from secrets.env (tranibor local init, then --env-file)}
+  TRANIBOR_OBJECT_STORE_URL: s3://tranibor
   TRANIBOR_OBJECT_STORE_ENDPOINT: http://objectstore:9000
-  TRANIBOR_OBJECT_STORE_ACCESS_KEY: ${TRANIBOR_OBJECT_STORE_ACCESS_KEY:?missing from secrets.env (choregos local init, then --env-file)}
-  TRANIBOR_OBJECT_STORE_SECRET_KEY: ${TRANIBOR_OBJECT_STORE_SECRET_KEY:?missing from secrets.env (choregos local init, then --env-file)}
+  TRANIBOR_OBJECT_STORE_ACCESS_KEY: ${TRANIBOR_OBJECT_STORE_ACCESS_KEY:?missing from secrets.env (tranibor local init, then --env-file)}
+  TRANIBOR_OBJECT_STORE_SECRET_KEY: ${TRANIBOR_OBJECT_STORE_SECRET_KEY:?missing from secrets.env (tranibor local init, then --env-file)}
   # Each agent in a container of its own (ADR 0146, ADR 0222): production refuses an unisolated one.
   TRANIBOR_RUNNER_AGENT_ISOLATION: container
-  TRANIBOR_PLUGINS_OFFLINE: /opt/choregos/plugins
+  TRANIBOR_PLUGINS_OFFLINE: /opt/tranibor/plugins
 
 services:
   postgres:
@@ -87,12 +87,12 @@ services:
     # No `command`: fsync, synchronous_commit and full_page_writes keep their defaults, all on.
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${TRANIBOR_DB_SUPERUSER_PASSWORD:?missing from secrets.env (choregos local init, then --env-file)}
-      POSTGRES_DB: choregos
+      POSTGRES_PASSWORD: ${TRANIBOR_DB_SUPERUSER_PASSWORD:?missing from secrets.env (tranibor local init, then --env-file)}
+      POSTGRES_DB: tranibor
       # Read by `initdb/01-roles.sh`, once, on an empty volume.
-      TRANIBOR_DB_APP_PASSWORD: ${TRANIBOR_DB_APP_PASSWORD:?missing from secrets.env (choregos local init, then --env-file)}
-      TRANIBOR_DB_TEMPORAL_PASSWORD: ${TRANIBOR_DB_TEMPORAL_PASSWORD:?missing from secrets.env (choregos local init, then --env-file)}
-      TRANIBOR_DB_LITELLM_PASSWORD: ${TRANIBOR_DB_LITELLM_PASSWORD:?missing from secrets.env (choregos local init, then --env-file)}
+      TRANIBOR_DB_APP_PASSWORD: ${TRANIBOR_DB_APP_PASSWORD:?missing from secrets.env (tranibor local init, then --env-file)}
+      TRANIBOR_DB_TEMPORAL_PASSWORD: ${TRANIBOR_DB_TEMPORAL_PASSWORD:?missing from secrets.env (tranibor local init, then --env-file)}
+      TRANIBOR_DB_LITELLM_PASSWORD: ${TRANIBOR_DB_LITELLM_PASSWORD:?missing from secrets.env (tranibor local init, then --env-file)}
     volumes:
       - ./initdb:/docker-entrypoint-initdb.d:ro
       - pgdata:/var/lib/postgresql/data
@@ -101,7 +101,7 @@ services:
     networks: [platform]
     healthcheck:
       # Over TCP: the temporary server of the first start listens on the socket only.
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d choregos"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d tranibor"]
       interval: 3s
       retries: 40
       start_period: 120s
@@ -117,7 +117,7 @@ services:
       DB_PORT: "5432"
       POSTGRES_SEEDS: postgres
       POSTGRES_USER: temporal
-      POSTGRES_PWD: ${TRANIBOR_DB_TEMPORAL_PASSWORD:?missing from secrets.env (choregos local init, then --env-file)}
+      POSTGRES_PWD: ${TRANIBOR_DB_TEMPORAL_PASSWORD:?missing from secrets.env (tranibor local init, then --env-file)}
       DBNAME: temporal
       VISIBILITY_DBNAME: temporal_visibility
       # `initdb/01-roles.sh` made both databases; the server creates and migrates their schemas.
@@ -137,8 +137,8 @@ services:
     restart: unless-stopped
     command: ["/data"]
     environment:
-      RUSTFS_ACCESS_KEY: ${TRANIBOR_OBJECT_STORE_ACCESS_KEY:?missing from secrets.env (choregos local init, then --env-file)}
-      RUSTFS_SECRET_KEY: ${TRANIBOR_OBJECT_STORE_SECRET_KEY:?missing from secrets.env (choregos local init, then --env-file)}
+      RUSTFS_ACCESS_KEY: ${TRANIBOR_OBJECT_STORE_ACCESS_KEY:?missing from secrets.env (tranibor local init, then --env-file)}
+      RUSTFS_SECRET_KEY: ${TRANIBOR_OBJECT_STORE_SECRET_KEY:?missing from secrets.env (tranibor local init, then --env-file)}
     volumes: ["objectstore:/data"]
     networks: [platform]
 
@@ -149,18 +149,18 @@ services:
     command:
       - |
         n=0
-        until rclone mkdir S3:choregos; do
+        until rclone mkdir S3:tranibor; do
           n=$$((n+1)); [ "$$n" -lt 30 ] || { echo "no bucket after 30 tries"; exit 1; }
           sleep 2
         done
-        echo "bucket choregos ready"
+        echo "bucket tranibor ready"
     environment:
       HOME: /tmp
       RCLONE_CONFIG_S3_TYPE: s3
       RCLONE_CONFIG_S3_PROVIDER: Other
       RCLONE_CONFIG_S3_ENDPOINT: http://objectstore:9000
-      RCLONE_CONFIG_S3_ACCESS_KEY_ID: ${TRANIBOR_OBJECT_STORE_ACCESS_KEY:?missing from secrets.env (choregos local init, then --env-file)}
-      RCLONE_CONFIG_S3_SECRET_ACCESS_KEY: ${TRANIBOR_OBJECT_STORE_SECRET_KEY:?missing from secrets.env (choregos local init, then --env-file)}
+      RCLONE_CONFIG_S3_ACCESS_KEY_ID: ${TRANIBOR_OBJECT_STORE_ACCESS_KEY:?missing from secrets.env (tranibor local init, then --env-file)}
+      RCLONE_CONFIG_S3_SECRET_ACCESS_KEY: ${TRANIBOR_OBJECT_STORE_SECRET_KEY:?missing from secrets.env (tranibor local init, then --env-file)}
       RCLONE_CONFIG_S3_REGION: us-east-1
     depends_on: [objectstore]
     networks: [platform]
@@ -172,7 +172,7 @@ services:
     environment:
       TRANIBOR_ENV: personal
       TRANIBOR_LOG_JSON: "true"
-      TRANIBOR_DATABASE_URL: postgresql+asyncpg://choregos_app:${TRANIBOR_DB_APP_PASSWORD:?missing from secrets.env (choregos local init, then --env-file)}@postgres:5432/choregos
+      TRANIBOR_DATABASE_URL: postgresql+asyncpg://tranibor_app:${TRANIBOR_DB_APP_PASSWORD:?missing from secrets.env (tranibor local init, then --env-file)}@postgres:5432/tranibor
     depends_on:
       postgres: { condition: service_healthy }
     networks: [platform]
@@ -183,33 +183,33 @@ services:
     restart: unless-stopped
     environment:
       <<: *platform-env
-      TRANIBOR_SESSION_SECRET: ${TRANIBOR_SESSION_SECRET:?missing from secrets.env (choregos local init, then --env-file)}
+      TRANIBOR_SESSION_SECRET: ${TRANIBOR_SESSION_SECRET:?missing from secrets.env (tranibor local init, then --env-file)}
       # The loopback door's origin, accepted beside the public one (ADR 0242 §5).
       TRANIBOR_LOOPBACK_URL: http://127.0.0.1:${TRANIBOR_LOOPBACK_PORT:-8700}
       TRANIBOR_CORS_ORIGINS: ${TRANIBOR_PUBLIC_URL:-http://127.0.0.1:${TRANIBOR_LOOPBACK_PORT:-8700}}
       # The owner key's public half; the private half stays in the data directory, mounted nowhere.
-      TRANIBOR_OWNER_PUBLIC_KEY_FILE: /etc/choregos/owner.pub
+      TRANIBOR_OWNER_PUBLIC_KEY_FILE: /etc/tranibor/owner.pub
       # The one person (ADR 0242 §2): the database refuses a second.
       TRANIBOR_BOOTSTRAP_ORG: ${TRANIBOR_BOOTSTRAP_ORG:-personal}
       TRANIBOR_BOOTSTRAP_ORG_NAME: ${TRANIBOR_BOOTSTRAP_ORG_NAME:-Personal}
-      TRANIBOR_BOOTSTRAP_ADMINS: ${TRANIBOR_OWNER_EMAIL:?the owner's address (choregos local init asks it)}
+      TRANIBOR_BOOTSTRAP_ADMINS: ${TRANIBOR_OWNER_EMAIL:?the owner's address (tranibor local init asks it)}
       # The person's runner is a personal outpost (ADR 0240): the outposts' door, at the root, on the
       # loopback door only, as the runner reaches it on the `runs` network.
       TRANIBOR_OUTPOSTS: "on"
       TRANIBOR_OUTPOSTS_DOOR_URL: ${TRANIBOR_OUTPOSTS_DOOR_URL:-http://edge:8080}
-      TRANIBOR_OUTPOSTS_DOOR_SIGNING_KEY: ${TRANIBOR_OUTPOSTS_DOOR_SIGNING_KEY:?missing from secrets.env (choregos local init, then --env-file)}
+      TRANIBOR_OUTPOSTS_DOOR_SIGNING_KEY: ${TRANIBOR_OUTPOSTS_DOOR_SIGNING_KEY:?missing from secrets.env (tranibor local init, then --env-file)}
       # The run's API answers where runs call (ADR 0144): the computer's loopback and the edge's name on
       # `runs`; under any public name (the relay's) it answers 404.
       TRANIBOR_RUN_DOOR_HOSTS: '["127.0.0.1", "localhost", "edge"]'
       TRANIBOR_INTERNAL_API_GUARD: enforce
       # The edge is the one proxy in front of the API; on the relay door it gives the phone's address.
       TRANIBOR_TRUSTED_PROXY_HOPS: "1"
-      TRANIBOR_EGRESS_REPORT_KEY: ${TRANIBOR_EGRESS_REPORT_KEY:?missing from secrets.env (choregos local init, then --env-file)}
-      TRANIBOR_WEB_PUSH_VAPID_PRIVATE_KEY: ${TRANIBOR_WEB_PUSH_VAPID_PRIVATE_KEY:?missing from secrets.env (choregos local init, then --env-file)}
+      TRANIBOR_EGRESS_REPORT_KEY: ${TRANIBOR_EGRESS_REPORT_KEY:?missing from secrets.env (tranibor local init, then --env-file)}
+      TRANIBOR_WEB_PUSH_VAPID_PRIVATE_KEY: ${TRANIBOR_WEB_PUSH_VAPID_PRIVATE_KEY:?missing from secrets.env (tranibor local init, then --env-file)}
     volumes:
       - type: bind
-        source: ${TRANIBOR_DATA_DIR:?the data directory (choregos local init writes it)}/owner.pub
-        target: /etc/choregos/owner.pub
+        source: ${TRANIBOR_DATA_DIR:?the data directory (tranibor local init writes it)}/owner.pub
+        target: /etc/tranibor/owner.pub
         read_only: true
         bind: { create_host_path: false }
     depends_on:
@@ -248,7 +248,7 @@ services:
       TRANIBOR_ENV: personal
       TRANIBOR_LOG_JSON: "true"
       TRANIBOR_EGRESS_API_URL: http://edge:8080/api/v1
-      TRANIBOR_EGRESS_REPORT_KEY: ${TRANIBOR_EGRESS_REPORT_KEY:?missing from secrets.env (choregos local init, then --env-file)}
+      TRANIBOR_EGRESS_REPORT_KEY: ${TRANIBOR_EGRESS_REPORT_KEY:?missing from secrets.env (tranibor local init, then --env-file)}
     networks: [runs, outside]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8081/healthz')"]
@@ -298,14 +298,14 @@ services:
     restart: unless-stopped
     command: ["--config", "/litellm/config.yaml", "--port", "4000"]
     environment:
-      LITELLM_MASTER_KEY: ${TRANIBOR_GATEWAY_MASTER_KEY:?missing from secrets.env (choregos local init, then --env-file)}
-      DATABASE_URL: postgresql://litellm:${TRANIBOR_DB_LITELLM_PASSWORD:?missing from secrets.env (choregos local init, then --env-file)}@postgres:5432/litellm
+      LITELLM_MASTER_KEY: ${TRANIBOR_GATEWAY_MASTER_KEY:?missing from secrets.env (tranibor local init, then --env-file)}
+      DATABASE_URL: postgresql://litellm:${TRANIBOR_DB_LITELLM_PASSWORD:?missing from secrets.env (tranibor local init, then --env-file)}@postgres:5432/litellm
       # Only the gateway holds a provider key: runs get a virtual key, minted by the platform.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
     volumes:
       - type: bind
-        source: ${TRANIBOR_DATA_DIR:?the data directory (choregos local init writes it)}/litellm.yaml
+        source: ${TRANIBOR_DATA_DIR:?the data directory (tranibor local init writes it)}/litellm.yaml
         target: /litellm/config.yaml
         read_only: true
         bind: { create_host_path: false }
@@ -315,7 +315,7 @@ services:
 
   runner:
     # Optional (`--profile runner`), for a person without the CLI, which runs the runner beside the stack
-    # itself (S89-29): the person's own runner, `choregos-outpost` (ADR 0240). It is the ONLY container
+    # itself (S89-29): the person's own runner, `tranibor-outpost` (ADR 0240). It is the ONLY container
     # that mounts the Docker socket: it starts the person's runs, each agent in a container of its own,
     # on the `runs` network. It is the person's, not the platform's: it holds the person's subscription in
     # its own store, never in this file, and the platform cannot reach the socket through it.
@@ -330,41 +330,46 @@ services:
         target: /var/run/docker.sock
       # Its policy names the door it dials, `http://edge:8080`, and the door's keys it pins (ADR 0148 §13).
       - type: bind
-        source: ${TRANIBOR_DATA_DIR:?the data directory (choregos local init writes it)}/runner/policy.yaml
-        target: /etc/choregos-outpost/policy.yaml
+        source: ${TRANIBOR_DATA_DIR:?the data directory (tranibor local init writes it)}/runner/policy.yaml
+        target: /etc/tranibor-outpost/policy.yaml
         read_only: true
         bind: { create_host_path: false }
-      - runner-state:/var/lib/choregos-outpost
+      - runner-state:/var/lib/tranibor-outpost
+    # The daemon's files under the new name (ADR 0226 §6: a new deployment gets the new names); the image
+    # makes the state directory for the daemon's user.
+    environment:
+      TRANIBOR_OUTPOST_POLICY: /etc/tranibor-outpost/policy.yaml
+      TRANIBOR_OUTPOST_STATE_DIR: /var/lib/tranibor-outpost
     networks: [runs]
 
 networks:
   # The platform's own services. The API is here only: never on `runs`, never published.
   platform:
-    name: choregos-personal-platform
+    name: tranibor-personal-platform
   # Runs, their agents and the person's runner: no way out but the egress proxy, no platform service but
   # the edge and the proxy. Its name is fixed, and is the one a runner's policy names by default
   # (`runs.network`, `tranibor_contracts.outpost.DEFAULT_RUNS_NETWORK`): the runner attaches the
   # containers it starts to it.
   runs:
-    name: choregos_runs
+    name: tranibor_runs
     internal: true
   # The egress proxy's way out.
   outside:
-    name: choregos-personal-outside
+    name: tranibor-personal-outside
   # The edge's relay listener and, from S89-43, the relay agent that splices a phone's bytes to it.
   relay:
-    name: choregos-personal-relay
+    name: tranibor-personal-relay
     internal: true
 
 # Named, and kept across `down`: the person's data (backups, S89-30, read them by these names).
 volumes:
   pgdata:
-    name: choregos-personal-pgdata
+    name: tranibor-personal-pgdata
   objectstore:
-    name: choregos-personal-objectstore
+    name: tranibor-personal-objectstore
   edge-data:
-    name: choregos-personal-edge-data
+    name: tranibor-personal-edge-data
   edge-config:
-    name: choregos-personal-edge-config
+    name: tranibor-personal-edge-config
   runner-state:
-    name: choregos-personal-runner-state
+    name: tranibor-personal-runner-state

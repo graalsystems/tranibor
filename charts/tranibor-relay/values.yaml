@@ -1,4 +1,4 @@
-# The values of one relay (ADR 0244 §12): the program `choregos-relay`, run by whoever operates a
+# The values of one relay (ADR 0244 §12): the program `tranibor-relay`, run by whoever operates a
 # relay. It is not part of a platform's chart and shares nothing with it: a personal installation's
 # relay agent dials this relay, and nothing of the platform depends on it.
 #

@@ -1,4 +1,4 @@
-"""The owner ticket (ADR 0242 §4): what `choregos local open` signs and `POST /auth/owner` verifies."""
+"""The owner ticket (ADR 0242 §4): what `tranibor local open` signs and `POST /auth/owner` verifies."""
 
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ def test_a_ticket_is_an_eddsa_compact_jws_for_the_owner_audience_valid_sixty_sec
     ticket = sign_owner_ticket(private, NOW)
     header, claims = _parts(ticket)
     assert header == {"alg": "EdDSA", "typ": "JWT"}
-    assert claims["aud"] == AUDIENCE == "choregos-owner"
+    assert claims["aud"] == AUDIENCE == "tranibor-owner"
     assert claims["iat"] == int(NOW.timestamp())
     assert claims["exp"] == int(NOW.timestamp()) + MAX_LIFETIME_S
     verified = verify_owner_ticket(ticket, public, NOW + timedelta(seconds=59))
@@ -59,7 +59,7 @@ def _claims(**overrides: object) -> dict[str, object]:
     [
         ("expired", _claims(iat=int(NOW.timestamp()) - 60, exp=int(NOW.timestamp())), None, "expired"),
         ("too long", _claims(exp=int(NOW.timestamp()) + 61), None, "valid for 61 seconds"),
-        ("another audience", _claims(aud="choregos-mcp"), None, "another audience"),
+        ("another audience", _claims(aud="tranibor-mcp"), None, "another audience"),
         ("an audience list", _claims(aud=[AUDIENCE]), None, "another audience"),
         (
             "issued in the future",

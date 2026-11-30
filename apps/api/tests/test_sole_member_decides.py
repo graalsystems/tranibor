@@ -37,7 +37,7 @@ from .conftest import login
 
 ME = "admin@northwind.dev"
 ORG = "/api/v1/orgs/northwind"
-LOOPBACK = {"X-Choregos-Door": "loopback"}
+LOOPBACK = {"X-Tranibor-Door": "loopback"}
 APPROVERS = "netops-approvers"
 
 

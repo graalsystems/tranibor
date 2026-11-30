@@ -10,8 +10,8 @@ budget that keeps it would stop every drain of its node. Switched on, a drain st
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
-  name: {{ include "choregos-relay.fullname" . }}
-  labels: {{- include "choregos-relay.labels" . | nindent 4 }}
+  name: {{ include "tranibor-relay.fullname" . }}
+  labels: {{- include "tranibor-relay.labels" . | nindent 4 }}
 spec:
   {{- if not (kindIs "invalid" $budget.maxUnavailable) }}
   maxUnavailable: {{ $budget.maxUnavailable }}
@@ -19,5 +19,5 @@ spec:
   minAvailable: {{ $budget.minAvailable | default 1 }}
   {{- end }}
   selector:
-    matchLabels: {{- include "choregos-relay.selectorLabels" . | nindent 6 }}
+    matchLabels: {{- include "tranibor-relay.selectorLabels" . | nindent 6 }}
 {{- end }}

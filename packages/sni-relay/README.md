@@ -11,9 +11,9 @@ page (`docs/relay.md`); the operator's procedures are `docs/runbooks/relay-opera
 
 ## Running it
 
-`choregos-relay serve` runs the relay on the configuration its environment gives (`TRANIBOR_RELAY_*`,
-listed in `server.py`), until SIGTERM; `choregos-relay check` says what it would serve. Its image is
-`docker/relay.Dockerfile`, its chart `charts/choregos-relay` (S89-44).
+`tranibor-relay serve` runs the relay on the configuration its environment gives (`TRANIBOR_RELAY_*`,
+listed in `server.py`), until SIGTERM; `tranibor-relay check` says what it would serve. Its image is
+`docker/relay.Dockerfile`, its chart `charts/tranibor-relay` (S89-44).
 
 ## What the relay does
 
@@ -39,7 +39,7 @@ listed in `server.py`), until SIGTERM; `choregos-relay check` says what it would
 
 ## What is not here yet
 
-- The full agent, its configuration and its certificate by TLS-ALPN-01, and `choregos local relay`
+- The full agent, its configuration and its certificate by TLS-ALPN-01, and `tranibor local relay`
   (S89-43). `agent.py` holds the part of the agent the relay is proven against.
 - A persistent registry: `RelayRegistry` keeps accounts' installations and pairings in memory.
 - An account page and an approval door: nothing serves the verification URI yet.

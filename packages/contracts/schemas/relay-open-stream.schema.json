@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://choregos.dev/schemas/relay-open-stream.schema.json",
+  "$id": "https://tranibor.dev/schemas/relay-open-stream.schema.json",
   "title": "RelayOpenStream",
   "description": "The relay's order, on the control channel, to dial back for one phone connection (ADR 0244 §3): a stream id, a single-use ticket bound to that stream, and the phone's address. It has no host and no port field: the agent opens a new connection to the relay's own host only, and splices what comes back to the one target its own configuration names, the edge's relay listener. The agent refuses an order holding any field outside this schema, and connects nowhere.",
   "type": "object",

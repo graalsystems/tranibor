@@ -40,7 +40,7 @@ from ._bench import Bench, bench, write_policy
 
 #: What `claude setup-token` prints: an OAuth token of a Claude subscription (the S89-20 shape).
 TOKEN = "sk-ant-oat01-" + "Kc3" * 30
-IMAGE = "registry.example/choregos-runner:0.29.5"
+IMAGE = "registry.example/tranibor-runner:0.29.5"
 
 
 def runs_policy(door: FakeDoor, root: Path, **runs: Any) -> dict[str, Any]:

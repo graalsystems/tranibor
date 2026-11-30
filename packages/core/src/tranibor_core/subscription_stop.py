@@ -29,7 +29,7 @@ SUBSCRIPTION_STOPS = frozenset({SUBSCRIPTION_LOGIN_REQUIRED, SUBSCRIPTION_LIMIT}
 
 #: What its person runs, on their own machine, to sign in again to a provider's subscription.
 SIGN_IN: Mapping[SubscriptionProvider, str] = MappingProxyType(
-    {SubscriptionProvider.ANTHROPIC: "`claude setup-token`, then `choregos-outpost personal login claude`"}
+    {SubscriptionProvider.ANTHROPIC: "`claude setup-token`, then `tranibor-outpost personal login claude`"}
 )
 
 #: When the plan resets, in the CLI's words ("You've hit your limit · resets 3pm (Europe/Paris)", "Your limit

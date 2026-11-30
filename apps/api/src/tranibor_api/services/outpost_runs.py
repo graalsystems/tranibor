@@ -59,7 +59,7 @@ from ..db.models import AgentSessionRecord, Outpost, OutpostRun, Project, Run
 from ..db.session import in_outpost_scope
 from ..logging import get_logger
 
-logger = get_logger("choregos.outposts.runs")
+logger = get_logger("tranibor.outposts.runs")
 
 
 class OutpostRunState(StrEnum):

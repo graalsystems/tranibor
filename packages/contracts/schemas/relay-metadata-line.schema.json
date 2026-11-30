@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://choregos.dev/schemas/relay-metadata-line.schema.json",
+  "$id": "https://tranibor.dev/schemas/relay-metadata-line.schema.json",
   "title": "RelayMetadataLine",
   "description": "The one line the relay keeps of a phone's connection, and nothing else (ADR 0244 §7): which installation, when, from which address, how many bytes each way, how long, and why it ended. No server name, no ALPN, no cipher list and no byte of the stream: the relay never has a header, a path or a body to log. Every line is validated against this schema before it is written, and kept for the retention the relay's operator fixed.",
   "type": "object",

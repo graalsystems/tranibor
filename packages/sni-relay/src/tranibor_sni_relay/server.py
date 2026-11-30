@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-"""`choregos-relay serve | check`: the relay's command, what its image runs (ADR 0244 §12).
+"""`tranibor-relay serve | check`: the relay's command, what its image runs (ADR 0244 §12).
 
 - `serve` runs the relay (`passthrough.Relay`) on the configuration its environment gives, until it
   is sent SIGTERM or SIGINT.
 - `check` reads that configuration, says what the relay would serve, and exits.
 
 The configuration is the environment, `TRANIBOR_RELAY_*`, as a container and its chart
-(`charts/choregos-relay`) set it:
+(`charts/tranibor-relay`) set it:
 
 - `DOMAIN` (required): `<relay-domain>`; an installation's name is `<id>.<relay-domain>`;
 - `RETENTION_DAYS` (required): how long a metadata line is kept, in whole days;
-- `METADATA_PATH`: where the metadata lines are written (`/var/lib/choregos-relay/metadata.jsonl`);
+- `METADATA_PATH`: where the metadata lines are written (`/var/lib/tranibor-relay/metadata.jsonl`);
 - `OWN_HOST`: the relay's own host, which agents dial (the domain);
 - `SNI_PORT` (443) and `OWN_PORT` (8443): the two listeners' ports;
 - `OWN_PUBLIC_PORT`: the port agents dial the own host on, which their signatures bind (the own port);
@@ -57,7 +57,7 @@ from .passthrough import Relay, RelayConfig
 
 PREFIX: Final = "TRANIBOR_RELAY_"
 #: Where the image and the chart keep the metadata lines: a volume of their own.
-DEFAULT_METADATA_PATH: Final = Path("/var/lib/choregos-relay/metadata.jsonl")
+DEFAULT_METADATA_PATH: Final = Path("/var/lib/tranibor-relay/metadata.jsonl")
 #: The configuration is refused, or the relay could not open what it needs.
 CANNOT_START: Final = 2
 _DEFAULTS: Final = RelayConfig(domain="relay.invalid", metadata_path=DEFAULT_METADATA_PATH, retention=None)
@@ -66,7 +66,7 @@ __all__ = ["CANNOT_START", "DEFAULT_METADATA_PATH", "PREFIX", "main", "relay_con
 
 
 def _say(text: str) -> None:
-    print(f"choregos-relay: {text}", file=sys.stderr, flush=True)
+    print(f"tranibor-relay: {text}", file=sys.stderr, flush=True)
 
 
 def _integer(
@@ -219,14 +219,14 @@ async def serve(
 def _parser() -> argparse.ArgumentParser:
     window = protocol_window(RELAY_PROTOCOL)
     parser = argparse.ArgumentParser(
-        prog="choregos-relay",
+        prog="tranibor-relay",
         description="The relay a personal installation dials out to: it routes a phone's TLS by SNI "
         "and never terminates it (ADR 0244). Configured by TRANIBOR_RELAY_* variables.",
     )
     parser.add_argument(
         "--version",
         action="version",
-        version=f"choregos-relay {__version__} (protocols {window.minimum} to {window.current})",
+        version=f"tranibor-relay {__version__} (protocols {window.minimum} to {window.current})",
     )
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("serve", help="run the relay until SIGTERM")

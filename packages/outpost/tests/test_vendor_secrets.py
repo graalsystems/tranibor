@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """S89-22: a person's Claude sign-in, kept on their runner, handed to their subscription runs (ADR 0241 §4).
 
-`choregos-outpost personal login claude` reads what `claude setup-token` printed from standard input, and from
+`tranibor-outpost personal login claude` reads what `claude setup-token` printed from standard input, and from
 nowhere else: not an argument, which the shell's history and the process list keep, not an environment
 variable. It checks the value's shape, and keeps it in the OS keychain when the machine has one (macOS
 Keychain, Secret Service, through the optional `keyring`), else in `<state>/secrets/anthropic.token`, a file
@@ -84,7 +84,7 @@ def _offer(credential: RunCredential, provider: SubscriptionProvider | None, **e
         id="run-7",
         kind=OfferKind.STAGE_RUN,
         run_id="run-7",
-        api_url="https://runs.choregos.example/api/v1/internal",
+        api_url="https://runs.tranibor.example/api/v1/internal",
         run_token=".".join(["header", "claims-of-run-7", "signature"]),
         env=env,
         credential=credential,

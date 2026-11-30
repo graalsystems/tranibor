@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-"""What `choregos local status|doctor --json` prints (S89-08, ADR 0243 §2): one closed shape, the only
+"""What `tranibor local status|doctor --json` prints (S89-08, ADR 0243 §2): one closed shape, the only
 one the desktop app reads, held the same by the schema and the model.
 
-Contract only: `choregos local` (S89-28) prints it and `packages/cli/tests/test_local_commands.py`
+Contract only: `tranibor local` (S89-28) prints it and `packages/cli/tests/test_local_commands.py`
 validates every `--json` output against the schema then; the desktop app's supervisor (S89-48)
 replays fixtures that validate against it. Here, the schema and the model cannot drift apart.
 """

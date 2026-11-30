@@ -59,7 +59,7 @@ streams:
   S83: "The contracts speak no trade: neutral names, software delivery and investment research as plugins, ontology removed (ADR 0181)"
   S85: "Procurement as a first-party plugin, and the files a person hands a work item (ADRs 0201-0202)"
   S87: "Every executor isolates the agent, and the managed clouds the platform claims are proved (ADR 0227)"
-  S89: "Choregos for oneself, on one's own subscription: personal runner, personal installation, relay, phone, events, responsible person (ADRs 0194, 0240-0248)"
+  S89: "Tranibor for oneself, on one's own subscription: personal runner, personal installation, relay, phone, events, responsible person (ADRs 0194, 0240-0248)"
 
 stories:
 
@@ -7376,9 +7376,9 @@ stories:
     acceptance:
       - "A weekly job per provider updates docs/support/clusters.yaml by pull request and opens a finding issue when red"
       - "A provider without a green run in 30 days reads tested, not supported; a run that fails midway leaves no cluster"
-  # ───────────── S89 — Choregos for oneself, on one's own subscription (ADRs 0194, 0240-0248) ─────────────
+  # ───────────── S89 — Tranibor for oneself, on one's own subscription (ADRs 0194, 0240-0248) ─────────────
   - id: S89-00
-    title: "docs(plan): Choregos for oneself on one's own subscription, stream S89 and its backlog stories"
+    title: "docs(plan): Tranibor for oneself on one's own subscription, stream S89 and its backlog stories"
     stream: S89
     sprint: 0
     priority: 1
@@ -7612,7 +7612,7 @@ stories:
     size: M
     depends_on: [S89-21]
     acceptance:
-      - "choregos-outpost personal login claude reads the token from stdin into the OS keychain or a 0600 file; the daemon announces anthropic only while one is present; the token reaches only the child environment of a subscription run; the ACP pre-flight maps a signed-out CLI to subscription_login_required"
+      - "tranibor-outpost personal login claude reads the token from stdin into the OS keychain or a 0600 file; the daemon announces anthropic only while one is present; the token reaches only the child environment of a subscription run; the ACP pre-flight maps a signed-out CLI to subscription_login_required"
     notes: "PLAN-2026-11-26-personal-use, phase A. Reads the S89-07 fixtures."
   - id: S89-23
     title: "feat(runner,orchestrator): a subscription signed out or at its limit stops for its person"
@@ -7645,7 +7645,7 @@ stories:
       - "The daemon verifies, opens and journals each run before starting it; docker mode uses LocalDockerExecutor with separate_agent on the runs network, secrets passed by name; cancel stops it; the end is reported in the next poll; capabilities are computed"
     notes: "PLAN-2026-11-26-personal-use, phase A. Native mode is S89-51."
   - id: S89-26
-    title: "build(outpost): a native choregos-outpost binary for Linux and macOS"
+    title: "build(outpost): a native tranibor-outpost binary for Linux and macOS"
     stream: S89
     sprint: 6
     priority: 3
@@ -7666,7 +7666,7 @@ stories:
       - "A runner profile mounts the socket into the person's runner container only"
     notes: "PLAN-2026-11-26-personal-use, phase A. The development compose.yaml is unchanged."
   - id: S89-28
-    title: "feat(cli): choregos local init, up, down, status, doctor, open and logs, by subprocess only"
+    title: "feat(cli): tranibor local init, up, down, status, doctor, open and logs, by subprocess only"
     stream: S89
     sprint: 7
     priority: 1
@@ -7683,7 +7683,7 @@ stories:
     size: M
     depends_on: [S89-28, S89-26, S89-22]
     acceptance:
-      - "local up downloads and verifies choregos-outpost at the stack's version, writes its policy, starts it and enrols it with an owner ticket; local runner login claude passes stdin through without reading it or putting it in argv or environment"
+      - "local up downloads and verifies tranibor-outpost at the stack's version, writes its policy, starts it and enrols it with an owner ticket; local runner login claude passes stdin through without reading it or putting it in argv or environment"
     notes: "PLAN-2026-11-26-personal-use, phase A. One enrolment API for the CLI and the desktop app."
   - id: S89-30
     title: "feat(deploy,cli): backups and restore of a personal installation, with a proof"
@@ -7816,7 +7816,7 @@ stories:
       - "A bounded ClientHello parser routes <id>.<domain> to one install's control session and splices bytes; the relay holds no private key for the name; rate limits, suspension, random ids, pairing by device code, metadata-only logs"
     notes: "PLAN-2026-11-26-personal-use, phase A. packages/sni-relay, Apache-2.0."
   - id: S89-43
-    title: "feat(relay,deploy,cli): the installation's relay agent, its own certificate, and choregos local relay"
+    title: "feat(relay,deploy,cli): the installation's relay agent, its own certificate, and tranibor local relay"
     stream: S89
     sprint: 8
     priority: 6
@@ -7833,7 +7833,7 @@ stories:
     size: M
     depends_on: [S89-42]
     acceptance:
-      - "charts/choregos-relay renders with no secret in values and a passthrough service; docs/relay.md says what the relay sees and keeps; the runbook covers abuse, suspension, key rotation, certificate limits and incidents"
+      - "charts/tranibor-relay renders with no secret in values and a passthrough service; docs/relay.md says what the relay sees and keeps; the runbook covers abuse, suspension, key rotation, certificate limits and incidents"
     notes: "PLAN-2026-11-26-personal-use, phase A. The hosted deployment lives in an operations repository, neither the core nor the enterprise edition."
   - id: S89-45
     title: "feat(api,web): Web Push from an installation to its person's browsers"
@@ -7873,7 +7873,7 @@ stories:
     size: L
     depends_on: [S89-28, S89-29, S89-43]
     acceptance:
-      - "Sidecars choregos and choregos-outpost; first launch runs doctor, init and up and opens the console signed in; a tray; a native window with bundled assets for Connect Claude; the console origins get no IPC"
+      - "Sidecars tranibor and tranibor-outpost; first launch runs doctor, init and up and opens the console signed in; a tray; a native window with bundled assets for Connect Claude; the console origins get no IPC"
     notes: "PLAN-2026-11-26-personal-use, phase A. apps/desktop."
   - id: S89-49
     title: "test(desktop): the desktop app end to end in CI"

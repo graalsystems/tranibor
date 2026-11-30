@@ -14,7 +14,7 @@ GitLab's `changes.assignees`), and only while the item is held by an offer the t
 the tracker moves or withdraws its own offer. Once anyone has accepted, or an offer came from elsewhere (an
 assignment, a hand-over, a door), the change is not applied, and the caller journals it in the project's
 received events (`responsible_not_applied`). Every change it does apply leaves a history row (`via: system`),
-an audit row `workitem.responsible.<gesture>` and a `choregos.workitem.responsible_changed` event, as the
+an audit row `workitem.responsible.<gesture>` and a `tranibor.workitem.responsible_changed` event, as the
 gestures of ADR 0247 §5 do. Jira and Azure Boards are not mapped: they have no linked provider.
 """
 

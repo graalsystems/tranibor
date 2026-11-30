@@ -11,11 +11,11 @@ line. You cannot read what a phone sent or what an installation served: no proce
 content, because the relay has none to read. Evidence about content comes from whoever reports it.
 
 The commands assume the chart's defaults: release `relay` in the namespace `relay`, the domain
-`relay.example.com`, so the Deployment `relay-choregos-relay` and the lines in
-`/var/lib/choregos-relay/metadata.jsonl`. `jq` runs on your machine; the image has none.
+`relay.example.com`, so the Deployment `relay-tranibor-relay` and the lines in
+`/var/lib/tranibor-relay/metadata.jsonl`. `jq` runs on your machine; the image has none.
 
 ```bash
-lines() { kubectl -n relay exec deployment/relay-choregos-relay -- cat /var/lib/choregos-relay/metadata.jsonl; }
+lines() { kubectl -n relay exec deployment/relay-tranibor-relay -- cat /var/lib/tranibor-relay/metadata.jsonl; }
 ```
 
 ## Abuse reports and suspension
@@ -117,7 +117,7 @@ lines stay on their claim (`persistence`).
    ```
 
 **How to check it is done.** The relay's start line is in
-`kubectl -n relay logs deployment/relay-choregos-relay`; the ids paired before the move get lines with
+`kubectl -n relay logs deployment/relay-tranibor-relay`; the ids paired before the move get lines with
 `unknown_id` until their installations pair again.
 
 ## Certificate limits and the Public Suffix List
@@ -154,7 +154,7 @@ an `<id>` name whose key is not the installation's (see the incidents below).
 **Phones reach no installation.** How to know: lines show `no_control_session` for every id, or no
 line is written at all.
 
-1. `kubectl -n relay get pods,svc` and `kubectl -n relay logs deployment/relay-choregos-relay`: the
+1. `kubectl -n relay get pods,svc` and `kubectl -n relay logs deployment/relay-tranibor-relay`: the
    start line (`serving <id>.relay.example.com …`) or the refusal that stopped it.
 2. The passthrough Service has an external address, and `*.relay.example.com` resolves to it.
 3. The own host answers (`curl -sI https://relay.example.com/relay/v1/nothing` returns 404 from the
@@ -166,12 +166,12 @@ How to check it is fixed: lines with `client_closed` or `installation_closed` co
 
 **One installation is unreachable.** Read its lines' `close_reason`: `no_control_session`, the
 installation is asleep, offline or disabled the relay (nothing to do at the relay; its owner runs
-`choregos local doctor`); `dial_back_timeout`, its agent cannot dial back to the own host;
+`tranibor local doctor`); `dial_back_timeout`, its agent cannot dial back to the own host;
 `suspended`; a `limit_*`, a limit of the installation was passed (the values are `relay.limits`).
 
 **The metadata volume is full.** The relay keeps serving and loses lines: its stderr says
-`error caught by the event loop: OSError`. `kubectl -n relay exec deployment/relay-choregos-relay -- df -h
-/var/lib/choregos-relay`; enlarge the claim (`persistence.size`), or shorten the retention, and say so
+`error caught by the event loop: OSError`. `kubectl -n relay exec deployment/relay-tranibor-relay -- df -h
+/var/lib/tranibor-relay`; enlarge the claim (`persistence.size`), or shorten the retention, and say so
 in your terms.
 
 **A certificate on an `<id>` name that the installation did not ask for.** How to know: Certificate

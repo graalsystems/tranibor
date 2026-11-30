@@ -367,7 +367,7 @@ BROKEN_POLICIES: list[tuple[str, tuple[str | int, ...], dict[str, Any]]] = [
         ("runs", "image"),
         _changed(("runs",), {"image": "--privileged"}),
     ),
-    ("a network name with a space", ("runs", "network"), _changed(("runs",), {"network": "choregos runs"})),
+    ("a network name with a space", ("runs", "network"), _changed(("runs",), {"network": "tranibor runs"})),
     (
         "a key the runs block does not have",
         ("runs", "workspace_root"),
@@ -1279,7 +1279,7 @@ def test_the_run_signature_is_described_as_the_helpers_build_it() -> None:
         outpost.SIGNATURE_ALGORITHM,
         outpost.RUN_SIGNATURE_TYPE,
     )
-    assert outpost.RUN_SIGNATURE_TYPE == "choregos-outpost-run+jwt"
+    assert outpost.RUN_SIGNATURE_TYPE == "tranibor-outpost-run+jwt"
     assert len({outpost.RUN_SIGNATURE_TYPE, outpost.CALL_SIGNATURE_TYPE, outpost.REQUEST_SIGNATURE_TYPE}) == 3
     assert outpost.RUN_SIGNATURE_CLAIMS[0] not in outpost.CALL_SIGNATURE_CLAIMS
     claims = outpost.run_signature_claims(run_id="r-1", instance_id="i-1", sealed="abc")
@@ -1289,7 +1289,7 @@ def test_the_run_signature_is_described_as_the_helpers_build_it() -> None:
     assert claims == {"run": "r-1", "instance": "i-1", "sealed_sha256": hashlib.sha256(b"abc").hexdigest()}
     assert outpost.run_signature_header(PINNED) == {
         "alg": "EdDSA",
-        "typ": "choregos-outpost-run+jwt",
+        "typ": "tranibor-outpost-run+jwt",
         "kid": PINNED,
     }
     assert "no `iat`" in signature["freshness"] and "run token" in signature["freshness"]

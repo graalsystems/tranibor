@@ -12,7 +12,7 @@ one metadata line per connection, nothing else.
 - `control`: the control channel, one signed session per installation;
 - `pairing`: the device-code pairing and the relay's registry of installations;
 - `metadata`: the one line per connection, and its retention;
-- `agent`: the installation's side, minimal here (the full agent and `choregos local relay` follow).
+- `agent`: the installation's side, minimal here (the full agent and `tranibor local relay` follow).
 
 This package imports nothing of the API, the orchestrator or the runner, and nothing of the core
 imports it (ADR 0244 §1): it is a program of its own, built against `packages/contracts/relay.yaml`.

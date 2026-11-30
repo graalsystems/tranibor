@@ -1254,7 +1254,7 @@ async def sign_in_as_owner(
     """Exchange an owner ticket for a session of the installation's one person, on the loopback door.
 
     The ticket is checked and taken once (`owner_sign_in.take_owner_ticket`); the session's authentication
-    time is now, and its cookie is the loopback door's (`choregos_session`, without `Secure`).
+    time is now, and its cookie is the loopback door's (`tranibor_session`, without `Secure`).
     """
     owner = await take_owner_ticket(session, body.ticket, settings)
     cookie = await signed_session(

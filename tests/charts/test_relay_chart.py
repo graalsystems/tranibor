@@ -1,4 +1,4 @@
-"""The chart `choregos-relay`: a relay anyone can run (S89-44, ADR 0244 §12).
+"""The chart `tranibor-relay`: a relay anyone can run (S89-44, ADR 0244 §12).
 
 The relay routes a phone's TLS by SNI to the installation that dialled out to it, and never
 terminates that TLS (ADR 0244 §4). Its chart deploys it as it is: one process with two listeners, the
@@ -28,7 +28,7 @@ import pytest
 import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-CHART = ROOT / "charts" / "choregos-relay"
+CHART = ROOT / "charts" / "tranibor-relay"
 EXAMPLE = CHART / "values" / "example.yaml"
 DOMAIN = "relay.example.com"
 #: What a deployment must give: the domain, the retention and the image it built. No Secret.
@@ -36,15 +36,15 @@ MINIMAL = (
     f"relay.domain={DOMAIN}",
     "relay.retentionDays=30",
     "image.registry=registry.example.com",
-    "image.repository=choregos-relay",
+    "image.repository=tranibor-relay",
 )
 #: The relay's own material, from the operator's Secret: off until the relay reads it.
 DATABASE = ("database.enabled=true", "existingSecret=relay-own")
 #: What the pod gets from the operator's Secret, and only with `database.enabled`.
 DATABASE_ENV = {"TRANIBOR_RELAY_DATABASE_URL", "TRANIBOR_RELAY_SIGNING_KEY_FILE"}
-SECRET_DIR = "/etc/choregos-relay/secret"
+SECRET_DIR = "/etc/tranibor-relay/secret"
 #: Where the relay writes its metadata lines and its scratch files: the only writable places.
-METADATA_DIR, TMP = "/var/lib/choregos-relay", "/tmp"
+METADATA_DIR, TMP = "/var/lib/tranibor-relay", "/tmp"
 #: Values set as strings: annotations.
 STRINGS = ("passthrough.annotations.", "own.service.annotations.", "own.ingress.annotations.")
 
@@ -114,9 +114,9 @@ def test_it_is_a_chart_of_its_own_at_the_repositorys_version() -> None:
     """Not a subchart of the platform's and no dependency; one version everywhere, which the release
     checks before it tags (`tools/bump_version.py`)."""
     chart = yaml.safe_load((CHART / "Chart.yaml").read_text(encoding="utf-8"))
-    assert chart["name"] == "choregos-relay" and "dependencies" not in chart
-    platform = yaml.safe_load((ROOT / "charts/choregos/Chart.yaml").read_text(encoding="utf-8"))
-    assert "choregos-relay" not in {dependency["name"] for dependency in platform["dependencies"]}
+    assert chart["name"] == "tranibor-relay" and "dependencies" not in chart
+    platform = yaml.safe_load((ROOT / "charts/tranibor/Chart.yaml").read_text(encoding="utf-8"))
+    assert "tranibor-relay" not in {dependency["name"] for dependency in platform["dependencies"]}
     values = yaml.safe_load((CHART / "values.yaml").read_text(encoding="utf-8"))
     assert "global" not in values, "`global` is how a parent chart reaches into a subchart"
     version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
@@ -136,10 +136,10 @@ def test_the_image_is_the_one_the_operator_built_pinned_by_digest_when_given() -
     names it. The chart refuses to guess one."""
     container = _relay(_documents(*MINIMAL))
     version = yaml.safe_load((CHART / "Chart.yaml").read_text(encoding="utf-8"))["appVersion"]
-    assert container["image"] == f"registry.example.com/choregos-relay:{version}"
+    assert container["image"] == f"registry.example.com/tranibor-relay:{version}"
     digest = "sha256:" + "ab" * 32
     pinned = _relay(_documents(*MINIMAL, f"image.digest={digest}", "image.tag=9.9.9"))
-    assert pinned["image"] == f"registry.example.com/choregos-relay@{digest}"
+    assert pinned["image"] == f"registry.example.com/tranibor-relay@{digest}"
     assert "image.digest" in _refusal(*MINIMAL, "image.digest=latest")
     assert "image.repository" in _refusal(*MINIMAL, "image.repository=")
     # `serve` is what the pod runs, through the image's own entrypoint.
@@ -460,7 +460,7 @@ NOTES_TEMPLATE = (
 
 def _notes(tmp: pathlib.Path, *sets: str) -> str:
     """What `helm install` prints after it installs, from a copy of the chart."""
-    chart = tmp / "choregos-relay"
+    chart = tmp / "tranibor-relay"
     if not chart.exists():
         shutil.copytree(CHART, chart)
         (chart / "templates" / "NOTES.txt").rename(chart / "notes.txt")
@@ -536,11 +536,11 @@ def test_a_configuration_the_relay_would_refuse_fails_the_render(sets: tuple[str
 
 
 def test_the_chart_is_linted_and_validated_beside_the_platforms() -> None:
-    lint = "helm lint charts/choregos-relay -f charts/choregos-relay/values/example.yaml"
+    lint = "helm lint charts/tranibor-relay -f charts/tranibor-relay/values/example.yaml"
     makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
     target = makefile.split("charts-lint:", 1)[1].split(".PHONY", 1)[0]
     assert lint in target
-    assert "helm template relay charts/choregos-relay -f charts/choregos-relay/values/example.yaml" in target
+    assert "helm template relay charts/tranibor-relay -f charts/tranibor-relay/values/example.yaml" in target
     ci = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
     steps = "\n".join(str(step.get("run", "")) for step in ci["jobs"]["charts"]["steps"])
     assert lint in steps and "/tmp/relay.yaml" in steps

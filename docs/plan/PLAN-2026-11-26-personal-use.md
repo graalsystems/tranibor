@@ -1,13 +1,13 @@
-# Plan — 2026-11-26: Choregos for oneself, on one's own subscription
+# Plan — 2026-11-26: Tranibor for oneself, on one's own subscription
 
 > English on purpose (ADR 0046). The plan is committed by its first story, S89-00. A supervising session may
 > fan it out one story per worker and one PR per story; `sprint` in the backlog is the plan's wave.
 
-Source: the product owner's requests of 2026-11-26. They asked whether Choregos could use a person's own Claude or
+Source: the product owner's requests of 2026-11-26. They asked whether Tranibor could use a person's own Claude or
 Gemini subscription ("with Claude we have setup tokens"), how a desktop agent environment that runs the vendors'
 CLIs on its users' subscriptions does it, and then for three situations to work end to end:
 
-1. **(first)** one person runs Choregos for themself, downloaded as the CLI, a desktop app (to create) or with
+1. **(first)** one person runs Tranibor for themself, downloaded as the CLI, a desktop app (to create) or with
    Docker, and uses it from the web console or from their phone;
 2. events from Slack, Microsoft Teams or Notion concern a person and call for an action (a workflow or other);
 3. an organisation, an association or a team with projects, where each person takes charge of a request and is
@@ -88,7 +88,7 @@ Everything here is community edition. Nothing reads, needs or changes the enterp
 3. **A personal installation is one person's production** (ADR 0242): `TRANIBOR_ENV=personal`, every production
    refusal, one person enforced by the database, the sole member deciding alone with a fresh sign-in, sign-in by
    owner ticket, QR pairing and passkeys, doors told apart by the edge's listener, a bundle on published images.
-4. **Surfaces may supervise** (ADR 0243): `choregos local …` and the Tauri app start the stack and the runner as
+4. **Surfaces may supervise** (ADR 0243): `tranibor local …` and the Tauri app start the stack and the runner as
    separate processes, and run no agent themselves.
 5. **A relay passes TLS through** (ADR 0244): the phone reaches the installation by SNI; the relay never terminates
    TLS and never carries the runner's traffic.
@@ -124,7 +124,7 @@ Stories of the agents repository carry a `PP-` heading and have no backlog entry
 
 **Phase A — scenario 1, a person on their own machine.**
 
-### S89-00 · docs(plan): Choregos for oneself on one's own subscription, stream S89 and its backlog stories
+### S89-00 · docs(plan): Tranibor for oneself on one's own subscription, stream S89 and its backlog stories
 
 Phase A, wave 0, size S. Depends on: nothing.
 
@@ -445,7 +445,7 @@ Phase A, wave 4, size M. Depends on: S89-21.
 
 Acceptance:
 
-- choregos-outpost personal login claude reads the token from stdin into the OS keychain or a 0600 file; the daemon announces anthropic only while one is present; the token reaches only the child environment of a subscription run; the ACP pre-flight maps a signed-out CLI to subscription_login_required
+- tranibor-outpost personal login claude reads the token from stdin into the OS keychain or a 0600 file; the daemon announces anthropic only while one is present; the token reaches only the child environment of a subscription run; the ACP pre-flight maps a signed-out CLI to subscription_login_required
 
 Where: `packages/outpost/src/tranibor_outpost/secrets.py`, `packages/runner/src/tranibor_runner/backends/claude_code.py`.
 
@@ -495,7 +495,7 @@ The test that fails without it: `packages/outpost/tests/test_daemon_runs.py`.
 
 Native mode is S89-51.
 
-### S89-26 · build(outpost): a native choregos-outpost binary for Linux and macOS
+### S89-26 · build(outpost): a native tranibor-outpost binary for Linux and macOS
 
 Phase A, wave 6, size M. Depends on: S89-25.
 
@@ -524,7 +524,7 @@ The test that fails without it: `tests/deploy/test_personal_compose.py`.
 
 The development compose.yaml is unchanged.
 
-### S89-28 · feat(cli): choregos local init, up, down, status, doctor, open and logs, by subprocess only
+### S89-28 · feat(cli): tranibor local init, up, down, status, doctor, open and logs, by subprocess only
 
 Phase A, wave 7, size L. Depends on: S89-27.
 
@@ -544,7 +544,7 @@ Phase A, wave 8, size M. Depends on: S89-28, S89-26, S89-22.
 
 Acceptance:
 
-- local up downloads and verifies choregos-outpost at the stack's version, writes its policy, starts it and enrols it with an owner ticket; local runner login claude passes stdin through without reading it or putting it in argv or environment
+- local up downloads and verifies tranibor-outpost at the stack's version, writes its policy, starts it and enrols it with an owner ticket; local runner login claude passes stdin through without reading it or putting it in argv or environment
 
 Where: `packages/cli/src/tranibor_cli/local/runner.py`.
 
@@ -725,7 +725,7 @@ The test that fails without it: `packages/sni-relay/tests/test_passthrough.py`.
 
 packages/sni-relay, Apache-2.0.
 
-### S89-43 · feat(relay,deploy,cli): the installation's relay agent, its own certificate, and choregos local relay
+### S89-43 · feat(relay,deploy,cli): the installation's relay agent, its own certificate, and tranibor local relay
 
 Phase A, wave 8, size L. Depends on: S89-42, S89-27, S89-28.
 
@@ -745,9 +745,9 @@ Phase A, wave 3, size M. Depends on: S89-42.
 
 Acceptance:
 
-- charts/choregos-relay renders with no secret in values and a passthrough service; docs/relay.md says what the relay sees and keeps; the runbook covers abuse, suspension, key rotation, certificate limits and incidents
+- charts/tranibor-relay renders with no secret in values and a passthrough service; docs/relay.md says what the relay sees and keeps; the runbook covers abuse, suspension, key rotation, certificate limits and incidents
 
-Where: `charts/choregos-relay/Chart.yaml`, `docs/relay.md`.
+Where: `charts/tranibor-relay/Chart.yaml`, `docs/relay.md`.
 
 The test that fails without it: `tests/charts/test_relay_chart.py`.
 
@@ -799,7 +799,7 @@ Phase A, wave 9, size L. Depends on: S89-28, S89-29, S89-43.
 
 Acceptance:
 
-- Sidecars choregos and choregos-outpost; first launch runs doctor, init and up and opens the console signed in; a tray; a native window with bundled assets for Connect Claude; the console origins get no IPC
+- Sidecars tranibor and tranibor-outpost; first launch runs doctor, init and up and opens the console signed in; a tray; a native window with bundled assets for Connect Claude; the console origins get no IPC
 
 Where: `apps/desktop/src-tauri/src/main.rs`, `apps/desktop/src-tauri/capabilities/default.json`.
 
@@ -1289,9 +1289,9 @@ Acceptance:
 
 - Runs enabled only with a run door hostname; the door gets the run-token key only then; prod and staging presets leave them off
 
-Where: `charts/choregos/values.yaml`.
+Where: `charts/tranibor/values.yaml`.
 
-The test that fails without it: the chart render tests under charts/choregos/tests.
+The test that fails without it: the chart render tests under charts/tranibor/tests.
 
 Proving the run door on a real ingress stays S65-02's job.
 

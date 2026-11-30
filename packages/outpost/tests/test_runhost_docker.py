@@ -23,14 +23,17 @@ from typing import Any
 
 import pytest
 from tranibor_contracts.enums import SubscriptionProvider
+from tranibor_contracts.env import LEGACY_PREFIX
 from tranibor_contracts.outpost import OutpostRun
 from tranibor_outpost.runhost_docker import DockerRunHost, HostUnavailableError
 from tranibor_outpost.secrets import VendorSecrets, child_environment
 
 TOKEN = "sk-ant-oat01-" + "Kc3" * 30
 RUN_TOKEN = "eyJhbGciOiJFZERTQSJ9.eyJzdWIiOiJydW4tZG9ja2VyLTEifQ." + "S" * 86
+#: The run token under its former name, which the executor also gives a runner of the previous release.
+LEGACY_RUN_TOKEN = f"{LEGACY_PREFIX}RUN_TOKEN"
 #: The names the scripted `docker` reports from its own environment, beside its arguments.
-WATCHED = ("TRANIBOR_RUN_TOKEN", "CHOREGOS_RUN_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN")
+WATCHED = ("TRANIBOR_RUN_TOKEN", LEGACY_RUN_TOKEN, "CLAUDE_CODE_OAUTH_TOKEN")
 
 FAKE_DOCKER = """#!{python}
 import json, os, sys
@@ -125,7 +128,7 @@ def _pairs(argv: list[str]) -> list[str]:
 async def test_the_secrets_are_named_never_valued_on_the_command_line(tmp_path: Path) -> None:
     docker = Docker(tmp_path / "docker")
     host = DockerRunHost(
-        image="registry.example/choregos-runner:0.29.5", network="choregos_runs", docker=str(docker.path)
+        image="registry.example/tranibor-runner:0.29.5", network="tranibor_runs", docker=str(docker.path)
     )
     run = _offer()
     await host.start(run, _environment(tmp_path, run))
@@ -135,14 +138,14 @@ async def test_the_secrets_are_named_never_valued_on_the_command_line(tmp_path: 
     runner = next(call for call in docker.runs() if "launcher" not in call["argv"])
     agent = next(call for call in docker.runs() if "launcher" in call["argv"])
     name = runner["argv"][runner["argv"].index("--name") + 1]
-    assert name == "choregos-run-run-docker-1"
+    assert name == host._executor.container("run-docker-1")
     # Named on the command line; the values are in docker's own environment, and only the runner's start
     # has them.
     named = _pairs(runner["argv"])
-    assert {"TRANIBOR_RUN_TOKEN", "CHOREGOS_RUN_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"} <= set(named)
+    assert {"TRANIBOR_RUN_TOKEN", LEGACY_RUN_TOKEN, "CLAUDE_CODE_OAUTH_TOKEN"} <= set(named)
     assert runner["env"] == {
         "TRANIBOR_RUN_TOKEN": RUN_TOKEN,
-        "CHOREGOS_RUN_TOKEN": RUN_TOKEN,
+        LEGACY_RUN_TOKEN: RUN_TOKEN,
         "CLAUDE_CODE_OAUTH_TOKEN": TOKEN,
     }
     # What is not secret is given by value: where the run is, what pays for its model, where its API is.
@@ -157,8 +160,8 @@ async def test_the_secrets_are_named_never_valued_on_the_command_line(tmp_path: 
     ):
         assert pair in named, pair
     argv = runner["argv"]
-    assert argv[argv.index("--network") + 1] == "choregos_runs"
-    assert argv[-2:] == ["registry.example/choregos-runner:0.29.5", "run"]
+    assert argv[argv.index("--network") + 1] == "tranibor_runs"
+    assert argv[-2:] == ["registry.example/tranibor-runner:0.29.5", "run"]
     # The agent's own container: in the runner's network namespace, holding nothing of the run's.
     assert agent["argv"][agent["argv"].index("--network") + 1] == f"container:{name}"
     assert agent["env"] == dict.fromkeys(WATCHED)
@@ -167,7 +170,7 @@ async def test_the_secrets_are_named_never_valued_on_the_command_line(tmp_path: 
 
 async def test_a_gateway_run_gets_no_subscription_token(tmp_path: Path) -> None:
     docker = Docker(tmp_path / "docker")
-    host = DockerRunHost(image="registry.example/runner:1", network="choregos_runs", docker=str(docker.path))
+    host = DockerRunHost(image="registry.example/runner:1", network="tranibor_runs", docker=str(docker.path))
     run = _offer(credential="gateway", provider=None)
     await host.start(run, _environment(tmp_path, run))
     runner = docker.runs()[0]
@@ -179,19 +182,20 @@ async def test_a_gateway_run_gets_no_subscription_token(tmp_path: Path) -> None:
 
 async def test_the_host_reads_a_runs_state_and_stops_it(tmp_path: Path) -> None:
     docker = Docker(tmp_path / "docker")
-    host = DockerRunHost(image="registry.example/runner:1", network="choregos_runs", docker=str(docker.path))
+    host = DockerRunHost(image="registry.example/runner:1", network="tranibor_runs", docker=str(docker.path))
     for run_id in ("run-a", "run-b"):
         run = _offer(run_id)
         await host.start(run, _environment(tmp_path, run))
     assert (await host.state("run-a")).running
-    docker.set("choregos-run-run-a", Running=False, ExitCode=3)
+    docker.set(host._executor.container("run-a"), Running=False, ExitCode=3)
     ended = await host.state("run-a")
     assert (ended.running, ended.exit_code) == (False, 3)
     # A run that ended keeps its code when it is stopped; one that runs is stopped, its agent with it.
     assert await host.stop("run-a") == 3
     assert await host.stop("run-b") == 137
     removed = [call["argv"] for call in docker.calls() if call["argv"][0] == "rm"]
-    assert any("choregos-run-run-b" in argv and "choregos-run-run-b-agent" in argv for argv in removed)
+    stopped = host._executor.container("run-b")
+    assert any(stopped in argv and f"{stopped}-agent" in argv for argv in removed)
     gone = await host.state("run-b")
     assert gone.gone and not gone.running
     # A Docker that does not answer is not a run that is gone.
@@ -205,7 +209,7 @@ async def test_the_host_reads_a_runs_state_and_stops_it(tmp_path: Path) -> None:
 
 async def test_the_host_refuses_a_native_offer(tmp_path: Path) -> None:
     docker = Docker(tmp_path / "docker")
-    host = DockerRunHost(image="registry.example/runner:1", network="choregos_runs", docker=str(docker.path))
+    host = DockerRunHost(image="registry.example/runner:1", network="tranibor_runs", docker=str(docker.path))
     run = _offer(isolation="process")
     with pytest.raises(ValueError, match="docker"):
         await host.start(run, _environment(tmp_path, run))
@@ -214,7 +218,7 @@ async def test_the_host_refuses_a_native_offer(tmp_path: Path) -> None:
 
 # ───────────────────────── a real container ─────────────────────────
 
-TRIVIAL_IMAGE = "choregos-s89-25-trivial-runner:1"
+TRIVIAL_IMAGE = "tranibor-s89-25-trivial-runner:1"
 #: A stand-in for the runner's image, with its two verbs: `run` checks that the secrets arrived by name and
 #: ends with 7; `launcher` waits, as the agent's container does.
 DOCKERFILE = """FROM alpine:3.20
@@ -260,7 +264,7 @@ async def test_a_real_docker_runs_a_trivial_runner_with_its_secrets_by_name(tmp_
         pytest.skip(why)
     run = _offer(f"run-s89-25-{os.getpid()}")
     host = DockerRunHost(image=TRIVIAL_IMAGE, network="bridge")
-    name = f"choregos-run-{run.id}"
+    name = host._executor.container(run.id)
     try:
         await host.start(run, _environment(tmp_path, run))
         async with asyncio.timeout(60):

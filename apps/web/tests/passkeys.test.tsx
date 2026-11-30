@@ -131,7 +131,7 @@ describe("WebAuthn's JSON and buffers", () => {
 
   it("decodes the creation options' challenge, user handle and excluded credentials", () => {
     const options = creationOptions({
-      rp: { id: "me.relay.example", name: "Choregos" },
+      rp: { id: "me.relay.example", name: "Tranibor" },
       user: { id: "dQ", name: "me@home.test", displayName: "me" },
       challenge: "AQID",
       pubKeyCredParams: [{ type: "public-key", alg: -7 }],
@@ -190,7 +190,7 @@ describe("My account › Passkeys", () => {
     vi.mocked(api.listMyPasskeys).mockResolvedValueOnce({ items: [] }).mockResolvedValue({ items: [MINE] });
     vi.mocked(api.startMyPasskeyRegistration).mockResolvedValue({
       public_key: {
-        rp: { id: "me.relay.example", name: "Choregos" },
+        rp: { id: "me.relay.example", name: "Tranibor" },
         user: { id: "dQ", name: "me@home.test", displayName: "me" },
         challenge: "AQID",
         pubKeyCredParams: [{ type: "public-key", alg: -7 }],
@@ -302,7 +302,7 @@ describe("the relay door's sign-in page", () => {
   it("offers no passkey on the computer", async () => {
     at("/login");
     show(LOOPBACK);
-    expect(await screen.findByText("choregos local open")).toBeTruthy();
+    expect(await screen.findByText("tranibor local open")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Sign in with a passkey" })).toBeNull();
   });
 });

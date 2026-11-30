@@ -96,7 +96,7 @@ DERIVED: tuple[str, ...] = (
     "charts/tranibor-outpost/Chart.yaml",
     "charts/tranibor-outpost/README.md",
     "charts/tranibor-outpost/values.yaml",
-    "charts/choregos-relay/Chart.yaml",
+    "charts/tranibor-relay/Chart.yaml",
     "charts/tranibor/Chart.yaml",
     "charts/tranibor/charts/ecphoria/Chart.yaml",
     "charts/tranibor/charts/ecphoria/values.yaml",

@@ -66,7 +66,7 @@ from ..security import sign_session
 from .auth import open_signed_session
 
 router = APIRouter(tags=["session"])
-logger = get_logger("choregos.passkeys")
+logger = get_logger("tranibor.passkeys")
 
 NO_STORE = {"Cache-Control": "no-store"}
 #: Why a session that is not the installation's one person's registers no passkey.

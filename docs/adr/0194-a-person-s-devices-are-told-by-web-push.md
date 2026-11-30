@@ -10,8 +10,8 @@
   `FakeWebPushSender`); `services/my_pending.py` (`pending_for`, read and unchanged); `browser_sessions.py`
   (`end_session`, `end_other_sessions`, `revoke_user_sessions`); the settings
   `TRANIBOR_WEB_PUSH_VAPID_PRIVATE_KEY`, `TRANIBOR_WEB_PUSH_SUBJECT`, `TRANIBOR_WEB_PUSH_INTERVAL_S` and
-  `TRANIBOR_WEB_PUSH_CONFIRM_DAYS` (`config.py`); a new `charts/choregos/templates/web-push.yaml`;
-  `choregos local init` and `secrets.env`
+  `TRANIBOR_WEB_PUSH_CONFIRM_DAYS` (`config.py`); a new `charts/tranibor/templates/web-push.yaml`;
+  `tranibor local init` and `secrets.env`
   ([ADR 0242](0242-a-personal-installation-is-one-person-s-production.md) §7); `packages/contracts/openapi.yaml`
   and a new `packages/contracts/schemas/web-push-payload.schema.json` (S81-02); in `apps/web`, a new
   `public/sw.js` and `public/manifest.webmanifest`, the CSP of `src/proxy.ts` and a Notifications card on My
@@ -34,7 +34,7 @@ encrypted per RFC 8291, VAPID per RFC 8292), through UnifiedPush in the Android 
 this number. Stories S81-02 and S81-03 cite it. No file was written and nothing of it is built: no route, no
 key, no sender (`docs/plan/PLAN-2026-11-26-personal-use.md` §1).
 
-The product owner's first situation (2026-11-26) makes it needed now. One person runs Choregos on their own
+The product owner's first situation (2026-11-26) makes it needed now. One person runs Tranibor on their own
 computer and uses it from their phone through a relay (ADR 0244). Their agents run on their runner and stop at a
 decision: a human step, a governed action, a write or a launch an assistant proposes. `GET /me/pending`
 (`services/my_pending.py`) lists it, and nobody is told: the console is a browser tab the phone has closed, and
@@ -80,7 +80,7 @@ The product owner decided on 2026-11-26: Web Push in the browser, with a notific
 2. **One VAPID key pair per installation.** `TRANIBOR_WEB_PUSH_VAPID_PRIVATE_KEY` (PEM, P-256) is checked when
    the settings load, as `TRANIBOR_OUTPOSTS_DOOR_SIGNING_KEY` is (`config.py`): another curve or a broken key
    refuses the start. `TRANIBOR_WEB_PUSH_SUBJECT` is the RFC 8292 contact, a `mailto:` or `https:` URI, the
-   public URL by default. A personal installation gets its pair from `choregos local init`, in `secrets.env` at
+   public URL by default. A personal installation gets its pair from `tranibor local init`, in `secrets.env` at
    mode 0600 (ADR 0242 §7, ADR 0243). The chart reads a Secret the operator names, or draws a P-256 key at the
    first installation (`genPrivateKey "ecdsa"`, as `templates/embedded-secrets.yaml` draws the run-token key)
    into a Secret it keeps, marks immutable and reads back with `lookup`, as `templates/outposts-door.yaml` does
@@ -250,7 +250,7 @@ Recorded, and not prevented:
 
 ## Not proved
 
-No push has been sent by Choregos. Untried: Safari's delivery to a Home Screen web app opened on the relay's
+No push has been sent by Tranibor. Untried: Safari's delivery to a Home Screen web app opened on the relay's
 hostname; how long push services keep an endpoint valid without a visit; whether Chrome on Android offers its
 own install for a manifest whose service worker has no `fetch` listener; `Topic` replacement across push
 services; whether `ServiceWorker.deliverPushMessage` exercises the path a real push takes.

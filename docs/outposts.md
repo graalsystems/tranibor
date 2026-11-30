@@ -224,7 +224,7 @@ only ([Deployment](deployment.md#outposts-adrs-0147-0149)).
   session with a recent sign-in: an API token does not approve. `GET /api/v1/me/runners` lists the
   caller's runners and nobody else's.
 - **On a hosted deployment, through the device flow** ([ADR 0248](adr/0248-a-responsible-person-s-step-runs-at-their-runner.md)
-  §10). `choregos-outpost personal enrol --url <platform> --org <org>` makes the machine's keys and starts a
+  §10). `tranibor-outpost personal enrol --url <platform> --org <org>` makes the machine's keys and starts a
   device sign-in of kind `runner` that carries their fingerprint; the person opens the console's `/device`
   page, compares the fingerprint it shows with the one their machine printed and approves, under a sign-in
   less than 5 minutes old. The daemon's session opens the enrolment token and the approval above and
@@ -325,7 +325,7 @@ before anything is reserved, and it reads the policy's `sandbox.personal_runner`
 `/me/runners` counts the offers that wait for a runner and those each machine runs; what a machine announces
 (its modes, providers and capacity) is said in each poll and not kept, so it reads empty there.
 
-On the machine, the daemon `choregos-outpost` speaks protocol 2 when its policy enables runs: it verifies
+On the machine, the daemon `tranibor-outpost` speaks protocol 2 when its policy enables runs: it verifies
 each offer's signature under its pinned keys, opens it, journals it and only then starts it, in docker mode
 (the runner's container and the agent's own, secrets passed by name), never one offer twice, after a
 restart too; it lists what it runs in each poll and reports each end in the next one

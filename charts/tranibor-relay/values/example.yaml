@@ -2,7 +2,7 @@
 # own host behind an Ingress. `helm lint` and `make charts-lint` render this file.
 image:
   registry: registry.example.com
-  repository: choregos-relay
+  repository: tranibor-relay
   # Pin the image you built and verified.
   digest: ""
 

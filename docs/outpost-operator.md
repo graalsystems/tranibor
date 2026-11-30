@@ -333,7 +333,7 @@ tranibor-outpost run       # poll the door and make the calls the policy file al
 tranibor-outpost doctor    # check the policy, the path to the door, the clock and each endpoint
 tranibor-outpost personal login claude    # keep the token `claude setup-token` printed (standard input only)
 tranibor-outpost personal logout claude   # forget it
-tranibor-outpost personal enrol --url https://choregos.example.com --org acme   # enrol as your own runner
+tranibor-outpost personal enrol --url https://tranibor.example.com --org acme   # enrol as your own runner
 ```
 
 `personal enrol` is a hosted deployment's way to enrol a person's own machine
@@ -432,7 +432,7 @@ placed on the person's subscription use the vendor's own CLI, signed in by that 
 
 ```bash
 claude setup-token                          # on this machine, signed in to your own Claude account
-choregos-outpost personal login claude      # paste what it printed, then Enter (it is not shown)
+tranibor-outpost personal login claude      # paste what it printed, then Enter (it is not shown)
 ```
 
 `personal login claude` reads the token from standard input only: given as an argument or an option it is
@@ -469,8 +469,8 @@ runs:
   mode: docker                 # the only mode this version runs
   max_concurrent: 1            # 1 to 16
   image: null                  # null: the published runner image of this daemon's release
-  network: choregos_runs       # the personal installation's runs network
-audit: { file: /var/lib/choregos-outpost/audit.jsonl }
+  network: tranibor_runs       # the personal installation's runs network
+audit: { file: /var/lib/tranibor-outpost/audit.jsonl }   # the state directory of the bundle's runner
 ```
 
 With `runs.enabled`, the daemon enrols and polls with door protocol 2 and announces `runs` and nothing else
@@ -591,15 +591,15 @@ How long you keep it is your decision. Mind where it lives: when its disk is ful
 
 A person's runner ([ADR 0240](adr/0240-a-person-s-own-machine-runs-that-person-s-runs.md)) runs on that person's
 own computer, which may have no Python. For it the daemon is also built as **one native file**, with Nuitka, as
-the `choregos` command line is ([ADR 0151](adr/0151-the-cli-ships-as-native-binaries.md)): nothing to install
+the `tranibor` command line is ([ADR 0151](adr/0151-the-cli-ships-as-native-binaries.md)): nothing to install
 beside it. Four files, one per platform, under names that carry no version:
 
 | File | Platform |
 | :-- | :-- |
-| `choregos-outpost-linux-x86_64` | Linux on Intel or AMD (glibc 2.28 and later when built in the manylinux image) |
-| `choregos-outpost-linux-arm64` | Linux on ARM |
-| `choregos-outpost-macos-arm64` | macOS on Apple silicon |
-| `choregos-outpost-macos-x86_64` | macOS on Intel |
+| `tranibor-outpost-linux-x86_64` | Linux on Intel or AMD (glibc 2.28 and later when built in the manylinux image) |
+| `tranibor-outpost-linux-arm64` | Linux on ARM |
+| `tranibor-outpost-macos-arm64` | macOS on Apple silicon |
+| `tranibor-outpost-macos-x86_64` | macOS on Intel |
 
 The file holds the daemon and the runner it starts for each run in native mode, the agent its child
 (ADR 0240 §10): called with the word `runner` first, the same file is the runner. Native mode itself is not
@@ -607,9 +607,9 @@ served by this version (S89-51); docker mode does not use that word. Copy the fi
 the daemon's own name, and every command of this page works as written:
 
 ```bash
-install -m 0755 choregos-outpost-linux-x86_64 /usr/local/bin/choregos-outpost
-choregos-outpost --version
-choregos-outpost doctor --json
+install -m 0755 tranibor-outpost-linux-x86_64 /usr/local/bin/tranibor-outpost
+tranibor-outpost --version
+tranibor-outpost doctor --json
 ```
 
 **What it never carries.** The API, the orchestrator, SQLAlchemy and Temporal are not in the file: the build
@@ -620,8 +620,8 @@ read again afterwards. Each built file is then started where no Python is, and m
 commands from the same file.
 
 **Windows has no native binary.** The daemon's journal and the runner's launcher are POSIX-only (ADR 0240
-§10). On Windows, run `choregos-outpost-linux-x86_64` inside WSL2, or the runner's container in docker mode,
-which `choregos local up` starts there ([ADR 0243](adr/0243-surfaces-may-install-and-supervise-a-personal-installation-and-its-runner.md)
+§10). On Windows, run `tranibor-outpost-linux-x86_64` inside WSL2, or the runner's container in docker mode,
+which `tranibor local up` starts there ([ADR 0243](adr/0243-surfaces-may-install-and-supervise-a-personal-installation-and-its-runner.md)
 §3). The build refuses a Windows target and says the same.
 
 **Unsigned, for now.** No code-signing certificate exists until BLOCKERS S62-07 is resolved, so these files
@@ -635,11 +635,11 @@ none. Check its sha256 against the one published beside it before you run it.
 ```bash
 python3 tools/cli_binary/build.py --target outpost              # this machine's, into dist/outpost/
 python3 tools/cli_binary/build.py --target outpost --manylinux  # Linux: in the manylinux_2_28 image
-python3 tools/cli_binary/smoke.py dist/outpost/choregos-outpost-linux-x86_64 --expect-version 0.29.5
+python3 tools/cli_binary/smoke.py dist/outpost/tranibor-outpost-linux-x86_64 --expect-version 0.29.5
 ```
 
 `make outpost-binary` and `make outpost-binary-smoke` do the same. The release does not publish these files
-yet, and the stack does not serve them: `choregos local` fetching the runner at the stack's version is S89-29.
+yet, and the stack does not serve them: `tranibor local` fetching the runner at the stack's version is S89-29.
 
 ## Installing with the chart `tranibor-outpost`
 

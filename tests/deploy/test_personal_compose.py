@@ -45,6 +45,7 @@ from tranibor_api.egress.config import EgressSettings
 from tranibor_api.internal_api_guard import guard_of
 from tranibor_api.personal_installation import refuse_what_the_settings_forbid
 from tranibor_api.secret_store import ENV_KEKS
+from tranibor_contracts.env import PREFIXES
 from tranibor_contracts.outpost import DEFAULT_RUNS_NETWORK, OutpostRunsPolicy
 from tranibor_core.agent_isolation import AGENT_ISOLATION_ENV
 from tranibor_core.gates import scan_secrets
@@ -225,13 +226,13 @@ def _strings(node: object) -> Iterator[str]:
 
 
 def _secrets_env() -> tuple[list[str], list[str]]:
-    """The variables `secrets.env` holds, as the bundle declares them for `choregos local init` (S89-28)."""
+    """The variables `secrets.env` holds, as the bundle declares them for `tranibor local init` (S89-28)."""
     declared = _bundle()["x-secrets-env"]
     return list(declared["required"]), list(declared.get("optional") or [])
 
 
 def _sample_secrets() -> dict[str, str]:
-    """Values of the right shapes for every variable of `secrets.env`: what `choregos local init` writes."""
+    """Values of the right shapes for every variable of `secrets.env`: what `tranibor local init` writes."""
     door = ed25519.Ed25519PrivateKey.generate().private_bytes(
         serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
     )
@@ -254,7 +255,7 @@ def _sample_secrets() -> dict[str, str]:
 def _settings_values(**overrides: str) -> dict[str, str]:
     return {
         VERSION_VARIABLE: "0.0.0-test",
-        "TRANIBOR_DATA_DIR": "/home/someone/.local/share/choregos",
+        "TRANIBOR_DATA_DIR": "/home/someone/.local/share/tranibor",
         "TRANIBOR_OWNER_EMAIL": "owner@example.org",
         **_sample_secrets(),
         **overrides,
@@ -540,7 +541,7 @@ def test_the_long_running_services_come_back_after_a_restart() -> None:
 
 
 def test_no_literal_secret() -> None:
-    """Every secret is a required variable of `secrets.env`, which `choregos local init` generates at mode
+    """Every secret is a required variable of `secrets.env`, which `tranibor local init` generates at mode
     0600 (ADR 0242 §7): the file names it, never its value, and refuses to start without it."""
     required, optional = _secrets_env()
     used: set[str] = set()
@@ -645,7 +646,7 @@ def test_every_variable_given_to_the_platform_is_read_by_it() -> None:
 def _environment_of(service: str, monkeypatch: pytest.MonkeyPatch, **overrides: str) -> None:
     """The process environment a service's container gets, and nothing of the test runner's own."""
     for key in list(os.environ):
-        if key.startswith(("TRANIBOR_", "CHOREGOS_")):
+        if key.startswith(PREFIXES):
             monkeypatch.delenv(key)
     for key, value in _resolved_env(service, _settings_values(**overrides)).items():
         monkeypatch.setenv(key, value)
@@ -672,7 +673,7 @@ def test_the_api_reads_the_personal_posture_from_the_bundle(monkeypatch: pytest.
     assert settings.public_url == loopback, "without the relay, the console's address is the loopback one"
     assert settings.trusted_proxy_hops == 1, "the edge is the one proxy in front of the API"
     url = urlsplit(settings.database_url)
-    assert (url.username, url.hostname) == ("choregos_app", POSTGRES), "the API is no superuser (RLS)"
+    assert (url.username, url.hostname) == ("tranibor_app", POSTGRES), "the API is no superuser (RLS)"
     assert len(settings.bootstrap_admin_emails) == 1
     refuse_what_the_settings_forbid(settings)
 
@@ -749,11 +750,11 @@ def test_the_edge_listens_once_per_door() -> None:
 
 
 def test_the_edge_sets_the_door_from_the_listener_over_the_client_s() -> None:
-    """ADR 0242 §6: each listener SETS `X-Choregos-Door`, replacing what a client sent; nothing adds to it
+    """ADR 0242 §6: each listener SETS `X-Tranibor-Door`, replacing what a client sent; nothing adds to it
     or sets it anywhere else."""
     for door, listener in _listeners().items():
         lines = [b.head for b in listener.site.body if b.head[:1] == ["request_header"]]
-        assert lines == [["request_header", "X-Choregos-Door", door]], f"{listener.address}: {lines}"
+        assert lines == [["request_header", "X-Tranibor-Door", door]], f"{listener.address}: {lines}"
     tokens = [token.lower() for token in _tokens(_caddyfile())]
     assert sum(doors.HEADER in t for t in tokens) == 2, "the door header is written by the two listeners only"
     assert tokens.count("request_header") == 2 and "header_up" not in tokens, (
@@ -828,7 +829,7 @@ def test_the_edge_s_upstreams_are_the_bundle_s_services() -> None:
 def test_compose_reads_the_bundle(tmp_path: Path) -> None:
     """`docker compose config` reads the file with a generated `secrets.env`, every profile on. Skipped
     where no Docker CLI with Compose is installed; the CI job `personal-install` (S89-32) starts it."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("CHOREGOS_", "TRANIBOR_"))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(PREFIXES)}
     docker = shutil.which("docker")
     version = [docker or "docker", "compose", "version"]
     if docker is None or subprocess.run(version, check=False, capture_output=True, env=env).returncode:

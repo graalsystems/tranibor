@@ -4,14 +4,14 @@
 - **`installation`**, one row (`id = 1`): the posture the API's first start recorded, `personal` or
   `organisation`, and `TRANIBOR_ENV` then. The migration writes no row: a database migrated and never
   started has no posture yet. The row is written once: a `BEFORE UPDATE OR DELETE` trigger
-  (`choregos_installation_written_once`) refuses both, and `TRUNCATE` is revoked from every role that holds
+  (`tranibor_installation_written_once`) refuses both, and `TRUNCATE` is revoked from every role that holds
   it, the table's owner (the API's role, which runs this migration) included. Under forced row-level
   security: every session reads it (the trigger below reads it from any scope; it holds no organisation's
   data), and only the platform's scope (`*`) writes it.
-- **`choregos_sole_member()`**, a `BEFORE INSERT OR UPDATE` trigger on `memberships`, written as the audit
+- **`tranibor_sole_member()`**, a `BEFORE INSERT OR UPDATE` trigger on `memberships`, written as the audit
   chain's (`20261117_2300_audit_chain.py`): when the row says `personal`, a membership for a person
   (`users.is_service` false: a machine account, ADR 0131, is not one) while another person holds one is
-  refused (`check_violation`, its message starting with `choregos_sole_member`), whatever path writes it.
+  refused (`check_violation`, its message starting with `tranibor_sole_member`), whatever path writes it.
   It reads `users` and `memberships` past the session's row-level security scope, which it opens to `*`
   for its two reads and gives back: a session bounded to one organisation would otherwise miss a person
   of another. It locks the `installation` row first, so two first sign-ins at once are put in a line and
@@ -45,7 +45,7 @@ WHOLE = "'*' = ANY(choregos_current_orgs())"
 #: The rule, on PostgreSQL. `other` is a person other than the row's who holds another membership; the
 #: scope is opened for the two reads only, and the installation's row locked before the second.
 SOLE_MEMBER_FUNCTION = """
-CREATE OR REPLACE FUNCTION choregos_sole_member() RETURNS trigger AS $$
+CREATE OR REPLACE FUNCTION tranibor_sole_member() RETURNS trigger AS $$
 DECLARE
   scope text;
   other text;
@@ -63,7 +63,7 @@ BEGIN
   END IF;
   PERFORM set_config('app.current_orgs', coalesce(scope, ''), true);
   IF other IS NOT NULL THEN
-    RAISE EXCEPTION 'choregos_sole_member: this installation is personal and holds one person (ADR 0242): '
+    RAISE EXCEPTION 'tranibor_sole_member: this installation is personal and holds one person (ADR 0242): '
       'user % already holds a membership, a membership for user % is refused', other, NEW.user_id
       USING ERRCODE = 'check_violation';
   END IF;
@@ -73,7 +73,7 @@ $$ LANGUAGE plpgsql;
 """
 
 WRITTEN_ONCE_FUNCTION = """
-CREATE OR REPLACE FUNCTION choregos_installation_written_once() RETURNS trigger AS $$
+CREATE OR REPLACE FUNCTION tranibor_installation_written_once() RETURNS trigger AS $$
 BEGIN
   RAISE EXCEPTION 'installation: the posture is written once, % refused (ADR 0242)', TG_OP
     USING ERRCODE = 'check_violation';
@@ -107,7 +107,7 @@ _SECOND_PERSON = (
     "WHERE m.user_id <> NEW.user_id AND m.id <> NEW.id AND NOT u.is_service)"
 )
 _SOLE_MEMBER_REFUSAL = (
-    "SELECT RAISE(ABORT, 'choregos_sole_member: this installation is personal and holds one person "
+    "SELECT RAISE(ABORT, 'tranibor_sole_member: this installation is personal and holds one person "
     "(ADR 0242): a membership for a second person is refused');"
 )
 _WRITTEN_ONCE_REFUSAL = "SELECT RAISE(ABORT, 'installation: the posture is written once (ADR 0242)');"
@@ -149,21 +149,21 @@ def upgrade() -> None:
     op.execute(WRITTEN_ONCE_FUNCTION)
     op.execute(
         f"CREATE TRIGGER {TABLE}_written_once BEFORE UPDATE OR DELETE ON {TABLE} "
-        "FOR EACH ROW EXECUTE FUNCTION choregos_installation_written_once()"
+        "FOR EACH ROW EXECUTE FUNCTION tranibor_installation_written_once()"
     )
     op.execute(SOLE_MEMBER_FUNCTION)
     op.execute(
         "CREATE TRIGGER memberships_sole_member BEFORE INSERT OR UPDATE ON memberships "
-        "FOR EACH ROW EXECUTE FUNCTION choregos_sole_member()"
+        "FOR EACH ROW EXECUTE FUNCTION tranibor_sole_member()"
     )
 
 
 def downgrade() -> None:
     if _postgres():
         op.execute("DROP TRIGGER IF EXISTS memberships_sole_member ON memberships")
-        op.execute("DROP FUNCTION IF EXISTS choregos_sole_member()")
+        op.execute("DROP FUNCTION IF EXISTS tranibor_sole_member()")
         op.execute(f"DROP TRIGGER IF EXISTS {TABLE}_written_once ON {TABLE}")
-        op.execute("DROP FUNCTION IF EXISTS choregos_installation_written_once()")
+        op.execute("DROP FUNCTION IF EXISTS tranibor_installation_written_once()")
     else:
         for name in SQLITE_TRIGGERS:
             op.execute(f"DROP TRIGGER IF EXISTS {name}")

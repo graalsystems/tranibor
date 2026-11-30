@@ -1,7 +1,7 @@
 """The owner signs in on the loopback door; the edge names the door by listener (ADR 0242 §4-§6, S89-12).
 
 A personal installation has two doors: the loopback door (the computer, `http://127.0.0.1`) and the relay
-door (a phone, through the relay of ADR 0244). The edge writes `X-Choregos-Door` from the listener a
+door (a phone, through the relay of ADR 0244). The edge writes `X-Tranibor-Door` from the listener a
 request came through, over whatever the client sent; the API never reads the door from `Host`. In that
 posture a request without a door is misdirected (421), the health routes excepted.
 
@@ -25,8 +25,8 @@ from tranibor_core.owner_ticket import AUDIENCE, generate_owner_key_pair, sign_c
 
 from .conftest import login
 
-LOOPBACK = {"X-Choregos-Door": "loopback"}
-RELAY = {"X-Choregos-Door": "relay"}
+LOOPBACK = {"X-Tranibor-Door": "loopback"}
+RELAY = {"X-Tranibor-Door": "relay"}
 OWNER = "me@home.test"
 OWNER_ROUTE = "/api/v1/auth/owner"
 METHODS_ROUTE = "/api/v1/auth/methods"
@@ -34,7 +34,7 @@ METHODS_ROUTE = "/api/v1/auth/methods"
 
 @pytest.fixture
 def owner_key(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> bytes:
-    """The owner key `choregos local init` makes: the API reads only its public half, from a file."""
+    """The owner key `tranibor local init` makes: the API reads only its public half, from a file."""
     private, public = generate_owner_key_pair()
     path = tmp_path / "owner.pub"
     path.write_bytes(public)
@@ -122,7 +122,7 @@ async def test_the_session_is_freshly_authenticated(client: AsyncClient, owner: 
 
     before = int(datetime.now(UTC).timestamp())
     assert (await _exchange(client, _ticket(personal))).status_code == 204
-    payload = read_session(client.cookies["choregos_session"], get_settings())
+    payload = read_session(client.cookies["tranibor_session"], get_settings())
     assert payload is not None
     assert payload["auth_time"] >= before
     assert payload["door"] == "loopback"
@@ -169,7 +169,7 @@ async def test_two_exchanges_of_one_ticket_at_once_open_one_session(
         pytest.param(
             lambda key: _ticket(key, exp=int(datetime.now(UTC).timestamp()) + 120), id="valid-over-60-seconds"
         ),
-        pytest.param(lambda key: _ticket(key, aud="choregos-mcp"), id="another-audience"),
+        pytest.param(lambda key: _ticket(key, aud="tranibor-mcp"), id="another-audience"),
         pytest.param(lambda key: sign_owner_ticket(generate_owner_key_pair()[0]), id="another-key"),
         pytest.param(lambda key: sign_owner_ticket(key).rsplit(".", 1)[0] + ".", id="unsigned"),
         pytest.param(lambda key: "not.a.ticket", id="garbage"),
@@ -180,7 +180,7 @@ async def test_a_ticket_that_does_not_hold_is_refused_without_saying_why(
 ) -> None:
     refused = await _exchange(client, forge(personal))
     assert refused.status_code == 401, refused.text
-    assert refused.json()["detail"] == "this sign-in link is not valid: run `choregos local open` again"
+    assert refused.json()["detail"] == "this sign-in link is not valid: run `tranibor local open` again"
     assert not _set_cookies(refused)
     assert (await client.get("/api/v1/me", headers=LOOPBACK)).status_code == 401
 
@@ -225,52 +225,52 @@ async def test_a_second_person_leaves_no_one_to_sign_in(
 # ───────────────────────── a cookie per door ─────────────────────────
 
 
-async def test_the_loopback_cookie_is_choregos_session_without_secure(
+async def test_the_loopback_cookie_is_tranibor_session_without_secure(
     client: AsyncClient, owner: str, personal: bytes
 ) -> None:
     (cookie,) = _set_cookies(await _exchange(client, _ticket(personal)))
     name, _, attributes = cookie.partition("=")
-    assert name == "choregos_session"
+    assert name == "tranibor_session"
     flags = {part.strip().split("=")[0].lower() for part in attributes.split(";")[1:]}
     assert "secure" not in flags
     assert {"httponly", "path", "samesite", "max-age"} <= flags
 
 
 async def test_the_relay_cookie_is_host_prefixed_and_secure(app: Any, personal: bytes) -> None:
-    """The relay door's cookie: `__Host-choregos_session`, `Secure`, `Path=/`, no `Domain` (RFC 6265bis)."""
+    """The relay door's cookie: `__Host-tranibor_session`, `Secure`, `Path=/`, no `Domain` (RFC 6265bis)."""
     from fastapi import Response as FastApiResponse
     from starlette.requests import Request
     from tranibor_api.config import get_settings
     from tranibor_api.doors import clear_session_cookie, set_session_cookie
 
     def request(door: str) -> Request:
-        return Request({"type": "http", "headers": [(b"x-choregos-door", door.encode())], "path": "/"})
+        return Request({"type": "http", "headers": [(b"x-tranibor-door", door.encode())], "path": "/"})
 
     response = FastApiResponse()
     set_session_cookie(response, request("relay"), get_settings(), "signed", max_age=60)
     (cookie,) = response.headers.getlist("set-cookie")
-    assert cookie.startswith("__Host-choregos_session=signed;")
+    assert cookie.startswith("__Host-tranibor_session=signed;")
     assert "; Secure" in cookie and "; Path=/" in cookie and "Domain" not in cookie
 
     # Signing out on the relay door clears that cookie, with the attributes a browser requires of it.
     cleared = FastApiResponse()
     clear_session_cookie(cleared, request("relay"), get_settings())
     (gone,) = cleared.headers.getlist("set-cookie")
-    assert gone.startswith("__Host-choregos_session=") and "; Secure" in gone and "Max-Age=0" in gone
+    assert gone.startswith("__Host-tranibor_session=") and "; Secure" in gone and "Max-Age=0" in gone
 
 
 async def test_a_cookie_is_accepted_only_on_the_door_that_issued_it(
     client: AsyncClient, owner: str, personal: bytes
 ) -> None:
     assert (await _exchange(client, _ticket(personal))).status_code == 204
-    value = client.cookies["choregos_session"]
+    value = client.cookies["tranibor_session"]
     client.cookies.clear()
     # The loopback cookie through the relay: under its own name it is not read there, and copied under the
     # relay door's name it names the other door.
-    for cookie in (f"choregos_session={value}", f"__Host-choregos_session={value}"):
+    for cookie in (f"tranibor_session={value}", f"__Host-tranibor_session={value}"):
         refused = await client.get("/api/v1/me", headers={**RELAY, "Cookie": cookie})
         assert refused.status_code == 401, refused.text
-    accepted = await client.get("/api/v1/me", headers={**LOOPBACK, "Cookie": f"choregos_session={value}"})
+    accepted = await client.get("/api/v1/me", headers={**LOOPBACK, "Cookie": f"tranibor_session={value}"})
     assert accepted.status_code == 200, accepted.text
 
 
@@ -285,15 +285,15 @@ async def test_a_change_through_the_relay_with_its_cookie_comes_from_its_origin(
     reset_settings_cache()
     foreign = await client.post(
         "/api/v1/auth/logout",
-        headers={**RELAY, "Cookie": "__Host-choregos_session=x", "Origin": "https://evil.example"},
+        headers={**RELAY, "Cookie": "__Host-tranibor_session=x", "Origin": "https://evil.example"},
     )
     assert foreign.status_code == 403, foreign.text
     assert (await _exchange(client, _ticket(personal))).status_code == 204
-    value = client.cookies["choregos_session"]
+    value = client.cookies["tranibor_session"]
     client.cookies.clear()
     from_loopback = await client.post(
         "/api/v1/me/sessions/end-others",
-        headers={**LOOPBACK, "Cookie": f"choregos_session={value}", "Origin": "http://127.0.0.1:7878"},
+        headers={**LOOPBACK, "Cookie": f"tranibor_session={value}", "Origin": "http://127.0.0.1:7878"},
     )
     assert from_loopback.status_code == 200, from_loopback.text
 
@@ -305,13 +305,13 @@ async def test_without_a_door_a_request_is_misdirected(
     client: AsyncClient, owner: str, personal: bytes
 ) -> None:
     for method, path in (("GET", "/api/v1/me"), ("GET", METHODS_ROUTE), ("POST", OWNER_ROUTE)):
-        for headers in ({}, {"X-Choregos-Door": "lan"}, {"X-Choregos-Door": ""}):
+        for headers in ({}, {"X-Tranibor-Door": "lan"}, {"X-Tranibor-Door": ""}):
             answer = await client.request(method, path, json={"ticket": "x"}, headers=headers)
             assert answer.status_code == 421, (path, headers, answer.text)
             assert answer.json()["title"] == "Misdirected Request"
     # Two doors on one request are none: the edge writes exactly one.
     twice = await client.get(
-        METHODS_ROUTE, headers=[("X-Choregos-Door", "loopback"), ("X-Choregos-Door", "relay")]
+        METHODS_ROUTE, headers=[("X-Tranibor-Door", "loopback"), ("X-Tranibor-Door", "relay")]
     )
     assert twice.status_code == 421
     # The probes are not behind the edge.

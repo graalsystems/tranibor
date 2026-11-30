@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Choregos relay
+  title: Tranibor relay
   version: v1
   description: |
     The relay a personal installation dials out to (ADR 0244): `/relay/v1`, protocol 1. It is not part of
@@ -47,7 +47,7 @@ x-protocol:
     A relay of protocol N serves N and N-1: `protocol.current` is N, `protocol.minimum` is N-1 (and never
     below 1). An agent announces its protocol in each pairing request, each pairing poll and its hello. One
     below the minimum is refused `protocol_unsupported`, with the window: a 426 problem on the HTTP paths, a
-    `close` message on the control channel. `choregos local doctor` and the readiness page show it. The
+    `close` message on the control channel. `tranibor local doctor` and the readiness page show it. The
     minimum moves only with a release note: dropping N-1 too early cuts old installations off their phones.
   negotiation: >-
     The relay sends its window in the challenge, before it knows the agent's protocol, and again in the
@@ -61,11 +61,11 @@ x-request-signature:
     relay will bind an id to.
   header: Relay-Signature
   format: >-
-    A compact JWS (RFC 7515). Protected header: `alg` `EdDSA` (Ed25519) and `typ` `choregos-relay+jwt`, and no
+    A compact JWS (RFC 7515). Protected header: `alg` `EdDSA` (Ed25519) and `typ` `tranibor-relay+jwt`, and no
     `kid`: the relay reads the key from the request's `signing_key`, or, for a poll, from the pairing its
     device code names.
   algorithm: EdDSA
-  type: choregos-relay+jwt
+  type: tranibor-relay+jwt
   claims:
     htm: The request's method, in capitals.
     htu: >-
@@ -90,9 +90,9 @@ x-hello-signature:
     `apps/api/src/tranibor_api/outposts/auth.py`), carried in the hello's `signature`.
   format: >-
     A compact JWS (RFC 7515). Protected header, these three members and no other: `alg` `EdDSA` (Ed25519),
-    `typ` `choregos-relay-hello+jwt`, and `kid`, the id.
+    `typ` `tranibor-relay-hello+jwt`, and `kid`, the id.
   algorithm: EdDSA
-  type: choregos-relay-hello+jwt
+  type: tranibor-relay-hello+jwt
   claims:
     htu: >-
       The control channel's URL, `wss://` and the relay's own host followed by `/relay/v1/control`: a hello
@@ -145,7 +145,7 @@ x-control:
 x-data:
   dial_back: >-
     For each `open_stream`, the agent opens a new connection to the relay's own host:
-    `GET /relay/v1/data/{stream}` with `Connection: Upgrade`, `Upgrade: choregos-relay-stream` and the ticket in
+    `GET /relay/v1/data/{stream}` with `Connection: Upgrade`, `Upgrade: tranibor-relay-stream` and the ticket in
     `Relay-Ticket`, never in the URL. A ticket is single use, bound to its stream, and valid
     `ticket_ttl_s` after its order; a ticket used twice, unknown, expired or of another stream is refused 401
     `ticket_refused`, and the relay does not say which. A phone connection whose dial-back does not come in
@@ -219,7 +219,7 @@ x-examples:
   key: >-
     The pairing request's `signing_key` and the hello's signature are made with one Ed25519 key whose 32-byte
     seed is the SHA-256 of the label below: test material, derivable by anyone, never a key in service.
-  label: "choregos relay example: the agent's signing key, test material only"
+  label: "tranibor relay example: the agent's signing key, test material only"
   control_url: wss://relay.example/relay/v1/control
 
 paths:
@@ -306,7 +306,7 @@ paths:
       operationId: openRelayStream
       summary: Dial back for one phone connection, with its single-use ticket
       description: >-
-        An upgrade to `choregos-relay-stream`, the ticket in `Relay-Ticket` (`x-data`). After the 101 the
+        An upgrade to `tranibor-relay-stream`, the ticket in `Relay-Ticket` (`x-data`). After the 101 the
         connection carries the phone's bytes both ways, and nothing else.
       security: [{ relayTicket: [] }]
       responses:
@@ -314,8 +314,8 @@ paths:
           description: Switched to the stream; bytes both ways from now on
           headers:
             Upgrade:
-              description: "`choregos-relay-stream`"
-              schema: { type: string, const: choregos-relay-stream }
+              description: "`tranibor-relay-stream`"
+              schema: { type: string, const: tranibor-relay-stream }
         "401":
           description: The ticket is unknown, used, expired or another stream's; the relay does not say which
           x-codes: [ticket_refused]

@@ -18,9 +18,9 @@ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
 -- The platform connects as a role that is no superuser: a superuser ignores row-level security, and the API
 -- refuses to start as one in production (`main.py`). The migrations run under it too, so it owns the
 -- tables and `FORCE ROW LEVEL SECURITY` applies to it.
-CREATE ROLE choregos_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'app_password';
-GRANT ALL PRIVILEGES ON DATABASE choregos TO choregos_app;
-GRANT USAGE, CREATE ON SCHEMA public TO choregos_app;
+CREATE ROLE tranibor_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'app_password';
+GRANT ALL PRIVILEGES ON DATABASE tranibor TO tranibor_app;
+GRANT USAGE, CREATE ON SCHEMA public TO tranibor_app;
 -- pgvector, created by the superuser: the application role may not create an extension, and the knowledge
 -- index would otherwise serve full text only (migration `20261012_1300_knowledge_index.py`).
 CREATE EXTENSION IF NOT EXISTS vector;
@@ -36,5 +36,5 @@ CREATE ROLE litellm LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'litellm
 CREATE DATABASE litellm OWNER litellm;
 
 -- Each database is reached by its own role only: no role connects to another's.
-REVOKE ALL ON DATABASE choregos, temporal, temporal_visibility, litellm FROM PUBLIC;
+REVOKE ALL ON DATABASE tranibor, temporal, temporal_visibility, litellm FROM PUBLIC;
 SQL

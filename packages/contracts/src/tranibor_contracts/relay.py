@@ -56,15 +56,15 @@ PROTOCOLS_SERVED: Final = 2
 #: A pairing request and a pairing poll are signed by the agent's key: the header that carries the
 #: signature, the `typ` of its protected header, and its claims (the outposts' enrolment's, ADR 0148 §4).
 SIGNATURE_HEADER: Final = "Relay-Signature"
-REQUEST_SIGNATURE_TYPE: Final = "choregos-relay+jwt"
+REQUEST_SIGNATURE_TYPE: Final = "tranibor-relay+jwt"
 REQUEST_SIGNATURE_CLAIMS: Final = ("htm", "htu", "body_sha256", "iat")
 #: A control hello is signed by the agent's key, with the id as `kid`: it binds the control URL, the
 #: id, the protocol, the nonce of this connection's challenge and `iat`.
-HELLO_SIGNATURE_TYPE: Final = "choregos-relay-hello+jwt"
+HELLO_SIGNATURE_TYPE: Final = "tranibor-relay-hello+jwt"
 HELLO_SIGNATURE_CLAIMS: Final = ("htu", "id", "protocol", "nonce", "iat")
 #: A dial-back presents its ticket in this header, and asks for this upgrade.
 TICKET_HEADER: Final = "Relay-Ticket"
-STREAM_UPGRADE: Final = "choregos-relay-stream"
+STREAM_UPGRADE: Final = "tranibor-relay-stream"
 
 #: `iat` is refused when it is further than this from the relay's clock, either way.
 IAT_WINDOW_S: Final = 60

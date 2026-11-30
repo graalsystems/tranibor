@@ -184,7 +184,7 @@
         "network": {
           "type": "string",
           "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$",
-          "default": "choregos_runs",
+          "default": "tranibor_runs",
           "description": "The Docker network a run's runner container joins in docker mode: the personal installation's `runs` network, which reaches the run door and, outside, the egress proxy only (ADR 0242 §7)."
         }
       }

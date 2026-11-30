@@ -2,12 +2,12 @@
 """A person's vendor sign-in on their own runner, and where it may go (ADR 0241 §4).
 
 A person runs `claude setup-token` on their own machine, and gives what it printed to
-`choregos-outpost personal login claude`, which reads it from standard input only: never an argument (the
+`tranibor-outpost personal login claude`, which reads it from standard input only: never an argument (the
 shell's history and the process list keep those), never an environment variable. Its shape is checked
 (`tranibor_core.subscription_credentials`: a Claude subscription token, whole), and it is kept:
 
 - in the OS keychain when the machine has one: macOS Keychain or a Secret Service (GNOME Keyring, KWallet),
-  through `keyring`, the optional `keychain` extra of this package. Service `choregos-outpost`, user name the
+  through `keyring`, the optional `keychain` extra of this package. Service `tranibor-outpost`, user name the
   provider (`anthropic`). A keychain is reached by a local call (a D-Bus session on Linux), never by network;
 - otherwise in `<state dir>/secrets/anthropic.token`: a directory 0700 and a file 0600, written beside and
   renamed into place. A file that its group or anyone else may read is not used (`Presence.problem`).
@@ -28,7 +28,7 @@ The daemon's own environment is not passed on: neither its `HOME` (the runner se
 anything a shell profile put there.
 
 The daemon loop that calls `runner_block` at each poll and `child_environment` for each run it starts is
-S89-25's; `choregos local runner login claude` and the desktop app pass the person's standard input through
+S89-25's; `tranibor local runner login claude` and the desktop app pass the person's standard input through
 to this command without reading it (ADR 0243 §5, §8).
 """
 
@@ -70,7 +70,7 @@ MADE_BY: Mapping[SubscriptionProvider, str] = MappingProxyType(
 #: Where the file fallback lives, under the state directory.
 SECRETS_DIR = "secrets"
 #: The keychain's service name; the user name is the provider.
-KEYCHAIN_SERVICE = "choregos-outpost"
+KEYCHAIN_SERVICE = "tranibor-outpost"
 #: The longest standard input read: a token is about a hundred characters.
 MAX_INPUT = 4096
 #: What a file holding a token may not grant: anything to its group or to others.

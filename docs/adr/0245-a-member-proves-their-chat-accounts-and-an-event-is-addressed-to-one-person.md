@@ -60,7 +60,7 @@ What exists:
 - **No chat intake in the core.** Teams is read only by the agents repository's `microsoft-365-desk` plugin, a
   plugin server; plugin servers run on Kubernetes or nowhere (`services/plugin_servers.py`, `runtime`), so a
   personal installation or a Docker install would receive nothing.
-- **Slack notices carry buttons nothing receives**: approve and reject, `action_id` `choregos:<id>` in
+- **Slack notices carry buttons nothing receives**: approve and reject, `action_id` `tranibor:<id>` in
   `notify/slack.py`, with no route that takes their interaction.
 - **A personal installation has no public address.** The relay passes TLS through and the installation checks a
   vendor's signature itself (ADR 0244 §10); webhook paths are public on the relay listener (ADR 0242 §6). Slack's
@@ -108,7 +108,7 @@ legal reading is owed before it is offered (ADR 0248).
    ([ADR 0246](0246-a-person-is-told-in-person-by-a-link.md), proposed), to the member who proved it, and does nothing
    else. It opens no session, meets neither `decision_session.require_person_session` nor
    `freshness.require_fresh_authentication`, honours no command (ADR 0102 §3's commands stay GitHub's) and grants no
-   right: whatever the member does, they do in a Choregos session, with the rights that session holds then. An
+   right: whatever the member does, they do in a Tranibor session, with the rights that session holds then. An
    addressee must still be a member of the organisation (`linked_accounts.is_member`); removing the link, or the
    membership, stops the routing at the next event.
 4. **Two connector kinds, both the organisation's, neither offering an operation to an agent.**
@@ -160,7 +160,7 @@ legal reading is owed before it is offered (ADR 0248).
    each with why (`author`, `mentioned`, `assigned`), where (a channel, a thread, a page, a database), the text
    (4,000 characters at most), a permalink and a time; it has no field for a token or a header. `chat_events`
    (forced row-level security of the organisation) holds one row per addressee: the connector, the event id, the
-   kind, the member addressed by their Choregos id, the rule that acted and the outcome (`routed`, `no_rule`,
+   kind, the member addressed by their Tranibor id, the rule that acted and the outcome (`routed`, `no_rule`,
    `unmatched`, `duplicate`, `refused`, `throttled`, `ignored`). Never the payload, the text, a header, nor the
    vendor id of a person no link names. A member reads their own rows; an administrator reads the
    organisation's, which name the member and the outcome, not what the member's rule says. The text exists in the
@@ -252,7 +252,7 @@ legal reading is owed before it is offered (ADR 0248).
 ## What is refused, and what is only recorded
 
 The vendor's sign-in proves who holds an account; the vendor's signature proves a delivery came from the vendor.
-Neither makes anyone a Choregos principal. So the platform refuses what would let an outside account act as a
+Neither makes anyone a Tranibor principal. So the platform refuses what would let an outside account act as a
 member, records what it decided, and offers nothing else as a guarantee (ADR 0101).
 
 | Concern | Refused | Only recorded |
@@ -304,8 +304,8 @@ Recorded, and not prevented:
   types". A second kind, `chat_account` (`slack-oidc`, `entra-oidc`, `notion-oauth`), holds a chat vendor's OAuth
   client with a required `allowed_tenants`; and a kind `chat` (`slack`, `teams`, `notion`) receives deliveries (4).
   Neither offers an operation to an agent.
-- **[ADR 0102](0102-a-tracker-comment-carries-no-decision.md) §1**: "**A tracker login is not a Choregos principal.**
-  The login on a comment is a name the tracker gives, not an identity Choregos authenticated." A chat account the
+- **[ADR 0102](0102-a-tracker-comment-carries-no-decision.md) §1**: "**A tracker login is not a Tranibor principal.**
+  The login on a comment is a name the tracker gives, not an identity Tranibor authenticated." A chat account the
   member proved through the vendor's sign-in is no principal either: it addresses an event or a notice to that
   member, and confers nothing (3).
 - **ADR 0102 §3**: "`pause`, `resume` and `stop` are honoured (implemented in S47-14) only for a GitHub account that
@@ -368,7 +368,7 @@ Recorded, and not prevented:
 | Matching a chat sender by e-mail at a JSON pointer, by display name or by UPN | the sender is a system holding the task door's key | a chat sender asserts the address, and a name is not a stable id (ADR 0102 §3, ADR 0161 §2) | **Refused** for chat; kept for the task door |
 | Chat accounts an administrator declares | no vendor sign-in is configured | a typo routes another person's events into a member's notices and personal space | **Refused** |
 | A link by equality of the vendor's e-mail with the member's | no OAuth client per vendor, no Notion connection left behind | the address is only as true as the vendor workspace's administration keeps it, and it changes | **Refused**; proven by sign-in |
-| Deciding or confirming from a Slack or Teams control, "fresh" at the vendor | one tap | the vendor's signed id is not a Choregos session; it would amend ADR 0102 §2, ADR 0030 §5, ADR 0170 and ADR 0193 §5 | **Refused**; links |
+| Deciding or confirming from a Slack or Teams control, "fresh" at the vendor | one tap | the vendor's signed id is not a Tranibor session; it would amend ADR 0102 §2, ADR 0030 §5, ADR 0170 and ADR 0193 §5 | **Refused**; links |
 | A colleague's event starting work in my name | zero touch | it spends my runner, subscription and budget on someone else's initiative | **Refused**: notify or propose |
 | Background runs keeping `person:<email>` | existing installations change nothing | no person signed in started them (ADR 0107 §3), yet they read restricted bases | **Refused**; a release note (S89-59) |
 | Every event through an assistant's conversation that proposes (ADR 0158) | free-form understanding | a model call per event, not a testable mechanism, and a third party's message would spend the person's subscription | **Refused**; rules are deterministic, a workflow's agent reads the event |
