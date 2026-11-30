@@ -248,11 +248,11 @@ async def test_a_request_item_is_carried_when_an_admin_files_it(admin_tracker: S
 
 async def test_a_request_item_ordered_from_the_catalog(tracker: ServiceNowTracker) -> None:
     """A request item as a person gets one: ordered from the catalog. The integration user orders the item
-    the instance's admin made for the suite (`TRANIBOR_LIVE_SERVICENOW_CATALOG_ITEM`, its sys_id; no flow, no
-    workflow, its fulfilment group the suite's, runbook) through the Service Catalog API, which files the
-    request and its item where the Table API refuses the user an insert; the tracker then reads the item,
-    finds it in the group's poll, moves it on `task`'s states with a work note and closes it complete. Read
-    without `require()`: a night before the admin made the item skips, it is not a missing secret."""
+    the instance's admin made for the suite (`TRANIBOR_LIVE_SERVICENOW_CATALOG_ITEM`, its sys_id, named by the
+    job; no flow, an empty execution plan, a rule giving its request items the suite's group, runbook) through
+    the Service Catalog API, which files the request and its item where the Table API refuses the user an
+    insert; the tracker then reads the item, finds it in the group's poll, moves it on `task`'s states with a
+    work note and closes it complete. Read without `require()`: an instance without the item skips."""
     catalog_item = os.environ.get("TRANIBOR_LIVE_SERVICENOW_CATALOG_ITEM", "")
     if not catalog_item:
         pytest.skip("no catalog item: TRANIBOR_LIVE_SERVICENOW_CATALOG_ITEM is not set (runbook)")
