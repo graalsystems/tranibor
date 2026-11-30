@@ -1,4 +1,4 @@
-# 0230 — A template may accept several trackers, in order of preference
+# 0233 — A template may accept several trackers, in order of preference
 
 - **Status**: accepted, 2026-11-30 (asked by the product owner on 2026-11-30, from finding #2422)
 - **Concerns**: [ADR 0093](0093-an-agent-ships-as-a-plugin.md) (a plugin ships templates),

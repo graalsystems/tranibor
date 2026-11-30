@@ -26,7 +26,7 @@ rather than the first:
 - each procedure through the ADR 0067 parser (`tranibor_core.procedures.parse`), and each
   `{{plugin_webhook_url:<plugin>/<server>}}` it holds names this plugin and a server of it with a webhook;
 - each template that takes its tracker from a plugin (`requires.connectors.tracker:
-  plugin:<plugin>/<server>`, or such a choice among several, ADR 0230) names this plugin and a server
+  plugin:<plugin>/<server>`, or such a choice among several, ADR 0233) names this plugin and a server
   of it that `implements: [tracker]`;
 - each server file against `plugin-server.schema.json`, plus what a schema cannot say (unique
   operation names, a compensation that names an operation of the same server, egress fields that the
@@ -569,7 +569,7 @@ def _agents(root: Path, refs: list[str], problems: list[str]) -> dict[str, dict[
 
 
 def template_trackers(manifest: Any) -> list[str]:
-    """The trackers a template accepts, in its order of preference (ADR 0230): its
+    """The trackers a template accepts, in its order of preference (ADR 0233): its
     `requires.connectors.tracker`, one choice or a list of them; empty when it names none."""
     connectors = ((manifest or {}).get("requires") or {}).get("connectors") or {}
     tracker = connectors.get("tracker") if isinstance(connectors, dict) else None

@@ -196,7 +196,7 @@ async def test_a_template_s_start_rules_become_the_project_s(
 
 
 def _trackers(tmp_path: Path, choices: str) -> None:
-    """The offline copy of `desk-flow` (the `kube` fixture's) names its tracker choices (ADR 0230)."""
+    """The offline copy of `desk-flow` (the `kube` fixture's) names its tracker choices (ADR 0233)."""
     manifest = tmp_path / "plugins" / "desk" / "1.0.0" / "templates" / "desk-flow" / "manifest.yaml"
     manifest.write_text(manifest.read_text().replace("tracker: plugin:desk/desk", f"tracker: {choices}"))
 

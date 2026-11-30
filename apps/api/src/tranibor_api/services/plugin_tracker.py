@@ -11,7 +11,7 @@ A template whose `requires.connectors.tracker` is `plugin:<plugin>/<server>` wir
 project is created from it, and refuses when the plugin is not installed in the organisation, the server
 is not its tracker, or the server is not running (`deployed`, or `ok` once a check reached it: #2193).
 
-A template may name several trackers, in order of preference (ADR 0230): the project gets the first one
+A template may name several trackers, in order of preference (ADR 0233): the project gets the first one
 the organisation can use. A plugin's server is wired when it can be; a tracker type of the core (say
 `servicenow`, ADR 0228) is always usable and wires nothing: the project's tracker is then set like any
 other, with its settings and secrets (the new-project page's connector form). The creation is refused only

@@ -398,7 +398,7 @@ def test_a_plugin_tracker_that_is_not_a_tracker_server_of_the_plugin_is_refused(
 
 
 def test_a_template_may_name_several_trackers_in_order(plugin: Path) -> None:
-    """ADR 0230: a plugin's server first, the core's ServiceNow tracker where the server cannot run."""
+    """ADR 0233: a plugin's server first, the core's ServiceNow tracker where the server cannot run."""
     _edit(plugin / "servers" / "hello.yaml", _profile)
     _tracker(plugin, ["plugin:hello/hello", "servicenow"])
     assert load_directory(plugin).servers["hello"]["implements"] == ["tracker"]

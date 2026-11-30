@@ -1,4 +1,4 @@
-"""`tools/gen_contracts.py` types a key matching `patternProperties` in the object's index (ADR 0230).
+"""`tools/gen_contracts.py` types a key matching `patternProperties` in the object's index (ADR 0233).
 
 `requires.connectors.tracker` of a template may be a list while every other connector kind stays a string;
 the generated index must accept both, or the console's types would refuse a valid manifest.
