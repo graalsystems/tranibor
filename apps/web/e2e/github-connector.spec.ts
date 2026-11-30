@@ -40,7 +40,7 @@ test("a repository of an account without the App is refused, with the way to ins
   const section = page.getByTestId("section-connections");
   await expect(section.getByRole("alert")).toContainText("GitHub App is not installed on `othercorp`");
   await section.getByRole("button", { name: "Install on GitHub" }).click();
-  await expect(page).toHaveURL(/github\.com\/apps\/choregos-bot\/installations\/new\?state=/);
+  await expect(page).toHaveURL(/github\.com\/apps\/tranibor-bot\/installations\/new\?state=/);
 });
 
 test("the picker has no serious accessibility violation", async ({ page }) => {

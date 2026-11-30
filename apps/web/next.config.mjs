@@ -1,5 +1,5 @@
 /**
- * The front end talks to the Choregos API only. In development, `/api/v1` is relayed to the
+ * The front end talks to the Tranibor API only. In development, `/api/v1` is relayed to the
  * local API (or to the Prism mock) to avoid any CORS configuration.
  *
  * In `.mjs` and not `.ts`: `next start` loads this file at startup, and for a `.ts` it needs
@@ -7,7 +7,7 @@
  * install TypeScript when the container started, and failed on "Failed to load
  * next.config.ts". The JSDoc below keeps the typing in the editor and in `tsc`.
  */
-const apiUrl = process.env.TRANIBOR_API_URL ?? process.env.CHOREGOS_API_URL ?? "http://localhost:8000";
+const apiUrl = process.env.TRANIBOR_API_URL ?? process.env.TRANIBOR_API_URL ?? "http://localhost:8000";
 
 /** @type {import("next").NextConfig} */
 const nextConfig = {
