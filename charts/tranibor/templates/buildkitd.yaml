@@ -187,7 +187,7 @@ metadata:
   labels: {{- include "tranibor.labels" . | nindent 4 }}
 spec:
   # Both names of the policy for the window of ADR 0226 (R9b): `infra/policies` installs `tranibor-pod-security`
-  # beside the former `choregos-pod-security`, which stays until the operator deletes it (docs/deployment.md).
+  # beside the former `choregos-pod-security` (former name, read until 0.32.0 (ADR 0226)), which stays until the operator deletes it (docs/deployment.md).
   exceptions:
     {{- range $policy := list "tranibor-pod-security" "choregos-pod-security" }}
     - policyName: {{ $policy }}

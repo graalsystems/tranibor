@@ -31,7 +31,7 @@ name, so the switch recreates nothing; the chart's own NetworkPolicies and the c
 {{- printf "%s-%s" (include "tranibor.labelPrefix" .root) .name -}}
 {{- end -}}
 
-{{/* A selector term that matches one of the platform's pods under either value of its name label. */}}
+{{/* A selector term that matches one of the platform's pods under either value of its name label (the `choregos-` value: former name, read until 0.32.0 (ADR 0226)). */}}
 {{- define "tranibor.anyPodName" -}}
 { key: app.kubernetes.io/name, operator: In, values: [tranibor-{{ . }}, choregos-{{ . }}] }
 {{- end -}}
@@ -418,7 +418,7 @@ The checks on a list of extra variables (`global.extraEnv`, `global.outposts.doo
 {{/*
 Where the database is, as a process reads it (`TRANIBOR_DATABASE_URL`). Its own template: the
 outposts' door served alone (`templates/outposts-door.yaml`) takes it without the rest of
-`choregos.commonEnv`.
+`tranibor.commonEnv`.
 */}}
 {{- define "tranibor.databaseEnv" -}}
 {{- with (include "tranibor.databasePasswordSecret" .) }}
@@ -446,7 +446,7 @@ outposts' door served alone (`templates/outposts-door.yaml`) takes it without th
 Outposts (ADRs 0147-0149). `global.outposts` is read by the API's subchart, by the workers' and by
 this chart's own templates: these helpers give them one answer.
 
-`choregos.outpostsEnabled`: "true" when the switch is on, empty otherwise.
+`tranibor.outpostsEnabled`: "true" when the switch is on, empty otherwise.
 */}}
 {{- define "tranibor.outpostsEnabled" -}}
 {{- if eq (toString (.Values.global.outposts | default dict).enabled) "true" -}}
@@ -484,7 +484,7 @@ draws once and keeps (`templates/outposts-door.yaml`).
 
 {{/*
 What whoever places a call through an outpost reads: the switch, and the two quotas of calls in
-flight (`outposts/rendezvous.py`, `place`). Part of `choregos.commonEnv` when outposts are on.
+flight (`outposts/rendezvous.py`, `place`). Part of `tranibor.commonEnv` when outposts are on.
 */}}
 {{- define "tranibor.outpostsEnv" -}}
 {{- $flight := (.Values.global.outposts | default dict).callsInFlight | default dict -}}
@@ -597,7 +597,7 @@ it cannot build, so the mistakes the chart can see are refused here, at render t
 {{- end -}}
 
 {{/*
-The names `choregos.auditExportEnv` sets: `global.extraEnv` may not set them a second time.
+The names `tranibor.auditExportEnv` sets: `global.extraEnv` may not set them a second time.
 */}}
 {{- define "tranibor.auditExportOwnedEnv" -}}
 TRANIBOR_AUDIT_EXPORT TRANIBOR_AUDIT_EXPORT_SINK TRANIBOR_AUDIT_EXPORT_NAME TRANIBOR_AUDIT_EXPORT_FORMAT TRANIBOR_AUDIT_EXPORT_URL TRANIBOR_AUDIT_EXPORT_HEADER TRANIBOR_AUDIT_EXPORT_SCHEME TRANIBOR_AUDIT_EXPORT_INDEX TRANIBOR_AUDIT_EXPORT_SYSLOG_HOST TRANIBOR_AUDIT_EXPORT_SYSLOG_PORT TRANIBOR_AUDIT_EXPORT_TOKEN TRANIBOR_AUDIT_EXPORT_CA_FILE TRANIBOR_AUDIT_EXPORT_ORGS TRANIBOR_AUDIT_EXPORT_PLATFORM TRANIBOR_AUDIT_EXPORT_CANONICAL TRANIBOR_AUDIT_EXPORT_SOURCE TRANIBOR_AUDIT_EXPORT_INTERVAL_S TRANIBOR_AUDIT_EXPORT_BATCH
@@ -885,10 +885,10 @@ The PromQL is the same; only the packaging changes. Since 0.21 (ADR 0098) four a
 names; the `legacy_alertname` label that carried their former names was removed in 0.24.0 (S45-49).
 
 ADR 0226 (R9b): the alerts query the `tranibor_*` series, which the API serves beside their former
-`choregos_*` twins. Their names keep the former prefix (`Choregos…`): an Alertmanager route, a silence or an
+`choregos_*` twins. Their names keep the former prefix (`Tranibor…`): an Alertmanager route, a silence or an
 inhibition matches `alertname`, a renamed alert would leave its route without a word, and the same alert
 under two names would page twice. They move in a later release, after the upgrade notes have asked for
-routes that match either name (`alertname=~"(Choregos|Tranibor)…"`).
+routes that match either name (`alertname=~"(Tranibor|Tranibor)…"`).
 */}}
 {{- define "tranibor.alertRules" -}}
 - alert: ChoregosApi5xxErrors
@@ -931,7 +931,7 @@ routes that match either name (`alertname=~"(Choregos|Tranibor)…"`).
 The rule of the outposts' door (ADR 0148 §7), rendered with the others while outposts are on. A
 second poll under a key that already has one waiting is refused by the door, which writes one audit
 event a minute at most for the instance; `/metrics` counts those events per organisation. Its own
-template: `choregos.alertRules` stays plain YAML, which a test reads as such.
+template: `tranibor.alertRules` stays plain YAML, which a test reads as such.
 */}}
 {{- define "tranibor.outpostsAlertRules" -}}
 - alert: ChoregosOutpostPollConflict
@@ -1047,7 +1047,7 @@ its own namespace on a cluster, or, embedded (ADR 0184), as the chart's pods in 
 {{- end }}
 {{- end -}}
 
-{{/* The NetworkPolicy peer of one of `choregos.networkDependencies`. */}}
+{{/* The NetworkPolicy peer of one of `tranibor.networkDependencies`. */}}
 {{- define "tranibor.networkDependencyPeer" -}}
 {{- if .dependency.embedded -}}
 { podSelector: { matchLabels: { app.kubernetes.io/name: {{ .dependency.pod }} } } }
@@ -1141,7 +1141,7 @@ http://{{ include "tranibor.objectStoreServiceName" . }}.{{ .Release.Namespace }
 {{/*
 The labels an adopted piece keeps (#2150): what its pods carry and what its selector and Service match.
 `.override` (the piece's `selectorLabels`) replaces `.default` whole when set, because a Deployment's
-selector is immutable and an operator's network policies select on it; `choregos.podLabels` adds the
+selector is immutable and an operator's network policies select on it; `tranibor.podLabels` adds the
 component label and the operator's extra `podLabels` (never in a selector) to it. Empty overrides render
 what the chart always rendered.
 */}}

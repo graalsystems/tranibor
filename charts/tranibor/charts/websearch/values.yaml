@@ -22,7 +22,7 @@ searxng:
   image:
     repository: docker.io/searxng/searxng
     tag: "2026.10.19-81371861f@sha256:5ed0323b5f5f8701264ef65e239a2bd83cb57098f2b971fa30bf79c06eeae271"
-  instanceName: "Choregos search"
+  instanceName: "Tranibor search"
   # Four engines, not the thirty of the default: each engine is a host to open in the namespace's (or
   # the relay's) egress, and an engine that times out slows the whole answer. Extending this list extends
   # that egress. An entry is an engine name or a map of SearXNG engine settings with its `name`; every
@@ -37,7 +37,7 @@ searxng:
   resources:
     requests: { cpu: 100m, memory: 256Mi }
     limits: { cpu: "1", memory: 768Mi }
-# Choregos only calls `POST /v1/search`: the server alone (`node dist/src/index.js`) answers it with Redis
+# Tranibor only calls `POST /v1/search`: the server alone (`node dist/src/index.js`) answers it with Redis
 # and SearXNG, with no PostgreSQL, no RabbitMQ and no Playwright service. Pinned by digest: the tags of
 # the upstream repository are a deployment counter, not a version.
 #
