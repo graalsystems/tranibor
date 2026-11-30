@@ -113,7 +113,7 @@ def test_the_operators_extra_env_wins_and_is_not_doubled(given: str) -> None:
 
 @needs_helm
 def test_a_site_that_set_the_former_name_renders_as_before() -> None:
-    """Diametral's dev and prod set the former name to "1" in `global.extraEnv` before #2388: nothing is
+    """A site that set the former name to "1" in `global.extraEnv` before #2388 renders as before: nothing is
     added and nothing refused, whatever the embedded tag (the operator chose; the automatic choice is
     unused)."""
     found = _rendered(
