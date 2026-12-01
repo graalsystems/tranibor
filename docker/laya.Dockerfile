@@ -10,7 +10,7 @@
 # mount it, and none of them is shipped: no published image carries the authority.
 FROM scratch AS build-ca
 
-FROM python:3.12-slim-bookworm@sha256:935c3c5b12357a7e10caa9c1e6ca5692344d97cf229832ef584be2cec9fc03df AS builder
+FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS builder
 COPY --from=ghcr.io/astral-sh/uv:0.5.11@sha256:0ac957607303916420297a4c9c213bb33fbd3c888f9cd7f4f7273596ebf42b85 /uv /usr/local/bin/uv
 # `LAYA_REVISION`: the commit `laya.revisions.PINNED_REVISIONS` names for
 # `convaiinnovations/laya-multilingual`; `LAYA_EXTRA_MODELS` makes it the only repository loaded. The
@@ -39,7 +39,7 @@ RUN --mount=type=bind,from=build-ca,target=/mnt/build-ca --mount=type=bind,sourc
 # "corrupted tree cache" at every start (seen on the first build).
 RUN chmod -R a+rX /opt/laya/models
 
-FROM python:3.12-slim-bookworm@sha256:935c3c5b12357a7e10caa9c1e6ca5692344d97cf229832ef584be2cec9fc03df AS runtime
+FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS runtime
 # Debian's security fixes first: the base image may carry a package already fixed in
 # `bookworm-security` (see `tools.Dockerfile`).
 RUN apt-get update && apt-get upgrade -y --no-install-recommends \

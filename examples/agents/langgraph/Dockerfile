@@ -2,7 +2,7 @@
 #   docker build -f examples/agents/langgraph/Dockerfile \
 #     --build-arg RUNNER_IMAGE=ghcr.io/graalsystems/tranibor-runner:<tag> -t my-registry/langgraph-triager .
 ARG RUNNER_IMAGE=ghcr.io/graalsystems/tranibor-runner:0.27.17
-FROM ghcr.io/astral-sh/uv:0.5.11@sha256:0ac957607303916420297a4c9c213bb33fbd3c888f9cd7f4f7273596ebf42b85 AS uv
+FROM ghcr.io/astral-sh/uv:0.13.10@sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f AS uv
 
 FROM ${RUNNER_IMAGE}
 USER root
