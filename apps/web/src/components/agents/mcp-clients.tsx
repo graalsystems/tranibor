@@ -16,7 +16,7 @@ export const READ_ONLY_TOOLS = ["list_*", "describe_*", "search_*", "get_*", "su
 
 /** An external agent's version 1: what its human can do, or only read. */
 export function versionDuClient(lecture: boolean): AgentSpec {
-  return lecture ? { mcp_servers: [{ connector: "choregos", tools: READ_ONLY_TOOLS }] } : {};
+  return lecture ? { mcp_servers: [{ connector: "tranibor", tools: READ_ONLY_TOOLS }] } : {};
 }
 
 /**

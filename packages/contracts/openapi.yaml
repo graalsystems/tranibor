@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tranibor API
-  version: 0.30.1
+  version: 0.30.2
   description: |
     The Tranibor platform API. The console and the CLI use this API and nothing else.
     Auth: an OIDC session (cookie) or `Authorization: Bearer <api_token>`.
@@ -495,7 +495,7 @@ paths:
       tags: [connectors]
       operationId: getGitHubAppStatus
       description: |
-        The Choregos GitHub App as this organisation sees it (ADR 0073): whether the deployment has an App,
+        The Tranibor GitHub App as this organisation sees it (ADR 0073): whether the deployment has an App,
         the link that installs it, and the installations this organisation has claimed. An installation
         another organisation claimed is never listed. Nobody types an installation id: it is discovered.
         Needs `connector:write` on a project of the organisation, or the organisation's administrator.
@@ -2746,7 +2746,7 @@ paths:
     post:
       tags: [admin]
       operationId: rewrapSecrets
-      description: After a key rotation (the new key first in `CHOREGOS_SECRETS_KEKS`), re-wrap the data key of every sealed secret under the active key. The values are never read out nor changed (ADR 0058). The platform administrator only.
+      description: After a key rotation (the new key first in `TRANIBOR_SECRETS_KEKS`), re-wrap the data key of every sealed secret under the active key. The values are never read out nor changed (ADR 0058). The platform administrator only.
       responses:
         "200": { description: Re-wrapped, content: { application/json: { schema: { $ref: "#/components/schemas/SecretsRewrap" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -2757,7 +2757,7 @@ paths:
       operationId: getPlatformGitHubApp
       summary: The GitHub App this instance acts as, and where it comes from
       description: |
-        `source` is `deployment` when the deployment's settings name the App (`CHOREGOS_GITHUB_APP_ID` and
+        `source` is `deployment` when the deployment's settings name the App (`TRANIBOR_GITHUB_APP_ID` and
         its key: they always win), `manifest` when a platform administrator created it from the console
         (S70-21, ADR 0167), `none` otherwise. Never a secret: the private key, webhook secret and client
         secret of a stored App are sealed (ADR 0058). Also what a new App would be asked for (the
@@ -2786,7 +2786,7 @@ paths:
         permissions and events the platform uses, `public` as chosen) and GitHub's registration page,
         with a signed `state` valid one hour. The console POSTs a form to `action_url` whose one field,
         `manifest`, is the JSON of `manifest`. 409 when the deployment's settings define the App, an App
-        is already stored, or no secrets key (`CHOREGOS_SECRETS_KEKS`) could seal its credentials. The
+        is already stored, or no secrets key (`TRANIBOR_SECRETS_KEKS`) could seal its credentials. The
         platform administrator only.
       requestBody:
         required: true
@@ -2869,7 +2869,7 @@ paths:
         address, letter case aside (`ambiguous`), and how many the provider already holds (`current`), have no
         subject yet (`unbound`) or are not the instance provider's (`not_concerned`: development subjects, a
         tenant's provider's members, machine accounts). Also says whether the deployment's window
-        (`CHOREGOS_OIDC_RELINK_UNTIL`) is open. Changes nothing. The platform administrator only.
+        (`TRANIBOR_OIDC_RELINK_UNTIL`) is open. Changes nothing. The platform administrator only.
       parameters:
         - { name: issuer, in: query, required: false, schema: { type: string, maxLength: 512 }, description: "The issuer the plan is for; default: the configured one." }
       responses:
@@ -3032,7 +3032,7 @@ paths:
       operationId: getMcpGatewayJwks
       security: []
       description: >-
-        The public keys of the organisation's assertion (ADR 0105), for the gateway to verify what Choregos sends.
+        The public keys of the organisation's assertion (ADR 0105), for the gateway to verify what Tranibor sends.
         Public keys only, unauthenticated, cacheable for 300 s. The same 404 answers an unknown organisation and an
         organisation without an assertion key.
       responses:
@@ -3178,7 +3178,7 @@ paths:
       description: >-
         Creates an outpost of this organisation, with no instance yet: an instance comes from an enrolment token
         and a person's approval (ADR 0147 §4). `outpost:manage`, audited as `outpost.create`. 409
-        `outposts_disabled` while the deployment keeps outposts switched off (`CHOREGOS_OUTPOSTS`), 409
+        `outposts_disabled` while the deployment keeps outposts switched off (`TRANIBOR_OUTPOSTS`), 409
         `outpost_exists` when the slug is taken.
       requestBody:
         required: true
@@ -3543,10 +3543,14 @@ paths:
       tags: [admin]
       operationId: declareMemberLinkedAccount
       description: >-
-        An organisation administrator declares the member's account on a forge instance by its numeric user id
-        (ADR 0161, ADR 0102): stored and shown NOT verified, and it replaces the member's link on that instance.
-        A link the member proved for the same account stays verified. 409 when the account is linked to another
-        member; 422 for a login in place of an id, a Forgejo account without `base_url`, or a non-https instance.
+        An organisation administrator declares the member's account on a forge instance (ADR 0161, ADR 0102,
+        ADR 0245): GitHub at github.com unless `provider` and `base_url` say otherwise, by `login` alone (the
+        platform reads the numeric user id from the forge's public profile, under the organisation's egress
+        allowlist) or by numeric `external_id`. Stored and shown NOT verified, and it replaces the member's link
+        on that instance. A link the member proved for the same account stays verified. 409 when the account is
+        linked to another member; 422 for a login in place of an id, a login the forge does not know, a forge the
+        egress allowlist keeps closed, a Forgejo account without `base_url`, or a non-https instance; 502 when
+        the forge does not answer the read.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/LinkedAccountDeclare" } } }
@@ -3556,6 +3560,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/ValidationError" }
+        "502": { description: "The forge did not answer the read of the login" }
   /orgs/{org}/members/{user_id}/linked-accounts/{account_id}:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -4423,7 +4428,11 @@ paths:
       tags: [agents]
       operationId: listMyConversations
       description: "The caller's durable conversations (ADR 0134), the most recently active first: title, agent, last activity, status. Only the caller's own."
-      parameters: [{ $ref: "#/components/parameters/Cursor" }, { $ref: "#/components/parameters/Limit" }]
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+        - { name: scope_kind, in: query, required: false, schema: { type: string, enum: [organisation, project, work_item] }, description: "Only the discussions about everything, a project or a work item (ADR 0230)." }
+        - { name: scope_ref, in: query, required: false, schema: { type: string, maxLength: 255 }, description: "Only those about this project (id, slug or `org:slug`) or work item (id or key), looked up among the caller's organisations; with `scope_kind`. A key present in two of them is refused (404)." }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ConversationPage" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -4452,7 +4461,7 @@ paths:
     post:
       tags: [agents]
       operationId: sendMyConversationMessage
-      description: "One turn of a conversation, in the Responses API's shape. An idle conversation is reopened with its history. The turn mints its own gateway key at the smallest of what is left of the conversation's cap and the caps a run meets; a turn the cap refuses is 409, before the model is called. With `stream`, server-sent events `response.created`, `response.output_text.delta` (one per chunk the model streamed, every model call of the turn streams; tool calls are journaled as they happen), `response.completed` or `response.failed`. Refused with 409 before the model: a turn past the conversation's `max_turns`, and a turn while another of the same conversation runs. A cancelled turn ends `failed` with `error.code` `cancelled`."
+      description: "One turn of a conversation, in the Responses API's shape. An idle conversation is reopened with its history. The turn mints its own gateway key at the smallest of what is left of the conversation's cap and the caps a run meets; a turn the cap refuses is 409, before the model is called. With `stream`, server-sent events `response.created`, `response.output_text.delta` (one per chunk the model streamed, every model call of the turn streams; tool calls are journaled as they happen), `response.completed` or `response.failed`. Refused with 409 before the model: a turn past the conversation's `max_turns`, and a turn while another of the same conversation runs. A cancelled turn ends `failed` with `error.code` `cancelled`. With `events` (S63-52), the stream also carries `step`, `source` and `proposal` events, each a JSON object of the schema of that name, between `response.created` and the end; without it the stream is as above. A client ends the turn on `response.completed`, `response.failed` or `error` only: any other name is not the end."
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/ConversationMessageCreate" } } }
@@ -4623,6 +4632,14 @@ paths:
         need to a console approval), not_available, launch_rebound (the launch is no longer bound to the proposal's
         project and workflow). 403 with `code: launch_forbidden`: the person may not create work items in the bound
         project; nothing is created. 422: the workflow refuses the inputs; nothing is created.
+        S63-61: a proposal with a form (a work item proposed by the discussion) takes the person's edits in the
+        optional body: the title and the fields, which replace the proposed ones whole. Without a body the
+        proposal is confirmed as it was made. A body on a proposal that has no form is 409 `no_form`. Generic
+        proposals also answer 409 `start_workflows_bound`, `workflow_inactive` and `workflow_not_requestable`
+        (what was checked at the proposal no longer holds), and 403 `item_forbidden`; nothing is created.
+      requestBody:
+        required: false
+        content: { application/json: { schema: { $ref: "#/components/schemas/ConversationActionConfirmation" } } }
       responses:
         "200": { description: The action, executed or confirmed with the source's error in `result`, content: { application/json: { schema: { $ref: "#/components/schemas/ConversationAction" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -4650,6 +4667,60 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /me/conversations/{conversation_id}/files:
+    parameters:
+      - { name: conversation_id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [agents]
+      operationId: uploadMyConversationFiles
+      description: >-
+        Gives files to a discussion (S63-69, ADR 0237). Each file is at most 10 MiB and a discussion holds at most
+        20 (409 beyond; 413 for a file too large; 422 when the bytes do not match the extension, are a zip bomb or
+        hold no text). The bytes are checked, converted in a child process and indexed into the person's private
+        base "Discussion files" before the answer; the same bytes twice are one file. A turn is told the name,
+        title and outline of the files named in `files` of its message, never their bytes; it reads them through
+        the knowledge tools, as cited passages limited to this discussion. Only the conversation's owner (404
+        otherwise); no administrator reads the base.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items: { type: string, format: binary }
+      responses:
+        "201": { description: The discussion's files after the upload, content: { application/json: { schema: { $ref: "#/components/schemas/ConversationFileList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { description: A file is larger than 10 MiB }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    get:
+      tags: [agents]
+      operationId: listMyConversationFiles
+      description: The files of the discussion, oldest first (the owner's alone).
+      responses:
+        "200": { description: The files, content: { application/json: { schema: { $ref: "#/components/schemas/ConversationFileList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /me/conversations/{conversation_id}/files/{file_id}:
+    parameters:
+      - { name: conversation_id, in: path, required: true, schema: { type: string } }
+      - { name: file_id, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [agents]
+      operationId: deleteMyConversationFile
+      description: Erases one file of the discussion with its chunks; one audit row. Only the conversation's owner (404 otherwise).
+      responses:
+        "204": { description: Erased }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /orgs/{org}/agents/{slug}/metrics:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -5195,7 +5266,21 @@ paths:
       operationId: listPlugins
       description: >-
         The plugins installed in the organisation (ADR 0093): version, source, content digest, what each brought, and
-        the newest version its source offers. Any member of the organisation.
+        the newest version its source offers, as the API last read the source's index (at start-up, then every ten
+        minutes; `checkPluginUpdates` reads it now). Any member of the organisation.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PluginList" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /orgs/{org}/plugins/check-updates:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    post:
+      tags: [agents]
+      operationId: checkPluginUpdates
+      description: >-
+        The installed plugins as `listPlugins` answers them, after reading at once the index of every source they come
+        from: `latest` names a version published since the API last read that index, which `listPlugins` keeps ten
+        minutes per replica. A source read in the last thirty seconds is not read again; one that cannot be read leaves
+        `latest` empty, and `listPluginSources` says why. The organisation administrator's (ADR 0074).
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PluginList" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -5838,6 +5923,17 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/ask/knowledge:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      tags: [knowledge]
+      operationId: getAskKnowledge
+      description: What Ask can read (S63-71), for administrators (`agent:manage`) only. Each base with its real audience (reach and grants) and whether it is hidden from Ask. Permissions are per base, never per document.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AskKnowledge" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /orgs/{org}/knowledge/{slug}:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -5852,7 +5948,7 @@ paths:
     patch:
       tags: [knowledge]
       operationId: updateKnowledgeBase
-      description: Renames it, changes its serving mode, archives it (`agent:manage`, or `project:write` on the owning project). Changing its scope, projects or groups is `agent:manage` only, and clears `owner_project`.
+      description: Renames it, changes its serving mode, archives it (`agent:manage`, or `project:write` on the owning project). Changing its scope, projects or groups, or hiding it from Ask (`hidden_from_ask`), is `agent:manage` only; a scope change clears `owner_project`.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/KnowledgeBasePatch" } } }
@@ -5917,6 +6013,23 @@ paths:
     parameters:
       - { $ref: "#/components/parameters/Org" }
       - { name: slug, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [knowledge]
+      operationId: listKnowledgeDocuments
+      description: >-
+        The base's documents, newest first, one page at a time (ADR 0206). `q` keeps those whose title or file name
+        holds it (any case); `status` is a comma-separated list of states (`pending,converting` is the work still
+        running). Both are applied before the page is cut. A member who may read the base may list it.
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 300 } }
+        - { name: status, in: query, schema: { type: string, maxLength: 200 }, description: "comma-separated: pending, converting, ready, failed" }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/KnowledgeDocumentPage" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
     post:
       tags: [knowledge]
       operationId: uploadKnowledgeDocument
@@ -6687,7 +6800,7 @@ paths:
                     type: integer
                     minimum: 1
                     nullable: true
-                    description: "The bound the API held `result` to, in bytes of JSON, its data counted once (#1383): the operation's, catalogue entry's or plugin tool's own cap, else `CHOREGOS_BROKER_RESULT_MAX_BYTES` (a page of `web_fetch`, a search), never above `CHOREGOS_BROKER_RESULT_CEILING_BYTES`. The run's tool server shows the model the result up to it, so that both doors read the same amount of it (ADR 0122 §8). `null` when nothing was bounded: a proposal (202 under approval), a job step's read (masked, never cut)."
+                    description: "The bound the API held `result` to, in bytes of JSON, its data counted once (#1383): the operation's, catalogue entry's or plugin tool's own cap, else `TRANIBOR_BROKER_RESULT_MAX_BYTES` (a page of `web_fetch`, a search), never above `TRANIBOR_BROKER_RESULT_CEILING_BYTES`. The run's tool server shows the model the result up to it, so that both doors read the same amount of it (ADR 0122 §8). `null` when nothing was bounded: a proposal (202 under approval), a job step's read (masked, never cut)."
         "400": { description: "Arguments refused by the tool's schema, or an origin header that is not one of the values above or that the run contradicts (`job` from a run that is not a job step)", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
         "404": { description: "Unknown tool, or not allowed for the project", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
         "429": { description: Tool call cap reached, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
@@ -7040,7 +7153,7 @@ paths:
       responses:
         "200": { description: Stored, content: { application/json: { schema: { $ref: "#/components/schemas/Artifact" } } } }
         "409": { $ref: "#/components/responses/Conflict" }
-        "413": { description: Larger than CHOREGOS_ARTIFACT_MAX_BYTES, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "413": { description: Larger than TRANIBOR_ARTIFACT_MAX_BYTES, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
         "422": { $ref: "#/components/responses/ValidationError" }
         "503": { description: Object store unavailable, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /internal/runs/{id}/ci-logs:
@@ -7178,7 +7291,7 @@ paths:
                     type: string
                     pattern: "^https?://"
                     description: >-
-                      the user documentation's base URL, without a trailing slash (`CHOREGOS_DOCS_URL`,
+                      the user documentation's base URL, without a trailing slash (`TRANIBOR_DOCS_URL`,
                       `https://graal.systems/en/docs/agentic-platform` by default): the console's help and
                       "Learn more" links append a page's slug to it (S62-11)
   /theme:
@@ -7283,7 +7396,7 @@ components:
     ThemeTokens:
       type: object
       description: >
-        Sparse overrides of the console's colour roles (the names are the `--choregos-*` custom
+        Sparse overrides of the console's colour roles (the names are the `--tranibor-*` custom
         properties of `theme.css` without the prefix). A role left out keeps the console default.
       additionalProperties: false
       properties:
@@ -7518,12 +7631,12 @@ components:
         created_at: { type: string, format: date-time }
     LinkedAccountDeclare:
       type: object
-      required: [provider, external_id, login]
+      required: [login]
       properties:
-        provider: { type: string, enum: [github, gitlab, forgejo] }
+        provider: { type: string, enum: [github, gitlab, forgejo], default: github }
         base_url: { type: [string, "null"], maxLength: 255, description: "the instance; by default https://github.com or https://gitlab.com, required for Forgejo" }
-        external_id: { type: string, pattern: "^[0-9]{1,20}$", description: "the forge's numeric user id, never a login" }
-        login: { type: string, minLength: 1, maxLength: 255, description: "display only" }
+        external_id: { type: [string, "null"], pattern: "^[0-9]{1,20}$", description: "the forge's numeric user id, never a login; absent, read from the forge's public profile of `login`" }
+        login: { type: string, minLength: 1, maxLength: 255, description: "display only, never matched; without `external_id`, the account the forge is asked for" }
     ForgeInstance:
       type: object
       description: A forge instance the caller can link an account on.
@@ -7691,6 +7804,7 @@ components:
         policy_name: { type: [string, "null"] }
         has_release_train: { type: boolean, default: false, x-plugin: software-delivery, description: "An active workflow of the project has a `via: release_train` transition: only then does the project have trains." }
         stats: { $ref: "#/components/schemas/ProjectStats" }
+        assistant_notes: { type: [string, "null"], maxLength: 4000, description: "The notes the project's owners wrote for Ask (markdown, at most 4000 characters); null when there are none. A discussion reads them as data, never as instructions." }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
     ProjectStats:
@@ -7724,6 +7838,7 @@ components:
         name: { type: string }
         config: { $ref: "./schemas/project.schema.json" }
         base_revision: { type: [string, "null"], description: "The `config_revision` the client read; when it is no longer current, the PATCH answers 409 `stale_base` and writes nothing; absent, the last write wins" }
+        assistant_notes: { type: [string, "null"], maxLength: 4000, description: "The notes for Ask: absent leaves them as they are, a blank text clears them; only whoever may edit the project's settings writes them" }
     ProvisionRequest:
       type: object
       properties:
@@ -7823,7 +7938,7 @@ components:
       type: object
       required: [configured, multi_org_claim, installations]
       properties:
-        configured: { type: boolean, description: "The deployment has a GitHub App (`CHOREGOS_GITHUB_APP_ID` and key)" }
+        configured: { type: boolean, description: "The deployment has a GitHub App (`TRANIBOR_GITHUB_APP_ID` and key)" }
         app_slug: { type: [string, "null"], description: "Read from GitHub (`GET /app`), never configured" }
         app_name: { type: [string, "null"] }
         install_url: { type: [string, "null"], description: "Installs the App on a GitHub account, without a state; use install-link to come back to the console" }
@@ -8058,7 +8173,7 @@ components:
         publisher: { type: string }
         official: { type: boolean, description: "the registry namespace or the repository owner is the vendor's own" }
         reference: { type: boolean, description: "one of the modelcontextprotocol reference servers" }
-        origin: { type: string, enum: [catalogue, site], description: "the shipped catalogue, or the operator's own file (CHOREGOS_MCP_CATALOGUE_EXTRA)" }
+        origin: { type: string, enum: [catalogue, site], description: "the shipped catalogue, or the operator's own file (TRANIBOR_MCP_CATALOGUE_EXTRA)" }
         registry_name: { type: [string, "null"] }
         registry_version: { type: [string, "null"] }
         repo: { type: [string, "null"] }
@@ -8080,7 +8195,7 @@ components:
         cannot_reason: { type: [string, "null"], description: "why the entry cannot be installed by the caller: the server's sentence" }
         enablement: { type: array, items: { $ref: "#/components/schemas/ConnectorEnablement" }, description: "one per installed instance of this entry" }
         procedure: { type: [string, "null"], description: "the setup procedure its install shows (`GET /procedures/{id}`): its own, else the generic MCP one (ADR 0067)" }
-        install_routes: { type: array, uniqueItems: true, items: { type: string, enum: [direct, gateway] }, description: "how THIS organisation can install the entry: direct (Choregos holds the credential) and/or gateway (through its MCP gateway, ADR 0105)" }
+        install_routes: { type: array, uniqueItems: true, items: { type: string, enum: [direct, gateway] }, description: "how THIS organisation can install the entry: direct (Tranibor holds the credential) and/or gateway (through its MCP gateway, ADR 0105)" }
     ConnectedAccount:
       type: object
       required: [org, connector, mode, scopes, status, created_at]
@@ -8338,7 +8453,7 @@ components:
         by:
           type: string
           enum: [project_owner, org_admin, platform_operator, external]
-          description: "Who can do it: the project's owner, the organisation's administrator, the platform's operator, or someone outside Choregos (an identity provider, a vendor)"
+          description: "Who can do it: the project's owner, the organisation's administrator, the platform's operator, or someone outside Tranibor (an identity provider, a vendor)"
     ReadinessItem:
       type: object
       required: [id, section, title, state, detail, fix]
@@ -8718,7 +8833,7 @@ components:
       required: [kind, image, command]
       properties:
         kind: { type: string, enum: [code] }
-        image: { type: string, pattern: "^[a-z][a-z0-9-]{0,62}$", description: "the NAME of an image of the operator's `CHOREGOS_AGENT_IMAGES` map, never an image reference" }
+        image: { type: string, pattern: "^[a-z][a-z0-9-]{0,62}$", description: "the NAME of an image of the operator's `TRANIBOR_AGENT_IMAGES` map, never an image reference" }
         command: { type: array, minItems: 1, maxItems: 64, items: { type: string, minLength: 1, maxLength: 1024 }, description: "the argv the runner starts in the image; it speaks ACP on stdio" }
         api_format: { type: string, enum: [openai, anthropic], default: openai, description: "the model API the code calls through the gateway" }
     A2aRuntime:
@@ -8778,14 +8893,14 @@ components:
         readiness_timeout_s: { type: integer, minimum: 1, maximum: 900, default: 120 }
         termination_grace_s: { type: integer, minimum: 1, maximum: 300, default: 30 }
         workspace: { type: string, enum: [none, read, write], default: none, description: "`none`: the repository is not mounted; `read`: read-only; `write`: the container changes it and the runner commits and pushes" }
-        env: { type: object, maxProperties: 64, additionalProperties: { type: string, maxLength: 4096 }, description: "non-secret variables; names are upper-case and the `CHOREGOS_`, `FOUNDRY_`, `OPENAI_`, `ANTHROPIC_` prefixes and the proxy variables are refused" }
+        env: { type: object, maxProperties: 64, additionalProperties: { type: string, maxLength: 4096 }, description: "non-secret variables; names are upper-case and the `TRANIBOR_`, `FOUNDRY_`, `OPENAI_`, `ANTHROPIC_` prefixes and the proxy variables are refused" }
         build: { oneOf: [{ $ref: "#/components/schemas/HostedBuild" }, { type: "null" }], description: "filled by the platform for a zip source, never by the caller" }
     HostedImageSource:
       type: object
       required: [type, ref]
       properties:
         type: { type: string, enum: [image] }
-        ref: { type: string, minLength: 1, maxLength: 512, description: "an image reference under a prefix of the operator's `CHOREGOS_HOSTED_REGISTRIES`" }
+        ref: { type: string, minLength: 1, maxLength: 512, description: "an image reference under a prefix of the operator's `TRANIBOR_HOSTED_REGISTRIES`" }
         digest: { type: [string, "null"], pattern: "^sha256:[0-9a-f]{64}$", description: "filled by the API at publication: what `ref` resolved to; runs pull `ref@digest`" }
     HostedZipSource:
       type: object
@@ -8888,6 +9003,47 @@ components:
           type: array
           items: { $ref: "#/components/schemas/AgentMissingAccount" }
           description: "The accounts a tool of the turn needed and the person has not connected, with where to connect them (G1)."
+        sources:
+          type: array
+          items: { $ref: "#/components/schemas/AgentSource" }
+          description: "S63-52: what the turn read and numbered; `[n]` in `output_text` is the source numbered n. Citations are kept."
+        reach: { $ref: "#/components/schemas/AgentReach" }
+    AgentStep:
+      type: object
+      description: "S63-52: the `step` event: one call of the turn in plain words (a label, never content)."
+      required: [id, kind, label, state]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [read, search, knowledge, web, file, propose, research] }
+        label: { type: string }
+        url: { type: [string, "null"] }
+        state: { type: string, enum: [started, done, failed] }
+    AgentSource:
+      type: object
+      description: "S63-52: the `source` event, and an element of `sources`: a result the turn read, numbered within the turn."
+      required: [n, kind, title, url, read_at]
+      properties:
+        n: { type: integer, minimum: 1 }
+        kind: { type: string, enum: [work_item, run, artifact, document, web, file] }
+        title: { type: string }
+        version: { type: [string, "null"] }
+        url: { type: string }
+        read_at: { type: string, format: date-time }
+    AgentProposal:
+      type: object
+      description: "S63-52: the `proposal` event: a write the assistant proposed; the person decides in the console."
+      required: [action_id, summary]
+      properties:
+        action_id: { type: string }
+        summary: { type: string }
+    AgentReach:
+      type: object
+      description: "S63-52: what the turn actually read, counted by the server (not by the model)."
+      properties:
+        projects: { type: integer, default: 0 }
+        work_items: { type: integer, default: 0 }
+        bases: { type: integer, default: 0 }
+        web_pages: { type: integer, default: 0 }
     AgentCitation:
       type: object
       description: "A passage or document a knowledge tool returned in the turn: what the assistant was given to cite (ADR 0139 §3)."
@@ -8956,6 +9112,10 @@ components:
         agent: { type: string }
         agent_version: { type: integer }
         installation_id: { type: [string, "null"] }
+        scope_kind: { type: string, enum: [organisation, project, work_item], description: "what the discussion is about (ADR 0230): everything, one project, one work item" }
+        scope_ref: { type: [string, "null"], description: "the project's id or the work item's id (ids, never names: a slug or a key can be renamed); null for `organisation`" }
+        scope_name: { type: [string, "null"], description: "the project's name or the work item's key and title, for a list" }
+        pending_proposals: { type: integer, description: "actions this conversation proposed that wait for the person's Confirm or Cancel" }
         org: { type: [string, "null"], description: "the slug of the organisation the conversation belongs to" }
         assistant: { type: [string, "null"], description: "the slug of the assistant's installation in that organisation, when it is one" }
         status: { type: string, enum: [open, idle, closed, failed] }
@@ -8970,6 +9130,8 @@ components:
       properties:
         role: { type: string, enum: [user, assistant] }
         content: { type: string }
+        steps: { type: array, items: { $ref: "#/components/schemas/AgentStep" }, description: "S63-52: the labels of what the turn did, for the answer it gave." }
+        sources: { type: array, items: { $ref: "#/components/schemas/AgentSource" }, description: "S63-52: what the answer read, numbered as its `[n]`." }
     Conversation:
       description: "A conversation with what was said in it; the system message and the tool traffic are not shown."
       allOf:
@@ -8992,10 +9154,19 @@ components:
       properties:
         input: { type: string, minLength: 1, maxLength: 65536 }
         stream: { type: boolean, default: false }
+        events:
+          type: [array, "null"]
+          items: { type: string, enum: [steps, sources, proposals] }
+          description: "S63-52: opt in to the `step`, `source` and `proposal` events of the stream. Absent: the stream carries none of them."
         detach:
           type: boolean
           default: false
           description: "ADR 0154 §4, G2. The turn keeps running, and is booked once, when the client that sent it goes away; its progress is read from `GET /me/conversations/{id}/events` and its answer from `GET /me/conversations/{id}`. A client that stays receives the same answer as without it."
+        files:
+          type: [array, "null"]
+          maxItems: 20
+          items: { type: string }
+          description: "S63-69, ADR 0237. Ids of files of this discussion (`POST /me/conversations/{id}/files`) the person attaches to the message. The turn is told each one's name, title and outline, never its bytes. Optional and additive; an id that is not a file of the discussion is 422."
     ConversationFeedbackCreate:
       type: object
       description: "A thumb on one answer of a session (S63-17, ADR 0140)."
@@ -10142,7 +10313,7 @@ components:
       properties:
         role: { type: string }
         playbook: { type: string }
-        playbook_origin: { type: [string, "null"], description: "`package`, `plugin` (a plugin's extension declared the role) or `deployment` (`CHOREGOS_PLAYBOOKS_DIR`)." }
+        playbook_origin: { type: [string, "null"], description: "`package`, `plugin` (a plugin's extension declared the role) or `deployment` (`TRANIBOR_PLAYBOOKS_DIR`)." }
         instructions: { type: [string, "null"] }
         instructions_error: { type: [string, "null"] }
         instructions_template: { type: [string, "null"], description: "The prompt as a registry agent's instructions (rendered in the sandbox, framed after): what registering the agent gives it." }
@@ -10363,6 +10534,29 @@ components:
         serving_mode: { type: [string, "null"], enum: [files, index, null] }
         status: { type: [string, "null"], enum: [active, archived, null] }
         restricted: { type: [boolean, "null"], description: "`agent:manage` only, like the rest of the reach (S42-11)" }
+        hidden_from_ask: { type: [boolean, "null"], description: "`agent:manage` only: when true no Ask conversation is ever served the base (S63-71)" }
+    AskKnowledgeBase:
+      type: object
+      required: [slug, name, scope, serving_mode, restricted, hidden_from_ask, groups, projects, grants, searched_by_ask]
+      additionalProperties: false
+      properties:
+        slug: { type: string }
+        name: { type: string }
+        scope: { type: string, enum: [org, projects, groups] }
+        serving_mode: { type: string, enum: [files, index] }
+        restricted: { type: boolean }
+        hidden_from_ask: { type: boolean }
+        groups: { type: array, items: { type: string } }
+        projects: { type: array, items: { type: string } }
+        grants: { type: array, items: { $ref: "#/components/schemas/KnowledgeGrant" } }
+        searched_by_ask: { type: boolean }
+    AskKnowledge:
+      type: object
+      required: [max_bases_per_search, bases]
+      additionalProperties: false
+      properties:
+        max_bases_per_search: { type: integer }
+        bases: { type: array, items: { $ref: "#/components/schemas/AskKnowledgeBase" } }
     KnowledgeGrant:
       type: object
       required: [subject_type, subject, role]
@@ -10397,6 +10591,7 @@ components:
         share: { type: boolean, description: "change the grants" }
         archive: { type: boolean }
         widen: { type: boolean, description: "change scope, projects, groups or restricted (organisation administrator, or owner of the base's project)" }
+        hide_from_ask: { type: boolean, default: false, description: "change `hidden_from_ask`: organisation administrators only (ADR 0238)" }
     KnowledgeDocument:
       type: object
       required: [id, filename, title, mime, size_bytes, digest, source, status]
@@ -10529,6 +10724,7 @@ components:
         sources: { type: [array, "null"], items: { $ref: "#/components/schemas/KnowledgeSource" }, description: returned by the reading of one base }
         owner_project: { type: [string, "null"], description: "the project this base was created from (S39-14): its owners curate it, never widen it; null for an organisation's base" }
         restricted: { type: boolean, description: "people read it only through a grant; a run is served it only on behalf of a person who may read it (S42-11, ADR 0097)" }
+        hidden_from_ask: { type: boolean, description: "an administrator opted it out of Ask: no conversation of a house assistant is served it (S63-71)" }
         can: { $ref: "#/components/schemas/KnowledgePermissions" }
         cannot_reason: { type: [string, "null"], description: "the server's sentence when the caller may not edit: shown as is, never guessed from roles" }
         my_role: { type: [string, "null"], enum: [viewer, editor, owner, null], description: "the caller's role on the base through grants or ownership; null for a plain reader through the reach" }
@@ -10890,7 +11086,7 @@ components:
         enabled: { type: boolean }
         endpoint: { type: string, pattern: "^[A-Za-z0-9.-]{1,253}:[0-9]{1,5}$", description: "`host:port`, no scheme, no credentials" }
         scheme: { type: string, enum: [http, https], description: "the protocol spoken to the proxy; https targets go through CONNECT" }
-        username: { type: string, maxLength: 512, description: "provider options (country, sticky session) are encoded here as the provider documents them; Choregos does not build them" }
+        username: { type: string, maxLength: 512, description: "provider options (country, sticky session) are encoded here as the provider documents them; Tranibor does not build them" }
         password_set: { type: boolean }
         applies_to:
           type: array
@@ -10935,7 +11131,7 @@ components:
     McpGatewayAuth:
       type: object
       additionalProperties: false
-      description: "How Choregos authenticates to the organisation's MCP gateway (ADR 0105). The credential itself is `McpGatewayPut.secret`, sealed and never returned."
+      description: "How Tranibor authenticates to the organisation's MCP gateway (ADR 0105). The credential itself is `McpGatewayPut.secret`, sealed and never returned."
       required: [type]
       properties:
         type: { type: string, enum: [bearer, header, oauth_client_credentials, jwt_assertion] }
@@ -11102,8 +11298,8 @@ components:
       required: [items, enabled, door_signing_key]
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/Outpost" } }
-        enabled: { type: boolean, description: "the deployment keeps outposts switched on (`CHOREGOS_OUTPOSTS`, ADR 0147 §12); off, `createOutpost` and `createOutpostEnrolment` answer 409 `outposts_disabled`, and what exists can still be read, revoked and removed" }
-        door_signing_key: { type: boolean, description: "the outposts' door has a signing key (`CHOREGOS_OUTPOSTS_DOOR_SIGNING_KEY`); without one there is no key to pin, and `createOutpostEnrolment` answers 409 `door_key_missing` (ADR 0148 §13)" }
+        enabled: { type: boolean, description: "the deployment keeps outposts switched on (`TRANIBOR_OUTPOSTS`, ADR 0147 §12); off, `createOutpost` and `createOutpostEnrolment` answer 409 `outposts_disabled`, and what exists can still be read, revoked and removed" }
+        door_signing_key: { type: boolean, description: "the outposts' door has a signing key (`TRANIBOR_OUTPOSTS_DOOR_SIGNING_KEY`); without one there is no key to pin, and `createOutpostEnrolment` answers 409 `door_key_missing` (ADR 0148 §13)" }
     OutpostEnrolmentCreate:
       type: object
       additionalProperties: false
@@ -11699,7 +11895,7 @@ components:
               enum: [organisation, deployment]
               description: >-
                 Where the gateway is set: the organisation's own `gateway` connector, or the
-                deployment's environment (`CHOREGOS_GATEWAY_TYPE`, `CHOREGOS_GATEWAY_URL`), which no
+                deployment's environment (`TRANIBOR_GATEWAY_TYPE`, `TRANIBOR_GATEWAY_URL`), which no
                 screen changes.
             base_url:
               type: [string, "null"]
@@ -11799,8 +11995,9 @@ components:
         fx_rate: { type: [number, "null"], exclusiveMinimum: 0, default: null, description: "units of `currency` per 1 USD, as the organisation declared it (ADR 0214); null for `EUR` and `USD`, which need none" }
         fx_rate_set_on: { type: [string, "null"], format: date, default: null, description: "the UTC date the declared rate was set; null when there is none" }
         aliases: { type: array, items: { type: string }, default: [], description: "the slugs the organisation had before; they still resolve to it (ADR 0090). The organisation's id never changes, its slug is an address." }
-        tool_scripts: { type: [string, "null"], enum: [enabled, disabled, null], default: null, description: "whether the organisation's runs may be offered tool scripts (S57-05b, ADR 0122 §6): `enabled`, `disabled`, or null to follow the deployment's default (`CHOREGOS_TOOL_SCRIPTS`). Past it, the organisation's ceiling and each project's policy (`tools.scripts: offer`) decide; the deployment's brake (`CHOREGOS_TOOL_SCRIPTS_ALLOWED`) wins over it." }
+        tool_scripts: { type: [string, "null"], enum: [enabled, disabled, null], default: null, description: "whether the organisation's runs may be offered tool scripts (S57-05b, ADR 0122 §6): `enabled`, `disabled`, or null to follow the deployment's default (`TRANIBOR_TOOL_SCRIPTS`). Past it, the organisation's ceiling and each project's policy (`tools.scripts: offer`) decide; the deployment's brake (`TRANIBOR_TOOL_SCRIPTS_ALLOWED`) wins over it." }
         complete_agents: { type: [string, "null"], enum: [required, null], default: null, description: "whether a new version of an internal agent must inherit nothing from its project (S60-05, ADR 0127 §8): `required` refuses it with a 422 `agent_incomplete` naming the components it leaves out; null does not. A restore and a fork reproduce a version already accepted and are not judged." }
+        start_workflows: { type: string, enum: [person, bound], default: person, description: "who a discussion may propose to start a workflow for (S63-60, ADR 0158 amended): `person` (the default) lets it propose any workflow its person may start (`item:control`) that is not `metadata.requestable: false`; `bound` only through a need bound to a workflow." }
     OrgCreate:
       type: object
       required: [slug, name]
@@ -11817,6 +12014,7 @@ components:
         fx_rate: { type: [number, "null"], exclusiveMinimum: 0, description: "units of `currency` per 1 USD, declared by the organisation; the server stamps the date (`fx_rate_set_on`). Refused (422) with `EUR` or `USD`. Absent or null: unchanged, and dropped when the currency changes (ADR 0214)." }
         tool_scripts: { type: [string, "null"], enum: [enabled, disabled, null], description: "the organisation's switch for tool scripts (S57-05b); org_admin only, a platform administrator who is not one is refused (403). Absent: unchanged; `enabled` or `disabled`: the organisation's choice; null: back to the deployment's default. Audited in `org.update`." }
         complete_agents: { type: [string, "null"], enum: [required, null], description: "require complete agents (S60-05, ADR 0127 §8); org_admin only (403 otherwise). Absent: unchanged; `required`: required; null: no longer required. Audited in `org.update`." }
+        start_workflows: { type: [string, "null"], enum: [person, bound, null], description: "who a discussion may propose to start a workflow for (S63-60); org_admin only (403 otherwise). Absent: unchanged; `person` or `bound`: the choice; null: back to the default, `person`. Audited in `org.update`." }
     WorkItemCreate:
       type: object
       required: [title]
@@ -11971,6 +12169,23 @@ components:
         audience_groups: { type: array, items: { type: string, minLength: 1, maxLength: 255 } }
         channel: { type: string, enum: [stable, candidate] }
         policy_overrides: { type: object, additionalProperties: true }
+    ConversationFile:
+      type: object
+      description: "One file of a discussion (S63-69, ADR 0237)."
+      required: [id, filename, size, created_at, state]
+      properties:
+        id: { type: string }
+        filename: { type: string }
+        size: { type: integer }
+        created_at: { type: string, format: date-time }
+        state: { type: string, enum: [ready, failed] }
+        title: { type: [string, "null"] }
+        error: { type: [string, "null"] }
+    ConversationFileList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ConversationFile" } }
     ConversationActionList:
       type: object
       required: [items]
@@ -12007,6 +12222,12 @@ components:
         executed_at: { type: [string, "null"], format: date-time }
         refusal_reason: { type: [string, "null"], description: "Why the person refused the action; null when it was not refused, or refused without a reason (before ADR 0154 §7)." }
         created_at: { type: string, format: date-time }
+    ConversationActionConfirmation:
+      type: object
+      description: What the person changed on a proposal's form before confirming it (S63-61).
+      properties:
+        title: { type: [string, "null"], minLength: 1, maxLength: 500, description: The work item's title, as edited. }
+        fields: { type: [object, "null"], additionalProperties: true, description: "The work item's fields, as edited; they replace the proposed ones whole." }
     ConversationActionRefusal:
       type: object
       required: [reason]
@@ -12448,6 +12669,14 @@ components:
       type: object
       properties:
         context: { type: [object, "null"], additionalProperties: true, description: "Validated against `surfaces.embed.context_schema`; data for the agent, never a subject." }
+        scope: { oneOf: [{ $ref: "#/components/schemas/ConversationScope" }, { type: "null" }], description: "What the discussion is about; absent is everything. A project or work item the person cannot read is 404." }
+    ConversationScope:
+      type: object
+      required: [kind]
+      description: "The subject of a discussion (ADR 0230): `ref` is given for a project (its slug) and a work item (its id or key), and only for them."
+      properties:
+        kind: { type: string, enum: [organisation, project, work_item] }
+        ref: { type: [string, "null"], maxLength: 255 }
     AssistantReadinessItem:
       type: object
       required: [kind, message, fix_by, groups]
@@ -13364,7 +13593,7 @@ components:
     PlatformChange:
       type: object
       required: [needed]
-      description: "What the platform must still do: Choregos cannot change the cluster's network policy, it only shows the change."
+      description: "What the platform must still do: Tranibor cannot change the cluster's network policy, it only shows the change."
       properties:
         needed: { type: boolean }
         format: { type: string, enum: [cilium-fqdn, kubernetes-networkpolicy, text] }
@@ -13477,6 +13706,12 @@ components:
           type: boolean
           default: false
           description: "whether the person reading may acknowledge it: a project owner or above, on the alert's project for a project alert, on the organisation for an agent alert"
+    KnowledgeDocumentPage:
+      type: object
+      required: [items, meta]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/KnowledgeDocument" } }
+        meta: { $ref: "#/components/schemas/PageMeta" }
     BudgetAlertPage:
       type: object
       required: [items, meta]
@@ -14261,5 +14496,5 @@ components:
         cost_usd: { type: number, description: "The declared cost of the removed cost lines, in USD." }
         actions: { type: integer, description: "Governed actions an import proposed (`imported`), with their effects' log." }
     InboundEvent: { $ref: "./schemas/inbound-event.schema.json" }
-    ChoregosEvent: { $ref: "./schemas/event.schema.json" }
+    TraniborEvent: { $ref: "./schemas/event.schema.json" }
     HumanDecision: { $ref: "./schemas/human-decision.schema.json" }

@@ -134,3 +134,42 @@ async def test_a_profile_plugin_outside_the_required_range_is_refused(
     refused = await _ask_shelf(client, "1.0.0")
     assert refused.status_code == 422, refused.text
     assert "`notes` 0.9.0 is installed, outside the range `>=1.0.0`" in refused.text
+
+
+async def _install_shelf(client: AsyncClient) -> None:
+    asked = await _ask_shelf(client, "1.0.0")
+    assert asked.status_code == 202, asked.text
+    await add_member(client, SECOND, "org_admin")
+    await as_user(client, SECOND)
+    approved = await client.post(f"{ORG}/plugin-approvals/{asked.json()['approval_id']}/approve")
+    assert approved.status_code == 200, approved.text
+    await as_user(client, "admin@northwind.dev")
+
+
+async def test_upgrading_the_profile_plugin_is_refused_when_an_installed_server_no_longer_keeps_it(
+    client: AsyncClient, admin: str, offline: Path
+) -> None:
+    # S86-02 checked at install only (#2269): `shelf` 1.0.0 keeps notes 1.0.0, but notes 1.1.0 raises the
+    # `limit` maximum to 1000 and the installed server stops at 500. The upgrade names the server and why.
+    await _notes(client, "1.0.0")
+    await _install_shelf(client)
+    refused = await client.post(f"{ORG}/plugins/notes/upgrade", json={"version": "1.1.0"})
+    assert refused.status_code == 409, refused.text
+    assert "server `shelf/shelf`" in refused.text
+    assert "is 500 for the server but 1000 for the profile" in refused.text
+    listed = (await client.get(f"{ORG}/plugins")).json()
+    rows = listed if isinstance(listed, list) else listed["items"]
+    assert [r["version"] for r in rows if r["name"] == "notes"] == ["1.0.0"]  # nothing moved
+
+
+async def test_upgrading_the_profile_plugin_is_allowed_when_every_installed_server_still_keeps_it(
+    client: AsyncClient, admin: str, offline: Path
+) -> None:
+    _edit(
+        offline / "notes" / "1.1.0" / "profiles" / "notes.yaml",
+        lambda d: d["tools"][1]["input"]["properties"]["limit"].update(maximum=100),
+    )
+    await _notes(client, "1.0.0")
+    await _install_shelf(client)
+    done = await client.post(f"{ORG}/plugins/notes/upgrade", json={"version": "1.1.0"})
+    assert done.status_code == 200, done.text

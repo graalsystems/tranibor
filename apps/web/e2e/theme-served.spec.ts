@@ -2,10 +2,10 @@ import { expect, test } from "@playwright/test";
 
 /**
  * A theme the API serves is applied before the first paint, inside the console's CSP (S39-03b,
- * ADR 0064). The demo build has no API: the cookie `choregos_mock_theme=sample` makes the layout
+ * ADR 0064). The demo build has no API: the cookie `tranibor_mock_theme=sample` makes the layout
  * use a neutral sample theme (never a real brand).
  */
-const SAMPLE = { name: "choregos_mock_theme", value: "sample", url: "http://127.0.0.1:3000" };
+const SAMPLE = { name: "tranibor_mock_theme", value: "sample", url: "http://127.0.0.1:3000" };
 
 test.beforeEach(async ({ context, baseURL }) => {
   await context.addCookies([{ ...SAMPLE, url: baseURL ?? SAMPLE.url }]);
@@ -44,7 +44,7 @@ test("the sample theme changes the page: colours, title font, name, favicon, def
 
 test("a dark override never leaks into the light mode, and the reverse", async ({ page }) => {
   await page.goto("/");
-  const accent = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--choregos-accent").trim());
+  const accent = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--tranibor-accent").trim());
   expect(await accent()).toBe("#0b6e4f");
   await page.getByRole("radio", { name: "Dark" }).check({ force: true });
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");

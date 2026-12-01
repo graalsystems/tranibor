@@ -107,7 +107,7 @@ export default function MemoriesPage() {
                       </Link>
                       <p className="font-mono text-xs text-ink-muted">{memory.slug}</p>
                     </td>
-                    <td className="text-xs">{reachLabel(memory)}</td>
+                    <td className="text-xs">{reachLabel(memory, { short: true })}</td>
                     <td className="text-xs">{memory.status ?? "active"}</td>
                     <td className="text-xs">
                       {(memory.used_by ?? []).length === 0 ? (

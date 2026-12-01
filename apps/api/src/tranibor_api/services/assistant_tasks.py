@@ -24,6 +24,14 @@ opens ordinary work items, the way a person's click does.
   need's identity, the delegation's offline token or connected account) and journaled with the
   delegation's id. Its on-demand run needs none.
 - **budget**: a run is refused when the subscriber's month, then the installation's month, is spent.
+- **inputs, confirmation, delivery, cap** (S63-75, ADR 0239): a run started from a conversation takes `fields`
+  (a question, the focus card the person's own turn captured, references to files), checked by the creation
+  path of work items against the task workflow's `metadata.inputs`; it is the ONLY thing the run knows of the
+  person's data (it never reads the platform as them). A task with `confirm: proposal` is not started by the
+  model's `run_task` but proposed (`conversation_tasks`) and started by the person's confirmation. A run
+  started from a conversation remembers it (`documents.task.conversation_id`) for the `conversation` delivery
+  (`task_delivery`). `max_cost_usd` (task) and `policy.budget.per_task_run_usd` (assistant) are the run's own
+  budget: the work item's `budget_usd`, which the budget ladder charges to the personal space and enforces.
 """
 
 from __future__ import annotations
@@ -53,6 +61,7 @@ from ..db.models import (
     WorkItem,
 )
 from ..db.models import TaskSubscription as Subscription
+from ..decision_session import require_person_session
 from ..errors import ApiError, conflict, not_found, unprocessable
 from ..rbac import SYSTEM, Permission, Principal
 from ..schemas import WorkItemCreate
@@ -62,10 +71,11 @@ from .assistant_access import caps_of, holds, month_spend
 from .assistant_conversations import audience_installation
 from .assistant_memory import subjects_in
 from .broker import BrokerTool, call
-from .definitions import active_workflow_named, publish_workflow
+from .definitions import active_workflow_named, policy_engine, publish_workflow
 from .initiator import initiator
 from .org_groups import groups_of
 from .personal_spaces import personal_space
+from .routing import validate_fields
 from .task_poll import due_objects
 from .tickets import create_work_item, start_work_item
 
@@ -77,6 +87,8 @@ CATCH_UP = timedelta(minutes=60)
 #: The keys a poll remembers per subscription: the newest ones.
 MAX_SEEN = 2000
 INTERVAL_S = 60.0
+#: The most the fields of one run weigh once serialised: a question, a card, file references, not a file.
+MAX_FIELDS_BYTES = 64 * 1024
 
 DELEGATION_REFUSAL = (
     "this task reads on the subscriber's behalf and has no standing delegation: agree to it "
@@ -244,10 +256,10 @@ async def _over_budget(
     return None
 
 
-async def _publish_task_workflow(
-    session: AsyncSession, row: AssistantInstallation, declared: dict[str, Any], space_id: str, space: Any
-) -> str:
-    """The task's workflow, published in the personal space when it is not there at that text; its name."""
+async def _task_workflow(
+    session: AsyncSession, row: AssistantInstallation, declared: dict[str, Any]
+) -> tuple[Any, str]:
+    """The task's workflow as the plugin ships it, parsed, and its text."""
     text = await plugin_files.plugin_text(session, row.org_id, row.plugin, str(declared["workflow"]))
     if text is None:
         raise conflict(f"the plugin `{row.plugin}` no longer ships `{declared['workflow']}`")
@@ -257,6 +269,27 @@ async def _publish_task_workflow(
             f"the workflow `{declared['workflow']}` of the task is invalid",
             [{"loc": [i.path or ""], "msg": i.message, "code": i.code} for i in report.errors],
         )
+    return workflow, text
+
+
+async def check_inputs(
+    session: AsyncSession, row: AssistantInstallation, declared: dict[str, Any], fields: dict[str, Any] | None
+) -> dict[str, Any]:
+    """The inputs of a run, refused (422, with their path) unless the task workflow's `metadata.inputs`
+    accepts them: the check the creation of the work item makes, run early so that a proposal is never made
+    for inputs that could not start. Returns them."""
+    inputs = _checked_fields(fields)
+    workflow, _ = await _task_workflow(session, row, declared)
+    validate_fields(workflow.metadata.inputs, inputs, workflow.metadata.name)
+    return inputs
+
+
+async def _publish_task_workflow(
+    session: AsyncSession, row: AssistantInstallation, declared: dict[str, Any], space_id: str, space: Any
+) -> tuple[str, Any]:
+    """The task's workflow, published in the personal space when it is not there at that text; its name and
+    parsed form."""
+    workflow, text = await _task_workflow(session, row, declared)
     name = workflow.metadata.name
     current = await active_workflow_named(session, space_id, name)
     if current is None or current.yaml != text:
@@ -268,7 +301,48 @@ async def _publish_task_workflow(
             source="plugin",
             origin=f"plugin:{row.plugin}/{declared['workflow']}"[:200],
         )
-    return name
+    return name, workflow
+
+
+async def _run_budget(
+    session: AsyncSession, row: AssistantInstallation, declared: dict[str, Any], space_id: str, workflow: Any
+) -> float | None:
+    """The run's budget: `run_cap`, never wider than the workflow's `budget.ticket_usd` nor the space's
+    policy (a budget given at launch may only tighten them, and a manifest must not make its task unstartable
+    by naming a cap above what the space allows). `None`: no cap declared, the work item's budget is the
+    workflow's, as before."""
+    cap = run_cap(await assistants.manifest(session, row), row, declared)
+    if cap is None:
+        return None
+    ceilings = [(await policy_engine(session, space_id)).budget_ticket(None)]
+    if workflow.budget is not None and workflow.budget.ticket_usd is not None:
+        ceilings.append(float(workflow.budget.ticket_usd))
+    return min(cap, *ceilings)
+
+
+def run_cap(
+    document: dict[str, Any] | None, row: AssistantInstallation, declared: dict[str, Any]
+) -> float | None:
+    """The most one run of the task may spend: the tighter of the task's `max_cost_usd` and the assistant's
+    `per_task_run_usd` (manifest, then the installation's overrides); `None` when neither is set."""
+    found: list[float] = []
+    value = declared.get("max_cost_usd")
+    if isinstance(value, int | float) and not isinstance(value, bool) and value > 0:
+        found.append(float(value))
+    shared = caps_of(document, row).get("per_task_run_usd")
+    if shared is not None and shared > 0:
+        found.append(shared)
+    return min(found) if found else None
+
+
+def _checked_fields(fields: dict[str, Any] | None) -> dict[str, Any]:
+    if fields is None:
+        return {}
+    if not isinstance(fields, dict):
+        raise unprocessable("the fields of a run are an object")
+    if len(json.dumps(fields, ensure_ascii=False, default=str)) > MAX_FIELDS_BYTES:
+        raise unprocessable(f"the fields of a run weigh at most {MAX_FIELDS_BYTES // 1024} kB")
+    return dict(fields)
 
 
 async def start_run(  # noqa: PLR0913 - one run: who, what, why, keyword-only
@@ -283,11 +357,19 @@ async def start_run(  # noqa: PLR0913 - one run: who, what, why, keyword-only
     object_key: str | None = None,
     title_suffix: str = "",
     delegation_id: str | None = None,
+    fields: dict[str, Any] | None = None,
+    conversation_id: str | None = None,
 ) -> tuple[WorkItem, bool]:
     """One work item of the task in the subscriber's personal space; `(item, created)`. The key makes the
-    run idempotent: the same window or the same object finds the work item it opened."""
+    run idempotent: the same window or the same object finds the work item it opened.
+
+    `fields` are the run's inputs (S63-75): the work item's fields, refused (422, with their path) unless
+    the task workflow's `metadata.inputs` accepts them, the way the creation of any work item does.
+    `conversation_id` is the discussion the run was started from, for the `conversation` delivery. The run's
+    budget is `run_cap`, tightened to what the workflow and the space's policy allow."""
+    inputs = _checked_fields(fields)
     space = await personal_space(session, organisation, user)
-    name = await _publish_task_workflow(session, row, declared, space.id, space)
+    name, workflow = await _publish_task_workflow(session, row, declared, space.id, space)
     task = str(declared["name"])
     key = f"TASK-{task}-{user.id[:8]}-{key_suffix}"[:255]
     existing = (
@@ -297,6 +379,7 @@ async def start_run(  # noqa: PLR0913 - one run: who, what, why, keyword-only
     ).scalar_one_or_none()
     if existing is not None:
         return existing, False
+    budget = await _run_budget(session, row, declared, space.id, workflow)
     try:
         async with session.begin_nested():
             item = await create_work_item(
@@ -307,6 +390,8 @@ async def start_run(  # noqa: PLR0913 - one run: who, what, why, keyword-only
                     title=f"{task}{title_suffix}"[:500],
                     workflow=name,
                     labels=[f"task:{row.slug}:{task}"],
+                    fields=inputs,
+                    budget_usd=budget,
                     start=False,
                 ),
                 key=key,
@@ -322,6 +407,7 @@ async def start_run(  # noqa: PLR0913 - one run: who, what, why, keyword-only
                     "object": object_key,
                     "delegation_id": delegation_id,
                     "deliver": list(declared.get("deliver") or ["inbox"]),
+                    **({"conversation_id": conversation_id} if conversation_id else {}),
                 },
             }
             await session.flush()
@@ -346,13 +432,21 @@ async def run_now(
     task: str,
     *,
     now: datetime | None = None,
+    fields: dict[str, Any] | None = None,
+    conversation_id: str | None = None,
 ) -> tuple[WorkItem, str]:
     """`POST …/tasks/{task}/run`: the caller starts the task, under the session's identity, with no
-    delegation. Every click is a run of its own. Returns the work item and the project slug."""
+    delegation. Every click is a run of its own. Returns the work item and the project slug.
+
+    A task with `confirm: proposal` is started by the person's own gesture only (a session, never an API
+    token), the confirmation of a proposal or their click: it spends on their behalf. `fields` and
+    `conversation_id` are `start_run`'s (S63-75)."""
     now = now or utcnow()
     organisation, row, document, declared = await _task_of(session, principal, org, slug, task)
     if trigger_declaration(declared, "on_demand") is None:
         raise conflict(f"the task `{task}` has no `on_demand` trigger")
+    if declared.get("confirm") == "proposal":
+        require_person_session(principal, f"starting the task `{task}`")
     status, _ = await assistants.refresh(session, row)
     if status != assistants.READY:
         raise conflict(f"`{slug}` is {status}: its tasks cannot run until its readiness is complete")
@@ -371,6 +465,8 @@ async def run_now(
         key_suffix=f"manual-{_stamp(now)}-{utcnow().strftime('%S%f')}",
         trigger="on_demand",
         title_suffix=f" — {now:%Y-%m-%d %H:%M} UTC",
+        fields=fields,
+        conversation_id=conversation_id,
     )
     sub = await find(session, user.id, row.id, task)
     if sub is not None:
@@ -603,6 +699,11 @@ async def gate(session: AsyncSession, sub: Subscription, now: datetime) -> Gate 
         refusal = "the subscriber is no longer in the assistant's audience"
     elif delegation_refusal is not None:
         refusal = delegation_refusal
+    if refusal is None and declared is not None and declared.get("confirm") == "proposal":
+        # A task that spends on a person's behalf waits for that person's confirmation.
+        refusal = (
+            "the task requires a person's confirmation (`confirm: proposal`): it is not started by a trigger"
+        )
     if refusal is None and document is not None and declared is not None:
         refusal = await _over_budget(session, row, document, user.id)
     return Gate(organisation, row, user, declared, delegation, refusal)

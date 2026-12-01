@@ -5,7 +5,7 @@ import { proxy } from "@/proxy";
 
 /** The CSP the console sends, directive by directive. */
 async function directives(path = "/p/billing-api"): Promise<Map<string, string[]>> {
-  const csp = (await proxy(new NextRequest(`https://choregos.example${path}`))).headers.get("Content-Security-Policy") ?? "";
+  const csp = (await proxy(new NextRequest(`https://tranibor.example${path}`))).headers.get("Content-Security-Policy") ?? "";
   return new Map(
     csp
       .split(";")
@@ -60,7 +60,7 @@ describe("the embedded component's frame-ancestors (S63-12)", () => {
 
   it("lets the installation's origins, and only them, frame its embed page", async () => {
     const fetcher = api(Response.json({ embed_origins: ["https://app.northwind.test", "http://localhost:3100"] }));
-    const response = await proxy(new NextRequest("https://choregos.example/embed/assistants/northwind/coach?context=e30"));
+    const response = await proxy(new NextRequest("https://tranibor.example/embed/assistants/northwind/coach?context=e30"));
     expect(response.headers.get("Content-Security-Policy")).toContain(
       "frame-ancestors https://app.northwind.test http://localhost:3100",
     );

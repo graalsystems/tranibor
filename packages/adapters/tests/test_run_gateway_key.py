@@ -27,7 +27,7 @@ from tranibor_core.domain import RUN_GATEWAY_KEY_ENV, ExecRef, StageJobSpec
 from ._transport import Wire
 
 KEY = "sk-run-gateway-key"
-NS = "choregos"
+NS = "tranibor"
 
 
 def _spec(run_id: str = "r-1", **extra: Any) -> StageJobSpec:

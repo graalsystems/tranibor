@@ -3,7 +3,7 @@
 "Which team handles it?" — a decision step answers in milliseconds, through the gateway, and
 `when: { route: billing, route_confidence: { gte: 0.8 } }` takes the billing branch; anything less
 sure goes to a person. The real interpreter on Temporal's test server (its histories replay and are
-archived for the next changes), then the in-memory engine of `make demo` and `choregos dev simulate`.
+archived for the next changes), then the in-memory engine of `make demo` and `tranibor dev simulate`.
 """
 
 from __future__ import annotations

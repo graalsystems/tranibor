@@ -32,7 +32,7 @@ from tranibor_core.gates import (
 )
 
 WORKFLOW = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: tickets, version: 1 }
 actors:

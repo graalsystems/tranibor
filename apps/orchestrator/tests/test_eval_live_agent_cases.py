@@ -283,7 +283,7 @@ async def test_a_real_connector_of_the_same_name_is_never_played_against(eval_pr
     from tranibor_api.db.models import Organization, OrgConnector
     from tranibor_api.db.session import session_scope
 
-    real = {"tenant_id": "acme", "client_id": "choregos", "administrative_unit_id": "au-1"}
+    real = {"tenant_id": "acme", "client_id": "tranibor", "administrative_unit_id": "au-1"}
     async with session_scope() as session:
         org = (await session.execute(select(Organization))).scalar_one()
         session.add(OrgConnector(org_id=org.id, name="entra", kind="identity", type="entra", config=real))

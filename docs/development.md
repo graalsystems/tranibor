@@ -255,7 +255,7 @@ project, not one that matters. For LiteLLM a local proxy is enough:
 
 ```bash
 docker run -d --name litellm -p 4000:4000 -v $(pwd)/dev/litellm.yaml:/app/config.yaml:ro \
-  -e LITELLM_MASTER_KEY=sk-choregos-dev -e DATABASE_URL=postgresql://… \
+  -e LITELLM_MASTER_KEY=sk-tranibor-dev -e DATABASE_URL=postgresql://… \
   ghcr.io/berriai/litellm:main-stable --config /app/config.yaml --port 4000
 ```
 
@@ -298,9 +298,9 @@ PostgreSQL — SQLite has no RLS, and that is how the policy stayed fail-open fo
 without a test noticing. CI starts a PostgreSQL service; locally:
 
 ```bash
-docker run -d --name choregos-test-pg -p 55433:5432 \
-  -e POSTGRES_USER=choregos -e POSTGRES_PASSWORD=choregos -e POSTGRES_DB=choregos_test postgres:16-alpine
-TRANIBOR_TEST_DATABASE_URL=postgresql+asyncpg://choregos:choregos@127.0.0.1:55433/choregos_test \
+docker run -d --name tranibor-test-pg -p 55433:5432 \
+  -e POSTGRES_USER=tranibor -e POSTGRES_PASSWORD=tranibor -e POSTGRES_DB=tranibor_test postgres:16-alpine
+TRANIBOR_TEST_DATABASE_URL=postgresql+asyncpg://tranibor:tranibor@127.0.0.1:55433/tranibor_test \
   uv run pytest apps/api/tests/test_rls_postgres.py apps/api/tests/test_events_postgres.py -q
 ```
 
@@ -829,7 +829,7 @@ virtualenv, and the platform runs as `community` without a word — only the sta
 it, and only if `global.edition: enterprise` was set. On those images, write
 `pip --python /app/.venv/bin/python install …`. `tests/packaging/test_image_ee.py` builds a real
 image FROM a community one and checks the edition the platform reports
-(`TRANIBOR_IMAGES_CE=choregos-api:local,choregos-orchestrator:local`).
+(`TRANIBOR_IMAGES_CE=tranibor-api:local,tranibor-orchestrator:local`).
 ## Shipping a schema from an extension
 
 The migrations live **inside** the `tranibor_api` package and are run by one command, the one the
@@ -942,9 +942,9 @@ PostgreSQL with the schema migrated by `python -m tranibor_api.migrate` and a **
 (a superuser ignores RLS whatever the policies say):
 
 ```sh
-docker run -d --name pg -e POSTGRES_USER=choregos -e POSTGRES_PASSWORD=choregos \
-  -e POSTGRES_DB=choregos_test -p 5432:5432 postgres:16-alpine
-TRANIBOR_TEST_DATABASE_URL=postgresql+asyncpg://choregos:choregos@localhost:5432/choregos_test \
+docker run -d --name pg -e POSTGRES_USER=tranibor -e POSTGRES_PASSWORD=tranibor \
+  -e POSTGRES_DB=tranibor_test -p 5432:5432 postgres:16-alpine
+TRANIBOR_TEST_DATABASE_URL=postgresql+asyncpg://tranibor:tranibor@localhost:5432/tranibor_test \
 TRANIBOR_TEST_SUITE_ON_POSTGRES=1 uv run pytest apps/api/tests
 ```
 
@@ -1028,7 +1028,7 @@ releases, the documentation site, the security contact, the agent's commit addre
 repository and signed index) is defined once, in `packages/core/src/tranibor_core/publishing.json`
 ([ADR 0156](adr/0156-the-publishing-identity-is-one-file.md)).
 
-- In Python, read `tranibor_core.publishing.PUBLISHING` (`PUBLISHING.image("choregos-runner", tag)`,
+- In Python, read `tranibor_core.publishing.PUBLISHING` (`PUBLISHING.image("tranibor-runner", tag)`,
   `PUBLISHING.releases`, `PUBLISHING.signing_identity(ref)`, …); in the console, `@/lib/publishing`.
   Never write one of its values in code: `tests/tools/test_publishing_identity.py` refuses it.
 - A file that cannot read JSON (a chart's values, a policy, a workflow, a Dockerfile, a page of

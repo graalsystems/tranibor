@@ -1,4 +1,4 @@
-"""S88-02 (ADR 0230 §10): what a distilled principle states is checked against what it cites, and a skill
+"""S88-02 (ADR 0246 §10): what a distilled principle states is checked against what it cites, and a skill
 whose sources disagree says where, in the documents' own words, instead of choosing.
 
 Each test names the mechanism it holds; each is red with that mechanism removed."""

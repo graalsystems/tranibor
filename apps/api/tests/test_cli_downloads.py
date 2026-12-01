@@ -474,7 +474,7 @@ def test_install_sh_installs_the_verified_binary_into_local_bin(
 
 
 @needs_posix_and_curl
-def test_install_sh_replaces_an_earlier_choregos_with_the_link(
+def test_install_sh_replaces_an_earlier_tranibor_with_the_link(
     live_instance: dict[str, Any], tmp_path: Path
 ) -> None:
     home = tmp_path / "home"

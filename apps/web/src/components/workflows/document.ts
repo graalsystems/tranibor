@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { Workflow, WorkflowActor, WorkflowDecisionActor, WorkflowDecisionQuestion } from "@choregos/contracts/schemas";
+import type { Workflow, WorkflowActor, WorkflowDecisionActor, WorkflowDecisionQuestion } from "@tranibor/contracts/schemas";
 
 /** The workflow as the engine read it (`document` of a validation, ADR 0112). */
 export type WorkflowDocument = Workflow;

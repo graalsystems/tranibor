@@ -46,7 +46,7 @@ async def test_only_active_workflows_count(client: AsyncClient, admin: str) -> N
     """A train-taking workflow published then deactivated no longer gives the project a train."""
     created = await _project(client, "hr-2", "joiners-leavers")
     pid = created["id"]
-    yaml = """apiVersion: choregos/v1
+    yaml = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: shipping, version: 1 }
 initial: open

@@ -39,7 +39,7 @@ import pytest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 DOCKERFILE = ROOT / "docker" / "api.Dockerfile"
-#: The CE images to exercise, e.g. `choregos-api:local,choregos-orchestrator:local`.
+#: The CE images to exercise, e.g. `tranibor-api:local,tranibor-orchestrator:local`.
 IMAGES_CE = [i.strip() for i in os.environ.get("TRANIBOR_IMAGES_CE", "").split(",") if i.strip()]
 
 

@@ -20,7 +20,7 @@ pytestmark = pytest.mark.asyncio
 
 HISTORIES = pathlib.Path(__file__).resolve().parents[4] / "tests" / "replay" / "histories"
 
-TO_DEV = """apiVersion: choregos/v1
+TO_DEV = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: to-dev, version: 1 }
 actors:

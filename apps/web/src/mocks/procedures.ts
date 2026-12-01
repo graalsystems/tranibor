@@ -39,14 +39,14 @@ const PLUGIN_PROCEDURES: Procedure[] = [
         key: "at",
         title: "At ServiceNow",
         markdown:
-          "1. **The integration user**: `choregos.integration`, **Web service access only**.\n" +
+          "1. **The integration user**: `tranibor.integration`, **Web service access only**.\n" +
           "2. **The OAuth inbound integration** (client credentials), its **OAuth Application User** the integration user.\n" +
           "3. **The Business Rule** on **Incident**, after insert and update, posting to the webhook address below.",
       },
       {
         key: "permissions",
         title: "Permissions",
-        markdown: "A custom role `choregos_integration` holding table ACLs only: no `admin`, no `itil`.",
+        markdown: "A custom role `tranibor_integration` holding table ACLs only: no `admin`, no `itil`.",
       },
       {
         key: "in_choregos",
@@ -65,7 +65,7 @@ const PLUGIN_PROCEDURES: Procedure[] = [
       },
     ],
     values: {
-      "plugin_webhook_url:servicenow/servicenow": "https://choregos.example.com/api/v1/webhooks/plugins/acme/servicenow/servicenow",
+      "plugin_webhook_url:servicenow/servicenow": "https://tranibor.example.com/api/v1/webhooks/plugins/acme/servicenow/servicenow",
     },
     egress: ["<instance>.service-now.com"],
     fields: {

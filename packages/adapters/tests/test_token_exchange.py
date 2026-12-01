@@ -15,7 +15,7 @@ from tranibor_adapters.token_exchange import (
 
 def _client(idp: FakeIdentityProvider) -> TokenExchangeClient:
     return TokenExchangeClient(
-        ENDPOINT, client_id="choregos", client_secret="s3cret", transport=idp.transport()
+        ENDPOINT, client_id="tranibor", client_secret="s3cret", transport=idp.transport()
     )
 
 
@@ -27,7 +27,7 @@ async def test_the_exchange_sends_the_rfc_8693_request_and_returns_the_persons_t
     assert (
         form["subject_token_type"] == TOKEN_TYPE_ACCESS and form["requested_token_type"] == TOKEN_TYPE_ACCESS
     )
-    assert form["audience"] == "iris-mcp" and form["client_id"] == "choregos"
+    assert form["audience"] == "iris-mcp" and form["client_id"] == "tranibor"
     claims = claims_of(issued.access_token)
     assert (
         claims["sub"] == "sub-1"

@@ -11,7 +11,7 @@
  * paste, and a client secret never appears here.
  */
 
-import type { Integrations } from "@choregos/contracts/api";
+import type { Integrations } from "@tranibor/contracts/api";
 
 export type ClientId =
   | "claude-code"

@@ -20,7 +20,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
 const asking = {
   user_code: "ABCD-EFGH",
   client_kind: "cli" as const,
-  client_name: "choregos 0.27.8 on laptop",
+  client_name: "tranibor 0.27.8 on laptop",
   org: "acme",
   expires_at: "2026-11-16T14:00:00Z",
 };
@@ -47,7 +47,7 @@ describe("the device sign-in page", () => {
   it("names what is asking, and nothing is approved before the click", async () => {
     show();
     expect(
-      await screen.findByText(/choregos 0.27.8 on laptop \(the command line\)/),
+      await screen.findByText(/tranibor 0.27.8 on laptop \(the command line\)/),
     ).toBeTruthy();
     expect(screen.getByText("acme")).toBeTruthy();
     expect(api.decideDeviceRequest).not.toHaveBeenCalled();

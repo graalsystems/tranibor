@@ -333,7 +333,7 @@ function ReaderBar({ reader, frames, story }: { reader: ReturnType<typeof useRea
               max={frames.length - 1}
               value={reader.index}
               onChange={(event) => reader.goTo(Number(event.target.value))}
-              className="flex-1 accent-[var(--choregos-accent)]"
+              className="flex-1 accent-[var(--tranibor-accent)]"
               aria-label="Moment of the journey"
             />
             <span className="whitespace-nowrap font-mono" data-testid="journey-moment">
@@ -426,7 +426,7 @@ function Diagram({
             {(
               [
                 ["taken", SENT_BACK_COLOUR],
-                ["structure", "var(--choregos-line-strong)"],
+                ["structure", "var(--tranibor-line-strong)"],
               ] as const
             ).map(([name, colour]) => (
               <marker
@@ -456,7 +456,7 @@ function Diagram({
                 <path
                   d={segment.d}
                   fill="none"
-                  stroke={active ? COLOUR.running : travelled ? "var(--choregos-ink-muted)" : "var(--choregos-line-strong)"}
+                  stroke={active ? COLOUR.running : travelled ? "var(--tranibor-ink-muted)" : "var(--tranibor-line-strong)"}
                   strokeWidth={active || travelled ? 3 : 2}
                   strokeLinecap="round"
                   // Once crossed, the stretch is drawn: `pathLength` brings its length to 1, the animation does the rest.
@@ -470,7 +470,7 @@ function Diagram({
                   </circle>
                 )}
                 <text
-                  stroke="var(--choregos-surface)"
+                  stroke="var(--tranibor-surface)"
                   strokeWidth={4}
                   paintOrder="stroke"
                   x={label.x}
@@ -478,7 +478,7 @@ function Diagram({
                   textAnchor={label.anchor}
                   fontSize={11}
                   fontWeight={active ? 600 : 400}
-                  fill={active ? COLOUR.running : "var(--choregos-ink-muted)"}
+                  fill={active ? COLOUR.running : "var(--tranibor-ink-muted)"}
                 >
                   <title>{model.name(segment.state)}</title>
                   {truncate(
@@ -505,7 +505,7 @@ function Diagram({
                 <path
                   d={route.d}
                   fill="none"
-                  stroke={taken.times > 0 ? SENT_BACK_COLOUR : "var(--choregos-line-strong)"}
+                  stroke={taken.times > 0 ? SENT_BACK_COLOUR : "var(--tranibor-line-strong)"}
                   strokeWidth={taken.times > 0 ? 2.5 : 1.5}
                   strokeDasharray={taken.times > 0 ? undefined : "4 5"}
                   opacity={taken.times > 0 ? 1 : 0.55}
@@ -521,7 +521,7 @@ function Diagram({
                     the ones it took. */}
                 {((taken.times > 0 && arc.kind === "loop") || (structural && arc.kind !== "back")) && (
                   <text
-                    stroke="var(--choregos-surface)"
+                    stroke="var(--tranibor-surface)"
                     strokeWidth={4}
                     paintOrder="stroke"
                     x={route.label.x}
@@ -529,7 +529,7 @@ function Diagram({
                     textAnchor="middle"
                     fontSize={11}
                     fontWeight={600}
-                    fill={taken.times > 0 ? SENT_BACK_COLOUR : "var(--choregos-ink-muted)"}
+                    fill={taken.times > 0 ? SENT_BACK_COLOUR : "var(--tranibor-ink-muted)"}
                     data-testid={`arc-label-${arc.key}`}
                   >
                     {arc.label}
@@ -595,7 +595,7 @@ function EndMark({ point, atteinte = false }: { point: Point; atteinte?: boolean
       width={6}
       height={40}
       rx={3}
-      fill={atteinte ? COLOUR.done : "var(--choregos-ink-muted)"}
+      fill={atteinte ? COLOUR.done : "var(--tranibor-ink-muted)"}
     />
   );
 }
@@ -629,7 +629,7 @@ function Box({
   const colour = structural ? KIND_STROKE[step.kind] : COLOUR[state.status];
   const alive = state.status === "running" || state.status === "waiting";
   const filled = structural || state.status !== "upcoming";
-  const fill = structural ? "var(--choregos-surface)" : statusFill(state.status);
+  const fill = structural ? "var(--tranibor-surface)" : statusFill(state.status);
   const { x, y } = point;
   return (
     <g data-step={step.id} data-status={state.status}>
@@ -644,7 +644,7 @@ function Box({
           className={state.status === "waiting" ? "journey-pulse-slow" : "journey-pulse"}
         />
       )}
-      {chosen && <circle cx={x} cy={y} r={RADIUS + 7} fill="none" stroke="var(--choregos-focus)" strokeWidth={2} />}
+      {chosen && <circle cx={x} cy={y} r={RADIUS + 7} fill="none" stroke="var(--tranibor-focus)" strokeWidth={2} />}
       {step.kind === "platform" ? (
         <rect
           x={x - RADIUS + 1}
@@ -683,12 +683,12 @@ function Box({
         <circle cx={x} cy={y} r={RADIUS} fill={fill} stroke={colour} strokeWidth={3} className="journey-shape" />
       )}
       {step.kind === "human" ? (
-        <g fill={filled ? colour : "var(--choregos-ink-muted)"}>
+        <g fill={filled ? colour : "var(--tranibor-ink-muted)"}>
           <circle cx={x} cy={y - 3.5} r={3.4} />
           <path d={`M ${x - 6.5} ${y + 7} Q ${x} ${y - 1.5} ${x + 6.5} ${y + 7} Z`} />
         </g>
       ) : step.kind === "train" ? (
-        <g fill={filled ? colour : "var(--choregos-ink-muted)"}>
+        <g fill={filled ? colour : "var(--tranibor-ink-muted)"}>
           {[-7, 0, 7].map((dx) => (
             <circle key={dx} cx={x + dx} cy={y} r={2.2} />
           ))}

@@ -33,7 +33,12 @@ from ..db.session import session_scope
 from ..rbac import Permission, Principal
 from .budgets import start_of_month
 
-CAP_KEYS = ("per_conversation_usd", "per_user_month_usd", "per_installation_month_usd")
+CAP_KEYS = (
+    "per_conversation_usd",
+    "per_user_month_usd",
+    "per_installation_month_usd",
+    "per_task_run_usd",
+)
 
 
 def holds(principal: Principal, permission: Permission, org: str, row: AssistantInstallation) -> bool:

@@ -80,6 +80,44 @@ class AgentMissingAccount(Dto):
     connect_url: str
 
 
+StepKind = Literal["read", "search", "knowledge", "web", "file", "propose", "research"]
+SourceKind = Literal["work_item", "run", "artifact", "document", "web", "file"]
+#: What a client may ask a streamed turn to add (`ConversationMessageCreate.events`).
+StreamedEvent = Literal["steps", "sources", "proposals"]
+
+
+class AgentStep(Dto):
+    """One thing the assistant did during a turn, as plain words (S63-52, ADR 0235): a label, never the
+    tool's name nor what it returned. The `step` event and `messages[].steps[]` carry the same shape."""
+
+    id: str
+    kind: StepKind
+    label: str
+    url: str | None = None
+    state: Literal["started", "done", "failed"] = "done"
+
+
+class AgentSource(Dto):
+    """A numbered source of the answer: what the turn read and may cite as `[n]`."""
+
+    n: int
+    kind: SourceKind
+    title: str
+    version: str | None = None
+    url: str
+    read_at: datetime
+
+
+class AgentReach(Dto):
+    """What the turn actually read, counted by the server (not by the model): `Searched: 3 projects,
+    5 bases`. Every count is of distinct things read."""
+
+    projects: int = 0
+    work_items: int = 0
+    bases: int = 0
+    web_pages: int = 0
+
+
 class AgentResponse(Dto):
     """The Responses API's shape, the part a client reads."""
 
@@ -98,6 +136,9 @@ class AgentResponse(Dto):
     citations: list[AgentCitation] = Field(default_factory=list)
     pending_actions: list[AgentPendingAction] = Field(default_factory=list)
     missing_accounts: list[AgentMissingAccount] = Field(default_factory=list)
+    #: The numbered sources the turn read (S63-52): `[n]` in the text is `sources[n - 1]`. `citations` stays.
+    sources: list[AgentSource] = Field(default_factory=list)
+    reach: AgentReach = Field(default_factory=AgentReach)
 
 
 class AgentDelta(Dto):
@@ -146,6 +187,14 @@ class ConversationSummary(Dto):
     agent_version: int
     #: The installation of the assistant, when it is one.
     installation_id: str | None = None
+    #: What it is about (ADR 0230): everything (`organisation`), one project or one work item.
+    scope_kind: Literal["organisation", "project", "work_item"] = "organisation"
+    #: The project's id or the work item's id, never a name or a key (they can be renamed).
+    scope_ref: str | None = None
+    #: The project's name or the work item's title, for a list; null for `organisation`.
+    scope_name: str | None = None
+    #: Actions this conversation proposed that wait for the person's Confirm or Cancel.
+    pending_proposals: int = 0
     #: The slug of the organisation the conversation belongs to, and of the assistant's installation in it:
     #: with them a screen reaches the assistant's memory and the organisation's routes from any conversation.
     org: str | None = None
@@ -162,6 +211,9 @@ class ConversationSummary(Dto):
 class ConversationMessage(Dto):
     role: Literal["user", "assistant"]
     content: str
+    #: What the assistant did to answer, and the sources it numbered (S63-52): on an answer only.
+    steps: list[AgentStep] = Field(default_factory=list)
+    sources: list[AgentSource] = Field(default_factory=list)
 
 
 class Conversation(ConversationSummary):
@@ -183,6 +235,28 @@ class ConversationMessageCreate(Dto):
     stream: bool = False
     #: The turn keeps running, and is booked once, when the client that sent it goes away (ADR 0154 §4, G2).
     detach: bool = False
+    #: Extra events a streamed turn sends (S63-52, ADR 0235): `step`, `source` and `proposal`. Without it the
+    #: stream is what it always was.
+    events: list[StreamedEvent] | None = None
+    #: Files of this discussion (`POST …/files`) the person attaches to the message: the turn is told each
+    #: one's name, title and outline, never its bytes (S63-69, ADR 0237). Additive and optional.
+    files: list[str] | None = Field(default=None, max_length=20)
+
+
+class ConversationFile(Dto):
+    """One file of a discussion (S63-69, ADR 0237): `state` is `ready`, or `failed` with `error`."""
+
+    id: str
+    filename: str
+    size: int
+    created_at: datetime
+    state: Literal["ready", "failed"]
+    title: str | None = None
+    error: str | None = None
+
+
+class ConversationFileList(Dto):
+    items: list[ConversationFile]
 
 
 class ConversationFeedbackCreate(Dto):

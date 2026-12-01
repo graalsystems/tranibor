@@ -11,7 +11,7 @@
 # A refusal sends the work back with its reason (`human_feedback`). A red CI after the pull request
 # approval goes to the fixer, then the pull request asks for approval again: what changed was not seen.
 # Staging first, with no approval; production next, under the captain.
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: dev-complex

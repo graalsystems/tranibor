@@ -79,7 +79,9 @@ contents:
 - **Templates** have a `manifest.yaml` that matches `template.schema.json`. A template whose project
   tracker is a server of the plugin says `requires.connectors.tracker: plugin:<plugin>/<server>`; the
   server must be one of the same plugin and declare `implements: [tracker]` (see
-  [The tracker profile](#the-tracker-profile)).
+  [The tracker profile](#the-tracker-profile)). It may instead give a list of trackers, in order of
+  preference, such as `[plugin:servicenow/servicenow, servicenow]` (ADR 0233); every `plugin:` choice of
+  the list is checked the same way.
   A template may ship the knowledge bases its agents read (`defaults.knowledge`, see
   [Knowledge bases](#knowledge-bases)); a source that reads a template input must name an input the
   template declares.
@@ -396,6 +398,11 @@ A knowledge need (`knowledge: [{name, bind: {description, required}}]`, S66-12,
 [ADR 0159](adr/0159-an-assistant-may-read-the-organisation-s-knowledge-bases-by-reference.md)) is bound to
 existing knowledge bases of the organisation, by reference: one `assistant_knowledge_bindings` row per base,
 nothing copied, and the base keeps its owners, grants, reach, sources and serving mode.
+
+A third form, `knowledge: [{reach: person}]` (S63-71, additive, ADR 0168), names no base: at each turn the
+assistant is offered every base the person asking may read, minus those an administrator hid from Ask
+(`hidden_from_ask`) and discussion files, ranked by the project in focus, searching at most 8 per call and
+naming the ones it left out. Permissions are per base, not per document.
 
 - **Binding.** At install, `knowledge_bindings: {name: [base slug, ...]}` in the body of
   `POST /orgs/{org}/assistants`; later, `PUT /orgs/{org}/assistants/{slug}/knowledge-bindings/{name}` with
@@ -781,6 +788,7 @@ An organisation administrator installs, upgrades and uninstalls (ADR 0074); ever
 
 ```
 GET    /api/v1/orgs/{org}/plugins
+POST   /api/v1/orgs/{org}/plugins/check-updates  # the same list, its sources' indexes read now
 POST   /api/v1/orgs/{org}/plugins/install        {"source": "tranibor", "name": "hello", "version": "^1"}
 POST   /api/v1/orgs/{org}/plugins/{name}/upgrade {"version": "1.1.0"}   # absent: the newest
 DELETE /api/v1/orgs/{org}/plugins/{name}
@@ -790,6 +798,21 @@ POST   /api/v1/orgs/{org}/plugin-approvals/{id}/approve
 
 In the console: **Library → Plugins** (sources, what they offer, what is installed, the requests waiting
 for a second administrator).
+
+**How a new version shows.** Each installed plugin's `latest` is the newest version its source's index
+offers to this core, as the API last read that index; the console shows it as "X available" with an
+"Upgrade to X" button. The list never waits for a source: each API replica keeps each remote index ten
+minutes, reads every remote index when it starts and every ten minutes after (`index_refresh_loop`), so a
+newly published version shows within ten minutes whether or not anybody opened the page. **Check for
+updates** (`POST …/plugins/check-updates`, the administrator's) reads the indexes of the installed
+plugins' sources at once and answers the list; a source read in the last thirty seconds is not read again.
+The offline directory is read at every listing. The **Sources** section reads every index at each display.
+
+**Where the MCP servers are.** A card lists what the plugin itself brought. A profile plugin (`dns`,
+`identity`, `gitops`…) brings the profile, the agents, skills, templates and evals, and no server: its
+servers are in the plugins that implement the profile (`dns-ovh`, `identity-keycloak`, `gitops-argocd`…),
+whose cards list them under *Servers* with their instances. An agent that calls an organisation's
+connector (GitHub, Jira…) names it in its spec; the plugin does not bring it.
 
 `source` is one the deployment declares ([Sources and trust](#sources-and-trust)), or `offline`; the
 version is exact or a range, and the newest version inside it that this core admits is installed. Every
@@ -932,8 +955,8 @@ DELETE /orgs/{org}/plugins/{plugin}/servers/{server}/instances/{name} → 204
 ```
 
 - **A name** is `^[a-z][a-z0-9-]{1,47}$` and unique among the organisation's connectors (any connector, not
-  only a plugin's): 409 otherwise. (ADR 0224 writes `{0,47}`; a one-letter name would not be a valid path of
-  the connector routes, which need two letters, so the contract asks for two.)
+  only a plugin's): 409 otherwise. (A one-letter name would not be a valid path of the connector routes, which need
+  two letters; ADR 0224 §3 was amended to say so.)
 - **Each instance is its own organisation connector**, `unconfigured` until its configuration satisfies the
   server's schema: its own configuration and sealed secrets (ADR 0058), its own `_server_token`, its own
   `ConnectorOperation` rows at the floor of the declaration (so policies, groups and prices are set per
@@ -1129,7 +1152,10 @@ approval).
 - **A project's tracker.** A template that says `requires.connectors.tracker: plugin:<plugin>/<server>`
   gives a project born from it the tracker connector `{type: plugin, config: {plugin, server}}`; the
   creation is a 422 while the plugin is not installed in the organisation or the server is not
-  `deployed` (configure it first). `PUT /projects/{id}/connectors/tracker` with `type: plugin` checks
+  `deployed` (configure it first). A template that lists several trackers (ADR 0233) gives the project the
+  first one the organisation can use: a plugin's server that does not run is passed over, a core tracker
+  type (say `servicenow`, ADR 0228) is always usable and wires nothing, the project's tracker being then set
+  with its settings like Jira's; the creation is a 422 only when no choice can be used, naming each reason. `PUT /projects/{id}/connectors/tracker` with `type: plugin` checks
   the same and accepts `plugin` and `server` only: where the server answers and its token are read from
   the organisation's connector each time the adapter is built, never typed nor stored on the project.
 - **Webhooks.** A procedure gives `{{plugin_webhook_url:<plugin>/<server>}}`; the system posts its
@@ -1225,11 +1251,27 @@ is sound and not complete: it refuses what it cannot show to be inside, and the 
 the direction and the path (`list_notes of notes/notes@1, input does not accept what the profile
 accepts: /limit: maximum is 100 for the server but 200 for the profile`).
 
+**`pattern` and `format` are compared as text, not by meaning.** A bound (`minimum`, `maxLength`...) is
+compared by value, but a server's `pattern` or `format` must be **equal** to the profile's: a regex that
+accepts the same strings written another way (`^[a-z][-a-z0-9]*$` for `^[a-z][a-z0-9-]*$`), a stricter one,
+or a `format` another implies, is refused, though it may conform (the check is sound, not complete, and
+never evaluates a regex). When a profile constrains a string with a `pattern` or a `format`, **copy the
+profile's schema for that property into the server's `input_schema` and `output_schema`** instead of
+rewriting it. The message says it: ``/tag: `pattern` is '...' for the server but '...' for the profile
+(`pattern` is compared as written, not by meaning: copy the profile's)``. No richer comparison is planned.
+
 The profile of another plugin is a file: pass its plugin directory (or a folder of them) with
 `--profiles-from`. Without it the profile is not checked and validate says so. At install, the check runs
 again against the profiles stored with the **installed** version of the plugin that declares them, so a
 server proven against one version is refused if the organisation holds another that it does not keep. An
-upgrade of the declaring plugin does not re-check the servers installed earlier (not yet).
+upgrade of the declaring plugin re-checks, in the same way, every installed server (of any plugin) that
+`implements` one of its profiles, against the profiles of the version being installed and the range its
+plugin `requires`. A server that no longer keeps one makes the upgrade a **409** whose detail and
+`servers` extension name each server and why (`server `shelf/shelf`: ... /limit: maximum is 500 for the
+server but 1000 for the profile`); nothing is written, and the same check runs when the upgrade waits
+for a second approval. Move the server first (upgrade the implementing plugin to a version that keeps both the
+installed and the new profile, or uninstall it), then upgrade the declaring plugin: a silent drift would break the
+agents bound to the profile.
 
 ## Default plugins
 

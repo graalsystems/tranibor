@@ -85,7 +85,7 @@ def stage_input(tmp_path: Path) -> StageInput:
         work_item=WorkItemRef(key="northwind/conformance#1", title="create hello.py and its test"),
         transition=TransitionRef(id="t-implement", role="implement", **{"from": "ready"}, to="in_progress"),
         delivery=StageDelivery(
-            repo=Repository(url=str(tmp_path), base_branch="main", work_branch="choregos/1")
+            repo=Repository(url=str(tmp_path), base_branch="main", work_branch="tranibor/1")
         ),
         agent=AgentRef(backend="claude-code", launch=LaunchSpec(command=[sys.executable, str(FAKE_AGENT)])),
         model=ModelRef(
@@ -123,7 +123,7 @@ async def run_suite(backend_name: str, stage_input: StageInput, workspace: Path)
                     {"path": "interdit.py", "content": "x = 1\n"},
                 ],
                 "result": {
-                    "schema": "choregos/StageResult/v1",
+                    "schema": "tranibor/StageResult/v1",
                     "status": "done",
                     "summary": "hello.py created",
                     "evidence": {"tests_passed": True, "tests_run": 1},

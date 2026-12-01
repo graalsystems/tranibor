@@ -1,7 +1,7 @@
 """The GitLab adapter against gitlab.com (S13-04).
 
 What the simulated-transport tests cannot prove: that GitLab accepts our requests. This one
-creates an issue in a sandbox project, takes it through a full Choregos cycle, and closes it
+creates an issue in a sandbox project, takes it through a full Tranibor cycle, and closes it
 again. It only touches the project it is given.
 """
 
@@ -42,7 +42,7 @@ async def test_full_cycle_on_a_real_ticket(tracker: GitLabTracker) -> None:
     """Creation, read, scoped label, rewritten follow-up note, fields, candidates."""
     key = await tracker.create_item(
         NewItem(
-            title="[choregos] adapter validation",
+            title="[tranibor] adapter validation",
             body="Ticket created by `tests/live`. Closed at the end of the test.",
             labels=["agent-ready"],
         )
@@ -50,7 +50,7 @@ async def test_full_cycle_on_a_real_ticket(tracker: GitLabTracker) -> None:
     assert key.endswith("#1") or "#" in key
 
     item = await tracker.fetch_item(key)
-    assert item.title == "[choregos] adapter validation"
+    assert item.title == "[tranibor] adapter validation"
     assert "agent-ready" in item.labels
     assert item.url and item.url.startswith("http")
 
@@ -65,7 +65,7 @@ async def test_full_cycle_on_a_real_ticket(tracker: GitLabTracker) -> None:
 
     # A single follow-up comment, rewritten (§4.3).
     def track(step: str) -> str:
-        return f"### Choregos\n\n| Step | Status |\n| --- | --- |\n| {step} | ✅ |"
+        return f"### Tranibor\n\n| Step | Status |\n| --- | --- |\n| {step} | ✅ |"
 
     await tracker.upsert_status_comment(key, track("implement"))
     await tracker.upsert_status_comment(key, track("verify"))

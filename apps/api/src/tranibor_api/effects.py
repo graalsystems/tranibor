@@ -14,10 +14,11 @@ refusal nor a failure to retry, never compensated automatically.
 
 The core ships `connector.call`, an operation of an organisation connector (ADR 0034), `check`
 (alias `verifier`), a control with no effect outside, and `work_item.file`, a work item filed in another
-project of the organisation through its tracker (ADR 0197); an extension declares its own. An effect's
-parameters are rendered in isolated Jinja, with those of the action (`params`) and the results of
-the effects already done (`effects`): an onboarding's second effect adds to the groups the account
-the first one created.
+project of the organisation through its tracker (ADR 0197), and `tracker.update`, fields and a note
+written on the action's own work item through its project's tracker (ADR 0232); an extension declares its
+own. An effect's parameters are rendered in isolated Jinja, with those of the action (`params`) and the
+results of the effects already done (`effects`): an onboarding's second effect adds to the groups the
+account the first one created.
 
 The French names this module had before 0.21 (`effets.py`, `declarer_un_effet`...) were removed in
 0.24.0 (S45-49).
@@ -489,6 +490,52 @@ async def _file_work_item(ctx: EffectContext, params: dict[str, Any]) -> dict[st
     return {"project": slug, "key": filed.tracker_key, "url": filed.url, "work_item_id": filed.id}
 
 
+async def _update_tracker_item(ctx: EffectContext, params: dict[str, Any]) -> dict[str, Any]:
+    """`tracker.update` (ADR 0232): fields and a note written on the action's OWN work item, through its
+    project's tracker (Jira, GitHub, GitLab, Azure Boards, ServiceNow, a plugin's), with the adapter's own
+    rules: ServiceNow writes its updatable fields only, never `priority`, and a note is a work note.
+
+    `fields` goes through the adapter's `set_fields`, which writes the same values again harmlessly; the
+    `note` through `upsert_status_comment` under a marker of the effect's key, so a replayed effect leaves
+    one note. A field the tracker refuses refuses the action. An internal tracker holds the item in the
+    platform already: nothing is written outside, and the effect says so. No compensation: a tracker keeps
+    no earlier value to restore, so a workflow puts this effect last."""
+    from tranibor_adapters.errors import ConfigurationError
+    from tranibor_contracts import ActionStatus, wire
+
+    from .db.models import WorkItem
+    from .services.tickets import project_tracker
+
+    approved = {ActionStatus.APPROVED.value, ActionStatus.RUNNING.value, ActionStatus.AWAITING_EVIDENCE.value}
+    if ctx.action.status not in approved:
+        raise EffectRefused(
+            f"tracker.update: the action is {ctx.action.status}, not approved — nothing is written"
+        )
+    fields = params.get("fields") or {}
+    if not isinstance(fields, dict):
+        raise EffectRefused("tracker.update: `fields` is a mapping of a field's name to its value")
+    note = str(params.get("note") or "").strip()
+    if not fields and not note:
+        raise EffectRefused("tracker.update needs `fields` or a `note`")
+    item = await ctx.session.get(WorkItem, ctx.action.work_item_id) if ctx.action.work_item_id else None
+    if item is None or item.project_id != ctx.project.id or not item.tracker_key:
+        raise EffectRefused("tracker.update: the action has no work item of this project to write on")
+    row, adapter = await project_tracker(ctx.session, ctx.project)
+    written = {"key": item.tracker_key, "fields": sorted(str(name) for name in fields), "note": bool(note)}
+    if adapter is None:
+        return {**written, "tracker": "internal", "written": False}
+    try:
+        if fields:
+            await adapter.set_fields(item.tracker_key, {str(name): value for name, value in fields.items()})
+        if note:
+            await adapter.upsert_status_comment(
+                item.tracker_key, note[:8000], wire.marker(f"action:{ctx.key or ctx.action.id}")
+            )
+    except ConfigurationError as refused:
+        raise EffectRefused(f"tracker.update on {item.tracker_key}: {refused}") from refused
+    return {**written, "tracker": row.type if row is not None else "internal", "written": True}
+
+
 def reset() -> None:
     """For tests: only the core's effects remain."""
     _EFFECTS.clear()
@@ -496,6 +543,8 @@ def reset() -> None:
     _EFFECTS["connector.call"] = _connector_call
     _EFFECTS["work_item.file"] = _file_work_item
     _POLICIES["work_item.file"] = "approval"
+    _EFFECTS["tracker.update"] = _update_tracker_item
+    _POLICIES["tracker.update"] = "approval"
     _EFFECTS["check"] = _check
     _POLICIES["check"] = "allowed"
     _EFFECTS["verifier"] = _check  # lang: fr-ok - alias for actions written before S39-11

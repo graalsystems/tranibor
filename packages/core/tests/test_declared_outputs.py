@@ -13,7 +13,7 @@ from tranibor_contracts.workflow import Transition
 from tranibor_core import GateContext, ValidationError, WorkflowEngine, evaluate, parse_workflow
 
 WORKFLOW = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: deck, version: 1 }
 actors:

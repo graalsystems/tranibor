@@ -11,7 +11,7 @@
 #
 # The connectors are the ORGANISATION's, by name: `directory` (identity), `devices` (mdm),
 # `carrier` (shipping), `badge-readers` (access_control), `supplier` (mcp).
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: onboarding

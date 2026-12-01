@@ -1,4 +1,4 @@
-# 0230 — A knowledge base is audited: its health by mechanisms, its conflicts found by a model and decided by a person
+# 0246 — A knowledge base is audited: its health by mechanisms, its conflicts found by a model and decided by a person
 
 - **Status**: proposed, 2026-11-29 (story S88-01;
   [PLAN-2026-11-29-knowledge-quality](../plan/PLAN-2026-11-29-knowledge-quality.md))

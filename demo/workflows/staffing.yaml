@@ -10,7 +10,7 @@
 #   · the ROLES too: `sourcing`, `qualification`. Before 2026-09-24 one had to write
 #     `role: custom` + `playbook: sourcing`, and the board showed "custom" everywhere
 #     (ADR 0012, limit no. 4).
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: staffing

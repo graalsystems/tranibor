@@ -247,7 +247,7 @@ def test_the_default_root_is_the_user_s_own(monkeypatch: pytest.MonkeyPatch) -> 
     import os
 
     monkeypatch.delenv(workspace_module.GIT_DIR_ROOT_VARIABLE, raising=False)
-    assert Path("/var/tmp") / f"choregos-git-{os.getuid()}" == workspace_module.DEFAULT_GIT_DIR_ROOT
+    assert Path("/var/tmp") / f"tranibor-git-{os.getuid()}" == workspace_module.DEFAULT_GIT_DIR_ROOT
     assert git_dir_for(Path("/w")).parent == workspace_module.DEFAULT_GIT_DIR_ROOT
 
 

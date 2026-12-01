@@ -12,7 +12,7 @@ import type * as S from "./schemas";
 /** #rrggbb only: no var(), no name, no alpha, so it is safe to emit as CSS and measurable for contrast */
 export type ThemeColour = string;
 
-/** Sparse overrides of the console's colour roles (the names are the `--choregos-*` custom properties of `theme.css` without the prefix). A role left out keeps the console default. */
+/** Sparse overrides of the console's colour roles (the names are the `--tranibor-*` custom properties of `theme.css` without the prefix). A role left out keeps the console default. */
 export type ThemeTokens = {
   accent?: ThemeColour;
   "accent-hover"?: ThemeColour;
@@ -240,12 +240,12 @@ export type LinkedAccount = {
 };
 
 export type LinkedAccountDeclare = {
-  provider: "github" | "gitlab" | "forgejo";
+  provider?: "github" | "gitlab" | "forgejo";
   /** the instance; by default https://github.com or https://gitlab.com, required for Forgejo */
   base_url?: string | null;
-  /** the forge's numeric user id, never a login */
-  external_id: string;
-  /** display only */
+  /** the forge's numeric user id, never a login; absent, read from the forge's public profile of `login` */
+  external_id?: string | null;
+  /** display only, never matched; without `external_id`, the account the forge is asked for */
   login: string;
 };
 
@@ -409,6 +409,8 @@ export type Project = {
   /** An active workflow of the project has a `via: release_train` transition: only then does the project have trains. */
   has_release_train?: boolean;
   stats?: ProjectStats;
+  /** The notes the project's owners wrote for Ask (markdown, at most 4000 characters); null when there are none. A discussion reads them as data, never as instructions. */
+  assistant_notes?: string | null;
   created_at?: string;
   updated_at?: string;
 };
@@ -445,6 +447,8 @@ export type ProjectUpdate = {
   config?: S.Project;
   /** The `config_revision` the client read; when it is no longer current, the PATCH answers 409 `stale_base` and writes nothing; absent, the last write wins */
   base_revision?: string | null;
+  /** The notes for Ask: absent leaves them as they are, a blank text clears them; only whoever may edit the project's settings writes them */
+  assistant_notes?: string | null;
 };
 
 export type ProvisionRequest = {
@@ -549,7 +553,7 @@ export type GitHubInstallation = {
 };
 
 export type GitHubAppStatus = {
-  /** The deployment has a GitHub App (`CHOREGOS_GITHUB_APP_ID` and key) */
+  /** The deployment has a GitHub App (`TRANIBOR_GITHUB_APP_ID` and key) */
   configured: boolean;
   /** Read from GitHub (`GET /app`), never configured */
   app_slug?: string | null;
@@ -822,7 +826,7 @@ export type McpCatalogueEntry = {
   official: boolean;
   /** one of the modelcontextprotocol reference servers */
   reference: boolean;
-  /** the shipped catalogue, or the operator's own file (CHOREGOS_MCP_CATALOGUE_EXTRA) */
+  /** the shipped catalogue, or the operator's own file (TRANIBOR_MCP_CATALOGUE_EXTRA) */
   origin?: "catalogue" | "site";
   registry_name?: string | null;
   registry_version?: string | null;
@@ -856,7 +860,7 @@ export type McpCatalogueEntry = {
   enablement?: Array<ConnectorEnablement>;
   /** the setup procedure its install shows (`GET /procedures/{id}`): its own, else the generic MCP one (ADR 0067) */
   procedure?: string | null;
-  /** how THIS organisation can install the entry: direct (Choregos holds the credential) and/or gateway (through its MCP gateway, ADR 0105) */
+  /** how THIS organisation can install the entry: direct (Tranibor holds the credential) and/or gateway (through its MCP gateway, ADR 0105) */
   install_routes?: Array<"direct" | "gateway">;
 };
 
@@ -1186,7 +1190,7 @@ export type ActionSettlement = {
 export type ReadinessFix = {
   /** Where it is fixed: a console path, with an `#anchor` to the field */
   href?: string | null;
-  /** Who can do it: the project's owner, the organisation's administrator, the platform's operator, or someone outside Choregos (an identity provider, a vendor) */
+  /** Who can do it: the project's owner, the organisation's administrator, the platform's operator, or someone outside Tranibor (an identity provider, a vendor) */
   by: "project_owner" | "org_admin" | "platform_operator" | "external";
 };
 
@@ -1527,7 +1531,7 @@ export type AcpRuntime = {
 /** An agent written in code (ADR 0063) - an ACP agent in an image the operator named, built from the runner image. */
 export type CodeRuntime = {
   kind: "code";
-  /** the NAME of an image of the operator's `CHOREGOS_AGENT_IMAGES` map, never an image reference */
+  /** the NAME of an image of the operator's `TRANIBOR_AGENT_IMAGES` map, never an image reference */
   image: string;
   /** the argv the runner starts in the image; it speaks ACP on stdio */
   command: Array<string>;
@@ -1587,7 +1591,7 @@ export type HostedRuntime = {
   termination_grace_s?: number;
   /** `none`: the repository is not mounted; `read`: read-only; `write`: the container changes it and the runner commits and pushes */
   workspace?: "none" | "read" | "write";
-  /** non-secret variables; names are upper-case and the `CHOREGOS_`, `FOUNDRY_`, `OPENAI_`, `ANTHROPIC_` prefixes and the proxy variables are refused */
+  /** non-secret variables; names are upper-case and the `TRANIBOR_`, `FOUNDRY_`, `OPENAI_`, `ANTHROPIC_` prefixes and the proxy variables are refused */
   env?: {
     [key: string]: string;
   };
@@ -1597,7 +1601,7 @@ export type HostedRuntime = {
 
 export type HostedImageSource = {
   type: "image";
-  /** an image reference under a prefix of the operator's `CHOREGOS_HOSTED_REGISTRIES` */
+  /** an image reference under a prefix of the operator's `TRANIBOR_HOSTED_REGISTRIES` */
   ref: string;
   /** filled by the API at publication: what `ref` resolved to; runs pull `ref@digest` */
   digest?: string | null;
@@ -1693,6 +1697,42 @@ export type AgentResponse = {
   pending_actions?: Array<AgentPendingAction>;
   /** The accounts a tool of the turn needed and the person has not connected, with where to connect them (G1). */
   missing_accounts?: Array<AgentMissingAccount>;
+  /** S63-52: what the turn read and numbered; `[n]` in `output_text` is the source numbered n. Citations are kept. */
+  sources?: Array<AgentSource>;
+  reach?: AgentReach;
+};
+
+/** S63-52: the `step` event: one call of the turn in plain words (a label, never content). */
+export type AgentStep = {
+  id: string;
+  kind: "read" | "search" | "knowledge" | "web" | "file" | "propose" | "research";
+  label: string;
+  url?: string | null;
+  state: "started" | "done" | "failed";
+};
+
+/** S63-52: the `source` event, and an element of `sources`: a result the turn read, numbered within the turn. */
+export type AgentSource = {
+  n: number;
+  kind: "work_item" | "run" | "artifact" | "document" | "web" | "file";
+  title: string;
+  version?: string | null;
+  url: string;
+  read_at: string;
+};
+
+/** S63-52: the `proposal` event: a write the assistant proposed; the person decides in the console. */
+export type AgentProposal = {
+  action_id: string;
+  summary: string;
+};
+
+/** S63-52: what the turn actually read, counted by the server (not by the model). */
+export type AgentReach = {
+  projects?: number;
+  work_items?: number;
+  bases?: number;
+  web_pages?: number;
 };
 
 /** A passage or document a knowledge tool returned in the turn: what the assistant was given to cite (ADR 0139 §3). */
@@ -1760,6 +1800,14 @@ export type ConversationSummary = {
   agent: string;
   agent_version: number;
   installation_id?: string | null;
+  /** what the discussion is about (ADR 0230): everything, one project, one work item */
+  scope_kind?: "organisation" | "project" | "work_item";
+  /** the project's id or the work item's id (ids, never names: a slug or a key can be renamed); null for `organisation` */
+  scope_ref?: string | null;
+  /** the project's name or the work item's key and title, for a list */
+  scope_name?: string | null;
+  /** actions this conversation proposed that wait for the person's Confirm or Cancel */
+  pending_proposals?: number;
   /** the slug of the organisation the conversation belongs to */
   org?: string | null;
   /** the slug of the assistant's installation in that organisation, when it is one */
@@ -1776,6 +1824,10 @@ export type ConversationSummary = {
 export type ConversationMessage = {
   role: "user" | "assistant";
   content: string;
+  /** S63-52: the labels of what the turn did, for the answer it gave. */
+  steps?: Array<AgentStep>;
+  /** S63-52: what the answer read, numbered as its `[n]`. */
+  sources?: Array<AgentSource>;
 };
 
 /** A conversation with what was said in it; the system message and the tool traffic are not shown. */
@@ -1795,8 +1847,12 @@ export type ConversationPage = {
 export type ConversationMessageCreate = {
   input: string;
   stream?: boolean;
+  /** S63-52: opt in to the `step`, `source` and `proposal` events of the stream. Absent: the stream carries none of them. */
+  events?: Array<"steps" | "sources" | "proposals"> | null;
   /** ADR 0154 §4, G2. The turn keeps running, and is booked once, when the client that sent it goes away; its progress is read from `GET /me/conversations/{id}/events` and its answer from `GET /me/conversations/{id}`. A client that stays receives the same answer as without it. */
   detach?: boolean;
+  /** S63-69, ADR 0237. Ids of files of this discussion (`POST /me/conversations/{id}/files`) the person attaches to the message. The turn is told each one's name, title and outline, never its bytes. Optional and additive; an id that is not a file of the discussion is 422. */
+  files?: Array<string> | null;
 };
 
 /** A thumb on one answer of a session (S63-17, ADR 0140). */
@@ -2994,7 +3050,7 @@ export type BuiltinMcpServer = {
 export type BuiltinAgent = {
   role: string;
   playbook: string;
-  /** `package`, `plugin` (a plugin's extension declared the role) or `deployment` (`CHOREGOS_PLAYBOOKS_DIR`). */
+  /** `package`, `plugin` (a plugin's extension declared the role) or `deployment` (`TRANIBOR_PLAYBOOKS_DIR`). */
   playbook_origin?: string | null;
   instructions?: string | null;
   instructions_error?: string | null;
@@ -3233,6 +3289,26 @@ export type KnowledgeBasePatch = {
   status?: "active" | "archived" | null;
   /** `agent:manage` only, like the rest of the reach (S42-11) */
   restricted?: boolean | null;
+  /** `agent:manage` only: when true no Ask conversation is ever served the base (S63-71) */
+  hidden_from_ask?: boolean | null;
+};
+
+export type AskKnowledgeBase = {
+  slug: string;
+  name: string;
+  scope: "org" | "projects" | "groups";
+  serving_mode: "files" | "index";
+  restricted: boolean;
+  hidden_from_ask: boolean;
+  groups: Array<string>;
+  projects: Array<string>;
+  grants: Array<KnowledgeGrant>;
+  searched_by_ask: boolean;
+};
+
+export type AskKnowledge = {
+  max_bases_per_search: number;
+  bases: Array<AskKnowledgeBase>;
 };
 
 /** A role on one knowledge base given to a person, a group or a project. Never serves a run (ADR 0081). */
@@ -3268,6 +3344,8 @@ export type KnowledgePermissions = {
   archive: boolean;
   /** change scope, projects, groups or restricted (organisation administrator, or owner of the base's project) */
   widen: boolean;
+  /** change `hidden_from_ask`: organisation administrators only (ADR 0238) */
+  hide_from_ask?: boolean;
 };
 
 export type KnowledgeDocument = {
@@ -3411,6 +3489,8 @@ export type KnowledgeBase = {
   owner_project?: string | null;
   /** people read it only through a grant; a run is served it only on behalf of a person who may read it (S42-11, ADR 0097) */
   restricted?: boolean;
+  /** an administrator opted it out of Ask: no conversation of a house assistant is served it (S63-71) */
+  hidden_from_ask?: boolean;
   can?: KnowledgePermissions;
   /** the server's sentence when the caller may not edit: shown as is, never guessed from roles */
   cannot_reason?: string | null;
@@ -3764,7 +3844,7 @@ export type OutboundProxy = {
   endpoint: string;
   /** the protocol spoken to the proxy; https targets go through CONNECT */
   scheme: "http" | "https";
-  /** provider options (country, sticky session) are encoded here as the provider documents them; Choregos does not build them */
+  /** provider options (country, sticky session) are encoded here as the provider documents them; Tranibor does not build them */
   username: string;
   password_set: boolean;
   applies_to: Array<"web_fetch" | "web_search" | "knowledge_web" | "search_engines">;
@@ -3799,7 +3879,7 @@ export type OutboundProxyTest = {
   target: string;
 };
 
-/** How Choregos authenticates to the organisation's MCP gateway (ADR 0105). The credential itself is `McpGatewayPut.secret`, sealed and never returned. */
+/** How Tranibor authenticates to the organisation's MCP gateway (ADR 0105). The credential itself is `McpGatewayPut.secret`, sealed and never returned. */
 export type McpGatewayAuth = {
   type: "bearer" | "header" | "oauth_client_credentials" | "jwt_assertion";
   /** for `header`: the header that carries the secret */
@@ -3951,9 +4031,9 @@ export type Outpost = {
 
 export type OutpostList = {
   items: Array<Outpost>;
-  /** the deployment keeps outposts switched on (`CHOREGOS_OUTPOSTS`, ADR 0147 §12); off, `createOutpost` and `createOutpostEnrolment` answer 409 `outposts_disabled`, and what exists can still be read, revoked and removed */
+  /** the deployment keeps outposts switched on (`TRANIBOR_OUTPOSTS`, ADR 0147 §12); off, `createOutpost` and `createOutpostEnrolment` answer 409 `outposts_disabled`, and what exists can still be read, revoked and removed */
   enabled: boolean;
-  /** the outposts' door has a signing key (`CHOREGOS_OUTPOSTS_DOOR_SIGNING_KEY`); without one there is no key to pin, and `createOutpostEnrolment` answers 409 `door_key_missing` (ADR 0148 §13) */
+  /** the outposts' door has a signing key (`TRANIBOR_OUTPOSTS_DOOR_SIGNING_KEY`); without one there is no key to pin, and `createOutpostEnrolment` answers 409 `door_key_missing` (ADR 0148 §13) */
   door_signing_key: boolean;
 };
 
@@ -4502,7 +4582,7 @@ export type ModelCatalogue = {
   gateway: {
     type: string;
     capabilities?: Array<string>;
-    /** Where the gateway is set: the organisation's own `gateway` connector, or the deployment's environment (`CHOREGOS_GATEWAY_TYPE`, `CHOREGOS_GATEWAY_URL`), which no screen changes. */
+    /** Where the gateway is set: the organisation's own `gateway` connector, or the deployment's environment (`TRANIBOR_GATEWAY_TYPE`, `TRANIBOR_GATEWAY_URL`), which no screen changes. */
     source?: "organisation" | "deployment";
     /** The address the platform calls. The organisation's own is shown to its members; the deployment's only to a platform administrator, null otherwise. */
     base_url?: string | null;
@@ -4594,10 +4674,12 @@ export type Org = {
   fx_rate_set_on?: string | null;
   /** the slugs the organisation had before; they still resolve to it (ADR 0090). The organisation's id never changes, its slug is an address. */
   aliases?: Array<string>;
-  /** whether the organisation's runs may be offered tool scripts (S57-05b, ADR 0122 §6): `enabled`, `disabled`, or null to follow the deployment's default (`CHOREGOS_TOOL_SCRIPTS`). Past it, the organisation's ceiling and each project's policy (`tools.scripts: offer`) decide; the deployment's brake (`CHOREGOS_TOOL_SCRIPTS_ALLOWED`) wins over it. */
+  /** whether the organisation's runs may be offered tool scripts (S57-05b, ADR 0122 §6): `enabled`, `disabled`, or null to follow the deployment's default (`TRANIBOR_TOOL_SCRIPTS`). Past it, the organisation's ceiling and each project's policy (`tools.scripts: offer`) decide; the deployment's brake (`TRANIBOR_TOOL_SCRIPTS_ALLOWED`) wins over it. */
   tool_scripts?: "enabled" | "disabled" | null;
   /** whether a new version of an internal agent must inherit nothing from its project (S60-05, ADR 0127 §8): `required` refuses it with a 422 `agent_incomplete` naming the components it leaves out; null does not. A restore and a fork reproduce a version already accepted and are not judged. */
   complete_agents?: "required" | null;
+  /** who a discussion may propose to start a workflow for (S63-60, ADR 0158 amended): `person` (the default) lets it propose any workflow its person may start (`item:control`) that is not `metadata.requestable: false`; `bound` only through a need bound to a workflow. */
+  start_workflows?: "person" | "bound";
 };
 
 export type OrgCreate = {
@@ -4617,6 +4699,8 @@ export type OrgUpdate = {
   tool_scripts?: "enabled" | "disabled" | null;
   /** require complete agents (S60-05, ADR 0127 §8); org_admin only (403 otherwise). Absent: unchanged; `required`: required; null: no longer required. Audited in `org.update`. */
   complete_agents?: "required" | null;
+  /** who a discussion may propose to start a workflow for (S63-60); org_admin only (403 otherwise). Absent: unchanged; `person` or `bound`: the choice; null: back to the default, `person`. Audited in `org.update`. */
+  start_workflows?: "person" | "bound" | null;
 };
 
 export type WorkItemCreate = {
@@ -4761,6 +4845,21 @@ export type AssistantUpdate = {
   };
 };
 
+/** One file of a discussion (S63-69, ADR 0237). */
+export type ConversationFile = {
+  id: string;
+  filename: string;
+  size: number;
+  created_at: string;
+  state: "ready" | "failed";
+  title?: string | null;
+  error?: string | null;
+};
+
+export type ConversationFileList = {
+  items: Array<ConversationFile>;
+};
+
 export type ConversationActionList = {
   items: Array<ConversationAction>;
 };
@@ -4795,6 +4894,16 @@ export type ConversationAction = {
   /** Why the person refused the action; null when it was not refused, or refused without a reason (before ADR 0154 §7). */
   refusal_reason?: string | null;
   created_at: string;
+};
+
+/** What the person changed on a proposal's form before confirming it (S63-61). */
+export type ConversationActionConfirmation = {
+  /** The work item's title */
+  title?: string | null;
+  /** The work item's fields, as edited; they replace the proposed ones whole. */
+  fields?: {
+    [key: string]: unknown;
+  } | null;
 };
 
 /** Why a proposed write or launch is refused (ADR 0154 §7). */
@@ -5227,6 +5336,14 @@ export type AssistantConversationOpen = {
   context?: {
     [key: string]: unknown;
   } | null;
+  /** What the discussion is about; absent is everything. A project or work item the person cannot read is 404. */
+  scope?: ConversationScope | null;
+};
+
+/** The subject of a discussion (ADR 0230): `ref` is given for a project (its slug) and a work item (its id or key), and only for them. */
+export type ConversationScope = {
+  kind: "organisation" | "project" | "work_item";
+  ref?: string | null;
 };
 
 export type AssistantReadinessItem = {
@@ -6064,7 +6181,7 @@ export type Approver = {
   email: string;
 };
 
-/** What the platform must still do: Choregos cannot change the cluster's network policy, it only shows the change. */
+/** What the platform must still do: Tranibor cannot change the cluster's network policy, it only shows the change. */
 export type PlatformChange = {
   needed: boolean;
   format?: "cilium-fqdn" | "kubernetes-networkpolicy" | "text";
@@ -6172,6 +6289,11 @@ export type BudgetAlert = {
   acknowledged_at?: string | null;
   /** whether the person reading may acknowledge it: a project owner or above, on the alert's project for a project alert, on the organisation for an agent alert */
   can_acknowledge?: boolean;
+};
+
+export type KnowledgeDocumentPage = {
+  items: Array<KnowledgeDocument>;
+  meta: PageMeta;
 };
 
 export type BudgetAlertPage = {
@@ -6914,7 +7036,7 @@ export type DemoHistoryRemoval = {
 
 export type InboundEvent = S.InboundEvent;
 
-export type ChoregosEvent = S.Event;
+export type TraniborEvent = S.Event;
 
 export type HumanDecision = S.HumanDecision;
 
@@ -6963,7 +7085,7 @@ export interface Operations {
   status_code: number;
   result: unknown;
   remaining?: number;
-  /** The bound the API held `result` to, in bytes of JSON, its data counted once (#1383): the operation's, catalogue entry's or plugin tool's own cap, else `CHOREGOS_BROKER_RESULT_MAX_BYTES` (a page of `web_fetch`, a search), never above `CHOREGOS_BROKER_RESULT_CEILING_BYTES`. The run's tool server shows the model the result up to it, so that both doors read the same amount of it (ADR 0122 §8). `null` when nothing was bounded: a proposal (202 under approval), a job step's read (masked, never cut). */
+  /** The bound the API held `result` to, in bytes of JSON, its data counted once (#1383): the operation's, catalogue entry's or plugin tool's own cap, else `TRANIBOR_BROKER_RESULT_MAX_BYTES` (a page of `web_fetch`, a search), never above `TRANIBOR_BROKER_RESULT_CEILING_BYTES`. The run's tool server shows the model the result up to it, so that both doors read the same amount of it (ADR 0122 §8). `null` when nothing was bounded: a proposal (202 under approval), a job step's read (masked, never cut). */
   result_max_bytes?: number;
 } };
   cancelMyConversationTurn: { method: "POST"; path: "/me/conversations/{conversation_id}/cancel"; body: never; response: ConversationSummary };
@@ -6972,13 +7094,14 @@ export interface Operations {
   changeAgentLifecycle: { method: "POST"; path: "/orgs/{org}/agents/{slug}/lifecycle"; body: AgentLifecycleChange; response: AgentLifecycleResult };
   changeAgentScope: { method: "POST"; path: "/orgs/{org}/agents/{slug}/scope"; body: AgentScopeChange; response: Agent };
   checkOrgEgress: { method: "POST"; path: "/orgs/{org}/egress/check"; body: EgressCheck; response: EgressCheckResult };
+  checkPluginUpdates: { method: "POST"; path: "/orgs/{org}/plugins/check-updates"; body: never; response: PluginList };
   checkSkillUpdate: { method: "GET"; path: "/orgs/{org}/skills/{slug}/update"; body: never; response: SkillUpdate };
   clearConnectorSecret: { method: "DELETE"; path: "/projects/{id}/connectors/{kind}/secrets/{field}"; body: never; response: Connector };
   clearOrgConnectorSecret: { method: "DELETE"; path: "/orgs/{org}/connectors/{name}/secrets/{field}"; body: never; response: OrgConnector };
   closeAgentSession: { method: "DELETE"; path: "/orgs/{org}/agent-sessions/{session_id}"; body: never; response: void };
   completeMyAccountConnection: { method: "GET"; path: "/me/connected-accounts/callback"; body: never; response: void };
   completeMyLinkedAccount: { method: "GET"; path: "/auth/linked-accounts/callback"; body: never; response: void };
-  confirmMyConversationAction: { method: "POST"; path: "/me/conversations/{conversation_id}/actions/{action_id}/confirm"; body: never; response: ConversationAction };
+  confirmMyConversationAction: { method: "POST"; path: "/me/conversations/{conversation_id}/actions/{action_id}/confirm"; body: ConversationActionConfirmation; response: ConversationAction };
   connectCatalogueClient: { method: "POST"; path: "/orgs/{org}/agent-catalogue/{slug}/connect"; body: AgentCatalogueConnect; response: AgentCatalogueConnection };
   connectMyAccount: { method: "POST"; path: "/me/connected-accounts/{connector}/connect"; body: never; response: ConnectedAccountConnect };
   convertKnowledgeDocument: { method: "POST"; path: "/orgs/{org}/knowledge/{slug}/documents/{document_id}/convert"; body: never; response: KnowledgeDocument };
@@ -7025,6 +7148,7 @@ export interface Operations {
   deleteMyAssistantSubjectMemory: { method: "DELETE"; path: "/me/assistants/{org}/{slug}/memory/{space}/{subject}"; body: never; response: void };
   deleteMyAvatar: { method: "DELETE"; path: "/me/avatar"; body: never; response: void };
   deleteMyConversation: { method: "DELETE"; path: "/me/conversations/{conversation_id}"; body: never; response: void };
+  deleteMyConversationFile: { method: "DELETE"; path: "/me/conversations/{conversation_id}/files/{file_id}"; body: never; response: void };
   deleteMyLinkedAccount: { method: "DELETE"; path: "/me/linked-accounts/{account_id}"; body: never; response: void };
   deleteMyTaskSubscription: { method: "DELETE"; path: "/me/assistants/{org}/{slug}/tasks/{task}"; body: never; response: void };
   deleteOrgConnector: { method: "DELETE"; path: "/orgs/{org}/connectors/{name}"; body: never; response: void };
@@ -7066,7 +7190,7 @@ export interface Operations {
     /** the source revision the image was built from; null when the build did not record it */
     revision: string | null;
   };
-  /** the user documentation's base URL, without a trailing slash (`CHOREGOS_DOCS_URL`, `https://graal.systems/en/docs/agentic-platform` by default): the console's help and "Learn more" links append a page's slug to it (S62-11) */
+  /** the user documentation's base URL, without a trailing slash (`TRANIBOR_DOCS_URL`, `https://graal.systems/en/docs/agentic-platform` by default): the console's help and "Learn more" links append a page's slug to it (S62-11) */
   docs_url?: string;
 } };
   enableOrgConnector: { method: "PUT"; path: "/projects/{id}/org-connectors/{connector}/enablement"; body: never; response: ProjectOrgConnector };
@@ -7099,6 +7223,7 @@ export interface Operations {
   getAgentSession: { method: "GET"; path: "/orgs/{org}/agent-sessions/{session_id}"; body: never; response: AgentSession };
   getAgentSessionInput: { method: "GET"; path: "/internal/agent-sessions/{id}/input"; body: never; response: StageInput };
   getAgentVersion: { method: "GET"; path: "/orgs/{org}/agents/{slug}/versions/{version}"; body: never; response: AgentVersion };
+  getAskKnowledge: { method: "GET"; path: "/orgs/{org}/ask/knowledge"; body: never; response: AskKnowledge };
   getAssistant: { method: "GET"; path: "/orgs/{org}/assistants/{slug}"; body: never; response: Assistant };
   getAssistantEmbed: { method: "GET"; path: "/public/assistants/{org}/{slug}/embed"; body: never; response: AssistantEmbed };
   getAssistantInstallationMemory: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/memory/{space}"; body: never; response: MemorySpace };
@@ -7290,6 +7415,7 @@ export interface Operations {
   listGroupMembers: { method: "GET"; path: "/projects/{id}/groups/{group}/members"; body: never; response: GroupMembers };
   listImplicitAgents: { method: "GET"; path: "/projects/{id}/implicit-agents"; body: never; response: ImplicitAgentPage };
   listKnowledgeBases: { method: "GET"; path: "/orgs/{org}/knowledge"; body: never; response: KnowledgeBasePage };
+  listKnowledgeDocuments: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/documents"; body: never; response: KnowledgeDocumentPage };
   listKnowledgeGrants: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/grants"; body: never; response: KnowledgeGrants };
   listMachineAccounts: { method: "GET"; path: "/projects/{id}/machine-accounts"; body: never; response: MachineAccountPage };
   listMcpCatalogue: { method: "GET"; path: "/orgs/{org}/mcp-catalogue"; body: never; response: McpCatalogue };
@@ -7299,6 +7425,7 @@ export interface Operations {
   listMyAssistants: { method: "GET"; path: "/me/assistants"; body: never; response: MyAssistantList };
   listMyConnectedAccounts: { method: "GET"; path: "/me/connected-accounts"; body: never; response: ConnectedAccountList };
   listMyConversationActions: { method: "GET"; path: "/me/conversations/{conversation_id}/actions"; body: never; response: ConversationActionList };
+  listMyConversationFiles: { method: "GET"; path: "/me/conversations/{conversation_id}/files"; body: never; response: ConversationFileList };
   listMyConversations: { method: "GET"; path: "/me/conversations"; body: never; response: ConversationPage };
   listMyDelegations: { method: "GET"; path: "/me/delegations"; body: never; response: DelegationList };
   listMyInbox: { method: "GET"; path: "/me/inbox"; body: never; response: InboxList };
@@ -7538,6 +7665,7 @@ export interface Operations {
   upgradePlugin: { method: "POST"; path: "/orgs/{org}/plugins/{name}/upgrade"; body: PluginUpgrade; response: PluginUpgradeResult };
   uploadHostedSource: { method: "POST"; path: "/orgs/{org}/hosted-sources"; body: void; response: HostedSource };
   uploadKnowledgeDocument: { method: "POST"; path: "/orgs/{org}/knowledge/{slug}/documents"; body: void; response: KnowledgeDocument };
+  uploadMyConversationFiles: { method: "POST"; path: "/me/conversations/{conversation_id}/files"; body: void; response: ConversationFileList };
   validateProjectWorkflow: { method: "POST"; path: "/projects/{id}/workflows/validate"; body: WorkflowValidateRequest; response: WorkflowValidation };
   validateWorkflow: { method: "POST"; path: "/workflows/validate"; body: WorkflowValidateRequest; response: WorkflowValidation };
   watchAgent: { method: "PUT"; path: "/orgs/{org}/agents/{slug}/watch"; body: AgentWatchPut; response: AgentSocial };

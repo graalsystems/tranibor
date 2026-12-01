@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""`choregos plugin validate / pack / index` (ADR 0093, S43-02): offline, exit 1 with every problem."""
+"""`tranibor plugin validate / pack / index` (ADR 0093, S43-02): offline, exit 1 with every problem."""
 
 from __future__ import annotations
 

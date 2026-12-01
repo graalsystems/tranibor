@@ -4667,6 +4667,438 @@ stories:
     size: S
     depends_on: [S63-28, S63-13]
     notes: "The one-on-one assistant's tasks (lot 2) read `<hr_contact>`: a task run rendered the publication samples."
+  - id: S63-31
+    title: "docs(adr): ADR 0230, a discussion is about something (everything, a project, a work item), the S63-31 to S63-38 stories"
+    stream: S63
+    sprint: 3
+    priority: 1
+    size: XS
+    depends_on: [S63-30]
+    notes: "Product owner's brief of 2026-11-30: scoped discussions, platform read tools, default assistant per scope, Discussions page."
+  - id: S63-32
+    title: "contract(openapi): a conversation has a scope; `GET /me/conversations` filters on it and lists pending proposals (ADR 0230 §2)"
+    stream: S63
+    sprint: 3
+    priority: 1
+    size: S
+    depends_on: [S63-31]
+    notes: "contract-change: `scope_kind`, `scope_ref` on open and on the list, filters, `pending_proposals`, scope display name; migration, old rows are `organisation`."
+  - id: S63-33
+    title: "feat(api): platform read tools for an assistant's project and work item discussions, as the person (ADR 0230 §3)"
+    stream: S63
+    sprint: 3
+    priority: 1
+    size: M
+    depends_on: [S63-32]
+    notes: "Project overview and workflow, search and get work item, run summary, artefacts, pending decisions, activity: the MCP door's implementations, the person's identity, never wider than the console, metered and size-bounded."
+  - id: S63-34
+    title: "feat(api,web): a default assistant per scope, set by an administrator (ADR 0230 §5)"
+    stream: S63
+    sprint: 3
+    priority: 1
+    size: S
+    depends_on: [S63-32]
+    notes: "Organisation setting for Everything, Project and Ticket; resolution order and empty state; the picker becomes secondary."
+  - id: S63-35
+    title: "feat(web): Discussions page, grouped and filterable by scope, resumable (ADR 0230 §6)"
+    stream: S63
+    sprint: 3
+    priority: 1
+    size: M
+    depends_on: [S63-32]
+    notes: "Rework of /conversations: title, last activity, pending proposals, scope filter; no installation jargon."
+  - id: S63-36
+    title: "feat(web): project Discussions panel and work item Discussion panel with the scope chip, suggested prompts and action cards (ADR 0230 §1, §4, §6)"
+    stream: S63
+    sprint: 3
+    priority: 1
+    size: L
+    depends_on: [S63-33, S63-34, S63-35]
+    notes: "The panels list the person's discussions about this and open one; the assistant sees the project or the ticket through S63-33; Confirm/Cancel cards link to what was created; citations clickable."
+  - id: S63-37
+    title: "feat(web): the launcher and the home prompt open the discussion of the current scope (ADR 0230 §9)"
+    stream: S63
+    sprint: 3
+    priority: 1
+    size: S
+    depends_on: [S63-36]
+    notes: "Header button and Ctrl+/ host the same thread, focus and Esc, mobile; home 'Ask' starts an Everything discussion; Open full page."
+  - id: S63-38
+    title: "feat(web): files dropped on a work item discussion go to the work item (ADR 0201, ADR 0230 §8)"
+    stream: S63
+    sprint: 3
+    priority: 1
+    size: S
+    depends_on: [S63-36]
+    notes: "Only when the workflow declares metadata.attachments; consumes the existing endpoint, no new API."
+  - id: S63-39
+    title: "docs(adr): ADR 0235, a discussion starts somewhere and every tool it calls is booked; S63 status corrected, the Ask stories planned"
+    stream: S63
+    sprint: 4
+    priority: 1
+    size: S
+    depends_on: [S63-31]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-40
+    title: "contract(openapi): conversation scope by id, indexed, organisation-filtered (fixes and merges #2451)"
+    stream: S63
+    sprint: 4
+    priority: 1
+    size: S
+    depends_on: [S63-39]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-41
+    title: "fix(api): every extra tool call of a conversation is booked and guarded, the cap counts the turn (conversation_booking.book_call)"
+    stream: S63
+    sprint: 4
+    priority: 1
+    size: M
+    depends_on: [S63-39]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-42
+    title: "fix(mcp): the door's readers stay in one organisation and search work items in SQL"
+    stream: S63
+    sprint: 4
+    priority: 1
+    size: S
+    depends_on: [S63-39]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-43
+    title: "feat(mcp): whats_waiting, project_overview, get_work_item with runs and artefacts"
+    stream: S63
+    sprint: 4
+    priority: 1
+    size: M
+    depends_on: [S63-42]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-44
+    title: "feat(mcp): read_artifact and whats_changed"
+    stream: S63
+    sprint: 4
+    priority: 2
+    size: S
+    depends_on: [S63-43]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-45
+    title: "feat(api): platform readers in every discussion scope, with a focus card per turn (reworks and merges #2452)"
+    stream: S63
+    sprint: 4
+    priority: 1
+    size: M
+    depends_on: [S63-40, S63-41, S63-43]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-46
+    title: "fix(api): conversation compression relative to the model's window, old tool results kept as receipts"
+    stream: S63
+    sprint: 4
+    priority: 2
+    size: S
+    depends_on: [S63-41]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-48
+    title: "feat(cli,mcp): tranibor ask --about, ask_assistant(about), list_discussions"
+    stream: S63
+    sprint: 4
+    priority: 1
+    size: S
+    depends_on: [S63-45]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-47
+    title: "feat(web): Ask screens in French and English, plain-language error messages, admin 'What Ask can read' screen"
+    stream: S63
+    sprint: 5
+    priority: 2
+    size: M
+    depends_on: [S63-54]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-49
+    title: "docs(adr): ADR 0236, every member can Ask; amendments to 0230 §5 §6 §9 and 0134"
+    stream: S63
+    sprint: 5
+    priority: 1
+    size: S
+    depends_on: [S63-39]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-50
+    title: "feat(plugin): the house assistant plugins/ask with its eval suite (fixture persons, must_call, must_cite, never claims a change)"
+    stream: S63
+    sprint: 5
+    priority: 1
+    size: M
+    depends_on: [S63-45, S63-49]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-51
+    title: "feat(api): @members audience, Ask installed at organisation creation and stopped by migration elsewhere, POST /me/conversations resolving the default; fixes and merges #2453"
+    stream: S63
+    sprint: 5
+    priority: 1
+    size: M
+    depends_on: [S63-49, S63-50]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-52
+    title: "feat(api): opt-in step, source and proposal events, journaled, numbered sources on the answer"
+    stream: S63
+    sprint: 5
+    priority: 1
+    size: M
+    depends_on: [S63-41]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-53
+    title: "feat(web): non-modal SidePanel, Popover and Toast primitives"
+    stream: S63
+    sprint: 5
+    priority: 1
+    size: M
+    depends_on: []
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-54
+    title: "feat(web): AskThread and Composer: steps, numbered sources, copy, retry, edit last, stop, feedback on every answer, polling fallback"
+    stream: S63
+    sprint: 5
+    priority: 1
+    size: L
+    depends_on: [S63-52, S63-53]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-55
+    title: "feat(api,web): /ask with your discussions: search, pin, rename, filters, Needs-your-OK badge, retention shown; /conversations redirects (closes #2454)"
+    stream: S63
+    sprint: 5
+    priority: 1
+    size: M
+    depends_on: [S63-51, S63-54]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-56
+    title: "feat(web): Ask on every page: top-bar field, Ctrl+K and \"/\", focus chip, panel that persists across navigation, your discussions about this (closes #2455, #2456)"
+    stream: S63
+    sprint: 5
+    priority: 1
+    size: M
+    depends_on: [S63-53, S63-54, S63-55]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-57
+    title: "feat(api,web): suggestions from state and the Waiting-for-you strip, badge and popover"
+    stream: S63
+    sprint: 5
+    priority: 2
+    size: M
+    depends_on: [S63-55]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-58
+    title: "feat(cli): the workspace's discussion follows the selection, steps shown, no assistant choice forced"
+    stream: S63
+    sprint: 5
+    priority: 2
+    size: S
+    depends_on: [S63-48, S63-52]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-59
+    title: "docs(adr): amendments to 0158 (generic proposal within item:control, requestable workflows, follow-through) and 0163 (decision drafts in discussions)"
+    stream: S63
+    sprint: 6
+    priority: 1
+    size: S
+    depends_on: [S63-56]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-60
+    title: "contract(schema): optional metadata.requestable on a workflow, the organisation switch start_workflows"
+    stream: S63
+    sprint: 6
+    priority: 1
+    size: S
+    depends_on: [S63-59]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-61
+    title: "feat(api): propose_work_item with a form from metadata.inputs, confirmed through tickets.create_work_item, restricted marks carried"
+    stream: S63
+    sprint: 6
+    priority: 1
+    size: M
+    depends_on: [S63-60]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-62
+    title: "feat(api): propose_item_action (pause, resume, rerun a step) and save_to_ticket"
+    stream: S63
+    sprint: 6
+    priority: 2
+    size: M
+    depends_on: [S63-59]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-63
+    title: "feat(api,web): proposal cards in plain words from a server-built preview, quick cancel reasons, receipts"
+    stream: S63
+    sprint: 6
+    priority: 1
+    size: M
+    depends_on: [S63-61, S63-62]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-64
+    title: "feat(api,web): draft_decision in discussions and the inline decision bar; Prepare my answer"
+    stream: S63
+    sprint: 6
+    priority: 2
+    size: M
+    depends_on: [S63-59, S63-54]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-65
+    title: "feat(api,web): discussions follow what they started (notes when read, followed_waiting badge)"
+    stream: S63
+    sprint: 6
+    priority: 2
+    size: M
+    depends_on: [S63-63]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-66
+    title: "feat(api,web): project notes for Ask, written by project owners"
+    stream: S63
+    sprint: 6
+    priority: 3
+    size: S
+    depends_on: [S63-45]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-67
+    title: "feat(web): Connect-your-account card and honest answers when a source is not connected"
+    stream: S63
+    sprint: 6
+    priority: 3
+    size: S
+    depends_on: [S63-54]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-68
+    title: "docs(adr): ADR 0237 (discussion files, private to the person and invisible to administrators) and ADR 0238 (knowledge the person may read, web in discussions); DPIA update"
+    stream: S63
+    sprint: 7
+    priority: 2
+    size: S
+    depends_on: [S63-56]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-69
+    title: "feat(api): files of a discussion: upload, conversion in the child process, a private base per person, erasure with the discussion"
+    stream: S63
+    sprint: 7
+    priority: 2
+    size: M
+    depends_on: [S63-68]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-70
+    title: "feat(web,cli): drop, paste and attach in the composer, refusal at the drop, Also add to the ticket; /attach to the discussion by default (closes #2457)"
+    stream: S63
+    sprint: 7
+    priority: 2
+    size: M
+    depends_on: [S63-69, S63-54]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-71
+    title: "feat(api,web): the house assistant searches every base the person can read, Hidden-from-Ask flag (hidden_from_ask), restricted marks"
+    stream: S63
+    sprint: 7
+    priority: 2
+    size: M
+    depends_on: [S63-68, S63-50]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-72
+    title: "feat(api): web_search in discussions under the organisation ceiling, queries shown as steps, withdrawn after a restricted read (per-call taint)"
+    stream: S63
+    sprint: 7
+    priority: 2
+    size: M
+    depends_on: [S63-68, S63-41]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-73
+    title: "refactor(api): one WebCaller, and web_fetch in discussions limited to search results"
+    stream: S63
+    sprint: 7
+    priority: 3
+    size: M
+    depends_on: [S63-72]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-74
+    title: "docs(adr): ADR 0239, research is a background job of the discussion"
+    stream: S63
+    sprint: 8
+    priority: 2
+    size: S
+    depends_on: [S63-68]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-75
+    title: "feat(api): a task run takes validated inputs, a task may require confirmation, and delivers into a conversation, with a cost cap"
+    stream: S63
+    sprint: 8
+    priority: 2
+    size: M
+    depends_on: [S63-74]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-76
+    title: "feat(plugin): the research workflow of plugins/ask, with its evals"
+    stream: S63
+    sprint: 8
+    priority: 2
+    size: M
+    depends_on: [S63-75, S63-50]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-77
+    title: "feat(api): POST and GET /me/conversations/{id}/jobs, research proposed or started, report posted back with its sources"
+    stream: S63
+    sprint: 8
+    priority: 2
+    size: M
+    depends_on: [S63-75, S63-76]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-78
+    title: "feat(web): Research switch, suggested-research card in minutes, live research card with Stop, report summary and Save to ticket"
+    stream: S63
+    sprint: 8
+    priority: 2
+    size: M
+    depends_on: [S63-77, S63-54]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-79
+    title: "feat(web): the embedded component renders AskThread (later, after usage is measured)"
+    stream: S63
+    sprint: 9
+    priority: 3
+    size: M
+    depends_on: [S63-54]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-80
+    title: "feat(mcp): search_knowledge and the origin of a discussion (from Claude, from the terminal) (later, after usage is measured)"
+    stream: S63
+    sprint: 9
+    priority: 3
+    size: M
+    depends_on: [S63-48]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-81
+    title: "feat(api,web): hand a discussion to a specialist assistant (linked discussion, same focus, written summary) (later, after usage is measured)"
+    stream: S63
+    sprint: 9
+    priority: 3
+    size: M
+    depends_on: [S63-56]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-82
+    title: "feat(web): Remember this? and What Ask remembers about you (later, after usage is measured)"
+    stream: S63
+    sprint: 9
+    priority: 3
+    size: M
+    depends_on: [S63-56]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-83
+    title: "feat(api): propose a comment on a work item through its tracker (new path over the adapters' comment) (later, after usage is measured)"
+    stream: S63
+    sprint: 9
+    priority: 3
+    size: M
+    depends_on: [S63-63]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-84
+    title: "feat(api): phone notification of follow-through and research results (later, blocked on S81-02 and S81-03, ADR 0194)"
+    stream: S63
+    sprint: 9
+    priority: 3
+    size: S
+    depends_on: [S63-65, S63-78, S81-02, S81-03]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
   - id: S64-00
     title: "docs(adr): ADRs 0141 and 0142, the S64 plan, the backlog stories"
     stream: S64
@@ -6682,6 +7114,21 @@ stories:
       - "Without the flag the output and the facts are unchanged"
     notes: "Found by PA-09 on 2026-11-20: a monthly campaign reopened a memo for a contract decided the month before."
 
+  - id: S85-19
+    title: "feat(cli): hand files to a work item from the terminal (`tranibor items attach` / `files`, `/attach` and a palette entry in the workspace)"
+    stream: S85
+    sprint: 8
+    priority: 2
+    size: M
+    depends_on: [S85-04]
+    acceptance:
+      - "`tranibor items attach <work-item> <file>...` sends the files as the multipart field `files` and prints one line per artefact made; `--json` prints the API's list"
+      - "The API's refusals (no files accepted, wrong type, too large, terminal work item, role, unknown work item) are said with their status; a missing path, a directory or two files of one name is refused before anything is sent"
+      - "`tranibor items files <work-item>` lists the handed files only, with `--json`; a start refused for want of files points to `attach`"
+      - "In the workspace, `/attach <path>` and a palette entry hand files to the work item in focus (selected in Projects, or created by the conversation's last confirmed launch); with none in focus it says so and sends nothing"
+      - "`docs/cli.md` and the terminal page are up to date"
+    notes: "Follows ADR 0201 and ADR 0187. Out of scope: a conversation-level file API, and taking a handed file back (the API has no route for either)."
+
   - id: S13-08
     title: "Azure DevOps Repos SCM adapter and Azure Pipelines CI adapter (PAT or Entra service principal, service hooks for pull requests and builds, ci_green from Azure Pipelines results)"
     stream: S13
@@ -6938,7 +7385,7 @@ stories:
     acceptance:
       - "tests/docs/test_plan_s88_in_backlog.py finds every S88 heading of the plan in the backlog, no S88 story the plan lacks, every dependency before its story"
   - id: S88-01
-    title: "docs(adr): 0230, a knowledge base is audited"
+    title: "docs(adr): 0246, a knowledge base is audited"
     stream: S88
     sprint: 0
     priority: 2

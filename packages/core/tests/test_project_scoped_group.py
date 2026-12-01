@@ -7,7 +7,7 @@ from tranibor_core import parse_workflow
 from tranibor_core.dsl.groups import group_for, matches_some, placeholder_error
 
 BASE = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata: {{name: release, version: 1}}
 initial: waiting
@@ -42,7 +42,7 @@ def test_only_the_project_placeholder_is_accepted() -> None:
 
 def test_a_train_approval_group_does_not_name_the_project() -> None:
     source = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata: {name: release, version: 1}
 initial: merged

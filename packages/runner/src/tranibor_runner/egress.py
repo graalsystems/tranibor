@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The run's credentials at the egress proxy (ADR 0070).
 
-The per-run proxy (`choregos-egress`) does not know which run is calling until the run says so: the
+The per-run proxy (`tranibor-egress`) does not know which run is calling until the run says so: the
 runner adds its run id and run token to the proxy URL, as proxy credentials, before it starts
 anything that makes a network call. The proxy hands the token back to the API to learn the run's
 network. The token is already readable by any process of the pod; this adds no exposure.

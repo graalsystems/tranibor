@@ -14,7 +14,7 @@ from tranibor_core.dsl.engine import WorkflowEngine
 from tranibor_core.gates import GateContext, evaluate
 
 ARRIVAL = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: onboarding

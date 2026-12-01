@@ -27,8 +27,8 @@ def spec(**kw: object) -> StageJobSpec:
         "run_id": "wi-1-t-implement-1",
         "project_slug": "billing",
         "namespace": NS,
-        "runner_image": "registry.example/choregos-runner:0.3.0",
-        "api_url": "http://choregos-api:8000",
+        "runner_image": "registry.example/tranibor-runner:0.3.0",
+        "api_url": "http://tranibor-api:8000",
         "run_token": "jeton-de-run",
         "timeout_minutes": 40,
         "labels": {"choregos/work-item": "billing-12"},
@@ -64,7 +64,7 @@ async def test_start_creates_the_runs_secret_then_the_pipelinerun() -> None:
             ("POST", f"{TEKTON_API}/namespaces/{NS}/pipelineruns"): (201, {}),
         }
     )
-    ref = await TektonExecutor(k8s(wire)).start(spec(runtime_class="gvisor"))
+    ref = await TektonExecutor(k8s(wire)).start(spec(runtime_class="kata-vm-isolation"))
     assert ref.name == "run-wi-1-t-implement-1" and ref.namespace == NS
     assert wire.sent("POST") == [
         ("POST", f"{CORE_API}/namespaces/{NS}/secrets"),
@@ -81,7 +81,8 @@ async def test_start_creates_the_runs_secret_then_the_pipelinerun() -> None:
     assert params["runner-image"].endswith(":0.3.0")
     assert pr["spec"]["timeouts"] == {"pipeline": "40m"}
     template = pr["spec"]["taskRunTemplate"]["podTemplate"]
-    assert template["runtimeClassName"] == "gvisor" and template["securityContext"]["runAsNonRoot"] is True
+    assert template["runtimeClassName"] == "kata-vm-isolation"
+    assert template["securityContext"]["runAsNonRoot"] is True
     assert pr["metadata"]["labels"]["choregos/work-item"] == "billing-12"
 
 

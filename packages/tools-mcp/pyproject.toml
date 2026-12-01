@@ -1,7 +1,7 @@
 [project]
 name = "tranibor-tools-mcp"
-version = "0.30.1"
-description = "The choregos-tools MCP sidecar"
+version = "0.30.2"
+description = "The tranibor-tools MCP sidecar"
 requires-python = ">=3.12,<3.13"
 license = { text = "Apache-2.0" }
 dependencies = ["tranibor-core", "tranibor-contracts", "httpx>=0.27", "pydantic>=2.9", "structlog>=24.4", "typer>=0.15", "fastapi>=0.115", "uvicorn>=0.32"]

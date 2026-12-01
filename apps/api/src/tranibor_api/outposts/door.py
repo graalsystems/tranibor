@@ -321,6 +321,11 @@ async def _pause(woken: asyncio.Event, gone: asyncio.Task[None], seconds: float)
         heard.cancel()
 
 
+def _now() -> float:
+    """The poll's clock: the running loop's. A seam, so that a test can keep time itself (#2324)."""
+    return asyncio.get_running_loop().time()
+
+
 async def _poll(request: Request, session: AsyncSession, settings: Settings) -> Response:
     raw = await auth.read_body(request, MAX_BODY_BYTES["poll"])
     caller = await auth.authenticate(request, session, settings, raw)
@@ -338,8 +343,7 @@ async def _poll(request: Request, session: AsyncSession, settings: Settings) -> 
     try:
         # From here the request holds nothing: no transaction, no pooled connection (ADR 0148 §7).
         await release_connection(session)
-        loop = asyncio.get_running_loop()
-        until = loop.time() + body.wait_s * (1 - random.uniform(0, JITTER))  # noqa: S311 - jitter, not a secret
+        until = _now() + body.wait_s * (1 - random.uniform(0, JITTER))  # noqa: S311 - jitter, not a secret
         gone = asyncio.ensure_future(_gone(request))
         with rendezvous.waiters().on(rendezvous.calls_key(caller.outpost.id)) as woken:
             first = True
@@ -347,7 +351,7 @@ async def _poll(request: Request, session: AsyncSession, settings: Settings) -> 
                 woken.clear()
                 found = await _look(caller, body, holder, first)
                 first = False
-                remaining = until - loop.time()
+                remaining = until - _now()
                 if found.final or remaining <= 0:
                     break
                 await _pause(woken, gone, min(remaining, random.uniform(*rendezvous.LOOK_S)))  # noqa: S311

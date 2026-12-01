@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { Me } from "@choregos/contracts/api";
+import type { Me } from "@tranibor/contracts/api";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { ApiError, ChoregosClient, ClientRefusal, instanceOrigin } from "../src/api/client";
+import { ApiError, TraniborClient, ClientRefusal, instanceOrigin } from "../src/api/client";
 import { FakeApi } from "./fakes/api";
 
 const TOKEN = "chg_the-persons-own-token";
@@ -15,11 +15,11 @@ afterEach(async () => {
   await api.stop();
 });
 
-function client(credential: string | null = TOKEN, log?: (line: string) => void): ChoregosClient {
-  return new ChoregosClient({
+function client(credential: string | null = TOKEN, log?: (line: string) => void): TraniborClient {
+  return new TraniborClient({
     instanceUrl: api.url,
     credential: () => Promise.resolve(credential ?? undefined),
-    userAgent: "choregos-vscode/0.0.0-test",
+    userAgent: "tranibor-vscode/0.0.0-test",
     ...(log ? { log } : {}),
   });
 }
@@ -33,7 +33,7 @@ describe("the client", () => {
     expect(me.email).toBe("ada@example.com");
     const [request] = api.requestsTo("GET", "/api/v1/me");
     expect(request?.headers.authorization).toBe(`Bearer ${TOKEN}`);
-    expect(request?.headers["user-agent"]).toBe("choregos-vscode/0.0.0-test");
+    expect(request?.headers["user-agent"]).toBe("tranibor-vscode/0.0.0-test");
   });
 
   it("sends no authorization header when the person is not signed in", async () => {
@@ -127,16 +127,16 @@ describe("the client", () => {
 
 describe("the instance's address", () => {
   it("keeps the origin only", () => {
-    expect(instanceOrigin(" https://choregos.example.com/console/ ").href).toBe(
-      "https://choregos.example.com/",
+    expect(instanceOrigin(" https://tranibor.example.com/console/ ").href).toBe(
+      "https://tranibor.example.com/",
     );
   });
 
   it.each([
     ["", "no Tranibor instance is configured"],
     ["not a url", "is not an address"],
-    ["http://choregos.example.com", "would carry your credential in clear"],
-    ["https://ada:pw@choregos.example.com", "must not hold a user name"],
+    ["http://tranibor.example.com", "would carry your credential in clear"],
+    ["https://ada:pw@tranibor.example.com", "must not hold a user name"],
   ])("refuses %j", (address, reason) => {
     expect(() => instanceOrigin(address)).toThrow(reason);
   });

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /** Activity entries in the contract's shape, for the Live tests. */
-import type { ActivityEntry } from "@choregos/contracts/api";
+import type { ActivityEntry } from "@tranibor/contracts/api";
 
 export function run(id: string, overrides: Partial<ActivityEntry> = {}): ActivityEntry {
   return {

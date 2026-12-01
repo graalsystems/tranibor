@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Enumerations shared by all the Choregos contracts."""
+"""Enumerations shared by all the Tranibor contracts."""
 
 from __future__ import annotations
 

@@ -10,12 +10,12 @@ from tranibor_core.dsl.process import to_process
 from tranibor_core.dsl.requirements import requirements
 
 WORKFLOW = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata: {{ name: research, version: 1 }}
 actors:
   strategist: {{ type: agent, role: strategize }}
-  engine: {{ type: job, role: backtest, command: [choregos-quant, backtest, --out, out]{extra} }}
+  engine: {{ type: job, role: backtest, command: [tranibor-quant, backtest, --out, out]{extra} }}
   owner: {{ type: human, group: owner }}
 states:
   inbox: {{ display: Inbox }}
@@ -46,7 +46,7 @@ def _workflow(extra: str = ""):  # type: ignore[no-untyped-def]
 def test_a_job_actor_is_parsed_with_its_argv() -> None:
     actor = _workflow(", image: quant, max_minutes: 30").actors["engine"]
     assert isinstance(actor, JobActor)
-    assert actor.command == ["choregos-quant", "backtest", "--out", "out"]
+    assert actor.command == ["tranibor-quant", "backtest", "--out", "out"]
     assert (actor.image, actor.max_minutes) == ("quant", 30)
 
 
@@ -64,7 +64,7 @@ def test_a_job_refuses_what_it_cannot_honour(extra: str) -> None:
 
 
 def test_a_job_without_a_command_is_refused() -> None:
-    text = WORKFLOW.format(extra="").replace("command: [choregos-quant, backtest, --out, out]", "command: []")
+    text = WORKFLOW.format(extra="").replace("command: [tranibor-quant, backtest, --out, out]", "command: []")
     with pytest.raises(ValidationError):
         parse_workflow(text, strict=False)
 
@@ -77,7 +77,7 @@ def test_the_engine_runs_a_job_as_a_job_with_its_command_and_no_model() -> None:
     assert engine.run_request(transition) == {
         "role": "backtest",
         "max_minutes": 30,
-        "job": {"command": ["choregos-quant", "backtest", "--out", "out"], "image": "quant", "tools": {}},
+        "job": {"command": ["tranibor-quant", "backtest", "--out", "out"], "image": "quant", "tools": {}},
     }
     agent = engine.run_request(engine.select_transition("inbox"))
     assert agent["role"] == "strategize" and "job" not in agent

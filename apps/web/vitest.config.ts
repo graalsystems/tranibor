@@ -7,8 +7,8 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": resolve(import.meta.dirname, "./src"),
-      // The package is read by its two modules, `@choregos/contracts/schemas` and `/api` (it has no root entry).
-      "@choregos/contracts": resolve(import.meta.dirname, "../../packages/contracts/ts"),
+      // The package is read by its two modules, `@tranibor/contracts/schemas` and `/api` (it has no root entry).
+      "@tranibor/contracts": resolve(import.meta.dirname, "../../packages/contracts/ts"),
     },
   },
   test: {

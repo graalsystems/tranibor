@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """The plugin's name (ADR 0181 point 4): the content plugin's, published from the publishing identity's
-agents repository, and the name of this extension's `choregos.plugins` entry point; and the values of the
+agents repository, and the name of this extension's `tranibor.plugins` entry point; and the values of the
 contracts' open lists that are software delivery's, which the core's enumerations held until ADR 0181
 closed the windows C2, D-train and D (2026-11-23): the inbound event types, finding types, memory kinds and
 connector kinds of software delivery, the release train's event types and its statuses. The strings never

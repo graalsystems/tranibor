@@ -364,7 +364,7 @@ def test_compose_manifest_and_workflow_images_without_a_digest_are_caught() -> N
         "services": {
             "db": {"image": "postgres:16-alpine"},
             "ok": {"image": f"postgres:16-alpine{DIGEST_SUFFIX}"},
-            "local": {"image": "choregos-api:local", "build": {"context": "."}},
+            "local": {"image": "tranibor-api:local", "build": {"context": "."}},
         }
     }
     assert unpinned_compose_images(compose) == ["postgres:16-alpine"]
@@ -372,7 +372,7 @@ def test_compose_manifest_and_workflow_images_without_a_digest_are_caught() -> N
         "spec": {
             "containers": [
                 {"image": "alpine/git:v2.54.1"},
-                {"image": "local/choregos-api:demo", "imagePullPolicy": "Never"},
+                {"image": "local/tranibor-api:demo", "imagePullPolicy": "Never"},
             ]
         }
     }

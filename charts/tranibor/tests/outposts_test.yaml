@@ -58,7 +58,7 @@ tests:
     template: templates/outposts-door.yaml
     set:
       global.outposts.enabled: true
-      global.outposts.door.hostnames: [app.choregos.local]
+      global.outposts.door.hostnames: [app.tranibor.local]
     asserts:
       - failedTemplate:
           errorPattern: "tranibor-web.ingress.hostnames"

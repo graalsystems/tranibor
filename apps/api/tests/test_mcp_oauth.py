@@ -150,7 +150,7 @@ async def test_a_key_rotation_is_followed(idp: dict[str, Any], client: AsyncClie
     assert (await _tools(client, _token(idp["k2"], kid="k2"))).status_code == 200
 
 
-async def test_someone_unknown_to_choregos_is_refused(
+async def test_someone_unknown_to_tranibor_is_refused(
     idp: dict[str, Any], client: AsyncClient, admin: str
 ) -> None:
     await _link_admin()

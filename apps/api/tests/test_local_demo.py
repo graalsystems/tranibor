@@ -39,7 +39,7 @@ def test_the_demo_workflow_is_valid() -> None:
     assert workflow.metadata.name == "local-demo"
 
 
-def test_fakes_mode_simulates_the_agent_and_keeps_the_tracker_inside_choregos() -> None:
+def test_fakes_mode_simulates_the_agent_and_keeps_the_tracker_inside_tranibor() -> None:
     connectors = demo_connectors()
     assert connectors["runtime"] == ("fake", {"simulate": True})
     assert connectors["tracker"] == ("internal", {})

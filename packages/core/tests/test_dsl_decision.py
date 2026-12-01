@@ -7,7 +7,7 @@ from tranibor_core import parse_workflow
 from tranibor_core.dsl.engine import WorkflowEngine
 
 WORKFLOW = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata: {{ name: t, version: 1 }}
 actors:

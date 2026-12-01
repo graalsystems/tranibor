@@ -3,7 +3,7 @@
 # No production approval here: the WORKFLOW demands it (ADR 0041), from the release captains. No
 # `approvals` nor `review.require_human_for_risk`: nothing enforces them (ADR 0044), and writing them
 # would suggest a guard that does not exist.
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Policy
 metadata:
   name: software-delivery-governed
@@ -26,7 +26,7 @@ attempts:
   dod_iterations: 3
 scope:
   auto_grant_max_files: 3
-  deny_paths: [".tranibor/**", ".choregos/**", ".github/workflows/**", "deploy/**"]
+  deny_paths: [".tranibor/**", ".choregos/**", ".github/workflows/**", "deploy/**"]   # ".choregos/**": former name, read until 0.32.0 (ADR 0226)
 sandbox:
   runtime: default
   deny_commands: [kubectl, terraform apply, git push --force, sudo]

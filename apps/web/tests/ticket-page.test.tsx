@@ -26,6 +26,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       artifacts: vi.fn().mockResolvedValue([]),
       journey: vi.fn(),
       workflowNamed: vi.fn(),
+      action: vi.fn(),
     },
   };
 });
@@ -79,6 +80,28 @@ function ticket() {
 }
 
 describe("a ticket's page, finished (S55-14)", () => {
+  it("starts a ticket filed without being started, after a confirmation", async () => {
+    // A workflow that takes files is filed, given them, then started (ADR 0201 §7): the page is where
+    // a person starts it, and it had no gesture for that.
+    vi.mocked(api.workItem).mockResolvedValue({ ...item, state: "received", state_display: "Offers received" });
+    vi.mocked(api.journey).mockResolvedValue({
+      work_item_id: "w1", state: "received", closed: false, graph: { nodes: [], edges: [] }, process: [], moves: [], steps: [],
+    } as never);
+    vi.mocked(api.workflowNamed).mockResolvedValue(hotfix);
+    vi.mocked(api.action).mockResolvedValue(undefined as never);
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <Suspense fallback={null}>
+          <WorkItemPage params={params} />
+        </Suspense>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText("Not started")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Start" }));
+    await waitFor(() => expect(api.action).toHaveBeenCalledWith("w1", "mark_agent_ready"));
+  });
+
   it("labels the request's fields with the titles its workflow declares", async () => {
     ticket();
     const fields = await screen.findByLabelText("Fields of the request");

@@ -224,7 +224,14 @@ async def test_the_admin_dto_says_everything_is_allowed(
 ) -> None:
     await _admin_base(client, two_projects)
     body = (await client.get(f"{ORG}/fiches")).json()
-    assert body["can"] == {"edit": True, "distill": True, "share": True, "archive": True, "widen": True}
+    assert body["can"] == {
+        "edit": True,
+        "distill": True,
+        "share": True,
+        "archive": True,
+        "widen": True,
+        "hide_from_ask": True,
+    }
     assert body["my_role"] == "owner" and body["cannot_reason"] is None and body["grants"] == []
 
 
@@ -236,6 +243,7 @@ async def test_a_stranger_to_the_organisation_reads_nothing(
         for call in (
             stranger.get(ORG),
             stranger.get(f"{ORG}/fiches"),
+            stranger.get(f"{ORG}/fiches/documents"),
             stranger.get(f"{ORG}/fiches/grants"),
             stranger.put(f"{ORG}/fiches/grants", json={"grants": []}),
             stranger.post(f"{ORG}/fiches/sync"),
@@ -332,6 +340,7 @@ async def test_restricted_base_hides_from_project_viewers_and_serves_runs_only_f
     await login(client, "admin@northwind.dev")
     async with _as(client, "reader@northwind.dev", org_role="viewer") as reader:
         assert (await reader.get(f"{ORG}/architecture")).status_code == 404
+        assert (await reader.get(f"{ORG}/architecture/documents")).status_code == 404
         assert [b["slug"] for b in (await reader.get(ORG)).json()["items"]] == []
     with pytest.raises(KnowledgeRefusedError, match=r"`reader@northwind\.dev` may not read it"):
         await _pinned(two_projects, "person:reader@northwind.dev")
@@ -342,6 +351,7 @@ async def test_restricted_base_hides_from_project_viewers_and_serves_runs_only_f
     assert granted.status_code == 200, granted.text
     async with _as(client, "reader@northwind.dev", org_role="viewer") as reader:
         assert (await reader.get(f"{ORG}/architecture")).status_code == 200
+        assert (await reader.get(f"{ORG}/architecture/documents")).status_code == 200
         assert [b["slug"] for b in (await reader.get(ORG)).json()["items"]] == ["architecture"]
     # a run started by the reader is served it now (ADR 0097)
     pinned = await _pinned(two_projects, "person:reader@northwind.dev")

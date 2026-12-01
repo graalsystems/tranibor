@@ -1,6 +1,6 @@
-"""Does Choregos still run without graal?
+"""Does Tranibor still run without graal?
 
-[ADR 0079](../../docs/adr/0079-choregos-and-graal-are-autonomous-products.md): Choregos and graal
+[ADR 0079](../../docs/adr/0079-choregos-and-graal-are-autonomous-products.md): Tranibor and graal
 are two autonomous products. They meet through public interfaces only (MCP, A2A, webhooks, the
 customer's identity provider), and each installs, runs and is bought alone.
 
@@ -50,12 +50,14 @@ TREES = (
     "justfile",
 )
 
-#: Optional data: a catalogue entry for a data platform does not make Choregos need it.
+#: Optional data: a catalogue entry for a data platform does not make Tranibor need it.
 ALLOWED_FILES = frozenset({"packages/core/src/tranibor_core/mcp_catalogue/catalogue.yaml"})
 
 #: The name, unless it is a wheel tag, the publisher (`graalsystems`, `graal.systems`, GRAAL.SYSTEMS SAS,
-#: ADR 0186) or the edition's product name.
-GRAAL = re.compile(r"graal(?!py|systems|\.systems|\s+agentic\s+platform)", re.IGNORECASE)
+#: ADR 0186, and `systems.graal` or `systems/graal`, its domain reversed as the Android app's package and
+#: source path, ADR 0193) or the
+#: edition's product name.
+GRAAL = re.compile(r"(?<!systems[./])graal(?!py|systems|\.systems|\s+agentic\s+platform)", re.IGNORECASE)
 
 #: A data platform's private surface: the prefix of its API keys and the path of its model
 #: endpoint. Either one in what ships is a direct coupling, whatever the name around it. No
@@ -98,11 +100,14 @@ def test_the_pattern_catches_a_dependency_and_spares_the_branding() -> None:
         "https://api.graal.example/v1",
         "from tranibor_adapters.graal import GraalClient",
         "graal-mcp:8080",
+        "import systems.graal.tranibor.net.GraalClient",
     )
     spared = (
         "jiter-0.17.0-graalpy312-graalpy250_312_native",
         'publisher: "GraalSystems"',
         "Graal Agentic Platform · Enterprise edition by GraalSystems · built on Tranibor",
+        'applicationId = "systems.graal.tranibor"',
+        "apps/android/app/src/main/java/systems/graal/tranibor/Graph.kt",
     )
     assert all(GRAAL.search(text) for text in caught), "the pattern no longer sees graal"
     assert not any(GRAAL.search(text) for text in spared), "the pattern flags the branding"
@@ -111,7 +116,7 @@ def test_the_pattern_catches_a_dependency_and_spares_the_branding() -> None:
 def test_nothing_that_ships_names_graal() -> None:
     offenders = _offending_lines(_tracked_files(), GRAAL)
     assert not offenders, (
-        "Choregos names graal outside the catalogue:\n  "
+        "Tranibor names graal outside the catalogue:\n  "
         + "\n  ".join(offenders)
         + "\nThe two products meet through MCP, A2A, webhooks and the customer's identity provider "
         "only (ADR 0079): reach graal as a catalogue connector, not from the code."
@@ -152,7 +157,7 @@ def test_a_planted_line_of_the_private_surface_is_reported(tmp_path: pathlib.Pat
 def test_nothing_that_ships_holds_a_data_platforms_private_surface() -> None:
     offenders = _offending_lines(_tracked_files(allowed=frozenset()), PRIVATE_SURFACE)
     assert not offenders, (
-        "Choregos holds a data platform's private surface (an API key prefix or its model endpoint):\n  "
+        "Tranibor holds a data platform's private surface (an API key prefix or its model endpoint):\n  "
         + "\n  ".join(offenders)
         + "\nA data platform is reached through its MCP server, as a catalogue connector whose "
         "credential is sealed at install (ADR 0079 §2), never through a key or a private endpoint "

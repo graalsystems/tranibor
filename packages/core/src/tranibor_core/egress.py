@@ -25,7 +25,7 @@ from contextvars import ContextVar, Token
 from dataclasses import dataclass, field
 from typing import Literal
 
-from .errors import ChoregosError
+from .errors import TraniborError
 
 #: The pod families that make an outbound call for a tenant.
 FAMILIES: tuple[str, ...] = ("api", "workers", "runners")
@@ -122,7 +122,7 @@ class Verdict:
         return None
 
 
-class EgressRefusedError(ChoregosError):
+class EgressRefusedError(TraniborError):
     """The platform would have called a host its organisation has not opened (or the deployment's
     ceiling excludes, or the organisation's network bounds refuse)."""
 
@@ -238,7 +238,7 @@ class EgressPolicy:
 def _log_would_refuse(verdict: Verdict, origin: str, reason: str, org: str) -> None:
     import structlog
 
-    structlog.get_logger("choregos.egress").warning(
+    structlog.get_logger("tranibor.egress").warning(
         "egress.would_refuse",
         host=verdict.host,
         port=verdict.port,
@@ -265,7 +265,7 @@ class EgressScope:
     origin: str = ""
 
 
-_SCOPE: ContextVar[EgressScope | None] = ContextVar("choregos_egress_scope", default=None)
+_SCOPE: ContextVar[EgressScope | None] = ContextVar("tranibor_egress_scope", default=None)
 
 
 def current_scope() -> EgressScope | None:

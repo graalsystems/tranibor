@@ -55,7 +55,7 @@ beforeEach(() => {
 describe("a repository's name", () => {
   it("is the one the API derives from its URL", () => {
     expect(nameOfUrl("https://github.com/acme/Infra.git")).toBe("infra");
-    expect(nameOfUrl("git@github.com:acme/choregos_deploy.git")).toBe("choregos-deploy");
+    expect(nameOfUrl("git@github.com:acme/tranibor_deploy.git")).toBe("tranibor-deploy");
     expect(nameOfUrl("https://github.com/acme/..git")).toBe("primary");
     expect(primaryName(config as never)).toBe("infra");
     expect(repositoryNames(config as never)).toEqual(["infra", "diamctl"]);

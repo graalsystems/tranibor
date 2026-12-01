@@ -28,7 +28,7 @@ spec:
               namespaces: ["tranibor", "tranibor-*", "choregos", "choregos-*", "proj-*"]
       validate:
         message: >-
-          the pod of a Choregos sandbox runs non-root, without privilege escalation, under
+          the pod of a Tranibor sandbox runs non-root, without privilege escalation, under
           seccomp RuntimeDefault: spec.podTemplate.spec.securityContext.runAsNonRoot,
           seccompProfile and allowPrivilegeEscalation: false are required
         pattern:

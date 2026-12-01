@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# Choregos on one machine, with Docker only (S28, ADR none: this is a development install).
+# Tranibor on one machine, with Docker only (S28, ADR none: this is a development install).
 #
 #   cp .env.example .env      # optional: a model key; nothing means fakes
 #   docker compose up         # console on http://localhost:3000
@@ -65,7 +65,7 @@ x-with-run-token-key: &with-run-token-key
   volumes: ["run-token-key:/keys:ro"]
 
 x-platform-image: &platform-image
-  image: choregos-api:local
+  image: tranibor-api:local
   build:
     context: .
     dockerfile: docker/api.Dockerfile
@@ -80,7 +80,7 @@ x-platform-image: &platform-image
 
 services:
   postgres:
-    image: postgres:16-alpine@sha256:81e77a4833487b8132fe4b00bedd39dc3f74b8641e387f19312a48f7de218c2e
+    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
     # No fsync: a laptop install trades crash safety for start-up time. Measured on 2026-10-12
     # (WSL2): the first start's initdb checkpoint took 20 s to 60 s+ to sync, and once outlived
     # `pg_ctl`'s 60 s shutdown timeout, which killed the container. A host crash can corrupt this
@@ -111,7 +111,7 @@ services:
     # `default` namespace is listed but every `start_workflow` answers "Namespace default is not
     # found", for minutes. `auto-setup` on PostgreSQL is what `trials/local-start` measured
     # healthy in 18–21 s.
-    image: temporalio/auto-setup:1.26.2@sha256:e9245820522233ec6a59ad69c6512ae4450705ee02bf6894fc61ba13b238c1c0
+    image: temporalio/auto-setup:1.29.3@sha256:9be7b8d98f60d00f4f2ff74731c071a17848d8182bbc8429e314a24c94ea105b
     depends_on:
       postgres: { condition: service_healthy }
     environment:
@@ -130,7 +130,7 @@ services:
   temporal-ui:
     # Optional: `docker compose --profile temporal-ui up`, then http://localhost:8233.
     profiles: [temporal-ui]
-    image: temporalio/ui:2.32.0@sha256:82bf98dbe005a831b6bc5dc12ccd7bffd606af2032dae4821ae133caaa943d3d
+    image: temporalio/ui:2.58.1@sha256:ac3c13eddb4547d830991bb5eee93a5d97140134522b7297fdb2be1fe25ef925
     environment:
       TEMPORAL_ADDRESS: temporal:7233
     ports: ["127.0.0.1:${TRANIBOR_PORT_TEMPORAL_UI:-8233}:8080"]
@@ -176,7 +176,7 @@ services:
 
   objectstore:
     # RustFS (Apache-2.0), the S3 server of the development stack and of the chart's embedded object store.
-    image: rustfs/rustfs:1.0.1@sha256:1803faef57627e2d9c2e7d89d655d712ddded5389040054987163043fecb6a3c
+    image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
     command: ["/data"]
     environment:
       RUSTFS_ACCESS_KEY: choregos
@@ -185,7 +185,7 @@ services:
 
   objectstore-bucket:
     # The bucket the API writes to. `rclone mkdir` is idempotent, and is retried while the server starts.
-    image: rclone/rclone:1.68.2@sha256:74c51b8817e5431bd6d7ed27cb2a50d8ee78d77f6807b72a41ef6f898845942b
+    image: rclone/rclone:1.76.0@sha256:7cbeec24a44f206067597c0368be4de90ae19a64d5113c7d1938bd737a81e466
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
@@ -252,7 +252,7 @@ services:
 
   worker:
     <<: *with-run-token-key
-    image: choregos-orchestrator:local
+    image: tranibor-orchestrator:local
     build:
       context: .
       dockerfile: docker/api.Dockerfile
@@ -298,7 +298,7 @@ services:
     restart: "no"
 
   web:
-    image: choregos-web:local
+    image: tranibor-web:local
     build:
       context: .
       dockerfile: docker/web.Dockerfile
@@ -330,7 +330,7 @@ services:
     # Optional: `docker compose --profile memory up`. Its embeddings need an OpenAI key in `.env`:
     # LiteLLM serves `platform/embed` only then (Anthropic has no embeddings), #438.
     profiles: [memory]
-    image: ghcr.io/graalsystems/ecphoria:0.2.6-memory@sha256:c019a8d1e4222f0e628dd22d213287b508c5cac3be2568395d0f98dd35dc10a1
+    image: ghcr.io/graalsystems/ecphoria:0.2.9-memory@sha256:2810efd8d104a14a70c12ef9cc54025fc7703c7c9f9cae22507e3edcdc00ea48
     environment:
       ECPHORIA_EMBEDDING__PROVIDER: openai_compatible
       ECPHORIA_EMBEDDING__OPENAI_BASE_URL: http://litellm:4000/v1
@@ -354,7 +354,7 @@ services:
   mcp-gateway:
     # Optional: `docker compose --profile mcp-gateway up`. A fake MCP gateway in front of the demo
     # fakes: the endpoint to set in the console is http://mcp-gateway:8091/{server}/mcp. The
-    # upstream token stays here, it never enters Choregos. No port on the host.
+    # upstream token stays here, it never enters Tranibor. No port on the host.
     profiles: [mcp-gateway]
     <<: *platform-image
     command: ["python", "-m", "tranibor_adapters.fakes.mcp_gateway"]
@@ -375,7 +375,7 @@ services:
     # offline and loads the checkpoint before it opens its port. No port on the host: only LiteLLM
     # calls it (ADR 0121: a decision goes through the gateway, where it is counted).
     profiles: [decisions]
-    image: choregos-laya:local
+    image: tranibor-laya:local
     build:
       context: .
       dockerfile: docker/laya.Dockerfile

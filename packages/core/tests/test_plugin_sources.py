@@ -145,7 +145,7 @@ def test_a_default_plugin_is_preapproved_only_when_the_operator_says_so() -> Non
 
 
 def _index(**versions: dict[str, Any]) -> dict[str, Any]:
-    return {"apiVersion": "choregos/v1", "kind": "PluginIndex", "plugins": {"hello": {"versions": versions}}}
+    return {"apiVersion": "tranibor/v1", "kind": "PluginIndex", "plugins": {"hello": {"versions": versions}}}
 
 
 def _oci(digest_: str, core: str) -> dict[str, Any]:
@@ -198,7 +198,7 @@ def test_an_index_that_is_not_one_is_refused() -> None:
     with pytest.raises(SourceError):
         parse_index(b"plugins: [")
     with pytest.raises(SourceError):
-        parse_index(b"apiVersion: choregos/v1\nkind: Other\nplugins: {}\n")
+        parse_index(b"apiVersion: tranibor/v1\nkind: Other\nplugins: {}\n")
 
 
 # -- the offline directory -------------------------------------------------------------------------------

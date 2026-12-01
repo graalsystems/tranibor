@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { CLIENTS, clientOAuth, clientState, extrait, type OAuth, origineDe, PLACEHOLDER, gateUrl } from "@/lib/integrations";
 
-const URL_HTTPS = "https://choregos.example/mcp";
-const URL_HTTP = "http://choregos.internal.example/mcp";
+const URL_HTTPS = "https://tranibor.example/mcp";
+const URL_HTTP = "http://tranibor.internal.example/mcp";
 const TOKEN = "chg_mcp_token";
 
 describe("snippets of the Integrations page (ADR 0030)", () => {
@@ -37,7 +37,7 @@ describe("snippets of the Integrations page (ADR 0030)", () => {
       const code = extrait(client, URL_HTTPS, TOKEN)?.code ?? "";
       expect(code).not.toContain(TOKEN);
       expect(code).toContain("<full-access token>");
-      expect(code).toContain("https://choregos.example");
+      expect(code).toContain("https://tranibor.example");
     }
   });
 
@@ -51,11 +51,11 @@ describe("snippets of the Integrations page (ADR 0030)", () => {
   });
 
   it("a project's gate, and the platform's origin", () => {
-    expect(gateUrl("https://choregos.example/mcp/", "acme:billing")).toBe(
-      "https://choregos.example/mcp/projects/acme:billing",
+    expect(gateUrl("https://tranibor.example/mcp/", "acme:billing")).toBe(
+      "https://tranibor.example/mcp/projects/acme:billing",
     );
-    expect(gateUrl("https://choregos.example/mcp")).toBe("https://choregos.example/mcp");
-    expect(origineDe("https://choregos.example/mcp/projects/acme:billing")).toBe("https://choregos.example");
+    expect(gateUrl("https://tranibor.example/mcp")).toBe("https://tranibor.example/mcp");
+    expect(origineDe("https://tranibor.example/mcp/projects/acme:billing")).toBe("https://tranibor.example");
   });
 
   it("nine clients, and each has an honest status", () => {
@@ -69,15 +69,15 @@ const OAUTH: OAuth = {
   enabled: true,
   authorization_server: "https://sso.example/realms/platform",
   clients: {
-    "claude-code": { client_id: "choregos-claude-code", callback_port: 33418 },
-    "claude-ai": { client_id: "choregos-claude-ai", callback_port: null },
+    "claude-code": { client_id: "tranibor-claude-code", callback_port: 33418 },
+    "claude-ai": { client_id: "tranibor-claude-ai", callback_port: null },
   },
 };
 
 describe("sign-in through the IdP, when the gate accepts it (S15-09)", () => {
   it("Claude Code: the registered client and its port, no token", () => {
     expect(extrait("claude-code", URL_HTTP, TOKEN, OAUTH)?.code).toBe(
-      `claude mcp add --transport http --client-id choregos-claude-code --callback-port 33418 tranibor ${URL_HTTP}`,
+      `claude mcp add --transport http --client-id tranibor-claude-code --callback-port 33418 tranibor ${URL_HTTP}`,
     );
     expect(extrait("claude-code", URL_HTTP, TOKEN, OAUTH)?.code).not.toContain(TOKEN);
   });
@@ -98,7 +98,7 @@ describe("sign-in through the IdP, when the gate accepts it (S15-09)", () => {
   it("claude.ai: the client id on an HTTPS address, never a secret", () => {
     const code = extrait("claude-ai", URL_HTTPS, TOKEN, OAUTH)?.code ?? "";
     expect(code).toContain(`Remote MCP server URL: ${URL_HTTPS}`);
-    expect(code).toContain("OAuth Client ID:       choregos-claude-ai");
+    expect(code).toContain("OAuth Client ID:       tranibor-claude-ai");
     expect(code).not.toContain(TOKEN);
     expect(code).toMatch(/never shown/);
   });

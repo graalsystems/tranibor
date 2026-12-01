@@ -1,4 +1,4 @@
-# Choregos — monorepo commands (see AGENTS.md)
+# Tranibor — monorepo commands (see AGENTS.md)
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 UV ?= uv
@@ -26,6 +26,10 @@ setup:  ## Install the dependencies (Python + web)
 
 .PHONY: ci
 ci: lint typecheck test-cov contracts-check procedures-check charts-lint  ## Everything that blocks a PR
+
+.PHONY: android-ci
+android-ci:  ## The phone app (apps/android): Android lint, the JVM unit suite, the unsigned release APK (JDK 17 and the Android SDK; ANDROID_HOME)
+	cd apps/android && ./gradlew lint test assembleRelease
 
 .PHONY: lint
 lint:  ## ruff check + format --check + no French in lines added since origin/main (ADR 0046) + the French ratchet (ADR 0098) + the former name's ratchet (ADR 0226)
@@ -85,6 +89,10 @@ catalogues-record:  ## A maintainer, WITH network and GITHUB_TOKEN: re-record th
 plugins-lock:  ## A maintainer, WITH network and cosign v3 (COSIGN=<path>): refresh plugins/offline/ and its plugins.lock
 	$(UV) run python -m tools.plugins.update_lock --cosign $(or $(COSIGN),cosign)
 
+.PHONY: plugins-build
+plugins-build:  ## No network: pack the plugins of plugins/ the core ships (ask) into plugins/offline/ and lock them
+	$(UV) run python -m tools.plugins.update_lock --build ask
+
 .PHONY: plugins-check
 plugins-check:  ## No network: the archives of plugins/offline/ are what plugins.lock says
 	$(UV) run python -m tools.plugins.update_lock --check
@@ -111,7 +119,7 @@ publishing-rewrite:  ## After editing publishing.json: rewrite the derived files
 CLI_BINARY_FLAGS ?= $(if $(filter Linux,$(shell uname -s)),--manylinux,)
 
 .PHONY: cli-binary
-cli-binary:  ## Build the native `choregos` binary of this machine into dist/cli/ (Nuitka)
+cli-binary:  ## Build the native `tranibor` binary of this machine into dist/cli/ (Nuitka)
 	python3 tools/cli_binary/build.py $(CLI_BINARY_FLAGS)
 
 .PHONY: cli-binary-smoke
@@ -247,12 +255,12 @@ policies-test:  ## The Kyverno engine judges infra/policies against infra/polici
 # the file, which is `worker`.
 .PHONY: images
 images:  ## Build the platform's five images and the outpost daemon's locally (tag `:dev`)
-	docker build -f docker/api.Dockerfile    --target api    -t choregos-api:dev .
-	docker build -f docker/api.Dockerfile    --target worker -t choregos-orchestrator:dev .
-	docker build -f docker/tools.Dockerfile                  -t choregos-tools:dev .
-	docker build -f docker/outpost.Dockerfile                -t choregos-outpost:dev .
-	docker build -f docker/web.Dockerfile                    -t choregos-web:dev .
-	docker build -f docker/runner.Dockerfile                 -t choregos-runner:dev .
+	docker build -f docker/api.Dockerfile    --target api    -t tranibor-api:dev .
+	docker build -f docker/api.Dockerfile    --target worker -t tranibor-orchestrator:dev .
+	docker build -f docker/tools.Dockerfile                  -t tranibor-tools:dev .
+	docker build -f docker/outpost.Dockerfile                -t tranibor-outpost:dev .
+	docker build -f docker/web.Dockerfile                    -t tranibor-web:dev .
+	docker build -f docker/runner.Dockerfile                 -t tranibor-runner:dev .
 
 # Archives the workflow histories of a reachable Temporal (port-forward of the test bench) so
 # that `tests/replay` replays them in CI. Without a history, that test SKIPS — it did so for a
@@ -264,20 +272,20 @@ replay-record:  ## Archive Temporal histories into tests/replay/histories (REPLA
 	$(UV) run python tools/replay_record.py --address $(TEMPORAL_ADDRESS) $(if $(REPLAY_IDS),$(REPLAY_IDS),--all-interpreters)
 
 # ───────────────────────── demonstration (single-node kind, real agents) ─────────────────────────
-# The demonstration chart expects `local/choregos-*:demo` with `imagePullPolicy: Never`:
+# The demonstration chart expects `local/tranibor-*:demo` with `imagePullPolicy: Never`:
 # the images must be built HERE and loaded into the kind node. Without this step, every pod
 # stays in `ErrImageNeverPull` — which is what happened to anyone following the README before
 # 2026-09-24, which did not mention it.
 KIND_DEMO ?= choregos-demo
 DEMO_NS ?= choregos
-DEMO_IMAGES := local/choregos-api:demo local/choregos-orchestrator:demo local/choregos-runner:demo local/choregos-web:demo
+DEMO_IMAGES := local/tranibor-api:demo local/tranibor-orchestrator:demo local/tranibor-runner:demo local/tranibor-web:demo
 
 .PHONY: demo-images
 demo-images:  ## Build the demonstration images and load them into the `choregos-demo` kind cluster
-	docker build -f docker/api.Dockerfile    --target api    -t local/choregos-api:demo .
-	docker build -f docker/api.Dockerfile    --target worker -t local/choregos-orchestrator:demo .
-	docker build -f docker/runner.Dockerfile                 -t local/choregos-runner:demo .
-	docker build -f docker/web.Dockerfile                    -t local/choregos-web:demo .
+	docker build -f docker/api.Dockerfile    --target api    -t local/tranibor-api:demo .
+	docker build -f docker/api.Dockerfile    --target worker -t local/tranibor-orchestrator:demo .
+	docker build -f docker/runner.Dockerfile                 -t local/tranibor-runner:demo .
+	docker build -f docker/web.Dockerfile                    -t local/tranibor-web:demo .
 	kind load docker-image --name $(KIND_DEMO) $(DEMO_IMAGES)
 
 .PHONY: demo-up

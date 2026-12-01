@@ -7,7 +7,7 @@ questions find their documents. It does not put those facts together, and nothin
 documents at once. Meanwhile the distillation's merge is told to fold candidates that "state the same
 rule" into one: two candidates stating the same rule with different values are folded too.
 
-Checked against `main` at `b88c3e3`. This page changes no code. ADR: **0230**, written in wave 0
+Checked against `main` at `b88c3e3`. This page changes no code. ADR: **0246**, written in wave 0
 (story S88-01). When this page and the code disagree, the code wins and the page is a bug.
 
 Status words: **exists** (in the code), **missing**, **unknown** (only a run on a real base can say).
@@ -66,12 +66,12 @@ fail the whole sync if two rows ever shared a digest; results have no source div
 
 | # | Decision | Recommendation | Who |
 |:--|:--|:--|:--|
-| D1 | What the audit compares | **Passages of one base only.** A pair across two bases would show each base's text to the other's readers (ADR 0230 §8) | ADR 0230 |
+| D1 | What the audit compares | **Passages of one base only.** A pair across two bases would show each base's text to the other's readers (ADR 0246 §8) | ADR 0246 |
 | D2 | How candidates are found | **Chunk pairs by embedding neighbours**, prioritised by near duplicates, figures and normative verbs; claim extraction only if the seeded recall is under 0.7 | project lead, after S88-05 |
 | D3 | Go, no-go | Conflicts are built (S88-09) only if the probe's precision is **at least 0.6** on the hand-labelled top 50 of a real base; agents are told (S88-13) only at **0.8** measured | project lead, after S88-05 and S88-12 |
 | D4 | The judge's model | Measure `platform/standard` and one cheaper alias in S88-05; take the cheaper one if its precision is within 0.05 | project lead, after S88-05 |
-| D5 | Who decides a conflict | **The base's curators** (`can_curate`): no new role | ADR 0230 |
-| D6 | Languages of the normative lexicon | **English and French first**; a deployment declares more | ADR 0230 |
+| D5 | Who decides a conflict | **The base's curators** (`can_curate`): no new role | ADR 0246 |
+| D6 | Languages of the normative lexicon | **English and French first**; a deployment declares more | ADR 0246 |
 
 ---
 
@@ -80,7 +80,7 @@ fail the whole sync if two rows ever shared a digest; results have no source div
 | Story | Wave | Size | Title | Depends on |
 |:--|:-:|:-:|:--|:--|
 | S88-00 | 0 | S | This plan, the backlog and the status rows | — |
-| S88-01 | 0 | S | ADR 0230: a knowledge base is audited | — |
+| S88-01 | 0 | S | ADR 0246: a knowledge base is audited | — |
 | S88-02 | 1 | M | A distilled principle holds to what it cites; a skill says where its sources disagree | — |
 | S88-03 | 1 | M | A base's health report, with no model call | — |
 | S88-04 | 1 | M | The seeded corpus: planted contradictions, traps and duplicates | — |
@@ -118,7 +118,7 @@ wave 5  13 disputed hits (12) · 14 audit after sync (12)
 Waves 1 and 2 deliver value whatever the probe says: a distilled skill stops erasing contradictions and
 inventing figures, curators see their base's health, a `files` base gets an eval, and the defects the
 review of 2026-11-30 (section 0 bis) confirmed in what agents are served are fixed. If S88-05 says no-go, the stream ends after wave 2
-minus S88-08, and ADR 0230 is amended to keep its health half only.
+minus S88-08, and ADR 0246 is amended to keep its health half only.
 
 ### S88-00 · docs(plan): a knowledge base is audited
 
@@ -128,7 +128,7 @@ minus S88-08, and ADR 0230 is amended to keep its health half only.
   the backlog, no S88 story the page lacks, and every dependency before its story; red with one
   backlog entry removed.
 
-### S88-01 · docs(adr): 0230, a knowledge base is audited
+### S88-01 · docs(adr): 0246, a knowledge base is audited
 
 - Records D1, D5 and D6, and the shape of D2 and D3 with their thresholds; amends ADR 0051 §5 and §7
   and ADR 0082 §1. Status `proposed` until the project lead merges it.
@@ -139,7 +139,7 @@ minus S88-08, and ADR 0230 is amended to keep its health half only.
 
 - Grown from S to M once the code was read: a base of one part is **never merged** (`step_reduce` publishes
   the map's principles as they are), so a rule in the merge prompt alone would have left most bases
-  unchanged. The checks run on the final principles, merged or not, with no model call (ADR 0230 §10):
+  unchanged. The checks run on the final principles, merged or not, with no model call (ADR 0246 §10):
   figures checked against what is cited, disputed principles marked, two principles of one subject that
   never agree marked, the merge's own `conflicts` kept only with the documents' sentences.
 - `SKILL.md` gains *Where the sources disagree*; the distillation's record counts `conflicts`; the console's
@@ -154,7 +154,7 @@ minus S88-08, and ADR 0230 is amended to keep its health half only.
 
 ### S88-03 · feat(api): a base's health report, with no model call
 
-- `GET /orgs/{org}/knowledge/{slug}/health` (reader of the base): the lines of ADR 0230 §1 except near
+- `GET /orgs/{org}/knowledge/{slug}/health` (reader of the base): the lines of ADR 0246 §1 except near
   duplicates (S88-06) and conflicts (S88-08), each with its count and the document ids it counts. Read
   from existing rows; the OKF fields from the head of each document only (`okf.HEAD_CHARS`), as the
   listing does, so a large base is not loaded whole. A source is overdue when `now` is past
@@ -235,7 +235,7 @@ minus S88-08, and ADR 0230 is amended to keep its health half only.
 ### S88-05 · measure(knowledge): a probe on a real base's export, go or no-go
 
 - A script under `tools/` that reads an OKF export (ADR 0174 §6), chunks it with the API's own
-  chunker, embeds through the gateway, builds the candidate pairs of ADR 0230 §4, judges them with the
+  chunker, embeds through the gateway, builds the candidate pairs of ADR 0246 §4, judges them with the
   prompt S88-09 will ship, applies the quote check, and writes a CSV of the top 50 verdicts for hand
   labelling, plus the spend. Run on the seeded corpus first, then on a real base whose owner hands over
   the export and labels the 50 rows.
@@ -283,7 +283,7 @@ minus S88-08, and ADR 0230 is amended to keep its health half only.
 
 ### S88-09 · feat(orchestrator): the audit
 
-- `KnowledgeAudit` (Temporal; the same steps in-process under the fakes): plan the pairs (ADR 0230 §4,
+- `KnowledgeAudit` (Temporal; the same steps in-process under the fakes): plan the pairs (ADR 0246 §4,
   `knowledge_audit_max_pairs`), estimate (`GET …/audit/estimate`), judge through the gateway's batch
   adapter (ADR 0190) with the platform-held prompt, check the quotes, upsert the register, record the
   counts (pairs judged, verdicts per kind, dropped by the quote check, left over the cap) and the spend
@@ -327,7 +327,7 @@ minus S88-08, and ADR 0230 is amended to keep its health half only.
 - Only if S88-12 measured precision at least 0.8. A `knowledge_search` hit and a conversation's
   `knowledge_get` section carry the open conflicts that quote it: the other document, its section, the
   subject. The prompt tells the agent to say that sources disagree and cite both. Neither carries a
-  digest, so no run stops. A `files` bundle stays unchanged (ADR 0230 §12).
+  digest, so no run stops. A `files` bundle stays unchanged (ADR 0246 §12).
 - A contract change (the citation's shape) and the sidecar's tool text.
 - **Accepted when**: a search over the seeded corpus returns the planted conflict on its hit, red
   without the join; a dismissed conflict is not carried; an evals case asks a question whose answer is a
@@ -376,6 +376,6 @@ What could make this plan wrong:
 
 ## 6. Not decided here
 
-- Conflicts across bases, and between a base and the memory (a later ADR, ADR 0230 §8).
+- Conflicts across bases, and between a base and the memory (a later ADR, ADR 0246 §8).
 - Whether a passage is true: the audit compares the base with itself.
 - An eval of an agent's answers beyond S88-13's citation check.

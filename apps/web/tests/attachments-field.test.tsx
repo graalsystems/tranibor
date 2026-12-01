@@ -91,6 +91,27 @@ describe("the file control of the new work item form (ADR 0201)", () => {
     expect(order).toEqual([...order].sort((a, b) => a - b));
   });
 
+  it("follows the workflow the board names once its list has loaded, after opening on an empty one", async () => {
+    // The board opens the form before `/me` has named the organisation: its list of workflows is still
+    // empty, and so is `initial`. The form must not freeze on that empty choice.
+    vi.mocked(api.workflowNamed).mockResolvedValue(withFiles as never);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const props = { slug: "billing-api", tracker: { external: false, type: "internal" as const }, onDone: vi.fn() };
+    const { rerender } = render(
+      <QueryClientProvider client={client}>
+        <NewWorkItemForm {...props} workflows={[]} initial="" />
+      </QueryClientProvider>,
+    );
+    expect(api.workflowNamed).not.toHaveBeenCalled();
+    rerender(
+      <QueryClientProvider client={client}>
+        <NewWorkItemForm {...props} workflows={["compare"]} initial="compare" />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByTestId("attachments-field")).toBeTruthy();
+    expect(api.workflowNamed).toHaveBeenCalledWith("billing-api", "compare");
+  });
+
   it("refuses a type the workflow does not accept", async () => {
     vi.mocked(api.workflowNamed).mockResolvedValue(withFiles as never);
     form();

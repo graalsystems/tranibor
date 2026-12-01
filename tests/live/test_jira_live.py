@@ -1,7 +1,7 @@
 """The Jira adapter against a real Jira Cloud instance (S13-04).
 
 What the fourteen simulated-transport tests cannot prove: that an instance accepts our
-requests. This one creates a ticket in a sandbox project, takes it through a full Choregos cycle
+requests. This one creates a ticket in a sandbox project, takes it through a full Tranibor cycle
 — transition, rewritten follow-up comment, structured fields, fallback polling — and closes it
 again.
 
@@ -63,7 +63,7 @@ async def test_full_cycle_on_a_real_ticket(tracker: JiraTracker) -> None:
     """Creation, read, transition, rewritten follow-up note, fields, candidates."""
     key = await tracker.create_item(
         NewItem(
-            title="[choregos] adapter validation",
+            title="[tranibor] adapter validation",
             body="Ticket created by `tests/live`. Closed at the end of the test.",
             labels=["agent-ready"],
         )
@@ -71,7 +71,7 @@ async def test_full_cycle_on_a_real_ticket(tracker: JiraTracker) -> None:
     assert key.startswith(f"{tracker.project_key}-"), f"unexpected key: {key}"
 
     item = await tracker.fetch_item(key)
-    assert item.title == "[choregos] adapter validation"
+    assert item.title == "[tranibor] adapter validation"
     assert "agent-ready" in item.labels
     assert item.url and item.url.startswith("http")
 
@@ -84,7 +84,7 @@ async def test_full_cycle_on_a_real_ticket(tracker: JiraTracker) -> None:
 
     # A single follow-up comment, rewritten (§4.3).
     def track(step: str) -> str:
-        return f"### Choregos\n\n| Step | Status |\n| --- | --- |\n| {step} | ✅ |"
+        return f"### Tranibor\n\n| Step | Status |\n| --- | --- |\n| {step} | ✅ |"
 
     await tracker.upsert_status_comment(key, track("implement"))
     await tracker.upsert_status_comment(key, track("verify"))

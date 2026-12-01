@@ -1,19 +1,20 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Suspense } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import KnowledgeBasePage from "@/app/knowledge/[slug]/page";
+import { DOCUMENTS_PAGE } from "@/components/knowledge-base-view";
 import { api } from "@/lib/api";
 import { SERVING_MODES, baseHealth, indexLine, okfBadge, readersLabel, servedRunsLabel } from "@/lib/knowledge";
 import type { KnowledgeBase, KnowledgeDocument, KnowledgeSource } from "@/lib/types";
-import { pageOf } from "./page";
+import { documentsServer, pageOf } from "./page";
 
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind" }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
   return {
     ...real,
-    api: { ...real.api, knowledgeBase: vi.fn(), orgConnectors: vi.fn(), members: vi.fn(), projects: vi.fn(), exportKnowledgeBase: vi.fn() },
+    api: { ...real.api, knowledgeBase: vi.fn(), knowledgeDocuments: vi.fn(), orgConnectors: vi.fn(), members: vi.fn(), projects: vi.fn(), exportKnowledgeBase: vi.fn() },
   };
 });
 
@@ -64,6 +65,7 @@ const base: KnowledgeBase = {
 
 async function show(value: KnowledgeBase) {
   vi.mocked(api.knowledgeBase).mockResolvedValue(value);
+  vi.mocked(api.knowledgeDocuments).mockImplementation(documentsServer(value.documents ?? []));
   await act(async () => {
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -217,7 +219,7 @@ describe("how runs read it", () => {
   });
 
   it("a reader cannot switch the mode, and is told why", async () => {
-    await show({ ...base, can: { edit: false, distill: false, share: false, archive: false, widen: false }, cannot_reason: "Viewers read only." });
+    await show({ ...base, can: { edit: false, distill: false, share: false, archive: false, widen: false, hide_from_ask: false }, cannot_reason: "Viewers read only." });
     expect(screen.getByLabelText("serving mode")).toBeDisabled();
     expect(screen.getByLabelText("serving mode")).toHaveAttribute("title", "Viewers read only.");
   });
@@ -226,27 +228,83 @@ describe("how runs read it", () => {
 describe("the documents", () => {
   const mixed: KnowledgeBase = {
     ...base,
+    document_count: 4,
     documents_by_status: { ready: 2, failed: 1, pending: 1 },
     documents: [doc("a", "ready"), doc("b", "ready"), doc("c", "failed", { error: "no text" }), doc("d", "pending")],
   };
 
   it("colours each status and counts them in filters", async () => {
     await show(mixed);
-    const table = screen.getByTestId("knowledge-documents");
+    const table = await screen.findByTestId("knowledge-documents");
     expect(within(table).getByText("Failed").className).toContain("text-failed-ink");
     expect(within(table).getAllByText("Ready")[0]!.className).toContain("text-succeeded-ink");
     expect(within(table).getByText("Waiting").className).toContain("text-running-ink");
     const filters = screen.getByTestId("knowledge-document-filter");
     expect(within(filters).getByRole("button", { name: /All\s*4/ })).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(within(filters).getByRole("button", { name: /Failed\s*1/ }));
-    expect(screen.getByTestId("knowledge-documents").querySelectorAll("tbody tr")).toHaveLength(1);
+    await waitFor(() => expect(screen.getByTestId("knowledge-documents").querySelectorAll("tbody tr")).toHaveLength(1));
+    expect(api.knowledgeDocuments).toHaveBeenLastCalledWith("northwind", "handbook", expect.objectContaining({ status: ["failed"] }));
     expect(screen.getByTestId("knowledge-documents")).toHaveTextContent("no text");
   });
 
   it("deleting is said in the danger tone, and the main action of the card is the upload", async () => {
     await show(mixed);
+    await screen.findByTestId("knowledge-documents");
     expect(screen.getAllByRole("button", { name: "Delete" })[0]!.className).toContain("text-failed-ink");
     expect(screen.getByLabelText("Documents to upload").closest("label")!.className).toContain("bg-inverse");
+  });
+});
+
+describe("finding a document in a large base (ADR 0206)", () => {
+  // 120 documents: more than two pages of the table, and one of them named apart.
+  const many: KnowledgeBase = {
+    ...base,
+    document_count: 120,
+    documents_by_status: { ready: 119, converting: 1 },
+    documents: Array.from({ length: 120 }, (_, n) =>
+      n === 117
+        ? doc("cos-charter", "ready", { title: "COS charter", filename: "Charte_COS_2026.pdf" })
+        : doc(`d${n}`, n === 3 ? "converting" : "ready"),
+    ),
+  };
+  const rows = () => screen.getByTestId("knowledge-documents").querySelectorAll("tbody tr");
+
+  it("shows one page, says how many are left, and reads the next one with More", async () => {
+    await show(many);
+    await screen.findByTestId("knowledge-documents");
+    expect(rows()).toHaveLength(DOCUMENTS_PAGE);
+    expect(screen.getByTestId("knowledge-documents-shown")).toHaveTextContent(`${DOCUMENTS_PAGE} shown of 120`);
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    await waitFor(() => expect(rows()).toHaveLength(2 * DOCUMENTS_PAGE));
+    expect(api.knowledgeDocuments).toHaveBeenLastCalledWith("northwind", "handbook", expect.objectContaining({ cursor: String(DOCUMENTS_PAGE) }));
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    await waitFor(() => expect(rows()).toHaveLength(120));
+    expect(screen.queryByRole("button", { name: "More" })).toBeNull();
+  });
+
+  it("finds a document by its file name, any case, though it is not on the first page", async () => {
+    await show(many);
+    await screen.findByTestId("knowledge-documents");
+    expect(screen.queryByRole("button", { name: "COS charter" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Search documents by name"), { target: { value: "charte_cos" } });
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(screen.getByRole("button", { name: "COS charter" })).toBeInTheDocument();
+    // the server searched, not the page: the text went with the request
+    expect(api.knowledgeDocuments).toHaveBeenLastCalledWith("northwind", "handbook", expect.objectContaining({ q: "charte_cos" }));
+    fireEvent.change(screen.getByLabelText("Search documents by name"), { target: { value: "nothing like it" } });
+    expect(await screen.findByText("No document matches “nothing like it”")).toBeInTheDocument();
+  });
+
+  it("asks the server for the work still running when Converting is chosen", async () => {
+    await show(many);
+    const filters = await screen.findByTestId("knowledge-document-filter");
+    fireEvent.click(within(filters).getByRole("button", { name: /Converting\s*1/ }));
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(api.knowledgeDocuments).toHaveBeenLastCalledWith(
+      "northwind",
+      "handbook",
+      expect.objectContaining({ status: ["pending", "converting"] }),
+    );
   });
 });
 
@@ -269,7 +327,7 @@ describe("the Open Knowledge Format (ADR 0174)", () => {
       ...base,
       documents: [doc("a", "ready"), doc("b", "ready", { okf: { type: "Policy", status: "deprecated", stale_after: null, stale: false } })],
     });
-    expect(screen.getByTestId("document-okf-b")).toHaveTextContent("Withdrawn");
+    expect(await screen.findByTestId("document-okf-b")).toHaveTextContent("Withdrawn");
     expect(screen.queryByTestId("document-okf-a")).toBeNull();
   });
 
@@ -279,7 +337,7 @@ describe("the Open Knowledge Format (ADR 0174)", () => {
     Object.assign(URL, { createObjectURL: created, revokeObjectURL: revoked });
     const clicked = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     vi.mocked(api.exportKnowledgeBase).mockResolvedValue(new Blob(["zip"], { type: "application/zip" }));
-    await show({ ...base, can: { edit: false, distill: false, share: false, archive: false, widen: false }, my_role: "viewer" });
+    await show({ ...base, can: { edit: false, distill: false, share: false, archive: false, widen: false, hide_from_ask: false }, my_role: "viewer" });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /Download \(OKF\)/ }));
     });

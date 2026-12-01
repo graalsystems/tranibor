@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The core names no operator (ADR 0157).
 
-Choregos is installed and run by operators: a company that hosts an instance for its own teams, a
+Tranibor is installed and run by operators: a company that hosts an instance for its own teams, a
 service provider that runs one for its customers. What one of them needed was written into the core
 as if it were the platform's: an operator's name in a chart's comment, its hosts in a chart test, its
 GitHub organisation in the console's demonstration data, its Jira site in a fixture. Read by anyone
@@ -40,6 +40,9 @@ OPERATOR = re.compile(
 )
 #: Legal notices naming the companies they are about.
 NOTICES = frozenset({"NOTICE", "docs/TRADEMARK.md"})
+#: The one place a commit identity is spelled: the maintainer's address is the DCO's subject, and the
+#: check that keeps it single has to know it (tools/check_commit_identity.py).
+IDENTITY = "tools/check_commit_identity.py"
 #: This file, which has to spell what it looks for.
 SELF = pathlib.Path(__file__).resolve().relative_to(ROOT).as_posix()
 
@@ -101,7 +104,7 @@ def test_the_pattern_catches_an_operator_in_any_form() -> None:
 
 
 def test_the_core_names_no_operator() -> None:
-    files = [name for name in _tracked_files() if name not in NOTICES and name != SELF]
+    files = [name for name in _tracked_files() if name not in NOTICES and name not in (SELF, IDENTITY)]
     offenders = _offenders(files)
     assert not offenders, (
         "The core names an operator:\n  "

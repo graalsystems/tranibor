@@ -31,9 +31,9 @@ manifest sense.
 - `FakeVault` (`fake.py`) is a scriptable transport that really encrypts; tests never need a Vault.
 - **Temporal data keys** ([ADR 0225](../../docs/adr/0225-an-organisation-s-temporal-payloads-sit-under-its-own-wrapped-key-which-can-be-shredded.md)):
   once the extension sets the store, the API and the workers wrap each organisation's Temporal data key with
-  the same transit key (no other setting). `choregos admin secrets rewrap` re-wraps them after a transit
+  the same transit key (no other setting). `tranibor admin secrets rewrap` re-wraps them after a transit
   rotation (through `decrypt` then `encrypt`, not transit `rewrap`: the data key passes through the process),
-  and `choregos admin temporal-keys shred` destroys an organisation's wrapped keys. Proven against a real Vault
+  and `tranibor admin temporal-keys shred` destroys an organisation's wrapped keys. Proven against a real Vault
   1.18.5 dev server by `tests/live/test_vault_transit_temporal_keys_live.py`.
 
 Configuration is the environment, documented in `extension.py` and in

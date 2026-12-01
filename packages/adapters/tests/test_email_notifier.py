@@ -31,7 +31,7 @@ def _notifier(port: int, to: list[str] | None) -> EmailNotifier:
 async def test_a_message_reaches_the_smtp_server(smtp: tuple[FakeSmtpServer, int]) -> None:
     server, port = smtp
     await _notifier(port, ["po@acme.dev"]).send(
-        "#choregos", Message(title="Train departed", body="Release 1.2", url="https://c/x")
+        "#tranibor", Message(title="Train departed", body="Release 1.2", url="https://c/x")
     )
     assert len(server.messages) == 1
     sender, recipients, data = server.messages[0]
@@ -51,7 +51,7 @@ async def test_a_channel_naming_addresses_overrides_the_default(smtp: tuple[Fake
 async def test_without_a_recipient_the_send_raises(smtp: tuple[FakeSmtpServer, int]) -> None:
     server, port = smtp
     with pytest.raises(UpstreamError, match="no recipient"):
-        await _notifier(port, None).send("#choregos", Message(title="T", body="b"))
+        await _notifier(port, None).send("#tranibor", Message(title="T", body="b"))
     assert server.messages == []
 
 

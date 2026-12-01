@@ -5,7 +5,7 @@ from __future__ import annotations
 from tranibor_core import artifact_flow, parse_workflow
 
 HEAD = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: inline

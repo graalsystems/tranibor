@@ -42,7 +42,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
         name: "library",
         version: 3,
         source: "platform",
-        yaml: "apiVersion: choregos/v1\nmetadata:\n  name: library\nstates: {}\n",
+        yaml: "apiVersion: tranibor/v1\nmetadata:\n  name: library\nstates: {}\n",
         checksum: "x",
         is_active: true,
       })),
@@ -124,7 +124,7 @@ describe("a workflow under a console page's name is renamed from the list (S55-1
     expect(api.createWorkflow).toHaveBeenCalledWith(
       "hr",
       "arrivals",
-      "apiVersion: choregos/v1\nmetadata:\n  name: arrivals\nstates: {}\n",
+      "apiVersion: tranibor/v1\nmetadata:\n  name: arrivals\nstates: {}\n",
     );
     expect(api.putWorkflowRouting).toHaveBeenCalledWith("hr", {
       default: "arrivals",

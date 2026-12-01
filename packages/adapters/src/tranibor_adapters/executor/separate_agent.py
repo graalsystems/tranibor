@@ -3,7 +3,7 @@
 
 Under `container` the agent of an ACP step runs beside the runner, never as its child: a native sidecar
 (an init container with `restartPolicy: Always`, Kubernetes 1.29 or later) that starts the launcher
-(`choregos-runner launcher`) and nothing else. The runner connects to it over the pod's loopback and
+(`tranibor-runner launcher`) and nothing else. The runner connects to it over the pod's loopback and
 asks it for the harness and the project's checks. The same shape as the warm pool's template
 (`sandbox.yaml`), built here for `k8s_job` and, as a sidecar of the agent stage's Task, for `tekton`
 (S87-05, `tekton_sidecar`):

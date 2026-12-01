@@ -122,6 +122,19 @@ def test_a_server_input_that_refuses_what_the_profile_accepts(shelf: Path) -> No
     assert "/limit: `maximum` is 100 for the server but 200 for the profile" in found
 
 
+def test_an_equivalent_but_different_pattern_is_refused_with_the_advice_to_copy(shelf: Path) -> None:
+    # `pattern` is compared by equality, not by meaning (#2270): this regex accepts the same strings as the
+    # profile's `^[a-z][a-z0-9-]*$`, and is refused all the same, saying why.
+    def equivalent(doc: dict[str, Any]) -> None:
+        _op(doc, "add_note")["input_schema"]["properties"]["tag"]["pattern"] = "^[a-z][-a-z0-9]*$"
+
+    _server(shelf, equivalent)
+    found = _against(shelf)
+    assert "`add_note` of `notes/notes@1`, input does not accept what the profile accepts" in found
+    assert "`pattern` is '^[a-z][-a-z0-9]*$' for the server but '^[a-z][a-z0-9-]*$' for the profile" in found
+    assert "compared as written, not by meaning: copy the profile's" in found
+
+
 def test_a_server_input_that_misses_a_property_of_the_profile(shelf: Path) -> None:
     def missing(doc: dict[str, Any]) -> None:
         del _op(doc, "list_notes")["input_schema"]["properties"]["tag"]

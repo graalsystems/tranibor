@@ -1,4 +1,4 @@
-# The values of one outpost (ADR 0147): the daemon `choregos-outpost`, installed by whoever runs the
+# The values of one outpost (ADR 0147): the daemon `tranibor-outpost`, installed by whoever runs the
 # outpost, in THEIR cluster. Nothing here comes from the platform and nothing is shared with its chart:
 # the policy, the addresses and the credentials below are yours, and the platform never reads them.
 #

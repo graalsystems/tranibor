@@ -58,7 +58,7 @@ async def nginx_test(binary: str, workspace: Path, path: str) -> tuple[bool, str
     the server; relative log paths go to a throwaway prefix, never into the workspace."""
     root, target = config_path(workspace, path)
     main_file = _read(target)
-    with tempfile.TemporaryDirectory(prefix="choregos-nginx-") as prefix:
+    with tempfile.TemporaryDirectory(prefix="tranibor-nginx-") as prefix:
         (Path(prefix) / "logs").mkdir()
         try:
             process = await asyncio.create_subprocess_exec(

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Does Choregos still only consume an MCP gateway, and never become one?
+"""Does Tranibor still only consume an MCP gateway, and never become one?
 
-[ADR 0105](../../docs/adr/0105-choregos-consumes-an-mcp-gateway-it-never-is-one.md): Choregos consumes
+[ADR 0105](../../docs/adr/0105-choregos-consumes-an-mcp-gateway-it-never-is-one.md): Tranibor consumes
 the MCP gateway an organisation runs, through MCP and standard HTTP authentication only, behind the
 broker. It never routes, aggregates or re-serves third-party MCP servers; the plugin servers it runs under
 ADR 0096 are its own, whitelisted below. As ADR 0079 does for graal, the boundary is a test, and it has
@@ -63,7 +63,7 @@ TREES = (
     "justfile",
 )
 
-#: Optional data: a catalogue entry or an exclusion reason may name a product without Choregos needing it.
+#: Optional data: a catalogue entry or an exclusion reason may name a product without Tranibor needing it.
 ALLOWED_FILES = frozenset(
     {
         "packages/core/src/tranibor_core/mcp_catalogue/catalogue.yaml",
@@ -86,7 +86,7 @@ OUTPOSTS_DOOR = "apps/api/src/tranibor_api/outposts"
 DOOR_DIRS = ("apps/api/src/tranibor_api/mcp", "apps/api/src/tranibor_api/a2a", OUTPOSTS_DOOR)
 
 #: What reaches an organisation's connectors: the broker, the MCP client, the gateway services. A door
-#: serves Choregos's own tools and workflows; if it imported one of these it would forward a call.
+#: serves Tranibor's own tools and workflows; if it imported one of these it would forward a call.
 FORBIDDEN_MODULES = frozenset(
     {
         "tranibor_api.services.broker",
@@ -151,7 +151,7 @@ ALLOWED_PLATFORM_MCP = PLUGIN_SERVER_SURFACE | FORWARD_PROXIES | {PLUGIN_WEBHOOK
 
 #: The routes of the two doors, by directory, one `VERB /path` per verb, parameter names included: a door
 #: that took a `{connector}` or a `{server}` would serve another server. A new route is a decision: one that
-#: serves Choregos's own tools or workflows is added here; one that forwards to, merges or names another MCP
+#: serves Tranibor's own tools or workflows is added here; one that forwards to, merges or names another MCP
 #: server is a gateway.
 DOOR_ROUTES = {
     "apps/api/src/tranibor_api/mcp": frozenset(
@@ -164,7 +164,7 @@ DOOR_ROUTES = {
             "GET /mcp/projects/{project}",
             "DELETE /mcp/projects/{project}",
             "POST /mcp/projects/{project}",
-            # An installed assistant as a connector of its own (ADR 0139 point 2): Choregos's own assistant,
+            # An installed assistant as a connector of its own (ADR 0139 point 2): Tranibor's own assistant,
             # never another server's tools (point 7).
             "GET /mcp/assistants/{assistant}",
             "DELETE /mcp/assistants/{assistant}",
@@ -356,7 +356,7 @@ def test_nothing_that_ships_names_an_mcp_gateway_product() -> None:
             if VENDOR.search(line):
                 offenders.append(f"{path.relative_to(ROOT)}:{number}: {line.strip()[:120]}")
     assert not offenders, (
-        "Choregos names an MCP gateway product outside the catalogue files:\n  "
+        "Tranibor names an MCP gateway product outside the catalogue files:\n  "
         + "\n  ".join(offenders)
         + "\nA gateway is met through MCP Streamable HTTP and standard HTTP authentication only "
         "(ADR 0105); a product's name belongs in docs/, as an example."
@@ -510,8 +510,8 @@ def test_the_mcp_and_a2a_doors_never_reach_an_organisation_connector() -> None:
             reached[path.relative_to(ROOT).as_posix()] = list(dict.fromkeys(found))
     assert not reached, (
         f"a door imports what reaches an organisation's connectors: {reached}. The MCP and A2A doors serve "
-        "Choregos's own tools and workflows; forwarding a call to another MCP server is what a gateway does, "
-        "and Choregos consumes one, it never is one (ADR 0105)."
+        "Tranibor's own tools and workflows; forwarding a call to another MCP server is what a gateway does, "
+        "and Tranibor consumes one, it never is one (ADR 0105)."
     )
 
 
@@ -910,7 +910,7 @@ def test_no_route_selects_a_third_party_mcp_server() -> None:
         "a route of the API picks, catches or merges third-party MCP servers:\n  "
         + "\n  ".join(offenders)
         + "\nA passthrough, an aggregation endpoint, a virtual server or a routing of third-party servers "
-        "is a gateway, and Choregos never is one (ADR 0105). A platform-run plugin server is the one "
+        "is a gateway, and Tranibor never is one (ADR 0105). A platform-run plugin server is the one "
         "exception (ADR 0096): add it to ALLOWED_PLATFORM_MCP with the ADR that allows it."
     )
 
@@ -924,7 +924,7 @@ def test_the_doors_and_the_broker_keep_their_routes() -> None:
         )
         assert found == expected, (
             f"the routes of {directory} changed: {sorted(found ^ expected)}. A route that serves "
-            "Choregos's own tools or workflows goes into DOOR_ROUTES; one that forwards to, merges or "
+            "Tranibor's own tools or workflows goes into DOOR_ROUTES; one that forwards to, merges or "
             "names another MCP server is a gateway (ADR 0105)."
         )
     tools = frozen_routes(
@@ -1102,7 +1102,7 @@ def test_the_doors_import_nothing_that_reaches_an_organisation_connector() -> No
     reached = [module for module in closure if _is_forbidden(module, forbidden)]
     assert not reached, (
         f"importing the MCP and A2A doors imports {reached}: something they import, directly or not, "
-        "reaches an organisation's connectors. The doors serve Choregos's own tools and workflows; "
+        "reaches an organisation's connectors. The doors serve Tranibor's own tools and workflows; "
         "forwarding a call to another MCP server is what a gateway does (ADR 0105)."
     )
 
@@ -1119,7 +1119,7 @@ def test_no_live_route_selects_a_third_party_mcp_server() -> None:
         "the application serves a route that picks, catches or merges third-party MCP servers:\n  "
         + "\n  ".join(offenders)
         + "\nA passthrough, an aggregation endpoint, a virtual server or a routing of third-party servers "
-        "is a gateway, and Choregos never is one (ADR 0105)."
+        "is a gateway, and Tranibor never is one (ADR 0105)."
     )
 
 
@@ -1131,7 +1131,7 @@ def test_the_live_doors_broker_and_connector_routes_are_frozen() -> None:
         expected = frozen_routes(door)
         assert found == expected, (
             f"the application serves other routes from {package}: {sorted(found ^ expected)}. A route that "
-            "serves Choregos's own tools or workflows goes into DOOR_ROUTES; one that forwards to, merges "
+            "serves Tranibor's own tools or workflows goes into DOOR_ROUTES; one that forwards to, merges "
             "or names another MCP server is a gateway (ADR 0105)."
         )
     paths = [route for route, _ in routes]

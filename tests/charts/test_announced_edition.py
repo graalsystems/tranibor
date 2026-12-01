@@ -1,6 +1,6 @@
 """Do the deployment and the image speak of the same edition?
 
-Choregos exists in two editions ([ADR 0024](../../docs/adr/0024-two-editions.md)) and the edition
+Tranibor exists in two editions ([ADR 0024](../../docs/adr/0024-two-editions.md)) and the edition
 that runs is **not** a chart value: it is the enterprise extension that declares it when
 loading. Nothing linked the two. An operator who writes `global.edition: enterprise` on
 community images got a platform that starts, looks healthy, and refuses the second

@@ -14,7 +14,7 @@ from tranibor_core.gates import PLUGIN_GATES
 from tranibor_core.step_effects import PLUGIN_EFFECTS
 
 BASE = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata: {{ name: t, version: 1 }}
 actors:
@@ -339,7 +339,7 @@ def test_tool_called_without_a_tool_is_refused_when_written() -> None:
     from tranibor_core.dsl.parser import parse_workflow
 
     source = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: t, version: 1 }
 actors:
@@ -369,7 +369,7 @@ def test_the_escalation_of_a_human_to_an_unknown_actor_is_refused() -> None:
     """Found while splitting `_check_references` (2026-09-25): the actors loop re-read the
     variable of the transitions loop, and this error was never reported."""
     yaml_text = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: t, version: 1 }
 actors:

@@ -38,7 +38,7 @@ from .toolhost import ToolHost
 app = typer.Typer(
     add_completion=False,
     no_args_is_help=True,
-    help="The Choregos outpost daemon: it only dials out, and makes the calls its own policy allows.",
+    help="The Tranibor outpost daemon: it only dials out, and makes the calls its own policy allows.",
 )
 
 #: `run` could not start: the policy, the identity or the files are not usable.

@@ -31,7 +31,7 @@ const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 /** The origin of the instance, or a refusal that says why it cannot be used. */
 export function instanceOrigin(instanceUrl: string): URL {
   const raw = instanceUrl.trim();
-  if (!raw) throw new ClientRefusal("no Tranibor instance is configured (setting `choregos.instanceUrl`)");
+  if (!raw) throw new ClientRefusal("no Tranibor instance is configured (setting `tranibor.instanceUrl`)");
   let url: URL;
   try {
     url = new URL(raw);
@@ -49,7 +49,7 @@ export function instanceOrigin(instanceUrl: string): URL {
   return new URL(url.origin);
 }
 
-export class ChoregosClient {
+export class TraniborClient {
   readonly origin: URL;
   private readonly options: ClientOptions;
   private readonly fetcher: typeof fetch;
@@ -126,7 +126,7 @@ export class ChoregosClient {
     this.options.log?.(`${method} ${url.pathname} → ${response.status}`);
     if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
       throw new ClientRefusal(
-        `the instance answered ${method} ${url.pathname} with a redirect; the extension does not follow it with your credential — check \`choregos.instanceUrl\``,
+        `the instance answered ${method} ${url.pathname} with a redirect; the extension does not follow it with your credential — check \`tranibor.instanceUrl\``,
       );
     }
     if (!response.ok) throw await errorOf(response);

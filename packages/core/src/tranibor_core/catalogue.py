@@ -36,7 +36,7 @@ from urllib.parse import quote, urlsplit, urlunsplit
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .errors import ChoregosError
+from .errors import TraniborError
 
 PLACEHOLDER = re.compile(r"\{\{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\}\}")
 
@@ -144,11 +144,11 @@ class Catalogue(Model):
         return next((t for t in self.tools if t.name == name), None)
 
 
-class UnknownToolError(ChoregosError):
+class UnknownToolError(TraniborError):
     """A name absent from the catalogue, or refused to the project."""
 
 
-class ArgumentRefusedError(ChoregosError):
+class ArgumentRefusedError(TraniborError):
     """An argument is missing, or does not respect the schema the tool announces."""
 
 

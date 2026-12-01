@@ -11,7 +11,7 @@ import pytest
 from tranibor_core.prompt_cache import MAX_BREAKPOINTS, anthropic_family, cache_counters, with_prompt_cache
 from tranibor_core.prompt_loop import LoopRequest, LoopTool
 
-SYSTEM = "You are the Choregos assistant. " + "Follow the house rules. " * 40
+SYSTEM = "You are the Tranibor assistant. " + "Follow the house rules. " * 40
 CLAUDE = "anthropic/claude-sonnet-5"
 EPHEMERAL = {"type": "ephemeral"}
 

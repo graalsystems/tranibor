@@ -49,7 +49,7 @@ def test_a_result_that_is_a_link_is_refused_and_its_target_never_read(tree: tupl
     assert "link" in (load.error or "")
 
 
-def test_a_choregos_folder_that_is_a_link_is_refused(tmp_path: Path, tree: tuple[Path, Path]) -> None:
+def test_a_tranibor_folder_that_is_a_link_is_refused(tmp_path: Path, tree: tuple[Path, Path]) -> None:
     workspace, _ = tree
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()

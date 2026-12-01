@@ -120,7 +120,7 @@ class _CommandBuilder:
         digest = await self.already_built(request)
         if digest is not None:
             return BuildResult(f"{request.repository}@{digest}", self.name, built=False)
-        with tempfile.TemporaryDirectory(prefix="choregos-build-") as workdir:
+        with tempfile.TemporaryDirectory(prefix="tranibor-build-") as workdir:
             root = Path(workdir)
             (root / "context").mkdir()
             (root / "dockerfile").mkdir()

@@ -57,7 +57,7 @@ describe("the remote credentials page (ADR 0062)", () => {
     wrap(<RemoteCredentials org="acme" />);
     const table = await screen.findByTestId("remote-credentials");
     expect(within(table).getByText("atlassian-rovo")).toBeInTheDocument();
-    expect(screen.getByTestId("status-atlassian-rovo")).toHaveTextContent("Acts as choregos-bot@acme.dev");
+    expect(screen.getByTestId("status-atlassian-rovo")).toHaveTextContent("Acts as tranibor-bot@acme.dev");
     expect(screen.getByTestId("status-partner-agent")).toHaveTextContent("Registered, not yet authorised");
     expect(table.textContent).not.toMatch(/secret|token value|\bat-/i);
   });

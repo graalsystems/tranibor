@@ -67,12 +67,16 @@ from .budgets import lock_budget_scopes
 from .conversation_installation import apply_installation
 from .conversation_instructions import render_instructions_of
 from .conversation_signals import memory_written_of
+from .conversation_steps import Emit
+from .conversation_summary import summary_writer
 from .conversation_title import model_title
 from .conversation_turns import (
     claim_turn,
     clear_cancel_request,
     compress_history,
+    compression_threshold,
     forget_turn,
+    is_quoted,
     refuse_if_not_allowed,
     register_turn,
     retention_until,
@@ -107,6 +111,7 @@ async def open_conversation(  # noqa: PLR0913 - the terms of a conversation, one
     installation_id: str | None = None,
     max_turns: int | None = None,
     retention_days: int | None = None,
+    scope: tuple[str, str | None] = ("organisation", None),
 ) -> AgentSessionRecord:
     """A conversation with the agent in the caller's personal space, created on first use (S63-03).
 
@@ -141,6 +146,8 @@ async def open_conversation(  # noqa: PLR0913 - the terms of a conversation, one
             installation_id=installation_id,
             max_turns=max_turns,
             retention_days=retention_days,
+            scope_kind=scope[0],
+            scope_ref=scope[1],
         ),
     )
     if installation_id is not None and record.messages:
@@ -176,11 +183,17 @@ def derive_title(text: str) -> str:
 
 
 async def converse(
-    session: AsyncSession, record: AgentSessionRecord, text: str, *, on_delta: OnDelta | None = None
+    session: AsyncSession,
+    record: AgentSessionRecord,
+    text: str,
+    *,
+    on_delta: OnDelta | None = None,
+    emit: Emit | None = None,
+    wants: frozenset[str] = frozenset(),
 ) -> AgentResponse:
     """One turn, as a task registered by conversation id so `cancel_turn` can reach it. With `on_delta`,
     the model's text is handed to it chunk by chunk as the gateway streams it."""
-    task = asyncio.ensure_future(_turn(session, record, text, on_delta))
+    task = asyncio.ensure_future(_turn(session, record, text, on_delta, emit, wants))
     register_turn(record.id, task)
     # A cancel may reach another replica: it leaves a flag on the row, which this one polls (S63-23).
     watcher = None if get_settings().is_sqlite else asyncio.ensure_future(watch_cancel(record.id, task))
@@ -193,7 +206,12 @@ async def converse(
 
 
 async def _turn(
-    session: AsyncSession, record: AgentSessionRecord, text: str, on_delta: OnDelta | None
+    session: AsyncSession,
+    record: AgentSessionRecord,
+    text: str,
+    on_delta: OnDelta | None,
+    emit: Emit | None = None,
+    wants: frozenset[str] = frozenset(),
 ) -> AgentResponse:
     """Reopen an idle conversation, refuse what is refused, claim the turn, reserve, mint the turn's key,
     run the loop, settle the key."""
@@ -262,9 +280,22 @@ async def _turn(
             run_id=f"turn:{record.id}:{number}",
         )
         await release_connection(session)  # the number, the lease and the key's row, and the locks, end here
-        compressed = compress_history(record, text)
+        from .model_catalogue import max_input_tokens_of
+
+        window = await max_input_tokens_of(session, record.org_id, record.model)
+        compressed = await compress_history(
+            record,
+            text,
+            threshold=compression_threshold(window),
+            writer=summary_writer(session, record, str(key.key)),
+        )
         if compressed:
-            await journal(session, record, "conversation.compressed", {"turns_summarised": compressed})
+            await journal(
+                session,
+                record,
+                "conversation.compressed",
+                {"turns_summarised": compressed.turns_summarised, "receipts": compressed.receipts},
+            )
         await journal(
             session,
             record,
@@ -278,7 +309,9 @@ async def _turn(
     cancelled = False
     answer: AgentResponse | None = None
     try:
-        answer = await respond(session, record, project, [text], turn_key=str(key.key), on_delta=on_delta)
+        answer = await respond(
+            session, record, project, [text], turn_key=str(key.key), on_delta=on_delta, emit=emit, wants=wants
+        )
         answer = answer.model_copy(update={"memory_updated": await memory_written_of(session, record.id)})
         if first and answer.status == "completed" and record.title is None:
             # The same model, on the turn's key: its cost is the turn's. The cut message stands in.
@@ -381,9 +414,16 @@ async def _settle_turn(
         )
 
 
-async def delete_conversation(session: AsyncSession, record: AgentSessionRecord) -> None:
-    """Erases the conversation and its transcript. Its ledger lines stay (the money was spent) and lose
-    their `session_id`, as the foreign key's `SET NULL` says; done here too for a database without it."""
+async def delete_conversation(
+    session: AsyncSession, record: AgentSessionRecord, principal: Principal | None = None
+) -> None:
+    """Erases the conversation and its transcript, and the files given to it (documents, chunks, rows: one
+    audit row per file, S63-69). Its ledger lines stay (the money was spent) and lose their `session_id`, as
+    the foreign key's `SET NULL` says; done here too for a database without it. `principal` is `None` when
+    the retention loop erases it."""
+    from .discussion_files import erase_all
+
+    await erase_all(session, record, principal, why="conversation deleted" if principal else "retention")
     await session.execute(
         update(CostLedger).where(CostLedger.session_id == record.id).values(session_id=None)
     )
@@ -399,6 +439,8 @@ def summary_of(record: AgentSessionRecord) -> ConversationSummary:
         agent=record.agent_slug,
         agent_version=record.agent_version,
         installation_id=record.installation_id,
+        scope_kind=record.scope_kind,
+        scope_ref=record.scope_ref,
         status=effective_status(record),
         turns=record.turns,
         cost_usd=record.cost_usd,
@@ -409,11 +451,12 @@ def summary_of(record: AgentSessionRecord) -> ConversationSummary:
 
 
 def conversation_of(record: AgentSessionRecord) -> Conversation:
-    """The summary and what was said: the system message and the tool traffic stay out."""
+    """The summary and what was said: the system message, the tool traffic and the third-party text quoted as
+    data (S63-75) stay out."""
     said = [
         ConversationMessage(role=m["role"], content=str(m["content"]))
         for m in [*(record.archived_messages or []), *(record.messages or [])]
-        if m.get("role") in ("user", "assistant") and m.get("content")
+        if m.get("role") in ("user", "assistant") and m.get("content") and not is_quoted(m)
     ]
     return Conversation(**summary_of(record).model_dump(), context=record.context, messages=said)
 

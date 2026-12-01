@@ -13,6 +13,7 @@ from tranibor_testkit.api import SUITE_ON_POSTGRES, login  # noqa: F401 - import
 
 # Shared fixtures of the kits: every test module of the directory can use them by name.
 from .kits.identity_seams import extended_client, identity_extension  # noqa: F401
+from .kits.mcp_two_organisations import two_organisations  # noqa: F401
 
 
 @pytest.fixture(autouse=True)

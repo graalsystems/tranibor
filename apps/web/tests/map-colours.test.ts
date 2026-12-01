@@ -9,7 +9,7 @@ import { SENT_BACK_COLOUR, STATUS_COLOUR } from "@/components/journey/colours";
 import { KIND_COLOURS } from "@/components/workflows/map/layout";
 import { contrast, token, type Mode } from "./tokens";
 
-const FILLS = ["--choregos-surface", "--choregos-raised"];
+const FILLS = ["--tranibor-surface", "--tranibor-raised"];
 
 function tokenNameOf(value: string): string {
   const tokenName = /^var\((--[a-z0-9-]+)\)$/.exec(value)?.[1];
@@ -49,14 +49,14 @@ it("every journey status takes the tone of the state it is, and every kind its o
   // "waiting for a person" used to be the ink (a pure white ring in dark) and "in progress" the
   // accent turquoise, the one of links and focus.
   expect(STATUS_COLOUR).toEqual({
-    upcoming: "var(--choregos-neutral-solid)",
-    running: "var(--choregos-running-ink)",
-    waiting: "var(--choregos-waiting-ink)",
-    done: "var(--choregos-succeeded-ink)",
-    sent_back: "var(--choregos-retrying-ink)",
-    failed: "var(--choregos-failed-ink)",
+    upcoming: "var(--tranibor-neutral-solid)",
+    running: "var(--tranibor-running-ink)",
+    waiting: "var(--tranibor-waiting-ink)",
+    done: "var(--tranibor-succeeded-ink)",
+    sent_back: "var(--tranibor-retrying-ink)",
+    failed: "var(--tranibor-failed-ink)",
   });
-  expect(SENT_BACK_COLOUR).toBe("var(--choregos-retrying-ink)");
-  expect(KIND_COLOURS.agent.border).toBe("var(--choregos-agent-ink)");
-  expect(KIND_COLOURS.human.border).toBe("var(--choregos-running-ink)");
+  expect(SENT_BACK_COLOUR).toBe("var(--tranibor-retrying-ink)");
+  expect(KIND_COLOURS.agent.border).toBe("var(--tranibor-agent-ink)");
+  expect(KIND_COLOURS.human.border).toBe("var(--tranibor-running-ink)");
 });

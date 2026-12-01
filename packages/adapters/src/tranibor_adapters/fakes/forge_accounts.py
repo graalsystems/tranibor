@@ -9,7 +9,9 @@ Forgejo, in memory (ADR 0161).
   `authorization_code` grant: the PKCE verifier must match the challenge, the redirect URI the one
   authorized, the client secret the application's;
 - the user endpoint (`api.github.com/user`, `/api/v4/user`, `/api/v1/user`) answers the user behind the
-  bearer token, in the provider's own shape.
+  bearer token, in the provider's own shape;
+- the public user lookup (`api.github.com/users/{login}`, `/api/v4/users?username=`, `/api/v1/users/{login}`)
+  answers a user the test declared with `user(login, id)`, without a token, and 404 (GitLab: `[]`) otherwise.
 
 Any host is served: the fake is one transport for every instance a test declares. Every request is recorded.
 """
@@ -81,7 +83,19 @@ class FakeForge:
             return self._token(request)
         if request.method == "GET" and path.endswith("/user"):
             return self._user(request, path)
+        if request.method == "GET" and path.endswith("/api/v4/users"):
+            known = self._named(request.url.params.get("username", ""))
+            return httpx.Response(200, json=[self._shape(request, path, known)] if known else [])
+        if request.method == "GET" and "/users/" in path:
+            known = self._named(path.rsplit("/users/", 1)[1])
+            if known is None:
+                return httpx.Response(404, json={"message": "Not Found"})
+            return httpx.Response(200, json=self._shape(request, path, known))
         return httpx.Response(404, json={"message": "Not Found"})
+
+    def _named(self, login: str) -> FakeForgeUser | None:
+        """The forges match a login whatever its case, and answer it as the account spells it."""
+        return next((u for name, u in self.users.items() if name.lower() == login.lower()), None)
 
     def _token(self, request: httpx.Request) -> httpx.Response:
         form = {k: v[0] for k, v in parse_qs(request.content.decode()).items()}
@@ -109,11 +123,15 @@ class FakeForge:
         login = self.tokens.get(bearer)
         if login is None:
             return httpx.Response(401, json={"message": "Bad credentials"})
-        user = self.users[login]
+        return httpx.Response(200, json=self._shape(request, path, self.users[login]))
+
+    @staticmethod
+    def _shape(request: httpx.Request, path: str, user: FakeForgeUser) -> dict[str, Any]:
+        """A user as its provider answers it: GitLab's `username`/`web_url`, others' `login`/`html_url`."""
         site = f"{request.url.scheme}://{request.url.host}"
         avatar = f"{site}/avatars/{user.id}"
         body: dict[str, Any]
-        if path.endswith("/api/v4/user"):
+        if "/api/v4/" in path:
             body = {
                 "id": user.id,
                 "username": user.login,
@@ -128,7 +146,7 @@ class FakeForge:
                 "avatar_url": avatar,
                 "html_url": f"{profile}/{user.login}",
             }
-        return httpx.Response(200, json=body)
+        return body
 
 
 _CURRENT: list[FakeForge] = []

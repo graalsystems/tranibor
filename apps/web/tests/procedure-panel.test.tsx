@@ -230,7 +230,7 @@ describe("the procedure of a plugin's server (S84-06, ADR 0215)", () => {
     const panel = screen.getByTestId("procedure-panel");
     expect(within(panel).getByRole("heading", { level: 2 })).toHaveTextContent("Connect a ServiceNow instance");
     expect(within(panel).getByTestId("procedure-value-plugin_webhook_url:servicenow/servicenow")).toHaveTextContent(
-      "https://choregos.example.com/api/v1/webhooks/plugins/acme/servicenow/servicenow",
+      "https://tranibor.example.com/api/v1/webhooks/plugins/acme/servicenow/servicenow",
     );
     expect(api.listProcedures).toHaveBeenCalledTimes(1);
     expect(api.listProcedures).toHaveBeenCalledWith({ for: "connector:mcp/servicenow", card_host: undefined, preset: undefined });

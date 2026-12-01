@@ -398,7 +398,7 @@ async def _play(spec: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]
         [model],
     )
     try:
-        with tempfile.TemporaryDirectory(prefix="choregos-eval-") as tmp:
+        with tempfile.TemporaryDirectory(prefix="tranibor-eval-") as tmp:
             work = Path(tmp) / "repo"
             shutil.copytree(repo, work)
             before = _snapshot(work)

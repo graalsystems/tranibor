@@ -1,6 +1,6 @@
 """Is a guarantee shipped OUTSIDE this tree accepted by the validator and evaluated?
 
-The extension seam (`choregos.plugins`) lets a package installed alongside register its
+The extension seam (`tranibor.plugins`) lets a package installed alongside register its
 connectors. The plan assumed that a *guarantee* would need four changes in the core:
 the decorated function, a field on `GateContext`, its population in the orchestrator, and
 `GATES_NEEDING_PARAMS` for the static refusal.
@@ -25,7 +25,7 @@ from tranibor_core.gates import GateContext, GateOutcome, evaluate, gate, known_
 NAME = "clean_collector"
 
 WORKFLOW = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: house, version: 1 }
 actors:
@@ -88,7 +88,7 @@ def test_and_it_is_evaluated_on_the_stage_result(house_guarantee: None) -> None:
     """No field added to `GateContext`: the guarantee reads `result`, which already carries the facts."""
     for value, expected in ((True, True), (False, False)):
         result = StageResult(
-            schema="choregos/StageResult/v1",
+            schema="tranibor/StageResult/v1",
             status="done",
             summary="trial",
             evidence=Evidence(facts={"clean_collector": value}),

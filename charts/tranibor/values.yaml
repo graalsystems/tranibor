@@ -2,7 +2,7 @@
 # in `choregos-infra/platform/overlays/<env>/values.yaml`.
 
 global:
-  domain: choregos.local
+  domain: tranibor.local
   # Overrides when the hosts do not follow `app.<domain>` / `api.<domain>` over HTTPS
   # (e.g. an internal HTTP ingress behind a VPN). Empty: derived from `domain`.
   publicUrl: ""
@@ -55,7 +55,7 @@ global:
   # switch rolls the pods and recreates nothing. The runners' pods and what holds data keep theirs.
   labelValues: former
   imageRegistry: ghcr.io/graalsystems
-  imageTag: "0.30.1"
+  imageTag: "0.30.2"
   imagePullPolicy: IfNotPresent
   # Images are referenced by digest in staging and prod (Kyverno policy).
   imageDigest: ""
@@ -118,7 +118,7 @@ global:
     # under `container` and outside staging and prod.
     acceptUnisolatedAgent: false
   # Additional environment variables, given to the API, to each worker and to the migration Job
-  # (through `choregos.commonEnv`). To enable a setting the chart does not know
+  # (through `tranibor.commonEnv`). To enable a setting the chart does not know
   # yet — for example a setting an installed plugin reads (`ACME_PLUGIN_MODE: "strict"`) — without
   # forking the chart. A variable already set by the chart is REFUSED at render time: two values for the same
   # name, Kubernetes keeps the last one without saying anything, and the chart's setting would be replaced
@@ -279,7 +279,7 @@ global:
     #     runners: [github.com, pypi.org]
     ceiling: {}
     # How the console renders "what the platform must still open" for a host the ceiling excludes
-    # (or does not know). Choregos cannot change the cluster's network policy: it shows the change.
+    # (or does not know). Tranibor cannot change the cluster's network policy: it shows the change.
     #   platformChange:
     #     format: text            # cilium-fqdn | kubernetes-networkpolicy | text
     #     owner: "the platform team, #platform"
@@ -564,6 +564,13 @@ global:
     url: http://ecphoria.choregos-memory.svc:8432
     # Secret (key `token`) of a memory that requires an API key. Empty: no header.
     tokenSecret: ""
+    # The by-id memory tools for agents (`memory_history`, and `update_memory`, `delete_memory` for a
+    # write binding), rendered as `TRANIBOR_MEMORY_SCOPED_BY_ID` (#2388). They are safe only against an
+    # Ecphoria that confines every by-id operation to one tenant, which it does from 0.2.7: before, an
+    # agent's id reached every project's memories. Empty: on when the memory is embedded and its image
+    # tag is 0.2.7 or later, off for an external memory (its version is not the chart's to know).
+    # `true` or `false` decide. The variable in `global.extraEnv`, under either name, wins over all three.
+    scopedById: ""
   objectStore:
     # The store's protocol (S87-17), as `TRANIBOR_OBJECT_STORE_KIND`:
     #   s3          AWS S3 and S3-compatible servers (RustFS, MinIO, Ceph); `url: s3://bucket/prefix`.
@@ -593,7 +600,7 @@ global:
     # install and re-reads it on upgrades. Leave `false` to provide it yourself.
     generateSecret: false
   oidc:
-    issuer: https://keycloak.choregos.local/realms/choregos
+    issuer: https://keycloak.tranibor.local/realms/choregos
     clientId: choregos
     secretRef: choregos-oidc
     # Organization to attach the NON-prefixed OIDC groups to (`contributors`,
@@ -799,7 +806,7 @@ api:
     # Gateway API — `className` only serves `ingress`.
     kind: httproute
     className: ""
-    hostnames: ["api.choregos.local", "hooks.choregos.local"]
+    hostnames: ["api.tranibor.local", "hooks.tranibor.local"]
     gateway: choregos-gateway
 
 web:
@@ -817,7 +824,7 @@ web:
     enabled: true
     kind: httproute
     className: ""
-    hostnames: ["app.choregos.local"]
+    hostnames: ["app.tranibor.local"]
     gateway: choregos-gateway
 
 orchestrator:

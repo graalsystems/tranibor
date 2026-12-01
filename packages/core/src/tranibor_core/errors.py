@@ -33,12 +33,15 @@ class Issue:
         return f"[{self.code}] {self.message}" + (f" — {where}" if where.strip() else "")
 
 
-class ChoregosError(Exception):
+class TraniborError(Exception):
     """Base of the Tranibor errors."""
 
 
+ChoregosError = TraniborError  # former name, read until 0.32.0 (ADR 0226)
+
+
 @dataclass
-class ValidationError(ChoregosError):
+class ValidationError(TraniborError):
     """Validation of a document (workflow, policy, template) failed."""
 
     issues: list[Issue] = field(default_factory=list)
@@ -49,13 +52,13 @@ class ValidationError(ChoregosError):
         return "\n".join([head, *[f"  - {i.format()}" for i in self.issues]])
 
 
-class PolicyError(ChoregosError):
+class PolicyError(TraniborError):
     """Policy violation (budget, perimeter, approval)."""
 
 
-class ModelResolutionError(ChoregosError):
+class ModelResolutionError(TraniborError):
     """A model profile could not be resolved."""
 
 
-class GateError(ChoregosError):
+class GateError(TraniborError):
     """An unknown gate, or one with wrong parameters."""

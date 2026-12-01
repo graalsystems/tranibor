@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The extension of the `software-delivery` plugin (ADR 0181, round C2): what its trade needs inside the
 platform's processes, registered through the core's seams when the API and the worker load the
-`choregos.plugins` entry point.
+`tranibor.plugins` entry point.
 
 - the twelve gates that read a diff, a pipeline or a pull request (`scope_respected`, `diff_size_max`,
   `no_secrets`, `markdown_sections`, `adr_number_free`, `docs_updated`, `coverage_delta_min`,
@@ -135,7 +135,7 @@ def declare_api_parts() -> None:
 
 
 def register() -> None:
-    """The `choregos.plugins` entry point of `tranibor-software-delivery`."""
+    """The `tranibor.plugins` entry point of `tranibor-software-delivery`."""
     register_connectors()
     context_provider(PROVIDER, plugin=NAME, judged=judged)(read_delivery_facts)
     register_gates()

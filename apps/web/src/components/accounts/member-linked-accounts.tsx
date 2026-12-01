@@ -9,11 +9,13 @@ import { DEFAULT_INSTANCES, PROVIDER_LABELS, type ForgeProvider } from "./forge"
 import { LinkedAccountList } from "./linked-account-list";
 
 const PROVIDERS = Object.keys(PROVIDER_LABELS) as ForgeProvider[];
-const EMPTY = { provider: "github" as ForgeProvider, baseUrl: "", id: "", login: "" };
+const EMPTY = { other: false, provider: "github" as ForgeProvider, baseUrl: "", login: "" };
 
 /**
  * A member's linked forge accounts, as an organisation administrator manages them (ADR 0161): the list with
- * its Verified and Declared badges, and the form that declares one by numeric id — stored NOT verified.
+ * its Verified and Declared badges, and the form that declares one by login — stored NOT verified. The
+ * platform reads the numeric id from the forge (ADR 0245): GitHub at github.com unless "Another instance"
+ * names another forge or instance.
  * `readOnly`: the list alone, for the member reading their own profile (they link from My account).
  */
 export function MemberLinkedAccounts({ org, userId, readOnly = false }: { org: string; userId: string; readOnly?: boolean }) {
@@ -28,7 +30,10 @@ export function MemberLinkedAccounts({ org, userId, readOnly = false }: { org: s
   const rows = accounts.data?.pages.flatMap((page) => page.items) ?? [];
   const [draft, setDraft] = useState(EMPTY);
   const [error, setError] = useState<string | null>(null);
-  const needsInstance = !DEFAULT_INSTANCES[draft.provider];
+  // Without "Another instance", GitHub at github.com: the API's defaults, so nothing else is sent.
+  const provider: ForgeProvider = draft.other ? draft.provider : "github";
+  const baseUrl = draft.other ? draft.baseUrl.trim() : "";
+  const needsInstance = !DEFAULT_INSTANCES[provider];
 
   async function act(gesture: () => Promise<unknown>, reset = false) {
     setError(null);
@@ -45,9 +50,8 @@ export function MemberLinkedAccounts({ org, userId, readOnly = false }: { org: s
     act(
       () =>
         api.declareMemberLinkedAccount(org, userId, {
-          provider: draft.provider,
-          base_url: draft.baseUrl.trim() || null,
-          external_id: draft.id,
+          provider,
+          base_url: baseUrl || null,
           login: draft.login.trim(),
         }),
       true,
@@ -70,53 +74,62 @@ export function MemberLinkedAccounts({ org, userId, readOnly = false }: { org: s
         <>
           <div className="flex flex-wrap items-end gap-2">
             <label className="flex min-w-0 flex-col gap-1">
-              <span className="text-xs text-ink-muted">Forge</span>
-              <Select
-                value={draft.provider}
-                onChange={(event) => setDraft({ ...draft, provider: event.target.value as ForgeProvider })}
-                className="w-auto"
-              >
-                {PROVIDERS.map((provider) => (
-                  <option key={provider} value={provider}>
-                    {PROVIDER_LABELS[provider]}
-                  </option>
-                ))}
-              </Select>
-            </label>
-            <label className="flex min-w-0 flex-col gap-1">
-              <span className="text-xs text-ink-muted">Instance</span>
-              <Input
-                value={draft.baseUrl}
-                placeholder={DEFAULT_INSTANCES[draft.provider] ?? "https://forge.example"}
-                onChange={(event) => setDraft({ ...draft, baseUrl: event.target.value })}
-                className="w-auto"
-              />
-            </label>
-            <label className="flex min-w-0 flex-col gap-1">
               <span className="text-xs text-ink-muted">Login</span>
-              <Input value={draft.login} onChange={(event) => setDraft({ ...draft, login: event.target.value })} className="w-auto" />
-            </label>
-            <label className="flex min-w-0 flex-col gap-1">
-              <span className="text-xs text-ink-muted">User id</span>
               <Input
-                inputMode="numeric"
-                value={draft.id}
-                onChange={(event) => setDraft({ ...draft, id: event.target.value.replace(/\D/g, "") })}
+                value={draft.login}
+                placeholder="octocat"
+                onChange={(event) => setDraft({ ...draft, login: event.target.value })}
                 className="w-auto"
               />
             </label>
+            {draft.other && (
+              <>
+                <label className="flex min-w-0 flex-col gap-1">
+                  <span className="text-xs text-ink-muted">Forge</span>
+                  <Select
+                    value={draft.provider}
+                    onChange={(event) => setDraft({ ...draft, provider: event.target.value as ForgeProvider })}
+                    className="w-auto"
+                  >
+                    {PROVIDERS.map((option) => (
+                      <option key={option} value={option}>
+                        {PROVIDER_LABELS[option]}
+                      </option>
+                    ))}
+                  </Select>
+                </label>
+                <label className="flex min-w-0 flex-col gap-1">
+                  <span className="text-xs text-ink-muted">Instance</span>
+                  <Input
+                    value={draft.baseUrl}
+                    placeholder={DEFAULT_INSTANCES[draft.provider] ?? "https://forge.example"}
+                    onChange={(event) => setDraft({ ...draft, baseUrl: event.target.value })}
+                    className="w-auto"
+                  />
+                </label>
+              </>
+            )}
             <Button
               size="sm"
               tone="primary"
-              disabled={!draft.login.trim() || !draft.id || (needsInstance && !draft.baseUrl.trim())}
+              disabled={!draft.login.trim() || (needsInstance && !baseUrl)}
               onClick={() => void declare()}
             >
               Declare
             </Button>
           </div>
+          <label className="flex items-center gap-2 text-xs text-ink-muted">
+            <input
+              type="checkbox"
+              checked={draft.other}
+              onChange={(event) => setDraft({ ...draft, other: event.target.checked })}
+            />
+            Another instance (GitLab, Forgejo, GitHub Enterprise)
+          </label>
           <p className="text-xs text-ink-muted">
-            A declared account is shown as not verified: the member proves it by linking it from My account. The id is
-            the forge&apos;s numeric user id, never the login.
+            The account is looked up on github.com unless another instance is named; the forge gives its numeric id, the
+            only thing ever matched. A declared account is shown as not verified: the member proves it by linking it from
+            My account.
           </p>
         </>
       )}

@@ -25,7 +25,7 @@ import type {
 } from "./types";
 
 /** Where the daemon reads its policy unless told otherwise (`tranibor-outpost --policy`). */
-export const POLICY_FILE = "/etc/choregos-outpost/policy.yaml";
+export const POLICY_FILE = "/etc/tranibor-outpost/policy.yaml";
 
 /** The `door_keys` line of an outpost's policy file: the only keys whose calls the outpost makes. */
 export function doorKeysLine(keys: readonly string[]): string {

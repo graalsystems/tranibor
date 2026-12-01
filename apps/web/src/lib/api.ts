@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * The Choregos API client, typed by the generated contracts.
+ * The Tranibor API client, typed by the generated contracts.
  *
  * Two modes: `live` (the real API, relayed by Next) and `mock` (local fixtures, so that the front
  * end moves on without the API: `NEXT_PUBLIC_API_MODE=mock`).
@@ -98,6 +98,7 @@ import type {
   SkillSources,
   SkillUpdate,
   SkillVersion,
+  AskKnowledge,
   KnowledgeBase,
   KnowledgeDistillEstimate,
   KnowledgeDistillRequest,
@@ -105,6 +106,7 @@ import type {
   ProjectKnowledgeBaseCreate,
   KnowledgeBasePatch,
   KnowledgeDocument,
+  KnowledgeDocumentPage,
   KnowledgeEvalCase,
   KnowledgeGrant,
   KnowledgeGrants,
@@ -317,13 +319,65 @@ export function defaultOrg(configured: string | undefined, mock: boolean): strin
 let currentOrg = DEFAULT_ORG;
 export function setCurrentOrg(org: string): void {
   currentOrg = org || DEFAULT_ORG;
+  releaseOrganisation();
 }
 export function orgSlug(): string {
   return currentOrg;
 }
+
+// Until the session has named the organisation (`/me`, then the person's organisations), a page's first
+// queries addressed their project as `default:<slug>`: a 404 on any deployment whose organisation is not
+// `default`, retried a second later, and a board with no workflows meanwhile (#2395). The session holds
+// the organisation while it reads it; a path `qualify` writes meanwhile carries a placeholder, and
+// `request` waits for the organisation before it sends it. The page itself still renders, on the server
+// too: only its requests wait.
+const PENDING_ORG = "~organisation~";
+const ORGANISATION_WAIT_MS = 15_000;
+let organisationHeld = false;
+let organisationDecided = false;
+let organisationKnown: Promise<void> = Promise.resolve();
+let releaseHeld: () => void = () => {};
+
+/** The session reads the organisation: paths written from now on wait for it. Once per page load. */
+export function holdOrganisation(): void {
+  if (organisationHeld || organisationDecided) return;
+  organisationHeld = true;
+  organisationKnown = new Promise((resolve) => (releaseHeld = resolve));
+}
+
+/** The session named the organisation, or found it cannot: what waits goes, with `currentOrg`. */
+export function releaseOrganisation(): void {
+  organisationDecided = true;
+  if (!organisationHeld) return;
+  organisationHeld = false;
+  releaseHeld();
+}
+
+/** Whether `path` was written while the organisation was held, and must wait for it. An organisation's
+ * own path (`/orgs/<org>/…`) does not: its query key carries the organisation, so it is read again once
+ * the session names it, and holding it delays every administration form for nothing. */
+export function waitsForOrganisation(path: string): boolean {
+  return path.includes(PENDING_ORG);
+}
+
+/** A path as `request` sends it: a placeholder written while the organisation was held is replaced. */
+export async function withOrganisation(path: string): Promise<string> {
+  if (!waitsForOrganisation(path)) return path;
+  await Promise.race([organisationKnown, new Promise((resolve) => setTimeout(resolve, ORGANISATION_WAIT_MS))]);
+  return path.replaceAll(`${PENDING_ORG}:`, `${currentOrg}:`);
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** A project identifier as the API expects it: a UUID as it is, otherwise `org:slug`. */
+/** A project identifier as the API expects it: a UUID as it is, otherwise `org:slug`. For a path sent
+ * through `request` only: while the session holds the organisation it is a placeholder `request`
+ * fills. What is shown or put in a body takes `qualifyNow`. */
 export function qualify(id: string): string {
+  if (UUID.test(id) || id.includes(":") || id.includes("/")) return id;
+  return `${organisationHeld ? PENDING_ORG : currentOrg}:${id}`;
+}
+
+/** `org:slug` with the organisation as it is now, never a placeholder: for what a person reads. */
+export function qualifyNow(id: string): string {
   if (UUID.test(id) || id.includes(":") || id.includes("/")) return id;
   return `${currentOrg}:${id}`;
 }
@@ -418,7 +472,8 @@ function versLaReauthentification(): void {
   window.location.assign(new URL(api.loginUrl(ici, undefined, true), window.location.origin).toString());
 }
 
-export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function request<T>(written: string, init: RequestInit = {}): Promise<T> {
+  const path = await withOrganisation(written);
   if (IS_MOCK) {
     // The fixtures go into the bundle only if demo mode is requested: imported statically, 460
     // lines of fake data went to every user.
@@ -502,7 +557,7 @@ async function artifactContent(id: string, ref: string): Promise<Blob> {
 
 /**
  * The CLI this instance bundles (S62-08), read at the root (`/downloads/cli/manifest.json`), outside
- * `/api/v1`: the install scripts and `choregos self update` read the same file. `null` when the build
+ * `/api/v1`: the install scripts and `tranibor self update` read the same file. `null` when the build
  * bundles none (the API's 404), and in the demo, which has no binaries to offer.
  */
 async function cliManifest(): Promise<CliManifest | null> {
@@ -913,6 +968,8 @@ export const api = {
   /** A base owned by the project (S39-14): scoped to it, curated by its owners. */
   createProjectKnowledgeBase: (project: string, body: ProjectKnowledgeBaseCreate) =>
     request<KnowledgeBase>(`/projects/${encodeURIComponent(project)}/knowledge`, { method: "POST", body: JSON.stringify(body) }),
+  /** What Ask can read (S63-71): administrators only. */
+  askKnowledge: (org: string) => request<AskKnowledge>(`/orgs/${org}/ask/knowledge`),
   updateKnowledgeBase: (org: string, slug: string, body: KnowledgeBasePatch) =>
     request<KnowledgeBase>(`/orgs/${org}/knowledge/${slug}`, { method: "PATCH", body: JSON.stringify(body) }),
   /** Who holds a role on a base (S42-11): readable and replaceable by callers who can share it. */
@@ -924,6 +981,17 @@ export const api = {
     form.append("file", file);
     return request<KnowledgeDocument>(`/orgs/${org}/knowledge/${slug}/documents`, { method: "POST", body: form });
   },
+  /** A base's documents, newest first, one page at a time; `q` searches titles and file names (ADR 0206). */
+  knowledgeDocuments: (
+    org: string,
+    slug: string,
+    params: { q?: string; status?: string[]; cursor?: string; limit?: number } = {},
+  ) =>
+    request<KnowledgeDocumentPage>(
+      `/orgs/${org}/knowledge/${slug}/documents${query(
+        compact({ q: params.q, status: params.status?.join(","), cursor: params.cursor, limit: params.limit?.toString() }),
+      )}`,
+    ),
   exportKnowledgeBase: (org: string, slug: string) => okfBundle(`/orgs/${org}/knowledge/${slug}/export`, slug),
   knowledgeDocument: (org: string, slug: string, id: string) =>
     request<KnowledgeDocument>(`/orgs/${org}/knowledge/${slug}/documents/${id}`),
@@ -1257,6 +1325,8 @@ export const api = {
     }),
   /** The plugins installed in the organisation (ADR 0093): any member reads them. */
   plugins: (org: string) => request<PluginList>(`/orgs/${org}/plugins`),
+  /** The same list after reading its sources' indexes now: a version published a minute ago shows (administrator). */
+  checkPluginUpdates: (org: string) => request<PluginList>(`/orgs/${org}/plugins/check-updates`, { method: "POST" }),
   /** The deployment's plugin sources, each with its trust policy and what its index offers. */
   pluginSources: (org: string) => request<PluginSources>(`/orgs/${org}/plugin-sources`),
   /**
@@ -1337,7 +1407,7 @@ export const api = {
   testConnector: (id: string, kind: string) =>
     request<ConnectorTestResult>(`/projects/${qualify(id)}/connectors/${kind}/test`, { method: "POST" }),
 
-  /** The Choregos GitHub App as the organisation sees it: its installations, never an installation id to type (ADR 0073). */
+  /** The Tranibor GitHub App as the organisation sees it: its installations, never an installation id to type (ADR 0073). */
   githubStatus: (org: string) => request<GitHubAppStatus>(`/orgs/${org}/github`),
   githubRefresh: (org: string) => request<GitHubAppStatus>(`/orgs/${org}/github/refresh`, { method: "POST" }),
   /** The repositories of the installations the organisation claimed, filtered by `q`. */

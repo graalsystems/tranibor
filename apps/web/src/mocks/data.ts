@@ -355,7 +355,7 @@ function artifactOf(
     digest: name === "spec_markdown" && version === 1 ? SPEC_V1_DIGEST : digestOf(`${name.length}${version}`),
     size,
     produced_by: { run_id, stage, attempt: 1, agent: agent?.[0] ?? null, agent_version: agent?.[1] ?? null },
-    storage_url: kind === "markdown" || kind === "json" ? null : `s3://choregos/orgs/northwind/work-items/w1/artifacts/${name}`,
+    storage_url: kind === "markdown" || kind === "json" ? null : `s3://tranibor/orgs/northwind/work-items/w1/artifacts/${name}`,
     created_at: iso(minutesAgo),
   };
 }
@@ -586,7 +586,7 @@ function run(id: string, role: string, status: string, cost: number, summary: st
     agent_slug: "developer",
     agent_version: 3,
     initiated_by: "person:augustin@northwind.dev",
-    tool_connectors: [{ name: "atlassian", type: "mcp", auth_scheme: "basic", account: "svc-choregos@northwind.dev" }],
+    tool_connectors: [{ name: "atlassian", type: "mcp", auth_scheme: "basic", account: "svc-tranibor@northwind.dev" }],
     result: {
       schema: "tranibor/StageResult/v1",
       status: status === "running" ? "done" : "done",
@@ -713,7 +713,7 @@ export const runContext: RunContext = {
 /** What the run changed (`/runs/{id}/diff`). */
 export const runDiff = {
   base: "main",
-  head: "choregos/billing-api-123",
+  head: "tranibor/billing-api-123",
   additions: 58,
   deletions: 11,
   files: [
@@ -1312,7 +1312,7 @@ export const workflow: WorkflowDef = {
   source: "template",
   checksum: "sha256:demo",
   is_active: true,
-  yaml: `apiVersion: choregos/v1
+  yaml: `apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: default-simple, version: 1 }
 actors:
@@ -1589,7 +1589,7 @@ const devComplexDef: WorkflowDef = {
   name: "dev-complex",
   version: 1,
   is_default: false,
-  yaml: "apiVersion: choregos/v1\nkind: Workflow\nmetadata: { name: dev-complex, version: 1 }\nstates: {}\n",
+  yaml: "apiVersion: tranibor/v1\nkind: Workflow\nmetadata: { name: dev-complex, version: 1 }\nstates: {}\n",
   json: { metadata: { name: "dev-complex", version: 1 }, initial: devComplex.initial, actors: {} } as unknown as WorkflowDef["json"],
 };
 
@@ -1645,7 +1645,7 @@ export function builtinAgentDemo(path: string): BuiltinAgent {
     memory: ["project:shared (write)"],
     mcp_servers: [
       {
-        name: "choregos",
+        name: "tranibor",
         description: "The platform's tools; every write goes through the internal API",
         tools: ["validate_result", "report_finding", "request_scope_change", "ask_human", "get_ticket", "search_memory"],
       },
@@ -1659,7 +1659,7 @@ const releaseFull: WorkflowDef = {
   name: "release-full",
   version: 1,
   is_default: false,
-  yaml: "apiVersion: choregos/v1\nkind: Workflow\nmetadata: { name: release-full, version: 1 }\nstates: {}\n",
+  yaml: "apiVersion: tranibor/v1\nkind: Workflow\nmetadata: { name: release-full, version: 1 }\nstates: {}\n",
   json: { metadata: { name: "release-full", version: 1 }, initial: "inbox", actors: { owner: { type: "human", group: "product-owners", sla_hours: 24 } } } as unknown as WorkflowDef["json"],
 };
 
@@ -1840,7 +1840,7 @@ export const remoteCredentials: RemoteCredential[] = [
     name: "atlassian-rovo",
     type: "oauth2_authorization_code",
     status: "connected",
-    authorised_as: "choregos-bot@acme.dev",
+    authorised_as: "tranibor-bot@acme.dev",
     scopes: ["read:me", "offline_access", "full_access:chat:rovo"],
     card_url: "https://a2a.atlassian.com/.well-known/agent.json",
     host: "a2a.atlassian.com",
@@ -1948,7 +1948,7 @@ export const agents: Agent[] = [
     versions: [
       {
         version: 1,
-        spec: { mcp_servers: [{ connector: "choregos", tools: ["list_*", "search_*", "get_*", "create_work_item"] }] },
+        spec: { mcp_servers: [{ connector: "tranibor", tools: ["list_*", "search_*", "get_*", "create_work_item"] }] },
         checksum: "sha256:5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b",
         created_by: "lea@acme.dev",
         created_at: iso(60 * 24),
@@ -2242,7 +2242,7 @@ export const platformGitHubApp: GitHubAppRegistrationStatus = {
   source: "none",
   usable: false,
   blocked_by: null,
-  suggested_name: "Tranibor choregos.example.com",
+  suggested_name: "Tranibor tranibor.example.com",
   permissions: {
     contents: "write",
     issues: "write",
@@ -2253,9 +2253,9 @@ export const platformGitHubApp: GitHubAppRegistrationStatus = {
     statuses: "read",
   },
   events: ["issues", "issue_comment", "projects_v2_item", "pull_request", "pull_request_review", "check_suite", "check_run"],
-  webhook_url: "https://choregos.example.com/api/v1/webhooks/github",
-  callback_url: "https://choregos.example.com/api/v1/github/setup",
-  redirect_url: "https://choregos.example.com/api/v1/github/manifest/callback",
+  webhook_url: "https://tranibor.example.com/api/v1/webhooks/github",
+  callback_url: "https://tranibor.example.com/api/v1/github/setup",
+  redirect_url: "https://tranibor.example.com/api/v1/github/manifest/callback",
 };
 
 export const platformBackends: AgentBackendInfo[] = [
@@ -2530,6 +2530,20 @@ function withWrittenGrants(base: KnowledgeBase): KnowledgeBase {
 /** What `GET /orgs/{org}/knowledge` returns: the organisation's base, then the project's. */
 export const knowledgeBases: KnowledgeBase[] = [knowledgeBase, projectKnowledgeBase];
 
+/** A base's documents as `listKnowledgeDocuments` answers them (ADR 0206): `q` and `status`, then a page. */
+function knowledgeDocumentsPage(route: string, path: string) {
+  const slug = route.split("/")[4];
+  const base = [knowledgeBase, projectKnowledgeBase, readOnlyKnowledgeBase].find((b) => b.slug === slug) ?? knowledgeBase;
+  const query = new URLSearchParams(path.split("?")[1] ?? "");
+  const needle = (query.get("q") ?? "").toLowerCase();
+  const states = query.get("status")?.split(",");
+  const kept = (base.documents ?? [])
+    .filter((d) => !needle || d.title.toLowerCase().includes(needle) || d.filename.toLowerCase().includes(needle))
+    .filter((d) => !states || states.includes(d.status))
+    .map((d) => ({ ...d, markdown: null }));
+  return mockPage(kept, path, (d) => d.created_at ?? "", { descending: true });
+}
+
 export const skillVersion: SkillVersion = {
   version: 1,
   digest: "sha256:7f3e2d1c0b9a8f7e6d5c4b3a2f1e0d9c",
@@ -2590,12 +2604,12 @@ export const connectorTypes: ConnectorType[] = [
   {
     kind: "tracker",
     type: "github-issues",
-    display: "GitHub Issues (App choregos-bot)",
+    display: "GitHub Issues (App tranibor-bot)",
     config_schema: objet({ repo: githubRepoProperty }, ["repo"]),
     capabilities: ["tracker"],
     secret_fields: ["webhook_secret"],
   },
-  { kind: "scm", type: "github", display: "GitHub (App choregos-bot)", config_schema: objet({ repo: githubRepoProperty }, ["repo"]), capabilities: ["scm"], secret_fields: [] },
+  { kind: "scm", type: "github", display: "GitHub (App tranibor-bot)", config_schema: objet({ repo: githubRepoProperty }, ["repo"]), capabilities: ["scm"], secret_fields: [] },
   { kind: "ci", type: "tekton", display: "Tekton Pipelines", config_schema: objet({ namespace: { type: "string" } }), capabilities: ["ci"], secret_fields: [] },
   { kind: "cd", type: "argocd", display: "Argo CD + Rollouts", config_schema: objet({ gitops_repo: { type: "string" } }, ["gitops_repo"]), capabilities: ["cd"], secret_fields: ["token"] },
   { kind: "cd", type: "demo", display: "Demo stand-in (simulated CD)", config_schema: objet({ url: { type: "string" } }), capabilities: ["cd"], secret_fields: [] },
@@ -2675,7 +2689,8 @@ const CONFIGURED_IN: Record<string, string[]> = {
 
 /** The connector catalogue (ADR 0074) as the API answers the demo's administrator. */
 export function connectorCatalogue(): ConnectorCatalogue {
-  const types = [...connectorTypes, { kind: "mcp", type: "mcp", display: "MCP server", config_schema: objet({}), capabilities: ["mcp"], secret_fields: ["token"] }];
+  // The registry already offers `mcp/mcp`: the API lists each type once, and so does the demo.
+  const types = connectorTypes;
   const entries = types
     .filter((t) => !["runtime", "gateway", "memory"].includes(t.kind))
     .map((t) => {
@@ -2941,15 +2956,15 @@ const githubInstallations = [
   { id: 1002, account_login: "acme", account_type: "Organization", repository_selection: "all", suspended: false, claimed: true, settings_url: "https://github.com/organizations/acme/settings/installations/1002" },
 ];
 const githubRepositories = [
-  { full_name: "globex/choregos-sandbox-dev", private: true, default_branch: "main", installation_id: 1001 },
+  { full_name: "globex/tranibor-sandbox-dev", private: true, default_branch: "main", installation_id: 1001 },
   { full_name: "acme/billing-api", private: true, default_branch: "main", installation_id: 1002 },
   { full_name: "acme/checkout-web", private: false, default_branch: "main", installation_id: 1002 },
 ];
 const githubStatus = () => ({
   configured: true,
-  app_slug: "choregos-bot",
+  app_slug: "tranibor-bot",
   app_name: "Tranibor",
-  install_url: "https://github.com/apps/choregos-bot/installations/new",
+  install_url: "https://github.com/apps/tranibor-bot/installations/new",
   multi_org_claim: "implicit",
   installations: structuredClone(githubInstallations),
 });
@@ -2965,9 +2980,9 @@ const checkoutWebConnectors = [
  * a CD that is the demo stand-in, never tested. The runtime is the deployment's own (agent-sandbox).
  */
 const devConnectors = [
-  { id: "c-dev-tracker", kind: "tracker", type: "github-issues", config: { repo: "globex/choregos-sandbox-dev" }, secret_refs: {}, status: "ok", last_check_at: "2026-10-16T08:00:00Z" },
-  { id: "c-dev-scm", kind: "scm", type: "github", config: { repo: "globex/choregos-sandbox-dev" }, secret_refs: {}, status: "ok", last_check_at: "2026-10-16T08:00:00Z" },
-  { id: "c-dev-cd", kind: "cd", type: "demo", config: { url: "http://choregos-demo-fakes:8090/cd/mcp" }, secret_refs: {}, status: "unknown" },
+  { id: "c-dev-tracker", kind: "tracker", type: "github-issues", config: { repo: "globex/tranibor-sandbox-dev" }, secret_refs: {}, status: "ok", last_check_at: "2026-10-16T08:00:00Z" },
+  { id: "c-dev-scm", kind: "scm", type: "github", config: { repo: "globex/tranibor-sandbox-dev" }, secret_refs: {}, status: "ok", last_check_at: "2026-10-16T08:00:00Z" },
+  { id: "c-dev-cd", kind: "cd", type: "demo", config: { url: "http://tranibor-demo-fakes:8090/cd/mcp" }, secret_refs: {}, status: "unknown" },
 ];
 /** The project `dev`: the sandbox project, as configured before anyone opens its settings. */
 const devProject = (): ProjectDto => ({
@@ -2980,7 +2995,7 @@ const devProject = (): ProjectDto => ({
     slug: "dev",
     org: "acme",
     template_ref: "github-tekton-argo-k8s@1.0.0",
-    delivery: { repo: { url: "https://github.com/globex/choregos-sandbox-dev.git", default_branch: "main", language: "python" } },
+    delivery: { repo: { url: "https://github.com/globex/tranibor-sandbox-dev.git", default_branch: "main", language: "python" } },
     envs: ["dev", "staging", "prod"],
     agent: { default_backend: "claude-code", allowed_backends: [] },
     notify: {},
@@ -3227,8 +3242,8 @@ let mockMcpGateway: McpGatewayState = {
   updated_by: null,
   updated_at: null,
   assertion: {
-    issuer: "https://choregos.example.com/orgs/acme",
-    jwks_url: "https://choregos.example.com/api/v1/orgs/acme/mcp-gateway/jwks.json",
+    issuer: "https://tranibor.example.com/orgs/acme",
+    jwks_url: "https://tranibor.example.com/api/v1/orgs/acme/mcp-gateway/jwks.json",
     keys: [],
   },
 };
@@ -3450,7 +3465,7 @@ const mockNetworkActivity: NetworkActivity = {
 const mockTriggers = [
   {
     name: "incident",
-    url: "https://choregos.example/api/v1/webhooks/triggers/acme/billing-api/incident",
+    url: "https://tranibor.example/api/v1/webhooks/triggers/acme/billing-api/incident",
     title: "{/number} — {/short_description}",
     workflow: null,
     key: "/sys_id",
@@ -3551,7 +3566,14 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     const org = decodeURIComponent(memberLinks[1] ?? "");
     const userId = decodeURIComponent(memberLinks[2] ?? "");
     if (method === "POST") {
-      const declared = body as { provider: LinkedAccount["provider"]; base_url?: string | null; external_id: string; login: string };
+      const given = body as { provider?: LinkedAccount["provider"]; base_url?: string | null; external_id?: string | null; login: string };
+      // Without an id, the API reads it from the forge's public profile (ADR 0245): the demo makes one up.
+      const declared = {
+        provider: given.provider ?? "github",
+        base_url: given.base_url,
+        login: given.login.trim(),
+        external_id: given.external_id ?? String(583000 + mockLinkedAccounts.length),
+      };
       const baseUrl = declared.base_url || (declared.provider === "gitlab" ? "https://gitlab.com" : "https://github.com");
       const sameInstance = (a: LinkedAccount) => a.org === org && a.provider === declared.provider && a.base_url === baseUrl;
       if (mockLinkedAccounts.some((a) => sameInstance(a) && a.external_id === declared.external_id && a.user_id !== userId)) {
@@ -3785,7 +3807,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     return {
       user_code: decodeURIComponent(deviceCode[1]!).toUpperCase(),
       client_kind: "cli",
-      client_name: "choregos 0.27.8 on a laptop",
+      client_name: "tranibor 0.27.8 on a laptop",
       org: null,
       expires_at: "2026-11-16T14:00:00Z",
     } as T;
@@ -3823,7 +3845,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     const account: MachineAccount = {
       slug: reqBody.slug,
       display_name: reqBody.display_name ?? reqBody.slug,
-      address: `${reqBody.slug}.p1@machines.choregos.invalid`,
+      address: `${reqBody.slug}.p1@machines.tranibor.invalid`,
       writes_per_day: 500,
       created_by: me.email,
       created_at: new Date().toISOString(),
@@ -3868,7 +3890,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     return { items, meta: { has_more: false } } as T;
   }
   if (method === "POST" && /^\/orgs\/[^/]+\/github\/install-link$/.test(chemin ?? ""))
-    return { url: "https://github.com/apps/choregos-bot/installations/new?state=mock-signed-state" } as T;
+    return { url: "https://github.com/apps/tranibor-bot/installations/new?state=mock-signed-state" } as T;
   const projectRoot = /^\/projects\/([^/]+)$/.exec(chemin ?? "");
   if (projectRoot && method === "PATCH") {
     const reqBody = (body ?? {}) as { name?: string; config?: ProjectDto["config"] };
@@ -3898,7 +3920,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
       const owner = repo.split("/")[0] ?? "";
       if ((reqBody.type === "github" || reqBody.type === "github-issues") && owner && !githubInstallations.some((i) => i.account_login.toLowerCase() === owner.toLowerCase()))
         throw new ApiError(422, {
-          detail: `The Tranibor GitHub App is not installed on \`${owner}\` for this organisation. Install it: https://github.com/apps/choregos-bot/installations/new`,
+          detail: `The Tranibor GitHub App is not installed on \`${owner}\` for this organisation. Install it: https://github.com/apps/tranibor-bot/installations/new`,
         });
       const saved = {
         id: `c-${kind}`,
@@ -4708,6 +4730,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     [/^\/projects\/[^/]+\/agents$/, mockPage(projectAgents, path, (pin) => pin.agent)],
     [/^\/orgs\/[^/]+\/skill-catalogue$/, skillCatalogue()],
     [/^\/orgs\/[^/]+\/knowledge\/[^/]+\/documents\/[^/]+$/, knowledgeBase.documents![0]],
+    [/^\/orgs\/[^/]+\/knowledge\/[^/]+\/documents$/, knowledgeDocumentsPage(route ?? "", path)],
     [/^\/orgs\/[^/]+\/knowledge\/billing-runbooks$/, withWrittenGrants(projectKnowledgeBase)],
     [/^\/orgs\/[^/]+\/knowledge\/security-policy$/, readOnlyKnowledgeBase],
     [/^\/orgs\/[^/]+\/knowledge\/[^/]+$/, { ...withWrittenGrants(knowledgeBase), documents: knowledgeBase.documents!.map((d) => ({ ...d, markdown: null })) }],
@@ -4733,8 +4756,8 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
       /^\/platform\/identity$/,
       {
         items: [
-          { key: "oidc.issuer", label: "OIDC issuer", value: "https://sso.example.test/realms/choregos", source: "settings" },
-          { key: "oidc.client_id", label: "OIDC client id", value: "choregos", source: "settings" },
+          { key: "oidc.issuer", label: "OIDC issuer", value: "https://sso.example.test/realms/tranibor", source: "settings" },
+          { key: "oidc.client_id", label: "OIDC client id", value: "tranibor", source: "settings" },
           { key: "oidc.client_secret", label: "OIDC client secret", value: "set", source: "settings" },
           { key: "oidc.redirect_uri", label: "Redirect URI to register at the identity provider", value: "https://api.example.test/api/v1/auth/callback", source: "derived" },
           { key: "mcp.oauth.enabled", label: "MCP door accepts OAuth tokens", value: "enabled", source: "settings" },
@@ -4763,7 +4786,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
         yaml: mockPolicyYaml,
         // the trains page lists these environments (S26-05)
         json: {
-          apiVersion: "choregos/v1",
+          apiVersion: "tranibor/v1",
           kind: "Policy",
           metadata: { name: "solo", version: 1 },
           budgets: { per_ticket_usd: 25 },

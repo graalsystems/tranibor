@@ -40,7 +40,7 @@ describe("an organisation's own theme replaces the instance's after hydration (S
     const style = page();
     await waitFor(() => expect(screen.getByTestId("name").textContent).toBe("Sample"));
     expect(fetcher.mock.calls[0]?.[0]).toBe("/api/v1/theme?org=acme");
-    expect(style.textContent).toContain("--choregos-accent:#0b6e4f");
+    expect(style.textContent).toContain("--tranibor-accent:#0b6e4f");
     expect(document.documentElement.dataset.defaultTheme).toBe("light");
   });
 

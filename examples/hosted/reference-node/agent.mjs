@@ -49,7 +49,7 @@ class McpServer {
     await this.rpc("initialize", {
       protocolVersion: "2025-06-18",
       capabilities: {},
-      clientInfo: { name: "choregos-reference-node-agent", version: "1" },
+      clientInfo: { name: "tranibor-reference-node-agent", version: "1" },
     });
     await fetch(this.url, {
       method: "POST",

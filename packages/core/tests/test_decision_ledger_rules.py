@@ -109,7 +109,7 @@ def test_a_decision_is_right_when_nobody_contradicted_it_and_its_work_item_succe
 # ───────────────────────── the validator's warning ─────────────────────────
 
 WORKFLOW = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata: {{ name: t, version: 1 }}
 actors:

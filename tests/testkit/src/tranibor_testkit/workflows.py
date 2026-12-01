@@ -20,7 +20,7 @@ from typing import Any
 
 #: `default-simple`'s front half, on the core's gates only (see the module's docstring).
 CORE_SIMPLE = """\
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: core-simple

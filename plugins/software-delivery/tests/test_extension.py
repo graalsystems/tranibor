@@ -42,7 +42,7 @@ from tranibor_software_delivery.gates import (
 
 ROOT = Path(__file__).resolve().parents[3]
 CORE_GATES = Path(ROOT, "packages/core/src/tranibor_core/gates/__init__.py")
-WORKFLOW = """apiVersion: choregos/v1
+WORKFLOW = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: {name: delivery, version: 1}
 actors:
@@ -162,7 +162,7 @@ def test_the_distribution_is_built_released_and_installed_in_the_images() -> Non
 
 # ───────────────────────── the step effects (S83-04b) ─────────────────────────
 
-DOES = """apiVersion: choregos/v1
+DOES = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: {name: delivery, version: 1}
 actors:

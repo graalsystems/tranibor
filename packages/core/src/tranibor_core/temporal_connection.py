@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The one way a Choregos process connects to Temporal: TLS and the payload codec (ADR 0183).
+"""The one way a Tranibor process connects to Temporal: TLS and the payload codec (ADR 0183).
 
 Every client and every worker of a deployment must agree on the data converter: a payload encrypted
 by the API's client is decrypted by the worker that runs the workflow, and the reverse. Before this
@@ -373,7 +373,7 @@ async def connect_temporal(
     )
 
 
-_SCOPE: ContextVar[str | None] = ContextVar("choregos_temporal_organisation", default=None)
+_SCOPE: ContextVar[str | None] = ContextVar("tranibor_temporal_organisation", default=None)
 
 
 def check_organisation(org_id: str) -> str:

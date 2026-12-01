@@ -44,7 +44,7 @@ async def test_the_fake_graph_is_reached_by_its_address_and_its_secret() -> None
     def directory(secret: str) -> EntraIdentity:
         return EntraIdentity(
             tenant_id="acme",
-            client_id="choregos",
+            client_id="tranibor",
             client_secret=secret,
             administrative_unit_id=app.directory.unit,
             graph_url="http://demo/graph/v1.0",

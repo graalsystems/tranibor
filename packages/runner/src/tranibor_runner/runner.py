@@ -987,7 +987,7 @@ class Runner:
             if exc.status_code not in (404, 405):
                 raise
             print(
-                "choregos-runner: the API has no egress token (ADR 0115): "
+                "tranibor-runner: the API has no egress token (ADR 0115): "
                 "the proxy variables carry the run token",
                 file=sys.stderr,
             )

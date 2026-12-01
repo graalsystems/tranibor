@@ -773,7 +773,7 @@ def item_workflow_template(f: Facts) -> list[ReadinessItem]:
             "check",
             f"`{f.template}` ships a different version of what this project received: {differs}. "
             "A fix to the template does not reach a project on its own: publish the template's file "
-            "as the next version (`choregos workflow push`, or `PUT /projects/{id}/workflows/{name}` "
+            "as the next version (`tranibor workflow push`, or `PUT /projects/{id}/workflows/{name}` "
             "with `source: template`); a work item in progress stays on its version.",
             fix,
         )
@@ -1014,14 +1014,27 @@ def runtime_fact(connectors: dict[str, ConnectorFact], policy: Any) -> RuntimeFa
     from tranibor_adapters import fakes_enabled
     from tranibor_adapters.executor.agent_sandbox import runtime_class_refusal, warm_pool_of
     from tranibor_adapters.registry import default_executor_kind
-    from tranibor_core.runtime_class import RUNTIME_CLASS_ENV, pod_runtime_class, policy_runtime_refusal
+    from tranibor_core.runtime_class import (
+        RUNTIME_CLASS_ENV,
+        executor_runtime_refusal,
+        pod_runtime_class,
+        policy_runtime_refusal,
+    )
 
     asked = str(policy.sandbox.runtime)
-    if asked not in ("gvisor", "kata") or fakes_enabled():
+    if fakes_enabled():
         return None
     runtime = connectors.get("runtime")
     kind = runtime.type if runtime else default_executor_kind()
     deployment = os.environ.get(RUNTIME_CLASS_ENV)
+    if kind == "tekton" and policy_runtime_refusal(asked, deployment) is None:
+        # The class Tekton's pods would name, whatever the policy asks (#2361): the deployment's, or the
+        # policy's family when the deployment names none. One the executor cannot run under is refused.
+        pod = pod_runtime_class(asked, deployment)
+        if (refusal := executor_runtime_refusal(kind, pod)) is not None:
+            return RuntimeFact(asked, refusal, executor=kind, pod_class=pod)
+    if asked not in ("gvisor", "kata"):
+        return None
     if kind in ("k8s_job", "tekton"):
         if deployment is None:
             return None

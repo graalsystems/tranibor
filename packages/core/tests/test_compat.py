@@ -49,13 +49,13 @@ def synthetic(monkeypatch: pytest.MonkeyPatch, name: str, source: str = SAMPLE) 
 
 @pytest.fixture
 def mod(monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest) -> types.ModuleType:
-    return synthetic(monkeypatch, f"choregos_compat_{request.node.name}")
+    return synthetic(monkeypatch, f"tranibor_compat_{request.node.name}")
 
 
 @pytest.fixture
 def package(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest) -> Iterator[str]:
     """The name of a fresh importable package under `tmp_path`; its modules leave `sys.modules` after."""
-    name = f"choregos_compat_{request.node.name}"
+    name = f"tranibor_compat_{request.node.name}"
     (tmp_path / name).mkdir()
     (tmp_path / name / "__init__.py").write_text("")
     monkeypatch.syspath_prepend(str(tmp_path))
@@ -70,7 +70,7 @@ def write_module(root: Path, package: str, module: str, source: str) -> None:
 
 def test_former_name_reads_the_english_object(monkeypatch: pytest.MonkeyPatch) -> None:
     # No `old = new` line here: the former name is served by the alias alone.
-    mod = synthetic(monkeypatch, "choregos_compat_reads", "def new():\n    return 'english'\n")
+    mod = synthetic(monkeypatch, "tranibor_compat_reads", "def new():\n    return 'english'\n")
     alias_names(mod.__name__, {"old": "new"})
     with warnings.catch_warnings():
         warnings.simplefilter("error")

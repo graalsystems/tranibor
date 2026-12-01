@@ -151,7 +151,7 @@ def gate(  # noqa: PLR0913 - the seam's declaration, keyword-only
     detail: Describe | None = None,
     requires: tuple[str, str] | None = None,
 ) -> Callable[[GateFn], GateFn]:
-    """Register a gate; the core's own, or an extension's from its `choregos.plugins` entry point.
+    """Register a gate; the core's own, or an extension's from its `tranibor.plugins` entry point.
 
     `needs`: the connector capabilities the guarantee reads (ADR 0034). A workflow that sets it
     requires them of its project. `reads`: the context providers whose facts the gate reads in
@@ -406,7 +406,7 @@ async def provide_facts(
     logged, with the plugin that declared the provider."""
     import structlog
 
-    log = structlog.get_logger("choregos.gates")
+    log = structlog.get_logger("tranibor.gates")
     facts: dict[str, Mapping[str, Any]] = {}
     for provider in providers_read_by([str(d["name"]) for d in declarations]):
         fn = _PROVIDERS.get(provider)

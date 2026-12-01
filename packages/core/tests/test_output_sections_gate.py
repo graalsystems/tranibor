@@ -64,7 +64,7 @@ def test_the_gate_needs_no_connector() -> None:
 
 
 WORKFLOW = """\
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata: {{name: memo, version: 1}}
 actors:

@@ -1,6 +1,6 @@
 # cart — Python toy repository
 
-A minimal repository used by the Choregos evals (`tests/fixtures/tickets/*.yaml`).
+A minimal repository used by the Tranibor evals (`tests/fixtures/tickets/*.yaml`).
 It fits in three files and its tests run without a network:
 
 ```

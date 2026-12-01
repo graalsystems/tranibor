@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The launches an assistant declares (ADR 0158, S66-22): what `choregos plugin validate` refuses beyond the
+"""The launches an assistant declares (ADR 0158, S66-22): what `tranibor plugin validate` refuses beyond the
 schema, each with the file and the JSON path of the field."""
 
 from __future__ import annotations

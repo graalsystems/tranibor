@@ -248,6 +248,49 @@ def test_rule_7_an_on_demand_task_reads_with_the_session_s_identity(plugin: Path
     assert load_directory(plugin).assistants
 
 
+def test_rule_7b_confirmation_and_conversation_delivery_belong_to_a_task_started_from_a_conversation(
+    plugin: Path,
+) -> None:
+    """S63-75: `confirm: proposal` and the `conversation` delivery need an `on_demand` trigger."""
+    _edit(plugin / ASSISTANT, lambda d: d["tasks"][0].update(confirm="proposal"))
+    assert any("needs an `on_demand` trigger" in p for p in _problems(plugin))
+    _edit(
+        plugin / ASSISTANT,
+        lambda d: (d["tasks"][0].pop("confirm"), d["tasks"][0].update(deliver=["inbox", "conversation"])),
+    )
+    assert any("needs an `on_demand` trigger" in p for p in _problems(plugin))
+    _edit(
+        plugin / ASSISTANT,
+        lambda d: d["tasks"][0].update(
+            delegation="none",
+            triggers=[{"kind": "on_demand"}],
+            confirm="proposal",
+            deliver=["inbox", "conversation"],
+            max_cost_usd=0.5,
+        ),
+    )
+    assert load_directory(plugin).assistants
+
+
+def test_rule_7b_a_task_that_needs_confirmation_has_no_trigger_but_on_demand(plugin: Path) -> None:
+    """A schedule or a poll beside an `on_demand` trigger would start the run with no confirmation."""
+    _edit(
+        plugin / ASSISTANT,
+        lambda d: d["tasks"][1].update(
+            confirm="proposal", triggers=[*d["tasks"][1]["triggers"], {"kind": "on_demand"}]
+        ),
+    )
+    assert any("must be `on_demand`" in p for p in _problems(plugin))
+
+
+def test_rule_7b_the_confirmation_is_the_proposal_and_nothing_else(plugin: Path) -> None:
+    _edit(
+        plugin / ASSISTANT,
+        lambda d: d["tasks"][0].update(delegation="none", triggers=[{"kind": "on_demand"}], confirm="auto"),
+    )
+    assert any("confirm" in p for p in _problems(plugin))
+
+
 def test_rule_7_a_poll_calls_an_operation_of_a_declared_need(plugin: Path) -> None:
     _edit(plugin / ASSISTANT, lambda d: d["tasks"][1]["triggers"][0].update(operation="market_data__sell"))
     assert _problems(plugin) == [
@@ -335,7 +378,7 @@ def test_an_assistant_is_shipped_once(plugin: Path) -> None:
 
 def test_a_task_workflow_must_be_a_valid_workflow(plugin: Path) -> None:
     (plugin / "workflows/morning-brief.yaml").write_text(
-        "apiVersion: choregos/v1\nkind: Workflow\nmetadata: { name: morning-brief, version: 1 }\n"
+        "apiVersion: tranibor/v1\nkind: Workflow\nmetadata: { name: morning-brief, version: 1 }\n"
         "tracker: internal\n"
     )
     problems = _problems(plugin)
@@ -409,3 +452,29 @@ def test_a_knowledge_item_is_a_seed_or_a_binding_need_never_both(plugin: Path, i
 def test_a_binding_need_shares_the_names_of_the_seeds(plugin: Path) -> None:
     _edit(plugin / ASSISTANT, lambda d: d["knowledge"].append({**BIND, "name": "investment_policy"}))
     assert _problems(plugin) == [f"{ASSISTANT}:knowledge/1/name: `investment_policy` is declared twice"]
+
+
+# -- `knowledge: [{reach: person}]` (S63-71, ADR 0238) -------------------------------------------------------
+
+
+def test_a_reach_person_knowledge_item_loads_without_a_name(plugin: Path) -> None:
+    _edit(plugin / ASSISTANT, lambda d: d["knowledge"].append({"reach": "person"}))
+    loaded = load_directory(plugin)
+    assert loaded.assistants["investment-assistant"]["knowledge"][-1] == {"reach": "person"}
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"name": "house_research"},
+        {"seed": "knowledge/investment-policy"},
+        {"bind": {"description": "x"}},
+        {"serving_mode": "index"},
+        {"reach": "everyone"},
+    ],
+    ids=["name", "seed", "bind", "serving-mode", "other-value"],
+)
+def test_reach_person_stands_alone(plugin: Path, extra: dict[str, Any]) -> None:
+    _edit(plugin / ASSISTANT, lambda d: d["knowledge"].append({"reach": "person", **extra}))
+    problems = _problems(plugin)
+    assert any(p.startswith(f"{ASSISTANT}:knowledge/1") for p in problems), problems

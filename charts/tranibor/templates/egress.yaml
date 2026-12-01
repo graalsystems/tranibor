@@ -81,7 +81,7 @@ spec:
             - { name: tmp, mountPath: /tmp }
       volumes:
         - { name: tmp, emptyDir: {} }
-{{- /* `tranibor-egress`, and the former `choregos-egress` on the same pods until 0.32.0 (ADR 0226, R9b): a run
+{{- /* `tranibor-egress`, and the former `choregos-egress` on the same pods (former name, read until 0.32.0 (ADR 0226), R9b): a run
    started before the upgrade, or a suspended sandbox, was given the former address and goes out through it
    until it ends, and the default `runner.egressProxy` names it for the window. */}}
 {{- range $service := list "tranibor-egress" "choregos-egress" }}

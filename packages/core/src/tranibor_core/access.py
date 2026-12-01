@@ -106,6 +106,7 @@ def access_report(events: list[dict[str, Any]]) -> AccessReport:
                 continue
             allowed = bool(payload.get("allowed", True))
             reason = str(payload.get("reason") or "")
+        # the former type name is read until 0.32.0 (ADR 0226)
         elif type_ in {"tranibor.tool.called", "choregos.tool.called", "tool.called"}:
             nature, target, allowed = "tool", str(payload.get("tool") or ""), True
             reason = str(payload.get("provider") or "")

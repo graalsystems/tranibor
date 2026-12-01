@@ -3,7 +3,7 @@
 
 The container's `HTTPS_PROXY` points here. A tunnel to a host of `deny_domains` is refused, and so is
 any host outside `allow_domains` when the step's list is complete (`egress: listed`). An accepted
-tunnel goes through the pod's own egress proxy (`choregos-egress`) when the runner has one, with the
+tunnel goes through the pod's own egress proxy (`tranibor-egress`) when the runner has one, with the
 run's credentials, which the container never sees; the cluster's network policy stays the wall
 behind this one. Plain HTTP through the proxy is refused: a hosted container speaks TLS or nothing.
 

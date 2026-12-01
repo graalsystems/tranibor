@@ -72,6 +72,7 @@ from .errors import (
     Issue,
     ModelResolutionError,
     PolicyError,
+    TraniborError,
     ValidationError,
 )
 from .gates import GateContext, GateOutcome, evaluate, is_async_gate, known_gates, matches_any, scan_secrets
@@ -125,7 +126,7 @@ __all__ = [
     "CatalogueEntry",
     "CatalogueTool",
     "Change",
-    "ChoregosError",
+    "ChoregosError",  # former name, read until 0.32.0 (ADR 0226)
     "CiStatus",
     "Comment",
     "Decision",
@@ -168,6 +169,7 @@ __all__ = [
     "StageJobSpec",
     "Suspicion",
     "TrackerStateMapping",
+    "TraniborError",
     "ValidationError",
     "ValidationReport",
     "VirtualKey",

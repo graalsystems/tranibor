@@ -19,7 +19,7 @@ from tranibor_software_delivery.extension import provide_worker_parts, register
 
 ROOT = Path(__file__).resolve().parents[3]
 ORCHESTRATOR = ROOT / "apps" / "orchestrator" / "src" / "tranibor_orchestrator"
-WORKFLOW = """apiVersion: choregos/v1
+WORKFLOW = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: {name: carried, version: 1}
 actors:

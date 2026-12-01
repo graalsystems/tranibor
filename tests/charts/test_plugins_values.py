@@ -113,7 +113,7 @@ def test_emptied_there_is_no_plugin_configuration(tmp_path: pathlib.Path) -> Non
     assert _config_map(docs) is None
     assert "TRANIBOR_PLUGINS_CONFIG" not in {e["name"] for e in spec["containers"][0]["env"]}
     assert "plugins-config" not in {v["name"] for v in spec["volumes"]}
-    # No source and no hosted image check: nothing for cosign to cache (choregos#1327).
+    # No source and no hosted image check: nothing for cosign to cache (tranibor#1327).
     assert "TUF_ROOT" not in {e["name"] for e in spec["containers"][0]["env"]}
 
 

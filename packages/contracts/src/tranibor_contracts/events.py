@@ -37,7 +37,7 @@ class InboundEvent(Strict):
         return f"{self.source}:{self.delivery_id}:{self.type}"
 
 
-class ChoregosEvent(Strict):
+class TraniborEvent(Strict):
     """Internal event in the CloudEvents 1.0 format."""
 
     specversion: Literal["1.0"] = "1.0"
@@ -63,8 +63,11 @@ class ChoregosEvent(Strict):
         subject: str | None = None,
         project_slug: str | None = None,
         **data: Any,
-    ) -> ChoregosEvent:
+    ) -> TraniborEvent:
         return cls(type=type_, source=source, subject=subject, project_slug=project_slug, data=data)
+
+
+ChoregosEvent = TraniborEvent  # former name, read until 0.32.0 (ADR 0226)
 
 
 class HumanDecision(Strict):

@@ -6,6 +6,7 @@ import KnowledgeBasePage from "@/app/knowledge/[slug]/page";
 import { api } from "@/lib/api";
 import { accessLabel, grantKey, grantName, grantsBody, permissionsOf, roleHint } from "@/lib/knowledge";
 import type { KnowledgeBase, KnowledgeGrant } from "@/lib/types";
+import { documentsServer } from "./page";
 
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind" }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -15,6 +16,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
     api: {
       ...real.api,
       knowledgeBase: vi.fn(),
+      knowledgeDocuments: vi.fn(),
       members: vi.fn(),
       projects: vi.fn(),
       putKnowledgeGrants: vi.fn(),
@@ -24,7 +26,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
   };
 });
 
-const ALL = { edit: true, distill: true, share: true, archive: true, widen: true };
+const ALL = { edit: true, distill: true, share: true, archive: true, widen: true, hide_from_ask: true };
 const NOTHING = { edit: false, distill: false, share: false, archive: false, widen: false };
 
 const base: KnowledgeBase = {
@@ -50,6 +52,7 @@ const base: KnowledgeBase = {
 
 function show(value: KnowledgeBase) {
   vi.mocked(api.knowledgeBase).mockResolvedValue(value);
+  vi.mocked(api.knowledgeDocuments).mockImplementation(documentsServer(value.documents ?? []));
   return act(async () => {
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -159,11 +162,18 @@ describe("the access card (S42-11)", () => {
   });
 
   it("an editor of the owning project cannot widen: no restriction switch, and the owning project is named", async () => {
-    await show({ ...base, owner_project: "billing-api", can: { ...ALL, widen: false } });
+    await show({ ...base, owner_project: "billing-api", can: { ...ALL, widen: false, hide_from_ask: false } });
     const card = await screen.findByTestId("knowledge-access");
     expect(within(card).queryByRole("checkbox")).toBeNull();
     expect(card).toHaveTextContent("Only an organisation administrator, or an owner of the project that owns this base");
     expect(card).toHaveTextContent("owned by project billing-api");
+  });
+
+  it("an owner who is not an administrator can widen but is not offered Hidden from Ask", async () => {
+    await show({ ...base, can: { ...ALL, hide_from_ask: false } });
+    const card = await screen.findByTestId("knowledge-access");
+    expect(within(card).getByRole("checkbox", { name: /Restricted/ })).toBeInTheDocument();
+    expect(screen.queryByTestId("knowledge-hidden-from-ask")).toBeNull();
   });
 
   it("an editor sees no grants table, only its role", async () => {
@@ -180,6 +190,7 @@ describe("the access card (S42-11)", () => {
     const reason = "You read this knowledge base through a viewer grant: editors change it.";
     await show({ ...base, can: NOTHING, my_role: "viewer", grants: null, cannot_reason: reason });
     await screen.findByTestId("knowledge-access");
+    await screen.findByTestId("knowledge-documents");
     const distill = screen.getByRole("button", { name: "Distill" });
     expect(distill).toBeDisabled();
     expect(distill).toHaveAttribute("title", reason);

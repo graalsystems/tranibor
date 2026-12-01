@@ -66,7 +66,7 @@ class McpServer:
             {
                 "protocolVersion": "2025-06-18",
                 "capabilities": {},
-                "clientInfo": {"name": "choregos-reference-agent", "version": "1"},
+                "clientInfo": {"name": "tranibor-reference-agent", "version": "1"},
             },
         )
         _post(self.url, {"jsonrpc": "2.0", "method": "notifications/initialized"}, self.headers)

@@ -38,5 +38,5 @@ async def list_my_assistants(session: Db, principal: Me) -> MyAssistantList:
 async def open_my_assistant_conversation(
     org: str, slug: Slug, body: AssistantConversationOpen, session: Db, principal: Me
 ) -> Conversation:
-    record = await open_assistant_conversation(session, principal, org, slug, body.context)
-    return (await with_assistant(session, [record], [conversation_of(record)]))[0]
+    record = await open_assistant_conversation(session, principal, org, slug, body.context, body.scope)
+    return (await with_assistant(session, principal, [record], [conversation_of(record)]))[0]

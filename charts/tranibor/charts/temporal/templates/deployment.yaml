@@ -13,7 +13,7 @@
 {{- end }}
 {{- /*
 `dev`: `server start-dev`, a single process, SQLite, no migration to run. This is the Temporal of
-Choregos' cluster bench (tests/cluster) — enough to run real workflows, not for production.
+Tranibor's cluster bench (tests/cluster) — enough to run real workflows, not for production.
 With `tls.enabled`, start-dev (no TLS option in the CLI) listens on 127.0.0.1:7234 only and an nginx
 relay holds the pod's port 7233 with the frontend certificate (ADR 0183).
 

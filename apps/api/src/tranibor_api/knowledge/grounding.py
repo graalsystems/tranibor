@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""What a distilled principle states is checked against what it cites (S88-02, ADR 0230 §10).
+"""What a distilled principle states is checked against what it cites (S88-02, ADR 0246 §10).
 
 The distiller is a model, and its prompt asks it not to invent figures and to keep disagreeing sources
 apart. A prompt is not a guarantee (ADR 0010). What a mechanism can check, without a model:

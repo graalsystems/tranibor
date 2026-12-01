@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The extension of the `investment-research` plugin (ADR 0181 O4-4): what its trade needs inside the
 platform's processes, registered through the core's seams when the API and the worker load the
-`choregos.plugins` entry point.
+`tranibor.plugins` entry point.
 
 - the connector kind `marketdata` in the contracts' open list (`CONNECTOR_KINDS`, ADR 0181 round C0);
 - the `marketdata` connector types (`stooq`, `yahoo`, `alphavantage`, `tiingo`, `composite`), through
@@ -87,7 +87,7 @@ def _scene(name: str) -> tuple[Any, Any]:
 
 
 def register() -> None:
-    """The `choregos.plugins` entry point of `tranibor-investment-research`."""
+    """The `tranibor.plugins` entry point of `tranibor-investment-research`."""
     CONNECTOR_KINDS.declare(KIND, plugin=NAME)
     for name in PROVIDERS:
         register_connector(KIND, name, SPECS[name])(_constructor(name))

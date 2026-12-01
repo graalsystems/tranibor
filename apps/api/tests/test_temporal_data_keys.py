@@ -191,7 +191,7 @@ async def test_without_a_key_wrapper_nothing_can_be_shredded(
 async def test_a_kek_rotation_rewraps_the_data_keys(
     client: AsyncClient, admin: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """`choregos admin secrets rewrap` moves the data keys under the new KEK; the data keys, and so every
+    """`tranibor admin secrets rewrap` moves the data keys under the new KEK; the data keys, and so every
     payload, do not change."""
     first = _ring("k1")
     monkeypatch.setenv(ENV_KEKS, first)

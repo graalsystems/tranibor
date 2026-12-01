@@ -150,4 +150,4 @@ async def test_the_platform_user_agent_travels_with_every_request() -> None:
 async def test_without_a_user_agent_the_client_keeps_the_httpx_one() -> None:
     server = FakeMcpServer(tools=TOOLS[:1])
     await McpClient("https://supplier.test/mcp", transport=server.transport()).call_tool("lire_commande", {})
-    assert all("choregos" not in e["user-agent"].lower() for _, e, _ in server.received)
+    assert all("tranibor" not in e["user-agent"].lower() for _, e, _ in server.received)

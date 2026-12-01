@@ -66,7 +66,7 @@
       "temperature": 0
     }
   },
-  "gateway_key": "sk-choregos-run-01J8ZQK4C9R7M3N2P5T6V7W8X9",
+  "gateway_key": "sk-tranibor-run-01J8ZQK4C9R7M3N2P5T6V7W8X9",
   "budget": {
     "usd": 12.0,
     "max_turns": 80,
@@ -76,15 +76,15 @@
     "src/orders/**",
     "tests/orders/**"
   ],
-  "context_pack_url": "s3://choregos/runs/01J8ZQK4C9R7M3N2P5T6V7W8X9/context.json",
+  "context_pack_url": "s3://tranibor/runs/01J8ZQK4C9R7M3N2P5T6V7W8X9/context.json",
   "playbook": {
     "ref": "implement@sha256:3b1f0c",
-    "prompt_url": "s3://choregos/runs/01J8ZQK4C9R7M3N2P5T6V7W8X9/prompt.md",
+    "prompt_url": "s3://tranibor/runs/01J8ZQK4C9R7M3N2P5T6V7W8X9/prompt.md",
     "prompt": null
   },
   "tools": {
     "mcp": {
-      "choregos": {
+      "tranibor": {
         "url": "http://localhost:7777/mcp"
       },
       "memory": {
@@ -110,7 +110,7 @@
     "max_findings": 5
   },
   "callbacks": {
-    "api_url": "https://api.choregos.acme.dev/internal",
+    "api_url": "https://api.tranibor.acme.dev/internal",
     "run_token": "eyJhbGciOiJFUzI1NiJ9.e30.sig"
   }
 }

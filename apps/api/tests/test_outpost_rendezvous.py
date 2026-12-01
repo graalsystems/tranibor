@@ -517,13 +517,17 @@ async def test_waiting_ends_when_the_calls_time_is_up(
     within its lease is in doubt. Whoever waits closes the call itself: nothing else has to run."""
     from tranibor_api.outposts import rendezvous
 
+    # A claimed call must still be open when the daemon's poll reaches it: under a busy machine one poll took
+    # 2.8 s, past a 2 s call, which then expired unclaimed (#2356's run). 5 s leaves the poll its room.
+    timeout_s = 5 if claimed else 2
     started = time.monotonic()
-    placed = await daemon_kit.place(write=write, timeout_s=2)
+    placed = await daemon_kit.place(write=write, timeout_s=timeout_s)
     if claimed:
         assert len(await daemon.calls(client)) == 1
-    outcome = await asyncio.wait_for(rendezvous.wait(await _outpost_id(), placed.id), timeout=15)
+    outcome = await asyncio.wait_for(rendezvous.wait(await _outpost_id(), placed.id), timeout=20)
     assert outcome is not None and outcome.state.value == state and outcome.answer is None
-    assert 1.9 < time.monotonic() - started < 8, "at the call's own time, neither sooner nor much later"
+    elapsed = time.monotonic() - started
+    assert timeout_s - 0.1 < elapsed < timeout_s + 6, "at the call's own time, neither sooner nor much later"
     assert (outcome.instance_id is not None) is claimed
     assert (await daemon_kit.call_row(placed.id)).state == state
 

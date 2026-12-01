@@ -4,7 +4,7 @@
 # for it. The platform's default workflow (`default-simple`) has a human review the
 # scoping and goes through a PR; here we stop at the pushed branch, because the demo runs
 # on a local git and a review would add nothing to the proof.
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: demo-code

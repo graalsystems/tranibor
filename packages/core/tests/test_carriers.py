@@ -41,7 +41,7 @@ def test_the_boarding_activity_is_the_history_s_name() -> None:
     assert set(carriers.PLUGIN_CARRIERS) == set(carriers.BOARD_ACTIVITY)
 
 
-CARRIED = """apiVersion: choregos/v1
+CARRIED = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: {name: carried, version: 1}
 actors:

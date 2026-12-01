@@ -15,7 +15,7 @@ test("the administration lists the credentials and connects a pending one", asyn
   await page.goto("/admin/remote-agents");
   const table = page.getByTestId("remote-credentials");
   await expect(table).toBeVisible();
-  await expect(page.getByTestId("status-atlassian-rovo")).toContainText("Acts as choregos-bot@acme.dev");
+  await expect(page.getByTestId("status-atlassian-rovo")).toContainText("Acts as tranibor-bot@acme.dev");
   await expect(page.getByTestId("status-partner-agent")).toContainText("not yet authorised");
 
   // "Connect" goes to the provider; in demo mode the provider sends the administrator straight back.

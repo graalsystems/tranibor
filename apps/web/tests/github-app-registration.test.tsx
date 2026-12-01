@@ -100,7 +100,7 @@ describe("the instance's GitHub App, created from a manifest (S70-21)", () => {
       public: false,
       usable: true,
       created_by: "admin@acme.example",
-      html_url: "https://github.com/apps/choregos-acme",
+      html_url: "https://github.com/apps/tranibor-acme",
       blocked_by: "a GitHub App is already registered for this instance: forget it first",
     });
     vi.mocked(api.forgetPlatformGitHubApp).mockResolvedValue(undefined);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { ActivityList, CostReport, Me } from "@choregos/contracts/api";
+import type { ActivityList, CostReport, Me } from "@tranibor/contracts/api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ChoregosClient } from "../src/api/client";
+import { TraniborClient } from "../src/api/client";
 import { LiveFeed, POLL_MS, RECONNECT_MS, today, type FeedDeps } from "../src/live/feed";
 import { run } from "./fakes/activity";
 import { FakeApi } from "./fakes/api";
@@ -32,7 +32,7 @@ beforeEach(async () => {
     client: () =>
       Promise.resolve(
         signedIn
-          ? new ChoregosClient({
+          ? new TraniborClient({
               instanceUrl: api.url,
               credential: () => Promise.resolve("chg_t"),
               userAgent: "t",

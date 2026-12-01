@@ -26,7 +26,7 @@ def _spec() -> StageJobSpec:
     return StageJobSpec(
         run_id="r-1",
         project_slug="demo",
-        namespace="choregos",
+        namespace="tranibor",
         runner_image="harbor.example/ghcr-proxy/example/choregos-runner:0.1.0",
         api_url="http://choregos-api:8000",
         run_token="jeton",
@@ -238,7 +238,7 @@ async def test_beyond_the_ceiling_the_job_waits_without_a_pod() -> None:
     assert all(client.jobs[f"run-r-{i}"]["spec"]["suspend"] for i in (2, 3))
 
     state = await executor.status(
-        ExecRef(kind=ExecutorKind.K8S_JOB, name="run-r-2", namespace="choregos", run_id="r-2")
+        ExecRef(kind=ExecutorKind.K8S_JOB, name="run-r-2", namespace="tranibor", run_id="r-2")
     )
     assert state.state == "pending"
     assert "waiting for a slot" in state.message
@@ -255,11 +255,11 @@ async def test_the_queue_advances_in_arrival_order() -> None:
     client.jobs["run-r-0"]["status"] = {"succeeded": 1}  # a place frees up
 
     # The last to arrive asks for its state: it must NOT go ahead of the third.
-    last = ExecRef(kind=ExecutorKind.K8S_JOB, name="run-r-3", namespace="choregos", run_id="r-3")
+    last = ExecRef(kind=ExecutorKind.K8S_JOB, name="run-r-3", namespace="tranibor", run_id="r-3")
     assert "waiting for a slot" in (await executor.status(last)).message
     assert client.jobs["run-r-3"]["spec"]["suspend"]
 
-    troisieme = ExecRef(kind=ExecutorKind.K8S_JOB, name="run-r-2", namespace="choregos", run_id="r-2")
+    troisieme = ExecRef(kind=ExecutorKind.K8S_JOB, name="run-r-2", namespace="tranibor", run_id="r-2")
     await executor.status(troisieme)
     assert not client.jobs["run-r-2"]["spec"].get("suspend"), "the oldest waiting one goes through"
 
@@ -292,7 +292,7 @@ async def test_a_refused_admission_does_not_kill_the_run() -> None:
     client.jobs["run-r-0"]["status"] = {"succeeded": 1}  # a place frees up
 
     state = await executor.status(
-        ExecRef(kind=ExecutorKind.K8S_JOB, name="run-r-1", namespace="choregos", run_id="r-1")
+        ExecRef(kind=ExecutorKind.K8S_JOB, name="run-r-1", namespace="tranibor", run_id="r-1")
     )
     assert state.state == "pending", "the run stays queued"
     assert "waiting for a slot" in state.message
@@ -308,7 +308,7 @@ async def test_a_queued_runs_token_can_be_replaced() -> None:
     executor = KubernetesJobExecutor(client=client, max_active=1)  # type: ignore[arg-type]
     await executor.start(_spec_for("r-0"))
 
-    ref = ExecRef(kind=ExecutorKind.K8S_JOB, name="run-r-0", namespace="choregos", run_id="r-0")
+    ref = ExecRef(kind=ExecutorKind.K8S_JOB, name="run-r-0", namespace="tranibor", run_id="r-0")
     await executor.renew(ref, "jeton-tout-neuf")
 
     secret = next(
@@ -421,7 +421,7 @@ async def test_a_dead_run_says_the_runners_exit_code_and_what_it_means() -> None
         ]
     )
     result_status = await KubernetesJobExecutor(client=client).status(  # type: ignore[arg-type]
-        ExecRef(kind=ExecutorKind.K8S_JOB, name="run-r-1", namespace="choregos", run_id="r-1")
+        ExecRef(kind=ExecutorKind.K8S_JOB, name="run-r-1", namespace="tranibor", run_id="r-1")
     )
     assert result_status.state == "failed"
     assert result_status.exit_code == 30, "le last pod fait foi"
@@ -434,7 +434,7 @@ async def test_a_runner_that_never_started_says_why() -> None:
         [_pod("2026-10-06T03:48:00Z", {"waiting": {"reason": "ImagePullBackOff", "message": "pull refused"}})]
     )
     result_status = await KubernetesJobExecutor(client=client).status(  # type: ignore[arg-type]
-        ExecRef(kind=ExecutorKind.K8S_JOB, name="run-r-1", namespace="choregos", run_id="r-1")
+        ExecRef(kind=ExecutorKind.K8S_JOB, name="run-r-1", namespace="tranibor", run_id="r-1")
     )
     assert result_status.exit_code is None
     assert "runner never started: ImagePullBackOff - pull refused" in result_status.message
@@ -442,7 +442,7 @@ async def test_a_runner_that_never_started_says_why() -> None:
 
 async def test_without_a_pod_the_run_says_so() -> None:
     result_status = await KubernetesJobExecutor(client=_ClusterScripte([])).status(  # type: ignore[arg-type]
-        ExecRef(kind=ExecutorKind.K8S_JOB, name="run-r-1", namespace="choregos", run_id="r-1")
+        ExecRef(kind=ExecutorKind.K8S_JOB, name="run-r-1", namespace="tranibor", run_id="r-1")
     )
     assert "no pod for the run" in result_status.message
 
@@ -453,7 +453,7 @@ async def test_an_oom_killed_runner_gives_its_termination_reason() -> None:
         [_pod("2026-10-12T10:00:00Z", {"terminated": {"exitCode": 137, "reason": "OOMKilled"}})]
     )
     status = await KubernetesJobExecutor(client=client).status(  # type: ignore[arg-type]
-        ExecRef(kind=ExecutorKind.K8S_JOB, name="run-r-1", namespace="choregos", run_id="r-1")
+        ExecRef(kind=ExecutorKind.K8S_JOB, name="run-r-1", namespace="tranibor", run_id="r-1")
     )
     assert (status.exit_code, status.reason) == (137, "OOMKilled")
 
@@ -461,7 +461,7 @@ async def test_an_oom_killed_runner_gives_its_termination_reason() -> None:
 async def test_an_image_that_does_not_pull_gives_its_reason() -> None:
     client = _ClusterScripte([_pod("2026-10-12T10:00:00Z", {"waiting": {"reason": "ErrImagePull"}})])
     status = await KubernetesJobExecutor(client=client).status(  # type: ignore[arg-type]
-        ExecRef(kind=ExecutorKind.K8S_JOB, name="run-r-1", namespace="choregos", run_id="r-1")
+        ExecRef(kind=ExecutorKind.K8S_JOB, name="run-r-1", namespace="tranibor", run_id="r-1")
     )
     assert (status.exit_code, status.reason) == (None, "ErrImagePull")
 
@@ -473,7 +473,7 @@ _ApiServer = FakeKubernetesApi
 
 
 def _ref_of(run_id: str) -> ExecRef:
-    return ExecRef(kind=ExecutorKind.K8S_JOB, name=f"run-{run_id}", namespace="choregos", run_id=run_id)
+    return ExecRef(kind=ExecutorKind.K8S_JOB, name=f"run-{run_id}", namespace="tranibor", run_id=run_id)
 
 
 async def test_the_token_of_a_run_that_ends_normally_goes_with_its_job() -> None:

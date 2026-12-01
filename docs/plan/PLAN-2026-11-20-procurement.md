@@ -298,6 +298,7 @@ Core — `graalsystems/tranibor`, stream S85 (in `docs/plan/08-backlog.yaml`):
 | S85-15 | `feat(core)`: `output_sections`, the sections of a Markdown output | sonnet | S | 05 |
 | S85-16 | `fix(core)`: `numbers_measured` reads no identifier as an amount | sonnet | S | 15 |
 | S85-17 | `feat(procurement)`: `renewals` leaves out a contract already decided | sonnet | S | 12 |
+| S85-19 | `feat(cli)`: hand files to a work item from the terminal (`items attach`, `/attach`) | sonnet | M | 04 |
 | S85-10 | `feat(plugins)`: the core ships `procurement` offline and plays its template end to end | sonnet | L | 09, PA-04 |
 | S85-11 | `feat(dev)`: a procurement project with sample offers in the local install; the trade's page | sonnet | M | 10 |
 | S85-12 | `feat(procurement)`: `supplier-check` and `renewals` | sonnet | M | 10 |
@@ -941,6 +942,26 @@ a new fact `contracts_already_decided`; it is listed in `contracts.already_decid
 **Acceptance.**
 - [ ] A contract decided in the window is left out and counted; one decided before the window is listed.
 - [ ] Without the flag the output and the facts are unchanged (a test holds the old output).
+
+### S85-19 · feat(cli): hand files to a work item from the terminal
+
+**Wave** 8 · **Worker** sonnet · **Size** M · **Depends on** `S85-04` · **Contract change** no
+
+**PR title:** `feat(cli): hand files to a work item from the terminal (S85-19)`
+
+**Goal.** A person hands files to a work item without the console: `tranibor items attach`, and `/attach`
+in the chat workspace.
+
+**Context.** ADR 0201's route `POST /work-items/{id}/files` has a console form and no terminal. The API has
+no route to list handed files apart (they are artefacts with `handed_by`), none to take one back, and none
+for a conversation: this story adds none.
+
+**Files.** `packages/cli/src/tranibor_cli/attachments.py`, `main.py`, `workspace.py`, their tests,
+`docs/cli.md`, `docs/site/use/terminal.md`.
+
+**Acceptance.**
+- [ ] `items attach` and `items files` work, with `--json`, and say the API's refusals with their status.
+- [ ] `/attach` and the palette hand files to the work item in focus, and say so when none is.
 
 ### PA-01 · feat(procurement): the plugin, its two agents, two skills and their evals
 
