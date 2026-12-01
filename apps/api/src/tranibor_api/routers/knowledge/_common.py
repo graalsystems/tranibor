@@ -175,6 +175,7 @@ async def _dto(
         share=allowed[KnowledgeAction.SHARE].allowed,
         archive=allowed[KnowledgeAction.ARCHIVE].allowed,
         widen=allowed[KnowledgeAction.WIDEN].allowed,
+        hide_from_ask=can_manage(principal, org),
     )
     shown = await _grant_dtos(session, base, held) if with_documents and can.share else None
     counts = {
@@ -224,6 +225,7 @@ async def _dto(
         distillation=base.distillation,
         owner_project=base.owner_project,
         restricted=base.restricted,
+        hidden_from_ask=base.hidden_from_ask,
         can=can,
         cannot_reason=allowed[KnowledgeAction.EDIT].reason,
         my_role=role_of(principal, org, base, held),
@@ -339,11 +341,18 @@ async def _members_of(session: AsyncSession, organisation: Organization) -> list
 
 
 async def _grant_dtos(
-    session: AsyncSession, base: KnowledgeBase, grants: list[KnowledgeGrant]
+    session: AsyncSession,
+    base: KnowledgeBase,
+    grants: list[KnowledgeGrant],
+    members: list[User] | None = None,
 ) -> list[KnowledgeGrantDto]:
-    """The grants as shown: a name for each user, and which e-mails still wait for a person."""
-    organisation = await session.get(Organization, base.org_id)
-    members = await _members_of(session, organisation) if organisation is not None else []
+    """The grants as shown: a name for each user, and which e-mails still wait for a person.
+
+    `members` is the organisation's people when the caller already loaded them (a listing of many bases
+    loads them once); without it they are read here."""
+    if members is None:
+        organisation = await session.get(Organization, base.org_id)
+        members = await _members_of(session, organisation) if organisation is not None else []
     by_id = {member.id: member for member in members}
     by_email = {member.email.lower(): member for member in members}
     shown: list[KnowledgeGrantDto] = []

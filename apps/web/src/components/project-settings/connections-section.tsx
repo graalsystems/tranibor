@@ -21,6 +21,10 @@ export function ConnectionsSection({ slug }: { slug: string }) {
           <Link href="/admin/connectors" className="underline">
             Admin › connectors
           </Link>
+          . Every system a project can connect to is in{" "}
+          <Link href={`/library/connectors?project=${encodeURIComponent(slug)}`} className="underline">
+            the connector types
+          </Link>
           .
         </>
       }

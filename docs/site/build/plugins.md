@@ -170,8 +170,41 @@ it in **Plugins**.
 - **Uninstall** removes what the plugin installed and nobody changed or pins; the rest stays as the
   organisation's own, and the answer lists what was removed and what was kept.
 
+## Profiles and providers
+
+Some agents should not care which product sits behind their tools: a DNS steward works the same whether
+the zone is hosted at OVHcloud or GoDaddy. Such a trade ships as several plugins:
+
+- a **profile plugin**, for example `dns`: a **profile** (`dns/dns@1`, a named contract of tools such as
+  `list_records`, `plan_changes` and `create_record`, with their schemas and the approvals they need at
+  least), and everything that does not depend on the provider: the `dns-steward` agent, its skill, its
+  template and its evals. It brings no server;
+- one **provider plugin** per product, for example `dns-ovh` and `dns-godaddy`: an MCP server that
+  implements the profile for that product, and the setup procedure of its credentials. It requires the
+  profile plugin, and the platform checks at install that its server keeps the profile.
+
+**To use them**, install the profile plugin, then one or more provider plugins. Each provider brings a
+server, so its install waits for a second administrator. In the organisation:
+
+- **Library › Plugins** shows each plugin's profiles and servers, and each server's **instances** with
+  their state (`unconfigured`, `starting`, `ready`, `failing`). A profile's page
+  (`/library/plugins/profile?name=dns/dns@1`) lists the servers that implement it and their instances.
+- Each instance is an organisation connector: its page draws the form of the provider's settings, and the
+  secrets are sealed when typed. An instance stays `unconfigured` until its form is complete.
+- **Add instance** runs the same server again under another name, for a second account at the same
+  provider (`dns-ovh-customer-b`); a second provider is another plugin's instance. Each instance has its
+  own credentials, its own tool policies and approvals, and its own network access.
+- An agent of the profile plugin names the profile, not a connector. In a run it sees the profile's tools
+  on every instance the project may use, under the instance's name (`dns-ovh__list_records`,
+  `dns-godaddy__list_records`), and each call is governed and journaled as a call to that instance. With
+  no instance for the project, the run starts and its journal says `profile.unbound`.
+
+Profiles need core 0.30.0 or later, named instances and their console pages 0.30.1 or later. To write a
+profile or a provider of your own: [Write a generic MCP server](generic-mcp-servers.md).
+
 ## Go further
 
+- Write a profile, or a provider's server for one: [Write a generic MCP server](generic-mcp-servers.md).
 - A plugin can also ship a conversational assistant: [Ship an assistant in a plugin](assistants.md).
 - What a plugin is beside the core, an extension and an edition, and what each trade ships:
   [Plugins, extensions and editions](plugins-and-trades.md).

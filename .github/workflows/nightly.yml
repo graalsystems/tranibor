@@ -361,6 +361,10 @@ jobs:
       # skips and names why; set, it carries an incident by OAuth too (runbook, "The CI nightly").
       TRANIBOR_LIVE_SERVICENOW_CLIENT_ID: ${{ secrets.TRANIBOR_LIVE_SERVICENOW_CLIENT_ID }}
       TRANIBOR_LIVE_SERVICENOW_CLIENT_SECRET: ${{ secrets.TRANIBOR_LIVE_SERVICENOW_CLIENT_SECRET }}
+      # The catalog item the CI user orders every night, `Tranibor CI request` on the instance (its sys_id, not a
+      # credential, like the group above): the built-in tracker carries the request item the order files
+      # (runbook, "The CI nightly"). A new instance: make the item as the runbook says and write its sys_id here.
+      TRANIBOR_LIVE_SERVICENOW_CATALOG_ITEM: 534acfb6c33c53507e71becdd401317d
       # Past the gate, nothing may skip for want of a variable.
       TRANIBOR_LIVE_REQUIRED: servicenow
     steps:

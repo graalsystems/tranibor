@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tranibor API
-  version: 0.30.1
+  version: 0.30.2
   description: |
     The Tranibor platform API. The console and the CLI use this API and nothing else.
     Auth: an OIDC session (cookie) or `Authorization: Bearer <api_token>`.
@@ -3543,10 +3543,14 @@ paths:
       tags: [admin]
       operationId: declareMemberLinkedAccount
       description: >-
-        An organisation administrator declares the member's account on a forge instance by its numeric user id
-        (ADR 0161, ADR 0102): stored and shown NOT verified, and it replaces the member's link on that instance.
-        A link the member proved for the same account stays verified. 409 when the account is linked to another
-        member; 422 for a login in place of an id, a Forgejo account without `base_url`, or a non-https instance.
+        An organisation administrator declares the member's account on a forge instance (ADR 0161, ADR 0102,
+        ADR 0245): GitHub at github.com unless `provider` and `base_url` say otherwise, by `login` alone (the
+        platform reads the numeric user id from the forge's public profile, under the organisation's egress
+        allowlist) or by numeric `external_id`. Stored and shown NOT verified, and it replaces the member's link
+        on that instance. A link the member proved for the same account stays verified. 409 when the account is
+        linked to another member; 422 for a login in place of an id, a login the forge does not know, a forge the
+        egress allowlist keeps closed, a Forgejo account without `base_url`, or a non-https instance; 502 when
+        the forge does not answer the read.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/LinkedAccountDeclare" } } }
@@ -3556,6 +3560,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/ValidationError" }
+        "502": { description: "The forge did not answer the read of the login" }
   /orgs/{org}/members/{user_id}/linked-accounts/{account_id}:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -4456,7 +4461,7 @@ paths:
     post:
       tags: [agents]
       operationId: sendMyConversationMessage
-      description: "One turn of a conversation, in the Responses API's shape. An idle conversation is reopened with its history. The turn mints its own gateway key at the smallest of what is left of the conversation's cap and the caps a run meets; a turn the cap refuses is 409, before the model is called. With `stream`, server-sent events `response.created`, `response.output_text.delta` (one per chunk the model streamed, every model call of the turn streams; tool calls are journaled as they happen), `response.completed` or `response.failed`. Refused with 409 before the model: a turn past the conversation's `max_turns`, and a turn while another of the same conversation runs. A cancelled turn ends `failed` with `error.code` `cancelled`."
+      description: "One turn of a conversation, in the Responses API's shape. An idle conversation is reopened with its history. The turn mints its own gateway key at the smallest of what is left of the conversation's cap and the caps a run meets; a turn the cap refuses is 409, before the model is called. With `stream`, server-sent events `response.created`, `response.output_text.delta` (one per chunk the model streamed, every model call of the turn streams; tool calls are journaled as they happen), `response.completed` or `response.failed`. Refused with 409 before the model: a turn past the conversation's `max_turns`, and a turn while another of the same conversation runs. A cancelled turn ends `failed` with `error.code` `cancelled`. With `events` (S63-52), the stream also carries `step`, `source` and `proposal` events, each a JSON object of the schema of that name, between `response.created` and the end; without it the stream is as above. A client ends the turn on `response.completed`, `response.failed` or `error` only: any other name is not the end."
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/ConversationMessageCreate" } } }
@@ -5261,7 +5266,21 @@ paths:
       operationId: listPlugins
       description: >-
         The plugins installed in the organisation (ADR 0093): version, source, content digest, what each brought, and
-        the newest version its source offers. Any member of the organisation.
+        the newest version its source offers, as the API last read the source's index (at start-up, then every ten
+        minutes; `checkPluginUpdates` reads it now). Any member of the organisation.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PluginList" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /orgs/{org}/plugins/check-updates:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    post:
+      tags: [agents]
+      operationId: checkPluginUpdates
+      description: >-
+        The installed plugins as `listPlugins` answers them, after reading at once the index of every source they come
+        from: `latest` names a version published since the API last read that index, which `listPlugins` keeps ten
+        minutes per replica. A source read in the last thirty seconds is not read again; one that cannot be read leaves
+        `latest` empty, and `listPluginSources` says why. The organisation administrator's (ADR 0074).
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PluginList" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -5904,6 +5923,17 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/ask/knowledge:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      tags: [knowledge]
+      operationId: getAskKnowledge
+      description: What Ask can read (S63-71), for administrators (`agent:manage`) only. Each base with its real audience (reach and grants) and whether it is hidden from Ask. Permissions are per base, never per document.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AskKnowledge" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /orgs/{org}/knowledge/{slug}:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -5918,7 +5948,7 @@ paths:
     patch:
       tags: [knowledge]
       operationId: updateKnowledgeBase
-      description: Renames it, changes its serving mode, archives it (`agent:manage`, or `project:write` on the owning project). Changing its scope, projects or groups is `agent:manage` only, and clears `owner_project`.
+      description: Renames it, changes its serving mode, archives it (`agent:manage`, or `project:write` on the owning project). Changing its scope, projects or groups, or hiding it from Ask (`hidden_from_ask`), is `agent:manage` only; a scope change clears `owner_project`.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/KnowledgeBasePatch" } } }
@@ -7601,12 +7631,12 @@ components:
         created_at: { type: string, format: date-time }
     LinkedAccountDeclare:
       type: object
-      required: [provider, external_id, login]
+      required: [login]
       properties:
-        provider: { type: string, enum: [github, gitlab, forgejo] }
+        provider: { type: string, enum: [github, gitlab, forgejo], default: github }
         base_url: { type: [string, "null"], maxLength: 255, description: "the instance; by default https://github.com or https://gitlab.com, required for Forgejo" }
-        external_id: { type: string, pattern: "^[0-9]{1,20}$", description: "the forge's numeric user id, never a login" }
-        login: { type: string, minLength: 1, maxLength: 255, description: "display only" }
+        external_id: { type: [string, "null"], pattern: "^[0-9]{1,20}$", description: "the forge's numeric user id, never a login; absent, read from the forge's public profile of `login`" }
+        login: { type: string, minLength: 1, maxLength: 255, description: "display only, never matched; without `external_id`, the account the forge is asked for" }
     ForgeInstance:
       type: object
       description: A forge instance the caller can link an account on.
@@ -7774,6 +7804,7 @@ components:
         policy_name: { type: [string, "null"] }
         has_release_train: { type: boolean, default: false, x-plugin: software-delivery, description: "An active workflow of the project has a `via: release_train` transition: only then does the project have trains." }
         stats: { $ref: "#/components/schemas/ProjectStats" }
+        assistant_notes: { type: [string, "null"], maxLength: 4000, description: "The notes the project's owners wrote for Ask (markdown, at most 4000 characters); null when there are none. A discussion reads them as data, never as instructions." }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
     ProjectStats:
@@ -7807,6 +7838,7 @@ components:
         name: { type: string }
         config: { $ref: "./schemas/project.schema.json" }
         base_revision: { type: [string, "null"], description: "The `config_revision` the client read; when it is no longer current, the PATCH answers 409 `stale_base` and writes nothing; absent, the last write wins" }
+        assistant_notes: { type: [string, "null"], maxLength: 4000, description: "The notes for Ask: absent leaves them as they are, a blank text clears them; only whoever may edit the project's settings writes them" }
     ProvisionRequest:
       type: object
       properties:
@@ -8971,6 +9003,47 @@ components:
           type: array
           items: { $ref: "#/components/schemas/AgentMissingAccount" }
           description: "The accounts a tool of the turn needed and the person has not connected, with where to connect them (G1)."
+        sources:
+          type: array
+          items: { $ref: "#/components/schemas/AgentSource" }
+          description: "S63-52: what the turn read and numbered; `[n]` in `output_text` is the source numbered n. Citations are kept."
+        reach: { $ref: "#/components/schemas/AgentReach" }
+    AgentStep:
+      type: object
+      description: "S63-52: the `step` event: one call of the turn in plain words (a label, never content)."
+      required: [id, kind, label, state]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [read, search, knowledge, web, file, propose, research] }
+        label: { type: string }
+        url: { type: [string, "null"] }
+        state: { type: string, enum: [started, done, failed] }
+    AgentSource:
+      type: object
+      description: "S63-52: the `source` event, and an element of `sources`: a result the turn read, numbered within the turn."
+      required: [n, kind, title, url, read_at]
+      properties:
+        n: { type: integer, minimum: 1 }
+        kind: { type: string, enum: [work_item, run, artifact, document, web, file] }
+        title: { type: string }
+        version: { type: [string, "null"] }
+        url: { type: string }
+        read_at: { type: string, format: date-time }
+    AgentProposal:
+      type: object
+      description: "S63-52: the `proposal` event: a write the assistant proposed; the person decides in the console."
+      required: [action_id, summary]
+      properties:
+        action_id: { type: string }
+        summary: { type: string }
+    AgentReach:
+      type: object
+      description: "S63-52: what the turn actually read, counted by the server (not by the model)."
+      properties:
+        projects: { type: integer, default: 0 }
+        work_items: { type: integer, default: 0 }
+        bases: { type: integer, default: 0 }
+        web_pages: { type: integer, default: 0 }
     AgentCitation:
       type: object
       description: "A passage or document a knowledge tool returned in the turn: what the assistant was given to cite (ADR 0139 §3)."
@@ -9057,6 +9130,8 @@ components:
       properties:
         role: { type: string, enum: [user, assistant] }
         content: { type: string }
+        steps: { type: array, items: { $ref: "#/components/schemas/AgentStep" }, description: "S63-52: the labels of what the turn did, for the answer it gave." }
+        sources: { type: array, items: { $ref: "#/components/schemas/AgentSource" }, description: "S63-52: what the answer read, numbered as its `[n]`." }
     Conversation:
       description: "A conversation with what was said in it; the system message and the tool traffic are not shown."
       allOf:
@@ -9079,6 +9154,10 @@ components:
       properties:
         input: { type: string, minLength: 1, maxLength: 65536 }
         stream: { type: boolean, default: false }
+        events:
+          type: [array, "null"]
+          items: { type: string, enum: [steps, sources, proposals] }
+          description: "S63-52: opt in to the `step`, `source` and `proposal` events of the stream. Absent: the stream carries none of them."
         detach:
           type: boolean
           default: false
@@ -10455,6 +10534,29 @@ components:
         serving_mode: { type: [string, "null"], enum: [files, index, null] }
         status: { type: [string, "null"], enum: [active, archived, null] }
         restricted: { type: [boolean, "null"], description: "`agent:manage` only, like the rest of the reach (S42-11)" }
+        hidden_from_ask: { type: [boolean, "null"], description: "`agent:manage` only: when true no Ask conversation is ever served the base (S63-71)" }
+    AskKnowledgeBase:
+      type: object
+      required: [slug, name, scope, serving_mode, restricted, hidden_from_ask, groups, projects, grants, searched_by_ask]
+      additionalProperties: false
+      properties:
+        slug: { type: string }
+        name: { type: string }
+        scope: { type: string, enum: [org, projects, groups] }
+        serving_mode: { type: string, enum: [files, index] }
+        restricted: { type: boolean }
+        hidden_from_ask: { type: boolean }
+        groups: { type: array, items: { type: string } }
+        projects: { type: array, items: { type: string } }
+        grants: { type: array, items: { $ref: "#/components/schemas/KnowledgeGrant" } }
+        searched_by_ask: { type: boolean }
+    AskKnowledge:
+      type: object
+      required: [max_bases_per_search, bases]
+      additionalProperties: false
+      properties:
+        max_bases_per_search: { type: integer }
+        bases: { type: array, items: { $ref: "#/components/schemas/AskKnowledgeBase" } }
     KnowledgeGrant:
       type: object
       required: [subject_type, subject, role]
@@ -10489,6 +10591,7 @@ components:
         share: { type: boolean, description: "change the grants" }
         archive: { type: boolean }
         widen: { type: boolean, description: "change scope, projects, groups or restricted (organisation administrator, or owner of the base's project)" }
+        hide_from_ask: { type: boolean, default: false, description: "change `hidden_from_ask`: organisation administrators only (ADR 0238)" }
     KnowledgeDocument:
       type: object
       required: [id, filename, title, mime, size_bytes, digest, source, status]
@@ -10621,6 +10724,7 @@ components:
         sources: { type: [array, "null"], items: { $ref: "#/components/schemas/KnowledgeSource" }, description: returned by the reading of one base }
         owner_project: { type: [string, "null"], description: "the project this base was created from (S39-14): its owners curate it, never widen it; null for an organisation's base" }
         restricted: { type: boolean, description: "people read it only through a grant; a run is served it only on behalf of a person who may read it (S42-11, ADR 0097)" }
+        hidden_from_ask: { type: boolean, description: "an administrator opted it out of Ask: no conversation of a house assistant is served it (S63-71)" }
         can: { $ref: "#/components/schemas/KnowledgePermissions" }
         cannot_reason: { type: [string, "null"], description: "the server's sentence when the caller may not edit: shown as is, never guessed from roles" }
         my_role: { type: [string, "null"], enum: [viewer, editor, owner, null], description: "the caller's role on the base through grants or ownership; null for a plain reader through the reach" }

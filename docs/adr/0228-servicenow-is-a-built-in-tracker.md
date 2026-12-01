@@ -82,9 +82,9 @@ tracker's check refuses.
 - The adapter is proven against a scripted instance, and against a live one every night since #2385 (the
   nightly's `servicenow-live` job, `docs/runbooks/servicenow-nightly.md`): an incident carried by basic
   authentication and by OAuth client credentials, a token the instance refuses renewed once, a change moved
-  through its model, a delivery shaped as the Business Rule's verified. Not proven by a test of this
-  repository: a request item filed by a catalog order (proven once by hand, filed by an admin), the Business
-  Rule's own delivery to a deployment, and a project carried end to end by the platform on this tracker.
+  through its model, a delivery shaped as the Business Rule's verified, a request item ordered from the
+  catalog by the CI user and closed complete. Not proven by a test of this repository: the Business Rule's own
+  delivery to a deployment, and a project carried end to end by the platform on this tracker.
 - A route was added to the API contract (`servicenowWebhook`), and the procedures' webhook sources gained
   `servicenow`.
 

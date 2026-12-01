@@ -58,6 +58,7 @@ CONTRACT = [
     "build/agents",
     "build/plugins",
     "build/tools",
+    "build/generic-mcp-servers",
     "integrate/mcp",
     "integrate/a2a",
     "integrate/triggers",

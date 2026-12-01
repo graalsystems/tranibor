@@ -67,6 +67,12 @@ showed four gaps that a better screen would not close:
    consequence of ADR 0159 that owners bind the bases their audience reads. Two people of one audience get
    different answers when they may read different things; that is the rule, not a defect. Evals run as
    **fixture persons** (ADR 0140): a suite names the rights of the person it plays.
+10. **A project carries notes for Ask, written by its owners** (S63-66). `projects.assistant_notes` is
+    markdown of at most 4000 characters, written through `PATCH /projects/{id}` by whoever holds
+    `project:write` (the project's owners and the organisation's administrators), read by everyone who reads
+    the project. A discussion receives them as **data, not instructions**, inside a labelled fence in the
+    focus card (and in `project_overview`), only for a person who may read the project: they say how to
+    answer ("client ACME; write in French"), they widen nothing, since the person's rights stay the fence.
 
 ## Rejected alternatives
 

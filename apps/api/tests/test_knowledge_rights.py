@@ -224,7 +224,14 @@ async def test_the_admin_dto_says_everything_is_allowed(
 ) -> None:
     await _admin_base(client, two_projects)
     body = (await client.get(f"{ORG}/fiches")).json()
-    assert body["can"] == {"edit": True, "distill": True, "share": True, "archive": True, "widen": True}
+    assert body["can"] == {
+        "edit": True,
+        "distill": True,
+        "share": True,
+        "archive": True,
+        "widen": True,
+        "hide_from_ask": True,
+    }
     assert body["my_role"] == "owner" and body["cannot_reason"] is None and body["grants"] == []
 
 

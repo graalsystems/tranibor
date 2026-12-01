@@ -185,17 +185,11 @@ export default function KnowledgePage() {
                       </td>
                       <td className="text-xs">
                         {base.scope === "projects" ? (
-                          <span className="flex flex-wrap gap-x-2">
-                            {(base.projects ?? []).map((p) => (
-                              <Link
-                                key={p}
-                                href={`/p/${encodeURIComponent(p)}/knowledge`}
-                                className="underline"
-                              >
-                                {projectNames[p] ?? p}
-                              </Link>
-                            ))}
-                          </span>
+                          <UsedByProjects
+                            base={base.slug}
+                            projects={base.projects ?? []}
+                            names={projectNames}
+                          />
                         ) : (
                           usedByLabel(base)
                         )}
@@ -339,5 +333,28 @@ export default function KnowledgePage() {
         </form>
       </Card>
     </div>
+  );
+}
+
+/**
+ * The projects a base serves, as links, three at most: past that the first two and how many more,
+ * linking to the base's page where they are all named. A row never grows with the organisation.
+ */
+function UsedByProjects({ base, projects, names }: { base: string; projects: string[]; names: Record<string, string> }) {
+  const shown = projects.length <= 3 ? projects : projects.slice(0, 2);
+  const more = projects.length - shown.length;
+  return (
+    <span className="flex flex-wrap gap-x-2" data-testid={`used-by-${base}`}>
+      {shown.map((p) => (
+        <Link key={p} href={`/p/${encodeURIComponent(p)}/knowledge`} className="underline">
+          {names[p] ?? p}
+        </Link>
+      ))}
+      {more > 0 && (
+        <Link href={`/knowledge/${base}`} className="text-ink-muted underline">
+          and {more} more
+        </Link>
+      )}
+    </span>
   );
 }

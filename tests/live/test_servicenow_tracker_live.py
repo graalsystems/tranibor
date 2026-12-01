@@ -273,6 +273,51 @@ async def test_a_request_item_is_carried_when_an_admin_files_it(admin_tracker: S
     assert key not in await admin_tracker.list_candidates(CONFIG)
 
 
+async def test_a_request_item_ordered_from_the_catalog(tracker: ServiceNowTracker) -> None:
+    """A request item as a person gets one: ordered from the catalog. The integration user orders the item
+    the instance's admin made for the suite (`TRANIBOR_LIVE_SERVICENOW_CATALOG_ITEM`, its sys_id, named by the
+    job; no flow, an empty execution plan, a rule giving its request items the suite's group, runbook) through
+    the Service Catalog API, which files the request and its item where the Table API refuses the user an
+    insert; the tracker then reads the item, finds it in the group's poll, moves it on `task`'s states with a
+    work note and closes it complete. Read without `require()`: an instance without the item skips."""
+    catalog_item = os.environ.get("TRANIBOR_LIVE_SERVICENOW_CATALOG_ITEM", "")
+    if not catalog_item:
+        pytest.skip("no catalog item: TRANIBOR_LIVE_SERVICENOW_CATALOG_ITEM is not set (runbook)")
+    ordered = await tracker.client.request(
+        "POST", f"/api/sn_sc/servicecatalog/items/{catalog_item}/order_now", json={"sysparm_quantity": "1"}
+    )
+    request = str(((ordered or {}).get("result") or {}).get("sys_id") or "")
+    assert request, f"the order filed no request: {ordered}"
+    found = await tracker.client.request(
+        "GET",
+        "/api/now/table/sc_req_item",
+        params={"sysparm_query": f"request={request}", "sysparm_fields": "number", "sysparm_limit": "2"},
+    )
+    rows = (found or {}).get("result") or []
+    assert len(rows) == 1, f"one item ordered, {len(rows)} filed: {rows}"
+    key = str(rows[0]["number"])
+    try:
+        assert key.startswith("RITM")
+        item = await tracker.fetch_item(key)
+        assert (item.item_type, item.state) == ("sc_req_item", "Open")  # task's states, nothing moved it yet
+        assert recent(item.created_at)
+        polled = await tracker.list_candidates(CONFIG)
+        assert key in polled, "the catalog item's fulfilment group is not the suite's group"
+        await tracker.set_state(key, TrackerStateMapping(status="work in progress"))  # case-blind labels
+        text = f"Run {RUN}: fulfilling the order."
+        first = await tracker.comment(key, text)
+        assert await tracker.comment(key, text) == first  # a replayed note writes nothing
+        item = await tracker.fetch_item(key)
+        assert item.state == "Work in Progress"
+        notes = [c for c in item.comments if RUN in c.body]
+        assert [(n.body.startswith(text), n.marker) for n in notes] == [(True, first)], notes  # once, marked
+    finally:
+        await tracker.close_item(key)
+    assert (await tracker.fetch_item(key)).state == "Closed Complete"
+    await tracker.close_item(key)  # closing a closed item does nothing
+    assert key not in await tracker.list_candidates(CONFIG)
+
+
 async def test_a_delivery_shaped_as_the_business_rule_sends_it(tracker: ServiceNowTracker) -> None:
     """The procedure's rule posts `{table, sys_id, number, sys_mod_count, operation, state}`: the secret is
     verified, and the event names the record the instance holds."""

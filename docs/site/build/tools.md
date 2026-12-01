@@ -174,6 +174,9 @@ with the layer that decided.
 ## Go further
 
 - [Write a skill](skills.md): knowledge, where a tool is an action.
+- Ship your server in a plugin, or write one that several providers implement so that one agent works
+  with all of them: [Profiles and providers](plugins.md#profiles-and-providers) and
+  [Write a generic MCP server](generic-mcp-servers.md).
 - Bringing an organisation's own MCP gateway:
   [the gateway reference](../../integrations.md#your-organisations-mcp-gateway-adr-0105).
 - Tools in a network the platform cannot reach, for an organisation with no gateway there:

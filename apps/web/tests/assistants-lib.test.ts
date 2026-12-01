@@ -80,6 +80,42 @@ describe("the streamed turn", () => {
     );
     await expect(streamTurn("c1", "hi", { onDelta: vi.fn(), onDone: vi.fn(), onError })).rejects.toThrow();
   });
+
+  it("never reads an event it does not know as the end of the turn", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        sse([
+          'event: step\ndata: {"id":"s1","kind":"knowledge","label":"Searching","state":"started"}\n\n',
+          'event: something.new\ndata: {"status":"x"}\n\n',
+          'event: response.output_text.delta\ndata: {"delta":"Hi"}\n\n',
+          'event: source\ndata: {"n":1,"kind":"document","title":"T","url":"/u","read_at":"now"}\n\n',
+          'event: proposal\ndata: {"action_id":"a1","summary":"Order"}\n\n',
+          'event: response.completed\ndata: {"status":"completed","output_text":"Hi"}\n\n',
+        ]),
+      ),
+    );
+    const done = vi.fn();
+    const onStep = vi.fn();
+    const onSource = vi.fn();
+    const onProposal = vi.fn();
+    const deltas: string[] = [];
+    await streamTurn("c1", "hi", {
+      onDelta: (t) => deltas.push(t),
+      onDone: done,
+      onError: vi.fn(),
+      onStep,
+      onSource,
+      onProposal,
+    });
+    expect(done).toHaveBeenCalledTimes(1);
+    expect(deltas).toEqual(["Hi"]);
+    expect(onStep).toHaveBeenCalledWith({ id: "s1", kind: "knowledge", label: "Searching", state: "started" });
+    expect(onSource).toHaveBeenCalledWith(expect.objectContaining({ n: 1 }));
+    expect(onProposal).toHaveBeenCalledWith({ action_id: "a1", summary: "Order" });
+    const [, init] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0]!;
+    expect(JSON.parse(init.body).events).toEqual(["steps", "sources", "proposals"]);
+  });
 });
 
 describe("the files of a discussion", () => {
