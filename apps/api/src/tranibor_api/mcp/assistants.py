@@ -198,7 +198,9 @@ def _start(org: str, user_id: str, conversation_id: str, message: str) -> asynci
     return task
 
 
-async def _owned(ctx: Context, conversation_id: object, door: Door | None) -> AgentSessionRecord:
+async def _owned(
+    ctx: Context, conversation_id: object, door: Door | None, *, continuing: bool = False
+) -> AgentSessionRecord:
     from .tools import ToolRefused
 
     record = (
@@ -214,7 +216,7 @@ async def _owned(ctx: Context, conversation_id: object, door: Door | None) -> Ag
         or (door is not None and record.installation_id != door.installation.id)
     ):
         raise ToolRefused(f"conversation `{conversation_id}` not found")
-    if not _within_token(ctx, record):
+    if not _within_token(ctx, record, continuing=continuing):
         # Not found, as for a conversation of someone else: a token never reaches a discussion that was not
         # opened under the same or a tighter restriction (no escalation through a console discussion, an
         # unbound token's, or another project's).
@@ -223,12 +225,14 @@ async def _owned(ctx: Context, conversation_id: object, door: Door | None) -> Ag
     return record
 
 
-def _within_token(ctx: Context, record: AgentSessionRecord) -> bool:
-    """Whether the discussion's stored origin is at least as narrow as the caller's token (S63-48)."""
+def _within_token(ctx: Context, record: AgentSessionRecord, *, continuing: bool) -> bool:
+    """Whether the discussion's stored origin is at least as narrow as the caller's token (S63-48). A
+    read-only token may still READ a discussion (its pending proposals are confirmed in the console), but may
+    not CONTINUE one opened with write: that turn would offer proposals the token's scopes do not give."""
     bound = ctx.caller.bound_project
     if bound is not None and bound_project_id(record) != bound.id:
         return False
-    return not ("mcp:write" not in ctx.caller.scopes and writes_allowed(record))
+    return not (continuing and "mcp:write" not in ctx.caller.scopes and writes_allowed(record))
 
 
 async def _turn_in_flight(ctx: Context, record: AgentSessionRecord) -> bool:
@@ -313,7 +317,7 @@ async def _ask(ctx: Context, door: Door, arguments: dict[str, Any]) -> tuple[str
     principal = ctx.caller.principal
     ctx.target_org_id = door.installation.org_id
     if arguments.get("conversation_id") is not None:
-        record = await _owned(ctx, arguments["conversation_id"], door)
+        record = await _owned(ctx, arguments["conversation_id"], door, continuing=True)
         live = _TURNS.get(record.id)
         if live is not None and not live.done():
             raise ToolRefused(

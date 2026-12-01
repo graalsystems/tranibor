@@ -294,9 +294,11 @@ async def test_a_read_only_token_cannot_continue_a_discussion_opened_with_write(
     wide = await _writer(client)
     upstream.model.say("Ok.")
     opened = await _call(client, wide, "ask_assistant", {"assistant": ASSISTANT, "message": "Hi"})
-    assert "not found" in await _failure(
-        client, installed, "get_conversation", {"conversation_id": opened["conversation_id"]}
-    )
+    arguments = {"assistant": ASSISTANT, "message": "More", "conversation_id": opened["conversation_id"]}
+    assert "not found" in await _failure(client, installed, "ask_assistant", arguments)
+    # Reading it stays possible: its pending proposals are confirmed in the console.
+    read = await _call(client, installed, "get_conversation", {"conversation_id": opened["conversation_id"]})
+    assert read["status"]
 
 
 async def test_a_bound_discussion_starts_no_task(
