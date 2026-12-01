@@ -13,13 +13,47 @@ import type { ReactNode } from "react";
  * Links are text unless the caller allows them: with `links`, a `[label](url)` whose url is `https:`
  * and in that list becomes a link that opens in a new tab; any other stays as its label, never as a
  * link. Without `links` nothing is ever linked and the text is shown as written.
+ *
+ * Tables (a header row, a `---` row, then rows) are rendered as tables. With `sources`, a `[n]` that names
+ * one of them becomes a superscript link to its line in the list below the answer (`#<idPrefix>source-n`).
  */
-export function MarkdownView({ text, links }: { text: string; links?: readonly string[] }) {
+export interface MarkdownSource {
+  n: number;
+}
+
+interface Context {
+  links?: readonly string[];
+  sources?: ReadonlySet<number>;
+  idPrefix: string;
+}
+
+export function MarkdownView({
+  text,
+  links,
+  sources,
+  idPrefix = "",
+}: {
+  text: string;
+  links?: readonly string[];
+  sources?: readonly MarkdownSource[];
+  idPrefix?: string;
+}) {
+  const context: Context = { links, sources: sources ? new Set(sources.map((s) => s.n)) : undefined, idPrefix };
   return (
     <div className="space-y-2 text-sm" data-testid="markdown-view">
-      {blocks(text, links)}
+      {blocks(text, context)}
     </div>
   );
+}
+
+/** A url that is safe to put in an `href`: `https:`, or a path of this console (never `//host`, never a script). */
+export function safeHref(url: string): string | null {
+  if (url.startsWith("/") && !url.startsWith("//") && !url.includes("\\")) return url;
+  try {
+    return new URL(url).protocol === "https:" ? url : null;
+  } catch {
+    return null;
+  }
 }
 
 function isAllowed(url: string, links: readonly string[]): boolean {
@@ -31,18 +65,31 @@ function isAllowed(url: string, links: readonly string[]): boolean {
   }
 }
 
-function inline(text: string, links?: readonly string[]): ReactNode[] {
+function inline(text: string, context: Context): ReactNode[] {
+  const { links, sources, idPrefix } = context;
   const parts: ReactNode[] = [];
-  const pattern = links
-    ? /(`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\([^)\s]+\))/g
-    : /(`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*)/g;
+  const pattern = new RegExp(
+    ["`[^`]+`", "\\*\\*[^*]+\\*\\*", "\\*[^*]+\\*", ...(links ? ["\\[[^\\]]+\\]\\([^)\\s]+\\)"] : []), ...(sources ? ["\\[\\d{1,3}\\]"] : [])].join("|"),
+    "g",
+  );
   let last = 0;
   for (const match of text.matchAll(pattern)) {
     if (match.index > last) parts.push(text.slice(last, match.index));
     const token = match[0];
     if (token.startsWith("`")) parts.push(<code key={match.index} className="font-mono text-[0.92em]">{token.slice(1, -1)}</code>);
     else if (token.startsWith("**")) parts.push(<strong key={match.index}>{token.slice(2, -2)}</strong>);
-    else if (token.startsWith("[")) {
+    else if (/^\[\d+\]$/.test(token)) {
+      const n = Number.parseInt(token.slice(1, -1), 10);
+      if (sources?.has(n)) {
+        parts.push(
+          <sup key={match.index}>
+            <a href={`#${idPrefix}source-${n}`} aria-label={`Source ${n}`}>
+              {token}
+            </a>
+          </sup>,
+        );
+      } else parts.push(token);
+    } else if (token.startsWith("[")) {
       const link = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(token)!;
       const label = link[1]!;
       const url = link[2]!;
@@ -65,7 +112,7 @@ const MARKER = /^(\s*)([-*]|\d+\.)\s+(.*)$/;
 type Item = { text: string; children: ReactNode[] };
 
 /** One list at the indentation of `lines[from]`, with the lists nested under its items. */
-function list(lines: string[], from: number, key: number, links?: readonly string[]): { node: ReactNode; next: number } {
+function list(lines: string[], from: number, key: number, context: Context): { node: ReactNode; next: number } {
   const first = MARKER.exec(lines[from]!)!;
   const base = first[1]!.length;
   const ordered = /\d/.test(first[2]!);
@@ -91,7 +138,7 @@ function list(lines: string[], from: number, key: number, links?: readonly strin
       items.push({ text: marker[3]!, children: [] });
       index += 1;
     } else if (marker && indent > base && items.length > 0) {
-      const nested = list(lines, index, items[items.length - 1]!.children.length, links);
+      const nested = list(lines, index, items[items.length - 1]!.children.length, context);
       items[items.length - 1]!.children.push(nested.node);
       index = nested.next;
     } else if (!marker && indent > base && items.length > 0) {
@@ -104,7 +151,7 @@ function list(lines: string[], from: number, key: number, links?: readonly strin
     <List key={key} start={start && start !== 1 ? start : undefined} className={ordered ? "list-decimal pl-5" : "list-disc pl-5"}>
       {items.map((item, n) => (
         <li key={n}>
-          {inline(item.text, links)}
+          {inline(item.text, context)}
           {item.children}
         </li>
       ))}
@@ -113,7 +160,60 @@ function list(lines: string[], from: number, key: number, links?: readonly strin
   return { node, next: index };
 }
 
-function blocks(text: string, links?: readonly string[]): ReactNode[] {
+const DIVIDER = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
+
+function cells(line: string): string[] {
+  return line
+    .trim()
+    .replace(/^\|/, "")
+    .replace(/\|$/, "")
+    .split("|")
+    .map((cell) => cell.trim());
+}
+
+function isTableStart(lines: string[], index: number): boolean {
+  const head = lines[index]!;
+  const divider = lines[index + 1];
+  return head.includes("|") && divider !== undefined && divider.includes("-") && DIVIDER.test(divider) && cells(divider).length === cells(head).length;
+}
+
+function tableAt(lines: string[], from: number, key: number, context: Context): { node: ReactNode; next: number } {
+  const head = cells(lines[from]!);
+  const align = cells(lines[from + 1]!).map((d) => (d.startsWith(":") && d.endsWith(":") ? "center" : d.endsWith(":") ? "right" : "left"));
+  const rows: string[][] = [];
+  let index = from + 2;
+  while (index < lines.length && lines[index]!.trim() && lines[index]!.includes("|")) rows.push(cells(lines[index++]!));
+  const style = (n: number) => ({ textAlign: align[n] as "left" | "center" | "right" });
+  const node = (
+    <div key={key} className="overflow-x-auto">
+      <table className="min-w-full border-collapse text-left">
+        <thead>
+          <tr>
+            {head.map((cell, n) => (
+              <th key={n} style={style(n)} className="border border-line px-2 py-1 font-semibold text-ink">
+                {inline(cell, context)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, r) => (
+            <tr key={r}>
+              {head.map((_, n) => (
+                <td key={n} style={style(n)} className="border border-line px-2 py-1">
+                  {inline(row[n] ?? "", context)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+  return { node, next: index };
+}
+
+function blocks(text: string, context: Context): ReactNode[] {
   const lines = text.replace(/\r\n/g, "\n").split("\n");
   const out: ReactNode[] = [];
   let index = 0;
@@ -138,14 +238,20 @@ function blocks(text: string, links?: readonly string[]): ReactNode[] {
       const Tag = `h${level}` as "h3" | "h4" | "h5" | "h6";
       out.push(
         <Tag key={key} className="font-semibold text-ink">
-          {inline(heading[2]!, links)}
+          {inline(heading[2]!, context)}
         </Tag>,
       );
       index += 1;
       continue;
     }
+    if (isTableStart(lines, index)) {
+      const table = tableAt(lines, index, key, context);
+      out.push(table.node);
+      index = table.next;
+      continue;
+    }
     if (MARKER.test(line)) {
-      const result = list(lines, index, key, links);
+      const result = list(lines, index, key, context);
       out.push(result.node);
       index = result.next;
       continue;
@@ -158,11 +264,12 @@ function blocks(text: string, links?: readonly string[]): ReactNode[] {
     while (
       index < lines.length &&
       lines[index]!.trim() &&
-      !/^(#{1,6}\s|```|\s*([-*]|\d+\.)\s+)/.test(lines[index]!)
+      !/^(#{1,6}\s|```|\s*([-*]|\d+\.)\s+)/.test(lines[index]!) &&
+      !isTableStart(lines, index)
     ) {
       paragraph.push(lines[index++]!);
     }
-    out.push(<p key={key}>{inline(paragraph.join(" "), links)}</p>);
+    out.push(<p key={key}>{inline(paragraph.join(" "), context)}</p>);
   }
   return out;
 }
