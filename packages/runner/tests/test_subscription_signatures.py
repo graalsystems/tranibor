@@ -23,7 +23,7 @@ from tranibor_contracts import AgentRef, LaunchSpec, ModelRef, StageInput, Stage
 from tranibor_contracts.enums import RunCredential, SubscriptionProvider
 from tranibor_runner.runner import Runner
 
-from .conftest import FakeInternalClient, agent_script, valid_result
+from .conftest import FakeInternalClient, agent_script, scenario_in_the_command, valid_result
 
 FIXTURE = json.loads(
     (Path(__file__).parent / "fixtures" / "subscription" / "from_source.json").read_text(encoding="utf-8")
@@ -151,6 +151,8 @@ async def _execute(
     stage: StageInput, settings: Any, script: dict[str, Any]
 ) -> tuple[Any, FakeInternalClient]:
     agent_script(script, stage, settings.workspace)
+    # A subscription run's agent gets nothing of the launch environment: its scenario is in its command.
+    scenario_in_the_command(stage)
     client = FakeInternalClient(stage)
     runner = Runner(settings, client)  # type: ignore[arg-type]
     # A gateway run's turn that ends in an error asks the gateway once (S65-35): it serves the key here.

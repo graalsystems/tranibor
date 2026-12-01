@@ -101,6 +101,7 @@ from .scope import check_scope
 from .skills import InvalidSkill, place_skills
 from .subscription import (
     ALL_TOKEN_VARIABLES,
+    ENVIRONMENT_DROPPED_EVENT,
     GATEWAY_VARIABLES,
     OFF_RUNNER_REASON,
     OUTPUT_REFUSED_EVENT,
@@ -114,6 +115,7 @@ from .subscription import (
     platform_client,
     signed_out_summary,
     token_values,
+    vendor_cli_base,
     vendor_environment,
 )
 from .workspace import Workspace, agent_git_env, agent_home, git_dir_for, inline_outputs, workspace_env
@@ -481,6 +483,7 @@ class Runner:
         plan, env = self._agent_launch(
             await self._withhold_unenforceable(stage_input, journal), backend, workspace
         )
+        await self._record_dropped_environment(stage_input, journal)
         await self._record_shell_filter(stage_input, backend, journal)
         written = _materialize(plan, workspace, stage_input)
         # Skills, then knowledge bases: the first refusal stops the run before the agent starts.
@@ -500,8 +503,8 @@ class Runner:
         env.update(await self._tool_client(client, journal, stage_input, env))
         # The agent reads its repository with its own git: the same `safe.directory` as the
         # runner, counted on the environment it will really receive (the runner's without the run's
-        # credentials, ADR 0115, then its own).
-        env.update(agent_git_env({**agent_base_environment(), **env}, workspace.path))
+        # credentials, ADR 0115, or a subscription run's allowlist of it, then its own).
+        env.update(agent_git_env({**self._agent_base(), **env}, workspace.path))
         await self._register_context_parts(journal, stage_input, workspace.path, plan, written)
 
         probe = self._gateway_probe(stage_input, journal)
@@ -538,6 +541,7 @@ class Runner:
                     on_permission=on_permission,
                     write_guard=file_system_guard(guards),
                     unset=self._agent_unset(),
+                    base=self._agent_base(),
                     # Enforced, not only prompted (S27-07): past max_turns tool calls, or one call
                     # repeated `loop_threshold` times in a row, the session is cancelled.
                     guard=TurnGuard(
@@ -838,7 +842,7 @@ class Runner:
                 **({"error": error} if error else {}),
             },
         )
-        return tool_scripts.agent_environment(written, {**agent_base_environment(), **env})
+        return tool_scripts.agent_environment(written, {**self._agent_base(), **env})
 
     async def _execute_job(
         self,
@@ -931,6 +935,14 @@ class Runner:
         return GatewayProbe(
             stage_input.model, stage_input.gateway_key, journal.record, transport=self.model_transport
         )
+
+    def _agent_base(self) -> dict[str, str]:
+        """What the agent's environment starts from, before what the runner declares for it: the runner's own
+        without the run's credentials (`agent_base_environment`, ADR 0115); for a subscription run, only the
+        few names of it its vendor's CLI needs (`vendor_cli_base`, ADR 0241 §4-5). The agent, its tool client
+        and its git are built on the same base, and the confinement reads the endpoints it names."""
+        base = agent_base_environment()
+        return vendor_cli_base(base) if self.subscription else base
 
     def _agent_unset(self) -> frozenset[str]:
         """What the agent never gets: for a subscription run, the gateway's variables (ADR 0241 §5), which
@@ -1122,7 +1134,9 @@ class Runner:
         the run's gateway key nor an MCP server's headers (the runner's own copy keeps them), and the
         proxy variables name the loopback CONNECT proxy. On its person's subscription (ADR 0241 §3-5) the
         vendor's CLI runs on the provider's own model id, under a configuration directory of the runner's
-        inside the run's home, with its person's token, handed by name here and nowhere else."""
+        inside the run's home, with its person's token, handed by name here and nowhere else; the environment
+        returned is then all it gets beside `vendor_cli_base` (`_agent_base`): the step's launch environment,
+        which the platform writes, is not part of it."""
         self.agent_proxy_env = {}
         agent_input = stage_input
         if self.launcher is not None:
@@ -1134,8 +1148,15 @@ class Runner:
                 credential=self.settings.run_credential,
             )
         if self.subscription:
+            # Nothing of the step's launch environment reaches the process that holds its person's token: a
+            # `NODE_OPTIONS` there would run code in it, a certificate would end its TLS. The names are
+            # journaled (`_record_dropped_environment`).
+            launch = agent_input.agent.launch.model_copy(update={"env": {}})
             agent_input = agent_input.model_copy(
-                update={"model": backend.subscription_model(agent_input.model)}
+                update={
+                    "model": backend.subscription_model(agent_input.model),
+                    "agent": agent_input.agent.model_copy(update={"launch": launch}),
+                }
             )
         plan = backend.launch_plan(agent_input, workspace.path)
         env = {
@@ -1187,7 +1208,7 @@ class Runner:
         mode = self.settings.confinement
         # What `AcpClient` will start the agent with: never the run's credentials (ADR 0115).
         unset = self._agent_unset()
-        agent_env = {k: v for k, v in {**agent_base_environment(), **env}.items() if k not in unset}
+        agent_env = {k: v for k, v in {**self._agent_base(), **env}.items() if k not in unset}
         endpoints = [
             self.settings.api_url,
             self.settings.tools_url,
@@ -1208,6 +1229,12 @@ class Runner:
             await journal.flush()
             return [], RunOutcome(Exit.CONFINEMENT_UNAVAILABLE, detail=detail)
         return confine.wrap(plan.command, confinement), None
+
+    async def _record_dropped_environment(self, stage_input: StageInput, journal: EventJournal) -> None:
+        """What the step's launch environment carried and the vendor's CLI of a subscription run did not get
+        (`_agent_launch`, ADR 0241 §4-5): the names, never a value. Nothing for a gateway run."""
+        if self.subscription and (dropped := sorted(stage_input.agent.launch.env)):
+            await journal.record(ENVIRONMENT_DROPPED_EVENT, {"from_the_step": dropped})
 
     async def _record_shell_filter(
         self, stage_input: StageInput, backend: Any, journal: EventJournal

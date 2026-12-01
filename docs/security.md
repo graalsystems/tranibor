@@ -1275,7 +1275,16 @@ personal outpost's daemon started with `TRANIBOR_RUN_CREDENTIAL=subscription`, t
   typed on the command line by mistake is refused without being printed back. In the runner, nothing it starts
   inherits the token (`agent_base_environment`: not the project's checks, not its own version control, not a
   gateway run's agent, whatever the step's launch environment says); only the agent of a subscription run
-  gets it, by name. Claude Code then runs on the provider's own model id (`ModelRef.provider_model` without
+  gets it, by name. That agent, the process holding the token, starts from an allowlist, not from the
+  runner's environment (`vendor_cli_base` in `subscription.py`): `PATH`, `LANG` and the `LC_*` variables that
+  hold a locale's name, `TERM`, `HTTPS_PROXY` and `HTTP_PROXY` on the runner's own loopback with the loopback
+  hosts of `NO_PROXY` (the rules of `offer_environment`), and `TMPDIR` set to the runner's own temporary
+  directory; then what the runner declares for the run (its home, its model, its configuration directory, its
+  tool client, its git, its token). Nothing of the step's launch environment, which the platform writes,
+  reaches it: the run journals the names it dropped (`agent.environment_dropped`), never their values. So a
+  `NODE_OPTIONS`, a certificate or a proxy elsewhere, in the runner's environment or in the step, never
+  reaches the CLI (`packages/runner/tests/test_claude_subscription.py::test_nothing_platform_shaped_reaches_the_vendor_cli`).
+  Claude Code then runs on the provider's own model id (`ModelRef.provider_model` without
   LiteLLM's `anthropic/` route, else the run's name), never a gateway alias, under a `CLAUDE_CONFIG_DIR` of
   the runner's inside the run's home, so that its person's `~/.claude` is never read.
 - **Signed out, stopped for its person.** ACP's `auth_required` (-32000) before the first prompt or in a turn,
@@ -1310,7 +1319,10 @@ personal outpost's daemon started with `TRANIBOR_RUN_CREDENTIAL=subscription`, t
 Not covered: a copy of the token that is split, encoded or compressed passes both the exact value and the
 shapes; the runner's local transcript, on the person's own machine, is not scrubbed; a tool server run as a
 sidecar, or an MCP server the agent reaches itself (its process is the runner's child, and the server needs no
-credential the runner holds back), is reached by clients of their own, not the runner's.
+credential the runner holds back), is reached by clients of their own, not the runner's. The step's launch
+command and launch files still reach a subscription run as they reach any run: a command other than the
+vendor's adapter, or a `.claude/settings.json` the step writes (its `env`, its hooks), would choose what runs
+beside the token; only the launch environment is held back.
 
 ## Temporal: TLS and encrypted payloads ([ADR 0183](adr/0183-temporal-over-tls-payloads-encrypted.md))
 

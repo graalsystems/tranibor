@@ -6,7 +6,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import os
-from collections.abc import AsyncIterator, Awaitable, Callable, Collection
+from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -161,6 +161,7 @@ class AcpClient:
         write_guard: WriteGuard | None = None,
         launcher: Launcher | None = None,
         unset: Collection[str] = (),
+        base: Mapping[str, str] | None = None,
     ) -> None:
         self.command = command
         #: Set when the agent runs in its own container (ADR 0146): it is started there, by the
@@ -176,8 +177,9 @@ class AcpClient:
         # The runner's environment without the run's credentials (ADR 0115): under `k8s_job`, ACA,
         # local Docker and Tekton, the run token is in the runner's environment, never the agent's.
         # `unset` names what the agent never gets, wherever it comes from: a subscription run's gateway
-        # variables (ADR 0241 §5).
-        merged = {**agent_base_environment(), **(env or {})}
+        # variables (ADR 0241 §5). `base`, when given, replaces that environment: a subscription run's vendor
+        # CLI starts from an allowlist of it (`subscription.vendor_cli_base`, ADR 0241 §4-5).
+        merged = {**(agent_base_environment() if base is None else base), **(env or {})}
         self.env = {name: value for name, value in merged.items() if name not in unset}
         self.on_update = on_update
         self.on_permission = on_permission

@@ -14,6 +14,11 @@ The daemon of a personal outpost starts the runner for a run it claimed with
 - its agent, the vendor's CLI, gets the token by name (`vendor_environment`), the provider's own model id
   and a configuration directory of the runner's (`Backend.subscription_model`, `Backend.subscription_env`);
   nothing else the runner starts gets it (`config.agent_base_environment`), nor a gateway run's agent;
+- that CLI starts from an allowlist of the runner's environment (`vendor_cli_base`: `PATH`, the locale, the
+  terminal, a proxy on the runner's loopback, its temporary directory) and what the runner declares for it,
+  never from the rest of the runner's environment nor from the step's launch environment, whose names the run
+  journals (`agent.environment_dropped`): `NODE_OPTIONS`, a certificate or a proxy elsewhere would steer the
+  process that holds the token;
 - its CLI signed out (ACP `auth_required`, "Please run /login") ends it `subscription_login_required`, before
   its first prompt or after the turn that said so, and its person is told how to sign in again (`SIGN_IN`);
   its plan at its usage limit (the SDK's synthetic message) ends it `subscription_limit`, in the CLI's words,
@@ -37,6 +42,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import tempfile
 from collections.abc import Iterable, Mapping
 from itertools import chain
 from types import MappingProxyType
@@ -44,6 +51,7 @@ from urllib.parse import quote, quote_plus
 
 import httpx
 from tranibor_contracts.enums import SubscriptionProvider
+from tranibor_core.offer_environment import NO_PROXY_VARIABLE, PROXY_VARIABLES, offer_variable_problem
 from tranibor_core.subscription_credentials import SCRUBBED, SUBSCRIPTION_VARIABLES, scrub, shapes_in
 from tranibor_core.subscription_stop import SIGN_IN
 
@@ -95,6 +103,15 @@ OUTPUT_REFUSED_EVENT = "outputs.refused"
 #: The shortest value scrubbed by its exact value. A token is far longer; replacing a short value everywhere
 #: would only wreck what the runner sends, and hide nothing.
 MIN_EXACT_VALUE = 16
+#: The journal's event that names the variables of the step's launch environment a subscription run's agent
+#: did not get (`vendor_cli_base`): `{"from_the_step": [names]}`, never a value.
+ENVIRONMENT_DROPPED_EVENT = "agent.environment_dropped"
+#: The locale's variables besides `LANG`.
+LOCALE_PREFIX = "LC_"
+#: A locale's name (`C.UTF-8`, `en_US.UTF-8`, `sr_RS@latin`): no path, nothing to expand.
+_LOCALE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.@+-]{0,63}")
+#: A terminal's name (`xterm-256color`, `screen.xterm`): no path.
+_TERMINAL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.+-]{0,63}")
 
 
 def at_an_outpost(place: str) -> bool:
@@ -127,12 +144,54 @@ def token_values(
     return [value for name in names if (value := values.get(name, "").strip())]
 
 
+def vendor_cli_base(environ: Mapping[str, str] | None = None) -> dict[str, str]:
+    """What the vendor's CLI of a subscription run starts from, instead of the runner's whole environment
+    (ADR 0241 §4-5): the CLI holds its person's token, and a variable beside it can steer it (`NODE_OPTIONS`
+    or `LD_PRELOAD` run code in it, `NODE_EXTRA_CA_CERTS` or `SSL_CERT_FILE` let whoever holds a certificate
+    end its TLS, a proxy elsewhere sends it there). So it keeps, of the runner's environment (`os.environ` by
+    default):
+
+    - `PATH`, to find its own `node`;
+    - `LANG` and the `LC_*` variables that hold a locale's name (a path there would load locale data from
+      anywhere), and `TERM` when it names a terminal;
+    - `HTTPS_PROXY` and `HTTP_PROXY` when they name a proxy on the runner's own loopback, with no credential,
+      and the loopback hosts of `NO_PROXY`: the egress proxy the daemon may give the run, under the rules its
+      offer is held to (`tranibor_core.offer_environment`);
+
+    and `TMPDIR` is the runner's own temporary directory, the one the confinement lets the agent write.
+    Nothing else: not the runner's `HOME` (the run's is set), not its shell or its user, not a run's
+    variable, not the token, which `vendor_environment` hands by name. What the runner declares for the run's
+    agent goes on top (`Runner._agent_launch`), and the step's launch environment is not part of it."""
+    values = os.environ if environ is None else environ
+    base: dict[str, str] = {}
+    if path := values.get("PATH", ""):
+        base["PATH"] = path
+    for name, value in values.items():
+        if (name == "LANG" or name.startswith(LOCALE_PREFIX)) and _LOCALE_NAME.fullmatch(value):
+            base[name] = value
+    if _TERMINAL_NAME.fullmatch(terminal := values.get("TERM", "")):
+        base["TERM"] = terminal
+    for name in PROXY_VARIABLES:
+        if (proxy := values.get(name, "")) and offer_variable_problem(name, proxy) is None:
+            base[name] = proxy
+    around = [
+        entry
+        for entry in (part.strip() for part in values.get(NO_PROXY_VARIABLE, "").split(","))
+        if entry and offer_variable_problem(NO_PROXY_VARIABLE, entry) is None
+    ]
+    if around:
+        base[NO_PROXY_VARIABLE] = ",".join(around)
+    base["TMPDIR"] = tempfile.gettempdir()
+    return base
+
+
 def vendor_environment(
     provider: SubscriptionProvider | None, environ: Mapping[str, str] | None = None
 ) -> dict[str, str]:
     """The token of `provider` under its own variable, as the vendor's CLI reads it (ADR 0241 §4): what the
-    runner hands, by name, to the agent of a subscription run and to nothing else. `agent_base_environment`
-    leaves it out of everything the runner starts; empty without a provider or a token."""
+    runner hands, by name, to the agent of a subscription run and to nothing else, on top of
+    `vendor_cli_base`. `agent_base_environment` leaves it out of everything the runner starts; empty without a
+    provider or a token."""
     values = os.environ if environ is None else environ
     names = TOKEN_VARIABLES.get(provider, ()) if provider else ()
     return {name: value for name in names if (value := values.get(name, "").strip())}

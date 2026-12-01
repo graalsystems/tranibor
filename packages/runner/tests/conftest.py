@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -228,6 +229,30 @@ def agent_script(script: dict[str, Any], stage_input: StageInput, workspace: Pat
             "TRANIBOR_WORKSPACE_PATH": str(workspace),
         }
     )
+
+
+#: What the fake agent reads its scenario from: the test's variables, never the platform's.
+FAKE_AGENT_VARIABLES = ("FAKE_AGENT_SCRIPT", "FAKE_AGENT_PROMPTS", "TRANIBOR_WORKSPACE_PATH")
+
+
+def scenario_in_the_command(stage_input: StageInput) -> StageInput:
+    """The fake agent's scenario moved from the step's launch environment to its command (`env NAME=VALUE
+    ... python fake_agent.py`). A subscription run's agent gets nothing of the step's launch environment (ADR
+    0241 §4-5): its command is how the test's scenario still reaches it. Every other variable of the launch
+    environment stays where the test put it. Called again, it replaces what it moved before."""
+    launch = stage_input.agent.launch
+    moved = {name: launch.env.pop(name) for name in FAKE_AGENT_VARIABLES if name in launch.env}
+    if not moved:
+        return stage_input
+    env = shutil.which("env") or "/usr/bin/env"
+    command = list(launch.command)
+    if command[:1] == [env]:
+        command.pop(0)
+        while command and command[0].split("=", 1)[0] in FAKE_AGENT_VARIABLES and "=" in command[0]:
+            name, value = command.pop(0).split("=", 1)
+            moved.setdefault(name, value)
+    launch.command = [env, *(f"{name}={value}" for name, value in moved.items()), *command]
+    return stage_input
 
 
 def valid_result(summary: str = "fix applied", **kwargs: Any) -> dict[str, Any]:
