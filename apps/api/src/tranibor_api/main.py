@@ -19,6 +19,7 @@ from fastapi.responses import JSONResponse
 from tranibor_adapters import fake_mcp_server, load_extensions
 from tranibor_core import telemetry
 from tranibor_core.production import (
+    is_personal,
     is_production,
     refuse_demo_history_import,
     refuse_demo_inline_worker,
@@ -50,6 +51,7 @@ from .origin_guard import check_cors_origins, install_origin_guard
 from .outposts import rendezvous as outpost_rendezvous
 from .owner_sign_in import check_the_owner_key
 from .personal_installation import check_the_installation, refuse_what_the_settings_forbid
+from .personal_seed import seed_personal_starter
 from .routers import (
     actions,
     activity,
@@ -222,6 +224,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             relay.listen_also(outpost_rendezvous.CHANNEL, outpost_rendezvous.woken)
         relay.start()
     await bootstrap_installation(settings)
+    # A personal installation's starter, in its owner's personal space, once that person exists (ADR 0242 §8):
+    # recorded once, and it never stops the API.
+    if is_personal(settings.env):
+        await seed_personal_starter(settings)
     # Conversions a stopped replica left behind (ADR 0051): pending ones, and stale `converting`.
     await conversions.recover()
     # The orchestrator's workers in this process, once the schema exists (ADR 0212): opt-in, fakes, dev.

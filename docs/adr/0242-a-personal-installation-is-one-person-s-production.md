@@ -311,6 +311,21 @@ Temporal upgrade on an unattended personal installation.
   it opened and those it last re-authenticated (`user_sessions.reauth_passkey_id`), whose freshness it vouched
   for (`apps/api/tests/test_passkeys.py`).
 
+## Amended, 2026-12-01: the starter's seed (S89-31)
+
+- 2026-12-01: §8's seed is `seed_personal_starter` (`apps/api/src/tranibor_api/personal_seed.py`), which
+  `main.lifespan` calls after the bootstrap, in the posture only. The owner is the bootstrap's address, a member
+  of the bootstrap organisation. It creates the owner's personal space at start-up when there is none, where
+  ADR 0134 creates a space at its first use: the seed is that first use. A space opened earlier keeps its
+  workflows, takes the starter's as its default, and takes the starter's policy, with the runner's values, as
+  its next version. The seed is recorded once (`organizations.settings.personal_starter`, the audit entry
+  `personal_seed.seeded`) and never repeated, so what the person changes afterwards stands. Held by
+  `apps/api/tests/test_personal_seed.py`, on SQLite and on PostgreSQL under the application role, with a
+  stand-in archive of the starter's names under a test-only lock.
+- 2026-12-01: the core's lock does not carry the starter yet: PP-01 is not published, and it requires
+  `requests` 1.1.4 or later where the lock holds 1.1.2. Until a release locks both, the seed logs
+  `personal_seed.starter_unavailable` at each start and writes nothing.
+
 ## Amended, 2026-12-02: one edge per door, and the release's digests (S89-27)
 
 - 2026-12-02: §6 said the loopback and relay listeners were both in `deploy/personal/Caddyfile`, one edge on

@@ -157,6 +157,39 @@ A run placed on the person's runner, on their own subscription
 
 What the vendor counted against the person's plan is theirs to read on the vendor's side.
 
+## The starter
+
+A fresh installation is usable at once (ADR 0242 §8). At start-up, once the bootstrap has made the owner
+(`TRANIBOR_BOOTSTRAP_ADMINS`, a member of `TRANIBOR_BOOTSTRAP_ORG`), the API seeds the starter into the
+owner's personal space (`tranibor_api/personal_seed.py`), in the personal posture only:
+
+- it installs the offline plugin `personal-assistant` at the version the image's `plugins.lock` names, after
+  the plugins it requires (`requests`), through the default plugins' own path: every check of the supply chain
+  and of the lock, recorded as the platform's (`default`), pre-approved by the deployment;
+- the owner's personal space takes its template `personal-request`, whose workflow becomes the space's
+  default. The space is created then if the owner has none; one a conversation or a task opened earlier keeps
+  every workflow it has;
+- the space's policy is the template's (no network host, the agent CLI's web tools off) with
+  `sandbox.personal_runner: {placement: required, credential: [subscription]}` written down, the posture's
+  defaults, as its first version or as the next one when the space had a policy. Its runs go to the owner's
+  runner, on their subscription, and nowhere else: without a runner a run is refused, never run on the
+  platform ([ADR 0241](adr/0241-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)
+  §2);
+- every agent stage of the starter runs on `claude-code`, the vendor's own CLI. The starter is read from its
+  verified archive and checked before anything is written: one whose agent stage would run on another
+  backend, or whose policy promises a guard nobody enforces, is refused whole.
+
+The seed is recorded once, in the organisation's settings (`personal_starter`) and the audit trail
+(`personal_seed.seeded`): the next start writes nothing, and what the person changed afterwards (the policy,
+the default workflow, an uninstalled plugin) stays as they left it. It never stops the API: a lock without a
+`personal-assistant` entry logs `personal_seed.starter_unavailable` at each start and does nothing else, and
+any refusal on the way (a requirement the lock cannot meet included) rolls the whole seed back and logs
+`personal_seed.failed`. Neither is recorded, so a later start, after an upgrade whose lock carries the
+starter, seeds it.
+
+The personal space is listed nowhere (ADR 0134): the console has no page for it yet, so the seeded starter is
+not shown to its owner.
+
 ## Recorded, and not prevented
 
 - **The computer's account is the owner.** Whoever runs as the owner's user on the computer, a person or
@@ -184,6 +217,12 @@ What the vendor counted against the person's plan is theirs to read on the vendo
   (`api.anthropic.com`) and no other run's. No test has a real run's tunnel cross the edge, the proxy and
   the provider (S89-32), and a runner on another machine than this bundle has no egress proxy on its runs
   network.
+- The core's `plugins/offline/plugins.lock` has no `personal-assistant` entry yet: the plugin (PP-01, in
+  the agents repository) is not published, so every start logs `personal_seed.starter_unavailable`
+  and the owner's personal space gets no starter until a release's lock carries it. Locking it moves
+  `requests` too, from 1.1.2 to 1.1.4, the first version PP-01 accepts (`uv run python -m
+  tools.plugins.update_lock --plugin personal-assistant@0.1.0 --plugin requests@1.1.4`, with cosign v3);
+  with `requests` 1.1.2 the seed is refused, and says so.
 - `tranibor local` (init, up, open, status, doctor) is S89-28; the runner beside the stack is S89-29;
   backups and their restore are S89-30. Until S89-28, nothing writes `release.env` from a verified
   signature, and nothing refuses a subscription token's shape in the values compose hands the
