@@ -119,7 +119,6 @@ async def conversation_extras(
 
     extras.reads = await reads.offered(session, record)
     if extras.reads:
-        reads.tell_scope(messages)
         extras.focus = await reads.focus_card(session, record)
     # S63-05: an assistant's conversation reads the knowledge of its installation, and of no other.
     extras.knowledge = list(await installation_bases(session, record))

@@ -28,11 +28,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core.prompt_loop import LoopTool
 
-from ..config import get_settings
 from ..db.models import AgentSessionRecord, HumanRequest, Organization, WorkItem
 from ..errors import ApiError
 from ..mcp.caller import Caller
 from ..mcp.tools import Context, Tool, ToolRefused, core_tools
+from ..tenant_host import org_base_url
 from .conversation_launches import person_of
 from .human_assignee import assignee_of_the_request
 
@@ -77,7 +77,7 @@ async def _context(session: AsyncSession, record: AgentSessionRecord) -> Context
     if person is None or organisation is None:
         return None
     caller = Caller(person, None, frozenset({"mcp:read"}))
-    return Context(session, caller, None, organisation.slug, get_settings().public_url.rstrip("/"))
+    return Context(session, caller, None, organisation.slug, await org_base_url(organisation.slug))
 
 
 def _defaults(record: AgentSessionRecord, tool: Tool, project_id: str | None) -> dict[str, str]:
@@ -300,8 +300,12 @@ def with_focus(messages: list[Any], card: str | None) -> list[Any]:
     return [*kept, {"role": "user", "content": card}] if card else kept
 
 
-def focused(body: dict[str, Any], card: str | None) -> dict[str, Any]:
-    """The body of one model call with this turn's card as its last message (no card: the body as it is)."""
-    if card is None:
+def focused(body: dict[str, Any], card: str | None, offered: bool) -> dict[str, Any]:
+    """The body of one model call as the discussion sends it: the system message says how the platform is read
+    and the card is the last message. Neither is stored in the history (a resumed conversation re-renders its
+    instructions from the template alone). Without readers: the body as it is."""
+    if not offered:
         return body
-    return {**body, "messages": with_focus(body.get("messages", []), card)}
+    messages = list(body.get("messages", []))
+    tell_scope(messages)
+    return {**body, "messages": with_focus(messages, card)}

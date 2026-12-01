@@ -75,7 +75,9 @@ async def test_a_files_base_is_listed_and_read_whole_and_a_restricted_one_is_ser
     conversation = await _open("northwind", admin, installation_id=ids["installation"])
     assert (await _say(client, conversation, "tone?")).status_code == 200
     (_, first) = upstream.model.requests[0]
-    offered = {t["function"]["name"] for t in first["tools"]} - {
+    offered = {
+        t["function"]["name"] for t in first["tools"] if not t["function"]["name"].startswith("platform_")
+    } - {
         "propose_item_action",
         "save_to_ticket",
         "propose_work_item",
