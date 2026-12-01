@@ -15,8 +15,9 @@ For a project owner. Procedure `connector.tracker.servicenow`, version 1, review
   skills and its governed ITSM tools (knowledge articles, configuration items, a reply the caller reads).
   A project picks this tracker or the plugin's, not both.
 - This path runs against a live instance (an Australia Personal Developer Instance) every night, by basic
-  authentication and by OAuth client credentials. A request item filed by a catalog order, the Business
-  Rule's delivery to a deployment and a project carried end to end are not proven by a test yet.
+  authentication and by OAuth client credentials, on incidents, changes and a request item ordered from the
+  catalog. The Business Rule's delivery to a deployment and a project carried end to end are not proven by a
+  test yet.
 
 ## At ServiceNow
 
