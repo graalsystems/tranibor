@@ -4801,6 +4801,23 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     // Checkout Web is being provisioned: no ticket yet, so the inbox does not count Billing API's twice.
     [/^\/projects\/[^/]*checkout-web\/work-items$/, { items: [], meta: { has_more: false } }],
     [/^\/projects\/[^/]+\/work-items$/, workItems],
+    // The demo's person may answer every waiting request (#2399): its inbox offers each of them to decide.
+    [
+      /^\/me\/pending$/,
+      {
+        // The people-ops project's ticket waits for its badge task too (S30-08): the demo's person may do it.
+        items: [...workItems.items, peopleOpsFixtures.waitingForBadge]
+          .filter((w) => w.pending_request && !w.pending_request.decided_at)
+          .map((w) => ({
+            kind: "human_step",
+            id: w.pending_request?.id ?? "",
+            what: w.title,
+            where: { org: "northwind", project_slug: w.project_slug, work_item_id: w.id, work_item_key: w.tracker_key },
+            since: w.pending_request?.requested_at ?? iso(0),
+            decision: { method: "POST", path: `/work-items/${w.id}/decisions`, url: `/p/${w.project_slug}/items/${w.id}` },
+          })),
+      },
+    ],
     [/^\/projects\/[^/]+\/findings$/, findings],
     [/^\/projects\/[^/]+\/releases$/, releases],
     [/^\/projects\/[^/]+\/trains\/prod$/, trains.prod],
