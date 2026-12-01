@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// The French rendering of the screens a buyer reads first (ADR 0240): the expected French texts are the
-// point of these assertions, so each line that holds one carries `lang: fr-ok`.
+// The French rendering of the screens a buyer reads first (ADR 0240). The expected texts are read from the
+// French catalogue, so that no French is written here (ADR 0098), and each is checked to differ from English.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -29,15 +29,13 @@ vi.mock("@/lib/api", async (importOriginal) => {
       myPending: vi.fn().mockResolvedValue({ items: [] }),
       orgActions: vi.fn().mockResolvedValue(empty),
       budgetAlerts: vi.fn().mockResolvedValue(empty),
-      orgEgress: vi
-        .fn()
-        .mockResolvedValue({
-          mode: "enforce",
-          ceiling: {},
-          rules: [],
-          requests: [],
-          can_decide: false,
-        }),
+      orgEgress: vi.fn().mockResolvedValue({
+        mode: "enforce",
+        ceiling: {},
+        rules: [],
+        requests: [],
+        can_decide: false,
+      }),
       decide: vi.fn(),
     },
   };
@@ -52,13 +50,13 @@ const item = (fields: Partial<WorkItemDto> = {}) =>
     id: "w1",
     project_slug: "sourcing",
     tracker_key: "S-1",
-    title: "Équerres acier",
+    title: "Steel brackets",
     state: "received",
     state_display: "Offers received",
     created_at: "2026-11-30T09:00:00Z",
     totals: {},
     ...fields,
-  }) as WorkItemDto; // lang: fr-ok
+  }) as WorkItemDto;
 const journey = (fields: Partial<WorkItemJourney> = {}) =>
   ({
     work_item_id: "w1",
@@ -75,6 +73,15 @@ beforeEach(() => window.localStorage.setItem(LOCALE_KEY, "fr"));
 afterEach(() => window.localStorage.removeItem(LOCALE_KEY));
 
 describe("the console's catalogue (ADR 0240)", () => {
+  it("translates every key the buyer screens use, rather than repeating the English", () => {
+    const screens = (Object.keys(en) as (keyof typeof en)[]).filter((key) =>
+      /^(next|decision|item|inbox)\./.test(key),
+    );
+    expect(screens.length).toBeGreaterThan(50);
+    for (const key of screens)
+      expect([key, fr[key]]).not.toEqual([key, en[key]]);
+  });
+
   it("writes the same placeholders in French as in English, for every key", () => {
     const names = (message: string) =>
       [...message.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
@@ -86,7 +93,7 @@ describe("the console's catalogue (ADR 0240)", () => {
 describe("a work item's next step, in French", () => {
   it("says a ticket filed without being started is not started, and offers to start it", () => {
     const next = nextStep(item(), journey(), french);
-    expect(next.title).toBe("Pas démarré"); // lang: fr-ok
+    expect(next.title).toBe(french("next.notStarted.title"));
     expect(next.detail).toContain("Offers received");
     expect(next.action).toEqual({ kind: "start" });
   });
@@ -104,8 +111,15 @@ describe("a work item's next step, in French", () => {
       journey({ moves: [{ kind: "auto" } as never] }),
       french,
     );
-    expect(next.title).toBe("Approuver ou renvoyer : ce dossier"); // lang: fr-ok
-    expect(next.action).toEqual({ kind: "decide", label: "Décider" }); // lang: fr-ok
+    expect(next.title).toBe(
+      french("next.request.approval", {
+        subject: french("next.request.thisTicket"),
+      }),
+    );
+    expect(next.action).toEqual({
+      kind: "decide",
+      label: french("next.action.decide"),
+    });
   });
 
   it("stays English when no translator is given", () => {
@@ -117,14 +131,14 @@ describe("the decision gestures, in French", () => {
   it("approves and sends back in the person's language", () => {
     render(<DecisionBar itemId="w1" />);
     expect(
-      screen.getByRole("button", { name: "Approuver" }),
-    ).toBeInTheDocument(); // lang: fr-ok
-    expect(
-      screen.getByRole("button", { name: "Renvoyer" }),
+      screen.getByRole("button", { name: french("decision.approve") }),
     ).toBeInTheDocument();
     expect(
-      screen.getByPlaceholderText("Motif (en cas de renvoi)"),
-    ).toBeInTheDocument(); // lang: fr-ok
+      screen.getByRole("button", { name: french("decision.sendBack") }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByPlaceholderText(french("decision.sendBackPlaceholder")),
+    ).toBeInTheDocument();
   });
 });
 
@@ -136,16 +150,18 @@ describe("the inbox, in French", () => {
       </QueryClientProvider>,
     );
     expect(
-      await screen.findByRole("heading", { name: "Boîte de réception" }),
-    ).toBeInTheDocument(); // lang: fr-ok
+      await screen.findByRole("heading", { name: french("inbox.title") }),
+    ).toBeInTheDocument();
     expect(
-      screen.getByRole("tab", { name: "Adressés à vous (0)" }),
-    ).toBeInTheDocument(); // lang: fr-ok
+      screen.getByRole("tab", { name: french("inbox.tabMine", { count: 0 }) }),
+    ).toBeInTheDocument();
     expect(
-      screen.getByRole("tab", { name: "Adressés à d'autres (0)" }),
-    ).toBeInTheDocument(); // lang: fr-ok
+      screen.getByRole("tab", {
+        name: french("inbox.tabOthers", { count: 0 }),
+      }),
+    ).toBeInTheDocument();
     expect(
-      await screen.findByText("Aucun dossier ne vous attend"),
-    ).toBeInTheDocument(); // lang: fr-ok
+      await screen.findByText(french("inbox.emptyMineTitle")),
+    ).toBeInTheDocument();
   });
 });
