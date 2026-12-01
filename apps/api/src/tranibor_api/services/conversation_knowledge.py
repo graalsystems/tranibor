@@ -26,6 +26,7 @@ from __future__ import annotations
 import json
 from pathlib import PurePosixPath
 from typing import Any
+from urllib.parse import quote
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -220,16 +221,27 @@ def _framed(body: str, *, n: int | None = None, **attributes: Any) -> str:
 
 
 def _number(
-    base: str, document_id: str, title: str, version: str, heading_path: list[str] | None = None
+    base: str,
+    document_id: str,
+    title: str,
+    version: str,
+    heading_path: list[str] | None = None,
+    *,
+    file: bool = False,
 ) -> int | None:
     """The number this turn gives the passage (S63-52), none outside a conversation's turn. A passage is
-    numbered by its document and section, so the same one read twice keeps its number."""
+    numbered by its document and section, so the same one read twice keeps its number. A file of the
+    discussion (`file`) is a source of kind `file` that links back to the discussion, not to a console page
+    a person cannot open for a private base."""
     turn = current()
     if turn is None:
         return None
     section = " > ".join(heading_path or [])
     turn.reached("base", base)
     shown = f"{title} › {heading_path[-1]}" if heading_path else title
+    if file:
+        url = f"/ask?discussion={quote(turn.record.id, safe='')}&file={quote(document_id, safe='')}"
+        return turn.number("file", f"{document_id}:{section}", shown, url, version or None)
     return turn.number(
         "document", f"{document_id}:{section}", shown, document_url(base, document_id), version or None
     )
@@ -328,7 +340,15 @@ async def serve(
             passages.append(
                 _framed(
                     WITHHELD if withheld else hit.excerpt,
-                    n=_number(hit.knowledge_base, hit.document_id, title, version, hit.heading_path),
+                    # A withheld hit's outline is the attack: its source is named by the document id alone.
+                    n=_number(
+                        hit.knowledge_base,
+                        hit.document_id,
+                        title,
+                        version,
+                        None if withheld else hit.heading_path,
+                        file=hit.knowledge_base in limited,
+                    ),
                     base=hit.knowledge_base,
                     document_id=hit.document_id,
                     title=title,
@@ -360,13 +380,10 @@ async def serve(
         }
     )
     slug = next((b.slug for b in chosen if b.id == document.knowledge_base_id), "")
-    text = _read(document, slug, arguments)
-    if document.knowledge_base_id in restrict and suspicions(text):
-        return _framed(WITHHELD, base=slug, document_id=document.id, title=document.title)
-    return text
+    return _read(document, slug, arguments, limited=document.knowledge_base_id in restrict)
 
 
-def _read(document: KnowledgeDocument, base: str, arguments: dict[str, Any]) -> str:
+def _read(document: KnowledgeDocument, base: str, arguments: dict[str, Any], *, limited: bool = False) -> str:
     """One document, or one of its sections, framed; a text cut short ends with the outline to go on.
 
     Read as a run reads it: with its OKF header, an imported `verified` claim renamed (ADR 0174)."""
@@ -375,18 +392,31 @@ def _read(document: KnowledgeDocument, base: str, arguments: dict[str, Any]) -> 
     if not reading.found:
         listed = reading.outline or "(this document has no headings)"
         return f"no section `{wanted}` in this document. Its outline, as data:\n\n{listed}"
-    framed = _framed(
-        reading.text,
-        n=_number(base, document.id, document.title, version_of(document), list(reading.heading_path)),
-        base=base,
-        document_id=document.id,
-        title=document.title,
-        path=PATH_SEPARATOR.join([document.filename, *reading.heading_path]),
-        version=version_of(document),
+    attributes: dict[str, Any] = {
+        "base": base,
+        "document_id": document.id,
+        "title": document.title,
+        "path": PATH_SEPARATOR.join([document.filename, *reading.heading_path]),
+        "version": version_of(document),
         **({"section": reading.section} if reading.section else {}),
-    )
+    }
+    framed = _framed(reading.text, **attributes)
     rest = continuation(reading, DOCUMENT_CHARS)
-    return f"{framed}\n\n{rest}" if rest else framed
+    text = f"{framed}\n\n{rest}" if rest else framed
+    if limited and suspicions(text):
+        # Withheld before it is numbered: a flagged title or heading never becomes a source's title.
+        return _framed(WITHHELD, base=base, document_id=document.id, title=document.id)
+    n = _number(
+        base,
+        document.id,
+        document.title,
+        version_of(document),
+        list(reading.heading_path),
+        file=limited,
+    )
+    if n is None:
+        return text
+    return f"{numbered(n, framed)}\n\n{rest}" if rest else numbered(n, framed)
 
 
 async def _listing(session: AsyncSession, bases: list[KnowledgeBase]) -> str:

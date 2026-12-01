@@ -360,6 +360,17 @@ def document_url(base: str, document_id: str) -> str:
     return f"/knowledge/{quote(base, safe='')}?document={quote(document_id, safe='')}"
 
 
+def number_web_page(url: str, text: str) -> str:
+    """A web page a turn read (`web_fetch`): a source of kind `web` titled by its host, counted as a page
+    read, its text framed with its number. Outside a conversation's turn the text is unchanged."""
+    turn = current()
+    host = _host(url)
+    if turn is None or host is None or urlparse(url).scheme not in ("http", "https"):
+        return text
+    turn.reached("web_page", url)
+    return numbered(turn.number("web", url, host, url), text)
+
+
 def numbered(n: int, framed: str) -> str:
     """A result's passage carrying its number, which the answer cites."""
     return f"[{n}] {framed}"

@@ -23,7 +23,7 @@ from __future__ import annotations
 import functools
 import json
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any, Literal
 from uuid import uuid4
@@ -823,6 +823,11 @@ async def answer_session_tool(
         )
         if release_allowed(session):
             await release_connection(session)
+        if tool.operation.name == "web_fetch" and answer.status_code < 400 and arguments.get("url"):
+            # S63-52: a page the turn read is a numbered source and counts as a page read.
+            from .conversation_steps import number_web_page
+
+            answer = replace(answer, text=number_web_page(str(arguments["url"]), answer.text))
     except Exception as failure:
         # The call was made and is not booked: said here, with what its line would have held,
         # besides the error its caller gets.
