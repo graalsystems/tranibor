@@ -40,7 +40,11 @@ test("from my assistants to a conversation: the streamed answer, the memory prop
 test("a write waiting for me shows what the source says it would change", async ({ page }) => {
   await page.goto("/conversations/c1");
   await expect(page.getByText("Update Ada's phone")).toBeVisible();
-  await expect(page.getByTestId("action-diff")).toContainText('"to": "02"');
+  // in words, as label and value rows (S63-54), not as the raw JSON
+  const diff = page.getByTestId("action-diff");
+  await expect(diff).toContainText("Phone to");
+  await expect(diff).toContainText("02");
+  await expect(diff).not.toContainText('"to"');
 });
 
 test("refusing a proposed write asks why, and the reason reaches the API (ADR 0154 §7)", async ({ page, request }) => {
