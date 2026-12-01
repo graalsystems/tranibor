@@ -84,6 +84,8 @@ export type {
   HandOffEvent,
   HumanRequest,
   HumanRequestAssignee,
+  PendingItem,
+  PendingList,
   DecisionDraft,
   DecisionDraftVia,
   AssigneeChange,
