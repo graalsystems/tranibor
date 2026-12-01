@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, Any
 from pydantic import ValidationError
 from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import defer, load_only
+from sqlalchemy.orm import aliased, defer, load_only
 from tranibor_core import utcnow
 
 from .. import __version__
@@ -259,6 +259,8 @@ def _lines(title: str, rows: list[str]) -> str:
 STALE_AFTER_DAYS = 14
 #: The most stale work items, waiting decisions, runs and artefacts a reader lists: the rest is counted.
 LISTED_AT_MOST = 20
+#: The artefacts (latest revision per name) `get_work_item` lists; the rest is in `artifacts_total`.
+ARTIFACTS_AT_MOST = LISTED_AT_MOST * 2
 #: The most work items `project_overview` reads to count them by state: past it the counts say so.
 OVERVIEW_ROWS = 5000
 
@@ -455,7 +457,8 @@ async def _get_work_item(ctx: Context, arguments: dict[str, Any]) -> tuple[str, 
             or dto.pending_request.payload.get("summary"),
             "decision_url": link,
         }
-    runs = await _runs_of(ctx, item, project, dto.workflow_name)
+    runs, runs_total = await _runs_of(ctx, item, project, dto.workflow_name)
+    artifacts, artifacts_total = await _artifacts_of(ctx, item, project)
     structured: dict[str, Any] = {
         "work_item": item.id,
         "key": item.tracker_key,
@@ -473,7 +476,11 @@ async def _get_work_item(ctx: Context, arguments: dict[str, Any]) -> tuple[str, 
             {"at": e.ts.isoformat(), "kind": e.kind, "title": e.title, "detail": e.detail} for e in history
         ],
         "runs": runs,
-        "artifacts": await _artifacts_of(ctx, item, project),
+        "runs_total": runs_total,
+        "runs_truncated": runs_total > len(runs),
+        "artifacts": artifacts,
+        "artifacts_total": artifacts_total,
+        "artifacts_truncated": artifacts_total > len(artifacts),
         "console_url": link,
     }
     text = (
@@ -501,8 +508,9 @@ async def _get_work_item(ctx: Context, arguments: dict[str, Any]) -> tuple[str, 
 
 async def _runs_of(
     ctx: Context, item: WorkItem, project: Project, workflow_name: str | None
-) -> list[dict[str, Any]]:
-    """The newest runs of the work item (at most `LISTED_AT_MOST`), two statements whatever their number.
+) -> tuple[list[dict[str, Any]], int]:
+    """The newest runs of the work item (at most `LISTED_AT_MOST`, cut in SQL) and how many it has in all:
+    three statements whatever their number.
 
     `waiting_since`: a queued run waits since it was created; a run of a transition whose request nobody
     has decided waits since that request was made."""
@@ -515,6 +523,13 @@ async def _runs_of(
                 .limit(LISTED_AT_MOST)
             )
         ).scalars()
+    )
+    runs_total = int(
+        (
+            await ctx.session.execute(
+                select(func.count()).select_from(Run).where(Run.work_item_id == item.id)
+            )
+        ).scalar_one()
     )
     requested: dict[str | None, datetime] = {}
     for request in (
@@ -544,21 +559,37 @@ async def _runs_of(
                 "console_url": _url(ctx, project, f"/runs/{run.id}"),
             }
         )
-    return found
+    return found, runs_total
 
 
-async def _artifacts_of(ctx: Context, item: WorkItem, project: Project) -> list[dict[str, Any]]:
-    """The latest revision of each artefact of the work item, handed files included (ADR 0201), by name:
-    their names, kinds and sizes, never their content (the bytes are read in the console). One statement."""
+async def _artifacts_of(ctx: Context, item: WorkItem, project: Project) -> tuple[list[dict[str, Any]], int]:
+    """The latest revision of each artefact of the work item, handed files included (ADR 0201), by name
+    (at most `ARTIFACTS_AT_MOST`, cut in SQL) and how many names it has in all: their names, kinds and
+    sizes, never their content (the bytes are read in the console). Two statements."""
+    newer = aliased(ArtifactRecord)
+    is_latest = ~exists().where(
+        newer.work_item_id == ArtifactRecord.work_item_id,
+        newer.name == ArtifactRecord.name,
+        newer.version > ArtifactRecord.version,
+    )
     rows = (
         await ctx.session.execute(
             select(ArtifactRecord)
             .options(defer(ArtifactRecord.content))
-            .where(ArtifactRecord.work_item_id == item.id)
-            .order_by(ArtifactRecord.name, ArtifactRecord.version)
+            .where(ArtifactRecord.work_item_id == item.id, is_latest)
+            .order_by(ArtifactRecord.name)
+            .limit(ARTIFACTS_AT_MOST)
         )
     ).scalars()
-    latest_of = {row.name: row for row in rows}  # by name then version: the last one wins
+    total = int(
+        (
+            await ctx.session.execute(
+                select(func.count(func.distinct(ArtifactRecord.name))).where(
+                    ArtifactRecord.work_item_id == item.id
+                )
+            )
+        ).scalar_one()
+    )
     return [
         {
             "name": row.name,
@@ -569,8 +600,8 @@ async def _artifacts_of(ctx: Context, item: WorkItem, project: Project) -> list[
             "handed_by": handed(row),
             "console_url": _url(ctx, project, f"/items/{item.id}#artifacts"),
         }
-        for row in list(latest_of.values())[: LISTED_AT_MOST * 2]
-    ]
+        for row in rows
+    ], total
 
 
 async def _whats_waiting(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:

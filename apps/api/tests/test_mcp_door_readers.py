@@ -334,3 +334,25 @@ async def test_get_work_item_shows_no_runs_of_a_restricted_item(
     await _runs_and_files(item_id, project["id"], org_id, runs=1, files=1)
     _, refused = await _run_reader(await _contributor(), "get_work_item", "northwind", work_item="BIL-9")
     assert "not found" in refused["refused"]
+
+
+async def test_get_work_item_cuts_runs_and_artifacts_in_sql_and_says_so(
+    client: AsyncClient, admin: str, project: dict[str, Any]
+) -> None:
+    from tranibor_api.db.models import Project
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.mcp.tools import ARTIFACTS_AT_MOST, LISTED_AT_MOST
+
+    async with session_scope() as session:
+        row = await session.get(Project, project["id"])
+        assert row is not None
+        org_id = row.org_id
+    item_id = await _item(project["id"], "CAP-1", "Capped", waiting=False)
+    runs, files = LISTED_AT_MOST + 5, ARTIFACTS_AT_MOST + 5
+    await _runs_and_files(item_id, project["id"], org_id, runs=runs, files=files)
+    _, answer = await _run_reader(await _contributor(), "get_work_item", "northwind", work_item="CAP-1")
+    assert len(answer["runs"]) == LISTED_AT_MOST and answer["runs_total"] == runs
+    assert answer["runs_truncated"] is True
+    assert len(answer["artifacts"]) == ARTIFACTS_AT_MOST and answer["artifacts_total"] == files
+    assert answer["artifacts_truncated"] is True
+    assert all(a["version"] == 2 for a in answer["artifacts"]), "latest revision only, chosen in SQL"
