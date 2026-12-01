@@ -64,7 +64,7 @@ def extension(tmp_path: pathlib.Path) -> Iterator[dict[str, Any]]:
     metadata = "Metadata-Version: 2.1\nName: extension_itsm\nVersion: 0.1.0\n"
     (info / "METADATA").write_text(metadata, encoding="utf-8")
     (info / "entry_points.txt").write_text(
-        "[choregos.plugins]\nextension_itsm = extension_itsm:plug_in\n", encoding="utf-8"
+        "[tranibor.plugins]\nextension_itsm = extension_itsm:plug_in\n", encoding="utf-8"
     )
     sys.path.insert(0, str(root))
     try:

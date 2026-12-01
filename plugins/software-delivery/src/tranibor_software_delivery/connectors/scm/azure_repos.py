@@ -555,8 +555,7 @@ class AzureReposScm:
         summary: str,
         annotations: list[str] | None = None,
     ) -> None:
-        """A commit status `tranibor/<check>` of genre `tranibor` (or, for the former name a branch policy
-        may still require, `choregos/<check>` of genre `choregos`, ADR 0226): the verdict of a guarantee.
+        """A commit status `tranibor/<check>` of genre `tranibor` (ADR 0226): the verdict of a guarantee.
         Azure statuses carry no annotations, so the files are named in the description."""
         description = summary
         if annotations:
@@ -567,7 +566,7 @@ class AzureReposScm:
             json={
                 "state": _COMMIT_STATE.get(conclusion, "error"),
                 "description": description[:400],
-                "context": {"name": name, "genre": _genre(name)},
+                "context": {"name": name, "genre": wire.NAME},
             },
         )
 
@@ -647,12 +646,6 @@ class AzureReposScm:
             "default_branch": str((repo or {}).get("defaultBranch") or "").removeprefix("refs/heads/")
             or None,
         }
-
-
-def _genre(name: str) -> str:
-    """The genre of a status the platform posts: `choregos` for a status under the former name (so a branch
-    policy that requires `choregos/choregos/scope` keeps finding it), `tranibor` for any other."""
-    return wire.FORMER_NAME if name.startswith(f"{wire.FORMER_NAME}/") else wire.NAME
 
 
 def _version_type(version: str) -> str:

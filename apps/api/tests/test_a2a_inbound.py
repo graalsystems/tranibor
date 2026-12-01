@@ -172,8 +172,8 @@ async def test_a_resent_message_is_the_same_task(client: AsyncClient, project: d
     assert first["id"] == again["id"] != other["id"]
     assert first["status"]["state"] == "working"
     assert first["metadata"]["tranibor"]["project"] == "northwind:billing-api"
-    # Until 0.32.0 the block is written under the former key too, the same values (ADR 0226, R9c).
-    assert first["metadata"]["choregos"] == first["metadata"]["tranibor"]
+    # The block is written under the new key only since 0.32.0 (ADR 0226, R9c).
+    assert set(first["metadata"]) == {"tranibor"}
     async with session_scope() as session:
         items = list((await session.execute(select(WorkItem))).scalars())
         calls = list((await session.execute(select(AuditLog).where(AuditLog.action == "a2a.call"))).scalars())
@@ -545,7 +545,7 @@ async def test_a_completed_task_carries_its_artefacts_content(
     assert parts["tampered"]["data"]["content"].startswith("withheld")
     assert parts["large"]["kind"] == "data"
     assert parts["large"]["data"]["content"].startswith("not in the task")
-    assert {a["metadata"]["choregos"]["digest"] for a in task["artifacts"]} >= {artifact_digest(pdf)}
+    assert {a["metadata"]["tranibor"]["digest"] for a in task["artifacts"]} >= {artifact_digest(pdf)}
 
     # The task's own budget: once the deck is in, the rest is read in the console.
     monkeypatch.setattr("tranibor_api.a2a.door.MAX_ARTIFACTS_INLINE", len(pdf))
@@ -792,7 +792,7 @@ async def test_a_revoked_token_ends_the_stream(client: AsyncClient, project: dic
             item = await session.get(WorkItem, task["id"])
             assert item is not None
             item.state = "refining"
-        await _touch(task["metadata"]["choregos"]["key"])
+        await _touch(task["metadata"]["tranibor"]["key"])
 
     frames, _ = await asyncio.gather(
         _stream(client, token, "tasks/resubscribe", {"id": task["id"]}), _when_followed(revoke)

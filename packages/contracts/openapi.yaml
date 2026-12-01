@@ -1563,7 +1563,7 @@ paths:
       summary: File a work item, in Tranibor and in the project's tracker when it is external
       description: >-
         With an internal tracker (or none) the platform mints the key. With an external tracker
-        (GitHub, Jira, GitLab) it first creates the issue there, labelled `source:tranibor` (and, until 0.32.0, the former `source:choregos`) plus the
+        (GitHub, Jira, GitLab) it first creates the issue there, labelled `source:tranibor` plus the
         request's labels and never `agent-ready`, and records the work item under the issue's key.
         Fields, workflow and budget are validated before the issue is created, so a 422 leaves
         nothing behind. If the tracker refuses or does not answer, nothing is created (502).

@@ -26,10 +26,8 @@ console = Console()
 
 #: Where the daemon reads its policy unless told otherwise (`tranibor-outpost --policy`).
 POLICY_FILE = "/etc/choregos-outpost/policy.yaml"
-#: The command the outpost's operator runs (ADR 0226, R5: the outpost image has had it since 0.30.0); an
-#: outpost installed earlier has only the former daemon's name, said once beside it.
+#: The command the outpost's operator runs (ADR 0226, R5: the outpost image has had it since 0.30.0).
 ENROL_COMMAND = "tranibor-outpost enrol"
-FORMER_DAEMON = "choregos-outpost"
 #: Where a person approves an instance: the API takes no approval from a token.
 CONSOLE_PAGE = "Administration → Outposts"
 #: The code of the API's 403 when a token tries to approve (S65-24): a refusal of rights has none.
@@ -254,10 +252,6 @@ def token(
     _verbatim("2. On the outpost's machine, before the token expires:")
     _verbatim()
     _verbatim(f"{ENROL_COMMAND} --token {created['token']}")
-    _verbatim()
-    _verbatim(
-        f"   An outpost installed before 0.30.0 has the same command under its former name, {FORMER_DAEMON}."
-    )
     _verbatim()
     _verbatim(
         "3. `enrol` prints the fingerprint of the instance's signing key. Approve the pending instance in "

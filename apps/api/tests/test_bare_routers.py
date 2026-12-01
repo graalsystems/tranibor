@@ -515,7 +515,7 @@ async def test_the_timeline_tells_runs_decisions_states_and_findings(
             Event(
                 project_id=project["id"],
                 work_item_id=item["id"],
-                type="choregos.workitem.state_changed",
+                type="tranibor.workitem.state_changed",
                 subject="BILLING-API-1",
                 payload={"from": "request", "to": "sourcing", "by": "orchestrator"},
                 ts=utcnow(),

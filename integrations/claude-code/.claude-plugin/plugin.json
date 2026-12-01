@@ -1,5 +1,5 @@
 {
-  "name": "choregos",
+  "name": "tranibor",
   "displayName": "Tranibor",
   "version": "0.30.2",
   "description": "Connect Claude Code to Tranibor: follow work items, open requests, see what waits for your decision.",
@@ -7,7 +7,7 @@
   "homepage": "https://github.com/graalsystems/tranibor/blob/main/docs/integrations.md",
   "repository": "https://github.com/graalsystems/tranibor",
   "license": "Apache-2.0",
-  "keywords": ["tranibor", "choregos", "agents", "governance", "mcp"],
+  "keywords": ["tranibor", "agents", "governance", "mcp"],
   "userConfig": {
     "mcp_url": {
       "type": "string",

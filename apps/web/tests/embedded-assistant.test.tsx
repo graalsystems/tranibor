@@ -268,7 +268,7 @@ describe("the embedded assistant (S63-12)", () => {
     expect(assign).not.toHaveBeenCalled();
   });
 
-  it("takes the token a popup of the previous release hands over, under the former message (ADR 0226, R9c)", async () => {
+  it("ignores the former sign-in message since 0.32.0 and takes the new one (ADR 0226, R9c)", async () => {
     expect(SIGNED_IN_MESSAGE).toBe("tranibor.embed.signed-in");
     const calls = fakeApi({ needsToken: true, expired: true });
     vi.stubGlobal("location", { ...window.location, assign: vi.fn(), pathname: "/embed/assistants/northwind/coach", search: "" });
@@ -277,7 +277,11 @@ describe("the embedded assistant (S63-12)", () => {
     window.dispatchEvent(
       new MessageEvent("message", { origin: window.location.origin, data: { type: "choregos.embed.signed-in", token: "former", expires_in: 900 } }),
     );
-    await waitFor(() => expect(calls.filter((c) => c.path === "/me" && c.token === "former")).toHaveLength(1));
+    window.dispatchEvent(
+      new MessageEvent("message", { origin: window.location.origin, data: { type: SIGNED_IN_MESSAGE, token: "new", expires_in: 900 } }),
+    );
+    await waitFor(() => expect(calls.filter((c) => c.path === "/me" && c.token === "new")).toHaveLength(1));
+    expect(calls.filter((c) => c.token === "former")).toHaveLength(0);
   });
 
   it("does not go round the identity provider twice when the frame cannot keep the cookie", async () => {

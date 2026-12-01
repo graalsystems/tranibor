@@ -395,7 +395,7 @@ def test_a_command_in_a_comment_becomes_a_decision() -> None:
             "issue": {"key": "BILL-42", "fields": {"summary": "titre"}},
             "comment": {
                 "author": {"displayName": "Augustin"},
-                "body": markdown_to_adf("/choregos approve"),
+                "body": markdown_to_adf("/tranibor approve"),
             },
         },
     )

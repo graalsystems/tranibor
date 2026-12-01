@@ -174,9 +174,7 @@ class ApiFormat(StrEnum):
 
 class EventType(StrEnum):
     """The internal events' types (CloudEvents `type`), `tranibor.<object>.<event>` since 0.30.0 (ADR 0226,
-    R9c). A type stored or published under the former `choregos.` prefix reads as its member
-    (`EVENT_TYPES.check`, `wire.event_type`), and a query on stored events matches both spellings
-    (`wire.event_type_twins`) until 0.32.0."""
+    R9c). The former prefix is not read since 0.32.0, whose migration rewrote the stored rows."""
 
     WORKITEM_CREATED = "tranibor.workitem.created"
     WORKITEM_STATE_CHANGED = "tranibor.workitem.state_changed"

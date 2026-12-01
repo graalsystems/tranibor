@@ -47,7 +47,7 @@ def test_the_agents_prose_does_not_enter_the_sheet() -> None:
 def test_a_catalogue_tool_call_is_an_access() -> None:
     """An agent that queries a third-party API touches the world, even without writing a file."""
     report = access_report(
-        [{"type": "choregos.tool.called", "payload": {"tool": "check_address", "provider": "address-api"}}]
+        [{"type": "tranibor.tool.called", "payload": {"tool": "check_address", "provider": "address-api"}}]
     )
     assert report.lines[0].nature == "tool"
     assert report.lines[0].target == "check_address"

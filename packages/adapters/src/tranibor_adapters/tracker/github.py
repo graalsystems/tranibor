@@ -229,8 +229,9 @@ class GitHubTracker:
         if state_mapping.label:
             issue = await self.client.request("GET", f"/repos/{self.repo}/issues/{number}", repo=self.repo)
             current = [label["name"] for label in issue.get("labels", [])]
-            # One state at a time: the previous state's label goes, under the new prefix or the former
-            # `choregos:` one an issue labelled before 0.30.0 carries (ADR 0226, R9c).
+            # One state at a time: the previous state's label goes. A label under the former prefix (an
+            # issue last moved before 0.30.0) is not the platform's any more: it goes only when the
+            # mapping names it in `remove_labels` (ADR 0226, R9c).
             keep = [
                 name
                 for name in current

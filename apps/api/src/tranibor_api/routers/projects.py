@@ -746,10 +746,10 @@ async def provision_status(
     async def stream() -> Any:
         yield {"event": "snapshot", "data": _provision_status(ctx.project).model_dump_json()}
         async for event in bus.subscribe(topic, request.headers.get("last-event-id")):
-            if not wire.event_type(event.type).startswith(f"{wire.EVENT_TYPE_PREFIX}project.provisioning"):
+            if not str(event.type).startswith(f"{wire.EVENT_TYPE_PREFIX}project.provisioning"):
                 continue
             yield sse_format(event)
-            if wire.event_type(event.type) in {
+            if event.type in {
                 str(EventType.PROVISIONING_COMPLETED),
                 str(EventType.PROVISIONING_FAILED),
             }:

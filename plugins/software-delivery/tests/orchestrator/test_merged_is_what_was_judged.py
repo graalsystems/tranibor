@@ -203,10 +203,8 @@ async def test_the_check_runs_carry_the_judged_commit(setup: Fixture) -> None:
 
     assert [(c["name"], c["sha"]) for c in scm.check_runs] == [
         ("tranibor/scope", head),
-        ("choregos/scope", head),
         ("tranibor/evidence", head),
-        ("choregos/evidence", head),
-    ]
+    ], "the new names only since 0.32.0 (ADR 0226, R9c)"
 
 
 async def test_the_checks_of_another_head_say_nothing_of_the_judged_commit(

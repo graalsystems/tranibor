@@ -89,7 +89,7 @@ class ReleaseStatus(StrEnum):
 class ReleaseEvent(StrEnum):
     """The release train's event types, declared in the contracts' `EVENT_TYPES` (round D):
     `tranibor.release.*` since 0.30.0 (ADR 0226, R9c). An `events` row or a subscriber's filter under the
-    former `choregos.release.*` reads as its twin (`EVENT_TYPES.check`, `wire.event_type`) until 0.32.0."""
+    former prefix is not read since 0.32.0 (ADR 0226, R9c)."""
 
     COLLECTED = "tranibor.release.collected"
     DEPARTED = "tranibor.release.departed"

@@ -65,23 +65,33 @@ def _via(bundle: Any) -> dict[str, Any]:
 
 
 def _state_label(state: Any, name: str | None) -> str | None:
-    """The tracker label of a state: the one the workflow declares, else `tranibor:<state>` (ADR 0226, R9c;
-    `choregos:<state>` before 0.30.0). `None` for no state."""
+    """The tracker label of a state: the one the workflow declares, else `tranibor:<state>` (ADR 0226,
+    R9c). `None` for no state."""
     if state is not None and state.tracker is not None:
         return str(state.tracker.label) if state.tracker.label else None
     return wire.state_label(name) if name else None
 
 
 def _stale_state_labels(label: str | None, previous: str | None) -> list[str]:
-    """The state labels a state change removes beside the new one: the previous state's, and the former
-    twin of each (`choregos:<state>`, written before 0.30.0), so an issue never carries two states. Only
-    the platform's state-label family is removed; a label a workflow names without that prefix is the
-    workflow's own. A state that sets no label (its `tracker` names a status only) removes none, as before.
-    Replayed, the same list: removing a label the issue no longer has changes nothing."""
+    """The state labels a state change removes beside the new one: the previous state's, so an issue never
+    carries two states. Only the platform's state-label family is removed; a label a workflow names without
+    that prefix is the workflow's own. A state that sets no label (its `tracker` names a status only)
+    removes none, as before. Replayed, the same list: removing a label the issue no longer has changes
+    nothing.
+
+    Since 0.32.0 the former prefix is neither read as a state nor written (ADR 0226, R9c), but an issue whose
+    last state change predates 0.30.0 still carries its state under it: the former form of the previous
+    and of the new state's label is removed too (`wire.former_state_label`), and so is a previous label a
+    workflow still declares under the former prefix. Removing a label is harmless; leaving it would show
+    two states on the issue."""
     if not label:
         return []
-    stale = {twin for name in (label, previous) if name for twin in wire.state_label_twins(name)}
-    return sorted(name for name in stale if name != label and wire.is_state_label(name))
+    stale = {
+        former for name in (label, previous) if name and (former := wire.former_state_label(name)) is not None
+    }
+    if previous and (wire.is_state_label(previous) or wire.is_former_state_label(previous)):
+        stale.add(previous)
+    return sorted(stale - {label})
 
 
 @activity.defn(name="mirror_state")

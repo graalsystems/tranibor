@@ -113,9 +113,9 @@ FAKE_NETOPS: dict[str, Any] = {}
 FAUX_METIER: dict[str, Any] = {}  # lang: fr-ok (not renamed by S45-10: the business fakes keep their name)
 
 #: The entry-point group the platform reads at startup. A package installed alongside (the
-#: enterprise edition, an in-house connector) declares itself there and registers itself. Until 0.32.0
-#: the former group `choregos.plugins` is read too (ADR 0226, R9c): a plugin installed from outside the
-#: repository may still register there; one that registers under both is loaded once.
+#: enterprise edition, an in-house connector) declares itself there and registers itself. A plugin that
+#: still registers under the former group only is refused by name since 0.32.0 (`wire.entry_points`,
+#: ADR 0226, R9c).
 EXTENSION_GROUP = "tranibor.plugins"
 
 

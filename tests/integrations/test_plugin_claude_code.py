@@ -1,8 +1,10 @@
-"""The Choregos Claude Code plugin: installable from the repository, secret-free, at the repository's version.
+"""The Tranibor Claude Code plugin: installable from the repository, secret-free, at the repository's version.
 
 `/plugin marketplace add <owner>/tranibor` (the publishing identity's owner) reads
-`.claude-plugin/marketplace.json` at the root, then `/plugin install choregos@choregos` installs
-`integrations/claude-code`: its MCP gate (ADR 0030) and its skill. The user's token never lives in
+`.claude-plugin/marketplace.json` at the root, then `/plugin install tranibor@tranibor` installs
+`integrations/claude-code`: its MCP gate (ADR 0030) and its skill. The marketplace and the plugin were
+`choregos@choregos` until 0.31.x; they moved in 0.32.0 (ADR 0226, R9c), with a re-install named in the
+upgrade notes. The user's token never lives in
 the repository: it is a sensitive value of their configuration, kept by Claude Code in their
 machine's vault.
 """
@@ -28,9 +30,9 @@ def _json(path: pathlib.Path) -> Any:
 
 def test_the_marketplace_points_at_the_plugin() -> None:
     marketplace = _json(ROOT / ".claude-plugin" / "marketplace.json")
-    assert marketplace["name"] == "choregos"
+    assert marketplace["name"] == "tranibor"
     (entry,) = marketplace["plugins"]
-    assert entry["name"] == "choregos"
+    assert entry["name"] == "tranibor"
     assert (ROOT / entry["source"]).resolve() == PLUGIN.resolve()
 
 
@@ -38,6 +40,13 @@ def test_the_plugin_has_the_version_of_the_repository() -> None:
     version = re.search(r'^version = "([^"]+)"', (ROOT / "packages/core/pyproject.toml").read_text(), re.M)
     assert version
     assert _json(PLUGIN / ".claude-plugin" / "plugin.json")["version"] == version.group(1)
+
+
+def test_the_plugin_and_its_server_take_the_name_tranibor() -> None:
+    """ADR 0226, R9c: nothing of the plugin keeps the former name since 0.32.0."""
+    assert _json(PLUGIN / ".claude-plugin" / "plugin.json")["name"] == "tranibor"
+    assert set(_json(PLUGIN / ".mcp.json")["mcpServers"]) == {"tranibor"}
+    assert not (PLUGIN / "skills" / "choregos").exists()
 
 
 def test_the_token_is_a_sensitive_value_and_the_mcp_references_only_declared_values() -> None:
@@ -57,11 +66,11 @@ def test_no_literal_secret() -> None:
 
 
 def test_the_skill_has_a_name_and_a_description() -> None:
-    text = (PLUGIN / "skills" / "choregos" / "SKILL.md").read_text(encoding="utf-8")
+    text = (PLUGIN / "skills" / "tranibor" / "SKILL.md").read_text(encoding="utf-8")
     header = re.match(r"^---\n(.*?)\n---\n", text, re.S)
     assert header
     fields = dict(line.split(": ", 1) for line in header.group(1).splitlines())
-    assert fields["name"] == "choregos"
+    assert fields["name"] == "tranibor"
     assert len(fields["description"]) > 50
     assert "decision_url" in text, "the skill states the rule: never a decision through MCP"
 

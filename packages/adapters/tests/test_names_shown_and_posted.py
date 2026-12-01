@@ -1,8 +1,8 @@
-"""What the adapters show and post under the new name (ADR 0226, R9c), the former still recognised.
+"""What the adapters show and post under the new name (ADR 0226, R9c); since 0.32.0 the former is not read.
 
 The chat buttons' `action_id`, the MCP client's `clientInfo.name`, the fake tracker's state labels and the
-extension loader's entry-point groups: each has a case for the new name and, where something is read, one
-for the former.
+extension loader's entry-point groups: each has a case for the new name and, where something was read, one
+that proves the former is now ignored or refused.
 """
 
 from __future__ import annotations
@@ -39,8 +39,8 @@ async def test_a_slack_button_carries_the_new_action_prefix() -> None:
     (actions,) = [block for block in sent[0]["blocks"] if block["type"] == "actions"]  # type: ignore[attr-defined]
     ids = [element["action_id"] for element in actions["elements"]]
     assert ids == ["tranibor:approve", "tranibor:open"]
-    # A button posted before the upgrade names its action under the former prefix: still the platform's.
-    assert [wire.chat_action_name(i) for i in [*ids, "choregos:approve"]] == ["approve", "open", "approve"]
+    # A button posted before 0.30.0 names its action under the former prefix: not the platform's since 0.32.0.
+    assert [wire.chat_action_name(i) for i in [*ids, "choregos:approve"]] == ["approve", "open", None]
 
 
 async def test_the_mcp_client_announces_itself_under_the_new_name() -> None:
@@ -50,12 +50,22 @@ async def test_the_mcp_client_announces_itself_under_the_new_name() -> None:
     assert initialize["params"]["clientInfo"]["name"] == "tranibor"
 
 
-@pytest.mark.parametrize("held", ["tranibor:inbox", "choregos:inbox"], ids=["new", "former"])
-async def test_the_fake_tracker_keeps_one_state_label_under_either_prefix(held: str) -> None:
+async def test_the_fake_tracker_keeps_one_state_label() -> None:
     tracker = FakeTracker()
-    key = tracker.seed("t", "b", labels=[held, "bug"])
+    key = tracker.seed("t", "b", labels=["tranibor:inbox", "bug"])
     await tracker.set_state(key, TrackerStateMapping(label="tranibor:implement"))
     assert tracker.items[key].labels == ["bug", "tranibor:implement"]
+
+
+async def test_a_former_state_label_goes_only_when_the_mapping_names_it() -> None:
+    """Since 0.32.0 a `choregos:` label is not the platform's state: the tracker removes it only because
+    `mirror_state` names its former form in `remove_labels` (ADR 0226, R9c)."""
+    tracker = FakeTracker()
+    key = tracker.seed("t", "b", labels=["choregos:inbox", "choregos:other", "bug"])
+    await tracker.set_state(
+        key, TrackerStateMapping(label="tranibor:implement", remove_labels=["choregos:inbox"])
+    )
+    assert tracker.items[key].labels == ["choregos:other", "bug", "tranibor:implement"]
 
 
 def _distribution(root: pathlib.Path, name: str, groups: list[str]) -> None:
@@ -71,23 +81,41 @@ def _distribution(root: pathlib.Path, name: str, groups: list[str]) -> None:
     (info / "entry_points.txt").write_text(sections, encoding="utf-8")
 
 
-def test_extensions_load_from_both_groups_once_each(
-    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A plugin installed from outside the repository may still register under `choregos.plugins`; one that
-    registers under both groups is loaded once."""
-    assert tranibor_adapters.EXTENSION_GROUP == "tranibor.plugins"
-    _distribution(tmp_path, "r9c_ext_new", ["tranibor.plugins"])
-    _distribution(tmp_path, "r9c_ext_former", ["choregos.plugins"])
-    _distribution(tmp_path, "r9c_ext_both", ["tranibor.plugins", "choregos.plugins"])
-    monkeypatch.syspath_prepend(str(tmp_path))
+def _isolated_registry(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delitem(sys.modules, "r9c_loaded", raising=False)
     from tranibor_adapters import registry
 
     # The installed extensions register in module-level tables: put them back as they were.
     monkeypatch.setattr(registry, "_REGISTRY", dict(registry._REGISTRY))
     monkeypatch.setattr(registry, "_SPECS", dict(registry._SPECS))
+
+
+def test_extensions_load_from_the_new_group_once_each(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A plugin that registers under both groups (the window's advice) is loaded once."""
+    assert tranibor_adapters.EXTENSION_GROUP == "tranibor.plugins"
+    _distribution(tmp_path, "r9c_ext_new", ["tranibor.plugins"])
+    _distribution(tmp_path, "r9c_ext_both", ["tranibor.plugins", "choregos.plugins"])
+    monkeypatch.syspath_prepend(str(tmp_path))
+    _isolated_registry(monkeypatch)
     loaded = tranibor_adapters.load_extensions()
     ours = [name for name in loaded if name.startswith("r9c_ext_")]
-    assert sorted(ours) == ["r9c_ext_both", "r9c_ext_former", "r9c_ext_new"]
-    assert sorted(sys.modules["r9c_loaded"].names) == ["r9c_ext_both", "r9c_ext_former", "r9c_ext_new"]
+    assert sorted(ours) == ["r9c_ext_both", "r9c_ext_new"]
+    assert sorted(sys.modules["r9c_loaded"].names) == ["r9c_ext_both", "r9c_ext_new"]
+
+
+def test_a_plugin_registered_under_the_former_group_only_stops_the_start(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ADR 0226, R9c: `choregos.plugins` is not read since 0.32.0. A plugin still registered there only would
+    be silently absent, so the loader refuses it by name, and loads nothing."""
+    _distribution(tmp_path, "r9c_ext_new", ["tranibor.plugins"])
+    _distribution(tmp_path, "r9c_ext_former", ["choregos.plugins"])
+    monkeypatch.syspath_prepend(str(tmp_path))
+    _isolated_registry(monkeypatch)
+    with pytest.raises(
+        wire.FormerEntryPointGroupError, match=r"r9c_ext_former .*Register it under `tranibor\.plugins`"
+    ):
+        tranibor_adapters.load_extensions()
+    assert "r9c_loaded" not in sys.modules, "nothing was loaded"

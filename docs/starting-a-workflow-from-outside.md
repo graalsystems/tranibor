@@ -166,7 +166,7 @@ The answer is the task. Keep its `id`:
     "contextId": "5f0c8a52-6c3e-5f0a-9d11-3a1c7be2f001",
     "status": { "state": "working" },
     "metadata": {
-      "choregos": {
+      "tranibor": {
         "work_item": "5f0c8a52-6c3e-5f0a-9d11-3a1c7be2f001",
         "key": "BIL-12",
         "project": "acme:billing-api",

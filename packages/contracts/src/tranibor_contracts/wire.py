@@ -24,7 +24,8 @@ that spells both forms of each family, so no other module writes the former name
   `tranibor:<state>` (and GitLab's scoped `tranibor::<state>`), the check runs `tranibor/<check>`, the
   chat buttons' `action_id`, the MCP client's `clientInfo.name`, the internal event types
   `tranibor.<object>.<event>` and the Python entry-point groups `tranibor.plugins`, `tranibor.migrations`
-  and `tranibor.procedures`.
+  and `tranibor.procedures`. Their former forms were removed in 0.32.0: a package that still registers
+  under a former group is refused by name (`entry_points`).
 
 The former forms are removed in the minor that closes the window, in their own PR (ADR 0226 §1).
 """
@@ -38,7 +39,6 @@ from typing import Any
 
 __all__ = [
     "A2A_METADATA_KEY",
-    "A2A_METADATA_KEYS",
     "A2A_SKILL_FIELDS_EXTENSION",
     "A2A_SKILL_FIELDS_EXTENSIONS",
     "ACCESS_KEY",
@@ -46,21 +46,20 @@ __all__ = [
     "ANY_MARKER",
     "API_VERSION",
     "API_VERSIONS",
-    "CHAT_ACTION_PREFIXES",
-    "COMMAND_WORDS",
+    "CHAT_ACTION_PREFIX",
+    "COMMAND_WORD",
     "EVENT_TYPE_PREFIX",
-    "EVENT_TYPE_PREFIXES",
-    "FORMER_A2A_METADATA_KEY",
     "FORMER_A2A_SKILL_FIELDS_EXTENSION",
     "FORMER_ACCESS_KEY",
     "FORMER_API_VERSION",
-    "FORMER_EVENT_TYPE_PREFIX",
+    "FORMER_ENTRY_POINT_PREFIX",
     "FORMER_KUBE_API_VERSION",
     "FORMER_MCP_SERVER_NAME",
     "FORMER_NAME",
     "FORMER_PROBLEM_BASE",
     "FORMER_ROBOTS_TOKENS",
     "FORMER_RUN_DIRECTORY",
+    "FORMER_STATE_LABEL_PREFIX",
     "GROUP_PREFIXES",
     "KUBE_API_VERSION",
     "KUBE_API_VERSIONS",
@@ -75,23 +74,22 @@ __all__ = [
     "RUN_DIRECTORY",
     "SCHEMA_ID_BASE",
     "SCHEMA_ID_BASES",
-    "STATE_LABEL_PREFIXES",
+    "STATE_LABEL_PREFIX",
+    "FormerEntryPointGroupError",
     "a2a_metadata",
     "both_headers",
     "carries_marker",
     "chat_action",
     "chat_action_name",
-    "check_names",
+    "check_name",
     "cookie",
     "cookie_names",
-    "entry_point_groups",
     "entry_points",
-    "event_type",
-    "event_type_twins",
     "former_cookie",
     "former_header",
     "former_label",
     "former_marker",
+    "former_state_label",
     "group",
     "group_names",
     "group_org_and_name",
@@ -99,6 +97,7 @@ __all__ = [
     "header",
     "header_names",
     "is_api_version",
+    "is_former_state_label",
     "is_kube_api_version",
     "is_state_label",
     "label",
@@ -118,7 +117,6 @@ __all__ = [
     "schema_id",
     "schema_ids",
     "state_label",
-    "state_label_twins",
     "strip_group_prefix",
     "with_twin_headers",
 ]
@@ -450,129 +448,124 @@ def schema_ids(name: str) -> tuple[str, str]:
 
 
 # ─── round R9c: what the product shows, posts and loads ─────────────────────────────────────────────
+# The former forms of this round were read until 0.31.x and are gone since 0.32.0 (ADR 0226, R9c): the
+# A2A block, the comment command, the state labels read as the platform's, the check runs, the buttons'
+# prefix, the event types and the entry-point groups. Two remain, neither read as the platform's: the state
+# label of an issue last moved before 0.30.0, which a state change removes (`former_state_label`), and the
+# entry-point groups, named only to refuse a package that still registers there (`entry_points`).
 
-
-def _twin_prefix(value: str, new: str, former: str) -> tuple[str, ...]:
-    """Both forms of `value` when it starts with `new` or `former`, the new one first; else itself."""
-    if value.startswith(new):
-        return value, former + value.removeprefix(new)
-    if value.startswith(former):
-        return new + value.removeprefix(former), value
-    return (value,)
-
-
-#: The key of the platform's own block in an A2A task's (and artefact's, and message's) `metadata`. Clients
-#: of the previous release read `metadata.choregos`, so the A2A door writes the block under both keys for
-#: the window, and reads a caller's under either.
+#: The key of the platform's own block in an A2A task's (and artefact's, and message's) `metadata`.
 A2A_METADATA_KEY = NAME
-FORMER_A2A_METADATA_KEY = FORMER_NAME
-A2A_METADATA_KEYS = (A2A_METADATA_KEY, FORMER_A2A_METADATA_KEY)
 
 
 def a2a_metadata(block: Mapping[str, Any]) -> dict[str, Any]:
-    """`{"tranibor": block, "choregos": block}`: the platform's block of an A2A `metadata`, under both keys
-    (two equal copies, so a client that reads either finds the same values)."""
-    return {A2A_METADATA_KEY: dict(block), FORMER_A2A_METADATA_KEY: dict(block)}
+    """`{"tranibor": block}`: the platform's block of an A2A `metadata`."""
+    return {A2A_METADATA_KEY: dict(block)}
 
 
 def read_a2a_metadata(meta: Mapping[str, Any] | None) -> dict[str, Any]:
-    """The platform's block of an A2A `metadata` under its new key, else its former one, else `{}`."""
-    for key in A2A_METADATA_KEYS:
-        block = (meta or {}).get(key)
-        if isinstance(block, Mapping):
-            return dict(block)
-    return {}
+    """The platform's block of an A2A `metadata` (`metadata.tranibor`), else `{}`. The former key is not
+    read since 0.32.0."""
+    block = (meta or {}).get(A2A_METADATA_KEY)
+    return dict(block) if isinstance(block, Mapping) else {}
 
 
-#: The word of a tracker comment command: `/tranibor approve`, formerly `/choregos approve` (both parsed).
-COMMAND_WORDS = (NAME, FORMER_NAME)
+#: The word of a tracker comment command: `/tranibor approve`. The former word is not a command since
+#: 0.32.0.
+COMMAND_WORD = NAME
 
-#: A tracker state label: `tranibor:<state>` (GitLab's scoped `tranibor::<state>` starts the same way),
-#: formerly `choregos:<state>`. Labels are stored state at the tracker: an issue labelled before the
-#: upgrade keeps its former label until its next state change, which removes it with the previous one.
-STATE_LABEL_PREFIXES = (f"{NAME}:", f"{FORMER_NAME}:")
+#: A tracker state label: `tranibor:<state>` (GitLab's scoped `tranibor::<state>` starts the same way).
+STATE_LABEL_PREFIX = f"{NAME}:"
+#: The former prefix (GitLab's scoped form starts the same way), written until 0.29.x. It is never read as
+#: a state nor written since 0.32.0; a state change still removes it (`former_state_label`).
+FORMER_STATE_LABEL_PREFIX = f"{FORMER_NAME}:"
 
 
 def state_label(state: str) -> str:
     """`tranibor:<state>`: the label a state the workflow does not label itself is written under."""
-    return f"{NAME}:{state}"
+    return f"{STATE_LABEL_PREFIX}{state}"
 
 
 def is_state_label(name: str) -> bool:
-    """Whether a tracker label is a platform state label, under either prefix (`:` or GitLab's `::`)."""
-    return name.startswith(STATE_LABEL_PREFIXES)
+    """Whether a tracker label is a platform state label (`tranibor:`, or GitLab's `tranibor::`)."""
+    return name.startswith(STATE_LABEL_PREFIX)
 
 
-def state_label_twins(name: str) -> tuple[str, ...]:
-    """Both forms of a state label (`tranibor:implement`, `choregos:implement`), the new one first; a label
-    under neither prefix is its own only form."""
-    return _twin_prefix(name, f"{NAME}:", f"{FORMER_NAME}:")
+def is_former_state_label(name: str) -> bool:
+    """Whether a tracker label is a state label written before 0.30.0, under the former prefix: stale,
+    removed by a state change, never read as the platform's state."""
+    return name.startswith(FORMER_STATE_LABEL_PREFIX)
 
 
-def check_names(check: str) -> tuple[str, str]:
-    """`(tranibor/<check>, choregos/<check>)`: a check run or commit status the platform posts on a pull
-    request. Both are posted for the window, because a branch protection may require the former by name."""
-    return f"{NAME}/{check}", f"{FORMER_NAME}/{check}"
+def former_state_label(name: str) -> str | None:
+    """The former form of a state label `tranibor:<state>`, `None` for any other label.
+
+    An issue whose last state change predates 0.30.0 still carries its state under the former prefix: the
+    next state change removes that label with the previous one, so the issue never shows two states.
+    Removing a label the issue does not carry changes nothing, so a replayed change stays harmless."""
+    if not is_state_label(name):
+        return None
+    return FORMER_STATE_LABEL_PREFIX + name.removeprefix(STATE_LABEL_PREFIX)
 
 
-#: The `action_id` prefix of a chat message's buttons (Slack): `tranibor:<id>`, formerly `choregos:<id>`.
-CHAT_ACTION_PREFIXES = (f"{NAME}:", f"{FORMER_NAME}:")
+def check_name(check: str) -> str:
+    """`tranibor/<check>`: a check run or commit status the platform posts on a pull request."""
+    return f"{NAME}/{check}"
+
+
+#: The `action_id` prefix of a chat message's buttons (Slack): `tranibor:<id>`.
+CHAT_ACTION_PREFIX = f"{NAME}:"
 
 
 def chat_action(action: str) -> str:
     """`tranibor:<action>`: the `action_id` the platform gives a button it posts."""
-    return f"{NAME}:{action}"
+    return f"{CHAT_ACTION_PREFIX}{action}"
 
 
 def chat_action_name(action_id: str) -> str | None:
-    """The platform's action of a button's `action_id` under either prefix (a message posted before the
-    upgrade carries the former), `None` for a button that is not the platform's."""
-    for prefix in CHAT_ACTION_PREFIXES:
-        if action_id.startswith(prefix):
-            return action_id.removeprefix(prefix)
-    return None
+    """The platform's action of a button's `action_id` (`tranibor:<action>`), `None` for a button that is
+    not the platform's. The former prefix is not the platform's since 0.32.0."""
+    return action_id.removeprefix(CHAT_ACTION_PREFIX) if action_id.startswith(CHAT_ACTION_PREFIX) else None
 
 
 #: The `clientInfo.name` the platform's MCP client announces to a server.
 MCP_CLIENT_NAME = NAME
 
-#: An internal event's type (CloudEvents `type`): `tranibor.<object>.<event>`, formerly `choregos.…`.
-#: Events are emitted under the new type only; an event stored or published under the former one is read
-#: as the new one (`event_type`), and a filter written with either spelling matches both.
+#: An internal event's type (CloudEvents `type`): `tranibor.<object>.<event>`. The rows of `events` written
+#: under the former prefix before 0.30.0 are rewritten by the migration of 0.32.0
+#: (`adb964c7b22c`), so nothing reads that prefix any more.
 EVENT_TYPE_PREFIX = f"{NAME}."
-FORMER_EVENT_TYPE_PREFIX = f"{FORMER_NAME}."
-EVENT_TYPE_PREFIXES = (EVENT_TYPE_PREFIX, FORMER_EVENT_TYPE_PREFIX)
 
 
-def event_type(value: object) -> str:
-    """The type `value` under its new name (`choregos.run.finished` -> `tranibor.run.finished`); any other
-    string as it is."""
-    text = str(value)
-    if text.startswith(FORMER_EVENT_TYPE_PREFIX):
-        return EVENT_TYPE_PREFIX + text.removeprefix(FORMER_EVENT_TYPE_PREFIX)
-    return text
+#: The former Python entry-point groups' prefix, read until 0.31.x. Since 0.32.0 nothing is loaded from
+#: those groups: a package that still registers there only is refused by name (`entry_points`), never
+#: silently left out.
+FORMER_ENTRY_POINT_PREFIX = f"{FORMER_NAME}."
 
 
-def event_type_twins(value: object) -> tuple[str, ...]:
-    """Both spellings of an event type, the new one first: what a query on stored events matches, since
-    rows written before the upgrade carry the former."""
-    return _twin_prefix(event_type(value), EVENT_TYPE_PREFIX, FORMER_EVENT_TYPE_PREFIX)
-
-
-def entry_point_groups(group: str) -> tuple[str, ...]:
-    """Both names of a Python entry-point group (`tranibor.plugins`, `choregos.plugins`), the new first."""
-    return _twin_prefix(group, f"{NAME}.", f"{FORMER_NAME}.")
+class FormerEntryPointGroupError(RuntimeError):
+    """A package registers an entry point under the former group only (ADR 0226, R9c)."""
 
 
 def entry_points(group: str) -> list[metadata.EntryPoint]:
-    """The entry points of `group` under its new name and its former one, the new group first, each name
-    once: a package installed from outside the repository may still register under the former group, and
-    one that registers under both is loaded once."""
-    found: list[metadata.EntryPoint] = []
-    seen: set[str] = set()
-    for name in entry_point_groups(group):
-        for point in metadata.entry_points(group=name):
-            if point.name not in seen:
-                seen.add(point.name)
-                found.append(point)
+    """The entry points of `group` (`tranibor.plugins`, `tranibor.migrations`, `tranibor.procedures`).
+
+    A name registered under the former group (same suffix) and not under `group` is refused with
+    `FormerEntryPointGroupError`, naming the package and the group to register under: a plugin built for
+    0.31.x or earlier that is silently not loaded would leave a platform that looks complete and is not.
+    A package that registers under both (the transition's advice) loads once, from `group`."""
+    found = list(metadata.entry_points(group=group))
+    if group.startswith(f"{NAME}."):
+        former_group = FORMER_ENTRY_POINT_PREFIX + group.removeprefix(f"{NAME}.")
+        names = {point.name for point in found}
+        stale = sorted(
+            f"{point.name} ({point.value})"
+            for point in metadata.entry_points(group=former_group)
+            if point.name not in names
+        )
+        if stale:
+            raise FormerEntryPointGroupError(
+                f"{', '.join(stale)}: registered under the entry-point group `{former_group}`, which is not "
+                f"read since 0.32.0 (ADR 0226). Register it under `{group}` and reinstall the package."
+            )
     return found

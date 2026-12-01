@@ -536,7 +536,7 @@ async def _audit(door: Door, method: str, outcome: str) -> None:
 
 
 def _pick_skill(served: list[Skill], metadata: dict[str, Any]) -> Skill:
-    # The platform's block under `metadata.tranibor`, or the former `metadata.choregos` (ADR 0226, R9c).
+    # The platform's block under `metadata.tranibor` (ADR 0226, R9c: the former key is not read since 0.32.0).
     wanted = metadata.get("skill") or wire.read_a2a_metadata(metadata).get("skill")
     if wanted is None:
         if len(served) == 1:
@@ -845,7 +845,6 @@ async def task_of(door: Door, item: WorkItem, project: Project) -> dict[str, Any
         "contextId": item.id,
         "status": {"state": state, "message": _status_message(item, state, parts)},
         "artifacts": artifacts,
-        # Under both keys until 0.32.0: a client of the previous release reads `metadata.choregos` (R9c).
         "metadata": wire.a2a_metadata(
             {
                 "work_item": item.id,

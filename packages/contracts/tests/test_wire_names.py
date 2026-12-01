@@ -119,88 +119,92 @@ def test_a_whole_marker_has_two_forms_and_is_found_under_either() -> None:
 
 
 # ─── round R9c: what the product shows, posts and loads (ADR 0226) ──────────────────────────────────
+# The former forms were read until 0.31.x; since 0.32.0 they are refused or ignored.
 
 
-def test_the_a2a_block_is_written_under_both_keys_and_read_under_either() -> None:
-    assert wire.a2a_metadata({"state": "inbox"}) == {
-        "tranibor": {"state": "inbox"},
-        "choregos": {"state": "inbox"},
-    }
+def test_the_a2a_block_is_written_and_read_under_the_new_key_only() -> None:
+    assert wire.a2a_metadata({"state": "inbox"}) == {"tranibor": {"state": "inbox"}}
     assert wire.read_a2a_metadata({"tranibor": {"skill": "new"}, "choregos": {"skill": "old"}}) == {
         "skill": "new"
     }
-    assert wire.read_a2a_metadata({"choregos": {"skill": "old"}}) == {"skill": "old"}
-    assert wire.read_a2a_metadata({"tranibor": "not a block", "choregos": {"skill": "old"}}) == {
-        "skill": "old"
-    }
+    assert wire.read_a2a_metadata({"choregos": {"skill": "old"}}) == {}, "the former key is not read"
+    assert wire.read_a2a_metadata({"tranibor": "not a block", "choregos": {"skill": "old"}}) == {}
     assert wire.read_a2a_metadata(None) == {}
 
 
-def test_a_state_label_is_written_new_and_recognised_under_either_prefix() -> None:
+def test_a_state_label_is_the_new_prefix_and_the_former_one_is_only_ever_removed() -> None:
     assert wire.state_label("inbox") == "tranibor:inbox"
-    assert wire.is_state_label("tranibor:inbox") and wire.is_state_label("choregos:inbox")
-    assert wire.is_state_label("choregos::implement") and wire.is_state_label("tranibor::implement")
+    assert wire.is_state_label("tranibor:inbox") and wire.is_state_label("tranibor::implement")
+    assert not wire.is_state_label("choregos:inbox") and not wire.is_state_label("choregos::implement")
     assert not wire.is_state_label("agent-ready") and not wire.is_state_label("source:tranibor")
-    assert wire.state_label_twins("choregos::implement") == ("tranibor::implement", "choregos::implement")
-    assert wire.state_label_twins("tranibor:inbox") == ("tranibor:inbox", "choregos:inbox")
-    assert wire.state_label_twins("agent-ready") == ("agent-ready",)
+    assert wire.is_former_state_label("choregos::implement") and not wire.is_former_state_label("agent-ready")
+    assert wire.former_state_label("tranibor:inbox") == "choregos:inbox"
+    assert wire.former_state_label("tranibor::implement") == "choregos::implement"
+    assert wire.former_state_label("choregos:inbox") is None, "a former label has no former form"
+    assert wire.former_state_label("agent-ready") is None
 
 
-def test_a_check_is_posted_under_both_names_and_a_chat_button_read_under_either() -> None:
-    assert wire.check_names("scope") == ("tranibor/scope", "choregos/scope")
+def test_a_check_is_posted_under_the_new_name_and_a_former_chat_button_is_not_the_platform_s() -> None:
+    assert wire.check_name("scope") == "tranibor/scope"
     assert wire.chat_action("approve") == "tranibor:approve"
     assert wire.chat_action_name("tranibor:approve") == "approve"
-    assert wire.chat_action_name("choregos:open") == "open"
+    assert wire.chat_action_name("choregos:open") is None
     assert wire.chat_action_name("someone-else") is None
     assert wire.MCP_CLIENT_NAME == "tranibor"
-    assert wire.COMMAND_WORDS == ("tranibor", "choregos")
+    assert wire.COMMAND_WORD == "tranibor"
 
 
-def test_an_event_type_reads_as_its_new_name_and_is_queried_under_both() -> None:
-    assert wire.event_type("choregos.run.finished") == "tranibor.run.finished"
-    assert wire.event_type("tranibor.run.finished") == "tranibor.run.finished"
-    assert wire.event_type("run.result") == "run.result"
-    assert wire.event_type_twins("choregos.release.frozen") == (
-        "tranibor.release.frozen",
-        "choregos.release.frozen",
-    )
-    assert wire.event_type_twins("tranibor.run.finished") == (
-        "tranibor.run.finished",
-        "choregos.run.finished",
-    )
+def _distribution(root: pathlib.Path, name: str, groups: list[str]) -> None:
+    info = root / f"{name}-1.0.dist-info"
+    info.mkdir()
+    (info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: {name}\nVersion: 1.0\n", encoding="utf-8")
+    sections = "".join(f"[{group}]\n{name} = {name}:{group.split('.')[0]}\n" for group in groups)
+    (info / "entry_points.txt").write_text(sections, encoding="utf-8")
 
 
-def test_both_entry_point_groups_are_read_and_a_name_registered_under_both_loads_once(
+def test_the_new_entry_point_group_is_read_and_a_name_registered_under_both_loads_once(
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    assert wire.entry_point_groups("tranibor.plugins") == ("tranibor.plugins", "choregos.plugins")
-    assert wire.entry_point_groups("choregos.migrations") == ("tranibor.migrations", "choregos.migrations")
-    for name, groups in {
-        "r9c_new": ["tranibor.r9c"],
-        "r9c_former": ["choregos.r9c"],
-        "r9c_both": ["tranibor.r9c", "choregos.r9c"],
-    }.items():
-        info = tmp_path / f"{name}-1.0.dist-info"
-        info.mkdir()
-        (info / "METADATA").write_text(
-            f"Metadata-Version: 2.1\nName: {name}\nVersion: 1.0\n", encoding="utf-8"
-        )
-        sections = "".join(f"[{group}]\n{name} = {name}:{group.split('.')[0]}\n" for group in groups)
-        (info / "entry_points.txt").write_text(sections, encoding="utf-8")
+    _distribution(tmp_path, "r9c_new", ["tranibor.r9c"])
+    _distribution(tmp_path, "r9c_both", ["tranibor.r9c", "choregos.r9c"])
     monkeypatch.syspath_prepend(str(tmp_path))
     found = wire.entry_points("tranibor.r9c")
-    assert sorted(p.name for p in found) == ["r9c_both", "r9c_former", "r9c_new"], "each name once"
-    assert next(p for p in found if p.name == "r9c_both").value == "r9c_both:tranibor", "the new group wins"
-    assert [p.name for p in wire.entry_points("choregos.r9c")] == [p.name for p in found]
+    assert sorted(p.name for p in found) == ["r9c_both", "r9c_new"], "each name once"
+    assert next(p for p in found if p.name == "r9c_both").value == "r9c_both:tranibor", "from the new group"
 
 
-@pytest.mark.parametrize("written", ["tranibor.run.finished", "choregos.run.finished"], ids=["new", "former"])
-def test_an_event_read_back_under_either_type_is_the_core_s_member(written: str) -> None:
-    """An `events` row or a notification from a replica of the previous release carries the former type."""
+def test_a_package_registered_under_the_former_group_only_is_refused_by_name(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _distribution(tmp_path, "r9c_new", ["tranibor.r9c"])
+    _distribution(tmp_path, "r9c_former", ["choregos.r9c"])
+    monkeypatch.syspath_prepend(str(tmp_path))
+    with pytest.raises(wire.FormerEntryPointGroupError) as refused:
+        wire.entry_points("tranibor.r9c")
+    message = str(refused.value)
+    assert "r9c_former (r9c_former:choregos)" in message and "r9c_new" not in message
+    assert "`choregos.r9c`" in message and "Register it under `tranibor.r9c`" in message
+
+
+def test_an_event_is_read_back_under_the_new_type_only() -> None:
+    """The `events` rows written under the former prefix are rewritten by 0.32.0's migration; a type under the
+    former prefix is refused like any type that does not match (ADR 0226, R9c)."""
+    from pydantic import ValidationError
     from tranibor_contracts import EVENT_TYPES, ChoregosEvent, EventType, TraniborEvent
+    from tranibor_contracts.open_lists import STORED
 
-    assert EVENT_TYPES.check(written) is EventType.RUN_FINISHED
-    event = TraniborEvent.model_validate({"source": "/choregos/api", "type": written, "data": {}})
+    assert EVENT_TYPES.check("tranibor.run.finished") is EventType.RUN_FINISHED
+    event = TraniborEvent.model_validate(
+        {"source": "/tranibor/api", "type": "tranibor.run.finished", "data": {}}
+    )
     assert event.type == EventType.RUN_FINISHED == "tranibor.run.finished"
     assert TraniborEvent.emit(EventType.RUN_FINISHED).type == "tranibor.run.finished", "emitted new only"
-    assert ChoregosEvent is TraniborEvent, "the former class name is the same class (ADR 0226, until 0.32.0)"
+    with pytest.raises(ValueError, match="unknown event type"):
+        EVENT_TYPES.check("choregos.run.finished")
+    with pytest.raises(ValidationError):
+        TraniborEvent.model_validate(
+            {"source": "/tranibor/api", "type": "choregos.run.finished", "data": {}}, context={STORED: True}
+        )
+    with pytest.raises(ValueError, match="must match"):
+        EVENT_TYPES.declare("choregos.r9c.declared", plugin="r9c")
+    assert ChoregosEvent is TraniborEvent, "the former class name is another round's (ADR 0226)"

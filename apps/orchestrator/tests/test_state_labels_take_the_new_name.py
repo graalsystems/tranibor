@@ -1,10 +1,10 @@
-"""A state change writes its label under the new prefix and removes the previous one under either prefix
-(ADR 0226, R9c).
+"""A state change writes its label under the new prefix and removes the previous one (ADR 0226, R9c).
 
-Tracker labels are stored state at the tracker: an issue labelled before 0.30.0 carries `choregos:<state>`.
-`mirror_state` names, beside the new label, every state label the issue may still carry for the previous
-state and the former twin of the new one, so that no tracker (GitHub, GitLab's scoped labels, Jira, Azure
-Boards, a plugin's) leaves two states on an issue. Replayed, it asks for the same thing again (ADR 0008).
+Tracker labels are stored state at the tracker: an issue whose last state change predates 0.30.0 still
+carries `choregos:<state>`. Since 0.32.0 the former prefix is neither read as a state nor written, but
+`mirror_state` still names, beside the new label, the former form of the previous state's label and of the
+new one, so that no tracker (GitHub, GitLab's scoped labels, Jira, Azure Boards, a plugin's) leaves two
+states on such an issue: removing a label is harmless. Replayed, it asks for the same thing again (ADR 0008).
 """
 
 from __future__ import annotations
@@ -76,5 +76,17 @@ async def test_a_state_that_sets_no_label_removes_none_and_a_workflow_s_own_labe
     from tranibor_orchestrator.activities.tracker import _stale_state_labels
 
     assert _stale_state_labels(None, "tranibor:inbox") == []
-    assert _stale_state_labels("agent-ready", "choregos:inbox") == ["choregos:inbox", "tranibor:inbox"]
     assert _stale_state_labels("tranibor:done", "agent-ready") == ["choregos:done"]
+
+
+async def test_the_former_prefix_is_only_ever_removed_never_written() -> None:
+    """A previous label a workflow still declares under the former prefix goes on the next change, and no
+    label of the former prefix is ever the one written, nor twinned into `tranibor:` (it is not read)."""
+    from tranibor_orchestrator.activities.tracker import _stale_state_labels
+
+    assert _stale_state_labels("agent-ready", "choregos:inbox") == ["choregos:inbox"]
+    assert _stale_state_labels("tranibor:review", "choregos::implement") == [
+        "choregos::implement",
+        "choregos:review",
+    ]
+    assert _stale_state_labels("choregos:review", "tranibor:inbox") == ["choregos:inbox", "tranibor:inbox"]

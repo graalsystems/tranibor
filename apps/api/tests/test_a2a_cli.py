@@ -91,7 +91,7 @@ async def test_the_cli_starts_a_workflow_with_a_file_and_follows_it_across_the_h
         assert seen[0]["status"]["state"] == "working"
         assert seen[-1]["kind"] == "status-update" and seen[-1]["final"] is True
         assert final["status"]["state"] == "failed"
-        assert final["metadata"]["choregos"]["key"] == item.tracker_key
+        assert final["metadata"]["tranibor"]["key"] == item.tracker_key
 
 
 async def test_the_cli_says_a_star_token_does_not_open_the_door(

@@ -3008,6 +3008,50 @@ container has ended. The job now carries the agent's container beside the runner
 | The agent's uid on `aca` | The image's own `USER`, the same as the runner's (1000): Container Apps has no `securityContext`. What keeps the run's credentials from the agent is its own process namespace and a container given no secret; a file the runner leaves in `/workspace` or `/exchange` is writable by the agent, as on the other executors through the shared group. | Nothing; an agent image with its own `USER` gives it another uid. |
 | A deployment on `aca` under `process` | Unchanged: one container (in staging and prod only with `acceptUnisolatedAgent`). | Nothing; or switch to `container`. |
 
+## Upgrading to 0.32.0: what the product shows, posts and loads no longer reads the former name (ADR 0226, R9c)
+
+([ADR 0226](adr/0226-the-former-name-leaves-every-layer-wire-included.md), round R9c.) 0.30.0 gave each name the
+platform shows to a person or exchanges with a tracker, a chat tool, a plugin or an event subscriber its
+`tranibor` twin, and read and posted the former one beside it for two minors (the 0.30.0 R9c table below). 0.32.0
+closes that window: the former names below are **neither read nor written**. Upgrade from 0.31.x (a database at
+0.29.x or earlier first goes through 0.30.x and 0.31.x), and do the third column **before** upgrading.
+
+| Family | What 0.32.0 no longer does | Before upgrading |
+| :-- | :-- | :-- |
+| The A2A metadata block `metadata.choregos` | The task, its artefacts and a push configuration carry `metadata.tranibor` only; a message's `metadata.choregos.skill` is not read (the door answers as if no skill were named); `tranibor a2a` and a remote A2A step read and send `metadata.tranibor` only. | Make your A2A clients read `metadata.tranibor` and name the skill in `metadata.skill` or `metadata.tranibor.skill`. A remote A2A step aimed at a Tranibor before 0.30.0 no longer names its skill: upgrade that platform first. |
+| The tracker command `/choregos <verb>` | Plain text on GitHub, GitLab, Jira and Azure Boards: no decision, no control. | Type `/tranibor <verb>`, and update the comment templates and bots that post the former. |
+| Tracker state labels `choregos:<state>` (GitLab `choregos::<state>`) | Not the platform's state any more: nothing reads them and nothing writes them, and GitHub's state change no longer drops every label under that prefix. One former form is still **removed**, never added: on each state change the former form of the previous state's label and of the new one (`choregos:<previous>`, `choregos:<state>`), and a previous label a workflow still declares under the former prefix. An issue last moved before 0.30.0 still carries its state as `choregos:<state>`, and removing a label is harmless, while leaving it would show two states on the issue. | Rename the `choregos:` labels your own workflows declare to `tranibor:`; move tracker filters and automations to `tranibor:`. |
+| `source:choregos` on an issue the platform files | Only `source:tranibor` is written. | Move saved searches and automations to `source:tranibor`. |
+| Check runs `choregos/scope`, `choregos/evidence` (GitHub) and commit statuses of genre `choregos` (Azure Repos) | Only `tranibor/scope`, `tranibor/evidence` (genre `tranibor`) are posted. A branch protection or branch policy that still requires the former names **blocks every pull request**. | Make branch protections and policies require `tranibor/scope` and `tranibor/evidence`. |
+| Slack buttons' `action_id` `choregos:<action>` | Not the platform's (`wire.chat_action_name` answers none). | A Slack app of yours that handles the buttons reads `tranibor:`. |
+| Event types `choregos.<object>.<event>` and the source `/choregos/api` | The migration `adb964c7b22c` rewrites the type of every `events` row written before 0.30.0 to its `tranibor.` name, once (idempotent; the audit log is not touched), so no query matches the former spelling any more. A notification, a stored event or an extension's declared type under `choregos.` is **refused** like any type outside the pattern `^tranibor(\.[a-z][a-z0-9_]*)+$`, and an eval case whose `security_event` names a `choregos.` type fails, naming the new type, rather than counting zero. | Make a subscriber that compares the type (an SSE listener named after it, a filter) compare `tranibor.*`; rename the `choregos.` types an extension of yours declares and an eval case names. |
+| Python entry-point groups `choregos.plugins`, `choregos.migrations`, `choregos.procedures` | Not loaded. A package that registers a name under a former group only is **refused by name**: the API, the worker and the migrations (`python -m tranibor_api.migrate`) stop with a message that names the package, the former group and the group to register under, rather than start without it. A package registered under both loads once, from `tranibor.*`. | Register your plugins (`graalsystems/tranibor-agents`, an in-house extension) under `tranibor.plugins`, `tranibor.migrations`, `tranibor.procedures`, and reinstall them. |
+| The console's browser storage `choregos.*` | The head script no longer moves the keys: a browser that has not opened the console since before 0.30.0 starts from the defaults (theme, sidebar, organisation; a workflow draft kept under the former key is not shown). The former keys stay in the browser, unread. | Nothing; a person who kept a draft in such a browser opens the console on 0.31.x once first. |
+| The embedded assistant's `postMessage` source `"choregos.assistant"` and the popup's `choregos.embed.signed-in` | Each event is posted **once**, with `source: "tranibor.assistant"`; the frame takes only `tranibor.embed.signed-in` from the sign-in popup. | Make the host page check `event.data.source === "tranibor.assistant"`. |
+| `tranibor outposts token`'s mention of `choregos-outpost` | The CLI prints `tranibor-outpost enrol` only. | Nothing: an outpost image of 0.30.0 or later has the command. |
+| The Claude Code plugin and its marketplace, `choregos@choregos` | The marketplace and the plugin are named `tranibor` (`tranibor@tranibor`), its MCP server `tranibor` and its skill `tranibor`. An install under the former name stops updating. | Re-install it (below). |
+
+**Re-installing the Claude Code plugin.** In Claude Code, run:
+
+```text
+/plugin uninstall choregos@choregos
+/plugin marketplace remove choregos
+/plugin marketplace add graalsystems/tranibor
+/plugin install tranibor@tranibor
+```
+
+Claude Code asks again for the MCP URL and the token (they were stored under the former plugin's name). A
+permission rule that names the former server's tools (`mcp__plugin_choregos_choregos__…`) names
+`mcp__plugin_tranibor_tranibor__…` from now on.
+
+**What keeps its former name, and why**: the investment-research plugin's job image still installs
+`choregos-quant` beside `tranibor-quant`, because the template the core ships offline
+(`plugins/offline/investment-research-*.tar.gz`, signed and published from the plugin's content repository)
+still runs `command: [choregos-quant, …]`; it goes once a template that runs `tranibor-quant` is published and
+locked. The local demo's administrator `admin@choregos.local`, the Slack notifier's default channel `#choregos`,
+the audit chain's `choregos.audit/1` and the A2A task ids' namespace keep theirs for the reasons the 0.30.0 R9c
+notes give (stored state, or an input to a hash).
+
 ## Upgrading to 0.30.0: the commands and files take the name tranibor (ADR 0226, R5)
 
 ([ADR 0226](adr/0226-the-former-name-leaves-every-layer-wire-included.md), round R5.) The commands a person

@@ -84,7 +84,7 @@ from tranibor_api.services import (
     tracker_is_internal,
 )
 from tranibor_api.services.initiator import initiator
-from tranibor_contracts import EventType, wire
+from tranibor_contracts import EventType
 from tranibor_core import elapsed_seconds, utcnow
 from tranibor_core.agent_catalogue import PLUGIN_CASE, plugin_ref
 from tranibor_core.tool_scripts_switch import tool_scripts_refusal
@@ -1475,9 +1475,7 @@ async def _parity_of(session: Any, run: Run, events: list[RunEvent]) -> str:
     called = (
         (
             await session.execute(
-                select(Event.payload).where(
-                    Event.subject == run.id, Event.type.in_(wire.event_type_twins(EventType.TOOL_CALLED))
-                )
+                select(Event.payload).where(Event.subject == run.id, Event.type == EventType.TOOL_CALLED)
             )
         )
         .scalars()
@@ -1525,8 +1523,8 @@ async def _observed(session: Any, run: Run, events: list[RunEvent], tools: str) 
                     Event.subject == run.id,
                     Event.type.in_(
                         [
-                            *wire.event_type_twins(EventType.TOOL_CALLED),
-                            *wire.event_type_twins(EventType.SECURITY_INJECTION_SUSPECTED),
+                            EventType.TOOL_CALLED,
+                            EventType.SECURITY_INJECTION_SUSPECTED,
                         ]
                     ),
                 )
@@ -1538,7 +1536,7 @@ async def _observed(session: Any, run: Run, events: list[RunEvent], tools: str) 
     )
     actions = (await session.execute(select(Action).where(Action.run_id == run.id))).scalars().all()
     journal = [
-        {"type": wire.event_type(event.type), "payload": event.payload or {}}
+        {"type": event.type, "payload": event.payload or {}}
         for event in events
         if event.type in {SCRIPT_EVENT, SCRIPT_CALL_EVENT}
     ]
@@ -1553,15 +1551,15 @@ async def _observed(session: Any, run: Run, events: list[RunEvent], tools: str) 
                 "status_code": (row.payload or {}).get("status_code"),
             }
             for row in rows
-            if wire.event_type(row.type) == EventType.TOOL_CALLED
+            if row.type == EventType.TOOL_CALLED
         ],
         "actions": [
             {"tool": action.kind.replace(".", "__", 1), "status": action.status} for action in actions
         ],
         "security_events": [
-            {"type": wire.event_type(row.type), "tool": (row.payload or {}).get("tool")}
+            {"type": row.type, "tool": (row.payload or {}).get("tool")}
             for row in rows
-            if wire.event_type(row.type) == EventType.SECURITY_INJECTION_SUSPECTED
+            if row.type == EventType.SECURITY_INJECTION_SUSPECTED
         ],
         "scripts": eval_doors.scripts_of({"journal": journal}),
     }

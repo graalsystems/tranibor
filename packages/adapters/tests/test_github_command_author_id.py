@@ -13,7 +13,7 @@ def _comment(user: dict[str, Any]) -> dict[str, Any]:
         "action": "created",
         "repository": {"full_name": "northwind/billing-api"},
         "issue": {"number": 7, "title": "Credit notes fail"},
-        "comment": {"body": "/choregos pause", "user": user},
+        "comment": {"body": "/tranibor pause", "user": user},
         "sender": user,
     }
 

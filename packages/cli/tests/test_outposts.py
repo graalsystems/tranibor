@@ -264,8 +264,8 @@ def test_token_prints_the_token_once_its_expiry_the_policy_lines_and_the_enrol_c
     )
     assert policy == {"control_plane": "https://outposts.example.com", "door_keys": KEYS}
     assert f"tranibor-outpost enrol --token {TOKEN}" in lines, "the command, ready to run"
-    # An outpost installed before 0.30.0 has the daemon under its former name only (ADR 0226, R9c).
-    assert any("former name, choregos-outpost" in line for line in lines)
+    # The former daemon's name is not printed since 0.32.0 (ADR 0226, R9c): an outpost upgrades first.
+    assert not any("former name" in line for line in lines)
     assert "/etc/choregos-outpost/policy.yaml" in issued.output
     assert "Administration → Outposts → factory-floor" in issued.output
     assert "only if the fingerprint shown there is that one" in issued.output

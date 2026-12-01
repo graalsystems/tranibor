@@ -492,9 +492,8 @@ def _content_digest(root: Path) -> str:
 
 
 def installed_extensions() -> frozenset[str]:
-    """The extensions this deployment installed: the names of the `tranibor.plugins` entry points (and of the
-    former `choregos.plugins`), which the API and the worker load at start-up (and refuse to start without,
-    `load_extensions`)."""
+    """The extensions this deployment installed: the names of the `tranibor.plugins` entry points, which the
+    API and the worker load at start-up (and refuse to start without, `load_extensions`)."""
     from tranibor_adapters import EXTENSION_GROUP
     from tranibor_contracts import wire
 

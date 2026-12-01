@@ -8,7 +8,7 @@ code into an Apache-2.0 tree.
 
 The direction of the dependency is the only one that works: **the enterprise knows the core, the
 core does not know the enterprise**. That is what lets the enterprise edition plug in through the
-`choregos.plugins` entry points without the core having to know it exists.
+`tranibor.plugins` entry points without the core having to know it exists.
 
 Three properties, and the third is the one that would be forgotten: the core must not mention the
 enterprise edition in a string that a dynamic `import` would read either.
@@ -61,7 +61,7 @@ def test_the_core_never_imports_the_enterprise_edition() -> None:
         "the core imports the enterprise edition:\n  "
         + "\n  ".join(offenders)
         + "\nThe direction of the dependency is the reverse: the enterprise plugs in through the "
-        "`choregos.plugins` entry points (ADR 0024)."
+        "`tranibor.plugins` entry points (ADR 0024)."
     )
 
 

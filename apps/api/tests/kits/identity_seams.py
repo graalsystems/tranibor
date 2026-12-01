@@ -56,7 +56,7 @@ def identity_extension(tmp_path: pathlib.Path) -> Iterator[Any]:
         "Metadata-Version: 2.1\nName: identity_extension\nVersion: 0.1.0\n", encoding="utf-8"
     )
     (info / "entry_points.txt").write_text(
-        "[choregos.plugins]\nidentity_extension = identity_extension:plug_in\n", encoding="utf-8"
+        "[tranibor.plugins]\nidentity_extension = identity_extension:plug_in\n", encoding="utf-8"
     )
     sys.path.insert(0, str(root))
     try:

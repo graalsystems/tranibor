@@ -20,7 +20,7 @@ requires-python = ">=3.12,<3.13"
 # The core is NOT a dependency: the EE image is built FROM the CE image.
 dependencies = []
 
-[project.entry-points."choregos.plugins"]
+[project.entry-points."tranibor.plugins"]
 choregos-ee = "choregos_ee:brancher"
 
 [build-system]

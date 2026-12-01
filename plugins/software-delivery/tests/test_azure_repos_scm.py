@@ -370,9 +370,7 @@ async def test_a_commit_status_names_the_verdict_and_the_perimeter(server: FakeA
     assert "secrets/a" in status["description"]
     await scm.create_check_run("r", sha, "tranibor/evidence", "success", "ok")
     assert server.commit_statuses[1]["state"] == "succeeded"
-    # The former name a branch policy may still require keeps its genre until 0.32.0 (ADR 0226, R9c).
-    await scm.create_check_run("r", sha, "choregos/scope", "failure", "out of scope")
-    assert server.commit_statuses[2]["context"] == {"name": "choregos/scope", "genre": "choregos"}
+    assert len(server.commit_statuses) == 2, "one status per check: the former twin is not posted (R9c)"
 
 
 async def test_mint_token_hands_out_the_run_token_or_refuses(server: FakeAzureDevOpsServer) -> None:

@@ -77,28 +77,44 @@ async def test_a_state_replaces_the_scoped_label_and_keeps_the_others() -> None:
         {
             ("GET", f"/repos/{REPO}/issues/12"): (
                 200,
-                {"labels": [{"name": "choregos:inbox"}, {"name": "agent-ready"}, {"name": "bug"}]},
+                {"labels": [{"name": "tranibor:inbox"}, {"name": "agent-ready"}, {"name": "bug"}]},
             ),
             ("PUT", f"/repos/{REPO}/issues/12/labels"): (200, {}),
         }
     )
     await tracker(wire).set_state(
-        f"{REPO}#12", TrackerStateMapping(label="choregos:in_progress", remove_labels=["agent-ready"])
+        f"{REPO}#12", TrackerStateMapping(label="tranibor:in_progress", remove_labels=["agent-ready"])
     )
-    assert wire.body(-1) == {"labels": ["bug", "choregos:in_progress"]}
+    assert wire.body(-1) == {"labels": ["bug", "tranibor:in_progress"]}
 
 
-@pytest.mark.parametrize("held", ["tranibor:inbox", "choregos:inbox"], ids=["new", "former"])
-async def test_a_new_state_label_replaces_a_state_label_under_either_prefix(held: str) -> None:
-    """ADR 0226, R9c: an issue labelled before 0.30.0 has `choregos:<state>`; the next state removes it."""
+async def test_a_new_state_label_replaces_the_state_label() -> None:
     wire = Wire(
         {
-            ("GET", f"/repos/{REPO}/issues/12"): (200, {"labels": [{"name": held}, {"name": "bug"}]}),
+            ("GET", f"/repos/{REPO}/issues/12"): (
+                200,
+                {"labels": [{"name": "tranibor:inbox"}, {"name": "bug"}]},
+            ),
             ("PUT", f"/repos/{REPO}/issues/12/labels"): (200, {}),
         }
     )
     await tracker(wire).set_state(f"{REPO}#12", TrackerStateMapping(label="tranibor:in_progress"))
     assert wire.body(-1) == {"labels": ["bug", "tranibor:in_progress"]}, "one state label, never two"
+
+
+async def test_a_former_state_label_is_not_the_platform_s_and_goes_only_when_named() -> None:
+    """ADR 0226, R9c: since 0.32.0 `choregos:<state>` is not read as a state; an issue last moved before
+    0.30.0 loses it because `mirror_state` names it in `remove_labels`, and another former label stays."""
+    labels = [{"name": "choregos:inbox"}, {"name": "choregos:other"}, {"name": "bug"}]
+    wire = Wire(
+        {
+            ("GET", f"/repos/{REPO}/issues/12"): (200, {"labels": labels}),
+            ("PUT", f"/repos/{REPO}/issues/12/labels"): (200, {}),
+        }
+    )
+    mapping = TrackerStateMapping(label="tranibor:in_progress", remove_labels=["choregos:inbox"])
+    await tracker(wire).set_state(f"{REPO}#12", mapping)
+    assert wire.body(-1) == {"labels": ["choregos:other", "bug", "tranibor:in_progress"]}
 
 
 async def test_a_replayed_state_adds_its_label_once() -> None:
@@ -458,23 +474,23 @@ def test_the_webhook_signature_is_verified_in_constant_time() -> None:
     )
 
 
-def test_the_command_is_read_under_its_new_word_and_its_former_one() -> None:
-    """ADR 0226, R9c: `/tranibor <verb>`, and until 0.32.0 the former `/choregos <verb>`."""
+def test_the_command_is_read_under_its_new_word_only() -> None:
+    """ADR 0226, R9c: `/tranibor <verb>`; the former word is plain text since 0.32.0, never a decision."""
     assert parse_command("thanks\n/tranibor approve") == {"verb": "approve", "argument": ""}
     assert parse_command("/Tranibor pause now") == {"verb": "pause", "argument": "now"}
-    assert parse_command("/choregos stop") == {"verb": "stop", "argument": ""}
+    assert parse_command("/choregos stop") is None and parse_command("/Choregos approve") is None
     assert parse_command("/tranibors approve") is None and parse_command("/tranibor fly") is None
 
 
 def test_commands_in_comments_become_decisions() -> None:
-    assert parse_command("merci\n/choregos approve") == {"verb": "approve", "argument": ""}
-    assert parse_command("/Choregos reject trop large") == {"verb": "reject", "argument": "trop large"}
-    assert parse_command("/choregos fly") is None
+    assert parse_command("thanks\n/tranibor approve") == {"verb": "approve", "argument": ""}
+    assert parse_command("/Tranibor reject too large") == {"verb": "reject", "argument": "too large"}
+    assert parse_command("/tranibor fly") is None
     payload = {
         "action": "created",
         "repository": {"full_name": REPO},
         "issue": {"number": 12},
-        "comment": {"body": "/choregos answer oui, en euros", "user": {"login": "marie"}},
+        "comment": {"body": "/tranibor answer yes, in euros", "user": {"login": "marie"}},
         "sender": {"login": "marie"},
     }
     events = parse_github_event("issue_comment", "d-1", payload)

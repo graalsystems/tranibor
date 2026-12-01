@@ -64,7 +64,7 @@ async def test_reading_a_ticket_with_metadata(block: str) -> None:
                 "title": "Avoirs",
                 "description": description,
                 "state": "opened",
-                "labels": ["agent-ready", "choregos::implement"],
+                "labels": ["agent-ready", "tranibor::implement"],
                 "web_url": "https://gitlab.com/northwind/billing-api/-/issues/12",
                 "author": {"username": "augustin"},
                 "assignees": [{"username": "marie"}],
@@ -104,12 +104,12 @@ async def test_the_state_goes_through_a_scoped_label() -> None:
 
     await tracker(handler).set_state(
         f"{PROJECT}#12",
-        TrackerStateMapping(label="choregos::verifying", remove_labels=["choregos::implement"]),
+        TrackerStateMapping(label="tranibor::verifying", remove_labels=["tranibor::implement"]),
     )
 
     assert sent_body == {
-        "add_labels": "choregos::verifying",
-        "remove_labels": "choregos::implement",
+        "add_labels": "tranibor::verifying",
+        "remove_labels": "tranibor::implement",
     }
 
 
@@ -277,7 +277,7 @@ def test_a_command_in_a_note_becomes_a_decision() -> None:
         _payload(
             object_kind="note",
             issue={"iid": 12},
-            object_attributes={"note": "/choregos reject too risky", "url": "https://x#note_1"},
+            object_attributes={"note": "/tranibor reject too risky", "url": "https://x#note_1"},
         ),
     )
     assert [e.type for e in events] == [
@@ -293,7 +293,7 @@ def test_a_note_outside_a_ticket_is_ignored() -> None:
     events = parse_gitlab_event(
         "Note Hook",
         "u-6",
-        _payload(object_kind="note", object_attributes={"note": "/choregos approve"}),
+        _payload(object_kind="note", object_attributes={"note": "/tranibor approve"}),
     )
     assert events == []
 

@@ -13,7 +13,7 @@ import {
   targetOrigins,
   type EmbedEventType,
 } from "@/lib/embed";
-import { clearEmbedToken, embedHeaders, setEmbedToken, SIGNED_IN_MESSAGES } from "@/lib/embed-token";
+import { clearEmbedToken, embedHeaders, setEmbedToken, SIGNED_IN_MESSAGE } from "@/lib/embed-token";
 import { storedName } from "@/lib/stored-names";
 import type { Conversation, ConversationAction } from "@/lib/types";
 
@@ -180,7 +180,7 @@ export function EmbeddedAssistant({
         event.origin === window.location.origin &&
         typeof data === "object" &&
         data !== null &&
-        SIGNED_IN_MESSAGES.includes(String((data as { type?: unknown }).type))
+        (data as { type?: unknown }).type === SIGNED_IN_MESSAGE
       ) {
         const { token, expires_in } = data as { token?: unknown; expires_in?: unknown };
         if (typeof token === "string" && typeof expires_in === "number") setEmbedToken(token, expires_in);

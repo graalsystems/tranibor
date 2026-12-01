@@ -64,7 +64,7 @@ def _install(root: pathlib.Path, name: str, source: str) -> None:
     info = root / f"{name}-0.1.0.dist-info"
     info.mkdir()
     (info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: {name}\nVersion: 0.1.0\n", encoding="utf-8")
-    (info / "entry_points.txt").write_text(f"[choregos.plugins]\n{name} = {name}:attach\n", encoding="utf-8")
+    (info / "entry_points.txt").write_text(f"[tranibor.plugins]\n{name} = {name}:attach\n", encoding="utf-8")
 
 
 def _extension(tmp_path: pathlib.Path, name: str, source: str) -> Iterator[None]:

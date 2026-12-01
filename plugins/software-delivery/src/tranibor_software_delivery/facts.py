@@ -37,10 +37,12 @@ from tranibor_core.gates import (
 
 from .gates import ADR_PATTERN, DIFF_GATES, PULL_REQUEST_GATES, DeliveryFacts
 
-#: The check-runs the verdicts are published as on the pull request (S3-05): `tranibor/<check>`, and until
-#: 0.32.0 the former `choregos/<check>` beside it, with the same verdict, because a branch protection may
-#: require the former by name (ADR 0226, R9c).
-CHECK_RUNS = {"scope_respected": wire.check_names("scope"), "evidence_present": wire.check_names("evidence")}
+#: The check-runs the verdicts are published as on the pull request (S3-05): `tranibor/<check>` (ADR 0226,
+#: R9c: the former twin is not posted since 0.32.0).
+CHECK_RUNS = {
+    "scope_respected": (wire.check_name("scope"),),
+    "evidence_present": (wire.check_name("evidence"),),
+}
 
 
 async def read_delivery_facts(request: ProviderRequest) -> Mapping[str, Any]:
@@ -344,8 +346,8 @@ def added_text_of(patch: str) -> str:
 
 
 async def _publish_check_runs(scm: Any, repo: str, item: Any, outcomes: Any, head: str) -> None:
-    """Check-runs `tranibor/scope` and `tranibor/evidence` (S3-05), each also under its former name until
-    0.32.0 (ADR 0226, R9c): the verdict is visible in the PR,
+    """Check-runs `tranibor/scope` and `tranibor/evidence` (S3-05, ADR 0226 R9c): the verdict is visible in
+    the PR,
     on the work item's target repository (ADR 0124), on the commit it was given on (`head`, ADR
     0171) — never on a commit a run declared."""
     if not item.pr_url or not hasattr(scm, "create_check_run"):

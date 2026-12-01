@@ -93,7 +93,8 @@ async def test_a_github_project_files_the_issue_then_the_work_item(
     key = created.json()["tracker_key"]
     assert key == "billing-api#1" and tracker.calls[0] == ("create_item", key)
     issue = tracker.items[key]
-    assert {"source:tranibor", "source:choregos", "team:identity"} <= set(issue.labels)
+    assert {"source:tranibor", "team:identity"} <= set(issue.labels)
+    assert "source:choregos" not in issue.labels, "not written since 0.32.0 (ADR 0226, R9c)"
     assert "agent-ready" not in issue.labels
     assert "Filed from Tranibor by admin@northwind.dev" in issue.body and issue.body.startswith("Please.")
     body = created.json()

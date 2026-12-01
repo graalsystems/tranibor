@@ -3,7 +3,7 @@
 
 This is **the prerequisite of milestone E4** and of decision D-E1 (the enterprise edition lives in
 a separate private repository). The whole edifice rests on one sentence: "the `choregos-ee`
-package installs alongside, declares itself through a `choregos.plugins` entry point, and the
+package installs alongside, declares itself through a `tranibor.plugins` entry point, and the
 platform does the rest without being patched". As long as nobody has tried it, that sentence is
 an intention.
 
@@ -84,7 +84,7 @@ def _install(root: pathlib.Path, name: str, source: str) -> None:
     info = root / f"{name}-0.1.0.dist-info"
     info.mkdir()
     (info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: {name}\nVersion: 0.1.0\n", encoding="utf-8")
-    (info / "entry_points.txt").write_text(f"[choregos.plugins]\n{name} = {name}:attach\n", encoding="utf-8")
+    (info / "entry_points.txt").write_text(f"[tranibor.plugins]\n{name} = {name}:attach\n", encoding="utf-8")
 
 
 @pytest.fixture

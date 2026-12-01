@@ -139,7 +139,7 @@ async def test_a_state_s_wait_starts_when_the_item_entered_it_not_when_it_was_fi
             return Event(
                 project_id=project["id"],
                 work_item_id=moved.id,
-                type="choregos.workitem.state_changed",
+                type="tranibor.workitem.state_changed",
                 payload={"from": "x", "to": to},
                 ts=now - ago,
             )

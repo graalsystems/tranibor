@@ -88,7 +88,7 @@ async def _life_of_the_work_item(project: dict[str, Any], item: dict[str, Any]) 
                 Event(
                     project_id=project["id"],
                     work_item_id=item["id"],
-                    type="choregos.workitem.state_changed",
+                    type="tranibor.workitem.state_changed",
                     subject=item["tracker_key"],
                     payload={"from": source, "to": target, "reason": reason},
                     ts=next(instant),

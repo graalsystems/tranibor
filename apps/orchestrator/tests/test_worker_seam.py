@@ -81,7 +81,7 @@ def extension(tmp_path: pathlib.Path) -> Iterator[Any]:
         "Metadata-Version: 2.1\nName: extension_clock\nVersion: 0.1.0\n", encoding="utf-8"
     )
     (info / "entry_points.txt").write_text(
-        "[choregos.plugins]\nextension_clock = extension_clock:plug_in\n", encoding="utf-8"
+        "[tranibor.plugins]\nextension_clock = extension_clock:plug_in\n", encoding="utf-8"
     )
     sys.path.insert(0, str(root))
     tracker = queues.ACTIVITIES_BY_QUEUE["tracker"]

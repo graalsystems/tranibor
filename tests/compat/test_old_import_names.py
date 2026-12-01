@@ -252,10 +252,9 @@ def test_every_package_has_its_shim_distribution() -> None:
         assert real["project"]["version"] == project["project"]["version"], "one version everywhere"
 
 
-def test_the_old_console_scripts_and_plugin_groups_are_still_read() -> None:
+def test_the_old_console_scripts_are_still_read_and_the_plugin_groups_moved() -> None:
     """R2 kept the `choregos` command beside `tranibor`; R9c of ADR 0226 moved the entry-point groups to
-    `tranibor.*` and loads the former ones beside them until 0.32.0 (a plugin installed from outside the
-    repository may still register under them)."""
+    `tranibor.*`, and since 0.32.0 refuses a package that registers under the former ones only."""
     cli = tomllib.loads((ROOT / "packages/cli/pyproject.toml").read_text())["project"]["scripts"]
     assert cli == {"tranibor": "tranibor_cli.main:main", "choregos": "tranibor_cli.main:main"}
     from tranibor_adapters import EXTENSION_GROUP
@@ -263,5 +262,4 @@ def test_the_old_console_scripts_and_plugin_groups_are_still_read() -> None:
     from tranibor_contracts import wire
 
     assert (EXTENSION_GROUP, MIGRATIONS_GROUP) == ("tranibor.plugins", "tranibor.migrations")
-    assert wire.entry_point_groups(EXTENSION_GROUP) == ("tranibor.plugins", "choregos.plugins")
-    assert wire.entry_point_groups(MIGRATIONS_GROUP) == ("tranibor.migrations", "choregos.migrations")
+    assert wire.FORMER_ENTRY_POINT_PREFIX + EXTENSION_GROUP.removeprefix("tranibor.") == "choregos.plugins"

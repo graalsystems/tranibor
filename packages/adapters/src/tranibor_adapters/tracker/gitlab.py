@@ -130,7 +130,7 @@ class GitLabTracker:
 
     async def set_state(self, key: str, state_mapping: TrackerStateMapping) -> None:
         """A scoped label `tranibor::<state>`: GitLab itself guarantees the exclusivity within one scope;
-        the previous state's label under the former scope (`choregos::<state>`, before 0.30.0) is in
+        the previous state's label under the former scope (an issue last moved before 0.30.0) is in
         `remove_labels` (ADR 0226, R9c)."""
         iid = self._iid(key)
         payload: dict[str, Any] = {}

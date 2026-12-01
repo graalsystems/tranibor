@@ -127,11 +127,6 @@ KEPT = (
         "the OIDC client, the MCP audience and the Keycloak clients the chart and the API default to",
     ),
     _kept(
-        r"\bchoregos@choregos\b",
-        "the Claude Code plugin and its marketplace, published from this repository: each install is stored"
-        " under that key and a marketplace has one name (R9c notes)",
-    ),
-    _kept(
         r"`admin@choregos\.local`",
         "the local demo's administrator: the local install's database holds that user and its memberships"
         " (R9c)",
@@ -206,6 +201,8 @@ def test_every_kept_name_is_still_shown(kept: Kept) -> None:
         "the release train's `choregos.release.*` events",
         "run `choregos-quant` in the plugin's job image",
         'label: "choregos:inbox"',
+        # Round R9c, 0.32.0: the Claude Code plugin and its marketplace moved to `tranibor@tranibor`.
+        "/plugin install choregos@choregos",
     ],
 )
 def test_the_site_check_refuses_a_name_that_has_its_twin(line: str) -> None:
@@ -216,4 +213,3 @@ def test_the_site_check_refuses_a_name_that_has_its_twin(line: str) -> None:
 def test_the_site_check_lets_a_kept_name_through() -> None:
     assert unexplained("host/secrets.md", "| `choregos-api-secrets` (`global.apiSecretRef`) |") == []
     assert unexplained("get-started.md", "administrator, `admin@choregos.local`, already filled in.") == []
-    assert unexplained("integrate/mcp.md", "/plugin install choregos@choregos") == []
