@@ -1,5 +1,7 @@
 # 0030 — A door for external MCP clients, inside the API
 
+> **Note (S63-59, 2026-11-30)**: point 5 also holds for an assistant's discussion; see [ADR 0163](0163-a-client-prepares-a-person-s-decision-the-person-decides.md), Amendment 1.
+
 - **Status**: accepted, 2026-10-05; amended 2026-10-06 (§7, the registered clients the page shows)
 - **Concerns**: the API process, API tokens, the ontology plugin's generated tools, the console,
   the chart's ingress; follows [ADR 0029](0029-a-platform-for-governed-agents.md)
