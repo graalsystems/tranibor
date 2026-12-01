@@ -4627,6 +4627,14 @@ paths:
         need to a console approval), not_available, launch_rebound (the launch is no longer bound to the proposal's
         project and workflow). 403 with `code: launch_forbidden`: the person may not create work items in the bound
         project; nothing is created. 422: the workflow refuses the inputs; nothing is created.
+        S63-61: a proposal with a form (a work item proposed by the discussion) takes the person's edits in the
+        optional body: the title and the fields, which replace the proposed ones whole. Without a body the
+        proposal is confirmed as it was made. A body on a proposal that has no form is 409 `no_form`. Generic
+        proposals also answer 409 `start_workflows_bound`, `workflow_inactive` and `workflow_not_requestable`
+        (what was checked at the proposal no longer holds), and 403 `item_forbidden`; nothing is created.
+      requestBody:
+        required: false
+        content: { application/json: { schema: { $ref: "#/components/schemas/ConversationActionConfirmation" } } }
       responses:
         "200": { description: The action, executed or confirmed with the source's error in `result`, content: { application/json: { schema: { $ref: "#/components/schemas/ConversationAction" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -12128,6 +12136,12 @@ components:
         executed_at: { type: [string, "null"], format: date-time }
         refusal_reason: { type: [string, "null"], description: "Why the person refused the action; null when it was not refused, or refused without a reason (before ADR 0154 §7)." }
         created_at: { type: string, format: date-time }
+    ConversationActionConfirmation:
+      type: object
+      description: What the person changed on a proposal's form before confirming it (S63-61).
+      properties:
+        title: { type: [string, "null"], minLength: 1, maxLength: 500, description: The work item's title, as edited. }
+        fields: { type: [object, "null"], additionalProperties: true, description: "The work item's fields, as edited; they replace the proposed ones whole." }
     ConversationActionRefusal:
       type: object
       required: [reason]

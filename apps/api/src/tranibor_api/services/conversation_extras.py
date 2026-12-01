@@ -113,8 +113,9 @@ async def conversation_extras(
 
     extras.launches = await offered_launches(session, record)
     from .conversation_platform import offered as offered_platform
+    from .conversation_work_items import offered as offered_work_item
 
-    extras.platform = offered_platform(record)
+    extras.platform = {**offered_platform(record), **await offered_work_item(session, record)}
     # S63-05: an assistant's conversation reads the knowledge of its installation, and of no other.
     extras.knowledge = list(await installation_bases(session, record))
     from .discussion_files import restriction

@@ -4848,6 +4848,16 @@ export type ConversationAction = {
   created_at: string;
 };
 
+/** What the person changed on a proposal's form before confirming it (S63-61). */
+export type ConversationActionConfirmation = {
+  /** The work item's title */
+  title?: string | null;
+  /** The work item's fields, as edited; they replace the proposed ones whole. */
+  fields?: {
+    [key: string]: unknown;
+  } | null;
+};
+
 /** Why a proposed write or launch is refused (ADR 0154 §7). */
 export type ConversationActionRefusal = {
   /** Why — kept on the action and in the audit log. */
@@ -7037,7 +7047,7 @@ export interface Operations {
   closeAgentSession: { method: "DELETE"; path: "/orgs/{org}/agent-sessions/{session_id}"; body: never; response: void };
   completeMyAccountConnection: { method: "GET"; path: "/me/connected-accounts/callback"; body: never; response: void };
   completeMyLinkedAccount: { method: "GET"; path: "/auth/linked-accounts/callback"; body: never; response: void };
-  confirmMyConversationAction: { method: "POST"; path: "/me/conversations/{conversation_id}/actions/{action_id}/confirm"; body: never; response: ConversationAction };
+  confirmMyConversationAction: { method: "POST"; path: "/me/conversations/{conversation_id}/actions/{action_id}/confirm"; body: ConversationActionConfirmation; response: ConversationAction };
   connectCatalogueClient: { method: "POST"; path: "/orgs/{org}/agent-catalogue/{slug}/connect"; body: AgentCatalogueConnect; response: AgentCatalogueConnection };
   connectMyAccount: { method: "POST"; path: "/me/connected-accounts/{connector}/connect"; body: never; response: ConnectedAccountConnect };
   convertKnowledgeDocument: { method: "POST"; path: "/orgs/{org}/knowledge/{slug}/documents/{document_id}/convert"; body: never; response: KnowledgeDocument };

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""What a discussion may propose on the platform itself (S63-62, ADR 0158 amended, ADR 0235): two tools,
-`propose_item_action` and `save_to_ticket`. Proposals only.
+"""What a discussion may propose on the platform itself (S63-62, ADR 0158 amended, ADR 0235): three tools,
+`propose_item_action`, `save_to_ticket` and `propose_work_item` (S63-61, in `conversation_work_items`).
+Proposals only.
 
 Calling one executes NOTHING: it stores a `ConversationAction` of kind `write` with the reserved need
 `tranibor` (no new kind: ADR 0168), `proposed`, the arguments as the agent gave them, a plain-language
@@ -53,6 +54,7 @@ from ..errors import ApiError, conflict
 from ..knowledge.marked import readable
 from ..object_store import object_store
 from ..rbac import Permission, Principal
+from ..schemas.conversation_actions import ConversationActionConfirmation
 from ..temporal import InterpreterNotRunningError
 from ..tenant_host import org_base_url_of_id
 from .agent_sessions import journal
@@ -67,7 +69,10 @@ NEED: Final = "tranibor"
 ITEM_ACTION: Final = "item_action"
 SAVE: Final = "save_to_ticket"
 PROPOSE_ITEM_ACTION: Final = "propose_item_action"
-TOOLS: Final = frozenset({PROPOSE_ITEM_ACTION, SAVE})
+PROPOSE_WORK_ITEM: Final = "propose_work_item"
+#: The operation a work item's proposal stores (`conversation_work_items.OPERATION`).
+WORK_ITEM_OPERATION: Final = "create_work_item"
+TOOLS: Final = frozenset({PROPOSE_ITEM_ACTION, SAVE, PROPOSE_WORK_ITEM})
 ACTIONS: Final = ("pause", "resume", "rerun_stage")
 TITLE_MAX = 120
 MARKDOWN_MAX = 100_000
@@ -223,6 +228,10 @@ async def call(
     session: AsyncSession, record: AgentSessionRecord, name: str, arguments: dict[str, Any]
 ) -> str:
     """The agent called one of the two tools; what it reads back. Nothing is executed."""
+    if name == PROPOSE_WORK_ITEM:  # S63-61: no work item yet, a project and a workflow
+        from .conversation_work_items import call as propose_work_item
+
+        return await propose_work_item(session, record, arguments)
     reference = arguments.get("work_item")
     session.add(_read(record, name))
     if not isinstance(reference, str) or not reference.strip():
@@ -348,10 +357,28 @@ def _changed(detail: str) -> ApiError:
 
 
 async def confirm(
-    session: AsyncSession, record: AgentSessionRecord, action: ConversationAction, principal: Principal
+    session: AsyncSession,
+    record: AgentSessionRecord,
+    action: ConversationAction,
+    principal: Principal,
+    edits: ConversationActionConfirmation | None = None,
 ) -> ConversationAction:
     """Does what was proposed, as `principal`: the conversation's owner confirming in their own request.
-    The caller checked the owner, the person session and the audience; the state of the action."""
+    The caller checked the owner, the person session and the audience; the state of the action. `edits` is
+    what the person changed on a work item's form (S63-61); the other proposals have no form."""
+    if action.operation == WORK_ITEM_OPERATION:
+        from .conversation_work_items import confirm as confirm_work_item
+
+        return await confirm_work_item(
+            session,
+            record,
+            action,
+            principal,
+            title=edits.title if edits else None,
+            fields=edits.fields if edits else None,
+        )
+    if edits is not None:
+        raise conflict("this proposal has no form to edit: nothing was done", extra={"code": "no_form"})
     target = action.target or {}
     item = await session.get(WorkItem, str(target.get("work_item_id") or ""))
     project, org_slug = (
