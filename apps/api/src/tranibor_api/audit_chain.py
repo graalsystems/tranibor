@@ -19,7 +19,7 @@ delete: the first entry left must be the one after it and link to its hash, and 
 recorded by an `audit.retention.prune` entry inside the chain, so a checkpoint added or changed by hand
 shows. What was removed is no longer evidence, and the report says how far it went.
 
-The commands are `choregos-admin audit verify` and `choregos-admin audit checkpoint` (`admin_cli.py`).
+The commands are `tranibor-admin audit verify` and `tranibor-admin audit checkpoint` (`admin_cli.py`).
 """
 
 from __future__ import annotations
@@ -162,7 +162,7 @@ class Checkpoint:
         return True
 
     def as_anchor(self, label: str) -> dict[str, Any]:
-        """The line `choregos-admin audit checkpoint` prints, to be kept outside the database."""
+        """The line `tranibor-admin audit checkpoint` prints, to be kept outside the database."""
         return {
             "v": CHECKPOINT_VERSION,
             "org": label,

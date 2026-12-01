@@ -1,4 +1,4 @@
-# The `tranibor-tools` MCP sidecar (`choregos-tools`, its former name, is installed beside it): it holds nothing but the run's token.
+# The `tranibor-tools` MCP sidecar: it holds nothing but the run's token.
 FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS builder
 ENV UV_LINK_MODE=copy UV_COMPILE_BYTECODE=1 UV_PYTHON_DOWNLOADS=never
 COPY --from=ghcr.io/astral-sh/uv:0.5.11@sha256:0ac957607303916420297a4c9c213bb33fbd3c888f9cd7f4f7273596ebf42b85 /uv /usr/local/bin/uv

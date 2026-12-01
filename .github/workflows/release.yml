@@ -25,8 +25,7 @@ jobs:
   # The `tranibor` CLI as native binaries (S62-07): one per target, each built on a runner of its own
   # OS and architecture (Nuitka does not cross-compile), each smoke-tested there where no Python is
   # available. The file names are a shared contract (S62-08 serves them): `tranibor-<platform>` since
-  # ADR 0226 R5, and for its window the GitHub release also attaches each under its former name,
-  # `choregos-<platform>` (the same bytes, the `release` job below), which the instance serves too.
+  # ADR 0226 R5, the one name since 0.32.0 closed the window of the former `choregos-<platform>`.
   cli-binaries:
     name: cli binary (${{ matrix.name }})
     runs-on: ${{ matrix.runner }}
@@ -1045,11 +1044,6 @@ jobs:
         with:
           name: outpost-dist
           path: dist/outpost
-      # For the window of ADR 0226 R5, each binary and its bundle under the former name too
-      # (`choregos-<platform>`, the same bytes): a download URL written before the rename keeps working,
-      # and SHA256SUMS already gives the digest under both names.
-      - name: the CLI binaries under their former names too
-        run: python3 tools/cli_binary/release.py dist/cli --former-names
       # A release holds one asset per name, and the CLI, the runner and the desktop app each write a
       # `SHA256SUMS` and the first two a `manifest.json`: uploaded together, the runner's replaced the CLI's
       # (v0.32.12) or the two raced (v0.33.0's first publication failed on it). The CLI keeps the names its

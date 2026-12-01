@@ -8,9 +8,7 @@
 #
 # Linux and macOS, x86_64 and arm64. It downloads the binary from the same instance, checks its
 # sha256 against the instance's manifest, and installs it as `<prefix>/bin/tranibor`
-# (`~/.local/bin/tranibor` by default), with `<prefix>/bin/choregos` a link to it: the former name of the
-# command still works for the window of ADR 0226 R5, and an earlier install's `choregos` is replaced by
-# the link. It never calls sudo: pick a prefix you can write to.
+# (`~/.local/bin/tranibor` by default). It never calls sudo: pick a prefix you can write to.
 #
 # Options:
 #   --prefix DIR   install into DIR/bin (default: $HOME/.local; also TRANIBOR_INSTALL_PREFIX)
@@ -65,8 +63,6 @@ if [ "$OS" = macos ] && [ "$ARCH" = x86_64 ] && [ "$(sysctl -n sysctl.proc_trans
   ARCH=arm64
 fi
 NAME="tranibor-$OS-$ARCH"
-# An instance from before ADR 0226 R5 (`--url`) names its file `choregos-<platform>`: the same binary.
-FORMER_NAME="choregos-$OS-$ARCH"
 
 # ── the tools it needs ──
 if command -v curl >/dev/null 2>&1; then
@@ -98,10 +94,6 @@ fetch "$INSTANCE_URL/downloads/cli/manifest.json" "$WORK/manifest.json" ||
 FLAT="$(tr -d ' \t\r\n' < "$WORK/manifest.json" | tr '{' '\n' | tr '}' '\n')"
 VERSION="$(printf '%s\n' "$FLAT" | sed -n 's/.*"version":"\([^"]*\)".*/\1/p' | head -n 1)"
 ENTRY="$(printf '%s\n' "$FLAT" | grep "\"name\":\"$NAME\"" | head -n 1 || true)"
-if [ -z "$ENTRY" ]; then
-  ENTRY="$(printf '%s\n' "$FLAT" | grep "\"name\":\"$FORMER_NAME\"" | head -n 1 || true)"
-  [ -z "$ENTRY" ] || NAME="$FORMER_NAME"
-fi
 [ -n "$ENTRY" ] || fail "this instance's CLI ${VERSION:-?} has no binary for $OS/$ARCH ($NAME); see $RELEASES"
 EXPECTED="$(printf '%s\n' "$ENTRY" | sed -n 's/.*"sha256":"\([0-9a-f]\{64\}\)".*/\1/p')"
 [ -n "$EXPECTED" ] || fail "the manifest gives no sha256 for $NAME"
@@ -120,12 +112,7 @@ STAGED="$BIN_DIR/.tranibor.$$.tmp"
 cp "$WORK/tranibor" "$STAGED"
 chmod 0755 "$STAGED"
 mv -f "$STAGED" "$BIN_DIR/tranibor"
-# The former name, a relative link to the new one, also put in place by a rename (ADR 0226 R5): it
-# replaces the binary an earlier install left there, and `self update` through it replaces `tranibor`.
-LINK="$BIN_DIR/.choregos.$$.lnk"
-ln -s tranibor "$LINK"
-mv -f "$LINK" "$BIN_DIR/choregos"
-say "Installed tranibor ${VERSION:-?} at $BIN_DIR/tranibor ($BIN_DIR/choregos, the former name, links to it)"
+say "Installed tranibor ${VERSION:-?} at $BIN_DIR/tranibor"
 
 case ":${PATH:-}:" in
   *":$BIN_DIR:"*) ;;

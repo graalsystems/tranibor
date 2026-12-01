@@ -1,4 +1,4 @@
-"""The repository's directory is `.tranibor/`, `.choregos/` read when it is absent (ADR 0226 R5)."""
+"""The repository's directory is `.tranibor/`; `.choregos/` is no longer read since 0.32.0 (ADR 0226 R5)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,13 @@ from pathlib import Path
 import pytest
 import yaml
 from tranibor_core.policy import PRESETS_DIR, load_preset
-from tranibor_core.repository_dir import DIRECTORIES, DIRECTORY, FORMER_DIRECTORY, repository_file
+from tranibor_core.repository_dir import (
+    DIRECTORIES,
+    DIRECTORY,
+    FORMER_DIRECTORY,
+    former_file,
+    repository_file,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -17,14 +23,17 @@ def test_the_names() -> None:
     assert DIRECTORIES == (DIRECTORY, FORMER_DIRECTORY)
 
 
-def test_a_file_is_found_in_the_new_directory_then_in_the_former(tmp_path: Path) -> None:
-    assert repository_file(tmp_path, "policy.yaml") == tmp_path / ".tranibor" / "policy.yaml"
+def test_a_file_is_the_new_directory_s_and_the_former_one_is_never_returned_to_read(tmp_path: Path) -> None:
+    current = tmp_path / ".tranibor" / "policy.yaml"
+    assert repository_file(tmp_path, "policy.yaml") == current
     (tmp_path / ".choregos").mkdir()
     (tmp_path / ".choregos" / "policy.yaml").write_text("former", encoding="utf-8")
-    assert repository_file(tmp_path, "policy.yaml") == tmp_path / ".choregos" / "policy.yaml"
+    assert repository_file(tmp_path, "policy.yaml") == current
+    assert former_file(tmp_path, "policy.yaml") == tmp_path / ".choregos" / "policy.yaml"
     (tmp_path / ".tranibor").mkdir()
-    (tmp_path / ".tranibor" / "policy.yaml").write_text("current", encoding="utf-8")
+    current.write_text("current", encoding="utf-8")
     assert repository_file(tmp_path, "policy.yaml").read_text(encoding="utf-8") == "current"
+    assert former_file(tmp_path, "policy.yaml") is None
 
 
 @pytest.mark.parametrize("preset", sorted(path.stem for path in PRESETS_DIR.glob("*.yaml")))

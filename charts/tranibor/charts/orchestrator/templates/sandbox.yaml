@@ -3,7 +3,7 @@
 The `agent_sandbox` executor (ADR 0016, ADR 0053): a SandboxTemplate that describes the runner
 pod, and a SandboxWarmPool of sandboxes made from it that have NEVER run anything.
 
-A warm sandbox holds no credential. Its pod runs `choregos-runner await-assignment`, which
+A warm sandbox holds no credential. Its pod runs `tranibor-runner await-assignment`, which
 listens on one port for exactly one assignment — the run id, its token and its environment —
 pushed by the executor once a SandboxClaim has bound that sandbox to a run. Before that push
 the pod has no run token, no git identity, no backend key, and no service account token:

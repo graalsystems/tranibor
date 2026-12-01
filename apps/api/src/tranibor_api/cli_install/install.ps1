@@ -9,10 +9,6 @@
 # %LOCALAPPDATA%\Programs\tranibor\tranibor.exe and adds that folder to the user's PATH. No
 # administrator rights. PowerShell 5.1 or later.
 #
-# For the window of ADR 0226 R5 the former command still works: `choregos.cmd` beside it runs
-# tranibor.exe, and the `choregos.exe` an earlier install left in that folder or in the former default
-# one (%LOCALAPPDATA%\Programs\choregos) is removed, so that `choregos` finds the new binary.
-#
 # Environment, read when set:
 #   TRANIBOR_INSTALL_DIR   the folder to install into (default %LOCALAPPDATA%\Programs\tranibor)
 #   TRANIBOR_URL           the instance to install from (default: the one that served this script)
@@ -50,8 +46,6 @@ function Install-Tranibor {
         throw "tranibor install: unsupported processor $arch; the Windows CLI is built for x86_64"
     }
     $name = 'tranibor-windows-x86_64.exe'
-    # An instance from before ADR 0226 R5 names its file `choregos-windows-x86_64.exe`: the same binary.
-    $formerName = 'choregos-windows-x86_64.exe'
 
     $work = Join-Path ([IO.Path]::GetTempPath()) ('tranibor-' + [Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $work | Out-Null
@@ -63,10 +57,6 @@ function Install-Tranibor {
             throw "tranibor install: cannot read $InstanceUrl/downloads/cli/manifest.json ($($_.Exception.Message)); this instance may bundle no CLI, see $releases"
         }
         $entry = $manifest.files | Where-Object { $_.name -eq $name } | Select-Object -First 1
-        if (-not $entry) {
-            $entry = $manifest.files | Where-Object { $_.name -eq $formerName } | Select-Object -First 1
-            if ($entry) { $name = $formerName }
-        }
         if (-not $entry) {
             throw "tranibor install: this instance's CLI $($manifest.version) has no Windows binary ($name); see $releases"
         }
@@ -120,22 +110,6 @@ function Install-Tranibor {
         }
         if (Test-Path -LiteralPath $aside) { Remove-Item -LiteralPath $aside -Force -ErrorAction SilentlyContinue }
         Write-Host "Installed tranibor $($manifest.version) at $target"
-
-        # The former command for the window of ADR 0226 R5: `choregos.cmd` runs tranibor.exe (no link:
-        # a symbolic link needs a privilege a person may not have). An earlier install's choregos.exe
-        # would win over it (.exe comes before .cmd in PATHEXT), here or in the former default folder
-        # still on the PATH: it is renamed aside and removed, or removed at the next install if running.
-        Set-Content -LiteralPath (Join-Path $InstallDir 'choregos.cmd') -Value "@`"%~dp0tranibor.exe`" %*" -Encoding Ascii
-        $formerDirs = @($InstallDir, (Join-Path $env:LOCALAPPDATA 'Programs\choregos')) | Select-Object -Unique
-        foreach ($formerDir in $formerDirs) {
-            $formerExe = Join-Path $formerDir 'choregos.exe'
-            if (Test-Path -LiteralPath "$formerExe.old") { Remove-Item -LiteralPath "$formerExe.old" -Force -ErrorAction SilentlyContinue }
-            if (Test-Path -LiteralPath $formerExe) {
-                Move-Item -LiteralPath $formerExe -Destination "$formerExe.old" -Force -ErrorAction SilentlyContinue
-                Remove-Item -LiteralPath "$formerExe.old" -Force -ErrorAction SilentlyContinue
-            }
-        }
-        Write-Host "The former command, choregos, runs it too ($(Join-Path $InstallDir 'choregos.cmd'))."
 
         # On the user's PATH, for the next terminals, and for this one.
         $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')

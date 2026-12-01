@@ -47,7 +47,7 @@ def _manifest(
 
 def _serve(mock: respx.MockRouter, manifest: dict[str, Any], content: bytes = NEW) -> respx.Route:
     mock.get(f"{URL}/downloads/cli/manifest.json").mock(return_value=httpx.Response(200, json=manifest))
-    return mock.get(url__regex=rf"{URL}/downloads/cli/(tranibor|choregos)-.*").mock(
+    return mock.get(url__regex=rf"{URL}/downloads/cli/tranibor-.*").mock(
         return_value=httpx.Response(200, content=content)
     )
 
@@ -82,23 +82,29 @@ def test_update_replaces_the_binary_with_the_verified_one(binary: Path) -> None:
     assert sorted(p.name for p in binary.parent.iterdir()) == ["tranibor"]
 
 
-def test_an_instance_released_before_the_rename_still_updates_the_cli(binary: Path) -> None:
-    """ADR 0226 R5: an instance whose manifest names `choregos-<platform>` is the same binary."""
-    with respx.mock() as mock:
-        download = _serve(mock, _manifest(prefix="choregos"))
-        result = _update(binary)
-    assert download.calls.last.request.url == f"{URL}/downloads/cli/choregos-linux-x86_64"
-    assert result.replaced and binary.read_bytes() == NEW
+def test_an_instance_released_before_the_rename_no_longer_updates_the_cli(binary: Path) -> None:
+    """ADR 0226 R5, closed in 0.32.0: a manifest naming `choregos-<platform>` is refused, nothing moves."""
+    before = binary.read_bytes()
+    with respx.mock(assert_all_called=False) as mock:
+        download = mock.get(url__regex=rf"{URL}/downloads/cli/.*-linux-x86_64").mock(
+            return_value=httpx.Response(200, content=NEW)
+        )
+        mock.get(f"{URL}/downloads/cli/manifest.json").mock(
+            return_value=httpx.Response(200, json=_manifest(prefix="choregos"))
+        )
+        with pytest.raises(UpdateError, match=r"'choregos-linux-x86_64', not tranibor-linux-x86_64;"):
+            _update(binary)
+    assert not download.called and binary.read_bytes() == before
 
 
 def test_the_running_binary_keeps_its_name_whatever_the_file_is_called(tmp_path: Path) -> None:
-    """A `choregos` an earlier install left (a file, not the link) is replaced in place by the new file."""
-    target = tmp_path / "choregos"
+    """A binary its user renamed is replaced in place by the new file, under the name it has."""
+    target = tmp_path / "tr"
     target.write_bytes(b"#!/bin/sh\necho old\n")
     with respx.mock() as mock:
         _serve(mock, _manifest())
         assert _update(target).replaced
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["choregos"] and target.read_bytes() == NEW
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["tr"] and target.read_bytes() == NEW
 
 
 @pytest.mark.parametrize("name", ["evil-linux-x86_64", "tranibor-macos-arm64", "tranibor-linux-x86_64.exe"])
@@ -108,7 +114,7 @@ def test_a_manifest_that_names_another_file_for_the_platform_is_refused(binary: 
     before = binary.read_bytes()
     with respx.mock(assert_all_called=False) as mock:
         download = _serve(mock, manifest)
-        with pytest.raises(UpdateError, match=r"not tranibor-linux-x86_64 or choregos-linux-x86_64"):
+        with pytest.raises(UpdateError, match=r"not tranibor-linux-x86_64; nothing was replaced"):
             _update(binary)
     assert not download.called and binary.read_bytes() == before
 

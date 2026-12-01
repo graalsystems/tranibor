@@ -3,7 +3,6 @@
 
     python tools/cli_binary/release.py dist/cli --version 0.25.3
     python tools/cli_binary/release.py dist/cli --version 0.25.3 --partial   # fewer than five
-    python tools/cli_binary/release.py dist/cli --former-names                # the GitHub release's copies
     python tools/cli_binary/release.py dist/outpost --version 0.25.3 --kind outpost   # the runner's four
 
 The file names and the manifest are a shared contract (S62-08 serves them from the instance, the
@@ -17,17 +16,13 @@ them unless the five targets are all there: a release that silently lacked one w
 manifest whose missing platform nobody notices before a user does.
 
 The files are named `<prefix>-<platform>` after the publishing identity (`tranibor-linux-x86_64`,
-ADR 0226 R5). For the deprecation window the former names (`choregos-linux-x86_64`) stay readable:
-`SHA256SUMS` gives each file's digest under both names, the instance serves a former name as the
-current file (`/downloads/cli/`), and `--former-names` copies each file and its cosign bundle under
-the former name, for the GitHub release only (the API image carries one copy). The manifest lists the
-current names alone: an installed CLI picks its file by platform, never by name.
+ADR 0226 R5), and under that name alone since 0.34.0: the window that also released, summed and
+served each under its earlier name closed then. An installed CLI picks its file by platform, never by name.
 
 `--kind outpost` does the same for `tranibor-outpost` (S89-26b, ADR 0262): four files, Linux and macOS
 (there is
-no native one for Windows, ADR 0262 section 10), the same manifest shape, `SHA256SUMS` without former
-names (the
-runner never had another prefix). The API image carries them in `/opt/tranibor/outpost/` and serves them at
+no native one for Windows, ADR 0262 section 10), the same manifest shape and `SHA256SUMS` (the runner
+never had another prefix). The API image carries them in `/opt/tranibor/outpost/` and serves them at
 `/downloads/outpost/`, where `tranibor local up` (S89-29) fetches the one for its machine.
 """
 
@@ -38,7 +33,6 @@ import hashlib
 import json
 import pathlib
 import re
-import shutil
 import sys
 from typing import Any
 
@@ -54,20 +48,15 @@ PLATFORMS: dict[tuple[str, str], str] = {
     ("windows", "x86_64"): "windows-x86_64.exe",
 }
 _IDENTITY = json.loads(PUBLISHING_JSON.read_text(encoding="utf-8"))
-#: The former name (`build.FORMER_CLI_PREFIX`, ADR 0226 R5): this script runs without the workspace.
-PREFIX, FORMER_PREFIX = str(_IDENTITY["image_prefix"]), "choregos"
+PREFIX = str(_IDENTITY["image_prefix"])
 #: name -> (os, arch): the five targets, the same names as `build.py`'s.
 TARGETS: dict[str, tuple[str, str]] = {f"{PREFIX}-{end}": target for target, end in PLATFORMS.items()}
-#: current name -> former name, for the deprecation window of ADR 0226 R5 (the same bytes).
-FORMER_NAMES: dict[str, str] = {f"{PREFIX}-{end}": f"{FORMER_PREFIX}-{end}" for end in PLATFORMS.values()}
 #: `tranibor-outpost`'s files (S89-26b): the CLI's platforms but Windows, `tranibor-outpost-<platform>`.
 OUTPOST_TARGETS: dict[str, tuple[str, str]] = {
     f"{PREFIX}-outpost-{end}": target for target, end in PLATFORMS.items() if target[0] != "windows"
 }
 #: What each kind of release holds: its files and their platforms.
 KINDS: dict[str, dict[str, tuple[str, str]]] = {"cli": TARGETS, "outpost": OUTPOST_TARGETS}
-#: The cosign bundle beside each file (`cosign sign-blob --bundle <file>.sigstore.json`).
-BUNDLE_SUFFIX = ".sigstore.json"
 SEMVER = re.compile(r"^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$")
 
 
@@ -102,35 +91,8 @@ def manifest(
 
 
 def sha256sums(doc: dict[str, Any]) -> str:
-    """Each file's digest under its name, then under its former name (ADR 0226 R5): a script that checks
-    a `choregos-*` download with `sha256sum --ignore-missing -c SHA256SUMS` keeps working."""
-    lines = [f"{entry['sha256']}  {entry['name']}\n" for entry in doc["files"]]
-    lines += [
-        f"{entry['sha256']}  {FORMER_NAMES[entry['name']]}\n"
-        for entry in doc["files"]
-        if entry["name"] in FORMER_NAMES
-    ]
-    return "".join(lines)
-
-
-def former_copies(directory: pathlib.Path) -> list[str]:
-    """Copies each file of the manifest, and its cosign bundle when there is one, under its former name.
-
-    For the GitHub release: a former name keeps a download URL working through the window, and the
-    bundle verifies the copy, since a cosign signature is over the bytes, not the name.
-    """
-    doc = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
-    written: list[str] = []
-    for entry in doc["files"]:
-        name = str(entry["name"])
-        former = FORMER_NAMES.get(name)
-        if former is None:
-            continue
-        for source, target in ((name, former), (name + BUNDLE_SUFFIX, former + BUNDLE_SUFFIX)):
-            if (directory / source).is_file():
-                shutil.copy2(directory / source, directory / target)
-                written.append(target)
-    return written
+    """Each file's digest under its name, the one name it is released under (ADR 0226 R5, since 0.34.0)."""
+    return "".join(f"{entry['sha256']}  {entry['name']}\n" for entry in doc["files"])
 
 
 def write(
@@ -150,16 +112,7 @@ def main() -> int:
     parser.add_argument(
         "--kind", choices=sorted(KINDS), default="cli", help="`cli` (five files) or `outpost` (four)"
     )
-    parser.add_argument(
-        "--former-names",
-        action="store_true",
-        help="copy each file of the manifest, and its bundle, under its former name (ADR 0226 R5)",
-    )
     args = parser.parse_args()
-    if args.former_names:
-        for name in former_copies(args.directory):
-            print(f"copied as {name}")
-        return 0
     if not args.version:
         parser.error("--version is required")
     try:

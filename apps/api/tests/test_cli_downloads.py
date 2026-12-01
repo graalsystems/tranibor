@@ -24,7 +24,8 @@ import pytest
 from httpx import AsyncClient
 from tranibor_core.publishing import PUBLISHING
 
-#: The files' names since ADR 0226 R5; `FORMER` are the names a bundle built before it has.
+#: The files' names since ADR 0226 R5; `FORMER` are the names a release before 0.30.0 gave them, which
+#: nothing serves or installs since 0.32.0.
 NAMES = {
     ("linux", "x86_64"): "tranibor-linux-x86_64",
     ("linux", "arm64"): "tranibor-linux-arm64",
@@ -78,27 +79,25 @@ def bundle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[dict[str
     reset_settings_cache()
 
 
-async def test_a_former_name_is_served_as_the_same_file(client: AsyncClient, bundle: dict[str, Any]) -> None:
-    """ADR 0226 R5: a script or an older `self update` that asks for `choregos-<platform>` gets the file."""
+async def test_a_former_name_is_no_longer_served(client: AsyncClient, bundle: dict[str, Any]) -> None:
+    """ADR 0226 R5, closed in 0.32.0: `choregos-<platform>` is a 404 that names the files to ask for."""
     for target, name in NAMES.items():
         response = await client.get(f"/downloads/cli/{FORMER[target]}")
-        assert response.status_code == 200, response.text
-        assert response.content == (bundle["dir"] / name).read_bytes()
-        assert FORMER[target] in response.headers["content-disposition"]
-        entry = next(f for f in bundle["manifest"]["files"] if f["name"] == name)
-        assert response.headers["x-checksum-sha256"] == entry["sha256"]
+        assert response.status_code == 404, response.text
+        assert name in response.json()["detail"]
+        served = await client.get(f"/downloads/cli/{name}")
+        assert served.status_code == 200 and name in served.headers["content-disposition"]
 
 
-async def test_a_bundle_built_before_the_rename_answers_to_the_new_names(
+async def test_a_bundle_built_before_the_rename_is_not_served_under_the_new_names(
     client: AsyncClient, bundle: dict[str, Any]
 ) -> None:
+    """The image carries its own bundle: a manifest that lists `choregos-*` names serves those alone."""
     for name in NAMES.values():
         (bundle["dir"] / name).unlink()
     make_bundle(bundle["dir"], former=True)
-    for target, name in NAMES.items():
-        response = await client.get(f"/downloads/cli/{name}")
-        assert response.status_code == 200, response.text
-        assert response.content == (bundle["dir"] / FORMER[target]).read_bytes()
+    for name in NAMES.values():
+        assert (await client.get(f"/downloads/cli/{name}")).status_code == 404
 
 
 @pytest.fixture
@@ -219,10 +218,7 @@ async def test_the_checksums_file_is_served(client: AsyncClient, bundle: dict[st
         "/downloads/cli/..%2f..%2fetc%2fpasswd",
         "/downloads/cli/%2e%2e%2fmanifest.json",
         "/downloads/cli/tranibor-linux-x86_64%2f..%2funlisted.txt",
-        "/downloads/cli/choregos-linux-x86_64%2f..%2funlisted.txt",
         "/downloads/cli/tranibor-freebsd-x86_64",
-        "/downloads/cli/choregos-freebsd-x86_64",
-        "/downloads/cli/choregos-unlisted.txt",
     ],
 )
 async def test_only_a_name_the_manifest_lists_is_served(
@@ -355,7 +351,7 @@ async def test_the_downloads_have_a_rate_limit_of_their_own(
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as http:
         assert (await http.get("/downloads/cli/manifest.json")).status_code == 200
         assert (await http.get("/cli/install.sh")).status_code == 200
-        refused = await http.get("/downloads/cli/choregos-linux-x86_64")
+        refused = await http.get("/downloads/cli/tranibor-linux-x86_64")
         assert refused.status_code == 429
         assert "2 requests per minute" in refused.json()["detail"]
         assert int(refused.headers["retry-after"]) >= 1
@@ -457,10 +453,8 @@ def test_install_sh_installs_the_verified_binary_into_local_bin(
     ran = subprocess.run([str(installed)], capture_output=True, text=True, check=True)
     assert ran.stdout.strip() == f"tranibor 9.9.9 ({name})"
     assert "Installed tranibor 9.9.9" in done.stdout
-    # The former command, for the window of ADR 0226 R5: a relative link to the new binary.
-    former = installed.parent / "choregos"
-    assert former.is_symlink() and os.readlink(former) == "tranibor"
-    assert subprocess.run([str(former)], capture_output=True, text=True, check=True).stdout == ran.stdout
+    # The former command's link, put beside it through 0.31.x (ADR 0226 R5), is not any more.
+    assert not (installed.parent / "choregos").exists() and "choregos" not in done.stdout
     # Not on PATH: the script says how to put it there, for the person's shell.
     assert f"echo 'export PATH=\"{home}/.local/bin:$PATH\"' >> ~/.zshrc" in done.stdout
     # The sign-in it suggests first is the browser's; a token is the scripts' alternative (S67-05).
@@ -469,42 +463,24 @@ def test_install_sh_installs_the_verified_binary_into_local_bin(
     # Run again (an update): the same place, still one file, nothing staged left behind.
     again = _install(live_instance["url"], home)
     assert again.returncode == 0, again.stderr
-    assert sorted(p.name for p in installed.parent.iterdir()) == ["choregos", "tranibor"]
-    assert os.readlink(former) == "tranibor"
+    assert sorted(p.name for p in installed.parent.iterdir()) == ["tranibor"]
 
 
 @needs_posix_and_curl
-def test_install_sh_replaces_an_earlier_tranibor_with_the_link(
+def test_install_sh_refuses_an_instance_released_before_the_rename(
     live_instance: dict[str, Any], tmp_path: Path
 ) -> None:
-    home = tmp_path / "home"
-    earlier = home / ".local" / "bin" / "choregos"
-    earlier.parent.mkdir(parents=True)
-    earlier.write_bytes(b"#!/bin/sh\necho 'choregos 9.9.8'\n")
-    done = _install(live_instance["url"], home)
-    assert done.returncode == 0, done.stderr
-    assert earlier.is_symlink() and os.readlink(earlier) == "tranibor"
-    assert subprocess.run([str(earlier)], capture_output=True, text=True, check=True).stdout.startswith(
-        "tranibor 9.9.9"
-    )
-
-
-@needs_posix_and_curl
-def test_install_sh_installs_from_an_instance_released_before_the_rename(
-    live_instance: dict[str, Any], tmp_path: Path
-) -> None:
-    """`--url` may name an older instance, whose manifest lists `choregos-<platform>`: the same binary."""
+    """`--url` naming an instance whose manifest lists only `choregos-<platform>` (released before 0.30.0)
+    installs nothing since 0.32.0, and says which file it looked for."""
     for name in NAMES.values():
         (live_instance["dir"] / name).unlink()
     make_bundle(live_instance["dir"], former=True)
     home = tmp_path / "home"
     home.mkdir()
     done = _install(live_instance["url"], home)
-    assert done.returncode == 0, done.stderr
-    former = FORMER[_this_machine()]  # type: ignore[index]
-    installed = home / ".local" / "bin" / "tranibor"
-    assert installed.read_bytes() == (live_instance["dir"] / former).read_bytes()
-    assert os.readlink(home / ".local" / "bin" / "choregos") == "tranibor"
+    assert done.returncode != 0
+    assert f"has no binary for {'/'.join(_this_machine())} ({NAMES[_this_machine()]})" in done.stderr  # type: ignore[arg-type,index]
+    assert not (home / ".local" / "bin").exists()
 
 
 @needs_posix_and_curl
@@ -515,7 +491,6 @@ def test_install_sh_honours_a_prefix(live_instance: dict[str, Any], tmp_path: Pa
     done = _install(live_instance["url"], home, "--prefix", str(prefix))
     assert done.returncode == 0, done.stderr
     assert (prefix / "bin" / "tranibor").is_file()
-    assert (prefix / "bin" / "choregos").is_symlink()
     assert not (home / ".local").exists()
 
 
@@ -532,7 +507,6 @@ def test_install_sh_refuses_a_binary_whose_checksum_differs(
     assert f"checksum mismatch for {name}" in done.stderr
     assert "nothing was installed" in done.stderr
     assert not (home / ".local" / "bin" / "tranibor").exists()
-    assert not (home / ".local" / "bin" / "choregos").exists()
 
 
 @needs_posix_and_curl
@@ -590,11 +564,8 @@ def test_install_ps1_stays_within_windows_powershell_5_1(tmp_path: Path) -> None
     assert "[Environment]::SetEnvironmentVariable('Path'" in code and "'User')" in code
     assert "$name = 'tranibor-windows-x86_64.exe'" in code
     assert "$target = Join-Path $InstallDir 'tranibor.exe'" in code
-    # ADR 0226 R5: an older instance's file name is accepted, the former command runs the new binary,
-    # and an earlier install's choregos.exe (which PATHEXT would prefer) is moved out of the way.
-    assert "$formerName = 'choregos-windows-x86_64.exe'" in code
-    assert 'Join-Path $InstallDir \'choregos.cmd\') -Value "@`"%~dp0tranibor.exe`" %*"' in code
-    assert "Join-Path $formerDir 'choregos.exe'" in code and "'Programs\\choregos'" in code
+    # ADR 0226 R5, closed in 0.32.0: no former file name, no `choregos.cmd`, no former folder to clean.
+    assert "choregos-windows" not in code and "choregos.cmd" not in code and "Programs\\choregos" not in code
     # The downloaded binary runs once before it replaces anything: a managed Windows may refuse to
     # start it (Defender ASR, found on a real machine on 2026-11-12), and nothing is installed then.
     assert code.index("& $downloaded --version") < code.index(
