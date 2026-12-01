@@ -655,9 +655,16 @@ test("board: what waits for a person is said at the top, and leads there even of
   await expect(mapBox.getByRole("button", { name: "Approve" })).toBeVisible();
   // Each workflow's summary names each of its shown columns, and says where someone is waited for.
   const sommaire = page.getByRole("navigation", { name: "Columns of default-simple" });
-  await expect(sommaire.getByRole("link")).toHaveCount(
-    await page.locator('section[id^="colonne-default-simple-"]').count(),
-  );
+  const colonnes = page.locator('section[id^="colonne-default-simple-"]');
+  // Both counts are read in one poll: the columns are the tickets' states until the workflow's graph
+  // answers, then the graph's; a count read once could fall before the change and the links after it.
+  await expect(colonnes).not.toHaveCount(0);
+  await expect
+    .poll(async () => {
+      const [links, columns] = [await sommaire.getByRole("link").count(), await colonnes.count()];
+      return links === columns ? "each column named" : `${links} links for ${columns} columns`;
+    })
+    .toBe("each column named");
   await expect(sommaire).toContainText("1 waiting");
 });
 
