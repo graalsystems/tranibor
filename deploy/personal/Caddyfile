@@ -1,18 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-# The edge of a personal installation (ADR 0242 §6): the one service that publishes a port, and the one
-# that names the door a request came through.
+# The loopback door of a personal installation (ADR 0242 §6), served by the `edge` service of
+# `compose.yaml`: the one service that publishes a port, on 127.0.0.1 only. The relay door is
+# `Caddyfile.relay`, served by `edge-relay`.
 #
-# Two listeners, one per door. Each SETS `X-Tranibor-Door` from the listener, replacing whatever the
-# client sent; the API reads the door from that header alone, never from `Host`, which a client through
-# the relay chooses (`apps/api/src/tranibor_api/doors.py`).
+# One Caddy per door: a listener answers on every network its container joins, so a single Caddy on the
+# `runs` and the `relay` networks let a run reach the relay listener with a PROXY header naming any address,
+# and the relay agent reach this one. This edge is on `platform` and `runs` only.
 #
-# - `:8080`, the loopback door: published on 127.0.0.1 only (`compose.yaml`), and reached on the
-#   internal `runs` network by the person's runner and its runs, by the name `edge` (the run door, ADR
-#   0144, ADR 0240 §12; the outposts' door, ADR 0148). Plain HTTP: it never leaves the machine.
-# - `:8443`, the relay door: TLS, ended here, published nowhere. Only the relay agent reaches it (S89-43,
-#   ADR 0244), which splices a phone's bytes to it behind a PROXY v2 header carrying the phone's address.
-#   The machines' routes, `/outposts` and `/api/v1/internal`, answer 404 here; the API refuses them on
-#   this door too (`doors.LOOPBACK_ONLY`).
+# The listener SETS `X-Tranibor-Door: loopback`, replacing whatever the client sent; the API reads the door
+# from that header alone, never from `Host` (`apps/api/src/tranibor_api/doors.py`). It is reached by the
+# computer, on 127.0.0.1, and on the internal `runs` network by the person's runner and its runs, by the
+# name `edge` (the run door, ADR 0144, ADR 0240 §12; the outposts' door, ADR 0148). Plain HTTP: it never
+# leaves the machine.
 #
 # The API's routes live under `/api` (`/api/v1/auth/*` included); `/outposts`, `/mcp`, `/a2a`, the CLI's
 # downloads and the probes are mounted at the root (`apps/api/src/tranibor_api/main.py`). Everything else
@@ -22,51 +21,18 @@
 {
 	# Nothing reconfigures the edge at run time: a change is a new container (`tranibor local up`).
 	admin off
-	# No listener on :80 or :443: each site names its own port.
-	auto_https disable_redirects
-	# The relay listener's certificate is the edge's own; no trust store is touched on the host.
-	skip_install_trust
-	servers :8443 {
-		# The phone's address, from the relay agent's PROXY v2 header; a connection without one is refused.
-		listener_wrappers {
-			proxy_protocol {
-				timeout 5s
-				fallback_policy require
-			}
-			tls
-		}
-		# The relay speaks TCP only: no HTTP/3 is announced (ADR 0244 §4).
-		protocols h1 h2
-	}
-	servers :8080 {
+	persist_config off
+	# No TLS on this door, and no listener on :80 or :443.
+	auto_https off
+	servers {
 		protocols h1
 	}
 }
 
-# The loopback door: the computer the installation runs on, and the person's runner on `runs`.
 http://:8080 {
 	request_header X-Tranibor-Door loopback
 
 	@api path /api/* /outposts /outposts/* /mcp /mcp/* /a2a/* /downloads/* /cli/install.sh /cli/install.ps1 /.well-known/oauth-protected-resource* /healthz /readyz
-	handle @api {
-		reverse_proxy api:8000
-	}
-	handle {
-		reverse_proxy web:3000
-	}
-}
-
-# The relay door: a phone, through the relay agent. Its certificate is issued to this edge's own key; until
-# the relay is set up (S89-43, ACME TLS-ALPN-01 through the passthrough) it is the edge's internal one.
-https://{$TRANIBOR_RELAY_HOST:relay.invalid}:8443 {
-	tls internal
-	request_header X-Tranibor-Door relay
-
-	@machines path /outposts /outposts/* /api/v1/internal /api/v1/internal/*
-	handle @machines {
-		respond 404
-	}
-	@api path /api/* /mcp /mcp/* /a2a/* /downloads/* /cli/install.sh /cli/install.ps1 /.well-known/oauth-protected-resource*
 	handle @api {
 		reverse_proxy api:8000
 	}

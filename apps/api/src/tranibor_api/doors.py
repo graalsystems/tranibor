@@ -12,9 +12,10 @@ What holds in the personal posture (`tranibor_core.production.is_personal`), and
 - **No door, no answer.** A request without exactly one known door is misdirected: 421, before anything
   routes. Only the edge and the platform's own containers reach the API, and the probes are not behind the
   edge: `/healthz` and `/readyz` answer without a door.
-- **The relay door does not reach the machines' routes.** The outposts' door (`/outposts`, ADR 0148) and the
-  run's API (`/api/v1/internal`, ADR 0144) answer 404 on the relay door, as an unknown route does; the edge
-  does not route them there either.
+- **The relay door does not reach the machines' routes, nor the owner's sign-in.** The outposts' door
+  (`/outposts`, ADR 0148), the run's API (`/api/v1/internal`, ADR 0144) and the owner ticket's exchange
+  (`/api/v1/auth/owner`, ADR 0242 §4) answer 404 on the relay door, as an unknown route does; the edge
+  does not route them there either (ADR 0244 §11, `deploy/personal/Caddyfile.relay`).
 - **A cookie per door.** On the loopback door the session cookie is `tranibor_session`, without `Secure`
   (the door is plain http on loopback); on the relay door it is `__Host-tranibor_session`, `Secure`, host-only
   on `/`. A session's signed claims name the door that issued it, and a cookie is read on that door only: a
@@ -52,8 +53,10 @@ LOOPBACK_COOKIE = wire.cookie("session")
 RELAY_COOKIE = f"__Host-{LOOPBACK_COOKIE}"
 #: The routes answered without a door: the probes of the platform's own supervisor.
 DOORLESS = frozenset({"/healthz", "/readyz"})
-#: What only the loopback door reaches: the outposts' door and the run's API, called by machines.
-LOOPBACK_ONLY = ("/outposts", "/api/v1/internal")
+#: What only the loopback door reaches: the outposts' door and the run's API, called by machines, and the
+#: owner ticket's exchange (`owner_sign_in.on_the_loopback_door` refuses it elsewhere too). The relay edge
+#: answers 404 on each of them (`tests/deploy/test_personal_compose.py`).
+LOOPBACK_ONLY = ("/outposts", "/api/v1/internal", "/api/v1/auth/owner")
 #: How many characters of a path a refusal's log line keeps.
 LOGGED_PATH_CHARS = 80
 
@@ -81,7 +84,7 @@ def door_of(connection: HTTPConnection, settings: Settings) -> Door | None:
 
 
 def reaches(door: str, path: str) -> bool:
-    """Whether a request on `door` may reach `path`: the relay door reaches neither machines' route."""
+    """Whether a request on `door` may reach `path`: the relay door reaches nothing of `LOOPBACK_ONLY`."""
     if door != RELAY:
         return True
     return not any(path == prefix or path.startswith(f"{prefix}/") for prefix in LOOPBACK_ONLY)
@@ -156,7 +159,7 @@ def _misdirected(path: str) -> JSONResponse:
 
 
 class DoorGuard:
-    """In the personal posture: no door, 421; the relay door on a machines' route, 404."""
+    """In the personal posture: no door, 421; the relay door on a route of `LOOPBACK_ONLY`, 404."""
 
     def __init__(self, app: ASGIApp) -> None:
         self.app = app

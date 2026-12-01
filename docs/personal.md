@@ -9,17 +9,19 @@ database, and no password. It is not the development install (`compose.yaml` at 
 ([Deployment](deployment.md)).
 
 > Where this page and the files disagree, the files win: the bundle is `deploy/personal/compose.yaml`
-> and its edge `deploy/personal/Caddyfile`, both read by `tests/deploy/test_personal_compose.py`.
+> and its two edges `deploy/personal/Caddyfile` and `deploy/personal/Caddyfile.relay`, all read by
+> `tests/deploy/test_personal_compose.py`.
 
 ## What runs
 
 Everything comes from published images: the release's `tranibor-api`, `tranibor-orchestrator` and
-`tranibor-web` at one version, and third-party images pinned by digest. Nothing is built on the
-computer.
+`tranibor-web` at one version and by the release's digest, and third-party images pinned by digest.
+Nothing is built on the computer.
 
 | Service | What it is | Reaches |
 |:--|:--|:--|
-| `edge` | Caddy: the only service that publishes a port, on `127.0.0.1`; it names the door of every request | the API and the console |
+| `edge` | Caddy, the loopback door: the only service that publishes a port, on `127.0.0.1`, and the run door on `runs` | the API and the console |
+| `edge-relay` | Caddy, the relay door: published nowhere, it listens on its own address on the `relay` network alone | the API and the console |
 | `api`, `worker`, `migrate` | the platform; the workers place every run at the person's runner (executor `outpost`) and start no container | PostgreSQL, Temporal, the object store |
 | `web` | the console | the API, through the edge |
 | `postgres` | PostgreSQL with pgvector, `fsync` on, on a named volume | — |
@@ -29,30 +31,41 @@ computer.
 | `litellm` (profile `gateway`) | an optional model gateway; runs on the person's subscription need none | a provider |
 | `runner` (profile `runner`) | the person's own runner, `tranibor-outpost`: the only container that mounts the Docker socket | the edge, on `runs` |
 
-No platform container mounts the Docker socket: whoever holds it can `docker inspect` the container
-that carries the person's subscription token
+No platform container reaches the Docker socket, by a mount, a directory above it, the runner's mounts
+or namespaces, a device or a capability: whoever holds it can `docker inspect` the container that
+carries the person's subscription token
 ([ADR 0241](adr/0241-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)
-§6). The subscription itself lives in the runner's own store, given on standard input; no file of the
-bundle names it, and no service can be handed one (no `env_file`, no pass-through variable).
+§6). The subscription itself lives in the runner's own store, given on standard input, and at rest on
+the runner's volume, which no other container mounts; no file of the bundle names it, and no service can
+be handed one (no `env_file`, no pass-through variable).
 
 ## Two doors
 
-The edge listens once per door and sets `X-Tranibor-Door` from the listener, over whatever a client
-sent. The API reads the door from that header alone, never from `Host`, and answers 421 to a request
-without one (`/healthz` and `/readyz` excepted).
+Each door has its own edge, and each edge sets `X-Tranibor-Door` from its listener, over whatever a
+client sent. The API reads the door from that header alone, never from `Host`, and answers 421 to a
+request without one (`/healthz` and `/readyz` excepted).
+
+A listener answers on every network its container joins, so the two doors are two containers on
+different networks. `edge` serves the loopback door on `platform` and `runs`; `edge-relay` serves the
+relay door on `platform` and `relay`, and its listener binds the container's own address on `relay`
+(`10.231.89.2` in `10.231.89.0/29` by default; `TRANIBOR_RELAY_SUBNET` and
+`TRANIBOR_RELAY_EDGE_ADDRESS` move both when the computer already uses that range). A run on `runs`
+cannot reach the relay listener, nor present it a PROXY header naming an address of its choosing, and
+whatever joins `relay` cannot reach the loopback listener.
 
 | Path | Loopback door (`http://127.0.0.1:8700`, and `http://edge:8080` on `runs`) | Relay door (TLS, behind the relay agent) |
 |:--|:--|:--|
-| `/api/v1/internal/*` (the run's API), `/outposts/*` (the outposts' door) | the API | 404, at the edge and at the API |
+| `/api/v1/internal/*` (the run's API), `/outposts/*` (the outposts' door), `/api/v1/auth/owner` (the owner ticket's exchange) | the API | 404, at the edge and at the API |
+| `/auth/owner` (the console's page that posts an owner ticket) | the console | 404, at the edge |
 | `/api/*`, `/mcp`, `/a2a/*`, the CLI's downloads | the API | the API |
 | `/healthz`, `/readyz` | the API | the console (a 404 page) |
-| everything else (`/auth/owner`, `/pair` and every page) | the console | the console |
+| everything else (`/pair` and every page) | the console | the console |
 
-The relay listener (8443 inside the edge) is published nowhere. It accepts a connection only with a
+The relay listener (8443 inside `edge-relay`) is published nowhere. It accepts a connection only with a
 PROXY v2 header, which carries the phone's address, and announces no HTTP/3. The relay agent that
-reaches it, its certificate by ACME through the passthrough and `tranibor local relay` are not built
-yet (S89-43): until then the listener holds a certificate of the edge's own and no phone can reach it.
-See [Running a relay](relay.md).
+reaches it (on `relay`, by the name `edge`), its certificate by ACME through the passthrough and
+`tranibor local relay` are not built yet (S89-43): until then the listener holds a certificate of the
+edge's own and no phone can reach it. See [Running a relay](relay.md).
 
 ## The data directory
 
@@ -61,6 +74,7 @@ See [Running a relay](relay.md).
 | File | What | Mounted |
 |:--|:--|:--|
 | `secrets.env` | every secret, mode 0600 (the list is `x-secrets-env` in the compose file) | nowhere: compose reads it with `--env-file`, and each service is given only the variables it names |
+| `release.env` | the release to run, `TRANIBOR_VERSION`, and the digest of each of its images the bundle runs (the list is `x-release-env`); `tranibor local up` writes it from the signed release (S89-28) | nowhere: compose reads it with a second `--env-file` |
 | `owner.key` | the private half of the owner key, mode 0600; `tranibor local open` signs tickets with it | nowhere |
 | `owner.pub` | its public half | read-only, into the API alone |
 | `runner/policy.yaml` | the runner's policy: the door it dials (`http://edge:8080`), the door keys it pins, and its `runs` block, whose `network` is `tranibor_runs` by default, the bundle's `runs` network | read-only, into the runner (profile `runner`) |
@@ -69,30 +83,42 @@ See [Running a relay](relay.md).
 `secrets.env` holds the session secret, the database passwords (the superuser's reaches PostgreSQL
 alone), `TRANIBOR_SECRETS_KEKS`, the Temporal codec keys, the run-token key, the outposts' door signing
 key, the egress proxy's report key, the gateway's master key, the object store's keys and the VAPID
-key. Compose refuses to start without each one and names the file.
+key. Compose refuses to start without each one and names the file. `ANTHROPIC_API_KEY` and
+`OPENAI_API_KEY`, the optional gateway's provider keys, are API keys, never a subscription token: the
+gateway's third-party image refuses no shape at start, as the API and the workers do, and `docker
+inspect` shows its environment.
 
-The database, the object store and the edge's certificates live on named volumes
-(`tranibor-personal-*`), kept by `down` and deleted by `down -v`.
+The database, the object store, the runner's state and the relay edge's certificates live on named
+volumes (`tranibor-personal-*`), kept by `down` and deleted by `down -v`. A backup (S89-30) holds the
+database and the object store, the person's data (`x-backups` in the compose file), and never the
+others: the runner's state holds the subscription token and the runner's identity key, the relay edge's
+volumes the certificate's key and Caddy's internal CA key.
 
 ## Starting it by hand
 
-Until `tranibor local up` exists, with a data directory written as above:
+Until `tranibor local up` exists, with a data directory written as above and a `release.env` holding
+`TRANIBOR_VERSION=<the release>` and, for each of `api`, `orchestrator`, `web` and `outpost`,
+`TRANIBOR_<COMPONENT>_DIGEST=sha256:<digest>`: the digest the image's verified signature names (`cosign
+verify … --output json`, as [Deployment](deployment.md) verifies a release's images), never one read
+from a tag you have not verified.
 
 ```bash
-export TRANIBOR_VERSION=<the release> TRANIBOR_DATA_DIR=<the data directory> TRANIBOR_OWNER_EMAIL=<you>
-docker compose -f deploy/personal/compose.yaml --env-file "$TRANIBOR_DATA_DIR/secrets.env" up -d
-# Your own runner, if the CLI does not run it beside the stack:
-docker compose -f deploy/personal/compose.yaml --env-file "$TRANIBOR_DATA_DIR/secrets.env" --profile runner up -d
+export TRANIBOR_DATA_DIR=<the data directory> TRANIBOR_OWNER_EMAIL=<you>
+docker compose -f deploy/personal/compose.yaml --env-file "$TRANIBOR_DATA_DIR/secrets.env" \
+  --env-file "$TRANIBOR_DATA_DIR/release.env" up -d
+# Your own runner, if the CLI does not run it beside the stack: the same command with `--profile runner`.
 ```
 
 | Variable | Default | What |
 |:--|:--|:--|
-| `TRANIBOR_VERSION` | none (required) | the release of the images, the CLI's own |
+| `TRANIBOR_VERSION` | none (required, `release.env`) | the release of the images, the CLI's own |
+| `TRANIBOR_API_DIGEST`, `TRANIBOR_ORCHESTRATOR_DIGEST`, `TRANIBOR_WEB_DIGEST`, `TRANIBOR_OUTPOST_DIGEST` | none (required, `release.env`) | each image's digest in that release |
 | `TRANIBOR_DATA_DIR` | none (required) | the data directory |
 | `TRANIBOR_OWNER_EMAIL` | none (required) | the one person's address |
 | `TRANIBOR_LOOPBACK_PORT` | `8700` | the loopback port of the console |
 | `TRANIBOR_PUBLIC_URL` | the loopback URL | the relay's URL, once the relay is set up |
 | `TRANIBOR_RELAY_HOST` | `relay.invalid` | the relay door's name, `<id>.<relay-domain>` |
+| `TRANIBOR_RELAY_SUBNET`, `TRANIBOR_RELAY_EDGE_ADDRESS` | `10.231.89.0/29`, `10.231.89.2` | the `relay` network, and the relay edge's address in it, which its listener binds |
 | `TRANIBOR_OUTPOSTS_DOOR_URL` | `http://edge:8080` | the outposts' door, as the runner reaches it |
 | `TRANIBOR_BOOTSTRAP_ORG`, `TRANIBOR_BOOTSTRAP_ORG_NAME` | `personal`, `Personal` | the installation's one organisation |
 | `TRANIBOR_DOCKER_SOCKET`, `TRANIBOR_DOCKER_GID` | `/var/run/docker.sock`, `0` | the engine's socket the runner mounts, and its group on the host |
@@ -124,7 +150,15 @@ bundle from a shell that exports none.
   the runner's own loopback (`tranibor_core.offer_environment`), and the daemon gives its runs none, so
   the egress proxy serves nobody and a run on a subscription cannot reach its provider.
 - `tranibor local` (init, up, open, status, doctor) is S89-28; the runner beside the stack is S89-29;
-  backups and their restore are S89-30.
+  backups and their restore are S89-30. Until S89-28, nothing writes `release.env` from a verified
+  signature, and nothing refuses a subscription token's shape in the values compose hands the
+  containers: `tranibor local up` is to refuse one (`tranibor_core.subscription_credentials`) in each
+  entry of `secrets.env` and in each shell variable the bundle names, the gateway's provider keys
+  included, before it starts anything.
+- The relay listener's isolation rests on the container engine keeping its networks apart: proved with
+  Docker and the bundle's Caddy by `tests/deploy/test_personal_edge_networks.py` (skipped where no
+  Docker engine answers), which starts the two edges as the bundle places them; not tried under Podman
+  or Docker Desktop, and not with the whole bundle started (S89-32).
 - A runner run natively on the computer, outside the `runner` profile, reaches the door at
   `http://127.0.0.1:8700` while the door's origin is `http://edge:8080`: one of the two must change
   before S89-29 can enrol it.

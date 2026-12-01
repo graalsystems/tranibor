@@ -328,9 +328,16 @@ async def test_the_relay_door_does_not_reach_the_runs_api_or_the_outposts_door(
     assert (await client.get(path, headers=LOOPBACK)).status_code == 401  # the run's API asks for its token
     hidden = await client.get(path, headers=RELAY)
     assert (hidden.status_code, hidden.json()) == (404, {"detail": "Not Found"})
-    for path in ("/outposts/v1/poll", "/outposts", "/api/v1/internal", "/api/v1/internal/x"):
+    for path in (
+        "/outposts/v1/poll",
+        "/outposts",
+        "/api/v1/internal",
+        "/api/v1/internal/x",
+        "/api/v1/auth/owner",
+    ):
         assert not reaches("relay", path) and reaches("loopback", path)
     assert reaches("relay", "/api/v1/me") and reaches("relay", "/api/v1/internalise")
+    assert reaches("relay", "/api/v1/auth/methods") and reaches("relay", "/api/v1/auth/ownership")
 
 
 async def test_the_methods_follow_the_door(client: AsyncClient, personal: bytes) -> None:

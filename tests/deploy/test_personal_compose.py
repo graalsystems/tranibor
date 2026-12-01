@@ -1,21 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-"""S89-27: the personal bundle, `deploy/personal/compose.yaml`, and its edge (ADR 0242 §6-7, ADR 0240-0241).
+"""S89-27: the personal bundle, `deploy/personal/compose.yaml`, and its two edges (ADR 0242 §6-7, 0240-0241).
 
 A personal installation is one person's production on their own computer. What these tests hold, by
-reading the two files (running them is the CI job `personal-install`, S89-32):
+reading the bundle's files (running them is the CI job `personal-install`, S89-32):
 
-- only published images: the release's `tranibor-*` images at the CLI's version, third-party images
-  pinned by digest, nothing built;
+- only published images: the release's `tranibor-*` images at the CLI's version AND the release's digest
+  (both from `release.env`), third-party images pinned by digest, nothing built;
 - every platform service says `TRANIBOR_ENV=personal`;
-- no platform service mounts the Docker socket, whose holder can `docker inspect` the container that
-  carries the person's subscription token (ADR 0241 §6); the `runner` profile's one service, the
-  person's own runner, is the only container that does;
+- no platform service reaches the Docker socket, whose holder can `docker inspect` the container that
+  carries the person's subscription token (ADR 0241 §6), by a mount, a parent directory of the socket,
+  `volumes_from`, a shared namespace, a device, a capability or a volume driver; the `runner` profile's
+  one service, the person's own runner, is the only container that mounts it, and the only one that
+  mounts its state;
 - only the edge publishes a port, on `127.0.0.1`;
-- PostgreSQL keeps `fsync`, and its data lives on a named volume;
+- PostgreSQL keeps `fsync`, in its command, its environment and its first-start scripts, and its data
+  lives on a named volume; a backup holds the person's data and none of the volumes that hold a secret;
 - no secret is written in the file: each one is a required variable of the generated `secrets.env`;
 - no service can be handed a subscription variable: no pass-through entry, no `env_file`;
-- the edge names the door by its listener and routes `/outposts` and `/api/v1/internal` on the
-  loopback listener only.
+- one Caddy per door, each on its own networks: the loopback door's (`edge`, `Caddyfile`) on `platform`
+  and `runs`, the relay door's (`edge-relay`, `Caddyfile.relay`) on `platform` and `relay`, listening on
+  its own address there and nowhere else, so what reaches one listener never reaches the other; the
+  machines' routes and the owner's sign-in are routed on the loopback listener only.
 
 The API's own reading of the bundle's settings is checked too: a variable the API does not read would
 otherwise pass every test above and leave the installation without, say, its run doors.
@@ -23,13 +28,18 @@ otherwise pass every test above and leave the installation without, say, its run
 
 from __future__ import annotations
 
+import copy
+import functools
+import hashlib
+import ipaddress
 import os
+import posixpath
 import re
 import shlex
 import shutil
 import subprocess
 from base64 import b64encode
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -39,11 +49,14 @@ import pytest
 import yaml
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec, ed25519
+from fastapi.routing import APIRoute
 from tranibor_api import doors
 from tranibor_api.config import Settings
 from tranibor_api.egress.config import EgressSettings
 from tranibor_api.internal_api_guard import guard_of
+from tranibor_api.main import API_PREFIX
 from tranibor_api.personal_installation import refuse_what_the_settings_forbid
+from tranibor_api.routers import auth as auth_routes
 from tranibor_api.secret_store import ENV_KEKS
 from tranibor_contracts.env import PREFIXES
 from tranibor_contracts.outpost import DEFAULT_RUNS_NETWORK, OutpostRunsPolicy
@@ -61,10 +74,23 @@ ROOT = Path(__file__).resolve().parents[2]
 BUNDLE = ROOT / "deploy" / "personal"
 COMPOSE = BUNDLE / "compose.yaml"
 CADDYFILE = BUNDLE / "Caddyfile"
+GUIDE = ROOT / "docs" / "personal.md"
 
 #: The service names the bundle's pieces answer to: the edge is also the run door's name on the `runs`
 #: network (ADR 0240 §12), so it is spelled in the API's settings and in the Caddyfile alike.
 EDGE, API, WEB, WORKER, EGRESS, POSTGRES = "edge", "api", "web", "worker", "egress", "postgres"
+#: The relay door's own Caddy: on `relay`, the relay agent reaches it by the name `edge` too (ADR 0244 §3,
+#: `edge:8443` in `packages/contracts/relay.yaml`).
+EDGE_RELAY = "edge-relay"
+#: The networks each door's edge is on, and no other: the loopback door is the computer's (its port on
+#: 127.0.0.1) and the runs' (`runs`); the relay door is the relay agent's alone (`relay`). `platform` is
+#: where both reach the API and the console, and neither listens there for anyone but the platform.
+DOOR_NETWORKS = {doors.LOOPBACK: {"platform", "runs"}, doors.RELAY: {"platform", "relay"}}
+#: Where a Caddy container reads its configuration.
+CADDYFILE_TARGET = "/etc/caddy/Caddyfile"
+#: The console's pages that only the loopback door serves: where an owner ticket is exchanged (ADR 0242 §4,
+#: ADR 0244 §11), next to the API's own list, `doors.LOOPBACK_ONLY`.
+CONSOLE_LOOPBACK_ONLY = ("/auth/owner",)
 #: The profile whose one service is the person's own runner, the only container with the socket.
 RUNNER_PROFILE = "runner"
 #: The release's images the bundle runs (`tranibor_core.publishing.IMAGE_COMPONENTS`).
@@ -72,13 +98,60 @@ PLATFORM_COMPONENTS = ("api", "orchestrator", "web")
 RUNNER_COMPONENTS = ("outpost", "runner")
 #: How the bundle names the release's version: the CLI's own (ADR 0243 §2), never a default.
 VERSION_VARIABLE = "TRANIBOR_VERSION"
+#: The named volumes a backup holds (S89-30): the person's data. A backup holds no secret (ADR 0242 §7).
+BACKED_UP = frozenset({"pgdata", "objectstore"})
+#: The named volumes that hold secrets and are never backed up: the runner's state (the subscription
+#: token at rest, the runner's identity key) and the relay edge's (the relay certificate's key and Caddy's
+#: internal CA key, which never leave the edge, ADR 0244 §5).
+NEVER_BACKED_UP = frozenset({"runner-state", "edge-data", "edge-config"})
 #: What a container engine's control socket looks like, whatever the engine and the path.
 SOCKETS = re.compile(r"docker\.sock|podman\.sock|/run/docker|/run/podman|TRANIBOR_DOCKER_SOCKET", re.I)
-#: PostgreSQL settings that trade durability for speed (the development install's, `compose.yaml`).
-UNDURABLE = re.compile(
-    r"fsync\s*=\s*(off|false|0|no)|synchronous_commit\s*=\s*off|full_page_writes\s*=\s*(off|false|0|no)"
-    r"|--no-sync|(^|\s)-N(\s|$)|(^|\s)-F(\s|$)",
+#: Where an engine's socket lives on a host: a bind of one of these, or of a directory above one, hands
+#: the engine over.
+SOCKET_PATHS = (
+    "/var/run/docker.sock",
+    "/run/docker.sock",
+    "/var/run/podman/podman.sock",
+    "/run/podman/podman.sock",
+)
+#: What shares the host, another container or a device with a service. Each is a way to the socket or to
+#: what the runner holds: `volumes_from` hands over the runner's mounts, a `pid` shared with the runner
+#: reaches `/proc/<pid>/root`, a device or `SYS_ADMIN` mounts the host's disk, a secret or a config is a
+#: bind of a host file, `extends` brings a service these guards never read.
+SHARING = (
+    "privileged",
+    "pid",
+    "ipc",
+    "uts",
+    "userns_mode",
+    "cgroup",
+    "network_mode",
+    "volumes_from",
+    "devices",
+    "device_cgroup_rules",
+    "cap_add",
+    "secrets",
+    "configs",
+    "extends",
+)
+#: The one bind source of the data directory a platform service may have: a file named there.
+DATA_DIR_FILE = re.compile(r"\$\{TRANIBOR_DATA_DIR:\?[^}]*\}/(?!\.\.?$)[A-Za-z0-9._-]+")
+#: Paths a mount source resolves to, for the variables a test does not otherwise give.
+SAMPLE_PATHS = {"TRANIBOR_DATA_DIR": "/home/someone/.local/share/tranibor"}
+#: PostgreSQL settings that trade durability for speed (the development install's, `compose.yaml`), in a
+#: configuration line, a `-c` option or SQL (`= off`, `TO off`).
+UNDURABLE_SETTINGS = re.compile(
+    r"\b(fsync|full_page_writes)\s*(=|\s+to\s+)\s*'?(off|false|0|no)\b"
+    r"|\bsynchronous_commit\s*(=|\s+to\s+)\s*'?off\b",
     re.I,
+)
+#: The server's options that do the same.
+UNDURABLE_FLAGS = re.compile(r"--no-sync|(^|\s)-N(\s|$)|(^|\s)-F(\s|$)")
+#: SQL that sets a durability setting for the server, a database or a role, whatever the value: the
+#: bundle's first-start scripts have no reason to.
+DURABILITY_SET = re.compile(
+    r"\balter\s+(system|database|role|user)\b[^;]*?\bset\s+(fsync|synchronous_commit|full_page_writes)\b",
+    re.I | re.S,
 )
 #: An environment variable whose value is a secret (a path to a key is not: `_FILE`).
 SECRET_NAME = re.compile(r"SECRET|PASSWORD|PWD|KEKS|TOKEN|KEY", re.I)
@@ -114,14 +187,29 @@ def _services() -> dict[str, dict[str, Any]]:
     return dict(_bundle()["services"])
 
 
+def _runner_names(document: Mapping[str, Any]) -> set[str]:
+    """The services of the `runner` profile: the person's own runner."""
+    services = document["services"]
+    return {n for n, s in services.items() if RUNNER_PROFILE in (s.get("profiles") or [])}
+
+
 def _runner_services() -> dict[str, dict[str, Any]]:
-    return {n: s for n, s in _services().items() if RUNNER_PROFILE in (s.get("profiles") or [])}
+    runners = _runner_names(_bundle())
+    return {n: s for n, s in _services().items() if n in runners}
 
 
 def _platform_services() -> dict[str, dict[str, Any]]:
     """Every service but the person's own runner: what the platform runs, and must not overreach."""
     runner = _runner_services()
     return {n: s for n, s in _services().items() if n not in runner}
+
+
+def _networks(service: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """A service's networks, both spellings, each with its settings (`{}` for none)."""
+    raw = service.get("networks") or {}
+    if isinstance(raw, list):
+        return {str(name): {} for name in raw}
+    return {str(name): dict(settings or {}) for name, settings in raw.items()}
 
 
 def _env(service: dict[str, Any]) -> dict[str, str | None]:
@@ -138,21 +226,26 @@ class Mount:
     source: str
     target: str
     read_only: bool
+    #: `bind`, `volume` or `tmpfs`, as compose reads the entry: a short one is a bind when its source,
+    #: resolved, is a path (`.`, `/` or `~` first), a named volume otherwise.
+    kind: str
 
 
-def _mounts(service: dict[str, Any]) -> list[Mount]:
+def _mounts(service: Mapping[str, Any]) -> list[Mount]:
     found: list[Mount] = []
     for entry in service.get("volumes") or []:
         if isinstance(entry, dict):
-            found.append(
-                Mount(str(entry.get("source", "")), str(entry["target"]), bool(entry.get("read_only")))
-            )
+            source, target = str(entry.get("source", "")), str(entry["target"])
+            kind = str(entry.get("type") or "volume")
+            found.append(Mount(source, target, bool(entry.get("read_only")), kind))
             continue
         # The source may hold interpolations with colons: cut at the colons outside them.
         text = str(entry)
         cuts = [i for i, c in enumerate(_blank_interpolations(text)) if c == ":"]
         pieces = [text[a + 1 : b] for a, b in zip([-1, *cuts], [*cuts, len(text)], strict=True)]
-        found.append(Mount(pieces[0], pieces[1], len(pieces) > 2 and "ro" in pieces[2].split(",")))
+        path = _resolve(pieces[0], SAMPLE_PATHS, unknown="/unknown").startswith((".", "/", "~"))
+        read_only = len(pieces) > 2 and "ro" in pieces[2].split(",")
+        found.append(Mount(pieces[0], pieces[1], read_only, "bind" if path else "volume"))
     return found
 
 
@@ -196,12 +289,17 @@ def _variables(text: str) -> set[str]:
     return names
 
 
-def _resolve(text: str, values: dict[str, str]) -> str:
-    """What compose makes of a string given `values` (a required variable must be among them)."""
+def _resolve(text: str, values: Mapping[str, str], *, unknown: str | None = None) -> str:
+    """What compose makes of a string given `values`: a required variable must be among them, or takes
+    `unknown` when one is given."""
     out, index = [], 0
     for name, op, rest, start, end in _interpolations(text):
         out.append(text[index:start])
         if op in (":?", "?"):
+            if name not in values and unknown is not None:
+                out.append(unknown)
+                index = end
+                continue
             assert name in values, f"${name} is required and the test gives it no value"
             out.append(values[name])
         elif op in (":-", "-"):
@@ -231,8 +329,28 @@ def _secrets_env() -> tuple[list[str], list[str]]:
     return list(declared["required"]), list(declared.get("optional") or [])
 
 
+def _release_env() -> list[str]:
+    """The variables `release.env` holds, as the bundle declares them for `tranibor local up` (S89-28)."""
+    return list(_bundle()["x-release-env"])
+
+
+def _sample_release() -> dict[str, str]:
+    """What `tranibor local up` writes from a signed release: its version and each image's digest."""
+    return {
+        name: "0.0.0-test"
+        if name == VERSION_VARIABLE
+        else f"sha256:{hashlib.sha256(name.encode()).hexdigest()}"
+        for name in _release_env()
+    }
+
+
 def _sample_secrets() -> dict[str, str]:
     """Values of the right shapes for every variable of `secrets.env`: what `tranibor local init` writes."""
+    return dict(_generated_secrets())
+
+
+@functools.cache
+def _generated_secrets() -> dict[str, str]:
     door = ed25519.Ed25519PrivateKey.generate().private_bytes(
         serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
     )
@@ -254,9 +372,9 @@ def _sample_secrets() -> dict[str, str]:
 
 def _settings_values(**overrides: str) -> dict[str, str]:
     return {
-        VERSION_VARIABLE: "0.0.0-test",
-        "TRANIBOR_DATA_DIR": "/home/user/.local/share/tranibor",
+        **SAMPLE_PATHS,
         "TRANIBOR_OWNER_EMAIL": "owner@example.org",
+        **_sample_release(),
         **_sample_secrets(),
         **overrides,
     }
@@ -287,31 +405,60 @@ class Block:
     body: list[Block] = field(default_factory=list)
 
 
-def _caddyfile() -> list[Block]:
+#: Caddy's environment placeholders, substituted when the Caddyfile is read: `{$NAME}`, `{$NAME:default}`.
+CADDY_ENV = re.compile(r"\{\$([A-Za-z_][A-Za-z0-9_]*)(?::([^}]*))?\}")
+
+
+def _caddyfile(path: Path, environment: Mapping[str, str]) -> list[Block]:
+    """A Caddyfile as Caddy reads it in a container with `environment`."""
+    text = CADDY_ENV.sub(lambda m: environment.get(m.group(1)) or m.group(2) or "", path.read_text("utf-8"))
     root = Block(head=[])
     stack = [root]
-    for number, raw in enumerate(CADDYFILE.read_text(encoding="utf-8").splitlines(), start=1):
+    for number, raw in enumerate(text.splitlines(), start=1):
         tokens = shlex.split(raw, comments=True)
         if not tokens:
             continue
         if tokens == ["}"]:
             stack.pop()
-            assert stack, f"Caddyfile:{number}: a closing brace too many"
+            assert stack, f"{path.name}:{number}: a closing brace too many"
             continue
         opens = tokens[-1] == "{"
         block = Block(head=tokens[:-1] if opens else tokens)
         stack[-1].body.append(block)
         if opens:
             stack.append(block)
-    assert len(stack) == 1, "the Caddyfile leaves a block open"
+    assert len(stack) == 1, f"{path.name} leaves a block open"
     return root.body
 
 
 def _tokens(blocks: list[Block]) -> Iterator[str]:
-    """Every token of the Caddyfile, comments left out."""
+    """Every token of a Caddyfile, comments left out."""
     for block in blocks:
         yield from block.head
         yield from _tokens(block.body)
+
+
+@dataclass(frozen=True)
+class Edge:
+    """A Caddy service of the bundle, and its Caddyfile as it reads it."""
+
+    service: str
+    path: Path
+    blocks: list[Block]
+
+
+def _edges() -> dict[str, Edge]:
+    """Every service that reads a Caddyfile, by name."""
+    found: dict[str, Edge] = {}
+    for name, service in _services().items():
+        configs = [m for m in _mounts(service) if m.target == CADDYFILE_TARGET]
+        if not configs:
+            continue
+        (config,) = configs
+        assert config.read_only and config.source.startswith("./"), f"{name}: its Caddyfile is the bundle's"
+        path = BUNDLE / config.source
+        found[name] = Edge(name, path, _caddyfile(path, _resolved_env(name, _settings_values())))
+    return found
 
 
 @dataclass(frozen=True)
@@ -320,39 +467,52 @@ class Listener:
     scheme: str
     port: int
     site: Block
+    #: The service that serves it, and its Caddyfile.
+    edge: Edge
+
+    @property
+    def binds(self) -> list[list[str]]:
+        return [line.head[1:] for line in self.site.body if line.head[:1] == ["bind"]]
 
 
 def _listeners() -> dict[str, Listener]:
-    """The edge's sites, by the door each one names: `loopback` and `relay`."""
+    """The edges' sites, by the door each one names: `loopback` and `relay`, each served once."""
     found: dict[str, Listener] = {}
-    for block in _caddyfile():
-        if not block.head:
-            continue  # the global options
-        (address,) = block.head
-        scheme, _, rest = address.partition("://")
-        port = int(rest.rsplit(":", 1)[1])
-        doors_named = [
-            line.head[2]
-            for line in block.body
-            if line.head[:1] == ["request_header"] and line.head[1].lower() == doors.HEADER
-        ]
-        assert len(doors_named) == 1, (
-            f"{address}: one `request_header {doors.HEADER} <door>`, got {doors_named}"
-        )
-        found[doors_named[0]] = Listener(address, scheme, port, block)
+    for edge in _edges().values():
+        for block in edge.blocks:
+            if not block.head:
+                continue  # the global options
+            (address,) = block.head
+            scheme, _, rest = address.partition("://")
+            port = int(rest.rsplit(":", 1)[1])
+            doors_named = [
+                line.head[2]
+                for line in block.body
+                if line.head[:1] == ["request_header"] and line.head[1].lower() == doors.HEADER
+            ]
+            assert len(doors_named) == 1, (
+                f"{address}: one `request_header {doors.HEADER} <door>`, got {doors_named}"
+            )
+            assert doors_named[0] not in found, f"the {doors_named[0]} door is served twice"
+            found[doors_named[0]] = Listener(address, scheme, port, block, edge)
     return found
 
 
-def _global_options() -> Block:
-    (options,) = [block for block in _caddyfile() if not block.head]
+def _global_options(edge: Edge) -> Block:
+    (options,) = [block for block in edge.blocks if not block.head]
     return options
 
 
-def _server_options(port: int) -> Block:
-    options = _global_options()
-    servers = [b for b in options.body if b.head[:1] == ["servers"] and b.head[1:] == [f":{port}"]]
-    assert len(servers) == 1, f"the global options name no `servers :{port}` block"
-    return servers[0]
+def _server_options(listener: Listener) -> Block:
+    """The `servers` options Caddy applies to a listener: the first block with no address or with the
+    listener's own, `<bind>:<port>` (`httpcaddyfile.applyServerOptions` compares the strings: a block for
+    `:8443` does not apply to a site bound to an address)."""
+    bound = listener.binds[0][0] if listener.binds else ""
+    listen = f"{bound}:{listener.port}"
+    for block in _global_options(listener.edge).body:
+        if block.head[:1] == ["servers"] and block.head[1:] in ([], [listen]):
+            return block
+    raise AssertionError(f"{listener.edge.path.name}: no `servers` options apply to {listen}")
 
 
 def _path_matches(pattern: str, path: str) -> bool:
@@ -390,20 +550,40 @@ def _route(listener: Listener, path: str) -> str:
 # ───────────────────────────── the bundle's images ─────────────────────────────
 
 
+def _one_required(text: str) -> str | None:
+    """The variable `text` is, when it is exactly one required interpolation (`${NAME:?message}`)."""
+    found = list(_interpolations(text))
+    if len(found) != 1:
+        return None
+    name, op, _, start, end = found[0]
+    return name if (op, start, end) == (":?", 0, len(text)) else None
+
+
 def test_only_published_images_and_nothing_is_built() -> None:
+    """The release's images by the CLI's version AND the release's digest: a tag moves, and the bytes a person
+    pulls are the signed release's whatever the registry's tag says (S80-04's rule, which
+    `tests/architecture/test_supply_chain_pinned.py` holds for every compose file)."""
+    release = _release_env()
+    assert VERSION_VARIABLE in release, "release.env carries the release's version"
     allowed = {PUBLISHING.image_name(c): c for c in (*PLATFORM_COMPONENTS, *RUNNER_COMPONENTS)}
     for name, service in _services().items():
         assert "build" not in service, f"{name} is built: the personal bundle runs published images only"
         image = str(service["image"])
-        repository, _, tag = image.partition(":")
+        repository, _, reference = image.partition(":")
         if repository in allowed:
-            required = tag.startswith("${" + VERSION_VARIABLE + ":?")
-            assert _variables(tag) == {VERSION_VARIABLE} and required, (
-                f"{name}: a release image at the CLI's version (`${{{VERSION_VARIABLE}:?…}}`), got {image}"
+            tag, at, digest = reference.partition("@${")
+            digest_variable = _one_required("${" + digest) if at else None
+            expected = f"TRANIBOR_{allowed[repository].upper()}_DIGEST"
+            assert _one_required(tag) == VERSION_VARIABLE and digest_variable == expected, (
+                f"{name}: a release image at the CLI's version and the release's digest "
+                f"(`:${{{VERSION_VARIABLE}:?…}}@${{{expected}:?…}}`), got {image}"
             )
+            assert expected in release, f"{name}: release.env does not declare {expected}"
             continue
         assert PUBLISHING.registry not in image, f"{name}: {image} is not an image the release publishes"
         assert re.search(r":[^/@]+@sha256:[0-9a-f]{64}$", image), f"{name}: {image} is not pinned by digest"
+    used = {v for s in _services().values() for v in _variables(str(s["image"]))}
+    assert set(release) <= used, f"release.env variables no image reads: {sorted(set(release) - used)}"
 
 
 def test_the_platform_runs_the_release_s_api_worker_and_console() -> None:
@@ -429,22 +609,119 @@ def test_every_platform_service_says_personal() -> None:
 # ───────────────────────────── the Docker socket ─────────────────────────────
 
 
+def overreach(document: Mapping[str, Any]) -> list[str]:
+    """Every way a platform service of `document` reaches the engine's socket, the host or the runner's
+    state: a mount of the socket or of a directory above it, any bind but a file of the bundle or of the data
+    directory, the runner's volume, a volume whose driver mounts a host path, a namespace, a device or a
+    capability shared, an engine variable, an included file."""
+    problems: list[str] = []
+    if "include" in document:
+        problems.append("the bundle includes other files: their services meet none of these guards")
+    volumes = dict(document.get("volumes") or {})
+    for name, volume in volumes.items():
+        for key in ("driver", "driver_opts", "external"):
+            if key in (volume or {}):
+                problems.append(f"volume {name} sets `{key}`: a volume's driver can mount a host path")
+    services = document["services"]
+    runners = _runner_names(document)
+    runner_state = {m.source for n in runners for m in _mounts(services[n]) if m.kind == "volume"}
+    for name, service in services.items():
+        if name in runners:
+            continue
+        problems += [f"{name} sets `{key}`: {service[key]}" for key in SHARING if service.get(key)]
+        for option in service.get("security_opt") or []:
+            if re.search(r"unconfined|label[:=]disable", str(option)):
+                problems.append(f"{name} runs unconfined: {option}")
+        env = _env(service)
+        problems += [
+            f"{name} is pointed at an engine: {k}" for k in ("DOCKER_HOST", "CONTAINER_HOST") if k in env
+        ]
+        for mount in _mounts(service):
+            problems += _mount_overreach(name, mount, volumes, runner_state)
+    return problems
+
+
+def _mount_overreach(
+    service: str, mount: Mount, volumes: Mapping[str, Any], runner_state: set[str]
+) -> list[str]:
+    if SOCKETS.search(mount.source):
+        return [f"{service} mounts a container engine's socket: {mount.source}"]
+    if mount.kind == "tmpfs":
+        return []
+    if mount.kind == "volume":
+        if mount.source not in volumes:
+            return [f"{service} mounts {mount.source!r}, which is no named volume of the bundle"]
+        if mount.source in runner_state:
+            return [f"{service} mounts {mount.source}, the runner's state (its subscription token at rest)"]
+        return []
+    if mount.kind != "bind":
+        return [f"{service} mounts a {mount.kind}: {mount.source}"]
+    resolved = posixpath.normpath(_resolve(mount.source, SAMPLE_PATHS, unknown="/unknown"))
+    if any(s == resolved or s.startswith(resolved.rstrip("/") + "/") for s in SOCKET_PATHS):
+        return [f"{service} binds {mount.source}, which holds an engine's socket"]
+    if mount.source.startswith("./"):
+        inside = (BUNDLE / mount.source).resolve()
+        if inside == BUNDLE.resolve() or BUNDLE.resolve() in inside.parents:
+            return []
+        return [f"{service} binds {mount.source}, outside the bundle"]
+    if DATA_DIR_FILE.fullmatch(mount.source):
+        return []
+    return [f"{service} binds the host's {mount.source}: only a file of the bundle or of the data directory"]
+
+
 def test_no_platform_service_mounts_the_docker_socket() -> None:
     """ADR 0241 §6: whoever holds the socket can `docker inspect` the container that carries the person's
-    subscription token. No platform container holds it, by a volume or by `DOCKER_HOST`."""
-    platform = _platform_services()
-    assert {API, WORKER, WEB, EDGE, POSTGRES, EGRESS} <= set(platform)
-    for name, service in platform.items():
-        for mount in _mounts(service):
-            assert not SOCKETS.search(mount.source), (
-                f"{name} mounts a container engine's socket: {mount.source}"
-            )
-        env = _env(service)
-        assert "DOCKER_HOST" not in env and "CONTAINER_HOST" not in env, f"{name} is pointed at an engine"
-        assert not service.get("privileged"), f"{name} is privileged"
-        assert service.get("pid") != "host" and service.get("network_mode") != "host", (
-            f"{name} shares the host"
-        )
+    subscription token. No platform container reaches it, directly or not (`overreach`)."""
+    assert {API, WORKER, WEB, EDGE, EDGE_RELAY, POSTGRES, EGRESS} <= set(_platform_services())
+    assert overreach(_bundle()) == []
+
+
+def _secret_file(document: dict[str, Any]) -> None:
+    document["secrets"] = {"engine": {"file": "/var/run/docker.sock"}}
+    document["services"][WORKER]["secrets"] = ["engine"]
+
+
+def _bind_volume(document: dict[str, Any]) -> None:
+    document["volumes"]["host"] = {"driver_opts": {"type": "none", "o": "bind", "device": "/var/run"}}
+    document["services"][WORKER]["volumes"] = ["host:/host"]
+
+
+#: A platform service handed the socket, the host or the runner's state without naming the socket: the
+#: finding's three (`volumes_from`, a parent directory, the runner's volume) and their kin.
+INDIRECT: dict[str, Callable[[dict[str, Any]], None]] = {
+    "volumes_from the runner": lambda d: d["services"][WORKER].update(volumes_from=["runner:ro"]),
+    "the socket's directory": lambda d: d["services"][WORKER].update(volumes=["/var/run:/host/var/run"]),
+    "the host's root": lambda d: d["services"][WORKER].update(
+        volumes=[{"type": "bind", "source": "/", "target": "/host", "read_only": True}]
+    ),
+    "/run, by a default": lambda d: d["services"][WORKER].update(volumes=["${ENGINE_DIR:-/run}:/engine"]),
+    "the runner's state": lambda d: d["services"][WORKER].update(volumes=["runner-state:/srv/state:ro"]),
+    "a home directory": lambda d: d["services"][WORKER].update(volumes=["${HOME}/.docker:/root/.docker"]),
+    "out of the bundle": lambda d: d["services"][WORKER].update(volumes=["../../:/repository:ro"]),
+    "the data directory": lambda d: d["services"][WORKER].update(
+        volumes=["${TRANIBOR_DATA_DIR:?the data directory}:/data:ro"]
+    ),
+    "a device": lambda d: d["services"][WORKER].update(devices=["/dev/sda:/dev/sda"]),
+    "a capability": lambda d: d["services"][WORKER].update(cap_add=["SYS_ADMIN"]),
+    "the runner's processes": lambda d: d["services"][WORKER].update(pid="service:runner"),
+    "the host's user namespace": lambda d: d["services"][WORKER].update(userns_mode="host"),
+    "the host's IPC": lambda d: d["services"][WORKER].update(ipc="host"),
+    "unconfined": lambda d: d["services"][WORKER].update(security_opt=["seccomp:unconfined"]),
+    "an engine variable": lambda d: d["services"][WORKER]["environment"].update(DOCKER_HOST="tcp://x:2375"),
+    "a secret's file": _secret_file,
+    "a volume's driver": _bind_volume,
+    "an included file": lambda d: d.update(include=["more.yaml"]),
+}
+
+
+@pytest.mark.parametrize("mutation", INDIRECT.values(), ids=list(INDIRECT))
+def test_the_socket_guard_catches_what_reaches_the_socket_indirectly(
+    mutation: Callable[[dict[str, Any]], None],
+) -> None:
+    """Each of these passed the guard that looked for the socket's name only (the review of S89-27)."""
+    mutated = copy.deepcopy(_bundle())
+    mutation(mutated)
+    assert overreach(mutated), "the guard lets it through"
 
 
 def test_the_runner_profile_s_one_service_is_the_only_one_with_the_socket() -> None:
@@ -481,11 +758,23 @@ def test_the_runs_network_is_internal_and_holds_no_platform_service_but_the_edge
     networks = _bundle()["networks"]
     assert networks["runs"].get("internal") is True, "the runs network reaches outside through the proxy only"
     assert networks["runs"].get("name"), "the runs network has a fixed name the runner attaches runs to"
-    on_runs = {n for n, s in _platform_services().items() if "runs" in (s.get("networks") or [])}
+    on_runs = {n for n, s in _platform_services().items() if "runs" in _networks(s)}
     assert on_runs == {EDGE, EGRESS}, f"on the runs network: {sorted(on_runs)}"
-    assert "runs" not in _services()[API]["networks"], "runs never reach the API but through the edge"
-    outside = [n for n in _services()[EGRESS]["networks"] if not networks[n].get("internal")]
+    assert "runs" not in _networks(_services()[API]), "runs never reach the API but through the edge"
+    outside = [n for n in _networks(_services()[EGRESS]) if not networks[n].get("internal")]
     assert outside, "the egress proxy is the runs network's one way out"
+
+
+def test_the_relay_network_is_internal_and_holds_the_relay_edge_alone() -> None:
+    """ADR 0242 §6: only the relay agent (S89-43) reaches the relay listener. The `relay` network is
+    internal, its addresses are fixed (the relay listener binds one of them), and no platform service but
+    the relay door's edge is on it: neither the loopback door's edge nor anything a run can reach."""
+    network = _bundle()["networks"]["relay"]
+    assert network.get("internal") is True, "the relay agent's way out is its own network, not this one"
+    (pool,) = network["ipam"]["config"]
+    ipaddress.ip_network(_resolve(str(pool["subnet"]), {}))
+    on_relay = {n for n, s in _platform_services().items() if "relay" in _networks(s)}
+    assert on_relay == {EDGE_RELAY}, f"on the relay network: {sorted(on_relay)}"
 
 
 def test_the_runs_network_is_the_one_a_runner_s_policy_names_by_default() -> None:
@@ -517,17 +806,84 @@ def test_the_owner_s_private_key_and_the_data_directory_are_mounted_nowhere() ->
 # ───────────────────────────── durability ─────────────────────────────
 
 
+def undurable(text: str, *, script: bool = False) -> list[str]:
+    """What in `text` turns PostgreSQL's durability off: a setting (`fsync=off`, `TO off`), a server option
+    (`-F`, `--no-sync`), and in a first-start script any `ALTER SYSTEM` (or a database's or a role's `SET`)
+    of `fsync`, `synchronous_commit` or `full_page_writes`, whatever its value."""
+    found = [m.group(0) for m in UNDURABLE_SETTINGS.finditer(text)]
+    if script:
+        found += [m.group(0) for m in DURABILITY_SET.finditer(text)]
+    else:
+        found += [m.group(0) for m in UNDURABLE_FLAGS.finditer(text)]
+    return found
+
+
+def _first_start_scripts() -> list[Path]:
+    """The files the PostgreSQL image runs on an empty volume: the bundle's directory mounted there."""
+    (scripts,) = [m for m in _mounts(_services()[POSTGRES]) if m.target == "/docker-entrypoint-initdb.d"]
+    assert scripts.read_only and scripts.source.startswith("./"), "the first-start scripts are the bundle's"
+    found = sorted(p for p in (BUNDLE / scripts.source).rglob("*") if p.is_file())
+    assert found, "the bundle's first-start scripts are where the roles are made"
+    return found
+
+
 def test_postgres_keeps_fsync() -> None:
     postgres = _services()[POSTGRES]
-    command = postgres.get("command") or []
-    words = " ".join(command) if isinstance(command, list) else str(command)
+    for key in ("command", "entrypoint"):
+        value = postgres.get(key) or []
+        words = " ".join(value) if isinstance(value, list) else str(value)
+        assert not undurable(words), f"PostgreSQL trades durability away in its {key}: {words}"
     environment = " ".join(f"{k}={v}" for k, v in _env(postgres).items())
-    assert not UNDURABLE.search(words), f"PostgreSQL trades durability away: {words}"
-    assert not UNDURABLE.search(environment), f"PostgreSQL trades durability away: {environment}"
+    assert not undurable(environment), f"PostgreSQL trades durability away: {environment}"
+    for script in _first_start_scripts():
+        text = script.read_text(encoding="utf-8")
+        assert not undurable(text, script=True), f"{script.name} trades durability away: {undurable(text)}"
     volumes = _bundle()["volumes"]
     (data,) = [m for m in _mounts(postgres) if m.target.startswith("/var/lib/postgresql")]
     assert data.source in volumes, "the database lives on a named volume, kept across `down`"
     assert volumes[data.source].get("name"), "the database's volume has a fixed name the backups address"
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "ALTER SYSTEM SET fsync = off;",
+        "ALTER SYSTEM SET fsync TO off;",
+        "ALTER SYSTEM SET synchronous_commit TO 'off';",
+        "alter system set full_page_writes = false;",
+        "ALTER SYSTEM SET fsync = on;",
+        "ALTER DATABASE tranibor SET synchronous_commit = off;",
+        "ALTER ROLE tranibor_app SET synchronous_commit TO off;",
+        'echo "fsync = off" >> "$PGDATA/postgresql.conf"',
+        "PGOPTIONS='-c full_page_writes=off' psql",
+    ],
+)
+def test_a_first_start_script_that_turns_durability_off_is_caught(line: str) -> None:
+    """The finding: `ALTER SYSTEM SET fsync = off` in `initdb/01-roles.sh` passed every test."""
+    (text,) = [t for t in (p.read_text(encoding="utf-8") for p in _first_start_scripts()) if "\nSQL\n" in t]
+    assert not undurable(text, script=True)
+    assert undurable(text.replace("\nSQL\n", f"\n{line}\nSQL\n"), script=True)
+
+
+def test_a_backup_holds_the_person_s_data_and_no_secret() -> None:
+    """ADR 0242 §7: a backup holds no secret. `x-backups` says which named volume S89-30 backs up; the
+    volumes the runner and the edges mount hold the subscription token, the runner's identity key, the
+    relay certificate's key and Caddy's internal CA key, and are never among them."""
+    declared = _bundle()["x-backups"]
+    volumes = set(_bundle()["volumes"])
+    assert set(declared["data"]) == BACKED_UP and set(declared["never"]) == NEVER_BACKED_UP
+    assert BACKED_UP.isdisjoint(NEVER_BACKED_UP) and volumes == BACKED_UP | NEVER_BACKED_UP, (
+        f"every named volume is backed up or never is: {sorted(volumes)}"
+    )
+    holders = {*_runner_services(), *_edges()}
+    assert {EDGE, EDGE_RELAY} <= holders
+    for name in holders:
+        for mount in _mounts(_services()[name]):
+            if mount.kind == "volume":
+                assert mount.source in NEVER_BACKED_UP, f"{name}'s {mount.source} holds a secret"
+    for name in (POSTGRES, "objectstore"):
+        held = {m.source for m in _mounts(_services()[name]) if m.kind == "volume"}
+        assert held and held <= BACKED_UP, f"{name}'s data is backed up"
 
 
 def test_the_long_running_services_come_back_after_a_restart() -> None:
@@ -611,6 +967,28 @@ def test_no_service_can_receive_a_subscription_credential() -> None:
                 )
         for mount in _mounts(service):
             assert not SUBSCRIPTION_FILES.search(mount.source), f"{name} mounts {mount.source}"
+    # The runner keeps the token at rest in its state (`tranibor_outpost.secrets`, a 0600 file where a
+    # container has no keychain): its volume is the runner's alone.
+    ((runner_name, runner),) = _runner_services().items()
+    state = {m.source for m in _mounts(runner) if m.kind == "volume"}
+    assert state, "the runner keeps its state on a named volume"
+    for name, service in _services().items():
+        if name != runner_name:
+            shared = state & {m.source for m in _mounts(service) if m.kind == "volume"}
+            assert not shared, f"{name} mounts the runner's {sorted(shared)}"
+
+
+def test_the_guide_says_the_gateway_s_keys_are_api_keys() -> None:
+    """The optional provider keys reach the gateway, a third-party image that refuses no subscription shape
+    at start (the API and the workers do, `refuse_in_environment`), and compose takes them from the shell
+    before `secrets.env`. Until `tranibor local up` refuses a shape in what it hands compose (S89-28), the
+    guide says each one is an API key, never a subscription token."""
+    guide = GUIDE.read_text(encoding="utf-8")
+    _, optional = _secrets_env()
+    assert optional, "the gateway's provider keys are the optional variables of secrets.env"
+    for name in optional:
+        assert f"`{name}`" in guide, f"docs/personal.md does not name {name}"
+    assert "never a subscription token" in guide
 
 
 # ───────────────────────────── what the API makes of the bundle ─────────────────────────────
@@ -731,22 +1109,70 @@ def test_the_egress_proxy_asks_the_api_through_the_edge() -> None:
 # ───────────────────────────── the edge ─────────────────────────────
 
 
-def test_the_edge_listens_once_per_door() -> None:
+def test_each_door_has_an_edge_of_its_own_on_its_own_networks() -> None:
+    """ADR 0242 §6 and ADR 0244 §3: only the relay agent reaches the relay listener, and the loopback
+    listener is the computer's and the runs'. A Caddy listens on every network it joins, so one Caddy for
+    both doors on `platform`, `runs` and `relay` let a run's agent on `runs` present a PROXY header to the
+    relay listener under any address it chose, and the relay agent reach the loopback listener (the review
+    of S89-27, reproduced with the real image). One Caddy per door, each on its door's networks only; run
+    with the real image by `test_personal_edge_networks.py`."""
     listeners = _listeners()
     assert set(listeners) == {doors.LOOPBACK, doors.RELAY}
+    assert (
+        listeners[doors.LOOPBACK].edge.service == EDGE and listeners[doors.RELAY].edge.service == EDGE_RELAY
+    )
+    for door, listener in listeners.items():
+        served = [d for d, other in listeners.items() if other.edge.service == listener.edge.service]
+        assert served == [door], f"{listener.edge.service} serves {served}: one door per edge"
+        networks = set(_networks(_services()[listener.edge.service]))
+        assert networks == DOOR_NETWORKS[door], f"{listener.edge.service} is on {sorted(networks)}"
+    for name, service in _services().items():
+        networks = set(_networks(service))
+        assert "runs" not in networks or name != listeners[doors.RELAY].edge.service
+        assert "relay" not in networks or name != listeners[doors.LOOPBACK].edge.service
     loopback, relay = listeners[doors.LOOPBACK], listeners[doors.RELAY]
     assert loopback.scheme == "http" and relay.scheme == "https", "the relay door is TLS, ended at the edge"
     published = str(_services()[EDGE]["ports"][0]).rsplit(":", 1)[1]
     assert published == str(loopback.port), "the published port is the loopback listener's"
-    assert str(relay.port) not in {str(p).rsplit(":", 1)[1] for p in _services()[EDGE]["ports"]}
-    # The relay agent hands the phone's address in a PROXY v2 header, on the relay listener only.
-    relay_server = _server_options(relay.port)
-    wrappers = [b for b in relay_server.body if b.head == ["listener_wrappers"]]
+    assert not _services()[EDGE_RELAY].get("ports"), "the relay listener is published nowhere"
+
+
+def test_the_relay_listener_listens_on_the_relay_network_alone() -> None:
+    """The relay edge is also on `platform`, to reach the API and the console: its listener binds its own
+    fixed address on `relay`, so nothing on `platform` connects to it, and the relay agent reaches it by the
+    name the relay contract gives it, `edge:8443`."""
+    relay = _listeners()[doors.RELAY]
+    service = _services()[relay.edge.service]
+    assert len(relay.binds) == 1 and len(relay.binds[0]) == 1, f"one address to bind, got {relay.binds}"
+    bound = ipaddress.ip_address(relay.binds[0][0])
+    on_relay = _networks(service)["relay"]
+    assert bound == ipaddress.ip_address(_resolve(str(on_relay["ipv4_address"]), {})), (
+        "the relay listener binds the edge's own address on `relay`"
+    )
+    (pool,) = _bundle()["networks"]["relay"]["ipam"]["config"]
+    assert bound in ipaddress.ip_network(_resolve(str(pool["subnet"]), {}))
+    assert on_relay.get("aliases") == [EDGE] and relay.port == 8443, "the relay agent dials `edge:8443`"
+    assert not _listeners()[doors.LOOPBACK].binds, "the loopback listener answers on its two networks"
+
+
+def test_a_proxy_header_is_required_on_the_relay_listener_and_accepted_nowhere_else() -> None:
+    """The relay agent hands the phone's address in a PROXY v2 header (ADR 0244 §3). `fallback_policy
+    require` refuses a connection without one; who may send one is who reaches the listener at all (the
+    `bind` above). No `allow`: Caddy gives a source it allows the `USE` policy, under which the header is
+    optional (`caddyhttp/proxyprotocol.ListenerWrapper.Provision`, 2.10.2), so it would only loosen this."""
+    relay = _listeners()[doors.RELAY]
+    options = _server_options(relay)
+    wrappers = [b for b in options.body if b.head == ["listener_wrappers"]]
     assert wrappers and [b.head[0] for b in wrappers[0].body] == ["proxy_protocol", "tls"]
-    assert ["protocols", "h1", "h2"] in [b.head for b in relay_server.body], "no HTTP/3: the relay is TCP"
-    for block in _global_options().body:
-        if block.head[:1] == ["servers"] and block.head[1:] != [f":{relay.port}"]:
-            assert "proxy_protocol" not in str(block), "a PROXY header is accepted on the relay listener only"
+    proxy = {line.head[0]: line.head[1:] for line in wrappers[0].body[0].body}
+    assert proxy.get("fallback_policy") == ["require"], f"a connection without a PROXY header: {proxy}"
+    assert "allow" not in proxy, "an allowed source may send no header at all"
+    assert ["protocols", "h1", "h2"] in [b.head for b in options.body], "no HTTP/3: the relay is TCP"
+    for edge in _edges().values():
+        if edge.service != relay.edge.service:
+            assert "proxy_protocol" not in list(_tokens(edge.blocks)), (
+                f"{edge.path.name} takes a PROXY header"
+            )
 
 
 def test_the_edge_sets_the_door_from_the_listener_over_the_client_s() -> None:
@@ -755,11 +1181,12 @@ def test_the_edge_sets_the_door_from_the_listener_over_the_client_s() -> None:
     for door, listener in _listeners().items():
         lines = [b.head for b in listener.site.body if b.head[:1] == ["request_header"]]
         assert lines == [["request_header", "X-Tranibor-Door", door]], f"{listener.address}: {lines}"
-    tokens = [token.lower() for token in _tokens(_caddyfile())]
-    assert sum(doors.HEADER in t for t in tokens) == 2, "the door header is written by the two listeners only"
-    assert tokens.count("request_header") == 2 and "header_up" not in tokens, (
-        "nothing else sets a request header"
-    )
+    for edge in _edges().values():
+        tokens = [token.lower() for token in _tokens(edge.blocks)]
+        assert sum(doors.HEADER in t for t in tokens) == 1, f"{edge.path.name}: the door header, once"
+        assert tokens.count("request_header") == 1 and "header_up" not in tokens, (
+            f"{edge.path.name}: nothing else sets a request header"
+        )
 
 
 @pytest.mark.parametrize(
@@ -779,18 +1206,22 @@ def test_the_edge_sets_the_door_from_the_listener_over_the_client_s() -> None:
         (doors.LOOPBACK, "/pair", WEB),
         (doors.LOOPBACK, "/", WEB),
         (doors.LOOPBACK, "/p/demo", WEB),
-        # The relay door: a phone. The machines' routes answer 404 at the edge.
+        # The relay door: a phone. The machines' routes and the owner's sign-in answer 404 at the edge.
         (doors.RELAY, "/outposts/v1/poll", "404"),
         (doors.RELAY, "/outposts", "404"),
         (doors.RELAY, "/OUTPOSTS/v1/poll", "404"),
         (doors.RELAY, "/api/v1/internal", "404"),
         (doors.RELAY, "/api/v1/internal/runs/r1/events", "404"),
         (doors.RELAY, "/Api/V1/Internal/runs/r1/events", "404"),
+        (doors.RELAY, "/api/v1/auth/owner", "404"),
+        (doors.RELAY, "/API/v1/Auth/Owner", "404"),
+        (doors.RELAY, "/auth/owner", "404"),
         (doors.RELAY, "/api/v1/me", API),
         (doors.RELAY, "/api/v1/auth/device/session", API),
+        (doors.RELAY, "/api/v1/auth/methods", API),
         (doors.RELAY, "/api/v1/webhooks/github", API),
         (doors.RELAY, "/pair", WEB),
-        (doors.RELAY, "/auth/owner", WEB),
+        (doors.RELAY, "/auth/ownership", WEB),
         (doors.RELAY, "/", WEB),
     ],
 )
@@ -798,14 +1229,30 @@ def test_the_edge_routes_per_listener(door: str, path: str, expected: str) -> No
     assert _route(_listeners()[door], path) == expected
 
 
+def test_the_owner_s_sign_in_is_among_the_routes_only_the_loopback_door_reaches() -> None:
+    """ADR 0244 §11: on the relay listener the owner's sign-in answers 404 at the edge and again at the API,
+    as the machines' routes do. The API's route is in `doors.LOOPBACK_ONLY` (what its door guard refuses on
+    the relay door); the console's page that posts to it is `CONSOLE_LOOPBACK_ONLY`."""
+    (owner,) = [
+        route
+        for route in auth_routes.router.routes
+        if isinstance(route, APIRoute) and route.operation_id == "signInAsOwner"
+    ]
+    assert f"{API_PREFIX}{owner.path}" in doors.LOOPBACK_ONLY
+    for page in CONSOLE_LOOPBACK_ONLY:
+        assert (ROOT / "apps" / "web" / "src" / "app" / page.strip("/") / "page.tsx").is_file(), page
+
+
 def test_the_relay_listener_refuses_every_route_only_the_loopback_door_reaches() -> None:
-    """The API's own list (`doors.LOOPBACK_ONLY`) is what the edge refuses on the relay listener, below
-    and at each prefix; the loopback listener sends every one of them to the API."""
+    """The API's own list (`doors.LOOPBACK_ONLY`) and the console's (`CONSOLE_LOOPBACK_ONLY`) are what the
+    edge refuses on the relay listener, below and at each prefix; the loopback listener sends each of them
+    to the API or to the console."""
     listeners = _listeners()
-    for prefix in doors.LOOPBACK_ONLY:
-        for path in (prefix, f"{prefix}/", f"{prefix}/anything/below"):
-            assert _route(listeners[doors.RELAY], path) == "404", path
-            assert _route(listeners[doors.LOOPBACK], path) == API, path
+    for prefixes, upstream in ((doors.LOOPBACK_ONLY, API), (CONSOLE_LOOPBACK_ONLY, WEB)):
+        for prefix in prefixes:
+            for path in (prefix, f"{prefix}/", f"{prefix}/anything/below"):
+                assert _route(listeners[doors.RELAY], path) == "404", path
+                assert _route(listeners[doors.LOOPBACK], path) == upstream, path
     for probe in doors.DOORLESS:
         assert _route(listeners[doors.LOOPBACK], probe) == API
         assert _route(listeners[doors.RELAY], probe) != API, f"{probe} is the supervisor's, not a phone's"
@@ -814,46 +1261,53 @@ def test_the_relay_listener_refuses_every_route_only_the_loopback_door_reaches()
 def test_the_edge_s_upstreams_are_the_bundle_s_services() -> None:
     services = _services()
     for listener in _listeners().values():
+        networks = set(_networks(services[listener.edge.service]))
         for line in listener.site.body:
             for answer in line.body:
                 if answer.head[:1] == ["reverse_proxy"]:
                     host, _, port = answer.head[1].partition(":")
                     assert host in services, f"{listener.address}: {host} is no service of the bundle"
                     assert port, f"{listener.address}: {answer.head[1]} names no port"
-    assert EDGE in services and set(_services()[EDGE]["networks"]) >= {"runs"}
+                    assert networks & set(_networks(services[host])), (
+                        f"{listener.address}: {host} unreachable"
+                    )
+    assert EDGE in services and set(_networks(services[EDGE])) >= {"runs"}
 
 
 # ───────────────────────────── compose itself ─────────────────────────────
 
 
 def test_compose_reads_the_bundle(tmp_path: Path) -> None:
-    """`docker compose config` reads the file with a generated `secrets.env`, every profile on. Skipped
-    where no Docker CLI with Compose is installed; the CI job `personal-install` (S89-32) starts it."""
+    """`docker compose config` reads the file with a generated `secrets.env` and a `release.env`, every
+    profile on. Skipped where no Docker CLI with Compose is installed; the CI job `personal-install`
+    (S89-32) starts it."""
     env = {k: v for k, v in os.environ.items() if not k.startswith(PREFIXES)}
     docker = shutil.which("docker")
     version = [docker or "docker", "compose", "version"]
     if docker is None or subprocess.run(version, check=False, capture_output=True, env=env).returncode:
         pytest.skip("no Docker CLI with Compose here")
-    lines = []
-    for name, value in _sample_secrets().items():
-        assert "'" not in value
-        lines.append(f"{name}='{value}'")
-    secrets = tmp_path / "secrets.env"
-    secrets.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    env |= {
-        VERSION_VARIABLE: "0.0.0-test",
-        "TRANIBOR_DATA_DIR": str(tmp_path),
-        "TRANIBOR_OWNER_EMAIL": "o@example.org",
-    }
-    base = [docker, "compose", "-f", str(COMPOSE), "--env-file", str(secrets)]
+    files = {}
+    for file, values in (("secrets.env", _sample_secrets()), ("release.env", _sample_release())):
+        lines = []
+        for name, value in values.items():
+            assert "'" not in value
+            lines.append(f"{name}='{value}'")
+        files[file] = tmp_path / file
+        files[file].write_text("\n".join(lines) + "\n", encoding="utf-8")
+    env |= {"TRANIBOR_DATA_DIR": str(tmp_path), "TRANIBOR_OWNER_EMAIL": "o@example.org"}
+    release = ["--env-file", str(files["release.env"])]
+    base = [docker, "compose", "-f", str(COMPOSE), "--env-file", str(files["secrets.env"]), *release]
     for profiles in ([], ["--profile", RUNNER_PROFILE, "--profile", "gateway"]):
         command = [*base, *profiles, "config", "--quiet"]
         done = subprocess.run(command, check=False, capture_output=True, text=True, env=env)
         assert done.returncode == 0, done.stderr
-    # Without secrets.env, compose refuses to start and names the file.
-    bare = [docker, "compose", "-f", str(COMPOSE), "config", "--quiet"]
+    # Without secrets.env, compose refuses to start and names the file; without release.env, the release.
+    bare = [docker, "compose", "-f", str(COMPOSE), *release, "config", "--quiet"]
     refused = subprocess.run(bare, check=False, capture_output=True, text=True, env=env)
     assert refused.returncode != 0 and "secrets.env" in refused.stderr
+    unreleased = [docker, "compose", "-f", str(COMPOSE), "--env-file", str(files["secrets.env"]), "config"]
+    refused = subprocess.run([*unreleased, "--quiet"], check=False, capture_output=True, text=True, env=env)
+    assert refused.returncode != 0 and "release.env" in refused.stderr
 
 
 def test_the_development_install_is_not_the_personal_bundle() -> None:

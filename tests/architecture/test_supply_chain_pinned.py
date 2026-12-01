@@ -12,6 +12,14 @@ changing. Every reference is therefore pinned to what it resolves to:
 - nothing says `latest` (`npm@latest`, `image:latest`) in a Dockerfile, a workflow, a compose file
   or a demo manifest.
 
+One form of compose `image:` is a pin without a literal digest: an image of this repository's own release
+(`<registry>/<prefix>-<component>`), its tag followed by a REQUIRED digest variable that the file declares
+in `x-release-env`, `name:<tag>@${TRANIBOR_<COMPONENT>_DIGEST:?…}`. The personal bundle (ADR 0242) is
+written before the release it runs, and `tranibor local up` writes those variables from the signed release
+it starts (S89-28): compose refuses to start without each, and a value that is no digest is no image
+reference. Nothing broader: an optional or defaulted variable, an undeclared one, a third-party image or a
+digest without a tag is still a reference that moves.
+
 Not a pin, so not checked here, each for a written reason:
 
 - `runs-on: ubuntu-latest` is GitHub's runner label, the machine the job runs on, not an artifact
@@ -35,7 +43,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from tranibor_core.publishing import PUBLISHING
+from tranibor_core.publishing import IMAGE_COMPONENTS, PUBLISHING
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -56,19 +64,12 @@ ARGUMENT_BASES: dict[str, str] = {
     ),
 }
 
-#: Exceptions to the rules, as (file, reference): reason. Only the personal bundle's own images, which
-#: are this repository's releases named by the CLI's version, as the chart's own images are by their tag.
-_PERSONAL_RELEASE = "${TRANIBOR_VERSION:?the release to run (the CLI sets its own version)}"
-_PERSONAL_REASON = (
-    "this repository's own release, at the version of the CLI that starts the personal bundle (ADR 0242), "
-    "as the chart's own images are by their tag: a digest is not known when the bundle is written"
-)
-ALLOWED: dict[tuple[str, str], str] = {
-    ("deploy/personal/compose.yaml", f"{PUBLISHING.image_name(image)}:{_PERSONAL_RELEASE}"): _PERSONAL_REASON
-    for image in ("api", "orchestrator", "web", "outpost")
-}
+#: Exceptions to the rules, as (file, reference): reason. Empty, and meant to stay so.
+ALLOWED: dict[tuple[str, str], str] = {}
 
 DIGEST = re.compile(r"@sha256:[0-9a-f]{64}$")
+#: A release image's digest named by a required variable (the one form above): `@${NAME_DIGEST:?message}`.
+RELEASE_DIGEST = re.compile(r":[^@]+@\$\{(?P<variable>[A-Z][A-Z0-9_]*_DIGEST):\?[^${}]*\}$")
 ACTION = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}$")
 USES = re.compile(r"^\s*-?\s*uses:\s*(\S+)(.*)$")
 VERSION_COMMENT = re.compile(r"^\s+#\s*v?\d+(\.\d+)*\S*\s*$")
@@ -165,13 +166,21 @@ def unpinned_dockerfile_images(text: str, arguments_allowed: bool = False) -> li
     return bad
 
 
+def _pinned_by_its_release(image: str, document: dict[str, Any]) -> bool:
+    """This repository's own image, its tag then a required digest variable that `x-release-env` declares."""
+    own = any(image.startswith(f"{PUBLISHING.image_name(c)}:") for c in IMAGE_COMPONENTS)
+    found = RELEASE_DIGEST.search(image)
+    declared = document.get("x-release-env") or []
+    return own and found is not None and found.group("variable") in declared
+
+
 def unpinned_compose_images(document: dict[str, Any]) -> list[str]:
     bad = []
     for service in (document.get("services") or {}).values():
         image = service.get("image")
         if image is None or "build" in service:
             continue  # built here, from a Dockerfile this test checks
-        if not DIGEST.search(str(image)):
+        if not DIGEST.search(str(image)) and not _pinned_by_its_release(str(image), document):
             bad.append(str(image))
     return bad
 
@@ -407,6 +416,30 @@ jobs:
         "registry:2",
         "kindest/node:v1.28.15",
     ]
+
+
+def test_a_release_image_is_pinned_by_the_required_digest_its_file_declares_and_by_nothing_looser() -> None:
+    """The one form a compose image may take without a literal digest, and its near misses."""
+    own, other = PUBLISHING.image_name("api"), PUBLISHING.image_name("web")
+    version = "${TRANIBOR_VERSION:?the release to run}"
+    digest = "${TRANIBOR_API_DIGEST:?the release's digest of the image}"
+    pinned = f"{own}:{version}@{digest}"
+    loose = {
+        "tag only": f"{own}:{version}",
+        "optional": f"{own}:{version}@${{TRANIBOR_API_DIGEST:-}}",
+        "defaulted": f"{own}:{version}@${{TRANIBOR_API_DIGEST:-sha256:{'a' * 64}}}",
+        "undeclared": f"{other}:{version}@${{TRANIBOR_WEB_DIGEST:?its digest}}",
+        "third party": f"postgres:16@{digest}",
+        "no tag": f"{own}@{digest}",
+        "nested": f"{own}:{version}@${{TRANIBOR_API_DIGEST:?${{OTHER}}}}",
+    }
+    document = {
+        "x-release-env": ["TRANIBOR_VERSION", "TRANIBOR_API_DIGEST"],
+        "services": {"pinned": {"image": pinned}} | {name: {"image": i} for name, i in loose.items()},
+    }
+    assert unpinned_compose_images(document) == list(loose.values())
+    # The same reference in a file that does not declare its variable moves.
+    assert unpinned_compose_images({"services": {"pinned": {"image": pinned}}}) == [pinned]
 
 
 def test_latest_is_caught_and_a_runner_label_or_a_comment_is_not() -> None:
