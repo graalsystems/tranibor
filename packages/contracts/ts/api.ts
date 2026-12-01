@@ -4608,6 +4608,8 @@ export type Org = {
   tool_scripts?: "enabled" | "disabled" | null;
   /** whether a new version of an internal agent must inherit nothing from its project (S60-05, ADR 0127 §8): `required` refuses it with a 422 `agent_incomplete` naming the components it leaves out; null does not. A restore and a fork reproduce a version already accepted and are not judged. */
   complete_agents?: "required" | null;
+  /** who a discussion may propose to start a workflow for (S63-60, ADR 0158 amended): `person` (the default) lets it propose any workflow its person may start (`item:control`) that is not `metadata.requestable: false`; `bound` only through a need bound to a workflow. */
+  start_workflows?: "person" | "bound";
 };
 
 export type OrgCreate = {
@@ -4627,6 +4629,8 @@ export type OrgUpdate = {
   tool_scripts?: "enabled" | "disabled" | null;
   /** require complete agents (S60-05, ADR 0127 §8); org_admin only (403 otherwise). Absent: unchanged; `required`: required; null: no longer required. Audited in `org.update`. */
   complete_agents?: "required" | null;
+  /** who a discussion may propose to start a workflow for (S63-60); org_admin only (403 otherwise). Absent: unchanged; `person` or `bound`: the choice; null: back to the default, `person`. Audited in `org.update`. */
+  start_workflows?: "person" | "bound" | null;
 };
 
 export type WorkItemCreate = {
