@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# The house assistant of the core (ADR 0236 §1, S63-50): the one assistant every member of an
+# organisation can ask, bundled offline (`plugins/offline/ask-<version>.tar.gz`, `plugins.lock`). It is plugin
+# content like any other (ADR 0133 §1): the same schema, the same install path, no code of its own in the
+# core, and no business vocabulary (ADR 0133 §7). Installing it, its audience and its started state are the
+# core's (S63-51), not this plugin's.
+apiVersion: tranibor/v1
+kind: Plugin
+metadata:
+  name: ask
+  version: 0.1.0
+  publisher: GRAAL.SYSTEMS SAS
+  license: Apache-2.0
+  description: >-
+    Ask: a work assistant for the whole organisation. It answers questions about what is waiting for you, a
+    project or a work item by reading the platform as you, cites numbered sources, says what it could not read,
+    and proposes changes for you to confirm instead of making them.
+  core: ">=0.30.1,<1.0.0"
+requires:
+  plugins: []
+  connectors: {}
+contents:
+  agents: [agents/ask.yaml]
+  assistants: [assistants/ask.yaml]
+  evals: [evals/ask.yaml]
