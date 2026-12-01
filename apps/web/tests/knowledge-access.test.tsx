@@ -26,7 +26,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
   };
 });
 
-const ALL = { edit: true, distill: true, share: true, archive: true, widen: true };
+const ALL = { edit: true, distill: true, share: true, archive: true, widen: true, hide_from_ask: true };
 const NOTHING = { edit: false, distill: false, share: false, archive: false, widen: false };
 
 const base: KnowledgeBase = {
@@ -162,11 +162,18 @@ describe("the access card (S42-11)", () => {
   });
 
   it("an editor of the owning project cannot widen: no restriction switch, and the owning project is named", async () => {
-    await show({ ...base, owner_project: "billing-api", can: { ...ALL, widen: false } });
+    await show({ ...base, owner_project: "billing-api", can: { ...ALL, widen: false, hide_from_ask: false } });
     const card = await screen.findByTestId("knowledge-access");
     expect(within(card).queryByRole("checkbox")).toBeNull();
     expect(card).toHaveTextContent("Only an organisation administrator, or an owner of the project that owns this base");
     expect(card).toHaveTextContent("owned by project billing-api");
+  });
+
+  it("an owner who is not an administrator can widen but is not offered Hidden from Ask", async () => {
+    await show({ ...base, can: { ...ALL, hide_from_ask: false } });
+    const card = await screen.findByTestId("knowledge-access");
+    expect(within(card).getByRole("checkbox", { name: /Restricted/ })).toBeInTheDocument();
+    expect(screen.queryByTestId("knowledge-hidden-from-ask")).toBeNull();
   });
 
   it("an editor sees no grants table, only its role", async () => {

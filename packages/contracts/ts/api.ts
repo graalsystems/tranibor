@@ -240,12 +240,12 @@ export type LinkedAccount = {
 };
 
 export type LinkedAccountDeclare = {
-  provider: "github" | "gitlab" | "forgejo";
+  provider?: "github" | "gitlab" | "forgejo";
   /** the instance; by default https://github.com or https://gitlab.com, required for Forgejo */
   base_url?: string | null;
-  /** the forge's numeric user id, never a login */
-  external_id: string;
-  /** display only */
+  /** the forge's numeric user id, never a login; absent, read from the forge's public profile of `login` */
+  external_id?: string | null;
+  /** display only, never matched; without `external_id`, the account the forge is asked for */
   login: string;
 };
 
@@ -409,6 +409,8 @@ export type Project = {
   /** An active workflow of the project has a `via: release_train` transition: only then does the project have trains. */
   has_release_train?: boolean;
   stats?: ProjectStats;
+  /** The notes the project's owners wrote for Ask (markdown, at most 4000 characters); null when there are none. A discussion reads them as data, never as instructions. */
+  assistant_notes?: string | null;
   created_at?: string;
   updated_at?: string;
 };
@@ -445,6 +447,8 @@ export type ProjectUpdate = {
   config?: S.Project;
   /** The `config_revision` the client read; when it is no longer current, the PATCH answers 409 `stale_base` and writes nothing; absent, the last write wins */
   base_revision?: string | null;
+  /** The notes for Ask: absent leaves them as they are, a blank text clears them; only whoever may edit the project's settings writes them */
+  assistant_notes?: string | null;
 };
 
 export type ProvisionRequest = {
@@ -1693,6 +1697,42 @@ export type AgentResponse = {
   pending_actions?: Array<AgentPendingAction>;
   /** The accounts a tool of the turn needed and the person has not connected, with where to connect them (G1). */
   missing_accounts?: Array<AgentMissingAccount>;
+  /** S63-52: what the turn read and numbered; `[n]` in `output_text` is the source numbered n. Citations are kept. */
+  sources?: Array<AgentSource>;
+  reach?: AgentReach;
+};
+
+/** S63-52: the `step` event: one call of the turn in plain words (a label, never content). */
+export type AgentStep = {
+  id: string;
+  kind: "read" | "search" | "knowledge" | "web" | "file" | "propose" | "research";
+  label: string;
+  url?: string | null;
+  state: "started" | "done" | "failed";
+};
+
+/** S63-52: the `source` event, and an element of `sources`: a result the turn read, numbered within the turn. */
+export type AgentSource = {
+  n: number;
+  kind: "work_item" | "run" | "artifact" | "document" | "web" | "file";
+  title: string;
+  version?: string | null;
+  url: string;
+  read_at: string;
+};
+
+/** S63-52: the `proposal` event: a write the assistant proposed; the person decides in the console. */
+export type AgentProposal = {
+  action_id: string;
+  summary: string;
+};
+
+/** S63-52: what the turn actually read, counted by the server (not by the model). */
+export type AgentReach = {
+  projects?: number;
+  work_items?: number;
+  bases?: number;
+  web_pages?: number;
 };
 
 /** A passage or document a knowledge tool returned in the turn: what the assistant was given to cite (ADR 0139 §3). */
@@ -1784,6 +1824,10 @@ export type ConversationSummary = {
 export type ConversationMessage = {
   role: "user" | "assistant";
   content: string;
+  /** S63-52: the labels of what the turn did, for the answer it gave. */
+  steps?: Array<AgentStep>;
+  /** S63-52: what the answer read, numbered as its `[n]`. */
+  sources?: Array<AgentSource>;
 };
 
 /** A conversation with what was said in it; the system message and the tool traffic are not shown. */
@@ -1803,6 +1847,8 @@ export type ConversationPage = {
 export type ConversationMessageCreate = {
   input: string;
   stream?: boolean;
+  /** S63-52: opt in to the `step`, `source` and `proposal` events of the stream. Absent: the stream carries none of them. */
+  events?: Array<"steps" | "sources" | "proposals"> | null;
   /** ADR 0154 §4, G2. The turn keeps running, and is booked once, when the client that sent it goes away; its progress is read from `GET /me/conversations/{id}/events` and its answer from `GET /me/conversations/{id}`. A client that stays receives the same answer as without it. */
   detach?: boolean;
   /** S63-69, ADR 0237. Ids of files of this discussion (`POST /me/conversations/{id}/files`) the person attaches to the message. The turn is told each one's name, title and outline, never its bytes. Optional and additive; an id that is not a file of the discussion is 422. */
@@ -3243,6 +3289,26 @@ export type KnowledgeBasePatch = {
   status?: "active" | "archived" | null;
   /** `agent:manage` only, like the rest of the reach (S42-11) */
   restricted?: boolean | null;
+  /** `agent:manage` only: when true no Ask conversation is ever served the base (S63-71) */
+  hidden_from_ask?: boolean | null;
+};
+
+export type AskKnowledgeBase = {
+  slug: string;
+  name: string;
+  scope: "org" | "projects" | "groups";
+  serving_mode: "files" | "index";
+  restricted: boolean;
+  hidden_from_ask: boolean;
+  groups: Array<string>;
+  projects: Array<string>;
+  grants: Array<KnowledgeGrant>;
+  searched_by_ask: boolean;
+};
+
+export type AskKnowledge = {
+  max_bases_per_search: number;
+  bases: Array<AskKnowledgeBase>;
 };
 
 /** A role on one knowledge base given to a person, a group or a project. Never serves a run (ADR 0081). */
@@ -3278,6 +3344,8 @@ export type KnowledgePermissions = {
   archive: boolean;
   /** change scope, projects, groups or restricted (organisation administrator, or owner of the base's project) */
   widen: boolean;
+  /** change `hidden_from_ask`: organisation administrators only (ADR 0238) */
+  hide_from_ask?: boolean;
 };
 
 export type KnowledgeDocument = {
@@ -3421,6 +3489,8 @@ export type KnowledgeBase = {
   owner_project?: string | null;
   /** people read it only through a grant; a run is served it only on behalf of a person who may read it (S42-11, ADR 0097) */
   restricted?: boolean;
+  /** an administrator opted it out of Ask: no conversation of a house assistant is served it (S63-71) */
+  hidden_from_ask?: boolean;
   can?: KnowledgePermissions;
   /** the server's sentence when the caller may not edit: shown as is, never guessed from roles */
   cannot_reason?: string | null;
@@ -7153,6 +7223,7 @@ export interface Operations {
   getAgentSession: { method: "GET"; path: "/orgs/{org}/agent-sessions/{session_id}"; body: never; response: AgentSession };
   getAgentSessionInput: { method: "GET"; path: "/internal/agent-sessions/{id}/input"; body: never; response: StageInput };
   getAgentVersion: { method: "GET"; path: "/orgs/{org}/agents/{slug}/versions/{version}"; body: never; response: AgentVersion };
+  getAskKnowledge: { method: "GET"; path: "/orgs/{org}/ask/knowledge"; body: never; response: AskKnowledge };
   getAssistant: { method: "GET"; path: "/orgs/{org}/assistants/{slug}"; body: never; response: Assistant };
   getAssistantEmbed: { method: "GET"; path: "/public/assistants/{org}/{slug}/embed"; body: never; response: AssistantEmbed };
   getAssistantInstallationMemory: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/memory/{space}"; body: never; response: MemorySpace };

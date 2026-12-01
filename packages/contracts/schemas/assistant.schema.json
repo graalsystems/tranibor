@@ -146,11 +146,14 @@
     },
     "knowledge": {
       "type": "object",
-      "description": "knowledge the assistant offers: a `seed` the installation copies (ADR 0138), or a `bind` need the installation binds to existing bases of the organisation, by reference (ADR 0159); exactly one of the two",
-      "required": ["name"],
+      "description": "knowledge the assistant offers: a `seed` the installation copies (ADR 0138), a `bind` need the installation binds to existing bases of the organisation, by reference (ADR 0159), or `reach: person`, which lets the assistant search every base of the organisation its person may read at that turn (ADR 0238); exactly one of the three",
       "additionalProperties": false,
       "properties": {
         "name": { "$ref": "#/$defs/snake" },
+        "reach": {
+          "const": "person",
+          "description": "every active base of the organisation the person may read, minus those an administrator hid from Ask; no `name`, no seed, no bind"
+        },
         "seed": {
           "$ref": "#/$defs/path",
           "description": "a KnowledgeBase directory of the plugin (`knowledge.yaml` and its `corpus/`)"
@@ -164,10 +167,29 @@
         "bind": { "$ref": "#/$defs/knowledge_bind" }
       },
       "oneOf": [
-        { "required": ["seed"], "not": { "required": ["bind"] } },
+        { "required": ["name", "seed"], "not": { "anyOf": [{ "required": ["bind"] }, { "required": ["reach"] }] } },
         {
-          "required": ["bind"],
-          "not": { "anyOf": [{ "required": ["seed"] }, { "required": ["serving_mode"] }, { "required": ["upstream"] }] }
+          "required": ["name", "bind"],
+          "not": {
+            "anyOf": [
+              { "required": ["seed"] },
+              { "required": ["serving_mode"] },
+              { "required": ["upstream"] },
+              { "required": ["reach"] }
+            ]
+          }
+        },
+        {
+          "required": ["reach"],
+          "not": {
+            "anyOf": [
+              { "required": ["name"] },
+              { "required": ["seed"] },
+              { "required": ["bind"] },
+              { "required": ["serving_mode"] },
+              { "required": ["upstream"] }
+            ]
+          }
         }
       ]
     },

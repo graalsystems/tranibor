@@ -11,6 +11,9 @@ from tranibor_contracts import ProjectConfig
 
 from .base import Dto, PageMeta
 
+#: The longest note for Ask a project's owners may write, in characters (S63-66).
+ASSISTANT_NOTES_MAX = 4000
+
 
 class ProjectStats(Dto):
     active_work_items: int = 0
@@ -38,6 +41,8 @@ class ProjectDto(Dto):
     #: exist for it, and the console shows them (S30-07).
     has_release_train: bool = False
     stats: ProjectStats = Field(default_factory=ProjectStats)
+    #: The owners' notes for Ask (S63-66): markdown, at most 4000 characters; null when there are none.
+    assistant_notes: str | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -65,6 +70,8 @@ class ProjectUpdate(Dto):
     #: The `config_revision` the client read. When it is no longer current, the PATCH answers 409
     #: `stale_base` and writes nothing; absent, the last write wins (S47-06).
     base_revision: str | None = None
+    #: The notes for Ask (S63-66). Absent leaves them as they are; an empty or blank text clears them.
+    assistant_notes: str | None = Field(default=None, max_length=ASSISTANT_NOTES_MAX)
 
 
 class ProvisionRequest(Dto):

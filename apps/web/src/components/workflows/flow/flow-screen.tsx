@@ -63,7 +63,7 @@ export function FlowScreen({
   const { definition, validation } = useWorkflow(slug, workflow);
   const items = useQuery({ queryKey: ["items", slug], queryFn: () => api.allWorkItems(slug) });
   const project = useQuery({ queryKey: ["project", slug], queryFn: () => api.project(slug) });
-  const { org, orgs } = useSession();
+  const { org, orgs, chargement } = useSession();
   const currency: Currency = orgCurrency(orgs, org);
   const today = new Date().toISOString().slice(0, 10);
   const spendReport = useQuery({
@@ -79,7 +79,7 @@ export function FlowScreen({
   const read = validation.data?.graph as WorkflowGraph | undefined;
   const graph = IS_MOCK ? demo?.graph : read;
   const initial = IS_MOCK ? demo?.initial : (definition.data?.json as { initial?: string } | undefined)?.initial;
-  const feed = useActivityFeed({ org, slug, demo: IS_MOCK });
+  const feed = useActivityFeed({ org: chargement ? null : org, slug, demo: IS_MOCK });
   const mine = useMemo(() => itemsOf(items.data?.items ?? [], workflow, isDefault), [items.data, workflow, isDefault]);
   const live = useLiveFlow({ graph, items: mine, workflow, feed, demo: IS_MOCK && Boolean(demo), story: "flow" });
 
