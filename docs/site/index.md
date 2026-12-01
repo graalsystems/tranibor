@@ -84,6 +84,7 @@ Read it in order the first time: what it is, the ideas, a first project, then th
 | ▸ [Agents](build/agents.md) | Create, version and release agents of every kind |
 | ▸ [Plugins](build/plugins.md) | Ship templates, agents and connectors as one package |
 | ▸ [Tools](build/tools.md) | Give agents tools they cannot misuse |
+| ▸ [Generic MCP servers](build/generic-mcp-servers.md) | Write a server any provider can implement, so one agent works with all of them |
 | ▸ [Assistants](build/assistants.md) | Ship a conversational assistant in a plugin |
 | **Integrate** | Reach Tranibor from outside |
 | ▸ [MCP](integrate/mcp.md) | Connect an AI assistant (Claude, Cursor, VS Code) to Tranibor |
