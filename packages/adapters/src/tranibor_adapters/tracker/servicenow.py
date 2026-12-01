@@ -81,6 +81,7 @@ _BOOKKEEPING = frozenset({COST, SIZE, RISK, RUN, *FORMER_NAMES.values()})
 _LINK_WORDS = {"origin": "Originates from", "duplicate": "Duplicate of", "blocks": "Blocks"}
 _DATE = "%Y-%m-%d %H:%M:%S"
 _HTML_MARKER = re.compile(r"^<!--\s*([a-z]+):([A-Za-z0-9._:-]{1,80})\s*-->$")
+_WIRE_HTML_MARKER = re.compile(rf"<!--\s*((?:{wire.NAME}|{wire.FORMER_NAME}):[A-Za-z0-9._:-]{{1,80}})\s*-->")
 _ANY_MARKER = re.compile(rf"\[(?:{wire.NAME}|{wire.FORMER_NAME}):[A-Za-z0-9._:-]{{1,80}}\]")
 _JOURNAL_HEADER = re.compile(
     r"^(?P<on>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) - (?P<by>[^\n]*?) "
@@ -288,7 +289,7 @@ class ServiceNowTracker:
         The orchestrator renders the note with the HTML marker in its first line (`<!-- tranibor:status -->`),
         which a plain-text work note showed as it is: it is written as `[tranibor:status]`."""
         plain = plain_marker(marker)
-        text = markdown.replace(marker, plain)
+        text = plain_text(markdown)
         body = text if plain in text else f"{plain}\n{text}"
         table, row = await self._item(key)
         notes = await self._journal(table, str(row["sys_id"]), ("work_notes",))
@@ -330,7 +331,7 @@ class ServiceNowTracker:
         marker = wire.marker(f"note:{_digest(table, sys_id, markdown)}", html=False)
         notes = await self._journal(table, sys_id, ("work_notes",))
         if not any(wire.carries_marker(n["value"], marker) for n in notes):
-            await self.client.update(table, sys_id, {"work_notes": f"{markdown}\n\n{marker}"})
+            await self.client.update(table, sys_id, {"work_notes": f"{plain_text(markdown)}\n\n{marker}"})
         return marker
 
     async def link(self, a: str, b: str, relation: Literal["origin", "duplicate", "blocks"]) -> None:
@@ -392,6 +393,12 @@ def plain_marker(marker: str) -> str:
     would show as written."""
     found = _HTML_MARKER.match(marker.strip())
     return f"[{found.group(1)}:{found.group(2)}]" if found else marker
+
+
+def plain_text(markdown: str) -> str:
+    """A text the orchestrator rendered, for a plain-text work note: each `<!-- tranibor:<kind> -->` marker it
+    carries (the status note's, a human request's `<!-- tranibor:human -->`) becomes `[tranibor:<kind>]`."""
+    return _WIRE_HTML_MARKER.sub(r"[\1]", markdown)
 
 
 def _refusal(status_code: int | None, table: str) -> str:
@@ -464,4 +471,11 @@ def _rendered(sys_id: str, element: str, text: str, offset: timedelta | None) ->
     return entries
 
 
-__all__ = ["CANDIDATES_BOUND", "CLOSE_NOTES", "STATUS_COMMENT_MARKER", "ServiceNowTracker", "plain_marker"]
+__all__ = [
+    "CANDIDATES_BOUND",
+    "CLOSE_NOTES",
+    "STATUS_COMMENT_MARKER",
+    "ServiceNowTracker",
+    "plain_marker",
+    "plain_text",
+]

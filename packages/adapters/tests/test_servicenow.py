@@ -259,6 +259,20 @@ async def test_comment_is_an_idempotent_work_note() -> None:
     assert instance.journal(number, "comments") == []
 
 
+async def test_a_human_request_note_shows_no_html_comment() -> None:
+    """Seen in production on 2026-12-01: the approval request's note began with `<!-- tranibor:human -->`."""
+    instance = FakeServiceNowInstance()
+    number = instance.seed("incident", "Laptop")
+    tracker = build(instance)
+    rendered = f"{wire.marker('human')}\n### Tranibor — approval requested"
+
+    first = await tracker.comment(number, rendered)
+    again = await tracker.comment(number, rendered)
+
+    assert first == again
+    assert instance.journal(number) == [f"[tranibor:human]\n### Tranibor — approval requested\n\n{first}"]
+
+
 async def test_link_writes_a_work_note_naming_the_other_item() -> None:
     instance = FakeServiceNowInstance()
     number = instance.seed("incident", "Laptop")
