@@ -7375,3 +7375,231 @@ stories:
     acceptance:
       - "A weekly job per provider updates docs/support/clusters.yaml by pull request and opens a finding issue when red"
       - "A provider without a green run in 30 days reads tested, not supported; a run that fails midway leaves no cluster"
+  - id: S90-00
+    title: "docs(plan): an agent's definition a person can read, and approvals that follow the call, stream S90 and its backlog stories"
+    stream: S90
+    sprint: 0
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "docs/plan/PLAN-2026-11-29-agent-definition-and-approvals.md is in the repository and every S90 story heading of the plan is a backlog story"
+      - "tests/docs/test_plan_s90_in_backlog.py turns red when a story is removed from the backlog or when a dependency does not come before its story"
+    notes: "PLAN-2026-11-29-agent-definition-and-approvals. sprint is the plan's wave."
+  - id: S90-01
+    title: "docs(adr): 0249 the export of an agent's definition, and 0250 approval_when"
+    stream: S90
+    sprint: 0
+    priority: 2
+    size: S
+    depends_on: []
+    acceptance:
+      - "Both ADRs are proposed and indexed (tests/docs/test_adr_index.py)"
+      - "The owner accepts decisions D1 and D2 of the plan by merging"
+  - id: S90-02
+    title: "docs(adr): 0251, what an agent learns of what it proposed, and what an approver may answer"
+    stream: S90
+    sprint: 0
+    priority: 3
+    size: S
+    depends_on: [S90-01]
+    acceptance:
+      - "The ADR records decisions D3 and D4 of the plan, amends ADR 0035 and is indexed"
+      - "ADR 0035 and ADR 0250 link to it"
+  - id: S90-03
+    title: "docs(adr): 0252, every agent has a responsible person, kept when people leave"
+    stream: S90
+    sprint: 0
+    priority: 4
+    size: S
+    depends_on: [S90-01]
+    acceptance:
+      - "The ADR records decision D5 of the plan, amends ADR 0061 and is indexed"
+      - "ADR 0061 and ADR 0249 link to it"
+  - id: S90-04
+    title: "docs(adr): 0253, an operation's effects are the organisation's to classify; a server's annotations only suggest"
+    stream: S90
+    sprint: 0
+    priority: 5
+    size: S
+    depends_on: [S90-01]
+    acceptance:
+      - "The ADR records decision D6 of the plan, amends ADR 0034 and ADR 0096 and is indexed"
+  - id: S90-05
+    title: "docs(adr): 0254, a tool's definition is pinned whole and its drift is looked for on a schedule"
+    stream: S90
+    sprint: 0
+    priority: 6
+    size: S
+    depends_on: [S90-01]
+    acceptance:
+      - "The ADR records decision D7 of the plan, amends ADR 0034 and ADR 0147 section 6 and is indexed"
+  - id: S90-06
+    title: "fix(api): a repeated proposed call says what became of its action"
+    stream: S90
+    sprint: 1
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "A repeated call answers a rejected action with its reason, a succeeded one with its result, a failed one with its error"
+      - "tool_answer renders each status in its own words; the tests are red against main, where a rejected action reads NOT FINISHED YET"
+  - id: S90-07
+    title: "fix(outpost): the server's live listing cannot turn a write into a read"
+    stream: S90
+    sprint: 1
+    priority: 2
+    size: S
+    depends_on: [S90-05]
+    acceptance:
+      - "A server listing a pinned write as readOnlyHint true is still refused by an endpoint set to writes deny"
+      - "The test is red against main"
+  - id: S90-08
+    title: "contract(schemas): approval_when at the plugin, organisation, project and agent levels"
+    stream: S90
+    sprint: 1
+    priority: 3
+    size: M
+    depends_on: [S90-01]
+    acceptance:
+      - "plugin-server.schema.json, openapi.yaml and the generated types carry approval_when, approval.reason and the 403 approval_required problem"
+      - "make contracts-check is green; a plugin server conditioning an undeclared argument is refused"
+  - id: S90-09
+    title: "contract(schemas): agent-export.schema.json and the export route"
+    stream: S90
+    sprint: 1
+    priority: 4
+    size: M
+    depends_on: [S90-01]
+    acceptance:
+      - "The AgentExport schema holds the sections of ADR 0249, their origins and the autonomy block; the route is in openapi.yaml"
+      - "An example export validates and one missing a required section does not"
+  - id: S90-10
+    title: "contract(schemas): an operation's effects, and the access the organisation sets"
+    stream: S90
+    sprint: 1
+    priority: 5
+    size: S
+    depends_on: [S90-04]
+    acceptance:
+      - "plugin-server.schema.json declares effects per operation; OperationPatch carries access and effects; the operation DTO carries the server's suggestion"
+      - "A plugin read operation declared destructive is refused by the schema"
+  - id: S90-11
+    title: "feat(api,orchestrator): the outcome of a proposed call reaches the run and the next stage"
+    stream: S90
+    sprint: 2
+    priority: 1
+    size: L
+    depends_on: [S90-02, S90-06]
+    acceptance:
+      - "A frame tool reads the run's own actions (another run's is a 404); a run may wait a bounded time on a proposed action"
+      - "A settled tool action is recorded on the work item and listed, with an approver's message, in the next stage's context; a replayed history covers the changed workflow"
+  - id: S90-12
+    title: "feat(api): approval_when stored and refused when written"
+    stream: S90
+    sprint: 2
+    priority: 2
+    size: M
+    depends_on: [S90-08]
+    acceptance:
+      - "One test per refusal of ADR 0250 section 6; red with the validation removed"
+      - "A version without the field keeps its digest byte for byte"
+  - id: S90-13
+    title: "feat(api): the responsible person of an agent is kept true"
+    stream: S90
+    sprint: 2
+    priority: 3
+    size: M
+    depends_on: [S90-03]
+    acceptance:
+      - "A member's removal hands their agents over as ADR 0252 says, audited; an orphaned personal agent shows in readiness"
+      - "A transfer to someone who cannot manage the agent is refused; the responsible person is told of a suspension, a failed eval gate and a drift"
+  - id: S90-14
+    title: "feat(api): the organisation classifies an operation's access and effects; the server only suggests"
+    stream: S90
+    sprint: 2
+    priority: 4
+    size: M
+    depends_on: [S90-10]
+    acceptance:
+      - "A tool the administrator set to write stays a write after a rediscovery where the server hints readOnlyHint true; red against main"
+      - "A drift is judged on the server's hint against its stored hint, never against the person's choice"
+  - id: S90-15
+    title: "feat(api): a tool's definition is pinned whole, and a change waits for a person"
+    stream: S90
+    sprint: 2
+    priority: 5
+    size: M
+    depends_on: [S90-05]
+    acceptance:
+      - "A description-only change closes the operation and the agent still reads the former text; reopening shows both texts"
+      - "An upgraded platform closes nothing at its first discovery"
+  - id: S90-16
+    title: "feat(api): an operation's approval is decided per call"
+    stream: S90
+    sprint: 3
+    priority: 1
+    size: L
+    depends_on: [S90-11, S90-12]
+    acceptance:
+      - "An Argo CD sync on a -prod application is proposed and on another is run; a payment of a string, of 1,500 or without an amount is proposed, of 50 is run; a workflow's action paying 5,000 waits for a person"
+      - "A matching call in a session is refused 403 approval_required; the action records approval.reason; red with the per-call function replaced by the operation's policy"
+  - id: S90-17
+    title: "feat(api): an approver may reject with a message and approve with changed arguments"
+    stream: S90
+    sprint: 3
+    priority: 2
+    size: M
+    depends_on: [S90-02, S90-11]
+    acceptance:
+      - "An edited approval under one approver is refused with the rule's message; under two, the second approves the edited call and the effect runs with it"
+      - "An edit outside a constraint is a 400; red with the rule removed"
+  - id: S90-18
+    title: "feat(api): /access says what an agent cannot do, with constraints and conditions"
+    stream: S90
+    sprint: 3
+    priority: 3
+    size: M
+    depends_on: [S90-12, S90-14]
+    acceptance:
+      - "Every operation not offered is listed with its reason, a test per reason; constraints, conditions, access and effects are shown per tool"
+      - "The run's listing and /access stay computed by one function"
+  - id: S90-19
+    title: "feat(api): discovery runs on a schedule, and a drift is told to people"
+    stream: S90
+    sprint: 3
+    priority: 4
+    size: M
+    depends_on: [S90-13, S90-15]
+    acceptance:
+      - "A scripted server that changes a schema closes the operation within one interval with no person running discovery; two replicas discover once"
+      - "A drift notifies the organisation's administrators and the responsible persons of the agents using the operation, and shows in readiness"
+  - id: S90-20
+    title: "feat(api): the export of an agent's definition, its sheet and its autonomy level"
+    stream: S90
+    sprint: 4
+    priority: 1
+    size: L
+    depends_on: [S90-09, S90-13, S90-18]
+    acceptance:
+      - "An export validates against agent-export.schema.json and is built by the function the run's listing uses; a test per autonomy level"
+      - "The Markdown sheet is rendered from the JSON; rights as /access; audited agent.export"
+  - id: S90-21
+    title: "feat(web): the console shows approval conditions, reasons, approver answers, effects and drift"
+    stream: S90
+    sprint: 4
+    priority: 2
+    size: L
+    depends_on: [S90-14, S90-15, S90-16, S90-17]
+    acceptance:
+      - "make web-ci is green; a component test per screen, red with its field removed"
+  - id: S90-22
+    title: "feat(cli,web): export from the console and the CLI; the documentation"
+    stream: S90
+    sprint: 5
+    priority: 1
+    size: M
+    depends_on: [S90-20]
+    acceptance:
+      - "tranibor agent export writes a file that validates; docs/cli.md equals the CLI (make docs-cli)"
+      - "docs/security.md and docs/integrations.md describe per-call approval, the outpost's rule, drift and classifying a discovered tool"

@@ -2,7 +2,11 @@
 "use client";
 
 import { ImportedBadge } from "@/components/imported-badge";
-import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import Link from "next/link";
 import { use, useState } from "react";
 import { DecisionBar } from "@/components/decision-bar";
@@ -50,6 +54,7 @@ import { keyNames, useLiveRefresh } from "@/lib/live";
 import { WorkflowChip } from "@/components/workflow-chip";
 import { fieldTitles } from "@/components/workflows/fields";
 import { useWorkflowDefinition } from "@/components/workflows/use-workflow";
+import { useMessages } from "@/lib/i18n";
 import { nextStep } from "@/lib/next-step";
 import { changeRequestOf } from "@/lib/neutral-names";
 
@@ -57,36 +62,71 @@ import { changeRequestOf } from "@/lib/neutral-names";
 function enMouvement(journey: WorkItemJourney | undefined): boolean {
   if (!journey || journey.closed) return false;
   return journey.steps.some(
-    (s) => !s.ended_at && ["queued", "running", "waiting", "pending_approval", "approved"].includes(s.status),
+    (s) =>
+      !s.ended_at &&
+      ["queued", "running", "waiting", "pending_approval", "approved"].includes(
+        s.status,
+      ),
   );
 }
 
-export default function WorkItemPage({ params }: { params: Promise<{ slug: string; id: string }> }) {
+export default function WorkItemPage({
+  params,
+}: {
+  params: Promise<{ slug: string; id: string }>;
+}) {
   const { slug, id } = use(params);
   const queryClient = useQueryClient();
+  const { t } = useMessages();
   const [erreurDeControle, setErreurDeControle] = useState<string | null>(null);
   // The artifact a fact of the card asked to open (ADR 0129): the tab is opened by mounting on it.
-  const [artifactAsked, setArtifactAsked] = useState<{ name: string; times: number } | null>(null);
+  const [artifactAsked, setArtifactAsked] = useState<{
+    name: string;
+    times: number;
+  } | null>(null);
   // A client's draft the person took into the decision's form (ADR 0163); `times` remounts the form.
-  const [taken, setTaken] = useState<{ draft: DecisionDraft | null; times: number }>({ draft: null, times: 0 });
+  const [taken, setTaken] = useState<{
+    draft: DecisionDraft | null;
+    times: number;
+  }>({ draft: null, times: 0 });
   // Live (S59-08): what happens to the ticket refetches the page, decisions and runs included.
-  useLiveRefresh(`/work-items/${encodeURIComponent(id)}/events/stream`, keyNames(id));
-  const item = useQuery({ queryKey: ["item", id], queryFn: () => api.workItem(id) });
+  useLiveRefresh(
+    `/work-items/${encodeURIComponent(id)}/events/stream`,
+    keyNames(id),
+  );
+  const item = useQuery({
+    queryKey: ["item", id],
+    queryFn: () => api.workItem(id),
+  });
   // The timeline grows with the ticket: it is read a page at a time (ADR 0206), "More" asks for the next.
   const timeline = useInfiniteQuery({
     queryKey: ["timeline", id],
-    queryFn: ({ pageParam }) => api.timeline(id, { cursor: pageParam, limit: 50 }),
+    queryFn: ({ pageParam }) =>
+      api.timeline(id, { cursor: pageParam, limit: 50 }),
     initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => (last.meta.has_more ? (last.meta.next_cursor ?? undefined) : undefined),
+    getNextPageParam: (last) =>
+      last.meta.has_more ? (last.meta.next_cursor ?? undefined) : undefined,
   });
   const timelineEntries = timeline.data?.pages.flatMap((page) => page.items);
   // The hand-off receipts (S25-04): who produced each step output, who read it, under which fingerprint.
-  const passages = useQuery({ queryKey: ["hand-offs", id], queryFn: () => api.handOffs(id) });
-  const runs = useQuery({ queryKey: ["runs", id], queryFn: () => api.runs(id) });
+  const passages = useQuery({
+    queryKey: ["hand-offs", id],
+    queryFn: () => api.handOffs(id),
+  });
+  const runs = useQuery({
+    queryKey: ["runs", id],
+    queryFn: () => api.runs(id),
+  });
   // The tracker connector the bookkeeping writes through (ADR 0107 point 4).
-  const connectors = useQuery({ queryKey: ["connectors", slug], queryFn: () => api.connectors(slug) });
+  const connectors = useQuery({
+    queryKey: ["connectors", slug],
+    queryFn: () => api.connectors(slug),
+  });
   // What the steps left, typed, stored, digest-checked (ADR 0049).
-  const artifacts = useQuery({ queryKey: ["artifacts", id], queryFn: () => api.artifacts(id) });
+  const artifacts = useQuery({
+    queryKey: ["artifacts", id],
+    queryFn: () => api.artifacts(id),
+  });
   const journey = useQuery({
     queryKey: ["journey", id],
     queryFn: () => api.journey(id),
@@ -99,7 +139,7 @@ export default function WorkItemPage({ params }: { params: Promise<{ slug: strin
   if (!item.data) return <Empty>Loading…</Empty>;
   const data = item.data;
   const changeRequest = changeRequestOf(data);
-  const next = nextStep(data, journey.data);
+  const next = nextStep(data, journey.data, t);
 
   async function control(action: string) {
     await api.action(id, action);
@@ -108,7 +148,12 @@ export default function WorkItemPage({ params }: { params: Promise<{ slug: strin
 
   return (
     <div className="space-y-4">
-      <Breadcrumbs steps={[{ href: `/p/${slug}/board`, label: "Board" }, { label: data.tracker_key }]} />
+      <Breadcrumbs
+        steps={[
+          { href: `/p/${slug}/board`, label: "Board" },
+          { label: data.tracker_key },
+        ]}
+      />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 space-y-1.5">
           <Heading as="h1" size="xl" data-verbatim>
@@ -123,7 +168,11 @@ export default function WorkItemPage({ params }: { params: Promise<{ slug: strin
                 href={`/p/${slug}/workflows/${encodeURIComponent(data.workflow_name)}`}
               />
             )}
-            <StateBadge state={data.state} display={data.state_display} outcome={data.state_outcome} />
+            <StateBadge
+              state={data.state}
+              display={data.state_display}
+              outcome={data.state_outcome}
+            />
             <span className="font-mono text-ink-muted" data-verbatim>
               {data.tracker_key}
             </span>
@@ -131,15 +180,21 @@ export default function WorkItemPage({ params }: { params: Promise<{ slug: strin
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <CostChip costUsd={data.totals?.cost_usd} tokensIn={data.totals?.tokens_in} />
+          <CostChip
+            costUsd={data.totals?.cost_usd}
+            tokensIn={data.totals?.tokens_in}
+          />
           <Button
             onClick={() =>
-              void control(data.paused ? "resume" : "pause").catch((cause: unknown) =>
-                setErreurDeControle(cause instanceof Error ? cause.message : "refused"),
+              void control(data.paused ? "resume" : "pause").catch(
+                (cause: unknown) =>
+                  setErreurDeControle(
+                    cause instanceof Error ? cause.message : "refused",
+                  ),
               )
             }
           >
-            {data.paused ? "Resume" : "Pause"}
+            {data.paused ? t("item.resume") : t("item.pause")}
           </Button>
           {/* The stop asks why (ADR 0142 §3, §5): the reason is audited and cancels the run in flight with it. */}
           <StopWithReason
@@ -157,7 +212,13 @@ export default function WorkItemPage({ params }: { params: Promise<{ slug: strin
             ended={Boolean(data.closed_at)}
             onDone={() =>
               Promise.all(
-                [["item", id], ["journey", id], ["timeline", id]].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+                [
+                  ["item", id],
+                  ["journey", id],
+                  ["timeline", id],
+                ].map((queryKey) =>
+                  queryClient.invalidateQueries({ queryKey }),
+                ),
               )
             }
           />
@@ -174,20 +235,20 @@ export default function WorkItemPage({ params }: { params: Promise<{ slug: strin
           ) : next.action?.kind === "start" ? (
             <ConfirmedGesture
               ton="accent"
-              question="Start this ticket? Its workflow runs from its first step, and agents may spend from its budget."
-              confirmer="Start"
+              question={t("item.startQuestion")}
+              confirmer={t("item.start")}
               action={() => control("mark_agent_ready")}
             >
-              Start
+              {t("item.start")}
             </ConfirmedGesture>
           ) : next.action?.kind === "replay" || parked(journey.data) ? (
             <ConfirmedGesture
               ton="accent"
-              question="Replay the stage that escalated? An agent runs it again from the start — a new run, billed."
-              confirmer="Replay the stage"
+              question={t("item.replayQuestion")}
+              confirmer={t("item.replay")}
               action={() => control("rerun_stage")}
             >
-              Replay the stage
+              {t("item.replay")}
             </ConfirmedGesture>
           ) : undefined
         }
@@ -195,35 +256,66 @@ export default function WorkItemPage({ params }: { params: Promise<{ slug: strin
 
       {erreurDeControle && <ErrorNote>{erreurDeControle}</ErrorNote>}
       {(data.failure ||
-        (data.workflow_status && ["FAILED", "TERMINATED", "TIMED_OUT"].includes(data.workflow_status))) && (
+        (data.workflow_status &&
+          ["FAILED", "TERMINATED", "TIMED_OUT"].includes(
+            data.workflow_status,
+          ))) && (
         <ErrorNote>
           <strong>This ticket is dead.</strong> Its interpreter stopped
-          {data.workflow_status ? ` (${libelleDeCode(data.workflow_status)})` : ""}
-          {data.failure?.activity ? ` in ${data.failure.activity}` : ""}: it will not move again until it is restarted.
-          {data.failure?.message && <span className="mt-2 block font-mono text-xs">{data.failure.message}</span>}
-          {data.failure?.at && <span className="mt-1 block text-xs">{relative(data.failure.at)}</span>}
+          {data.workflow_status
+            ? ` (${libelleDeCode(data.workflow_status)})`
+            : ""}
+          {data.failure?.activity ? ` in ${data.failure.activity}` : ""}: it
+          will not move again until it is restarted.
+          {data.failure?.message && (
+            <span className="mt-2 block font-mono text-xs">
+              {data.failure.message}
+            </span>
+          )}
+          {data.failure?.at && (
+            <span className="mt-1 block text-xs">
+              {relative(data.failure.at)}
+            </span>
+          )}
         </ErrorNote>
       )}
 
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="min-w-0 space-y-4 lg:col-span-2">
           {data.pending_request && (
-            <Card title="Decision awaited" id="decision" className="scroll-mt-16 border-l-4 border-l-waiting">
+            <Card
+              title="Decision awaited"
+              id="decision"
+              className="scroll-mt-16 border-l-4 border-l-waiting"
+            >
               {data.imported && (
-                <p className="mb-2 text-xs text-ink-muted" data-testid="imported-decision">
-                  This request was imported for a demonstration: deciding it records the decision, audited; no
-                  workflow runs this ticket, so no agent runs and nothing is written outside Tranibor.
+                <p
+                  className="mb-2 text-xs text-ink-muted"
+                  data-testid="imported-decision"
+                >
+                  This request was imported for a demonstration: deciding it
+                  records the decision, audited; no workflow runs this ticket,
+                  so no agent runs and nothing is written outside Tranibor.
                 </p>
               )}
               {typeof data.pending_request.payload?.title === "string" && (
-                <p className="mb-2 text-sm font-medium" data-testid="decision-title">
+                <p
+                  className="mb-2 text-sm font-medium"
+                  data-testid="decision-title"
+                >
                   {data.pending_request.payload.title}
                 </p>
               )}
-              {(data.pending_request.payload?.question ?? data.pending_request.payload?.summary) ? (
+              {(data.pending_request.payload?.question ??
+              data.pending_request.payload?.summary) ? (
                 // Markdown, folded past a screenful — it was one raw paragraph (S55-05).
                 <div className="mb-3" data-testid="decision-text">
-                  <LongText text={String(data.pending_request.payload?.question ?? data.pending_request.payload?.summary)} />
+                  <LongText
+                    text={String(
+                      data.pending_request.payload?.question ??
+                        data.pending_request.payload?.summary,
+                    )}
+                  />
                 </div>
               ) : null}
               {/* Who answers (ADR 0153): a person, a group, or a person first; an administrator reassigns. */}
@@ -231,11 +323,17 @@ export default function WorkItemPage({ params }: { params: Promise<{ slug: strin
                 slug={slug}
                 itemId={id}
                 request={data.pending_request}
-                onDone={() => queryClient.invalidateQueries({ queryKey: ["item", id] })}
+                onDone={() =>
+                  queryClient.invalidateQueries({ queryKey: ["item", id] })
+                }
               />
               {/* What the agent proposes is read here, before deciding, not in the Artifacts card below. */}
               <div className="mb-3">
-                <AgentProposal slug={slug} runs={runs.data} prUrl={changeRequestOf(data)} />
+                <AgentProposal
+                  slug={slug}
+                  runs={runs.data}
+                  prUrl={changeRequestOf(data)}
+                />
               </div>
               {/* What the person's client prepared through the MCP door (ADR 0163): taken or discarded. */}
               {data.pending_request.draft && (
@@ -243,8 +341,12 @@ export default function WorkItemPage({ params }: { params: Promise<{ slug: strin
                   itemId={id}
                   requestId={data.pending_request.id}
                   draft={data.pending_request.draft}
-                  onTake={(draft) => setTaken({ draft, times: taken.times + 1 })}
-                  onDone={() => queryClient.invalidateQueries({ queryKey: ["item", id] })}
+                  onTake={(draft) =>
+                    setTaken({ draft, times: taken.times + 1 })
+                  }
+                  onDone={() =>
+                    queryClient.invalidateQueries({ queryKey: ["item", id] })
+                  }
                 />
               )}
               <DecisionBar
@@ -253,7 +355,9 @@ export default function WorkItemPage({ params }: { params: Promise<{ slug: strin
                 kind={data.pending_request.kind}
                 request={data.pending_request}
                 taken={taken.draft}
-                onDone={() => queryClient.invalidateQueries({ queryKey: ["item", id] })}
+                onDone={() =>
+                  queryClient.invalidateQueries({ queryKey: ["item", id] })
+                }
               />
             </Card>
           )}
@@ -263,14 +367,22 @@ export default function WorkItemPage({ params }: { params: Promise<{ slug: strin
             titles={fieldTitles(workflow.data?.json?.metadata?.inputs)}
           />
         </div>
-        <Card title="About this ticket" data-testid="ticket-facts" className="self-start">
+        <Card
+          title="About this ticket"
+          data-testid="ticket-facts"
+          className="self-start"
+        >
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
             {/* The work item's own columns (ADR 0129 §6): shown whatever its workflow declares. */}
             {data.size && (
               <>
                 <dt className="text-ink-muted">Size</dt>
                 <dd>
-                  <LevelBadge value={data.size} levels={SIZE_LEVELS} data-testid="ticket-size" />
+                  <LevelBadge
+                    value={data.size}
+                    levels={SIZE_LEVELS}
+                    data-testid="ticket-size"
+                  />
                 </dd>
               </>
             )}
@@ -278,7 +390,11 @@ export default function WorkItemPage({ params }: { params: Promise<{ slug: strin
               <>
                 <dt className="text-ink-muted">Risk</dt>
                 <dd>
-                  <LevelBadge value={data.risk} levels={RISK_LEVELS} data-testid="ticket-risk" />
+                  <LevelBadge
+                    value={data.risk}
+                    levels={RISK_LEVELS}
+                    data-testid="ticket-risk"
+                  />
                 </dd>
               </>
             )}
@@ -286,23 +402,33 @@ export default function WorkItemPage({ params }: { params: Promise<{ slug: strin
             <ArtifactFacts
               facts={factsOf(groupArtifacts(artifacts.data ?? []))}
               onOpen={(name) => {
-                setArtifactAsked((asked) => ({ name, times: (asked?.times ?? 0) + 1 }));
+                setArtifactAsked((asked) => ({
+                  name,
+                  times: (asked?.times ?? 0) + 1,
+                }));
                 document.getElementById("artifacts")?.scrollIntoView();
               }}
             />
             <dt className="text-ink-muted">Filed</dt>
-            <dd title={shortDate(data.created_at)}>{relative(data.created_at)}</dd>
+            <dd title={shortDate(data.created_at)}>
+              {relative(data.created_at)}
+            </dd>
             {data.closed_at && (
               <>
                 <dt className="text-ink-muted">Closed</dt>
-                <dd title={shortDate(data.closed_at)}>{relative(data.closed_at)}</dd>
+                <dd title={shortDate(data.closed_at)}>
+                  {relative(data.closed_at)}
+                </dd>
               </>
             )}
             <dt className="text-ink-muted">Spent</dt>
             <dd>
               {usd(data.totals?.cost_usd)}
               {data.estimate?.median_usd ? (
-                <span className="text-ink-muted"> of about {usd(data.estimate.median_usd)}</span>
+                <span className="text-ink-muted">
+                  {" "}
+                  of about {usd(data.estimate.median_usd)}
+                </span>
               ) : null}
             </dd>
             {data.url && (
@@ -318,7 +444,9 @@ export default function WorkItemPage({ params }: { params: Promise<{ slug: strin
             <TargetRepository
               slug={slug}
               item={data}
-              onDone={() => queryClient.invalidateQueries({ queryKey: ["item", id] })}
+              onDone={() =>
+                queryClient.invalidateQueries({ queryKey: ["item", id] })
+              }
             />
             {changeRequest && (
               <>
@@ -347,7 +475,9 @@ export default function WorkItemPage({ params }: { params: Promise<{ slug: strin
             }}
           />
         ) : journey.error ? (
-          <p className="text-sm text-ink-muted">The journey cannot be read: {(journey.error as Error).message}</p>
+          <p className="text-sm text-ink-muted">
+            The journey cannot be read: {(journey.error as Error).message}
+          </p>
         ) : (
           <Empty>Loading the journey…</Empty>
         )}
@@ -357,11 +487,18 @@ export default function WorkItemPage({ params }: { params: Promise<{ slug: strin
         History and outputs
       </Heading>
       <div className="grid gap-4 lg:grid-cols-3">
-        <Card title="Cost per stage" className="lg:col-span-2" action={<Provenance de="observed" />}>
-          <p className="mb-3 text-xs text-ink-muted" data-testid="cost-explained">
-            One row per run. A run that did not finish is run again — by the workflow up to its limit, or
-            after a person answers — and each run reads the ticket and the repository again, so its cost
-            adds up.
+        <Card
+          title="Cost per stage"
+          className="lg:col-span-2"
+          action={<Provenance de="observed" />}
+        >
+          <p
+            className="mb-3 text-xs text-ink-muted"
+            data-testid="cost-explained"
+          >
+            One row per run. A run that did not finish is run again — by the
+            workflow up to its limit, or after a person answers — and each run
+            reads the ticket and the repository again, so its cost adds up.
           </p>
           <div className="overflow-x-auto">
             <table>
@@ -378,7 +515,10 @@ export default function WorkItemPage({ params }: { params: Promise<{ slug: strin
                 {(runs.data ?? []).map((run) => (
                   <tr key={run.id}>
                     <td>
-                      <Link href={`/p/${slug}/runs/${run.id}`} className="no-underline">
+                      <Link
+                        href={`/p/${slug}/runs/${run.id}`}
+                        className="no-underline"
+                      >
                         {run.stage_role} · {run.attempt}
                       </Link>
                       <ImportedBadge imported={run.imported} className="ml-2" />
@@ -387,13 +527,18 @@ export default function WorkItemPage({ params }: { params: Promise<{ slug: strin
                       {run.backend} · {(run.model ?? "").split("/").pop()}
                     </td>
                     <td className="text-right font-mono text-xs">
-                      {tokens(run.tokens?.tokens_in)} / {tokens(run.tokens?.tokens_out)}
+                      {tokens(run.tokens?.tokens_in)} /{" "}
+                      {tokens(run.tokens?.tokens_out)}
                     </td>
                     <td className="text-right">{usd(run.cost_usd)}</td>
                     <td className="max-w-96 text-xs">
                       <RunOutcomeChip run={run} />
                       {run.result?.summary ? (
-                        <p className="mt-1 line-clamp-3 text-ink-muted" title={run.result.summary} data-verbatim>
+                        <p
+                          className="mt-1 line-clamp-3 text-ink-muted"
+                          title={run.result.summary}
+                          data-verbatim
+                        >
                           {run.result.summary}
                         </p>
                       ) : null}
@@ -409,8 +554,10 @@ export default function WorkItemPage({ params }: { params: Promise<{ slug: strin
             {data.estimate?.median_usd ? (
               <span className="text-ink-muted">
                 {" "}
-                · estimated {usd(data.estimate.median_usd)} (p80 {usd(data.estimate.p80_usd)})
-                {data.estimate.over_p80 ? " ⚠ over" : ""} <Provenance de="inferred" />
+                · estimated {usd(data.estimate.median_usd)} (p80{" "}
+                {usd(data.estimate.p80_usd)})
+                {data.estimate.over_p80 ? " ⚠ over" : ""}{" "}
+                <Provenance de="inferred" />
               </span>
             ) : null}
           </p>
@@ -421,9 +568,17 @@ export default function WorkItemPage({ params }: { params: Promise<{ slug: strin
           <ol className="relative space-y-3 before:absolute before:top-2 before:bottom-2 before:left-[3.5px] before:w-px before:bg-line">
             {(timelineEntries ?? []).map((entry, index) => (
               <li key={`${entry.ts}-${index}`} className="relative pl-5">
-                <Dot tone={tonDActeur(entry.actor_kind ?? "system")} size={8} className="absolute top-1.5 left-0" />
+                <Dot
+                  tone={tonDActeur(entry.actor_kind ?? "system")}
+                  size={8}
+                  className="absolute top-1.5 left-0"
+                />
                 <p className="flex items-center gap-2 text-sm">
-                  <ActorIcon kind={entry.actor_kind ?? "system"} name={entry.actor ?? undefined} point={false} />
+                  <ActorIcon
+                    kind={entry.actor_kind ?? "system"}
+                    name={entry.actor ?? undefined}
+                    point={false}
+                  />
                   <span>{entry.title}</span>
                 </p>
                 {entry.detail && (
@@ -431,12 +586,18 @@ export default function WorkItemPage({ params }: { params: Promise<{ slug: strin
                     {entry.detail}
                   </p>
                 )}
-                <p className="font-mono text-xs text-ink-muted" title={shortDate(entry.ts)}>
+                <p
+                  className="font-mono text-xs text-ink-muted"
+                  title={shortDate(entry.ts)}
+                >
                   {relative(entry.ts)}
                   {entry.cost_usd ? ` · ${usd(entry.cost_usd)}` : ""}
                 </p>
                 {entry.via && (
-                  <p className="text-xs text-ink-muted" data-testid="timeline-via">
+                  <p
+                    className="text-xs text-ink-muted"
+                    data-testid="timeline-via"
+                  >
                     {viaInWords(entry.via)}
                   </p>
                 )}
@@ -446,7 +607,11 @@ export default function WorkItemPage({ params }: { params: Promise<{ slug: strin
           {timelineEntries?.length === 0 && <Empty>Nothing to show</Empty>}
           {timeline.hasNextPage && (
             <div className="mt-3">
-              <Button size="sm" onClick={() => void timeline.fetchNextPage()} disabled={timeline.isFetchingNextPage}>
+              <Button
+                size="sm"
+                onClick={() => void timeline.fetchNextPage()}
+                disabled={timeline.isFetchingNextPage}
+              >
                 More
               </Button>
             </div>
@@ -456,7 +621,9 @@ export default function WorkItemPage({ params }: { params: Promise<{ slug: strin
 
       <TrackerCard
         slug={slug}
-        tracker={(connectors.data ?? []).find((connector) => connector.kind === "tracker")}
+        tracker={(connectors.data ?? []).find(
+          (connector) => connector.kind === "tracker",
+        )}
         initiatedBy={data.initiated_by}
         reporter={data.reporter}
         url={data.url}
@@ -464,21 +631,32 @@ export default function WorkItemPage({ params }: { params: Promise<{ slug: strin
       />
 
       {/* The files a person (or an application) handed to the work item (ADR 0201 §11). */}
-      {(attachmentRule(workflow.data?.json?.metadata) !== null || handedFiles(artifacts.data ?? []).length > 0) && (
+      {(attachmentRule(workflow.data?.json?.metadata) !== null ||
+        handedFiles(artifacts.data ?? []).length > 0) && (
         <Card id="files" title="Files">
           <FilesCard
             itemId={id}
             artifacts={artifacts.data ?? []}
             rule={attachmentRule(workflow.data?.json?.metadata)}
             terminal={Boolean(data.closed_at)}
-            onChanged={() => void queryClient.invalidateQueries({ queryKey: ["artifacts", id] })}
+            onChanged={() =>
+              void queryClient.invalidateQueries({
+                queryKey: ["artifacts", id],
+              })
+            }
           />
         </Card>
       )}
 
-      <Card id="artifacts" title="Artifacts" action={<Provenance de="observed" />}>
+      <Card
+        id="artifacts"
+        title="Artifacts"
+        action={<Provenance de="observed" />}
+      >
         {artifacts.error ? (
-          <p className="text-sm text-ink-muted">the artifacts cannot be read: {(artifacts.error as Error).message}</p>
+          <p className="text-sm text-ink-muted">
+            the artifacts cannot be read: {(artifacts.error as Error).message}
+          </p>
         ) : artifacts.data ? (
           <Artifacts
             key={artifactAsked?.times ?? 0}
@@ -498,7 +676,6 @@ export default function WorkItemPage({ params }: { params: Promise<{ slug: strin
           <Passages passages={passages.data ?? []} />
         </Card>
       )}
-
     </div>
   );
 }
@@ -513,7 +690,10 @@ function RunOutcomeChip({ run }: { run: Parameters<typeof runOutcome>[0] }) {
         ? "border-danger text-danger"
         : "border-line text-ink-muted";
   return (
-    <span className={`inline-block rounded-pill border px-2 py-0.5 ${colour}`} data-testid="run-outcome">
+    <span
+      className={`inline-block rounded-pill border px-2 py-0.5 ${colour}`}
+      data-testid="run-outcome"
+    >
       {label}
     </span>
   );
