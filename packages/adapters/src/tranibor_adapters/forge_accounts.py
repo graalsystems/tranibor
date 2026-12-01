@@ -13,13 +13,18 @@ the access token: its stable numeric id, its login, its avatar and its profile p
 
 The access token is used for one read and dropped: nothing here stores it, and no method returns it
 past `exchange_code`. No business logic: the API decides what a proven account is allowed to do.
+
+`lookup_user` is the other read: the forge's PUBLIC user by login, unauthenticated, so an administrator
+declares an account by its login and the platform records the numeric id the forge answers (the link stays
+NOT verified: a public profile proves the account exists, not who holds it).
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any, Final, Literal
-from urllib.parse import urlencode, urlparse
+from urllib.parse import quote, urlencode, urlparse
 
 import httpx
 from tranibor_core.egress import EgressRefusedError
@@ -38,6 +43,8 @@ DEFAULT_BASE_URL: Final[dict[str, str]] = {"github": GITHUB_COM, "gitlab": GITLA
 #: The one scope each provider is asked for: enough to read who the person is, nothing more.
 SCOPES: Final[dict[str, str]] = {"github": "read:user", "gitlab": "read_user", "forgejo": "read:user"}
 TIMEOUT_S: Final = 10.0
+#: A login the public lookup accepts: what GitHub, GitLab and Forgejo allow, nothing that changes a path.
+LOGIN_PATTERN: Final = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,254})$")
 
 
 def connector_type(provider: str) -> str:
@@ -219,20 +226,72 @@ class ForgeAccounts:
         return self._user(body)
 
     def _user(self, body: dict[str, Any]) -> ForgeUser:
-        raw_id = body.get("id")
-        login = body.get("username") if self.provider == "gitlab" else body.get("login")
-        if isinstance(raw_id, bool) or not isinstance(raw_id, int) or raw_id <= 0:
-            raise ForgeAccountError("no_numeric_user_id")
-        if not isinstance(login, str) or not login:
-            raise ForgeAccountError("no_login")
-        profile = body.get("web_url") if self.provider == "gitlab" else body.get("html_url")
-        avatar = body.get("avatar_url")
-        return ForgeUser(
-            external_id=str(raw_id),
-            login=login[:255],
-            avatar_url=_https_or_none(avatar),
-            profile_url=_https_or_none(profile) or f"{self.base_url}/{login}",
-        )
+        return _user_of(self.provider, self.base_url, body)
+
+
+async def lookup_user(
+    provider: str,
+    base_url: str,
+    login: str,
+    *,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> ForgeUser:
+    """The forge's public user named `login` on `base_url`, read without a token: its numeric id and its
+    login as the forge spells it. Raises `ForgeAccountError` (`not_found`, `unreadable`, `egress_refused`,
+    `unreachable`) and `ConfigurationError` for a login no forge accepts."""
+    if provider not in PROVIDERS:
+        raise ConfigurationError(f"unknown forge `{provider}`: one of {', '.join(PROVIDERS)}")
+    login = login.strip()
+    if not LOGIN_PATTERN.match(login):
+        raise ConfigurationError(f"{login!r} is not a forge login")
+    api = api_url_of(provider, base_url)
+    if provider == "gitlab":
+        # GitLab answers a list, empty when nobody holds the username.
+        url, params = f"{api}/users", {"username": login}
+    else:
+        url, params = f"{api}/users/{quote(login, safe='')}", {}
+    headers = {"Accept": "application/vnd.github+json" if provider == "github" else "application/json"}
+    try:
+        async with httpx.AsyncClient(
+            timeout=TIMEOUT_S, transport=guarded(transport), follow_redirects=False
+        ) as http:
+            response = await http.get(url, params=params, headers=headers)
+    except httpx.HTTPError as failure:
+        raise ForgeAccountError(_unreachable(failure)) from failure
+    if response.status_code == 404:
+        raise ForgeAccountError("not_found", 404)
+    if response.status_code >= 400:
+        raise ForgeAccountError("unreadable", response.status_code)
+    try:
+        body: Any = response.json()
+    except ValueError:
+        body = None
+    if provider == "gitlab":
+        found = [u for u in body if isinstance(u, dict)] if isinstance(body, list) else []
+        if not found:
+            raise ForgeAccountError("not_found", response.status_code)
+        body = found[0]
+    if not isinstance(body, dict):
+        raise ForgeAccountError("unreadable", response.status_code)
+    return _user_of(provider, base_url, body)
+
+
+def _user_of(provider: str, base_url: str, body: dict[str, Any]) -> ForgeUser:
+    """The forge's user in its own shape: the numeric id, never inferred from a login."""
+    raw_id = body.get("id")
+    login = body.get("username") if provider == "gitlab" else body.get("login")
+    if isinstance(raw_id, bool) or not isinstance(raw_id, int) or raw_id <= 0:
+        raise ForgeAccountError("no_numeric_user_id")
+    if not isinstance(login, str) or not login:
+        raise ForgeAccountError("no_login")
+    profile = body.get("web_url") if provider == "gitlab" else body.get("html_url")
+    avatar = body.get("avatar_url")
+    return ForgeUser(
+        external_id=str(raw_id),
+        login=login[:255],
+        avatar_url=_https_or_none(avatar),
+        profile_url=_https_or_none(profile) or f"{base_url}/{login}",
+    )
 
 
 def _unreachable(failure: httpx.HTTPError) -> str:
@@ -282,6 +341,7 @@ __all__ = [
     "GITHUB_COM",
     "GITLAB_COM",
     "KIND",
+    "LOGIN_PATTERN",
     "PROVIDERS",
     "SCOPES",
     "ForgeAccountError",
@@ -294,6 +354,7 @@ __all__ = [
     "connector_type",
     "egress_of",
     "forge_accounts",
+    "lookup_user",
     "normalise_base_url",
     "provider_of_type",
 ]

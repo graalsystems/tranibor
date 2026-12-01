@@ -138,6 +138,8 @@ def _unique(doc: dict[str, Any], ref: str, problems: list[str]) -> None:
     for where, items in lists.items():
         seen: set[str] = set()
         for index, item in enumerate(items):
+            if "name" not in item:
+                continue  # a `{reach: person}` knowledge item has no name (S63-71)
             name = str(item["name"])
             if name in seen:
                 problems.append(f"{ref}:{where}/{index}/name: `{name}` is declared twice")

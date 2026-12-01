@@ -3543,10 +3543,14 @@ paths:
       tags: [admin]
       operationId: declareMemberLinkedAccount
       description: >-
-        An organisation administrator declares the member's account on a forge instance by its numeric user id
-        (ADR 0161, ADR 0102): stored and shown NOT verified, and it replaces the member's link on that instance.
-        A link the member proved for the same account stays verified. 409 when the account is linked to another
-        member; 422 for a login in place of an id, a Forgejo account without `base_url`, or a non-https instance.
+        An organisation administrator declares the member's account on a forge instance (ADR 0161, ADR 0102,
+        ADR 0245): GitHub at github.com unless `provider` and `base_url` say otherwise, by `login` alone (the
+        platform reads the numeric user id from the forge's public profile, under the organisation's egress
+        allowlist) or by numeric `external_id`. Stored and shown NOT verified, and it replaces the member's link
+        on that instance. A link the member proved for the same account stays verified. 409 when the account is
+        linked to another member; 422 for a login in place of an id, a login the forge does not know, a forge the
+        egress allowlist keeps closed, a Forgejo account without `base_url`, or a non-https instance; 502 when
+        the forge does not answer the read.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/LinkedAccountDeclare" } } }
@@ -3556,6 +3560,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/ValidationError" }
+        "502": { description: "The forge did not answer the read of the login" }
   /orgs/{org}/members/{user_id}/linked-accounts/{account_id}:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -5918,6 +5923,17 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/ask/knowledge:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      tags: [knowledge]
+      operationId: getAskKnowledge
+      description: What Ask can read (S63-71), for administrators (`agent:manage`) only. Each base with its real audience (reach and grants) and whether it is hidden from Ask. Permissions are per base, never per document.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AskKnowledge" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /orgs/{org}/knowledge/{slug}:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -5932,7 +5948,7 @@ paths:
     patch:
       tags: [knowledge]
       operationId: updateKnowledgeBase
-      description: Renames it, changes its serving mode, archives it (`agent:manage`, or `project:write` on the owning project). Changing its scope, projects or groups is `agent:manage` only, and clears `owner_project`.
+      description: Renames it, changes its serving mode, archives it (`agent:manage`, or `project:write` on the owning project). Changing its scope, projects or groups, or hiding it from Ask (`hidden_from_ask`), is `agent:manage` only; a scope change clears `owner_project`.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/KnowledgeBasePatch" } } }
@@ -7615,12 +7631,12 @@ components:
         created_at: { type: string, format: date-time }
     LinkedAccountDeclare:
       type: object
-      required: [provider, external_id, login]
+      required: [login]
       properties:
-        provider: { type: string, enum: [github, gitlab, forgejo] }
+        provider: { type: string, enum: [github, gitlab, forgejo], default: github }
         base_url: { type: [string, "null"], maxLength: 255, description: "the instance; by default https://github.com or https://gitlab.com, required for Forgejo" }
-        external_id: { type: string, pattern: "^[0-9]{1,20}$", description: "the forge's numeric user id, never a login" }
-        login: { type: string, minLength: 1, maxLength: 255, description: "display only" }
+        external_id: { type: [string, "null"], pattern: "^[0-9]{1,20}$", description: "the forge's numeric user id, never a login; absent, read from the forge's public profile of `login`" }
+        login: { type: string, minLength: 1, maxLength: 255, description: "display only, never matched; without `external_id`, the account the forge is asked for" }
     ForgeInstance:
       type: object
       description: A forge instance the caller can link an account on.
@@ -10469,6 +10485,29 @@ components:
         serving_mode: { type: [string, "null"], enum: [files, index, null] }
         status: { type: [string, "null"], enum: [active, archived, null] }
         restricted: { type: [boolean, "null"], description: "`agent:manage` only, like the rest of the reach (S42-11)" }
+        hidden_from_ask: { type: [boolean, "null"], description: "`agent:manage` only: when true no Ask conversation is ever served the base (S63-71)" }
+    AskKnowledgeBase:
+      type: object
+      required: [slug, name, scope, serving_mode, restricted, hidden_from_ask, groups, projects, grants, searched_by_ask]
+      additionalProperties: false
+      properties:
+        slug: { type: string }
+        name: { type: string }
+        scope: { type: string, enum: [org, projects, groups] }
+        serving_mode: { type: string, enum: [files, index] }
+        restricted: { type: boolean }
+        hidden_from_ask: { type: boolean }
+        groups: { type: array, items: { type: string } }
+        projects: { type: array, items: { type: string } }
+        grants: { type: array, items: { $ref: "#/components/schemas/KnowledgeGrant" } }
+        searched_by_ask: { type: boolean }
+    AskKnowledge:
+      type: object
+      required: [max_bases_per_search, bases]
+      additionalProperties: false
+      properties:
+        max_bases_per_search: { type: integer }
+        bases: { type: array, items: { $ref: "#/components/schemas/AskKnowledgeBase" } }
     KnowledgeGrant:
       type: object
       required: [subject_type, subject, role]
@@ -10503,6 +10542,7 @@ components:
         share: { type: boolean, description: "change the grants" }
         archive: { type: boolean }
         widen: { type: boolean, description: "change scope, projects, groups or restricted (organisation administrator, or owner of the base's project)" }
+        hide_from_ask: { type: boolean, default: false, description: "change `hidden_from_ask`: organisation administrators only (ADR 0238)" }
     KnowledgeDocument:
       type: object
       required: [id, filename, title, mime, size_bytes, digest, source, status]
@@ -10635,6 +10675,7 @@ components:
         sources: { type: [array, "null"], items: { $ref: "#/components/schemas/KnowledgeSource" }, description: returned by the reading of one base }
         owner_project: { type: [string, "null"], description: "the project this base was created from (S39-14): its owners curate it, never widen it; null for an organisation's base" }
         restricted: { type: boolean, description: "people read it only through a grant; a run is served it only on behalf of a person who may read it (S42-11, ADR 0097)" }
+        hidden_from_ask: { type: boolean, description: "an administrator opted it out of Ask: no conversation of a house assistant is served it (S63-71)" }
         can: { $ref: "#/components/schemas/KnowledgePermissions" }
         cannot_reason: { type: [string, "null"], description: "the server's sentence when the caller may not edit: shown as is, never guessed from roles" }
         my_role: { type: [string, "null"], enum: [viewer, editor, owner, null], description: "the caller's role on the base through grants or ownership; null for a plain reader through the reach" }
