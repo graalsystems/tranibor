@@ -25,6 +25,11 @@ reads no database and calls nothing.
   `kata`; an A2A step, which calls its agent from the platform (ADR 0062); a hosted agent's container, which
   runs beside the platform's runner (ADR 0080); and `sandbox.llm_security_analyzer`, which masks secrets on
   the gateway's path, which a subscription run's model calls never cross (ADR 0084).
+- **The provider's hosts** (ADR 0241 §9): a subscription run's vendor CLI reaches its provider itself, so its
+  egress implies that provider's hosts (`PROVIDER_HOSTS`, `provider_hosts`), and no other run's does. A deny
+  list (the instance's, the organisation's ceiling, the project's) wins over them as it wins over every
+  implied host; the subscription is then refused like anything else a runner cannot honour
+  (`provider_host_denied`): `required` refuses, `preferred` stays on the platform, on the gateway.
 
 The personal posture (ADR 0242 §8) sets defaults, not the rule: `required` and `subscription`
 (`effective_runner_policy`). Whether a run may use a subscription is decided here, from its place and its work
@@ -39,6 +44,7 @@ from typing import Any, Final
 from tranibor_contracts.enums import OutpostStatus, RunCredential, SubscriptionProvider
 from tranibor_contracts.policy import PersonalRunnerPolicy
 
+from .network import covered
 from .production import is_personal
 
 #: Where a run executes (`runs.executed_at`, the contract's `Run.executed_at`).
@@ -60,6 +66,7 @@ NO_PERSONAL_RUNNER: Final = "no_personal_runner"
 NOT_FOR_A_RUNNER: Final = "not_for_a_runner"
 SUBSCRIPTION_NOT_LISTED: Final = "subscription_not_listed"
 GATEWAY_NOT_LISTED: Final = "gateway_not_listed"
+PROVIDER_HOST_DENIED: Final = "provider_host_denied"
 
 #: Why `start_run` refused a run that would start somewhere else than where it was placed.
 SUBSCRIPTION_NEEDS_PERSONAL_RUNNER: Final = "subscription_needs_personal_runner"
@@ -73,6 +80,14 @@ BACKEND_PROVIDERS: Final[dict[str, SubscriptionProvider]] = {
 }
 #: The providers placement places on in phase A (ADR 0241 §12).
 PLACED_PROVIDERS: Final = frozenset({SubscriptionProvider.ANTHROPIC})
+#: The hosts each provider's own CLI reaches on a subscription run, implied in that run's egress and in no
+#: other run's (ADR 0241 §9). What the spike read from the pinned packages' source
+#: (`packages/runner/tests/fixtures/subscription/from_source.json`, `provider_hosts.known`, S89-07); the
+#: hosts beyond the model API (a token's refresh, telemetry) are for its live half to measure. A provider
+#: with no entry implies nothing, and placement places none (`PLACED_PROVIDERS`).
+PROVIDER_HOSTS: Final[dict[SubscriptionProvider, tuple[str, ...]]] = {
+    SubscriptionProvider.ANTHROPIC: ("api.anthropic.com",),
+}
 
 #: The cost ledger's kind of a run on its work owner's own subscription (ADR 0241 §7): cost 0, unmeasured,
 #: the provider named and the model marked `(subscription)`, counted by no USD cap. One definition for the
@@ -131,6 +146,9 @@ class RunFacts:
     hosted: bool = False
     #: The policy's `sandbox.llm_security_analyzer` (ADR 0084).
     llm_guard: bool = False
+    #: The run's deny list: the instance's, the organisation's ceiling and the project's, merged
+    #: (`EffectiveNetwork.deny`). A subscription whose provider's host it covers is refused (ADR 0241 §9).
+    denied_hosts: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -213,6 +231,33 @@ def provider_of(backend: str | None) -> SubscriptionProvider | None:
     return BACKEND_PROVIDERS.get(str(backend or ""))
 
 
+def provider_hosts(
+    credential: RunCredential | str | None, provider: SubscriptionProvider | str | None
+) -> tuple[str, ...]:
+    """The hosts a run's egress implies for its model provider (ADR 0241 §9): its provider's own, for a run on
+    a subscription; nothing for any other run, a gateway run's model calls crossing the gateway. The
+    orchestrator writes them into the run's `Permissions` and the API tells the egress proxy
+    (`services/network.py`); every deny list still wins over them."""
+    if credential != _SUBSCRIPTION or provider is None:
+        return ()
+    try:
+        known = SubscriptionProvider(provider)
+    except ValueError:
+        return ()
+    return PROVIDER_HOSTS.get(known, ())
+
+
+def denied_provider_hosts(facts: RunFacts) -> list[tuple[str, str]]:
+    """Each host of the step's provider that the run's deny list covers, with the pattern that covers it."""
+    hosts = provider_hosts(RunCredential.SUBSCRIPTION, provider_of(facts.backend))
+    found: list[tuple[str, str]] = []
+    for host in hosts:
+        pattern = covered(host, facts.denied_hosts)
+        if pattern is not None:
+            found.append((host, pattern))
+    return found
+
+
 def not_for_a_runner(facts: RunFacts) -> list[str]:
     """What keeps the step off a person's runner, each naming the field or the step that asks it: empty
     when a runner can run it on its owner's subscription."""
@@ -283,6 +328,17 @@ def _obstacles(
     reasons = not_for_a_runner(facts)
     if reasons:
         found.append((NOT_FOR_A_RUNNER, "; ".join(reasons)))
+    denied = denied_provider_hosts(facts)
+    if denied:
+        hosts = ", ".join(f"`{host}` (denied by `{pattern}`)" for host, pattern in denied)
+        found.append(
+            (
+                PROVIDER_HOST_DENIED,
+                f"the provider's host {hosts} is in the run's deny list (the instance's, the organisation's "
+                "ceiling or the project's `sandbox.network.deny_domains`): a run on a person's subscription "
+                "reaches its provider itself, and a deny list wins over it (ADR 0241 §9)",
+            )
+        )
     return found
 
 
@@ -386,6 +442,8 @@ __all__ = [
     "PLACED_PROVIDERS",
     "PLATFORM",
     "PREFERRED",
+    "PROVIDER_HOSTS",
+    "PROVIDER_HOST_DENIED",
     "REQUIRED",
     "RUNTIMES_NOT_ON_A_RUNNER",
     "SUBSCRIPTION_NEEDS_PERSONAL_RUNNER",
@@ -396,9 +454,11 @@ __all__ = [
     "RunnerPolicy",
     "RunnerSeen",
     "decide",
+    "denied_provider_hosts",
     "effective_runner_policy",
     "not_for_a_runner",
     "outpost_of",
+    "provider_hosts",
     "provider_of",
     "refusal_at_start",
 ]

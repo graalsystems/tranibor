@@ -47,7 +47,7 @@ from tranibor_core import (
     utcnow,
 )
 from tranibor_core.memory_bindings import merge_context_packs
-from tranibor_core.placement import Placement
+from tranibor_core.placement import Placement, provider_hosts
 from tranibor_core.redaction import REDACTED
 from tranibor_core.workspace import write_paths_for
 
@@ -225,7 +225,8 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
         )
         backend = plan.backend or bundle.config.agent.default_backend
         # Placement first, before the model and the money (ADR 0240 §7): where the run executes, on which
-        # credential, for whom; refused, never downgraded, when its work owner's runner cannot take it.
+        # credential, for whom; refused, never downgraded, when its work owner's runner cannot take it, a deny
+        # list that covers its provider's host included (ADR 0241 §9).
         placement = await place_run(
             session,
             bundle,
@@ -234,6 +235,8 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
             remote=remote_runtime is not None,
             hosted=hosted is not None,
             environment=settings.env,
+            # The run's deny list: the instance's, the organisation's ceiling and the project's.
+            deny=run_network(bundle, None, settings).deny,
         )
         # An agent's daily and monthly budgets are what its runs spend on the organisation's gateway: a run
         # on its work owner's own subscription spends none of it, and no USD cap bounds it (ADR 0241 §7).
@@ -442,6 +445,8 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
                     # reaches its target's host, never another repository's (ADR 0124).
                     with_repo=repo is not None,
                     repo_url=repo.url if repo is not None else None,
+                    # A run on its person's subscription reaches its provider itself (ADR 0241 §9).
+                    provider_hosts=provider_hosts(placement.credential, placement.provider),
                 ),
                 write_paths=allowed_paths,
                 deny_paths=engine.deny_paths(),

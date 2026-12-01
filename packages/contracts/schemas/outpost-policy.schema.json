@@ -185,7 +185,17 @@
           "type": "string",
           "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$",
           "default": "tranibor_runs",
-          "description": "The Docker network a run's runner container joins in docker mode: the personal installation's `runs` network, which reaches the run door and, outside, the egress proxy only (ADR 0242 §7)."
+          "description": "The Docker network a run's runner container joins in docker mode: the personal installation's `runs` network, which reaches the run door and, outside, the egress proxy only (ADR 0242 §7). The daemon starts no run on a network Docker does not keep internal: a run reaches nothing outside but through `egress_proxy`."
+        },
+        "egress_proxy": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^http://[A-Za-z0-9][A-Za-z0-9.-]{0,252}:[0-9]{1,5}$",
+          "maxLength": 270,
+          "default": "http://egress:3128",
+          "description": "The egress proxy on `network` a run reaches the internet through in docker mode (ADR 0070, ADR 0241 §9): the personal installation's `egress` service by default. The daemon hands it to each run's runner, which presents the run's own credentials to it and sends its agent's tunnels there through its loopback CONNECT listener; the proxy lets a run reach what the API says that run may reach, its provider's hosts for a subscription run included. A host and a port, no credential or path. Null: the runs get no proxy, and reach nothing outside."
         }
       }
     }

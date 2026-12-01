@@ -798,6 +798,22 @@ def test_the_runs_network_is_the_one_a_runner_s_policy_names_by_default() -> Non
     assert runner["networks"] == ["runs"]
 
 
+def test_the_runs_way_out_is_the_proxy_a_runner_s_policy_names_by_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A person's runner hands each run its policy's `runs.egress_proxy` (S89-24), by default the contract's:
+    the bundle's egress proxy answers at that name and port on the `runs` network, so a runner whose policy
+    leaves it out hands its runs the one way out the runs network has, which asks the API what each run may
+    reach (its provider's hosts for a subscription run)."""
+    proxy = urlsplit(OutpostRunsPolicy().egress_proxy or "")
+    assert proxy.hostname == EGRESS, (
+        f"a runner's policy names `{proxy.hostname}`, the bundle's proxy `{EGRESS}`"
+    )
+    assert "runs" in _services()[EGRESS]["networks"], "the proxy is on the runs network"
+    _environment_of(EGRESS, monkeypatch)
+    assert proxy.port == EgressSettings(_env_file=None).port, "the proxy listens on the port a runner names"
+
+
 def test_the_owner_s_private_key_and_the_data_directory_are_mounted_nowhere() -> None:
     """ADR 0242 §4: the API holds the public half of the owner key only; no service mounts the data
     directory, which holds the private half and `secrets.env`."""

@@ -479,7 +479,8 @@ runs:
   mode: docker                 # the only mode this version runs
   max_concurrent: 1            # 1 to 16
   image: null                  # null: the published runner image of this daemon's release
-  network: tranibor_runs       # the personal installation's runs network: internal
+  network: tranibor_runs       # the personal installation's runs network, which Docker keeps internal
+  egress_proxy: http://egress:3128   # the runs' one way out, on that network; null: none
 audit: { file: /var/lib/tranibor-outpost/audit.jsonl }   # the state directory of the bundle's runner
 ```
 
@@ -519,6 +520,18 @@ container, for as long as that container exists; the runner hands the subscripti
 CLI in the agent's container over the launcher's connection, and the agent's container holds neither in its
 configuration. The runner calls the run's API at the address the offer names, a run door, never the
 outposts' door. The daemon needs a Docker it can reach, and so holds what a Docker socket gives.
+
+A run reaches the internet through `egress_proxy` and nowhere else. The daemon starts no run on a `network`
+Docker does not keep internal (`docker network create --internal`; the personal installation's
+`tranibor_runs` is one): the run is reported 125, not started. It hands the runner the proxy under
+`HTTPS_PROXY` and `HTTP_PROXY` (both spellings), with the run's API and the loopback in `NO_PROXY`, and
+`TRANIBOR_EGRESS_AUTH=run`, so that the runner presents its run's own credentials there; a proxy the offer
+named is replaced. The agent, in the runner's network namespace, gets the runner's loopback CONNECT listener
+as its proxy, which lets through only the hosts of the run's `Permissions`; the proxy then asks the API what
+the run may reach. A run on its person's subscription may reach its provider's host (`api.anthropic.com`
+for Claude), and no other run may
+([ADR 0241](adr/0241-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)
+§9). With `egress_proxy: null` the runs get no proxy, and reach nothing outside the runs network.
 
 While a run lives the daemon lists it in each poll, which renews its lease. When it ends, its exit code is
 read, and both containers and their two volumes are removed at once: nothing of the run, its tokens

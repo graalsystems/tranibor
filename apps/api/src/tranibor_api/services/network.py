@@ -6,17 +6,23 @@ repository and the hosts the organisation opened for its runners (ADR 0066), min
 the instance, the organisation and the project. It is computed here, once, by `tranibor_core.network`,
 for the egress proxy (`GET /internal/runs/{id}/network`), for the console
 (`GET /projects/{id}/network`) and, in the orchestrator, for the run's `Permissions`.
+
+A run on its person's own subscription (`runs.credential`, ADR 0241) also implies its provider's hosts
+(`tranibor_core.placement.provider_hosts`, ADR 0241 §9): its vendor CLI reaches its provider itself, through
+the CONNECT tunnel, which the egress proxy would otherwise refuse. No other run gets them, and every deny list
+wins over them, as the orchestrator's `Permissions` say.
 """
 
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterable
 from datetime import datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import EventType
-from tranibor_core import aware, utcnow
+from tranibor_core import aware, placement, utcnow
 from tranibor_core.network import EffectiveNetwork, effective_network, repo_host, unsatisfied
 from tranibor_core.policy_ceiling import PolicyCeiling
 
@@ -79,17 +85,19 @@ async def project_effective_network(
     *,
     with_repo: bool = True,
     repo_url: str | None = None,
+    provider_hosts: Iterable[str] = (),
 ) -> tuple[EffectiveNetwork, PolicyCeiling | None]:
     """The network a run of this project gets (with the agent's narrowing, when it has one).
     `with_repo`: whether the run clones the repository; one that does not gets no repository host.
-    `repo_url`: the repository it clones, the work item's target (ADR 0124); the primary when absent."""
+    `repo_url`: the repository it clones, the work item's target (ADR 0124); the primary when absent.
+    `provider_hosts`: a subscription run's provider's hosts (ADR 0241 §9); empty for any other run."""
     policy = await effective_policy(session, project.id)
     ceiling = ceiling_of(await session.get(Organization, project.org_id))
     # The repository's host, and what the organisation opened for its runners (S39-22d): the same
     # implied hosts the orchestrator writes into the run's permissions (ADR 0070, amended). A run
     # that clones nothing (`workspace: none`, ADR 0119) gets no repository host.
     repo = (repo_host(repo_url) if repo_url else project_repo_host(project)) if with_repo else None
-    implied = [h for h in [repo] if h] + await org_runner_hosts(session, project.org_id)
+    implied = [*([repo] if repo else []), *await org_runner_hosts(session, project.org_id), *provider_hosts]
     effective = effective_network(
         policy.sandbox.network,
         agent_net,
@@ -129,6 +137,12 @@ def run_clones_the_repository(run: Run) -> bool:
     return not stage_input or (stage_input.get("delivery") or {}).get("repo") is not None
 
 
+def run_provider_hosts(run: Run) -> tuple[str, ...]:
+    """The provider's hosts the run's egress implies (ADR 0241 §9): its backend's provider's, when placement
+    recorded it on its person's subscription; nothing for a gateway run or a run placed before S89-18."""
+    return placement.provider_hosts(run.credential, placement.provider_of(run.backend))
+
+
 async def run_network(session: AsyncSession, run: Run) -> RunNetwork:
     project = await session.get(Project, run.project_id)
     assert project is not None
@@ -142,6 +156,8 @@ async def run_network(session: AsyncSession, run: Run) -> RunNetwork:
         await _agent_network_of(session, run),
         with_repo=run_clones_the_repository(run),
         repo_url=cloned if isinstance(cloned, str) else None,
+        # Its vendor CLI's own way to its provider, for a run on its person's subscription only.
+        provider_hosts=run_provider_hosts(run),
     )
     return RunNetwork(
         run_id=run.id,

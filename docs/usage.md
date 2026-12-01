@@ -2898,6 +2898,15 @@ every public host. `GET /projects/{id}/network` returns what the project's runs 
 effective allowed hosts (the repository host is implied), the deny list, the rates, and what the
 ceiling clamped.
 
+A run on its person's own subscription (placed on their runner,
+[ADR 0241](adr/0241-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md) §9)
+also gets its provider's hosts, implied like the repository's: its vendor CLI reaches its provider itself,
+through its runner's CONNECT listener and the egress proxy. Today that is `api.anthropic.com` for Claude
+(`tranibor_core.placement.PROVIDER_HOSTS`). No other run gets them, a gateway run of the same project
+included, and every deny list wins over them: a deny list that covers the provider's host refuses the
+subscription at placement (`provider_host_denied`; under `preferred` the run stays on the platform, on
+the gateway). The project's page does not list them, since they belong to a run, not to the project.
+
 An agent version may carry its own `network`:
 
 ```json

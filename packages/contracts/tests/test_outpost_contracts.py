@@ -369,6 +369,11 @@ BROKEN_POLICIES: list[tuple[str, tuple[str | int, ...], dict[str, Any]]] = [
     ),
     ("a network name with a space", ("runs", "network"), _changed(("runs",), {"network": "tranibor runs"})),
     (
+        "an egress proxy that carries a credential",
+        ("runs", "egress_proxy"),
+        _changed(("runs",), {"egress_proxy": "http://run:secret@egress:3128"}),
+    ),
+    (
         "a key the runs block does not have",
         ("runs", "workspace_root"),
         _changed(("runs",), {"enabled": True, "workspace_root": "/srv/runs"}),

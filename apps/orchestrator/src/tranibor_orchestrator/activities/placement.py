@@ -12,7 +12,8 @@ It reads the facts (the work owner, their runner, the effective `sandbox.persona
 - the work owner is the owner of the personal space the run belongs to, never its initiator (ADR 0240 §8);
 - a refusal is non-retryable and of the type the interpreter escalates as a configuration a person fixes
   (`AgentUnavailable`, `CONFIGURATION_REFUSALS`), with the code and the sentence that say why: no runner, a
-  step a laptop cannot honour, a credential the policy does not list. Never the platform instead.
+  step a laptop cannot honour, a credential the policy does not list, a deny list that covers the provider's
+  host (ADR 0241 §9). Never the platform instead.
 
 `record_placement` writes the placement beside the run's chain and journals it (`placement.decided`, the
 `run.placement` line of ADR 0240 §7). `start_run` then starts the run where it was placed or not at all
@@ -22,6 +23,7 @@ placed on the platform is never offered to a runner.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import replace
 from typing import Any
 
@@ -59,9 +61,18 @@ def work_owner(project: Any) -> str | None:
 
 
 async def place_run(
-    session: Any, bundle: Any, item: Any, *, backend: str, remote: bool, hosted: bool, environment: str
+    session: Any,
+    bundle: Any,
+    item: Any,
+    *,
+    backend: str,
+    remote: bool,
+    hosted: bool,
+    environment: str,
+    deny: Iterable[str] = (),
 ) -> Placement:
-    """Where the run executes, or a non-retryable refusal a person reads; see the module."""
+    """Where the run executes, or a non-retryable refusal a person reads; see the module. `deny`: the run's
+    deny list (`run_network(...).deny`), which wins over its provider's hosts (ADR 0241 §9)."""
     policy = effective_runner_policy(bundle.policy.sandbox.personal_runner, environment)
     owner = work_owner(bundle.project)
     on_a_runner = owner is not None and policy.placement != NEVER
@@ -72,6 +83,7 @@ async def place_run(
         remote=remote,
         hosted=hosted,
         llm_guard=bool(bundle.policy.sandbox.llm_security_analyzer),
+        denied_hosts=tuple(deny),
     )
     try:
         placed = decide(

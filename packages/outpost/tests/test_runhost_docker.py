@@ -313,6 +313,101 @@ async def test_the_host_refuses_a_native_offer(tmp_path: Path) -> None:
     assert not docker.log.exists(), "docker was not even asked"
 
 
+# ───────────────────────── the run's way out (S89-24) ─────────────────────────
+
+PROXY = "http://egress:3128"
+PROXY_NAMES = ("HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy")
+
+
+def _named(argv: list[str]) -> dict[str, str]:
+    """The variables a command line gives by value."""
+    return dict(pair.split("=", 1) for pair in _pairs(argv) if "=" in pair)
+
+
+async def test_a_run_reaches_out_through_the_policy_s_egress_proxy_and_nowhere_else(tmp_path: Path) -> None:
+    """ADR 0241 §9, plan decision D6: a subscription run's vendor CLI reaches its provider through an egress
+    the runner controls. The runner is handed the policy's proxy on the runs network, under every name a
+    client reads, with the run door and the loopback around it, and told to present its run's own
+    credentials there (`TRANIBOR_EGRESS_AUTH=run`); a proxy the offer named on the runner's loopback, which
+    means nothing in its container, does not stay. The agent's container gets none of it: its way out is the
+    runner's loopback CONNECT listener, which holds it to the run's `Permissions`."""
+    docker = Docker(tmp_path / "docker")
+    host = DockerRunHost(
+        image="registry.example/runner:1",
+        network=NETWORK,
+        docker=str(docker.path),
+        egress_proxy=PROXY,
+    )
+    run = _offer(env={"TRANIBOR_ENV": "personal", "HTTPS_PROXY": "http://127.0.0.1:3128", "NO_PROXY": "::1"})
+
+    await host.start(run, _environment(tmp_path, run))
+
+    verbs = [call["argv"][:2] for call in docker.calls()]
+    assert verbs.index(["network", "inspect"]) < next(i for i, v in enumerate(verbs) if v[0] == "run"), (
+        "the runs network is read before anything is started on it"
+    )
+    runner = next(call for call in docker.runs() if "launcher" not in call["argv"])
+    given = _named(runner["argv"])
+    assert {name: given.get(name) for name in PROXY_NAMES} == dict.fromkeys(PROXY_NAMES, PROXY)
+    assert given["NO_PROXY"] == given["no_proxy"] == "edge.runs.internal,localhost,127.0.0.1,::1"
+    assert given["TRANIBOR_EGRESS_AUTH"] == "run"
+    assert "127.0.0.1:3128" not in " ".join(runner["argv"]), "the offer's loopback proxy does not stay"
+    agent = next(call for call in docker.runs() if "launcher" in call["argv"])
+    assert not [pair for pair in _pairs(agent["argv"]) if pair.split("=")[0] not in ("TMPDIR", "HOME")]
+
+
+async def test_the_default_policy_names_the_personal_installation_s_proxy(tmp_path: Path) -> None:
+    """A runner's policy that leaves `runs.egress_proxy` out hands its runs the personal installation's
+    `egress` service, as `runs.network` names its `runs` network (`tests/deploy/test_personal_compose.py`
+    holds the bundle to both); `null` hands them no proxy at all, and they reach nothing outside. A proxy the
+    offer named on the runner's loopback does not stay either: in the runner's container it would hand every
+    agent tunnel to the runner's own loopback, its CONNECT listener's port included."""
+    assert OutpostRunsPolicy().egress_proxy == PROXY
+    assert DockerRunHost.of(OutpostRunsPolicy(image="registry.example/runner:1")).egress_proxy == PROXY
+    docker = Docker(tmp_path / "docker")
+    closed = DockerRunHost.of(
+        OutpostRunsPolicy(image="registry.example/runner:1", network=NETWORK, egress_proxy=None)
+    )
+    closed._executor.docker = str(docker.path)
+    offered = {
+        "HTTPS_PROXY": "http://127.0.0.1:3128",
+        "HTTP_PROXY": "http://localhost:3128",
+        "NO_PROXY": "::1",
+    }
+    run = _offer(env={"TRANIBOR_ENV": "personal", **offered})
+    environment = _environment(tmp_path, run)
+    assert {name: environment.get(name) for name in offered} == offered, "the offer's proxy reaches the host"
+    await closed.start(run, environment)
+    argv = docker.runs()[0]["argv"]
+    given = _named(argv)
+    proxy_names = (*PROXY_NAMES, "NO_PROXY", "no_proxy", "TRANIBOR_EGRESS_AUTH")
+    assert not [name for name in proxy_names if name in given], given
+    assert ":3128" not in " ".join(argv), "the offer's loopback proxy does not stay"
+    assert given["TRANIBOR_ENV"] == "personal", "the rest of the offer's environment does"
+
+
+@pytest.mark.parametrize(("internal", "why"), [(False, "is not internal"), (None, "does not exist")])
+async def test_no_run_is_started_on_a_network_docker_does_not_keep_internal(
+    tmp_path: Path, internal: bool | None, why: str
+) -> None:
+    """No run gets an unrestricted network (D6): on a network Docker does not keep internal, the runner and
+    the agent in its network namespace would reach the internet around the proxy and the run's
+    `Permissions`. The host refuses before anything is started, and the daemon reports the run not started
+    (125)."""
+    from tranibor_outpost.runhost_docker import RunsNetworkError
+
+    docker = Docker(tmp_path / "docker")
+    if internal is not None:
+        docker.network("bridge", internal=internal)
+    host = DockerRunHost(image="registry.example/runner:1", network="bridge", docker=str(docker.path))
+    run = _offer()
+    with pytest.raises(RunsNetworkError, match=why) as refused:
+        await host.start(run, _environment(tmp_path, run))
+    assert "`bridge`" in str(refused.value)
+    assert docker.runs() == [], "nothing was started"
+    assert not [call for call in docker.calls() if call["argv"][0] == "volume"], "nothing was created"
+
+
 # ───────────────────────── a real container ─────────────────────────
 
 TRIVIAL_IMAGE = "tranibor-s89-25-trivial-runner:1"

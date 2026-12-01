@@ -196,6 +196,12 @@ DOCKER_NETWORK_PATTERN: Final = r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"
 #: The network a person's runner starts a run's container on, unless its policy names another: the personal
 #: installation's `runs` network as its bundle names it (ADR 0240 §10, ADR 0242 §7).
 DEFAULT_RUNS_NETWORK: Final = "tranibor_runs"
+#: An egress proxy a person's runner hands its runs: `http://<host>:<port>`, a name on the runs network, no
+#: credential (the runner adds its run's own) and no path.
+EGRESS_PROXY_PATTERN: Final = r"^http://[A-Za-z0-9][A-Za-z0-9.-]{0,252}:[0-9]{1,5}$"
+#: The egress proxy a person's runner hands its runs in docker mode, unless its policy names another: the
+#: personal installation's `egress` service on its `runs` network (ADR 0070, ADR 0241 §9).
+DEFAULT_RUNS_EGRESS_PROXY: Final = "http://egress:3128"
 
 OutpostSlug = Annotated[str, Field(pattern=OUTPOST_SLUG_PATTERN)]
 EndpointAlias = Annotated[str, Field(pattern=ENDPOINT_ALIAS_PATTERN)]
@@ -289,8 +295,15 @@ class OutpostRunsPolicy(Strict):
     max_concurrent: Annotated[int, Field(ge=1, le=MAX_RUN_CAPACITY)] = 1
     #: The runner's image in docker mode; null, the published runner image of the daemon's own release.
     image: Annotated[str, Field(pattern=IMAGE_REFERENCE_PATTERN, max_length=512)] | None = None
-    #: The Docker network the runner's container joins in docker mode.
+    #: The Docker network the runner's container joins in docker mode. The daemon starts no run on a network
+    #: Docker does not keep internal.
     network: Annotated[str, Field(pattern=DOCKER_NETWORK_PATTERN)] = DEFAULT_RUNS_NETWORK
+    #: The egress proxy on `network` the runs reach the internet through in docker mode (ADR 0241 §9): the
+    #: runner presents its run's credentials to it, and it lets the run reach what the API says that run may
+    #: reach. None: the runs get no proxy, and reach nothing outside.
+    egress_proxy: Annotated[str, Field(pattern=EGRESS_PROXY_PATTERN, max_length=270)] | None = (
+        DEFAULT_RUNS_EGRESS_PROXY
+    )
 
 
 class OutpostPolicy(Strict):

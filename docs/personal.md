@@ -77,7 +77,7 @@ edge's own and no phone can reach it. See [Running a relay](relay.md).
 | `release.env` | the release to run, `TRANIBOR_VERSION`, and the digest of each of its images the bundle runs (the list is `x-release-env`); `tranibor local up` writes it from the signed release (S89-28) | nowhere: compose reads it with a second `--env-file` |
 | `owner.key` | the private half of the owner key, mode 0600; `tranibor local open` signs tickets with it | nowhere |
 | `owner.pub` | its public half | read-only, into the API alone |
-| `runner/policy.yaml` | the runner's policy: the door it dials (`http://edge:8080`), the door keys it pins, and its `runs` block, whose `network` is `tranibor_runs` by default, the bundle's `runs` network | read-only, into the runner (profile `runner`) |
+| `runner/policy.yaml` | the runner's policy: the door it dials (`http://edge:8080`), the door keys it pins, and its `runs` block, whose `network` is `tranibor_runs` by default, the bundle's `runs` network, and whose `egress_proxy` is `http://egress:3128`, the bundle's egress proxy on it | read-only, into the runner (profile `runner`) |
 | `litellm.yaml` | the gateway's models (profile `gateway`) | read-only, into `litellm` |
 
 `secrets.env` holds the session secret, the database passwords (the superuser's reaches PostgreSQL
@@ -174,11 +174,16 @@ What the vendor counted against the person's plan is theirs to read on the vendo
 - No personal installation has run end to end: the CI job that starts the bundle to a finished work
   item is S89-32. What `tests/deploy/test_personal_compose.py` proves is what the two files say.
 - The workers offer each run to the person's runner (executor `outpost`), and the runner's daemon runs
-  what it takes in docker mode. Two things stand between them in this bundle. The `tranibor-outpost`
-  image carries no Docker CLI, which docker mode calls, so the `runner` profile's daemon cannot start a
-  run yet (S89-29). And a run on the `runs` network has no way out: an offer names no proxy but one on
-  the runner's own loopback (`tranibor_core.offer_environment`), and the daemon gives its runs none, so
-  the egress proxy serves nobody and a run on a subscription cannot reach its provider.
+  what it takes in docker mode. The `tranibor-outpost` image carries no Docker CLI, which docker mode
+  calls, so the `runner` profile's daemon cannot start a run yet (S89-29).
+- A run's way out is built and tested in parts, never end to end. The daemon starts no run on a network
+  Docker does not keep internal, and hands each run's runner its policy's `runs.egress_proxy` (by default
+  this bundle's `egress` service, `http://egress:3128`) with `TRANIBOR_EGRESS_AUTH=run`; the runner holds
+  its agent to the run's `Permissions` on its loopback CONNECT listener and sends what that lets through to
+  the proxy, which asks the API what the run may reach: a subscription run's provider's host
+  (`api.anthropic.com`) and no other run's. No test has a real run's tunnel cross the edge, the proxy and
+  the provider (S89-32), and a runner on another machine than this bundle has no egress proxy on its runs
+  network.
 - `tranibor local` (init, up, open, status, doctor) is S89-28; the runner beside the stack is S89-29;
   backups and their restore are S89-30. Until S89-28, nothing writes `release.env` from a verified
   signature, and nothing refuses a subscription token's shape in the values compose hands the

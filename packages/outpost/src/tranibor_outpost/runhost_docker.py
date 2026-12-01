@@ -17,8 +17,15 @@ already exists is not started again. What this module adds:
   and hands the subscription token to the vendor's CLI over the launcher's connection; the agent's container
   never holds them in its configuration (ADR 0241 §4, as amended);
 - a runs network that keeps the agent in: it must exist and be internal, so that a run reaches outside only
-  through the egress proxy (ADR 0240 §10). `start` refuses another, and `network_fault` says why, for the
-  daemon to refuse to serve on it;
+  through the egress proxy (ADR 0240 §10). `start` refuses another (`RunsNetworkError`, before anything is
+  created), and `network_fault` says why, for the daemon to refuse to serve on it;
+- the run's way out (ADR 0070, ADR 0241 §9): the runner is handed the policy's `egress_proxy` on that
+  network, under every name a client reads, with the run's API and the loopback reached around it and
+  `TRANIBOR_EGRESS_AUTH=run`, so that it presents its run's own credentials there; a proxy the offer named is
+  dropped. The runner's loopback CONNECT listener holds the agent to the run's `Permissions` and hands what it
+  lets through to that proxy, which asks the API what the run may reach (a subscription run's provider's
+  hosts included): two walls, and no third way, since the agent's container shares the runner's network
+  namespace on that internal network;
 - an end that leaves nothing behind. Docker keeps every variable it gave a container in that container's
   configuration, where whoever holds the Docker socket reads it (`docker inspect`): once a run is over, its
   runner's container is removed, its agent's with it and their two volumes, as soon as its exit code is read
@@ -39,6 +46,7 @@ import json
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Final
+from urllib.parse import urlsplit
 
 from tranibor_adapters.executor.local_docker import (
     RUN_LABEL,
@@ -46,7 +54,13 @@ from tranibor_adapters.executor.local_docker import (
     _shared_volumes,
     _sidecars,
 )
-from tranibor_contracts.outpost import DEFAULT_RUNS_NETWORK, OutpostRun, OutpostRunsPolicy, RunnerMode
+from tranibor_contracts.outpost import (
+    DEFAULT_RUNS_EGRESS_PROXY,
+    DEFAULT_RUNS_NETWORK,
+    OutpostRun,
+    OutpostRunsPolicy,
+    RunnerMode,
+)
 from tranibor_core.domain import StageJobSpec
 from tranibor_core.publishing import PUBLISHING
 
@@ -62,6 +76,16 @@ _FROM_THE_SPEC: Final = frozenset({"TRANIBOR_RUN_ID", "TRANIBOR_API_URL", "TRANI
 _ABSENT: Final = ("no such object", "no such container")
 #: A container's states that are over; any other (created, running, paused, restarting) still lives.
 _OVER: Final = ("exited", "dead")
+#: What tells the runner to present its run's own credentials to its egress proxy
+#: (`tranibor_runner.egress.AUTH_VARIABLE`, ADR 0070, ADR 0115).
+EGRESS_AUTH_VARIABLE: Final = "TRANIBOR_EGRESS_AUTH"
+#: The names a client reads its proxy from, and the hosts it reaches around it.
+_PROXY_NAMES: Final = ("HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy")
+_NO_PROXY_NAMES: Final = ("NO_PROXY", "no_proxy")
+_LOOPBACK: Final = ("localhost", "127.0.0.1", "::1")
+#: What an offer may say of a way out, dropped from every run's runner whatever the policy says: the way out
+#: is the policy's alone (`egress_environment`).
+_OFFERED_WAY_OUT: Final = frozenset({*_PROXY_NAMES, *_NO_PROXY_NAMES})
 
 
 def default_image(version: str | None = None) -> str:
@@ -73,6 +97,27 @@ def default_image(version: str | None = None) -> str:
             "runner's image in the policy's `runs.image`"
         )
     return PUBLISHING.image(f"{PUBLISHING.image_prefix}-runner", version)
+
+
+class RunsNetworkError(ValueError):
+    """The runs network is not one a run may be started on: Docker does not keep it internal, or it is not
+    there."""
+
+
+def egress_environment(proxy: str | None, api_url: str) -> dict[str, str]:
+    """The variables that send a run's way out through `proxy`: the proxy under every name a client reads, the
+    run's API and the loopback reached around it (the run door is on the runs network itself), and the runner
+    told to present its run's own credentials there. Empty without a proxy: the run then reaches nothing
+    outside, its network being internal."""
+    if not proxy:
+        return {}
+    api_host = urlsplit(api_url).hostname
+    around = ",".join(dict.fromkeys([*([api_host] if api_host else []), *_LOOPBACK]))
+    return {
+        **dict.fromkeys(_PROXY_NAMES, proxy),
+        **dict.fromkeys(_NO_PROXY_NAMES, around),
+        EGRESS_AUTH_VARIABLE: "run",
+    }
 
 
 class _Executor(LocalDockerExecutor):
@@ -98,10 +143,16 @@ class DockerRunHost:
     daemon asks them how its runs are (`state`)."""
 
     def __init__(
-        self, *, image: str | None = None, network: str = DEFAULT_RUNS_NETWORK, docker: str = "docker"
+        self,
+        *,
+        image: str | None = None,
+        network: str = DEFAULT_RUNS_NETWORK,
+        docker: str = "docker",
+        egress_proxy: str | None = DEFAULT_RUNS_EGRESS_PROXY,
     ) -> None:
         self.image = image or default_image()
         self.network = network
+        self.egress_proxy = egress_proxy
         self._executor = _Executor(network=network, docker=docker)
 
     @property
@@ -111,16 +162,20 @@ class DockerRunHost:
     @classmethod
     def of(cls, settings: OutpostRunsPolicy) -> DockerRunHost:
         """The host a policy's runs block describes."""
-        return cls(image=settings.image, network=settings.network)
+        return cls(image=settings.image, network=settings.network, egress_proxy=settings.egress_proxy)
 
     def spec(self, run: OutpostRun, environment: Mapping[str, str]) -> StageJobSpec:
         """What the executor launches for this offer. The variables that are not secret go by value, as an
-        executor gives every run its own; the secrets are not in it, but in `run_secrets`."""
+        executor gives every run its own; the secrets are not in it, but in `run_secrets`. The way out is the
+        policy's (`egress_environment`), never a proxy the offer named, with a policy proxy or without one: a
+        proxy on the runner's own loopback means nothing in its container, and the runner would hand every
+        agent tunnel to it, back into its own CONNECT listener when it names that port."""
         public = {
             name: value
             for name, value in environment.items()
-            if name not in SECRET_VARIABLES and name not in _FROM_THE_SPEC
+            if name not in SECRET_VARIABLES and name not in _FROM_THE_SPEC and name not in _OFFERED_WAY_OUT
         }
+        public.update(egress_environment(self.egress_proxy, run.api_url))
         return StageJobSpec(
             run_id=run.id,
             project_slug="",
@@ -154,14 +209,16 @@ class DockerRunHost:
             ) from error
         if internal is not True:
             return (
-                f"the runs network `{self.network}` is not internal: a run on it would reach outside without "
-                "the egress proxy (ADR 0240 §10). Name the personal installation's `runs` network, which is"
+                f"the runs network `{self.network}` is not internal: a run on it would reach the internet "
+                "around its egress proxy. Name the personal installation's (`tranibor_runs`), or one created "
+                "with `docker network create --internal`"
             )
         return None
 
     async def start(self, run: OutpostRun, environment: Mapping[str, str]) -> None:
-        """Starts the run's runner and its agent's container, on an internal runs network only; a run whose
-        container exists is not started again (`LocalDockerExecutor.start`)."""
+        """Starts the run's runner and its agent's container, on an internal runs network only (refused with
+        `RunsNetworkError` before anything is created); a run whose container exists is not started again
+        (`LocalDockerExecutor.start`)."""
         if run.isolation != "container":
             raise ValueError(
                 "docker mode runs the agent in a container of its own: an offer of `process` isolation is "
@@ -169,7 +226,7 @@ class DockerRunHost:
             )
         fault = await self.network_fault()
         if fault is not None:
-            raise ValueError(fault)
+            raise RunsNetworkError(fault)
         spec = self.spec(run, environment)
         self._executor.secrets_of[run.id] = {
             name: value for name, value in environment.items() if name in SECRET_VARIABLES
@@ -302,10 +359,13 @@ async def forget_subscription_copies(
 
 
 __all__ = [
+    "EGRESS_AUTH_VARIABLE",
     "SECRET_VARIABLES",
     "Copies",
     "DockerRunHost",
     "HostUnavailableError",
+    "RunsNetworkError",
     "default_image",
+    "egress_environment",
     "forget_subscription_copies",
 ]

@@ -274,8 +274,9 @@ services:
 
   egress:
     # The per-run egress proxy (ADR 0070), the `runs` network's one way out. It asks the API what a run may
-    # reach through the edge: the API answers nothing without a door. Nothing hands it to a run yet: the
-    # person's runner gives its runs no proxy on `runs` (`docs/personal.md`, "Not built, not proved").
+    # reach through the edge: the API answers nothing without a door. The person's runner hands it to each
+    # run by this name and port (`runs.egress_proxy`, `http://egress:3128` by default, S89-24), and the run
+    # presents its own credentials to it; a subscription run may reach its provider's host, no other run.
     image: ghcr.io/graalsystems/tranibor-api:${TRANIBOR_VERSION:?the release to run (release.env, which tranibor local up writes)}@${TRANIBOR_API_DIGEST:?the release's digest of tranibor-api (release.env, which tranibor local up writes)}
     restart: unless-stopped
     command: ["python", "-m", "tranibor_api.egress"]

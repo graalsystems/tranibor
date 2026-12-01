@@ -574,3 +574,102 @@ async def test_the_offer_is_the_placement_s(setup: Fixture) -> None:
     assert offer.isolation == "container"
     assert offer.queue_minutes == 7
     assert offer.provider == "anthropic"
+
+
+# ───────────────────────── the provider's hosts (S89-24) ─────────────────────────
+
+PROVIDER_HOST = "api.anthropic.com"
+
+
+async def test_a_subscription_run_s_permissions_name_its_provider_s_host_and_a_gateway_run_s_do_not(
+    setup: Fixture,
+) -> None:
+    """ADR 0241 §9: the run's `Permissions` are what the runner's CONNECT listener enforces
+    (`loopback/connect.py`): without the provider's host there, the vendor CLI's tunnel to its provider is
+    refused. A subscription run gets it, beside the repository's host; the same step on the gateway does
+    not."""
+    await _scene(setup, ada_runner="online", personal_runner=REQUIRED)
+    run = await _prepared(setup)
+    assert run.credential == "subscription"
+    permissions = run.stage_input["permissions"]
+    assert PROVIDER_HOST in permissions["allow_domains"], permissions
+    assert "github.com" in permissions["allow_domains"], "the repository's host is still there"
+    assert PROVIDER_HOST not in permissions["deny_domains"]
+
+    await _reset(setup)
+    await _scene_policy(setup, GATEWAY_ONLY)
+    run = await _prepared(setup)
+    assert run.credential == "gateway"
+    assert PROVIDER_HOST not in run.stage_input["permissions"]["allow_domains"], (
+        "a gateway run never gets a provider host: its model calls cross the gateway"
+    )
+
+
+@pytest.mark.parametrize(
+    ("network", "instance_deny"),
+    [
+        ({"deny_domains": ["anthropic.com"]}, ""),
+        ({}, "evil.example, *.anthropic.com"),
+    ],
+    ids=["project", "instance"],
+)
+async def test_a_denied_provider_host_refuses_under_required_and_keeps_preferred_on_the_platform(
+    setup: Fixture,
+    monkeypatch: pytest.MonkeyPatch,
+    network: dict[str, Any],
+    instance_deny: str,
+) -> None:
+    """A deny list wins over the provider's host, and placement then refuses the subscription: `required`
+    refuses with `provider_host_denied`, before any model or money, and does not run it on the platform
+    instead; `preferred` keeps the run on the platform, on the gateway, which needs no provider host."""
+    from tranibor_orchestrator.config import reset_settings_cache
+
+    if instance_deny:
+        monkeypatch.setenv("TRANIBOR_NETWORK_INSTANCE_DENY", instance_deny)
+    reset_settings_cache()
+    try:
+        sandbox = {"network": {"allow_domains": ["pypi.org"], **network}}
+        await _scene(setup, ada_runner="online", personal_runner=REQUIRED, **sandbox)
+        error = await _refused(setup)
+        assert "`provider_host_denied`" in str(error) and PROVIDER_HOST in str(error), str(error)
+        await _no_run(setup)
+
+        await _scene_policy(setup, PREFERRED, **sandbox)
+        run = await _prepared(setup)
+        assert (run.executed_at, run.credential) == ("platform", "gateway")
+        assert PROVIDER_HOST not in run.stage_input["permissions"]["allow_domains"]
+    finally:
+        monkeypatch.delenv("TRANIBOR_NETWORK_INSTANCE_DENY", raising=False)
+        reset_settings_cache()
+
+
+def test_the_rule_reads_the_deny_list_it_is_given() -> None:
+    """`tranibor_core.placement.decide`: a deny list that covers the provider's host is an obstacle of its
+    own; one that does not (a narrower host, another provider's) is none."""
+    from tranibor_core.placement import (
+        PROVIDER_HOST_DENIED,
+        PlacementRefused,
+        RunFacts,
+        RunnerPolicy,
+        RunnerSeen,
+        decide,
+    )
+
+    runner = RunnerSeen(outpost_id="o1", status="active", online=True)
+    required = RunnerPolicy(placement="required", credential=("subscription",))
+    preferred = RunnerPolicy(placement="preferred", credential=("gateway", "subscription"))
+    for deny in (("api.anthropic.com",), ("anthropic.com",), ("*.anthropic.com",), ("*",)):
+        facts = RunFacts(backend="claude-code", denied_hosts=deny)
+        with pytest.raises(PlacementRefused) as refused:
+            decide(policy=required, work_owner="ada", owner_name="Ada", runner=runner, facts=facts)
+        assert refused.value.code == PROVIDER_HOST_DENIED, deny
+        kept = decide(policy=preferred, work_owner="ada", owner_name="Ada", runner=runner, facts=facts)
+        assert (kept.executed_at, kept.credential, kept.passed_over) == (
+            "platform",
+            "gateway",
+            (PROVIDER_HOST_DENIED,),
+        )
+    for deny in (("eu.api.anthropic.com",), ("openai.com",), ()):
+        facts = RunFacts(backend="claude-code", denied_hosts=deny)
+        placed = decide(policy=required, work_owner="ada", owner_name="Ada", runner=runner, facts=facts)
+        assert placed.subscription, deny
