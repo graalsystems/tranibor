@@ -4654,6 +4654,60 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /me/conversations/{conversation_id}/files:
+    parameters:
+      - { name: conversation_id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [agents]
+      operationId: uploadMyConversationFiles
+      description: >-
+        Gives files to a discussion (S63-69, ADR 0237). Each file is at most 10 MiB and a discussion holds at most
+        20 (409 beyond; 413 for a file too large; 422 when the bytes do not match the extension, are a zip bomb or
+        hold no text). The bytes are checked, converted in a child process and indexed into the person's private
+        base "Discussion files" before the answer; the same bytes twice are one file. A turn is told the name,
+        title and outline of the files named in `files` of its message, never their bytes; it reads them through
+        the knowledge tools, as cited passages limited to this discussion. Only the conversation's owner (404
+        otherwise); no administrator reads the base.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items: { type: string, format: binary }
+      responses:
+        "201": { description: The discussion's files after the upload, content: { application/json: { schema: { $ref: "#/components/schemas/ConversationFileList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { description: A file is larger than 10 MiB }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    get:
+      tags: [agents]
+      operationId: listMyConversationFiles
+      description: The files of the discussion, oldest first (the owner's alone).
+      responses:
+        "200": { description: The files, content: { application/json: { schema: { $ref: "#/components/schemas/ConversationFileList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /me/conversations/{conversation_id}/files/{file_id}:
+    parameters:
+      - { name: conversation_id, in: path, required: true, schema: { type: string } }
+      - { name: file_id, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [agents]
+      operationId: deleteMyConversationFile
+      description: Erases one file of the discussion with its chunks; one audit row. Only the conversation's owner (404 otherwise).
+      responses:
+        "204": { description: Erased }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /orgs/{org}/agents/{slug}/metrics:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -9004,6 +9058,11 @@ components:
           type: boolean
           default: false
           description: "ADR 0154 §4, G2. The turn keeps running, and is booked once, when the client that sent it goes away; its progress is read from `GET /me/conversations/{id}/events` and its answer from `GET /me/conversations/{id}`. A client that stays receives the same answer as without it."
+        files:
+          type: [array, "null"]
+          maxItems: 20
+          items: { type: string }
+          description: "S63-69, ADR 0237. Ids of files of this discussion (`POST /me/conversations/{id}/files`) the person attaches to the message. The turn is told each one's name, title and outline, never its bytes. Optional and additive; an id that is not a file of the discussion is 422."
     ConversationFeedbackCreate:
       type: object
       description: "A thumb on one answer of a session (S63-17, ADR 0140)."
@@ -11809,6 +11868,7 @@ components:
         aliases: { type: array, items: { type: string }, default: [], description: "the slugs the organisation had before; they still resolve to it (ADR 0090). The organisation's id never changes, its slug is an address." }
         tool_scripts: { type: [string, "null"], enum: [enabled, disabled, null], default: null, description: "whether the organisation's runs may be offered tool scripts (S57-05b, ADR 0122 §6): `enabled`, `disabled`, or null to follow the deployment's default (`TRANIBOR_TOOL_SCRIPTS`). Past it, the organisation's ceiling and each project's policy (`tools.scripts: offer`) decide; the deployment's brake (`TRANIBOR_TOOL_SCRIPTS_ALLOWED`) wins over it." }
         complete_agents: { type: [string, "null"], enum: [required, null], default: null, description: "whether a new version of an internal agent must inherit nothing from its project (S60-05, ADR 0127 §8): `required` refuses it with a 422 `agent_incomplete` naming the components it leaves out; null does not. A restore and a fork reproduce a version already accepted and are not judged." }
+        start_workflows: { type: string, enum: [person, bound], default: person, description: "who a discussion may propose to start a workflow for (S63-60, ADR 0158 amended): `person` (the default) lets it propose any workflow its person may start (`item:control`) that is not `metadata.requestable: false`; `bound` only through a need bound to a workflow." }
     OrgCreate:
       type: object
       required: [slug, name]
@@ -11825,6 +11885,7 @@ components:
         fx_rate: { type: [number, "null"], exclusiveMinimum: 0, description: "units of `currency` per 1 USD, declared by the organisation; the server stamps the date (`fx_rate_set_on`). Refused (422) with `EUR` or `USD`. Absent or null: unchanged, and dropped when the currency changes (ADR 0214)." }
         tool_scripts: { type: [string, "null"], enum: [enabled, disabled, null], description: "the organisation's switch for tool scripts (S57-05b); org_admin only, a platform administrator who is not one is refused (403). Absent: unchanged; `enabled` or `disabled`: the organisation's choice; null: back to the deployment's default. Audited in `org.update`." }
         complete_agents: { type: [string, "null"], enum: [required, null], description: "require complete agents (S60-05, ADR 0127 §8); org_admin only (403 otherwise). Absent: unchanged; `required`: required; null: no longer required. Audited in `org.update`." }
+        start_workflows: { type: [string, "null"], enum: [person, bound, null], description: "who a discussion may propose to start a workflow for (S63-60); org_admin only (403 otherwise). Absent: unchanged; `person` or `bound`: the choice; null: back to the default, `person`. Audited in `org.update`." }
     WorkItemCreate:
       type: object
       required: [title]
@@ -11979,6 +12040,23 @@ components:
         audience_groups: { type: array, items: { type: string, minLength: 1, maxLength: 255 } }
         channel: { type: string, enum: [stable, candidate] }
         policy_overrides: { type: object, additionalProperties: true }
+    ConversationFile:
+      type: object
+      description: "One file of a discussion (S63-69, ADR 0237)."
+      required: [id, filename, size, created_at, state]
+      properties:
+        id: { type: string }
+        filename: { type: string }
+        size: { type: integer }
+        created_at: { type: string, format: date-time }
+        state: { type: string, enum: [ready, failed] }
+        title: { type: [string, "null"] }
+        error: { type: [string, "null"] }
+    ConversationFileList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ConversationFile" } }
     ConversationActionList:
       type: object
       required: [items]

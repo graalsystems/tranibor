@@ -275,7 +275,7 @@ async def test_a_pods_tool_call_that_cannot_be_booked_is_said(
     """The connector answered; its count, its line and its event are one transaction after it. When that
     fails — a statement of it, or its commit —, the pod gets a 500 and the log names what the line
     would have held."""
-    from tranibor_api.services import agent_sessions
+    from tranibor_api.services import conversation_booking
 
     await _supplier(client)
     await _hosted(client, mcp_servers=GRANT)
@@ -289,7 +289,7 @@ async def test_a_pods_tool_call_that_cannot_be_booked_is_said(
 
     with _a_commit_refused_once() as arm, structlog.testing.capture_logs() as logged:
         if failing == "event":
-            monkeypatch.setattr(agent_sessions, "persist_event", lost)
+            monkeypatch.setattr(conversation_booking, "persist_event", lost)
         else:
             # The connector's answer arms it: the next commit is the call's booking.
             def answering(arguments: dict[str, Any]) -> dict[str, Any]:
