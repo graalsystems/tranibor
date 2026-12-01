@@ -188,6 +188,9 @@ class KnowledgeBase(Base, PkMixin, TimestampMixin):
     installation_id: Mapped[str | None] = mapped_column(
         ForeignKey("assistant_installations.id", ondelete="SET NULL"), nullable=True, index=True
     )
+    #: `standard`, or `personal` (S63-69, ADR 0237): a person's private base of discussion files, read through
+    #: its owner grant alone, invisible to administrators, and protected by a restrictive row-level policy.
+    kind: Mapped[str] = mapped_column(String(16), default="standard", server_default="standard")
 
 
 class KnowledgeGrant(Base, PkMixin, TimestampMixin):

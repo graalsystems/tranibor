@@ -29,6 +29,8 @@ from typing import Any
 from ..rbac import Permission, Principal
 from ..services.human_groups import groups_for_org
 
+#: A person's private base of discussion files (S63-69, ADR 0237): read through its owner grant ONLY.
+PERSONAL = "personal"
 VIEWER, EDITOR, OWNER = "viewer", "editor", "owner"
 ROLES = (VIEWER, EDITOR, OWNER)
 _RANK = {VIEWER: 1, EDITOR: 2, OWNER: 3}
@@ -57,13 +59,21 @@ class Decision:
 _ALLOWED = Decision(True)
 
 
+def is_personal(base: Any) -> bool:
+    """Whether this is a person's private base: no administrator, no project owner, no reach reads it."""
+    return getattr(base, "kind", None) == PERSONAL
+
+
 def can_manage(principal: Principal, org: str) -> bool:
     return principal.can(Permission.AGENT_MANAGE, org)
 
 
 def can_curate(principal: Principal, org: str, base: Any) -> bool:
     """Whether this caller is an implicit owner: an organisation administrator, or the owner of the
-    project that owns the base (S39-14). Grants are not looked at here; see `decide`."""
+    project that owns the base (S39-14). Grants are not looked at here; see `decide`. Nobody is one of a
+    personal base (ADR 0237): not even an organisation administrator."""
+    if is_personal(base):
+        return False
     if can_manage(principal, org):
         return True
     owner = getattr(base, "owner_project", None)
@@ -115,7 +125,13 @@ def role_of(principal: Principal, org: str, base: Any, grants: Iterable[Any] = (
 
 
 def visible_to(principal: Principal, org: str, base: Any, grants: Iterable[Any] = ()) -> bool:
-    """Whether a human (or a token acting for one) may read this base and its documents."""
+    """Whether a human (or a token acting for one) may read this base and its documents.
+
+    A personal base (ADR 0237) is read by the holder of its grant alone: the administrator's shortcut and
+    the reach do not apply, so it is absent from every listing an administrator reads and 404 on every
+    route."""
+    if is_personal(base):
+        return role_of(principal, org, base, grants) is not None
     if can_manage(principal, org):
         return True
     return _reaches(principal, org, base) or role_of(principal, org, base, grants) is not None
@@ -147,6 +163,9 @@ def decide(
 ) -> Decision:
     """The answer to "may this person do this here", with the sentence that says why not."""
     grants = list(grants)
+    if is_personal(base) and action is not KnowledgeAction.READ:
+        # Its files change through the discussion's routes (limits, audit), never through the knowledge ones.
+        return Decision(False, _REASONS[action])
     if action is KnowledgeAction.READ:
         allowed = visible_to(principal, org, base, grants)
     elif action is KnowledgeAction.WIDEN:
@@ -163,7 +182,7 @@ def served_to_project(base: Any, project_slug: str) -> bool:
     Neither a grant nor `restricted` is looked at here; for a restricted base, `on_behalf.OnBehalf`
     also asks whether the person the run acts for reads it (ADR 0097).
     """
-    if base.status != "active":
+    if base.status != "active" or is_personal(base):
         return False
     if base.scope == "org":
         return True
