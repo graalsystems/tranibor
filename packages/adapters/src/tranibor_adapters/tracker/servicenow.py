@@ -283,9 +283,13 @@ class ServiceNowTracker:
     async def upsert_status_comment(
         self, key: str, markdown: str, marker: str = STATUS_COMMENT_MARKER
     ) -> None:
-        """A journal is append-only: a new status work note is written only when its text changed."""
+        """A journal is append-only: a new status work note is written only when its text changed.
+
+        The orchestrator renders the note with the HTML marker in its first line (`<!-- tranibor:status -->`),
+        which a plain-text work note showed as it is: it is written as `[tranibor:status]`."""
         plain = plain_marker(marker)
-        body = markdown if plain in markdown or marker in markdown else f"{plain}\n{markdown}"
+        text = markdown.replace(marker, plain)
+        body = text if plain in text else f"{plain}\n{text}"
         table, row = await self._item(key)
         notes = await self._journal(table, str(row["sys_id"]), ("work_notes",))
         latest = next(

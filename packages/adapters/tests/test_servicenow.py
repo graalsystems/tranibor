@@ -230,6 +230,22 @@ async def test_upsert_status_writes_a_work_note_once_per_changed_text() -> None:
     assert instance.journal(number, "comments") == [], "never a customer-visible comment"
 
 
+async def test_the_status_note_the_orchestrator_renders_carries_the_plain_marker() -> None:
+    """Seen in production on 2026-12-01: the orchestrator's note starts with `<!-- tranibor:status -->`,
+    and the work note showed the HTML comment as it is. It is written `[tranibor:status]`, once per text."""
+    instance = FakeServiceNowInstance()
+    number = instance.seed("incident", "Laptop")
+    tracker = build(instance)
+    rendered = f"{wire.marker('status')}\n### Tranibor — progress\n**State** To triage"
+
+    await tracker.upsert_status_comment(number, rendered, wire.marker("status"))
+    await tracker.upsert_status_comment(number, rendered, wire.marker("status"))
+
+    assert instance.journal(number) == [
+        f"{STATUS_COMMENT_MARKER}\n### Tranibor — progress\n**State** To triage"
+    ]
+
+
 async def test_comment_is_an_idempotent_work_note() -> None:
     instance = FakeServiceNowInstance()
     number = instance.seed("incident", "Laptop")
