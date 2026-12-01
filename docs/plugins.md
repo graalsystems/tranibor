@@ -783,6 +783,7 @@ An organisation administrator installs, upgrades and uninstalls (ADR 0074); ever
 
 ```
 GET    /api/v1/orgs/{org}/plugins
+POST   /api/v1/orgs/{org}/plugins/check-updates  # the same list, its sources' indexes read now
 POST   /api/v1/orgs/{org}/plugins/install        {"source": "tranibor", "name": "hello", "version": "^1"}
 POST   /api/v1/orgs/{org}/plugins/{name}/upgrade {"version": "1.1.0"}   # absent: the newest
 DELETE /api/v1/orgs/{org}/plugins/{name}
@@ -792,6 +793,21 @@ POST   /api/v1/orgs/{org}/plugin-approvals/{id}/approve
 
 In the console: **Library → Plugins** (sources, what they offer, what is installed, the requests waiting
 for a second administrator).
+
+**How a new version shows.** Each installed plugin's `latest` is the newest version its source's index
+offers to this core, as the API last read that index; the console shows it as "X available" with an
+"Upgrade to X" button. The list never waits for a source: each API replica keeps each remote index ten
+minutes, reads every remote index when it starts and every ten minutes after (`index_refresh_loop`), so a
+newly published version shows within ten minutes whether or not anybody opened the page. **Check for
+updates** (`POST …/plugins/check-updates`, the administrator's) reads the indexes of the installed
+plugins' sources at once and answers the list; a source read in the last thirty seconds is not read again.
+The offline directory is read at every listing. The **Sources** section reads every index at each display.
+
+**Where the MCP servers are.** A card lists what the plugin itself brought. A profile plugin (`dns`,
+`identity`, `gitops`…) brings the profile, the agents, skills, templates and evals, and no server: its
+servers are in the plugins that implement the profile (`dns-ovh`, `identity-keycloak`, `gitops-argocd`…),
+whose cards list them under *Servers* with their instances. An agent that calls an organisation's
+connector (GitHub, Jira…) names it in its spec; the plugin does not bring it.
 
 `source` is one the deployment declares ([Sources and trust](#sources-and-trust)), or `offline`; the
 version is exact or a range, and the newest version inside it that this core admits is installed. Every
