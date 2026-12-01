@@ -28,7 +28,7 @@ the same way (`erase_file`).
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import PurePosixPath
 from typing import Any
 
@@ -37,6 +37,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import undefer
 from tranibor_core import utcnow
+from tranibor_core.injection import suspicions
 from tranibor_core.outline import outline, render
 
 from ..audit import record as audit
@@ -81,6 +82,14 @@ WITHHELD = (
 )
 #: How many lines of a file's outline the turn is told.
 OUTLINE_LINES = 25
+#: The longest heading or title the turn is told: a long one is cut.
+HEADING_CHARS = 120
+#: What replaces the title and the outline when one of them looks like an instruction to the assistant.
+HEADINGS_WITHHELD = "title and outline withheld: the file contains instruction-like text"
+
+
+def _flagged(text: str) -> bool:
+    return bool(suspicions(text, source="discussion file"))
 
 
 def base_slug(user_id: str) -> str:
@@ -393,9 +402,19 @@ async def attachment_note(session: AsyncSession, conversation_id: str, ids: list
         if document.status != READY:
             lines.append(f"- {source.filename}: not readable ({document.error or 'failed'})")
             continue
-        headings = render(outline(document.markdown or ""), max_lines=OUTLINE_LINES)
+        sections = outline(document.markdown or "")
         suffix = PurePosixPath(source.filename).suffix
-        lines.append(f"- {source.filename} (id {document.id}, title {document.title!r}, {suffix or 'file'})")
+        if (
+            _flagged(document.title or "")
+            or _flagged(source.filename)
+            or any(_flagged(s.title) for s in sections)
+        ):
+            lines.append(f"- file {document.id} ({suffix or 'file'}): {HEADINGS_WITHHELD}")
+            continue
+        capped = [replace(s, title=s.title[:HEADING_CHARS]) for s in sections]
+        headings = render(capped, max_lines=OUTLINE_LINES)
+        title = (document.title or "")[:HEADING_CHARS]
+        lines.append(f"- {source.filename} (id {document.id}, title {title!r}, {suffix or 'file'})")
         if headings:
             lines.append(headings)
     return "\n".join(lines)
