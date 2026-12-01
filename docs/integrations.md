@@ -28,6 +28,8 @@ and `2025-03-26`.
 | `get_work_item` | A work item's state, recent timeline and pending decision, its runs (workflow, state, stage, waiting since), its artefacts and handed files (name, kind, size), with its link | `mcp:read` |
 | `whats_waiting` | What waits for **you** in this organisation: the steps you may answer, the actions you may approve, the proposals of your conversations; longest wait first, each with what, since when and its link | `mcp:read` |
 | `project_overview` | One project at a glance: work items by state, waiting decisions, stale items (no event for 14 days) and this month's spend against the project's budget | `mcp:read` |
+| `read_artifact` | One artefact's content: text as it is, a PDF, Word, Excel or PowerPoint file converted to text; at most 12000 characters with a marker where it is cut; `name@3` for an older revision; pictures and videos hold no text | `mcp:read` |
+| `whats_changed` | What happened since a moment (a date, a time or `24h`, `7d`; seven days by default), newest first: of one work item (its timeline), of one project, or of every project you read; bounded by `limit` | `mcp:read` |
 | `summarize_run` | One agent run: stage, backend, model, status, cost, summary | `mcp:read` |
 | `list_pending_decisions` | What waits for a person, with the link where it is decided | `mcp:read` |
 | `get_pending_decision` | What waits for **your** decision: the list, or one request's full context (question, form, work item, existing draft, link) | `mcp:read` |
