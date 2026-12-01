@@ -20,8 +20,9 @@ idempotent: a session closed twice is closed once.
 
 from __future__ import annotations
 
+import functools
 import json
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any, Literal
@@ -67,6 +68,7 @@ from ..schemas.agent_sessions import (
     AgentSessionEventDto,
 )
 from ..secret_store import get_secret_store
+from .conversation_steps import Emit, finished, note_proposal, observing, shown
 from .identity_exchange import SERVICE, USER_CONSENT, USER_EXCHANGE, Acting
 from .model_stream import OnDelta, StreamRefused, stream_completion
 
@@ -77,6 +79,7 @@ if TYPE_CHECKING:
     from ..rbac import Principal
     from ..schemas import AgentSpec
     from .broker import BrokerTool
+    from .conversation_extras import ConversationExtras
 
 log = get_logger(__name__)
 
@@ -481,6 +484,8 @@ async def respond(
     *,
     turn_key: str | None = None,
     on_delta: OnDelta | None = None,
+    emit: Emit | None = None,
+    wants: frozenset[str] = frozenset(),
 ) -> AgentResponse:
     """One response of the session: the person's input, the agent's loop, what it said.
 
@@ -576,17 +581,16 @@ async def respond(
 
     identities = await identities_of(session, record, spec)
 
+    # S63-52: a conversation shows its work (steps, numbered sources, proposals) and journals it as labels.
+    observer = observing(record, session, extras, emit, wants)
+
+    dispatch = _dispatcher(session, record, project, tools, extras, identities)
+
     async def call_tool(name: str, arguments: dict[str, Any]) -> str:
         await cancel_if_requested(session, record)
         turn_calls = made["tool_calls"]  # the calls of THIS turn so far: what the cap counts (S63-41)
         made["tool_calls"] += 1
-        if extras.serves(name):
-            from .conversation_booking import call_extra
-
-            return await call_extra(session, record, project, extras, name, arguments, turn_calls=turn_calls)
-        return await call_session_tool(
-            session, record, project, tools[name], arguments, identities, turn_calls
-        )
+        return await shown(observer, name, arguments, functools.partial(dispatch, turn_calls=turn_calls))
 
     async def on_event(type_: str, payload: dict[str, Any]) -> None:
         await journal(session, record, type_, payload)
@@ -628,6 +632,7 @@ async def respond(
             code = "budget_exceeded" if budget_refusal(str(exc)) else "model_error"
             error = AgentResponseError(code=code, message=str(exc)[:500])
         await meter.close()
+        await finished(observer)
         return await _book_the_response(session, record, response_id, messages, outcome, error)
     except Exception as failure:
         # Calls were made (and the journal may hold their lines) but the response is not booked:
@@ -641,6 +646,28 @@ async def respond(
             **made,
         )
         raise
+
+
+def _dispatcher(
+    session: AsyncSession,
+    record: AgentSessionRecord,
+    project: Project,
+    tools: dict[str, Any],
+    extras: ConversationExtras,
+    identities: Mapping[str, str],
+) -> Callable[..., Awaitable[str]]:
+    """One tool call of the turn: the conversation's own tools, else the session's."""
+
+    async def dispatch(name: str, arguments: dict[str, Any], *, turn_calls: int) -> str:
+        if extras.serves(name):
+            from .conversation_booking import call_extra
+
+            return await call_extra(session, record, project, extras, name, arguments, turn_calls=turn_calls)
+        return await call_session_tool(
+            session, record, project, tools[name], arguments, identities, turn_calls
+        )
+
+    return dispatch
 
 
 async def _gateway_key(session: AsyncSession, record: AgentSessionRecord, turn_key: str | None) -> str:
@@ -1031,6 +1058,8 @@ async def journal(
         )
     )
     await session.flush()
+    if type_ == "action.proposed":  # every proposal, whichever tool made it, is shown (S63-52)
+        note_proposal(str(payload.get("action_id") or ""), str(payload.get("summary") or ""))
 
 
 async def _calls_so_far(session: AsyncSession, record: AgentSessionRecord) -> int:

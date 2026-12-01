@@ -33,6 +33,8 @@ class ConversationExtras:
     platform: dict[str, LoopTool] = field(default_factory=dict)
     #: The door's readers (`platform_*`), in every scope (S63-45), and the focus card of this turn.
     reads: dict[str, LoopTool] = field(default_factory=dict)
+    #: The door's own title of each reader, for what a step says (S63-52).
+    titles: dict[str, str] = field(default_factory=dict)
     focus: str | None = None
 
     @property
@@ -117,7 +119,7 @@ async def conversation_extras(
     extras.platform = {**offered_platform(record), **await offered_work_item(session, record)}
     from . import conversation_platform_reads as reads
 
-    extras.reads = await reads.offered(session, record)
+    extras.reads, extras.titles = await reads.offered_with_titles(session, record)
     if extras.reads:
         extras.focus = await reads.focus_card(session, record)
     # S63-05: an assistant's conversation reads the knowledge of its installation, and of no other.
