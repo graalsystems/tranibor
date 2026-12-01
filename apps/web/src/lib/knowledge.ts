@@ -232,7 +232,9 @@ export function distillationLabel(d: Record<string, unknown> | null | undefined)
     return `stopped${by}${spent > 0 ? ` \u00b7 $${spent.toFixed(2)} spent` : ""}`;
   }
   const dropped = Array.isArray(d.dropped) ? d.dropped.length : 0;
-  return `${String(d.skill)} v${String(d.version)}: ${String(d.principles)} principles, waiting for review${dropped ? ` (${dropped} dropped: no source)` : ""}`;
+  const conflicts = Number(d.conflicts ?? 0);
+  const disagree = conflicts ? ` \u00b7 sources disagree in ${conflicts} place${conflicts === 1 ? "" : "s"}` : "";
+  return `${String(d.skill)} v${String(d.version)}: ${String(d.principles)} principles, waiting for review${dropped ? ` (${dropped} dropped)` : ""}${disagree}`;
 }
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];

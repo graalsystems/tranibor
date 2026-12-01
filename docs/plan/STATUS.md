@@ -114,5 +114,6 @@ that follows from it. Rule since that day: nothing is ✅ without a test that fa
 | [S85](status/S85.md) | Procurement as a first-party plugin, and the files a person hands a work item (ADRs 0201-0202) |
 | [S86](status/S86.md) | Plugin profiles and named server instances: generic agents over decoupled implementations (ADR 0224) |
 | [S87](status/S87.md) | Every executor isolates the agent, and the managed clouds the platform claims are proved (ADR 0227) |
+| [S88](status/S88.md) | A knowledge base is audited: its health by mechanisms, its conflicts by a model and a person (ADR 0246) |
 | [owner review](status/owner-review.md) | The owner review of 2026-11-03 |
 | [—](status/outside-backlog.md) | Rows that are not backlog stories, named by their pull request |
