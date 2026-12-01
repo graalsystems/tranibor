@@ -1007,8 +1007,9 @@ def test_the_primary_is_named_after_its_url_and_a_branch_takes_its_repository_s_
 )
 def test_a_suite_names_a_need_operation_or_a_launch_tool(tool: str, valid: bool) -> None:
     """ADR 0158: a launch gives the agent `launch__<name>` and `launch_status`; a suite may name both, in an
-    assertion and in the fakes' answers, and still refuses any other name without `__` (#1726). The platform's own tools, offered to every conversation
-    (ADR 0235), have no need: a suite names them as the chat does, `platform_<reader>` and `knowledge_<op>`."""
+    assertion and in the fakes' answers, and still refuses any other name without `__` (#1726). The
+    platform's own tools, offered to every conversation (ADR 0235), have no need: a suite names them as the
+    chat does, `platform_<reader>` and `knowledge_<op>`."""
     suite = _load("conversation-evals.example.json")
     case = suite["cases"][0]
     case["assert"] = {"must_call": [{"tool": tool, "before": "any"}]}
