@@ -4,14 +4,18 @@ re-authentication on the relay door (ADR 0242 §4). The WebAuthn ceremonies are 
 
 - `POST /me/passkeys/options` and `POST /me/passkeys`: the installation's one person registers a passkey from
   their own console session (a cookie, never an API token, a surface's session or anyone else's), on the relay
-  door, the RP ID's origin. A registration that does not verify still takes its challenge and is audited
-  `passkey.registration_refused`.
-- `GET /me/passkeys` and `DELETE /me/passkeys/{id}`: on either door. Deleting a passkey ends every session it
-  opened, the request's own included (its cookie is cleared then).
+  door, the RP ID's origin, authenticated within `FRESHNESS_MINUTES` (at both steps: the sign-in may go stale
+  during the ceremony). A passkey signs in afresh from anywhere and outlives the session that made it: a stale
+  session (a phone left unlocked, a cookie taken) does not make one (ADR 0242 §3). A registration that does
+  not verify still takes its challenge and is audited `passkey.registration_refused`.
+- `GET /me/passkeys` and `DELETE /me/passkeys/{id}`: on either door; a deletion, authenticated within
+  `FRESHNESS_MINUTES` too. Deleting a passkey ends every session it opened or last re-authenticated (whose
+  freshness it vouched for), the request's own included (its cookie is cleared then).
 - `POST /auth/passkey/options` and `POST /auth/passkey`: on the relay door, with no principal. Without a
   session, a verified assertion opens one (channel `passkey`, authentication time now, the relay door's
   `__Host-` cookie) that records the passkey; with the cookie of a session of the same person, it
-  re-authenticates that session instead (a new cookie for the same session, its authentication time now).
+  re-authenticates that session instead (a new cookie for the same session, its authentication time now, the
+  passkey recorded as the one that re-authenticated it).
   Either is fresh for ADR 0170 and for ADR 0242 §3. A refused assertion still takes its challenge and is
   audited `passkey.refused`: the answer is one sentence that never says why.
 
@@ -26,7 +30,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Request, Response, status
 from fastapi.responses import JSONResponse
-from sqlalchemy import select, update
+from sqlalchemy import or_, select, update
 from sqlalchemy.exc import IntegrityError
 from tranibor_core import utcnow
 
@@ -37,6 +41,7 @@ from ..db.session import in_platform_scope
 from ..deps import Config, Db, Me, PlatformDb
 from ..doors import clear_session_cookie, read_session_cookie, set_session_cookie
 from ..errors import PROBLEM_JSON, conflict, not_found, unauthorized, unprocessable
+from ..freshness import require_fresh_authentication
 from ..logging import get_logger
 from ..owner_sign_in import the_owner
 from ..passkeys import (
@@ -71,6 +76,15 @@ logger = get_logger("tranibor.passkeys")
 NO_STORE = {"Cache-Control": "no-store"}
 #: Why a session that is not the installation's one person's registers no passkey.
 ONE_PERSON = "a passkey is registered by this installation's one person, from their own console session"
+#: How recent the sign-in that registers or removes a passkey is, as recent as one that pairs a phone
+#: (ADR 0242 §3-4). A stale one is told to authenticate again by its door's way (`freshness.reauth_for`): a
+#: passkey on the relay door (or, holding none yet, a new pairing from the computer), a new owner ticket on
+#: the loopback door.
+FRESHNESS_MINUTES = 10
+
+
+def _fresh(principal: Principal, gesture: str) -> None:
+    require_fresh_authentication(principal, FRESHNESS_MINUTES, gesture=gesture)
 
 
 def _console_session(principal: Principal) -> None:
@@ -121,6 +135,8 @@ async def start_my_passkey_registration(
     """The options of a registration: a challenge issued to this session, the relay's hostname as RP ID."""
     async with in_platform_scope(session):
         user = await _the_one_person(session, principal)
+        # Who first, then how fresh: anyone but the one person is not sent to authenticate again.
+        _fresh(principal, "registering a passkey")
         public_key = await registration_options(session, user, principal.session_id, _party(settings))
         await session.flush()  # while the scope still sees the row
     response.headers.update(NO_STORE)
@@ -144,6 +160,9 @@ async def register_my_passkey(
     party = _party(settings)
     async with in_platform_scope(session):
         await _the_one_person(session, principal)
+        # Again at this step: the sign-in that was fresh for the options may have gone stale since. The
+        # challenge is left untaken, and expires.
+        _fresh(principal, "registering a passkey")
         try:
             registered = await verify_registration(
                 session,
@@ -221,8 +240,10 @@ async def list_my_passkeys(session: Db, principal: Me) -> PasskeyListDto:
 async def delete_my_passkey(
     id: str, request: Request, session: Db, principal: Me, settings: Config
 ) -> Response:
-    """Delete one of the caller's passkeys, and end every session it opened."""
+    """Delete one of the caller's passkeys, and end every session it opened or last re-authenticated."""
     _console_session(principal)
+    # A stale session does not end the sessions a passkey opened, nor take a passkey from its person.
+    _fresh(principal, "removing a passkey")
     async with in_platform_scope(session):
         row = (
             await session.execute(
@@ -231,11 +252,14 @@ async def delete_my_passkey(
         ).scalar_one_or_none()
         if row is None:
             raise not_found("Passkey", id)
+        # The sessions it opened, and those whose last re-authentication it was: their freshness is the
+        # passkey's, and a session taken, then re-authenticated with a rogue passkey, ends with it.
         opened = list(
             (
                 await session.execute(
                     select(UserSession.id).where(
-                        UserSession.passkey_id == row.id, UserSession.revoked_at.is_(None)
+                        or_(UserSession.passkey_id == row.id, UserSession.reauth_passkey_id == row.id),
+                        UserSession.revoked_at.is_(None),
                     )
                 )
             ).scalars()
@@ -244,7 +268,7 @@ async def delete_my_passkey(
             await session.execute(
                 update(UserSession)
                 .where(UserSession.id.in_(opened))
-                .values(revoked_at=utcnow(), passkey_id=None)
+                .values(revoked_at=utcnow(), passkey_id=None, reauth_passkey_id=None)
                 .execution_options(synchronize_session=False)
             )
         await session.delete(row)
@@ -332,8 +356,10 @@ async def sign_in_with_passkey(
     current = await _current_session(session, request, settings, owner)
     if current is not None:
         payload, row = current
-        # The same session, its authentication now: a new cookie for it, until the same expiry.
+        # The same session, its authentication now: a new cookie for it, until the same expiry. The passkey
+        # vouches for its freshness from now on: deleting the passkey ends it.
         row.auth_time = moment
+        row.reauth_passkey_id = passkey.id
         expires = int(payload.get("exp", now))
         cookie = sign_session({**payload, "auth_time": now}, settings)
         await record(

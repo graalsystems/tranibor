@@ -751,7 +751,10 @@ export const api = {
   /** Registers the browser's answer to those options under `name`. A 422 is an answer that did not verify. */
   registerMyPasskey: (name: string, credential: Record<string, unknown>) =>
     request<Passkey>("/me/passkeys", { method: "POST", body: JSON.stringify({ name, credential }) }),
-  /** Deletes one of the caller's passkeys: every session it opened ends with it, this one included. */
+  /**
+   * Deletes one of the caller's passkeys: every session it opened or last re-authenticated ends with it, this one
+   * included. Like a registration, it takes a sign-in less than 10 minutes old (a 401 `step_up_required` else).
+   */
   deleteMyPasskey: (id: string) => request<void>(`/me/passkeys/${encodeURIComponent(id)}`, { method: "DELETE" }),
   /**
    * The options of a passkey sign-in or re-authentication, on the relay door (ADR 0242 §4): `public_key` goes to

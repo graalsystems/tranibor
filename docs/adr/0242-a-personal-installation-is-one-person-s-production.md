@@ -303,6 +303,13 @@ Temporal upgrade on an unattended personal installation.
   and `check_gesture` (ADR 0170's `approval_freshness_s` and an extension's `reauth` refusal) answer with it, and
   the console sends a step-up that names the passkey to `/login?reauth=passkey` (`apps/api/tests/test_passkeys.py`,
   `apps/web/tests/passkeys.test.tsx`).
+- 2026-12-01: §4 said a passkey is "registered from a session" and that revoking one "ends the sessions it
+  opened". A passkey signs in afresh from anywhere and outlives the session that made it, so (3)'s "never without
+  a fresh authentication" reaches its registration: it is registered from a session authenticated within 10
+  minutes, as a pairing is created, checked at the options and again at the registration, and removed from such a
+  session too (a stale one gets `step_up_required`, naming its door's way). Deleting a passkey ends the sessions
+  it opened and those it last re-authenticated (`user_sessions.reauth_passkey_id`), whose freshness it vouched
+  for (`apps/api/tests/test_passkeys.py`).
 
 ## Amended, 2026-12-02: one edge per door, and the release's digests (S89-27)
 

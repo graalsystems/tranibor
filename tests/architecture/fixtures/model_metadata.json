@@ -13152,6 +13152,13 @@
     "server_default": null
    },
    {
+    "name": "reauth_passkey_id",
+    "type": "String(length=36)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
     "name": "runner_fingerprint",
     "type": "String(length=64)",
     "nullable": true,
@@ -13211,6 +13218,17 @@
    ],
    [
     [
+     "reauth_passkey_id"
+    ],
+    [
+     "passkeys.id"
+    ],
+    "SET NULL",
+    null,
+    "fk_user_sessions_reauth_passkey_id_passkeys"
+   ],
+   [
+    [
      "runner_org_id"
     ],
     [
@@ -13239,6 +13257,13 @@
     "ix_user_sessions_passkey_id",
     [
      "user_sessions.passkey_id"
+    ],
+    false
+   ],
+   [
+    "ix_user_sessions_reauth_passkey_id",
+    [
+     "user_sessions.reauth_passkey_id"
     ],
     false
    ],

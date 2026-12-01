@@ -158,12 +158,13 @@ def get(
     sign_count: int | None = None,
     cross_origin: bool = False,
     user_handle: bytes | None = None,
+    without_user_handle: bool = False,
 ) -> dict[str, Any]:
     """`navigator.credentials.get(options)` answered by `credential`: its `AuthenticationResponseJSON`.
 
     The counter goes up by one unless `sign_count` names the value to send (a cloned or replayed
     authenticator); `cross_origin` is a ceremony run in a frame of another origin; `user_handle` replaces the
-    credential's own.
+    credential's own, and `without_user_handle` sends none (`null`, as the console writes an absent one).
     """
     credential.sign_count = credential.sign_count + 1 if sign_count is None else sign_count
     rp_id = str(options.get("rpId") or credential.rp_id)
@@ -186,6 +187,8 @@ def get(
             "clientDataJSON": b64url(client_data),
             "authenticatorData": b64url(authenticator_data),
             "signature": b64url(signature),
-            "userHandle": b64url(credential.user_handle if user_handle is None else user_handle),
+            "userHandle": None
+            if without_user_handle
+            else b64url(credential.user_handle if user_handle is None else user_handle),
         },
     }

@@ -19,8 +19,9 @@ import type { Passkey } from "@/lib/types";
  * A passkey signs the owner in on the relay door, and re-authenticates them there when a gesture asks for a
  * recent sign-in. It is made for the relay's hostname, so it is registered from a browser that reaches the
  * installation through the relay (a phone paired from the computer, My account › Devices): on the computer's
- * own address the page lists and removes them, and says where to add one. Removing a passkey signs out every
- * session it opened. The demo mode simulates the relay door.
+ * own address the page lists and removes them, and says where to add one. Adding or removing one takes a sign-in
+ * less than 10 minutes old (the API's step-up sends the person to confirm it is them first). Removing a passkey
+ * signs out every session it opened or last confirmed. The demo mode simulates the relay door.
  */
 export default function PasskeysPage() {
   const queryClient = useQueryClient();
@@ -70,7 +71,8 @@ export default function PasskeysPage() {
           </Card>
           <Card title="Your passkeys">
             <p className="mb-3 text-xs text-ink-muted">
-              Each one signs you in through the relay. Removing one signs out every session it opened.
+              Each one signs you in through the relay. Removing one signs out every session it opened or last
+              confirmed.
             </p>
             {passkeys.isSuccess && items.length === 0 && (
               <p className="text-sm text-ink-muted">No passkey yet.</p>
@@ -168,7 +170,7 @@ function PasskeyRow({ passkey, onRemoved }: { passkey: Passkey; onRemoved: () =>
       </div>
       <ConfirmedGesture
         tonDuBouton="danger"
-        question={`Remove the passkey “${passkey.name}”? It no longer signs you in, and every session it opened is signed out, this one too if it did.`}
+        question={`Remove the passkey “${passkey.name}”? It no longer signs you in, and every session it opened or last confirmed is signed out, this one too if it did.`}
         confirmer="Remove the passkey"
         action={async () => {
           await api.deleteMyPasskey(passkey.id);

@@ -24,8 +24,9 @@ What holds, and why:
   ID's hash, user presence and verification, the attestation statement, the signature, and a signature counter
   that goes up (an authenticator without one sends 0 every time, which WebAuthn allows). This module adds what
   the library leaves to the relying party: a `crossOrigin` ceremony is refused, the credential id the browser
-  names must be the one the authenticator attested, the user handle must be the person's, and the new counter
-  is written by a conditional UPDATE, so that two assertions racing on one counter value cannot both pass.
+  names must be the one the authenticator attested, the user handle must be there and be the person's (a
+  discoverable sign-in names no account otherwise), and the new counter is written by a conditional UPDATE, so
+  that two assertions racing on one counter value cannot both pass (`test_passkeys.py` stages that race).
 - **A refusal never says why**: the reason is logged and audited (`passkey.refused`,
   `passkey.registration_refused`), the caller reads one sentence. A regressed counter is how a cloned
   authenticator shows itself.
@@ -394,12 +395,16 @@ async def verify_assertion(
         raise PasskeyRefusedError(f"{type(error).__name__}: {error}") from error
     response = credential.get("response")
     handle = response.get("userHandle") if isinstance(response, Mapping) else None
-    if handle:
-        try:
-            if unb64url(str(handle)) != passkey.user_id.encode():
-                raise PasskeyRefusedError("the user handle is not the passkey's person")
-        except (ValueError, binascii.Error) as error:
-            raise PasskeyRefusedError("the user handle is not base64url") from error
+    # A discoverable sign-in names no account, so the authenticator's user handle is what names the person,
+    # and it must be there (WebAuthn §7.2 step 6): an assertion without one, or with an empty one, is refused.
+    if not isinstance(handle, str) or not handle:
+        raise PasskeyRefusedError("no user handle in a discoverable sign-in")
+    try:
+        named_person = unb64url(handle)
+    except (ValueError, binascii.Error) as error:
+        raise PasskeyRefusedError("the user handle is not base64url") from error
+    if named_person != passkey.user_id.encode():
+        raise PasskeyRefusedError("the user handle is not the passkey's person")
     counter = verified.new_sign_count
     # The counter the verification read may have moved since: written only if it still goes up (an
     # authenticator without a counter sends 0, and its passkey's stays 0).

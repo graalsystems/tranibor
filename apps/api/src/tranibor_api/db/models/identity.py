@@ -223,6 +223,11 @@ class UserSession(Base, PkMixin, TimestampMixin):
     passkey_id: Mapped[str | None] = mapped_column(
         ForeignKey("passkeys.id", ondelete="SET NULL"), nullable=True, index=True
     )
+    #: The passkey that last re-authenticated it (ADR 0242 §4), whose freshness the session then carries:
+    #: deleting that passkey ends the session too.
+    reauth_passkey_id: Mapped[str | None] = mapped_column(
+        ForeignKey("passkeys.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     #: A `runner` session's grant (ADR 0248 §10): the instance fingerprint the person approved on
     #: `/device`, the organisation whose runner it enrols into, and the one enrolment token it issued.
     runner_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
