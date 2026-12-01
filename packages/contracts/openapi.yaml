@@ -4436,6 +4436,27 @@ paths:
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ConversationPage" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [agents]
+      operationId: openMyConversation
+      description: >-
+        Opens, or resumes, a discussion about something without naming an assistant (ADR 0236 point 4): the platform
+        resolves it, in this order, the first that holds: the organisation's default for that scope (ADR 0230) when it is
+        ready and the caller is in its audience; the house assistant (the installation of the bundled plugin `ask`);
+        the first ready assistant of the caller's audience. 409 with `code: no_assistant_available` when there is none.
+        `org` is optional for a person of one organisation. With `reuse: latest_open` the caller's latest discussion with
+        the same focus and the same assistant that was active in the last 24 hours is returned (200) instead of a new
+        one (201).
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/MyConversationOpen" } } }
+      responses:
+        "200": { description: The latest open discussion, reused, content: { application/json: { schema: { $ref: "#/components/schemas/Conversation" } } } }
+        "201": { description: Opened, content: { application/json: { schema: { $ref: "#/components/schemas/Conversation" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /me/conversations/{conversation_id}:
     parameters:
       - { name: conversation_id, in: path, required: true, schema: { type: string } }
@@ -5427,6 +5448,32 @@ paths:
         "200": { description: The plugin's assistants, content: { application/json: { schema: { $ref: "#/components/schemas/PluginAssistantList" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/assistant-defaults:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    get:
+      tags: [agents]
+      operationId: getAssistantDefaults
+      description: >-
+        The installed assistant (its slug) that answers a discussion about everything, about a project and about a
+        work item (ADR 0230); a scope with none falls back to the first assistant the person may use. Members.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AssistantDefaults" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [agents]
+      operationId: setAssistantDefaults
+      description: >-
+        Replaces the three defaults; a slug that is not installed in the organisation is a 422 and nothing changes.
+        Organisation administrator only; audited as `assistant.defaults`.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AssistantDefaults" } } }
+      responses:
+        "200": { description: Saved, content: { application/json: { schema: { $ref: "#/components/schemas/AssistantDefaults" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /orgs/{org}/assistants:
     parameters: [{ $ref: "#/components/parameters/Org" }]
     get:
@@ -12448,6 +12495,13 @@ components:
       required: [items]
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/Assistant" } }
+    AssistantDefaults:
+      type: object
+      description: The installed assistant (its slug) that answers a discussion about each scope (ADR 0230).
+      properties:
+        organisation: { type: [string, "null"], pattern: "^[a-z0-9][a-z0-9-]{0,62}$" }
+        project: { type: [string, "null"], pattern: "^[a-z0-9][a-z0-9-]{0,62}$" }
+        work_item: { type: [string, "null"], pattern: "^[a-z0-9][a-z0-9-]{0,62}$" }
     MyAssistant:
       type: object
       required: [org, slug, name, status]
@@ -12461,6 +12515,10 @@ components:
         memory_spaces: { type: array, items: { $ref: "#/components/schemas/AssistantMemorySpace" } }
         tasks: { type: array, items: { $ref: "#/components/schemas/AssistantTaskDecl" } }
         needs: { type: array, items: { $ref: "#/components/schemas/AssistantNeed" } }
+        default_for:
+          type: array
+          description: The scopes this assistant is the organisation's default for (ADR 0230).
+          items: { type: string, enum: [organisation, project, work_item] }
     EmbedToken:
       type: object
       required: [token, expires_in]
@@ -12670,6 +12728,13 @@ components:
       properties:
         context: { type: [object, "null"], additionalProperties: true, description: "Validated against `surfaces.embed.context_schema`; data for the agent, never a subject." }
         scope: { oneOf: [{ $ref: "#/components/schemas/ConversationScope" }, { type: "null" }], description: "What the discussion is about; absent is everything. A project or work item the person cannot read is 404." }
+    MyConversationOpen:
+      type: object
+      description: "What opens a discussion about something, the assistant resolved by the platform (ADR 0236 point 4)."
+      properties:
+        org: { type: [string, "null"], pattern: "^[a-z0-9][a-z0-9-]{0,62}$", description: "Optional for a person of one organisation." }
+        about: { oneOf: [{ $ref: "#/components/schemas/ConversationScope" }, { type: "null" }], description: "What the discussion is about; absent is everything." }
+        reuse: { type: [string, "null"], enum: [latest_open, null], description: "`latest_open`: return the latest discussion with the same focus and assistant, active in the last 24 hours." }
     ConversationScope:
       type: object
       required: [kind]
