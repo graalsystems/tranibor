@@ -204,9 +204,7 @@ async def _restricted_bases(session: AsyncSession, record: AgentSessionRecord) -
 
 async def call(session: AsyncSession, record: AgentSessionRecord, arguments: dict[str, Any]) -> str:
     """The agent called `propose_work_item`; what it reads back. Nothing is created."""
-    from .conversation_platform import _read
-
-    session.add(_read(record, PROPOSE_WORK_ITEM))
+    # No journal line here: `call_extra` books the call (ledger, `tool.called`, one journal line).
     slug, name, title = arguments.get("project"), arguments.get("workflow"), arguments.get("title")
     given = arguments.get("fields", {})
     if not all(isinstance(v, str) and v.strip() for v in (slug, name)):

@@ -464,7 +464,26 @@ async def test_a_work_item_is_proposed_with_a_form_and_nothing_is_created(
     assert not form["days"]["required"]
     assert "NOTHING was created" in _told(upstream)
     assert await _items() == before, "a proposal creates no work item"
-    assert ("tranibor", "propose_work_item", None) in await _reads()
+
+
+async def test_a_work_item_proposal_is_booked_once_through_call_extra(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
+) -> None:
+    from .kits.conversation_bases import _lines
+
+    await _set_up(client, project, offline)
+    conversation = await _conversation()
+    await _propose(client, upstream, conversation, "propose_work_item", FORM)
+
+    seen = await _lines(conversation)
+    assert [m for k, p, m, *_ in seen["ledger"] if k == "tool"] == ["propose_work_item"]
+    assert [e for e in seen["events"] if e[0] == "tranibor.tool.called"] == [
+        ("tranibor.tool.called", "propose_work_item", 200)
+    ]
+    assert [r[:2] for r in seen["reads"] if r[1] == "propose_work_item"] == [
+        ("platform", "propose_work_item")
+    ], "one journal line, written by the booking, not a second one by the tool"
+    assert seen["tool_calls"] == 1
 
 
 async def test_confirming_creates_the_work_item_through_the_one_path_and_records_it(
