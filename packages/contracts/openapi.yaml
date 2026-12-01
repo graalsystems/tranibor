@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tranibor API
-  version: 0.30.1
+  version: 0.30.2
   description: |
     The Tranibor platform API. The console and the CLI use this API and nothing else.
     Auth: an OIDC session (cookie) or `Authorization: Bearer <api_token>`.
@@ -5261,7 +5261,21 @@ paths:
       operationId: listPlugins
       description: >-
         The plugins installed in the organisation (ADR 0093): version, source, content digest, what each brought, and
-        the newest version its source offers. Any member of the organisation.
+        the newest version its source offers, as the API last read the source's index (at start-up, then every ten
+        minutes; `checkPluginUpdates` reads it now). Any member of the organisation.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PluginList" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /orgs/{org}/plugins/check-updates:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    post:
+      tags: [agents]
+      operationId: checkPluginUpdates
+      description: >-
+        The installed plugins as `listPlugins` answers them, after reading at once the index of every source they come
+        from: `latest` names a version published since the API last read that index, which `listPlugins` keeps ten
+        minutes per replica. A source read in the last thirty seconds is not read again; one that cannot be read leaves
+        `latest` empty, and `listPluginSources` says why. The organisation administrator's (ADR 0074).
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PluginList" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }

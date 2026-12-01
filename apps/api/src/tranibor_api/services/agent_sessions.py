@@ -540,6 +540,11 @@ async def respond(
 
     async def complete(body: dict[str, Any]) -> dict[str, Any]:
         await cancel_if_requested(session, record)  # a turn asked to stop ends before its next call
+        from .conversation_platform_reads import focused
+
+        body = focused(
+            body, extras.focus, bool(extras.reads)
+        )  # S63-45: the focus card is the last message of every call
         # Up to 300 s: the request's transaction does not wait for it on a pooled connection.
         async with (
             outside_the_transaction(session),

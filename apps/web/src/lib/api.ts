@@ -1322,6 +1322,8 @@ export const api = {
     }),
   /** The plugins installed in the organisation (ADR 0093): any member reads them. */
   plugins: (org: string) => request<PluginList>(`/orgs/${org}/plugins`),
+  /** The same list after reading its sources' indexes now: a version published a minute ago shows (administrator). */
+  checkPluginUpdates: (org: string) => request<PluginList>(`/orgs/${org}/plugins/check-updates`, { method: "POST" }),
   /** The deployment's plugin sources, each with its trust policy and what its index offers. */
   pluginSources: (org: string) => request<PluginSources>(`/orgs/${org}/plugin-sources`),
   /**
