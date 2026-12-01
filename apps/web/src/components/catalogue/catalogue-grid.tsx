@@ -44,7 +44,8 @@ export function CatalogueCard({
   id: string;
   title: string;
   publisher: string;
-  description: string;
+  /** Left out when the page says it once for every card (the connector types, whose scope says it). */
+  description?: string;
   badges?: ReactNode;
   facts?: ReactNode;
   footer?: ReactNode;
@@ -70,9 +71,11 @@ export function CatalogueCard({
         </p>
       </header>
       {badges && <div className="flex flex-wrap gap-1.5">{badges}</div>}
-      <p className="text-sm text-ink-muted" data-verbatim>
-        {description}
-      </p>
+      {description && (
+        <p className="text-sm text-ink-muted" data-verbatim>
+          {description}
+        </p>
+      )}
       {facts && <div className="space-y-1 text-xs text-ink-muted">{facts}</div>}
       {footer && <footer className="mt-auto space-y-2 pt-1">{footer}</footer>}
     </article>

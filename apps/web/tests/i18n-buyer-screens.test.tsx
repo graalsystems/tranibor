@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// The French rendering of the screens a buyer reads first (ADR 0240). The expected texts are read from the
+// The French rendering of the screens a buyer reads first (ADR 0241). The expected texts are read from the
 // French catalogue, so that no French is written here (ADR 0098), and each is checked to differ from English.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
@@ -73,7 +73,7 @@ const journey = (fields: Partial<WorkItemJourney> = {}) =>
 beforeEach(() => window.localStorage.setItem(LOCALE_KEY, "fr"));
 afterEach(() => window.localStorage.removeItem(LOCALE_KEY));
 
-describe("the console's catalogue (ADR 0240)", () => {
+describe("the console's catalogue (ADR 0241)", () => {
   it("translates every key the buyer screens use, rather than repeating the English", () => {
     const screens = (Object.keys(en) as (keyof typeof en)[]).filter((key) =>
       /^(next|decision|item|inbox|board)\./.test(key),

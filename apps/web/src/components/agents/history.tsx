@@ -9,7 +9,7 @@ import { Alert, Badge, Button, Card, Drawer, Empty, ErrorNote, Field, Textarea }
 import { diffSpecs } from "@/lib/agent-diff";
 import { canEdit, currentVersion, previousVersion, sortedVersions, versionOf } from "@/lib/agent-versions";
 import { ApiError, api } from "@/lib/api";
-import { relative } from "@/lib/format";
+import { relative, someOf } from "@/lib/format";
 import type { Agent } from "@/lib/types";
 import { RevisionChannels } from "./channels";
 import { ChangeList } from "./spec-changes";
@@ -169,7 +169,9 @@ export function History({ org, agent, compare }: { org: string; agent: Agent; co
                   {v.version === current && <Badge tone="ok">Current</Badge>}
                   <RevisionChannels channels={v.channels} />
                   {v.restored_from != null && <Badge tone="accent">{`Restored from v${v.restored_from}`}</Badge>}
-                  {(v.pinned_by ?? []).length > 0 && <Badge tone="neutral">{`Pinned by ${(v.pinned_by ?? []).join(", ")}`}</Badge>}
+                  {(v.pinned_by ?? []).length > 0 && (
+                    <Badge tone="neutral" title={(v.pinned_by ?? []).join(", ")}>{`Pinned by ${someOf(v.pinned_by ?? [])}`}</Badge>
+                  )}
                   <span className="text-xs text-ink-muted">
                     {v.created_by ?? "unknown author"} {v.created_at ? relative(v.created_at) : ""}
                   </span>

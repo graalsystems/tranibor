@@ -9,7 +9,7 @@
 import { translate, type MessageKey } from "@/lib/i18n";
 import type { JourneyStep, WorkItemDto, WorkItemJourney } from "@/lib/types";
 
-/** A translator, `useMessages().t` in a page (ADR 0240); English when none is given. */
+/** A translator, `useMessages().t` in a page (ADR 0241); English when none is given. */
 export type Translate = (
   key: MessageKey,
   values?: Record<string, string | number>,

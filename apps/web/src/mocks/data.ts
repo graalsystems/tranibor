@@ -2530,6 +2530,20 @@ function withWrittenGrants(base: KnowledgeBase): KnowledgeBase {
 /** What `GET /orgs/{org}/knowledge` returns: the organisation's base, then the project's. */
 export const knowledgeBases: KnowledgeBase[] = [knowledgeBase, projectKnowledgeBase];
 
+/** A base's documents as `listKnowledgeDocuments` answers them (ADR 0206): `q` and `status`, then a page. */
+function knowledgeDocumentsPage(route: string, path: string) {
+  const slug = route.split("/")[4];
+  const base = [knowledgeBase, projectKnowledgeBase, readOnlyKnowledgeBase].find((b) => b.slug === slug) ?? knowledgeBase;
+  const query = new URLSearchParams(path.split("?")[1] ?? "");
+  const needle = (query.get("q") ?? "").toLowerCase();
+  const states = query.get("status")?.split(",");
+  const kept = (base.documents ?? [])
+    .filter((d) => !needle || d.title.toLowerCase().includes(needle) || d.filename.toLowerCase().includes(needle))
+    .filter((d) => !states || states.includes(d.status))
+    .map((d) => ({ ...d, markdown: null }));
+  return mockPage(kept, path, (d) => d.created_at ?? "", { descending: true });
+}
+
 export const skillVersion: SkillVersion = {
   version: 1,
   digest: "sha256:7f3e2d1c0b9a8f7e6d5c4b3a2f1e0d9c",
@@ -2675,7 +2689,8 @@ const CONFIGURED_IN: Record<string, string[]> = {
 
 /** The connector catalogue (ADR 0074) as the API answers the demo's administrator. */
 export function connectorCatalogue(): ConnectorCatalogue {
-  const types = [...connectorTypes, { kind: "mcp", type: "mcp", display: "MCP server", config_schema: objet({}), capabilities: ["mcp"], secret_fields: ["token"] }];
+  // The registry already offers `mcp/mcp`: the API lists each type once, and so does the demo.
+  const types = connectorTypes;
   const entries = types
     .filter((t) => !["runtime", "gateway", "memory"].includes(t.kind))
     .map((t) => {
@@ -4708,6 +4723,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     [/^\/projects\/[^/]+\/agents$/, mockPage(projectAgents, path, (pin) => pin.agent)],
     [/^\/orgs\/[^/]+\/skill-catalogue$/, skillCatalogue()],
     [/^\/orgs\/[^/]+\/knowledge\/[^/]+\/documents\/[^/]+$/, knowledgeBase.documents![0]],
+    [/^\/orgs\/[^/]+\/knowledge\/[^/]+\/documents$/, knowledgeDocumentsPage(route ?? "", path)],
     [/^\/orgs\/[^/]+\/knowledge\/billing-runbooks$/, withWrittenGrants(projectKnowledgeBase)],
     [/^\/orgs\/[^/]+\/knowledge\/security-policy$/, readOnlyKnowledgeBase],
     [/^\/orgs\/[^/]+\/knowledge\/[^/]+$/, { ...withWrittenGrants(knowledgeBase), documents: knowledgeBase.documents!.map((d) => ({ ...d, markdown: null })) }],

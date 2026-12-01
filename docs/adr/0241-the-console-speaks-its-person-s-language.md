@@ -1,4 +1,4 @@
-# 0240 — The console speaks its person's language: the Ask catalogue grows to the trade users' screens
+# 0241 — The console speaks its person's language: the Ask catalogue grows to the trade users' screens
 
 - **Status**: proposed, 2026-12-01 (finding #2398, found preparing a purchasing demonstration for a
   French-speaking purchasing department)
