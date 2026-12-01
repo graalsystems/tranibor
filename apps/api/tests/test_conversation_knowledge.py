@@ -36,7 +36,15 @@ async def test_the_agent_searches_its_installations_knowledge_and_cites_it(
     assert "[COACH-POLICIES, v7]" in answer.json()["output_text"]
     (_, first) = upstream.model.requests[0]
     offered = {tool["function"]["name"] for tool in first["tools"]}
-    assert offered == {
+    assert offered >= {
+        "knowledge_search",
+        "knowledge_get",
+        "propose_item_action",
+        "save_to_ticket",
+        "propose_work_item",
+    }
+    # Beside them, only the door's readers, in every scope (S63-45).
+    assert {name for name in offered if name.startswith("platform_")} == offered - {
         "knowledge_search",
         "knowledge_get",
         "propose_item_action",

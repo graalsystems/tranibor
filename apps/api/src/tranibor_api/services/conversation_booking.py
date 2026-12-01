@@ -215,8 +215,14 @@ def status_of_extra(text: str) -> int:
     return 200
 
 
-def subject_of_extra(name: str, arguments: Mapping[str, Any]) -> tuple[str, str] | None:
+def subject_of_extra(
+    name: str, arguments: Mapping[str, Any], record: AgentSessionRecord | None = None
+) -> tuple[str, str] | None:
     """What an extra call was about: the tool and the id it names, never what it asked or read."""
+    if record is not None and name.startswith("platform_"):
+        from .conversation_platform_reads import subject_of
+
+        return subject_of(record, name, arguments)
     for key, kind in (("document_id", "document"), ("space", "memory_space"), ("task", "task")):
         value = arguments.get(key)
         if isinstance(value, str) and value:
@@ -258,7 +264,7 @@ async def call_extra(
         status=status_of_extra(result),
         text=result,
         body=None,
-        subject=subject_of_extra(name, arguments),
+        subject=subject_of_extra(name, arguments, record),
         project=project,
         mode=policy.sandbox.prompt_injection,
         operation=name,
