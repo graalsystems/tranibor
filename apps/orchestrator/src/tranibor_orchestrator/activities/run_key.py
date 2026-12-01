@@ -11,6 +11,10 @@
 - `release_run_key` revokes it, closes the reservation and scrubs any copy left on the row (a
   run prepared before #523). `collect_spend` calls it at the end of every run that gets there;
   `cancel_run` and a dying interpreter (`record_workflow_failure`) get there too.
+
+A run placed on its work owner's own subscription has none of this (ADR 0241 §3, S89-19):
+`prepare_stage` reserves nothing, `start_run` mints nothing, and `release_run_key` finds nothing
+to revoke or close.
 """
 
 from __future__ import annotations

@@ -4081,7 +4081,9 @@ as they spend no model token. An assistant's installation page has the same pane
 assistant (`assistant=<installation id>`: its conversations' turns and its tasks), by model or agent.
 
 The panels read the cost report with a filter: `agent` (its slug), `workflow` (its name) and `work_item`
-narrow it, combined with each other and with `kind`, `since` and `until`; `group_by=run` names each run by
+narrow it, combined with each other and with `kind` (`model`, `tool`, `distill`, or `subscription`: the
+lines of runs on a person's own subscription, at 0 and unmeasured, see
+[A personal installation](personal.md#what-a-run-on-the-subscription-spends)), `since` and `until`; `group_by=run` names each run by
 its work item's key and stage (`PAY-12 · review #2` for a second attempt). `assistant` (an assistant
 installation's id) narrows it to that assistant's conversation turns and tasks, and `group_by=assistant`
 names each installation by its slug, `—` for what no assistant spent. The report's `total` carries

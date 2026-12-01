@@ -43,7 +43,7 @@ from ..config import get_settings
 from ..gitops import PRIVATE_RANGES
 from .base import db, project_bundle, without_secrets
 from .outcome import close_run_spend
-from .placement import start_facts
+from .placement import placed_on_a_runner, start_facts
 from .remote import mint_remote_token
 from .run_key import mint_run_key
 
@@ -466,9 +466,11 @@ async def _gateway_key(session: Any, bundle: Any, run: Run | None, stage_input: 
     it from its Secret now.
 
     A job (ADR 0056) calls no model: it gets no key, minted or legacy. Nor does a remote agent
-    (ADR 0062): it brings its own model.
+    (ADR 0062): it brings its own model. Nor does a run placed on a person's runner: it runs on that
+    person's own subscription, through the vendor's CLI, and no key of the organisation's gateway is minted
+    for it, not even one the offer would then drop (ADR 0241 §3).
     """
-    if stage_input.job is not None or stage_input.remote is not None:
+    if stage_input.job is not None or stage_input.remote is not None or placed_on_a_runner(run):
         return None
     if run is None:
         return stage_input.gateway_key

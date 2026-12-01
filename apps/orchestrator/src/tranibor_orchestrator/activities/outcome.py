@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """The outcome of a step: the spend read at the gateway, the recorded result, the findings kept.
 
+A run on its work owner's own subscription reads no spend: it is booked apart, at 0 and unmeasured
+(`_book_subscription`, ADR 0241 §7).
+
 All idempotent by `run_id`: `collect_spend` counts once (`spend_collected`), `record_run_outcome`
 does not overwrite a result already set.
 """
@@ -20,15 +23,18 @@ from tranibor_api.services import DecidedBy, persist_event, record_cost, record_
 from tranibor_api.services.artifacts import record_diff, record_inline_outputs
 from tranibor_api.services.budget_alerts import unsent_month_alerts
 from tranibor_api.services.budgets import ticket_budget, ticket_spent
+from tranibor_api.services.costs import SUBSCRIPTION_KIND
 from tranibor_api.services.finding_types import workflow_of
 from tranibor_api.services.model_catalogue import priced_spend
 from tranibor_api.services.tickets import outputs_to_store
 from tranibor_contracts import CHANGE_REQUEST, EventType, StageInput, StageResult, StageStatus
+from tranibor_contracts.enums import RunCredential
 from tranibor_contracts.open_lists import STORED
 from tranibor_core import Message, Spend, elapsed_seconds, utcnow
 from tranibor_core.decision_ledger import declared_confidences
 from tranibor_core.domain import DiffSummary
 from tranibor_core.finding_types import refusal
+from tranibor_core.placement import provider_of
 from tranibor_core.run_stop import stopped_by_a_person
 from tranibor_core.temporal_connection import organisation_scope
 from tranibor_core.unified_diff import unified_diff
@@ -92,6 +98,8 @@ async def book_spend(session: Any, bundle: Any, run: Run, settings: Any) -> dict
     key is revoked, in the activity that minted it. Counted once (`spend_collected`)."""
     if run.spend_collected or not await _claim_the_spend(session, run):
         return {**(run.tokens or {}), **await ticket_view(session, bundle, run.work_item_id)}
+    if run.credential == RunCredential.SUBSCRIPTION.value:
+        return await _book_subscription(session, bundle, run, settings)
     spend = Spend()
     if run.gateway_key_id:
         spend = await bundle.adapters.gateway.spend(run.gateway_key_id)
@@ -189,6 +197,66 @@ async def book_spend(session: Any, bundle: Any, run: Run, settings: Any) -> dict
     await _tell_slack_of_agent_alerts(session, bundle)
     # What the ticket has cost, read from the ledger — this run's line included, tool calls
     # too (S27-03): the interpreter's counter is this, not a sum it keeps in memory.
+    return {**run.tokens, **await ticket_view(session, bundle, item.id)}
+
+
+#: The token counters of a run's spend, of its ledger line and of its work item's totals.
+_TOKENS = ("tokens_in", "tokens_out", "tokens_cached", "tokens_cache_write", "tokens_cache_write_1h")
+
+
+async def _book_subscription(session: Any, bundle: Any, run: Run, settings: Any) -> dict[str, Any]:
+    """A run on its work owner's own subscription (ADR 0241 §7): one ledger line of kind `subscription`, at 0,
+    unmeasured, naming the provider and the model marked `(subscription)`.
+
+    No gateway is asked for a spend (the run had no key, ADR 0241 §3) and nothing is priced: the vendor bills
+    the person, not the organisation, and nothing the platform sees measures it. So no USD cap counts the
+    line, the run's tokens say `priced_by: none` and `unmeasured`, and its model calls are unknown, not zero:
+    the work item stops counting its calls, as it does after a run whose calls a gateway could not read back.
+    """
+    item = await load_work_item(session, run.work_item_id)
+    provider = provider_of(run.backend)
+    run.tokens = {
+        **dict.fromkeys(_TOKENS, 0),
+        "cost_usd": 0.0,
+        "cost_eur": 0.0,
+        "runs": 1,
+        "priced_by": "none",
+        "unmeasured": True,
+    }
+    run.cost_usd = 0.0
+    run.spend_collected = True
+    run.ended_at = run.ended_at or utcnow()
+    await record_cost(
+        session,
+        project_id=bundle.project.id,
+        work_item_id=item.id,
+        run_id=run.id,
+        provider=provider.value if provider is not None else "",
+        model=f"{run.model or ''} (subscription)",
+        kind=SUBSCRIPTION_KIND,
+        backend=run.backend,
+        stage_role=run.stage_role,
+        size=item.size,
+        tokens_in=0,
+        tokens_out=0,
+        tokens_cached=0,
+        cost_usd=0.0,
+        fx_rate=settings.fx_usd_eur,
+    )
+    totals = dict(item.totals or {})
+    totals.pop("requests", None)
+    for field in _TOKENS:
+        totals[field] = int(totals.get(field, 0))
+    totals["cost_usd"] = float(totals.get("cost_usd", 0.0))
+    totals["cost_eur"] = float(totals.get("cost_eur", 0.0))
+    totals["runs"] = int(totals.get("runs", 0)) + 1
+    totals["duration_s"] = float(totals.get("duration_s", 0.0)) + elapsed_seconds(
+        run.started_at, run.ended_at
+    )
+    item.totals = totals
+    # Nothing to revoke and no reservation to close: it scrubs a copy a row could still hold, as for any run.
+    await release_run_key(session, bundle, run)
+    await session.flush()
     return {**run.tokens, **await ticket_view(session, bundle, item.id)}
 
 

@@ -127,6 +127,26 @@ Compose reads a variable from the shell before it reads `secrets.env`: a `TRANIB
 in the shell for another installation, the development one for instance, wins over the file. Start the
 bundle from a shell that exports none.
 
+## What a run on the subscription spends
+
+A run placed on the person's runner, on their own subscription
+([ADR 0241](adr/0241-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)
+§3 and §7), costs the installation nothing it can measure, and the platform does not pretend to:
+
+- Nothing is reserved and no gateway key is minted: the run offered to the runner carries none, and its
+  row names none (`runs.gateway_key_id` stays empty).
+- No USD budget bounds it: not the work item's, the project's day, the organisation's month, nor the
+  agent's day or month, which count what runs spend on the gateway. The run keeps the stage's nominal
+  `budget.usd`, which the contract requires and from which nothing is reserved; it is not a budget.
+- What still bounds it: `max_turns` (in the step the runner reads), `max_minutes` (which the offer
+  carries to the runner) and the tool-call caps.
+- At its end it is booked as one line of the cost ledger of kind `subscription`: cost 0, the provider
+  (`anthropic`), the model marked `(subscription)`, no token and no model-call count, and the run's tokens
+  say `priced_by: none` and `unmeasured`. No spend is read at a gateway. `kind=subscription` keeps those
+  lines alone in the cost reports (`GET /projects/{id}/costs`, `/orgs/{org}/costs` and both CSV exports).
+
+What the vendor counted against the person's plan is theirs to read on the vendor's side.
+
 ## Recorded, and not prevented
 
 - **The computer's account is the owner.** Whoever runs as the owner's user on the computer, a person or

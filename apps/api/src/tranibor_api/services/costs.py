@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, Final
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,6 +22,10 @@ from ..events import broadcast
 from ..schemas import (
     CostEstimate,
 )
+
+#: The ledger kind of a run on its work owner's own subscription (ADR 0241 §7): cost 0, unmeasured, the
+#: provider named and the model marked `(subscription)`, counted by no USD cap.
+SUBSCRIPTION_KIND: Final = "subscription"
 
 
 async def estimate_cost(session: AsyncSession, project_id: str, item: WorkItem) -> CostEstimate | None:

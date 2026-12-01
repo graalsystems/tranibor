@@ -160,7 +160,8 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
     """Resolves the model, reserves the key's cap, builds the context pack and the `StageInput`.
 
     One activity for all the preparation: the `run_id` makes it replayable. The gateway key is
-    minted by `start_run`, for the run's Secret only (#523).
+    minted by `start_run`, for the run's Secret only (#523). A run placed on its work owner's own
+    subscription reserves nothing and gets no key (ADR 0241 §3).
     """
     plan = StagePlan(**plan_data)
     settings = get_settings()
@@ -191,10 +192,9 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
         # applied) sets model, backend, limits and budget, and its instructions replace the
         # playbook. A revoked, suspended or expired agent does not start.
         # A trial (S32-03) runs a draft version, unpublished, in the agent's place: no daily budget
-        # of a registry agent applies to it, its own cap does (below).
+        # of a registry agent applies to it, its own cap does (below). The agent's daily budget is asked
+        # once the run is placed (below).
         agent = _trial_agent(plan) or await _plan_agent(session, bundle, plan)
-        if agent is not None and plan.trial_spec is None:
-            await _daily_budget(session, bundle, agent)
         # ADR 0070: an agent that needs a host its project or the organisation does not allow does
         # not start — before any key is reserved or minted. What the organisation opened for its
         # runners (S39-22d) joins the run as implied hosts; every deny list still wins.
@@ -235,6 +235,10 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
             hosted=hosted is not None,
             environment=settings.env,
         )
+        # An agent's daily and monthly budgets are what its runs spend on the organisation's gateway: a run
+        # on its work owner's own subscription spends none of it, and no USD cap bounds it (ADR 0241 §7).
+        if agent is not None and plan.trial_spec is None and not placement.subscription:
+            await _daily_budget(session, bundle, agent)
         # Before any budget is reserved: a remote agent the project cannot reach, or whose
         # credential is gone, never gets a reservation or a pod (ADR 0062).
         await check_remote_agent(
@@ -281,19 +285,20 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
                 max_minutes=budget.max_minutes,
             )
             reserved_usd = min(reserved_usd, plan.trial_budget_usd)
-        reservation = await _reservation(
-            session, bundle, item, run_id, agent, reserved_usd, trial=plan.trial_spec is not None
-        )
-        # A remote agent's declared cost must fit under every cap (a free one always starts); any
-        # other run needs the floor, and its budget becomes what is left.
-        if remote_runtime is not None and reservation.usd < reserved_usd:
-            return await _refuse_on_budget(session, bundle, item, run_id, plan, reservation)
-        if remote_runtime is None:
-            if reservation.below(settings.min_run_reservation_usd):
-                return await _refuse_on_budget(session, bundle, item, run_id, plan, reservation)
-            budget = Budget(usd=reservation.usd, max_turns=budget.max_turns, max_minutes=budget.max_minutes)
+        # A run on its work owner's own subscription (ADR 0241 §3, §7): the organisation pays nothing for
+        # it, so nothing is reserved, no USD cap is asked (the work item's, the project's day, the
+        # organisation's month) and `start_run` mints no key. Its budget keeps the stage's figure the
+        # contract requires (`usd > 0`), from which nothing reserves or mints: its turns and minutes are what
+        # bound it.
+        if not placement.subscription:
+            reserved = await _reserved_budget(
+                session, bundle, item, plan, agent, budget, reserved_usd, remote=remote_runtime is not None
+            )
+            if not isinstance(reserved, Budget):
+                return reserved
+            budget = reserved
 
-        await _admettre(bundle, item, run_id, plan, backend, reserved_usd)
+        await _admettre(bundle, item, run_id, plan, backend, 0.0 if placement.subscription else reserved_usd)
 
         # The key itself is minted by `start_run`, which hands it to the run's Secret: no row and
         # no Temporal payload ever holds it (#523). Its cap is reserved here, where the budget
@@ -301,9 +306,10 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
         # into the key's. Replayable: the row is found again by its run (ADR 0008).
         # A remote agent mints none, but the reservation row is what holds its declared cost against
         # the ticket and the day, and `release_run_key` closes it like any other.
-        await reserve_key(
-            session, bundle, run_id, _key_budget(budget, reserved_usd, remote=remote_runtime is not None)
-        )
+        if not placement.subscription:
+            await reserve_key(
+                session, bundle, run_id, _key_budget(budget, reserved_usd, remote=remote_runtime is not None)
+            )
 
         resolved_memories, context_pack = await _memories_and_pack(
             session, bundle, item, plan, agent, remote=remote_runtime is not None
@@ -621,6 +627,33 @@ def _playbook_ref(plan: StagePlan, agent: Any, prompt: str) -> str:
         f"agent:{agent.agent.slug}@{agent.version}" if agent is not None else (plan.playbook or plan.role)
     )
     return f"{source}@sha256:{digest}"
+
+
+async def _reserved_budget(
+    session: Any,
+    bundle: Any,
+    item: Any,
+    plan: StagePlan,
+    agent: Any,
+    budget: Budget,
+    reserved_usd: float,
+    *,
+    remote: bool,
+) -> Budget | dict[str, Any]:
+    """The run's budget once its money is reserved under every USD cap (ADR 0047), or the refusal on budget
+    `prepare_stage` returns: nothing left to start on. A remote agent's declared cost must fit under every cap
+    (a free one always starts); any other run needs the floor, and its budget becomes what is left."""
+    run_id = _run_id(plan)
+    reservation = await _reservation(
+        session, bundle, item, run_id, agent, reserved_usd, trial=plan.trial_spec is not None
+    )
+    if remote:
+        if reservation.usd < reserved_usd:
+            return await _refuse_on_budget(session, bundle, item, run_id, plan, reservation)
+        return budget
+    if reservation.below(get_settings().min_run_reservation_usd):
+        return await _refuse_on_budget(session, bundle, item, run_id, plan, reservation)
+    return Budget(usd=reservation.usd, max_turns=budget.max_turns, max_minutes=budget.max_minutes)
 
 
 def _key_budget(budget: Budget, reserved_usd: float, *, remote: bool) -> Budget:

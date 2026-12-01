@@ -116,3 +116,70 @@ async def test_the_kind_filter_separates_models_from_tools(
     csv = await client.get("/api/v1/orgs/northwind/costs.csv", params={"group_by": "model", "kind": "tool"})
     assert "crm_export;1.000000;" in csv.text and "m-big" not in csv.text
     assert (await client.get("/api/v1/orgs/northwind/costs", params={"kind": "bogus"})).status_code == 422
+
+
+async def _subscription_line(project_id: str) -> None:
+    """A run on its work owner's subscription, as `book_spend` books it (ADR 0241 §7): kind `subscription`, at
+    0, unmeasured, the provider named and the model marked."""
+    from tranibor_api.db.models import CostLedger
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope() as session:
+        session.add(
+            CostLedger(
+                project_id=project_id,
+                kind="subscription",
+                provider="anthropic",
+                model="claude-sonnet-5-5 (subscription)",
+                backend="claude-code",
+                stage_role="implement",
+                cost_usd=0.0,
+                cost_eur=0.0,
+                ts=datetime.now(UTC),
+            )
+        )
+
+
+async def test_the_kind_filter_keeps_the_subscription_lines_apart(
+    client: AsyncClient, seeded: dict[str, Any]
+) -> None:
+    """`kind=subscription`, which the contract lists (S89-08), is served at both scopes and in both CSV
+    exports, and keeps only the lines of runs on a person's own subscription: none of the models' or the
+    tools' lines, and none of their money."""
+    await _subscription_line(seeded["id"])
+    for url in (f"/api/v1/projects/{seeded['id']}/costs", "/api/v1/orgs/northwind/costs"):
+        response = await client.get(url, params={"group_by": "model", "kind": "subscription"})
+        assert response.status_code == 200, (url, response.text)
+        report = response.json()
+        assert _by_key(report) == {"claude-sonnet-5-5 (subscription)": 0.0}, url
+        assert report["total"]["cost_usd"] == 0.0
+        everything = (await client.get(url, params={"group_by": "kind"})).json()
+        assert _by_key(everything) == {"model": 6.0, "tool": 1.0, "subscription": 0.0}, url
+    for url in (f"/api/v1/projects/{seeded['id']}/costs.csv", "/api/v1/orgs/northwind/costs.csv"):
+        csv = await client.get(url, params={"group_by": "model", "kind": "subscription"})
+        assert csv.status_code == 200, (url, csv.text)
+        assert "claude-sonnet-5-5 (subscription);0.000000;" in csv.text and "m-big" not in csv.text, csv.text
+
+
+@pytest.mark.parametrize("scope", ["project", "org", "project.csv", "org.csv"])
+async def test_every_kind_the_contract_lists_is_served(
+    client: AsyncClient, seeded: dict[str, Any], scope: str
+) -> None:
+    """The four cost reports accept every `kind` their contract's enum lists: a kind added to the contract
+    and not to the route is a 422 here, not a drift nobody sees."""
+    import tranibor_contracts as contracts
+
+    paths = contracts.load_openapi()["paths"]
+    path = {
+        "project": "/projects/{id}/costs",
+        "org": "/orgs/{org}/costs",
+        "project.csv": "/projects/{id}/costs.csv",
+        "org.csv": "/orgs/{org}/costs.csv",
+    }[scope]
+    [kind] = [p for p in paths[path]["get"]["parameters"] if p.get("name") == "kind"]
+    listed = kind["schema"]["enum"]
+    assert "subscription" in listed, listed
+    url = "/api/v1" + path.format(id=seeded["id"], org="northwind")
+    for value in listed:
+        response = await client.get(url, params={"kind": value})
+        assert response.status_code == 200, (scope, value, response.text)
