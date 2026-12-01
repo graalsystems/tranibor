@@ -259,8 +259,17 @@
         "deliver": {
           "type": "array",
           "uniqueItems": true,
-          "items": { "enum": ["inbox", "email", "teams", "webhook"] },
-          "default": ["inbox"]
+          "items": { "enum": ["inbox", "email", "teams", "webhook", "conversation"] },
+          "default": ["inbox"],
+          "description": "`conversation`: at the end of a run started from a conversation, a notice with the report's summary, its link and its sources is posted into that conversation, with no model call (S63-75)"
+        },
+        "confirm": {
+          "enum": ["proposal"],
+          "description": "`proposal`: the assistant's `run_task` does not start the run, it proposes it and the person confirms it in the console; absent: `run_task` starts it as before. Needs an `on_demand` trigger (S63-75)"
+        },
+        "max_cost_usd": {
+          "$ref": "#/$defs/money",
+          "description": "the most one run of the task may spend, charged to the budget of the personal space it runs in: the work item's own budget (S63-75)"
         }
       },
       "allOf": [
@@ -427,7 +436,8 @@
           "properties": {
             "per_user_month_usd": { "$ref": "#/$defs/money" },
             "per_conversation_usd": { "$ref": "#/$defs/money" },
-            "per_installation_month_usd": { "$ref": "#/$defs/money" }
+            "per_installation_month_usd": { "$ref": "#/$defs/money" },
+            "per_task_run_usd": { "$ref": "#/$defs/money" }
           }
         },
         "conversation": {
