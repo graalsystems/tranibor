@@ -113,6 +113,21 @@ async def list_plugins(org: str, session: Db, principal: Me, settings: Config) -
 
 
 @router.post(
+    "/orgs/{org}/plugins/check-updates", response_model=PluginList, operation_id="checkPluginUpdates"
+)
+async def check_plugin_updates(org: str, session: Db, principal: Me, settings: Config) -> PluginList:
+    """The list again, after reading the index of every source an installed plugin comes from: a version
+    published a minute ago shows now, not when the kept copy expires. The administrator's, who upgrades;
+    a source read in the last thirty seconds is not read again."""
+    _may_install(principal, org)
+    org_id = await installer.org_id_of(session, org)
+    supply = plugin_supply(settings)
+    rows = await installer.installed(session, org_id)
+    await supply.recheck({r.source for r in rows})
+    return PluginList(items=[await installer.to_dto(r, supply, wait=False) for r in rows])
+
+
+@router.post(
     "/orgs/{org}/plugins/install",
     response_model=InstalledPlugin,
     status_code=status.HTTP_201_CREATED,

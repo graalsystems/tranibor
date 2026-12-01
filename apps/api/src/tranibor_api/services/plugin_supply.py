@@ -11,6 +11,11 @@ The installer does not fetch: it asks a `PluginSupply` for the plugin `name` at 
 - `OfflineDirectory` reads plugin directories (`<name>/` or `<name>/<version>/`) with no index, lock or
   signature: the tests' supply, installed with `use_plugin_supply`.
 
+A new version a source publishes reaches an organisation's plugin list in three ways: the list reads a
+remote index kept ten minutes and refreshed behind it; `index_refresh_loop` reads every remote index
+when the API starts and every ten minutes after, so the copy is fresh whether or not anybody looked; and
+an administrator's "Check for updates" (`recheck`) reads the indexes at once.
+
 The second approval a plugin with a server needs (ADR 0050) is not the supply's: the routes assess every
 plugin they obtain, whatever the supply (`plugin_sources.assess_plugin`).
 """
@@ -20,7 +25,7 @@ from __future__ import annotations
 import asyncio
 import re
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,6 +36,9 @@ from tranibor_core.plugins import MANIFEST, Plugin, PluginError, opened
 from tranibor_core.plugins.sources import Index, SourceError
 
 from ..config import Settings
+from ..logging import get_logger
+
+log = get_logger(__name__)
 
 OFFLINE = "offline"
 _SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$")
@@ -70,6 +78,12 @@ class PluginSupply(Protocol):
         """For each slug some source's newest plugin ships as an agent, that plugin (ADR 0111 §2).
         Never raises: a source that cannot be read says nothing. `wait=False` never waits for a
         source: what is not known yet is answered empty, and learnt behind the reader."""
+        ...
+
+    async def recheck(self, sources: Iterable[str] | None = None) -> None:
+        """Reads the index of each remote source in `sources` (every declared one when `None`) now,
+        rather than when its kept copy expires, so that `latest` answers what it offers today. Never
+        raises: a source that cannot be read is remembered as such, as `latest` would."""
         ...
 
 
@@ -156,6 +170,9 @@ class OfflineDirectory:
                 continue
         return found
 
+    async def recheck(self, sources: Iterable[str] | None = None) -> None:
+        """Nothing is kept: every `latest` reads the directory."""
+
 
 class _Nothing:
     """No source configured: every request is answered `PluginNotFoundError`."""
@@ -173,6 +190,9 @@ class _Nothing:
 
     async def shipping(self, slugs: set[str], *, wait: bool = True) -> dict[str, Shipped]:
         return {}
+
+    async def recheck(self, sources: Iterable[str] | None = None) -> None:
+        return None
 
 
 #: What the sources' indexes say each plugin ships. The workflow library reads it on every listing, and
@@ -192,6 +212,10 @@ _shipping_refresh: dict[str, asyncio.Task[tuple[float, dict[str, Shipped]]]] = {
 #: read each time: it is local, and fast.
 _index_cache: dict[str, tuple[float, Index | None]] = {}
 _index_refresh: dict[str, asyncio.Task[tuple[float, Index | None]]] = {}
+
+#: A source whose index was read this recently is not read again by `recheck`: an administrator who
+#: presses "Check for updates" twice, or two administrators at once, pull and verify it once.
+_RECHECK_MIN_AGE_SECONDS = 30.0
 
 
 class SourcesSupply:
@@ -239,6 +263,25 @@ class SourcesSupply:
         elif time.monotonic() - cached[0] > _SHIPPING_TTL_SECONDS:
             self._refresh_index(source)
         return cached[1]
+
+    async def recheck(self, sources: Iterable[str] | None = None) -> None:
+        from .plugin_sources import plugins_config
+
+        try:
+            declared = {s.name for s in plugins_config().all_sources() if not s.offline}
+        except SourceError:
+            return
+        wanted = declared if sources is None else declared & set(sources)
+        now = time.monotonic()
+        reads = []
+        for source in sorted(wanted):
+            cached = _index_cache.get(source)
+            if cached is not None and now - cached[0] < _RECHECK_MIN_AGE_SECONDS:
+                continue
+            reads.append(asyncio.shield(self._refresh_index(source)))
+        for failed in await asyncio.gather(*reads, return_exceptions=True):
+            if isinstance(failed, Exception):
+                log.warning("plugin_index.recheck_failed", detail=str(failed))
 
     def _refresh_index(self, source: str) -> asyncio.Task[tuple[float, Index | None]]:
         """The one read of `source` in flight, started if there is none."""
@@ -322,6 +365,19 @@ async def warm_shipping(settings: Settings) -> None:
     await plugin_supply(settings).shipping(set())
 
 
+async def index_refresh_loop(settings: Settings, interval: float = _SHIPPING_TTL_SECONDS) -> None:
+    """Reads every remote source's index when the API starts, then every `interval` seconds: a new
+    version shows on the plugin list within that time even when nobody opened it, and the first list after
+    a start already knows what the sources offer. Each replica reads for itself. A failed round is logged
+    and the next one runs."""
+    while True:
+        try:
+            await plugin_supply(settings).recheck()
+        except Exception as exc:  # a background loop outlives one bad round
+            log.warning("plugin_index.refresh_failed", detail=str(exc))
+        await asyncio.sleep(interval)
+
+
 def plugin_supply(settings: Settings) -> PluginSupply:
     if _override is not None:
         return _override
@@ -344,6 +400,7 @@ __all__ = [
     "PluginVersionUnsupportedError",
     "SourceError",
     "SourcesSupply",
+    "index_refresh_loop",
     "is_exact",
     "plugin_supply",
     "semver_key",

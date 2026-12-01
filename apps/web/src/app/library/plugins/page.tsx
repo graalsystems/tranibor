@@ -2,7 +2,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BadgeCheck, BookOpen, Bot, ScrollText, ServerCog, Workflow, type LucideIcon } from "lucide-react";
+import { BadgeCheck, BookOpen, Bot, RefreshCw, ScrollText, ServerCog, Workflow, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -57,7 +57,8 @@ type Outcome =
   | { kind: "pending"; name: string; version?: string; pending: PluginInstallPending }
   | { kind: "upgraded"; name: string; from: string; to: string; offered: string[] }
   | { kind: "uninstalled"; result: PluginUninstallResult }
-  | { kind: "approved"; approval: PluginApproval };
+  | { kind: "approved"; approval: PluginApproval }
+  | { kind: "checked"; updates: { name: string; latest: string }[] };
 
 const why = (cause: unknown) => (cause instanceof Error ? cause.message : "refused");
 
@@ -90,6 +91,26 @@ export default function PluginsPage() {
     await refresh();
   }
 
+  const [checking, setChecking] = useState(false);
+  const [checkError, setCheckError] = useState<string | null>(null);
+  async function checkUpdates() {
+    setCheckError(null);
+    setChecking(true);
+    try {
+      const fresh = await api.checkPluginUpdates(org);
+      client.setQueryData(["plugins", org], fresh);
+      await client.invalidateQueries({ queryKey: ["plugin-sources", org] });
+      setOutcome({
+        kind: "checked",
+        updates: fresh.items.flatMap((p) => (p.latest ? [{ name: p.name, latest: p.latest }] : [])),
+      });
+    } catch (cause) {
+      setCheckError(why(cause));
+    } finally {
+      setChecking(false);
+    }
+  }
+
   const items = installed.data?.items ?? [];
   const waiting = (approvals.data?.items ?? []).filter((a) => a.status === "pending");
   const decided = (approvals.data?.items ?? []).filter((a) => a.status !== "pending");
@@ -109,9 +130,20 @@ export default function PluginsPage() {
       {outcome && <OutcomeNote outcome={outcome} />}
 
       <section className="space-y-3" aria-labelledby="plugins-installed">
-        <h2 id="plugins-installed" className="text-lg font-semibold">
-          Installed ({items.length})
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="plugins-installed" className="text-lg font-semibold">
+            Installed ({items.length})
+          </h2>
+          <Gesture admin={admin} busy={checking} onClick={() => void checkUpdates()}>
+            <RefreshCw aria-hidden className={`h-4 w-4${checking ? " animate-spin" : ""}`} />
+            {checking ? "Checking…" : "Check for updates"}
+          </Gesture>
+        </div>
+        <p className="max-w-3xl text-xs text-ink-muted">
+          The newest version of each plugin is read from its source when the platform starts and every ten minutes.
+          Checking reads the sources now.
+        </p>
+        {checkError && <ErrorNote>{checkError}</ErrorNote>}
         <ReadState lecture={installed} quoi="the installed plugins" />
         {installed.data &&
           (items.length === 0 ? (
@@ -225,6 +257,17 @@ function OutcomeNote({ outcome }: { outcome: Outcome }) {
         {outcome.offered.length > 0 && (
           <> Changed by the organisation, so offered the update and not overwritten: {outcome.offered.join(", ")}.</>
         )}
+      </Alert>
+    );
+  }
+  if (outcome.kind === "checked") {
+    return (
+      <Alert tone={outcome.updates.length ? "warn" : "ok"} title="Sources checked">
+        <span data-testid="outcome-checked">
+          {outcome.updates.length === 0
+            ? "Every installed plugin is at the newest version its source offers."
+            : `Available: ${outcome.updates.map((u) => `${u.name} ${u.latest}`).join(", ")}.`}
+        </span>
       </Alert>
     );
   }

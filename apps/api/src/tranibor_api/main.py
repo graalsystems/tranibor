@@ -127,7 +127,7 @@ from .services.assistant_tasks import task_loop
 from .services.conversation_gate import set_conversation_source
 from .services.installed_suites import installed_suite_source
 from .services.plugin_defaults import check_configuration, reconcile_in_background
-from .services.plugin_supply import warm_shipping
+from .services.plugin_supply import index_refresh_loop, warm_shipping
 from .services.private_egress import refuse_unbound_ranges
 from .services.skill_scanner import mirror_loop
 from .services.temporal_keys import install_organisation_data_keys
@@ -230,6 +230,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     osv_mirror = asyncio.create_task(mirror_loop(settings))
     # The plugin sources' index, read once now: the first listing of the library does not wait for it.
     shipping_warmup = asyncio.create_task(warm_shipping(settings))
+    # Each remote plugin source's index, read now and every ten minutes: a new version shows on an
+    # organisation's plugin list without anybody waiting for a source or opening the page first.
+    plugin_index_refresh = asyncio.create_task(index_refresh_loop(settings))
     # The daily purge of assistants' conversations and memories past their retention (S63-16).
     assistant_retention = asyncio.create_task(retention_loop(settings.assistant_retention_interval_s))
     # The SIEM export of the audit chains (S80-05b, ADR 0207). Off by default; on, a setting that cannot
@@ -265,6 +268,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         plugin_defaults,
         osv_mirror,
         shipping_warmup,
+        plugin_index_refresh,
         assistant_retention,
         assistant_task_loop,
         *([audit_export] if audit_export else []),

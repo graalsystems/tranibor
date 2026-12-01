@@ -15,6 +15,7 @@ import { proceduresApi } from "@/mocks/procedures";
 const { api, session, push } = vi.hoisted(() => ({
   api: {
     plugins: vi.fn(),
+    checkPluginUpdates: vi.fn(),
     pluginSources: vi.fn(),
     pluginApprovals: vi.fn(),
     pluginProfiles: vi.fn(),
@@ -300,9 +301,12 @@ describe("Catalogue → Plugins", () => {
     const reason = screen.getByTestId("plugins-rights");
     expect(reason).toHaveTextContent("Only an organisation administrator");
     const gestures = [
-      ...screen.getAllByRole("button", { name: /^(Install|Uninstall|Upgrade to .*|Approve and install)$/ }),
+      ...screen.getAllByRole("button", {
+        name: /^(Install|Uninstall|Upgrade to .*|Approve and install|Check for updates)$/,
+      }),
     ];
-    expect(gestures.length).toBeGreaterThanOrEqual(6);
+    expect(gestures.length).toBeGreaterThanOrEqual(7);
+    expect(screen.getByRole("button", { name: "Check for updates" })).toBeDisabled();
     for (const button of gestures) {
       expect(button).toBeDisabled();
       expect(button).toHaveAttribute("aria-describedby", "plugins-not-admin");
@@ -310,6 +314,43 @@ describe("Catalogue → Plugins", () => {
     expect(screen.queryByRole("link", { name: "Configure" })).toBeNull();
     expect(screen.getByRole("link", { name: "View its connector" })).toBeInTheDocument();
     expect(api.installPlugin).not.toHaveBeenCalled();
+    expect(api.checkPluginUpdates).not.toHaveBeenCalled();
+  });
+});
+
+describe("checking the sources for new versions", () => {
+  it("reads the sources now and offers the upgrade the kept copy did not know", async () => {
+    api.plugins.mockResolvedValue({ items: [installed("notes")] });
+    api.checkPluginUpdates.mockResolvedValue({ items: [installed("notes", { latest: "1.1.0" })] });
+    page();
+    const card = await screen.findByTestId("installed-notes");
+    expect(within(card).queryByRole("button", { name: /^Upgrade to/ })).toBeNull();
+    const sourcesRead = api.pluginSources.mock.calls.length;
+
+    fireEvent.click(screen.getByRole("button", { name: "Check for updates" }));
+    expect(await screen.findByTestId("outcome-checked")).toHaveTextContent("Available: notes 1.1.0.");
+    expect(api.checkPluginUpdates).toHaveBeenCalledWith("acme");
+    expect(await within(card).findByRole("button", { name: "Upgrade to 1.1.0" })).toBeEnabled();
+    expect(card).toHaveTextContent("1.1.0 available");
+    await waitFor(() => expect(api.pluginSources.mock.calls.length).toBeGreaterThan(sourcesRead));
+  });
+
+  it("says so when every plugin is at its newest version", async () => {
+    api.checkPluginUpdates.mockResolvedValue({ items: [installed("notes")] });
+    page();
+    await screen.findByTestId("installed-servicenow");
+    fireEvent.click(screen.getByRole("button", { name: "Check for updates" }));
+    expect(await screen.findByTestId("outcome-checked")).toHaveTextContent("Every installed plugin is at the newest");
+  });
+
+  it("shows the API's refusal and keeps the list it had", async () => {
+    api.checkPluginUpdates.mockRejectedValue(new ApiError(403, { title: "Forbidden", detail: "the administrator's" }));
+    page();
+    await screen.findByTestId("installed-servicenow");
+    fireEvent.click(screen.getByRole("button", { name: "Check for updates" }));
+    expect(await screen.findByText("the administrator's")).toBeInTheDocument();
+    expect(screen.getByTestId("installed-servicenow")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Check for updates" })).toBeEnabled();
   });
 });
 

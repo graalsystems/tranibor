@@ -194,6 +194,7 @@ def test_the_plugin_operations_and_their_routes() -> None:
     }
     assert ops == {
         ("/orgs/{org}/plugins", "get"): "listPlugins",
+        ("/orgs/{org}/plugins/check-updates", "post"): "checkPluginUpdates",
         ("/orgs/{org}/plugin-sources", "get"): "listPluginSources",
         ("/orgs/{org}/plugins/install", "post"): "installPlugin",
         ("/orgs/{org}/plugins/{name}/upgrade", "post"): "upgradePlugin",
