@@ -31,6 +31,9 @@ class ConversationExtras:
     restrict: dict[str, set[str]] = field(default_factory=dict)
     #: `propose_item_action` and `save_to_ticket` (S63-62): proposals on the platform's own work items.
     platform: dict[str, LoopTool] = field(default_factory=dict)
+    #: The door's readers (`platform_*`), in every scope (S63-45), and the focus card of this turn.
+    reads: dict[str, LoopTool] = field(default_factory=dict)
+    focus: str | None = None
 
     @property
     def loop_tools(self) -> list[LoopTool]:
@@ -43,6 +46,7 @@ class ConversationExtras:
             + list(self.tasks.values())
             + list(self.launches.values())
             + list(self.platform.values())
+            + list(self.reads.values())
         )
 
     def serves(self, name: str) -> bool:
@@ -55,6 +59,7 @@ class ConversationExtras:
             or name in self.tasks
             or name in self.launches
             or name in self.platform
+            or name in self.reads
         )
 
     async def call(self, session: AsyncSession, name: str, arguments: dict[str, Any]) -> str:
@@ -62,6 +67,10 @@ class ConversationExtras:
             from .conversation_launches import call as launch
 
             return await launch(session, self.record, name, arguments)
+        if name in self.reads:
+            from .conversation_platform_reads import call as read_platform
+
+            return await read_platform(session, self.record, name, arguments)
         if name in self.platform:
             from .conversation_platform import call as platform_call
 
@@ -111,6 +120,12 @@ async def conversation_extras(
     if not writes_allowed(record):
         # S63-48: a discussion opened with a read-only token proposes nothing on the platform.
         extras.tasks, extras.launches, extras.platform = {}, {}, {}
+    # The readers stay: they change nothing, and they read through `person_of`, so the origin narrows them.
+    from . import conversation_platform_reads as reads
+
+    extras.reads = await reads.offered(session, record)
+    if extras.reads:
+        extras.focus = await reads.focus_card(session, record)
     # S63-05: an assistant's conversation reads the knowledge of its installation, and of no other.
     extras.knowledge = list(await installation_bases(session, record))
     from .discussion_files import restriction

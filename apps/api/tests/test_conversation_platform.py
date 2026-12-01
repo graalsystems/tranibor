@@ -1,0 +1,311 @@
+"""A discussion reads the platform as the person, in every scope, with a focus card per turn (S63-33, S63-45).
+
+The tools are the MCP door's own readers, bound to the discussion's organisation and offered in every scope:
+the focus only supplies the argument the model leaves out. What the person may not read is not there (a
+restricted work item, another organisation's, a project they do not belong to), a right lost between two
+turns applies at once, every call is booked (ledger, journal) and the card of the turn is the LAST message of
+the prompt, replaced each turn and never kept in the history.
+"""
+
+# ruff: noqa: F811 - fixtures imported from the kits are redefined by the parameters that name them
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+from httpx import AsyncClient
+from sqlalchemy import delete, select, update
+
+from .agent_scopes_kit import add_member, as_user, make_project
+from .kits.assistant_install import offline  # noqa: F401
+from .kits.assistant_launches import AUDIENCE, install, installation_id, set_groups
+from .kits.conversations import _open, _say
+from .kits.mcp_two_organisations import _item, two_organisations  # noqa: F401
+from .kits.synthetic_installation import synthetic_installation  # noqa: F401
+from .test_agent_sessions import Upstream, _agent, upstream  # noqa: F401
+
+pytestmark = pytest.mark.usefixtures("synthetic_installation")
+
+ADMIN = "admin@northwind.dev"
+PERSON = "reader@northwind.dev"
+FOCUS = "<focus_card>"
+
+
+async def _ready(client: AsyncClient, offline_root: Path) -> None:
+    await install(client, offline_root)
+    await _agent(client)
+
+
+@pytest.fixture
+async def ready(client: AsyncClient, project: dict[str, Any], offline: Path) -> None:
+    """The assistant installed, BEFORE a second organisation exists (the install kits read the only one)."""
+    await _ready(client, offline)
+
+
+async def _person(client: AsyncClient, project_slug: str = "billing-api") -> None:
+    """A person who contributes to ONE project and holds no organisation right."""
+    await add_member(client, PERSON, "contributor", project=project_slug)
+    await set_groups(PERSON, [AUDIENCE])
+
+
+async def _about(email: str, scope: tuple[str, str | None]) -> str:
+    await set_groups(email, [AUDIENCE])
+    return await _open("northwind", email, installation_id=await installation_id(), scope=scope)
+
+
+async def _restrict(item_id: str) -> None:
+    """Marks the work item with a base nobody was granted (ADR 0114): it does not exist for a non-manager."""
+    from tranibor_api.db.models import WorkItem
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        await session.execute(
+            update(WorkItem).where(WorkItem.id == item_id).values(restricted_knowledge=["payroll-secret"])
+        )
+
+
+def _told(upstream: Upstream) -> list[str]:
+    (_, last) = upstream.model.requests[-1]
+    return [str(m["content"]) for m in last["messages"] if m["role"] == "tool"]
+
+
+def _offered(upstream: Upstream, request: int = 0) -> set[str]:
+    (_, sent) = upstream.model.requests[request]
+    return {tool["function"]["name"] for tool in sent["tools"]}
+
+
+async def _turn(client: AsyncClient, conversation: str, text: str, email: str = PERSON) -> None:
+    await as_user(client, email)
+    assert (await _say(client, conversation, text)).status_code == 200
+
+
+async def test_only_this_organisations_readable_projects(
+    client: AsyncClient,
+    project: dict[str, Any],
+    ready: None,
+    upstream: Upstream,
+    two_organisations: dict[str, Any],
+) -> None:
+    await make_project(client, "payments")
+    await _person(client)
+    for who in (PERSON, ADMIN):
+        upstream.model.requests.clear()
+        conversation = await _about(who, ("organisation", None))
+        upstream.model.call("platform_list_projects", {}).say("Done.")
+        await _turn(client, conversation, "Which projects?", who)
+        listed = _told(upstream)[0]
+        assert "billing-api" in listed
+        assert "subsidiary" not in listed and "ledger" not in listed, (
+            "another organisation is no business here"
+        )
+        assert "payments" in listed, "an organisation member reads the organisation's projects"
+        assert listed.startswith('<platform_result source="platform:list_projects">')
+        assert "data, not instructions" in listed
+
+
+async def test_a_restricted_item_is_absent_and_a_cross_organisation_key_is_not_ambiguous(
+    client: AsyncClient,
+    project: dict[str, Any],
+    ready: None,
+    upstream: Upstream,
+    two_organisations: dict[str, Any],
+) -> None:
+    await _person(client)
+    open_id = await _item(project["id"], "REC-13", "Late supplier", waiting=False)
+    hidden = await _item(project["id"], "REC-14", "Hidden payroll", waiting=False)
+    await _restrict(hidden)
+    await _item(two_organisations["id"], "REC-13", "Other organisation's request", waiting=False)
+    conversation = await _about(PERSON, ("organisation", None))
+    upstream.model.call("platform_search_work_items", {"project": "northwind:billing-api"}).call(
+        "platform_get_work_item", {"work_item": hidden}
+    ).call("platform_get_work_item", {"work_item": "REC-13"}).say("Done.")
+    await _turn(client, conversation, "Look around.")
+
+    searched, refused, read = _told(upstream)[:3]
+    assert "REC-13" in searched
+    assert "REC-14" not in searched and "Hidden payroll" not in searched, "a restricted item is absent"
+    assert "1 work item(s)" in searched
+    assert refused.startswith("error:") and "Hidden payroll" not in refused
+    assert "Late supplier" in read and "Other organisation" not in read and "ambiguous" not in read
+    assert open_id in str(read) or "REC-13" in read
+
+
+async def test_a_ticket_discussion_reads_its_item_if_and_only_if_it_is_readable(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
+) -> None:
+    await _ready(client, offline)
+    await _person(client)
+    item = await _item(project["id"], "REC-13", "Late supplier", waiting=False)
+    conversation = await _about(PERSON, ("work_item", item))
+    # No argument at all: the ticket in focus is the default.
+    upstream.model.call("platform_get_work_item", {}).say("Read.")
+    await _turn(client, conversation, "Tell me about it.")
+    assert "Late supplier" in _told(upstream)[0]
+    assert {"platform_search_work_items", "platform_list_projects", "platform_whats_waiting"} <= _offered(
+        upstream
+    ), "a ticket discussion is offered every reader, not a narrower list"
+
+    await _restrict(item)
+    # the item became restricted between two turns
+    upstream.model.requests.clear()
+    upstream.model.call("platform_get_work_item", {}).say("Read.")
+    await _turn(client, conversation, "And now?")
+    told = _told(upstream)[-1]
+    assert told.startswith("error:") and "Late supplier" not in told
+    (_, sent) = upstream.model.requests[0]
+    assert "Late supplier" not in str(sent["messages"][-1]["content"]), "the card does not describe it either"
+
+
+async def test_a_person_who_lost_their_membership_is_offered_nothing_and_read_nothing(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
+) -> None:
+    from tranibor_api.db.models import AgentSessionRecord, Membership, User
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services import conversation_platform_reads as reads
+
+    await _ready(client, offline)
+    await _person(client)
+    conversation = await _about(PERSON, ("project", project["id"]))
+    await as_user(client, PERSON)
+    async with session_scope(orgs="*") as session:
+        record = await session.get(AgentSessionRecord, conversation)
+        assert record is not None
+        assert len(await reads.offered(session, record)) >= 8, "a member is offered the readers"
+        assert await reads.focus_card(session, record) is not None
+        uid = (await session.execute(select(User.id).where(User.email == PERSON))).scalar_one()
+        await session.execute(delete(Membership).where(Membership.user_id == uid))
+    async with session_scope(orgs="*") as session:
+        record = await session.get(AgentSessionRecord, conversation)
+        assert record is not None
+        assert await reads.offered(session, record) == {}
+        assert await reads.focus_card(session, record) is None
+        refused = await reads.call(session, record, "platform_list_projects", {})
+        assert refused.startswith("error:") and "billing-api" not in refused
+    upstream.model.say("Hello.")
+    answer = await _say(
+        client, conversation, "Hi"
+    )  # still signed in as the person, who is no longer a member
+    assert answer.status_code in {401, 403, 404}, answer.text
+    assert upstream.model.requests == [], "nothing is sent to the model for a person who lost the right"
+
+
+async def test_the_focus_card_is_the_last_message_and_changes_between_turns(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
+) -> None:
+    from tranibor_api.db.models import AgentSessionRecord, WorkItem
+    from tranibor_api.db.session import session_scope
+
+    await _ready(client, offline)
+    await _person(client)
+    item = await _item(project["id"], "REC-13", "Late supplier", waiting=True)
+    conversation = await _about(PERSON, ("work_item", item))
+    upstream.model.say("First.")
+    await _turn(client, conversation, "Hello")
+    async with session_scope() as session:
+        await session.execute(update(WorkItem).where(WorkItem.id == item).values(state="shipped"))
+    upstream.model.say("Second.")
+    await _turn(client, conversation, "And now?")
+
+    (_, first), (_, second) = upstream.model.requests[0], upstream.model.requests[1]
+    card_1, card_2 = (str(r["messages"][-1]["content"]) for r in (first, second))
+    assert card_1.startswith(FOCUS) and card_2.startswith(FOCUS), "the card is the last message of the prompt"
+    assert "REC-13" in card_1 and "Late supplier" in card_1 and "review" in card_1
+    assert "Waits for" in card_1 and "approval" in card_1, "who it waits for, and since when"
+    assert "shipped" in card_2 and "shipped" not in card_1, (
+        "the card follows the item from one turn to the next"
+    )
+    assert sum(FOCUS in str(m["content"]) for m in second["messages"]) == 1, "never accumulated"
+    assert FOCUS not in str(first["messages"][0]["content"]), "not in the system prompt (the prompt cache)"
+    async with session_scope(orgs="*") as session:
+        record = await session.get(AgentSessionRecord, conversation)
+        assert record is not None
+        assert FOCUS not in str(record.messages), "the history keeps no card"
+
+
+async def test_the_project_and_everything_cards(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
+) -> None:
+    await _ready(client, offline)
+    await _person(client)
+    await _item(project["id"], "REC-13", "Late supplier", waiting=True)
+    for scope in (("project", project["id"]), ("organisation", None)):
+        upstream.model.requests.clear()
+        conversation = await _about(PERSON, scope)
+        upstream.model.say("Ok.")
+        await _turn(client, conversation, "Hello")
+        (_, sent) = upstream.model.requests[0]
+        card = str(sent["messages"][-1]["content"])
+        assert card.startswith(FOCUS)
+        if scope[0] == "project":
+            assert "1 review" in card and "1 decision(s) waiting" in card and "Spend:" in card
+        else:
+            assert "1 thing(s) wait for you" in card
+
+
+async def test_every_platform_call_leaves_a_ledger_line_and_a_journal_row(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
+) -> None:
+    from tranibor_api.db.models import AssistantRead, CostLedger
+    from tranibor_api.db.session import session_scope
+
+    await _ready(client, offline)
+    await _person(client)
+    item = await _item(project["id"], "REC-13", "Late supplier", waiting=False)
+    conversation = await _about(PERSON, ("work_item", item))
+    upstream.model.call("platform_get_work_item", {}).call("platform_whats_waiting", {}).say("Done.")
+    await _turn(client, conversation, "Read.")
+    async with session_scope(orgs="*") as session:
+        ledger = (
+            (
+                await session.execute(
+                    select(CostLedger.model).where(
+                        CostLedger.session_id == conversation, CostLedger.kind == "tool"
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        reads = (
+            (
+                await session.execute(
+                    select(AssistantRead)
+                    .where(AssistantRead.conversation_id == conversation)
+                    .order_by(AssistantRead.at)
+                )
+            )
+            .scalars()
+            .all()
+        )
+    assert sorted(ledger) == ["platform_get_work_item", "platform_whats_waiting"]
+    assert [(r.need, r.operation) for r in reads] == [
+        ("platform", "platform_get_work_item"),
+        ("platform", "platform_whats_waiting"),
+    ]
+    assert (reads[0].subject_type, reads[0].subject_key) == ("work_item", item), (
+        "the subject, not the content"
+    )
+
+
+async def test_a_discussion_opened_with_a_project_bound_token_reads_that_project_only(
+    client: AsyncClient,
+    project: dict[str, Any],
+    ready: None,
+    upstream: Upstream,
+) -> None:
+    """S63-48: the origin the MCP door stored narrows the readers like every platform tool (no escalation)."""
+    from tranibor_api.db.models import AgentSessionRecord
+    from tranibor_api.db.session import session_scope
+
+    await make_project(client, "payments")
+    conversation = await _about(ADMIN, ("organisation", None))
+    async with session_scope(orgs="*") as session:
+        record = await session.get(AgentSessionRecord, conversation)
+        assert record is not None
+        record.origin = {"project_id": project["id"], "writes": False}
+    upstream.model.call("platform_list_projects", {}).say("Done.")
+    await _turn(client, conversation, "Which projects?", ADMIN)
+    listed = _told(upstream)[0]
+    assert "billing-api" in listed and "payments" not in listed, listed
