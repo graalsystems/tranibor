@@ -212,6 +212,8 @@ fails in its absence.
 
 ### S90-06 · fix(api): a repeated proposed call says what became of its action
 
+- **Finding**: [#2535](https://github.com/graalsystems/tranibor/issues/2535).
+
 - **What**: `propose_call` answers by status: `pending_approval` as today; `rejected` with the decision's
   reason; `succeeded` with the effect's result (as an allowed write's answer has it); `failed` and
   `compensated` with the error. `tool_answer.unfinished` renders each in its own words (a status code that
@@ -222,6 +224,8 @@ fails in its absence.
   FINISHED YET".
 
 ### S90-07 · fix(outpost): the server's live listing cannot turn a write into a read
+
+- **Finding**: [#2536](https://github.com/graalsystems/tranibor/issues/2536).
 
 - **What**: the outpost daemon decides a write from the access the platform sent with the call (the pinned
   operation's), and reads its server's listing only to make a read a write, never the reverse. Under
