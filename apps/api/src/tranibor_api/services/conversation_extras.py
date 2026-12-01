@@ -95,7 +95,17 @@ class ConversationExtras:
         cited: list[dict[str, str]] = []
         text = await serve(session, self.knowledge, name, arguments, cited, self.restrict)
         await note_citations(session, self.record, cited)
+        self._mark_restricted_read(cited)
         return text
+
+    def _mark_restricted_read(self, cited: list[dict[str, str]]) -> None:
+        """A passage of a restricted base was read: the discussion carries the mark from now on (ADR 0114,
+        S63-71), for what withdraws the web and marks the proposals after it."""
+        from .conversation_knowledge import TAINTED_RESTRICTED
+
+        read = {c.get("base") for c in cited}
+        if any(b.restricted and b.slug in read for b in self.knowledge):
+            self.record.context = {**(self.record.context or {}), TAINTED_RESTRICTED: True}
 
 
 async def conversation_extras(

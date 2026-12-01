@@ -219,7 +219,7 @@ describe("how runs read it", () => {
   });
 
   it("a reader cannot switch the mode, and is told why", async () => {
-    await show({ ...base, can: { edit: false, distill: false, share: false, archive: false, widen: false }, cannot_reason: "Viewers read only." });
+    await show({ ...base, can: { edit: false, distill: false, share: false, archive: false, widen: false, hide_from_ask: false }, cannot_reason: "Viewers read only." });
     expect(screen.getByLabelText("serving mode")).toBeDisabled();
     expect(screen.getByLabelText("serving mode")).toHaveAttribute("title", "Viewers read only.");
   });
@@ -337,7 +337,7 @@ describe("the Open Knowledge Format (ADR 0174)", () => {
     Object.assign(URL, { createObjectURL: created, revokeObjectURL: revoked });
     const clicked = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     vi.mocked(api.exportKnowledgeBase).mockResolvedValue(new Blob(["zip"], { type: "application/zip" }));
-    await show({ ...base, can: { edit: false, distill: false, share: false, archive: false, widen: false }, my_role: "viewer" });
+    await show({ ...base, can: { edit: false, distill: false, share: false, archive: false, widen: false, hide_from_ask: false }, my_role: "viewer" });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /Download \(OKF\)/ }));
     });

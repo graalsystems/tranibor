@@ -5918,6 +5918,17 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/ask/knowledge:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      tags: [knowledge]
+      operationId: getAskKnowledge
+      description: What Ask can read (S63-71), for administrators (`agent:manage`) only. Each base with its real audience (reach and grants) and whether it is hidden from Ask. Permissions are per base, never per document.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AskKnowledge" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /orgs/{org}/knowledge/{slug}:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -5932,7 +5943,7 @@ paths:
     patch:
       tags: [knowledge]
       operationId: updateKnowledgeBase
-      description: Renames it, changes its serving mode, archives it (`agent:manage`, or `project:write` on the owning project). Changing its scope, projects or groups is `agent:manage` only, and clears `owner_project`.
+      description: Renames it, changes its serving mode, archives it (`agent:manage`, or `project:write` on the owning project). Changing its scope, projects or groups, or hiding it from Ask (`hidden_from_ask`), is `agent:manage` only; a scope change clears `owner_project`.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/KnowledgeBasePatch" } } }
@@ -10516,6 +10527,29 @@ components:
         serving_mode: { type: [string, "null"], enum: [files, index, null] }
         status: { type: [string, "null"], enum: [active, archived, null] }
         restricted: { type: [boolean, "null"], description: "`agent:manage` only, like the rest of the reach (S42-11)" }
+        hidden_from_ask: { type: [boolean, "null"], description: "`agent:manage` only: when true no Ask conversation is ever served the base (S63-71)" }
+    AskKnowledgeBase:
+      type: object
+      required: [slug, name, scope, serving_mode, restricted, hidden_from_ask, groups, projects, grants, searched_by_ask]
+      additionalProperties: false
+      properties:
+        slug: { type: string }
+        name: { type: string }
+        scope: { type: string, enum: [org, projects, groups] }
+        serving_mode: { type: string, enum: [files, index] }
+        restricted: { type: boolean }
+        hidden_from_ask: { type: boolean }
+        groups: { type: array, items: { type: string } }
+        projects: { type: array, items: { type: string } }
+        grants: { type: array, items: { $ref: "#/components/schemas/KnowledgeGrant" } }
+        searched_by_ask: { type: boolean }
+    AskKnowledge:
+      type: object
+      required: [max_bases_per_search, bases]
+      additionalProperties: false
+      properties:
+        max_bases_per_search: { type: integer }
+        bases: { type: array, items: { $ref: "#/components/schemas/AskKnowledgeBase" } }
     KnowledgeGrant:
       type: object
       required: [subject_type, subject, role]
@@ -10550,6 +10584,7 @@ components:
         share: { type: boolean, description: "change the grants" }
         archive: { type: boolean }
         widen: { type: boolean, description: "change scope, projects, groups or restricted (organisation administrator, or owner of the base's project)" }
+        hide_from_ask: { type: boolean, default: false, description: "change `hidden_from_ask`: organisation administrators only (ADR 0238)" }
     KnowledgeDocument:
       type: object
       required: [id, filename, title, mime, size_bytes, digest, source, status]
@@ -10682,6 +10717,7 @@ components:
         sources: { type: [array, "null"], items: { $ref: "#/components/schemas/KnowledgeSource" }, description: returned by the reading of one base }
         owner_project: { type: [string, "null"], description: "the project this base was created from (S39-14): its owners curate it, never widen it; null for an organisation's base" }
         restricted: { type: boolean, description: "people read it only through a grant; a run is served it only on behalf of a person who may read it (S42-11, ADR 0097)" }
+        hidden_from_ask: { type: boolean, description: "an administrator opted it out of Ask: no conversation of a house assistant is served it (S63-71)" }
         can: { $ref: "#/components/schemas/KnowledgePermissions" }
         cannot_reason: { type: [string, "null"], description: "the server's sentence when the caller may not edit: shown as is, never guessed from roles" }
         my_role: { type: [string, "null"], enum: [viewer, editor, owner, null], description: "the caller's role on the base through grants or ownership; null for a plain reader through the reach" }
