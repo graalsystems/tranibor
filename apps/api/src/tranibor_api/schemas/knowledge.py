@@ -59,6 +59,8 @@ class KnowledgeBasePatch(Dto):
     status: Literal["active", "archived"] | None = None
     #: `agent:manage` only, like the rest of the reach (S42-11)
     restricted: bool | None = None
+    #: `agent:manage` only (S63-71): opts the base out of Ask
+    hidden_from_ask: bool | None = None
 
 
 GrantSubject = Literal["user", "group", "project"]
@@ -95,6 +97,8 @@ class KnowledgePermissions(Dto):
     share: bool
     archive: bool
     widen: bool
+    #: hide the base from Ask: organisation administrators only, never a base or project owner (ADR 0238)
+    hide_from_ask: bool = False
 
 
 class KnowledgeDocumentOkf(Dto):
@@ -181,6 +185,8 @@ class KnowledgeBaseDto(Dto):
     owner_project: str | None = None
     #: people read it only through a grant; a run is served it only for a person who reads it (ADR 0097)
     restricted: bool = False
+    #: an administrator opted it out of Ask (S63-71): no conversation of a house assistant is served it
+    hidden_from_ask: bool = False
     #: what the caller may do, and the server's sentence when it may not edit (S42-11)
     can: KnowledgePermissions | None = None
     cannot_reason: str | None = None
@@ -347,3 +353,28 @@ class KnowledgeDistillEstimate(Dto):
     within_budget: bool
     refused_reason: str | None = None
     biggest: list[DistillBiggest]
+
+
+class AskKnowledgeBase(Dto):
+    """One base as the "What Ask can read" screen shows it (S63-71)."""
+
+    slug: str
+    name: str
+    scope: Scope
+    serving_mode: ServingMode
+    restricted: bool = False
+    hidden_from_ask: bool = False
+    #: the reach: the groups and projects the scope names (empty for `org`)
+    groups: list[str] = Field(default_factory=list)
+    projects: list[str] = Field(default_factory=list)
+    #: the people and groups holding a role through a grant, with their display name
+    grants: list[KnowledgeGrantDto] = Field(default_factory=list)
+    #: whether Ask searches it for the people who may read it
+    searched_by_ask: bool = True
+
+
+class AskKnowledge(Dto):
+    """Every base Ask may search for the people who read it, and who those people are."""
+
+    max_bases_per_search: int
+    bases: list[AskKnowledgeBase]

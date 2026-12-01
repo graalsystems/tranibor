@@ -3243,6 +3243,26 @@ export type KnowledgeBasePatch = {
   status?: "active" | "archived" | null;
   /** `agent:manage` only, like the rest of the reach (S42-11) */
   restricted?: boolean | null;
+  /** `agent:manage` only: when true no Ask conversation is ever served the base (S63-71) */
+  hidden_from_ask?: boolean | null;
+};
+
+export type AskKnowledgeBase = {
+  slug: string;
+  name: string;
+  scope: "org" | "projects" | "groups";
+  serving_mode: "files" | "index";
+  restricted: boolean;
+  hidden_from_ask: boolean;
+  groups: Array<string>;
+  projects: Array<string>;
+  grants: Array<KnowledgeGrant>;
+  searched_by_ask: boolean;
+};
+
+export type AskKnowledge = {
+  max_bases_per_search: number;
+  bases: Array<AskKnowledgeBase>;
 };
 
 /** A role on one knowledge base given to a person, a group or a project. Never serves a run (ADR 0081). */
@@ -3278,6 +3298,8 @@ export type KnowledgePermissions = {
   archive: boolean;
   /** change scope, projects, groups or restricted (organisation administrator, or owner of the base's project) */
   widen: boolean;
+  /** change `hidden_from_ask`: organisation administrators only (ADR 0238) */
+  hide_from_ask?: boolean;
 };
 
 export type KnowledgeDocument = {
@@ -3421,6 +3443,8 @@ export type KnowledgeBase = {
   owner_project?: string | null;
   /** people read it only through a grant; a run is served it only on behalf of a person who may read it (S42-11, ADR 0097) */
   restricted?: boolean;
+  /** an administrator opted it out of Ask: no conversation of a house assistant is served it (S63-71) */
+  hidden_from_ask?: boolean;
   can?: KnowledgePermissions;
   /** the server's sentence when the caller may not edit: shown as is, never guessed from roles */
   cannot_reason?: string | null;
@@ -7153,6 +7177,7 @@ export interface Operations {
   getAgentSession: { method: "GET"; path: "/orgs/{org}/agent-sessions/{session_id}"; body: never; response: AgentSession };
   getAgentSessionInput: { method: "GET"; path: "/internal/agent-sessions/{id}/input"; body: never; response: StageInput };
   getAgentVersion: { method: "GET"; path: "/orgs/{org}/agents/{slug}/versions/{version}"; body: never; response: AgentVersion };
+  getAskKnowledge: { method: "GET"; path: "/orgs/{org}/ask/knowledge"; body: never; response: AskKnowledge };
   getAssistant: { method: "GET"; path: "/orgs/{org}/assistants/{slug}"; body: never; response: Assistant };
   getAssistantEmbed: { method: "GET"; path: "/public/assistants/{org}/{slug}/embed"; body: never; response: AssistantEmbed };
   getAssistantInstallationMemory: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/memory/{space}"; body: never; response: MemorySpace };
