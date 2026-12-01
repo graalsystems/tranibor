@@ -79,8 +79,12 @@ tracker's check refuses.
 - Two implementations of one tracker exist for a while: the plugin's server and the core adapter. A fix to
   one is checked against the other until the plugin drops its tracker profile, which is the plugin's
   decision.
-- The adapter is proven against a scripted instance and the plugin server's records of a live one; not
-  against a live instance from this repository. Its procedure says so.
+- The adapter is proven against a scripted instance, and against a live one every night since #2385 (the
+  nightly's `servicenow-live` job, `docs/runbooks/servicenow-nightly.md`): an incident carried by basic
+  authentication and by OAuth client credentials, a token the instance refuses renewed once, a change moved
+  through its model, a delivery shaped as the Business Rule's verified, a request item ordered from the
+  catalog by the CI user and closed complete. Not proven by a test of this repository: the Business Rule's own
+  delivery to a deployment, and a project carried end to end by the platform on this tracker.
 - A route was added to the API contract (`servicenowWebhook`), and the procedures' webhook sources gained
   `servicenow`.
 

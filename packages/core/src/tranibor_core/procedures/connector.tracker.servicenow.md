@@ -34,8 +34,10 @@ fields:
   runs (Docker Compose, a laptop, Kubernetes). The `servicenow` plugin is a different thing: an agent, its
   skills and its governed ITSM tools (knowledge articles, configuration items, a reply the caller reads).
   A project picks this tracker or the plugin's, not both.
-- This path was built against a simulated instance and the plugin server's own records of a live one; it
-  has not been run against a live instance from this repository yet.
+- This path runs against a live instance (an Australia Personal Developer Instance) every night, by basic
+  authentication and by OAuth client credentials, on incidents, changes and a request item ordered from the
+  catalog. The Business Rule's delivery to a deployment and a project carried end to end are not proven by a
+  test yet.
 
 ## At ServiceNow
 
@@ -53,8 +55,10 @@ fields:
    `glide.oauth.inbound.client.credential.grant_type.enabled` to `true`. System OAuth, Application
    Registry, **New**, **OAuth - Client credentials grant** (an OAuth API endpoint for external clients on
    older releases): name it `Tranibor`, set **OAuth Application User** to `tranibor.integration`, so every
-   call runs with that user's roles and nothing more. Copy the **Client ID** and **Client Secret**. Without
-   the client credentials grant, use auth `basic` with the integration user's password; from the release
+   call runs with that user's roles and nothing more. Copy the **Client ID** and **Client Secret**. The
+   instance may refuse the new client's token (`401`) for about a minute after you save it: wait before
+   pressing **Test** in Tranibor. Without the client credentials grant, use auth `basic` with the
+   integration user's password; from the release
    that enforces `SNCRestrictBasicAuth`, basic authentication of the API also needs the role
    `snc_basic_auth_api_access`.
 4. **The webhook properties.** System Properties, **New**, twice, both with **Read roles** and **Write

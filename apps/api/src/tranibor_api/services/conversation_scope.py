@@ -1,0 +1,163 @@
+# SPDX-License-Identifier: Apache-2.0
+"""What a discussion is about: everything, a project or a work item (S63-32, ADR 0230 §1-2).
+
+The scope is chosen when the conversation opens, checked against the person's rights exactly as the
+console checks a page (a project or a work item they cannot read does not exist: 404), and kept on the
+conversation: `scope_kind` and `scope_ref` (the project's id, the work item's id). The names a list
+shows are read here, one query per kind for a page.
+"""
+
+from __future__ import annotations
+
+from sqlalchemy import false, func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import ColumnElement
+
+from ..db.models import AgentSessionRecord, ConversationAction, Organization, Project, WorkItem
+from ..db.org_aliases import current_slug
+from ..deps import resolve_project
+from ..errors import ApiError, not_found, unprocessable
+from ..knowledge.marked import readable, readable_ids
+from ..rbac import Permission, Principal
+from ..schemas.assistants import ConversationScope
+
+ORGANISATION = "organisation"
+
+
+async def resolve_scope(
+    session: AsyncSession, principal: Principal, organisation: Organization, scope: ConversationScope | None
+) -> tuple[str, str | None]:
+    """`(scope_kind, scope_ref)` of a discussion about `scope`, in `organisation`; 404 when the person
+    cannot read it or it belongs to another organisation."""
+    if scope is None or scope.kind == ORGANISATION:
+        return ORGANISATION, None
+    assert scope.ref is not None  # the schema says so
+    if scope.kind == "project":
+        project = await _project(session, principal, organisation, scope.ref)
+        # Ids, not display names: a slug or a key can be renamed, the id does not move.
+        return "project", project.id
+    item = await session.get(WorkItem, scope.ref)
+    if item is None:
+        found = await session.execute(
+            select(WorkItem)
+            .join(Project, Project.id == WorkItem.project_id)
+            .where(WorkItem.tracker_key == scope.ref, Project.org_id == organisation.id)
+            .limit(2)
+        )
+        rows = found.scalars().all()
+        item = rows[0] if len(rows) == 1 else None
+    if item is None:
+        raise not_found("Work item", scope.ref)
+    project = await _project(session, principal, organisation, item.project_id)
+    if not await readable(session, principal, item, project.org_id):
+        raise not_found("Work item", scope.ref)
+    return "work_item", item.id
+
+
+async def _project(
+    session: AsyncSession, principal: Principal, organisation: Organization, identifier: str
+) -> Project:
+    try:
+        project, org_slug = await resolve_project(session, identifier)
+    except ApiError as error:
+        raise not_found("Project", identifier) from error
+    if project.org_id != organisation.id or not principal.can(
+        Permission.PROJECT_READ, org_slug, project.slug
+    ):
+        raise not_found("Project", identifier)
+    return project
+
+
+async def scope_filter(
+    session: AsyncSession, principal: Principal, kind: str | None, ref: str
+) -> ColumnElement[bool]:
+    """The condition on `scope_ref` for the subject `ref` names (a project's id, qualified or bare slug; a
+    work item's id or key), looked up only among the caller's organisations. A key found in two of them is
+    ambiguous and refused as `resolve_scope` refuses it (404); one found in none matches nothing."""
+    if kind not in ("project", "work_item"):
+        raise unprocessable("`scope_ref` goes with `scope_kind` project or work_item")
+    orgs = select(Organization.id).where(Organization.slug.in_(list(principal.org_roles)))
+    if kind == "project":
+        query = select(Project.id).where(Project.org_id.in_(orgs))
+        if "/" in ref or ":" in ref:
+            org_slug, slug = ref.replace("/", ":", 1).split(":", 1)
+            query = query.join(Organization, Organization.id == Project.org_id).where(
+                Organization.slug == await current_slug(session, org_slug), Project.slug == slug
+            )
+        else:
+            query = query.where(or_(Project.id == ref, Project.slug == ref))
+    else:
+        query = (
+            select(WorkItem.id)
+            .join(Project, Project.id == WorkItem.project_id)
+            .where(Project.org_id.in_(orgs), or_(WorkItem.id == ref, WorkItem.tracker_key == ref))
+        )
+    ids = (await session.execute(query.limit(2))).scalars().all()
+    if len(ids) > 1:
+        raise not_found("Project" if kind == "project" else "Work item", ref)
+    return AgentSessionRecord.scope_ref == ids[0] if ids else false()
+
+
+async def with_scope_names(
+    session: AsyncSession, principal: Principal, records: list[AgentSessionRecord]
+) -> dict[str, str]:
+    """`{conversation id: name}` of the scopes of a page: the project's name or the work item's key and title.
+
+    Read on show and re-checked against the person's rights now: a project they can no longer read, or a work
+    item whose content they can no longer read, has no name here (the id stays, the title does not leak)."""
+    names: dict[str, str] = {}
+    wanted = {r.scope_ref for r in records if r.scope_kind == "project" and r.scope_ref}
+    if wanted:
+        found_projects = await session.execute(
+            select(Project.id, Project.org_id, Project.slug, Project.name, Organization.slug)
+            .join(Organization, Organization.id == Project.org_id)
+            .where(Project.id.in_(wanted))
+        )
+        projects = {row[0]: row for row in found_projects.all()}
+        for record in records:
+            found = projects.get(record.scope_ref or "") if record.scope_kind == "project" else None
+            if (
+                found
+                and found[1] == record.org_id
+                and principal.can(Permission.PROJECT_READ, found[4], found[2])
+            ):
+                names[record.id] = found[3]
+    wanted = {r.scope_ref for r in records if r.scope_kind == "work_item" and r.scope_ref}
+    if wanted:
+        found_items = await session.execute(
+            select(WorkItem, Project.org_id, Project.slug, Organization.slug)
+            .join(Project, Project.id == WorkItem.project_id)
+            .join(Organization, Organization.id == Project.org_id)
+            .where(WorkItem.id.in_(wanted))
+        )
+        items = {row[0].id: row for row in found_items.all()}
+        # The rights are the person's today: project role first, then the content marks (`readable`).
+        allowed: set[str] = set()
+        for org_id in {row[1] for row in items.values()}:
+            mine = [row[0] for row in items.values() if row[1] == org_id]
+            allowed |= await readable_ids(session, principal, mine, org_id)
+        for record in records:
+            held = items.get(record.scope_ref or "") if record.scope_kind == "work_item" else None
+            if (
+                held
+                and held[1] == record.org_id
+                and held[0].id in allowed
+                and principal.can(Permission.PROJECT_READ, held[3], held[2])
+            ):
+                names[record.id] = f"{held[0].tracker_key} {held[0].title}".strip()
+    return names
+
+
+async def pending_counts(session: AsyncSession, records: list[AgentSessionRecord]) -> dict[str, int]:
+    """`{conversation id: proposals waiting for Confirm or Cancel}`."""
+    if not records:
+        return {}
+    rows = await session.execute(
+        select(ConversationAction.conversation_id, func.count())
+        .where(
+            ConversationAction.conversation_id.in_([r.id for r in records]),
+            ConversationAction.status == "proposed",
+        )
+        .group_by(ConversationAction.conversation_id)
+    )
+    return dict(rows.all())
