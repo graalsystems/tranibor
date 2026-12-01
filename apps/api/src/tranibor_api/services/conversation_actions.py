@@ -428,6 +428,12 @@ async def confirm(
         from .conversation_launches import confirm as confirm_launch
 
         return await confirm_launch(session, record, action, principal)
+    from .conversation_platform import NEED as PLATFORM_NEED
+
+    if action.need == PLATFORM_NEED:  # S63-62: a platform proposal (a work item's action, a save)
+        from .conversation_platform import confirm as confirm_platform
+
+        return await confirm_platform(session, record, action, principal)
     project = await session.get(Project, record.project_id) if record.project_id else None
     if project is None:
         raise _typed("the conversation has no space to act in", "no_project")

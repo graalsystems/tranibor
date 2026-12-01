@@ -1394,6 +1394,20 @@
     "type": "Json()"
    },
    {
+    "default": "'organisation'",
+    "name": "scope_kind",
+    "nullable": false,
+    "server_default": "'organisation'",
+    "type": "String(length=16)"
+   },
+   {
+    "default": null,
+    "name": "scope_ref",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=255)"
+   },
+   {
     "default": "<function list>",
     "name": "resolved_subjects",
     "nullable": false,
@@ -1549,6 +1563,16 @@
     "ix_agent_sessions_user_id",
     [
      "agent_sessions.user_id"
+    ],
+    false
+   ],
+   [
+    "ix_agent_sessions_user_scope",
+    [
+     "agent_sessions.user_id",
+     "agent_sessions.scope_kind",
+     "agent_sessions.scope_ref",
+     "agent_sessions.last_activity_at"
     ],
     false
    ]

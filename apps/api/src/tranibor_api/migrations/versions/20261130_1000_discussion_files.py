@@ -12,7 +12,7 @@ policy (a conversation is read by its opener alone). The downgrade deletes every
 documents and chunks) and drops the table: the files are lost.
 
 Revision ID: 7d2b9e4a1c6f
-Revises: 4c8e1a7d2f90
+Revises: 7d2b5e9a1c34
 Create Date: 2026-11-30 10:00:00+00:00
 """
 
@@ -24,7 +24,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "7d2b9e4a1c6f"
-down_revision: str | None = "4c8e1a7d2f90"
+down_revision: str | None = "7d2b5e9a1c34"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

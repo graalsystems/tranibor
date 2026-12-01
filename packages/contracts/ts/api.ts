@@ -1760,6 +1760,14 @@ export type ConversationSummary = {
   agent: string;
   agent_version: number;
   installation_id?: string | null;
+  /** what the discussion is about (ADR 0230): everything, one project, one work item */
+  scope_kind?: "organisation" | "project" | "work_item";
+  /** the project's id or the work item's id (ids, never names: a slug or a key can be renamed); null for `organisation` */
+  scope_ref?: string | null;
+  /** the project's name or the work item's key and title, for a list */
+  scope_name?: string | null;
+  /** actions this conversation proposed that wait for the person's Confirm or Cancel */
+  pending_proposals?: number;
   /** the slug of the organisation the conversation belongs to */
   org?: string | null;
   /** the slug of the assistant's installation in that organisation, when it is one */
@@ -5244,6 +5252,14 @@ export type AssistantConversationOpen = {
   context?: {
     [key: string]: unknown;
   } | null;
+  /** What the discussion is about; absent is everything. A project or work item the person cannot read is 404. */
+  scope?: ConversationScope | null;
+};
+
+/** The subject of a discussion (ADR 0230): `ref` is given for a project (its slug) and a work item (its id or key), and only for them. */
+export type ConversationScope = {
+  kind: "organisation" | "project" | "work_item";
+  ref?: string | null;
 };
 
 export type AssistantReadinessItem = {

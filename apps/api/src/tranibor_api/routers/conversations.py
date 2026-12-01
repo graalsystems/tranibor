@@ -12,7 +12,7 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import AsyncIterator
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Header, Query, Response, status
@@ -37,6 +37,7 @@ from ..schemas.agent_sessions import (
 )
 from ..services.assistant_conversations import require_audience
 from ..services.conversation_assistant import with_assistant
+from ..services.conversation_scope import scope_filter
 from ..services.conversation_signals import with_signals
 from ..services.conversation_turns import cancel_turn, refuse_if_not_allowed
 from ..services.conversations import (
@@ -53,7 +54,19 @@ router = APIRouter(tags=["agents"])
 
 
 @router.get("/me/conversations", response_model=ConversationPage, operation_id="listMyConversations")
-async def list_my_conversations(session: Db, principal: Me, page: Pagination) -> ConversationPage:
+async def list_my_conversations(
+    session: Db,
+    principal: Me,
+    page: Pagination,
+    scope_kind: Annotated[Literal["organisation", "project", "work_item"] | None, Query()] = None,
+    scope_ref: Annotated[str | None, Query(max_length=255)] = None,
+) -> ConversationPage:
+    """The caller's conversations, newest first; `scope_kind` and `scope_ref` keep those about one thing
+    (a project's id or slug, a work item's id or key, looked up in the caller's
+    organisations; ADR 0230)."""
+    wanted = [AgentSessionRecord.scope_kind == scope_kind] if scope_kind else []
+    if scope_ref:
+        wanted.append(await scope_filter(session, principal, scope_kind, scope_ref))
     last_active = func.coalesce(AgentSessionRecord.last_activity_at, AgentSessionRecord.created_at)
     window, meta = await keyset_page(
         session,
@@ -64,6 +77,7 @@ async def list_my_conversations(session: Db, principal: Me, page: Pagination) ->
                 AgentSessionRecord.kind == "conversation",
                 AgentSessionRecord.user_id == principal.user_id,
                 Organization.slug.in_(list(principal.org_roles)),
+                *wanted,
             )
             .options(
                 defer(AgentSessionRecord.messages),
@@ -77,7 +91,7 @@ async def list_my_conversations(session: Db, principal: Me, page: Pagination) ->
         tiebreak_descending=False,
     )
     return ConversationPage(
-        items=await with_assistant(session, window, [summary_of(r) for r in window]),
+        items=await with_assistant(session, principal, window, [summary_of(r) for r in window]),
         meta=meta,
     )
 
@@ -87,7 +101,7 @@ async def list_my_conversations(session: Db, principal: Me, page: Pagination) ->
 )
 async def get_my_conversation(conversation_id: str, session: Db, principal: Me) -> Conversation:
     record = await mine(session, principal, conversation_id)
-    return (await with_assistant(session, [record], [conversation_of(record)]))[0]
+    return (await with_assistant(session, principal, [record], [conversation_of(record)]))[0]
 
 
 @router.delete(
@@ -223,4 +237,4 @@ async def cancel_my_conversation_turn(
     if not await cancel_turn(conversation_id, session):
         raise conflict(f"no turn of conversation {conversation_id} is running")
     await session.refresh(record)
-    return (await with_assistant(session, [record], [summary_of(record)]))[0]
+    return (await with_assistant(session, principal, [record], [summary_of(record)]))[0]

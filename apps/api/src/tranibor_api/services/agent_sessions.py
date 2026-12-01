@@ -104,6 +104,8 @@ class ConversationTerms:
     installation_id: str | None = None
     max_turns: int | None = None
     retention_days: int | None = None
+    scope_kind: str = "organisation"
+    scope_ref: str | None = None
 
 
 _DOORS: dict[str, str] = {"prompt": "/responses", "voice": "/realtime", "socket": "/realtime"}
@@ -248,6 +250,8 @@ async def open_session(
         record.kind = "conversation"
         record.installation_id = conversation.installation_id
         record.context = conversation.context
+        record.scope_kind = conversation.scope_kind
+        record.scope_ref = conversation.scope_ref
         record.resolved_subjects = []
         record.agent_revision = resolved.version
         record.turns = 0
