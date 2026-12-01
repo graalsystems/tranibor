@@ -6,6 +6,7 @@ import MemoriesPage from "@/app/memories/page";
 import MemoryPage from "@/app/memories/[slug]/page";
 import ProjectMemoryPage from "@/app/p/[slug]/memory/page";
 import { api } from "@/lib/api";
+import { reachLabel } from "@/lib/memories";
 import type { Memory, MemoryStore } from "@/lib/types";
 
 /** The memories pages (S40-11, ADR 0075): the organisation's registry and page, and the project's selector. */
@@ -269,5 +270,15 @@ describe("a project's memories", () => {
     await open();
     await screen.findByLabelText("Memory");
     expect(screen.queryByRole("button", { name: "New project memory" })).toBeNull();
+  });
+});
+
+describe("a memory's reach in words", () => {
+  it("names every project on the memory's page, three at most in a list or a menu", () => {
+    const wide = { reach: "projects" as const, projects: ["alpha", "bravo", "charlie", "delta"] };
+    expect(reachLabel(wide)).toBe("projects alpha, bravo, charlie, delta");
+    expect(reachLabel(wide, { short: true })).toBe("projects alpha, bravo and 2 more");
+    expect(reachLabel({ reach: "projects", projects: [] }, { short: true })).toBe("projects none yet");
+    expect(reachLabel({ reach: "org", projects: [] })).toBe("every project");
   });
 });

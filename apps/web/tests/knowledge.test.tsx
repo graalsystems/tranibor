@@ -97,6 +97,14 @@ describe("the knowledge page (S33-01)", () => {
     ]);
   });
 
+  it("a base serving many projects links three at most, then to its own page for the rest", async () => {
+    vi.mocked(api.knowledgeBasesPage).mockResolvedValue(pageOf([{ ...base, documents: null, projects: ["alpha", "bravo", "charlie", "delta", "echo"] }]));
+    wrap(<KnowledgePage />);
+    const used = await screen.findByTestId(`used-by-${base.slug}`);
+    expect(within(used).getAllByRole("link").map((link) => link.textContent)).toEqual(["alpha", "bravo", "and 3 more"]);
+    expect(within(used).getByRole("link", { name: "and 3 more" })).toHaveAttribute("href", `/knowledge/${base.slug}`);
+  });
+
   it("a base shows each document's status, the reason of a failure, and its markdown", async () => {
     vi.mocked(api.knowledgeBase).mockResolvedValue(base);
     vi.mocked(api.knowledgeDocuments).mockImplementation(documentsServer(base.documents!));
