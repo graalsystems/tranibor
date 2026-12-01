@@ -4654,6 +4654,60 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /me/conversations/{conversation_id}/files:
+    parameters:
+      - { name: conversation_id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [agents]
+      operationId: uploadMyConversationFiles
+      description: >-
+        Gives files to a discussion (S63-69, ADR 0237). Each file is at most 10 MiB and a discussion holds at most
+        20 (409 beyond; 413 for a file too large; 422 when the bytes do not match the extension, are a zip bomb or
+        hold no text). The bytes are checked, converted in a child process and indexed into the person's private
+        base "Discussion files" before the answer; the same bytes twice are one file. A turn is told the name,
+        title and outline of the files named in `files` of its message, never their bytes; it reads them through
+        the knowledge tools, as cited passages limited to this discussion. Only the conversation's owner (404
+        otherwise); no administrator reads the base.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items: { type: string, format: binary }
+      responses:
+        "201": { description: The discussion's files after the upload, content: { application/json: { schema: { $ref: "#/components/schemas/ConversationFileList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { description: A file is larger than 10 MiB }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    get:
+      tags: [agents]
+      operationId: listMyConversationFiles
+      description: The files of the discussion, oldest first (the owner's alone).
+      responses:
+        "200": { description: The files, content: { application/json: { schema: { $ref: "#/components/schemas/ConversationFileList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /me/conversations/{conversation_id}/files/{file_id}:
+    parameters:
+      - { name: conversation_id, in: path, required: true, schema: { type: string } }
+      - { name: file_id, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [agents]
+      operationId: deleteMyConversationFile
+      description: Erases one file of the discussion with its chunks; one audit row. Only the conversation's owner (404 otherwise).
+      responses:
+        "204": { description: Erased }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /orgs/{org}/agents/{slug}/metrics:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -9004,6 +9058,11 @@ components:
           type: boolean
           default: false
           description: "ADR 0154 §4, G2. The turn keeps running, and is booked once, when the client that sent it goes away; its progress is read from `GET /me/conversations/{id}/events` and its answer from `GET /me/conversations/{id}`. A client that stays receives the same answer as without it."
+        files:
+          type: [array, "null"]
+          maxItems: 20
+          items: { type: string }
+          description: "S63-69, ADR 0237. Ids of files of this discussion (`POST /me/conversations/{id}/files`) the person attaches to the message. The turn is told each one's name, title and outline, never its bytes. Optional and additive; an id that is not a file of the discussion is 422."
     ConversationFeedbackCreate:
       type: object
       description: "A thumb on one answer of a session (S63-17, ADR 0140)."
@@ -11981,6 +12040,23 @@ components:
         audience_groups: { type: array, items: { type: string, minLength: 1, maxLength: 255 } }
         channel: { type: string, enum: [stable, candidate] }
         policy_overrides: { type: object, additionalProperties: true }
+    ConversationFile:
+      type: object
+      description: "One file of a discussion (S63-69, ADR 0237)."
+      required: [id, filename, size, created_at, state]
+      properties:
+        id: { type: string }
+        filename: { type: string }
+        size: { type: integer }
+        created_at: { type: string, format: date-time }
+        state: { type: string, enum: [ready, failed] }
+        title: { type: [string, "null"] }
+        error: { type: [string, "null"] }
+    ConversationFileList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ConversationFile" } }
     ConversationActionList:
       type: object
       required: [items]

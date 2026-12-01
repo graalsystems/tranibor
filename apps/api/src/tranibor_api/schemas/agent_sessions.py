@@ -191,6 +191,25 @@ class ConversationMessageCreate(Dto):
     stream: bool = False
     #: The turn keeps running, and is booked once, when the client that sent it goes away (ADR 0154 §4, G2).
     detach: bool = False
+    #: Files of this discussion (`POST …/files`) the person attaches to the message: the turn is told each
+    #: one's name, title and outline, never its bytes (S63-69, ADR 0237). Additive and optional.
+    files: list[str] | None = Field(default=None, max_length=20)
+
+
+class ConversationFile(Dto):
+    """One file of a discussion (S63-69, ADR 0237): `state` is `ready`, or `failed` with `error`."""
+
+    id: str
+    filename: str
+    size: int
+    created_at: datetime
+    state: Literal["ready", "failed"]
+    title: str | None = None
+    error: str | None = None
+
+
+class ConversationFileList(Dto):
+    items: list[ConversationFile]
 
 
 class ConversationFeedbackCreate(Dto):
