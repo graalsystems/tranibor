@@ -258,6 +258,17 @@ async def _propose_governed(
     return row
 
 
+def _carry_mark(record: AgentSessionRecord, action: ConversationAction) -> dict[str, bool]:
+    """A proposal made once the discussion read restricted content says so, to the person who decides it and
+    in the journal (ADR 0238, per-call taint): what it proposes may come from what they may not share."""
+    from .conversation_web import MARKED_SUMMARY, is_tainted
+
+    if not is_tainted(record):
+        return {}
+    action.summary = f"{action.summary}{MARKED_SUMMARY}"
+    return {"tainted_restricted": True}
+
+
 async def propose(
     session: AsyncSession,
     record: AgentSessionRecord,
@@ -279,12 +290,19 @@ async def propose(
             return proposed
         action = proposed
         action.diff = diff
+        marked = _carry_mark(record, action)
         await session.flush()
         await journal(
             session,
             record,
             "action.proposed",
-            {"action_id": action.id, "need": entry.need, "operation": operation, "summary": action.summary},
+            {
+                "action_id": action.id,
+                "need": entry.need,
+                "operation": operation,
+                "summary": action.summary,
+                **marked,
+            },
         )
         return (
             f"Action `{action.id}` is proposed as a governed action and awaits an approval in the console: "
@@ -301,13 +319,20 @@ async def propose(
         summary=summary_of(entry.need, operation, arguments),
         diff=diff,
     )
+    marked = _carry_mark(record, action)
     session.add(action)
     await session.flush()
     await journal(
         session,
         record,
         "action.proposed",
-        {"action_id": action.id, "need": entry.need, "operation": operation, "summary": action.summary},
+        {
+            "action_id": action.id,
+            "need": entry.need,
+            "operation": operation,
+            "summary": action.summary,
+            **marked,
+        },
     )
     return (
         f"Action `{action.id}` is proposed and awaits the person's confirmation: {action.summary}. "

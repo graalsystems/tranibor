@@ -183,10 +183,11 @@ async def _calls_this_minute(session: AsyncSession, org_id: str, provider: str) 
 
 
 async def search(
-    session: AsyncSession, run: Run, project: Project, arguments: dict[str, Any]
+    session: AsyncSession, run: Run | None, project: Project, arguments: dict[str, Any]
 ) -> tuple[int, dict[str, Any], Backend | None]:
     """One search. Returns (status code, result, backend); the backend is `None` when none serves the
-    project (a 404: the tool is not offered)."""
+    project (a 404: the tool is not offered). `run` is `None` for a discussion's turn (S63-72, ADR 0238):
+    it has no run network, so no result is `fetchable` (`web_fetch` is not offered to it)."""
     backend, reasons = await backend_for(session, project)
     if backend is None:
         return (
@@ -275,13 +276,13 @@ async def search(
     except OutboundProxyError as unusable:
         # Fail closed (ADR 0087 §2): the proxy applies and cannot be built, so nothing is sent.
         return (*_refusal(502, "proxy_unavailable", redact(str(unusable))), backend)
-    network = await run_network(session, run)
-    reach = [*network.allow, *network.implied]
+    network = await run_network(session, run) if run is not None else None
+    reach = [*network.allow, *network.implied] if network is not None else []
     results = []
     for hit in found[:MAX_RESULTS]:
         parts = urlsplit(str(hit.get("url", "")))
-        fetchable = bool(network.allow) and parts.scheme in {"https", "http"}
-        if fetchable:
+        fetchable = network is not None and bool(network.allow) and parts.scheme in {"https", "http"}
+        if fetchable and network is not None:
             fetchable, _ = allowed(parts.hostname or "", reach, network.deny)
         results.append({**hit, "fetchable": fetchable})
     found_here = {"backend": connector.type, "results": results}
