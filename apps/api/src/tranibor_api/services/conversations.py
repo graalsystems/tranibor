@@ -75,6 +75,7 @@ from .conversation_turns import (
     compress_history,
     compression_threshold,
     forget_turn,
+    is_quoted,
     refuse_if_not_allowed,
     register_turn,
     retention_until,
@@ -429,11 +430,12 @@ def summary_of(record: AgentSessionRecord) -> ConversationSummary:
 
 
 def conversation_of(record: AgentSessionRecord) -> Conversation:
-    """The summary and what was said: the system message and the tool traffic stay out."""
+    """The summary and what was said: the system message, the tool traffic and the third-party text quoted as
+    data (S63-75) stay out."""
     said = [
         ConversationMessage(role=m["role"], content=str(m["content"]))
         for m in [*(record.archived_messages or []), *(record.messages or [])]
-        if m.get("role") in ("user", "assistant") and m.get("content")
+        if m.get("role") in ("user", "assistant") and m.get("content") and not is_quoted(m)
     ]
     return Conversation(**summary_of(record).model_dump(), context=record.context, messages=said)
 
