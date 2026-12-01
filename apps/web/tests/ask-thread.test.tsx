@@ -1,0 +1,238 @@
+// SPDX-License-Identifier: Apache-2.0
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AskThread } from "@/components/ask/ask-thread";
+import { Composer } from "@/components/ask/composer";
+import { ConversationView } from "@/components/assistants/conversation-view";
+import { ApiError } from "@/lib/api";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => "/conversations/c1" }));
+vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind", me: { memberships: [] } }) }));
+
+const mocks = vi.hoisted(() => ({
+  conversation: vi.fn(),
+  conversationActions: vi.fn(),
+  myAssistants: vi.fn(),
+  cancelTurn: vi.fn(),
+  conversationFeedback: vi.fn(),
+  confirmAction: vi.fn(),
+  refuseAction: vi.fn(),
+  memory: vi.fn(),
+  streamTurn: vi.fn(),
+  followTurn: vi.fn(),
+}));
+vi.mock("@/lib/assistants-api", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/assistants-api")>();
+  return { ...real, assistantsApi: { ...real.assistantsApi, ...mocks }, streamTurn: mocks.streamTurn, followTurn: mocks.followTurn };
+});
+
+const summary = { id: "c1", title: "Rates", agent: "analyst", agent_version: 1, status: "open", turns: 2, cost_usd: 0, created_at: "2026-11-10T08:00:00Z", last_activity_at: "2026-11-10T08:05:00Z" };
+const source = { n: 1, kind: "document", title: "Rate policy", version: "3", url: "https://docs.example.com/rate-policy", read_at: "2026-11-10T08:01:00Z" };
+const said = {
+  ...summary,
+  messages: [
+    { role: "user", content: "Why did rates move?" },
+    { role: "assistant", content: "Rates rose [1].", steps: [{ id: "s1", kind: "knowledge", label: "Searched the rate policy", state: "done" }], sources: [source], response: 1 },
+  ],
+};
+
+function wrap(ui: React.ReactNode) {
+  return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.conversationActions.mockResolvedValue({ items: [] });
+  mocks.myAssistants.mockResolvedValue({ items: [] });
+  mocks.memory.mockResolvedValue({ space: "s", scope: "user", kind: "facts", writes: "agent_proposes", subjects: [] });
+});
+
+afterEach(() => vi.useRealTimers());
+
+describe("the Composer", () => {
+  it("sends on Enter, keeps Shift+Enter for a new line, and sends nothing empty", () => {
+    const onSend = vi.fn();
+    render(<Composer onSend={onSend} />);
+    const box = screen.getByLabelText("Message");
+    fireEvent.change(box, { target: { value: "hello" } });
+    fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
+    expect(onSend).not.toHaveBeenCalled();
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(onSend).toHaveBeenCalledExactlyOnceWith("hello");
+    expect(box).toHaveValue("");
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(onSend).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows Stop instead of Send while a turn runs, and ignores Enter then", () => {
+    const onSend = vi.fn();
+    const onStop = vi.fn();
+    render(<Composer onSend={onSend} onStop={onStop} busy />);
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "next" } });
+    fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter" });
+    expect(onSend).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Send" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    expect(onStop).toHaveBeenCalledOnce();
+  });
+});
+
+describe("the thread", () => {
+  it("shows the steps and the numbered sources of an answer, with [n] pointing at its source", () => {
+    wrap(<AskThread id="c1" conversation={said as never} />);
+    expect(screen.getByLabelText("What I did")).toHaveTextContent("Searched the rate policy");
+    expect(screen.getByRole("link", { name: "Source 1" })).toHaveAttribute("href", "#m1-source-1");
+    const list = screen.getByLabelText("Sources");
+    expect(within(list).getByRole("link", { name: "Rate policy" })).toHaveAttribute("href", "https://docs.example.com/rate-policy");
+    expect(list.querySelector("#m1-source-1")).not.toBeNull();
+  });
+
+  it("does not link a source whose address is not safe", () => {
+    const unsafe = { ...said, messages: [said.messages[0], { ...said.messages[1], sources: [{ ...source, url: "javascript:alert(1)" }] }] };
+    wrap(<AskThread id="c1" conversation={unsafe as never} />);
+    expect(within(screen.getByLabelText("Sources")).queryByRole("link")).not.toBeInTheDocument();
+    expect(screen.getByText("Rate policy")).toBeInTheDocument();
+  });
+
+  it("shows the steps and sources as they stream, then the stored ones", async () => {
+    let finish: () => void = () => undefined;
+    mocks.streamTurn.mockImplementation(async (_id: string, _text: string, h: Record<string, (x: unknown) => void>) => {
+      h.onStep!({ id: "s1", kind: "search", label: "Searching your projects", state: "started" });
+      h.onStep!({ id: "s1", kind: "search", label: "Searching your projects", state: "done" });
+      h.onSource!(source);
+      h.onDelta!("Rates rose [1]");
+      await new Promise<void>((resolve) => (finish = resolve));
+      h.onDone!({ status: "completed" });
+    });
+    wrap(<AskThread id="c1" conversation={{ ...summary, messages: [] } as never} />);
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "why?" } });
+    fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter" });
+    expect(await screen.findByText("Searching your projects")).toBeInTheDocument();
+    expect(screen.getAllByLabelText("done")).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "Source 1" })).toHaveAttribute("href", "#live-source-1");
+    expect(mocks.streamTurn.mock.calls[0]![0]).toBe("c1");
+    await act(async () => finish());
+  });
+
+  it("puts a thumb on every answer, naming each by its number", async () => {
+    const two = { ...said, messages: [...said.messages, { role: "user", content: "And then?" }, { role: "assistant", content: "Flat.", response: 2 }] };
+    mocks.conversationFeedback.mockResolvedValue({});
+    wrap(<AskThread id="c1" conversation={two as never} />);
+    expect(screen.getAllByRole("button", { name: "Good answer" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Bad answer" })).toHaveLength(2);
+    fireEvent.click(screen.getAllByRole("button", { name: "Good answer" })[0]!);
+    fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
+    await waitFor(() => expect(mocks.conversationFeedback).toHaveBeenCalledWith("c1", { rating: "up", comment: null, response: 1 }));
+    expect(await screen.findByText("Thank you for your feedback.")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Good answer" })).toHaveLength(1);
+  });
+
+  it("copies an answer", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    wrap(<AskThread id="c1" conversation={said as never} />);
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    expect(writeText).toHaveBeenCalledWith("Rates rose [1].");
+    expect(await screen.findByRole("button", { name: "Copied" })).toBeInTheDocument();
+  });
+
+  it("retries the last answer by replacing the last exchange, and hides the replaced one meanwhile", async () => {
+    let finish: () => void = () => undefined;
+    mocks.streamTurn.mockImplementation(async () => {
+      await new Promise<void>((resolve) => (finish = resolve));
+    });
+    wrap(<AskThread id="c1" conversation={said as never} />);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(mocks.streamTurn).toHaveBeenCalledTimes(1));
+    expect(mocks.streamTurn).toHaveBeenCalledWith("c1", "Why did rates move?", expect.anything(), expect.anything(), { replaceLast: true });
+    expect(screen.queryByText("Rates rose", { exact: false })).not.toBeInTheDocument();
+    expect(screen.getAllByText("Why did rates move?")).toHaveLength(1);
+    await act(async () => finish());
+  });
+
+  it("edits only the last message of the person, and sends the edit as a replacement", async () => {
+    const two = { ...said, messages: [...said.messages, { role: "user", content: "And then?" }, { role: "assistant", content: "Flat.", response: 2 }] };
+    mocks.streamTurn.mockResolvedValue(undefined);
+    wrap(<AskThread id="c1" conversation={two as never} />);
+    expect(screen.getAllByRole("button", { name: "Edit" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const box = screen.getAllByLabelText("Message")[0]!;
+    expect(box).toHaveValue("And then?");
+    fireEvent.change(box, { target: { value: "And after that?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send again" }));
+    await waitFor(() => expect(mocks.streamTurn).toHaveBeenCalled());
+    expect(mocks.streamTurn).toHaveBeenCalledWith("c1", "And after that?", expect.anything(), expect.anything(), { replaceLast: true });
+  });
+
+  it("stops a running turn: aborts the stream and cancels it on the server, with no error shown", async () => {
+    mocks.cancelTurn.mockResolvedValue(summary);
+    mocks.streamTurn.mockImplementation(
+      (_i: string, _t: string, _h: unknown, signal: AbortSignal) =>
+        new Promise((_ok, reject) => signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")))),
+    );
+    wrap(<AskThread id="c1" conversation={{ ...summary, messages: [] } as never} />);
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "hi" } });
+    fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("button", { name: "Stop" }));
+    await waitFor(() => expect(mocks.cancelTurn).toHaveBeenCalledWith("c1"));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Stop" })).not.toBeInTheDocument());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
+describe("a turn this page did not start", () => {
+  it("is followed when the server lets us", async () => {
+    mocks.conversation.mockResolvedValue({ ...said, turn_lease_until: new Date(Date.now() + 60_000).toISOString() });
+    mocks.followTurn.mockResolvedValue(undefined);
+    wrap(<ConversationView id="c1" />);
+    await waitFor(() => expect(mocks.followTurn).toHaveBeenCalledTimes(1));
+    expect(mocks.followTurn.mock.calls[0]![0]).toBe("c1");
+  });
+
+  it("is read again every 2 s while the conversation says it is held, when /events answers 409, and its steps come from the messages", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const until = new Date(Date.now() + 60_000).toISOString();
+    const held = { ...summary, turn_lease_until: until, messages: [{ role: "user", content: "Why?" }] };
+    const settled = { ...said, turn_lease_until: null };
+    mocks.followTurn.mockRejectedValue(new ApiError(409, { title: "Conflict", detail: "runs on another replica" }));
+    // the first read opens the page; the polls follow
+    mocks.conversation.mockResolvedValueOnce(held).mockResolvedValueOnce(held).mockResolvedValueOnce(held).mockResolvedValue(settled);
+    wrap(<ConversationView id="c1" />);
+    await waitFor(() => expect(mocks.followTurn).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mocks.conversation).toHaveBeenCalledTimes(2));
+    expect(screen.getByText("An answer is on its way…")).toBeInTheDocument();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1900);
+    });
+    expect(mocks.conversation).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    expect(mocks.conversation).toHaveBeenCalledTimes(3);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(await screen.findByLabelText("What I did")).toHaveTextContent("Searched the rate policy");
+    expect(screen.queryByText("An answer is on its way…")).not.toBeInTheDocument();
+    const calls = mocks.conversation.mock.calls.length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(mocks.conversation.mock.calls.length, "the polling stopped once the hold was over").toBe(calls);
+  });
+});
+
+describe("what the person reads", () => {
+  it("says a proposal in plain words, with the exact request one click away", async () => {
+    mocks.conversation.mockResolvedValue({ ...said, org: "northwind" });
+    mocks.conversationActions.mockResolvedValue({
+      items: [{ id: "a1", conversation_id: "c1", kind: "write", need: "orders", operation: "place_order", arguments: { isin: "FR001" }, summary: "Buy 10 units of FR001", status: "proposed", created_at: "2026-11-10T08:00:00Z" }],
+    });
+    wrap(<ConversationView id="c1" />);
+    expect(await screen.findByText("Buy 10 units of FR001")).toBeInTheDocument();
+    expect(screen.getByText("I would like to make a change")).toBeInTheDocument();
+    expect(screen.getByText("Nothing changes until you decide.")).toBeInTheDocument();
+    expect(screen.getByText("Details")).toBeInTheDocument();
+  });
+});

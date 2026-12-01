@@ -1,0 +1,188 @@
+// SPDX-License-Identifier: Apache-2.0
+"use client";
+
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { connectLinksOf, type ConnectLink } from "@/lib/assistants";
+import { ApiError } from "@/lib/api";
+import {
+  assistantsApi,
+  followTurn,
+  streamTurn,
+  type AgentSource,
+  type AgentStep,
+  type Conversation,
+  type TurnHandlers,
+} from "@/lib/assistants-api";
+import { useMessages } from "@/lib/i18n";
+import { withSource } from "./source-list";
+import { withStep } from "./step-list";
+
+/** How often a turn that cannot be followed is looked at again. */
+export const POLL_MS = 2000;
+
+/** True while the conversation says a turn holds it. */
+export function isHeld(conversation: Pick<Conversation, "turn_lease_until"> | undefined): boolean {
+  const until = conversation?.turn_lease_until;
+  return !!until && Date.parse(until) > Date.now();
+}
+
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(timer);
+        resolve();
+      },
+      { once: true },
+    );
+  });
+}
+
+export interface TurnView {
+  /** What the person just said, shown before the server has it. */
+  pending: string | null;
+  /** True when this turn replaces the last exchange. */
+  replacing: boolean;
+  text: string;
+  steps: AgentStep[];
+  sources: AgentSource[];
+  busy: boolean;
+  /** A turn of another tab or replica is being followed or polled. */
+  following: boolean;
+  error: string | null;
+  missing: ConnectLink[];
+}
+
+const IDLE: TurnView = {
+  pending: null,
+  replacing: false,
+  text: "",
+  steps: [],
+  sources: [],
+  busy: false,
+  following: false,
+  error: null,
+  missing: [],
+};
+
+/**
+ * One conversation's turn, from this page or from elsewhere: sends it (or replaces the last exchange),
+ * shows its text, steps and sources as they stream, stops it, and follows a turn this page did not start.
+ * When the turn cannot be followed (`GET .../events` answers 409: another replica runs it) the conversation
+ * is read every 2 s while it says a turn holds it, and its steps are rebuilt from `messages[].steps`.
+ */
+export function useTurn(id: string): TurnView & {
+  send: (text: string, options?: { replaceLast?: boolean }) => Promise<void>;
+  stop: () => Promise<void>;
+  follow: () => Promise<void>;
+} {
+  const client = useQueryClient();
+  const { t } = useMessages();
+  const [view, setView] = useState<TurnView>(IDLE);
+  const abort = useRef<AbortController | null>(null);
+  const running = useRef(false);
+
+  useEffect(() => () => abort.current?.abort(), []);
+
+  const settle = useCallback(async () => {
+    await Promise.all([
+      client.invalidateQueries({ queryKey: ["conversation", id] }),
+      client.invalidateQueries({ queryKey: ["conversation-actions", id] }),
+      client.invalidateQueries({ queryKey: ["assistant-memory"] }),
+    ]);
+  }, [client, id]);
+
+  const handlers = useCallback(
+    (acc: { text: string }): TurnHandlers => ({
+      onDelta: (chunk) => {
+        acc.text += chunk;
+        setView((v) => ({ ...v, text: acc.text }));
+      },
+      onDone: (answer) => {
+        setView((v) => ({
+          ...v,
+          error: answer.status === "failed" ? t("ask.failed") : v.error,
+          missing: connectLinksOf(acc.text || answer.output_text || "", answer.missing_accounts ?? []),
+        }));
+      },
+      onError: (message) => setView((v) => ({ ...v, error: message })),
+      onStep: (step) => setView((v) => ({ ...v, steps: withStep(v.steps, step) })),
+      onSource: (source) => setView((v) => ({ ...v, sources: withSource(v.sources, source) })),
+      onProposal: () => void client.invalidateQueries({ queryKey: ["conversation-actions", id] }),
+    }),
+    [client, id, t],
+  );
+
+  const send = useCallback(
+    async (text: string, options: { replaceLast?: boolean } = {}) => {
+      if (running.current) return;
+      running.current = true;
+      const controller = new AbortController();
+      abort.current = controller;
+      setView({ ...IDLE, pending: text, replacing: !!options.replaceLast, busy: true });
+      try {
+        await streamTurn(id, text, handlers({ text: "" }), controller.signal, options);
+      } catch (cause) {
+        if (!(cause instanceof DOMException && cause.name === "AbortError")) {
+          setView((v) => ({ ...v, error: cause instanceof Error ? cause.message : t("ask.turnFailed") }));
+        }
+      } finally {
+        running.current = false;
+        setView((v) => ({ ...IDLE, error: v.error, missing: v.missing }));
+        await settle();
+      }
+    },
+    [handlers, id, settle, t],
+  );
+
+  const poll = useCallback(
+    async (signal: AbortSignal) => {
+      while (!signal.aborted) {
+        const conversation = await assistantsApi.conversation(id);
+        client.setQueryData(["conversation", id], conversation);
+        if (!isHeld(conversation)) return;
+        await sleep(POLL_MS, signal);
+      }
+    },
+    [client, id],
+  );
+
+  const follow = useCallback(async () => {
+    if (running.current) return;
+    running.current = true;
+    const controller = new AbortController();
+    abort.current = controller;
+    setView({ ...IDLE, following: true });
+    try {
+      try {
+        await followTurn(id, handlers({ text: "" }), controller.signal);
+      } catch (cause) {
+        if (!(cause instanceof ApiError && cause.status === 409)) throw cause;
+        // Another replica runs the turn: read the conversation again until it lets go of it.
+        await poll(controller.signal);
+      }
+    } catch (cause) {
+      if (!(cause instanceof DOMException && cause.name === "AbortError")) {
+        setView((v) => ({ ...v, error: cause instanceof Error ? cause.message : t("ask.turnFailed") }));
+      }
+    } finally {
+      running.current = false;
+      setView((v) => ({ ...IDLE, error: v.error }));
+      await settle();
+    }
+  }, [handlers, id, poll, settle, t]);
+
+  const stop = useCallback(async () => {
+    abort.current?.abort();
+    try {
+      await assistantsApi.cancelTurn(id);
+    } catch {
+      // the turn may have ended already: nothing to stop
+    }
+  }, [id]);
+
+  return { ...view, send, stop, follow };
+}

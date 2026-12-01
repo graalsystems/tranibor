@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: Apache-2.0
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { ConversationView } from "@/components/assistants/conversation-view";
+import { en } from "@/lib/i18n/en";
+import { fr } from "@/lib/i18n/fr";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => "/conversations/c1" }));
+vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind", me: { memberships: [] } }) }));
+
+const mocks = vi.hoisted(() => ({
+  conversation: vi.fn(),
+  conversationActions: vi.fn(),
+  myAssistants: vi.fn(),
+  memory: vi.fn(),
+}));
+vi.mock("@/lib/assistants-api", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/assistants-api")>();
+  return { ...real, assistantsApi: { ...real.assistantsApi, ...mocks } };
+});
+
+/** ADR 0236 §6: the words an end user never reads on an Ask surface. */
+export const BANNED_EN = ["installations?", "agents?", "slugs?", "models?", "turns?", "tokens?", "USD", "needs?", "operations?", "bindings?", "launch(?:es|ed|ing)?", "scopes?", "workflow versions?", "raw JSON", "JSON"];
+export const BANNED_FR = ["installations?", "agents?", "slugs?", "modèles?", "tours?", "jetons?", "tokens?", "USD", "besoins?", "opérations?", "liaisons?", "lancements?", "périmètres?", "versions? de workflow", "JSON"]; // lang: fr-ok
+
+const found = (words: string[], text: string) => words.filter((w) => new RegExp(`(?<![\\p{L}])${w}(?![\\p{L}])`, "iu").test(text));
+
+describe("banned words on the Ask surfaces", () => {
+  it("are in no message of the Ask catalogue, in English or in French", () => {
+    for (const [catalogue, words] of [[en, BANNED_EN], [fr, BANNED_FR]] as const) {
+      for (const [key, value] of Object.entries(catalogue)) {
+        if (!key.startsWith("ask.")) continue;
+        expect(found(words, value), `${key}: ${value}`).toEqual([]);
+      }
+    }
+  });
+
+  it("catches a banned word (the check is not vacuous)", () => {
+    expect(found(BANNED_EN, "The assistant needs a new token")).toEqual(["tokens?", "needs?"]);
+    expect(found(BANNED_EN, "Nothing changes until you decide.")).toEqual([]);
+  });
+
+  it("are not on the screen of a discussion with an answer, its sources and a proposed change", async () => {
+    mocks.myAssistants.mockResolvedValue({ items: [] });
+    mocks.memory.mockResolvedValue({ space: "s", scope: "user", kind: "facts", writes: "agent_proposes", subjects: [] });
+    mocks.conversation.mockResolvedValue({
+      id: "c1", title: "Rates", agent: "analyst", agent_version: 1, status: "open", turns: 2, cost_usd: 0.12, created_at: "2026-11-10T08:00:00Z", last_activity_at: "2026-11-10T08:05:00Z",
+      messages: [
+        { role: "user", content: "Why did rates move?" },
+        { role: "assistant", content: "Rates rose [1].", response: 1, steps: [{ id: "s", kind: "knowledge", label: "Searched the rate policy", state: "done" }], sources: [{ n: 1, kind: "document", title: "Rate policy", url: "https://docs.example.com/p", read_at: "2026-11-10T08:01:00Z" }] },
+      ],
+    });
+    const proposal = (kind: string) => ({ id: kind, conversation_id: "c1", kind, need: "orders", operation: "place_order", target: { project: "alpha", workflow: "review" }, arguments: { isin: "FR001", quantity: 10 }, summary: `Do ${kind}`, status: "proposed", created_at: "2026-11-10T08:00:00Z" });
+    mocks.conversationActions.mockResolvedValue({ items: [proposal("write"), proposal("launch")] });
+    const { container } = render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <ConversationView id="c1" />
+      </QueryClientProvider>,
+    );
+    await screen.findByText("Do launch");
+    fireEvent.click(screen.getAllByRole("button", { name: "Bad answer" })[0]!);
+    await waitFor(() => expect(screen.getByLabelText("Comment")).toBeInTheDocument());
+    const labels = [...container.querySelectorAll("[aria-label],[placeholder],[title]")].map((e) => `${e.getAttribute("aria-label") ?? ""} ${e.getAttribute("placeholder") ?? ""} ${e.getAttribute("title") ?? ""}`);
+    const text = `${container.textContent ?? ""} ${labels.join(" ")}`
+      .replace("Do launch", "")
+      .replace("Do write", "");
+    expect(found(BANNED_EN, text)).toEqual([]);
+  });
+});
