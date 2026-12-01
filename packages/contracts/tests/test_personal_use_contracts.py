@@ -150,6 +150,26 @@ def test_a_personal_installation_signs_in_without_a_password_by_door() -> None:
         assert _operation(operation_id)["security"] == [{"session": []}], operation_id
     pairing = _operation("createMyDevicePairing")
     assert "step_up_required" in pairing["responses"]["401"]["description"]
+    # Adding or removing a passkey takes a sign-in less than 10 minutes old too (S89-14), and the 401 says how
+    # the door authenticates again: a passkey on the relay door (the only one that registers), a new owner
+    # ticket on the loopback door (where a passkey is also removed).
+    doors = {
+        "startMyPasskeyRegistration": ("POST /api/v1/auth/passkey",),
+        "registerMyPasskey": ("POST /api/v1/auth/passkey",),
+        "deleteMyPasskey": ("POST /api/v1/auth/passkey", "tranibor local open"),
+    }
+    for operation_id, ways in doors.items():
+        operation = _operation(operation_id)
+        unauthorized = operation["responses"]["401"]
+        assert "$ref" not in unauthorized, operation_id
+        for words in ("step_up_required", "10 minutes", *ways):
+            assert words in unauthorized["description"], (operation_id, words)
+        assert unauthorized["content"] == {
+            "application/problem+json": {"schema": {"$ref": "#/components/schemas/Problem"}}
+        }, operation_id
+        assert "step_up_required" in operation["description"], operation_id
+    # Deleting a passkey ends the sessions it opened and those it last re-authenticated.
+    assert "last re-authenticated" in _operation("deleteMyPasskey")["description"]
     assert _valid("AuthMethods", {"posture": "personal", "door": "loopback", "methods": ["owner"]})
     assert _valid("AuthMethods", {"posture": "organisation", "door": None, "methods": ["identity_provider"]})
     assert not _valid("AuthMethods", {"posture": "personal", "methods": ["password"]})

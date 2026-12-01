@@ -4,6 +4,18 @@
  * go once signed in.
  */
 
+/**
+ * What a step-up names on the loopback door: a new owner ticket (`freshness.OWNER_REAUTH` in the API). It is a
+ * command run on the computer, not a page: there is nowhere to send the browser, so the caller says it.
+ */
+export const OWNER_REAUTH = "tranibor local open";
+
+/** A 401 `step_up_required` answered by a new owner ticket, on the loopback door (ADR 0242 §4). */
+export function asksForOwnerTicket(problem: { errors?: unknown[] }): boolean {
+  const first = (problem.errors ?? [])[0] as { error?: string; reauth?: string } | undefined;
+  return first?.error === "step_up_required" && first.reauth === OWNER_REAUTH;
+}
+
 /** A compact JWS: three base64url parts. */
 const COMPACT_JWS = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 

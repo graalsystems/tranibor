@@ -15,6 +15,7 @@ import {
   requestOptions,
   toBase64url,
 } from "@/lib/passkeys";
+import { asksForOwnerTicket, OWNER_REAUTH } from "@/lib/owner-sign-in";
 import { DEFAULT_SERVED_THEME } from "@/lib/served-theme";
 import type { AuthMethods, Passkey } from "@/lib/types";
 
@@ -181,6 +182,13 @@ describe("WebAuthn's JSON and buffers", () => {
     );
     expect(asksForPasskey({ errors: [] })).toBe(false);
   });
+
+  it("knows a step-up that names a new owner ticket", () => {
+    expect(OWNER_REAUTH).toBe("tranibor local open");
+    expect(asksForOwnerTicket({ errors: [{ error: "step_up_required", reauth: OWNER_REAUTH }] })).toBe(true);
+    expect(asksForOwnerTicket({ errors: [{ error: "step_up_required", reauth: PASSKEY_REAUTH }] })).toBe(false);
+    expect(asksForOwnerTicket({ errors: [{ error: "forbidden", reauth: OWNER_REAUTH }] })).toBe(false);
+  });
 });
 
 describe("My account › Passkeys", () => {
@@ -238,6 +246,52 @@ describe("My account › Passkeys", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Remove the passkey" }));
     await waitFor(() => expect(api.deleteMyPasskey).toHaveBeenCalledWith("pk-1"));
     expect(await screen.findByText("No passkey yet.")).toBeTruthy();
+  });
+
+  /** A removal the API refuses with a step-up naming `reauth`, through the real `api.deleteMyPasskey`. */
+  async function removeWithAStaleSignIn(methods: AuthMethods, reauth: string) {
+    const { api: real } = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
+    const { assign } = at("/account/passkeys");
+    const fetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          title: "Authentication too old",
+          detail: "removing a passkey needs an authentication less than 10 min old; yours is 25 min old",
+          errors: [{ error: "step_up_required", reauth }],
+        }),
+        { status: 401 },
+      ),
+    );
+    vi.stubGlobal("fetch", fetch);
+    vi.mocked(api.authMethods).mockResolvedValue(methods);
+    vi.mocked(api.listMyPasskeys).mockResolvedValue({ items: [MINE] });
+    vi.mocked(api.deleteMyPasskey).mockImplementation((id) => real.deleteMyPasskey(id));
+    render(withQueries(<PasskeysPage />));
+    const row = await screen.findByTestId("passkey");
+    fireEvent.click(within(row).getByRole("button", { name: "Remove" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Remove the passkey" }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(fetch.mock.calls[0]).toEqual(["/api/v1/me/passkeys/pk-1", expect.objectContaining({ method: "DELETE" })]);
+    return { assign, row };
+  }
+
+  it("on the computer, a stale sign-in is told to run `tranibor local open`, and stays on the page", async () => {
+    const { assign, row } = await removeWithAStaleSignIn(LOOPBACK, "tranibor local open");
+    await within(row).findByRole("alert");
+    // A personal installation has no identity provider: its re-authentication route answers 404.
+    expect(assign).not.toHaveBeenCalled();
+    expect(within(row).getByText("tranibor local open")).toBeTruthy();
+    expect(row.textContent).toContain("Removing a passkey needs a sign-in less than ten minutes old");
+    // The passkey is still listed, and removed again once signed in afresh.
+    expect(within(row).getByRole("button", { name: "Remove the passkey" })).toBeTruthy();
+  });
+
+  it("through the relay, a stale sign-in confirms with a passkey, then comes back to the page", async () => {
+    const { assign } = await removeWithAStaleSignIn(RELAY, PASSKEY_REAUTH);
+    await waitFor(() =>
+      expect(assign).toHaveBeenCalledWith("https://me.relay.example/login?reauth=passkey&next=%2Faccount%2Fpasskeys"),
+    );
+    expect(assign).toHaveBeenCalledTimes(1);
   });
 
   it("says an organisation's installation has no passkeys", async () => {
@@ -338,6 +392,23 @@ describe("a step-up through the relay", () => {
     );
     await expect(request("/x", { method: "POST" })).rejects.toMatchObject({ status: 401 });
     expect(String(assign.mock.calls[0]![0])).toContain("/api/v1/auth/login?redirect_to=%2Fprojects%2Fp1&reauth=1");
+  });
+
+  it("on the computer, goes nowhere: a new owner ticket is a command, and the caller says so", async () => {
+    const { assign } = at("/projects/p1/actions");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ errors: [{ error: "step_up_required", reauth: "tranibor local open" }] }), {
+          status: 401,
+        }),
+      ),
+    );
+    const refusal = await request("/projects/p1/actions/a1/decision", { method: "POST" }).catch((error: unknown) => error);
+    expect(refusal).toBeInstanceOf(ApiError);
+    expect(asksForOwnerTicket((refusal as ApiError).problem)).toBe(true);
+    // Not `/api/v1/auth/login?reauth=1`: a personal installation has no identity provider, that route is a 404.
+    expect(assign).not.toHaveBeenCalled();
   });
 });
 

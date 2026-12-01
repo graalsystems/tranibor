@@ -7,6 +7,7 @@
  */
 import { type CliManifest, MANIFEST_PATH } from "./cli-download";
 import { clearEmbedToken, embedHeaders, isFrameSession } from "./embed-token";
+import { asksForOwnerTicket } from "./owner-sign-in";
 import { asksForPasskey } from "./passkeys";
 import type {
   Action,
@@ -486,9 +487,13 @@ function asksForReauthentication(problem: { errors?: unknown[] }): boolean {
 
 function versLaReauthentification(problem: { errors?: unknown[] }): void {
   if (typeof window === "undefined") return;
+  // On a personal installation's loopback door the way is a new owner ticket (ADR 0242 §4), a command run on the
+  // computer (`tranibor local open`): there is no page to go to, and the identity provider's route answers 404
+  // there. The caller shows the refusal, as My account › Devices and › Passkeys do.
+  if (asksForOwnerTicket(problem)) return;
   const ici = window.location.pathname + window.location.search;
-  // On a personal installation's relay door the way to authenticate again is a passkey (ADR 0242 §4): the
-  // sign-in page asks for it, then comes back here. Elsewhere, the identity provider's re-authentication.
+  // On its relay door the way to authenticate again is a passkey: the sign-in page asks for it, then comes back
+  // here. Elsewhere, the identity provider's re-authentication.
   const target = asksForPasskey(problem)
     ? `/login?reauth=passkey&next=${encodeURIComponent(ici)}`
     : api.loginUrl(ici, undefined, true);
@@ -753,7 +758,9 @@ export const api = {
     request<Passkey>("/me/passkeys", { method: "POST", body: JSON.stringify({ name, credential }) }),
   /**
    * Deletes one of the caller's passkeys: every session it opened or last re-authenticated ends with it, this one
-   * included. Like a registration, it takes a sign-in less than 10 minutes old (a 401 `step_up_required` else).
+   * included. Like a registration, it takes a sign-in less than 10 minutes old, else a 401 `step_up_required`:
+   * through the relay it sends the browser to confirm with a passkey and come back; on the computer it names a new
+   * owner ticket (`tranibor local open`), which the page says, since there is no page to go to.
    */
   deleteMyPasskey: (id: string) => request<void>(`/me/passkeys/${encodeURIComponent(id)}`, { method: "DELETE" }),
   /**

@@ -176,13 +176,19 @@ paths:
         bound to the relay's hostname: a person who changes relays registers theirs again. 404 on the loopback door,
         whose origin is not the RP ID's, and outside the personal posture. 409 for a credential already
         registered. 422 for a registration that does not verify (a foreign origin, no user verification, a
-        challenge not issued to this session, used or expired).
+        challenge not issued to this session, used or expired). 401 `step_up_required` for an authentication
+        older than 10 minutes, checked again here after the options: nothing is registered.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/PasskeyRegistration" } } }
       responses:
         "201": { description: Registered, content: { application/json: { schema: { $ref: "#/components/schemas/Passkey" } } } }
-        "401": { $ref: "#/components/responses/Unauthorized" }
+        "401":
+          description: >-
+            Not signed in, not a console session, or a fresh authentication is needed: `errors` holds
+            `step_up_required`, whose `reauth` is `POST /api/v1/auth/passkey` (the relay door's re-authentication),
+            and `detail` says that registering a passkey needs an authentication less than 10 minutes old
+          content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/ValidationError" }
@@ -196,10 +202,16 @@ paths:
         A challenge of at least 128 bits, issued to this session, taken once and valid 5 minutes, for the relay's
         hostname as RP ID, with user verification required and the caller's passkeys excluded. The browser passes
         `public_key` to `navigator.credentials.create` and posts the result to `registerMyPasskey`. 404 on the
-        loopback door and outside the personal posture.
+        loopback door and outside the personal posture. 401 `step_up_required` for an authentication older than
+        10 minutes, as a pairing's (ADR 0242 §3-4): no challenge is issued.
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PasskeyRegistrationOptions" } } } }
-        "401": { $ref: "#/components/responses/Unauthorized" }
+        "401":
+          description: >-
+            Not signed in, not a console session, or a fresh authentication is needed: `errors` holds
+            `step_up_required`, whose `reauth` is `POST /api/v1/auth/passkey` (the relay door's re-authentication),
+            and `detail` says that registering a passkey needs an authentication less than 10 minutes old
+          content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
         "404": { $ref: "#/components/responses/NotFound" }
   /me/passkeys/{id}:
     parameters:
@@ -210,12 +222,20 @@ paths:
       security: [{ session: [] }]
       summary: Delete one of the caller's passkeys, and end the sessions it opened (ADR 0242 §4)
       description: >-
-        From its next request, every session the passkey opened is refused, as `endMySession` ends one; the session
-        this request came with is ended too when the passkey opened it. Audited as `passkey.delete`. On either
-        door. 404 for another person's passkey, for an unknown one, and outside the personal posture.
+        From its next request, every session the passkey opened or last re-authenticated is refused, as
+        `endMySession` ends one; the session this request came with is ended too when the passkey opened or last
+        re-authenticated it. Audited as `passkey.delete`. On either door, from a console session whose
+        authentication is less than 10 minutes old, as a registration: 401 `step_up_required` else, and nothing is
+        deleted. 404 for another person's passkey, for an unknown one, and outside the personal posture.
       responses:
         "204": { description: Deleted }
-        "401": { $ref: "#/components/responses/Unauthorized" }
+        "401":
+          description: >-
+            Not signed in, not a console session, or a fresh authentication is needed: `errors` holds
+            `step_up_required`, and `detail` says that removing a passkey needs an authentication less than 10
+            minutes old. Its `reauth` names the door's way: `POST /api/v1/auth/passkey` on the relay door, a new
+            owner ticket (`tranibor local open`, a command run on the computer) on the loopback door
+          content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
         "404": { $ref: "#/components/responses/NotFound" }
   /auth/login:
     get:

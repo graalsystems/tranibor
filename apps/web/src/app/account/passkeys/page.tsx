@@ -10,6 +10,7 @@ import { PageHeader } from "@/components/page-header";
 import { Button, Card, ErrorNote, Input, ReadState } from "@/components/ui";
 import { api, ApiError, IS_MOCK } from "@/lib/api";
 import { relative, shortDate } from "@/lib/format";
+import { asksForOwnerTicket } from "@/lib/owner-sign-in";
 import { ceremonyFailure, createCredential, passkeysSupported } from "@/lib/passkeys";
 import type { Passkey } from "@/lib/types";
 
@@ -20,8 +21,10 @@ import type { Passkey } from "@/lib/types";
  * recent sign-in. It is made for the relay's hostname, so it is registered from a browser that reaches the
  * installation through the relay (a phone paired from the computer, My account › Devices): on the computer's
  * own address the page lists and removes them, and says where to add one. Adding or removing one takes a sign-in
- * less than 10 minutes old (the API's step-up sends the person to confirm it is them first). Removing a passkey
- * signs out every session it opened or last confirmed. The demo mode simulates the relay door.
+ * less than 10 minutes old: through the relay, the API's step-up sends the person to confirm with a passkey, then
+ * back here; on the computer, where the way is a new owner ticket, a command, the removal says to run
+ * `tranibor local open` and stays on the page. Removing a passkey signs out every session it opened or last
+ * confirmed. The demo mode simulates the relay door.
  */
 export default function PasskeysPage() {
   const queryClient = useQueryClient();
@@ -156,6 +159,11 @@ function AddPasskey({ onAdded }: { onAdded: () => Promise<unknown> }) {
   );
 }
 
+/** A removal refused on the computer for a stale sign-in: the way back is a command, which the confirmation names. */
+const STALE_ON_THE_COMPUTER =
+  "Removing a passkey needs a sign-in less than ten minutes old. Run `tranibor local open` on this computer, then " +
+  "remove it again.";
+
 function PasskeyRow({ passkey, onRemoved }: { passkey: Passkey; onRemoved: () => Promise<unknown> }) {
   const facts = [
     `added ${shortDate(passkey.created_at)}`,
@@ -173,7 +181,15 @@ function PasskeyRow({ passkey, onRemoved }: { passkey: Passkey; onRemoved: () =>
         question={`Remove the passkey “${passkey.name}”? It no longer signs you in, and every session it opened or last confirmed is signed out, this one too if it did.`}
         confirmer="Remove the passkey"
         action={async () => {
-          await api.deleteMyPasskey(passkey.id);
+          try {
+            await api.deleteMyPasskey(passkey.id);
+          } catch (failure) {
+            // Through the relay, `request` has already sent the browser to confirm with a passkey.
+            if (failure instanceof ApiError && failure.status === 401 && asksForOwnerTicket(failure.problem)) {
+              throw new Error(STALE_ON_THE_COMPUTER);
+            }
+            throw failure;
+          }
           await onRemoved();
         }}
       >
