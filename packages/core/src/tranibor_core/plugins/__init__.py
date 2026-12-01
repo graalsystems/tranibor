@@ -281,7 +281,9 @@ def _check_fake(doc: dict[str, Any], ref: str, problems: list[str]) -> None:
         return
     reached = {env: name for name, env in configuration_variables(doc).items()}
     for env in sorted(fake.get("env") or {}):
-        if env.startswith(("TRANIBOR_", "CHOREGOS_")):  # compat-ok, former name, read until 0.32.0 (ADR 0226)
+        # The former prefix stays the platform's after ADR 0176 R4 closed (0.32.0): an earlier server image
+        # may still read it.
+        if env.startswith(("TRANIBOR_", "CHOREGOS_")):  # compat-ok
             problems.append(f"{ref}: fake variable `{env}` is the platform's (`TRANIBOR_*`)")
         elif env in reached:
             problems.append(

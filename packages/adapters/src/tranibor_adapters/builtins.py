@@ -697,8 +697,7 @@ def _register_memory_and_gateways() -> None:
             tenant=cfg.get("tenant"),
             read_timeout_ms=int(cfg.get("read_timeout_ms", 300)),
             # Off until the deployment runs an Ecphoria that confines the by-id tools to a tenant. The
-            # chart sets it for its embedded memory (#2388); the former name is adopted under this one
-            # (`tranibor_contracts.env`, ADR 0226).
+            # chart sets it for its embedded memory (#2388).
             scoped_by_id=_truthy(cfg.get("scoped_by_id", _env("TRANIBOR_MEMORY_SCOPED_BY_ID", ""))),
         )
     )

@@ -21,7 +21,6 @@ from typing import Any, ClassVar
 
 from tranibor_contracts import STAGE_RESULT_SCHEMA, ArtifactDisplay, ContextPack, StageInput
 from tranibor_contracts.delivery import repository_of
-from tranibor_contracts.env import with_legacy
 
 from . import run_dir, safe_files
 from .config import agent_base_environment
@@ -811,4 +810,4 @@ def workspace_env(stage_input: StageInput, extra: dict[str, Any] | None = None) 
         "TRANIBOR_ALLOWED_PATHS": ":".join(stage_input.allowed_paths),
     }
     env.update({k: str(v) for k, v in (extra or {}).items()})
-    return with_legacy(env)
+    return env

@@ -18,13 +18,14 @@ from tranibor_core.publishing import PUBLISHING
 #: environment from the run's Secret (#519, #523, ADR 0062). `agent_sandbox` keeps the token in
 #: memory and puts the other two in the environment its assignment carries.
 RUN_VARIABLE_PREFIX = "TRANIBOR_RUN_"
-#: The former spelling (ADR 0176 R4): the executors put both in the runner's environment during the window,
-#: and both are credentials.
+#: The former spelling (ADR 0176 R4). Nothing reads or writes it since 0.32.0, but a worker of 0.31.x (a
+#: rolling upgrade) still puts both spellings in the runner's environment, and both are credentials: left
+#: out of every process the runner starts all the same, the former run id included.
 LEGACY_RUN_VARIABLE_PREFIX = "CHOREGOS_RUN_"  # compat-ok
 #: The run's variables that are not credentials: what a process the runner starts may inherit.
 #: Every other `TRANIBOR_RUN_*` variable is taken for a credential, so that a new one is kept out
 #: of the agent's reach until somebody decides otherwise here.
-INHERITABLE_RUN_VARIABLES = frozenset({"TRANIBOR_RUN_ID", "CHOREGOS_RUN_ID"})  # compat-ok
+INHERITABLE_RUN_VARIABLES = frozenset({"TRANIBOR_RUN_ID"})
 
 
 def agent_base_environment(environ: Mapping[str, str] | None = None) -> dict[str, str]:

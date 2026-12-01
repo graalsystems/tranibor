@@ -359,7 +359,9 @@ class HostedSourceDto(Dto):
 
 #: The runner's loopback listeners (model, MCP, egress): a hosted container cannot take them.
 LOOPBACK_PORTS = frozenset({4001, 4002, 4003})
-#: What a version's `env` cannot set: the platform's, the model SDKs' and the proxy variables.
+#: What a version's `env` cannot set: the platform's, the model SDKs' and the proxy variables. The former
+#: prefix stays reserved after ADR 0176 R4 closed (0.32.0): an agent image built on an earlier SDK may
+#: still read the former names, and a version must not shadow the platform's variables through it.
 RESERVED_ENV_PREFIXES = ("TRANIBOR_", "CHOREGOS_", "FOUNDRY_", "OPENAI_", "ANTHROPIC_", "AZURE_")  # compat-ok
 #: The managed-identity variables too (S41-19): with `IDENTITY_SERVER_THUMBPRINT` beside the
 #: platform's `IDENTITY_*`, azure-identity speaks Service Fabric's protocol instead of App Service's;

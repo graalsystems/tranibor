@@ -1,26 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The former `CHOREGOS_*` environment variables, still read as `TRANIBOR_*` (ADR 0176, R4).
+"""The former `CHOREGOS_*` environment variables are no longer read (ADR 0176 R4, closed in 0.32.0).
 
-`TRANIBOR_<NAME>` is the name; `CHOREGOS_<NAME>` is its fallback for the deprecation window. This is the
-one place that knows both, so no other module does:
+`TRANIBOR_<NAME>` is the only name a process of the platform reads, and the only one it hands to another
+process (a run's, a job's, an agent's, a plugin server's). From 0.27.17 to 0.31.x a `CHOREGOS_<NAME>` was
+adopted under the new name when a package was imported; that adoption is gone, and nothing gives a
+former variable's value to anything.
 
-* `adopt_legacy_environment` runs when a package of the platform is imported (before any setting is
-  read). A process that has only `CHOREGOS_X` gets `TRANIBOR_X` with its value, and one warning per
-  variable naming the new name (never the value). When both are set and differ, `TRANIBOR_X` wins and
-  the warning says so. Every reader, a settings class, an `os.environ` read, a child process, then sees
-  the new name only, whoever set the old one (a values file, a `.env`, an image's `ENV`).
-* `with_legacy` is for what the platform hands to another process (a run's variables, a job's, an
-  agent's): the receiver may be an older image or a script that reads the old name, so both are given.
-* `is_platform_variable` is for the places that refuse or hide the platform's own variables (a plugin's
-  `env`, an agent's): both prefixes count.
+Left in a deployment (a values file, a `.env`, an image's `ENV`), a former variable would now be ignored
+without a word, the setting it carried silently back to its default. `report_former_variables` runs when
+a package of the platform is imported and says so, once per variable and process, naming the variable to
+set (never the value). It changes nothing.
 
 A Kubernetes service link is not an old setting (#2057, #2084): a Service named `choregos-pg` gives every
 pod of its namespace that does not set `enableServiceLinks: false` `CHOREGOS_PG_SERVICE_HOST`,
-`CHOREGOS_PG_PORT=tcp://...` and the like. The chart's pods turn them off; `adopt_legacy_environment`
-also leaves alone whatever has their shape (`is_service_link`), so another installer's Services neither
-warn nor give a future `TRANIBOR_<SERVICE>_PORT` setting a `tcp://` value.
-
-The fallback is removed in the minor that follows the removal of the import shims (ADR 0176 point 5).
+`CHOREGOS_PG_PORT=tcp://...` and the like. Whatever has their shape (`is_service_link`) is not reported.
 """
 
 from __future__ import annotations
@@ -28,37 +21,24 @@ from __future__ import annotations
 import logging
 import os
 import re
-from collections.abc import Mapping, MutableMapping, Sequence
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
 
-__all__ = [
-    "LEGACY_PREFIX",
-    "PREFIX",
-    "PREFIXES",
-    "adopt_legacy_environment",
-    "adopted",
-    "is_platform_variable",
-    "is_service_link",
-    "with_legacy",
-    "with_legacy_entries",
-]
+__all__ = ["FORMER_PREFIX", "PREFIX", "is_service_link", "report_former_variables"]
 
 PREFIX = "TRANIBOR_"
-LEGACY_PREFIX = "CHOREGOS_"  # compat-ok
-PREFIXES = (PREFIX, LEGACY_PREFIX)
+FORMER_PREFIX = "CHOREGOS_"  # compat-ok
 
 _log = logging.getLogger("tranibor.env")
 #: The variables already reported in this process: one warning each, however many packages import.
 _reported: set[str] = set()
 
-
 #: The names Kubernetes gives a Service's link variables, whatever their value.
 _SERVICE_LINK_NAME = re.compile(
     r"_SERVICE_HOST$|_SERVICE_PORT(_[A-Z0-9_]+)?$|_PORT_[0-9]+_(TCP|UDP|SCTP)(_PROTO|_PORT|_ADDR)?$"
 )
-#: `<SERVICE>_PORT` is a link by its value only: in the egress proxy's pod, `CHOREGOS_EGRESS_PORT=3128`
-#: is the chart's setting, and in every other pod `CHOREGOS_EGRESS_PORT=tcp://10.43.0.9:3128` its link.
+#: `<SERVICE>_PORT` is a link by its value only: `<SERVICE>_PORT=3128` may be a setting, and
+#: `<SERVICE>_PORT=tcp://10.43.0.9:3128` is a link.
 _SERVICE_LINK_URL = re.compile(r"^(tcp|udp|sctp)://")
 
 
@@ -67,11 +47,6 @@ def is_service_link(name: str, value: str) -> bool:
     if _SERVICE_LINK_NAME.search(name):
         return True
     return name.endswith("_PORT") and bool(_SERVICE_LINK_URL.match(value))
-
-
-def is_platform_variable(name: str) -> bool:
-    """Whether `name` is one of the platform's own, under either prefix."""
-    return name.startswith(PREFIXES)
 
 
 def _dotenv(path: Path) -> dict[str, str]:
@@ -84,62 +59,19 @@ def _dotenv(path: Path) -> dict[str, str]:
         return {}
 
 
-def adopt_legacy_environment(
-    environ: MutableMapping[str, str] | None = None, dotenv: Mapping[str, str] | None = None
+def report_former_variables(
+    environ: Mapping[str, str] | None = None, dotenv: Mapping[str, str] | None = None
 ) -> list[str]:
-    """Give each `CHOREGOS_X` of the environment (and of the working directory's `.env`) its `TRANIBOR_X`.
-
-    Returns the names adopted or overridden this call (empty once everything has been reported).
-    """
-    target = os.environ if environ is None else environ
+    """Warn about each `CHOREGOS_X` of the environment (and of the working directory's `.env`): it is not
+    read, `TRANIBOR_X` is. Returns the former names reported this call; reads and writes nothing else."""
+    source = os.environ if environ is None else environ
     file_values = _dotenv(Path(".env")) if dotenv is None and environ is None else dict(dotenv or {})
-    seen = {**file_values, **target}  # an environment variable beats the file, as the settings classes do
-    touched: list[str] = []
-    for name, value in seen.items():
-        if not name.startswith(LEGACY_PREFIX) or is_service_link(name, value):
+    reported: list[str] = []
+    for name, value in sorted({**file_values, **source}.items()):
+        if not name.startswith(FORMER_PREFIX) or is_service_link(name, value) or name in _reported:
             continue
-        new = PREFIX + name[len(LEGACY_PREFIX) :]
-        if new in seen:
-            if seen[new] != value and new not in _reported:
-                _reported.add(new)
-                _log.warning("%s and %s are both set and differ; %s is used", new, name, new)
-                touched.append(new)
-            continue
-        target[new] = value
-        if new not in _reported:
-            _reported.add(new)
-            _log.warning("%s is deprecated: set %s instead (its value is used as it is)", name, new)
-            touched.append(new)
-    return touched
-
-
-def adopted(env: Mapping[str, str]) -> dict[str, str]:
-    """`env` with, for each `CHOREGOS_X`, a `TRANIBOR_X` of the same value (unless one is given): what
-    `adopt_legacy_environment` does to a process, for a mapping a caller builds itself."""
-    both = dict(env)
-    for name, value in env.items():
-        if name.startswith(LEGACY_PREFIX) and not is_service_link(name, value):
-            both.setdefault(PREFIX + name[len(LEGACY_PREFIX) :], value)
-    return both
-
-
-def with_legacy(env: Mapping[str, str]) -> dict[str, str]:
-    """`env` with, for each `TRANIBOR_X`, a `CHOREGOS_X` of the same value (unless one is given)."""
-    both = dict(env)
-    for name, value in env.items():
-        if name.startswith(PREFIX):
-            both.setdefault(LEGACY_PREFIX + name[len(PREFIX) :], value)
-    return both
-
-
-def with_legacy_entries(entries: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    """A container's `env` list (`{"name": ..., "value" | "valueFrom" | "secretRef": ...}`) with, after each
-    `TRANIBOR_X` entry, a `CHOREGOS_X` one that carries the same value or the same secret."""
-    out: list[dict[str, Any]] = []
-    given = {str(entry.get("name")) for entry in entries}
-    for entry in entries:
-        out.append(dict(entry))
-        name = str(entry.get("name", ""))
-        if name.startswith(PREFIX) and LEGACY_PREFIX + name[len(PREFIX) :] not in given:
-            out.append({**entry, "name": LEGACY_PREFIX + name[len(PREFIX) :]})
-    return out
+        _reported.add(name)
+        new = PREFIX + name[len(FORMER_PREFIX) :]
+        _log.warning("%s is no longer read since 0.32.0 (ADR 0176 R4): set %s instead", name, new)
+        reported.append(name)
+    return reported

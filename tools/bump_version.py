@@ -62,9 +62,6 @@ def _files() -> list[tuple[pathlib.Path, list[tuple[re.Pattern[str], str]]]]:
         if 'name = "tranibor-agent-sdk"' in text:
             # The SDK is published beside the contracts it validates against: same version, pinned.
             patterns.append((re.compile(r'("tranibor-contracts==)[^"]+(")'), r"\g<1>{v}\g<2>"))
-        if re.search(r'^name = "choregos-', text, re.M) and "compat" in pyproject.parts:
-            # An old distribution (ADR 0176 R2) is an empty wheel that pins the new one it aliases.
-            patterns.append((re.compile(r'("tranibor-[a-z-]+==)[^"]+(")'), r"\g<1>{v}\g<2>"))
         targets.append((pyproject, patterns))
     umbrella = ROOT / "charts" / "tranibor" / "Chart.yaml"
     targets.append(

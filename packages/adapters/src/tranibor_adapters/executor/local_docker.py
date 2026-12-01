@@ -12,7 +12,6 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 from tranibor_contracts import ExecutorKind, StageResult
-from tranibor_contracts.env import with_legacy
 from tranibor_contracts.wire import run_paths
 from tranibor_core.agent_isolation import SEPARATE_AGENT
 from tranibor_core.domain import RUN_GATEWAY_KEY_ENV, RUN_REMOTE_TOKEN_ENV, ExecRef, ExecStatus, StageJobSpec
@@ -102,7 +101,6 @@ class LocalDockerExecutor:
             secrets[RUN_GATEWAY_KEY_ENV] = spec.gateway_key
         if spec.remote_token:
             secrets[RUN_REMOTE_TOKEN_ENV] = spec.remote_token
-        secrets = with_legacy(secrets)  # the job's image may still read the former names (ADR 0176 R4)
         args = [
             "run",
             "--detach",
@@ -119,10 +117,6 @@ class LocalDockerExecutor:
             f"TRANIBOR_RUN_ID={spec.run_id}",
             "--env",
             f"TRANIBOR_API_URL={spec.api_url}",
-            "--env",
-            f"CHOREGOS_RUN_ID={spec.run_id}",  # compat-ok
-            "--env",
-            f"CHOREGOS_API_URL={spec.api_url}",  # compat-ok
             # The secrets are named here and their values travel in docker's own environment
             # (#439): a value on the command line is readable by anyone on the host (`ps`).
             *(arg for key in secrets for arg in ("--env", key)),
@@ -133,7 +127,7 @@ class LocalDockerExecutor:
         ]
         separate = spec.agent_isolation == "container"
         told = separate_agent.runner_env() if separate else {}
-        for key, value in with_legacy(spec.env).items():
+        for key, value in spec.env.items():
             if key not in told:
                 args += ["--env", f"{key}={value}"]
         if separate:

@@ -5,13 +5,13 @@
 Any change goes through a PR labelled `contract-change` (docs/plan/01).
 """
 
-# ruff: noqa: E402 - the first statement adopts the former variable names, before any import reads them
+# ruff: noqa: E402 - the first statement reports the former variable names, before anything reads a setting
 from __future__ import annotations
 
-from .env import adopt_legacy_environment
+from .env import report_former_variables
 
-# Before anything reads a variable: the former variable names are adopted under the new ones (ADR 0176 R4).
-adopt_legacy_environment()
+# A variable under its former prefix is no longer read (ADR 0176 R4, 0.32.0): said once, never adopted.
+report_former_variables()
 
 import json
 from importlib import resources

@@ -191,9 +191,6 @@ def describe(kwargs: dict[str, Any], *, failed: bool) -> tuple[str, dict[str, An
 
 #: Where the API's internal routes are (`http://choregos-api:8000/api/v1/internal`).
 CONTEXT_URL_VARIABLE = "TRANIBOR_CONTEXT_API_URL"
-# This file runs alone inside LiteLLM, where nothing adopts the former names (ADR 0176 R4), and the chart
-# still sets this one.
-LEGACY_CONTEXT_URL_VARIABLE = "CHOREGOS_CONTEXT_API_URL"  # compat-ok
 #: The backends whose context only the gateway sees: the third-party CLIs. The `prompt` and `hosted`
 #: backends are measured where their requests are built (ADR 0141 §4); `code` and `remote` not at all.
 ACP_CLIS = frozenset({"claude-code", "codex", "gemini-cli", "goose", "opencode", "copilot-cli"})
@@ -622,7 +619,7 @@ class ContextMeasure:
 
 def context_from_environment() -> ContextMeasure | None:
     """The measure the deployment asks for: on when both the API's URL and the master key are set."""
-    url = os.environ.get(CONTEXT_URL_VARIABLE) or os.environ.get(LEGACY_CONTEXT_URL_VARIABLE, "")
+    url = os.environ.get(CONTEXT_URL_VARIABLE, "")
     key = os.environ.get("LITELLM_MASTER_KEY", "")
     if not url or not key:
         return None

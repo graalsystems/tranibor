@@ -11,7 +11,6 @@ COPY --from=ghcr.io/astral-sh/uv:0.5.11@sha256:0ac957607303916420297a4c9c213bb33
 WORKDIR /app
 COPY pyproject.toml uv.lock README.md ./
 COPY packages packages
-COPY compat compat
 # A workspace member (ADR 0181): uv reads every member's metadata, and this image installs none of its code.
 COPY plugins/investment-research/pyproject.toml plugins/investment-research/
 COPY plugins/software-delivery/pyproject.toml plugins/software-delivery/
@@ -279,7 +278,7 @@ COPY --from=builder --chown=1000:1000 /app /app
 # dependency only showed at the first agent launched in a cluster, as a `ModuleNotFoundError`
 # (it happened with `pydantic-settings`). Here, the build fails.
 RUN /app/.venv/bin/tranibor-runner --help >/dev/null
-# A job step's command comes from the image the operator maps for it (`CHOREGOS_JOB_IMAGES`, ADR 0056),
+# A job step's command comes from the image the operator maps for it (`TRANIBOR_JOB_IMAGES`, ADR 0056),
 # built FROM this one: the `investment-research` plugin's `tranibor-quant` is in its own job image
 # (`plugins/investment-research/Dockerfile`, ADR 0181 O4-3), not here.
 # The platform's commands, by name, for whoever calls them so (a Tekton step's `tranibor-runner run`),

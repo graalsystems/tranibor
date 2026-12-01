@@ -28,14 +28,11 @@ function Install-Tranibor {
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'
     $releases = '__CHOREGOS_RELEASES__'
-    # The former names (CHOREGOS_URL, CHOREGOS_INSTALL_DIR) still work (ADR 0176 R4).
-    if ($env:TRANIBOR_URL) { $InstanceUrl = $env:TRANIBOR_URL } elseif ($env:CHOREGOS_URL) { $InstanceUrl = $env:CHOREGOS_URL }
+    if ($env:TRANIBOR_URL) { $InstanceUrl = $env:TRANIBOR_URL }
     $InstanceUrl = $InstanceUrl.TrimEnd('/')
     if (-not $InstallDir) {
         if ($env:TRANIBOR_INSTALL_DIR) {
             $InstallDir = $env:TRANIBOR_INSTALL_DIR
-        } elseif ($env:CHOREGOS_INSTALL_DIR) {
-            $InstallDir = $env:CHOREGOS_INSTALL_DIR
         } else {
             $InstallDir = Join-Path $env:LOCALAPPDATA 'Programs\tranibor'
         }

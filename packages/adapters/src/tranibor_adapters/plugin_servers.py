@@ -9,10 +9,9 @@ replaying an install, an upgrade or a configuration change converges on the same
 What runs:
 
 - a **Secret** with the server's configuration as environment variables and the platform's bearer
-  token (`TRANIBOR_SERVER_TOKEN`), the server refusing any call without it. During ADR 0176's R4 window
-  every `TRANIBOR_*` variable of the Secret is also given under its former `CHOREGOS_*` name
-  (`with_legacy`): a server image is third-party code on its own release cycle, and one published before
-  the rename reads only the former name (#2191);
+  token (`TRANIBOR_SERVER_TOKEN`), the server refusing any call without it. Under that name only: ADR
+  0176's R4 window, during which every `TRANIBOR_*` variable was also given under its former name for
+  server images published before the rename (#2191), closed with 0.32.0;
 - a **Deployment** of one replica (none while the configuration is incomplete), the image pinned by
   digest, non-root, read-only root filesystem, no ServiceAccount token, capabilities dropped,
   resource limits, the RuntimeClass the deployment names (gVisor), the pull secrets the deployment
@@ -44,7 +43,6 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 import httpx
-from tranibor_contracts.env import with_legacy
 from tranibor_core.dns_policy import UPSTREAM, DnsPolicy, cilium_rules, network_policy_rule
 
 from .executor.tekton import CORE_API, KubernetesClient
@@ -55,7 +53,6 @@ APPS_API = "/apis/apps/v1"
 NETWORKING_API = "/apis/networking.k8s.io/v1"
 CILIUM_API = "/apis/cilium.io/v2"
 #: The variable the server reads its bearer token from; it refuses `/mcp` without it (docs/plugins.md).
-#: The Secret also carries it under its former name until ADR 0176's R4 window closes (`_secret`).
 TOKEN_ENV = "TRANIBOR_SERVER_TOKEN"  # noqa: S105 - a variable name, not a secret
 #: The instance a pod is (ADR 0224 §3): the connector's name; the default instance reads the server's name.
 #: Reserved like the token: no configuration reaches the server under a `TRANIBOR_*` name.
@@ -119,15 +116,12 @@ def _meta(d: ServerDeployment) -> dict[str, Any]:
 
 
 def _secret(d: ServerDeployment) -> dict[str, Any]:
-    # Both names of each platform variable (ADR 0176 R4): the core renamed what it writes, a server
-    # image published before the rename still reads the former name, and it is not the core's to move.
-    env = with_legacy(d.env)
     return {
         "apiVersion": "v1",
         "kind": "Secret",
         "metadata": _meta(d),
         "type": "Opaque",
-        "data": {k: base64.b64encode(v.encode()).decode() for k, v in sorted(env.items())},
+        "data": {k: base64.b64encode(v.encode()).decode() for k, v in sorted(d.env.items())},
     }
 
 

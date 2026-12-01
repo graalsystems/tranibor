@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import shutil
 import socket
 import subprocess
@@ -555,6 +556,15 @@ def _script(name: str) -> str:
     from tranibor_api.routers.cli_downloads import render_script
 
     return render_script(name, "https://choregos.example.org")  # type: ignore[arg-type]
+
+
+def test_the_install_scripts_read_no_former_variable() -> None:
+    """ADR 0176 R4 closed in 0.32.0: `TRANIBOR_INSTALL_PREFIX`, `TRANIBOR_URL` and `TRANIBOR_INSTALL_DIR`
+    only; a variable under the former name is not read (the scripts' own placeholders are not variables)."""
+    for name in ("install.sh", "install.ps1"):
+        text = _script(name)
+        assert not re.findall(r"\$\{?(?:env:)?CHOREGOS_", text), name  # compat-ok
+        assert "TRANIBOR_INSTALL_" in text, name
 
 
 def test_install_sh_is_valid_posix_sh(tmp_path: Path) -> None:

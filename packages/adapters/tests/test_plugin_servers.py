@@ -67,15 +67,14 @@ def test_no_host_no_egress_at_all() -> None:
     assert _kind(server_manifests(_server(egress=())), "NetworkPolicy")["spec"]["egress"] == []  # type: ignore[index]
 
 
-def test_the_secret_gives_the_token_under_both_names_during_the_window() -> None:
-    """#2191: core 0.28 renamed the variable it writes into a third party's pod, and every server image
-    published before the rename (reading only the former name) refused to start. Until ADR 0176's R4
-    window closes, the Secret carries both; the server's own configuration is not doubled."""
+def test_the_secret_gives_the_token_under_its_name_only() -> None:
+    """#2191 gave a server the token under its former name too, for the images published before the
+    rename; ADR 0176's R4 window closed with 0.32.0, and the Secret holds the server's configuration and
+    `TRANIBOR_SERVER_TOKEN`, nothing under the former name."""
     data = _kind(server_manifests(_server()), "Secret")["data"]
     env = {k: base64.b64decode(v).decode() for k, v in data.items()}  # type: ignore[union-attr]
-    legacy = "CHOREGOS_" + TOKEN_ENV.removeprefix("TRANIBOR_")
-    assert env[TOKEN_ENV] == env[legacy] == "t" * 43
-    assert set(env) == {TOKEN_ENV, legacy, "BASE_URL"}
+    assert env[TOKEN_ENV] == "t" * 43
+    assert set(env) == {TOKEN_ENV, "BASE_URL"}
 
 
 def test_the_configuration_digest_rolls_the_pods() -> None:

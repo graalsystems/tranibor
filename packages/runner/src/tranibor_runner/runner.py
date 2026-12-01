@@ -33,7 +33,6 @@ from tranibor_contracts import (
     is_inert_binary_path,
 )
 from tranibor_contracts.delivery import ResultDelivery, branch_of, commits_of, repository_of, without_commands
-from tranibor_contracts.env import with_legacy
 from tranibor_contracts.wire import run_relative
 from tranibor_core import telemetry
 from tranibor_core.agent_isolation import (
@@ -786,18 +785,16 @@ class Runner:
         token = self.settings.run_token or (
             "" if stage_input.callbacks.run_token == REDACTED else stage_input.callbacks.run_token
         )
-        env = with_legacy(
-            {
-                **workspace_env(stage_input),
-                # The run token is the run's, scoped to it and short-lived: what a job uses to call a
-                # connector through the internal API (`POST /runs/{id}/tools/{name}`), never a provider key.
-                # Named here on purpose: no command inherits it from the runner (ADR 0115).
-                "TRANIBOR_RUN_ID": stage_input.run_id,
-                "TRANIBOR_API_URL": stage_input.callbacks.api_url,
-                "TRANIBOR_RUN_TOKEN": token,
-                "TRANIBOR_WORKSPACE": str(workspace.path),
-            }
-        )
+        env = {
+            **workspace_env(stage_input),
+            # The run token is the run's, scoped to it and short-lived: what a job uses to call a
+            # connector through the internal API (`POST /runs/{id}/tools/{name}`), never a provider key.
+            # Named here on purpose: no command inherits it from the runner (ADR 0115).
+            "TRANIBOR_RUN_ID": stage_input.run_id,
+            "TRANIBOR_API_URL": stage_input.callbacks.api_url,
+            "TRANIBOR_RUN_TOKEN": token,
+            "TRANIBOR_WORKSPACE": str(workspace.path),
+        }
         ran = await run_job(stage_input, workspace.path, env)
         await journal.record(
             "job.finished",

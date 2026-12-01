@@ -8,17 +8,6 @@ resolution-markers = [
 
 [manifest]
 members = [
-    "choregos-adapters",
-    "choregos-agent-sdk",
-    "choregos-api",
-    "choregos-cli",
-    "choregos-contracts",
-    "choregos-core",
-    "choregos-orchestrator",
-    "choregos-outpost",
-    "choregos-playbooks",
-    "choregos-runner",
-    "choregos-tools-mcp",
     "choregos-workspace",
     "tranibor-adapters",
     "tranibor-agent-sdk",
@@ -305,182 +294,10 @@ wheels = [
 ]
 
 [[package]]
-name = "choregos-adapters"
-version = "0.30.2"
-source = { editable = "compat/choregos-adapters" }
-dependencies = [
-    { name = "tranibor-adapters" },
-    { name = "tranibor-contracts" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "tranibor-adapters", editable = "packages/adapters" },
-    { name = "tranibor-contracts", editable = "packages/contracts" },
-]
-
-[[package]]
-name = "choregos-agent-sdk"
-version = "0.30.2"
-source = { editable = "compat/choregos-agent-sdk" }
-dependencies = [
-    { name = "tranibor-agent-sdk" },
-    { name = "tranibor-contracts" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "tranibor-agent-sdk", editable = "packages/agent-sdk" },
-    { name = "tranibor-contracts", editable = "packages/contracts" },
-]
-
-[[package]]
-name = "choregos-api"
-version = "0.30.2"
-source = { editable = "compat/choregos-api" }
-dependencies = [
-    { name = "tranibor-api" },
-    { name = "tranibor-contracts" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "tranibor-api", editable = "apps/api" },
-    { name = "tranibor-contracts", editable = "packages/contracts" },
-]
-
-[[package]]
-name = "choregos-cli"
-version = "0.30.2"
-source = { editable = "compat/choregos-cli" }
-dependencies = [
-    { name = "tranibor-cli" },
-    { name = "tranibor-contracts" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "tranibor-cli", editable = "packages/cli" },
-    { name = "tranibor-contracts", editable = "packages/contracts" },
-]
-
-[[package]]
-name = "choregos-contracts"
-version = "0.30.2"
-source = { editable = "compat/choregos-contracts" }
-dependencies = [
-    { name = "tranibor-contracts" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "tranibor-contracts", editable = "packages/contracts" }]
-
-[[package]]
-name = "choregos-core"
-version = "0.30.2"
-source = { editable = "compat/choregos-core" }
-dependencies = [
-    { name = "tranibor-contracts" },
-    { name = "tranibor-core" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "tranibor-contracts", editable = "packages/contracts" },
-    { name = "tranibor-core", editable = "packages/core" },
-]
-
-[[package]]
-name = "choregos-orchestrator"
-version = "0.30.2"
-source = { editable = "compat/choregos-orchestrator" }
-dependencies = [
-    { name = "tranibor-contracts" },
-    { name = "tranibor-orchestrator" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "tranibor-contracts", editable = "packages/contracts" },
-    { name = "tranibor-orchestrator", editable = "apps/orchestrator" },
-]
-
-[[package]]
-name = "choregos-outpost"
-version = "0.30.2"
-source = { editable = "compat/choregos-outpost" }
-dependencies = [
-    { name = "tranibor-contracts" },
-    { name = "tranibor-outpost" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "tranibor-contracts", editable = "packages/contracts" },
-    { name = "tranibor-outpost", editable = "packages/outpost" },
-]
-
-[[package]]
-name = "choregos-playbooks"
-version = "0.30.2"
-source = { editable = "compat/choregos-playbooks" }
-dependencies = [
-    { name = "tranibor-contracts" },
-    { name = "tranibor-playbooks" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "tranibor-contracts", editable = "packages/contracts" },
-    { name = "tranibor-playbooks", editable = "packages/playbooks" },
-]
-
-[[package]]
-name = "choregos-runner"
-version = "0.30.2"
-source = { editable = "compat/choregos-runner" }
-dependencies = [
-    { name = "tranibor-contracts" },
-    { name = "tranibor-runner" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "tranibor-contracts", editable = "packages/contracts" },
-    { name = "tranibor-runner", editable = "packages/runner" },
-]
-
-[[package]]
-name = "choregos-tools-mcp"
-version = "0.30.2"
-source = { editable = "compat/choregos-tools-mcp" }
-dependencies = [
-    { name = "tranibor-contracts" },
-    { name = "tranibor-tools-mcp" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "tranibor-contracts", editable = "packages/contracts" },
-    { name = "tranibor-tools-mcp", editable = "packages/tools-mcp" },
-]
-
-[[package]]
 name = "choregos-workspace"
 version = "0.30.2"
 source = { editable = "." }
 dependencies = [
-    { name = "choregos-adapters" },
-    { name = "choregos-agent-sdk" },
-    { name = "choregos-api" },
-    { name = "choregos-cli" },
-    { name = "choregos-contracts" },
-    { name = "choregos-core" },
-    { name = "choregos-orchestrator" },
-    { name = "choregos-outpost" },
-    { name = "choregos-playbooks" },
-    { name = "choregos-runner" },
-    { name = "choregos-tools-mcp" },
     { name = "tranibor-adapters" },
     { name = "tranibor-agent-sdk" },
     { name = "tranibor-api" },
@@ -521,17 +338,6 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "choregos-adapters", editable = "compat/choregos-adapters" },
-    { name = "choregos-agent-sdk", editable = "compat/choregos-agent-sdk" },
-    { name = "choregos-api", editable = "compat/choregos-api" },
-    { name = "choregos-cli", editable = "compat/choregos-cli" },
-    { name = "choregos-contracts", editable = "compat/choregos-contracts" },
-    { name = "choregos-core", editable = "compat/choregos-core" },
-    { name = "choregos-orchestrator", editable = "compat/choregos-orchestrator" },
-    { name = "choregos-outpost", editable = "compat/choregos-outpost" },
-    { name = "choregos-playbooks", editable = "compat/choregos-playbooks" },
-    { name = "choregos-runner", editable = "compat/choregos-runner" },
-    { name = "choregos-tools-mcp", editable = "compat/choregos-tools-mcp" },
     { name = "tranibor-adapters", editable = "packages/adapters" },
     { name = "tranibor-agent-sdk", editable = "packages/agent-sdk" },
     { name = "tranibor-api", editable = "apps/api" },
