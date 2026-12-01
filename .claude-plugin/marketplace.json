@@ -1,10 +1,10 @@
 {
-  "name": "choregos",
+  "name": "tranibor",
   "owner": { "name": "GRAAL.SYSTEMS SAS", "url": "https://github.com/graalsystems" },
   "description": "Connect Claude Code to Tranibor, the open-source platform for governed agents.",
   "plugins": [
     {
-      "name": "choregos",
+      "name": "tranibor",
       "source": "./integrations/claude-code",
       "description": "Follow work items, open requests and see what waits for your decision in Tranibor — through its MCP door, with your rights, never deciding for you."
     }

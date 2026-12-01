@@ -5,8 +5,7 @@ The door is A2A 0.3.0 JSON-RPC at `/a2a/orgs/<org>` (ADR 0078); `docs/starting-a
 says what each call does. This module is the CLI's own small client of that door rather than
 `tranibor_adapters.a2a.A2aClient`: the CLI depends on `tranibor-core` and httpx only, and the adapters'
 client parses a task into dataclasses that drop what a script reads here (the raw task for `--json`,
-`error.data.errors`, `metadata.tranibor`, or the former `metadata.choregos`), and has neither the card
-nor `tasks/resubscribe`.
+`error.data.errors`, `metadata.tranibor`), and has neither the card nor `tasks/resubscribe`.
 
 Exit codes of the commands that wait for the end: 0 completed, 3 failed (or rejected), 4 canceled,
 1 when the door refused a call or could not be reached, 130 when interrupted.

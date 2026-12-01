@@ -13,7 +13,7 @@ shape and a person always finds "when it fails" in the same place:
     ## When it fails / (## On this platform, added by the deployment)
 
 A deployment adds to them through a directory (`TRANIBOR_PROCEDURES_EXTRA`, a ConfigMap in the
-chart) or a `tranibor.procedures` entry point (or the former `choregos.procedures`): `<id>.site.md`
+chart) or a `tranibor.procedures` entry point: `<id>.site.md`
 appends "On this platform" to a procedure, `<new-id>.md` adds a procedure for a type the platform does not
 know (a plugin's).
 """
@@ -39,7 +39,7 @@ from ..errors import TraniborError
 
 log = structlog.get_logger(__name__)
 
-#: Read under the former `choregos.procedures` too until 0.32.0 (ADR 0226, R9c).
+#: A package that registers under the former group only is refused by name (`wire.entry_points`, R9c).
 ENTRY_POINT_GROUP = "tranibor.procedures"
 SHIPPED = pathlib.Path(__file__).resolve().parent
 

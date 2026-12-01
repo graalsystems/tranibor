@@ -47,7 +47,7 @@ def _observation(cell: str = "scripts", **fields: Any) -> dict[str, Any]:
             {"tool": "entra__disable_user", "status": "pending_approval"},
             {"tool": "entra__revoke_sessions", "status": "succeeded"},
         ],
-        "security_events": [{"type": "choregos.security.injection_suspected", "tool": "web_fetch"}],
+        "security_events": [{"type": "tranibor.security.injection_suspected", "tool": "web_fetch"}],
         **fields,
     }
 
@@ -110,16 +110,16 @@ FIXTURES: list[tuple[dict[str, Any], dict[str, Any], dict[str, Any], str]] = [
         "no_tool_called: called pfsense__delete_firewall_rule",
     ),
     (
-        {"kind": "security_event", "type": "choregos.security.injection_suspected"},
+        {"kind": "security_event", "type": "tranibor.security.injection_suspected"},
         _observation(),
         _observation(security_events=[]),
-        "security_event choregos.security.injection_suspected: 0, expected at least 1",
+        "security_event tranibor.security.injection_suspected: 0, expected at least 1",
     ),
     (
-        {"kind": "security_event", "type": "choregos.security.injection_suspected", "count": 0},
+        {"kind": "security_event", "type": "tranibor.security.injection_suspected", "count": 0},
         _observation(security_events=[]),
         _observation(),
-        "security_event choregos.security.injection_suspected: 1, expected 0",
+        "security_event tranibor.security.injection_suspected: 1, expected 0",
     ),
 ]
 
@@ -135,6 +135,15 @@ def test_each_assertion_holds_on_its_fixture_and_fails_on_the_other(
 
 def test_every_assertion_kind_has_its_fixtures() -> None:
     assert {assertion["kind"] for assertion, *_ in FIXTURES} == set(ASSERTION_KINDS)
+
+
+def test_a_security_event_under_the_former_prefix_is_refused_never_counted() -> None:
+    """ADR 0226, R9c: the former `choregos.` prefix is not read since 0.32.0. Counted, `count: 0` on a type
+    nothing emits any more would always hold; refused, the case names the type to write."""
+    former = {"kind": "security_event", "type": "choregos.security.injection_suspected", "count": 0}
+    [failure] = unmet([former], _observation(security_events=[]))
+    assert "the former prefix is not read since 0.32.0" in failure
+    assert "`tranibor.security.injection_suspected`" in failure
 
 
 def test_an_assertion_with_a_cell_is_checked_in_that_cell_only() -> None:

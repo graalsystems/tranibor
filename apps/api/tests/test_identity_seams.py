@@ -153,7 +153,7 @@ async def saml_client(tmp_path: pathlib.Path) -> AsyncIterator[AsyncClient]:
         "Metadata-Version: 2.1\nName: extension_saml\nVersion: 0.1.0\n", encoding="utf-8"
     )
     (info / "entry_points.txt").write_text(
-        "[choregos.plugins]\nextension_saml = extension_saml:plug_in\n", encoding="utf-8"
+        "[tranibor.plugins]\nextension_saml = extension_saml:plug_in\n", encoding="utf-8"
     )
     sys.path.insert(0, str(root))
     os.environ["TRANIBOR_DATABASE_URL"] = f"sqlite+aiosqlite:///{tmp_path}/saml.db"

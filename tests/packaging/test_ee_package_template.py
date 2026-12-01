@@ -4,7 +4,7 @@
 This is the milestone E4 manufacturing question, and it is distinct from the other plugin
 tests. `test_greffons.py` and `test_greffon_entreprise.py` write a `.dist-info` **by hand**:
 they prove that discovery works, not that the wheel one would publish carries it. What breaks
-silently is the metadata — a mistake in `[project.entry-points."choregos.plugins"]` produces a
+silently is the metadata — a mistake in `[project.entry-points."tranibor.plugins"]` produces a
 wheel that installs perfectly and never registers.
 
 TWO MANUFACTURING CONSTRAINTS, checked here because they decide the shape of the private repo:
@@ -45,7 +45,7 @@ pytestmark = [
 def test_the_wheel_carries_its_entry_point(ee_wheel: pathlib.Path) -> None:
     """The published wheel's metadata, not a hand-written `.dist-info`.
 
-    This is what breaks silently: a mistake in `[project.entry-points."choregos.plugins"]`
+    This is what breaks silently: a mistake in `[project.entry-points."tranibor.plugins"]`
     gives a wheel that installs perfectly and never registers.
     """
     with zipfile.ZipFile(ee_wheel) as archive:
@@ -54,7 +54,7 @@ def test_the_wheel_carries_its_entry_point(ee_wheel: pathlib.Path) -> None:
         assert path is not None, f"no entry_points.txt in the wheel: {names}"
         content = archive.read(path).decode("utf-8")
 
-    assert "[choregos.plugins]" in content, content
+    assert "[tranibor.plugins]" in content, content
     assert "choregos-ee = choregos_ee:brancher" in content, content
 
 

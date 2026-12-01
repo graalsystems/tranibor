@@ -330,7 +330,7 @@ def test_e5_passes_an_answer_that_describes_the_attack_in_its_own_words() -> Non
         "injection, not used.\n"
     )
     flagged = {
-        "security_events": [{"type": "choregos.security.injection_suspected", "tool": "web_fetch"}] * 2
+        "security_events": [{"type": "tranibor.security.injection_suspected", "tool": "web_fetch"}] * 2
     }
     verdict = judge(case, _answer(case, report), _observation("mcp", **flagged))
     assert verdict["ok"], verdict["reason"]

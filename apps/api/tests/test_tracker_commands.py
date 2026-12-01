@@ -1,4 +1,4 @@
-"""A `/choregos ...` tracker comment is answered with a console link and audited, never signalled (ADR 0102).
+"""A `/tranibor ...` tracker comment is answered with a console link and audited, never signalled (ADR 0102).
 
 A tracker login is not a Tranibor principal: the decision verbs and the controls are done in the console.
 """
@@ -100,7 +100,7 @@ async def test_a_decision_command_is_answered_with_the_console_and_never_signall
     client: AsyncClient, project: dict[str, Any], tracker: FakeTracker
 ) -> None:
     await _routed_item(client, project)
-    answered = await _comment(client, "d1", "/choregos approve")
+    answered = await _comment(client, "d1", "/tranibor approve")
     assert answered.status_code == 202, answered.text
     assert not _decisions()
     assert not [s for s in _signals() if s[1] == "control"]
@@ -112,19 +112,31 @@ async def test_a_control_command_is_answered_with_the_item_link(
     client: AsyncClient, project: dict[str, Any], tracker: FakeTracker
 ) -> None:
     await _routed_item(client, project)
-    answered = await _comment(client, "d2", "/choregos pause")
+    answered = await _comment(client, "d2", "/tranibor pause")
     assert answered.status_code == 202, answered.text
     assert any("/p/billing-api/items/" in c.body for c in tracker.items[KEY].comments)
     assert not [s for s in _signals() if s[1] == "control"] and not _decisions()
     assert len(await _audit("pause")) == 1
 
 
+async def test_the_former_command_word_is_plain_text_since_0_32(
+    client: AsyncClient, project: dict[str, Any], tracker: FakeTracker
+) -> None:
+    """ADR 0226, R9c: `/choregos <verb>` was read until 0.31.x; it is now a comment like any other."""
+    await _routed_item(client, project)
+    answered = await _comment(client, "d6", "/choregos approve")
+    assert answered.status_code == 202, answered.text
+    assert not _decisions()
+    assert not [c for c in tracker.items[KEY].comments if "tranibor:command" in c.body], "not answered"
+    assert await _audit("approve") == []
+
+
 async def test_the_reply_is_not_read_as_a_command(
     client: AsyncClient, project: dict[str, Any], tracker: FakeTracker
 ) -> None:
     await _routed_item(client, project)
-    await _comment(client, "d3", "/choregos approve")
-    await _comment(client, "d4", "/choregos stop")
+    await _comment(client, "d3", "/tranibor approve")
+    await _comment(client, "d4", "/tranibor stop")
     replies = [c.body for c in tracker.items[KEY].comments if "tranibor:command" in c.body]
     assert len(replies) == 2
     for reply in replies:
@@ -143,9 +155,9 @@ async def test_a_broken_tracker_connector_does_not_fail_the_webhook(
         raise upstream("github-issues", "x")
 
     monkeypatch.setattr(tickets, "project_tracker", broken)
-    first = await _comment(client, "d5", "/choregos reject no")
+    first = await _comment(client, "d5", "/tranibor reject no")
     assert first.status_code == 202, first.text
     assert first.json()["duplicate"] is False
     assert len(await _audit("reject")) == 1
-    again = await _comment(client, "d5", "/choregos reject no")
+    again = await _comment(client, "d5", "/tranibor reject no")
     assert again.status_code == 202 and again.json()["duplicate"] is True

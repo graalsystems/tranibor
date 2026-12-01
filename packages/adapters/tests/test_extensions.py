@@ -9,7 +9,7 @@ These tests do not simulate discovery: they write a **real** `.dist-info` on dis
 `sys.path`, and let `importlib.metadata` find it. A test that stubbed `entry_points()` would prove
 that the stub works.
 
-An entry-point package of the `choregos.plugins` group is an **extension** (ADR 0093 Decision 1).
+An entry-point package of the `tranibor.plugins` group is an **extension** (ADR 0093 Decision 1).
 """
 
 from __future__ import annotations
@@ -48,7 +48,7 @@ def _install(root: pathlib.Path, name: str, source: str) -> None:
     info = root / f"{name}-0.1.0.dist-info"
     info.mkdir()
     (info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: {name}\nVersion: 0.1.0\n", encoding="utf-8")
-    (info / "entry_points.txt").write_text(f"[choregos.plugins]\n{name} = {name}:plug_in\n", encoding="utf-8")
+    (info / "entry_points.txt").write_text(f"[tranibor.plugins]\n{name} = {name}:plug_in\n", encoding="utf-8")
 
 
 @pytest.fixture

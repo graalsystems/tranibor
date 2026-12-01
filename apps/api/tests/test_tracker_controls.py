@@ -156,7 +156,7 @@ async def test_a_linked_developer_pauses_from_a_signed_comment(
     await _routed_item(client, project)
     await _link(client, "dev@northwind.dev", "contributor", "1001", "devon")
 
-    answered = await _comment(client, "c1", "/choregos pause", {"login": "devon", "id": 1001})
+    answered = await _comment(client, "c1", "/tranibor pause", {"login": "devon", "id": 1001})
     assert answered.status_code == 202, answered.text
 
     controls = _controls()
@@ -175,7 +175,7 @@ async def test_a_renamed_github_login_does_not_inherit_the_link(
     await _routed_item(client, project)
     await _link(client, "dev@northwind.dev", "contributor", "1001", "mallory")
 
-    await _comment(client, "c2", "/choregos pause", {"login": "mallory", "id": 2002})
+    await _comment(client, "c2", "/tranibor pause", {"login": "mallory", "id": 2002})
 
     assert not _controls()
     assert await _paused() is False
@@ -191,7 +191,7 @@ async def test_an_unsigned_delivery_honours_nothing(
     await _routed_item(client, project, secret=None)
     await _link(client, "dev@northwind.dev", "contributor", "1001", "devon")
 
-    answered = await _comment(client, "c3", "/choregos pause", {"login": "devon", "id": 1001}, secret=None)
+    answered = await _comment(client, "c3", "/tranibor pause", {"login": "devon", "id": 1001}, secret=None)
     assert answered.status_code == 202, answered.text
 
     assert not _controls()
@@ -247,7 +247,7 @@ async def test_a_jira_display_name_is_not_an_identity(
         json={
             "webhookEvent": "comment_created",
             "issue": issue,
-            "comment": {"body": "/choregos pause", "author": {"displayName": "devon", "accountId": "1001"}},
+            "comment": {"body": "/tranibor pause", "author": {"displayName": "devon", "accountId": "1001"}},
         },
         headers={**headers, "X-Atlassian-Webhook-Identifier": "j2"},
     )
@@ -263,11 +263,11 @@ async def test_an_unlinked_id_or_a_viewer_changes_nothing(
     await _routed_item(client, project)
     await _link(client, "viewer@northwind.dev", "viewer", "3003", "viola")
 
-    await _comment(client, "c4", "/choregos pause", {"login": "stranger", "id": 4004})
+    await _comment(client, "c4", "/tranibor pause", {"login": "stranger", "id": 4004})
     assert not _controls()
     assert any("link your forge account" in reply for reply in _replies(tracker))
 
-    await _comment(client, "c5", "/choregos pause", {"login": "viola", "id": 3003})
+    await _comment(client, "c5", "/tranibor pause", {"login": "viola", "id": 3003})
     assert not _controls()
     assert await _paused() is False
     assert any("at least the developer role" in reply for reply in _replies(tracker))
@@ -280,7 +280,7 @@ async def test_a_decision_is_never_taken_from_a_comment(
     await _routed_item(client, project)
     await _link(client, "boss@northwind.dev", "org_admin", "5005", "boss")
 
-    await _comment(client, "c6", "/choregos approve", {"login": "boss", "id": 5005})
+    await _comment(client, "c6", "/tranibor approve", {"login": "boss", "id": 5005})
 
     assert not _decisions() and not _controls()
     assert any("/inbox" in reply for reply in _replies(tracker))
@@ -373,7 +373,7 @@ async def test_a_declared_github_com_link_no_longer_runs_a_command(
     await _routed_item(client, project)
     member = await _link(client, "dev@northwind.dev", "contributor", "1001", "devon", verified=False)
 
-    answered = await _comment(client, "c7", "/choregos pause", {"login": "devon", "id": 1001})
+    answered = await _comment(client, "c7", "/tranibor pause", {"login": "devon", "id": 1001})
     assert answered.status_code == 202, answered.text
 
     assert not _controls()
@@ -408,7 +408,7 @@ async def test_a_link_on_another_forge_instance_is_not_a_github_com_identity(
         )
         assert declared.status_code == 201, declared.text
 
-    await _comment(client, "c8", "/choregos pause", {"login": "devon", "id": 1001})
+    await _comment(client, "c8", "/tranibor pause", {"login": "devon", "id": 1001})
 
     assert not _controls()
     assert await _paused() is False

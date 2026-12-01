@@ -277,7 +277,6 @@ async def test_the_scope_check_run_of_a_merge_transition_marks_the_commit_it_rea
     await evaluate_gates(_ids(setup, gates=[{"name": "scope_respected", "params": OVER_THE_WORK_ITEM}]))
     assert [(c["name"], c["sha"], c["conclusion"], c["annotations"]) for c in scm.check_runs] == [
         ("tranibor/scope", landed, "failure", [DENIED[0]]),
-        ("choregos/scope", landed, "failure", [DENIED[0]]),
     ]
 
 

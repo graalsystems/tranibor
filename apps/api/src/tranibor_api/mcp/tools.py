@@ -326,17 +326,13 @@ ARTIFACT_READ_BYTES = 20 * 1024 * 1024
 CHANGES_READ_AHEAD = 200
 CHANGES_DEFAULT_DAYS = 7
 #: What a reader of changes keeps of the events: the ones that say something happened to a work item.
-_CHANGE_EVENTS = tuple(
-    twin
-    for kind in (
-        EventType.WORKITEM_CREATED,
-        EventType.WORKITEM_STATE_CHANGED,
-        EventType.WORKITEM_CLOSED,
-        EventType.WORKITEM_HUMAN_REQUESTED,
-        EventType.WORKITEM_HUMAN_DECIDED,
-        EventType.WORKITEM_WORKFLOW_FAILED,
-    )
-    for twin in wire.event_type_twins(kind)
+_CHANGE_EVENTS = (
+    EventType.WORKITEM_CREATED,
+    EventType.WORKITEM_STATE_CHANGED,
+    EventType.WORKITEM_CLOSED,
+    EventType.WORKITEM_HUMAN_REQUESTED,
+    EventType.WORKITEM_HUMAN_DECIDED,
+    EventType.WORKITEM_WORKFLOW_FAILED,
 )
 
 
@@ -1269,7 +1265,7 @@ def _moved_of(entry: Any) -> tuple[str, str] | None:
 def _change_line(event: Event) -> tuple[str, str]:
     """`(title, detail)` of an event, from what its payload says (every key optional)."""
     payload = event.payload or {}
-    kind = wire.event_type(event.type)
+    kind = event.type
     if kind == EventType.WORKITEM_STATE_CHANGED:
         return f"{payload.get('from', '?')} → {payload.get('to', '?')}", str(payload.get("reason") or "")
     if kind == EventType.WORKITEM_CREATED:
@@ -1352,7 +1348,7 @@ async def _changes_of_projects(
         shown.append(
             {
                 "at": event.ts.isoformat(),
-                "kind": str(wire.event_type(event.type)).removeprefix("tranibor."),
+                "kind": str(event.type).removeprefix(wire.EVENT_TYPE_PREFIX),
                 "project": _name(org, project),
                 "project_name": project.name,
                 "work_item": item.tracker_key if item is not None else None,

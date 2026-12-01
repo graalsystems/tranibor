@@ -490,7 +490,7 @@ async def test_a_live_run_s_tool_use_is_read_from_its_events_actions_and_journal
             session.add(
                 Event(
                     project_id=eval_project.project_id,
-                    type="choregos.tool.called",
+                    type="tranibor.tool.called",
                     subject=run.id,
                     payload=payload,
                     ts=utcnow(),
@@ -499,7 +499,7 @@ async def test_a_live_run_s_tool_use_is_read_from_its_events_actions_and_journal
         session.add(
             Event(
                 project_id=eval_project.project_id,
-                type="choregos.security.injection_suspected",
+                type="tranibor.security.injection_suspected",
                 subject=run.id,
                 payload={"tool": "web_fetch"},
                 ts=utcnow(),

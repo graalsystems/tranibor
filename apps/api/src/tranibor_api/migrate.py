@@ -12,7 +12,7 @@ head`, which had two defects:
    nobody could migrate a database with the published core. They now live INSIDE the package
    (`tranibor_api/migrations`), and this command finds them wherever it is launched from.
 2. **An extension could not bring a schema.** It now declares a versions location in the
-   `tranibor.migrations` entry-point group (or the former `choregos.migrations`); its revisions form an
+   `tranibor.migrations` entry-point group; its revisions form an
    Alembic BRANCH (`branch_labels`, `depends_on` a core revision) in the same `alembic_version` table,
    and `upgrade heads` runs the core, then the branch. An extension creates ITS tables; it never alters
    the core's: two owners for one schema, and the next core migration is what breaks.
@@ -41,8 +41,8 @@ from alembic.script.revision import Revision
 from tranibor_contracts import wire
 
 #: The entry-point group where an extension declares its migrations. The value it points to is a
-#: path (`str` or `pathlib.Path`) to a directory of Alembic revisions. The former group
-#: `choregos.migrations` is read too until 0.32.0 (ADR 0226, R9c).
+#: path (`str` or `pathlib.Path`) to a directory of Alembic revisions. An extension that still declares
+#: them under the former group only is refused by name (`wire.entry_points`, ADR 0226, R9c).
 MIGRATIONS_GROUP = "tranibor.migrations"
 
 MIGRATIONS = pathlib.Path(__file__).resolve().parent / "migrations"

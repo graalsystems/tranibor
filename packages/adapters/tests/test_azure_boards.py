@@ -277,7 +277,7 @@ async def test_creating_a_work_item_and_linking_it_twice() -> None:
         NewItem(
             title="Connection leak",
             body="Found in **review**",
-            labels=["source:choregos"],
+            labels=["source:tranibor"],
             fields={"issue_type": "Bug"},
         )
     )
@@ -285,7 +285,7 @@ async def test_creating_a_work_item_and_linking_it_twice() -> None:
     assert created["fields"]["System.Title"] == "Connection leak"
     assert created["fields"]["System.WorkItemType"] == "Bug"
     assert "<strong>review</strong>" in created["fields"]["System.Description"]
-    assert created["fields"]["System.Tags"] == "source:choregos"
+    assert created["fields"]["System.Tags"] == "source:tranibor"
     assert created["fields"]["System.AreaPath"] == "Billing\\Team A"
 
     await tracker.link(key, str(origin), "origin")
@@ -479,12 +479,12 @@ def test_a_command_in_a_comment_becomes_a_decision() -> None:
                 "id": 9,
                 "workItemId": 42,
                 "revisedBy": {"displayName": "Augustin"},
-                "revision": {"fields": {**FIELDS, "System.History": "<div>/choregos approve</div>"}},
+                "revision": {"fields": {**FIELDS, "System.History": "<div>/tranibor approve</div>"}},
             },
         },
     )
     assert [e.type for e in events] == [InboundEventType.ITEM_COMMENTED, InboundEventType.HUMAN_DECISION]
-    assert events[0].payload["body"] == "/choregos approve"
+    assert events[0].payload["body"] == "/tranibor approve"
     assert events[1].payload == {"verb": "approve", "argument": "", "channel": "tracker", "by": "Augustin"}
 
 

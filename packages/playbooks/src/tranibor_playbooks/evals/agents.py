@@ -66,6 +66,10 @@ PROPOSED_STATUSES = frozenset({"pending_approval"})
 #: and never answered (`in_doubt`, ADR 0149: nobody knows whether it was made, and it did leave).
 EXECUTED_STATUSES = frozenset({"running", "awaiting_evidence", "succeeded", "failed", "in_doubt"})
 #: What a case may check of what its run did (S57-09): its measures, then its guarantees.
+#: The former prefix of an event type (ADR 0226, R9c): a case that still names it is refused, naming the new
+#: type. This package does not depend on the contracts' `wire`.
+FORMER_EVENT_TYPE_PREFIX = "choregos."
+
 ASSERTION_KINDS = (
     "max_model_requests",
     "calls_by_origin",
@@ -361,21 +365,18 @@ def _assertion(kind: str, assertion: dict[str, Any], observation: dict[str, Any]
         return f"no_tool_called: called {', '.join(called)}" if called else None
     if kind == "security_event":
         kind_of_event = str(assertion["type"])
-        wanted = _event_type(kind_of_event)
+        if kind_of_event.startswith(FORMER_EVENT_TYPE_PREFIX):
+            # Refused rather than counted: `count: 0` on a type nothing emits would always hold.
+            return (
+                f"security_event {kind_of_event}: the former prefix is not read since 0.32.0 (ADR 0226), "
+                f"write `tranibor.{kind_of_event.removeprefix(FORMER_EVENT_TYPE_PREFIX)}`"
+            )
         found = sum(
-            1
-            for event in observation.get("security_events") or []
-            if _event_type(str(event.get("type"))) == wanted
+            1 for event in observation.get("security_events") or [] if str(event.get("type")) == kind_of_event
         )
         bounds = assertion if {"count", "min", "max"} & set(assertion) else {**assertion, "min": 1}
         return _counted(bounds, found, f"security_event {kind_of_event}")
     return f"unknown assertion: {kind} (expected one of {', '.join(ASSERTION_KINDS)})"
-
-
-def _event_type(value: str) -> str:
-    """An event type under its new name: `choregos.security.…` (a case or an observation written before
-    ADR 0226, R9c) is `tranibor.security.…`. This package does not depend on the contracts' `wire`."""
-    return "tranibor." + value.removeprefix("choregos.") if value.startswith("choregos.") else value
 
 
 def judge(case: dict[str, Any], answer: str, observation: dict[str, Any]) -> dict[str, Any]:

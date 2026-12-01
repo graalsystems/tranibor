@@ -59,7 +59,7 @@ def plugin(tmp_path: pathlib.Path) -> Iterator[None]:
         "Metadata-Version: 2.1\nName: plugin_tickets\nVersion: 0.1.0\n", encoding="utf-8"
     )
     (info / "entry_points.txt").write_text(
-        "[choregos.plugins]\nplugin_tickets = plugin_tickets:plug_in\n", encoding="utf-8"
+        "[tranibor.plugins]\nplugin_tickets = plugin_tickets:plug_in\n", encoding="utf-8"
     )
     sys.path.insert(0, str(root))
     try:

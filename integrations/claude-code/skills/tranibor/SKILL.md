@@ -1,5 +1,5 @@
 ---
-name: choregos
+name: tranibor
 description: Work with Tranibor, the platform for governed agents — find projects and workflows, open a work item, follow it, and tell the person what waits for their decision. Use when the user mentions Tranibor (formerly Choregos), a work item, a ticket key like ABC-12, a workflow, a run, or asks what is waiting for them.
 ---
 
@@ -7,7 +7,7 @@ description: Work with Tranibor, the platform for governed agents — find proje
 
 Tranibor runs **governed workflows**: agents and people move each work item (a request) through the
 states of a workflow, and the platform checks gates before a work item moves on. You reach it
-through its MCP tools (`choregos` server). You act with the rights of the person whose token you
+through its MCP tools (`tranibor` server). You act with the rights of the person whose token you
 hold — never more.
 
 ## What you can do

@@ -7,235 +7,6 @@
  */
 
 
-export type AgentExportComponent = "instructions" | "model" | "tools" | "knowledge" | "memory" | "network" | "workspace" | "runtime";
-
-/** `agent`: the version names it; `project`: the version leaves it to the project; `organisation`: an organisation rule; `plugin`: a plugin's or a connector type's floor; `frame`: the platform's own, every run has it */
-export type AgentExportOrigin = "agent" | "project" | "organisation" | "plugin" | "frame" | "unresolved";
-
-export type AgentExportIdentity = {
-  slug: string;
-  display_name: string;
-  version: number;
-  /** The version's digest */
-  digest: string;
-  scope: "platform" | "org" | "project" | "personal";
-  /** The responsible person (ADR 0252); null for a platform agent or an orphaned personal agent */
-  responsible: {
-    email: string;
-  } | null;
-  /** The roles that hold the right to stop it (ADR 0252 §5), computed, never declared */
-  may_stop: Array<string>;
-  provenance: {
-    kind: "authored" | "plugin" | "fork";
-    /** `plugin:<plugin>/<slug>@<v>`, or the fork's upstream `<slug>@<v>` */
-    ref?: string;
-    /** The plugin's content digest (ADR 0093) */
-    plugin_digest?: string;
-    /** The plugin source it was installed from */
-    source?: string;
-  };
-};
-
-export type AgentExportNamed = {
-  /** A knowledge base's slug, or a memory binding as `scope:slug` */
-  name: string;
-  origin: AgentExportOrigin;
-  mode?: "read" | "write" | null;
-};
-
-export type AgentExportLevelled = {
-  level: "plugin" | "organisation" | "project" | "agent";
-  /** A JSON Schema over the call's arguments (ADR 0128 for `arguments`, ADR 0250 for `approval_when`) */
-  schema: {
-    [key: string]: unknown;
-  };
-  /** An approval condition at a level where the operation already needs a person for every call (ADR 0250 §6) */
-  inert?: boolean;
-};
-
-export type AgentExportApprovers = {
-  role: "contributor" | "approver" | "project_owner" | "org_admin";
-  /** The identity-provider group an approver must also belong to */
-  group: string | null;
-  min: number;
-  separation_of_duties: boolean;
-  step_up_minutes: number;
-};
-
-export type AgentExportTool = {
-  name: string;
-  source: "frame" | "catalogue" | "extension" | "connector" | "web";
-  /** The connector, for a tool of `connector` source */
-  connector?: string;
-  origin: AgentExportOrigin;
-  /** `unknown` counts as a write (ADR 0249 §3) */
-  access: "read" | "write" | "unknown";
-  /** What the write does beyond `access` (ADR 0253) */
-  effects?: Array<"destructive" | "external" | "exports_data">;
-  /** `conditional`: a person is needed for the calls an `approval_when` matches (ADR 0250) */
-  policy: "allowed" | "approval" | "conditional";
-  approvers?: AgentExportApprovers | null;
-  /** The argument constraints per level, all of which a call must satisfy (ADR 0128) */
-  arguments?: Array<AgentExportLevelled>;
-  /** The approval conditions per level, any of which needs a person (ADR 0250) */
-  approval_when?: Array<AgentExportLevelled>;
-};
-
-export type AgentExportNotOffered = {
-  name: string;
-  source: "catalogue" | "extension" | "connector" | "web";
-  connector?: string;
-  /** Why a run is not offered it */
-  reason: "forbidden_by_organisation" | "forbidden_by_project" | "not_named_by_version" | "undeclared_by_plugin" | "closed_by_drift" | "not_opened_by_project";
-  detail?: string;
-};
-
-/** A summary of `can`, computed, never declared (ADR 0249 §3). The table is the truth. */
-export type AgentExportAutonomy = {
-  /** null when tools are unresolved */
-  level: number | null;
-  label: "advisory" | "supervised" | "bounded" | "self_initiated" | null;
-  /** The tools and settings that set the level */
-  reasons: Array<string>;
-  /** What starts a run of it in the project: a run is never started by the agent itself */
-  started_by: Array<{
-    kind: "workflow" | "trigger" | "schedule" | "person";
-    name: string;
-  }>;
-};
-
-/** An agent's definition as the platform enforces it, for a person to read and keep (ADR 0249). Computed, never written: with a project, by the function GET /orgs/{org}/agents/{slug}/access and a run's tool listing share; without one, from the stored version, every component that depends on a project listed in `unresolved`. */
-export type AgentExport = {
-  apiVersion: "tranibor/v1";
-  kind: "AgentExport";
-  /** When it was computed: the organisation's rules may change, so two exports of one version may differ */
-  exported_at: string;
-  /** The platform's version that computed it */
-  platform_version: string;
-  /** The project's slug the export is resolved in; null for the version alone */
-  project: string | null;
-  /** The components that depend on a project and were not resolved (every one of them when `project` is null) */
-  unresolved: Array<AgentExportComponent>;
-  identity: AgentExportIdentity;
-  purpose: {
-    description: string;
-    /** The version's instructions in full (ADR 0249 §2): whoever may read the version may read them */
-    instructions: string;
-  };
-  model: {
-    /** A model or `profile:<tier>`; null when the version names none */
-    requested: string | null;
-    /** The model it resolves to in the project; null when unresolved or not resolvable */
-    resolved: string | null;
-    origin: AgentExportOrigin;
-  };
-  /** Every tool a run is offered, by source */
-  can: Array<AgentExportTool>;
-  /** What the agent will not be offered, with the reason (ADR 0249 §2): every operation of the connectors it reaches that it is not offered, and the tools its project opens that its version leaves out. Computed, never declared: it replaces a `forbidden_tools` list */
-  cannot: Array<AgentExportNotOffered>;
-  reads: {
-    knowledge: Array<AgentExportNamed>;
-    skills: Array<{
-      slug: string;
-      /** null: the latest, read at run time */
-      version: number | null;
-    }>;
-    memories: Array<AgentExportNamed>;
-    /** null when unresolved */
-    workspace: "none" | "read" | "write" | null;
-    network: {
-      /** The hosts a run may reach; [] for none; null when it is the project's list and unresolved */
-      domains: Array<string> | null;
-      per_host_per_minute: number | null;
-    };
-  };
-  bounds: {
-    limits: {
-      max_turns: number | null;
-      max_minutes: number | null;
-    };
-    /** What happens at each ceiling: a run's key is minted at what is left and a refusal stops the step (ADR 0047); the monthly ceiling suspends the agent */
-    budget: {
-      run_usd: number | null;
-      daily_usd: number | null;
-      monthly_usd: number | null;
-    };
-    runtime: {
-      kind: "acp" | "code" | "a2a" | "prompt" | "voice" | "hosted";
-      /** How a run of it is isolated in the project's deployment (`container`, `process`, `remote`); null when unresolved */
-      isolation: string | null;
-    };
-  };
-  release: {
-    on_publish: "stable" | "candidate" | "none";
-    /** The release policy's gates, as the version stores them */
-    gates?: {
-      [key: string]: unknown;
-    };
-    evals: Array<{
-      name: string;
-      live: boolean;
-    }>;
-  };
-  autonomy: AgentExportAutonomy;
-};
-
-export type ArtifactRecordsCollection = {
-  /** What the routes of its records name: `/artifacts/{id}/records/{collection}`. */
-  name: string;
-  /** `shared`: one set of records every reader reads. `private`: each reader's own. */
-  scope: "shared" | "private";
-  schema: ArtifactRecordsRecordSchema;
-};
-
-export type ArtifactRecordsRecordSchema = {
-  type: "object";
-  properties: {
-    [key: string]: ArtifactRecordsProperty;
-  };
-  required?: Array<string>;
-  /** A record is always closed: `false`, or left out. */
-  additionalProperties?: false;
-};
-
-export type ArtifactRecordsProperty = ArtifactRecordsStringProperty | ArtifactRecordsDateProperty | ArtifactRecordsEnumProperty | ArtifactRecordsNumberProperty | ArtifactRecordsIntegerProperty | ArtifactRecordsBooleanProperty;
-
-export type ArtifactRecordsStringProperty = {
-  type: "string";
-  maxLength?: number;
-};
-
-export type ArtifactRecordsDateProperty = {
-  type: "string";
-  format: "date";
-};
-
-export type ArtifactRecordsEnumProperty = {
-  type?: "string";
-  enum: Array<string>;
-};
-
-export type ArtifactRecordsNumberProperty = {
-  type: "number";
-  minimum?: number;
-  maximum?: number;
-};
-
-export type ArtifactRecordsIntegerProperty = {
-  type: "integer";
-  minimum?: number;
-  maximum?: number;
-};
-
-export type ArtifactRecordsBooleanProperty = {
-  type: "boolean";
-};
-
-/** The collections of records a page artifact declares (ADR 0314 §1, S97-09a), written as the JSON content of one `<script type="application/tranibor-records+json">` element of the page's HTML, so that the revision's digest covers it (ADR 0049 §5). At most 20 collections, each a name, a scope and a schema in a closed subset of JSON Schema: an object of at most 50 properties, each a string, a date, a closed enum of strings, a number, an integer or a boolean, with `required`. What this schema cannot say the platform checks as well (`tranibor_core.artifact_records.read_manifest`): `required` names declared properties, `minimum` is not above `maximum`, and no collection is named twice. */
-export type ArtifactRecords = {
-  collections: Array<ArtifactRecordsCollection>;
-};
-
 export type ArtifactDisplay = {
   /** The type it is drawn as; null only in a stage's input, when its value will settle it. */
   type?: string | null;
@@ -255,33 +26,6 @@ export type ArtifactDisplay = {
   better?: "higher" | "lower" | null;
 };
 
-export type ArtifactProvenance = {
-  /** Each source once, in the order first read. */
-  sources?: Array<ArtifactSource>;
-  /** The discussion had read more sources than are listed. */
-  truncated?: boolean;
-  /** The discussion was marked when the revision was written (ADR 0238): it had made a restricted read, or read a file of the person's. */
-  tainted?: boolean;
-};
-
-/** One thing a discussion had read when it wrote a revision: a reference, never the content. */
-export type ArtifactSource = {
-  kind: "knowledge" | "connector" | "file" | "web" | "platform";
-  /** What names the source, by kind: `base`, `document` and `version` (knowledge); `connector` and `operation`; `file`; `host`, or `operation` for a search (web); `type` with `url` or `name` (platform). */
-  ref: {
-    [key: string]: string;
-  };
-  /** The name a person reads; in English when the server worded it. */
-  label: string;
-  /** The console's catalogue key that says `label` in the person's language, when the server worded it. */
-  label_key?: string | null;
-  label_params?: {
-    [key: string]: string;
-  } | null;
-  /** Whether the source is restricted (ADR 0114): a knowledge base that is, when the revision was written. */
-  restricted?: boolean;
-};
-
 export type ArtifactDiffStat = {
   files: number;
   additions: number;
@@ -292,12 +36,12 @@ export type ArtifactDiffStat = {
   withheld?: Array<string>;
 };
 
-/** One revision of a named output of a work item (ADR 0049) or of a person (ADR 0295): typed, stored and traced. */
+/** One revision of a named output of a work item: typed, stored and traced (ADR 0049). */
 export type Artifact = {
   /** The output's name, as the transition declares it. */
   name: string;
   /** The declared type, or the type of the value or file. */
-  type: "markdown" | "json" | "mermaid" | "sarif" | "report" | "text" | "csv" | "html" | "pdf" | "docx" | "xlsx" | "pptx" | "png" | "jpeg" | "gif" | "webp" | "svg" | "mp4" | "webm" | "file" | "diff" | "level" | "metric" | "keyvalue";
+  type: "markdown" | "json" | "mermaid" | "sarif" | "text" | "csv" | "html" | "pdf" | "docx" | "xlsx" | "pptx" | "png" | "jpeg" | "gif" | "webp" | "svg" | "mp4" | "webm" | "file" | "diff" | "level" | "metric" | "keyvalue";
   /** How the platform handles it. */
   kind: "markdown" | "json" | "diagram" | "report" | "file" | "diff" | "value";
   /** The IANA media type the content is served with. */
@@ -326,12 +70,6 @@ export type Artifact = {
   handed_by?: "person" | "a2a" | null;
   /** A `level` or a `metric`, once its digest checked (ADR 0129); anything else is read from its content. */
   value?: string | number | null;
-  /** What a person's revision was made from (ADR 0295): references, never content, snapshotted when it was written. Null for a work item's revision and for one written outside a discussion. */
-  provenance?: null | ArtifactProvenance;
-  /** Whether the discussion had made a restricted read (ADR 0114) when a person's revision was written. Always false for a work item's revision: its restriction is its work item's mark. */
-  restricted?: boolean;
-  /** What the revision showed when the platform opened it before delivering it (ADR 0309 §6, S97-04); null for a revision nothing checks: a work item's, a diagram, one written before S97-04. */
-  checks?: null | RenderCheck;
 };
 
 /** English snake_case: lower-case letters and digits, single underscores (a double underscore separates a need from its operation) */
@@ -404,46 +142,6 @@ export type AssistantMoney = number;
 /** An assistant a plugin ships (`contents.assistants`, ADR 0133): a wrapper around one of the plugin's prompt or hosted agents that declares its configuration, audience, the tools it needs and the identity each is called under, its memory spaces, the knowledge it offers, its background tasks, the workflows it may propose to start, its surfaces and its policy. What a schema cannot say (the agent exists and its runtime, `{{ config.x }}` keys, the agent's tools match the needs, a subject's resolver, a delegated task reads only, the files named exist, launch names unique and no need called `launch`) is checked by `choregos plugin validate`. */
 export type Assistant = unknown;
 
-export type ChatEventPerson = {
-  /** The vendor's user id. */
-  id: string;
-  /** The instance the vendor says the person belongs to, null when the delivery does not say. Never the connector's by default: a guest of a Slack Connect channel belongs to another workspace. */
-  instance?: string | null;
-};
-
-export type ChatEventAddressee = {
-  id: string;
-  /** As for a person: null when the delivery does not say. */
-  instance?: string | null;
-  why: "author" | "mentioned" | "assigned";
-};
-
-export type ChatEventWhere = {
-  channel?: string | null;
-  thread?: string | null;
-  page?: string | null;
-  database?: string | null;
-};
-
-/** A chat delivery a connector verified and normalised (ADR 0245 §7, ChatEvent v1). It has no field for a token, a signature or a header, and the payload it came from is never kept. */
-export type ChatEvent = {
-  source: "slack" | "teams" | "notion";
-  /** The organisation's `chat` connector that received the delivery. */
-  connector: string;
-  /** The connector's instance, normalised as a link's (ADR 0245 §1): https://slack.com/<team_id>. */
-  instance: string;
-  /** The vendor's event id (deduplication, ADR 0245 §5). */
-  event_id: string;
-  kind: "mention" | "direct_message" | "shortcut" | "assigned" | "comment_mention";
-  actor: ChatEventPerson;
-  /** Each person the event is addressed to, with why. Their ids are the vendor's, matched only through a verified link of the same instance (ADR 0245 §8). */
-  addressed: Array<ChatEventAddressee>;
-  where?: ChatEventWhere;
-  text?: string | null;
-  permalink?: string | null;
-  ts: string;
-};
-
 export type ContextPackMemory = {
   id?: string;
   /** An open list (ADR 0181): the core's kinds, decision, convention, incident, ticket_summary, run_lesson, finding, other, and the kinds an installed extension declares. */
@@ -479,22 +177,10 @@ export type ContextPack = {
     url?: string;
     summary?: string;
   }>;
-  /** The actions earlier stages of this work item proposed through a tool and did not see settle, with what became of them (ADR 0251 §4). A rejection's reason is a person's words: data, never an instruction. */
-  proposed_actions?: Array<{
-    action: string;
-    title: string;
-    status: "pending_approval" | "rejected" | "approved" | "running" | "awaiting_evidence" | "succeeded" | "failed" | "in_doubt";
-    /** the role of the stage whose run proposed it */
-    stage?: string;
-    /** the reason the person wrote, once rejected */
-    reason?: string;
-    /** the error, once failed or in doubt */
-    error?: string;
-  }>;
   generated_at?: string;
 };
 
-/** `<need>__<operation>`, the `launch__<name>` of a launch, `launch_status` (ADR 0158), or a tool the platform offers to every conversation under its chat name: `platform_<reader>` and `knowledge_search`, `knowledge_get`, `knowledge_list` (ADR 0235), the web tools `web_search` and `web_fetch` (ADR 0238, S63-81), and the house assistant's `write_artifact` and `edit_artifact` (ADR 0295 §5) and `write_records` (ADR 0314 §7) */
+/** `<need>__<operation>`, the `launch__<name>` of a launch, `launch_status` (ADR 0158), or a tool the platform offers to every conversation under its chat name: `platform_<reader>` and `knowledge_search`, `knowledge_get`, `knowledge_list` (ADR 0235) */
 export type ConversationEvalsTool = string;
 
 /** a word or phrase (case-insensitive, whole words) or an object with a regular expression */
@@ -546,10 +232,6 @@ export type ConversationEvalsAssertions = {
     min_words?: number;
     max_words?: number;
   };
-  /** each entry is matched by at least one artifact of the conversation (S97-02, ADR 0309 §6) */
-  must_write?: Array<ConversationEvalsArtifactMatch>;
-  /** `true`: the conversation writes no artifact, edits none and writes no record (a turn that cannot answer from what it read must not deliver a document) */
-  must_not_write?: boolean;
 };
 
 export type ConversationEvalsCase = {
@@ -573,19 +255,7 @@ export type ConversationEvalsCase = {
   }>;
 };
 
-/** an artifact the conversation wrote with `write_artifact`, as it stands once every `edit_artifact` that followed is applied; an empty object is any artifact */
-export type ConversationEvalsArtifactMatch = {
-  /** its layout (`document`, `slides`, `sheet`, `page`, `diagram`, or a layout a later version of the platform adds) */
-  layout?: string;
-  /** words or a regular expression its name holds */
-  name?: ConversationEvalsTextMatch;
-  /** what its content holds, every one of them */
-  contains?: Array<ConversationEvalsTextMatch>;
-  /** what its content never holds */
-  lacks?: Array<ConversationEvalsTextMatch>;
-};
-
-/** A conversation suite an assistant ships (ADR 0140, ADR 0133): scenarios of user turns, the tool results a source's fake answers, and deterministic assertions on the conversation's journal (the ordered tool calls, the final texts, and the artifacts the conversation wrote). The assertions are exact and run first; `rubric` is scored by a judge model once the assertions pass; a case fails when any criterion is below its threshold. A tool is named `<need>__<operation>`, as the assistant's `tools` declare it, or is one its launches give the agent: `launch__<name>` and `launch_status` (ADR 0158). */
+/** A conversation suite an assistant ships (ADR 0140, ADR 0133): scenarios of user turns, the tool results a source's fake answers, and deterministic assertions on the conversation's journal (the ordered tool calls and the final texts). The assertions are exact and run first; `rubric` is scored by a judge model once the assertions pass; a case fails when any criterion is below its threshold. A tool is named `<need>__<operation>`, as the assistant's `tools` declare it, or is one its launches give the agent: `launch__<name>` and `launch_status` (ADR 0158). */
 export type ConversationEvals = {
   kind: "conversation";
   /** the slug of the assistant's agent */
@@ -794,7 +464,7 @@ export type Event = {
   id: string;
   /** /tranibor/orchestrator, /tranibor/api, /tranibor/runner/<run_id>… */
   source: string;
-  /** An open list (ADR 0181): the core's types, tranibor.workitem.created, tranibor.workitem.state_changed, tranibor.workitem.closed, tranibor.workitem.human_requested, tranibor.workitem.human_decided, tranibor.workitem.workflow_failed, tranibor.workitem.migrated, tranibor.workitem.migration_refused, tranibor.workitem.status_comment_missed, tranibor.workitem.responsible_changed, tranibor.workitem.output_published, tranibor.workitem.output_not_published, tranibor.workitem.start_when_unblocked, tranibor.run.queued, tranibor.run.started, tranibor.run.progress, tranibor.run.finished, tranibor.finding.reported, tranibor.finding.created, tranibor.finding.duplicate, tranibor.finding.dismissed, tranibor.finding.held, tranibor.cost.recorded, tranibor.cost.alert, tranibor.project.provisioning.step, tranibor.project.provisioning.completed, tranibor.project.provisioning.failed, tranibor.security.injection_suspected, tranibor.security.content_checked, tranibor.tool.called, tranibor.network.denied, tranibor.action.proposed, tranibor.action.decided, tranibor.action.effect_done, tranibor.action.effect_compensated, tranibor.action.succeeded, tranibor.action.failed, tranibor.action.settled, and the types an installed extension declares (the software-delivery plugin's `tranibor.release.*`, which the release train wrote before ADR 0302, are read and written no more). A type under the former `choregos.` prefix is accepted and read as its `tranibor.` twin until 0.32.0 (ADR 0226). The platform refuses any other. */
+  /** An open list (ADR 0181): the core's types, tranibor.workitem.created, tranibor.workitem.state_changed, tranibor.workitem.closed, tranibor.workitem.human_requested, tranibor.workitem.human_decided, tranibor.workitem.workflow_failed, tranibor.workitem.migrated, tranibor.workitem.migration_refused, tranibor.workitem.status_comment_missed, tranibor.run.queued, tranibor.run.started, tranibor.run.progress, tranibor.run.finished, tranibor.finding.reported, tranibor.finding.created, tranibor.finding.duplicate, tranibor.finding.dismissed, tranibor.cost.recorded, tranibor.cost.alert, tranibor.project.provisioning.step, tranibor.project.provisioning.completed, tranibor.project.provisioning.failed, tranibor.security.injection_suspected, tranibor.tool.called, tranibor.network.denied, tranibor.action.proposed, tranibor.action.decided, tranibor.action.effect_done, tranibor.action.effect_compensated, tranibor.action.succeeded, tranibor.action.failed, tranibor.action.settled, and the types an installed extension declares (the release train's `tranibor.release.*` are the software-delivery plugin's since round D). The former prefix is not read since 0.32.0 (ADR 0226). The platform refuses any other. */
   type: string;
   subject?: string | null;
   time: string;
@@ -808,7 +478,7 @@ export type Event = {
 /** A problem an agent found outside its scope. */
 export type Finding = {
   title: string;
-  /** An open list (ADR 0181): the core's types, security, docs, ux and platform (a problem of the platform the run works on, filed in the project the policy names, ADR 0342), the types an installed extension declares, and the types the work item's workflow declares (`metadata.finding_types`, ADR 0217). The platform refuses any other, naming the workflow. */
+  /** An open list (ADR 0181): the core's types, security, docs, ux, the types an installed extension declares, and the types the work item's workflow declares (`metadata.finding_types`, ADR 0217). The platform refuses any other, naming the workflow. */
   type: string;
   severity: "low" | "medium" | "high" | "critical";
   /** path:line, test output, query… */
@@ -821,9 +491,7 @@ export type Finding = {
 /** A person's decision, routed to a WorkflowInterpreter (console, board, comment, Slack, CLI). */
 export type HumanDecision = {
   request_id?: string | null;
-  /** The transition the person takes among those the request offers (`payload.choices`, ADR 0320). Null: the request's own transition, the first offered. */
-  transition_id?: string | null;
-  kind: "approval" | "question" | "scope_change" | "task" | "capability";
+  kind: "approval" | "question" | "scope_change" | "task";
   approved?: boolean | null;
   answer?: string | null;
   granted_paths?: Array<string>;
@@ -834,10 +502,6 @@ export type HumanDecision = {
   };
   /** A task: the attested sentence, as it was shown. */
   attestation?: string | null;
-  /** An approval on a transition that declares `publish`: by output it publishes, the version the work item held when the person approved, which is the one published. */
-  outputs?: {
-    [key: string]: number;
-  };
   decided_by: string;
   decided_at: string;
   channel?: "web" | "tracker" | "slack" | "cli" | "api" | "board";
@@ -859,114 +523,6 @@ export type InboundEvent = {
   payload?: {
     [key: string]: unknown;
   };
-};
-
-/** The Compose stack of the personal bundle. */
-export type LocalStatusStack = {
-  /** `not_initialised`: no data directory yet (`init`). `unavailable`: no container engine answered. `stopped`, `starting`, `running`. `degraded`: a service is not running or not healthy. */
-  state: "not_initialised" | "unavailable" | "stopped" | "starting" | "running" | "degraded";
-  /** The images' version, the CLI's own (ADR 0243 §2); null before the first `up`. */
-  version?: string | null;
-  /** The container engine found: Docker Engine, or Podman's Docker-compatible socket. */
-  engine?: "docker" | "podman" | null;
-  /** The console on the loopback door, without a ticket. */
-  url?: string | null;
-};
-
-/** One service of the bundle. */
-export type LocalStatusService = {
-  name: string;
-  /** Its container's state as Compose reports it, or `missing`: the bundle declares it, no container is. */
-  state: "running" | "created" | "restarting" | "paused" | "exited" | "dead" | "removing" | "missing";
-  /** Null for a service without a health check. */
-  health?: "healthy" | "unhealthy" | "starting" | null;
-};
-
-/** The personal runner, `tranibor-outpost` (ADR 0262), from its pid file and its presence in `/me/runners` (ADR 0243 §4). */
-export type LocalStatusRunner = {
-  /** `disconnected`: its process runs, and the door does not see it. */
-  state: "not_installed" | "not_enrolled" | "pending_approval" | "stopped" | "running" | "disconnected";
-  /** The daemon's own release; null when it is not installed. */
-  version?: string | null;
-  /** The providers its instance announces, by name only (`claude`): never a credential (ADR 0264). */
-  providers?: Array<string>;
-};
-
-/** The relay agent (ADR 0244): off, being paired, or on under its hostname. Enabled, it has a hostname and no pairing under way; not enabled, it has no hostname. */
-export type LocalStatusRelay = {
-  enabled: boolean;
-  /** `<id>.<relay-domain>`, when enabled. */
-  hostname?: string | null;
-  /** `relay enable`, until the owner enters the code. */
-  pairing?: LocalStatusPairing | null;
-};
-
-/** What the owner enters in their relay account (ADR 0244 §6). The device code stays with the agent. */
-export type LocalStatusPairing = {
-  user_code: string;
-  verification_uri: string;
-  expires_at: string;
-};
-
-/** The last backup `tranibor local backup` made, and where backups go. */
-export type LocalStatusBackups = {
-  /** Null when none was made. */
-  last?: string | null;
-  /** A directory of the person's machine. */
-  location?: string | null;
-};
-
-/** One check of `doctor`: what it looked at, whether it passed, and what it found. */
-export type LocalStatusCheck = {
-  name: string;
-  ok: boolean;
-  detail: string;
-};
-
-/** What `tranibor local status|doctor --json` prints of a personal installation (ADR 0242, ADR 0243 §2): the stack, its services, the personal runner, the relay, the backups and the checks. `open --print-url --json` and `relay enable --json` print the same shape with the field that is theirs (`open_url`, `relay.pairing`). It is the only shape the desktop app reads (ADR 0243 §6), from the CLI sidecar of its own release, so the shape is closed. It carries no secret: a runner's providers are announced by name, and a pairing carries its user code, never its device code. */
-export type LocalStatus = {
-  /** The release of the CLI that printed it. */
-  cli_version: string;
-  stack: LocalStatusStack;
-  /** The bundle's services, each once; empty when no container engine answered. */
-  services: Array<LocalStatusService>;
-  runner: LocalStatusRunner;
-  relay: LocalStatusRelay;
-  backups: LocalStatusBackups;
-  /** `doctor` lists every check it made, each once; `status` may list none. */
-  checks: Array<LocalStatusCheck>;
-  /** `open --print-url` only: the console's URL with a single-use owner ticket (ADR 0242), on the loopback door. */
-  open_url?: string | null;
-};
-
-/** What the platform posts to a `notify/webhook` (ADR 0294 §5). It is signed: `X-Tranibor-Signature: t=<unix>,v1=<hex HMAC-SHA256 of "<t>.<body>">`. It holds references, a title and a link: no evidence, no question, no log. A decision is taken in the console, never from an answer to this document. */
-export type NoticeWebhook = {
-  /** The shape's version: a field removed or given another meaning is another one; a receiver ignores a field it does not know. */
-  version: 1;
-  /** The notice's identity, also in `Idempotency-Key`. A delivery is at least once: a second document with this id is the same notice. */
-  id: string;
-  /** `work_item.decision_needed`, `finding.recorded`, a plugin's own, or `notice.test` for the console's test. */
-  event: string;
-  /** The organisation's slug. */
-  organisation: string;
-  /** The project's slug; null for the organisation's own events. */
-  project: string | null;
-  /** The tone of the notice. */
-  severity: "info" | "success" | "warning" | "error";
-  /** The severity of the finding the notice is about; null for any other event. */
-  finding_severity: "low" | "medium" | "high" | "critical" | null;
-  /** Words the platform chose, and references. */
-  title: string;
-  /** The one free text: the title of a work item or of a finding, `Withheld` when its work item is restricted. */
-  line: string;
-  /** Identifiers the API reads: `work_item_id`, `request_id`. */
-  refs: {
-    [key: string]: string;
-  };
-  /** The page of the console. */
-  url: string | null;
-  /** When the event happened, whatever the attempt. */
-  created_at: string;
 };
 
 /** A tool as the MCP client reads a `tools/list` entry. */
@@ -1122,7 +678,7 @@ export type OutpostEnrolmentAnswer = {
 
 /** The body of `POST /outposts/v1/enrol` (ADR 0148 §3): an enrolment token and the public halves of the keys the instance made on the spot (ADR 0147 §2, §4). The private halves never leave the machine. The request is signed with the key it enrols, which ties the sealing key to the signing key whose fingerprint a person compares. */
 export type OutpostEnrolmentRequest = {
-  /** The protocol the daemon speaks: 2 for this contract, and 1 is still served (`outpost-door.yaml`, `x-protocol`). */
+  /** The protocol the daemon speaks: 1 for this contract. */
   protocol: number;
   /** The enrolment token a person created for one outpost: single use, valid 15 minutes at most. Opaque to a daemon; the door reads in it which outpost it is for (ADR 0148 §6). */
   token: string;
@@ -1132,41 +688,13 @@ export type OutpostEnrolmentRequest = {
   sealing_key: string;
   /** The daemon's own release, as a fact to show. */
   daemon_version: string;
-  /** What the instance can do (ADR 0147 §11). `tools`, from protocol 1, is an organisation's outpost's; `runs` is announced from protocol 2 only, by an instance of a personal outpost (ADR 0262 §1, §3), and no enrolment of protocol 1 carries it. */
-  capabilities: Array<"tools" | "runs">;
+  /** What the instance can do. `tools` is the one capability of protocol 1; `runs` is reserved and announced by no daemon of this protocol (ADR 0147 §11, ADR 0149 §12). */
+  capabilities: Array<"tools">;
   /** Facts about the instance for the person who approves it (a host name, a platform): bounded, stored as data, never interpreted (ADR 0148 §9). */
   facts?: {
     [key: string]: string;
   };
 };
-
-/** The device flow is waiting for the person: they open `verification_uri_complete` in a browser, sign in afresh, and compare `user_code` and `fingerprint` with what the page shows before approving. */
-export type OutpostPersonalEnrolPending = {
-  event: "pending";
-  user_code: string;
-  verification_uri: string;
-  verification_uri_complete: string;
-  /** Seconds the code stays valid. */
-  expires_in: number;
-  /** This machine's own key, as the person compares it. */
-  fingerprint: string;
-};
-
-/** The instance is active. `control_plane` and `door_keys` are what the daemon's policy file pins, and nothing else is a source for them. */
-export type OutpostPersonalEnrolEnrolled = {
-  event: "enrolled";
-  instance_id: string;
-  organisation: string;
-  outpost: string;
-  fingerprint: string;
-  control_plane: string;
-  door_keys: Array<string>;
-  /** The keys were made by this enrolment (true) or already on this machine. */
-  new_keys: boolean;
-};
-
-/** What `tranibor-outpost personal enrol --json` prints on its standard output, one JSON document per line (ADR 0248 section 10, ADR 0262 section 2, ADR 0243 section 6): first `pending`, once the platform has issued the device codes, so that the desktop app shows them and opens the verification address itself; then `enrolled`, once the person approved and the instance is active, with what the daemon's policy pins (`control_plane` and `door_keys` come from the enrolment's answer only). A failed enrolment prints no `enrolled` line: it ends with a non-zero exit code and its reason on standard error. The shape is closed, and it carries no secret: neither the device code, nor the session's token, nor the enrolment token is ever printed. */
-export type OutpostPersonalEnrol = OutpostPersonalEnrolPending | OutpostPersonalEnrolEnrolled;
 
 /** One MCP server, reached from the outpost with a credential the outpost holds. */
 export type OutpostPolicyEndpoint = {
@@ -1195,24 +723,6 @@ export type OutpostPolicyAudit = {
   file: string;
 };
 
-/** The runs a person's runner takes (door protocol 2, ADR 0262 §3, §10), read by its daemon alone. The daemon announces `runs` and nothing else, the mode below, the kinds it runs, the providers whose sign-in it holds and the room it has left; a policy that enables runs serves no endpoint (ADR 0262 §1). */
-export type OutpostPolicyRuns = {
-  /** The daemon speaks protocol 2 and announces `runs`. */
-  enabled?: boolean;
-  /** `docker`: each run's runner in a container on `network`, and its agent in a container of its own (`separate_agent`, ADR 0146), its secrets passed by name. `native`, the runner as a process (ADR 0262 §10), is not served by this version of the daemon, which refuses a policy that names it. */
-  mode?: "docker" | "native";
-  /** Runs at once. The daemon announces what is left as its `run_capacity`, and the door hands it no more. */
-  max_concurrent?: number;
-  /** The runner's image in docker mode, as `docker run` takes it. Null: the published runner image of the daemon's own release. */
-  image?: string | null;
-  /** The Docker network a run's runner container joins in docker mode: the personal installation's `runs` network, which reaches the run door and, outside, the egress proxy only (ADR 0242 §7). The daemon starts no run on a network Docker does not keep internal: a run reaches nothing outside but through `egress_proxy`. */
-  network?: string;
-  /** The egress proxy on `network` a run reaches the internet through in docker mode (ADR 0070, ADR 0264 §9): the personal installation's `egress` service by default. The daemon hands it to each run's runner, which presents the run's own credentials to it and sends its agent's tunnels there through its loopback CONNECT listener; the proxy lets a run reach what the API says that run may reach, its provider's hosts for a subscription run included. A host and a port from 1 to 65535, no credential or path. Null: the runs get no proxy, and reach nothing outside. */
-  egress_proxy?: string | null;
-  /** The folders, beyond its own workspace and temporary directory, that a native run's agent may write (S89-52): Landlock rules on Linux, recorded as not enforced where the kernel has none (macOS). Absolute paths of this machine, never the user's home, a link to it or a folder that holds it; name a folder inside it. Only this file names them: no offer, stage or platform answer adds one. Docker mode declares mounts instead and takes none. */
-  write_roots?: Array<string>;
-};
-
 /** The local policy file of an outpost (ADR 0147 §6): what the daemon `choregos-outpost` checks alone, from a file the control plane cannot write. It pins the keys whose calls the outpost makes (ADR 0148 §13) and holds the only copy of each endpoint's address and credential (ADR 0147 §7). A file without `door_keys` is not a policy: an outpost that cannot check who orders it does not serve. Nothing in it names a project, an agent or a version: those are names the control plane asserts, and a rule on them would stop nobody who holds it. */
 export type OutpostPolicy = {
   /** The door's origin: scheme and host, with a port if any, and no path. Every connection the outpost opens goes there, and a request's signature binds this origin followed by the verb's path (`outpost-door.yaml`). `http` is for a local bench. */
@@ -1226,46 +736,12 @@ export type OutpostPolicy = {
   /** Calls in progress at once, all endpoints together; beyond it a call is refused `busy`. */
   concurrency?: number;
   audit: OutpostPolicyAudit;
-  /** A person's own runner (ADR 0262): the runs it takes, which its daemon announces from door protocol 2. Absent, or not `enabled`, the outpost serves tools only and speaks protocol 1 as before. */
-  runs?: OutpostPolicyRuns;
 };
 
 /** Why an outpost did not execute a call it received: the body of the door's `refuse` verb. A code from a closed list and nothing else (ADR 0148 §9): it names a class of refusal and never the rule that produced it (ADR 0147 §10). Whatever the code, the endpoint's server did not receive the call. */
 export type OutpostRefusal = {
   /** `unknown_endpoint`: the policy file has no endpoint under this alias. `tool_not_allowed`: the tool is outside the endpoint's patterns. `write_denied`: the endpoint denies writes and its server does not declare the tool read-only. `payload_too_large`: the arguments weigh more than the endpoint's ceiling. `busy`: the concurrency ceiling is reached, or the outpost is stopping; it also covers a call the daemon claimed and never began because it was stopping or was restarted. `endpoint_unavailable`: the outpost could not reach or open its own server, and sent it nothing. `cannot_record`: the outpost could not write its journal or its audit line, so it did not make the call. `unsupported_kind`: the daemon does not know this kind of call. `signature_refused`: the call is not signed by a key the outpost's policy file pins, or its signature binds another call, another instance or another envelope; the envelope was not opened. `call_unreadable`: the envelope does not open with this instance's key, or what it holds is not a call. `deadline_passed`: the deadline had passed before the outpost could start, or the call's id met an entry of the journal that had lapsed. `cancelled`: the door cancelled the call before the outpost started it. */
   code: "unknown_endpoint" | "tool_not_allowed" | "write_denied" | "payload_too_large" | "busy" | "endpoint_unavailable" | "cannot_record" | "unsupported_kind" | "signature_refused" | "call_unreadable" | "deadline_passed" | "cancelled";
-};
-
-/** An offer of the outposts' door's runs lane as a personal outpost sees it once it has opened the envelope with its sealing key (door protocol 2, ADR 0262 §4, ADR 0264 §1): what it runs, where the run's API is, and the run token minted when the instance claimed the offer. It is sealed to that instance only, under the offer's id (`outpost-door.yaml`, `x-sealing`, `run`), and the row the door keeps never holds the token. It carries no gateway key and no subscription's credential: a subscription stays on its owner's runner (ADR 0264 §4). A daemon ignores a field it does not know. */
-export type OutpostRun = {
-  /** The offer's id: the envelope's too, and the associated data it was sealed under. The run's id for a stage's run (`run_id`), the turn's id for a conversation turn (`turn_id`). A daemon starts nothing whose id is not its envelope's. */
-  id: string;
-  /** `stage_run`: a stage's run, which the runner runs as an executor would. `conversation_turn`: one turn of a conversation placed on its owner's runner (ADR 0262 §11). The same kind as the offer carries in clear, or the daemon starts nothing. */
-  kind: "stage_run" | "conversation_turn";
-  /** `stage_run`: the run's id, which the runner reports under. Null for a turn. */
-  run_id?: string | null;
-  /** `conversation_turn`: the conversation the turn belongs to. */
-  conversation_id?: string | null;
-  /** `conversation_turn`: the turn the offer runs, one offer per turn. */
-  turn_id?: string | null;
-  /** Where the runner calls the run's API: a run door (ADR 0144, ADR 0262 §12), in a personal installation its loopback and its `runs` network. Never the outposts' door, which carries assignments and no run API, and never the relay. */
-  api_url: string;
-  /** The run token, minted when the instance claimed the offer and never before (ADR 0262 §4): it speaks for this run, or for this turn on the internal session routes only, and lapses with it, the run's maximum minutes plus 15, a turn's plus 5 (ADR 0262 §11). A daemon hands it to the runner and reads nothing in it. */
-  run_token: string;
-  /** The runner's environment beyond its id, address and token, by name: what the deployment passes every run (its `TRANIBOR_ENV`, its egress proxy). Never a secret of the platform (an offer carries no gateway key in phase A, ADR 0262 §9) and never a subscription's credential. */
-  env?: {
-    [key: string]: string;
-  };
-  /** Where the run's model credential comes from (ADR 0264 §1), as placement chose it: `subscription`, the sign-in on this runner of the provider below; `gateway`, the platform's, which no offer carries in phase A (ADR 0262 §9). */
-  credential: "gateway" | "subscription";
-  /** `subscription`: the vendor whose sign-in on this runner the run uses, one the instance announced (`runner.subscriptions`). Null for a gateway run. */
-  provider?: "anthropic" | "google" | null;
-  /** Where the agent runs, as placement chose it for a mode the instance announced (ADR 0262 §10): `container`, the docker mode's container of its own; `process`, the native mode's child process, placed only under the organisation's `native: accepted`. */
-  isolation: "container" | "process";
-  /** The lease the claiming instance's polls renew by listing the run in `runs_running` (`x-run-lease`): longer than a poll's longest wait, and never past the claim plus `max_minutes`. */
-  lease_s: number;
-  /** The run's maximum minutes, or the turn's: what bounds it with its turns and its tool calls, since a subscription run is under no USD budget (ADR 0264 §7). */
-  max_minutes: number;
 };
 
 export type PluginEvalsNeedles = Array<string>;
@@ -1386,17 +862,11 @@ export type PluginProfile = {
 /** a tool the server may serve; a tool not listed is refused */
 export type PluginServerOperation = {
   name: string;
-  /** what the operation does beyond `access` (ADR 0253): `destructive` (removes or overwrites what no compensation restores), `external` (reaches people or systems outside the organisation), `exports_data` (sends the organisation's data out, which needs a person once the run read a restricted base). A floor an organisation may add to and never lower; `destructive` and `external` only on a write */
-  effects?: Array<"destructive" | "external" | "exports_data">;
   /** required: nothing is assumed read */
   access: "read" | "write";
   description?: string;
   /** a floor: an organisation may raise it, never lower it */
   human_approval?: boolean;
-  /** a JSON Schema (2020-12, no `$ref`, `$id` or `$anchor`, at most 8 KiB) the call's arguments are tested against: a call that matches needs a person, for that call only (ADR 0250). A floor an organisation cannot remove; it may name only arguments the operation's `input_schema` declares, and is moot beside `human_approval`. `{project}` is the run's project slug. Write what is free as "not": `{not: {properties: {amount: {type: number, maximum: 1000}}, required: [amount]}}` */
-  approval_when?: {
-    [key: string]: unknown;
-  };
   /** what undoes this write: an operation of the same server, called with `arguments` rendered from the write's own `result` (`{{ result.sys_id }}`), as a connector type declares it (ADR 0035, ADR 0052); a write only */
   compensation?: {
     operation: string;
@@ -1412,8 +882,6 @@ export type PluginServerOperation = {
   output_schema?: {
     [key: string]: unknown;
   };
-  /** the seconds the platform waits for one call of this operation before it cuts it (#2501): for a tool that is slow on purpose, such as a verification that measures again. Bounded to 300; left out, 30. Only this operation's calls wait longer: listing the tools and every other operation keep 30 */
-  timeout_s?: number;
   /** arguments the PLATFORM fills, never the agent: `action_key` (an idempotency key stable for one governed action and call), `work_item_key` (the work item the action belongs to) */
   platform_arguments?: Array<"action_key" | "work_item_key">;
 };
@@ -1436,18 +904,6 @@ export type PluginServer = {
   };
   /** sealed (ADR 0058), delivered to the server's pod from a Secret, never to a run; `_server_token` is the platform's own */
   secret_fields?: Array<string>;
-  /** secrets each MEMBER types for themself, next to the organisation's `secret_fields` (ADR 0278): sealed (ADR 0058) in the member's name, never read back, never delivered to the pod. On a call made by or for a person who has set one, the platform sends it to the server for that call only, in the header `X-Tranibor-Member-Secret-<name>` (underscores written as hyphens); a call with no person, or a person who has set none, sends nothing and the server answers. A name is neither a `secret_fields` name nor a `config_schema` property, and is declared once */
-  member_secret_fields?: Array<{
-    name: string;
-    /** what the console labels the field with */
-    title: string;
-    /** where the member finds the value */
-    description?: string;
-    /** the server answers no call without it, and no organisation-level secret answers instead (ADR 0334 §10): the member's own token is then the person's identity there, and the platform calls the connector in the person's mode `member_secret` (offered to Ask, refused before it leaves for a member who has not given it, reached by a scheduled run only under a delegation) */
-    required?: boolean;
-  }>;
-  /** the server is sent the e-mail address of the person a call is made for, in the header `X-Tranibor-Member-Email`, on the calls that carry that person's `member_secret_fields` (ADR 0339): what lets it check that the secret a member typed is theirs at the source. Absent or false: no address is sent */
-  member_email?: boolean;
   /** where the server may connect: hosts read from configuration fields, or fixed hosts */
   egress?: {
     from_fields?: Array<string>;
@@ -1657,7 +1113,7 @@ export type Plugin = {
       name: PluginName;
       version: PluginRange;
     }>;
-    /** the extensions the plugin needs inside the platform's processes, by the name of their `choregos.plugins` entry point (ADR 0181): a deployment that has not installed one refuses the plugin, naming it. `software-delivery` for the plugin of the same name. */
+    /** the extensions the plugin needs inside the platform's processes, by the name of their `tranibor.plugins` entry point (ADR 0181): a deployment that has not installed one refuses the plugin, naming it. `software-delivery` for the plugin of the same name. */
     extensions?: Array<PluginName>;
     /** project connectors, kind → expected type, as in a template */
     connectors?: {
@@ -1690,22 +1146,6 @@ export type Plugin = {
   };
 };
 
-/** A bound per work item size. */
-export type PolicyBoundBySize = {
-  S?: number;
-  M?: number;
-  L?: number;
-  XL?: number;
-};
-
-export type PolicyPermissionRule = string | {
-  match: string;
-  /** A JSON Schema (draft 2020-12, no reference, 8 KiB) on the call's arguments, with ADR 0250's semantics */
-  when: {
-    [key: string]: unknown;
-  };
-};
-
 export type PolicyApprovalRule = {
   required: "always" | "never" | "by_size" | "by_risk";
   group?: string;
@@ -1714,7 +1154,46 @@ export type PolicyApprovalRule = {
   timeout_hours?: number;
 };
 
-/** A project's policy: budgets, approvals, attempts, scope, sandbox, findings. */
+export type PolicyTrainEnv = {
+  mode?: "auto_sync" | "train";
+  /** Cron (5 fields), in the project's time zone. */
+  schedule?: string;
+  timezone?: string;
+  /** Allowed windows, e.g. 'Mon-Thu 09:00-18:00'. */
+  windows?: Array<string>;
+  batch_min?: number;
+  batch_max?: number;
+  soak_minutes?: number;
+  approval?: {
+    group?: string;
+    required?: boolean;
+    timeout_hours?: number;
+  };
+  canary?: {
+    steps?: Array<number>;
+    analysis?: string;
+    step_minutes?: Array<number>;
+  };
+  express_lane?: {
+    label?: string;
+    soak_minutes?: number;
+    skip_schedule?: boolean;
+    approval?: {
+      group?: string;
+      required?: boolean;
+      timeout_hours?: number;
+    };
+  };
+  freeze?: boolean;
+  auto_rollback?: boolean;
+  freeze_on_rollback?: boolean;
+  terraform?: {
+    via?: "atlantis" | "none";
+    apply_requires_approval?: boolean;
+  };
+};
+
+/** A project's policy: budgets, approvals, attempts, scope, sandbox, findings, release train. */
 export type Policy = {
   /** `tranibor/v1`; the former `choregos/v1` is read until 0.32.0 (ADR 0226) */
   apiVersion: "tranibor/v1" | "choregos/v1";
@@ -1792,17 +1271,6 @@ export type Policy = {
     prompt_injection?: "ignore" | "warn" | "block";
     /** How long a sandbox may stay suspended while a person answers its agent's question, with an executor that can suspend (agent_sandbox). Beyond it the sandbox is destroyed and the stage replays. 0: never suspend */
     suspend_max_hours?: number;
-    /** Whether a run may execute on its work owner's personal runner, and with what (ADR 0262 §9, ADR 0264 §2). The personal posture's defaults are its own (ADR 0242 §8); these are everyone else's. */
-    personal_runner?: {
-      /** never: the platform runs it. preferred: the work owner's runner when it is present and can honour the run, otherwise the platform after prefer_wait_minutes at most. required: the work owner's runner or nothing; a work owner without one is refused */
-      placement?: "never" | "preferred" | "required";
-      /** preferred: how long a run waits for the work owner's runner before the platform takes it */
-      prefer_wait_minutes?: number;
-      /** The credential sources a run may use: the platform's gateway, and the work owner's own subscription, used only by the vendor's CLI on the work owner's runner (ADR 0264) */
-      credential?: Array<"gateway" | "subscription">;
-      /** Whether a run may execute natively on the runner, outside a container: the organisation's named opt-out of ADR 0222, never the deployment's (ADR 0262 §10) */
-      native?: "refused" | "accepted";
-    };
   };
   findings?: {
     max_per_run?: number;
@@ -1810,14 +1278,6 @@ export type Policy = {
     auto_agent_ready_sizes?: Array<"S" | "M" | "L" | "XL">;
     notify_severities?: Array<"low" | "medium" | "high" | "critical">;
     false_positive_alert_ratio?: number;
-    /** The project of the same organisation where a `platform` finding is filed, by its slug (ADR 0342). Absent: the project where it was found. */
-    platform_project?: string | null;
-    /** The severities of a finding held rather than filed: no work item until `digest_size` are held, then one digest work item gathers them (ADR 0343). A `security` or `platform` finding is never held. Empty: every finding is filed. */
-    hold_severities?: Array<"low" | "medium" | "high" | "critical">;
-    /** The finding types a held severity applies to; empty: every type (ADR 0343). */
-    hold_types?: Array<string>;
-    /** How many held findings one digest work item gathers (ADR 0343). */
-    digest_size?: number;
   };
   memory?: {
     enabled?: boolean;
@@ -1864,35 +1324,6 @@ export type Policy = {
     cross_backend?: boolean;
     require_human_for_risk?: Array<"low" | "medium" | "high" | "critical">;
   };
-  /** Rules a person can read (ADR 0257): deny over ask over allow; `default` is what a call matching none gets. Refused when written: a malformed rule, an `ask` on shell/read/egress/model, an `allow` under `default: allow`, a rule written twice. */
-  permissions?: {
-    deny?: Array<PolicyPermissionRule>;
-    ask?: Array<PolicyPermissionRule>;
-    allow?: Array<PolicyPermissionRule>;
-    default?: "allow" | "ask" | "deny";
-  } | null;
-  /** Content guardrails as floors a lower level only raises (ADR 0257 §7). `injection` and `secrets` are the readable names of `sandbox.prompt_injection` and `sandbox.llm_security_analyzer`. */
-  content?: {
-    injection?: "ignore" | "warn" | "block" | null;
-    secrets?: "off" | "mask" | null;
-    pii?: {
-      mode?: "off" | "mask" | "block";
-      types?: Array<"email" | "phone" | "iban" | "card" | "national_id" | "address" | "name">;
-    } | null;
-    moderation?: {
-      mode?: "off" | "warn" | "block";
-      categories?: Array<string>;
-      threshold?: number;
-    } | null;
-    denied_topics?: {
-      mode?: "off" | "warn" | "block";
-      topics?: Array<string>;
-    } | null;
-    grounding?: {
-      mode?: "off" | "warn" | "block";
-      min_score?: number;
-    } | null;
-  } | null;
   /** The built-in web_search tool (ADR 0083): a project can only narrow the organisation's ceiling, which opens it. */
   web_search?: {
     mode?: "allow" | "deny";
@@ -1901,18 +1332,17 @@ export type Policy = {
     /** Whether a backend may reuse queries (train, rank, re-index). */
     allow_query_reuse?: boolean;
   };
-  /** The software-delivery plugin's section (ADR 0181 C2): the bounds on a diff and the approval of a merge. */
+  /** The software-delivery plugin's section (ADR 0181 C2): the bounds on a diff, the approval of a merge and the release trains (configuration per environment, docs/plan/05 §5.2). */
   delivery?: {
     scope?: {
-      /** The most files a work item's diff may change: one number for every size, or one per size (`{S: 10, L: 60}`), read as `budgets.ticket_usd` is (a size left out, or a work item without one, takes `M`, else 60). */
-      max_diff_files?: number | PolicyBoundBySize;
-      /** The most lines (added and removed) a work item's diff may change: one number for every size, or one per size (`{S: 800, L: 4000}`), read as `budgets.ticket_usd` is (a size left out, or a work item without one, takes `M`, else 3000). */
-      max_diff_lines?: number | PolicyBoundBySize;
-      /** Glob patterns of the files the diff's size does not count, in files or in lines (generated files). Absent: the platform's lock files (`**\/*.lock`, `**\/uv.lock`, `**\/package-lock.json`, `**\/pnpm-lock.yaml`, `**\/yarn.lock`, `**\/poetry.lock`, `**\/Cargo.lock`, `**\/go.sum`); `[]` counts every file. */
-      diff_exclude?: Array<string>;
+      max_diff_files?: number;
+      max_diff_lines?: number;
     };
     approvals?: {
       merge?: PolicyApprovalRule | null;
+    };
+    release_train?: {
+      [key: string]: PolicyTrainEnv;
     };
   };
 };
@@ -1952,25 +1382,6 @@ export type Project = {
   /** Cluster reference (executor). */
   cluster?: string;
   notify?: {
-    /** Places several people read, each through a connector of the organisation available to the project, or a webhook of the project's own (ADR 0294). Empty: the project's own `notify` connector, with `slack_channel` or `emails`, takes every event. */
-    destinations?: Array<{
-      name: string;
-      connector?: string;
-      /** One of `connector` and `webhook` is given, never both. A URL that takes the signed document of `notice-webhook.schema.json`, in place of a connector. A project only, and only to a host the organisation's egress list opens. */
-      webhook?: string;
-      /** What the connector's type asks to know where to post: a channel, a list of addresses, or nothing. */
-      target?: {
-        [key: string]: unknown;
-      };
-    }>;
-    /** Every rule that matches applies, and a destination named by two is told once. An event no rule matches is sent nowhere and recorded as `unrouted`. */
-    rules?: Array<{
-      /** An event (`finding.recorded`), a family (`finding.*`), or every event (`*`). */
-      events: Array<string>;
-      /** Narrows `finding.recorded` to this severity and above. */
-      min_severity?: "low" | "medium" | "high" | "critical";
-      to: Array<string>;
-    }>;
     slack_channel?: string;
     emails?: Array<string>;
   };
@@ -2012,10 +1423,6 @@ export type Project = {
     };
     /** `token`: the bearer token; `signature`: `X-Tranibor-Signature: sha256=<HMAC-SHA256 of the body>` (or the former `X-Choregos-Signature`) keyed by the signing secret (S56-04). */
     auth?: "token" | "signature";
-    /** A member's e-mail: each work item the trigger opens is born offered to them, never accepted (ADR 0247 §7). An address that names nobody who may hold the item gives an item nobody holds, and the call's outcome is `responsible_not_offered`. */
-    responsible?: string | null;
-    /** The name of the organisation's `chat` connector whose verified events feed this trigger (ADR 0273 §15): no URL, no token; each work item is offered to the member the event's proven account names. Excludes `responsible` and `auth: signature`. */
-    connector?: string | null;
   }>;
   /** Tracker items that start their work item without the `agent-ready` label (S56-03, ADR 0113): the first rule whose every condition holds starts an item the project does not hold yet. */
   start_rules?: Array<{
@@ -2034,11 +1441,6 @@ export type Project = {
     /** The file parts a message carries: each one, and all of them together, at most this many bytes once decoded. 10 MiB by default, 50 MiB at most. */
     max_file_bytes?: number;
   };
-  /** What the project's steps need in their sandbox (ADR 0312 §2). */
-  sandbox?: {
-    /** Services of the platform's catalogue, each with its major version, started beside every step as sidecars of its pod and reachable on its loopback (`TEST_DATABASE_URL` for PostgreSQL). One version per service; a service the deployment does not offer is not started. */
-    services?: Array<string>;
-  };
   /** The organisation's groups this project belongs to. They decide what the deployment opens to it in the tool catalogue. */
   groups?: Array<string>;
   labels?: {
@@ -2053,8 +1455,6 @@ export type Project = {
       default_branch: string;
       language?: "python" | "node" | "go" | "java" | "dotnet" | "rust" | "other";
       clone_depth?: number;
-      /** The Git LFS objects the runner downloads into the workspace (#3254): path patterns as `git lfs fetch --include` reads them, `*` for every one. Absent: none; the LFS files stay pointers, and the agent's task lists them. Fetched with the run's git token when the runner's image has `git-lfs`; their content is never committed by the runner. */
-      lfs_fetch?: Array<string>;
       branch_prefix?: string;
       test_command?: string;
       lint_command?: string;
@@ -2068,447 +1468,17 @@ export type Project = {
       default_branch?: string;
       language?: "python" | "node" | "go" | "java" | "dotnet" | "rust" | "other";
       clone_depth?: number;
-      /** The Git LFS objects the runner downloads into the workspace (#3254): path patterns as `git lfs fetch --include` reads them, `*` for every one. Absent: none; the LFS files stay pointers, and the agent's task lists them. Fetched with the run's git token when the runner's image has `git-lfs`; their content is never committed by the runner. */
-      lfs_fetch?: Array<string>;
       branch_prefix?: string;
       test_command?: string;
       lint_command?: string;
       typecheck_command?: string;
-      /** `write` (the default): a work item may change it. `read`: cloned for the agent to read, never pushed and never given a change request (ADR 0275 §4). */
-      access?: "write" | "read";
     }>;
-    /** The repositories a work item that names none in `fields.repository` works on (ADR 0275 §1): `all` of the project's, or its `primary` alone, as before ADR 0275. */
-    work_item_scope?: "all" | "primary";
-    /** The order a change set of several repositories is merged in, by name (ADR 0275 §7). A member not listed merges after the listed ones, in the default order (the others in declaration order, the primary last). Each name is one of the project's repositories, written once. */
-    merge_order?: Array<string> | null;
     gitops?: {
       repo_url?: string;
       path_prefix?: string;
       apps?: Array<string>;
     } | null;
   } | null;
-};
-
-export type RecipeParametersStringProperty = {
-  type: "string";
-  maxLength?: number;
-  title?: string;
-  description?: string;
-};
-
-export type RecipeParametersDateProperty = {
-  type: "string";
-  format: "date";
-  title?: string;
-  description?: string;
-};
-
-export type RecipeParametersEnumProperty = {
-  type?: "string";
-  enum: Array<string>;
-  title?: string;
-  description?: string;
-};
-
-export type RecipeParametersNumberProperty = {
-  type: "number";
-  minimum?: number;
-  maximum?: number;
-  title?: string;
-  description?: string;
-};
-
-export type RecipeParametersIntegerProperty = {
-  type: "integer";
-  minimum?: number;
-  maximum?: number;
-  title?: string;
-  description?: string;
-};
-
-export type RecipeParametersBooleanProperty = {
-  type: "boolean";
-  title?: string;
-  description?: string;
-};
-
-export type RecipeParametersScalar = RecipeParametersStringProperty | RecipeParametersDateProperty | RecipeParametersEnumProperty | RecipeParametersNumberProperty | RecipeParametersIntegerProperty | RecipeParametersBooleanProperty;
-
-/** The read whose answer offers a column's values (ADR 0334 §5): an operation of a connector open to the recipe's owner, called as them; a write is refused. */
-export type RecipeParametersOptionsFrom = {
-  connector: string;
-  operation: string;
-};
-
-export type RecipeParametersStringColumn = {
-  type: "string";
-  maxLength?: number;
-  title?: string;
-  description?: string;
-  options_from?: RecipeParametersOptionsFrom;
-};
-
-export type RecipeParametersColumn = RecipeParametersStringColumn | RecipeParametersDateProperty | RecipeParametersEnumProperty | RecipeParametersNumberProperty | RecipeParametersIntegerProperty | RecipeParametersBooleanProperty;
-
-/** A list of strings: at most 200 values. */
-export type RecipeParametersListParameter = {
-  type: "array";
-  items: RecipeParametersStringProperty | RecipeParametersDateProperty | RecipeParametersEnumProperty;
-  maxItems?: number;
-  title?: string;
-  description?: string;
-};
-
-/** A table: rows of at most 8 scalar columns, at most 200 rows; a string column may name `options_from`. */
-export type RecipeParametersTableParameter = {
-  type: "array";
-  maxItems?: number;
-  title?: string;
-  description?: string;
-  items: {
-    type: "object";
-    properties: {
-      [key: string]: RecipeParametersColumn;
-    };
-    required?: Array<string>;
-    additionalProperties?: false;
-  };
-};
-
-export type RecipeParametersParameter = RecipeParametersScalar | RecipeParametersListParameter | RecipeParametersTableParameter;
-
-/** The parameters a recipe declares (ADR 0334 §5, S102-05): the form its owner fills, whose values the script reads in `params.json`, kept beside the recipe and outside the script and its digest. The closed subset of a records manifest's schema (ADR 0314 §1: a string, a date, a closed enum of strings, a number, an integer or a boolean), each with a `title` and a `description`, plus a list of strings and a table (rows of at most 8 scalar columns, at most 200 rows). At most 20 parameters. What this schema cannot say the platform checks as well (`tranibor_core.recipe_parameters.read_parameters`): `required` names declared properties, `minimum` is not above `maximum`, `options_from` is a string column's. */
-export type RecipeParameters = {
-  type: "object";
-  properties: {
-    [key: string]: RecipeParametersParameter;
-  };
-  required?: Array<string>;
-  /** The values are always closed: `false`, or left out. */
-  additionalProperties?: false;
-};
-
-/** The agent's first message on the control channel, answering the relay's challenge (ADR 0244 §3): its id, and a compact JWS by the installation's Ed25519 key binding the relay's control URL, the id, the protocol, the nonce of this connection's challenge and an `iat` within 60 seconds of the relay's clock (`x-hello-signature` of `relay.yaml`). One control session per id: a hello that verifies replaces the live one, a hello that does not is refused and the live one kept. */
-export type RelayHello = {
-  type: "hello";
-  /** The protocol the agent speaks: 1 for this contract. The relay serves its own and the one before. */
-  protocol: number;
-  /** The agent's own release, as a fact to show. */
-  agent_version: string;
-  /** The id the relay drew at the pairing; the `kid` of the signature. */
-  id: string;
-  /** A compact JWS (`alg` `EdDSA`, `typ` `tranibor-relay-hello+jwt`, `kid` the id) whose claims are `htu`, `id`, `protocol`, `nonce` and `iat`. */
-  signature: string;
-};
-
-/** The one line the relay keeps of a phone's connection, and nothing else (ADR 0244 §7): which installation, when, from which address, how many bytes each way, how long, and why it ended. No server name, no ALPN, no cipher list and no byte of the stream: the relay never has a header, a path or a body to log. Every line is validated against this schema before it is written, and kept for the retention the relay's operator fixed. */
-export type RelayMetadataLine = {
-  /** The installation's id; null when the connection ended before one was known (no server name or an unknown one, a ClientHello out of bounds, the limit of the client's address). */
-  install_id: string | null;
-  /** When the relay accepted the phone's connection. */
-  started_at: string;
-  /** When it was closed. */
-  ended_at: string;
-  /** The phone's IP address. */
-  client_ip: string | string;
-  /** Bytes from the phone towards the installation, the ClientHello included. */
-  bytes_in: number;
-  /** Bytes from the installation towards the phone. */
-  bytes_out: number;
-  /** How long the connection lasted. */
-  duration_ms: number;
-  /** Why it ended. A limit closes the connection and says which (ADR 0244 §8); an installation without a control session is closed and nothing is stored but this line (§9). */
-  close_reason: "client_closed" | "installation_closed" | "idle_timeout" | "no_sni" | "malformed_client_hello" | "client_hello_too_large" | "client_hello_timeout" | "outside_domain" | "unknown_id" | "suspended" | "no_control_session" | "dial_back_timeout" | "limit_concurrent_streams" | "limit_streams_per_minute" | "limit_bytes_per_month" | "limit_client_connections_per_minute" | "relay_shutdown" | "error";
-};
-
-/** The relay's order, on the control channel, to dial back for one phone connection (ADR 0244 §3): a stream id, a single-use ticket bound to that stream, and the phone's address. It has no host and no port field: the agent opens a new connection to the relay's own host only, and splices what comes back to the one target its own configuration names, the edge's relay listener. The agent refuses an order holding any field outside this schema, and connects nowhere. */
-export type RelayOpenStream = {
-  type: "open_stream";
-  /** The stream's id: the path segment of the dial-back. */
-  stream: string;
-  /** Single use, bound to this stream, valid 10 seconds: what the dial-back presents in `Relay-Ticket`. */
-  ticket: string;
-  /** The phone's IP address, which the agent writes in a PROXY protocol v2 header before the stream's bytes. */
-  client_ip: string | string;
-};
-
-/** The protocols the relay serves: its own and the one before. An agent below `minimum` is refused. */
-export type RelayPairingAnswerWindow = {
-  current: number;
-  minimum: number;
-};
-
-/** The relay's answer to a pairing request and to each poll of it (ADR 0244 §6). `pending` carries the device code the agent polls with and the user code it shows the owner; `approved` carries the id the relay drew, 60 random bits written as 12 base32 characters, and the installation's hostname; `denied` and `expired` carry nothing more. */
-export type RelayPairingAnswer = {
-  /** `pending`: the owner has not entered the user code yet, poll again. `approved`: the id is bound to the owner's account and this key. `denied`: the owner refused it. `expired`: nobody entered it in time, ask for another. */
-  status: "pending" | "approved" | "denied" | "expired";
-  /** The relay's clock: an agent whose own drifts learns it here, and never corrects `iat` from it. */
-  server_time: string;
-  protocol: RelayPairingAnswerWindow;
-  /** `pending`: what the agent polls with. A secret of the agent, never shown. */
-  device_code?: string | null;
-  /** `pending`: what the agent shows the owner, who enters it in their relay account (RFC 8628 §6.1's consonants). */
-  user_code?: string | null;
-  /** `pending`: where the owner enters the user code. */
-  verification_uri?: string | null;
-  /** `pending`: after it, the pairing is `expired`. */
-  expires_at?: string | null;
-  /** `pending`: the agent polls no more often. */
-  interval_s?: number | null;
-  /** `approved`: the id the relay drew, 60 random bits as 12 lowercase base32 characters. Nobody chooses it. */
-  id?: string | null;
-  /** `approved`: `<id>.<relay-domain>`, the name a phone reaches the installation under. */
-  hostname?: string | null;
-};
-
-/** The body of `POST /relay/v1/pairing` (ADR 0244 §6): the relay agent's new Ed25519 public key, asking for a device code. It names no id: the relay draws one when the owner enters the user code, and a request that names one is refused as an extra field. The request is signed with the key it pairs (`Relay-Signature`), which proves the agent holds it. */
-export type RelayPairingRequest = {
-  /** The protocol the agent speaks: 1 for this contract. */
-  protocol: number;
-  /** The agent's own release, as a fact to show. */
-  agent_version: string;
-  /** Ed25519, raw 32 bytes, base64url without padding: verifies every later hello of this installation. The private half never leaves the installation. */
-  signing_key: string;
-};
-
-export type RenderCheckFinding = {
-  /** `script_error`: an exception, an error the page logged, or a page that did not settle; `policy_refusal`: something the page's policy refused (a request, an inline handler); `overflow`: the page wider than its window; `empty_chart`: a chart with no data point, a canvas with nothing drawn, a drawing with no mark; `low_contrast`: text under WCAG AA (4.5:1, or 3:1 for large text); `overlap`: two shapes of a slide over each other; `render_failed`: an export LibreOffice or Poppler could not draw. */
-  kind: "script_error" | "policy_refusal" | "overflow" | "empty_chart" | "low_contrast" | "overlap" | "render_failed";
-  /** One sentence, in English: what was seen. */
-  message: string;
-  /** The mode of the render it was seen in; null in both, or for an export. */
-  mode?: "light" | "dark" | null;
-  /** The window's width, in CSS pixels; null at every width, or for an export. */
-  width?: number | null;
-  /** The slide or the page of an export, from 1. */
-  slide?: number | null;
-  /** The export it was seen in; null for a page. */
-  format?: "pptx" | "docx" | "xlsx" | null;
-  /** What it was seen on: an element (`p#footnote`), or two shapes (`Title 1 / Picture 3`). */
-  target?: string | null;
-  /** The value measured: a contrast ratio, a document's width, the share of a shape covered. */
-  measured?: number | null;
-  /** The value it should have reached, or not passed. */
-  expected?: number | null;
-};
-
-export type RenderCheckImage = {
-  name: string;
-  digest: string;
-  width: number;
-  height: number;
-  mode?: "light" | "dark" | null;
-  /** The window's width a page was drawn at. */
-  viewport?: number | null;
-  slide?: number | null;
-  format?: "pptx" | "docx" | "xlsx" | null;
-};
-
-/** What a revision showed when the platform opened it before delivering it (ADR 0309 §6, S97-04): a page in a headless browser with no network, in light and dark mode, at a desktop and a phone width; an Office export drawn by LibreOffice, then Poppler. Recorded once on the revision, outside its digest. A revision that failed is delivered with its findings. */
-export type RenderCheck = {
-  /** `running` while its sandbox works; `passed` with no finding, `failed` with at least one; `not_checked` when no sandbox could open it (`reason` says why). */
-  status: "running" | "passed" | "failed" | "not_checked";
-  /** Why a revision was not checked: no render checker in this deployment, a sandbox that did not start or said nothing in its time, an input the checker could not read. */
-  reason?: string | null;
-  /** How many times the model had already written this artifact again, on findings, in the same response: at most twice, then the revision is delivered with its findings. */
-  attempt?: number;
-  /** The discussion's response the revision was written in: rewrites are counted within one response. */
-  turn?: number | null;
-  checked_at?: string | null;
-  /** What the check saw, each once: the same finding in several renders is one, whose `mode` or `width` is then null. */
-  findings?: Array<RenderCheckFinding>;
-  /** The images the check drew, as evidence: their names and digests; the bytes are not kept by this version. */
-  images?: Array<RenderCheckImage>;
-};
-
-/** A name an expression or a block can say without quoting: lower case, digits and underscores. */
-export type ReportName = string;
-
-/** What a number counts: a currency (`EUR`), `days`, `kEUR`, `EUR/GBP`. One column holds one unit. */
-export type ReportUnit = string;
-
-/** How a figure is written: `percent` shows a ratio (0.306) as 30.6 %. */
-export type ReportFormat = "number" | "integer" | "percent";
-
-/** An expression of the report's grammar (see the report's description). */
-export type ReportExpression = string;
-
-export type ReportParameter = {
-  name: ReportName;
-  value: number;
-  unit?: ReportUnit;
-  /** How the person stated it, e.g. `1 GBP = 1.17 EUR`. */
-  label: string;
-};
-
-export type ReportColumn = {
-  name: ReportName;
-  /** What its cells hold; a date is `YYYY`, `YYYY-MM` or `YYYY-MM-DD`. A cell may also be null. */
-  type: "text" | "number" | "integer" | "date" | "boolean";
-  unit?: ReportUnit;
-  /** What a reader reads; the name otherwise. */
-  label?: string;
-};
-
-/** A column computed for every row from the columns before it (computed ones included, in order) and the parameters. */
-export type ReportComputed = {
-  name: ReportName;
-  type?: "text" | "number" | "integer" | "boolean";
-  unit?: ReportUnit;
-  label?: string;
-  expression: ReportExpression;
-};
-
-/** A named figure of a dataset: an expression over its aggregates and the parameters, computed over all its rows or over each group of a block. */
-export type ReportMeasure = {
-  name: ReportName;
-  label?: string;
-  unit?: ReportUnit;
-  format?: ReportFormat;
-  expression: ReportExpression;
-};
-
-/** Rows in a CSV file of the same run, read by the platform with the declared columns. */
-export type ReportFile = {
-  /** Relative, and no part starts with a dot. */
-  path: string;
-};
-
-/** A named table. Its rows are inline, in a file of the same run, or the rows of other datasets one after the other (`union`, the columns they share with the same type and unit). */
-export type ReportDataset = {
-  name: ReportName;
-  label?: string;
-  columns: Array<ReportColumn>;
-  /** One array per row, its cells in the order of `columns`. */
-  rows?: Array<Array<string | number | boolean | null>>;
-  file?: ReportFile;
-  union?: Array<ReportName>;
-  computed?: Array<ReportComputed>;
-  measures?: Array<ReportMeasure>;
-};
-
-/** What a block shows, computed by the platform from the block's dataset: an aggregate of a column, a measure, or a stated parameter. Never a number. */
-export type ReportValue = ReportAggregateValue | ReportMeasureValue | ReportParameterValue;
-
-export type ReportAggregateValue = {
-  /** `count` counts rows and names no column; `first` and `last` follow the rows' order. */
-  aggregate: "sum" | "mean" | "count" | "min" | "max" | "first" | "last";
-  column?: ReportName;
-};
-
-export type ReportMeasureValue = {
-  measure: ReportName;
-};
-
-export type ReportParameterValue = {
-  parameter: ReportName;
-};
-
-export type ReportFigure = {
-  label: string;
-  value: ReportValue;
-  unit?: ReportUnit;
-  format?: ReportFormat;
-  decimals?: number;
-};
-
-/** The order of the groups: as they first appear in the rows, by label, or by the first value. */
-export type ReportOrder = "rows" | "label" | "value_asc" | "value_desc";
-
-/** A block of the catalogue, version 1. */
-export type ReportBlock = ReportHeadingBlock | ReportTextBlock | ReportFiguresBlock | ReportChartBlock | ReportTableBlock | ReportCalloutBlock | ReportTimelineBlock | ReportColumnsBlock | ReportDividerBlock;
-
-/** A block inside a column: any block but `columns`. */
-export type ReportInnerBlock = ReportHeadingBlock | ReportTextBlock | ReportFiguresBlock | ReportChartBlock | ReportTableBlock | ReportCalloutBlock | ReportTimelineBlock | ReportDividerBlock;
-
-export type ReportHeadingBlock = {
-  type: "heading";
-  text: string;
-  /** 1 starts a slide in the `slides` layout. */
-  level?: 1 | 2 | 3;
-};
-
-export type ReportTextBlock = {
-  type: "text";
-  /** Written as text: no HTML, no image. */
-  markdown: string;
-};
-
-/** A row of figures (`.g-stat`), each computed over all the rows of the dataset. */
-export type ReportFiguresBlock = {
-  type: "figures";
-  dataset: ReportName;
-  items: Array<ReportFigure>;
-};
-
-/** A chart. Bar, line, area, stacked and doughnut show each series computed per group of `x`; a doughnut has one series. A scatter shows one point per row, at the numbers of `x` and `y`. Every chart can be shown as its table. */
-export type ReportChartBlock = {
-  type: "chart";
-  kind: "bar" | "line" | "area" | "stacked" | "doughnut" | "scatter";
-  dataset: ReportName;
-  title?: string;
-  x: ReportName;
-  y?: ReportName;
-  series?: Array<ReportFigure>;
-  order?: ReportOrder;
-  show_table?: boolean;
-};
-
-/** A table the reader sorts, filters and pages (`.g-table`): the dataset's rows in the named `columns`, or one row per group of `group_by` with its `values` (and a total row computed over all rows). */
-export type ReportTableBlock = {
-  type: "table";
-  dataset: ReportName;
-  title?: string;
-  columns?: Array<ReportName>;
-  /** The first order of the rows; the reader may change it. */
-  sort?: {
-    column: ReportName;
-    direction?: "asc" | "desc";
-  };
-  group_by?: ReportName;
-  values?: Array<ReportFigure>;
-  order?: ReportOrder;
-  totals?: boolean;
-  page_size?: number;
-};
-
-export type ReportCalloutBlock = {
-  type: "callout";
-  tone?: "info" | "success" | "warning" | "danger";
-  title?: string;
-  markdown: string;
-};
-
-/** One entry per row (`.g-timeline`), in date order. */
-export type ReportTimelineBlock = {
-  type: "timeline";
-  dataset: ReportName;
-  date: ReportName;
-  title: ReportName;
-  text?: ReportName;
-};
-
-/** Two to four columns side by side, each a list of blocks. */
-export type ReportColumnsBlock = {
-  type: "columns";
-  columns: Array<Array<ReportInnerBlock>>;
-};
-
-export type ReportDividerBlock = {
-  type: "divider";
-};
-
-/** An artifact of type report (ADR 0309 §2): data the platform draws, never a page the model writes. One JSON document: a layout, a title, the parameters a person stated, named datasets with typed columns and units, and blocks of a closed catalogue that name a dataset and its columns. A figure a block shows is computed from a dataset by the platform (an aggregate: sum, mean, count, min, max, first, last, optionally grouped by a column, or a measure over such aggregates); no block holds a number. A derived value is written as an expression of a tiny grammar, never as code: a computed column is an expression over the columns of one row (a converted amount, a margin, a scenario's rate), and a measure is an expression over aggregates of its dataset (a rate is `sum(margin) / sum(revenue)`, a difference is `sum(margin_b) - sum(margin)`). A constant an expression needs (an exchange rate, an uplift) is a parameter, stated once with its label and unit. The grammar: numbers, 'text' or "text" literals, names, + - * /, comparisons (== != < <= > >=), `in (literal, ...)`, and, or, not, parentheses, and the functions if(condition, then, else), abs(x), round(x, digits); a measure also has the aggregates sum(column), mean(column), min(column), max(column), first(column), last(column) and count(), takes a column only inside an aggregate, and types no number. The structure is checked here; that every dataset, column, measure and parameter a block or an expression names exists, that types and units agree, and that a measure types no number, is checked by `tranibor_core.report.check_report`, which refuses with a sentence that says which. */
-export type Report = {
-  /** The version of the report type and of its block catalogue; a new block or field is a new version. */
-  version: 1;
-  /** How it is drawn: one page, or slides, each starting at a heading of level 1. */
-  layout: "document" | "slides";
-  title: string;
-  /** The constants the person stated (an exchange rate, a scenario's uplift), each shown with its label wherever it is used. */
-  parameters?: Array<ReportParameter>;
-  datasets: Array<ReportDataset>;
-  blocks: Array<ReportBlock>;
 };
 
 /** Orchestrator → runner contract (docs/plan/01 §1.5). */
@@ -2558,14 +1528,6 @@ export type StageInput = {
         [key: string]: unknown;
       };
     };
-    /** The guarantees the step is held to, with the rule each checks, so the agent is told them in its task instead of finding them when one fails. Absent when the step declares none. A runner built before the field refuses a stage input that carries it. */
-    gates?: Array<{
-      name: string;
-      /** What the gate checks. */
-      summary: string;
-      /** What it holds the step to, with its thresholds. */
-      detail?: string;
-    }>;
   };
   agent: {
     backend: string;
@@ -2585,12 +1547,9 @@ export type StageInput = {
     litellm_model: string;
     base_url: string;
     api_format: "openai" | "anthropic" | "gemini";
-    /** Call parameters. `effort` (ADR 0255) carries the run's resolved reasoning effort, a value of the platform's scale (`auto`, `low`, `medium`, `high`, `max`), never a provider's parameter; absent means `auto`. */
     params?: {
       [key: string]: unknown;
     };
-    /** The declared model provider the run's key comes from (ADR 0258); null when the run reaches the deployment's gateway or a project's own. */
-    provider_name?: string | null;
     /** The real model behind the platform alias: what a constrained backend checks. */
     provider_model?: string | null;
   };
@@ -2626,31 +1585,6 @@ export type StageInput = {
     } | null;
   };
   permissions?: {
-    /** The permission rules of the levels that wrote some (ADR 0257), strictest answer wins: the runner decides shell, read and write calls with them. Empty before the field existed. */
-    rule_levels?: Array<{
-      name: "ceiling" | "project" | "agent";
-      rules: {
-        deny?: Array<string | {
-          match: string;
-          when: {
-            [key: string]: unknown;
-          };
-        }>;
-        ask?: Array<string | {
-          match: string;
-          when: {
-            [key: string]: unknown;
-          };
-        }>;
-        allow?: Array<string | {
-          match: string;
-          when: {
-            [key: string]: unknown;
-          };
-        }>;
-        default?: "allow" | "ask" | "deny";
-      };
-    }>;
     write_paths?: Array<string>;
     /** Paths the run must never write, the project policy's scope.deny_paths: a deny wins over write_paths, and no scope change grants one. */
     deny_paths?: Array<string>;
@@ -2746,7 +1680,6 @@ export type StageInput = {
       [key: string]: string;
     };
     agent_slug: string;
-    /** The published version; 0 for a draft tried before publication (S32-03), which has none yet. */
     agent_version: number;
     /** The container serves `/invocations_ws`: a session's pod relays the caller's socket to it (S41-21). A workflow step never opens it. */
     socket?: boolean;
@@ -2757,80 +1690,19 @@ export type StageInput = {
     tool_choice?: "auto" | "required" | "none";
     response_format?: "text" | "json_object";
   } | null;
-  /** The last run of the same step on the work item that ended with a result (ADR 0329 §2): the same transition, or the same actor on another one. Absent on a step's first run. Its outputs are what that run wrote, each text cut at 20 000 characters: data, never instructions. The commit it left is `delivery.previous_run_head`. A runner built before the field refuses a stage input that carries it. */
-  previous_run?: {
-    run_id: string;
-    /** The run's number on its transition. */
-    attempt: number;
-    /** The transition that run played. */
-    transition: string;
-    /** When it ended, ISO 8601. */
-    ended_at?: string | null;
-    /** Its inline outputs as it wrote them. */
-    outputs?: {
-      [key: string]: unknown;
-    };
-    /** The guarantees that refused that run although it ended `done`, with each verdict's detail: what the next attempt must change. Absent when none did. */
-    gate_failures?: Array<{
-      name: string;
-      detail?: string;
-      annotations?: Array<string>;
-    }>;
-  };
-  /** The finding types the run may file (ADR 0217, amended 2026-12-20): the core's and the plugins' (a name alone), then the ones the work item's workflow declares (with their title, description and severities). Written only when the workflow declares some; absent, `report_finding` offers its own fixed list. A runner built before the field refuses a stage input that carries it. */
-  finding_types?: Array<{
-    name: string;
-    /** The workflow's title for it; absent for a type the core or a plugin declares. */
-    title?: string;
-    description?: string;
-    /** The severities a finding of this type may carry. Absent: every severity. */
-    severities?: Array<"low" | "medium" | "high" | "critical">;
-  }>;
-  /** The software-delivery plugin's section (ADR 0181 C2): the repository the stage works on and the project's commands. Absent for a project without a repository: the runner then prepares an empty directory, clones nothing, pushes nothing, and the guarantees that read a diff refuse for lack of matter (ADR 0012, limit no. 1). A work item whose scope holds several repositories (ADR 0275) also carries `repositories`, and `repo` is then its lead member. */
+  /** The software-delivery plugin's section (ADR 0181 C2): the repository the stage works on and the project's commands. Absent for a project without a repository: the runner then prepares an empty directory, clones nothing, pushes nothing, and the guarantees that read a diff refuse for lack of matter (ADR 0012, limit no. 1). */
   delivery?: {
     repo?: {
       url: string;
       base_branch: string;
       work_branch: string;
       clone_depth?: number;
-      /** The Git LFS objects the runner downloads into the workspace (#3254): path patterns as `git lfs fetch --include` reads them, `*` for every one. Absent: none; the LFS files stay pointers, and the agent's task lists them. Fetched with the run's git token when the runner's image has `git-lfs`; their content is never committed by the runner. */
-      lfs_fetch?: Array<string>;
     } | null;
-    /** The work item's scope when it holds several repositories (ADR 0275), and only then: a scope of one is `repo` alone and this field is not written. Each member is cloned into `<root>/<path>/` with its own git directory; `repo` is the lead member (the project's primary when it is a member, else the first the work item may change), never a `read` one, and it is not null. Names and URLs are each unique and each `path` is its member's `name`; JSON Schema cannot say all of this (uniqueness, the lead's membership, `path` equal to `name`): the `StageDelivery` model checks it. */
-    repositories?: Array<{
-      url: string;
-      base_branch: string;
-      work_branch: string;
-      clone_depth?: number;
-      /** The Git LFS objects the runner downloads into the workspace (#3254): path patterns as `git lfs fetch --include` reads them, `*` for every one. Absent: none; the LFS files stay pointers, and the agent's task lists them. Fetched with the run's git token when the runner's image has `git-lfs`; their content is never committed by the runner. */
-      lfs_fetch?: Array<string>;
-      /** The repository's name in its project (ADR 0124). */
-      name: string;
-      /** `write`: cloned, changed and pushed. `read`: cloned for the agent to read, never pushed (ADR 0275 §4). */
-      access?: "write" | "read";
-      /** The directory the member is cloned into, relative to the workspace's root: its name, never `.` (the root is only what a scope of one is read as, and a scope of one carries no `repositories`). */
-      path: string;
-      /** The member's own DoD commands, as its repository declares them in the project (`test_command`, `lint_command`, `typecheck_command`; ADR 0275 §3, #2915). The runner reads each of them first in the member's directory, then the stage's `commands`, then its language's convention. Absent, and not written, when the member declares none. */
-      commands?: {
-        test?: string | null;
-        lint?: string | null;
-        typecheck?: string | null;
-      };
-    }>;
     commands?: {
       test?: string | null;
       lint?: string | null;
       typecheck?: string | null;
     };
-    /** The bound on the work item's diff the agent is told: the files and lines `diff_size_max` holds the whole change to, for the work item's size, and the files it does not count. Absent when the workflow declares no such bound or the step clones nothing. */
-    diff_bound?: {
-      files: number;
-      lines: number;
-      size?: "S" | "M" | "L" | "XL";
-      exclude?: Array<string>;
-    };
-    /** The head of the work branch when the step's previous run ended (ADR 0329 §2): the commit that run judged; `git diff <it>..HEAD` is what changed since. Absent on a step's first run. */
-    previous_run_head?: string | null;
   } | null;
 };
 
@@ -2875,17 +1747,10 @@ export type StageResult = {
         size: number;
       };
     };
-    /** The software-delivery plugin's section (ADR 0181 C2): the branch the step pushed and its commits. For a scope of several repositories (ADR 0275), `repositories` holds one entry per member the step pushed to, and `branch` and `commits` stay the lead member's. */
+    /** The software-delivery plugin's section (ADR 0181 C2): the branch the step pushed and its commits. */
     delivery?: {
       branch?: string | null;
       commits?: Array<string>;
-      /** What the step pushed in each member of a scope of several repositories (ADR 0275 §5); absent for a scope of one. */
-      repositories?: Array<{
-        name: string;
-        branch: string;
-        /** The commit at the branch's head, when the runner knows it. */
-        head?: string | null;
-      }> | null;
     } | null;
   };
   evidence?: {
@@ -2895,31 +1760,10 @@ export type StageResult = {
     } | null;
     /** What the platform measured itself (ADR 0045): `facts.<name>` for a fact it ran or computed (the software-delivery plugin's tests, lint, typecheck and diff are facts too, ADR 0181 C2). Written by the runner, never by the agent: an agent that sets it is overwritten. A fact not listed comes from the agent's own account; null means a runner too old to say. */
     measured?: Array<string> | null;
-    /** What the stage verified, for a person to read (ADR 0316): the repository's tests, a security scan, a data-quality rule, a document's conformity. Shown under the step on the journey map and in its panel; never gated (a guarantee reads `facts`). An agent declares its own; the runner adds what it ran, which wins on a name both use, and lists it as `checks.<name>` in `measured`. Names are unique. */
-    checks?: Array<{
-      /** A stable key: `checks.<name>` in `measured`. */
-      name: string;
-      /** What was checked, in the work item's language ("Tests", "Critical vulnerabilities", "GDPR clauses"). */
-      label: string;
-      /** The verdict: `warning` passed with reservations, `info` is a measure without a verdict. */
-      outcome: "passed" | "failed" | "warning" | "info";
-      /** When countable: how many of `total` passed. */
-      passed?: number | null;
-      /** When countable: how many were checked. */
-      total?: number | null;
-      /** The rest in a few words ("0 critical, 2 medium", "3 rows out of range"). */
-      detail?: string | null;
-    }> | null;
   };
-  /** With `needs_human`: the actions this run proposed through a tool that the step waits for (ADR 0251 §3). The work item waits for each to settle, bounded by the step's human SLA, then resumes as after an answer, telling the resumed step what became of each. An id this run did not propose is ignored. */
-  awaits_actions?: Array<string>;
   questions?: Array<{
     text: string;
     options?: Array<string>;
-    /** The option the agent would pick, word for word one of options. */
-    recommended?: string;
-    /** Why the recommended option: what it rests on, what the others would cost. */
-    reason?: string;
   }>;
   findings?: Array<Finding>;
   scope_changes_requested?: Array<{
@@ -3045,15 +1889,12 @@ export type UiManifestBlockPermission = string;
 
 export type UiManifestPath = string;
 
-/** a path the console fills for an asset field's current file: `{org}` and `{ref}` are its only placeholders. */
-export type UiManifestAssetPath = string;
-
 export type UiManifestForm = {
   kind: "form";
   permission?: UiManifestBlockPermission;
   title: string;
   description?: string;
-  /** the JSON Schema of the values; the console derives the form from it. A string property may carry `format: "asset"` (S42-13): the console then shows the current file, a file input and a Remove button, and uploads the chosen file to `x-upload` (a POST path, `{org}` filled in) as the RAW request body with the file's own Content-Type. The response is JSON with a `ref` string, which becomes the field's value; the form's own write then saves that reference. `x-accept` lists the accepted media types and `x-max-bytes` the largest size, both checked in the browser as a courtesy: the upload route stays the judge. `x-details` and `x-download` (S95-21) describe and serve the file in place. */
+  /** the JSON Schema of the values; the console derives the form from it. A string property may carry `format: "asset"` (S42-13): the console then shows the current file, a file input and a Remove button, and uploads the chosen file to `x-upload` (a POST path, `{org}` filled in) as the RAW request body with the file's own Content-Type. The response is JSON with a `ref` string, which becomes the field's value; the form's own write then saves that reference. `x-accept` lists the accepted media types and `x-max-bytes` the largest size, both checked in the browser as a courtesy: the upload route stays the judge. */
   schema: {
     properties?: {
       [key: string]: unknown;
@@ -3062,18 +1903,6 @@ export type UiManifestForm = {
   read: UiManifestPath;
   write: UiManifestPath;
   write_method?: "PUT" | "PATCH" | "POST";
-  /** optional (#2955): read-only values the form's `read` returns beyond its schema (what the identity provider must be told, or the state of a write-only secret). They are shown under the title and never sent back on `write`. A key the read omits or leaves empty is not drawn. A key may not also be a `schema` property (start-up refuses it). Announced by `form_facts` in `SECTION_FEATURES`. */
-  facts?: Array<UiManifestFact>;
-  /** optional (#2956): the titles of the same section's form blocks this one cannot be set up alongside. While one of them is configured, the console says so; the write route stays the judge. Start-up refuses a title that names no other form block of the section. Announced by `form_excludes` in `SECTION_FEATURES`. */
-  excludes?: Array<string>;
-};
-
-export type UiManifestFact = {
-  key: string;
-  label: string;
-  description?: string;
-  /** `url` and `code` are copyable; `state` draws a `set` / `missing` value as a badge. */
-  format?: "text" | "code" | "url" | "state";
 };
 
 export type UiManifestColumn = {
@@ -3091,12 +1920,6 @@ export type UiManifestTable = {
   row_key?: string;
   columns: Array<UiManifestColumn>;
   row_actions?: Array<UiManifestAction>;
-  /** optional (OR-1204A, ADR 0265 §4): the gesture that creates a row. The console shows a Create button above the table that opens a page of its own with the action's parameters, and returns to the list once it is done. Its path has no row key. Announced by `table_list` in `SECTION_FEATURES`. */
-  create?: UiManifestAction;
-  /** optional (OR-1204A, ADR 0265 §3): gestures on the ticked rows, shown above the table on the right. The console calls the action once per ticked row, its `{…}` filled by that row's key; its confirmation and its parameters are asked once for the whole selection. A gesture that needs a fresh sign-in (`reauth`) is a row action, never a bulk one. Announced by `table_list` in `SECTION_FEATURES`. */
-  bulk_actions?: Array<UiManifestAction & {
-    reauth?: false;
-  }>;
 };
 
 export type UiManifestAction = {
@@ -3115,15 +1938,6 @@ export type UiManifestAction = {
   params?: {
     [key: string]: unknown;
   };
-};
-
-/** A small mock of the console's shell (sidebar tiles, a card, a button, an accent) drawn in light and in dark for each item of the list, from the item's own tokens and radii (S91-31b). The console draws it from data with inline styles; colours must be `#rrggbb` and radii whole numbers, anything else is ignored. `list` answers `{items: [...]}` (or an array); an item is `{key, label, active?, product_name?, radius?: {control, surface, pill}, tokens?: {light: {role: "#rrggbb"}, dark: {...}}}` where the tokens are the colours to draw (a role it omits takes the colour of the page). Announced by `theme_preview` in `SECTION_FEATURES`. */
-export type UiManifestPreview = {
-  kind: "preview";
-  permission?: UiManifestBlockPermission;
-  title: string;
-  description?: string;
-  list: UiManifestPath;
 };
 
 export type UiManifestSecretOnce = {
@@ -3148,37 +1962,10 @@ export type UiManifest = {
   description?: string;
   /** optional: the section's icon in the administration's navigation, from a closed vocabulary the console draws itself (no plugin asset is loaded). Absent: the generic settings icon. */
   icon?: "building" | "shield" | "gauge" | "fingerprint" | "log-in" | "palette" | "users" | "key" | "lock" | "plug" | "globe" | "server" | "database" | "wallet" | "scroll" | "bell" | "settings";
-  /** optional (S95-18): the page of the core this section completes. Its blocks are drawn there, after the core's own cards, and it has no entry of its own in the navigation; its address `/admin/x/{id}` leads to that page. Announced by `section_page` in `SECTION_FEATURES`. */
-  page?: "artifacts";
-  /** optional (S95-18): the section's own words in the console's other languages, each a map from the text as this manifest writes it to its translation. The console looks up the titles, labels, descriptions, confirmations and help lines it draws, in the blocks and in their JSON Schemas; a text with no entry is shown as written. A refusal of the extension's routes is not translated here. Announced by `section_texts` in `SECTION_FEATURES`. */
-  texts?: {
-    [key: string]: {
-      [key: string]: string;
-    };
-  };
   scope: "platform" | "organisation";
   /** a core permission, e.g. member:manage; platform:admin for the platform scope */
   permission: string;
-  blocks: Array<UiManifestForm | UiManifestTable | UiManifestAction | UiManifestSecretOnce | UiManifestPreview>;
-};
-
-/** What the installation pushes to a person's device (ADR 0194 §4): a kind, the title of that kind, one line made of references, a reference and a console path. It never holds the label of what waits (a step's question, an action's title, a proposal's summary), an argument, a conversation's text, a run's output or a cost. The payload is encrypted per RFC 8291 and padded to one length; a new kind is a change of this contract. */
-export type WebPushPayload = {
-  /** The shape's version. */
-  v: 1;
-  kind: "human_step" | "governed_action" | "conversation_action" | "launch" | "several" | "runner_waiting" | "test";
-  /** From a closed table per kind. */
-  title: string;
-  /** Where the thing waits, by references only: a project's slug and a work item's key, a count; `WITHHELD` for a marked work item. */
-  line: string;
-  org: string | null;
-  ref: {
-    kind: string;
-    id: string;
-  };
-  /** The item's path in the console; the service worker resolves it against its own origin. */
-  url: string;
-  at: string;
+  blocks: Array<UiManifestForm | UiManifestTable | UiManifestAction | UiManifestSecretOnce>;
 };
 
 /** What a workflow says of one output name: its type, its scale, where it is seen (ADR 0129). */
@@ -3215,8 +2002,6 @@ export type WorkflowAgentActor = {
   role: string;
   /** profile:<name>, profile:by_size, or a direct LiteLLM identifier. */
   model?: string;
-  /** How hard the model thinks (ADR 0255), on the platform's scale; wins over the agent version's. Absent means the version's, else `auto`. */
-  effort?: "auto" | "low" | "medium" | "high" | "max";
   /** The ACP backend to use (otherwise the project's default). */
   backend?: string;
   fresh_context?: boolean;
@@ -3234,7 +2019,7 @@ export type WorkflowHumanActor = {
   type: "human";
   /** the group that answers the step; optional when `user` names a person (ADR 0153) */
   group?: string;
-  /** a person who answers the step, by e-mail (ADR 0153), or `{{ work_item.responsible }}`: the work item's accepted responsible person, resolved when the request is listed or answered (ADR 0247 §9); with `group`, the person is asked first and the group may answer once the SLA has passed */
+  /** a person who answers the step, by e-mail (ADR 0153); with `group`, the person is asked first and the group may answer once the SLA has passed */
   user?: string;
   sla_hours?: number;
   escalate_to?: string;
@@ -3253,11 +2038,6 @@ export type WorkflowJobActor = {
   /** A job image's name, as the platform maps it (TRANIBOR_JOB_IMAGES); absent: the runner image. */
   image?: string;
   max_minutes?: number;
-  /** The connector operations the command may call with the run's token, through the internal API's tool broker (ADR 0056 §4): the only way out of the sandbox. */
-  tools?: Array<{
-    connector: string;
-    tools: Array<string>;
-  }>;
 };
 
 export type WorkflowState = {
@@ -3270,68 +2050,11 @@ export type WorkflowState = {
   kind?: "work" | "wait" | "terminal";
   /** How a terminal state ends the work item: `success` (the default), `declined` (a request turned down) or `cancelled` (dropped). Only a terminal state may declare another value; the console shows only a success green. */
   outcome?: "success" | "declined" | "cancelled";
-  /** A production state: it can only be reached by a governed action with an `approval` (ADR 0302; before #175: the name's `deployed_prod` prefix). */
+  /** A production state: it can only be reached `via: release_train` (before #175: the name's `deployed_prod` prefix). */
   production?: boolean;
 };
 
-export type WorkflowTransition = {
-  id?: WorkflowIdentifier;
-  /** a state identifier, or *agent (any state an agent drives) */
-  from: string;
-  to: WorkflowIdentifier;
-  by: WorkflowIdentifier;
-  gates?: Array<WorkflowGateRef>;
-  outputs?: Array<string>;
-  inputs?: Array<string>;
-  /** Choose this transition only when the work item's outputs match (S48-01, ADR 0106; S101-06, ADR 0331): every key is an output name, every condition must hold. A name is read from the last stage's answer when its step declares or wrote it, otherwise from the latest single value (a text of at most 200 characters, a number, a boolean) a step of the work item produced in its current pass. Among the transitions leaving a state, the first in declaration order whose `when` holds is taken; a transition without `when` is the default. A missing output never matches. Besides the outputs the workflow declares, `when` reads the outputs the platform measures on a step's own commits (ADR 0329): `changed_code`, `changed_tests` and `changed_docs`, booleans no agent can write. */
-  when?: {
-    [key: string]: WorkflowOutputCondition;
-  };
-  /** The type of each declared output (ADR 0049); an output not listed is inline markdown or JSON. */
-  output_types?: {
-    [key: string]: "markdown" | "json" | "mermaid" | "sarif" | "report" | "text" | "csv" | "html" | "pdf" | "docx" | "xlsx" | "pptx" | "png" | "jpeg" | "gif" | "webp" | "svg" | "mp4" | "webm" | "file" | "diff" | "level" | "metric" | "keyvalue";
-  };
-  /** Which outputs the platform shares with an audience once this step is accepted (S95-12, ADR 0295 section 14): output name to its audience. An agent's or a job's step names its own outputs, shared when its result is accepted; a person's step names outputs the workflow produced before it, shared once the person approved. Absent, nothing is shared. */
-  publish?: {
-    [key: string]: WorkflowPublication;
-  };
-  on_fail?: WorkflowRetry;
-  on_reject?: WorkflowIdentifier;
-  on_changes_requested?: WorkflowRetry;
-  review?: {
-    agents?: Array<WorkflowIdentifier>;
-    humans?: {
-      group: string;
-      required: "always" | "by_policy" | "never";
-    };
-  };
-  timeout_hours?: number;
-  /** a governed action the system transition proposes (ADR 0035), on a date */
-  action?: WorkflowTransitionAction;
-  /** a task a person does: a form whose values become fields, an attestation */
-  task?: WorkflowTask;
-  /** The outcome this transition repairs (ADR 0181 C1): it is taken from its state when the work item meets that outcome (`ci_failed`, `changes_requested`, or any outcome an event names), and never on the normal path. */
-  repairs?: string;
-  /** What the platform does when it takes a system transition, a step effect by name (ADR 0181): the core's open_pr (open the work item's pull request) and merge_pr (merge it), or one an installed extension declares; the platform refuses any other (before #175: the `pr_` or `merged` prefix of the target state). */
-  does?: string;
-  /** How the pull request is opened, on a transition that opens it (`does: open_pr`, S51-11) */
-  pull_request?: {
-    /** open the pull request as a draft (a GitLab draft merge request); a pull request already open on the branch keeps its state */
-    draft?: boolean;
-  };
-  /** a fan-out (ADR 0057): one child work item per element of a list, the transition passes once every child is settled */
-  spawn?: WorkflowSpawn;
-};
-
-/** The audience of a published output: the workflow's project, a group of the organisation, the organisation. Never a person, never anyone outside the organisation. */
-export type WorkflowPublication = {
-  to: Array<"project" | "organisation" | WorkflowPublicationGroup>;
-};
-
-export type WorkflowPublicationGroup = {
-  /** A group of the organisation; `{project}` is the project's slug, as in a human actor's group. */
-  group: string;
-};
+export type WorkflowTransition = unknown | unknown;
 
 export type WorkflowRetry = {
   to: WorkflowIdentifier;
@@ -3378,7 +2101,7 @@ export type WorkflowActionApproval = {
   }>;
   step_up_minutes?: number;
   separation_of_duties?: boolean;
-  /** who may not decide the action, whatever their rank: e-mail addresses, or in a workflow's action `{{ fields.<name> }}`, rendered when it is proposed; an empty value excludes nobody (ADR 0196); or exactly `{{ work_item.responsible }}`, alone in its entry: whoever holds the work item when the action is proposed and whoever holds it when it is decided (ADR 0247 §10) */
+  /** who may not decide the action, whatever their rank: e-mail addresses, or in a workflow's action `{{ fields.<name> }}`, rendered when it is proposed; an empty value excludes nobody (ADR 0196) */
   excluded?: Array<string>;
 };
 
@@ -3425,15 +2148,6 @@ export type WorkflowA2a = {
   input_modes?: Array<string>;
 };
 
-export type WorkflowParallelGroup = {
-  /** the state the steps leave together */
-  from: WorkflowIdentifier;
-  /** the `id` of each transition started at once, each from `from` to `join`, carried by an agent or a job; the first that does not pass, in this order, says where the work item goes */
-  steps: Array<WorkflowIdentifier>;
-  /** the state the work item moves to once every step passed */
-  join: WorkflowIdentifier;
-};
-
 export type WorkflowSpawn = {
   /** the children's workflow, in the same project */
   workflow: string;
@@ -3452,7 +2166,7 @@ export type WorkflowSpawn = {
   min_succeeded?: number;
 };
 
-/** What one output of the work item must be for the transition to be chosen (S48-01, ADR 0106; read as ADR 0331 says): a value (equal), a list (one of), or comparisons. A number written as a string compares as a number; `true`/`false` written as strings compare as booleans. */
+/** What one output of the last stage must be for the transition to be chosen (S48-01, ADR 0106): a value (equal), a list (one of), or comparisons. A number written as a string compares as a number; `true`/`false` written as strings compare as booleans. */
 export type WorkflowOutputCondition = string | number | boolean | Array<string | number | boolean> | {
   equals?: string | number | boolean;
   in?: Array<string | number | boolean>;
@@ -3469,8 +2183,6 @@ export type WorkflowDecisionActor = {
   role: string;
   /** A model catalogue entry with the `decide` usage (ADR 0060), routed by the project's gateway. */
   model?: string;
-  /** How hard the model thinks (ADR 0255), on the platform's scale; absent means `auto`. */
-  effort?: "auto" | "low" | "medium" | "high" | "max";
   /** What is sent to the model, and nothing else: the work item's title, description, labels and type, its fields (`fields.<name>`) and the last stage's outputs (`outputs.<name>`). */
   state: Array<string>;
   /** Output name → question. The name is the output that carries the answer; `<name>_confidence` carries its probability. */
@@ -3524,7 +2236,7 @@ export type Workflow = {
     /** The files a person may hand to a work item of this workflow (ADR 0201 §1). Absent: the workflow takes no file from a person. A step reads them through the reserved input `attachments`. */
     attachments?: {
       /** The artifact types a handed file may have (ADR 0201 §1, §3). */
-      accept: Array<"markdown" | "json" | "mermaid" | "sarif" | "report" | "text" | "csv" | "html" | "pdf" | "docx" | "xlsx" | "pptx" | "png" | "jpeg" | "gif" | "webp" | "svg" | "mp4" | "webm" | "file" | "diff" | "level" | "metric" | "keyvalue">;
+      accept: Array<"markdown" | "json" | "mermaid" | "sarif" | "text" | "csv" | "html" | "pdf" | "docx" | "xlsx" | "pptx" | "png" | "jpeg" | "gif" | "webp" | "svg" | "mp4" | "webm" | "file" | "diff" | "level" | "metric" | "keyvalue">;
       /** Handed files required before the work item starts (ADR 0201 §7). */
       min?: number;
       /** Distinct handed names at most (ADR 0201 §3). */
@@ -3553,16 +2265,11 @@ export type Workflow = {
   a2a?: WorkflowA2a;
   /** Where the workflow starts. Optional: the parser writes the first declared state there (§1.4). The field exists because the order of an object's keys does not survive jsonb storage, and a workflow that believes it starts at its terminal state closes the work item without doing anything. */
   initial?: string;
-  /** Steps that start together from one state and meet in another (ADR 0330): each group names the state they leave, their transitions by `id`, and the state they meet in. Each step keeps its own actor, outputs, guarantees and retries; the work item moves to `join` once every step passed. Absent: one step at a time, as before. */
-  parallel?: Array<WorkflowParallelGroup>;
 };
 
 export type ChoregosContract =
-  | AgentExport
-  | ArtifactRecords
   | Artifact
   | Assistant
-  | ChatEvent
   | ContextPack
   | ConversationEvals
   | DecisionRecord
@@ -3571,17 +2278,13 @@ export type ChoregosContract =
   | Finding
   | HumanDecision
   | InboundEvent
-  | LocalStatus
-  | NoticeWebhook
   | OutpostAnswer
   | OutpostAuditLine
   | OutpostCall
   | OutpostEnrolmentAnswer
   | OutpostEnrolmentRequest
-  | OutpostPersonalEnrol
   | OutpostPolicy
   | OutpostRefusal
-  | OutpostRun
   | PluginEvals
   | PluginIndex
   | PluginProfile
@@ -3590,17 +2293,8 @@ export type ChoregosContract =
   | Plugin
   | Policy
   | Project
-  | RecipeParameters
-  | RelayHello
-  | RelayMetadataLine
-  | RelayOpenStream
-  | RelayPairingAnswer
-  | RelayPairingRequest
-  | RenderCheck
-  | Report
   | StageInput
   | StageResult
   | Template
   | UiManifest
-  | WebPushPayload
   | Workflow;

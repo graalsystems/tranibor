@@ -17,7 +17,7 @@ import {
   clearEmbedToken,
   embedHeaders,
   setEmbedToken,
-  SIGNED_IN_MESSAGES,
+  SIGNED_IN_MESSAGE,
 } from "@/lib/embed-token";
 import { sayPhrase } from "@/components/ask/phrase";
 import { useMessages } from "@/lib/i18n";
@@ -217,7 +217,7 @@ export function EmbeddedAssistant({
         event.origin === window.location.origin &&
         typeof data === "object" &&
         data !== null &&
-        SIGNED_IN_MESSAGES.includes(String((data as { type?: unknown }).type))
+        (data as { type?: unknown }).type === SIGNED_IN_MESSAGE
       ) {
         const { token, expires_in } = data as {
           token?: unknown;

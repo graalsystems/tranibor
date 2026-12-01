@@ -2,7 +2,7 @@
 """Does `python -m tranibor_api.migrate` play the core from anywhere, and an extension's branch?
 
 The extension is installed for real (a `.dist-info` on disk that declares the group
-`choregos.migrations`); it is `migrate` that finds it, as in the chart's Job.
+`tranibor.migrations`); it is `migrate` that finds it, as in the chart's Job.
 """
 
 from __future__ import annotations
@@ -116,7 +116,7 @@ def extension_with_schema(tmp_path: pathlib.Path) -> Iterator[pathlib.Path]:
         EXTENSION_REVISION.replace("{head}", _core_head()), encoding="utf-8"
     )
     module = f"import pathlib\nLOCATION = pathlib.Path(__file__).parent / {versions.name!r}\n"
-    _install(root, "extension_schema", module, "choregos.migrations", "extension_schema:LOCATION")
+    _install(root, "extension_schema", module, "tranibor.migrations", "extension_schema:LOCATION")
     sys.path.insert(0, str(root))
     try:
         yield root
@@ -157,7 +157,7 @@ def test_a_declared_but_missing_location_stops_the_command(tmp_path: pathlib.Pat
     root = tmp_path / "site"
     root.mkdir()
     module = "LOCATION = '/nowhere/versions'\n"
-    _install(root, "extension_empty", module, "choregos.migrations", "extension_empty:LOCATION")
+    _install(root, "extension_empty", module, "tranibor.migrations", "extension_empty:LOCATION")
     sys.path.insert(0, str(root))
     try:
         from tranibor_api.migrate import extension_locations

@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
-from tranibor_contracts import ChoregosEvent, EventType, wire
+from tranibor_contracts import ChoregosEvent, EventType
 from tranibor_core import (
     utcnow,
 )
@@ -31,9 +31,7 @@ async def persist_event(
     row = Event(
         project_id=project_id,
         work_item_id=work_item_id,
-        # A type written under the former `choregos.` prefix (an extension of the previous release) is stored
-        # under its new name (ADR 0226, R9c).
-        type=wire.event_type(type_),
+        type=str(type_),
         subject=subject,
         payload=payload,
         ts=utcnow(),

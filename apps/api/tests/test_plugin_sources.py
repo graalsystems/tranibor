@@ -448,7 +448,7 @@ async def test_a_plugin_needing_an_extension_the_deployment_lacks_is_refused_nam
 
 
 def _an_extension_installed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str) -> None:
-    """A distribution on the path that declares the extension `name` (a `choregos.plugins` entry point), as
+    """A distribution on the path that declares the extension `name` (a `tranibor.plugins` entry point), as
     an installed plugin package does: whichever first-party extensions this deployment holds."""
     site = tmp_path / "site"
     info = site / "tranibor_test_extension-1.0.0.dist-info"
@@ -457,7 +457,7 @@ def _an_extension_installed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, nam
         "Metadata-Version: 2.1\nName: tranibor-test-extension\nVersion: 1.0.0\n", encoding="utf-8"
     )
     (info / "entry_points.txt").write_text(
-        f"[choregos.plugins]\n{name} = tranibor_test_extension:register\n", encoding="utf-8"
+        f"[tranibor.plugins]\n{name} = tranibor_test_extension:register\n", encoding="utf-8"
     )
     monkeypatch.syspath_prepend(str(site))
 

@@ -48,10 +48,12 @@ from .gates import (
     member_pattern,
 )
 
-#: The check-runs the verdicts are published as on the pull request (S3-05): `tranibor/<check>`, and until
-#: 0.32.0 the former `choregos/<check>` beside it, with the same verdict, because a branch protection may
-#: require the former by name (ADR 0226, R9c).
-CHECK_RUNS = {"scope_respected": wire.check_names("scope"), "evidence_present": wire.check_names("evidence")}
+#: The check-runs the verdicts are published as on the pull request (S3-05): `tranibor/<check>` (ADR 0226,
+#: R9c: the former twin is not posted since 0.32.0).
+CHECK_RUNS = {
+    "scope_respected": (wire.check_name("scope"),),
+    "evidence_present": (wire.check_name("evidence"),),
+}
 
 #: The run's report of the commit where it began (S22-11); in a scope of several repositories, each
 #: member's is `start_commit:<name>` (S58-09).
@@ -675,8 +677,8 @@ async def _publish_check_runs(
     member: str | None = None,
     names: frozenset[str] | set[str] = frozenset(),
 ) -> None:
-    """Check-runs `tranibor/scope` and `tranibor/evidence` (S3-05), each also under its former name until
-    0.32.0 (ADR 0226, R9c): the verdict is visible in the PR,
+    """Check-runs `tranibor/scope` and `tranibor/evidence` (S3-05, ADR 0226 R9c): the verdict is visible in
+    the PR,
     on the work item's target repository (ADR 0124), on the commit it was given on (`head`, ADR
     0171) — never on a commit a run declared. On a `member` of a change set of several (ADR 0275 §6),
     the verdict on the whole change, with the annotations of the member's own files, paths as its
