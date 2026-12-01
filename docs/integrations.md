@@ -25,7 +25,9 @@ and `2025-03-26`.
 | `list_projects` | The projects you can read, with their console links | `mcp:read` |
 | `describe_workflow` | A project's states and transitions, and who performs each one | `mcp:read` |
 | `search_work_items` | Work items by text, by state, or only those waiting for a person | `mcp:read` |
-| `get_work_item` | A work item's state, recent timeline and pending decision, with its link | `mcp:read` |
+| `get_work_item` | A work item's state, recent timeline and pending decision, its runs (workflow, state, stage, waiting since), its artefacts and handed files (name, kind, size), with its link | `mcp:read` |
+| `whats_waiting` | What waits for **you** in this organisation: the steps you may answer, the actions you may approve, the proposals of your conversations; longest wait first, each with what, since when and its link | `mcp:read` |
+| `project_overview` | One project at a glance: work items by state, waiting decisions, stale items (no event for 14 days) and this month's spend against the project's budget | `mcp:read` |
 | `summarize_run` | One agent run: stage, backend, model, status, cost, summary | `mcp:read` |
 | `list_pending_decisions` | What waits for a person, with the link where it is decided | `mcp:read` |
 | `get_pending_decision` | What waits for **your** decision: the list, or one request's full context (question, form, work item, existing draft, link) | `mcp:read` |
