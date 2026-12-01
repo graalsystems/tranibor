@@ -59,7 +59,6 @@ from ..services.artifacts import handed
 from ..services.decision_drafts import KINDS, DraftRefused, OwnRequest, deposit, draft_of, own_requests
 from ..services.definitions import active_policy, policy_model
 from ..services.human_assignee import assignee_of_the_request
-from ..services.my_pending import READ_AHEAD, pending_for
 from ..services.organisations import organisation_by_slug
 from ..services.personal_spaces import listed
 from . import docs
@@ -578,6 +577,10 @@ async def _whats_waiting(ctx: Context, arguments: dict[str, Any]) -> tuple[str, 
     """What waits for THIS person in the context's organisation (and project, on a project's door): the
     waiting steps they may answer, the actions they may approve, the proposals of their conversations.
     `pending_for` applies each one's own rule and reads readability for the whole list at once."""
+    # Read here, not at import: `my_pending` reaches the broker and the gateway through the conversation
+    # actions, and the doors import nothing that reaches an organisation's connectors (ADR 0105).
+    from ..services.my_pending import READ_AHEAD, pending_for
+
     found = [
         item
         for item in await pending_for(ctx.session, ctx.caller.principal, limit=READ_AHEAD)
