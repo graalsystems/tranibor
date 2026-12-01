@@ -27,6 +27,8 @@ class ConversationExtras:
     tasks: dict[str, LoopTool] = field(default_factory=dict)
     #: `launch__<name>` and `launch_status` (ADR 0158), when the installation binds launches.
     launches: dict[str, LoopTool] = field(default_factory=dict)
+    #: `propose_item_action` and `save_to_ticket` (S63-62): proposals on the platform's own work items.
+    platform: dict[str, LoopTool] = field(default_factory=dict)
 
     @property
     def loop_tools(self) -> list[LoopTool]:
@@ -38,6 +40,7 @@ class ConversationExtras:
             + [a.loop_tool() for a in self.actions.values()]
             + list(self.tasks.values())
             + list(self.launches.values())
+            + list(self.platform.values())
         )
 
     def serves(self, name: str) -> bool:
@@ -49,6 +52,7 @@ class ConversationExtras:
             or name in self.actions
             or name in self.tasks
             or name in self.launches
+            or name in self.platform
         )
 
     async def call(self, session: AsyncSession, name: str, arguments: dict[str, Any]) -> str:
@@ -56,6 +60,10 @@ class ConversationExtras:
             from .conversation_launches import call as launch
 
             return await launch(session, self.record, name, arguments)
+        if name in self.platform:
+            from .conversation_platform import call as platform_call
+
+            return await platform_call(session, self.record, name, arguments)
         if name in self.tasks:
             from .conversation_tasks import call as run_task
 
@@ -92,6 +100,9 @@ async def conversation_extras(
     from .conversation_launches import offered as offered_launches
 
     extras.launches = await offered_launches(session, record)
+    from .conversation_platform import offered as offered_platform
+
+    extras.platform = offered_platform(record)
     # S63-05: an assistant's conversation reads the knowledge of its installation, and of no other.
     extras.knowledge = list(await installation_bases(session, record))
     if extras.knowledge:
