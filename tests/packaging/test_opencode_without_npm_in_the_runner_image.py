@@ -55,3 +55,18 @@ def test_opencode_finds_the_files_it_writes_at_start_so_it_writes_none() -> None
     bake = DOCKERFILE.split("mkdir -p /opt/choregos/xdg-config/opencode", 1)[1].split("chown -R", 1)[0]
     assert "XDG_CONFIG_HOME=/opt/choregos/xdg-config" in bake and "opencode acp" in bake
     assert "test -f .gitignore && test -f opencode.jsonc" in bake
+
+
+def test_the_plugin_s_cross_spawn_is_overridden_to_a_fixed_release_and_checked() -> None:
+    """CVE-2026-137199: `@opencode-ai/sdk` pins `cross-spawn` 7.0.6, and Trivy's CRITICAL gate refused the
+    image (2026-12-01). The bake writes an npm `overrides` before installing the plugin, then checks that
+    the only copy is the overriding release, so that a later edit cannot drop it without the build failing."""
+    pinned = re.search(r"^ARG OPENCODE_CROSS_SPAWN=(\d+)\.(\d+)\.(\d+)$", DOCKERFILE, re.M)
+    assert pinned, "OPENCODE_CROSS_SPAWN"
+    assert tuple(int(part) for part in pinned.groups()) >= (7, 1, 0)
+    bake = DOCKERFILE.split(f"mkdir -p {OPENCODE_CONFIG_HOME}/opencode", 1)[1].split("chown -R", 1)[0]
+    overrides = bake.index('"overrides":{"cross-spawn":"%s"}')
+    assert overrides < bake.index('"@opencode-ai/plugin@')
+    assert '"${OPENCODE_CROSS_SPAWN}" > package.json' in bake
+    assert "find node_modules -path '*/cross-spawn/package.json' | wc -l)\" = 1" in bake
+    assert "version === process.argv[1]" in bake and bake.count('"${OPENCODE_CROSS_SPAWN}"') == 2
