@@ -3637,9 +3637,13 @@ meta}`, ordered by forge then instance, and the member's page shows **More** whe
 `GET /orgs/{org}/members/{user_id}/tracker-identities` stays an array, one row at most (a member has one GitHub
 link).
 
-An administrator still declares a member's account by its numeric id on **Administration**, **Members**
-(`POST /orgs/{org}/members/{user_id}/linked-accounts`): it is shown as **Declared**, not verified, until the
-member links it themself. One forge account belongs to one member of an organisation, whichever way it was
+An administrator still declares a member's account on **Administration**, **Members**
+(`POST /orgs/{org}/members/{user_id}/linked-accounts`) by its **login** alone (ADR 0245): the account is looked
+up on github.com, or on the forge and instance named under **Another instance** (GitLab, Forgejo, GitHub
+Enterprise), and the platform records the numeric id the forge's public profile answers, read without a token
+under the organisation's egress allowlist (the forge's API host must be open there; an unknown login is refused).
+The API still accepts `external_id` for an instance that hides its users from anonymous readers. It is shown as
+**Declared**, not verified, until the member links it themself. One forge account belongs to one member of an organisation, whichever way it was
 linked. Today a declared github.com link is honoured for the signed comments above like a verified one (it
 always was); requiring `verified` is a later switch. The routes of S47-14
 (`/orgs/{org}/members/{user_id}/tracker-identities/github`) still answer, deprecated: they read and write the

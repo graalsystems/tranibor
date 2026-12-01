@@ -240,12 +240,12 @@ export type LinkedAccount = {
 };
 
 export type LinkedAccountDeclare = {
-  provider: "github" | "gitlab" | "forgejo";
+  provider?: "github" | "gitlab" | "forgejo";
   /** the instance; by default https://github.com or https://gitlab.com, required for Forgejo */
   base_url?: string | null;
-  /** the forge's numeric user id, never a login */
-  external_id: string;
-  /** display only */
+  /** the forge's numeric user id, never a login; absent, read from the forge's public profile of `login` */
+  external_id?: string | null;
+  /** display only, never matched; without `external_id`, the account the forge is asked for */
   login: string;
 };
 
