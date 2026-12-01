@@ -97,8 +97,8 @@ export type AssistantSubject = {
 
 export type AssistantMemory = unknown & unknown & unknown;
 
-/** knowledge the assistant offers: a `seed` the installation copies (ADR 0138), or a `bind` need the installation binds to existing bases of the organisation, by reference (ADR 0159); exactly one of the two */
-export type AssistantKnowledge = unknown | unknown;
+/** knowledge the assistant offers: a `seed` the installation copies (ADR 0138), a `bind` need the installation binds to existing bases of the organisation, by reference (ADR 0159), or `reach: person`, which lets the assistant search every base of the organisation its person may read at that turn (ADR 0238); exactly one of the three */
+export type AssistantKnowledge = unknown | unknown | unknown;
 
 /** a need the installation binds to one or more existing knowledge bases of the organisation (ADR 0159): no copy, the base keeps its owners, rights and sources, and a person reads it in a conversation only when they may read the base */
 export type AssistantKnowledgeBind = {
@@ -180,7 +180,7 @@ export type ContextPack = {
   generated_at?: string;
 };
 
-/** `<need>__<operation>`, the `launch__<name>` of a launch, or `launch_status` (ADR 0158) */
+/** `<need>__<operation>`, the `launch__<name>` of a launch, `launch_status` (ADR 0158), or a tool the platform offers to every conversation under its chat name: `platform_<reader>` and `knowledge_search`, `knowledge_get`, `knowledge_list` (ADR 0235) */
 export type ConversationEvalsTool = string;
 
 /** a word or phrase (case-insensitive, whole words) or an object with a regular expression */
@@ -1793,9 +1793,9 @@ export type Template = {
     description?: string;
   };
   requires: {
-    /** kind → expected type, e.g. tracker: github-issues; the tracker may be `plugin:<plugin>/<server>`, the server of a plugin that declares `implements: [tracker]` (ADR 0093, S43-05b; checked when the plugin is validated, run by S43-07) */
+    /** kind → expected type, e.g. tracker: github-issues; the tracker may be `plugin:<plugin>/<server>`, the server of a plugin that declares `implements: [tracker]` (ADR 0093, S43-05b; checked when the plugin is validated, run by S43-07), or a list of such choices in order of preference: the project gets the first one the organisation can use (ADR 0233) */
     connectors: {
-      [key: string]: string;
+      [key: string]: string | Array<string>;
     };
     cluster_capabilities?: Array<string>;
     /** Azure resource providers to register, e.g. Microsoft.App/managedEnvironments */
@@ -2223,6 +2223,8 @@ export type Workflow = {
     inputs?: {
       [key: string]: unknown;
     };
+    /** Whether a discussion may propose a work item of this workflow on its own (ADR 0158, amended). Absent: true. false hides the workflow from generic proposals only; bound needs, the console and the API still start it. */
+    requestable?: boolean;
     /** The finding types of this workflow, beside the core's and the plugins' (ADR 0217): valid for this workflow's work items alone, shown with their title. Absent: none. */
     finding_types?: Array<{
       name: string;

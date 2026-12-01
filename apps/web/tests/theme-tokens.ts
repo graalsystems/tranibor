@@ -8,7 +8,7 @@ import { resolveColour, tokensOfMode, type Mode } from "./tokens.ts";
 
 /** Custom properties of `theme.css` that are not a themable colour. */
 const NOT_A_ROLE = new Set(["scroll-hint"]);
-const PREFIX = "--choregos-";
+const PREFIX = "--tranibor-";
 
 function hex(value: number): string {
   return Math.round(value * 255)

@@ -35,7 +35,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from tranibor_contracts import wire
 
-from ..errors import ChoregosError
+from ..errors import TraniborError
 
 log = structlog.get_logger(__name__)
 
@@ -94,7 +94,7 @@ SECRET_SHAPES = (
 )
 
 
-class ProcedureError(ChoregosError):
+class ProcedureError(TraniborError):
     """A procedure file that does not hold the contract. Raised for files that ship with the platform."""
 
 

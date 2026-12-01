@@ -8,7 +8,7 @@ from tranibor_core import parse_workflow
 from tranibor_core.finding_types import allowed, refusal, title_of
 
 TEMPLATE = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: warranty-claims

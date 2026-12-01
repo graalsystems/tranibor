@@ -26,7 +26,8 @@ rather than the first:
 - each procedure through the ADR 0067 parser (`tranibor_core.procedures.parse`), and each
   `{{plugin_webhook_url:<plugin>/<server>}}` it holds names this plugin and a server of it with a webhook;
 - each template that takes its tracker from a plugin (`requires.connectors.tracker:
-  plugin:<plugin>/<server>`) names this plugin and a server of it that `implements: [tracker]`;
+  plugin:<plugin>/<server>`, or such a choice among several, ADR 0233) names this plugin and a server
+  of it that `implements: [tracker]`;
 - each server file against `plugin-server.schema.json`, plus what a schema cannot say (unique
   operation names, a compensation that names an operation of the same server, egress fields that the
   configuration schema declares, and — for a server that `implements: [tracker]` — every tool of the
@@ -68,7 +69,7 @@ from jsonschema import Draft202012Validator
 from tranibor_contracts import load_schema
 from tranibor_contracts.wire import API_VERSION
 
-from ..errors import ChoregosError
+from ..errors import TraniborError
 from ..paths import PathOutsideError, files_under, inside, symlinks_under
 from . import assistants as _assistant_rules
 from . import profiles as _profiles
@@ -106,7 +107,7 @@ MATRIX_CELLS = ("mcp", "scripts")
 DEFAULT_FAKE_SCENES = ("default",)
 
 
-class PluginError(ChoregosError):
+class PluginError(TraniborError):
     """A plugin that cannot be loaded; `problems` lists every reason, each with its file."""
 
     def __init__(self, problems: list[str]) -> None:
@@ -149,7 +150,7 @@ class Plugin:
 
     @property
     def extensions(self) -> tuple[str, ...]:
-        """The extensions it needs (`requires.extensions`, ADR 0181): `choregos.plugins` entry points."""
+        """The extensions it needs (`requires.extensions`, ADR 0181): `tranibor.plugins` entry points."""
         return tuple(str(name) for name in (self.manifest.get("requires") or {}).get("extensions") or [])
 
 
@@ -280,7 +281,7 @@ def _check_fake(doc: dict[str, Any], ref: str, problems: list[str]) -> None:
         return
     reached = {env: name for name, env in configuration_variables(doc).items()}
     for env in sorted(fake.get("env") or {}):
-        if env.startswith(("TRANIBOR_", "CHOREGOS_")):  # compat-ok
+        if env.startswith(("TRANIBOR_", "CHOREGOS_")):  # compat-ok, former name, read until 0.32.0 (ADR 0226)
             problems.append(f"{ref}: fake variable `{env}` is the platform's (`TRANIBOR_*`)")
         elif env in reached:
             problems.append(
@@ -567,10 +568,13 @@ def _agents(root: Path, refs: list[str], problems: list[str]) -> dict[str, dict[
     return agents
 
 
-def _plugin_tracker(manifest: Any) -> str | None:
+def template_trackers(manifest: Any) -> list[str]:
+    """The trackers a template accepts, in its order of preference (ADR 0233): its
+    `requires.connectors.tracker`, one choice or a list of them; empty when it names none."""
     connectors = ((manifest or {}).get("requires") or {}).get("connectors") or {}
     tracker = connectors.get("tracker") if isinstance(connectors, dict) else None
-    return tracker if isinstance(tracker, str) and tracker.startswith(PLUGIN_TRACKER) else None
+    choices = [tracker] if isinstance(tracker, str) else tracker if isinstance(tracker, list) else []
+    return [str(choice) for choice in choices]
 
 
 def _template_knowledge(manifest: dict[str, Any], where: str, problems: list[str]) -> set[str]:
@@ -616,8 +620,9 @@ def _skills_and_templates(
         problems.extend(found)
         if not found:
             knowledge |= _template_knowledge(manifest, where, problems)
-        tracker = None if found else _plugin_tracker(manifest)
-        if tracker is not None:
+        for tracker in [] if found else template_trackers(manifest):
+            if not tracker.startswith(PLUGIN_TRACKER):
+                continue
             owner, _, server = tracker.removeprefix(PLUGIN_TRACKER).partition("/")
             if owner != plugin:
                 problems.append(f"{where}: the tracker `{tracker}` is another plugin's than `{plugin}`")
@@ -920,7 +925,7 @@ def opened(path: Path) -> Iterator[Plugin]:
     if path.is_dir():
         yield load_directory(path)
         return
-    with tempfile.TemporaryDirectory(prefix="choregos-plugin-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="tranibor-plugin-") as tmp:
         try:
             _safe_extract(path, Path(tmp))
         except (tarfile.TarError, OSError, EOFError) as exc:
@@ -1002,4 +1007,5 @@ __all__ = [
     "plugin_files",
     "profiles_from",
     "suite_problems",
+    "template_trackers",
 ]

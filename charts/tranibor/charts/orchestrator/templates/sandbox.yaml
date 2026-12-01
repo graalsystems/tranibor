@@ -43,7 +43,7 @@ pass `--api-versions extensions.agents.x-k8s.io/v1beta1/SandboxTemplate` or set
 {{- $image := printf "%s/%s:%s" .Values.global.imageRegistry .Values.runner.image (.Values.runner.tag | default .Values.global.imageTag) }}
 {{- /*
 ADR 0226 (R9b): the template and the pool are `tranibor-runner`, the claims the executor makes name it.
-The former pair, `choregos-runner`, is kept for the window with its pool at size 0: the claim template
+The former pair, `choregos-runner` (former name, read until 0.32.0 (ADR 0226)), is kept for the window with its pool at size 0: the claim template
 holds the workspace of each suspended sandbox, and the claims of those name the former pool. Set
 `runner.sandbox.formerPool: false` once no claim names it (`kubectl get sandboxclaims -o
 jsonpath='{.items[*].spec.warmPoolRef.name}'`), and 0.32.0 removes it.

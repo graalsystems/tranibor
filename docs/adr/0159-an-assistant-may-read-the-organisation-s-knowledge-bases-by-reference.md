@@ -1,5 +1,9 @@
 # 0159 — An assistant may read the organisation's knowledge bases by reference
 
+> **Amended (S63-39, 2026-11-30)**: the consequence on per-person answer variance is **superseded** by [ADR 0235](0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md)
+> (point 9): answers differ by person because rights differ, and conversation suites play as fixture persons
+> instead of "as their evaluator may read" the installation's bases.
+
 - **Status**: accepted, 2026-11-12 (the product owner's amendment of the same day)
 - **Concerns**: `assistant.schema.json` (`knowledge[].bind`), a new table `assistant_knowledge_bindings`, the
   installation's routes (`POST /orgs/{org}/assistants`, `PUT /orgs/{org}/assistants/{slug}/knowledge-bindings/{name}`),

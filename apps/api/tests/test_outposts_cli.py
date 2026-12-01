@@ -435,3 +435,35 @@ async def test_tokens_are_listed_cancelled_and_said_against_the_real_routes(
     kit.configure(monkeypatch, outposts="off")
     off = await cli(token_holder, "list")
     assert off.exit_code == 0 and "Outposts are switched off on this deployment" in said(off)
+
+
+async def test_a_console_an_earlier_test_left_narrow_draws_whole_rows_again(
+    token_holder: AsyncClient, door: kit.Door, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#2356: a CLI console built under another test's `COLUMNS=100` kept 100 columns, and the list cut its
+    cells. The suite's fixture (`tranibor_testkit.cli_width`) gives every CLI console the environment's width
+    back."""
+    import sys
+
+    from rich.console import Console
+    from tranibor_testkit import cli_width
+
+    assert (await cli(token_holder, "create", SLUG, "--display-name", "The factory floor")).exit_code == 0
+    consoles = [
+        value
+        for name, module in list(sys.modules.items())
+        if name == "tranibor_cli" or name.startswith("tranibor_cli.")
+        for value in list(vars(module).values())
+        if isinstance(value, Console)
+    ]
+    assert consoles, "the CLI's module-level consoles"
+    for console in consoles:  # what a console built under `COLUMNS=100` holds
+        monkeypatch.setattr(console, "_width", 100)
+    narrow = await cli(token_holder, "list")
+    assert not [line for line in narrow.output.splitlines() if SLUG in line and "never seen" in line]
+
+    cli_width.cli_consoles_follow_the_environment(
+        monkeypatch
+    )  # what the suite's fixture does before each test
+    (row,) = [line for line in (await cli(token_holder, "list")).output.splitlines() if SLUG in line]
+    assert [cell.strip() for cell in row.split("│")[1:-1]][:3] == [SLUG, "The factory floor", "active"]

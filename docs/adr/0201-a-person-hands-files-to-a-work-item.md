@@ -1,5 +1,7 @@
 # 0201 — A person hands files to a work item, and a step reads them as `attachments`
 
+> **Amended by [ADR 0237](0237-a-file-dropped-into-a-discussion-is-that-discussions-private-source.md)** (2026-11-30): reading a file for a discussion is not handing it to a workflow.
+
 - **Status**: proposed, 2026-11-20 (written by story S85-01 from the product owner's request of the
   same day; accepted when the owner merges it)
 - **Concerns**: the workflow DSL (`workflow.schema.json`: a new `metadata.attachments`, a reserved

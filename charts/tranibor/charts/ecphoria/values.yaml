@@ -2,7 +2,7 @@ image:
   # Published by graalsystems/ecphoria since 0.2.6 (`-memory` is the memory edition). The tag is the
   # one `compose.yaml` runs: `tests/charts/test_ecphoria_image.py` keeps the chart on it.
   repository: ghcr.io/graalsystems/ecphoria
-  tag: "0.2.6-memory"
+  tag: "0.2.9-memory"
 # Adopt a Deployment that already runs (#2150). Empty: `<release>-ecphoria`. The volume keeps its own name
 # (`persistence.existingClaim`), and the Service its own (`global.memory.serviceName`).
 deploymentName: ""
@@ -19,7 +19,7 @@ persistence:
   storageClass: ""
   # Adopt a volume that already holds the data: the chart renders no claim of its own and never touches it.
   existingClaim: ""
-# Embedding model, requested from Choregos' gateway (measured cost, no direct egress).
+# Embedding model, requested from Tranibor's gateway (measured cost, no direct egress).
 embedding:
   # `none` when the deployment has no gateway: memory keeps the facts, but
   # semantic search falls back to lexical. Better to say so than to let

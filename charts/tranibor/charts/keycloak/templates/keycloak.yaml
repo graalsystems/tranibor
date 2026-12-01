@@ -50,12 +50,12 @@ substitutions (`${NAME}`), never written into it.
   "sslRequired" (.Values.realm.sslRequired | default (ternary "external" "none" $https))
   "groups" $groups
   "clients" (list
-    (dict "clientId" $console "name" "Choregos console" "enabled" true "publicClient" false "protocol" "openid-connect"
+    (dict "clientId" $console "name" "Tranibor console" "enabled" true "publicClient" false "protocol" "openid-connect"
           "secret" "${TRANIBOR_OIDC_CLIENT_SECRET}" "standardFlowEnabled" true "directAccessGrantsEnabled" false
           "redirectUris" $redirects "webOrigins" $origins "rootUrl" $publicUrl
           "attributes" (dict "pkce.code.challenge.method" "S256")
           "protocolMappers" (list $groupMapper))
-    (dict "clientId" (printf "%s-cli" $console) "name" "Choregos CLI" "enabled" true "publicClient" true "protocol" "openid-connect"
+    (dict "clientId" (printf "%s-cli" $console) "name" "Tranibor CLI" "enabled" true "publicClient" true "protocol" "openid-connect"
           "standardFlowEnabled" false "directAccessGrantsEnabled" false
           "attributes" (dict "oauth2.device.authorization.grant.enabled" "true")
           "protocolMappers" (list $groupMapper)))

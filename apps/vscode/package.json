@@ -1,5 +1,5 @@
 {
-  "name": "choregos",
+  "name": "tranibor",
   "displayName": "Tranibor",
   "description": "Work through your Tranibor platform from the editor: what runs, what it spends, what waits for you. Nothing runs on your machine.",
   "version": "0.27.0",
@@ -11,7 +11,7 @@
     "url": "https://github.com/graalsystems/tranibor.git",
     "directory": "apps/vscode"
   },
-  "homepage": "https://graalsystems.github.io/tranibor/",
+  "homepage": "https://graal.systems/en/docs/agentic-platform/",
   "engines": {
     "vscode": "^1.96.0"
   },
@@ -19,7 +19,7 @@
     "Other"
   ],
   "keywords": [
-    "choregos",
+    "tranibor",
     "agents",
     "workflows"
   ],
@@ -40,70 +40,80 @@
     "configuration": {
       "title": "Tranibor",
       "properties": {
+        "tranibor.instanceUrl": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "The address of your Tranibor instance, as you open its console (for example `https://tranibor.example.com`). The extension calls its API at this origin and nowhere else."
+        },
+        "tranibor.organisation": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "The organisation whose work the views show (its slug). Empty: the first organisation you belong to."
+        },
         "choregos.instanceUrl": {
           "type": "string",
           "default": "",
-          "markdownDescription": "The address of your Tranibor instance, as you open its console (for example `https://choregos.example.com`). The extension calls its API at this origin and nowhere else."
+          "deprecationMessage": "Renamed `tranibor.instanceUrl`; this former name is read until 0.32.0 (ADR 0226)."
         },
         "choregos.organisation": {
           "type": "string",
           "default": "",
-          "markdownDescription": "The organisation whose work the views show (its slug). Empty: the first organisation you belong to."
+          "deprecationMessage": "Renamed `tranibor.organisation`; this former name is read until 0.32.0 (ADR 0226)."
         }
       }
     },
     "viewsContainers": {
       "activitybar": [
         {
-          "id": "choregos",
+          "id": "tranibor",
           "title": "Tranibor",
-          "icon": "media/choregos.svg"
+          "icon": "media/tranibor.svg"
         }
       ]
     },
     "views": {
-      "choregos": [
+      "tranibor": [
         {
-          "id": "choregos.live",
+          "id": "tranibor.live",
           "name": "Live"
         },
         {
-          "id": "choregos.decisions",
+          "id": "tranibor.decisions",
           "name": "Decisions"
         },
         {
-          "id": "choregos.elsewhere",
+          "id": "tranibor.elsewhere",
           "name": "Elsewhere"
         }
       ]
     },
     "viewsWelcome": [
       {
-        "view": "choregos.live",
-        "contents": "What runs on your Tranibor instance appears here.\n[Sign in](command:choregos.signIn)\n[Open settings](command:workbench.action.openSettings?%22choregos%22)"
+        "view": "tranibor.live",
+        "contents": "What runs on your Tranibor instance appears here.\n[Sign in](command:tranibor.signIn)\n[Open settings](command:workbench.action.openSettings?%22tranibor%22)"
       },
       {
-        "view": "choregos.decisions",
+        "view": "tranibor.decisions",
         "contents": "What waits for you appears here once your instance can say it."
       },
       {
-        "view": "choregos.elsewhere",
+        "view": "tranibor.elsewhere",
         "contents": "Activity outside your focus appears here."
       }
     ],
     "commands": [
       {
-        "command": "choregos.signIn",
+        "command": "tranibor.signIn",
         "title": "Sign in",
         "category": "Tranibor"
       },
       {
-        "command": "choregos.signOut",
+        "command": "tranibor.signOut",
         "title": "Sign out",
         "category": "Tranibor"
       },
       {
-        "command": "choregos.showLog",
+        "command": "tranibor.showLog",
         "title": "Show log",
         "category": "Tranibor"
       }
@@ -111,7 +121,7 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "package": "node scripts/build.mjs --production && vsce package --no-dependencies --out dist/choregos-vscode.vsix",
+    "package": "node scripts/build.mjs --production && vsce package --no-dependencies --out dist/tranibor-vscode.vsix",
     "lint": "eslint . --max-warnings 0 && prettier --check .",
     "format": "prettier --write .",
     "typecheck": "tsc --noEmit",
@@ -119,16 +129,16 @@
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",
-    "@types/node": "^22.0.0",
+    "@types/node": "^22.20.7",
     "@types/vscode": "1.96.0",
-    "@vitest/coverage-v8": "5.1.0",
-    "@vscode/vsce": "4.1.0",
+    "@vitest/coverage-v8": "5.1.2",
+    "@vscode/vsce": "4.1.1",
     "esbuild": "0.28.2",
-    "eslint": "9.39.5",
-    "prettier": "3.9.10",
+    "eslint": "10.16.0",
+    "prettier": "3.10.1",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.72.2",
-    "vitest": "5.1.0"
+    "typescript-eslint": "8.74.0",
+    "vitest": "5.1.2"
   },
   "packageManager": "pnpm@12.4.2"
 }

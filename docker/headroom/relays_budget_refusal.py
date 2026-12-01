@@ -17,6 +17,7 @@ build.
 from __future__ import annotations
 
 import json
+import socket
 import subprocess
 import sys
 import threading
@@ -27,8 +28,9 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from tranibor_runner.budget import gateway_budget_refusal
 
-GATEWAY_PORT = 9400
-PROXY_PORT = 8787
+#: No fixed port: the amd64 and arm64 stages of one build run this at the same time on one builder
+#: and share its network, so a fixed port made the second one fail with "Address already in use"
+#: (#2363). The gateway binds port 0 and the proxy gets a port the kernel just handed out.
 #: LiteLLM's answer for a spent key, as its proxy writes it.
 REFUSAL = {
     "error": {
@@ -54,9 +56,15 @@ class _Gateway(BaseHTTPRequestHandler):
         pass
 
 
-def _call(path: str, payload: dict[str, object], headers: dict[str, str]) -> tuple[int, str]:
+def _free_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return int(probe.getsockname()[1])
+
+
+def _call(proxy_port: int, path: str, payload: dict[str, object], headers: dict[str, str]) -> tuple[int, str]:
     request = urllib.request.Request(
-        f"http://127.0.0.1:{PROXY_PORT}{path}",
+        f"http://127.0.0.1:{proxy_port}{path}",
         json.dumps(payload).encode(),
         {"content-type": "application/json", **headers},
     )
@@ -68,9 +76,10 @@ def _call(path: str, payload: dict[str, object], headers: dict[str, str]) -> tup
 
 
 def main() -> int:
-    gateway = HTTPServer(("127.0.0.1", GATEWAY_PORT), _Gateway)
+    gateway = HTTPServer(("127.0.0.1", 0), _Gateway)
     threading.Thread(target=gateway.serve_forever, daemon=True).start()
-    upstream = f"http://127.0.0.1:{GATEWAY_PORT}"
+    upstream = f"http://127.0.0.1:{gateway.server_address[1]}"
+    proxy_port = _free_port()
     proxy = subprocess.Popen(
         [
             "headroom",
@@ -78,7 +87,7 @@ def main() -> int:
             "--host",
             "127.0.0.1",
             "--port",
-            str(PROXY_PORT),
+            str(proxy_port),
             "--stateless",
             "--mode",
             "cache",
@@ -94,7 +103,7 @@ def main() -> int:
     try:
         for _ in range(90):
             try:
-                urllib.request.urlopen(f"http://127.0.0.1:{PROXY_PORT}/health", timeout=1).close()
+                urllib.request.urlopen(f"http://127.0.0.1:{proxy_port}/health", timeout=1).close()
                 break
             except OSError:
                 time.sleep(1)
@@ -120,7 +129,7 @@ def main() -> int:
         }
         failed = []
         for name, (path, payload, headers) in cases.items():
-            status, body = _call(path, payload, headers)
+            status, body = _call(proxy_port, path, payload, headers)
             seen = gateway_budget_refusal(body.splitlines())
             print(f"{name}: {status}, refusal {'seen' if seen else 'LOST'}")
             if not (400 <= status < 500 and seen):

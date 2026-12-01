@@ -9,6 +9,7 @@ from typing import Literal
 from pydantic import Field
 from tranibor_contracts import Role
 from tranibor_core.agent_completeness import OrgCompleteAgents
+from tranibor_core.start_workflows import StartWorkflows
 from tranibor_core.tool_scripts_switch import OrgToolScripts
 
 from .base import Dto, PageMeta
@@ -175,6 +176,9 @@ class OrgDto(Dto):
     #: Whether a new version of an internal agent must inherit nothing from its project (S60-05,
     #: ADR 0127 §8): `required`, or `None`. Its administrator changes it.
     complete_agents: OrgCompleteAgents | None = None
+    #: Who a discussion may propose to start a workflow for (S63-60, ADR 0158 amended): `person` (the
+    #: default) lets it propose any workflow its person may start; `bound` only through a bound need.
+    start_workflows: StartWorkflows = "person"
 
 
 class OrgPage(Dto):
@@ -202,6 +206,9 @@ class OrgUpdate(Dto):
     tool_scripts: OrgToolScripts | None = None
     #: Absent: unchanged. `required`: new versions must be complete (ADR 0127). `null`: no longer required.
     complete_agents: OrgCompleteAgents | None = None
+    #: Absent: unchanged. `person` or `bound`: the organisation's choice. `null`: back to the default
+    #: (`person`), like `tool_scripts`.
+    start_workflows: StartWorkflows | None = None
 
 
 class OAuthClientDto(Dto):

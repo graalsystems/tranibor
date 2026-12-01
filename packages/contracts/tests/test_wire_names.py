@@ -197,9 +197,10 @@ def test_both_entry_point_groups_are_read_and_a_name_registered_under_both_loads
 @pytest.mark.parametrize("written", ["tranibor.run.finished", "choregos.run.finished"], ids=["new", "former"])
 def test_an_event_read_back_under_either_type_is_the_core_s_member(written: str) -> None:
     """An `events` row or a notification from a replica of the previous release carries the former type."""
-    from tranibor_contracts import EVENT_TYPES, ChoregosEvent, EventType
+    from tranibor_contracts import EVENT_TYPES, ChoregosEvent, EventType, TraniborEvent
 
     assert EVENT_TYPES.check(written) is EventType.RUN_FINISHED
-    event = ChoregosEvent.model_validate({"source": "/choregos/api", "type": written, "data": {}})
+    event = TraniborEvent.model_validate({"source": "/choregos/api", "type": written, "data": {}})
     assert event.type == EventType.RUN_FINISHED == "tranibor.run.finished"
-    assert ChoregosEvent.emit(EventType.RUN_FINISHED).type == "tranibor.run.finished", "emitted new only"
+    assert TraniborEvent.emit(EventType.RUN_FINISHED).type == "tranibor.run.finished", "emitted new only"
+    assert ChoregosEvent is TraniborEvent, "the former class name is the same class (ADR 0226, until 0.32.0)"

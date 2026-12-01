@@ -27,6 +27,7 @@ UNMOVED_IN_1_2_0 = {"compliance", "secops", "ux-designer"}
 VERSION_THREE = {"architect", "prod-verifier", "spec-writer", "researcher"}
 VERSION_FOUR = {"netops"}
 PLUGINS = {
+    "ask": 1,
     "software-delivery": 19,
     "netops": 1,
     "authoring": 2,
@@ -40,6 +41,7 @@ PLUGINS = {
 #: 1.0.0 republished by the graalsystems source (#2140): the same agents' documents, a new publisher and
 #: README (mcp-clients 1.0.2 renames the product in its clients' descriptions without moving their version).
 PLUGIN_VERSIONS = {
+    "ask": "0.1.0",
     "software-delivery": "1.3.0",
     "netops": "1.2.2",
     "authoring": "1.1.2",
@@ -49,7 +51,7 @@ PLUGIN_VERSIONS = {
     "procurement-operations": "0.3.4",
 }
 #: Plugins whose agents were born in a plugin, never in the core: each is at its first version (S85).
-BORN_IN_A_PLUGIN = {"procurement", "procurement-operations"}
+BORN_IN_A_PLUGIN = {"procurement", "procurement-operations", "ask"}
 
 #: The fingerprints the core's own YAML had at 3156d12e (choregos-agents' MIGRATION-FROM-CORE.md): the
 #: plugins carry the same documents, so an installed agent's checksum does not move. They include the

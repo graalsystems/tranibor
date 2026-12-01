@@ -19,7 +19,7 @@ Allow **about twenty minutes** the first time (building the images), a node with
 
 ```bash
 make demo-up        # single-node kind cluster, namespace, git repository, ConfigMaps, chart
-make demo-images    # builds local/choregos-*:demo and LOADS them into the kind node
+make demo-images    # builds local/tranibor-*:demo and LOADS them into the kind node
 ```
 
 The demonstration chart expects local images (`imagePullPolicy: Never`): without

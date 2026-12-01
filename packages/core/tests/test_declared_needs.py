@@ -23,7 +23,7 @@ SHIPPED = sorted(
     + glob.glob(str(ROOT / "templates/*/workflows/*.yaml"))
 )
 
-DESK = """apiVersion: choregos/v1
+DESK = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: desk, version: 1 }
 actors:

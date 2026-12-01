@@ -100,7 +100,7 @@ agent, a prompt agent or code written on LangGraph, the OpenAI Agents SDK, Pydan
 framework: the workflow (Temporal) owns durable state, retries and human gates, the step owns its own
 control flow. The only thing a code agent needs from Tranibor is the run contract, through four
 standards: ACP to the runner, MCP for tools, an OpenAI-compatible endpoint for the model, and the
-result file. See [agents written in code](code-agents.md#why-no-choregos-framework).
+result file. See [agents written in code](code-agents.md#why-no-tranibor-framework).
 
 ## Against the tool brokers
 

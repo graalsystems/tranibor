@@ -1,4 +1,4 @@
-"""`choregos knowledge apply` (S39-18c): a manifest makes a knowledge base, idempotently."""
+"""`tranibor knowledge apply` (S39-18c): a manifest makes a knowledge base, idempotently."""
 
 from __future__ import annotations
 
@@ -86,6 +86,15 @@ def _existing(**override: Any) -> dict[str, Any]:
     return {**base, **override}
 
 
+def _serve(mock: respx.MockRouter, existing: dict[str, Any]) -> None:
+    """The base as the API answers it, and its documents on their own paged route (ADR 0206). The base's
+    inline `documents` is left out, so a CLI that still read it would see an empty base."""
+    base = {key: value for key, value in existing.items() if key != "documents"}
+    mock.get(KB + "/acme").mock(return_value=Response(200, json=base))
+    page = {"items": existing["documents"], "meta": {"has_more": False, "next_cursor": None}}
+    mock.get(KB + "/acme/documents").mock(return_value=Response(200, json=page))
+
+
 def _mutations(mock: respx.MockRouter) -> list[tuple[str, str]]:
     return [(c.request.method, c.request.url.path) for c in mock.calls if c.request.method != "GET"]
 
@@ -114,11 +123,52 @@ def test_a_first_apply_on_an_empty_org_creates_everything(manifest: Path) -> Non
 
 def test_a_second_apply_changes_nothing(manifest: Path) -> None:
     with respx.mock(assert_all_called=False) as mock:
-        mock.get(KB + "/acme").mock(return_value=Response(200, json=_existing()))
+        _serve(mock, _existing())
         result = _run("knowledge", "apply", "-f", str(manifest))
         assert result.exit_code == 0, result.output
         assert _mutations(mock) == []
     assert "= 6 unchanged" in result.output and "0 change" in result.output
+
+
+def test_the_uploads_already_there_are_read_on_every_page_of_the_documents(manifest: Path) -> None:
+    """A document on the second page is there: a CLI that read only the first would upload it again."""
+    first, second = _existing()["documents"]
+    pages = [
+        {"items": [first], "meta": {"has_more": True, "next_cursor": "c1"}},
+        {"items": [second], "meta": {"has_more": False, "next_cursor": None}},
+    ]
+    with respx.mock(assert_all_called=False) as mock:
+        base = {k: v for k, v in _existing().items() if k != "documents"}
+        mock.get(KB + "/acme").mock(return_value=Response(200, json=base))
+        listed = mock.get(KB + "/acme/documents").mock(
+            side_effect=lambda request: Response(200, json=pages[1 if "cursor" in request.url.params else 0])
+        )
+        result = _run("knowledge", "apply", "-f", str(manifest))
+        assert result.exit_code == 0, result.output
+        assert _mutations(mock) == []
+        assert [call.request.url.params.get("cursor") for call in listed.calls] == [None, "c1"]
+    assert "= 6 unchanged" in result.output
+
+
+def test_an_api_without_the_documents_route_is_read_from_the_base(manifest: Path) -> None:
+    """An API older than the paged route answers its path 405; its base still lists them inline."""
+    with respx.mock(assert_all_called=False) as mock:
+        mock.get(KB + "/acme").mock(return_value=Response(200, json=_existing()))
+        mock.get(KB + "/acme/documents").mock(
+            return_value=Response(405, json={"detail": "Method Not Allowed"})
+        )
+        result = _run("knowledge", "apply", "-f", str(manifest))
+        assert result.exit_code == 0, result.output
+        assert _mutations(mock) == []
+
+
+def test_another_refusal_of_the_documents_route_stops_the_plan(manifest: Path) -> None:
+    with respx.mock(assert_all_called=False) as mock:
+        mock.get(KB + "/acme").mock(return_value=Response(200, json=_existing()))
+        mock.get(KB + "/acme/documents").mock(return_value=Response(403, json={"detail": "forbidden"}))
+        result = _run("knowledge", "apply", "-f", str(manifest))
+        assert result.exit_code != 0
+        assert _mutations(mock) == []
 
 
 def test_an_eval_case_names_its_section_and_a_second_apply_still_changes_nothing(manifest: Path) -> None:
@@ -128,7 +178,7 @@ def test_an_eval_case_names_its_section_and_a_second_apply_still_changes_nothing
     )
     manifest.write_text(text)
     with respx.mock(assert_all_called=False) as mock:
-        mock.get(KB + "/acme").mock(return_value=Response(200, json=_existing()))
+        _serve(mock, _existing())
         mock.put(KB + "/acme/eval").mock(return_value=Response(200, json={}))
         changed = _run("knowledge", "apply", "-f", str(manifest))
         assert changed.exit_code == 0, changed.output
@@ -136,7 +186,7 @@ def test_an_eval_case_names_its_section_and_a_second_apply_still_changes_nothing
         assert json.loads(mock.calls[-1].request.content)["cases"][0]["section"] == section
     stored = [{"question": "What does Acme sell?", "expected": ["offers.md"], "section": section}]
     with respx.mock(assert_all_called=False) as mock:
-        mock.get(KB + "/acme").mock(return_value=Response(200, json=_existing(eval_set=stored)))
+        _serve(mock, _existing(eval_set=stored))
         again = _run("knowledge", "apply", "-f", str(manifest))
         assert again.exit_code == 0 and _mutations(mock) == []
 
@@ -144,7 +194,7 @@ def test_an_eval_case_names_its_section_and_a_second_apply_still_changes_nothing
 def test_a_changed_corpus_file_replaces_its_document(manifest: Path) -> None:
     (manifest.parent / "corpus" / "offers.md").write_text("# Offers, revised\n")
     with respx.mock(assert_all_called=False) as mock:
-        mock.get(KB + "/acme").mock(return_value=Response(200, json=_existing()))
+        _serve(mock, _existing())
         mock.delete(KB + "/acme/documents/d1").mock(return_value=Response(204))
         mock.post(KB + "/acme/documents").mock(return_value=Response(202, json={}))
         result = _run("knowledge", "apply", "-f", str(manifest))
@@ -174,7 +224,7 @@ def test_prune_removes_what_the_manifest_does_not_declare(manifest: Path) -> Non
         {"id": "d9", "filename": "stale.md", "source": "upload", "digest": "sha256:0"}
     )
     with respx.mock(assert_all_called=False) as mock:
-        mock.get(KB + "/acme").mock(return_value=Response(200, json=existing))
+        _serve(mock, existing)
         mock.delete(KB + "/acme/sources/s9").mock(return_value=Response(204))
         mock.delete(KB + "/acme/documents/d9").mock(return_value=Response(204))
         kept = _run("knowledge", "apply", "-f", str(manifest))
@@ -191,7 +241,7 @@ def test_a_changed_source_is_patched(manifest: Path) -> None:
     existing = _existing()
     existing["sources"][0]["config"]["exclude"] = []
     with respx.mock(assert_all_called=False) as mock:
-        mock.get(KB + "/acme").mock(return_value=Response(200, json=existing))
+        _serve(mock, existing)
         mock.patch(KB + "/acme/sources/s1").mock(return_value=Response(200, json={}))
         result = _run("knowledge", "apply", "-f", str(manifest))
         assert result.exit_code == 0, result.output
@@ -238,7 +288,7 @@ def test_a_url_upload_is_downloaded_over_https_with_a_cap(tmp_path: Path) -> Non
 
 def test_sync_and_eval_call_the_endpoints() -> None:
     with respx.mock(assert_all_called=False) as mock:
-        mock.get(KB + "/acme").mock(return_value=Response(200, json=_existing()))
+        _serve(mock, _existing())
         mock.post(KB + "/acme/sources/s1/sync").mock(return_value=Response(202, json={}))
         mock.post(KB + "/acme/sources/s2/sync").mock(return_value=Response(202, json={}))
         mock.post(KB + "/acme/eval/run").mock(

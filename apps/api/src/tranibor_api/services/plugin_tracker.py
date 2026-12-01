@@ -10,6 +10,12 @@ Those values are never typed and never stored on the project connector.
 A template whose `requires.connectors.tracker` is `plugin:<plugin>/<server>` wires that connector when a
 project is created from it, and refuses when the plugin is not installed in the organisation, the server
 is not its tracker, or the server is not running (`deployed`, or `ok` once a check reached it: #2193).
+
+A template may name several trackers, in order of preference (ADR 0233): the project gets the first one
+the organisation can use. A plugin's server is wired when it can be; a tracker type of the core (say
+`servicenow`, ADR 0228) is always usable and wires nothing: the project's tracker is then set like any
+other, with its settings and secrets (the new-project page's connector form). The creation is refused only
+when no choice can be used, with the reason of each.
 """
 
 from __future__ import annotations
@@ -18,7 +24,7 @@ from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from tranibor_core.plugins import PLUGIN_TRACKER
+from tranibor_core.plugins import PLUGIN_TRACKER, template_trackers
 
 from ..audit import record
 from ..db.models import Connector, OrgConnector, OrgPlugin, Project
@@ -122,33 +128,51 @@ async def pin_plugin_tracker(
 
 
 async def wire_template_tracker(session: AsyncSession, project: Project) -> None:
-    """A project born from a template whose tracker is `plugin:<plugin>/<server>` gets its tracker
-    connector `{type: plugin, config: {plugin, server}}` — or the creation is refused (422)."""
+    """A project born from a template that takes its tracker from `plugin:<plugin>/<server>` gets its
+    tracker connector `{type: plugin, config: {plugin, server}}`, unless an earlier choice of the
+    template's list was usable; when no choice is, the creation is refused (422)."""
     from .templates import template_manifest
 
     if not project.template_ref:
         return
     manifest, _ = await template_manifest(session, project.template_ref, project.org_id)
-    wanted = ((manifest.get("requires") or {}).get("connectors") or {}).get("tracker")
-    if not isinstance(wanted, str) or not wanted.startswith(PLUGIN_TRACKER):
+    choices = template_trackers(manifest)
+    if not any(choice.startswith(PLUGIN_TRACKER) for choice in choices):
         return
-    plugin, _, server = wanted.removeprefix(PLUGIN_TRACKER).partition("/")
-    problem = await tracker_problem(session, project.org_id, plugin, server)
-    if problem is not None:
-        raise unprocessable(
-            f"the template `{project.template_ref}` takes its tracker from `{wanted}`: {problem}",
-            [{"loc": ["template_ref"], "msg": wanted}],
-        )
-    session.add(
-        Connector(
-            project_id=project.id,
-            kind=KIND,
-            type=TYPE,
-            config={"plugin": plugin, "server": server},
-            status="unknown",
-        )
+    problems: list[str] = []
+    for choice in choices:
+        if not choice.startswith(PLUGIN_TRACKER):
+            # A tracker of the core: usable everywhere, set by the caller with its own settings.
+            if problems:
+                log.info(
+                    "template_tracker_fallback",
+                    project=project.slug,
+                    template=project.template_ref,
+                    tracker=choice,
+                    passed_over=problems,
+                )
+            return
+        plugin, _, server = choice.removeprefix(PLUGIN_TRACKER).partition("/")
+        problem = await tracker_problem(session, project.org_id, plugin, server)
+        if problem is None:
+            session.add(
+                Connector(
+                    project_id=project.id,
+                    kind=KIND,
+                    type=TYPE,
+                    config={"plugin": plugin, "server": server},
+                    status="unknown",
+                )
+            )
+            await session.flush()
+            return
+        problems.append(f"`{choice}`: {problem}" if len(choices) > 1 else problem)
+    wanted = choices[0] if len(choices) == 1 else " or ".join(f"`{c}`" for c in choices)
+    raise unprocessable(
+        f"the template `{project.template_ref}` takes its tracker from "
+        + (f"`{wanted}`: {problems[0]}" if len(choices) == 1 else f"{wanted}: " + "; ".join(problems)),
+        [{"loc": ["template_ref"], "msg": ", ".join(choices)}],
     )
-    await session.flush()
 
 
 __all__ = ["pin_plugin_tracker", "server_connector", "tracker_problem", "wire_template_tracker"]

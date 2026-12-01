@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { Me } from "@choregos/contracts/api";
+import type { Me } from "@tranibor/contracts/api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as vscode from "vscode";
 import { activate, COMMANDS, type Extension } from "../src/extension";
@@ -43,8 +43,7 @@ describe("the Live tree", () => {
     const [entry] = items(tree, workItem?.node);
     expect(entry?.item.label).toBe("implement · coder");
     expect(entry?.item.description).toBe("4m 12s · 15k tok · $0.42");
-    const icon = entry?.item.iconPath as ThemeIcon;
-    expect(icon).toBeInstanceOf(ThemeIcon);
+    const icon = themeIcon(entry?.item.iconPath);
     expect(icon.id).toBe("sync~spin");
     expect(icon.color).toEqual(new ThemeColor("charts.blue"));
     expect(entry?.item.accessibilityInformation?.label).toBe(
@@ -65,7 +64,7 @@ describe("the Live tree", () => {
       const [project] = items(tree);
       const [workItem] = items(tree, project?.node);
       const [entry] = items(tree, workItem?.node);
-      expect((entry?.item.iconPath as ThemeIcon).id).toBe(look.icon);
+      expect(themeIcon(entry?.item.iconPath).id).toBe(look.icon);
       expect(entry?.item.accessibilityInformation?.label).toContain(`, ${look.word},`);
       expect(entry?.item.contextValue).toBe("run");
     },
@@ -119,8 +118,8 @@ describe("the extension, end to end on the fake API", () => {
   beforeEach(async () => {
     fake.reset();
     api = await FakeApi.start();
-    fake.settings.set("choregos.instanceUrl", api.url);
-    fake.settings.set("choregos.organisation", "acme");
+    fake.settings.set("tranibor.instanceUrl", api.url);
+    fake.settings.set("tranibor.organisation", "acme");
     context = extensionContext("1.2.3");
     extension = activate(context as unknown as vscode.ExtensionContext);
   });
@@ -132,7 +131,7 @@ describe("the extension, end to end on the fake API", () => {
   });
 
   it("signs in, then shows what runs in the Live view and the status line", async () => {
-    const status = fake.statusItems.get("choregos.status");
+    const status = fake.statusItems.get("tranibor.status");
     await vi.waitFor(() => {
       expect(status?.text).toBe("$(account) Tranibor: sign in");
     });
@@ -149,14 +148,14 @@ describe("the extension, end to end on the fake API", () => {
     await vi.waitFor(() => {
       expect(status?.text).toBe("$(pulse) 1 running · — waiting for you · $0.42 today");
     });
-    expect(status?.command).toBe("workbench.view.extension.choregos");
+    expect(status?.command).toBe("workbench.view.extension.tranibor");
     live.send("activity.upsert", run("r2"));
     await vi.waitFor(() => {
       expect(status?.text).toBe("$(pulse) 2 running · — waiting for you · $0.42 today");
     });
     const [request] = api.requestsTo("GET", "/api/v1/orgs/acme/activity/stream");
     expect(request?.headers.authorization).toBe("Bearer chg_ada");
-    expect(fake.treeViews.get("choregos.live")?.message).toBe("");
+    expect(fake.treeViews.get("tranibor.live")?.message).toBe("");
 
     await fake.commands.get(COMMANDS.signOut)?.();
     await vi.waitFor(() => {
@@ -165,3 +164,10 @@ describe("the extension, end to end on the fake API", () => {
     expect(extension.live.getChildren()).toEqual([]);
   });
 });
+
+/** The icon of a tree item, checked to be a `ThemeIcon` rather than cast to one. */
+function themeIcon(iconPath: unknown): ThemeIcon {
+  expect(iconPath).toBeInstanceOf(ThemeIcon);
+  if (!(iconPath instanceof ThemeIcon)) throw new Error("the item's icon is not a ThemeIcon");
+  return iconPath;
+}

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""`choregos ask` (S67-01, ADR 0154 §3): one turn of a durable conversation, streamed and scriptable.
+"""`tranibor ask` (S67-01, ADR 0154 §3): one turn of a durable conversation, streamed and scriptable.
 
 The API is faked with respx, route by route; every payload the fake serves is validated against `openapi.yaml`
 (the `contract` fixture), so the fake answers what the platform answers.

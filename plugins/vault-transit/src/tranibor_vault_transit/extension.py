@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The `choregos.plugins` entry point: installs the Vault transit wrapper when the deployment asks.
+"""The `tranibor.plugins` entry point: installs the Vault transit wrapper when the deployment asks.
 
 Configuration is the environment (an extension's `register()` takes no argument). Unset
 `TRANIBOR_VAULT_ADDR`, and nothing happens: the core's keyring stays the wrapper. Set, and an invalid
@@ -18,7 +18,7 @@ setting stops the process (the extension loader's rule: a declared extension mus
 | `TRANIBOR_VAULT_BIND_CONTEXT` | `true` when the key was created with `derived=true` |
 
 `TRANIBOR_SECRETS_KEKS`, when also set, is kept as the `legacy` wrapper: rows sealed before the move
-still open, and `choregos admin secrets rewrap` moves them to Vault.
+still open, and `tranibor admin secrets rewrap` moves them to Vault.
 """
 
 from __future__ import annotations

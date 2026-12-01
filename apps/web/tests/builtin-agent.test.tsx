@@ -31,7 +31,7 @@ describe("the built-in agent card", () => {
     expect(screen.getByText(/the project's default backend/)).toBeInTheDocument();
     expect(screen.getByText(/80 turns · 60 min/)).toBeInTheDocument();
     const tools = screen.getByTestId("builtin-agent-tools");
-    expect(tools).toHaveTextContent("MCP choregos");
+    expect(tools).toHaveTextContent("MCP tranibor");
     expect(within(tools).getByText("report_finding")).toBeInTheDocument();
     expect(screen.getByTestId("builtin-agent-prompt")).toHaveTextContent("<work item title>");
     expect(screen.getByRole("link", { name: "Register it" })).toHaveAttribute("href", "/p/acme/agents");

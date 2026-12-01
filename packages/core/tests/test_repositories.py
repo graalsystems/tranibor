@@ -117,7 +117,7 @@ def test_a_label_names_the_repository() -> None:
 
 def test_a_workflow_may_not_declare_the_reserved_input() -> None:
     text = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: t

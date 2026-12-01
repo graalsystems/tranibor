@@ -67,7 +67,7 @@ def test_ticket_budget_and_alerts() -> None:
 
 def test_policy_without_sections_falls_back_on_platform_defaults() -> None:
     policy = Policy.model_validate(
-        {"apiVersion": "choregos/v1", "kind": "Policy", "metadata": {"name": "p", "version": 1}}
+        {"apiVersion": "tranibor/v1", "kind": "Policy", "metadata": {"name": "p", "version": 1}}
     )
     e = PolicyEngine(policy)
     assert e.budget_ticket(Size.L) == 60  # the platform's defaults
@@ -123,7 +123,7 @@ def test_review_policy() -> None:
 #: A policy from before ADR 0044, as the presets wrote it: it stays valid, read as the recorded document it is
 #: (its `approvals.merge` is the software-delivery section's since ADR 0181 C2).
 POLICY_BEFORE_ADR_0044 = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Policy
 metadata: { name: old, version: 3 }
 approvals:
@@ -181,11 +181,11 @@ def test_a_policy_that_fills_them_in_stays_valid_and_warns() -> None:
 def test_the_contract_default_does_not_warn() -> None:
     """`review.require_human_for_risk` is `[high]` by default in the contract: a policy that
     says nothing about it must not get a warning for a key it did not write."""
-    policy = parse_policy("apiVersion: choregos/v1\nkind: Policy\nmetadata: {name: p, version: 1}\n")
+    policy = parse_policy("apiVersion: tranibor/v1\nkind: Policy\nmetadata: {name: p, version: 1}\n")
     assert policy.review.require_human_for_risk  # the default is there...
     assert policy_warnings(policy) == []  # ... and it does not warn
     empty = parse_policy(
-        "apiVersion: choregos/v1\nkind: Policy\nmetadata: {name: p, version: 1}\n"
+        "apiVersion: tranibor/v1\nkind: Policy\nmetadata: {name: p, version: 1}\n"
         "review: {require_human_for_risk: []}\n"
     )
     assert policy_warnings(empty) == []
@@ -217,7 +217,7 @@ def test_parse_policy_rejects_garbage() -> None:
     with pytest.raises(ValidationError, match="policy"):
         parse_policy("- just a list")
     with pytest.raises(ValidationError):
-        parse_policy("apiVersion: choregos/v1\nkind: Policy\nmetadata: {name: X, version: 0}\n")
+        parse_policy("apiVersion: tranibor/v1\nkind: Policy\nmetadata: {name: X, version: 0}\n")
     with pytest.raises(ValidationError):
         parse_policy("a: [oops\n")
 

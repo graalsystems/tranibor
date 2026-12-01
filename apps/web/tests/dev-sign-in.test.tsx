@@ -38,13 +38,13 @@ describe("development sign-in on the local install", () => {
   it("is one click: the demo admin is filled in and the sign-in lands on the demo project", async () => {
     await open({
       NEXT_PUBLIC_DEV_LOGIN: "true",
-      NEXT_PUBLIC_DEV_LOGIN_EMAIL: "admin@choregos.local",
+      NEXT_PUBLIC_DEV_LOGIN_EMAIL: "admin@tranibor.local",
       NEXT_PUBLIC_DEV_LOGIN_NEXT: "/p/demo",
     });
-    expect(screen.getByLabelText("Development e-mail")).toHaveProperty("value", "admin@choregos.local");
+    expect(screen.getByLabelText("Development e-mail")).toHaveProperty("value", "admin@tranibor.local");
     const url = submitted();
     expect(url.pathname).toBe("/api/v1/auth/login");
-    expect(url.searchParams.get("as")).toBe("admin@choregos.local");
+    expect(url.searchParams.get("as")).toBe("admin@tranibor.local");
     expect(url.searchParams.get("redirect_to")).toBe("/p/demo");
   });
 
@@ -56,7 +56,7 @@ describe("development sign-in on the local install", () => {
   });
 
   it("offers nothing of it without development sign-in, whatever else was baked in", async () => {
-    await open({ NEXT_PUBLIC_DEV_LOGIN_EMAIL: "admin@choregos.local", NEXT_PUBLIC_DEV_LOGIN_NEXT: "/p/demo" });
+    await open({ NEXT_PUBLIC_DEV_LOGIN_EMAIL: "admin@tranibor.local", NEXT_PUBLIC_DEV_LOGIN_NEXT: "/p/demo" });
     expect(screen.queryByLabelText("Development e-mail")).toBeNull();
   });
 });

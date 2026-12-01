@@ -51,6 +51,7 @@ from ..errors import ApiError, conflict, not_found
 from ..rbac import Principal
 from ..schemas import AgentSpec
 from ..schemas.conversation_actions import ConversationAction as ConversationActionDto
+from ..schemas.conversation_actions import ConversationActionConfirmation
 from .agent_sessions import journal, tool_parameters
 from .broker import (
     ArgumentsOutsideGrant,
@@ -409,7 +410,11 @@ def _tell_the_conversation(record: AgentSessionRecord, text: str) -> None:
 
 
 async def confirm(
-    session: AsyncSession, record: AgentSessionRecord, action_id: str, principal: Principal
+    session: AsyncSession,
+    record: AgentSessionRecord,
+    action_id: str,
+    principal: Principal,
+    edits: ConversationActionConfirmation | None = None,
 ) -> ConversationAction:
     """Execute the action through the broker with the person's identity. The caller checked the owner."""
     action = await _action(session, record, action_id)
@@ -424,6 +429,14 @@ async def confirm(
         action.status = "expired"
         await session.commit()
         raise _typed(f"action {action.id} expired: the assistant must propose it again", "action_expired")
+    from .conversation_platform import NEED as PLATFORM_NEED
+
+    if action.need == PLATFORM_NEED:  # S63-61/62: a platform proposal (a work item, an action on one, a save)
+        from .conversation_platform import confirm as confirm_platform
+
+        return await confirm_platform(session, record, action, principal, edits)
+    if edits is not None:
+        raise _typed("only a proposal with a form takes edits", "no_form")
     if action.kind == "launch":  # ADR 0158: a work item filed in the bound project, as the person
         from .conversation_launches import confirm as confirm_launch
 

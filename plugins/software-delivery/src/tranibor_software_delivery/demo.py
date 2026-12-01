@@ -199,7 +199,7 @@ async def main_async() -> int:
 def main() -> None:
     os.environ.setdefault("TRANIBOR_FAKES", "1")
     if "TRANIBOR_DATABASE_URL" not in os.environ:
-        path = Path(tempfile.mkdtemp(prefix="choregos-demo-")) / "demo.db"
+        path = Path(tempfile.mkdtemp(prefix="tranibor-demo-")) / "demo.db"
         os.environ["TRANIBOR_DATABASE_URL"] = f"sqlite+aiosqlite:///{path}"
     raise SystemExit(asyncio.run(main_async()))
 

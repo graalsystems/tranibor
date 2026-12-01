@@ -17,7 +17,7 @@ from tranibor_contracts import Workflow
 from tranibor_core import WorkflowEngine
 from tranibor_core.dsl import template_yaml
 
-DESK = """apiVersion: choregos/v1
+DESK = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: desk, version: 1 }
 actors:
@@ -33,7 +33,7 @@ transitions:
   - { id: t-answer, from: checking, to: done, by: answerer, repairs: changes_requested }
 """
 
-GUESSED = """apiVersion: choregos/v1
+GUESSED = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: guessed, version: 1 }
 actors:

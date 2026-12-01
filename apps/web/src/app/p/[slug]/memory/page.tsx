@@ -103,7 +103,7 @@ export default function MemoryPage({ params }: { params: Promise<{ slug: string 
               <optgroup label="Organisation (read-only here)">
                 {global.map((m) => (
                   <option key={m.slug} value={`global:${m.slug}`}>
-                    {m.display_name} — {reachLabel(m)}
+                    {m.display_name} — {reachLabel(m, { short: true })}
                   </option>
                 ))}
               </optgroup>

@@ -128,7 +128,7 @@ def test_the_sections_are_the_plugin_s_and_no_former_field_is_on_the_window_list
 
 
 #: A template's policy written before the window closed: a content plugin's archive may ship one.
-TEMPLATE_POLICY = """apiVersion: choregos/v1
+TEMPLATE_POLICY = """apiVersion: tranibor/v1
 kind: Policy
 metadata: { name: delivery, version: 1 }
 scope:

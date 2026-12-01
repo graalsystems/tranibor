@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { Me } from "@choregos/contracts/api";
+import type { Me } from "@tranibor/contracts/api";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type * as vscode from "vscode";
 import { AUTH_TYPE } from "../src/auth";
-import { activate, COMMANDS, type Extension } from "../src/extension";
+import { activate, COMMANDS, instanceUrl, type Extension } from "../src/extension";
 import { mayDecide, secretKey, SessionStore, signInWithToken, type StoredSession } from "../src/session";
 import { FakeApi } from "./fakes/api";
 import { authentication, extensionContext, fake } from "./fakes/vscode";
@@ -18,7 +18,7 @@ let extension: Extension;
 beforeEach(async () => {
   fake.reset();
   api = await FakeApi.start();
-  fake.settings.set("choregos.instanceUrl", api.url);
+  fake.settings.set("tranibor.instanceUrl", api.url);
   context = extensionContext("1.2.3");
   extension = activate(context as unknown as vscode.ExtensionContext);
 });
@@ -91,7 +91,7 @@ describe("signing in with the person's own token", () => {
   });
 
   it("opens the settings instead when no instance is configured", async () => {
-    fake.settings.set("choregos.instanceUrl", "");
+    fake.settings.set("tranibor.instanceUrl", "");
     await fake.commands.get(COMMANDS.signIn)?.();
     expect(fake.executed.map((e) => e.id)).toContain("workbench.action.openSettings");
     expect(fake.inputBoxes).toHaveLength(0);
@@ -120,7 +120,7 @@ describe("signing in with the person's own token", () => {
     await signIn(TOKEN);
     const changes: unknown[] = [];
     extension.auth.onDidChangeSessions((event) => changes.push(event));
-    fake.set("choregos.instanceUrl", "https://other.example.com");
+    fake.set("tranibor.instanceUrl", "https://other.example.com");
     expect(await extension.auth.getSessions()).toEqual([]);
     expect(changes).toHaveLength(1);
   });
@@ -172,7 +172,7 @@ describe("the sign-in, without the editor", () => {
 
   it("refuses an instance in clear HTTP before sending the token", async () => {
     await expect(
-      signInWithToken(TOKEN, { instanceUrl: "http://choregos.example.com", userAgent: "t" }),
+      signInWithToken(TOKEN, { instanceUrl: "http://tranibor.example.com", userAgent: "t" }),
     ).rejects.toThrow("would carry your credential in clear");
   });
 
@@ -213,5 +213,36 @@ describe("the sign-in, without the editor", () => {
     );
     expect(await store.get("https://c.example.com")).toBeUndefined();
     expect(await store.get("not an address")).toBeUndefined();
+  });
+
+  it("finds a session kept under the former key and moves it to the new one (ADR 0226, until 0.32.0)", async () => {
+    const secrets = new Map<string, string>();
+    const store = new SessionStore({
+      get: (key) => Promise.resolve(secrets.get(key)),
+      store: (key, value) => {
+        secrets.set(key, value);
+        return Promise.resolve();
+      },
+      delete: (key) => {
+        secrets.delete(key);
+        return Promise.resolve();
+      },
+    });
+    const origin = "https://c.example.com";
+    const session = { origin, credential: "x" } as StoredSession;
+    secrets.set(`choregos.session:${origin}`, JSON.stringify(session));
+    expect((await store.get(origin))?.credential).toBe("x");
+    await store.put(session);
+    expect([...secrets.keys()]).toEqual([secretKey(origin)]);
+    await store.forget(origin);
+    expect(secrets.size).toBe(0);
+  });
+
+  it("reads the former setting `choregos.instanceUrl` when the new one is empty (ADR 0226, until 0.32.0)", () => {
+    fake.settings.clear();
+    fake.settings.set("choregos.instanceUrl", api.url);
+    expect(instanceUrl()).toBe(api.url);
+    fake.settings.set("tranibor.instanceUrl", "https://new.example.com");
+    expect(instanceUrl()).toBe("https://new.example.com");
   });
 });

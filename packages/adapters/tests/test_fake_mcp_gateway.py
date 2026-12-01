@@ -139,7 +139,7 @@ async def test_header_routing_reads_the_server_header() -> None:
     ("auth", "auth_header", "seen"),
     [("bearer", "Authorization", "authorization"), ("header", "X-Api-Key", "x-api-key")],
 )
-async def test_the_upstream_gets_the_gateway_s_credential_never_choregos_s(
+async def test_the_upstream_gets_the_gateway_s_credential_never_tranibor_s(
     auth: Any, auth_header: str, seen: str
 ) -> None:
     supplier = _server(SUPPLIER_TOOLS, token="upstream-key")
@@ -202,14 +202,14 @@ async def test_a_gateway_without_a_token_refuses_every_bearer() -> None:
 
 async def _issue(http: httpx.AsyncClient, secret: str = "s3cret", **form: str) -> httpx.Response:
     data = {"grant_type": "client_credentials", **form}
-    return await http.post("/oauth/token", data=data, auth=("choregos", secret))
+    return await http.post("/oauth/token", data=data, auth=("tranibor", secret))
 
 
 async def test_client_credentials_issue_a_token_that_opens_the_gateway() -> None:
     gw = FakeMcpGateway(
         upstreams={"supplier": GatewayUpstream(server=_server(SUPPLIER_TOOLS))},
         auth="oauth_client_credentials",
-        client_id="choregos",
+        client_id="tranibor",
         client_secret="s3cret",
     )
     async with httpx.AsyncClient(transport=gw.transport(), base_url="https://gw.test") as http:
@@ -225,7 +225,7 @@ async def test_client_credentials_issue_a_token_that_opens_the_gateway() -> None
         assert bad_secret.status_code == 401
         assert bad_secret.json() == {"error": "invalid_client"}
         wrong_grant = await http.post(
-            "/oauth/token", data={"grant_type": "password"}, auth=("choregos", "s3cret")
+            "/oauth/token", data={"grant_type": "password"}, auth=("tranibor", "s3cret")
         )
         assert wrong_grant.status_code == 400
         assert len(gw.token_requests) == 1, "a refused request issues nothing"
@@ -240,7 +240,7 @@ async def test_revoked_tokens_no_longer_open_the_gateway() -> None:
     gw = FakeMcpGateway(
         upstreams={"supplier": GatewayUpstream(server=_server(SUPPLIER_TOOLS))},
         auth="oauth_client_credentials",
-        client_id="choregos",
+        client_id="tranibor",
         client_secret="s3cret",
     )
     async with httpx.AsyncClient(transport=gw.transport(), base_url="https://gw.test") as http:
@@ -258,7 +258,7 @@ async def test_an_expired_token_no_longer_opens_the_gateway() -> None:
     gw = FakeMcpGateway(
         upstreams={"supplier": GatewayUpstream(server=_server(SUPPLIER_TOOLS))},
         auth="oauth_client_credentials",
-        client_id="choregos",
+        client_id="tranibor",
         client_secret="s3cret",
         token_ttl_s=0,
     )

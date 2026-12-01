@@ -427,11 +427,42 @@ def test_a_policy_its_job_executor_can_honour_is_done_naming_the_class(
     real_deployment.setenv("TRANIBOR_RUNNER_RUNTIME_CLASS", "kata-vm-isolation")
     (item,) = item_runtime_class(facts(runtime=runtime_fact({}, _policy("kata"))))
     assert item.state == "done" and "`kata-vm-isolation`" in item.detail
-    real_deployment.setenv("TRANIBOR_RUNNER_RUNTIME_CLASS", "gvisor")
-    (item,) = item_runtime_class(facts(runtime=runtime_fact({}, _policy("gvisor"))))
-    assert item.state == "done" and "`gvisor`" in item.detail
-    fact = runtime_fact({}, _policy("kata"))
-    assert fact is not None and fact.refusal is not None and "sandbox.runtime: kata" in fact.refusal
+    if executor == "k8s_job":  # Tekton does not run under gVisor (#2361): the test below
+        real_deployment.setenv("TRANIBOR_RUNNER_RUNTIME_CLASS", "gvisor")
+        (item,) = item_runtime_class(facts(runtime=runtime_fact({}, _policy("gvisor"))))
+        assert item.state == "done" and "`gvisor`" in item.detail
+        fact = runtime_fact({}, _policy("kata"))
+        assert fact is not None and fact.refusal is not None and "sandbox.runtime: kata" in fact.refusal
+
+
+@pytest.mark.parametrize(
+    ("deployment", "policy"),
+    [("gvisor", "default"), ("runsc", "default"), ("gvisor", "gvisor"), ("", "gvisor"), (None, "gvisor")],
+)
+def test_tekton_whose_pods_would_run_under_gvisor_is_to_do(
+    real_deployment: pytest.MonkeyPatch, deployment: str | None, policy: str
+) -> None:
+    """#2361: every step of Tekton's agent stage fails under gVisor, whether the deployment names the class
+    or a `gvisor` policy makes the pod name it; the readiness says so before the first run."""
+    real_deployment.setenv("TRANIBOR_EXECUTOR_KIND", "tekton")
+    if deployment is not None:
+        real_deployment.setenv("TRANIBOR_RUNNER_RUNTIME_CLASS", deployment)
+    fact = runtime_fact({}, _policy(policy))
+    assert fact is not None and fact.refusal is not None and fact.executor == "tekton"
+    (item,) = item_runtime_class(facts(runtime=fact))
+    assert item.state == "todo" and item.fix.by == "platform_operator"
+    for wanted in ("`tekton`", "#2361", "runc or Kata"):
+        assert wanted in item.detail, item.detail
+    assert evaluate(facts(runtime=fact)).ready is False
+
+
+@pytest.mark.parametrize("deployment", ["", "kata-vm-isolation", "runc"])
+def test_tekton_under_runc_or_kata_with_no_policy_runtime_is_not_judged(
+    real_deployment: pytest.MonkeyPatch, deployment: str
+) -> None:
+    real_deployment.setenv("TRANIBOR_EXECUTOR_KIND", "tekton")
+    real_deployment.setenv("TRANIBOR_RUNNER_RUNTIME_CLASS", deployment)
+    assert runtime_fact({}, _policy("default")) is None
 
 
 def test_a_kata_policy_on_a_warm_pool_of_the_cluster_default_is_to_do(
@@ -454,7 +485,7 @@ def test_a_workflow_that_differs_from_what_its_template_ships_now_is_to_check_na
     assert item.id == "workflow-template" and item.state == "check" and item.fix.by == "project_owner"
     assert "`campaign` v1" in item.detail and "`./workflows/campaign.yaml`" in item.detail
     assert "a" * 12 in item.detail and "b" * 12 in item.detail
-    assert "choregos workflow push" in item.detail and "source: template" in item.detail
+    assert "tranibor workflow push" in item.detail and "source: template" in item.detail
     assert item.fix.href == "/p/dev/workflows"
 
 

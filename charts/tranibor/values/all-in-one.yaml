@@ -27,9 +27,9 @@
 # installed (`infra/operators/agent-sandbox`), set `global.runner.executor: agent_sandbox`.
 global:
   environment: prod
-  domain: choregos.example.com
-  publicUrl: https://choregos.example.com
-  apiUrl: https://choregos.example.com
+  domain: tranibor.example.com
+  publicUrl: https://tranibor.example.com
+  apiUrl: https://tranibor.example.com
   # No agent-sandbox operator is installed by this profile: each agent stage is a Job of the release
   # namespace.
   runner:
@@ -102,7 +102,7 @@ tranibor-api:
     kind: ingress
     # Empty: the cluster's default IngressClass.
     className: ""
-    hostnames: ["choregos.example.com"]
+    hostnames: ["tranibor.example.com"]
 
 tranibor-web:
   replicaCount: 1
@@ -114,7 +114,7 @@ tranibor-web:
     enabled: true
     kind: ingress
     className: ""
-    hostnames: ["choregos.example.com"]
+    hostnames: ["tranibor.example.com"]
 
 tranibor-orchestrator:
   podDisruptionBudget: { enabled: false }

@@ -108,7 +108,7 @@ describe("who writes, and with which account (S42-06g, ADR 0107)", () => {
     const run: Run = {
       ...runs[0]!,
       tool_connectors: [
-        { name: "atlassian", type: "mcp", auth_scheme: "basic", account: "svc-choregos@acme.example" },
+        { name: "atlassian", type: "mcp", auth_scheme: "basic", account: "svc-tranibor@acme.example" },
         { name: "supplier", type: "mcp", auth_scheme: "bearer", account: null },
       ],
     };
@@ -129,7 +129,7 @@ describe("who writes, and with which account (S42-06g, ADR 0107)", () => {
       "href",
       "/admin/connectors?connector=atlassian",
     );
-    expect(atlassian).toHaveTextContent("as svc-choregos@acme.example");
+    expect(atlassian).toHaveTextContent("as svc-tranibor@acme.example");
     expect(screen.getByTestId("tool-connector-supplier")).toHaveTextContent("as the connector's key");
   });
 

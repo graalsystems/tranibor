@@ -113,7 +113,7 @@ agent pod is scheduled beside it. The `cluster-proof` CI job runs both, on kind 
 
 ```bash
 helm upgrade --install tranibor oci://ghcr.io/graalsystems/charts/tranibor \
-  --version 0.30.1 --namespace tranibor --create-namespace \
+  --version 0.30.2 --namespace tranibor --create-namespace \
   -f my-values.yaml
 ```
 
@@ -234,6 +234,7 @@ global:
     embedded: false                 # true deploys Ecphoria
     url: http://ecphoria.choregos-memory.svc:8432
     tokenSecret: ""                 # key `token`, empty means no auth header
+    scopedById: ""                  # the by-id memory tools: empty = on when embedded (Ecphoria >= 0.2.7), off when external
   objectStore:                      # file artifacts: decks, spreadsheets, images (ADR 0049)
     kind: s3                        # s3 (default), azure-blob or gcs (S87-17)
     url: s3://tranibor              # bucket and optional prefix (azblob://container/prefix, gs://bucket/prefix)
@@ -478,10 +479,10 @@ global:
     an organisation's new payloads go under its data key. Rolling a worker back to a release before ADR 0225 cannot
     read those: roll forward. The derived-key payloads age out with their histories (the namespace's retention);
     until then they are not covered by shredding.
-  - **Rotation**: `choregos admin temporal-keys rotate --org <org>` gives an organisation a new data key (the old ones
+  - **Rotation**: `tranibor admin temporal-keys rotate --org <org>` gives an organisation a new data key (the old ones
     still open). A rotation of the wrapping key (`TRANIBOR_SECRETS_KEKS` with the new key first, or `vault write -f
-    transit/keys/<key>/rotate`) is followed by `choregos admin secrets rewrap`, which now re-wraps the data keys too.
-  - **Shredding**: `choregos admin temporal-keys shred --org <org> --reason "…"` destroys the organisation's data keys
+    transit/keys/<key>/rotate`) is followed by `tranibor admin secrets rewrap`, which now re-wraps the data keys too.
+  - **Shredding**: `tranibor admin temporal-keys shred --org <org> --reason "…"` destroys the organisation's data keys
     (`docs/security.md` lists what it does not erase). Terminate the organisation's open workflows first.
   - **Back up** both the database (the wrapped keys) and the wrapping key: losing either loses the histories sealed
     under data keys. Keep in mind that a database backup taken before a shredding still holds the wrapped keys.
@@ -1029,8 +1030,11 @@ and the launcher's port. Tekton waits for a sidecar to be ready before the first
 after the last step; with Tekton's `enable-kubernetes-sidecar` feature flag (Kubernetes 1.29+) the sidecar
 is a native one. The executor renders the same Task for either: Tekton's controller makes the difference.
 Both were run on kind (runc) and on AKS (Kata) with Tekton Pipelines v1.6.0 (S87-06). Under gVisor
-every step of the agent stage fails, `failed to load /tekton/bin/entrypoint: permission denied` (#2361):
-do not set `global.runner.runtimeClass: gvisor` with the `tekton` executor.
+every step of the agent stage fails, `failed to load /tekton/bin/entrypoint: permission denied` (#2361),
+so the pair is refused before any run: the chart does not render `global.runner.executor: tekton` with a
+gVisor `runtimeClass` (`gvisor`, `runsc`), the executor refuses a run whose pod would name one (a
+`sandbox.runtime: gvisor` policy on a deployment that names no class), `/readiness` lists `runtime-class`
+as to do, and `tranibor cluster check` fails its RuntimeClass check. Keep gVisor with `k8s_job`.
 A Tekton sidecar needs no Kubernetes version of its own,
 so `tekton` does not refuse an older cluster as `k8s_job` does.
 
@@ -1629,7 +1633,7 @@ arrange for it:
 **The alert to wire.** A second poll under a key that already has one waiting is what a stolen key
 looks like. The door refuses it and writes the audit event `outpost.poll_conflict` in the
 organisation's audit log, once a minute at most for an instance, under the actor kind `outpost`.
-`/metrics` counts those events per organisation as `choregos_outpost_poll_conflicts_total{org}`: alert
+`/metrics` counts those events per organisation as `tranibor_outpost_poll_conflicts_total{org}`: alert
 on its increase, and answer by revoking the instance
 (`POST /api/v1/orgs/{org}/outposts/{slug}/instances/{instance_id}/revoke`), which holds from its next
 request. With `monitoring.alerts` and outposts on, the chart ships the rule
@@ -1746,9 +1750,9 @@ repeat overwrites its first copy. Splunk HEC and a webhook can show a repeat: de
 Operating it. The cursors are the rows of `audit_export_cursors`, one per sink name and chain. Changing
 `name` ships everything again from entry 1; deleting a cursor does the same for its chain. A receiver that is
 down stretches the wait between passes (doubling, to five minutes) and nothing is lost: the cursor stays.
-`/metrics` carries `choregos_audit_export_lag_entries{sink}` (entries written and not yet accepted, the same
-on every replica), `choregos_audit_export_progress_timestamp_seconds{sink}` (when a cursor last moved),
-`choregos_audit_export_events_total` and `choregos_audit_export_failures_total` (per process). Logs:
+`/metrics` carries `tranibor_audit_export_lag_entries{sink}` (entries written and not yet accepted, the same
+on every replica), `tranibor_audit_export_progress_timestamp_seconds{sink}` (when a cursor last moved),
+`tranibor_audit_export_events_total` and `tranibor_audit_export_failures_total` (per process). Logs:
 `audit.export.shipped`, `audit.export.failed`, `audit.export.pass_failed` and
 `audit.export.chain_discontinuity` (the entry after a cursor does not follow the one the cursor stands on).
 With `monitoring.alerts` on, the alert `ChoregosAuditExportStalled` fires when entries wait and no cursor has
@@ -1831,7 +1835,7 @@ only. The chart has no value for it yet; set the API's environment with `global.
 What is removed: the longest prefix of a chain that is older than the rule, **passes the hash-chain walk**, and,
 when `TRANIBOR_AUDIT_EXPORT` is on and covers the chain, **has been accepted by the SIEM sink** (its cursor is
 the ceiling; no cursor, nothing removed). A sink that is down therefore holds retention back and the log grows:
-watch `ChoregosAuditExportStalled` and `choregos_audit_retention_held_back_total`. Entries that do not verify are
+watch `ChoregosAuditExportStalled` and `tranibor_audit_retention_held_back_total`. Entries that do not verify are
 never removed, and `tranibor-admin audit verify` shows the break. Before each delete a `prune` checkpoint
 (the last removed entry's `seq` and `hash`, the count, the rule) is written and an `audit.retention.prune` entry
 records it in the chain; `tranibor-admin audit verify` walks what remains from the checkpoint and says how far
@@ -1840,8 +1844,8 @@ policy requires. Do not rename the export (`TRANIBOR_AUDIT_EXPORT_NAME`) or dele
 export would ship it again from entry 1 and log `audit.export.chain_discontinuity`.
 
 `tranibor-admin audit prune --dry-run` says what the next pass would remove; without `--dry-run` it applies the
-rule once. `/metrics`: `choregos_audit_retention_pruned_entries_total`, `choregos_audit_retention_held_back_total`,
-`choregos_audit_retention_failures_total` (per process). Logs: `audit.retention.pruned`, `.held_back`,
+rule once. `/metrics`: `tranibor_audit_retention_pruned_entries_total`, `tranibor_audit_retention_held_back_total`,
+`tranibor_audit_retention_failures_total` (per process). Logs: `audit.retention.pruned`, `.held_back`,
 `.chain_broken`, `.failed`.
 
 ## Extra volumes for the API
@@ -1918,7 +1922,7 @@ whose value is a path. Outside the chart, the setting is `TRANIBOR_PROCEDURES_EX
 ## Where the console's help links point
 
 The console's **Help** entry, in the top bar, and the "Learn more" links of its pages open the user
-documentation, `https://graalsystems.github.io/tranibor` by default. An installation that cannot reach it
+documentation, `https://graal.systems/en/docs/agentic-platform` by default. An installation that cannot reach it
 (air-gapped) or serves its own copy sets `TRANIBOR_DOCS_URL` on the API, with the chart's `extraEnv`:
 
 ```yaml
@@ -2273,7 +2277,7 @@ spends most of its twenty minutes building images.
 
 ```bash
 make demo-up        # kind cluster, namespace, in-cluster git, ConfigMaps, the chart
-make demo-images    # builds local/choregos-*:demo and LOADS them into the kind node
+make demo-images    # builds local/tranibor-*:demo and LOADS them into the kind node
 kubectl -n tranibor create secret generic platform-llm-key --from-literal=api-key=sk-ant-…
 kubectl -n tranibor rollout restart deploy/tranibor-litellm
 make demo-seed      # two projects, five tickets, one Temporal workflow per ticket
@@ -2329,7 +2333,7 @@ and Ecphoria the chart already carried, the two pieces a bare cluster lacked:
 | The egress proxy and NetworkPolicies | **On**, with the egress gate; the object store and Keycloak are walled like the PostgreSQL (the store admits only the API, the backup and its bucket Job; a runner reaches neither) |
 
 ```bash
-helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.30.1 \
+helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.30.2 \
   -n tranibor --create-namespace \
   -f values/all-in-one.yaml -f my-site.yaml     # all-in-one.yaml is in charts/tranibor/values/ of the chart
 ```
@@ -2849,7 +2853,7 @@ being killed by its liveness probe (#2139) can return to the defaults.
 
 ```bash
 curl -s https://<api-host>/edition
-{"edition":"community","features":[],"version":"0.30.1","publisher":null,"edition_version":null}
+{"edition":"community","features":[],"version":"0.30.2","publisher":null,"edition_version":null}
 ```
 
 `version` is the core's. `publisher` and `edition_version` are announced by the edition's plugin:
@@ -2901,7 +2905,7 @@ explained to someone who has no right to meet it.
 #### Announcing an edition, and why the chart refuses a half-announcement
 
 `global.edition` (default `community`) is what the *deployment* claims. It reaches every process
-as `TRANIBOR_EDITION`, and `/metrics` carries it as `choregos_edition_info{edition,version}` — so
+as `TRANIBOR_EDITION`, and `/metrics` carries it as `tranibor_edition_info{edition,version}` — so
 a dashboard from three weeks ago still says which edition produced its numbers, which `/edition`
 cannot do.
 
@@ -3483,7 +3487,7 @@ Nothing to do for a deployment that never used it: the runner image is one comma
 [ADR 0181](adr/0181-the-contracts-speak-no-trade.md) O4-4). Its types (`stooq`, `yahoo`, `alphavantage`,
 `tiingo`, `composite`) and their fake are now the extension of the `investment-research` plugin: the
 distribution `tranibor-investment-research` (`plugins/investment-research/` of the core's repository, its
-wheel attached to each release), loaded from the `choregos.plugins` entry point by the API and the
+wheel attached to each release), loaded from the `tranibor.plugins` entry point by the API and the
 workers ([Plugins, extensions and editions](site/build/plugins-and-trades.md)).
 
 - **With the published images, nothing to do for the connectors**: the API and worker images install the
@@ -4070,7 +4074,7 @@ you changed it. The API therefore guards these routes by the name a request arri
 | `TRANIBOR_PUBLIC_HOSTS` | `tranibor-api.ingress.hostnames` when the chart renders the route, plus `tranibor-api.publicHostnames` and `global.customHosts.hosts` | code: `[]`; chart: the route's hostnames | public hostnames beyond the hosts of `global.publicUrl`, `global.apiUrl` and `tranibor-api.corsOrigins`, which always count. Put in `publicHostnames` a name the chart cannot know: a route made outside it, a second name on a load balancer. `*.` may lead |
 | `TRANIBOR_RUN_DOOR_HOSTS` | `tranibor-api.runDoor.hostnames` | `[]` | run doors: hostnames the run's API answers under although they are public. The chart renders their route, `tranibor-run-door` |
 | — | `tranibor-api.runDoor.annotations` | `{}` | the door Ingress's own annotations (`ingress.kind: ingress`) |
-| `TRANIBOR_INTERNAL_API_URL` | `global.internalApiUrl` | `http://choregos-api:8000` | where runs call back: the workers hand it to each run, the per-run egress proxy uses it, and the API reads it so that the guard never refuses that address |
+| `TRANIBOR_INTERNAL_API_URL` | `global.internalApiUrl` | `http://tranibor-api:8000` | where runs call back: the workers hand it to each run, the per-run egress proxy uses it, and the API reads it so that the guard never refuses that address |
 
 A request *arrives under* the name in its `Host` header and under every name in `X-Forwarded-Host`
 (a reverse proxy that rewrites `Host`, as the console's relay of `/api/v1` does, writes where the
@@ -4564,7 +4568,7 @@ rewritten. <!-- lang: fr-ok -->
 
 #### S45-04: the extension API in English, French names warned until 0.23.0
 
-An **extension** is a package loaded through the `choregos.plugins` entry point (a "plugin" is the
+An **extension** is a package loaded through the `tranibor.plugins` entry point (a "plugin" is the
 ADR 0093 package). Every French name of the extension API below keeps working until 0.23.0 and
 raises a `DeprecationWarning` naming its English replacement. The two former modules
 `tranibor_api.greffons` and `tranibor_api.effets` are the same module objects as

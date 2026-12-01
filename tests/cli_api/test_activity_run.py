@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""`choregos activity --run` against the real API (S67-03).
+"""`tranibor activity --run` against the real API (S67-03).
 
 The CLI's respx tests prove what it draws from a journal it is handed. These prove the journal is the one
 the API serves: the stored events, the run's context breakdown and its read right, over HTTP, with the CLI
@@ -31,7 +31,7 @@ def test_an_opencode_journal_read_through_the_api_gives_the_plan_and_the_calls(
     lay_run(
         signed_in, project(console), "run-oc-0001", backend="opencode", status="succeeded", events=journal
     )
-    shown = signed_in.choregos("activity", "--run", "run-oc-0001")
+    shown = signed_in.tranibor("activity", "--run", "run-oc-0001")
     assert shown.returncode == 0, shown.stdout + shown.stderr
     text = _flat(shown.stdout)
     assert "Plan" in text and "done" in text, text
@@ -70,13 +70,13 @@ def test_a_claude_code_run_with_a_kept_breakdown_shows_its_context_and_json_is_t
         status="succeeded",
         events=[*journal, _breakdown(last + 1, 3, 40_000)],
     )
-    shown = signed_in.choregos("activity", "--run", "run-cc-0001")
+    shown = signed_in.tranibor("activity", "--run", "run-cc-0001")
     assert shown.returncode == 0, shown.stdout + shown.stderr
     text = _flat(shown.stdout)
     assert "Steps 5 tool calls · 4 finished · 2 updates of an unknown kind skipped" in text, text
     assert "Context call 3 · claude-sonnet · 40.0k of 200.0k (20%)" in text, text
 
-    as_json = signed_in.choregos("activity", "--run", "run-cc-0001", "--json")
+    as_json = signed_in.tranibor("activity", "--run", "run-cc-0001", "--json")
     assert as_json.returncode == 0, as_json.stdout + as_json.stderr
     body = json.loads(as_json.stdout)
     assert body["run"]["id"] == "run-cc-0001" and body["run"]["backend"] == "claude-code"
@@ -90,13 +90,13 @@ def test_a_run_without_a_plan_or_a_breakdown_says_so_in_json_too(
     signed_in: Api, console: httpx.Client
 ) -> None:
     lay_run(signed_in, project(console), "run-new-0001", backend="claude-code", status="running")
-    body = json.loads(signed_in.choregos("activity", "--run", "run-new-0001", "--json").stdout)
+    body = json.loads(signed_in.tranibor("activity", "--run", "run-new-0001", "--json").stdout)
     assert body["plan"] is None and body["steps"] == [] and body["context"] is None
-    assert "Context: not measured" in _flat(signed_in.choregos("activity", "--run", "run-new-0001").stdout)
+    assert "Context: not measured" in _flat(signed_in.tranibor("activity", "--run", "run-new-0001").stdout)
 
 
 def test_an_unknown_run_is_refused_by_the_api_and_said_plainly(signed_in: Api) -> None:
-    refused = signed_in.choregos("activity", "--run", "run-nobody")
+    refused = signed_in.tranibor("activity", "--run", "run-nobody")
     assert refused.returncode != 0
     assert "404" in refused.stdout + refused.stderr, refused.stdout + refused.stderr
     assert "Traceback" not in refused.stdout + refused.stderr
@@ -104,7 +104,7 @@ def test_an_unknown_run_is_refused_by_the_api_and_said_plainly(signed_in: Api) -
 
 def test_json_is_for_one_run_and_prints_once(signed_in: Api) -> None:
     for args in (("activity", "--json"), ("activity", "--run", "x", "--json", "--watch")):
-        refused = signed_in.choregos(*args)
+        refused = signed_in.tranibor(*args)
         assert refused.returncode != 0 and "--json" in refused.stdout + refused.stderr
 
 

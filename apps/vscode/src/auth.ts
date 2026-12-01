@@ -6,7 +6,7 @@
 import * as vscode from "vscode";
 import { SessionStore, signInWithToken, SignInRefused, type StoredSession } from "./session";
 
-export const AUTH_TYPE = "choregos";
+export const AUTH_TYPE = "tranibor";
 export const AUTH_LABEL = "Tranibor";
 
 export interface AuthDeps {
@@ -25,7 +25,7 @@ function toSession(stored: StoredSession): vscode.AuthenticationSession {
   };
 }
 
-export class ChoregosAuthProvider implements vscode.AuthenticationProvider, vscode.Disposable {
+export class TraniborAuthProvider implements vscode.AuthenticationProvider, vscode.Disposable {
   private readonly changes =
     new vscode.EventEmitter<vscode.AuthenticationProviderAuthenticationSessionsChangeEvent>();
   readonly onDidChangeSessions = this.changes.event;

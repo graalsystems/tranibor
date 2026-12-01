@@ -115,7 +115,7 @@ async def test_configuring_cd_and_notify_moves_the_items(client: AsyncClient, ad
     tested = await client.post(f"{base}/connectors/cd/test")
     assert tested.status_code == 200
     config = (await client.get(base)).json()["config"]
-    patched = await client.patch(base, json={"config": {**config, "notify": {"slack_channel": "#choregos"}}})
+    patched = await client.patch(base, json={"config": {**config, "notify": {"slack_channel": "#tranibor"}}})
     assert patched.status_code == 200, patched.text
     body = await _readiness(client, pid)
     assert "notifications" not in _by_state(body, "todo")

@@ -106,7 +106,7 @@ class A2aDoor:
         timeout: float = 60.0,
     ) -> None:
         self.endpoint = f"{api_url.rstrip('/')}/a2a/orgs/{org}"
-        headers = {"User-Agent": f"choregos-cli/{__version__}"}
+        headers = {"User-Agent": f"tranibor-cli/{__version__}"}
         if token:
             headers["Authorization"] = f"Bearer {token}"
         self._http = httpx.AsyncClient(transport=transport, headers=headers, timeout=timeout)

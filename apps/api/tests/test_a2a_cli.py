@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""`choregos a2a`'s client against the real A2A door (S62-03), through ASGI.
+"""`tranibor a2a`'s client against the real A2A door (S62-03), through ASGI.
 
 The commands themselves are `packages/cli/tests/test_a2a.py`'s, against a mocked door; this drives the
 CLI's own client code (`tranibor_cli.a2a`): the card's fields, a message with fields and a file, its

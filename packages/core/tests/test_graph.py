@@ -8,7 +8,7 @@ from tranibor_core import parse_workflow
 from tranibor_core.dsl import TEMPLATE_NAMES, load_template, to_graph, to_mermaid
 
 WILDCARD_YAML = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: joker, version: 1 }
 actors:

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// The fake Choregos API of the assistants journeys (S63-18): what the assistants pages, a conversation and the
+// The fake Tranibor API of the assistants journeys (S63-18): what the assistants pages, a conversation and the
 // installation form ask, with fixed answers. Plain node, no dependency. `GET /__calls` returns what it was asked.
 //
 //   fake API  127.0.0.1:4200   the signed-in person is a member of `northwind` and `acme`; `coach` is of `acme`
@@ -136,7 +136,7 @@ createServer(async (req, res) => {
   if (path === "/orgs/acme/connectors") return json(res, 200, []);
   if (path === "/orgs/acme/agents") return json(res, 200, { items: [], meta: { has_more: false } });
   if (path === "/orgs/acme/assistants/coach/tasks/new_ticket/event-key") {
-    return json(res, 200, { url: "https://choregos.test/webhooks/assistants/acme/coach/tasks/new_ticket/events", secret: "chev_e2e_secret", generation: 1 });
+    return json(res, 200, { url: "https://tranibor.test/webhooks/assistants/acme/coach/tasks/new_ticket/events", secret: "chev_e2e_secret", generation: 1 });
   }
   if (path === "/orgs/acme/assistants/coach/task-events") {
     return json(res, 200, {

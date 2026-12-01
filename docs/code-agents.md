@@ -139,7 +139,7 @@ is also [here](procedures/agent.code.md).
    §10) your image is not the runner's any more: it is the **agent's container**, started with
    `launcher --port 8766` beside a runner from the platform's own image, which holds the run's
    credentials and never runs your code. What the image must then hold, which an image built FROM the
-   runner image already does: the runner's entrypoint (`choregos-runner launcher`, standard library
+   runner image already does: the runner's entrypoint (`tranibor-runner launcher`, standard library
    only), and your agent readable and runnable by **uid 1001, group 1000** (not the runner's uid 1000)
    with a **read-only root file system**: install it under a path the image owns (`/opt/agents/...`,
    world-readable), write nothing outside `/workspace`, `/exchange` (its `$HOME` and `$TMPDIR`) and

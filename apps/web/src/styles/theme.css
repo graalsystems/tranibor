@@ -3,7 +3,7 @@
  * keeps the colours, the contrast budget and the theme choice of ADR 0043). One accent for actions;
  * colour that orients — eight categorical hues and an info tone — since ADR 0120.
  *
- * The console owns every token here (`--choregos-*`): it depends on no third-party
+ * The console owns every token here (`--tranibor-*`): it depends on no third-party
  * design system, and no other stylesheet declares a colour role. `tests/theme-provenance.test.ts`
  * checks that every role the code reads is declared in this file.
  *
@@ -83,122 +83,122 @@
   --violet-11: #baa7ff;
 
   /* Surfaces: the page, what rises above it (cards, menus, drawer), the darker sidebar. */
-  --choregos-surface: var(--slate-1);
-  --choregos-raised: var(--slate-2);
-  --choregos-sidebar: color-mix(in srgb, var(--slate-1) 75%, #000);
-  --choregos-surface-muted: var(--slate-3);
-  --choregos-surface-sunken: var(--slate-3);
+  --tranibor-surface: var(--slate-1);
+  --tranibor-raised: var(--slate-2);
+  --tranibor-sidebar: color-mix(in srgb, var(--slate-1) 75%, #000);
+  --tranibor-surface-muted: var(--slate-3);
+  --tranibor-surface-sunken: var(--slate-3);
 
   /* Rules: visible (1.6:1); a control's border carries 3:1 at least (WCAG 1.4.11). */
-  --choregos-line: var(--slate-6);
-  --choregos-line-strong: var(--slate-9);
+  --tranibor-line: var(--slate-6);
+  --tranibor-line-strong: var(--slate-9);
 
   /* Text: 16:1, not 19 — pure white on near-black was tiring. */
-  --choregos-ink: var(--slate-12);
-  --choregos-ink-muted: var(--slate-11);
-  --choregos-ink-subtle: var(--slate-9);
-  --choregos-ink-placeholder: var(--slate-11);
+  --tranibor-ink: var(--slate-12);
+  --tranibor-ink-muted: var(--slate-11);
+  --tranibor-ink-subtle: var(--slate-9);
+  --tranibor-ink-placeholder: var(--slate-11);
 
   /* The action: a single accent, iris — the inverted fill (white in dark) becomes the accent. */
-  --choregos-inverse: var(--iris-9);
-  --choregos-inverse-ink: #fff;
-  --choregos-inverse-hover: color-mix(in srgb, var(--iris-9) 85%, #000);
-  --choregos-accent: var(--iris-9);
-  --choregos-accent-hover: color-mix(in srgb, var(--iris-9) 85%, #000);
-  --choregos-accent-ink: #fff;
-  --choregos-accent-strong: var(--iris-11);
-  --choregos-accent-soft: var(--iris-3);
-  --choregos-accent-line: var(--iris-6);
-  --choregos-focus: var(--iris-10);
+  --tranibor-inverse: var(--iris-9);
+  --tranibor-inverse-ink: #fff;
+  --tranibor-inverse-hover: color-mix(in srgb, var(--iris-9) 85%, #000);
+  --tranibor-accent: var(--iris-9);
+  --tranibor-accent-hover: color-mix(in srgb, var(--iris-9) 85%, #000);
+  --tranibor-accent-ink: #fff;
+  --tranibor-accent-strong: var(--iris-11);
+  --tranibor-accent-soft: var(--iris-3);
+  --tranibor-accent-line: var(--iris-6);
+  --tranibor-focus: var(--iris-10);
 
-  --choregos-ok: var(--green-11);
-  --choregos-warn: var(--amber-11);
-  --choregos-danger: var(--red-11);
+  --tranibor-ok: var(--green-11);
+  --tranibor-warn: var(--amber-11);
+  --tranibor-danger: var(--red-11);
 
   /* The states of a run or a ticket: a tinted pill (fill, rule, text) and a solid. */
-  --choregos-running-solid: var(--blue-9);
-  --choregos-running-soft: var(--blue-3);
-  --choregos-running-line: var(--blue-6);
-  --choregos-running-ink: var(--blue-11);
-  --choregos-waiting-solid: var(--amber-9);
-  --choregos-waiting-soft: var(--amber-3);
-  --choregos-waiting-line: var(--amber-6);
-  --choregos-waiting-ink: var(--amber-11);
-  --choregos-succeeded-solid: var(--green-9);
-  --choregos-succeeded-soft: var(--green-3);
-  --choregos-succeeded-line: var(--green-6);
-  --choregos-succeeded-ink: var(--green-11);
-  --choregos-failed-solid: var(--red-9);
-  --choregos-failed-soft: var(--red-3);
-  --choregos-failed-line: var(--red-6);
-  --choregos-failed-ink: var(--red-11);
-  --choregos-retrying-solid: var(--orange-9);
-  --choregos-retrying-soft: var(--orange-3);
-  --choregos-retrying-line: var(--orange-6);
-  --choregos-retrying-ink: var(--orange-11);
-  --choregos-neutral-solid: var(--slate-9);
-  --choregos-neutral-soft: var(--slate-3);
-  --choregos-neutral-line: var(--slate-6);
-  --choregos-neutral-ink: var(--slate-11);
+  --tranibor-running-solid: var(--blue-9);
+  --tranibor-running-soft: var(--blue-3);
+  --tranibor-running-line: var(--blue-6);
+  --tranibor-running-ink: var(--blue-11);
+  --tranibor-waiting-solid: var(--amber-9);
+  --tranibor-waiting-soft: var(--amber-3);
+  --tranibor-waiting-line: var(--amber-6);
+  --tranibor-waiting-ink: var(--amber-11);
+  --tranibor-succeeded-solid: var(--green-9);
+  --tranibor-succeeded-soft: var(--green-3);
+  --tranibor-succeeded-line: var(--green-6);
+  --tranibor-succeeded-ink: var(--green-11);
+  --tranibor-failed-solid: var(--red-9);
+  --tranibor-failed-soft: var(--red-3);
+  --tranibor-failed-line: var(--red-6);
+  --tranibor-failed-ink: var(--red-11);
+  --tranibor-retrying-solid: var(--orange-9);
+  --tranibor-retrying-soft: var(--orange-3);
+  --tranibor-retrying-line: var(--orange-6);
+  --tranibor-retrying-ink: var(--orange-11);
+  --tranibor-neutral-solid: var(--slate-9);
+  --tranibor-neutral-soft: var(--slate-3);
+  --tranibor-neutral-line: var(--slate-6);
+  --tranibor-neutral-ink: var(--slate-11);
   /* What runs without you — an agent — has its own tint: plum. */
-  --choregos-agent-solid: var(--plum-9);
-  --choregos-agent-soft: var(--plum-3);
-  --choregos-agent-line: var(--plum-6);
-  --choregos-agent-ink: var(--plum-11);
+  --tranibor-agent-solid: var(--plum-9);
+  --tranibor-agent-soft: var(--plum-3);
+  --tranibor-agent-line: var(--plum-6);
+  --tranibor-agent-ink: var(--plum-11);
 
   /*
    * Colour that orients (ADR 0120): eight hues for identity — a workflow, a section, a group of
    * settings —, never for a status and never for what can be clicked (that is the accent's).
    */
-  --choregos-cat-1-solid: var(--indigo-9);
-  --choregos-cat-1-soft: var(--indigo-3);
-  --choregos-cat-1-line: var(--indigo-6);
-  --choregos-cat-1-ink: var(--indigo-11);
-  --choregos-cat-2-solid: var(--teal-9);
-  --choregos-cat-2-soft: var(--teal-3);
-  --choregos-cat-2-line: var(--teal-6);
-  --choregos-cat-2-ink: var(--teal-11);
-  --choregos-cat-3-solid: var(--amber-9);
-  --choregos-cat-3-soft: var(--amber-3);
-  --choregos-cat-3-line: var(--amber-6);
-  --choregos-cat-3-ink: var(--amber-11);
-  --choregos-cat-4-solid: var(--pink-9);
-  --choregos-cat-4-soft: var(--pink-3);
-  --choregos-cat-4-line: var(--pink-6);
-  --choregos-cat-4-ink: var(--pink-11);
-  --choregos-cat-5-solid: var(--cyan-9);
-  --choregos-cat-5-soft: var(--cyan-3);
-  --choregos-cat-5-line: var(--cyan-6);
-  --choregos-cat-5-ink: var(--cyan-11);
-  --choregos-cat-6-solid: var(--grass-9);
-  --choregos-cat-6-soft: var(--grass-3);
-  --choregos-cat-6-line: var(--grass-6);
-  --choregos-cat-6-ink: var(--grass-11);
-  --choregos-cat-7-solid: var(--orange-9);
-  --choregos-cat-7-soft: var(--orange-3);
-  --choregos-cat-7-line: var(--orange-6);
-  --choregos-cat-7-ink: var(--orange-11);
-  --choregos-cat-8-solid: var(--violet-9);
-  --choregos-cat-8-soft: var(--violet-3);
-  --choregos-cat-8-line: var(--violet-6);
-  --choregos-cat-8-ink: var(--violet-11);
+  --tranibor-cat-1-solid: var(--indigo-9);
+  --tranibor-cat-1-soft: var(--indigo-3);
+  --tranibor-cat-1-line: var(--indigo-6);
+  --tranibor-cat-1-ink: var(--indigo-11);
+  --tranibor-cat-2-solid: var(--teal-9);
+  --tranibor-cat-2-soft: var(--teal-3);
+  --tranibor-cat-2-line: var(--teal-6);
+  --tranibor-cat-2-ink: var(--teal-11);
+  --tranibor-cat-3-solid: var(--amber-9);
+  --tranibor-cat-3-soft: var(--amber-3);
+  --tranibor-cat-3-line: var(--amber-6);
+  --tranibor-cat-3-ink: var(--amber-11);
+  --tranibor-cat-4-solid: var(--pink-9);
+  --tranibor-cat-4-soft: var(--pink-3);
+  --tranibor-cat-4-line: var(--pink-6);
+  --tranibor-cat-4-ink: var(--pink-11);
+  --tranibor-cat-5-solid: var(--cyan-9);
+  --tranibor-cat-5-soft: var(--cyan-3);
+  --tranibor-cat-5-line: var(--cyan-6);
+  --tranibor-cat-5-ink: var(--cyan-11);
+  --tranibor-cat-6-solid: var(--grass-9);
+  --tranibor-cat-6-soft: var(--grass-3);
+  --tranibor-cat-6-line: var(--grass-6);
+  --tranibor-cat-6-ink: var(--grass-11);
+  --tranibor-cat-7-solid: var(--orange-9);
+  --tranibor-cat-7-soft: var(--orange-3);
+  --tranibor-cat-7-line: var(--orange-6);
+  --tranibor-cat-7-ink: var(--orange-11);
+  --tranibor-cat-8-solid: var(--violet-9);
+  --tranibor-cat-8-soft: var(--violet-3);
+  --tranibor-cat-8-line: var(--violet-6);
+  --tranibor-cat-8-ink: var(--violet-11);
   /* A message that is neither good nor bad news: "the next step is yours", "an agent is working". */
-  --choregos-info: var(--blue-11);
-  --choregos-info-soft: var(--blue-3);
-  --choregos-info-line: var(--blue-6);
+  --tranibor-info: var(--blue-11);
+  --tranibor-info-soft: var(--blue-3);
+  --tranibor-info-line: var(--blue-6);
 
   /* A table's scrolling is signalled by a veil, which a black shadow did not show in dark. */
-  --choregos-scroll-hint: color-mix(in srgb, var(--slate-12) 14%, transparent);
-  --choregos-shadow-raised: none;
+  --tranibor-scroll-hint: color-mix(in srgb, var(--slate-12) 14%, transparent);
+  --tranibor-shadow-raised: none;
 
   /* Type: Geist to read, Geist Mono for what is compared — ids, code, numbers, timestamps (ADR 0048). */
-  --choregos-font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --tranibor-font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   /* Titles (h1 to h3): the sans font at 600 unless a served theme says otherwise (ADR 0064). */
-  --choregos-font-title: var(--choregos-font-sans);
-  --choregos-font-title-weight: 600;
-  --choregos-font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
-  --choregos-leading-body: 1.5;
-  --choregos-easing: cubic-bezier(0.4, 0, 0.2, 1);
+  --tranibor-font-title: var(--tranibor-font-sans);
+  --tranibor-font-title-weight: 600;
+  --tranibor-font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  --tranibor-leading-body: 1.5;
+  --tranibor-easing: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 /* ───────────────────────────── light ───────────────────────────── */
@@ -278,37 +278,37 @@
   --violet-11: #6550b9;
   --violet-12: #2f265f;
 
-  --choregos-raised: #fff;
-  --choregos-sidebar: var(--slate-2);
-  --choregos-inverse-hover: var(--iris-10);
-  --choregos-accent-hover: var(--iris-10);
-  --choregos-focus: var(--iris-9);
+  --tranibor-raised: #fff;
+  --tranibor-sidebar: var(--slate-2);
+  --tranibor-inverse-hover: var(--iris-10);
+  --tranibor-accent-hover: var(--iris-10);
+  --tranibor-focus: var(--iris-9);
 
   /*
    * In light, step 11 of a vivid hue falls to 4:1 on its own tinted fill: it darkens
    * towards step 12 of the same scale (5.2:1 at least everywhere, measured by the contrast test).
    */
-  --choregos-ok: color-mix(in srgb, var(--green-11) 70%, var(--green-12));
-  --choregos-warn: color-mix(in srgb, var(--amber-11) 70%, var(--amber-12));
-  --choregos-danger: color-mix(in srgb, var(--red-11) 70%, var(--red-12));
-  --choregos-running-ink: color-mix(in srgb, var(--blue-11) 70%, var(--blue-12));
-  --choregos-waiting-ink: color-mix(in srgb, var(--amber-11) 70%, var(--amber-12));
-  --choregos-succeeded-ink: color-mix(in srgb, var(--green-11) 70%, var(--green-12));
-  --choregos-failed-ink: color-mix(in srgb, var(--red-11) 70%, var(--red-12));
-  --choregos-retrying-ink: color-mix(in srgb, var(--orange-11) 70%, var(--orange-12));
-  --choregos-agent-ink: color-mix(in srgb, var(--plum-11) 70%, var(--plum-12));
-  --choregos-info: color-mix(in srgb, var(--blue-11) 70%, var(--blue-12));
-  --choregos-cat-1-ink: color-mix(in srgb, var(--indigo-11) 70%, var(--indigo-12));
-  --choregos-cat-2-ink: color-mix(in srgb, var(--teal-11) 70%, var(--teal-12));
-  --choregos-cat-3-ink: color-mix(in srgb, var(--amber-11) 70%, var(--amber-12));
-  --choregos-cat-4-ink: color-mix(in srgb, var(--pink-11) 70%, var(--pink-12));
-  --choregos-cat-5-ink: color-mix(in srgb, var(--cyan-11) 70%, var(--cyan-12));
-  --choregos-cat-6-ink: color-mix(in srgb, var(--grass-11) 70%, var(--grass-12));
-  --choregos-cat-7-ink: color-mix(in srgb, var(--orange-11) 70%, var(--orange-12));
-  --choregos-cat-8-ink: color-mix(in srgb, var(--violet-11) 70%, var(--violet-12));
+  --tranibor-ok: color-mix(in srgb, var(--green-11) 70%, var(--green-12));
+  --tranibor-warn: color-mix(in srgb, var(--amber-11) 70%, var(--amber-12));
+  --tranibor-danger: color-mix(in srgb, var(--red-11) 70%, var(--red-12));
+  --tranibor-running-ink: color-mix(in srgb, var(--blue-11) 70%, var(--blue-12));
+  --tranibor-waiting-ink: color-mix(in srgb, var(--amber-11) 70%, var(--amber-12));
+  --tranibor-succeeded-ink: color-mix(in srgb, var(--green-11) 70%, var(--green-12));
+  --tranibor-failed-ink: color-mix(in srgb, var(--red-11) 70%, var(--red-12));
+  --tranibor-retrying-ink: color-mix(in srgb, var(--orange-11) 70%, var(--orange-12));
+  --tranibor-agent-ink: color-mix(in srgb, var(--plum-11) 70%, var(--plum-12));
+  --tranibor-info: color-mix(in srgb, var(--blue-11) 70%, var(--blue-12));
+  --tranibor-cat-1-ink: color-mix(in srgb, var(--indigo-11) 70%, var(--indigo-12));
+  --tranibor-cat-2-ink: color-mix(in srgb, var(--teal-11) 70%, var(--teal-12));
+  --tranibor-cat-3-ink: color-mix(in srgb, var(--amber-11) 70%, var(--amber-12));
+  --tranibor-cat-4-ink: color-mix(in srgb, var(--pink-11) 70%, var(--pink-12));
+  --tranibor-cat-5-ink: color-mix(in srgb, var(--cyan-11) 70%, var(--cyan-12));
+  --tranibor-cat-6-ink: color-mix(in srgb, var(--grass-11) 70%, var(--grass-12));
+  --tranibor-cat-7-ink: color-mix(in srgb, var(--orange-11) 70%, var(--orange-12));
+  --tranibor-cat-8-ink: color-mix(in srgb, var(--violet-11) 70%, var(--violet-12));
 
-  --choregos-scroll-hint: color-mix(in srgb, var(--slate-12) 12%, transparent);
-  --choregos-shadow-raised: 0 1px 2px color-mix(in srgb, var(--slate-12) 6%, transparent);
+  --tranibor-scroll-hint: color-mix(in srgb, var(--slate-12) 12%, transparent);
+  --tranibor-shadow-raised: 0 1px 2px color-mix(in srgb, var(--slate-12) 6%, transparent);
 }
 
 /*
@@ -316,13 +316,13 @@
  * text halo or a gradient that "takes the colour of the background" then takes the right one.
  */
 .raised {
-  --choregos-surface: var(--choregos-raised);
-  background-color: var(--choregos-raised);
-  box-shadow: var(--choregos-shadow-raised);
+  --tranibor-surface: var(--tranibor-raised);
+  background-color: var(--tranibor-raised);
+  box-shadow: var(--tranibor-shadow-raised);
 }
 .sidebar-surface {
-  --choregos-surface: var(--choregos-sidebar);
-  background-color: var(--choregos-sidebar);
+  --tranibor-surface: var(--tranibor-sidebar);
+  background-color: var(--tranibor-sidebar);
 }
 
 /*
@@ -331,27 +331,27 @@
  */
 @layer base {
   html {
-    background: var(--choregos-surface);
-    color: var(--choregos-ink);
+    background: var(--tranibor-surface);
+    color: var(--tranibor-ink);
     -webkit-text-size-adjust: 100%;
     text-rendering: optimizeLegibility;
   }
 
   body {
     margin: 0;
-    background: var(--choregos-surface);
-    color: var(--choregos-ink);
-    font-family: var(--choregos-font-sans);
+    background: var(--tranibor-surface);
+    color: var(--tranibor-ink);
+    font-family: var(--tranibor-font-sans);
     font-size: 0.875rem;
-    line-height: var(--choregos-leading-body);
+    line-height: var(--tranibor-leading-body);
     -webkit-font-smoothing: antialiased;
   }
 
   h1,
   h2,
   h3 {
-    font-family: var(--choregos-font-title);
-    font-weight: var(--choregos-font-title-weight);
+    font-family: var(--tranibor-font-title);
+    font-weight: var(--tranibor-font-title-weight);
     letter-spacing: -0.01em;
     line-height: 1.25;
   }
@@ -365,9 +365,9 @@
   a {
     color: inherit;
     text-decoration: underline;
-    text-decoration-color: var(--choregos-line-strong);
+    text-decoration-color: var(--tranibor-line-strong);
     text-underline-offset: 3px;
-    transition: text-decoration-color 120ms var(--choregos-easing);
+    transition: text-decoration-color 120ms var(--tranibor-easing);
   }
 
   a:hover {
@@ -390,14 +390,14 @@
   }
 
   thead {
-    border-bottom: 1px solid var(--choregos-line);
+    border-bottom: 1px solid var(--tranibor-line);
   }
 
   th {
     padding: 0.5rem 0.75rem;
     font-size: 0.75rem;
     font-weight: 500;
-    color: var(--choregos-ink-muted);
+    color: var(--tranibor-ink-muted);
     white-space: nowrap;
   }
 
@@ -407,29 +407,29 @@
   }
 
   tbody tr + tr {
-    border-top: 1px solid var(--choregos-line);
+    border-top: 1px solid var(--tranibor-line);
   }
 
   hr {
     border: 0;
-    border-top: 1px solid var(--choregos-line);
+    border-top: 1px solid var(--tranibor-line);
   }
 
   code,
   kbd,
   samp,
   pre {
-    font-family: var(--choregos-font-mono);
+    font-family: var(--tranibor-font-mono);
   }
 
   ::selection {
-    background: var(--choregos-accent-soft);
-    color: var(--choregos-ink);
+    background: var(--tranibor-accent-soft);
+    color: var(--tranibor-ink);
   }
 
   /* The keyboard focus: the accent, 2 px. */
   :focus-visible {
-    outline: 2px solid var(--choregos-focus);
+    outline: 2px solid var(--tranibor-focus);
     outline-offset: 2px;
   }
 
@@ -441,7 +441,7 @@
 
   input::placeholder,
   textarea::placeholder {
-    color: var(--choregos-ink-placeholder);
+    color: var(--tranibor-ink-placeholder);
     opacity: 1;
   }
 

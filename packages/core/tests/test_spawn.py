@@ -6,7 +6,7 @@ import pytest
 from tranibor_core import ValidationError, parse_workflow
 
 DOC = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: research

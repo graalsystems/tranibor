@@ -143,14 +143,14 @@ tests:
   - it: public URLs can be overridden for an internal HTTP ingress
     template: charts/api/templates/deployment.yaml
     set:
-      global.publicUrl: http://choregos.internal.dev.example.com
+      global.publicUrl: http://tranibor.internal.dev.example.com
       global.apiUrl: http://tranibor-api.internal.dev.example.com
     asserts:
       - contains:
           path: spec.template.spec.containers[0].env
           content:
             name: TRANIBOR_PUBLIC_URL
-            value: http://choregos.internal.dev.example.com
+            value: http://tranibor.internal.dev.example.com
       - contains:
           path: spec.template.spec.containers[0].env
           content:
@@ -239,8 +239,8 @@ tests:
     template: charts/orchestrator/templates/deployments.yaml
     documentIndex: 0
     set:
-      global.publicUrl: https://choregos.example.com
-      global.apiUrl: https://choregos.example.com
+      global.publicUrl: https://tranibor.example.com
+      global.apiUrl: https://tranibor.example.com
     asserts:
       - contains:
           path: spec.template.spec.containers[0].env

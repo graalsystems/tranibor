@@ -1,4 +1,4 @@
-"""`choregos projects readiness <slug>`: the API's list of what a project lacks to run (S40-06)."""
+"""`tranibor projects readiness <slug>`: the API's list of what a project lacks to run (S40-06)."""
 
 from __future__ import annotations
 

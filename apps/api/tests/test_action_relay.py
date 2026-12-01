@@ -51,13 +51,15 @@ async def temporal_server() -> AsyncIterator[Any]:
     their own so that the platform's workers never see the test's task queues."""
     from temporalio.client import Client
     from temporalio.testing import WorkflowEnvironment
+    from tranibor_testkit.temporal_dev import start_local_dev_server
 
     address = os.environ.get("TRANIBOR_TEST_TEMPORAL_ADDRESS")
     if address:
         namespace = os.environ.get("TRANIBOR_TEST_TEMPORAL_NAMESPACE", "default")
         yield WorkflowEnvironment.from_client(await Client.connect(address, namespace=namespace))
         return
-    env = await WorkflowEnvironment.start_local()
+    # Started again when it is only late to answer, under a busy machine (`tranibor_testkit.temporal_dev`).
+    env = await start_local_dev_server()
     try:
         yield env
     finally:

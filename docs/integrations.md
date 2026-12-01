@@ -25,7 +25,11 @@ and `2025-03-26`.
 | `list_projects` | The projects you can read, with their console links | `mcp:read` |
 | `describe_workflow` | A project's states and transitions, and who performs each one | `mcp:read` |
 | `search_work_items` | Work items by text, by state, or only those waiting for a person | `mcp:read` |
-| `get_work_item` | A work item's state, recent timeline and pending decision, with its link | `mcp:read` |
+| `get_work_item` | A work item's state, recent timeline and pending decision, its runs (workflow, state, stage, waiting since), its artefacts and handed files (name, kind, size), with its link | `mcp:read` |
+| `whats_waiting` | What waits for **you** in this organisation: the steps you may answer, the actions you may approve, the proposals of your conversations; longest wait first, each with what, since when and its link | `mcp:read` |
+| `project_overview` | One project at a glance: work items by state, waiting decisions, stale items (no event for 14 days) and this month's spend against the project's budget | `mcp:read` |
+| `read_artifact` | One artefact's content: text as it is, a PDF, Word, Excel or PowerPoint file converted to text; at most 12000 characters with a marker where it is cut; `name@3` for an older revision; pictures and videos hold no text | `mcp:read` |
+| `whats_changed` | What happened since a moment (a date, a time or `24h`, `7d`; seven days by default), newest first: of one work item (its timeline), of one project, or of every project you read; bounded by `limit` | `mcp:read` |
 | `summarize_run` | One agent run: stage, backend, model, status, cost, summary | `mcp:read` |
 | `list_pending_decisions` | What waits for a person, with the link where it is decided | `mcp:read` |
 | `get_pending_decision` | What waits for **your** decision: the list, or one request's full context (question, form, work item, existing draft, link) | `mcp:read` |
@@ -41,7 +45,7 @@ The API image carries the Markdown of the user documentation (`docs/site/` in th
 own version, at `/opt/choregos/docs` (`TRANIBOR_DOCS_DIR` overrides). `docs_search` and `docs_read`
 read it, so your assistant answers from the documentation of the version you run, behind your firewall,
 without internet. The links they give point to the public site, `TRANIBOR_DOCS_URL` (default
-`https://graalsystems.github.io/tranibor`). Every token that opens the door may use them, bound to a
+`https://graal.systems/en/docs/agentic-platform`). Every token that opens the door may use them, bound to a
 project or not; they are audited (`mcp.call`) and rate limited like the other reads. A build without
 documentation answers so, with the public URL. Ask *"how do gates work in Tranibor?"*: the client
 should call `docs_search`, then `docs_read`.
@@ -684,10 +688,16 @@ ADR 0093 and 0096); a project picks this tracker or the plugin's `tracker/plugin
   `TRANIBOR_GENERIC_WEBHOOK_SECRET` (any ServiceNow project, told apart by `instance`, then by the project that
   already holds the item; an ambiguity routes nothing). Each record is de-duplicated on
   `sys_id:sys_mod_count` and re-read through the connector before anything acts on it.
-- **Limits, said plainly.** Built against a scripted instance and the plugin server's records of a live one
-  (Australia release); **this core adapter has not run against a live instance yet**. Knowledge articles,
-  configuration items, similar incidents and a reply the caller reads are not part of it: they stay the
-  plugin's governed tools.
+- **Limits, said plainly.** Built against a scripted instance; it runs against a live one (an Australia
+  Personal Developer Instance) every night since 2026-11-30, by basic authentication and by OAuth client
+  credentials, on incidents, changes and a request item ordered from the catalog
+  (`docs/runbooks/servicenow-nightly.md`). In production, by hand and not by a test: the Business Rule's
+  delivery answered `202`, a replay was a duplicate, a wrong secret `401`, and with the rule off the poll
+  opened the incident within a minute; a project took an incident through the rule, its agent worked, and the
+  incident carried the status work note, `In Progress` and the approval request (work notes only, `priority`
+  untouched). **Not proven**: an approval and a resolution written by a workflow's end on a live instance (a
+  workflow written for a generic board needs a release with #2538), and any of this by a test. Knowledge articles, configuration items, similar
+  incidents and a reply the caller reads are not part of it: they stay the plugin's governed tools.
 
 ## Your organisation's MCP gateway (ADR 0105)
 

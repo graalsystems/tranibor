@@ -54,6 +54,7 @@ from .assistants import (
     AssistantToolBinding,
     ConnectedAccount,
     ConversationAction,
+    ConversationSource,
 )
 from .audit import AuditChainHead, AuditCheckpoint, AuditExportCursor, AuditLog, NetworkDecision
 from .connectors import (
@@ -233,6 +234,7 @@ __all__ = [
     "ConnectorOperation",
     "ConversationAction",
     "ConversationFeedback",
+    "ConversationSource",
     "CostLedger",
     "DateTime",
     "DecisionRecordRow",

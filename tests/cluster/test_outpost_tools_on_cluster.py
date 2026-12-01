@@ -8,10 +8,10 @@ connection opened from the platform's namespace towards the outpost's is dropped
 while the read the outpost dials out for goes through. A bench whose plugin ignores policies would
 answer that connection "refused", or serve it: that is the difference this test reads.
 
-- **The platform**, in a namespace of its own: PostgreSQL and the API image (`choregos-api:dev`),
+- **The platform**, in a namespace of its own: PostgreSQL and the API image (`tranibor-api:dev`),
   outposts switched on, the door at the in-cluster Service's origin, its signing key, the key
   wrapper and the run tokens' key derived from labels;
-- **the outpost**, in another: the daemon image (`choregos-outpost:dev`) installed with
+- **the outpost**, in another: the daemon image (`tranibor-outpost:dev`) installed with
   `charts/tranibor-outpost` and its NetworkPolicy, and a test MCP server beside it behind the alias
   (`assets/outpost_mcp_server.py`), which a NetworkPolicy of the test opens to the daemon's pods
   only, as the chart's own `servers` are.
@@ -24,7 +24,7 @@ own code, in its pod.
 Skipped without a cluster (`conftest.context`), without `helm`, and without the two images:
 
     make images
-    kind load docker-image choregos-api:dev choregos-outpost:dev --name choregos
+    kind load docker-image tranibor-api:dev tranibor-outpost:dev --name choregos
     TRANIBOR_CLUSTER_CONTEXT=kind-choregos uv run pytest tests/cluster/test_outpost_tools_on_cluster.py
 """
 
@@ -54,8 +54,8 @@ from .conftest import context, kubectl, run_probe
 pytestmark = [pytest.mark.cluster, pytest.mark.slow]
 
 #: The two images, as `make images` tags them; another tag can be named for a bench of one's own.
-API_IMAGE = os.environ.get("TRANIBOR_CLUSTER_API_IMAGE", "choregos-api:dev")
-OUTPOST_IMAGE = os.environ.get("TRANIBOR_CLUSTER_OUTPOST_IMAGE", "choregos-outpost:dev")
+API_IMAGE = os.environ.get("TRANIBOR_CLUSTER_API_IMAGE", "tranibor-api:dev")
+OUTPOST_IMAGE = os.environ.get("TRANIBOR_CLUSTER_OUTPOST_IMAGE", "tranibor-outpost:dev")
 CHART = Path(__file__).parents[2] / "charts" / "tranibor-outpost"
 SERVER_SCRIPT = Path(__file__).parent / "assets" / "outpost_mcp_server.py"
 RELEASE = "site"

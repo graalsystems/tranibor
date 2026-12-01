@@ -63,6 +63,13 @@
     "operation_id": "uploadKnowledgeDocument"
   },
   {
+    "path": "/orgs/{org}/knowledge/{slug}/documents",
+    "methods": [
+      "GET"
+    ],
+    "operation_id": "listKnowledgeDocuments"
+  },
+  {
     "path": "/orgs/{org}/knowledge/{slug}/documents/{document_id}",
     "methods": [
       "GET"
@@ -173,5 +180,12 @@
       "POST"
     ],
     "operation_id": "stopKnowledgeDistillation"
+  },
+  {
+    "path": "/orgs/{org}/ask/knowledge",
+    "methods": [
+      "GET"
+    ],
+    "operation_id": "getAskKnowledge"
   }
 ]

@@ -1,5 +1,7 @@
 # 0098 — English everywhere, finished: a per-area ratchet, aliases with a window, and the names that stay frozen
 
+> **Amended by [ADR 0236](0236-every-member-can-ask-a-house-assistant-installed-started.md)** (2026-11-30): limited to the user-facing strings of the Ask message catalogue, where French is allowed in the French catalogue only (marked `lang: fr-ok`); everything else stays English.
+
 - **Status**: accepted, 2026-10-27 — completes [ADR 0046](0046-english-everywhere.md); the plan of
   2026-10-27 (stream S45) carries it out
 - **Concerns**: every tracked file and every identifier — code, tests, file names, `docs/`,

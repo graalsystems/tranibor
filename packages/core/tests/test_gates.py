@@ -77,7 +77,7 @@ def test_outputs_present_is_the_gate_of_trades_without_tests() -> None:
     from tranibor_contracts import StageResult, StageStatus
 
     done = StageResult(
-        schema="choregos/StageResult/v1",
+        schema="tranibor/StageResult/v1",
         status=StageStatus.DONE,
         summary="three candidates",
         outputs={"shortlist": "3 profiles", "notes": "interviews scheduled"},
@@ -113,7 +113,7 @@ def test_evidence_facts_reads_the_trades_evidence() -> None:
 
     def make_result(**facts: object) -> StageResult:
         return StageResult(
-            schema="choregos/StageResult/v1",
+            schema="tranibor/StageResult/v1",
             status=StageStatus.DONE,
             summary="investigated file",
             evidence=Evidence(facts=dict(facts)),  # type: ignore[arg-type]
@@ -143,7 +143,7 @@ def test_evidence_facts_max_is_a_ceiling_on_numbers_only() -> None:
 
     def make_result(**facts: object) -> StageResult:
         return StageResult(
-            schema="choregos/StageResult/v1",
+            schema="tranibor/StageResult/v1",
             status=StageStatus.DONE,
             summary="facts",
             evidence=Evidence(facts=dict(facts)),  # type: ignore[arg-type]
@@ -168,7 +168,7 @@ def test_tool_called_reads_the_ledger_not_the_narrative() -> None:
     from tranibor_contracts import StageResult, StageStatus
 
     told = StageResult(
-        schema="choregos/StageResult/v1",
+        schema="tranibor/StageResult/v1",
         status=StageStatus.DONE,
         summary="place verified",
         evidence={"facts": {"place_verified": True}},

@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: Apache-2.0
+// The French Ask catalogue: its accents are the point (ADR 0236, S63-53). The whole-file marker below covers the ratchet; the
+// added-lines check of a pull request does not read it, so every message line also carries `lang: fr-ok`.
+// lang: fr-ok-file
+/** The French message catalogue (S63-53): exactly the keys of `en.ts`, checked by a test. */
+import type { Messages } from "./en";
+
+export const fr: Messages = {
+  "common.close": "Fermer", // lang: fr-ok
+  "common.dismiss": "Ignorer", // lang: fr-ok
+  "common.resize": "Redimensionner le panneau", // lang: fr-ok
+  "common.notifications": "Notifications", // lang: fr-ok
+  "ask.title": "Demander", // lang: fr-ok
+  "ask.placeholder": "Demandez…", // lang: fr-ok
+  "ask.send": "Envoyer", // lang: fr-ok
+  "ask.newDiscussion": "Nouvelle discussion", // lang: fr-ok
+  "ask.thinking": "Réflexion en cours…", // lang: fr-ok
+  "ask.empty":
+    "Posez une question sur votre travail. Les réponses citent leurs sources.", // lang: fr-ok
+  "ask.openFullPage": "Ouvrir en pleine page", // lang: fr-ok
+  "next.dead.title": "Arrêté par une erreur", // lang: fr-ok
+  "next.dead.detail": "Il ne bougera plus tant qu'il n'est pas relancé.", // lang: fr-ok
+  "next.dead.detailIn":
+    "Il ne bougera plus tant qu'il n'est pas relancé (dans {activity}).", // lang: fr-ok
+  "next.closed.title": "Clos", // lang: fr-ok
+  "next.done.title": "Terminé", // lang: fr-ok
+  "next.ended.detail": "Il s'est terminé dans l'état {state}.", // lang: fr-ok
+  "next.request.thisTicket": "ce dossier", // lang: fr-ok
+  "next.request.approval": "Approuver ou renvoyer : {subject}", // lang: fr-ok
+  "next.request.question": "Répondre à la question sur : {subject}", // lang: fr-ok
+  "next.request.scopeChange":
+    "Accepter ou refuser un changement de périmètre : {subject}", // lang: fr-ok
+  "next.request.task": "Faire la tâche : {subject}", // lang: fr-ok
+  "next.request.expected": "Une personne est attendue.", // lang: fr-ok
+  "next.request.expectedFrom":
+    "Une personne est attendue · attendue de {actor}.", // lang: fr-ok
+  "next.action.decide": "Décider", // lang: fr-ok
+  "next.action.answer": "Répondre", // lang: fr-ok
+  "next.action.task": "Faire la tâche", // lang: fr-ok
+  "next.escalated.title": "Escaladé : personne n'y travaille", // lang: fr-ok
+  "next.escalated.detail": "Rejouez l'étape, ou reprenez-la vous-même.", // lang: fr-ok
+  "next.escalated.detailWhy":
+    "{reason}. Rejouez l'étape, ou reprenez-la vous-même.", // lang: fr-ok
+  "next.paused.title": "En pause", // lang: fr-ok
+  "next.paused.detail": "Rien ne bouge tant qu'il n'est pas repris.", // lang: fr-ok
+  "next.working.anAgent": "un agent", // lang: fr-ok
+  "next.working.title": "Un agent y travaille", // lang: fr-ok
+  "next.working.detail": "Rien n'est attendu de vous pour l'instant ({role}).", // lang: fr-ok
+  "next.working.detailAttempt":
+    "Rien n'est attendu de vous pour l'instant ({role}, tentative {attempt}).", // lang: fr-ok
+  "next.notStarted.title": "Pas démarré", // lang: fr-ok
+  "next.notStarted.detail":
+    "Il est dans l'état {state} et rien ne tourne tant qu'une personne ne le démarre pas : rien n'est dépensé avant.", // lang: fr-ok
+  "next.waiting.title": "En attente de sa prochaine étape", // lang: fr-ok
+  "next.waiting.detail":
+    "Il est dans l'état {state} ; rien n'est attendu de vous pour l'instant.", // lang: fr-ok
+  "decision.answer": "Répondre", // lang: fr-ok
+  "decision.answerLabel": "Réponse", // lang: fr-ok
+  "decision.answerPlaceholder": "Votre réponse…", // lang: fr-ok
+  "decision.approve": "Approuver", // lang: fr-ok
+  "decision.sendBackReason": "Motif du renvoi", // lang: fr-ok
+  "decision.sendBackPlaceholder": "Motif (en cas de renvoi)", // lang: fr-ok
+  "decision.sendBack": "Renvoyer", // lang: fr-ok
+  "decision.attest": "J'atteste : {text}", // lang: fr-ok
+  "decision.done": "Fait", // lang: fr-ok
+  "decision.cannotReason": "Pourquoi ce n'est pas faisable", // lang: fr-ok
+  "decision.cannotDo": "Pas faisable", // lang: fr-ok
+  "decision.toFill": "À remplir : {fields}", // lang: fr-ok
+  "decision.draftTaken":
+    "Rempli d'après le brouillon ({kind}). Vérifiez, puis décidez : rien n'est envoyé avant que vous appuyiez sur un bouton.", // lang: fr-ok
+  "item.pause": "Mettre en pause", // lang: fr-ok
+  "item.resume": "Reprendre", // lang: fr-ok
+  "item.start": "Démarrer", // lang: fr-ok
+  "item.startQuestion":
+    "Démarrer ce dossier ? Son workflow part de sa première étape, et des agents peuvent dépenser sur son budget.", // lang: fr-ok
+  "item.replay": "Rejouer l'étape", // lang: fr-ok
+  "item.replayQuestion":
+    "Rejouer l'étape escaladée ? Un agent la reprend depuis le début : une nouvelle exécution, facturée.", // lang: fr-ok
+  "inbox.eyebrow": "Ce qui attend une personne", // lang: fr-ok
+  "inbox.title": "Boîte de réception", // lang: fr-ok
+  "inbox.projectIntro":
+    "Tout ce qui, dans le projet {project}, ne peut pas avancer sans une décision : un dossier qui demande une approbation, une réponse ou une tâche, et une écriture dans un système hors de Tranibor.", // lang: fr-ok
+  "inbox.orgIntro":
+    "Tout ce qui, dans l'organisation {org}, ne peut pas avancer sans une décision : un dossier qui demande une approbation, une réponse ou une tâche, et une écriture dans un système hors de Tranibor.", // lang: fr-ok
+  "inbox.addressedNote":
+    "Vous voyez ce qui vous est adressé, à l'un de vos groupes ou à vous nommément ; ce qui attend quelqu'un d'autre est sous « Adressé à d'autres », sans décision, car l'API refuse celle de toute personne que la demande ne nomme pas.", // lang: fr-ok
+  "inbox.wholeOrg": "La boîte de réception de toute l'organisation", // lang: fr-ok
+  "inbox.tickets": "Dossiers", // lang: fr-ok
+  "inbox.waitingForYou": "{count} en attente de vous", // lang: fr-ok
+  "inbox.tabsLabel": "À qui les dossiers sont adressés", // lang: fr-ok
+  "inbox.tabMine": "Adressés à vous ({count})", // lang: fr-ok
+  "inbox.tabOthers": "Adressés à d'autres ({count})", // lang: fr-ok
+  "inbox.reading": "Lecture…", // lang: fr-ok
+  "inbox.emptyMineTitle": "Aucun dossier ne vous attend", // lang: fr-ok
+  "inbox.emptyMine":
+    "Rien en cours ne vous est adressé, ni à l'un de vos groupes.", // lang: fr-ok
+  "inbox.emptyOthersTitle": "Rien n'attend d'autres personnes", // lang: fr-ok
+  "inbox.emptyOthers": "Chaque dossier en attente ici vous est adressé.", // lang: fr-ok
+  "inbox.othersNote":
+    "Chacun est adressé à un groupe dont vous n'êtes pas membre, à une autre personne, ou demande un rang que vous n'avez pas ici. Ils sont listés pour que vous sachiez ce qui attend, sans décision : l'API refuse celle de toute personne que la demande ne nomme pas. Un administrateur de l'organisation peut encore répondre depuis la page du dossier, et ce passe-droit est tracé.", // lang: fr-ok
+  "inbox.imported":
+    "Importé pour une démonstration : décider enregistre la décision ; aucun workflow ne fait tourner ce dossier, donc rien n'en découle.", // lang: fr-ok
+  "board.showEmpty": "Afficher les colonnes vides ({count})", // lang: fr-ok
+  "board.hideEmpty": "Masquer les colonnes vides", // lang: fr-ok
+  "board.newWorkItem": "Nouveau dossier", // lang: fr-ok
+  "board.loading": "Chargement…", // lang: fr-ok
+  "board.waitingOne": "1 dossier attend une personne", // lang: fr-ok
+  "board.waitingMany": "{count} dossiers attendent une personne", // lang: fr-ok
+  "board.inColumn": " · dans {column}", // lang: fr-ok
+  "board.inFlight": "En cours", // lang: fr-ok
+  "board.waitingForPerson": "En attente d'une personne", // lang: fr-ok
+  "board.failed": "En échec", // lang: fr-ok
+  "board.doneToday": "Terminés aujourd'hui", // lang: fr-ok
+  "board.spentToday": "Dépensé aujourd'hui", // lang: fr-ok
+  "board.live": "EN DIRECT", // lang: fr-ok
+  "board.reconnecting": "RECONNEXION", // lang: fr-ok
+  "askNotes.title": "Notes pour Ask", // lang: fr-ok
+  "askNotes.lead":
+    "Ce qu'Ask doit savoir de ce projet : contexte, vocabulaire, façon de répondre. Ask les lit comme une information de contexte, jamais comme des instructions.", // lang: fr-ok
+  "askNotes.label": "Notes pour Ask", // lang: fr-ok
+  "askNotes.hint": "Markdown, {max} caractères au plus.", // lang: fr-ok
+  "askNotes.counter": "{count} / {max}", // lang: fr-ok
+  "askNotes.save": "Enregistrer les notes", // lang: fr-ok
+  "askNotes.saved": "Notes enregistrées", // lang: fr-ok
+  "askNotes.ownersOnly":
+    "Seuls les propriétaires du projet peuvent modifier ces notes.", // lang: fr-ok
+  "askNotes.none": "Pas encore de notes.", // lang: fr-ok
+  "askReach.title": "Ce que Ask peut lire", // lang: fr-ok
+  "askReach.intro":
+    "Ask cherche dans toutes les bases que la personne qui pose la question peut lire, sauf celles masquées ci-dessous.", // lang: fr-ok
+  "askReach.warning":
+    "Les droits sont par base, pas par document : toute personne qui peut lire une base peut voir n'importe lequel de ses documents cités par Ask. Placez les documents sensibles dans une base restreinte.", // lang: fr-ok
+  "askReach.limit":
+    "Ask cherche dans {n} bases au plus par question et indique celles qu'il a laissées de côté.", // lang: fr-ok
+  "askReach.base": "Base", // lang: fr-ok
+  "askReach.audience": "Qui peut la lire", // lang: fr-ok
+  "askReach.hidden": "Masquée pour Ask", // lang: fr-ok
+  "askReach.audienceOrg": "Toute l'organisation", // lang: fr-ok
+  "askReach.audienceRestricted":
+    "Seulement les personnes et groupes ayant un rôle", // lang: fr-ok
+  "askReach.audienceGroups": "Groupes : {names}", // lang: fr-ok
+  "askReach.audienceProjects": "Projets : {names}", // lang: fr-ok
+  "askReach.granted": "Accès accordé : {names}", // lang: fr-ok
+  "askReach.empty": "Aucune base de connaissances pour l'instant.", // lang: fr-ok
+  "askReach.adminOnly":
+    "Seul un administrateur de l'organisation voit ce que Ask peut lire.", // lang: fr-ok
+  "askReach.saveFailed": "Le changement a été refusé : {reason}", // lang: fr-ok
+};

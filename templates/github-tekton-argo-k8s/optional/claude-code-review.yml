@@ -13,4 +13,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Revue
-        run: echo "The reference review runs through the Choregos workflow (review role)."
+        run: echo "The reference review runs through the Tranibor workflow (review role)."

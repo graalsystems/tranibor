@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { KnowledgeAccess } from "@/components/knowledge-access";
 import { KnowledgeDistill } from "@/components/knowledge-distill";
 import { KnowledgeServing, KnowledgeStatusBanner, KnowledgeUsedBy } from "@/components/knowledge-overview";
 import { KnowledgeSources } from "@/components/knowledge-sources";
-import { Badge, Card, Dot, Empty, ErrorNote, Heading, buttonClasses, type Tone } from "@/components/ui";
+import { Badge, Card, Dot, Empty, ErrorNote, Heading, Input, buttonClasses, type Tone } from "@/components/ui";
 import { Download, FileText, Upload } from "lucide-react";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -32,7 +32,17 @@ const FILTERS: { key: Filter; label: string; tone?: Tone }[] = [
   { key: "working", label: "Converting", tone: "running" },
   { key: "failed", label: "Failed", tone: "danger" },
 ];
-const statusGroup = (status: string): Filter => (status === "pending" || status === "converting" ? "working" : (status as Filter));
+/** What each filter asks the server for (ADR 0206): the documents are filtered and paged there, never here. */
+const STATES: Record<Filter, string[] | undefined> = {
+  all: undefined,
+  ready: ["ready"],
+  working: ["pending", "converting"],
+  failed: ["failed"],
+};
+/** A page of the documents table: the server answers the next one by its cursor ("More"). */
+export const DOCUMENTS_PAGE = 50;
+/** How long the search waits after the last keystroke before it asks the server. */
+const SEARCH_PAUSE_MS = 300;
 const countOf = (counts: Record<string, number>, key: Filter): number =>
   key === "working" ? (counts.pending ?? 0) + (counts.converting ?? 0) : (counts[key] ?? 0);
 
@@ -72,7 +82,32 @@ export function KnowledgeBaseView({
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
-  const refresh = () => client.invalidateQueries({ queryKey: ["knowledge-base", org, slug] });
+  const [text, setText] = useState("");
+  const [search, setSearch] = useState("");
+  useEffect(() => {
+    const wait = setTimeout(() => setSearch(text.trim()), SEARCH_PAUSE_MS);
+    return () => clearTimeout(wait);
+  }, [text]);
+  // The server's counts, over the whole base: the filters and the total do not depend on the pages read.
+  const counts: Record<string, number> = base.data?.documents_by_status ?? {};
+  // A filter whose last document left (converted, deleted) falls back to all of them.
+  const active: Filter = filter !== "all" && countOf(counts, filter) === 0 ? "all" : filter;
+  const converting = stillConverting(base.data);
+  const pages = useInfiniteQuery({
+    queryKey: ["knowledge-documents", org, slug, search, active],
+    queryFn: ({ pageParam }) =>
+      api.knowledgeDocuments(org, slug, { q: search || undefined, status: STATES[active], cursor: pageParam, limit: DOCUMENTS_PAGE }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => (last.meta.has_more ? (last.meta.next_cursor ?? undefined) : undefined),
+    enabled: base.data !== undefined,
+    // The rows follow a conversion like the base does: their status changes under the reader's eyes.
+    refetchInterval: converting ? 2000 : false,
+  });
+  const refresh = () =>
+    Promise.all([
+      client.invalidateQueries({ queryKey: ["knowledge-base", org, slug] }),
+      client.invalidateQueries({ queryKey: ["knowledge-documents", org, slug] }),
+    ]);
   async function upload(files: FileList) {
     setError(null);
     setNotice(null);
@@ -112,15 +147,11 @@ export function KnowledgeBaseView({
   }
   if (base.error) return <ErrorNote>{String(base.error)}</ErrorNote>;
   if (!base.data) return <Empty>Reading the knowledge base…</Empty>;
-  const documents = base.data.documents ?? [];
+  const total = base.data.document_count ?? 0;
+  const listed = pages.data?.pages.flatMap((page) => page.items) ?? [];
   const can = permissionsOf(base.data);
   // The server's sentence for what this person may not do: shown where the gesture would be.
   const why = base.data.cannot_reason ?? undefined;
-  const counts: Record<string, number> = {};
-  for (const doc of documents) counts[doc.status] = (counts[doc.status] ?? 0) + 1;
-  // A filter whose last document left (converted, deleted) falls back to all of them.
-  const active: Filter = filter !== "all" && countOf(counts, filter) === 0 ? "all" : filter;
-  const listed = active === "all" ? documents : documents.filter((doc) => statusGroup(doc.status) === active);
   return (
     <div className="space-y-6">
       <div className="space-y-2">
@@ -181,7 +212,7 @@ export function KnowledgeBaseView({
         icon={FileText}
         action={
           <div className="flex flex-wrap items-center gap-2">
-            {documents.length > 0 && (
+            {total > 0 && (
               <button
                 type="button"
                 className={buttonClasses("secondary", "sm")}
@@ -224,12 +255,20 @@ export function KnowledgeBaseView({
           )}
           {notice && <p role="status" className="text-sm">{notice}</p>}
           {error && <ErrorNote>{error}</ErrorNote>}
-          {documents.length === 0 ? (
+          {total === 0 ? (
             <Empty title="No document yet">
               {can.edit ? "Upload files above, or add a source below." : "Nobody has added a document yet."}
             </Empty>
           ) : (
             <>
+              <Input
+                type="search"
+                aria-label="Search documents by name"
+                placeholder="Title or file name"
+                value={text}
+                onChange={(event) => setText(event.target.value)}
+                className="max-w-sm"
+              />
               <div className="flex flex-wrap gap-2" role="group" aria-label="Filter documents by status" data-testid="knowledge-document-filter">
                 {FILTERS.filter((f) => f.key === "all" || countOf(counts, f.key) > 0).map((f) => (
                   <button
@@ -244,10 +283,17 @@ export function KnowledgeBaseView({
                   >
                     {f.tone && <Dot tone={f.tone} />}
                     {f.label}
-                    <span className="font-mono tabular-nums">{f.key === "all" ? documents.length : countOf(counts, f.key)}</span>
+                    <span className="font-mono tabular-nums">{f.key === "all" ? total : countOf(counts, f.key)}</span>
                   </button>
                 ))}
               </div>
+              {pages.error ? (
+                <ErrorNote>{String(pages.error)}</ErrorNote>
+              ) : !pages.data ? (
+                <p className="text-sm text-ink-muted">Reading the documents…</p>
+              ) : listed.length === 0 ? (
+                <Empty>{search ? `No document matches “${search}”` : "No document in this state"}</Empty>
+              ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-sm" data-testid="knowledge-documents">
                   <thead className="text-left text-xs text-ink-muted">
@@ -329,6 +375,25 @@ export function KnowledgeBaseView({
                   </tbody>
                 </table>
               </div>
+              )}
+              {pages.data && listed.length > 0 && (
+                <div className="flex flex-wrap items-center gap-3 text-xs text-ink-muted" data-testid="knowledge-documents-shown">
+                  <span>
+                    {listed.length} shown
+                    {!search && <> of {active === "all" ? total : countOf(counts, active)}</>}
+                  </span>
+                  {pages.hasNextPage && (
+                    <button
+                      type="button"
+                      className={buttonClasses("secondary", "sm")}
+                      disabled={pages.isFetchingNextPage}
+                      onClick={() => void pages.fetchNextPage()}
+                    >
+                      More
+                    </button>
+                  )}
+                </div>
+              )}
             </>
           )}
         </div>

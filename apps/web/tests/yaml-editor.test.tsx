@@ -5,7 +5,7 @@ import { act, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { diagnostic, YamlEditor } from "@/components/yaml-editor";
 
-const YAML = "apiVersion: choregos/v1\nkind: Workflow\nmetadata: { name: demo, version: 1 }\nstates:\n  inbox: { display: Inbox }\n";
+const YAML = "apiVersion: tranibor/v1\nkind: Workflow\nmetadata: { name: demo, version: 1 }\nstates:\n  inbox: { display: Inbox }\n";
 
 function vueDe(conteneur: HTMLElement): EditorView {
   const dom = conteneur.querySelector(".cm-editor") as HTMLElement;

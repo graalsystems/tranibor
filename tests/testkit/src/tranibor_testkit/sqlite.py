@@ -25,7 +25,7 @@ async def _build(tables: frozenset[str]) -> pathlib.Path:
 
     scratch = _state.get("scratch")
     if scratch is None:
-        scratch = _state["scratch"] = tempfile.TemporaryDirectory(prefix="choregos-sqlite-template-")
+        scratch = _state["scratch"] = tempfile.TemporaryDirectory(prefix="tranibor-sqlite-template-")
     path = pathlib.Path(scratch.name) / f"template-{len(tables)}.db"
     path.unlink(missing_ok=True)
     # Its own engine, with the application's pragmas: the test's engine and settings stay untouched.

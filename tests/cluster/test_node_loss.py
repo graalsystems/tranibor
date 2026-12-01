@@ -28,7 +28,7 @@ from .conftest import kubectl
 pytestmark = [pytest.mark.cluster, pytest.mark.slow]
 
 NS = "choregos-node-loss-test"
-IMAGE = "choregos-api:dev"
+IMAGE = "tranibor-api:dev"
 # The worker is pinned here, the API elsewhere: losing the worker's node must not take the API down.
 WORKER_NODE = "choregos-worker2"
 API_NODE = "choregos-worker"

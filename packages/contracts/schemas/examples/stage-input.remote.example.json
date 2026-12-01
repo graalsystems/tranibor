@@ -67,10 +67,10 @@
     "src/orders/**",
     "tests/orders/**"
   ],
-  "context_pack_url": "s3://choregos/runs/01J8ZQK4C9R7M3N2P5T6V7W8X9/context.json",
+  "context_pack_url": "s3://tranibor/runs/01J8ZQK4C9R7M3N2P5T6V7W8X9/context.json",
   "playbook": {
     "ref": "implement@sha256:3b1f0c",
-    "prompt_url": "s3://choregos/runs/01J8ZQK4C9R7M3N2P5T6V7W8X9/prompt.md",
+    "prompt_url": "s3://tranibor/runs/01J8ZQK4C9R7M3N2P5T6V7W8X9/prompt.md",
     "prompt": "List the three most recent issues of the project and summarise them."
   },
   "tools": {
@@ -94,7 +94,7 @@
     "max_findings": 5
   },
   "callbacks": {
-    "api_url": "https://api.choregos.acme.dev/internal",
+    "api_url": "https://api.tranibor.acme.dev/internal",
     "run_token": "eyJhbGciOiJFUzI1NiJ9.e30.sig"
   },
   "memory_scope": "none",

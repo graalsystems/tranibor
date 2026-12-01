@@ -34,10 +34,10 @@ PROCUREMENT = (
 def test_the_offline_plugins_carry_every_case() -> None:
     """The 25 cases the core held moved with their agents: none was lost on the way. `requests`
     (ADR 0110, #1091) adds its own three; procurement and procurement-operations (S85, ADR 0202) theirs."""
-    born_in_a_plugin = ("brief-writer", "assistant", *PROCUREMENT)
+    born_in_a_plugin = ("brief-writer", "assistant", "ask", *PROCUREMENT)
     from_the_core = {name for name, case in CASES.items() if case["agent"] not in born_in_a_plugin}
     assert len(from_the_core) == 25
-    assert len(CASES) == 28 + len([c for c in CASES.values() if c["agent"] in PROCUREMENT])
+    assert len(CASES) == 28 + len([c for c in CASES.values() if c["agent"] in (*PROCUREMENT, "ask")])
 
 
 def test_every_internal_agent_has_an_eval() -> None:

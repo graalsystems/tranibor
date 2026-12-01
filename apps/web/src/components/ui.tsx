@@ -156,14 +156,14 @@ export function Eyebrow({ children, tone, className }: { children: ReactNode; to
 // ───────────────────────────── titres ─────────────────────────────
 
 const HEADING = {
-  hero: "font-(family-name:--choregos-font-title) text-3xl md:text-4xl leading-tight font-(--choregos-font-title-weight)",
+  hero: "font-(family-name:--tranibor-font-title) text-3xl md:text-4xl leading-tight font-(--tranibor-font-title-weight)",
   // The title role (family and weight) is the theme's (ADR 0064): Geist at 600 unless it says otherwise;
   // `lg` stays regular.
   // A page's title: 24 px, semibold, sans — it was 36 to 48 px of bold Space Mono.
-  xl: "font-(family-name:--choregos-font-title) text-2xl leading-tight font-(--choregos-font-title-weight)",
-  lg: "font-(family-name:--choregos-font-title) text-xl leading-snug font-normal",
-  md: "font-(family-name:--choregos-font-title) text-base leading-snug font-(--choregos-font-title-weight)",
-  sm: "font-(family-name:--choregos-font-title) text-sm leading-snug font-(--choregos-font-title-weight)",
+  xl: "font-(family-name:--tranibor-font-title) text-2xl leading-tight font-(--tranibor-font-title-weight)",
+  lg: "font-(family-name:--tranibor-font-title) text-xl leading-snug font-normal",
+  md: "font-(family-name:--tranibor-font-title) text-base leading-snug font-(--tranibor-font-title-weight)",
+  sm: "font-(family-name:--tranibor-font-title) text-sm leading-snug font-(--tranibor-font-title-weight)",
 } as const;
 
 export function Heading({
@@ -763,7 +763,7 @@ export function Wordmark({ className, compact = false }: { className?: string; c
       ) : (
         <svg aria-hidden viewBox="0 0 20 20" className="size-5 shrink-0" fill="none">
           <rect x="1.5" y="1.5" width="17" height="17" rx="4" stroke="currentColor" strokeOpacity="0.35" />
-          <circle cx="7" cy="10" r="2.5" fill="var(--choregos-accent)" />
+          <circle cx="7" cy="10" r="2.5" fill="var(--tranibor-accent)" />
           <path d="M10.5 10h5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
         </svg>
       )}

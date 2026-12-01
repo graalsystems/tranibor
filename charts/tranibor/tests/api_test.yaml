@@ -6,8 +6,8 @@
 # that looks like a missing file when the file is there.
 #
 # The suite lives in the parent chart and not in the sub-chart: the `api` templates
-# call `choregos.labels`, a parent helper, and do not render on their own.
-suite: API Choregos
+# call `tranibor.labels`, a parent helper, and do not render on their own.
+suite: API Tranibor
 templates:
   # First: it reads `tranibor-<component>` and `choregos-<component>` (ADR 0226 R6). A suite renders
   # only the templates it lists, and without this one a component setting reaches nothing.

@@ -315,7 +315,7 @@ connector is available to every project), `GET /projects/{id}/org-connectors` to
 reaches the connector only if it is enabled for its project, the effective policy is not forbidden, the
 groups match and the agent version selects it; the same holds for governed actions.
 
-In the console, **Library → MCP servers** (`/library/mcp-servers`; `/catalogue/mcp-servers` and the former administration path redirect) shows each entry's Install button disabled, with the server's reason, for anyone who may not install. The install panel asks whether the server is available to *selected projects* (the default) or *every project*; an installed server says where it is on ("on in billing-api", "on in no project yet") and **Projects…** opens a panel that turns it on or off per project. **Catalogue → Connectors** (`/library/connectors`) lists every connector type of the registry by family (source code, work trackers, CI, deployment, documents, directory, network operations, notifications), each with its icon, whether it is an organisation or a project connector, where it is installed or configured, and what the caller may do as the server decided: *Declare* (administrator, lands on the declare form with the type chosen), *Configure in <project>* (the project's owner), *Projects…* (turn an installed connector on per project), or the server's reason. *Administration → Connectors* sets each connector's availability, after a confirmation that every project loses it until it is enabled.
+In the console, **Library → MCP servers** (`/library/mcp-servers`; `/catalogue/mcp-servers` and the former administration path redirect) shows each entry's Install button disabled, with the server's reason, for anyone who may not install. The install panel asks whether the server is available to *selected projects* (the default) or *every project*; an installed server says where it is on ("on in billing-api", "on in no project yet"; past three projects "on in a, b and 6 more") and **Projects…** opens a panel that turns it on or off per project — sorted, with how many are on, and a filter from six projects on; an entry installed twice names each installation on its button ("Projects of github-eu…"). Every organisation page that names projects follows the same rule (ADR 0240): three names at most on a card, a row or a badge, the full list in a panel, on the entry's page or in its title. **Catalogue → Connectors** (`/library/connectors`) lists every connector type of the registry by family (source code, work trackers, CI, deployment, documents, directory, network operations, notifications), each with its icon, whether it is an organisation or a project connector, where it is installed or configured, and what the caller may do as the server decided: *Declare* (administrator, lands on the declare form with the type chosen), *Configure…* (the project's owner: a panel lists the projects where the type is configured and those where the caller may configure it, each linking to the project's *Settings › Connections*; a single project is linked directly as *Configure in <project>*, and `?project=<slug>` — the link from a project's Connections — puts that project first with *Other projects…* for the rest), *Projects…* (turn an installed connector on per project), or the server's reason. A card never grows with the number of projects: it names three at most ("on in a, b and 6 more"). *List* (`?view=list`) shows the same entries and actions as a table. *Administration → Connectors* sets each connector's availability, after a confirmation that every project loses it until it is enabled.
 
 **Library → Plugins** (`/library/plugins`, S43-08) shows the deployment's plugin sources (index, trust: keyless identity and issuer, key fingerprint, or the offline directory; a source whose index cannot be read with the reason), what each offers with its versions (one outside this core's range is struck through and not offered), the plugins installed in the organisation (version, source, short content digest, *Default*, what each brought by kind, the newer version → *Upgrade*, *Uninstall* after a confirmation, then what was removed and what was kept as the organisation's own), and the installs and upgrades waiting for a second administrator with their reasons. An install or upgrade answered 202 says *Waiting for a second administrator* and why; the administrator who asked sees the API's refusal if they approve it themselves. Each server of a plugin shows its connector's state (`unconfigured` until its settings satisfy the server's schema, then `deployed`) and *Configure* opens *Administration → Connectors* on it (`?connector=<server>`) with the server's own settings and secret fields. Members read everything; the gestures are disabled for them with the reason ([plugins](plugins.md)).
 
@@ -1491,7 +1491,7 @@ without `outputSchema` and without the `x-tranibor-*` and `x-choregos-*` keys: i
 `structuredContent`, which an MCP client would check against the operation's schema and refuse, and
 MCP has no such keys. MCP's `annotations` reach the model.
 
-Spend is bounded per run (`budgets.tool_calls_per_run`) and every call lands in the cost
+Spend is bounded per run or per conversation turn (`budgets.tool_calls_per_run`; a conversation also has a ceiling of 20 times that cap) and every call lands in the cost
 ledger under `kind: tool` — visible on the project overview and in the run's access record.
 Each line says which door the call came through (`origin`: `model`, `script`, `job`; S57-06), and the
 cost reports group by it: `GET /projects/{id}/costs?group_by=origin&kind=tool` (and
@@ -2444,7 +2444,10 @@ read by everyone with a role in the organisation (people who only belong to proj
 base also by that project's members, a group base by the group's members who hold an organisation role,
 and a restricted one only by the people granted a role (amber lock). **How runs read it** explains both
 serving modes as choices, never as a limit, and, for an index, what it holds. The **Documents** card
-colours each status and filters by it; **Sources** lists each source with its state (*Up to date*,
+colours each status and filters by it, and finds a document by its title or file name (any case); it reads
+the base's documents one page at a time — 50, then **More** — from `GET …/knowledge/{slug}/documents`
+(`q`, `status` as a comma-separated list, `cursor`, `limit`; ADR 0206), so the search and the filters reach
+every document of the base, not only those already shown; **Sources** lists each source with its state (*Up to date*,
 *Syncing*, *Sync failed* with the error, *Never synced*) and its gestures, and **Add a source** opens
 the form on a kind the organisation can sync (a connected kind only when a connector of that kind is
 declared). Its **Access** card shows who reads the base and, to those who may share it, the grants
@@ -3447,9 +3450,13 @@ curl -X POST $API/projects/acme:hr/actions/<id>/decision -d '{"decision": "appro
 - **Waiting for a person**: the console's **inbox** (`/inbox`, top bar, with a count) lists what
   cannot move until someone decides, across the organisation's projects: tickets stopped on a human
   request (approval, question, scope change, task — overdue first, then the nearest due date, then
-  the oldest), decided in place as on the board, and the actions waiting for approval. Groups are
-  not checked yet: everyone sees everything that waits, including what is addressed to others. The
-  former `/approvals` link redirects there. There are two inboxes: the organisation's, which a
+  the oldest), decided in place as on the board, and the actions waiting for approval. Its tickets
+  come in two tabs: **Addressed to you**, the requests the decision route would let you answer (your
+  group, or you, after the SLA your group too; read from `GET /me/pending`), each with its decision
+  gestures; and **Addressed to others**, which names the group or the person and offers no gesture.
+  The API refuses a decision from anyone the request does not name (403, the group or person named),
+  an organisation administrator's override excepted, which is audited. The former `/approvals` link
+  redirects there. There are two inboxes: the organisation's, which a
   **Project** filter (`/inbox?project=<slug>`) narrows to one project, and each project's own
   (`/p/<slug>/inbox`, the **Inbox** entry of the project's sidebar), which lists and counts only
   that project's tickets, actions and project budget alerts. An agent's budget alert stays in the
@@ -3461,7 +3468,7 @@ curl -X POST $API/projects/acme:hr/actions/<id>/decision -d '{"decision": "appro
   card asks the next fifty, and a project's inbox asks the server for that project's alerts only
   (ADR 0206).
 
-The core ships three effects. `connector.call` is an operation of a connector of the organisation,
+The core ships four effects. `connector.call` is an operation of a connector of the organisation,
 its key resolved by the platform, its arguments checked against the operation's schema; what an MCP
 tool returns **structured** (`structuredContent`) is its result, so a later effect cites
 `effects[0].serial` as it would for a typed connector. An `approval` operation runs here — the
@@ -3481,6 +3488,14 @@ work item is filed, not started (the target's people or start rules start it), i
 work item filed it; its labels, with `from:<source>`, choose its workflow in the target's routing and
 reach an external tracker (an internal one keeps none). Played again under the same key, it files
 nothing twice. It is `approval`: a person decides.
+`tracker.update` ([ADR 0232](adr/0232-a-workflow-s-action-writes-on-its-work-item-s-tracker.md)) writes on
+the action's **own** work item, through its project's tracker: `{fields: {<name>: <value>}, note: <text>}`,
+at least one of the two. The fields go through the tracker's own rules (ServiceNow writes impact, urgency,
+category, subcategory, the assignment group, the assignee and the configuration item, never `priority`); a
+field it refuses refuses the action. The note is the tracker's status-style note (a work note on
+ServiceNow, never a comment the caller sees), marked by the effect's key, so a replay leaves one. It answers
+`{key, fields, note, tracker, written}`; an internal tracker writes nothing outside (`written: false`). It is
+`approval` and has no compensation: put it last.
 
 **An action at a date, from a workflow.** A system transition can propose the action itself. Its
 title, justification and parameters are rendered (sandboxed Jinja) with the item's `fields` and the
@@ -3626,9 +3641,13 @@ meta}`, ordered by forge then instance, and the member's page shows **More** whe
 `GET /orgs/{org}/members/{user_id}/tracker-identities` stays an array, one row at most (a member has one GitHub
 link).
 
-An administrator still declares a member's account by its numeric id on **Administration**, **Members**
-(`POST /orgs/{org}/members/{user_id}/linked-accounts`): it is shown as **Declared**, not verified, until the
-member links it themself. One forge account belongs to one member of an organisation, whichever way it was
+An administrator still declares a member's account on **Administration**, **Members**
+(`POST /orgs/{org}/members/{user_id}/linked-accounts`) by its **login** alone (ADR 0245): the account is looked
+up on github.com, or on the forge and instance named under **Another instance** (GitLab, Forgejo, GitHub
+Enterprise), and the platform records the numeric id the forge's public profile answers, read without a token
+under the organisation's egress allowlist (the forge's API host must be open there; an unknown login is refused).
+The API still accepts `external_id` for an instance that hides its users from anonymous readers. It is shown as
+**Declared**, not verified, until the member links it themself. One forge account belongs to one member of an organisation, whichever way it was
 linked. Today a declared github.com link is honoured for the signed comments above like a verified one (it
 always was); requiring `verified` is a later switch. The routes of S47-14
 (`/orgs/{org}/members/{user_id}/tracker-identities/github`) still answer, deprecated: they read and write the
@@ -3755,6 +3774,32 @@ An agent files a finding of that type like any other (`type: duplicate-claim`). 
 not declare is refused with a `422` naming the workflow and the allowed types, and publication refuses a
 name declared twice or one the platform or a plugin already owns. The findings list returns the declared
 title as `type_title`.
+
+### Hiding a workflow from discussions
+
+By default a person's discussion may propose to start a work item of any workflow of a project where the
+person may control items, and the person confirms it ([ADR 0158](adr/0158-an-assistant-may-propose-to-start-a-project-s-workflow.md),
+amended). A workflow that should be started only on purpose says so in its metadata:
+
+```yaml
+metadata:
+  name: payroll-run
+  version: 1
+  requestable: false     # optional boolean; absent means true
+```
+
+`requestable: false` removes the workflow from those generic proposals only. The console's *New work item*,
+the API, triggers and the needs an administrator bound to the workflow still start it. An organisation
+administrator can also restrict every discussion to bound needs with the organisation setting
+`start_workflows: bound` (`person`, the default, allows generic proposals):
+
+```bash
+curl -X PATCH "$TRANIBOR_URL/api/v1/orgs/<org>" -H "Authorization: Bearer $TRANIBOR_TOKEN" \
+  -H 'Content-Type: application/json' -d '{"start_workflows": "bound"}'
+```
+
+(`null` returns to `person`; anyone but the organisation's administrator gets `403`, and each change is audited
+as `org.update`), or on *Administration → Starting workflows from a discussion*.
 
 ### Handing files to a work item
 

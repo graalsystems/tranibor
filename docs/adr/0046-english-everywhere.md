@@ -1,5 +1,7 @@
 # 0046 — English everywhere: code, identifiers, plan and commit messages too
 
+> **Amended by [ADR 0236](0236-every-member-can-ask-a-house-assistant-installed-started.md)** (2026-11-30): limited to the user-facing strings of the Ask message catalogue, where French is allowed in the French catalogue only (marked `lang: fr-ok`); everything else stays English.
+
 - **Status**: accepted, 2026-10-12 — supersedes §2 and §3 of
   [ADR 0039](0039-everything-a-user-reads-is-in-english.md)
 - **Concerns**: every file of the repository and every commit — code, identifiers, comments,

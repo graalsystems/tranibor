@@ -20,7 +20,7 @@ There is no vendor and nothing to create.
 
 The server only answers greetings; it reads and writes nothing.
 
-## In Choregos
+## In Tranibor
 
 Catalogue, **Plugins**, `hello`. Fill in the greeting you want.
 

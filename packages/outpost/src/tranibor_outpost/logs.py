@@ -55,4 +55,4 @@ def configure(level: str = "INFO") -> None:
 
 
 def get_logger() -> Any:
-    return structlog.get_logger("choregos.outpost")
+    return structlog.get_logger("tranibor.outpost")

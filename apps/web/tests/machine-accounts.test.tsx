@@ -23,7 +23,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
 const account = (extra: Partial<MachineAccount> = {}): MachineAccount => ({
   slug: "partner-app",
   display_name: "Partner app",
-  address: "partner-app.p1@machines.choregos.invalid",
+  address: "partner-app.p1@machines.tranibor.invalid",
   writes_per_day: 500,
   created_at: "2026-11-09T10:00:00Z",
   tokens: [],

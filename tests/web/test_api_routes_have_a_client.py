@@ -52,22 +52,22 @@ MACHINE_ONLY_ROUTES: dict[str, str] = {
     "/.well-known/oauth-protected-resource": "the MCP door's protected-resource metadata, read by an MCP "
     "client before it asks for a token; outside the contract",
     "/a2a/orgs/{org}": "the A2A door (ADR 0078): another agent sends the organisation a task over "
-    "JSON-RPC, and `choregos a2a` (S62-03) with the same `a2a` token; outside the contract",
+    "JSON-RPC, and `tranibor a2a` (S62-03) with the same `a2a` token; outside the contract",
     "/a2a/orgs/{org}/.well-known/agent-card.json": "the A2A door's agent card, read by the calling agent "
-    "and `choregos a2a skills`; outside the contract",
+    "and `tranibor a2a skills`; outside the contract",
     "/outposts/v1/*": "the outposts' door (ADR 0148): the daemon `choregos-outpost` enrols, polls, answers "
     "and refuses there, under its own signature; its contract is `packages/contracts/outpost-door.yaml`",
     "/metrics": "the Prometheus scrape, read by the monitoring stack; outside the contract",
     "/downloads/cli/manifest.json": "the CLI the instance bundles (S62-08): read by the install scripts, "
-    "`choregos self update` and the console's download block; files, not an API resource, outside the "
+    "`tranibor self update` and the console's download block; files, not an API resource, outside the "
     "contract",
-    "/downloads/cli/{name}": "a CLI binary or its SHA256SUMS, fetched by curl, irm or `choregos self "
+    "/downloads/cli/{name}": "a CLI binary or its SHA256SUMS, fetched by curl, irm or `tranibor self "
     "update` (S62-08); outside the contract",
     "/cli/install.sh": "the POSIX install script, piped by a person into `sh` (S62-08); outside the contract",
     "/cli/install.ps1": "the Windows install script, piped by a person into `iex` (S62-08); outside the "
     "contract",
     "/orgs/{org}/mcp-gateway/jwks.json": "the MCP gateway reads the organisation's public assertion keys "
-    "to verify the calls Choregos signs (ADR 0105); unauthenticated",
+    "to verify the calls Tranibor signs (ADR 0105); unauthenticated",
     "/healthz": "the liveness probe of the kubelet and of the load balancer",
     "/readyz": "the readiness probe",
     "/orgs/{org}/agents/{slug}/responses": "the direct-invocation door (ADR 0080 §10): a person's program "
@@ -118,7 +118,7 @@ NOT_CALLED_BY_A_CLIENT: dict[str, str] = {
 #: Paths whose console screen is a story still to come: that story removes its entries.
 NO_CLIENT_YET: dict[str, str] = {
     "/me/conversations/{conversation_id}/events": "followed from another surface (ADR 0154 §4, G2): "
-    "`choregos chat` (S67-09) and the editor extension (S68) are its clients; S67-08 serves it",
+    "`tranibor chat` (S67-09) and the editor extension (S68) are its clients; S67-08 serves it",
     "/orgs/{org}/security": "the organisation's re-authentication setting (ADR 0170, D5) is "
     "API-only in the core; the enterprise edition's console section writes it today",
     "/orgs/{org}/members/{email}/sessions/revocation": "ending a member's sessions (ADR 0170, D5) "
@@ -129,8 +129,8 @@ NO_CLIENT_YET: dict[str, str] = {
 
 #: Paths the CLI calls and the console must not: an operator's command, not a screen.
 CLI_ONLY: dict[str, str] = {
-    "/platform/secrets/rewrap": "KEK rotation stays an operator command (`choregos secrets rewrap`)",
-    "/runs/{id}/agents": "the run's sub-agent nodes (ADR 0154 §5, G5): `choregos activity` shows them "
+    "/platform/secrets/rewrap": "KEK rotation stays an operator command (`tranibor secrets rewrap`)",
+    "/runs/{id}/agents": "the run's sub-agent nodes (ADR 0154 §5, G5): `tranibor activity` shows them "
     "(S67-12); the console shows a run's steps, not its sub-agents",
 }
 

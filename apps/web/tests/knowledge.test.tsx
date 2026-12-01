@@ -6,6 +6,7 @@ import KnowledgeBasePage from "@/app/knowledge/[slug]/page";
 import KnowledgePage from "@/app/knowledge/page";
 import { api } from "@/lib/api";
 import { scopeLabel, statusSummary, stillConverting } from "@/lib/knowledge";
+import { documentsServer } from "./page";
 import type { KnowledgeBase } from "@/lib/types";
 
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind" }) }));
@@ -18,6 +19,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       knowledgeBasesPage: vi.fn(),
       projects: vi.fn(),
       knowledgeBase: vi.fn(),
+      knowledgeDocuments: vi.fn(),
       createKnowledgeBase: vi.fn(),
       uploadKnowledgeDocument: vi.fn(),
       knowledgeDocument: vi.fn(),
@@ -95,8 +97,17 @@ describe("the knowledge page (S33-01)", () => {
     ]);
   });
 
+  it("a base serving many projects links three at most, then to its own page for the rest", async () => {
+    vi.mocked(api.knowledgeBasesPage).mockResolvedValue(pageOf([{ ...base, documents: null, projects: ["alpha", "bravo", "charlie", "delta", "echo"] }]));
+    wrap(<KnowledgePage />);
+    const used = await screen.findByTestId(`used-by-${base.slug}`);
+    expect(within(used).getAllByRole("link").map((link) => link.textContent)).toEqual(["alpha", "bravo", "and 3 more"]);
+    expect(within(used).getByRole("link", { name: "and 3 more" })).toHaveAttribute("href", `/knowledge/${base.slug}`);
+  });
+
   it("a base shows each document's status, the reason of a failure, and its markdown", async () => {
     vi.mocked(api.knowledgeBase).mockResolvedValue(base);
+    vi.mocked(api.knowledgeDocuments).mockImplementation(documentsServer(base.documents!));
     vi.mocked(api.knowledgeDocument).mockResolvedValue({ ...base.documents![0]!, markdown: "# Network zoning principles\n" });
     await act(async () => {
       wrap(<KnowledgeBasePage params={Promise.resolve({ slug: "architecture" })} />);
@@ -112,6 +123,7 @@ describe("the knowledge page (S33-01)", () => {
   it("says which sheets of a ready document were cut, in the list and where it is read (S42-09e)", async () => {
     const cut = { ...base.documents![0]!, warnings: ['Sheet "Q3": 1200 more rows not shown (the first 2000 are kept)'] };
     vi.mocked(api.knowledgeBase).mockResolvedValue({ ...base, documents: [cut] });
+    vi.mocked(api.knowledgeDocuments).mockImplementation(documentsServer([cut]));
     vi.mocked(api.knowledgeDocument).mockResolvedValue({ ...cut, markdown: "## Q3\n" });
     await act(async () => {
       wrap(<KnowledgeBasePage params={Promise.resolve({ slug: "architecture" })} />);

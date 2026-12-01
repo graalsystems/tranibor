@@ -146,5 +146,5 @@ async def test_memory_failure_returns_empty_pack() -> None:
 
 async def test_notifier() -> None:
     notifier = AdapterSet.fakes().notify
-    await notifier.send("#choregos", Message(title="Approval required", severity="warning"))
+    await notifier.send("#tranibor", Message(title="Approval required", severity="warning"))
     assert notifier.last().title == "Approval required"  # type: ignore[union-attr]

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""`choregos artifacts` (S67-11, ADR 0154 §2): list, download, open, compare.
+"""`tranibor artifacts` (S67-11, ADR 0154 §2): list, download, open, compare.
 
 The API is faked with respx; every payload the fake serves is validated against `openapi.yaml` (`contract`).
 """

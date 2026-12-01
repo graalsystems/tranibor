@@ -44,14 +44,14 @@ const KIND_ICON: Record<ActorKind, LucideIcon> = {
 
 /** The workflow's colour as a variable, written out in full: the provenance test reads the tokens as text. */
 const HUE_VAR: Record<Hue, string> = {
-  1: "var(--choregos-cat-1-solid)",
-  2: "var(--choregos-cat-2-solid)",
-  3: "var(--choregos-cat-3-solid)",
-  4: "var(--choregos-cat-4-solid)",
-  5: "var(--choregos-cat-5-solid)",
-  6: "var(--choregos-cat-6-solid)",
-  7: "var(--choregos-cat-7-solid)",
-  8: "var(--choregos-cat-8-solid)",
+  1: "var(--tranibor-cat-1-solid)",
+  2: "var(--tranibor-cat-2-solid)",
+  3: "var(--tranibor-cat-3-solid)",
+  4: "var(--tranibor-cat-4-solid)",
+  5: "var(--tranibor-cat-5-solid)",
+  6: "var(--tranibor-cat-6-solid)",
+  7: "var(--tranibor-cat-7-solid)",
+  8: "var(--tranibor-cat-8-solid)",
 };
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);

@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Choregos outposts' door
+  title: Tranibor outposts' door
   version: v1
   description: |
     The door an outpost dials (ADR 0147, ADR 0148): `/outposts/v1`, protocol 1. It is not part of

@@ -27,6 +27,15 @@ class ConversationExtras:
     tasks: dict[str, LoopTool] = field(default_factory=dict)
     #: `launch__<name>` and `launch_status` (ADR 0158), when the installation binds launches.
     launches: dict[str, LoopTool] = field(default_factory=dict)
+    #: base id -> the documents of it this conversation may read: the person's discussion files (S63-69).
+    restrict: dict[str, set[str]] = field(default_factory=dict)
+    #: `propose_item_action` and `save_to_ticket` (S63-62): proposals on the platform's own work items.
+    platform: dict[str, LoopTool] = field(default_factory=dict)
+    #: The door's readers (`platform_*`), in every scope (S63-45), and the focus card of this turn.
+    reads: dict[str, LoopTool] = field(default_factory=dict)
+    #: The door's own title of each reader, for what a step says (S63-52).
+    titles: dict[str, str] = field(default_factory=dict)
+    focus: str | None = None
 
     @property
     def loop_tools(self) -> list[LoopTool]:
@@ -38,6 +47,8 @@ class ConversationExtras:
             + [a.loop_tool() for a in self.actions.values()]
             + list(self.tasks.values())
             + list(self.launches.values())
+            + list(self.platform.values())
+            + list(self.reads.values())
         )
 
     def serves(self, name: str) -> bool:
@@ -49,6 +60,8 @@ class ConversationExtras:
             or name in self.actions
             or name in self.tasks
             or name in self.launches
+            or name in self.platform
+            or name in self.reads
         )
 
     async def call(self, session: AsyncSession, name: str, arguments: dict[str, Any]) -> str:
@@ -56,6 +69,14 @@ class ConversationExtras:
             from .conversation_launches import call as launch
 
             return await launch(session, self.record, name, arguments)
+        if name in self.reads:
+            from .conversation_platform_reads import call as read_platform
+
+            return await read_platform(session, self.record, name, arguments)
+        if name in self.platform:
+            from .conversation_platform import call as platform_call
+
+            return await platform_call(session, self.record, name, arguments)
         if name in self.tasks:
             from .conversation_tasks import call as run_task
 
@@ -72,9 +93,19 @@ class ConversationExtras:
         from .conversation_signals import note_citations
 
         cited: list[dict[str, str]] = []
-        text = await serve(session, self.knowledge, name, arguments, cited)
+        text = await serve(session, self.knowledge, name, arguments, cited, self.restrict)
         await note_citations(session, self.record, cited)
+        self._mark_restricted_read(cited)
         return text
+
+    def _mark_restricted_read(self, cited: list[dict[str, str]]) -> None:
+        """A passage of a restricted base was read: the discussion carries the mark from now on (ADR 0114,
+        S63-71), for what withdraws the web and marks the proposals after it."""
+        from .conversation_knowledge import TAINTED_RESTRICTED
+
+        read = {c.get("base") for c in cited}
+        if any(b.restricted and b.slug in read for b in self.knowledge):
+            self.record.context = {**(self.record.context or {}), TAINTED_RESTRICTED: True}
 
 
 async def conversation_extras(
@@ -92,8 +123,25 @@ async def conversation_extras(
     from .conversation_launches import offered as offered_launches
 
     extras.launches = await offered_launches(session, record)
+    from .conversation_platform import offered as offered_platform
+    from .conversation_work_items import offered as offered_work_item
+
+    extras.platform = {**offered_platform(record), **await offered_work_item(session, record)}
+    from . import conversation_platform_reads as reads
+
+    extras.reads, extras.titles = await reads.offered_with_titles(session, record)
+    if extras.reads:
+        extras.focus = await reads.focus_card(session, record)
     # S63-05: an assistant's conversation reads the knowledge of its installation, and of no other.
     extras.knowledge = list(await installation_bases(session, record))
+    from .discussion_files import restriction
+
+    held = await restriction(session, record)
+    if held is not None:
+        # S63-69: this discussion's files, through the same tools, and no other document of the person's base.
+        base, documents = held
+        extras.knowledge.append(base)
+        extras.restrict[base.id] = documents
     if extras.knowledge:
         with_citation_rule(messages)
     spaces = await conversation_spaces(session, record)

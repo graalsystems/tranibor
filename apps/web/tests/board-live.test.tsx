@@ -15,13 +15,19 @@ import type { WorkflowGraph, WorkItemDto } from "@/lib/types";
  */
 const search = { current: new URLSearchParams() };
 const orgCurrency = vi.hoisted(() => ({ current: "EUR" }));
+const sessionLoading = vi.hoisted(() => ({ current: false }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
   useSearchParams: () => search.current,
   usePathname: () => "/p/acme-web/board",
 }));
 vi.mock("@/lib/session", () => ({
-  useSession: () => ({ org: "acme", orgs: [{ slug: "acme", currency: orgCurrency.current }], me: null }),
+  useSession: () => ({
+    org: "acme",
+    orgs: [{ slug: "acme", currency: orgCurrency.current }],
+    me: null,
+    chargement: sessionLoading.current,
+  }),
 }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
@@ -337,6 +343,36 @@ describe("the summary and the events", () => {
     await act(async () => source().emit("activity.upsert", run("r1", "1", "running")));
     expect(within(details).getByTestId("live-ticker").textContent).toContain("ACME-1");
     expect(within(details).getByTestId("live-ticker").textContent).toContain("started developer");
+  });
+});
+
+describe("the stream waits for the organisation (#2402)", () => {
+  afterEach(() => {
+    sessionLoading.current = false;
+  });
+
+  it("opens no stream while the session still reads the organisation, then one on the named organisation", async () => {
+    sessionLoading.current = true;
+    const client = new QueryClient();
+    function Probe() {
+      const feed = useActivityFeed({ org: sessionLoading.current ? null : "acme", slug: "acme-web", demo: false });
+      return <p>{String(feed.connection)}</p>;
+    }
+    const { rerender } = render(
+      <QueryClientProvider client={client}>
+        <Probe />
+      </QueryClientProvider>,
+    );
+    expect(FakeSource.all).toHaveLength(0);
+    sessionLoading.current = false;
+    rerender(
+      <QueryClientProvider client={client}>
+        <Probe />
+      </QueryClientProvider>,
+    );
+    expect(FakeSource.all).toHaveLength(1);
+    expect(source().url).toContain("/orgs/acme/activity/stream");
+    expect(source().url).not.toContain("default");
   });
 });
 

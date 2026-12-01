@@ -19,7 +19,7 @@
   "agent": { "backend": "claude-code", "launch": { "command": ["claude-code-acp"], "env": {}, "files": {} } },
   "model": { "litellm_model": "anthropic/claude-sonnet-5", "base_url": "http://litellm.choregos-gateway:4000",
     "api_format": "openai", "params": { "temperature": 0 } },
-  "gateway_key": "sk-choregos-run-01J8ZQK4C9R7M3N2P5T6V7W8X9",
+  "gateway_key": "sk-tranibor-run-01J8ZQK4C9R7M3N2P5T6V7W8X9",
   "budget": { "usd": 12.0, "max_turns": 80, "max_minutes": 60 },
   "allowed_paths": ["src/orders/**", "tests/orders/**"],
   "memory_scope": "project",
@@ -27,15 +27,15 @@
     { "label": "global:security-lessons", "scope": "global", "slug": "security-lessons", "mode": "read", "namespace": "org:northwind#memory:security-lessons" },
     { "label": "project:shared", "scope": "project", "slug": "shared", "mode": "write", "namespace": "billing-api" }
   ],
-  "context_pack_url": "s3://choregos/runs/01J8ZQK4C9R7M3N2P5T6V7W8X9/context.json",
-  "playbook": { "ref": "implement@sha256:3b1f0c", "prompt_url": "s3://choregos/runs/01J8ZQK4C9R7M3N2P5T6V7W8X9/prompt.md", "prompt": null },
+  "context_pack_url": "s3://tranibor/runs/01J8ZQK4C9R7M3N2P5T6V7W8X9/context.json",
+  "playbook": { "ref": "implement@sha256:3b1f0c", "prompt_url": "s3://tranibor/runs/01J8ZQK4C9R7M3N2P5T6V7W8X9/prompt.md", "prompt": null },
   "tools": { "mcp": {
-    "choregos": { "url": "http://localhost:7777/mcp" },
+    "tranibor": { "url": "http://localhost:7777/mcp" },
     "memory": { "url": "http://ecphoria.choregos-memory:8432/mcp" } } },
   "permissions": {
     "write_paths": ["src/orders/**", "tests/orders/**"],
     "deny_commands": ["kubectl", "terraform apply", "git push --force"],
     "allow_domains": ["github.com", "pypi.org"],
     "dod_iterations": 3, "max_findings": 5 },
-  "callbacks": { "api_url": "https://api.choregos.acme.dev/internal", "run_token": "eyJhbGciOiJFUzI1NiJ9.e30.sig" }
+  "callbacks": { "api_url": "https://api.tranibor.acme.dev/internal", "run_token": "eyJhbGciOiJFUzI1NiJ9.e30.sig" }
 }

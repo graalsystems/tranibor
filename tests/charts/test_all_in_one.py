@@ -103,7 +103,7 @@ def test_the_api_reaches_the_embedded_store_and_the_embedded_issuer() -> None:
     assert env["TRANIBOR_OBJECT_STORE_ENDPOINT"] == "http://choregos-objectstore.choregos.svc:9000"
     assert env["TRANIBOR_OBJECT_STORE_URL"] == "s3://choregos"
     assert _secret_ref(env["TRANIBOR_OBJECT_STORE_ACCESS_KEY"]) == ("choregos-object-store", "access-key")
-    assert env["TRANIBOR_OIDC_ISSUER"] == "https://auth.choregos.example.com/realms/choregos"
+    assert env["TRANIBOR_OIDC_ISSUER"] == "https://auth.tranibor.example.com/realms/choregos"
     assert _secret_ref(env["TRANIBOR_OIDC_CLIENT_SECRET"]) == ("choregos-oidc", "client-secret")
     service = _one(documents, "Service", "choregos-objectstore")
     assert service["spec"]["ports"][0]["port"] == 9000
@@ -137,7 +137,7 @@ def test_the_realm_agrees_with_the_api() -> None:
     clients = {c["clientId"]: c for c in realm["clients"]}
     console = clients["choregos"]
     assert console["publicClient"] is False
-    assert "https://choregos.example.com/api/v1/auth/callback" in console["redirectUris"]
+    assert "https://tranibor.example.com/api/v1/auth/callback" in console["redirectUris"]
     # The secret is a substitution, never written into the ConfigMap.
     assert console["secret"] == "${TRANIBOR_OIDC_CLIENT_SECRET}"
     # The CLI's public client is the console's client id with `-cli` appended.
@@ -156,9 +156,9 @@ def test_the_realm_agrees_with_the_api() -> None:
     assert _secret_ref(env["TRANIBOR_OIDC_CLIENT_SECRET"]) == ("choregos-oidc", "client-secret")
     assert _secret_ref(env["TRANIBOR_REALM_ADMIN_PASSWORD"]) == ("choregos-keycloak", "realm-admin-password")
     args = keycloak["spec"]["template"]["spec"]["containers"][0]["args"]
-    assert "--hostname=https://auth.choregos.example.com" in args and "--import-realm" in args
+    assert "--hostname=https://auth.tranibor.example.com" in args and "--import-realm" in args
     ingress = _one(documents, "Ingress", "choregos-keycloak")
-    assert ingress["spec"]["rules"][0]["host"] == "auth.choregos.example.com"
+    assert ingress["spec"]["rules"][0]["host"] == "auth.tranibor.example.com"
 
 
 def test_keycloak_uses_the_embedded_database_which_makes_it() -> None:
@@ -280,7 +280,7 @@ def test_without_the_mode_nothing_of_it_is_rendered() -> None:
         text = json.dumps(documents)
         assert "03-keycloak.sql" not in text
         env = _env(_one(documents, "Deployment", "tranibor-api"))
-        assert env["TRANIBOR_OIDC_ISSUER"] == "https://keycloak.choregos.local/realms/choregos"
+        assert env["TRANIBOR_OIDC_ISSUER"] == "https://keycloak.tranibor.local/realms/choregos"
         assert env["TRANIBOR_OBJECT_STORE_ENDPOINT"] == ""
         assert "choregos-api-secrets" not in _names(documents, "Secret")
 

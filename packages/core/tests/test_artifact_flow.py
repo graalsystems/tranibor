@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[3]
 DEV_COMPLEX = ROOT / "templates/github-software-delivery/workflows/dev-complex.yaml"
 
 HEAD = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: inline

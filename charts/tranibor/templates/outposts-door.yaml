@@ -7,7 +7,7 @@ to nothing else, the Secret of its signing key when the operator names none, and
 
 Nothing here leads TO an outpost, and nothing can: the platform stores no address of one and opens
 no connection to one (ADR 0147 §1). What the API and the workers are told is in
-`choregos.outpostsEnv` and `choregos.outpostsDoorEnv` (`_helpers.tpl`).
+`tranibor.outpostsEnv` and `tranibor.outpostsDoorEnv` (`_helpers.tpl`).
 */ -}}
 {{- $door := .Values.global.outposts.door | default dict }}
 {{- $api := index .Values "api" | default dict }}

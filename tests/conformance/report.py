@@ -46,7 +46,7 @@ async def build_report(backends: list[str]) -> dict[str, Any]:
                 work_item=WorkItemRef(key="northwind/conformance#1", title="create hello.py"),
                 transition=TransitionRef(id="t", role="implement", **{"from": "ready"}, to="in_progress"),
                 delivery=StageDelivery(
-                    repo=Repository(url=str(workspace), base_branch="main", work_branch="choregos/1")
+                    repo=Repository(url=str(workspace), base_branch="main", work_branch="tranibor/1")
                 ),
                 agent=AgentRef(backend=name, launch=LaunchSpec(command=[sys.executable, str(FAKE_AGENT)])),
                 model=ModelRef(

@@ -85,6 +85,20 @@ describe("nextStep", () => {
     expect(nextStep(item({ closed_at: "y", state_display: "Applied" })).title).toBe("Done");
     expect(nextStep(item({ closed_at: "y", state_outcome: "declined" })).title).toBe("Closed");
   });
+
+  it("offers the start of a ticket filed without being started, and of no other", () => {
+    // Filed first, files handed, then started (ADR 0201 §7): without this gesture the console had no
+    // way to start it, and the ticket stayed in its first state.
+    const filed = item({ state: "received", state_display: "Offers received" });
+    const next = nextStep(filed, journey());
+    expect(next).toMatchObject({ tone: "warn", title: "Not started", action: { kind: "start" } });
+    expect(next.detail).toContain("Offers received");
+    expect(nextStep(item({ temporal_wf_id: "interp-sourcing-1" }), journey()).action).toBeUndefined();
+    expect(nextStep(item({ imported: true }), journey()).action).toBeUndefined();
+    expect(nextStep(filed, journey({ moves: [{ kind: "auto" } as never] })).action).toBeUndefined();
+    // The journey not read yet: nothing is offered on a guess.
+    expect(nextStep(filed).action).toBeUndefined();
+  });
 });
 
 describe("NextStepBanner", () => {

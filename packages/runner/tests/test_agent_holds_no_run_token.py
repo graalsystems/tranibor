@@ -59,7 +59,7 @@ def _spec() -> StageJobSpec:
     return StageJobSpec(
         run_id="run-test-1",
         project_slug="demo",
-        namespace="choregos",
+        namespace="tranibor",
         runner_image="runner:test",
         api_url="http://api.invalid/internal",
         run_token=RUN_TOKEN,

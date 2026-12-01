@@ -1,5 +1,7 @@
 # 0138 — Knowledge an assistant offers: a seed, the installation's copy, proposed upstream updates
 
+> **Amended by [ADR 0238](0238-the-house-assistant-reads-what-its-person-may-read-and-the-web-when-allowed.md)** (2026-11-30): §4 and its rejected alternative: the house assistant reads every base its person may read (`reach: person`).
+
 > **Amended (S66-10, 2026-11-12)**: a knowledge item may instead declare a binding need, bound at install to
 > existing bases of the organisation by reference, and served at each turn only when the person may read them
 > ([ADR 0159](0159-an-assistant-may-read-the-organisation-s-knowledge-bases-by-reference.md)). Points 1 and 4

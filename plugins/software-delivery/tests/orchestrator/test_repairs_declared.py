@@ -25,7 +25,7 @@ pytestmark = pytest.mark.asyncio
 
 HISTORIES = pathlib.Path(__file__).resolve().parents[4] / "tests" / "replay" / "histories"
 
-MENDING = """apiVersion: choregos/v1
+MENDING = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: mending-desk, version: 1 }
 initial: ready

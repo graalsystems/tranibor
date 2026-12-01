@@ -68,7 +68,7 @@ LONG_PAGE = "OPS-1 the door is stuck; OPS-2 the door is still stuck. " * 3000
 
 def _seed(label: str) -> bytes:
     """32 bytes derived from a label: the test's keys are never written in the repository."""
-    return hashlib.sha256(f"choregos e2e, outposts: {label}".encode()).digest()
+    return hashlib.sha256(f"tranibor e2e, outposts: {label}".encode()).digest()
 
 
 def _door_key(label: str) -> Any:

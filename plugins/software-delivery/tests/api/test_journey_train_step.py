@@ -14,7 +14,7 @@ from typing import Any
 from httpx import AsyncClient
 from tranibor_core import utcnow
 
-DELIVERY = """apiVersion: choregos/v1
+DELIVERY = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: {name: delivery, version: 1}
 initial: inbox

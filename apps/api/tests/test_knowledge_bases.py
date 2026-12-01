@@ -9,31 +9,11 @@ from httpx import AsyncClient
 
 from . import knowledge_fixtures as fx
 from .conftest import login
+from .kits.knowledge import BASE, converted, create_base, upload
 
-BASE = "/api/v1/orgs/northwind/knowledge"
-
-
-async def _base(client: AsyncClient, slug: str = "architecture", **fields: Any) -> dict[str, Any]:
-    created = await client.post(BASE, json={"slug": slug, "name": slug.title(), **fields})
-    assert created.status_code == 201, created.text
-    return dict(created.json())
-
-
-async def _upload(client: AsyncClient, name: str, data: bytes, slug: str = "architecture") -> Any:
-    return await client.post(f"{BASE}/{slug}/documents", files={"file": (name, data)})
-
-
-async def _converted(
-    client: AsyncClient, name: str, data: bytes, slug: str = "architecture"
-) -> dict[str, Any]:
-    from tranibor_api.knowledge.conversion import conversions
-
-    sent = await _upload(client, name, data, slug)
-    assert sent.status_code == 202, sent.text
-    await conversions.drain()
-    read = await client.get(f"{BASE}/{slug}/documents/{sent.json()['id']}")
-    assert read.status_code == 200, read.text
-    return dict(read.json())
+_base = create_base
+_upload = upload
+_converted = converted
 
 
 async def test_a_pptx_becomes_markdown_with_its_slide_titles(client: AsyncClient, admin: str) -> None:

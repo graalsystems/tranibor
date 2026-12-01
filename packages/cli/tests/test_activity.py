@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""`choregos activity` (S67-02, ADR 0154 §2-3, §9): the live tree of what runs, colour never alone.
+"""`tranibor activity` (S67-02, ADR 0154 §2-3, §9): the live tree of what runs, colour never alone.
 
 The API is faked with respx; every entry the fake serves is validated against `openapi.yaml` (`contract`).
 """
@@ -405,7 +405,7 @@ def test_a_stream_that_cannot_encode_the_separators_degrades_to_ascii(
     raw = io.BytesIO()
     stream = io.TextIOWrapper(raw, encoding="ascii", write_through=True)
     monkeypatch.setattr(sys, "stdout", stream)
-    monkeypatch.setattr(sys, "argv", ["choregos", "activity"])
+    monkeypatch.setattr(sys, "argv", ["tranibor", "activity"])
     with pytest.raises(SystemExit) as stopped:
         main()
     assert stopped.value.code in (0, None)

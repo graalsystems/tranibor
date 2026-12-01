@@ -12,7 +12,7 @@ spec:
       restartPolicy: Never
       containers:
         - name: seed
-          image: local/choregos-api:demo
+          image: local/tranibor-api:demo
           imagePullPolicy: Never
           workingDir: /app
           command: ["python", "/demo/seed.py", "--start"]

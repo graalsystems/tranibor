@@ -78,7 +78,7 @@ async def _organisation(client: AsyncClient) -> None:
     reference, and what the organisation allows without a human decision."""
     for body in (
         {"name": "directory", "kind": "identity", "type": "entra",
-         "config": {"tenant_id": "acme", "client_id": "choregos"},
+         "config": {"tenant_id": "acme", "client_id": "tranibor"},
          "secret_refs": {"client_secret": "env:CONNECTOR_E2E_KEY_DIRECTORY"}},
         {"name": "devices", "kind": "mdm", "type": "demo",
          "secret_refs": {"api_key": "env:CONNECTOR_E2E_KEY_FLEET"}},

@@ -1,5 +1,10 @@
 # 0133 — A plugin ships an assistant; an organisation installs it and publishes it to an audience
 
+> **Amended by [ADR 0236](0236-every-member-can-ask-a-house-assistant-installed-started.md)** (2026-11-30): §5 (an audience may be the reserved `@members`) and §7 (the core ships one bundled house assistant, still with no business vocabulary).
+
+> **Enforced (S63-39, 2026-11-30)**: point 6 holds for every tool call of a discussion, not only connector
+> calls: one booking path writes the `assistant_reads` line ([ADR 0235](0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md), point 4).
+
 - **Status**: accepted, 2026-11-11 (product owner's review of the same day; proposed 2026-11-10)
 - **Concerns**: `packages/contracts/schemas/plugin.schema.json` (`contents.assistants`), a new
   `assistant.schema.json`, `choregos_core.plugins` (`load_directory`, `_declared_refs`), the plugin

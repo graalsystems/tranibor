@@ -137,16 +137,21 @@ async def list_member_linked_accounts(
 async def declare_member_linked_account(
     org: str, user_id: str, body: LinkedAccountDeclare, session: Db, principal: Me
 ) -> LinkedAccountDto:
-    """Declares the member's account on an instance, replacing their link there: NOT verified."""
+    """Declares the member's account on an instance, replacing their link there: NOT verified. Without
+    `external_id`, the forge's public profile of `login` gives it (and the login's spelling)."""
     organisation = await _organisation_member(session, principal, org, user_id)
+    base_url = service.base_url_for(body.provider, body.base_url)
+    external_id, login = body.external_id, body.login.strip()
+    if external_id is None:
+        external_id, login = await service.resolve_login(
+            session, organisation, body.provider, base_url, login
+        )
     row = await service.declare(
         session,
         principal,
         organisation.id,
         user_id,
-        service.Declared(
-            body.provider, service.base_url_for(body.provider, body.base_url), body.external_id, body.login
-        ),
+        service.Declared(body.provider, base_url, external_id, login),
     )
     return _dto(organisation.slug, row)
 

@@ -24,7 +24,7 @@ spec:
     matchExpressions:
       - key: app.kubernetes.io/name
         operator: NotIn
-        # Either value of each name (ADR 0226, R9b: `global.labelValues`).
+        # Either value of each name (ADR 0226, R9b: `global.labelValues`); former name, read until 0.32.0 (ADR 0226).
         values: [tranibor-runner, choregos-runner, tranibor-egress, choregos-egress, tranibor-buildkitd, choregos-buildkitd{{ if $outpostsDoor }}, tranibor-outposts-door, choregos-outposts-door{{ end }}]
   policyTypes: ["Egress"]
   egress:
@@ -257,7 +257,7 @@ call them by design (the model, the memory's MCP), with a per-run key.
 */}}
 {{- $stores := list }}
 {{- if .Values.global.database.embedded }}
-{{- /* The platform's own clients under either value of their name (ADR 0226, R9b); the release's
+{{- /* The platform's own clients under either value of their name (ADR 0226, R9b; former name, read until 0.32.0 (ADR 0226)); the release's
        (`-litellm`, `-temporal`) keep theirs. */}}
 {{- $pgClients := list "tranibor-api" "choregos-api" "tranibor-orchestrator" "choregos-orchestrator" "choregos-litellm" "tranibor-outposts-door" "choregos-outposts-door" "tranibor-trace-drift" "choregos-trace-drift" "tranibor-backup" "choregos-backup" "tranibor-restore" "choregos-restore" }}
 {{- /* The embedded Temporal in `server` mode keeps its state in this PostgreSQL (ADR 0195): without

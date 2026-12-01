@@ -45,6 +45,7 @@ from tranibor_core.egress_gate import (
     parse_target,
 )
 from tranibor_core.hosted import NATIVE_SIDECARS_MIN, kubernetes_version
+from tranibor_core.runtime_class import executor_runtime_refusal
 
 from . import kube
 from .kube import KubeApi, KubeApiError, KubeConfigError
@@ -335,6 +336,16 @@ async def check_runtime_class(api: KubeApi, settings: Settings) -> Result:
             Status.NOT_APPLICABLE,
             "no RuntimeClass named (`global.runner.runtimeClass`): the cluster's default runtime",
             why,
+        )
+    if (refusal := executor_runtime_refusal(settings.executor, settings.runtime_class)) is not None:
+        return Result(
+            "runtime-class",
+            "RuntimeClass",
+            Status.FAIL,
+            refusal,
+            why,
+            "set `global.runner.runtimeClass` to a runc or Kata class, or leave it unset, or set "
+            "`global.runner.executor: k8s_job`",
         )
     if await api.get(f"/apis/node.k8s.io/v1/runtimeclasses/{settings.runtime_class}") is not None:
         return Result("runtime-class", "RuntimeClass", Status.OK, f"`{settings.runtime_class}` exists", why)

@@ -97,9 +97,9 @@ describe("the flat map: the layout (S21-07)", () => {
 
   it("every kind of actor is painted with the console's tokens, and said in so many words", () => {
     for (const { border, fill, text } of Object.values(KIND_COLOURS)) {
-      expect(text).toMatch(/^var\(--choregos-[a-z0-9-]+\)$/);
-      expect(border).toMatch(/^var\(--choregos-[a-z0-9-]+\)$/);
-      expect(fill).toMatch(/^var\(--choregos-[a-z0-9-]+\)$/);
+      expect(text).toMatch(/^var\(--tranibor-[a-z0-9-]+\)$/);
+      expect(border).toMatch(/^var\(--tranibor-[a-z0-9-]+\)$/);
+      expect(fill).toMatch(/^var\(--tranibor-[a-z0-9-]+\)$/);
     }
     expect(["agent", "human", "system", "train", "wait", "terminal"].map(actorKind)).toEqual([
       "agent",

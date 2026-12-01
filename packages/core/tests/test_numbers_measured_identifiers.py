@@ -64,7 +64,7 @@ def test_a_memo_citing_an_identifier_beside_measured_amounts_passes_when_the_wor
 
 
 WORKFLOW = """\
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata: {{name: memo, version: 1}}
 actors:

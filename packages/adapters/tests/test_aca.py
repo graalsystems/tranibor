@@ -293,7 +293,7 @@ async def test_no_tag_name_carries_a_character_refused_by_arm() -> None:
     job = spec()
     # Caller labels in the k8s style: they too must be translated.
     job.labels = {
-        "app.kubernetes.io/name": "choregos",
+        "app.kubernetes.io/name": "tranibor",
         "choregos/stage": "implement",
         "carefree": "ok",
     }
@@ -307,7 +307,7 @@ async def test_no_tag_name_carries_a_character_refused_by_arm() -> None:
     # The translation keeps the meaning: a `/` becomes `_`, the rest is intact.
     assert tags["choregos_run-id"] == job.run_id
     assert tags["choregos_project"] == job.project_slug
-    assert tags["app.kubernetes.io_name"] == "choregos"
+    assert tags["app.kubernetes.io_name"] == "tranibor"
     assert tags["choregos_stage"] == "implement"
     assert tags["carefree"] == "ok"
 

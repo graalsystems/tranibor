@@ -2,9 +2,9 @@
 """The reads journal of an assistant (S63-16, ADR 0133 point 6): one line per tool call of its conversations.
 
 A line says who the assistant read for, through which need and operation, about which subject and when:
-never what it read. The one place conversation tool calls are booked (`_book_the_tool_call`) writes it, in
-the same transaction as the call's own booking. `assistant:audit` reads the journal, filtered by subject,
-user, need and period and paginated by keyset (the journal can be long: no page is loaded whole).
+never what it read. The one place conversation tool calls are booked (`conversation_booking.book_call`)
+writes it, in the same transaction as the call's own booking. `assistant:audit` reads the journal, filtered
+by subject, user, need and period and paginated by keyset (the journal can be long: no page is loaded whole).
 """
 
 from __future__ import annotations
@@ -53,19 +53,28 @@ def subject_of_call(record: AgentSessionRecord, body: Any) -> tuple[str, str] | 
 
 
 async def journal_read(
-    session: AsyncSession, record: AgentSessionRecord, connector_name: str, operation: str, body: Any
+    session: AsyncSession,
+    record: AgentSessionRecord,
+    connector_name: str,
+    operation: str,
+    body: Any,
+    *,
+    need: str | None = None,
+    subject: tuple[str, str] | None = None,
 ) -> None:
-    """Writes the line of one tool call of an assistant's conversation; nothing for any other session."""
+    """Writes the line of one tool call of an assistant's conversation; nothing for any other session.
+    `need` and `subject` are given by a call that is not a connector's (a knowledge or memory tool, S63-41):
+    a connector's need is the one it is bound under, its subject the one its result carries."""
     if record.kind != "conversation" or not record.installation_id or not record.user_id:
         return
-    subject = subject_of_call(record, body)
+    subject = subject or subject_of_call(record, body)
     session.add(
         AssistantRead(
             org_id=record.org_id,
             installation_id=record.installation_id,
             user_id=record.user_id,
             conversation_id=record.id,
-            need=await need_of(session, record.installation_id, connector_name, operation),
+            need=need or await need_of(session, record.installation_id, connector_name, operation),
             operation=operation,
             subject_type=subject[0] if subject else None,
             subject_key=subject[1] if subject else None,

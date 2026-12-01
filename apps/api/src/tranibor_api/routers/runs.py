@@ -126,7 +126,7 @@ async def run_events(
     """The run's ACP log, oldest first (the order of `seq`), one page at a time (ADR 0206). Over SSE,
     the stored events are sent in chunks and then the live ones, resuming after `Last-Event-ID` (S6-04).
 
-    A client that follows the log (`choregos live`, the console) passes `after_seq` for what it has not
+    A client that follows the log (`tranibor live`, the console) passes `after_seq` for what it has not
     read and `cursor` for the rest of that read: the cursor is stable while events are appended.
     """
     run, _ = await _run(session, id, principal)

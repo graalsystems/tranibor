@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { PageMeta } from "@choregos/contracts/api";
+import type { PageMeta } from "@tranibor/contracts/api";
 
 /**
  * Pages a mock list the way the API does (ADR 0206): the rows in the order the server reads them,

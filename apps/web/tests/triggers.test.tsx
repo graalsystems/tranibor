@@ -22,7 +22,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
 
 const trigger = (name: string, extra: Partial<Trigger> = {}): Trigger => ({
   name,
-  url: `https://choregos.example/api/v1/webhooks/triggers/acme/desk/${name}`,
+  url: `https://tranibor.example/api/v1/webhooks/triggers/acme/desk/${name}`,
   title: "{/summary}",
   workflow: null,
   key: null,
@@ -69,7 +69,7 @@ describe("a project's HTTP triggers (S56-02)", () => {
     expect(incident).toHaveTextContent("workflow incident");
     expect(incident).toHaveTextContent("token set");
     expect(within(incident).getByTestId("trigger-url-incident")).toHaveTextContent(
-      "POST https://choregos.example/api/v1/webhooks/triggers/acme/desk/incident",
+      "POST https://tranibor.example/api/v1/webhooks/triggers/acme/desk/incident",
     );
     const signed = screen.getByTestId("trigger-signed");
     expect(signed).toHaveTextContent("the project's routing");

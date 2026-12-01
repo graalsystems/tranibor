@@ -68,7 +68,7 @@ describe("the documentation's pages and the screens that point to them (S62-11)"
   });
 
   it("the base is an http(s) address without its trailing slash, else the public site", () => {
-    expect(docsBase("https://docs.intranet.example/choregos/")).toBe("https://docs.intranet.example/choregos");
+    expect(docsBase("https://docs.intranet.example/tranibor/")).toBe("https://docs.intranet.example/tranibor");
     expect(docsBase("javascript:alert(1)")).toBe(DEFAULT_DOCS_URL);
     expect(docsBase(undefined)).toBe(DEFAULT_DOCS_URL);
     expect(docsUrl(null, "")).toBe(`${DOCUMENTATION}/`);
@@ -83,11 +83,11 @@ describe("Help and Learn more", () => {
   });
 
   it("Help opens the documentation's home of this instance, in a new tab, reachable by keyboard", async () => {
-    vi.mocked(api.edition).mockResolvedValue({ ...EDITION, docs_url: "https://docs.intranet.example/choregos" });
+    vi.mocked(api.edition).mockResolvedValue({ ...EDITION, docs_url: "https://docs.intranet.example/tranibor" });
     render(wrap(<HelpEntry />));
     const help = screen.getByRole("link", { name: /^Help/ });
     expect(help).toHaveAttribute("href", `${DOCUMENTATION}/`);
-    await waitFor(() => expect(help).toHaveAttribute("href", "https://docs.intranet.example/choregos/"));
+    await waitFor(() => expect(help).toHaveAttribute("href", "https://docs.intranet.example/tranibor/"));
     expect(help).toHaveAttribute("target", "_blank");
     expect(help).toHaveAccessibleName("Help, documentation, opens in a new tab");
     expect(help.querySelector("svg")).not.toBeNull();
@@ -103,11 +103,11 @@ describe("Help and Learn more", () => {
   });
 
   it("a page's header points to the screen's page; a screen the documentation does not cover has none", async () => {
-    vi.mocked(api.edition).mockResolvedValue({ ...EDITION, docs_url: "https://docs.intranet.example/choregos" });
+    vi.mocked(api.edition).mockResolvedValue({ ...EDITION, docs_url: "https://docs.intranet.example/tranibor" });
     pathname.current = "/p/billing-api/workflows/hotfix";
     const { unmount } = render(wrap(<PageHeader title="Hotfix" />));
     await waitFor(() =>
-      expect(screen.getByTestId("learn-more")).toHaveAttribute("href", "https://docs.intranet.example/choregos/use/workflows"),
+      expect(screen.getByTestId("learn-more")).toHaveAttribute("href", "https://docs.intranet.example/tranibor/use/workflows"),
     );
     expect(screen.getByTestId("learn-more")).toHaveAccessibleName("Learn more, documentation, opens in a new tab");
     unmount();

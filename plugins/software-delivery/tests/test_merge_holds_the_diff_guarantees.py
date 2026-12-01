@@ -265,7 +265,7 @@ def test_the_process_view_says_which_reading_a_step_carries() -> None:
 
 # ───────────────────────── the validator ─────────────────────────
 
-WORKFLOW = """apiVersion: choregos/v1
+WORKFLOW = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: {{ name: delivery, version: 1 }}
 actors:

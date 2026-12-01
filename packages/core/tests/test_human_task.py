@@ -7,7 +7,7 @@ import pytest
 from tranibor_core.dsl import parse_workflow, to_process
 
 BADGE = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: onboarding

@@ -256,7 +256,7 @@ class FakeApi:
 async def test_the_walk_reads_every_project_page_and_keeps_the_window() -> None:
     api = FakeApi()
     rows, found = await report(
-        "https://choregos.test", "acme", "op-token", 30, now=NOW, transport=httpx.MockTransport(api.handler)
+        "https://tranibor.test", "acme", "op-token", 30, now=NOW, transport=httpx.MockTransport(api.handler)
     )
     assert "/work-items/w-old/runs" not in api.seen, "a work item closed before the window is not opened"
     assert "/runs/run-older/access" not in api.seen and "/runs/run-going/access" not in api.seen
@@ -278,7 +278,7 @@ def test_the_command_prints_the_table_and_never_the_token(
     api = FakeApi()
     monkeypatch.setenv("ROUND_TRIPS_TOKEN", "op-secret-token")
     code = main(
-        ["--api", "https://choregos.test", "--org", "acme", "--token-env", "ROUND_TRIPS_TOKEN", "--json"],
+        ["--api", "https://tranibor.test", "--org", "acme", "--token-env", "ROUND_TRIPS_TOKEN", "--json"],
         transport=httpx.MockTransport(api.handler),
     )
     out = capsys.readouterr()
@@ -293,7 +293,7 @@ def test_the_command_without_a_token_refuses(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.delenv("TRANIBOR_TOKEN", raising=False)
-    assert main(["--api", "https://choregos.test", "--org", "acme"]) == 2
+    assert main(["--api", "https://tranibor.test", "--org", "acme"]) == 2
     assert "no token: set TRANIBOR_TOKEN" in capsys.readouterr().err
 
 

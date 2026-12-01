@@ -62,7 +62,7 @@ def test_each_role_renders_the_plugin_s_complete_prompt(role: str) -> None:
 def test_a_workflow_naming_a_plugin_role_finds_its_playbook() -> None:
     _, report = parse_workflow(
         """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: repair, version: 1 }
 states:

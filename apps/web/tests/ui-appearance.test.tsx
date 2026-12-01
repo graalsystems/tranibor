@@ -42,8 +42,8 @@ describe("the console's primitives", () => {
     );
     const title = screen.getByRole("heading", { level: 1, name: "Projects" });
     // The weight is the title role of the theme (ADR 0064), 600 (semibold) by default (`theme.css`).
-    expect(title).toHaveClass("text-2xl", "font-(--choregos-font-title-weight)");
-    expect(tokensOfMode("dark").get("--choregos-font-title-weight")).toBe("600");
+    expect(title).toHaveClass("text-2xl", "font-(--tranibor-font-title-weight)");
+    expect(tokensOfMode("dark").get("--tranibor-font-title-weight")).toBe("600");
     expect(title.className).not.toMatch(/font-bold|font-mono|font-display|text-4xl|text-5xl/);
   });
 

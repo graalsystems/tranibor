@@ -14,7 +14,7 @@ from tranibor_core.carriers import boarding_env as train_env
 from tranibor_core.dsl import load_template
 from tranibor_software_delivery.train.dsl import train_after_merge
 
-STUDY = """apiVersion: choregos/v1
+STUDY = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: study, version: 1 }
 actors:
@@ -31,7 +31,7 @@ transitions:
   - { id: t-merge, from: pr_open, to: merged, by: platform, does: merge_pr, gates: [ci_green] }
 """
 
-DELIVERY = """apiVersion: choregos/v1
+DELIVERY = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: delivery, version: 1 }
 actors:

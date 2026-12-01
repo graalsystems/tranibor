@@ -39,7 +39,7 @@ const NAMED_GATES_MAX = 3;
  * described under the map (`aria-live`).
  */
 /** What a dragged state carries: its name, nothing a page outside the map would understand. */
-const DRAG_TYPE = "application/x-choregos-state";
+const DRAG_TYPE = "application/x-tranibor-state";
 
 export function WorkflowMap({
   graph,
@@ -109,7 +109,7 @@ export function WorkflowMap({
         style={{
           borderLeftColor: colour.border,
           borderLeftStyle: "solid",
-          outline: lit.has(id) ? "2px solid var(--choregos-focus)" : undefined,
+          outline: lit.has(id) ? "2px solid var(--tranibor-focus)" : undefined,
         }}
         onMouseEnter={() => setHover(id)}
         onMouseLeave={() => setHover(null)}

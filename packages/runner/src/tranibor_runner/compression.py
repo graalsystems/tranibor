@@ -72,7 +72,7 @@ def wanted(stage_input: StageInput) -> bool:
 def proxy_home(stage_input: StageInput) -> Path:
     """The proxy's `$HOME` and working directory: outside the workspace and the agent's `$HOME`.
     headroom writes there even with `--stateless` (its logs, onnxruntime's cache)."""
-    home = Path(tempfile.gettempdir()) / f"choregos-{stage_input.run_id}-headroom"
+    home = Path(tempfile.gettempdir()) / f"tranibor-{stage_input.run_id}-headroom"
     home.mkdir(parents=True, exist_ok=True)
     return home
 

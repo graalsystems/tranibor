@@ -4,7 +4,7 @@
  * without a pattern (`apps/api/.../services/broker.py`, `tools_of_selection`): "every tool" is `*`,
  * written. Every place that shows a server's tools says so with this one helper (S51-07).
  */
-import type { AgentToolGrant } from "@choregos/contracts/api";
+import type { AgentToolGrant } from "@tranibor/contracts/api";
 
 export const NO_TOOL_LABEL = "no tool — name tools, or * for all";
 

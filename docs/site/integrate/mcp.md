@@ -46,7 +46,11 @@ and `2025-03-26`.
 | `list_projects` | the projects you can read, with their console links | `mcp:read` |
 | `describe_workflow` | a project's states and transitions, and who performs each one | `mcp:read` |
 | `search_work_items` | work items by text, by state, or only those waiting for a person | `mcp:read` |
-| `get_work_item` | a work item's state, recent timeline and pending decision, with its link | `mcp:read` |
+| `get_work_item` | a work item's state, recent timeline and pending decision, its runs (workflow, state, stage, waiting since) and its artefacts and handed files (name, kind, size), with its link | `mcp:read` |
+| `whats_waiting` | what waits for **you** in this organisation: the steps you may answer, the actions you may approve, the proposals of your conversations; longest wait first, each with what, since when and its link | `mcp:read` |
+| `project_overview` | one project at a glance: work items by state, waiting decisions, stale items (no event for 14 days) and this month's spend against the project's budget | `mcp:read` |
+| `read_artifact` | one artefact's content: text as it is, a PDF, Word, Excel or PowerPoint file converted to text; at most 12000 characters with a marker where it is cut; `name@3` for an older revision; pictures and videos hold no text | `mcp:read` |
+| `whats_changed` | what happened since a moment (a date, a time or `24h`, `7d`; seven days by default), newest first: of one work item (its timeline), of one project, or of every project you read; bounded by `limit` | `mcp:read` |
 | `summarize_run` | one agent run: stage, backend, model, status, cost, summary | `mcp:read` |
 | `list_pending_decisions` | what waits for a person, with the link where it is decided | `mcp:read` |
 | `get_pending_decision` | what waits for **your** decision: the list, or one request's full context (question, form, work item, the draft already made, its link) | `mcp:read` |
@@ -247,3 +251,6 @@ The full list of answers is in [Error codes](../reference/errors.md#the-mcp-door
 - [Use assistants from claude.ai and your own application](assistants.md), the same door for the assistants you may talk to.
 - [Start a workflow over A2A](a2a.md), for an application or another agent rather than an assistant.
 - [The CLI](../cli/install.md) and [the REST API](rest.md), for your own scripts.
+- The other direction, an MCP server that Tranibor's agents call: [Give agents tools](../build/tools.md),
+  and [Write a generic MCP server](../build/generic-mcp-servers.md) for one that any provider can
+  implement.

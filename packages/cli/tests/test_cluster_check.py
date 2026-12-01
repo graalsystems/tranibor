@@ -194,6 +194,19 @@ async def test_a_runtime_class_the_cluster_lacks_fails_and_lists_the_ones_it_has
     assert (await run(cluster))["runtime-class"].status is Status.NOT_APPLICABLE
 
 
+@pytest.mark.parametrize("runtime_class", ["gvisor", "runsc"])
+async def test_tekton_under_gvisor_fails_even_where_the_class_exists(runtime_class: str) -> None:
+    """#2361: the class exists, and Tekton's steps still fail under it."""
+    cluster = FakeCluster()
+    cluster.runtime_classes = [runtime_class]
+    result = (await run(cluster, executor="tekton", runtime_class=runtime_class))["runtime-class"]
+    assert result.status is Status.FAIL
+    assert "#2361" in result.detail and "global.runner.executor: k8s_job" in result.fix
+    assert (await run(cluster, executor="k8s_job", runtime_class=runtime_class))["runtime-class"].status is (
+        Status.OK
+    )
+
+
 async def test_no_default_storage_class_fails() -> None:
     cluster = FakeCluster()
     cluster.storage_classes = {"gp3": False}

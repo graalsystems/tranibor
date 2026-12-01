@@ -50,7 +50,7 @@ from typing import cast
 # The window of the 0.21 renames closed with 0.23.0 and its aliases were removed in S45-49; the
 # release constant they cited went with them. A future external alias passes its own release.
 
-_MARKER = "__choregos_aliases__"
+_MARKER = "__tranibor_aliases__"
 
 
 def _former_name(module: str, old: str, new: str, removed_in: str | None) -> property:

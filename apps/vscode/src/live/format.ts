@@ -3,7 +3,7 @@
  * The figures of a node: `elapsed · tokens · cost`. A figure the platform does not know is `—`, never 0
  * (ADR 0141 §2): `spend: null` means the gateway could not say.
  */
-import type { ActivityEntry } from "@choregos/contracts/api";
+import type { ActivityEntry } from "@tranibor/contracts/api";
 
 export const UNKNOWN = "—";
 
