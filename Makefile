@@ -89,6 +89,10 @@ catalogues-record:  ## A maintainer, WITH network and GITHUB_TOKEN: re-record th
 plugins-lock:  ## A maintainer, WITH network and cosign v3 (COSIGN=<path>): refresh plugins/offline/ and its plugins.lock
 	$(UV) run python -m tools.plugins.update_lock --cosign $(or $(COSIGN),cosign)
 
+.PHONY: plugins-build
+plugins-build:  ## No network: pack the plugins of plugins/ the core ships (ask) into plugins/offline/ and lock them
+	$(UV) run python -m tools.plugins.update_lock --build ask
+
 .PHONY: plugins-check
 plugins-check:  ## No network: the archives of plugins/offline/ are what plugins.lock says
 	$(UV) run python -m tools.plugins.update_lock --check

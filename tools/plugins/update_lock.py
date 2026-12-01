@@ -5,6 +5,7 @@
     uv run python -m tools.plugins.update_lock --check    # no network: the archives match the lock (CI)
     uv run python -m tools.plugins.update_lock --plugin software-delivery@1.3.0   # move one plugin
     uv run python -m tools.plugins.update_lock --cosign ~/bin/cosign-v3.1.3   # a cosign v3 elsewhere
+    uv run python -m tools.plugins.update_lock --build ask   # no network: pack a plugin of this repository
 
 The built-in agents left the core for their own repository (plan 2026-10-27, Decision 6).
 The core still runs offline — the tests, `make demo`, `TRANIBOR_FAKES=1`, `docker compose up` — because
@@ -24,6 +25,13 @@ Verifying needs **cosign v3** (`COSIGN_MINIMUM`; written against v3.1.3): the so
 which cosign v2 does not find (`no signatures found`). The tool refuses an older binary before any pull;
 `--cosign` names another one.
 
+A plugin the core itself ships (`plugins/<name>/`, ADR 0236: the house assistant `ask`) is not
+published: `--build <name>` packs its directory reproducibly into
+`plugins/offline/<name>-<version>.tar.gz` and locks it with `source: plugins/<name>` and no signature
+(nothing was pulled, so nothing was verified: the lock says so). The check then also proves the archive is
+the directory's byte for byte, so a change to the source that is not packed fails CI; a refresh leaves
+such an entry alone.
+
 The lock is what `tranibor_core.plugins.sources.read_lock` reads (`plugins: {name: {version, digest}}`)
 plus where each archive came from: an offline directory that holds a lock refuses any plugin not in it
 or with another digest.
@@ -37,12 +45,13 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import yaml
-from tranibor_core.plugins import PluginError, opened
+from tranibor_core.plugins import PluginError, opened, pack
 from tranibor_core.plugins.sources import (
     INDEX_MEDIA_TYPE,
     LOCK,
@@ -80,6 +89,11 @@ class Locked:
     artifact: str
     file: str
     signature: str
+
+    @property
+    def local(self) -> Path | None:
+        """The directory of this repository the archive is packed from; None for a published plugin."""
+        return ROOT / self.source if self.source == f"plugins/{self.name}" else None
 
     def entry(self) -> dict[str, str]:
         return {
@@ -137,6 +151,8 @@ def problems(directory: Path = OFFLINE) -> list[str]:
         if not path.is_file():
             found.append(f"{entry.name}: {entry.file} is missing")
             continue
+        if (source := entry.local) is not None:
+            found += _stale(entry, source, path)
         try:
             with opened(path) as plugin:
                 if (plugin.name, plugin.version) != (entry.name, entry.version):
@@ -150,6 +166,47 @@ def problems(directory: Path = OFFLINE) -> list[str]:
         except PluginError as exc:
             found.append(f"{entry.file}: {exc}")
     return found
+
+
+def _stale(entry: Locked, source: Path, archive: Path) -> list[str]:
+    """What makes the archive of a plugin of this repository differ from its directory; empty when equal."""
+    if not source.is_dir():
+        return [f"{entry.name}: {entry.source} is missing, the archive has no source"]
+    with tempfile.TemporaryDirectory(prefix="tranibor-lock-") as tmp:
+        packed = Path(tmp) / entry.file
+        try:
+            pack(source, packed)
+        except PluginError as exc:
+            return [f"{entry.source}: {exc}"]
+        if packed.read_bytes() != archive.read_bytes():
+            return [f"{entry.file} is not {entry.source} packed: run `make plugins-build`"]
+    return []
+
+
+def build(directory: Path, name: str) -> Locked:
+    """Packs `plugins/<name>` into the offline directory and returns its lock entry (no network)."""
+    source = ROOT / "plugins" / name
+    if not (source / "plugin.yaml").is_file():
+        raise SystemExit(f"plugins/{name}/plugin.yaml: no such plugin in this repository")
+    file = f"{name}.tar.gz.part"
+    staged = directory / f".{file}"
+    try:
+        plugin = pack(source, staged)
+        if plugin.name != name:
+            raise SystemExit(f"plugins/{name} is the plugin `{plugin.name}`: its directory carries its name")
+        final = directory / f"{name}-{plugin.version}.tar.gz"
+        staged.replace(final)
+    finally:
+        staged.unlink(missing_ok=True)
+    return Locked(
+        name,
+        str(plugin.version),
+        plugin.digest,
+        f"plugins/{name}",
+        "",
+        final.name,
+        f"none, packed from plugins/{name} of this repository (nothing pulled, nothing verified)",
+    )
 
 
 def cosign_problem(binary: str) -> str | None:
@@ -233,6 +290,12 @@ async def _refresh(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0] if __doc__ else None)
     parser.add_argument("--check", action="store_true", help="no network: the archives match the lock")
+    parser.add_argument(
+        "--build",
+        action="append",
+        default=[],
+        help="name of a plugin of plugins/ to pack and lock (no network)",
+    )
     parser.add_argument("--plugin", action="append", default=[], help="name[@version] to add or move")
     parser.add_argument("--no-verify", action="store_true", help="skip the cosign signature check")
     parser.add_argument("--directory", type=Path, default=OFFLINE)
@@ -250,10 +313,28 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{where}: lock and archives agree")
         return 1 if found else 0
     _, locked = read(directory) if (directory / LOCK).is_file() else (INDEX, {})
+    if args.build:
+        built = {name: build(directory, name) for name in args.build}
+        for name, entry in built.items():
+            if name in locked and locked[name].file != entry.file:
+                (directory / locked[name].file).unlink(missing_ok=True)
+            print(f"{name} {entry.version}: {entry.digest} (packed here)")
+        write(directory, read(directory)[0] if (directory / LOCK).is_file() else INDEX, {**locked, **built})
+        return 0
+    local = [
+        spec
+        for spec in args.plugin
+        if (held := locked.get(str(spec).partition("@")[0])) is not None and held.local is not None
+    ]
+    if local:
+        print(
+            f"✗ {', '.join(local)}: packed from this repository, not published: use --build", file=sys.stderr
+        )
+        return 1
     # `--plugin` moves the plugins it names and leaves the others as locked; without it, every locked
     # plugin is pulled again at its version.
     wanted: dict[str, str | None] = (
-        {} if args.plugin else {name: entry.version for name, entry in locked.items()}
+        {} if args.plugin else {n: e.version for n, e in locked.items() if e.local is None}
     )
     for spec in args.plugin:
         name, _, version = str(spec).partition("@")
