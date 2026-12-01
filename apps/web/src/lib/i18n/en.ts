@@ -15,6 +15,21 @@ export const en = {
   "ask.thinking": "Thinking…",
   "ask.empty": "Ask a question about your work. Answers come with their sources.",
   "ask.openFullPage": "Open full page",
+  "askReach.title": "What Ask can read",
+  "askReach.intro": "Ask searches every knowledge base the person asking can read, except the ones hidden from it below.",
+  "askReach.warning": "Permissions are per base, not per document: anyone who can read a base can have any of its documents quoted by Ask. Put sensitive documents in a restricted base.",
+  "askReach.limit": "Ask searches at most {n} bases per question and says which ones it left out.",
+  "askReach.base": "Base",
+  "askReach.audience": "Who can read it",
+  "askReach.hidden": "Hidden from Ask",
+  "askReach.audienceOrg": "Everyone in the organisation",
+  "askReach.audienceRestricted": "Only the people and groups granted a role",
+  "askReach.audienceGroups": "Groups: {names}",
+  "askReach.audienceProjects": "Projects: {names}",
+  "askReach.granted": "Granted: {names}",
+  "askReach.empty": "No knowledge base yet.",
+  "askReach.adminOnly": "Only an organisation administrator sees what Ask can read.",
+  "askReach.saveFailed": "The change was refused: {reason}",
 } as const;
 
 export type MessageKey = keyof typeof en;
