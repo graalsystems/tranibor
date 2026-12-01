@@ -17,6 +17,8 @@ directly.
 
 from __future__ import annotations
 
+import re
+
 from ..db.models import Project
 from ..rbac import Permission, Principal
 
@@ -42,9 +44,18 @@ def notes_of(principal: Principal, org_slug: str, project: Project) -> str | Non
     return (project.assistant_notes or "").strip() or None
 
 
+#: Every block the notes sit inside, inside out: their fence, the focus card, the tool result.
+#: A copy in the text, in any case or spacing, is broken so it cannot close a block.
+_ENCLOSING = re.compile(rf"<\s*(/?)\s*({FENCE}|focus_card|platform_result)", re.IGNORECASE)
+#: The sentence that opens every block of data; a copy in the notes would pose as the door's own label.
+_SENTINEL = re.compile(r"What follows was written by people or agents", re.IGNORECASE)
+
+
 def fenced(notes: str) -> str:
-    """The notes inside their fence; a copy of the fence tags in the text is broken so it cannot close it."""
-    safe = notes.replace(f"</{FENCE}", f"< /{FENCE}").replace(f"<{FENCE}", f"< {FENCE}")
+    """The notes inside their fence; a copy of the fence, of the card or of the result tags in the text is
+    broken (`< /focus_card`), and so is the door's data sentence, so none can close or fake a block."""
+    safe = _ENCLOSING.sub(lambda m: f"< {m.group(1)}{m.group(2)}", notes)
+    safe = _SENTINEL.sub("What follows was written by people or agents (quoted)", safe)
     return f"{LABEL}\n<{FENCE}>\n{safe}\n</{FENCE}>"
 
 

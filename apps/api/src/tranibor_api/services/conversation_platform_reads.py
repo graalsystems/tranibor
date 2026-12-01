@@ -154,7 +154,10 @@ async def call(
         return f"error: {refused}"
     text = _without_restricted(text, structured)
     if len(text) > RESULT_MAX:
-        text = text[:RESULT_MAX] + "\n[truncated]"
+        text = text[:RESULT_MAX]
+        if text.count("<project_notes>") > text.count("</project_notes>"):
+            text += "\n</project_notes>"  # a cut never leaves the owners' notes fence open
+        text += "\n[truncated]"
     return f'<platform_result source="platform:{tool.name}">\n{DATA_LINE}\n{text}\n</platform_result>'
 
 
