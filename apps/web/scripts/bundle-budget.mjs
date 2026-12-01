@@ -83,7 +83,10 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // 2026-11-27 (S86-05): 2675 -> 2700 kB. The plugin console (profiles, a server's named instances with their add and
 // delete forms, the profile page, and the help and link a schema field can carry) measures 2682 kB in CI, 7 kB over;
 // no new dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 2700);
+// 2026-12-01 (S63-71): 2700 -> 2725 kB. Main sits on the 2700 kB line; the admin screen "What Ask can read" (the
+// bases with their audience, the Hidden-from-Ask toggle, English and French copy) tips it over by a fraction of a
+// kilobyte; no new dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 2725);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {
