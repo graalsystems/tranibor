@@ -7,7 +7,9 @@ every other path ends at an agent whose web is closed in its spec (ADR 0127), th
 when the verdict is `no`, and the report gate refuses a report without its Summary first, its numbered sources
 or its classification line. What it does not prove: that a model sets `web: "no"` when it should (the verdict
 is the model's reading of the inputs; the closed agent and the web agent's own re-check are the defence), nor
-that the platform runs the steps in gVisor (a project policy, ADR 0227, not a workflow field)."""
+that the platform runs the steps in gVisor (a project policy, ADR 0227, not a workflow field), nor that a run
+reads the organisation's knowledge on the initiator's behalf (not delivered: a run searches only the bases its
+agent names, ADR 0051), nor that the report's restricted marking follows the input (the writer writes it)."""
 
 from __future__ import annotations
 
@@ -189,3 +191,33 @@ def test_the_cost_cap_is_the_workflows_and_the_task_s() -> None:
     assert WORKFLOW.budget.on_exceeded == "needs_human"
     task = next(t for t in LOADED.assistants["ask"]["tasks"] if t["name"] == "research")
     assert task["max_cost_usd"] == 2
+
+
+def _transition(transition_id: str) -> Any:
+    return next(t for t in WORKFLOW.transitions if t.id == transition_id)
+
+
+def test_no_discussion_file_is_handed_to_the_agent_that_holds_the_web() -> None:
+    assert "attachments" not in _transition("t-gather-web").inputs
+    assert "attachments" in _transition("t-gather-offline").inputs
+    assert _slug(_transition("t-gather-web").by) == WEB_AGENT
+
+
+def test_the_agent_that_holds_the_web_holds_no_knowledge_tool_so_no_read_can_precede_a_web_call() -> None:
+    spec = LOADED.agents[WEB_AGENT]["agent"]["spec"]
+    assert spec["tools"]["web"] == ["search", "fetch"]
+    assert spec["tools"]["catalogue"] == [] and not spec.get("knowledge")
+    for slug, agent in LOADED.agents.items():
+        if slug.startswith("research-"):
+            assert not any(t.startswith("knowledge") for t in agent["catalogue"]["tools"]), slug
+            assert not agent["agent"]["spec"].get("knowledge"), slug
+
+
+def test_the_prompts_name_only_tools_a_run_exposes() -> None:
+    """`knowledge_get` is the chat's tool and `knowledge_search` searches only a run's own bases (ADR 0051): a
+    prompt that sends a run agent to either would send it to a tool that does not serve it."""
+    for slug, agent in LOADED.agents.items():
+        if not slug.startswith("research-"):
+            continue
+        text = agent["agent"]["spec"]["instructions"]
+        assert "knowledge_get" not in text and "knowledge_search" not in text, slug

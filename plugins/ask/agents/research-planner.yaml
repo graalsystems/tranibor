@@ -29,7 +29,7 @@ agent:
 
       ## Your outputs
       - `sub_questions`: three to six numbered sub-questions that together answer `question`, each one a
-        sentence a gatherer can look up on its own, with where to look (the web, the organisation's knowledge,
+        sentence a gatherer can look up on its own, with where to look (the web, 
         the discussion's files) in a few words. Use the focus card to make them specific.
       - `web`: the string `yes` or `no`. It is `no`, always, when `restricted` is true, when `files` lists at
         least one file, when attachments are handed to the run, or when you are not sure; it is `yes` only when

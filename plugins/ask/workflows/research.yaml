@@ -9,9 +9,13 @@
 # - NO web when an input is restricted or a discussion file is present: the planner says `web: "no"` and the
 #   transition `t-route-*-offline` is then the only way on, to an agent whose web is closed (`web: []`,
 #   ADR 0127, enforced by the platform). The planner's flag is the model's reading of the inputs; the closed
-#   agent is what holds when it is wrong in the safe direction, and the web agent re-checks the inputs itself.
-# - Knowledge is read on the initiator's behalf (knowledge/on_behalf.py, ADR 0097); a restricted base taints
-#   the run (restricted.py, ADR 0114): the web is withdrawn and the report is marked restricted.
+#   agent is what holds when it is wrong in the safe direction, and the web agent re-checks the inputs itself (and is handed no file).
+# - Knowledge is NOT read by this workflow yet (partial, S63-76). A run searches only the bases its agent spec
+#   names (ADR 0051, `_tool_knowledge_search`), and a plugin cannot name the organisation's bases; the read on
+#   the initiator's behalf (knowledge/on_behalf.py, ADR 0097) and the taint that withdraws the web per call
+#   (ADR 0235/0238) are platform work. Until they land the stages are separated instead: the web gatherer holds
+#   the web and NO knowledge tool and NO attachment; the offline gatherer holds the attachments and NO web.
+#   So a restricted read can never precede a web call in one agent, because no agent has both.
 # - The cost cap is `budget.ticket_usd`, tightened by the task's `max_cost_usd` (assistants/ask.yaml); a run
 #   that spends it stops and waits for a person instead of going on.
 # - The runner class is the platform's: every agent run is sandboxed in gVisor in production (ADR 0222,
@@ -102,7 +106,8 @@ transitions:
     from: gather_web
     to: gathered
     by: web_gatherer
-    inputs: [sub_questions, attachments]
+    # No `attachments` here: a discussion file never reaches the agent that holds the web (ADR 0239 point 5).
+    inputs: [sub_questions]
     outputs: [notes]
     gates: [outputs_present]
     on_fail: { to: gather_web, max_attempts: 2, escalate_to: needs_human }
