@@ -43,8 +43,7 @@ describe("the Live tree", () => {
     const [entry] = items(tree, workItem?.node);
     expect(entry?.item.label).toBe("implement · coder");
     expect(entry?.item.description).toBe("4m 12s · 15k tok · $0.42");
-    const icon = entry?.item.iconPath as ThemeIcon;
-    expect(icon).toBeInstanceOf(ThemeIcon);
+    const icon = themeIcon(entry?.item.iconPath);
     expect(icon.id).toBe("sync~spin");
     expect(icon.color).toEqual(new ThemeColor("charts.blue"));
     expect(entry?.item.accessibilityInformation?.label).toBe(
@@ -65,7 +64,7 @@ describe("the Live tree", () => {
       const [project] = items(tree);
       const [workItem] = items(tree, project?.node);
       const [entry] = items(tree, workItem?.node);
-      expect((entry?.item.iconPath as ThemeIcon).id).toBe(look.icon);
+      expect(themeIcon(entry?.item.iconPath).id).toBe(look.icon);
       expect(entry?.item.accessibilityInformation?.label).toContain(`, ${look.word},`);
       expect(entry?.item.contextValue).toBe("run");
     },
@@ -165,3 +164,10 @@ describe("the extension, end to end on the fake API", () => {
     expect(extension.live.getChildren()).toEqual([]);
   });
 });
+
+/** The icon of a tree item, checked to be a `ThemeIcon` rather than cast to one. */
+function themeIcon(iconPath: unknown): ThemeIcon {
+  expect(iconPath).toBeInstanceOf(ThemeIcon);
+  if (!(iconPath instanceof ThemeIcon)) throw new Error("the item's icon is not a ThemeIcon");
+  return iconPath;
+}
