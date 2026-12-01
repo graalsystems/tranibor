@@ -45,7 +45,7 @@ from ..logging import get_logger
 from ..rbac import Permission
 from ..services import assistants as installations
 from ..services.assistant_access import holds
-from ..services.conversation_origin import origin_of
+from ..services.conversation_origin import bound_project_id, origin_of, writes_allowed
 from ..services.conversation_scope import (
     ORGANISATION,
     in_project,
@@ -214,8 +214,21 @@ async def _owned(ctx: Context, conversation_id: object, door: Door | None) -> Ag
         or (door is not None and record.installation_id != door.installation.id)
     ):
         raise ToolRefused(f"conversation `{conversation_id}` not found")
+    if not _within_token(ctx, record):
+        # Not found, as for a conversation of someone else: a token never reaches a discussion that was not
+        # opened under the same or a tighter restriction (no escalation through a console discussion, an
+        # unbound token's, or another project's).
+        raise ToolRefused(f"conversation `{conversation_id}` not found")
     ctx.target_org_id = record.org_id
     return record
+
+
+def _within_token(ctx: Context, record: AgentSessionRecord) -> bool:
+    """Whether the discussion's stored origin is at least as narrow as the caller's token (S63-48)."""
+    bound = ctx.caller.bound_project
+    if bound is not None and bound_project_id(record) != bound.id:
+        return False
+    return not ("mcp:write" not in ctx.caller.scopes and writes_allowed(record))
 
 
 async def _turn_in_flight(ctx: Context, record: AgentSessionRecord) -> bool:

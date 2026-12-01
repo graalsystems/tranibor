@@ -242,3 +242,81 @@ async def test_an_unbound_writer_leaves_no_restriction(
     upstream.model.say("Hello.")
     asked = await _call(client, str(created.json()["token"]), "ask_assistant", {"message": "Hi"})
     assert (await _record(asked["conversation_id"])).origin is None
+
+
+async def _writer(client: AsyncClient) -> str:
+    await as_user(client, EMAIL)
+    created = await client.post(
+        "/api/v1/me/tokens", json={"name": "wide", "scopes": ["mcp:read", "mcp:write"]}
+    )
+    return str(created.json()["token"])
+
+
+async def test_a_bound_token_cannot_continue_or_read_a_discussion_it_did_not_open(
+    client: AsyncClient,
+    installed: str,
+    project: dict[str, Any],
+    upstream: Upstream,
+) -> None:
+    await _second_project(client)
+    wide = await _writer(client)
+    upstream.model.say("Ok.")
+    opened = await _call(client, wide, "ask_assistant", {"assistant": ASSISTANT, "message": "Hi"})
+    assert (await _record(opened["conversation_id"])).origin is None
+    bound = await _bound(client, "northwind:billing-api", "mcp:read", "mcp:write")
+    for tool, arguments in (
+        (
+            "ask_assistant",
+            {"assistant": ASSISTANT, "message": "More", "conversation_id": opened["conversation_id"]},
+        ),
+        ("get_conversation", {"conversation_id": opened["conversation_id"]}),
+    ):
+        assert "not found" in await _failure(client, bound, tool, arguments)
+    # Nor one bound to another project.
+    other = await _bound(client, "northwind:ledger", "mcp:read", "mcp:write")
+    upstream.model.say("Ok.")
+    mine = await _call(client, bound, "ask_assistant", {"assistant": ASSISTANT, "message": "Hi"})
+    assert "not found" in await _failure(
+        client, other, "get_conversation", {"conversation_id": mine["conversation_id"]}
+    )
+    # The opener still reads its own.
+    assert (await _call(client, bound, "get_conversation", {"conversation_id": mine["conversation_id"]}))[
+        "status"
+    ]
+
+
+async def test_a_read_only_token_cannot_continue_a_discussion_opened_with_write(
+    client: AsyncClient,
+    installed: str,
+    project: dict[str, Any],
+    upstream: Upstream,
+) -> None:
+    wide = await _writer(client)
+    upstream.model.say("Ok.")
+    opened = await _call(client, wide, "ask_assistant", {"assistant": ASSISTANT, "message": "Hi"})
+    assert "not found" in await _failure(
+        client, installed, "get_conversation", {"conversation_id": opened["conversation_id"]}
+    )
+
+
+async def test_a_bound_discussion_starts_no_task(
+    client: AsyncClient,
+    installed: str,
+    project: dict[str, Any],
+    upstream: Upstream,
+) -> None:
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.conversation_extras import conversation_extras
+    from tranibor_api.services.conversation_tasks import call
+
+    bound = await _bound(client, "northwind:billing-api", "mcp:read", "mcp:write")
+    upstream.model.say("Ok.")
+    asked = await _call(client, bound, "ask_assistant", {"assistant": ASSISTANT, "message": "Hi"})
+    async with session_scope(orgs="*") as session:
+        from tranibor_api.db.models import AgentSessionRecord
+
+        live = await session.get(AgentSessionRecord, asked["conversation_id"])
+        told = await call(session, live, {"task": "anything"})
+        extras = await conversation_extras(session, live, [])
+    assert told.startswith("task not started: this discussion was opened with a restricted token"), told
+    assert extras.tasks == {}
