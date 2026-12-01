@@ -12,8 +12,8 @@ from httpx import AsyncClient
 
 from .kits.conversation_steps import events_of
 from .kits.conversations import ME, _open
+from .kits.discussion_files import BUDGET, rows, tool_results, upload
 from .test_agent_sessions import ORG, Upstream, _agent, upstream  # noqa: F401
-from .test_discussion_files import BUDGET, _tool_results, _upload
 
 PAGE = "https://docs.example.org/guide/refunds"
 HOSTILE = (
@@ -74,7 +74,7 @@ async def test_a_web_page_read_is_a_numbered_web_source_and_counted(
     sources = [e[2] for e in seen if e[1] == "source"]
     assert [(s["n"], s["kind"], s["url"]) for s in sources] == [(1, "web", PAGE)]
     assert sources[0]["title"] == "docs.example.org"
-    first, second = _tool_results(upstream)
+    first, second = tool_results(upstream)
     assert first.startswith("[1] ") and second.startswith("[1] "), "the same page keeps its number"
     final = seen[-1][2]
     assert final["reach"]["web_pages"] == 1 and [s["n"] for s in final["sources"]] == [1]
@@ -88,12 +88,10 @@ async def test_a_file_of_the_discussion_is_a_file_source_that_links_back_to_it(
 ) -> None:
     from tranibor_api.db.models import KnowledgeBase
 
-    from .test_discussion_files import _rows
-
     await _agent(client)
     conversation = await _open("northwind", admin)
-    (file,) = (await _upload(client, conversation, "plan.md", BUDGET)).json()["items"]
-    (base,) = await _rows(KnowledgeBase, kind="personal")
+    (file,) = (await upload(client, conversation, "plan.md", BUDGET)).json()["items"]
+    (base,) = await rows(KnowledgeBase, kind="personal")
     upstream.model.call("knowledge_search", {"query": "ZEBRAQUOKKA launch budget"}).call(
         "knowledge_get", {"base": base.slug, "document_id": file["id"]}
     ).say("Forty thousand [1].")
@@ -112,12 +110,10 @@ async def test_a_withheld_hit_names_its_source_by_the_document_id_alone(
 ) -> None:
     from tranibor_api.db.models import KnowledgeBase
 
-    from .test_discussion_files import _rows
-
     await _agent(client)
     conversation = await _open("northwind", admin)
-    (file,) = (await _upload(client, conversation, "plan.md", HOSTILE.encode())).json()["items"]
-    (base,) = await _rows(KnowledgeBase, kind="personal")
+    (file,) = (await upload(client, conversation, "plan.md", HOSTILE.encode())).json()["items"]
+    (base,) = await rows(KnowledgeBase, kind="personal")
     upstream.model.call("knowledge_search", {"query": "zebraquokka budget"}).call(
         "knowledge_get", {"base": base.slug, "document_id": file["id"]}
     ).say("ok")
