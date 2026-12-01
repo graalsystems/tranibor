@@ -35,11 +35,15 @@ from .kits import outpost_daemon as daemon_kit
 from .kits import outpost_route as route
 from .kits import outposts as kit
 from .kits.outpost_daemon import Daemon
-from .kits.outpost_route import ALIAS, BASE, CONNECTOR, ORG, RUN, SLUG, TIMEOUT_S
+from .kits.outpost_route import ALIAS, BASE, CONNECTOR, ORG, RUN, SETUP_TIMEOUT_S, SLUG, TIMEOUT_S
 
 SEARCH = f"{BASE}/{CONNECTOR}__search_issues"
 ARGUMENTS = {"query": "door stuck"}
 HOST = f"outpost:{SLUG}/{ALIAS}"
+#: How late a loaded CI runner may answer past the connector's timeout: well under the setup's, which
+#: a call that ignored the connector's timeout would wait for.
+LOADED_RUNNER_MARGIN_S = 8
+assert TIMEOUT_S + LOADED_RUNNER_MARGIN_S < SETUP_TIMEOUT_S
 
 
 @pytest.fixture(autouse=True)
@@ -289,7 +293,11 @@ async def test_a_call_nobody_claims_in_time_is_offline_within_the_connectors_tim
     answer = await _search(client, headers)
     waited = time.monotonic() - started
     _refused(answer, 503, "outpost_offline", "network_policy")
-    assert TIMEOUT_S - 0.5 <= waited < TIMEOUT_S + 2, f"waited {waited:.1f}s for a {TIMEOUT_S}s connector"
+    # Never before the connector's timeout. After it, a loaded runner's answer is late (4.4 s for 2 s, #2523):
+    # the bound leaves it room, and still refuses a call that waited for another timeout than the connector's.
+    assert TIMEOUT_S - 0.5 <= waited < TIMEOUT_S + LOADED_RUNNER_MARGIN_S, (
+        f"waited {waited:.1f}s for a {TIMEOUT_S}s connector"
+    )
     (row,) = _tool_calls(await route.calls())
     assert (row.state, row.instance_id, row.arguments_ciphertext) == ("expired", None, None)
     assert await route.ledger() == []
