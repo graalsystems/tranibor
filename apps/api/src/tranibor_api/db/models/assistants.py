@@ -164,3 +164,22 @@ class ConnectedAccount(Base, PkMixin, TimestampMixin):
     #: account is not used, and nothing is sent to a new address, once an editor changed any of them.
     provider_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ConversationSource(Base, PkMixin, TimestampMixin):
+    """A file a person gave to one discussion (S63-69, ADR 0237): the link from the discussion to the document
+    of their private base of discussion files. Erased with the discussion (the foreign keys cascade; the
+    service erases the document, its chunks and writes the audit row first)."""
+
+    __tablename__ = "conversation_sources"
+    __table_args__ = (UniqueConstraint("conversation_id", "document_id", name="uq_conversation_sources_doc"),)
+
+    org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
+    conversation_id: Mapped[str] = mapped_column(
+        ForeignKey("agent_sessions.id", ondelete="CASCADE"), index=True
+    )
+    document_id: Mapped[str] = mapped_column(
+        ForeignKey("knowledge_documents.id", ondelete="CASCADE"), index=True
+    )
+    filename: Mapped[str] = mapped_column(String(255))
+    size: Mapped[int] = mapped_column(Integer)

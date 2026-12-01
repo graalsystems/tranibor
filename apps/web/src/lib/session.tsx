@@ -4,7 +4,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { api, ApiError, DEFAULT_ORG, IS_MOCK, orgSlug, setCurrentOrg } from "./api";
+import { api, ApiError, DEFAULT_ORG, holdOrganisation, IS_MOCK, orgSlug, releaseOrganisation, setCurrentOrg } from "./api";
 import { ORG_STORAGE_KEY, pickOrg, rememberOrgCookie, rememberedOrg } from "./remembered-org";
 import type { MeDto, Org } from "./types";
 
@@ -56,6 +56,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const me = useQuery({ queryKey: ["me"], queryFn: () => api.me(), retry: false });
   const [org, setOrg] = useState<string>(DEFAULT_ORG);
+  // The pages' requests wait for the organisation while it is read (#2395); the pages still render.
+  useState(() => {
+    if (typeof window !== "undefined") holdOrganisation();
+    return null;
+  });
   const orgs = useQuery({
     queryKey: ["orgs"],
     queryFn: loadOrgs,
@@ -79,6 +84,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setCurrentOrg(choisie);
     rememberOrgCookie(choisie);
   }
+
+  // No organisation to wait for: nobody is signed in, or the organisations cannot be read. What waits
+  // goes with the default, as before.
+  if (me.isError || orgs.isError) releaseOrganisation();
 
   function chooseOrg(slug: string) {
     setOrg(slug);

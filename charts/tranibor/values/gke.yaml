@@ -32,6 +32,8 @@ global:
     # Every agent pod (the runner and the agent's own container) under gVisor, GKE Sandbox's runtime:
     # the node pool's `--sandbox type=gvisor`. Landlock does not exist under gVisor (ADR 0094): the
     # agent's own container (`agentIsolation: container`, the default, untouched here) is the separation.
+    # Not with `executor: tekton`: Tekton's steps cannot start under gVisor and the chart refuses the pair
+    # (#2361); keep `k8s_job` or `agent_sandbox` here.
     runtimeClass: gvisor
 
 # The API and the console as HTTPRoutes on one Gateway (`--gateway-api=standard`). The Gateway is the

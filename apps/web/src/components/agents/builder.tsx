@@ -32,7 +32,7 @@ import { MemoryBindingsEditor } from "./memory-bindings";
 import { describe, effectiveBindings, writesTo, labelOf, type Binding } from "@/lib/memories";
 import { EvalSuiteEditor, TrialBench } from "./trial";
 import { usableModels } from "@/lib/usable-models";
-import { usd } from "@/lib/format";
+import { someOf, usd } from "@/lib/format";
 import { NO_TOOL_LABEL, grantNames, keepBounds, type ToolGrant } from "@/lib/mcp-tools";
 import { WORKSPACE_LABELS, type Workspace } from "@/lib/workspace";
 import { LANGUAGES, languageLabel } from "@/lib/language";
@@ -59,8 +59,8 @@ export { openByDefault, sectionSummaries, type SectionId };
 /** Who a knowledge base is served to: an agent reading it runs only in those projects. */
 export function servedTo(base: KnowledgeBase): string {
   if (base.scope === "org") return "every project of the organisation";
-  if (base.scope === "projects") return (base.projects ?? []).length ? `projects ${(base.projects ?? []).join(", ")}` : "no project yet";
-  return (base.groups ?? []).length ? `the projects of ${(base.groups ?? []).join(", ")}` : "no group yet";
+  if (base.scope === "projects") return (base.projects ?? []).length ? `projects ${someOf(base.projects ?? [])}` : "no project yet";
+  return (base.groups ?? []).length ? `the projects of ${someOf(base.groups ?? [])}` : "no group yet";
 }
 
 export function skillUsable(skill: Skill): boolean {

@@ -252,6 +252,8 @@ async def confirm(
     from .tickets import create_work_item
 
     target = action.target or {}
+    if target.get("task"):
+        return await _confirm_task(session, record, action, principal)
     found = (
         await assistant_launches.enabled_binding(session, record.installation_id, action.need)
         if record.installation_id
@@ -329,6 +331,61 @@ async def confirm(
             "role": "system",
             "content": f"The person confirmed the action `{action.id}` ({action.summary}): the work item "
             f"{item.tracker_key} was started in `{project.slug}`. `launch_status` says what becomes of it.",
+        },
+    ]
+    await session.flush()
+    return action
+
+
+async def _confirm_task(
+    session: AsyncSession, record: AgentSessionRecord, action: ConversationAction, principal: Principal
+) -> ConversationAction:
+    """Starts the task the proposal names, as the confirming person (S63-75): `assistant_tasks.run_now`, the
+    click's path, with the proposal's inputs and this conversation for the `conversation` delivery. The
+    person's own session is required by `run_now` for a `confirm: proposal` task (an API token: 403)."""
+    from . import assistant_tasks
+
+    target = action.target or {}
+    organisation = await session.get(Organization, record.org_id)
+    org_slug = organisation.slug if organisation is not None else ""
+    item, project_slug = await assistant_tasks.run_now(
+        session,
+        principal,
+        org_slug,
+        str(target.get("installation") or ""),
+        str(target["task"]),
+        fields=dict((action.arguments or {}).get("inputs") or {}) or None,
+        conversation_id=record.id,
+    )
+    now = utcnow()
+    action.confirmed_by, action.confirmed_at = principal.user_id, now
+    action.status, action.executed_at = "executed", now
+    action.result = {
+        "work_item_id": item.id,
+        "work_item_key": item.tracker_key,
+        "project": project_slug,
+        "task": target["task"],
+    }
+    await journal(
+        session,
+        record,
+        "action.confirmed",
+        {
+            "action_id": action.id,
+            "status": action.status,
+            "work_item": item.tracker_key,
+            "task": target["task"],
+        },
+    )
+    await audit(session, principal, "assistant.task.confirm", org_id=record.org_id,
+                target_type="conversation_action", target_id=action.id, conversation=record.id,
+                task=str(target["task"]), work_item=item.id)  # fmt: skip
+    record.messages = [
+        *(record.messages or []),
+        {
+            "role": "system",
+            "content": f"The person confirmed the action `{action.id}` ({action.summary}): the task was "
+            f"started (work item {item.tracker_key}). Its report will be posted here when it ends.",
         },
     ]
     await session.flush()

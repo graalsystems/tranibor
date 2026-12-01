@@ -169,6 +169,14 @@ describe("the project settings page (S40-03b)", () => {
     expect(cards.slice(0, 1)).toEqual(["connector-kind-scm"]);
   });
 
+  it("links to the connector types, opened for this project", async () => {
+    await renderPage("connections");
+    const section = await screen.findByTestId("section-connections");
+    expect(within(section).getByRole("link", { name: "the connector types" }).getAttribute("href")).toBe(
+      "/library/connectors?project=dev",
+    );
+  });
+
   it("shows the demo badge on a demo CD, and says the runtime is provided by the platform", async () => {
     await renderPage("connections");
     const cd = await screen.findByTestId("connector-kind-cd");
