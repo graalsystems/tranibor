@@ -150,9 +150,10 @@ async def test_under_none_there_is_no_tree_and_nothing_is_pushed(
         (("write", "tests/.git/config", "[core]\n"), "tests/.git", "`.git` path"),
         (("write", ".tranibor/result.json", "{}"), ".tranibor/result.json", "only the files of"),
         (("write", ".tranibor/task.md", "do else"), ".tranibor/task.md", "only the files of"),
-        # The run directory's former name (ADR 0226, R9a): the runner's too.
-        (("write", ".choregos/task.md", "do else"), ".choregos/task.md", "only the files of"),
-        (("write", ".choregos/result.json", "{}"), ".choregos/result.json", "only the files of"),
+        # The run directory's former name is a repository path since 0.32.0 (ADR 0226, R9a): judged by
+        # the scope like any other, never taken for the runner's.
+        (("write", ".choregos/task.md", "do else"), ".choregos/task.md", "outside the allowed paths"),
+        (("write", ".choregos/result.json", "{}"), ".choregos/result.json", "outside the allowed paths"),
         (("fifo", "tests/fifo"), "tests/fifo", "not a regular file"),
     ],
 )
@@ -273,15 +274,18 @@ async def test_a_deliverable_comes_back_from_the_outputs(
     assert (settings.workspace / ".tranibor" / "outputs" / "report.md").read_text() == "# Report\n"
 
 
-async def test_a_deliverable_comes_back_from_the_former_outputs_too(
+async def test_a_deliverable_under_the_former_outputs_does_not_come_back(
     stage_input: StageInput, settings: Any, shared: Path
 ) -> None:
-    """A container whose agent knows only the former run directory (ADR 0226, R9a)."""
+    """A container whose agent knows only the former run directory: since 0.32.0 (ADR 0226, R9a) its
+    `.choregos/outputs/` is a repository path, outside the scope, and stays in the container."""
     script = [("write", ".choregos/outputs/report.md", "# Report\n")]
     _, client, _ = await _go(_working(stage_input, "write"), script, settings, shared)
 
-    assert _events(client, "hosted.workspace.imported")[0]["written"] == [".choregos/outputs/report.md"]
-    assert (settings.workspace / ".choregos" / "outputs" / "report.md").read_text() == "# Report\n"
+    assert [event["path"] for event in _events(client, "hosted.write_refused")] == [
+        ".choregos/outputs/report.md"
+    ]
+    assert not (settings.workspace / ".choregos").exists()
 
 
 async def test_under_write_no_project_command_runs(

@@ -110,9 +110,8 @@ async def test_a_grant_through_the_runs_client_is_writable_at_once(
     assert guards.check_write("README.md").allowed
     assert guards.check_write("docs/guide.md").allowed
     assert not guards.check_write("docs/other.md").allowed, "a pending request grants nothing"
-    for directory in run_dir.DIRECTORIES:  # the former name too, for an agent on an older SDK
-        hook_file = (tmp_path / directory / "allowed_paths.txt").read_text(encoding="utf-8").split()
-        assert hook_file == [*scope, "README.md", "docs/guide.md"], directory
+    hook_file = (tmp_path / run_dir.DIRECTORY / "allowed_paths.txt").read_text(encoding="utf-8").split()
+    assert hook_file == [*scope, "README.md", "docs/guide.md"]
 
 
 def test_widening_a_run_without_a_declared_scope_never_narrows_it() -> None:

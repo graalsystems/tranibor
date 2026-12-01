@@ -252,55 +252,28 @@ FORMER_JOB = JOB.replace('".tranibor"', '".choregos"').replace(
 )
 
 
-async def test_a_job_image_that_knows_only_the_former_directory_still_runs(
+async def test_a_job_image_that_knows_only_the_former_directory_fails(
     stage_input: StageInput, runner_settings: Any, tmp_path: Path
 ) -> None:
+    """Since 0.32.0 (ADR 0226, R9a) the runner lays nothing under `.choregos/`: such a job finds no task,
+    exits non-zero, and its step fails; it cannot claim success. Rebuild the image."""
     assert '".tranibor"' not in FORMER_JOB and "task.md" in FORMER_JOB
     job = _job(stage_input, tmp_path, code=FORMER_JOB)
     client = _client(job)
-    outcome = await Runner(runner_settings, client).execute(job, client)  # type: ignore[arg-type]
+    await Runner(runner_settings, client).execute(job, client)  # type: ignore[arg-type]
 
-    assert outcome.exit_code is Exit.OK, outcome.detail
     result = client.results[-1]
-    assert result.status is StageStatus.DONE, result.summary
-    assert result.summary == "backtest of SPY,QQQ", "the job read the fields under `.choregos/`"
-    assert result.outputs.model_dump()["decision"] == "relevant", "its `.choregos/job.json` was read"
-    assert (result.evidence.facts or {})["relevant_count"] == 2
-    assert "results" in result.artifacts.files and "results" in client.outputs, "and its deliverable"
+    assert result.status is StageStatus.FAILED, result.summary
+    assert not (runner_settings.workspace / ".choregos" / "task.md").exists(), "nothing laid there"
+    assert not (runner_settings.workspace / ".choregos" / "fields.json").exists()
 
 
-async def test_the_new_job_json_wins_over_a_former_one(stage_input: StageInput, tmp_path: Path) -> None:
+async def test_a_former_job_json_is_not_read(stage_input: StageInput, tmp_path: Path) -> None:
     job = _job(stage_input, tmp_path, outputs=[], output_types={})
     ran = JobRun(exit_code=0, duration_s=0.1, stdout="", stderr="")
     (tmp_path / ".choregos").mkdir()
     (tmp_path / ".choregos" / "job.json").write_text(json.dumps({"summary": "former"}))
-    assert job_result(job, tmp_path, ran)[0].summary == "former", "read when it is the only one"
+    assert job_result(job, tmp_path, ran)[0].summary != "former", "the former name is not read"
     (tmp_path / ".tranibor").mkdir()
     (tmp_path / ".tranibor" / "job.json").write_text(json.dumps({"summary": "new"}))
     assert job_result(job, tmp_path, ran)[0].summary == "new"
-
-
-async def test_a_former_jobs_scratch_files_are_not_pushed_either(
-    stage_input: StageInput, runner_settings: Any, tmp_path: Path, toy_repo: Path
-) -> None:
-    """Nothing the runner lays under `.choregos/` for the window, nor what a job writes there, reaches
-    the pull request."""
-    code = REPO_JOB.replace('".tranibor"', '".choregos"')
-    job = _job(stage_input, tmp_path, code=code, outputs=[], output_types={})
-    job = job.model_copy(update={"delivery": stage_input.delivery})
-    client = _client(job)
-    outcome = await Runner(runner_settings, client).execute(job, client)  # type: ignore[arg-type]
-
-    assert outcome.exit_code is Exit.OK, outcome.detail
-    assert client.results[-1].summary == "report written", "the former `job.json` was read"
-    assert (runner_settings.workspace / ".choregos" / "fields.json").is_file(), "the fields were mirrored"
-    repository = repository_of(stage_input)
-    assert repository is not None
-    pushed = subprocess.run(
-        ["git", "diff", "--name-only", "main", repository.work_branch],
-        cwd=toy_repo,
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout.split()
-    assert pushed == ["src/report.py"], f"the runner's scratch files were pushed: {pushed}"

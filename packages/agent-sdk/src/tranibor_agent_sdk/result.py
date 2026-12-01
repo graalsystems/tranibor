@@ -3,8 +3,8 @@
 
 The file is exactly what the runner reads (`tranibor/StageResult/v1`); the SDK validates it with the
 contract's own model before writing, so a result the runner would send back for repair never leaves
-the agent. Under a runner before 0.30.0, which laid only `.choregos/` and reads only the former id, it is
-written as `.choregos/result.json` with `choregos/StageResult/v1` (ADR 0226, R9a; until 0.32.0).
+the agent. It needs a runner of 0.30.0 or later: the former `.choregos/result.json` and
+`choregos/StageResult/v1` a runner before 0.30.0 read are not written since 0.32.0 (ADR 0226, R9a).
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from typing import Any, Literal
 
 from tranibor_contracts import StageResult
 
-from ._run_dir import FORMER_RESULT_SCHEMA, RESULT_SCHEMA, is_former, run_directory
+from ._run_dir import RESULT_SCHEMA, run_directory
 
 Status = Literal["done", "failed", "blocked", "needs_human"]
 
@@ -65,14 +65,10 @@ def failure(summary: str, reason: str) -> Result:
 
 
 def write_result(workspace: Path, result: Result) -> Path:
-    """Validates, then writes `.tranibor/result.json` (or the former path and id, for a runner before
-    0.30.0). A result the contract refuses raises."""
+    """Validates, then writes `.tranibor/result.json`. A result the contract refuses raises."""
     stage_result = result.to_stage_result()
-    directory = run_directory(workspace)
-    path = directory / "result.json"
+    path = run_directory(workspace) / "result.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     document = stage_result.model_dump(mode="json", by_alias=True, exclude_none=True)
-    if is_former(directory):
-        document["schema"] = FORMER_RESULT_SCHEMA
     path.write_text(json.dumps(document, ensure_ascii=False, indent=2), encoding="utf-8")
     return path

@@ -48,7 +48,7 @@ PENDING = {
     "requested_at": "2026-11-05T09:40:00Z",
 }
 DOCUMENT: dict[str, Any] = {
-    "schema": "choregos/DemoHistory/v1",
+    "schema": "tranibor/DemoHistory/v1",
     "workflow": "invoices",
     "work_items": [
         {
@@ -315,6 +315,22 @@ async def test_a_pending_request_the_work_item_cannot_hold_is_refused_and_nothin
     assert await _count(WorkItem) == 0 and await _count(HumanRequest) == 0
 
 
+async def test_a_history_under_the_former_schema_id_is_refused_and_nothing_is_written(
+    client: AsyncClient, project: dict[str, Any], demo: None
+) -> None:
+    """`choregos/DemoHistory/v1` was accepted until 0.32.0 (ADR 0226, R9a): the document is taken in and
+    never stored as sent, so nothing recorded carries it."""
+    from tranibor_api.db.models import WorkItem
+
+    answer = await client.post(
+        URL.format(id=project["id"]), json={**_document(), "schema": "choregos/DemoHistory/v1"}
+    )
+
+    assert answer.status_code == 422, answer.text
+    assert "tranibor/DemoHistory/v1" in answer.text
+    assert await _count(WorkItem) == 0
+
+
 def test_a_work_item_without_a_pending_request_keeps_the_digest_it_had_before() -> None:
     """A document imported before `pending` existed is the same document now: a re-import is not a 409."""
     import hashlib
@@ -465,7 +481,7 @@ def _recent(agent: str) -> dict[str, Any]:
     """A history dated yesterday, so that it falls inside every metric's window whenever the test runs."""
     yesterday = datetime.now(UTC) - timedelta(days=1)
     return {
-        "schema": "choregos/DemoHistory/v1",
+        "schema": "tranibor/DemoHistory/v1",
         "work_items": [
             {
                 "id": "recent",

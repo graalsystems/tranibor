@@ -162,15 +162,13 @@ async def test_the_result_is_read_from_the_stopped_container_and_bad_json_gives_
     assert await ex.fetch_result(ExecRef(kind="local_docker", name="c")) is None
     ex, calls = reader(1, b"")
     assert await ex.fetch_result(ExecRef(kind="local_docker", name="c")) is None
-    assert [call[1] for call in calls] == [
-        "c:/workspace/.tranibor/result.json",
-        "c:/workspace/.choregos/result.json",
-    ]
+    assert [call[1] for call in calls] == ["c:/workspace/.tranibor/result.json"]
 
 
-async def test_a_result_under_the_former_run_directory_is_read_too() -> None:
-    """A container of a runner before 0.30.0 left `.choregos/result.json` (ADR 0226, R9a)."""
-    former = json.dumps({"schema": "choregos/StageResult/v1", "status": "done", "summary": "ok"}).encode()
+async def test_a_result_under_the_former_run_directory_is_not_read() -> None:
+    """Since 0.32.0 (ADR 0226, R9a) only `.tranibor/result.json` is the result: a container that left
+    only the former `.choregos/result.json` has none."""
+    former = json.dumps({"schema": "tranibor/StageResult/v1", "status": "done", "summary": "ok"}).encode()
     ex = LocalDockerExecutor(network="tranibor_net")
     calls: list[str] = []
 
@@ -179,9 +177,8 @@ async def test_a_result_under_the_former_run_directory_is_read_too() -> None:
         return (0, _tar(former), "") if "/.choregos/" in args[1] else (1, b"", "no such file")
 
     ex._run_raw = raw  # type: ignore[method-assign]
-    result = await ex.fetch_result(ExecRef(kind="local_docker", name="c"))
-    assert result is not None and result.schema_ == "choregos/StageResult/v1"
-    assert calls == ["c:/workspace/.tranibor/result.json", "c:/workspace/.choregos/result.json"]
+    assert await ex.fetch_result(ExecRef(kind="local_docker", name="c")) is None
+    assert calls == ["c:/workspace/.tranibor/result.json"]
 
 
 async def test_the_run_container_drops_capabilities_and_waits_for_the_image_pull() -> None:

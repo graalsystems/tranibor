@@ -7,9 +7,7 @@ runner now writes each declared input the platform holds as a file, after checki
 against the digest the API lists. A mismatch stops the run: an agent must never work from content
 that is not what the previous step produced.
 
-The folder is excluded from git like the runner's other files: it is never committed. Until 0.32.0 the
-runner copies it to `.choregos/inputs/` too, for an agent or a job image that reads only the former name
-(ADR 0226, R9a; `run_dir.mirror`).
+The folder is excluded from git like the runner's other files: it is never committed.
 """
 
 from __future__ import annotations

@@ -32,9 +32,8 @@ from . import lfs, run_dir, safe_files
 from .config import agent_base_environment
 from .launcher import NOT_STARTED, Launcher, LauncherError
 
-# Files written by the runner in the workspace: they do not belong to the repository. Each one under
-# both names of the run directory (ADR 0226, R9a): `.tranibor/`, and `.choregos/`, which the runner
-# still mirrors and reads for the window (`run_dir`).
+# Files written by the runner in the workspace, under its run directory `.tranibor/`: they do not belong
+# to the repository.
 RUNNER_FILES = tuple(
     path
     for name in (
@@ -809,7 +808,7 @@ class Workspace:
         checkout = await self.git("checkout", "-f", "-B", repo.work_branch, head)
         if not checkout.ok:
             raise WorkspaceError(f"cannot check out {repo.work_branch} over the kept tree: {checkout.output}")
-        kept = [flag for name in (*run_dir.DIRECTORIES, REPLAY_MARKER) for flag in ("-e", f"/{name}/")]
+        kept = [flag for name in (run_dir.DIRECTORY, REPLAY_MARKER) for flag in ("-e", f"/{name}/")]
         cleaned = await self.git("clean", "-f", "-d", "-q", *kept)
         if not cleaned.ok:
             raise WorkspaceError(f"cannot clear the kept tree: {cleaned.output[:500]}")
@@ -930,7 +929,7 @@ class Workspace:
         listed = await self.git("ls-tree", "--name-only", f"{target}^{{tree}}")
         if not listed.ok:
             return False
-        names = {line for line in listed.stdout.splitlines() if line} - {REPLAY_MARKER, *run_dir.DIRECTORIES}
+        names = {line for line in listed.stdout.splitlines() if line} - {REPLAY_MARKER, run_dir.DIRECTORY}
         return await asyncio.to_thread(lambda: any((self.path / name).exists() for name in names))
 
     async def _point_at(self, branch: str, target: str) -> CommandResult:
@@ -958,7 +957,7 @@ class Workspace:
 
     def _holds_files(self) -> bool:
         """Anything in the tree beside the agent's repository and the run's own directories."""
-        return any(entry.name not in (REPLAY_MARKER, *run_dir.DIRECTORIES) for entry in self.path.iterdir())
+        return any(entry.name not in (REPLAY_MARKER, run_dir.DIRECTORY) for entry in self.path.iterdir())
 
     def _seed_agent_repository(self) -> None:
         """Give the agent a `.git` of its own, a copy of the runner's, made before the agent starts and
@@ -1057,17 +1056,15 @@ class Workspace:
         )
 
     def write_allowed_paths(self, allowed_paths: list[str]) -> None:
-        """`allowed_paths.txt` written again, under both names: a scope widened during the run (#3262)
+        """`allowed_paths.txt` written again: a scope widened during the run (#3262)
         reaches the hook that reads it at each write (the Claude Code backend)."""
         safe_files.write_text(
             self.path, Path(run_dir.DIRECTORY) / "allowed_paths.txt", "\n".join(allowed_paths) + "\n"
         )
-        run_dir.mirror(self.path, ("allowed_paths.txt",))
 
     def result_path(self) -> Path:
-        """The step's result: `.tranibor/result.json`, or the former `.choregos/result.json` an agent built
-        on an older SDK wrote (ADR 0226, R9a); the new path when there is none yet."""
-        return run_dir.found(self.path, "result.json")
+        """The step's result: `.tranibor/result.json`."""
+        return self.path / run_dir.path("result.json")
 
     async def base_sha(self, base_branch: str) -> str:
         """The reference against which all the run's work will be compared.

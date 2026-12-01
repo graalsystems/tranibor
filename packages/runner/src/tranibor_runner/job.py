@@ -13,8 +13,8 @@ The exit code is the status (0: done, anything else: failed); the job cannot cla
 is the whole difference with an agent, whose facts are what it says. A fact the project measures
 with a `dod.facts` command still wins over the job's.
 
-A job image built before ADR 0226 (R9a) knows only `.choregos/`: until 0.32.0 the runner lays what a job
-reads there too, and reads `.choregos/job.json` when the job wrote no `.tranibor/job.json`.
+A job image built before ADR 0226 (R9a) knows only `.choregos/`: since 0.32.0 the runner lays nothing
+there and reads no `job.json` from it, so such a job finds no task and its step fails. Rebuild it.
 """
 
 from __future__ import annotations
@@ -81,7 +81,7 @@ def job_result(stage_input: StageInput, workspace: Path, ran: JobRun) -> tuple[S
     """The step's result and the evidence the job measured, from its exit code and `job.json`."""
     declared: dict[str, Any] = {}
     problem = ""
-    path = run_dir.found(workspace, "job.json")
+    path = workspace / run_dir.path("job.json")
     if path.is_file():
         try:
             loaded = json.loads(path.read_text(encoding="utf-8"))

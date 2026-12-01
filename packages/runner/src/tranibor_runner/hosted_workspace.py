@@ -26,20 +26,17 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from tranibor_contracts.wire import RUN_DIRECTORIES, run_paths, run_relative
+from tranibor_contracts.wire import RUN_DIRECTORY, run_path, run_relative
 from tranibor_core.hosted import SHARED_WORKSPACE_AGENT
 
 from .guardrails import Decision, GuardRails
 from .workspace import Workspace
 
-#: What the runner writes for itself: never exported, never brought back. Under both names of the run
-#: directory (ADR 0226, R9a).
-NOT_EXPORTED = frozenset(
-    path for name in ("transcript.jsonl", "result.json", "acp-session.json") for path in run_paths(name)
-)
+#: What the runner writes for itself: never exported, never brought back.
+NOT_EXPORTED = frozenset(run_path(name) for name in ("transcript.jsonl", "result.json", "acp-session.json"))
 #: The one place under the run directory a hosted container's files come back from: its deliverables,
-#: under `.tranibor/outputs/` or the former `.choregos/outputs/`.
-OUTPUTS = tuple(f"{folder}/" for folder in run_paths("outputs"))
+#: under `.tranibor/outputs/`.
+OUTPUTS = f"{run_path('outputs')}/"
 #: Group-writable, in the group the pod's `fsGroup` (and `--group-add` in docker) gives both
 #: containers: the container changes the files the runner copied. Directories keep the group.
 DIR_MODE = 0o2775
@@ -316,11 +313,10 @@ def _write(shared: Path, workspace: Path, path: str, entry: _Entry) -> None:
 
 
 def _tracked_tree(workspace: Path) -> Iterator[str]:
-    """The checkout's files and symlinks a deletion may concern: not `.git`, not the run directory under
-    either name."""
+    """The checkout's files and symlinks a deletion may concern: not `.git`, not the run directory."""
     for current, dirs, files in os.walk(workspace):
         rel = Path(current).relative_to(workspace)
-        dirs[:] = [d for d in dirs if d != ".git" and not (rel == Path(".") and d in RUN_DIRECTORIES)]
+        dirs[:] = [d for d in dirs if d != ".git" and not (rel == Path(".") and d == RUN_DIRECTORY)]
         for name in files:
             yield str(rel / name) if rel != Path(".") else name
         for name in dirs:

@@ -12,8 +12,8 @@
   "additionalProperties": false,
   "properties": {
     "schema": {
-      "enum": ["tranibor/StageResult/v1", "choregos/StageResult/v1"],
-      "description": "`tranibor/StageResult/v1`; the former `choregos/StageResult/v1` is read until 0.32.0 (ADR 0226)"
+      "const": "tranibor/StageResult/v1",
+      "description": "`tranibor/StageResult/v1` (ADR 0226)"
     },
     "status": {
       "type": "string",

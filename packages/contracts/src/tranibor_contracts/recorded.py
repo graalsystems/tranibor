@@ -27,6 +27,15 @@ rewritten by Alembic data migrations. What no migration can reach stays readable
   `GUESSED_ROLES_IN_A_REPOSITORY` and `GUESSED_ROLES_IN_PRODUCTION`, read by `tranibor_core.dsl.engine` and
   `tranibor_core.dsl.requirements` for such a workflow only. A workflow that declares `repairs:` (or
   `needs:`) on any of its transitions (agents) is never guessed for.
+- the stage documents' former `schema` ids (ADR 0226, R9a): `StageInput`, `StageResult` and `ContextPack`
+  under the former product name (`FORMER_STAGE_SCHEMAS`). A run's input and result recorded before 0.30.0
+  sit in Temporal histories (`tests/replay/histories/`, and those of the workflows running when a deployment
+  upgrades) and in the database (`runs.stage_input`, `runs.result`, `runs.context_pack`), and are read with
+  the same models, by Temporal's data converter without a validation context: `StageInput`, `StageResult`
+  and `ContextPack` still read the former id and keep it (`FORMER_STAGE_SCHEMAS`). Nothing else does since
+  0.32.0: their JSON Schemas name the new id only, and a document an agent hands in (the runner's
+  `load_result`, the MCP tool `validate_result`) is refused with it (`stage.refused_schema`). A demo
+  history (`DemoHistory`) is taken in through the API and never stored as sent: the former id is refused.
 - the policies of templates and content plugins: a template's `policy.yaml` (in a content plugin's archive
   already signed and published, or in a deployment's own plugins) may still write `scope.max_diff_files`,
   `scope.max_diff_lines`, `approvals.merge` or `release_train` at their former places. A project born from
@@ -62,6 +71,14 @@ EVIDENCE_FACTS: tuple[str, ...] = (
     "diff_files",
     "diff_lines",
 )
+
+#: A stage document's `schema` before 0.30.0, and the id it is written with since (ADR 0226, R9a): read
+#: only as a recorded or stored document carries it, never accepted from an agent or a caller.
+FORMER_STAGE_SCHEMAS: dict[str, str] = {
+    "choregos/StageInput/v1": "tranibor/StageInput/v1",
+    "choregos/StageResult/v1": "tranibor/StageResult/v1",
+    "choregos/ContextPack/v1": "tranibor/ContextPack/v1",
+}
 
 #: An action approver's former role, read as its successor in a stored or recorded workflow (ADR 0181 C1).
 FORMER_APPROVER_ROLES: dict[str, str] = {"developer": "contributor", "release_captain": "approver"}

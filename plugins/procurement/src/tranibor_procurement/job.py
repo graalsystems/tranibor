@@ -21,8 +21,8 @@ from typing import Any, Final
 #: The most an inline output may weigh. The runner sets no bound of its own (`tranibor_runner.job`
 #: keeps what `job.json` says); the value is what a workflow engine moves comfortably between steps.
 MAX_INLINE_BYTES: Final = 2 * 1024 * 1024
-#: The run directory, then its former name (ADR 0226, R9a).
-RUN_DIRECTORIES: Final = (".tranibor", ".choregos")
+#: The run directory (ADR 0226, R9a); its former name, `.choregos`, is not read since 0.32.0.
+RUN_DIRECTORY: Final = ".tranibor"
 
 
 class ContractError(Exception):
@@ -36,10 +36,8 @@ def workspace() -> Path:
 
 
 def run_directory(root: Path) -> Path:
-    """`<root>/.tranibor`, or the former `<root>/.choregos` when only that one was laid down: the job runs
-    under a runner before 0.30.0, which reads its `job.json` there only."""
-    new, former = (root / name for name in RUN_DIRECTORIES)
-    return former if former.is_dir() and not new.is_dir() else new
+    """`<root>/.tranibor`, where the runner lays what the job reads and reads its `job.json`."""
+    return root / RUN_DIRECTORY
 
 
 def inputs_dir(root: Path) -> Path:

@@ -487,7 +487,7 @@ def _normalised(command: list[str], tmp_path: Path, settings: Any, branch: str) 
     text = " ".join(words).replace(str(tmp_path), "<tmp>")
     text = text.replace(f"user.email {settings.git_user_email}", "user.email <email>")
     text = text.replace(f"user.name {settings.git_user_name}", "user.name <name>")
-    text = text.replace(branch, "<branch>").replace(f"){run_dir.FORMER_DIRECTORY}/", ")<former>/")
+    text = text.replace(branch, "<branch>")
     return _SHA.sub("<sha>", text)
 
 

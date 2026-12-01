@@ -42,11 +42,12 @@ CASES: list[tuple[str, str, bool]] = [
     ("a deliverable", ".tranibor/outputs/report.md", True),
     ("climbing out of the deliverables", ".tranibor/outputs/../hooks/check_scope.sh", False),
     ("the platform's own file", ".tranibor/allowed_paths.txt", False),
-    # The run directory's former name (ADR 0226, R9a): an agent on an older SDK writes there.
-    ("the step's result, under the former run directory", ".choregos/result.json", True),
-    ("a deliverable, under the former run directory", ".choregos/outputs/report.md", True),
+    # The run directory's former name is a repository path since 0.32.0 (ADR 0226, R9a): an agent on an
+    # SDK before 0.30.0 that writes its result there is refused by the policy, not taken for the runner's.
+    ("the step's result, under the former run directory", ".choregos/result.json", False),
+    ("a deliverable, under the former run directory", ".choregos/outputs/report.md", False),
     ("climbing out of the former deliverables", ".choregos/outputs/../task.md", False),
-    ("the platform's own file, under its former name", ".choregos/task.md", False),
+    ("the former run directory's task", ".choregos/task.md", False),
     ("a secret-looking file in the scope", "src/.env", False),
 ]
 IDS = [case for case, *_ in CASES]
@@ -130,6 +131,15 @@ async def test_the_three_write_guards_agree(
     hook = _hook(_with(stage_input, DENY), workspace, absolute)
     file_system = await _fs_write(workspace, absolute, DENY)
     assert (rails, hook, file_system) == (allowed, allowed, allowed), case
+
+
+def test_the_former_run_directory_is_the_repository_s_since_0_32(workspace: Path) -> None:
+    """Under a scope that covers it and a policy that does not deny it, `.choregos/` is an ordinary
+    repository folder: its result and its task are written like any file (ADR 0226, R9a)."""
+    for relative in (".choregos/result.json", ".choregos/task.md", ".choregos/workflow.yaml"):
+        rails = GuardRails(_permissions([]), ["**"], workspace=str(workspace))
+        decision = rails.check_write(f"{workspace}/{relative}")
+        assert decision.allowed and decision.reason == "within the allowed paths", (relative, decision.reason)
 
 
 def test_a_denied_path_is_written_without_the_policy(workspace: Path) -> None:
