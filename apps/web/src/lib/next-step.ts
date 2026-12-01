@@ -6,7 +6,15 @@
  *
  * A pure function of the ticket and its journey: what the banner says is tested here, not in a page.
  */
+import { translate, type MessageKey } from "@/lib/i18n";
 import type { JourneyStep, WorkItemDto, WorkItemJourney } from "@/lib/types";
+
+/** A translator, `useMessages().t` in a page (ADR 0241); English when none is given. */
+export type Translate = (
+  key: MessageKey,
+  values?: Record<string, string | number>,
+) => string;
+const english: Translate = (key, values) => translate("en", key, values);
 
 export type NextStepTone = "info" | "warn" | "danger" | "ok" | "neutral";
 
@@ -34,98 +42,150 @@ export interface NextStep {
 const RUNNING = new Set(["queued", "running", "approved"]);
 
 /** The step a person is expected on, with its group and its deadline. */
-function waitingHuman(journey: WorkItemJourney | undefined): JourneyStep | undefined {
-  return journey?.steps.find((s) => s.kind === "human" && !s.ended_at && s.status === "waiting");
+function waitingHuman(
+  journey: WorkItemJourney | undefined,
+): JourneyStep | undefined {
+  return journey?.steps.find(
+    (s) => s.kind === "human" && !s.ended_at && s.status === "waiting",
+  );
 }
 
 /** The agent step running now, if any. */
-function runningAgent(journey: WorkItemJourney | undefined): JourneyStep | undefined {
-  return journey?.steps.find((s) => s.kind === "agent" && !s.ended_at && RUNNING.has(s.status));
+function runningAgent(
+  journey: WorkItemJourney | undefined,
+): JourneyStep | undefined {
+  return journey?.steps.find(
+    (s) => s.kind === "agent" && !s.ended_at && RUNNING.has(s.status),
+  );
 }
 
-const REQUEST_TITLE: Record<string, (subject: string) => string> = {
-  approval: (subject) => `Approve or send back ${subject}`,
-  question: (subject) => `Answer the question about ${subject}`,
-  scope_change: (subject) => `Accept or refuse a change of scope for ${subject}`,
-  task: (subject) => `Complete the task: ${subject}`,
+const REQUEST_TITLE: Record<string, MessageKey> = {
+  approval: "next.request.approval",
+  question: "next.request.question",
+  scope_change: "next.request.scopeChange",
+  task: "next.request.task",
 };
 
-const ACTION_LABEL: Record<string, string> = {
-  approval: "Decide",
-  question: "Answer",
-  scope_change: "Decide",
-  task: "Do the task",
+const ACTION_LABEL: Record<string, MessageKey> = {
+  approval: "next.action.decide",
+  question: "next.action.answer",
+  scope_change: "next.action.decide",
+  task: "next.action.task",
 };
 
-export function nextStep(item: WorkItemDto, journey?: WorkItemJourney): NextStep {
+export function nextStep(
+  item: WorkItemDto,
+  journey?: WorkItemJourney,
+  t: Translate = english,
+): NextStep {
+  const state = item.state_display ?? item.state;
   const dead =
-    !!item.failure || (!!item.workflow_status && ["FAILED", "TERMINATED", "TIMED_OUT"].includes(item.workflow_status));
+    !!item.failure ||
+    (!!item.workflow_status &&
+      ["FAILED", "TERMINATED", "TIMED_OUT"].includes(item.workflow_status));
   if (dead) {
     return {
       tone: "danger",
-      title: "Stopped by an error",
-      detail: `It will not move again until it is restarted${item.failure?.activity ? ` (in ${item.failure.activity})` : ""}.`,
+      title: t("next.dead.title"),
+      detail: item.failure?.activity
+        ? t("next.dead.detailIn", { activity: item.failure.activity })
+        : t("next.dead.detail"),
     };
   }
   if (item.closed_at || journey?.closed) {
-    const declined = item.state_outcome === "declined" || item.state_outcome === "cancelled";
+    const declined =
+      item.state_outcome === "declined" || item.state_outcome === "cancelled";
     return {
       tone: declined ? "neutral" : "ok",
-      title: declined ? "Closed" : "Done",
-      detail: `It ended in ${item.state_display ?? item.state}.`,
+      title: declined ? t("next.closed.title") : t("next.done.title"),
+      detail: t("next.ended.detail", { state }),
     };
   }
   if (item.pending_request) {
     const request = item.pending_request;
     const payload = request.payload ?? {};
-    const subject = typeof payload.title === "string" && payload.title ? payload.title : "this ticket";
+    const subject =
+      typeof payload.title === "string" && payload.title
+        ? payload.title
+        : t("next.request.thisTicket");
     const human = waitingHuman(journey);
-    const who = human?.actor ? ` · expected from ${human.actor}` : "";
     return {
       tone: "warn",
-      title: (REQUEST_TITLE[request.kind] ?? REQUEST_TITLE.approval!)(subject),
-      detail: `A person is expected${who}.`,
+      title: t(REQUEST_TITLE[request.kind] ?? "next.request.approval", {
+        subject,
+      }),
+      detail: human?.actor
+        ? t("next.request.expectedFrom", { actor: human.actor })
+        : t("next.request.expected"),
       dueAt: request.due_at ?? human?.due_at ?? null,
-      action: { kind: "decide", label: ACTION_LABEL[request.kind] ?? "Decide" },
+      action: {
+        kind: "decide",
+        label: t(ACTION_LABEL[request.kind] ?? "next.action.decide"),
+      },
     };
   }
   const last = journey?.moves.at(-1);
-  if (journey && !journey.closed && last && ["escalate", "default"].includes(last.kind)) {
+  if (
+    journey &&
+    !journey.closed &&
+    last &&
+    ["escalate", "default"].includes(last.kind)
+  ) {
     return {
       tone: "danger",
-      title: "Escalated: nobody is working on it",
-      detail: last.reason ? `${last.reason}. Replay the stage, or take it over.` : "Replay the stage, or take it over.",
+      title: t("next.escalated.title"),
+      detail: last.reason
+        ? t("next.escalated.detailWhy", { reason: last.reason })
+        : t("next.escalated.detail"),
       action: { kind: "replay" },
     };
   }
   if (item.paused) {
-    return { tone: "neutral", title: "Paused", detail: "Nothing moves until it is resumed.", action: { kind: "resume" } };
+    return {
+      tone: "neutral",
+      title: t("next.paused.title"),
+      detail: t("next.paused.detail"),
+      action: { kind: "resume" },
+    };
   }
   const agent = runningAgent(journey);
   const run = item.current_run;
   if (agent || run) {
-    const role = agent?.role ?? agent?.actor ?? run?.stage_role ?? "an agent";
+    const role =
+      agent?.role ??
+      agent?.actor ??
+      run?.stage_role ??
+      t("next.working.anAgent");
     const attempt = agent?.attempt ?? run?.attempt;
     return {
       tone: "info",
-      title: "An agent is working on it",
-      detail: `Nothing is expected from you for now (${role}${attempt && attempt > 1 ? `, attempt ${attempt}` : ""}).`,
+      title: t("next.working.title"),
+      detail:
+        attempt && attempt > 1
+          ? t("next.working.detailAttempt", { role, attempt })
+          : t("next.working.detail", { role }),
     };
   }
   // Filed but never started: no interpreter, no move, no run. A workflow that takes files is filed
   // first and started once they are there, and a tracker item can wait for its label; the page must
   // offer the start, or the work item stays in its first state with no way on from the console.
-  if (!item.imported && !item.temporal_wf_id && journey && journey.moves.length === 0 && journey.steps.length === 0) {
+  if (
+    !item.imported &&
+    !item.temporal_wf_id &&
+    journey &&
+    journey.moves.length === 0 &&
+    journey.steps.length === 0
+  ) {
     return {
       tone: "warn",
-      title: "Not started",
-      detail: `It is in ${item.state_display ?? item.state} and nothing runs until a person starts it: nothing is spent before.`,
+      title: t("next.notStarted.title"),
+      detail: t("next.notStarted.detail", { state }),
       action: { kind: "start" },
     };
   }
   return {
     tone: "info",
-    title: "Waiting for its next step",
-    detail: `It is in ${item.state_display ?? item.state}; nothing is expected from you for now.`,
+    title: t("next.waiting.title"),
+    detail: t("next.waiting.detail", { state }),
   };
 }

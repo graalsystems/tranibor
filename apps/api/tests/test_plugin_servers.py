@@ -472,6 +472,33 @@ async def test_a_reconcile_replayed_changes_nothing(
     assert not [c for c in kube.calls[calls:] if c[0] == "POST"], "nothing created twice"
 
 
+async def test_a_lost_token_is_minted_again_by_a_reconcile_and_only_by_it(
+    client: AsyncClient, admin: str, kube: FakeKubernetesApi
+) -> None:
+    """The store forgot the server's token, the row still names it (#2396). A broker call does not mint
+    one: the Deployment holds the token it was applied with. A configuration change reconciles, mints a
+    new token, hands it to the pod's Secret, and the next call presents it."""
+    from tranibor_api.secret_store import reset_fake_store
+    from tranibor_api.services.plugin_servers import use_plugin_transport
+
+    await _install(client)
+    before = _env(kube)[TOKEN_ENV]
+    seen: list[httpx.Request] = []
+    use_plugin_transport(_mcp_server(["say_hello", "post_greeting"], seen))
+    reset_fake_store()
+    lost = await client.post(f"{ORG}/connectors/hello/discover")
+    assert lost.status_code == 502 and not seen, "no call to the server with a token it does not hold"
+    assert _env(kube)[TOKEN_ENV] == before, "nothing minted outside a reconcile"
+
+    changed = await client.patch(f"{ORG}/connectors/hello", json={"config": {"greeting": "hi"}})
+    assert changed.status_code == 200, changed.text
+    after = _env(kube)[TOKEN_ENV]
+    assert after != before and len(after) >= 32, "a new token, handed to the pod"
+    found = await client.post(f"{ORG}/connectors/hello/discover")
+    assert found.status_code == 200, found.text
+    assert seen and all(r.headers["authorization"] == f"Bearer {after}" for r in seen)
+
+
 async def test_uninstall_deletes_the_server_and_its_connector(
     client: AsyncClient, admin: str, kube: FakeKubernetesApi
 ) -> None:

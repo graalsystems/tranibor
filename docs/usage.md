@@ -3450,9 +3450,13 @@ curl -X POST $API/projects/acme:hr/actions/<id>/decision -d '{"decision": "appro
 - **Waiting for a person**: the console's **inbox** (`/inbox`, top bar, with a count) lists what
   cannot move until someone decides, across the organisation's projects: tickets stopped on a human
   request (approval, question, scope change, task — overdue first, then the nearest due date, then
-  the oldest), decided in place as on the board, and the actions waiting for approval. Groups are
-  not checked yet: everyone sees everything that waits, including what is addressed to others. The
-  former `/approvals` link redirects there. There are two inboxes: the organisation's, which a
+  the oldest), decided in place as on the board, and the actions waiting for approval. Its tickets
+  come in two tabs: **Addressed to you**, the requests the decision route would let you answer (your
+  group, or you, after the SLA your group too; read from `GET /me/pending`), each with its decision
+  gestures; and **Addressed to others**, which names the group or the person and offers no gesture.
+  The API refuses a decision from anyone the request does not name (403, the group or person named),
+  an organisation administrator's override excepted, which is audited. The former `/approvals` link
+  redirects there. There are two inboxes: the organisation's, which a
   **Project** filter (`/inbox?project=<slug>`) narrows to one project, and each project's own
   (`/p/<slug>/inbox`, the **Inbox** entry of the project's sidebar), which lists and counts only
   that project's tickets, actions and project budget alerts. An agent's budget alert stays in the
@@ -3637,9 +3641,13 @@ meta}`, ordered by forge then instance, and the member's page shows **More** whe
 `GET /orgs/{org}/members/{user_id}/tracker-identities` stays an array, one row at most (a member has one GitHub
 link).
 
-An administrator still declares a member's account by its numeric id on **Administration**, **Members**
-(`POST /orgs/{org}/members/{user_id}/linked-accounts`): it is shown as **Declared**, not verified, until the
-member links it themself. One forge account belongs to one member of an organisation, whichever way it was
+An administrator still declares a member's account on **Administration**, **Members**
+(`POST /orgs/{org}/members/{user_id}/linked-accounts`) by its **login** alone (ADR 0245): the account is looked
+up on github.com, or on the forge and instance named under **Another instance** (GitLab, Forgejo, GitHub
+Enterprise), and the platform records the numeric id the forge's public profile answers, read without a token
+under the organisation's egress allowlist (the forge's API host must be open there; an unknown login is refused).
+The API still accepts `external_id` for an instance that hides its users from anonymous readers. It is shown as
+**Declared**, not verified, until the member links it themself. One forge account belongs to one member of an organisation, whichever way it was
 linked. Today a declared github.com link is honoured for the signed comments above like a verified one (it
 always was); requiring `verified` is a later switch. The routes of S47-14
 (`/orgs/{org}/members/{user_id}/tracker-identities/github`) still answer, deprecated: they read and write the

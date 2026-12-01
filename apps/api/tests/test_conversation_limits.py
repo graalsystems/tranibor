@@ -55,7 +55,12 @@ async def test_a_turn_streams_one_delta_per_chunk_the_model_sent(
     (_, body) = upstream.model.requests[-1]
     assert body["stream"] is True, "the gateway was asked to stream"
     read = (await client.get(f"{ME}/{conversation}")).json()
-    assert read["messages"][-1] == {"role": "assistant", "content": "Order 42 shipped."}
+    assert read["messages"][-1] == {
+        "role": "assistant",
+        "content": "Order 42 shipped.",
+        "steps": [],
+        "sources": [],
+    }
     assert len(upstream.gateway.revoked) == 1 and upstream.gateway.keys == {}, "the turn's key ended"
     assert all(r.spend_usd > 0 for r in await _key_rows()), "the streamed usage was booked"
 
