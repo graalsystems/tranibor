@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from tranibor_core import utcnow
 from tranibor_core.domain import aware
 
@@ -45,6 +45,16 @@ from ..logging import get_logger
 from ..rbac import Permission
 from ..services import assistants as installations
 from ..services.assistant_access import holds
+from ..services.conversation_origin import origin_of
+from ..services.conversation_scope import (
+    ORGANISATION,
+    in_project,
+    resolve_scope,
+    scope_filter,
+    scope_from_about,
+    with_scope_names,
+    within_project,
+)
 from ..services.conversation_signals import pending_actions_of, signals_of
 from ..services.conversations import TURN_KEY_TTL_S, converse, open_conversation
 
@@ -257,6 +267,11 @@ async def _read(ctx: Context, record: AgentSessionRecord) -> dict[str, Any]:
 
 # -- tools -----------------------------------------------------------------------------------------------
 
+ABOUT_DESCRIPTION = (
+    "What a NEW discussion is about: a work item's key (`REC-12`) or a project as `org:project`. Only what "
+    "you may read can be named; a token bound to a project can name that project and its work items only. "
+    "Ignored when `conversation_id` continues an existing one."
+)
 ASK_DESCRIPTION = (
     "Send a message to the assistant and read its answer. Without conversation_id a conversation is opened "
     "in your personal space; with one, the conversation goes on. The result carries `status`: when it is "
@@ -264,6 +279,12 @@ ASK_DESCRIPTION = (
     "the status is `completed`. `pending_actions` are proposals the assistant made: you confirm them in the "
     "console through `confirm_url`, never here. `missing_accounts` are accounts to connect first."
 )
+LIST_DESCRIPTION = (
+    "List YOUR discussions with assistants, newest first: title, what each is about, last activity and the "
+    "console link. Yours only, and for a token bound to a project, those about that project. Read one back "
+    "with get_conversation."
+)
+LISTED_MAX = 50
 GET_DESCRIPTION = (
     "Read the state of a conversation with an assistant: `working` while a turn runs (call again in a few "
     "seconds), `completed` with the assistant's last answer, or `failed`."
@@ -293,6 +314,7 @@ async def _ask(ctx: Context, door: Door, arguments: dict[str, Any]) -> tuple[str
             raise ToolRefused(f"assistant `{door.reference}` is not available")
         context = arguments.get("context")
         try:
+            scope = await _scope_of(ctx, organisation, arguments.get("about"))
             record = await open_conversation(
                 ctx.session,
                 principal,
@@ -300,9 +322,14 @@ async def _ask(ctx: Context, door: Door, arguments: dict[str, Any]) -> tuple[str
                 str(manifest["agent"]),
                 context=context if isinstance(context, dict) else None,
                 installation_id=door.installation.id,
+                scope=scope,
             )
         except ApiError as refused:
             raise ToolRefused(refused.detail or refused.title) from refused
+        # The discussion keeps what this token was: the project it is bound to, and whether it may write.
+        record.origin = origin_of(
+            ctx.caller.bound_project.id if ctx.caller.bound_project else None, ctx.caller.scopes
+        )
     conversation_id = record.id
     # The turn reads the conversation from a session of its own: what this request wrote is committed first.
     await release_connection(ctx.session)
@@ -319,10 +346,97 @@ async def _ask(ctx: Context, door: Door, arguments: dict[str, Any]) -> tuple[str
     return _spoken(answer), answer
 
 
+async def _scope_of(ctx: Context, organisation: Organization, about: object) -> tuple[str, str | None]:
+    """`(scope_kind, scope_ref)` of a new discussion: `about` read as the person's rights read it (404 for
+    what they cannot read), and never outside the project a bound token is bound to. A bound token that
+    says nothing is about its project, in the organisation that holds it."""
+    from .tools import ToolRefused
+
+    bound = ctx.caller.bound_project
+    if about is None:
+        if bound is not None and bound.org_id == organisation.id:
+            return "project", bound.id
+        return ORGANISATION, None
+    if not isinstance(about, str):
+        raise ToolRefused("argument `about` is a work item's key (REC-12) or `org:project`")
+    kind, ref = await resolve_scope(ctx.session, ctx.caller.principal, organisation, scope_from_about(about))
+    if bound is not None and not await within_project(ctx.session, kind, ref, bound.id):
+        # Not found, as for a person who cannot read it: nothing outside the token's project is revealed.
+        raise ToolRefused(f"nothing found for `about` `{about}`")
+    return kind, ref
+
+
 async def _get(ctx: Context, door: Door | None, arguments: dict[str, Any]) -> tuple[str, Any]:
     record = await _owned(ctx, arguments.get("conversation_id"), door)
     answer = await _read(ctx, record)
     return _spoken(answer), answer
+
+
+async def _discussions(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
+    """The caller's own discussions (`list_discussions`): never another person's, and for a token bound to a
+    project only those about it. `q` is a text in the title; `about` is read as `ask_assistant` reads it."""
+    from .tools import ToolRefused, _like
+
+    principal = ctx.caller.principal
+    wanted = [
+        AgentSessionRecord.kind == "conversation",
+        AgentSessionRecord.user_id == principal.user_id,
+        AgentSessionRecord.installation_id.is_not(None),
+        AgentSessionRecord.org_id.in_(
+            select(Organization.id).where(Organization.slug.in_(sorted(principal.org_roles)))
+        ),
+    ]
+    bound = ctx.caller.bound_project
+    if bound is not None:
+        wanted.append(in_project(bound.id))
+    q = arguments.get("q")
+    if q is not None:
+        if not isinstance(q, str):
+            raise ToolRefused("argument `q` is a text")
+        if q.strip():
+            wanted.append(AgentSessionRecord.title.ilike(_like(q.strip()), escape="\\"))
+    about = arguments.get("about")
+    if about is not None:
+        if not isinstance(about, str):
+            raise ToolRefused("argument `about` is a work item's key (REC-12) or `org:project`")
+        try:
+            scope = scope_from_about(about)
+            wanted.append(AgentSessionRecord.scope_kind == scope.kind)
+            wanted.append(await scope_filter(ctx.session, principal, scope.kind, str(scope.ref)))
+        except ApiError as refused:
+            raise ToolRefused(refused.detail or refused.title) from refused
+    last = func.coalesce(AgentSessionRecord.last_activity_at, AgentSessionRecord.created_at)
+    rows = (
+        (
+            await ctx.session.execute(
+                select(AgentSessionRecord)
+                .where(*wanted)
+                .order_by(last.desc(), AgentSessionRecord.id)
+                .limit(LISTED_MAX)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    names = await with_scope_names(ctx.session, principal, list(rows))
+    base = ctx.console.rstrip("/")
+    items: list[dict[str, Any]] = [
+        {
+            "conversation_id": r.id,
+            "title": r.title or "",
+            "about": {"kind": r.scope_kind, "name": names.get(r.id)},
+            "last_activity_at": (aware(r.last_activity_at or r.created_at) or utcnow()).isoformat(),
+            "url": f"{base}/conversations/{r.id}",
+        }
+        for r in rows
+    ]
+    lines = [
+        f"- {i['conversation_id']}: {i['title'] or '(untitled)'}"
+        + (f" -- about {i['about']['name']}" if i["about"]["name"] else "")
+        + f" ({i['last_activity_at']}) {i['url']}"
+        for i in items
+    ]
+    return "Your discussions:\n" + "\n".join(lines or ["(none)"]), {"discussions": items}
 
 
 def _conversation_schema() -> dict[str, Any]:
@@ -359,6 +473,10 @@ async def assistant_tools(ctx: Context) -> list[Tool]:
                             "description": "Continue this conversation instead of opening one.",
                         },
                         "context": {"type": "object", "description": "What the screen or the tool knows."},
+                        "about": {
+                            "type": "string",
+                            "description": ABOUT_DESCRIPTION,
+                        },
                     },
                     ["message"],
                 ),
@@ -383,10 +501,19 @@ async def assistant_tools(ctx: Context) -> list[Tool]:
         from .tools import ToolRefused
 
         reference = a.get("assistant")
+        if reference is None:
+            # Without a name, the only assistant open to the person (the house assistant's default is S63-51).
+            if len(found) != 1:
+                names = ", ".join(d.reference for d in found)
+                raise ToolRefused(f"several assistants are open to you: name one in `assistant` ({names})")
+            return await _ask(c, found[0], a)
         door = await door_of(c, reference) if isinstance(reference, str) else None
         if door is None:
             raise ToolRefused(f"assistant `{reference}` not found: use `org:slug` from list_assistants")
         return await _ask(c, door, a)
+
+    async def list_discussions(c: Context, a: dict[str, Any]) -> tuple[str, Any]:
+        return await _discussions(c, a)
 
     async def get_any(c: Context, a: dict[str, Any]) -> tuple[str, Any]:
         return await _get(c, None, a)
@@ -405,17 +532,44 @@ async def assistant_tools(ctx: Context) -> list[Tool]:
             ASK_DESCRIPTION,
             _object(
                 {
-                    "assistant": {"type": "string", "description": "The assistant, as `org:slug`."},
+                    "assistant": {
+                        "type": "string",
+                        "description": "The assistant, as `org:slug`; optional when only one is open to you.",
+                    },
                     "message": {"type": "string", "minLength": 1},
                     "conversation_id": {
                         "type": "string",
                         "description": "Continue this conversation instead of opening one.",
                     },
                     "context": {"type": "object", "description": "What the screen or the tool knows."},
+                    "about": {
+                        "type": "string",
+                        "description": ABOUT_DESCRIPTION,
+                    },
                 },
-                ["assistant", "message"],
+                ["message"],
             ),
             ask_any,
+        ),
+        _tool(
+            "list_discussions",
+            "List your discussions",
+            LIST_DESCRIPTION,
+            _object(
+                {
+                    "q": {
+                        "type": "string",
+                        "description": "Keep the discussions whose title holds this text.",
+                    },
+                    "about": {
+                        "type": "string",
+                        "description": "Keep the discussions about this work item (`REC-12`) or project "
+                        "(`org:project`).",
+                    },
+                },
+                [],
+            ),
+            list_discussions,
         ),
         _tool(
             "get_conversation",

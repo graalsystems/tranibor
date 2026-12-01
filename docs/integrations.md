@@ -78,11 +78,11 @@ audit says whether it was the draft's (`draft: same` or `changed`).
 ### Assistants (ADR 0139)
 
 An assistant installed for a group is reachable from the door by the people of that group (its audience), with
-`mcp:read` alone. On `/mcp`, `list_assistants`, `ask_assistant` and `get_conversation` are announced only to
+`mcp:read` alone. On `/mcp`, `list_assistants`, `ask_assistant`, `list_discussions` and `get_conversation` are announced only to
 someone in the audience of at least one ready assistant. `/mcp/assistants/<org>:<installation>` is one assistant
 as its own connector: tools `ask` and `get_conversation`, and the manifest's `surfaces.mcp.prompts` as MCP
 prompts (`prompts/list`, `prompts/get`, `{argument}` substituted in the message). Outside the audience, that
-path answers `404`. A conversation opened here is one of your `/me/conversations`, in your personal space.
+path answers `404`. A conversation opened here is one of your `/me/conversations`, in your personal space. `ask_assistant` takes `about` (S63-48: a work item's key or `org:project`) and the discussion keeps its token's restriction: a project-bound token stays in its project, a token without `mcp:write` proposes nothing. `list_discussions` (read only) lists your own.
 
 An answer is `{conversation_id, status, text, citations, pending_actions, missing_accounts}`. A turn longer than
 `TRANIBOR_MCP_ASSISTANT_WAIT_S` (25 s) answers `status: working` and goes on in the background; call

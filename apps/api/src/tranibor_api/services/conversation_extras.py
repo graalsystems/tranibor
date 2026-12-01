@@ -106,6 +106,11 @@ async def conversation_extras(
     from .conversation_work_items import offered as offered_work_item
 
     extras.platform = {**offered_platform(record), **await offered_work_item(session, record)}
+    from .conversation_origin import writes_allowed
+
+    if not writes_allowed(record):
+        # S63-48: a discussion opened with a read-only token proposes nothing on the platform.
+        extras.tasks, extras.launches, extras.platform = {}, {}, {}
     # S63-05: an assistant's conversation reads the knowledge of its installation, and of no other.
     extras.knowledge = list(await installation_bases(session, record))
     from .discussion_files import restriction
