@@ -53,6 +53,7 @@ async def project_dto(session: AsyncSession, project: Project, org_slug: str | N
         workflow_name=workflow.name if workflow else None,
         policy_name=policy.name if policy else None,
         stats=await project_stats(session, project),
+        assistant_notes=project.assistant_notes,
         # The fields a plugin fills (`x-plugin`, ADR 0181 round D): `has_release_train` is
         # `software-delivery`'s; without its extension it keeps its default.
         **await project_figures(session, project, "Project"),

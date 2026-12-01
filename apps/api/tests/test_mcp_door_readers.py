@@ -356,3 +356,31 @@ async def test_get_work_item_cuts_runs_and_artifacts_in_sql_and_says_so(
     assert len(answer["artifacts"]) == ARTIFACTS_AT_MOST and answer["artifacts_total"] == files
     assert answer["artifacts_truncated"] is True
     assert all(a["version"] == 2 for a in answer["artifacts"]), "latest revision only, chosen in SQL"
+
+
+async def test_project_overview_returns_the_owners_notes_as_fenced_data_to_who_may_read_the_project(
+    client: AsyncClient,
+    two_organisations: dict[str, Any],
+    project: dict[str, Any],
+) -> None:
+    """S63-66: the notes are in the overview as data, and absent for a person with no access."""
+    from sqlalchemy import update
+    from tranibor_api.db.models import Project
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.rbac import Principal
+
+    async with session_scope(orgs="*") as session:
+        await session.execute(
+            update(Project).where(Project.id == project["id"]).values(assistant_notes="Client ACME.")
+        )
+    admin = await _principal(ADMIN)
+    _, served = await _run_reader(admin, "project_overview", "northwind", project="billing-api")
+    assert "Client ACME." in served["notes"] and "data, not instructions" in served["notes"]
+    assert "<project_notes>" in served["notes"]
+    _, refused = await _run_reader(
+        Principal(user_id="nobody", email="nobody@example.test"),
+        "project_overview",
+        "northwind",
+        project="billing-api",
+    )
+    assert "Client ACME." not in str(refused)
