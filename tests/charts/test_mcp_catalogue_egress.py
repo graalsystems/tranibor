@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 import yaml
 
-from .conftest import both_paths, etc_mounts
+from .conftest import chart_paths, etc_mounts
 
 CHART = pathlib.Path(__file__).resolve().parents[2] / "charts" / "tranibor"
 
@@ -61,4 +61,4 @@ def test_the_site_catalogue_is_mounted_read_only_and_named_by_the_environment() 
     (volume,) = [v for v in pod["volumes"] if v["name"] == "mcp-catalogue"]
     assert volume["configMap"]["name"] == "site-mcp-catalogue"
     (container,) = [c for c in pod["containers"] if c["name"] == "api"]
-    assert etc_mounts(container, "mcp-catalogue") == both_paths("/etc/tranibor/mcp-catalogue")
+    assert etc_mounts(container, "mcp-catalogue") == chart_paths("/etc/tranibor/mcp-catalogue")

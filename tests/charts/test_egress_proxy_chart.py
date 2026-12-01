@@ -12,7 +12,7 @@ import pytest
 import yaml
 from tranibor_core.publishing import PUBLISHING
 
-from .conftest import both_names, names_selected
+from .conftest import RUN_PODS, names_selected, pod_names
 
 CHART = pathlib.Path(__file__).resolve().parents[2] / "charts" / "tranibor"
 
@@ -47,7 +47,7 @@ def _orchestrator_env(docs: dict[tuple[str, str], dict[str, Any]]) -> list[dict[
 
 def test_disabled_by_default_nothing_is_rendered_and_nothing_changes_for_the_workers() -> None:
     docs = _docs()
-    assert not {k for k in docs if k[1] in {"tranibor-egress", "choregos-egress"}}
+    assert not {k for k in docs if k[1] == "tranibor-egress"}
     assert ("NetworkPolicy", "tranibor-egress-net") not in docs
     for env in _orchestrator_env(docs):
         assert "TRANIBOR_RUNNER_EGRESS_AUTH" not in env
@@ -55,12 +55,11 @@ def test_disabled_by_default_nothing_is_rendered_and_nothing_changes_for_the_wor
     assert "TRANIBOR_NETWORK_INSTANCE_DENY" not in api
 
 
-def test_enabled_renders_a_restricted_deployment_and_its_service_under_both_names() -> None:
+def test_enabled_renders_a_restricted_deployment_and_its_service_under_its_name_alone() -> None:
     docs = _docs("global.egress.enabled=true")
     deployment = docs[("Deployment", "tranibor-egress")]
-    assert ("Deployment", "choregos-egress") not in docs
     labels = deployment["metadata"]["labels"]
-    assert labels["app.kubernetes.io/name"] == "choregos-egress"  # `global.labelValues` (ADR 0226, R9b)
+    assert labels["app.kubernetes.io/name"] == "tranibor-egress"
     pod = deployment["spec"]["template"]["spec"]
     assert pod["automountServiceAccountToken"] is False
     assert pod["securityContext"]["runAsNonRoot"] is True
@@ -80,12 +79,12 @@ def test_enabled_renders_a_restricted_deployment_and_its_service_under_both_name
     assert "app.kubernetes.io/part-of" not in template_labels, (
         "tranibor-allow-ingress must not admit all pods to it"
     )
-    # `tranibor-egress`, and the former address on the same pods for the runs that were given it (R9b).
-    for name in ("tranibor-egress", "choregos-egress"):
-        service = docs[("Service", name)]
-        assert service["spec"]["ports"][0]["port"] == 3128
-        assert service["spec"]["selector"] == deployment["spec"]["selector"]["matchLabels"]
-        assert service["spec"]["selector"].items() <= template_labels.items()
+    # `tranibor-egress` alone: the former address, kept for the window, is gone since 0.32.0 (R9b).
+    assert [name for kind, name in docs if kind == "Service" and "egress" in name] == ["tranibor-egress"]
+    service = docs[("Service", "tranibor-egress")]
+    assert service["spec"]["ports"][0]["port"] == 3128
+    assert service["spec"]["selector"] == deployment["spec"]["selector"]["matchLabels"]
+    assert service["spec"]["selector"].items() <= template_labels.items()
 
 
 def test_enabled_tells_the_runners_to_authenticate_and_carries_the_deployments_deny_list() -> None:
@@ -145,15 +144,17 @@ def _namespaces(rules: list[dict[str, Any]]) -> set[str]:
 def test_the_platform_policy_no_longer_selects_runner_pods_the_proxy_or_the_builder() -> None:
     docs = _docs("global.egress.enabled=true")
     selector = docs[("NetworkPolicy", "tranibor-allow-platform")]["spec"]["podSelector"]
-    expression = selector["matchExpressions"][0]
+    expression, run_pods = selector["matchExpressions"]
     assert expression["key"] == "app.kubernetes.io/name" and expression["operator"] == "NotIn"
-    assert set(expression["values"]) == both_names("runner", "egress", "buildkitd")
+    assert set(expression["values"]) == pod_names("runner", "egress", "buildkitd")
+    # Every run pod, whatever its name: one started by 0.31.x carries the former one (ADR 0226, R9b).
+    assert run_pods == {"key": "tranibor/sandbox", "operator": "DoesNotExist"}
 
 
 def test_a_runner_reaches_the_api_the_gateway_and_the_proxy_but_not_the_database_or_temporal() -> None:
     docs = _docs("global.egress.enabled=true")
     runner = docs[("NetworkPolicy", "tranibor-runner-egress")]
-    assert names_selected(runner["spec"]["podSelector"]) == both_names("runner")
+    assert runner["spec"]["podSelector"] == RUN_PODS
     rules = _egress_rules(runner)
     assert _namespaces(rules).isdisjoint({"choregos-data", "choregos-temporal"})
     assert {"kube-system", "choregos-gateway", "choregos-memory"} <= _namespaces(rules)
@@ -165,8 +166,8 @@ def test_a_runner_reaches_the_api_the_gateway_and_the_proxy_but_not_the_database
         for name in names_selected(to["podSelector"])
         for port in rule["ports"]
     }
-    assert pods == {(name, 8000) for name in both_names("api")} | {
-        (name, 3128) for name in both_names("egress")
+    assert pods == {(name, 8000) for name in pod_names("api")} | {
+        (name, 3128) for name in pod_names("egress")
     }
     assert not any("ipBlock" in to for rule in rules for to in rule["to"]), "no direct way out"
 
@@ -181,17 +182,17 @@ def test_without_the_proxy_a_runner_has_no_way_out_and_still_no_database() -> No
         if "podSelector" in to
         for name in names_selected(to["podSelector"])
     }
-    assert pods == both_names("api")
+    assert pods == pod_names("api")
     assert _namespaces(_egress_rules(runner)).isdisjoint({"choregos-data", "choregos-temporal"})
 
 
 def test_the_proxy_takes_traffic_from_runners_only_and_reaches_the_internet_minus_private_ranges() -> None:
     docs = _docs("global.egress.enabled=true", "global.egress.ports={443}")
     net = docs[("NetworkPolicy", "tranibor-egress-net")]
-    assert names_selected(net["spec"]["podSelector"]) == both_names("egress")
+    assert names_selected(net["spec"]["podSelector"]) == pod_names("egress")
     (ingress,) = net["spec"]["ingress"]
     (peer,) = ingress["from"]
-    assert list(peer) == ["podSelector"] and names_selected(peer["podSelector"]) == both_names("runner")
+    assert list(peer) == ["podSelector"] and peer["podSelector"] == RUN_PODS
     assert ingress["ports"] == [{"protocol": "TCP", "port": 3128}]
     internet = [r for r in _egress_rules(net) if any("ipBlock" in to for to in r["to"])]
     (rule,) = internet

@@ -9,31 +9,39 @@ to the other must render the same objects (`tests/charts/test_chart_names.py`).
 
 {{/*
 The values of `app.kubernetes.io/name` and `app.kubernetes.io/part-of` on the platform's own pods (ADR 0226,
-R9b). A label has one value, and an operator's NetworkPolicies, Cilium policies, log and metric queries may
-select the former one (`choregos-api`, `part-of: choregos`): renamed in place, they would stop matching
-without a word. So the former values stay the default for the window, and `global.labelValues: tranibor`
-moves a deployment to `tranibor-api`, `part-of: tranibor`… once its own selectors admit either. The
-Deployments that carry these pods select on `app.kubernetes.io/component` (and the queue), never on the
-name, so the switch recreates nothing; the chart's own NetworkPolicies and the code admit either value.
-0.32.0 makes `tranibor` the only value. Objects named after the release (`<release>-postgresql`,
-`-litellm`, `-temporal`…) keep their former values: their selectors cannot change.
+R9b): `tranibor-api`, `tranibor-orchestrator`…, `part-of: tranibor`, the only values since 0.32.0. The switch
+`global.labelValues` that kept the former ones for the window is gone: `tranibor`, the value it moved a
+deployment to, still renders (a values file that followed the upgrade notes keeps working); any other value
+is refused rather than ignored, since a selector of the operator's may still name the former values. Objects
+named after the release (`<release>-postgresql`, `-litellm`, `-temporal`…) keep their own values: their
+selectors cannot change.
 */}}
 {{- define "tranibor.labelPrefix" -}}
-{{- $chosen := (.Values.global | default dict).labelValues | default "former" -}}
-{{- if not (has $chosen (list "former" "tranibor")) -}}
-{{- fail (printf "global.labelValues=%s: `former` (the default until 0.32.0) or `tranibor` (ADR 0226)" $chosen) -}}
+{{- $chosen := (.Values.global | default dict).labelValues | default "tranibor" -}}
+{{- if ne (toString $chosen) "tranibor" -}}
+{{- fail (printf "global.labelValues=%s: the switch was removed in 0.32.0 (ADR 0226), the platform's pods are labelled `tranibor-*` and `part-of: tranibor` only. Move your selectors to `tranibor-<component>` (or `app.kubernetes.io/component`), then remove global.labelValues" (toString $chosen)) -}}
 {{- end -}}
-{{- ternary "tranibor" "choregos" (eq $chosen "tranibor") -}}
+tranibor
 {{- end -}}
 
-{{/* `<prefix>-<name>`: the `app.kubernetes.io/name` of one of the platform's pods. `(dict "root" $ "name" "api")`. */}}
+{{/* `tranibor-<name>`: the `app.kubernetes.io/name` of one of the platform's pods. `(dict "root" $ "name" "api")`. */}}
 {{- define "tranibor.podName" -}}
 {{- printf "%s-%s" (include "tranibor.labelPrefix" .root) .name -}}
 {{- end -}}
 
-{{/* A selector term that matches one of the platform's pods under either value of its name label (the `choregos-` value: former name, read until 0.32.0 (ADR 0226)). */}}
+{{/* A selector term that matches one of the platform's pods by its name label. */}}
 {{- define "tranibor.anyPodName" -}}
-{ key: app.kubernetes.io/name, operator: In, values: [tranibor-{{ . }}, choregos-{{ . }}] }
+{ key: app.kubernetes.io/name, operator: In, values: [tranibor-{{ . }}] }
+{{- end -}}
+
+{{/*
+A selector term that matches every pod an agent runs in: the warm pool's sandboxes, `k8s_job`'s and `tekton`'s
+run pods (`k8s_job.RUNNER_POD_LABELS`). By `tranibor/sandbox`, which every run pod has carried since 0.30.0,
+rather than by name: a run pod started by 0.31.x, still running across the upgrade, carries the former name
+(ADR 0226, R9b) and must stay held by the runners' policies, and kept out of the platform's.
+*/}}
+{{- define "tranibor.runnerPods" -}}
+{ key: tranibor/sandbox, operator: In, values: ["true"] }
 {{- end -}}
 
 {{/*
@@ -189,55 +197,33 @@ proj-{slug}-runners
 {{- end -}}
 
 {{/*
-The name a process reads for a variable of `global.extraEnv` (ADR 0226, R9b). The chart renders the
-platform's variables as `TRANIBOR_*` since 0.30.0; a values file may still set one under its former name,
-`CHOREGOS_X`, which the processes have read as `TRANIBOR_X` since 0.27.17 (ADR 0176 R4), `TRANIBOR_X`
-winning when both are set. An entry is rendered under the name it was written with (an extension may read
-`CHOREGOS_X` itself) and compared under this one (`tranibor.extraEnvChecked`).
-*/}}
-{{- define "tranibor.envName" -}}
-{{- if hasPrefix "CHOREGOS_" . -}}
-{{- printf "TRANIBOR_%s" (trimPrefix "CHOREGOS_" .) -}}
-{{- else -}}
-{{- . -}}
-{{- end -}}
-{{- end -}}
-
-{{/* `X (the former name of TRANIBOR_X)` for a former name, the name alone otherwise: what a refusal says. */}}
-{{- define "tranibor.envNameSaid" -}}
-{{- $new := include "tranibor.envName" . -}}
-{{- if eq $new . -}}{{ . }}{{- else -}}{{ printf "%s (the former name of %s)" . $new }}{{- end -}}
-{{- end -}}
-
-{{/*
 The checks on a list of extra variables (`global.extraEnv`, `global.outposts.door.extraEnv`):
 `(dict "entries" <list> "owned" <names the chart sets> "key" <the values key> "by" <who sets them>)`.
-- A name the chart sets is refused, under its former name too: `CHOREGOS_X` beside the chart's `TRANIBOR_X`
-  would be shadowed by it without a word (ADR 0226, R9b). Before 0.30.0 the chart set `CHOREGOS_X`, so the
-  same entry was refused already: nothing that rendered is refused now.
-- `CHOREGOS_X` and `TRANIBOR_X` both listed with different values are two values for one variable, of which
-  the process would keep `TRANIBOR_X` without a word: refused. With the same value they are harmless.
+- A former name, `CHOREGOS_X`, is refused with the name to write: no process reads it since 0.32.0 (ADR 0226,
+  R9b; ADR 0176 R4), so the entry would reach every pod and change nothing, without a word.
+- A name the chart sets is refused: Kubernetes would keep the last of the two values without a word.
+- The same name listed twice with different values: refused, for the same reason.
 - `value` or `valueFrom`, exactly one (S38-18): an entry with neither rendered `value: ""`, a key that
   reached every pod empty without anything saying so.
 */}}
 {{- define "tranibor.extraEnvChecked" -}}
 {{- $seen := dict -}}
 {{- range .entries -}}
-{{- $name := include "tranibor.envName" .name -}}
+{{- $name := .name | default "" -}}
+{{- if hasPrefix "CHOREGOS_" $name -}}
+{{- fail (printf "%s: %s is a former name, no longer read since 0.32.0 (ADR 0226): rename it %s" $.key $name (printf "TRANIBOR_%s" (trimPrefix "CHOREGOS_" $name))) -}}
+{{- end -}}
 {{- if has $name $.owned -}}
-{{- fail (printf "%s: %s is already set by %s; two values for the same name, Kubernetes would keep the last one without saying anything" $.key (include "tranibor.envNameSaid" .name) $.by) -}}
+{{- fail (printf "%s: %s is already set by %s; two values for the same name, Kubernetes would keep the last one without saying anything" $.key $name $.by) -}}
 {{- end -}}
 {{- if eq (hasKey . "value") (hasKey . "valueFrom") -}}
-{{- fail (printf "%s: %s needs exactly one of value or valueFrom" $.key .name) -}}
+{{- fail (printf "%s: %s needs exactly one of value or valueFrom" $.key $name) -}}
 {{- end -}}
 {{- $given := toJson (pick . "value" "valueFrom") -}}
-{{- if hasKey $seen $name -}}
-{{- $other := get $seen $name -}}
-{{- if ne (get $other "given") $given -}}
-{{- fail (printf "%s: %s and %s are one variable with two values (ADR 0226: CHOREGOS_X is read as TRANIBOR_X, and TRANIBOR_X wins); keep %s" $.key (get $other "name") .name $name) -}}
+{{- if and (hasKey $seen $name) (ne (get $seen $name) $given) -}}
+{{- fail (printf "%s: %s is listed twice with two values; Kubernetes would keep the last one without saying anything" $.key $name) -}}
 {{- end -}}
-{{- end -}}
-{{- $_ := set $seen $name (dict "name" .name "given" $given) -}}
+{{- $_ := set $seen $name $given -}}
 {{- end -}}
 {{- end -}}
 
@@ -329,11 +315,10 @@ The checks on a list of extra variables (`global.extraEnv`, `global.outposts.doo
   value: {{ include "tranibor.gatewayUrl" . | quote }}
 - name: TRANIBOR_MEMORY_URL
   value: {{ include "tranibor.memoryUrl" . | quote }}
-{{- /* The by-id memory tools (#2388). A value in `global.extraEnv`, under this name or its former one,
-       is the operator's and wins: the chart then renders nothing, so a site that set it before #2388
-       renders as before (the processes adopt the former name under this one, ADR 0226). */}}
+{{- /* The by-id memory tools (#2388). A value in `global.extraEnv` is the operator's and wins: the chart
+       then renders nothing, so a site that set it before #2388 renders as before. */}}
 {{- $scopedGiven := false }}
-{{- range (.Values.global.extraEnv | default list) }}{{ if eq (include "tranibor.envName" (.name | default "")) "TRANIBOR_MEMORY_SCOPED_BY_ID" }}{{ $scopedGiven = true }}{{ end }}{{ end }}
+{{- range (.Values.global.extraEnv | default list) }}{{ if eq (.name | default "") "TRANIBOR_MEMORY_SCOPED_BY_ID" }}{{ $scopedGiven = true }}{{ end }}{{ end }}
 {{- if and (not $scopedGiven) (include "tranibor.memoryScopedById" .) }}
 - name: TRANIBOR_MEMORY_SCOPED_BY_ID
   value: "1"
@@ -671,16 +656,12 @@ TLS is off by default (dev, kind, compose); the codec is on by default (ADR 0220
 the volumes, so a pod that gets the variables always gets the files they name.
 */}}
 {{/*
-A read-only mount of the chart's under `/etc/tranibor/` (ADR 0226, R9b), and the same volume at its former
-path under `/etc/choregos/` until 0.32.0: the variables the chart renders name the new path, but a path an
-operator wrote (a plugins configuration's `key: /etc/choregos/plugins/…`, a variable of `extraEnv`) names the
-former one and must still find its file. A mount path a values file chose is its own: no second mount.
+A read-only mount of the chart's, under `/etc/tranibor/` (ADR 0226, R9b), or at the path a values file chose.
+The second mount of the same volume under the former directory is gone since 0.32.0: a values file that
+still names that directory is refused (`templates/guard.yaml`).
 */}}
 {{- define "tranibor.etcMount" -}}
 - { name: {{ .name }}, mountPath: {{ .path }}, readOnly: true }
-{{- if hasPrefix "/etc/tranibor/" .path }}
-- { name: {{ .name }}, mountPath: {{ printf "/etc/choregos/%s" (trimPrefix "/etc/tranibor/" .path) }}, readOnly: true }
-{{- end }}
 {{- end -}}
 
 {{- define "tranibor.temporalTlsDir" -}}/etc/tranibor/temporal-tls{{- end -}}
@@ -731,8 +712,8 @@ former one and must still find its file. A mount path a values file chose is its
 {{- end }}
 {{- end }}
 {{- range (.Values.global.extraEnv | default list) }}
-{{- if has (include "tranibor.envName" .name) $owned }}
-{{- fail (printf "global.extraEnv: %s is set by global.temporal.tls / global.temporal.codec; two values for the same name, Kubernetes would keep the last one without saying anything" (include "tranibor.envNameSaid" .name)) }}
+{{- if has .name $owned }}
+{{- fail (printf "global.extraEnv: %s is set by global.temporal.tls / global.temporal.codec; two values for the same name, Kubernetes would keep the last one without saying anything" .name) }}
 {{- end }}
 {{- end }}
 {{- end -}}
@@ -888,8 +869,8 @@ The alert rules, written once and served in both flavours (PrometheusRule and VM
 The PromQL is the same; only the packaging changes. Since 0.21 (ADR 0098) four alerts have English
 names; the `legacy_alertname` label that carried their former names was removed in 0.24.0 (S45-49).
 
-ADR 0226 (R9b): the alerts query the `tranibor_*` series, which the API serves beside their former
-`choregos_*` twins. Their names keep the former prefix (`Tranibor…`): an Alertmanager route, a silence or an
+ADR 0226 (R9b): the alerts query the `tranibor_*` series, the only names the API serves since 0.32.0.
+Their names keep the former prefix (`Tranibor…`): an Alertmanager route, a silence or an
 inhibition matches `alertname`, a renamed alert would leave its route without a word, and the same alert
 under two names would page twice. They move in a later release, after the upgrade notes have asked for
 routes that match either name (`alertname=~"(Tranibor|Tranibor)…"`).

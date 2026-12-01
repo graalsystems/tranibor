@@ -152,8 +152,8 @@ def test_the_api_dockerfile_copies_the_binaries_only_when_given() -> None:
     assert "RUN --mount=type=bind,from=cli,target=/mnt/cli" in api
     assert "if [ -f /mnt/cli/manifest.json ]; then" in api
     assert "cp /mnt/cli/* /opt/tranibor/cli/" in api
-    # The former directory is a link to the new one for the window of ADR 0226 (R9b).
-    assert "ln -s /opt/tranibor/cli /opt/choregos/cli" in api
+    # The link under the former directory, kept for the window of ADR 0226 (R9b), is gone since 0.32.0.
+    assert "/opt/choregos/cli" not in api
     assert api.rstrip().count("USER 1000") >= 1
 
 

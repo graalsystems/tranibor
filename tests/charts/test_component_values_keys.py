@@ -45,28 +45,11 @@ KEPT = {
         "ServiceAccount",
         "choregos-orchestrator",
     ): "the workers' account: namespaces provisioned before 0.30.0 bind it alone",
-    (
-        "ServiceAccount",
-        "choregos-runner",
-    ): "a namespace provisioned before 0.30.0 has only it (R9b, until 0.32.0)",
-    (
-        "SandboxTemplate",
-        "choregos-runner",
-    ): "its claim template holds the suspended sandboxes' workspaces (R9b)",
-    ("SandboxWarmPool", "choregos-runner"): "the suspended sandboxes' claims name it; kept at size 0 (R9b)",
-    (
-        "Service",
-        "choregos-egress",
-    ): "the default `runner.egressProxy` names it, as every proxy answers to it (R9b)",
 }
 #: The twin each kept object is rendered beside; the orchestrator's has none yet: the workers move to it once
 #: every project has been provisioned again.
 TWINS = {
     ("Service", "choregos-api"): ("Service", "tranibor-api"),
-    ("ServiceAccount", "choregos-runner"): ("ServiceAccount", "tranibor-runner"),
-    ("SandboxTemplate", "choregos-runner"): ("SandboxTemplate", "tranibor-runner"),
-    ("SandboxWarmPool", "choregos-runner"): ("SandboxWarmPool", "tranibor-runner"),
-    ("Service", "choregos-egress"): ("Service", "tranibor-egress"),
 }
 #: A Secret's default name is stored state (ADR 0226 §6): the Secrets the chart draws, and the
 #: ExternalSecret whose target is one, keep theirs (`test_secret_names_are_stored_state.py`).
@@ -289,7 +272,7 @@ def test_what_holds_data_keeps_its_name_and_its_selector() -> None:
     }
     (template,) = [d for d in docs if d["kind"] == "SandboxTemplate"] or [None]
     if template is not None:
-        assert template["metadata"]["name"] == "choregos-runner"
+        assert template["metadata"]["name"] == "tranibor-runner"
 
 
 @helm

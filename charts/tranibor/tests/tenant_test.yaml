@@ -120,14 +120,14 @@ tests:
       - containsDocument:
           kind: ServiceAccount
           apiVersion: v1
-          name: choregos-runner
+          name: tranibor-runner
           any: true
       - equal:
           path: automountServiceAccountToken
           value: false
         documentSelector:
           path: metadata.name
-          value: choregos-runner
+          value: tranibor-runner
 
   - it: with Tekton, no runner account in the platform namespace
     template: charts/orchestrator/templates/deployments.yaml
@@ -137,7 +137,7 @@ tests:
       - containsDocument:
           kind: ServiceAccount
           apiVersion: v1
-          name: choregos-runner
+          name: tranibor-runner
         not: true
 
   - it: public URLs can be overridden for an internal HTTP ingress

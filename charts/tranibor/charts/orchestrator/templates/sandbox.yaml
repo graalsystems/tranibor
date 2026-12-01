@@ -42,20 +42,15 @@ pass `--api-versions extensions.agents.x-k8s.io/v1beta1/SandboxTemplate` or set
 {{- $gated := ne (toString $gate.enabled) "false" }}
 {{- $image := printf "%s/%s:%s" .Values.global.imageRegistry .Values.runner.image (.Values.runner.tag | default .Values.global.imageTag) }}
 {{- /*
-ADR 0226 (R9b): the template and the pool are `tranibor-runner`, the claims the executor makes name it.
-The former pair, `choregos-runner` (former name, read until 0.32.0 (ADR 0226)), is kept for the window with its pool at size 0: the claim template
-holds the workspace of each suspended sandbox, and the claims of those name the former pool. Set
-`runner.sandbox.formerPool: false` once no claim names it (`kubectl get sandboxclaims -o
-jsonpath='{.items[*].spec.warmPoolRef.name}'`), and 0.32.0 removes it.
+ADR 0226 (R9b): the template and the pool are `tranibor-runner`, the claims the executor makes name it. The
+former pair, kept at size 0 for the window, is no longer rendered since 0.32.0. `runner.sandbox.formerPool:
+false`, which removed it early, still renders; `true`, which asks for a pool the chart no longer renders, is
+refused.
 */}}
-{{- $pools := list "tranibor-runner" }}
-{{- if ne $sandbox.formerPool false }}{{ $pools = append $pools "choregos-runner" }}{{ end }}
-{{- range $index, $pool := $pools }}
-{{- $former := ne $pool "tranibor-runner" }}
-{{- with $ }}
-{{- if $index }}
----
+{{- if eq (toString $sandbox.formerPool) "true" }}
+{{- fail "runner.sandbox.formerPool=true: the former warm pool was removed in 0.32.0 (ADR 0226), and its suspended sandboxes with it. Claims are made from `tranibor-runner`; remove runner.sandbox.formerPool" }}
 {{- end }}
+{{- $pool := "tranibor-runner" }}
 apiVersion: extensions.agents.x-k8s.io/v1beta1
 kind: SandboxTemplate
 metadata:
@@ -68,30 +63,27 @@ spec:
   volumeClaimTemplatesPolicy: Disallowed
   # The controller's default policy lets a sandbox reach the public internet only, which cuts
   # the runner off from the internal API it reports to. The runner pods carry the labels the
-  # platform's own NetworkPolicies select (`app.kubernetes.io/name: choregos-runner`), so those
-  # apply, as they do to `k8s_job` pods.
+  # platform's own NetworkPolicies select (`tranibor/sandbox`), so those apply, as they do to
+  # `k8s_job` pods.
   networkPolicyManagement: Unmanaged
   podTemplate:
     metadata:
       labels:
-        app.kubernetes.io/name: choregos-runner
+        app.kubernetes.io/name: tranibor-runner
         app.kubernetes.io/component: runner
         # The label `tranibor-runner-assignment` below selects, and the one a platform's run-pod
-        # policy selects (for example an operator's tenant policy `choregos-sandbox-egress`). NOT
-        # `app.kubernetes.io/part-of: choregos`: `choregos-allow-ingress` admits every pod of the
+        # policy selects (for example an operator's tenant policy `tranibor-sandbox-egress`). NOT
+        # `app.kubernetes.io/part-of: tranibor`: `tranibor-allow-ingress` admits every pod of the
         # namespace to the pods that carry it, and NetworkPolicies add up — it would reopen the
         # assignment port to all.
         # These labels are `k8s_job.RUNNER_POD_LABELS`, the labels of a Job's pod: the two sets are
-        # the same (`tests/charts/test_run_pod_labels.py`). A Job's pod without `choregos/sandbox`
+        # the same (`tests/charts/test_run_pod_labels.py`). A Job's pod without the sandbox label
         # was outside that policy (finding #2082).
         tranibor/sandbox: "true"
-        choregos/sandbox: "true"
     spec:
       enableServiceLinks: false
       restartPolicy: Never
-      # `tranibor-runner`, which the chart renders beside the former account (ADR 0226, R9b); the former
-      # template keeps the former account, as the sandboxes made from it have it.
-      serviceAccountName: {{ $pool }}
+      serviceAccountName: tranibor-runner
       automountServiceAccountToken: false
       {{- include "tranibor.imagePullSecrets" $ | nindent 6 }}
       {{- with (include "tranibor.runtimeClass" .) }}
@@ -265,9 +257,7 @@ metadata:
   labels: {{- include "tranibor.labels" . | nindent 4 }}
 spec:
   # 0 is a valid size: every claim then cold-starts from the template, still clean.
-  # The former pool is kept at size 0 (ADR 0226, R9b): no new warm sandbox is made from it, and the
-  # claims of suspended sandboxes, which name it, still find it.
-  replicas: {{ if $former }}0{{ else }}{{ int (.Values.runner.warmPool.size | default 0) }}{{ end }}
+  replicas: {{ int (.Values.runner.warmPool.size | default 0) }}
   sandboxTemplateRef:
     name: {{ $pool }}
   # A warm sandbox made from an older template is deleted at once, not handed to the next claim.
@@ -275,8 +265,6 @@ spec:
   # first run of the new version ran in the previous version's runner (dev, 0.18.1 → 0.18.3).
   updateStrategy:
     type: Recreate
-{{- end }}
-{{- end }}
 {{- if ne $sandbox.assignmentNetworkPolicy false }}
 ---
 # Who may push an assignment to a warm sandbox: the orchestrator's `executor` workers, and no one
@@ -294,9 +282,8 @@ metadata:
 spec:
   podSelector:
     matchLabels:
-      # The former key: every run pod carries it for the window (ADR 0226, R9b), the new `tranibor/sandbox`
-      # beside it, and a sandbox made before the upgrade carries only this one.
-      choregos/sandbox: "true"
+      # Every run pod has carried it since 0.30.0, a sandbox made by 0.31.x included (ADR 0226, R9b).
+      tranibor/sandbox: "true"
   policyTypes: ["Ingress"]
   ingress:
     # The executor workers under either name of the queue's label (ADR 0226): a worker started before
@@ -307,10 +294,8 @@ spec:
             matchLabels:
               kubernetes.io/metadata.name: {{ $.Release.Namespace | quote }}
           podSelector:
-            # The workers under either value of their name label (ADR 0226, R9b: `global.labelValues`).
-            matchExpressions:
-              - { key: app.kubernetes.io/name, operator: In, values: [tranibor-orchestrator, choregos-orchestrator] }
             matchLabels:
+              app.kubernetes.io/name: tranibor-orchestrator
               {{ $queue }}: executor
         {{- end }}
       ports:

@@ -101,18 +101,14 @@ def _broken(detail: str) -> ApiError:
     )
 
 
-#: Where the API image keeps the binaries (ADR 0226, R9b), and where an image built before 0.30.0 kept them.
+#: Where the API image keeps the binaries (ADR 0226, R9b). The former directory is neither linked nor read
+#: since 0.32.0.
 CLI_DIR = Path("/opt/tranibor/cli")
-FORMER_CLI_DIR = Path("/opt/choregos/cli")
 
 
 def cli_dir() -> Path:
-    """`TRANIBOR_CLI_DIR`; at its default, `/opt/tranibor/cli/`, else the former `/opt/choregos/cli/` when
-    only that one exists (an image built from an earlier Dockerfile, a volume an operator mounted there)."""
-    configured = Path(get_settings().cli_dir)
-    if configured == CLI_DIR and not CLI_DIR.is_dir() and FORMER_CLI_DIR.is_dir():
-        return FORMER_CLI_DIR
-    return configured
+    """`TRANIBOR_CLI_DIR`, `/opt/tranibor/cli/` by default."""
+    return Path(get_settings().cli_dir)
 
 
 def read_manifest(directory: Path) -> tuple[CliManifest, bytes]:

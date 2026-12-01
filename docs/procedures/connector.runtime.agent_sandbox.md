@@ -48,7 +48,7 @@ cluster that has the operator (it uses a namespace of its own and deletes it).
 | `max_active` | concurrent runs; beyond it a run waits |
 | `pool_image` | the image the pool's pods are made from |
 | `runtime_class` | the template's RuntimeClass, for example gvisor |
-| `warm_pool` | the SandboxWarmPool's name, choregos-runner by default |
+| `warm_pool` | the SandboxWarmPool's name, tranibor-runner by default |
 
 ## Vendor documentation
 

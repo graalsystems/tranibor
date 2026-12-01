@@ -46,14 +46,6 @@ global:
   # An executor that runs OUTSIDE the cluster (`aca`) needs a URL it can reach: give it a run door,
   # `tranibor-api.runDoor.hostnames`, and write that URL here (ADR 0144).
   internalApiUrl: ""
-  # The values of `app.kubernetes.io/name` and `app.kubernetes.io/part-of` on the platform's own pods
-  # (ADR 0226, R9b): `former` (`choregos-api`, `part-of: choregos`…), the default until 0.32.0, or
-  # `tranibor` (`tranibor-api`, `part-of: tranibor`…). A label has one value, and your NetworkPolicies,
-  # Cilium policies, log or metric queries may select the former one: move them to select either value
-  # (`app.kubernetes.io/name in (tranibor-api, choregos-api)`), then set `tranibor`. The chart's own
-  # policies and the code admit either; the Deployments select on `app.kubernetes.io/component`, so the
-  # switch rolls the pods and recreates nothing. The runners' pods and what holds data keep theirs.
-  labelValues: former
   imageRegistry: ghcr.io/graalsystems
   imageTag: "0.30.2"
   imagePullPolicy: IfNotPresent
@@ -287,8 +279,7 @@ global:
     #     issueUrl: ""            # optional, same placeholders, URL-encoded
     #     entries: {}             # family -> the name of the platform's egress entry, as template data
     platformChange: {}
-    # The per-run egress proxy `tranibor-egress` (ADR 0070; its Service also answers as the former
-    # `choregos-egress` until 0.32.0), in the release namespace, from the API
+    # The per-run egress proxy `tranibor-egress` (ADR 0070), in the release namespace, from the API
     # image. A runner presents its run id and token as proxy credentials; the proxy asks the API what
     # THAT run may reach (its effective network, the hosts the organisation opened for its runners
     # included) and lets a tunnel through or refuses. Off by default: nothing changes for an existing
@@ -921,10 +912,6 @@ orchestrator:
       # Each one counts against the namespace's quota until then: at 3600, one ticket's six
       # stages filled a 10-PVC, 50Gi tenant quota, and the next claim found no volume.
       ttlSecondsAfterFinished: 300
-      # The former template and pool `choregos-runner`, kept at size 0 beside `tranibor-runner` (ADR 0226,
-      # R9b): the claims of suspended sandboxes name them. Set `false` once no claim does (`kubectl get
-      # sandboxclaims -o jsonpath="{.items[*].spec.warmPoolRef.name}"`); 0.32.0 removes them.
-      formerPool: true
       # `tranibor-runner-assignment`, the NetworkPolicy that lets only the `executor` workers
       # reach that port (ADR 0053). `false` only where the platform owns the namespace's
       # NetworkPolicies and refuses a tenant's (an Argo CD AppProject that blacklists them):
@@ -967,10 +954,9 @@ orchestrator:
     # there whose allowlist is `policy.sandbox.network.allow_domains` (project-level, host-level);
     # without an allowed domain, no proxy and no egress. With `global.egress.enabled` the per-run proxy
     # `tranibor-egress` serves the RELEASE namespace (the `agent_sandbox` executor's), and this value
-    # must name it. Both proxies answer as `tranibor-egress` and as the former `choregos-egress`, but a
-    # project namespace provisioned before 0.30.0 has only the former name until it is provisioned again,
-    # so the default keeps it for the window (ADR 0226, R9b; 0.32.0 moves it). Empty: no proxy (local bench).
-    egressProxy: "http://choregos-egress.{namespace}.svc:3128"
+    # must name it. Both proxies answer as `tranibor-egress` only since 0.32.0 (ADR 0226, R9b): a value that
+    # names the former Service is refused. Empty: no proxy (local bench).
+    egressProxy: "http://tranibor-egress.{namespace}.svc:3128"
     # Its image, to be pinned by digest where Kyverno requires it. Empty: the one from `gitops.py`.
     egressImage: ""
   # One budget per queue with more than one replica.

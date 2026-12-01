@@ -28,17 +28,11 @@ def _dump(documents: list[dict[str, Any]]) -> str:
 #: (allowlist: 200 on `api.github.com`, 403 elsewhere).
 EGRESS_IMAGE = "docker.io/ubuntu/squid:6.6-24.04_beta"
 EGRESS_PORT = 3128
-#: The proxy's Deployment, ConfigMap and Service (ADR 0226, R9b). The former Service name is rendered too,
-#: on the same pods, for the window: a project namespace provisioned before 0.30.0 has only that one, so
-#: the chart's default `runner.egressProxy` keeps naming it, and it must answer in every namespace.
+#: The proxy's Deployment, ConfigMap and Service, and its pods' `app.kubernetes.io/name` (ADR 0226, R9b).
+#: The former Service and pod name are no longer rendered since 0.32.0.
 EGRESS_NAME = "tranibor-egress"
-FORMER_EGRESS_NAME = "choregos-egress"
-#: Both values of the proxy pods' `app.kubernetes.io/name` the runners may reach: the pods carry the former
-#: one for the window, and the new one from 0.32.0 on.
-EGRESS_PODS = (EGRESS_NAME, FORMER_EGRESS_NAME)
-#: The runners' service account: the new one, and the former one the executors fall back to in a namespace
-#: provisioned before 0.30.0 (`executor.tekton.RunnerServiceAccount`). Both are rendered for the window.
-RUNNER_ACCOUNTS = ("tranibor-runner", "choregos-runner")
+#: The runners' service account, which the `k8s_job` and `tekton` executors name (ADR 0226, R9b).
+RUNNER_ACCOUNT = "tranibor-runner"
 #: The orchestrator's service account, in the platform's namespace, which the executor Role is bound to.
 #: The chart's workers still run as the former one: a namespace provisioned before 0.30.0 binds only that
 #: one (`docs/deployment.md`, R9b). The new one is bound beside it from now on, so that once every project
@@ -106,11 +100,8 @@ def render_egress_proxy(
     applies to the proxy; this policy lifts it only for its pod, to the public web ports, never to
     the cluster's private ranges, and to the cluster's resolver (`dns`, #2277).
     """
-    # The pods keep the former value of `app.kubernetes.io/name` for the window, as the chart's own do by
-    # default (`global.labelValues`, ADR 0226 R9b): a label has one value, and an operator's policy in the
-    # runners' namespace may select it. The runners' policy below admits either value.
     labels = wire.labels_with_former(
-        {"app.kubernetes.io/name": FORMER_EGRESS_NAME, wire.label("project", domain=False): slug}
+        {"app.kubernetes.io/name": EGRESS_NAME, wire.label("project", domain=False): slug}
     )
     # The only directories Squid writes; emptyDirs, the rest of the filesystem read-only.
     volumes = (("log", "/var/log/squid"), ("spool", "/var/spool/squid"), ("run", "/run"), ("tmp", "/tmp"))  # noqa: S108
@@ -177,18 +168,15 @@ def render_egress_proxy(
                     },
                 },
             },
-            *(
-                {
-                    "apiVersion": "v1",
-                    "kind": "Service",
-                    "metadata": {"name": name, "namespace": namespace, "labels": labels},
-                    "spec": {
-                        "selector": labels,
-                        "ports": [{"name": "proxy", "port": EGRESS_PORT, "targetPort": "proxy"}],
-                    },
-                }
-                for name in EGRESS_PODS
-            ),
+            {
+                "apiVersion": "v1",
+                "kind": "Service",
+                "metadata": {"name": EGRESS_NAME, "namespace": namespace, "labels": labels},
+                "spec": {
+                    "selector": labels,
+                    "ports": [{"name": "proxy", "port": EGRESS_PORT, "targetPort": "proxy"}],
+                },
+            },
             {
                 "apiVersion": "networking.k8s.io/v1",
                 "kind": "NetworkPolicy",
@@ -315,19 +303,7 @@ def render_project_manifests(
     proxy_egress = (
         [
             {
-                "to": [
-                    {
-                        "podSelector": {
-                            "matchExpressions": [
-                                {
-                                    "key": "app.kubernetes.io/name",
-                                    "operator": "In",
-                                    "values": list(EGRESS_PODS),
-                                }
-                            ]
-                        }
-                    }
-                ],
+                "to": [{"podSelector": {"matchLabels": {"app.kubernetes.io/name": EGRESS_NAME}}}],
                 "ports": [{"protocol": "TCP", "port": EGRESS_PORT}],
             }
         ]
@@ -378,15 +354,12 @@ def render_project_manifests(
 
     rbac = _dump(
         [
-            *(
-                {
-                    "apiVersion": "v1",
-                    "kind": "ServiceAccount",
-                    "metadata": {"name": account, "namespace": runners},
-                    "automountServiceAccountToken": False,
-                }
-                for account in RUNNER_ACCOUNTS
-            ),
+            {
+                "apiVersion": "v1",
+                "kind": "ServiceAccount",
+                "metadata": {"name": RUNNER_ACCOUNT, "namespace": runners},
+                "automountServiceAccountToken": False,
+            },
             {
                 "apiVersion": "rbac.authorization.k8s.io/v1",
                 "kind": "Role",
@@ -414,9 +387,6 @@ def render_project_manifests(
                         "verbs": ["create", "get", "list", "watch", "patch", "delete"],
                     },
                     {"apiGroups": [""], "resources": ["pods", "pods/log"], "verbs": ["get", "list", "watch"]},
-                    # Which runner account the namespace has (ADR 0226, R9b): the executor names the new
-                    # one when it is there, the former otherwise. Read only, and only service accounts.
-                    {"apiGroups": [""], "resources": ["serviceaccounts"], "verbs": ["get"]},
                 ],
             },
             {

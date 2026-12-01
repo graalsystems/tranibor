@@ -1,7 +1,7 @@
 """Finding #2082: every pod an agent runs in carries the labels its network policies select.
 
-The warm pool's pods (`agent_sandbox`, the chart's `SandboxTemplate`) carry `choregos/sandbox: "true"`,
-the label an operator's run-pod policy selects (for example a `choregos-sandbox-egress`: a Cilium refusal
+The warm pool's pods (`agent_sandbox`, the chart's `SandboxTemplate`) carry `tranibor/sandbox: "true"`,
+the label an operator's run-pod policy selects (for example a `tranibor-sandbox-egress`: a Cilium refusal
 of everything but the API, the model gateway, the egress proxy and the memory). The `k8s_job`
 executor's pods did not, so nothing but the namespace's baseline applied to them: from their agent's
 container the dev Temporal server, its Redis and the web search answered without credentials.
@@ -12,9 +12,9 @@ the Job the executor posts, and these tests fail when they part again:
 - a Job's pod carries every label of the warm pool's pod, and the warm pool's pod every label of a
   Job's pod but the run's own identifier;
 - every NetworkPolicy the chart renders selects both shapes or neither;
-- the run-pod selector a platform is told to use (`tranibor/sandbox: "true"`, docs/deployment.md), and
-  the former one an operator's policy written before 0.30.0 holds (`choregos/sandbox: "true"`), select
-  both (ADR 0226, R9b: the label is written under both keys for the window).
+- the run-pod selector a platform is told to use (`tranibor/sandbox: "true"`, docs/deployment.md) selects
+  both, and the former key, written beside it for the window, is written on neither since 0.32.0 (ADR 0226,
+  R9b).
 """
 
 from __future__ import annotations
@@ -35,13 +35,10 @@ from .test_single_node_agent_network import _selects
 
 CHART = pathlib.Path(__file__).resolve().parents[2] / "charts" / "tranibor"
 #: What a platform that holds agent pods by a policy of its own selects (for example an operator's
-#: `choregos-sandbox-egress` and `choregos-sandbox-assignment`).
-PLATFORM_RUN_POD_SELECTORS = (
-    {"matchLabels": {"tranibor/sandbox": "true"}},
-    {"matchLabels": {"choregos/sandbox": "true"}},
-)
+#: `tranibor-sandbox-egress` and `tranibor-sandbox-assignment`).
+PLATFORM_RUN_POD_SELECTORS = ({"matchLabels": {"tranibor/sandbox": "true"}},)
 #: The labels a Job's pod carries that belong to ONE run, not to the family.
-PER_RUN = {"tranibor/run-id", "choregos/run-id"}
+PER_RUN = {"tranibor/run-id"}
 
 pytestmark = pytest.mark.skipif(shutil.which("helm") is None, reason="helm absent")
 
@@ -176,7 +173,7 @@ async def test_every_chart_policy_selects_a_tekton_agent_pod_as_a_job_s_pod(
         assert _selects(selector, tekton_agent_pod), f"a tekton agent pod is outside {selector}"
 
 
-@pytest.mark.parametrize("selector", PLATFORM_RUN_POD_SELECTORS, ids=["tranibor", "choregos"])
+@pytest.mark.parametrize("selector", PLATFORM_RUN_POD_SELECTORS, ids=["tranibor"])
 async def test_the_platform_s_run_pod_selector_selects_both_pod_shapes(
     selector: dict[str, Any], sandbox_pod: dict[str, str], job_pod: dict[str, str]
 ) -> None:
@@ -184,5 +181,13 @@ async def test_the_platform_s_run_pod_selector_selects_both_pod_shapes(
     assert _selects(selector, job_pod), "a k8s_job pod is outside the run-pod policy"
 
 
-async def test_a_job_s_pod_carries_its_run_under_both_keys(job_pod: dict[str, str]) -> None:
-    assert job_pod["tranibor/run-id"] == job_pod["choregos/run-id"] == "r-1"
+async def test_no_run_pod_carries_a_former_label_any_more(
+    sandbox_pod: dict[str, str], job_pod: dict[str, str], tekton_agent_pod: dict[str, str]
+) -> None:
+    """ADR 0226 (R9b): the run pod's own labels have one name since 0.32.0; the run's id on the pod is
+    `tranibor/run-id` alone."""
+    assert job_pod["tranibor/run-id"] == "r-1"
+    for labels in (sandbox_pod, job_pod):
+        assert not [key for key in labels if key.startswith("choregos/")], labels
+        assert labels["app.kubernetes.io/name"] == "tranibor-runner"
+    assert "choregos/sandbox" not in tekton_agent_pod

@@ -352,8 +352,12 @@ def _matches(obj: dict[str, Any], selector: str | None) -> bool:
 
 
 def _merge(target: dict[str, Any], patch: Any) -> None:
+    """A JSON merge patch (RFC 7386), as the API server applies it: a `null` removes its key, at any depth,
+    a new map included."""
     for key, value in (patch or {}).items():
-        if isinstance(value, dict) and isinstance(target.get(key), dict):
+        if isinstance(value, dict):
+            if not isinstance(target.get(key), dict):
+                target[key] = {}
             _merge(target[key], value)
         elif value is None:
             target.pop(key, None)

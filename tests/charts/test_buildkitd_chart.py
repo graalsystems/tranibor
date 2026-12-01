@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 import yaml
 
-from .conftest import both_names, both_paths, etc_mounts, names_selected
+from .conftest import chart_paths, etc_mounts, names_selected, pod_names
 from .test_pod_security import violations
 
 CHART = pathlib.Path(__file__).resolve().parents[2] / "charts" / "tranibor"
@@ -128,10 +128,9 @@ def test_the_strict_rule_faults_the_builder_for_what_it_does_unconfined_and_an_e
     assert ("PolicyException", "tranibor-buildkitd") not in plain, "no Kyverno, no exception to render"
     docs = _docs(BUILDS, api_versions=(KYVERNO,))
     exception = docs[("PolicyException", "tranibor-buildkitd")]["spec"]
-    # Both names for the window of ADR 0226 (R9b): the renamed ClusterPolicy is installed beside the former.
+    # The renamed ClusterPolicy alone: the former one is no longer named since 0.32.0 (ADR 0226, R9b).
     assert exception["exceptions"] == [
-        {"policyName": policy, "ruleNames": ["non-root", "autogen-non-root"]}
-        for policy in ("tranibor-pod-security", "choregos-pod-security")
+        {"policyName": "tranibor-pod-security", "ruleNames": ["non-root", "autogen-non-root"]}
     ]
     (match,) = exception["match"]["any"]
     assert match["resources"]["names"] == ["tranibor-buildkitd*"]
@@ -154,10 +153,10 @@ def test_no_other_pod_of_the_chart_runs_unconfined() -> None:
 def test_only_the_orchestrator_reaches_it_and_it_reaches_the_internet_never_the_platform() -> None:
     docs = _docs(BUILDS)
     policy = docs[("NetworkPolicy", "tranibor-buildkitd-net")]["spec"]
-    assert names_selected(policy["podSelector"]) == both_names("buildkitd")
+    assert names_selected(policy["podSelector"]) == pod_names("buildkitd")
     (ingress,) = policy["ingress"]
     (peer,) = ingress["from"]
-    assert list(peer) == ["podSelector"] and names_selected(peer["podSelector"]) == both_names("orchestrator")
+    assert list(peer) == ["podSelector"] and names_selected(peer["podSelector"]) == pod_names("orchestrator")
     assert ingress["ports"] == [{"protocol": "TCP", "port": 1234}]
     dns, internet = policy["egress"]
     assert dns["to"] == [
@@ -166,11 +165,11 @@ def test_only_the_orchestrator_reaches_it_and_it_reaches_the_internet_never_the_
     (block,) = internet["to"]
     assert block["ipBlock"]["cidr"] == "0.0.0.0/0" and set(block["ipBlock"]["except"]) == PRIVATE
     labels = docs[("Deployment", "tranibor-buildkitd")]["spec"]["template"]["metadata"]["labels"]
-    assert "app.kubernetes.io/part-of" not in labels, "`choregos-allow-ingress` would admit every pod"
+    assert "app.kubernetes.io/part-of" not in labels, "`tranibor-allow-ingress` would admit every pod"
 
     platform = docs[("NetworkPolicy", "tranibor-allow-platform")]["spec"]
-    (excluded,) = platform["podSelector"]["matchExpressions"]
-    assert both_names("buildkitd") <= set(excluded["values"]), (
+    excluded, _ = platform["podSelector"]["matchExpressions"]
+    assert pod_names("buildkitd") <= set(excluded["values"]), (
         "the builder never reaches PostgreSQL or Temporal"
     )
     to_builder = [r for r in platform["egress"] if "tranibor-buildkitd" in str(r["to"])]
@@ -207,6 +206,6 @@ def test_mutual_tls_and_the_push_credential_come_from_secrets() -> None:
         assert _env(worker)["TRANIBOR_BUILDKIT_TLS_DIR"] == "/etc/tranibor/buildkit"
         spec = worker["spec"]["template"]["spec"]
         worker_container = spec["containers"][0]
-        assert etc_mounts(worker_container, "buildkit-client") == both_paths("/etc/tranibor/buildkit")
+        assert etc_mounts(worker_container, "buildkit-client") == chart_paths("/etc/tranibor/buildkit")
         assert {"name": "buildkit-client", "secret": {"secretName": "buildkitd-client"}} in spec["volumes"]
         assert "build-push" not in str(spec), "the push credential stays in the builder"

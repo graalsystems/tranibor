@@ -125,7 +125,7 @@ def test_the_orchestrator_cannot_disagree_with_the_global_setting() -> None:
 def test_prod_values_write_the_executor_and_warm_the_pool() -> None:
     objects = _docs("-f", str(CHART / "values" / "prod.yaml"))
     assert objects["SandboxWarmPool/tranibor-runner"]["spec"]["replicas"] == 2
-    assert objects["SandboxWarmPool/choregos-runner"]["spec"]["replicas"] == 0, "the former pool stays cold"
+    assert "SandboxWarmPool/choregos-runner" not in objects, "the former pool is gone since 0.32.0 (R9b)"
 
 
 @needs_helm

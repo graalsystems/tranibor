@@ -29,7 +29,7 @@ The variable in `global.extraEnv` is the operator's choice: the automatic one is
 */ -}}
 {{- $scopedSet := ($g.memory | default dict).scopedById }}
 {{- $scopedGiven := false }}
-{{- range ($g.extraEnv | default list) }}{{ if eq (include "tranibor.envName" (.name | default "")) "TRANIBOR_MEMORY_SCOPED_BY_ID" }}{{ $scopedGiven = true }}{{ end }}{{ end }}
+{{- range ($g.extraEnv | default list) }}{{ if eq (.name | default "") "TRANIBOR_MEMORY_SCOPED_BY_ID" }}{{ $scopedGiven = true }}{{ end }}{{ end }}
 {{- if and ($g.memory | default dict).embedded (not $scopedGiven) (or (kindIs "invalid" $scopedSet) (eq (toString $scopedSet) "")) }}
 {{- $memTag := toString ((((index .Values "ecphoria" | default dict).image | default dict).tag) | default "") }}
 {{- $memVersion := regexFind "^[0-9]+\\.[0-9]+\\.[0-9]+" $memTag }}
@@ -134,4 +134,15 @@ still get out (or not) by the old path — silently. Say which value is missing.
 {{- if not $runner.egressProxy }}
 {{- fail "global.egress.enabled=true needs tranibor-orchestrator.runner.egressProxy (e.g. http://tranibor-egress.<release-namespace>.svc:3128): the proxy would exist and no runner would use it." }}
 {{- end }}
+{{- end }}
+{{- /* The chart's files are mounted under `/etc/tranibor/` only since 0.32.0 (ADR 0226 R9b): a plugin source's
+       `key:` or a variable that names the former directory would find no file there. */}}
+{{- if contains "/etc/choregos/" (toYaml .Values) }}
+{{- fail "a value names a path under /etc/choregos/, which is no longer mounted since 0.32.0 (ADR 0226): the chart's files are under /etc/tranibor/ (plugins, procedures, temporal-tls, temporal-codec, cosign, mcp-catalogue, buildkit…); move the path there" }}
+{{- end }}
+{{- /* The proxy's former Service is no longer rendered, by the chart nor by provisioning (0.32.0, ADR 0226 R9b):
+       a value that still names it would send every run to an address that does not answer. */}}
+{{- $proxy := toString (((index .Values "orchestrator" | default dict).runner | default dict).egressProxy | default "") }}
+{{- if contains "choregos-egress" $proxy }}
+{{- fail (printf "tranibor-orchestrator.runner.egressProxy=%s names the proxy's former Service, removed in 0.32.0 (ADR 0226): name `tranibor-egress` (http://tranibor-egress.{namespace}.svc:3128)" $proxy) }}
 {{- end }}

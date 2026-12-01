@@ -1,11 +1,11 @@
 """ADR 0226 (R9b): the names a project's manifests share with the chart and the executors take `tranibor`.
 
 Provisioning writes, in every runners' namespace, the runners' service account, the executor's Role and
-its binding to the orchestrator, and the egress proxy. Each name gets its twin beside the former one, for
-the window (0.30.x and 0.31.x): a namespace provisioned before the upgrade has only the former names, and
-what runs there (a Job, a suspended sandbox, the chart's default `runner.egressProxy`) still names them.
-The platform's namespace, which the runners reach and whose orchestrator account the Role is bound to,
-is the deployment's (`TRANIBOR_PLATFORM_NAMESPACE`), no longer a constant.
+its binding to the orchestrator, and the egress proxy. For the window (0.30.x and 0.31.x) the runners'
+account and the proxy's Service were written under both names; since 0.32.0 only the new one is (the
+executor's binding still names both orchestrator accounts: the workers run as the former one until a later
+release). The platform's namespace, which the runners reach and whose orchestrator account the Role is
+bound to, is the deployment's (`TRANIBOR_PLATFORM_NAMESPACE`), no longer a constant.
 """
 
 from __future__ import annotations
@@ -20,7 +20,6 @@ from tranibor_core import load_preset
 from tranibor_orchestrator.gitops import (
     EGRESS_NAME,
     EGRESS_PORT,
-    FORMER_EGRESS_NAME,
     PLATFORM_NAMESPACE,
     render_project_manifests,
 )
@@ -46,20 +45,20 @@ def _objects(**options: Any) -> dict[tuple[str, str], dict[str, Any]]:
     }
 
 
-@pytest.mark.parametrize("account", ["tranibor-runner", "choregos-runner"])
-def test_both_runner_accounts_are_provisioned_without_a_token(account: str) -> None:
-    """The executors name `tranibor-runner` where the namespace has it, else the former one."""
-    sa = _objects()[("ServiceAccount", account)]
+def test_the_runners_account_alone_is_provisioned_without_a_token() -> None:
+    """The executors name `tranibor-runner`; the former account is no longer written (0.32.0)."""
+    objects = _objects()
+    accounts = [name for kind, name in objects if kind == "ServiceAccount"]
+    assert accounts == ["tranibor-runner"]
+    sa = objects[("ServiceAccount", "tranibor-runner")]
     assert sa["metadata"]["namespace"] == RUNNERS
     assert sa["automountServiceAccountToken"] is False
 
 
-def test_the_executor_may_ask_which_runner_account_the_namespace_has() -> None:
+def test_the_executor_no_longer_reads_service_accounts() -> None:
+    """The lookup that chose between the two accounts is gone, and so is the right it needed."""
     role = _objects()[("Role", "choregos-executor")]
-    rules = [r for r in role["rules"] if "serviceaccounts" in r["resources"]]
-    assert rules == [{"apiGroups": [""], "resources": ["serviceaccounts"], "verbs": ["get"]}], (
-        "read only, and only service accounts"
-    )
+    assert not [r for r in role["rules"] if "serviceaccounts" in r["resources"]]
 
 
 @pytest.mark.parametrize("namespace", [PLATFORM_NAMESPACE, "tranibor"])
@@ -86,20 +85,22 @@ def test_the_runners_reach_the_api_in_the_platform_namespace_the_deployment_name
     assert api_namespaces(_objects(platform_namespace="tranibor")) == {"tranibor"}
 
 
-def test_the_proxy_answers_under_both_names() -> None:
+def test_the_proxy_answers_under_its_name_alone() -> None:
     objects = _objects()
     deployment = objects[("Deployment", EGRESS_NAME)]
-    assert ("Deployment", FORMER_EGRESS_NAME) not in objects
     pods = deployment["spec"]["template"]["metadata"]["labels"]
-    for name in (EGRESS_NAME, FORMER_EGRESS_NAME):
-        service = objects[("Service", name)]
-        assert service["spec"]["selector"].items() <= pods.items(), name
-        assert service["spec"]["ports"][0]["port"] == EGRESS_PORT
-    # The pods keep the former value of their name for the window, as the chart's do by default.
-    assert pods["app.kubernetes.io/name"] == FORMER_EGRESS_NAME
+    services = [name for kind, name in objects if kind == "Service"]
+    assert services == [EGRESS_NAME], "the former Service is no longer written (0.32.0)"
+    service = objects[("Service", EGRESS_NAME)]
+    assert service["spec"]["selector"].items() <= pods.items()
+    assert service["spec"]["ports"][0]["port"] == EGRESS_PORT
+    assert pods["app.kubernetes.io/name"] == EGRESS_NAME
+    # The proxy's own way out selects the pods it is meant for.
+    out = objects[("NetworkPolicy", f"{EGRESS_NAME}-out")]
+    assert out["spec"]["podSelector"]["matchLabels"].items() <= pods.items()
 
 
-def test_the_runners_reach_the_proxy_under_either_value_of_its_name() -> None:
+def test_the_runners_reach_the_proxy_under_its_name() -> None:
     policy = _objects()[("NetworkPolicy", "allow-platform-egress")]
     selectors = [
         to["podSelector"]
@@ -108,17 +109,7 @@ def test_the_runners_reach_the_proxy_under_either_value_of_its_name() -> None:
         for to in rule["to"]
         if "podSelector" in to
     ]
-    assert selectors == [
-        {
-            "matchExpressions": [
-                {
-                    "key": "app.kubernetes.io/name",
-                    "operator": "In",
-                    "values": [EGRESS_NAME, FORMER_EGRESS_NAME],
-                }
-            ]
-        }
-    ]
+    assert selectors == [{"matchLabels": {"app.kubernetes.io/name": EGRESS_NAME}}]
 
 
 def test_the_platform_namespace_is_a_setting_the_chart_gives(monkeypatch: pytest.MonkeyPatch) -> None:

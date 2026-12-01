@@ -102,7 +102,7 @@ tests:
           path: spec.template.spec.containers[0].env
           content:
             name: TRANIBOR_RUNNER_EGRESS_PROXY
-            value: "http://choregos-egress.{namespace}.svc:3128"
+            value: "http://tranibor-egress.{namespace}.svc:3128"
 
   - it: in production, an embedded dependency stops the rendering and is named
     template: templates/guard.yaml

@@ -40,8 +40,11 @@ async def test_the_runner_pod_carries_a_stable_label_for_the_network_policies() 
     await KubernetesJobExecutor(client=client).start(_spec())  # type: ignore[arg-type]
     job = next(body for method, path, body in client.calls if method == "POST" and path.endswith("/jobs"))
     labels = job["spec"]["template"]["metadata"]["labels"]
-    assert labels["choregos/run-id"] == "r-1"
+    assert labels["tranibor/run-id"] == "r-1"
     assert RUNNER_POD_LABELS.items() <= labels.items()
+    # Since 0.32.0 the run pod's own labels have one name (ADR 0226, R9b).
+    assert labels["app.kubernetes.io/name"] == "tranibor-runner"
+    assert not [key for key in labels if key.startswith("choregos/")]
     # The Job itself carries both label families (ADR 0226); its pod's set is the chart's (round R6).
     job_labels = job["metadata"]["labels"]
     assert job_labels["tranibor/run-id"] == job_labels["choregos/run-id"] == "r-1"
@@ -53,7 +56,7 @@ async def test_the_runner_pod_mounts_no_kubernetes_token() -> None:
     job = next(body for method, path, body in client.calls if method == "POST" and path.endswith("/jobs"))
     pod = job["spec"]["template"]["spec"]
     assert pod["automountServiceAccountToken"] is False
-    assert pod["serviceAccountName"] == "choregos-runner"
+    assert pod["serviceAccountName"] == "tranibor-runner"
 
 
 async def test_the_runner_pod_is_not_handed_the_namespace_s_services_as_variables() -> None:

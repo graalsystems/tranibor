@@ -154,7 +154,7 @@ monitoring:
   dashboards: false
 
 # The chart's NetworkPolicies, for the embedded layout (ADR 0184, S80-07c). An agent pod (label
-# `app.kubernetes.io/name: choregos-runner`, which the executor sets) reaches DNS, the API, the
+# `tranibor/sandbox: "true"`, which the executor sets) reaches DNS, the API, the
 # model gateway, the memory and the egress proxy, and nothing else: not PostgreSQL, not Temporal,
 # not the outside directly. PostgreSQL and Temporal also take connections only from the platform's
 # pods that use them. k3s enforces NetworkPolicies (its embedded kube-router) unless it was started

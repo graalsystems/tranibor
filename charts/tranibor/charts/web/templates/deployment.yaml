@@ -7,7 +7,7 @@ metadata:
     app.kubernetes.io/component: web
 spec:
   replicas: {{ .Values.replicaCount }}
-  # Its component, not its name (ADR 0226, R9b): `global.labelValues` changes the name and recreates nothing.
+  # Its component, not its name (ADR 0226, R9b): a name label that moves recreates nothing.
   selector:
     matchLabels:
       app.kubernetes.io/component: web

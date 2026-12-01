@@ -53,5 +53,5 @@ def test_every_label_precondition_names_a_label_the_platform_writes() -> None:
 
 
 def test_the_matcher_finds_a_label_the_charts_write() -> None:
-    assert _written("choregos/sandbox", "true")
-    assert not _written("choregos/sandbox", "gvisor")
+    assert _written("tranibor/sandbox", "true")
+    assert not _written("tranibor/sandbox", "gvisor")

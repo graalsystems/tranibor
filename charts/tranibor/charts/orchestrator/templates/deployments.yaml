@@ -14,7 +14,7 @@ spec:
   replicas: {{ .replicas }}
   # The queue's label under both names for the window of ADR 0226 (a policy or a dashboard may select
   # either); this Deployment is new under its new name, so its own selector takes the new one.
-  # Its component and its queue, not its name (ADR 0226, R9b): `global.labelValues` recreates nothing.
+  # Its component and its queue, not its name (ADR 0226, R9b): a name label that moves recreates nothing.
   selector:
     matchLabels:
       app.kubernetes.io/component: orchestrator
@@ -281,18 +281,14 @@ metadata:
 # ask of the Kubernetes API. (With Tekton, the provisioning creates it per project.)
 # The pull secrets too (S51-09): a job step's named image (`global.images.jobs`) or a hosted
 # agent's may sit in a private registry project, and a pod of this account pulls it.
-# `tranibor-runner` since 0.30.0 (ADR 0226, R9b): the new template names it, and the `k8s_job` executor
-# names it where the namespace has it. The former `choregos-runner` (former name, read until 0.32.0 (ADR 0226)) stays: the former template
-# and the sandboxes made from it name it, and so does a Job started before the upgrade. */}}
-{{- range $account := list "tranibor-runner" "choregos-runner" }}
+# `tranibor-runner` (ADR 0226, R9b): the former account is no longer rendered since 0.32.0. */}}
 ---
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: {{ $account }}
+  name: tranibor-runner
   labels: {{- include "tranibor.labels" $ | nindent 4 }}
 automountServiceAccountToken: false
 {{- include "tranibor.imagePullSecrets" $ }}
-{{- end }}
 {{- end }}
 {{- end }}

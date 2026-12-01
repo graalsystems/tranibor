@@ -761,7 +761,7 @@ metadata:
   name: project-label-missing
   namespace: proj-demo-runners
   labels:
-    app.kubernetes.io/name: choregos-runner
+    app.kubernetes.io/name: tranibor-runner
 spec:
   containers:
   - name: main

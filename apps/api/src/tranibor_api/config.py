@@ -487,8 +487,7 @@ class Settings(BaseSettings):
     api_url: str = "http://localhost:8000"
     #: Where the native `tranibor` binaries, their `SHA256SUMS` and `manifest.json` lie (S62-07 puts
     #: them there in the API image). An absent directory is a build that bundles no CLI: the download
-    #: routes answer 404 and say where the GitHub release is (S62-08, `routers/cli_downloads.py`). At this
-    #: default, the former `/opt/choregos/cli` is read when only it exists (ADR 0226, R9b).
+    #: routes answer 404 and say where the GitHub release is (S62-08, `routers/cli_downloads.py`).
     cli_dir: str = "/opt/tranibor/cli"
 
     # Outposts (ADRs 0147-0149)

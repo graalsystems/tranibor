@@ -47,11 +47,10 @@ MAX_OPEN_REQUESTS = 20
 #: Where a Confluence download is redirected to (a signed URL on another origin).
 CONFLUENCE_MEDIA_HOST = "api.media.atlassian.com"
 
-#: The pod selector of each family in the chart, when the deployment does not say otherwise. Either value of
-#: `app.kubernetes.io/name` for the window of ADR 0226 (R9b): the chart's pods carry the former one by default
-#: and the new one under `global.labelValues: tranibor`, and a change written today must hold after the move.
+#: The pod selector of each family in the chart, when the deployment does not say otherwise: the pods'
+#: `app.kubernetes.io/name`, `tranibor-*` only since 0.32.0 (ADR 0226, R9b).
 DEFAULT_SELECTORS = {
-    family: f"app.kubernetes.io/name in ({wire.NAME}-{pod},{wire.FORMER_NAME}-{pod})"
+    family: f"app.kubernetes.io/name in ({wire.NAME}-{pod})"
     for family, pod in (("api", "api"), ("workers", "orchestrator"), ("runners", "runner"))
 }
 DEFAULT_TEMPLATE = """\

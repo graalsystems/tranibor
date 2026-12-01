@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 import yaml
 
-from .conftest import both_names, names_selected
+from .conftest import names_selected, pod_names
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 CHART = ROOT / "charts" / "tranibor"
@@ -62,7 +62,7 @@ def test_the_gateways_pods_reach_the_api_pods_and_nothing_else() -> None:
     (rule,) = policy["spec"]["egress"]
     (peer,) = rule["to"]
     assert rule["ports"] == [{"protocol": "TCP", "port": 8000}]
-    assert list(peer) == ["podSelector"] and names_selected(peer["podSelector"]) == both_names("api")
+    assert list(peer) == ["podSelector"] and names_selected(peer["podSelector"]) == pod_names("api")
 
 
 def test_an_external_gateway_gets_no_policy() -> None:

@@ -80,12 +80,12 @@ DEFAULT_STORAGE_ANNOTATIONS = (
 PROBE_IMAGE = "registry.k8s.io/e2e-test-images/agnhost:2.56"
 SERVER_PORT = 8080
 #: The labels of every pod an agent runs in (`tranibor_adapters.executor.k8s_job.RUNNER_POD_LABELS`,
-#: the warm pool's template too): the chart's `tranibor-runner-egress` selects them.
-#: The name label keeps its former value, as the executor's does (ADR 0227, R9b).
+#: the warm pool's template too): the chart's `tranibor-runner-egress` selects them by the sandbox label.
+SANDBOX_LABEL = wire.label("sandbox", domain=False)
 RUNNER_POD_LABELS = {
-    "app.kubernetes.io/name": "choregos-runner",
+    "app.kubernetes.io/name": "tranibor-runner",
     "app.kubernetes.io/component": "runner",
-    **wire.labels_with_former({wire.label("sandbox", domain=False): "true"}),
+    SANDBOX_LABEL: "true",
 }
 MANAGED_BY = {"app.kubernetes.io/managed-by": "tranibor-cluster-check"}
 
@@ -568,9 +568,7 @@ def _runner_policy(dns: DnsPolicy) -> dict[str, Any]:
         "kind": "NetworkPolicy",
         "metadata": {"name": "preflight-runner-egress", "labels": dict(MANAGED_BY)},
         "spec": {
-            "podSelector": {
-                "matchLabels": {"app.kubernetes.io/name": RUNNER_POD_LABELS["app.kubernetes.io/name"]}
-            },
+            "podSelector": {"matchLabels": {SANDBOX_LABEL: RUNNER_POD_LABELS[SANDBOX_LABEL]}},
             "policyTypes": ["Egress"],
             "egress": [network_policy_rule(dns, tcp=True)],
         },

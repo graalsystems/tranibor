@@ -91,7 +91,7 @@ def _runner_account(docs: list[dict[str, Any]]) -> dict[str, Any]:
     return next(
         doc
         for doc in docs
-        if doc.get("kind") == "ServiceAccount" and doc["metadata"]["name"] == "choregos-runner"
+        if doc.get("kind") == "ServiceAccount" and doc["metadata"]["name"] == "tranibor-runner"
     )
 
 
@@ -108,7 +108,7 @@ def _worker_envs(docs: list[dict[str, Any]]) -> dict[str, dict[str, str]]:
 
 @pytest.mark.parametrize("executor", ("agent_sandbox", "k8s_job"))
 def test_the_runner_account_carries_the_pull_secrets(executor: str) -> None:
-    """S51-09: a job step naming its own image runs as a `k8s_job` pod of `choregos-runner`; the
+    """S51-09: a job step naming its own image runs as a `k8s_job` pod of `tranibor-runner`; the
     account carried no pull secret, and an image from a private registry project never pulled."""
     docs = _rendered(
         f"global.runner.executor={executor}", "global.imagePullSecrets={harbor-prive,ghcr-entreprise}"

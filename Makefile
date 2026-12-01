@@ -310,7 +310,7 @@ demo-seed:  ## Lay down (or complete) the projects and tickets, and start each t
 
 .PHONY: demo-status
 demo-status:  ## Where the tickets, the runs and the cost ledger stand
-	@kubectl -n $(DEMO_NS) get pods -l choregos/run-id 2>/dev/null || true
+	@kubectl -n $(DEMO_NS) get pods -l tranibor/run-id 2>/dev/null || true
 	@kubectl -n $(DEMO_NS) exec choregos-postgresql-0 -- sh -c 'psql -U "$${POSTGRES_USER:-choregos}" -d "$${POSTGRES_DB:-choregos}" \
 	  -c "select tracker_key, state from work_items order by 1" \
 	  -c "select kind, count(*), round(sum(cost_eur)::numeric, 4) as eur, sum(tokens_in) tin, sum(tokens_out) tout from cost_ledger group by 1"'

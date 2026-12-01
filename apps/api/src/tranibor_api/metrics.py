@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import copy
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 from datetime import timedelta
@@ -44,7 +43,6 @@ from .metric_series import (  # noqa: F401 - the names `metrics` has always expo
     declare_series,
     emitted_names,
     forget_series,
-    former_name,
 )
 from .services.personal_spaces import PERSONAL, is_personal
 
@@ -201,31 +199,10 @@ class PlatformCollector(Collector):
 registry.register(PlatformCollector())
 
 
-class _WithFormerNames:
-    """The registry, each `tranibor_*` family followed by its `choregos_*` twin, the same samples under the
-    former name (ADR 0226, R9b; `metric_series.PREFIX` says why and what it costs). The twin is built at
-    exposure, from the family itself: a process counter and a snapshot gauge are counted once and served
-    twice, so the two names can never disagree."""
-
-    def __init__(self, source: CollectorRegistry) -> None:
-        self.source = source
-
-    def collect(self) -> Iterable[Any]:
-        for family in self.source.collect():
-            yield family
-            twin_name = former_name(family.name)
-            if twin_name is None:
-                continue
-            twin = copy.copy(family)
-            twin.name = twin_name
-            twin.samples = [
-                sample._replace(name=former_name(sample.name) or sample.name) for sample in family.samples
-            ]
-            yield twin
-
-
 def expose() -> bytes:
-    return generate_latest(_WithFormerNames(registry))
+    """Every family under its `tranibor_*` name only: the `choregos_*` twins are gone since 0.32.0 (ADR 0226,
+    R9b)."""
+    return generate_latest(registry)
 
 
 async def refresh() -> Snapshot:

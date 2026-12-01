@@ -680,7 +680,7 @@ async def _stop_at_the_executor(project_id: str, run_id: str, ref: ExecRef) -> N
 async def abandon_queued_runs(project_id: str, run_ids: list[str]) -> None:
     """Removes, at the executor, the runs among these that still wait for a slot (#501).
 
-    A queued run is a suspended Job (`k8s_job`) or a Secret marked `choregos/queued`
+    A queued run is a suspended Job (`k8s_job`) or a Secret marked `tranibor/queued`
     (`agent_sandbox`). Nothing ends it on its own: a suspended Job never finishes, so its
     `ttlSecondsAfterFinished` never starts, and Kubernetes stops `activeDeadlineSeconds` while a
     Job is suspended. Only `await_run` gave it a bound (`queue_timeout_minutes`); once the

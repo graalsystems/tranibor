@@ -218,7 +218,7 @@ def _state(executor: KubernetesJobExecutor, ns_name: str, run_id: str) -> str:
         "get",
         "pods",
         "-l",
-        f"choregos/run-id={run_id}",
+        f"tranibor/run-id={run_id}",
         "-o",
         "jsonpath={.items[0].status.phase}",
         check=False,

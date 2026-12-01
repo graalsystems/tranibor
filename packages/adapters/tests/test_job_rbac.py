@@ -66,9 +66,9 @@ def test_the_role_grants_what_the_executor_uses(resource: str, verb: str) -> Non
     )
 
 
-def test_the_role_lets_the_executor_ask_which_runner_account_the_namespace_has() -> None:
-    """ADR 0226 (R9b): `RunnerServiceAccount` reads `serviceaccounts/tranibor-runner` before it names one.
-    Refused, it falls back on the former account: the run still starts, but never moves to the new one."""
+def test_the_role_no_longer_reads_service_accounts() -> None:
+    """ADR 0226 (R9b): the executor names `tranibor-runner` without asking the namespace since 0.32.0, so the
+    Role grants nothing on service accounts any more (a right nothing uses is a right too many)."""
     source = (ROOT / "packages/adapters/src/tranibor_adapters/executor/tekton.py").read_text(encoding="utf-8")
-    assert re.search(r'"GET", f"\{CORE_API\}/namespaces/\{namespace\}/serviceaccounts/', source)
-    assert "get" in _granted().get("serviceaccounts", set())
+    assert "/serviceaccounts/" not in source
+    assert "serviceaccounts" not in _granted()

@@ -26,7 +26,6 @@ from __future__ import annotations
 import base64
 import contextlib
 import os
-import time
 from collections.abc import AsyncIterator
 from typing import Any
 from urllib.parse import urlsplit
@@ -54,45 +53,9 @@ from .isolation import refuse_unless_separate
 TEKTON_API = "/apis/tekton.dev/v1"
 CORE_API = "/api/v1"
 
-#: The runners' service account (ADR 0226, R9b). Provisioning and the chart create it beside the former
-#: one, which they keep creating for the window; a namespace provisioned before 0.30.0 has only the former.
+#: The runners' service account (ADR 0226, R9b), which the chart and provisioning create in every runners
+#: namespace. The former account is neither created nor named since 0.32.0.
 RUNNER_SERVICE_ACCOUNT = "tranibor-runner"
-FORMER_RUNNER_SERVICE_ACCOUNT = "choregos-runner"
-
-
-class RunnerServiceAccount:
-    """The service account a runner's pod is given in a namespace (ADR 0226, R9b).
-
-    A name the deployment configured is used as it is. Otherwise the new `tranibor-runner` when the
-    namespace has it, else the former `choregos-runner`: a project namespace provisioned before 0.30.0 has
-    only the former one, and its Role may not even let the executor read service accounts (a refusal reads
-    as "absent"). A pod named after an account that does not exist is never created, and the Job says so
-    nowhere the run can see: so the executor looks before it names one. What it found is kept, the former
-    for `recheck_s` only, so a namespace provisioned again moves to the new name without a restart.
-    """
-
-    def __init__(self, configured: str | None = None, *, recheck_s: float = 300.0) -> None:
-        self.configured = configured or None
-        self.recheck_s = recheck_s
-        self._known: dict[str, tuple[str, float]] = {}
-
-    async def name(self, client: Any, namespace: str) -> str:
-        if self.configured:
-            return self.configured
-        known = self._known.get(namespace)
-        if known is not None and known[1] > time.monotonic():
-            return known[0]
-        try:
-            found = await client.request(
-                "GET", f"{CORE_API}/namespaces/{namespace}/serviceaccounts/{RUNNER_SERVICE_ACCOUNT}"
-            )
-        except UpstreamError:
-            found = None  # a Role written before 0.30.0 cannot read service accounts: the former is there
-        if found is not None:
-            self._known[namespace] = (RUNNER_SERVICE_ACCOUNT, float("inf"))
-            return RUNNER_SERVICE_ACCOUNT
-        self._known[namespace] = (FORMER_RUNNER_SERVICE_ACCOUNT, time.monotonic() + self.recheck_s)
-        return FORMER_RUNNER_SERVICE_ACCOUNT
 
 
 class KubernetesClient:
@@ -188,8 +151,8 @@ class TektonExecutor:
         egress_gate: EgressGate | None = None,
     ) -> None:
         self.client = client or KubernetesClient()
-        #: `tranibor-runner` where the namespace has it, else the former one (ADR 0226, R9b).
-        self.service_accounts = RunnerServiceAccount(service_account)
+        #: The runners' account: the deployment's, else `tranibor-runner` (ADR 0226, R9b).
+        self.service_account = service_account or RUNNER_SERVICE_ACCOUNT
         self.storage = storage
         #: The agent stage's ceiling: the runner's step under `process`, the agent's container under
         #: `container`, whose runner step then takes `separate_agent.RUNNER_REQUESTS`/`RUNNER_LIMITS`.
@@ -228,10 +191,8 @@ class TektonExecutor:
             await self._attach_secret(spec.namespace, name, existing)
             return ExecRef(kind=self.kind, name=name, namespace=spec.namespace, run_id=spec.run_id)
 
-        # Which runner account the namespace has (ADR 0226, R9b), asked before anything is written.
-        account = await self.service_accounts.name(self.client, spec.namespace)
         await self._ensure_secret(spec, name)
-        body = self._pipeline_run(spec, name, account)
+        body = self._pipeline_run(spec, name, self.service_account)
         try:
             created = await self.client.request(
                 "POST", f"{TEKTON_API}/namespaces/{spec.namespace}/pipelineruns", json=body

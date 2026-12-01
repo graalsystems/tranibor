@@ -17,7 +17,7 @@ import pytest
 import yaml
 from tranibor_core.publishing import PUBLISHING
 
-from .conftest import both_paths, etc_mounts
+from .conftest import chart_paths, etc_mounts
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 CHART = ROOT / "charts" / "tranibor"
@@ -136,8 +136,8 @@ def test_the_values_become_the_file_the_api_reads(tmp_path: pathlib.Path) -> Non
     env = {e["name"]: e.get("value") for e in spec["containers"][0]["env"]}
     assert env["TRANIBOR_PLUGINS_CONFIG"] == "/etc/tranibor/plugins/plugins.yaml"
     assert {"name": "plugins-config", "configMap": {"name": "tranibor-plugins"}} in spec["volumes"]
-    # The former path too (ADR 0226, R9b): a source's `key:` written as `/etc/choregos/plugins/…` still reads.
-    assert etc_mounts(spec["containers"][0], "plugins-config") == both_paths("/etc/tranibor/plugins")
+    # There alone: the former path is no longer mounted since 0.32.0 (ADR 0226, R9b).
+    assert etc_mounts(spec["containers"][0], "plugins-config") == chart_paths("/etc/tranibor/plugins")
 
 
 def test_an_offline_directory_alone_is_enough(tmp_path: pathlib.Path) -> None:

@@ -16,7 +16,7 @@ import pytest
 import yaml
 from tranibor_core.publishing import PUBLISHING
 
-from .conftest import both_names, names_selected
+from .conftest import names_selected, pod_names
 
 CHART = pathlib.Path(__file__).resolve().parents[2] / "charts" / "tranibor"
 
@@ -67,8 +67,8 @@ def test_one_single_pod_that_the_api_and_the_orchestrator_reach() -> None:
     (rule,) = [r for r in output["spec"]["egress"] if r["to"][0].get("podSelector")]
     (peer,) = rule["to"]
     assert rule["ports"] == [{"protocol": "TCP", "port": 8090}]
-    # The fakes' pods under either value of their name (ADR 0226, R9b: `global.labelValues`), and only them.
-    assert names_selected(peer["podSelector"]) == both_names("demo-fakes"), "that pod, and only that one"
+    # The fakes' pods by their name, and only them.
+    assert names_selected(peer["podSelector"]) == pod_names("demo-fakes"), "that pod, and only that one"
 
 
 @pytest.mark.parametrize("environment", ["staging", "prod"])

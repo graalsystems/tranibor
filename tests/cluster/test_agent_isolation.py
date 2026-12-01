@@ -29,12 +29,12 @@ in that namespace and deletes them; it touches nothing else. On the dev cluster:
 **What the agent's container reaches in the namespace (#2082)**: `TRANIBOR_ISOLATION_CLOSED` and
 `TRANIBOR_ISOLATION_OPEN` (comma-separated `host:port`) name services that must time out from the agent's
 container of BOTH pods and services that must accept its connection (where it holds no credential: the API,
-the gateway, the memory, the egress proxy). The warm-pool probe pod then carries `choregos/sandbox`, the label
+the gateway, the memory, the egress proxy). The warm-pool probe pod then carries `tranibor/sandbox`, the label
 a platform's run-pod policy selects, as a Job's pod does. On the dev cluster:
 
     TRANIBOR_ISOLATION_CLOSED=temporal-frontend:7233,temporal-frontend:8233,choregos-pg:5432,\
     firecrawl-redis:6379,searxng:8080,firecrawl:3002,tranibor-web:3000,tranibor-demo-fakes:8090 \
-    TRANIBOR_ISOLATION_OPEN=tranibor-api:8000,litellm:4000,ecphoria:8432,choregos-egress:3128 ...
+    TRANIBOR_ISOLATION_OPEN=tranibor-api:8000,litellm:4000,ecphoria:8432,tranibor-egress:3128 ...
 
 What this does NOT prove: a real agent (the probe is a shell), what a run's real CONNECT listener
 carries (a run's journal does: `hosted.egress`), the agent-sandbox operator's suspension.
@@ -65,7 +65,7 @@ SECRET = "secret-run-token-01"  # a test value: the probe looks for it, it prote
 GATEWAY_KEY = "secret-gateway-key-01"  # idem, the run's gateway key in the Job's Secret
 #: A deployed platform's namespace (S65-04o): the probe then runs there, as its warm pool's template says.
 PLATFORM_NS = os.environ.get("TRANIBOR_ISOLATION_PLATFORM_NAMESPACE", "")
-WARM_POOL_TEMPLATE = os.environ.get("TRANIBOR_ISOLATION_TEMPLATE", "choregos-runner")
+WARM_POOL_TEMPLATE = os.environ.get("TRANIBOR_ISOLATION_TEMPLATE", "tranibor-runner")
 #: In-namespace services the agent's container must not reach, and those it must (finding #2082).
 CLOSED = [t for t in os.environ.get("TRANIBOR_ISOLATION_CLOSED", "").split(",") if t]
 OPEN = [t for t in os.environ.get("TRANIBOR_ISOLATION_OPEN", "").split(",") if t]
@@ -255,7 +255,7 @@ def _probe_env(pod_spec: dict[str, Any]) -> list[dict[str, str]]:
     gate = next((c for c in pod_spec.get("initContainers", []) if c["name"] == "egress-gate"), None)
     args = list((gate or {}).get("args") or (gate or {}).get("command") or [])
     target = args[args.index("--target") + 1] if "--target" in args else ""
-    proxy = os.environ.get("TRANIBOR_ISOLATION_EGRESS_PROXY", f"choregos-egress.{PLATFORM_NS}.svc:3128")
+    proxy = os.environ.get("TRANIBOR_ISOLATION_EGRESS_PROXY", f"tranibor-egress.{PLATFORM_NS}.svc:3128")
     return [
         {"name": "TRANIBOR_RUN_TOKEN", "value": SECRET},
         {"name": "TRANIBOR_RUN_GATEWAY_KEY_PROBE", "value": GATEWAY_KEY},
@@ -288,7 +288,7 @@ def _platform_manifest(namespace: str) -> dict[str, Any]:
     pod_spec["volumes"].append({"name": "cfg", "configMap": {"name": CONFIG}})
     # Not the runner's name: no pool, claim or count of runs may take it. But the label a platform's
     # run-pod policy selects (#2082), which the template's pod carries.
-    held = {k: v for k, v in template["metadata"].get("labels", {}).items() if k == "choregos/sandbox"}
+    held = {k: v for k, v in template["metadata"].get("labels", {}).items() if k == "tranibor/sandbox"}
     labels = {"choregos/probe": "s65-04o", **held}
     return {
         "apiVersion": "v1",
@@ -489,7 +489,7 @@ def _job_manifest(namespace: str) -> dict[str, Any]:
     if template:
         _as_probe(runner, [e for e in _probe_env(template) if e["name"] != "TRANIBOR_RUN_TOKEN"])
         return job
-    pod.pop("serviceAccountName")  # the test namespace has no `choregos-runner` account
+    pod.pop("serviceAccountName")  # the test namespace has no `tranibor-runner` account
     (agent,) = [c for c in pod["initContainers"] if c["name"] == "agent"]
     agent.pop("args")
     agent["command"] = ["python", "/cfg/launcher.py", "8766"]
@@ -512,7 +512,7 @@ def job_result(where: str, result: dict[str, Any]) -> dict[str, Any]:
     }
     kubectl_shared("apply", "-f", "-", input_text=json.dumps(secret))
     kubectl_shared("apply", "-f", "-", input_text=json.dumps(_job_manifest(where)))
-    selector = f"choregos/run-id={RUN_ID}"
+    selector = f"tranibor/run-id={RUN_ID}"
     deadline, done = time.monotonic() + 300, dict[str, Any]()
     while time.monotonic() < deadline:
         status = kubectl_shared("-n", where, "get", "job", f"run-{RUN_ID}", "-o", "json", check=False)

@@ -390,7 +390,7 @@ async def test_a_pod_that_never_printed_a_key_gets_nothing() -> None:
         assert (await executor.status(ref)).state == "pending"
     pod = cluster.pod_of("r-1")
     assert pod is not None and pod.wire == [] and pod.assignments == []
-    assert "choregos/assigned-at" not in str(cluster.claims["run-r-1"])
+    assert "assigned-at" not in str(cluster.claims["run-r-1"])
 
 
 async def test_a_failed_pod_says_why() -> None:
@@ -553,45 +553,61 @@ async def test_a_finished_sandbox_gives_its_volume_back_in_minutes(monkeypatch: 
     assert cluster.claims["run-r-1"]["spec"]["lifecycle"]["ttlSecondsAfterFinished"] == 120
 
 
-# ───────────────────── the names of the window (ADR 0226, R9b) ─────────────────────
+# ───────────────────── the window's names, gone in 0.32.0 (ADR 0226, R9b) ─────────────────────
 
 
-async def test_the_queue_and_the_assignment_are_written_under_both_names() -> None:
+async def test_the_queue_and_the_assignment_are_written_under_the_new_names_alone() -> None:
     cluster = FakeSandboxCluster()
     cluster.warm(2)
     executor = _executor(cluster, max_active=1)
     first = await executor.start(_spec("r-1"))
     await executor.start(_spec("r-2"))
     waiting = cluster.secrets["run-r-2"]["metadata"]["labels"]
-    assert waiting["tranibor/queued"] == waiting["choregos/queued"] == "true"
+    assert waiting["tranibor/queued"] == "true" and "choregos/queued" not in waiting
     cluster.reconcile()
     await executor.status(first)
     stamps = cluster.claims["run-r-1"]["metadata"]["annotations"]
-    assert stamps["tranibor/assigned-at"] == stamps["choregos/assigned-at"]
+    assert stamps["tranibor/assigned-at"] and "choregos/assigned-at" not in stamps
     owned = cluster.secrets["run-r-1"]["metadata"]["labels"]
-    assert owned["tranibor/queued"] == owned["choregos/queued"] == "false"
+    assert owned["tranibor/queued"] == "false" and "choregos/queued" not in owned
 
 
-async def test_a_run_queued_before_the_upgrade_is_still_admitted() -> None:
-    """A Secret written by the previous release carries the former label only."""
+async def test_a_run_queued_by_the_previous_release_is_read_by_its_new_label() -> None:
+    """0.31.x wrote both keys and read the former first. Since 0.32.0 the former one is not read: a value left
+    under it alone says nothing, and taking a run off the queue deletes it, so a worker of 0.31.x still
+    running during the rolling upgrade does not read the run as queued any more."""
     cluster = FakeSandboxCluster()
     cluster.warm(2)
     executor = _executor(cluster, max_active=1)
     first = await executor.start(_spec("r-1"))
     second = await executor.start(_spec("r-2"))
     labels = cluster.secrets["run-r-2"]["metadata"]["labels"]
-    del labels["tranibor/queued"], labels["tranibor/run-id"]
+    labels["choregos/queued"] = "true"  # as 0.31.x wrote it, beside the new key
     assert (await executor.status(second)).state == "pending"
-    assert list(cluster.claims) == ["run-r-1"], "it still waits for its slot"
     cluster.reconcile()
     await executor.status(first)
     cluster.finish("r-1")
     await executor.status(first)
     await executor.status(second)
     assert "run-r-2" in cluster.claims, "admitted once the slot is free"
+    owned = cluster.secrets["run-r-2"]["metadata"]["labels"]
+    assert owned["tranibor/queued"] == "false" and "choregos/queued" not in owned
 
 
-async def test_a_claim_assigned_before_the_upgrade_is_not_pushed_twice() -> None:
+async def test_a_former_queued_label_alone_does_not_queue_a_run() -> None:
+    cluster = FakeSandboxCluster()
+    cluster.warm(1)
+    executor = _executor(cluster)
+    ref = await executor.start(_spec("r-1"))
+    del cluster.claims["run-r-1"]
+    labels = cluster.secrets["run-r-1"]["metadata"]["labels"]
+    del labels["tranibor/queued"]
+    labels["choregos/queued"] = "true"
+    assert (await executor.status(ref)).state == "unknown", "the former key is not read any more"
+
+
+async def test_an_assignment_stamped_under_the_former_key_alone_is_not_read() -> None:
+    """The stamp is read under `tranibor/assigned-at` only; the push itself is held once by the sandbox."""
     cluster = FakeSandboxCluster()
     cluster.warm(1)
     executor = _executor(cluster)
@@ -599,21 +615,10 @@ async def test_a_claim_assigned_before_the_upgrade_is_not_pushed_twice() -> None
     cluster.reconcile()
     await executor.status(ref)
     annotations = cluster.claims["run-r-1"]["metadata"]["annotations"]
-    del annotations["tranibor/assigned-at"]  # as the previous release stamped it
+    annotations["choregos/assigned-at"] = annotations.pop("tranibor/assigned-at")
     await executor.status(ref)
-    pod = cluster.pod_of("r-1")
-    assert pod is not None and len(pod.assignments) == 1
-
-
-def test_the_former_key_is_read_first_because_every_release_writes_it() -> None:
-    """A worker of the previous release takes a run off the queue, or clears its assignment, under the
-    former key alone: the new key's value is then the one left behind."""
-    from tranibor_adapters.executor.agent_sandbox import _twin
-
-    assert _twin({"tranibor/queued": "true", "choregos/queued": "false"}, "queued") == "false"
-    assert _twin({"tranibor/queued": "true"}, "queued") == "true"
-    assert _twin({"choregos/assigned-at": "t"}, "assigned-at") == "t"
-    assert _twin({}, "queued") is None
+    stamps = cluster.claims["run-r-1"]["metadata"]["annotations"]
+    assert "tranibor/assigned-at" in stamps and "choregos/assigned-at" not in stamps
 
 
 @pytest.mark.parametrize(
@@ -623,10 +628,6 @@ def test_the_former_key_is_read_first_because_every_release_writes_it() -> None:
         ("", "", "tranibor-runner"),
         (None, "house-pool", "house-pool"),
         ("mine", "house-pool", "mine"),
-        # The former default a connector's form saved before 0.30.0: read as the default, since the former
-        # pool is kept at size 0 for the suspended sandboxes and a claim made from it would start cold.
-        ("choregos-runner", None, "tranibor-runner"),
-        ("choregos-runner", "house-pool", "house-pool"),
     ],
 )
 def test_the_warm_pool_is_tranibor_runner_unless_one_is_chosen(
@@ -635,6 +636,16 @@ def test_the_warm_pool_is_tranibor_runner_unless_one_is_chosen(
     from tranibor_adapters.executor.agent_sandbox import warm_pool_of
 
     assert warm_pool_of(configured, deployment) == pool
+
+
+@pytest.mark.parametrize("deployment", [None, "house-pool"])
+def test_a_connector_that_names_the_former_pool_is_refused_with_the_new_name(deployment: str | None) -> None:
+    """The former pool is no longer rendered (0.32.0): a claim made from it would never bind."""
+    from tranibor_adapters.errors import ConfigurationError
+    from tranibor_adapters.executor.agent_sandbox import warm_pool_of
+
+    with pytest.raises(ConfigurationError, match="`tranibor-runner`"):
+        warm_pool_of("choregos-runner", deployment)
 
 
 def test_the_factory_and_the_form_default_to_the_new_pool(monkeypatch: pytest.MonkeyPatch) -> None:

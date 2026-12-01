@@ -41,7 +41,7 @@ spec:
         app.kubernetes.io/name: {{ include "tranibor.podName" (dict "root" $ "name" "buildkitd") }}
         app.kubernetes.io/instance: {{ .Release.Name }}
         app.kubernetes.io/component: builder
-        # NOT `part-of: choregos`: `tranibor-allow-ingress` admits every pod of the namespace to the
+        # NOT `part-of: tranibor`: `tranibor-allow-ingress` admits every pod of the namespace to the
         # pods that carry it, and NetworkPolicies add up. The builder takes the orchestrator only.
     spec:
       enableServiceLinks: false
@@ -145,7 +145,6 @@ metadata:
   name: tranibor-buildkitd-net
   labels: {{- include "tranibor.labels" . | nindent 4 }}
 spec:
-  # Either value of the builder's name (ADR 0226, R9b: `global.labelValues`), as the platform's policies do.
   podSelector:
     matchExpressions: [{{ include "tranibor.anyPodName" "buildkitd" }}]
   policyTypes: ["Ingress", "Egress"]
@@ -186,13 +185,9 @@ metadata:
   name: tranibor-buildkitd
   labels: {{- include "tranibor.labels" . | nindent 4 }}
 spec:
-  # Both names of the policy for the window of ADR 0226 (R9b): `infra/policies` installs `tranibor-pod-security`
-  # beside the former `choregos-pod-security` (former name, read until 0.32.0 (ADR 0226)), which stays until the operator deletes it (docs/deployment.md).
   exceptions:
-    {{- range $policy := list "tranibor-pod-security" "choregos-pod-security" }}
-    - policyName: {{ $policy }}
+    - policyName: tranibor-pod-security
       ruleNames: ["non-root", "autogen-non-root"]
-    {{- end }}
   match:
     any:
       - resources:

@@ -142,8 +142,7 @@ def _pushes(
 @pytest.mark.capability("agent_sandbox", "snapshot")
 def test_a_claim_adopts_a_warm_sandbox_that_holds_nothing_and_serves_one_run(ns: str) -> None:
     image = _runner_image()
-    for account in ("tranibor-runner", "choregos-runner"):  # both, as provisioning makes them (ADR 0226 R9b)
-        kubectl_shared("create", "serviceaccount", account, "-n", ns)
+    kubectl_shared("create", "serviceaccount", "tranibor-runner", "-n", ns)  # as provisioning makes it
     kubectl_shared("-n", ns, "apply", "-f", "-", input_text=_render(ns, image))
     _wait(lambda: any(_ready(s) for s in _sandboxes(ns)), "a warm sandbox", timeout_s=420)
     (warm,) = [s["metadata"]["name"] for s in _sandboxes(ns)]
@@ -159,7 +158,7 @@ def test_a_claim_adopts_a_warm_sandbox_that_holds_nothing_and_serves_one_run(ns:
         "apiVersion": "extensions.agents.x-k8s.io/v1beta1",
         "kind": "SandboxClaim",
         "metadata": {"name": "run-probe", "namespace": ns},
-        "spec": {"warmPoolRef": {"name": "choregos-runner"}},
+        "spec": {"warmPoolRef": {"name": "tranibor-runner"}},
     }
     kubectl_shared("apply", "-f", "-", input_text=json.dumps(claim))
     _wait(

@@ -18,7 +18,7 @@ import yaml
 
 CHART = pathlib.Path(__file__).resolve().parents[2] / "charts" / "tranibor"
 NAME = "TRANIBOR_MEMORY_SCOPED_BY_ID"  # read by `tranibor_adapters/builtins.py`
-FORMER = "CHOREGOS_MEMORY_SCOPED_BY_ID"  # adopted as NAME by every process (`tranibor_contracts.env`)
+FORMER = "CHOREGOS_MEMORY_SCOPED_BY_ID"  # no longer read since 0.32.0 (ADR 0226)
 # The pods that build the memory adapter: the API and the orchestrator's workers.
 READERS = ("api", "orchestrator-orchestrator", "orchestrator-memory")
 
@@ -102,7 +102,7 @@ def test_an_older_embedded_ecphoria_on_the_automatic_choice_is_refused() -> None
 
 
 @needs_helm
-@pytest.mark.parametrize("given", [NAME, FORMER])
+@pytest.mark.parametrize("given", [NAME])
 def test_the_operators_extra_env_wins_and_is_not_doubled(given: str) -> None:
     found = _rendered(
         "global.memory.embedded=true", f"global.extraEnv[0].name={given}", "str:global.extraEnv[0].value=0"
@@ -112,18 +112,13 @@ def test_the_operators_extra_env_wins_and_is_not_doubled(given: str) -> None:
 
 
 @needs_helm
-def test_a_site_that_set_the_former_name_renders_as_before() -> None:
-    """A site that set the former name to "1" in `global.extraEnv` before #2388 renders as before: nothing is
-    added and nothing refused, whatever the embedded tag (the operator chose; the automatic choice is
-    unused)."""
-    found = _rendered(
-        "global.memory.embedded=true",
-        "ecphoria.image.tag=0.2.6-memory",
-        f"global.extraEnv[0].name={FORMER}",
-        "str:global.extraEnv[0].value=1",
+def test_a_site_that_set_the_former_name_is_refused_with_the_new_one() -> None:
+    """Since 0.32.0 the former name is no longer read (ADR 0226, R9b): refused at render time."""
+    result = _render(
+        "global.memory.embedded=true", f"global.extraEnv[0].name={FORMER}", "str:global.extraEnv[0].value=1"
     )
-    for reader in READERS:
-        assert found.get(reader) == [f"{FORMER}=1"], (reader, found)
+    assert result.returncode != 0
+    assert f"{FORMER} is a former name" in result.stderr and f"rename it {NAME}" in result.stderr
 
 
 @needs_helm

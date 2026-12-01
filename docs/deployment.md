@@ -446,8 +446,7 @@ global:
       allowClear: false             # the explicit opt-out, see below
 ```
 
-- The TLS Secret is mounted at `/etc/tranibor/temporal-tls` (and at its former `/etc/choregos/` path until
-  0.32.0); a cert-manager `Certificate` issued by the
+- The TLS Secret is mounted at `/etc/tranibor/temporal-tls`; a cert-manager `Certificate` issued by the
   CA the Temporal frontend trusts produces exactly `ca.crt`, `tls.crt` and `tls.key`.
 - The codec Secret is mounted at `/etc/tranibor/temporal-codec`. Generate a key with
   `echo "k1:$(head -c 32 /dev/urandom | base64)"`. The **first** key encrypts, every listed key decrypts.
@@ -886,8 +885,8 @@ subprocess. `requireDigest: false` is for a bench only. The `agent_sandbox` exec
 warm pool built from the runner image: use `k8s_job` for steps that name their own image.
 
 An image in a private registry project pulls with the same `global.imagePullSecrets` as the chart's
-own pods (S51-09): the chart puts them on the runners' ServiceAccounts (`tranibor-runner`, and the former
-`choregos-runner` until 0.32.0) and hands their names
+own pods (S51-09): the chart puts them on the runners' ServiceAccount (`tranibor-runner`) and hands their
+names
 to every worker (`TRANIBOR_RUNNER_IMAGE_PULL_SECRETS`), and the `k8s_job` executor names them in each
 runner pod it creates — a job step's image and a hosted agent's container alike. Each secret must
 exist in the namespace the runner pods run in (`runner.namespacePattern`).
@@ -983,10 +982,10 @@ pod's key), but it can deny the run its sandbox.
 
 Every pod an agent runs in carries the same labels, whichever executor started it (the warm pool's
 template, `k8s_job`'s Jobs and the agent stage of `tekton`'s PipelineRuns): `app.kubernetes.io/name:
-choregos-runner`, `app.kubernetes.io/component: runner`, and `tranibor/sandbox: "true"` with, until 0.32.0, its former `choregos/sandbox: "true"`. A
-platform that holds agent pods with a policy of its own (a Cilium refusal of everything but the API, the
-model gateway, the egress proxy and the memory, say) selects `tranibor/sandbox: "true"` (a policy written
-before 0.30.0 selects the former key, which still matches) and holds both. Up to 0.27.17 a `k8s_job` pod lacked that label and was outside
+tranibor-runner`, `app.kubernetes.io/component: runner`, and `tranibor/sandbox: "true"` (since 0.32.0 under
+these names alone, ADR 0226 R9b). A platform that holds agent pods with a policy of its own (a Cilium refusal
+of everything but the API, the model gateway, the egress proxy and the memory, say) selects
+`tranibor/sandbox: "true"`, as the chart's own policies do, and holds both. Up to 0.27.17 a `k8s_job` pod lacked that label and was outside
 such a policy (finding #2082), and up to 0.30.0 a `tekton` agent stage's pod lacked all three (finding #2278);
 `tests/charts/test_run_pod_labels.py` fails when the sets part again. On Tekton the labels are the agent
 stage's embedded Task's `metadata.labels`, which Tekton gives its TaskRun and pod (a `podTemplate` takes no
@@ -1052,8 +1051,8 @@ gave it and when. A conversation that reloads gets no recap. The run's journal r
 `session/recap` (sizes and sections, never the text).
 
 The chart then renders a `SandboxTemplate` and a `SandboxWarmPool`, both named
-`tranibor-runner` (and, until 0.32.0, the former pair `choregos-runner`, its pool at size 0, for the
-sandboxes suspended before the upgrade: see the upgrade notes of R9b). A warm sandbox's pod mounts no service account token and no secret: its
+`tranibor-runner` (the former pair, kept at size 0 for the window, is gone since 0.32.0: see the upgrade
+notes of R9b). A warm sandbox's pod mounts no service account token and no secret: its
 runner waits for one assignment, pushed by the executor after a claim has bound the sandbox to a
 run. A per-project `namespacePattern` (`proj-{slug}-runners`) is refused at render time; the
 provisioning does not write a template per project yet.
@@ -1143,7 +1142,7 @@ global:
     mountPath: /etc/tranibor/playbooks
   toolCatalog:
     configMap: tranibor-tools          # key: catalogue.yaml
-    mountPath: /etc/choregos/tools
+    mountPath: /etc/tranibor/tools
     fileName: catalogue.yaml
     credentialsSecret: tranibor-tool-keys   # provider keys, injected into the API
 ```
@@ -1963,8 +1962,7 @@ global:
 ```
 
 The chart renders these values into the ConfigMap `tranibor-plugins`, mounted read-only in the API at
-`/etc/tranibor/plugins/plugins.yaml` (and at the former `/etc/choregos/plugins/` until 0.32.0, for a `key:`
-written there) and named by `TRANIBOR_PLUGINS_CONFIG`. By default they install the
+`/etc/tranibor/plugins/plugins.yaml` and named by `TRANIBOR_PLUGINS_CONFIG`. By default they install the
 platform's own agents — `software-delivery`, `netops`, `authoring`, `mcp-clients` and `requests` of
 [`graalsystems/tranibor-agents`](https://github.com/graalsystems/tranibor-agents) — from the image's
 offline directory, where the API image ships them pinned by `plugins.lock`: no network is needed at
@@ -3008,6 +3006,34 @@ container has ended. The job now carries the agent's container beside the runner
 | The agent's uid on `aca` | The image's own `USER`, the same as the runner's (1000): Container Apps has no `securityContext`. What keeps the run's credentials from the agent is its own process namespace and a container given no secret; a file the runner leaves in `/workspace` or `/exchange` is writable by the agent, as on the other executors through the shared group. | Nothing; an agent image with its own `USER` gives it another uid. |
 | A deployment on `aca` under `process` | Unchanged: one container (in staging and prod only with `acceptUnisolatedAgent`). | Nothing; or switch to `container`. |
 
+## Upgrading to 0.32.0: the names the chart and the code share have one name (ADR 0226, R9b)
+
+([ADR 0226](adr/0226-the-former-name-leaves-every-layer-wire-included.md), round R9b.) The window that
+0.30.0 opened closes: what the chart, the platform's code and provisioning named under both names is
+named, written and read under `tranibor` alone. Where an operator could be surprised, the former name is
+**refused** at render time or by the API, with the name to write, rather than ignored.
+
+| What | Since 0.32.0 | Before upgrading |
+| :-- | :-- | :-- |
+| The runners' ServiceAccount | `tranibor-runner` alone, rendered by the chart and by provisioning. The `k8s_job` and `tekton` executors name it (or the account the deployment configured) without asking the namespace: the lookup, its five-minute memory of the former answer and the Role's `get` on service accounts are gone, and `choregos-runner` is neither rendered nor named | Provision every project again on 0.31.x (any change of its policy or connectors does it), so each runners namespace has `tranibor-runner`; a namespace whose runners' account you manage by hand gets a `tranibor-runner`, with the same pull secrets and annotations |
+| The warm pool | The SandboxTemplate and SandboxWarmPool `tranibor-runner` alone. The former pair is no longer rendered, nor `runner.sandbox.formerPool` read (`false` still renders; `true` is refused). A runtime connector whose `warm_pool` is `choregos-runner` is refused (`start`, and the readiness page), with the name to write | Wait until `kubectl -n <ns> get sandboxclaims -o jsonpath='{.items[*].spec.warmPoolRef.name}'` lists no `choregos-runner`: a sandbox suspended in the former pool does not resume after the upgrade. Clear or rename a connector's `warm_pool: choregos-runner` |
+| The egress proxy | The Service `tranibor-egress` alone, in the release namespace and in every project's; provisioning's proxy pods are labelled `app.kubernetes.io/name: tranibor-egress` (its policy `tranibor-egress-out` selects them, which it did not do while they carried the former value). The default `tranibor-orchestrator.runner.egressProxy` is `http://tranibor-egress.{namespace}.svc:3128`; a value that names `choregos-egress` is refused | Provision every project again on 0.31.x, and set `runner.egressProxy` to the new address if you had set it. Provisioning on 0.32.0 changes the selector of each project's `tranibor-egress` Deployment, which Kubernetes does not change in place: delete that Deployment before the sync, or sync with `Replace=true` |
+| The pods' `app.kubernetes.io/name` and `app.kubernetes.io/part-of` | `tranibor-api`, `tranibor-orchestrator`, `tranibor-web`, `tranibor-egress`…, `part-of: tranibor`, the only values: `global.labelValues` is gone (`tranibor` still renders, any other value is refused). The chart's policies, the plugin servers' policies, a platform change's selectors and the ServiceMonitor select the new value alone. The runners' pods are `app.kubernetes.io/name: tranibor-runner`, written by the code | On 0.31.x, move your NetworkPolicies, Cilium policies, log and metric queries to the `tranibor-*` values (or to `app.kubernetes.io/component`), then set `global.labelValues: tranibor` and let the pods roll: upgraded from the former values, the previous release's pods are outside the new policies while they are replaced (the embedded PostgreSQL and Temporal refuse them for that minute). A deployment that already runs with `tranibor` has nothing to do |
+| The runners' policies | The chart holds run pods by `tranibor/sandbox: "true"`, which every run pod has carried since 0.30.0, rather than by name: a run started by 0.31.x, still running across the upgrade, carries the former name and stays held by `tranibor-runner-egress` and out of `tranibor-allow-platform` | Nothing |
+| The run's labels | `tranibor/sandbox` and `tranibor/run-id` on a run pod, `tranibor/queued` on a queued run's Secret, `tranibor/assigned-at` on a claim: written and read under these keys alone. The executor selects Jobs, pods and claims by `tranibor/run-id`. A worker of 0.32.0 deletes the former `choregos/queued` and `choregos/assigned-at` where it changes the new key, so a 0.31.x worker still running during the rolling upgrade, which read the former key first, does not read a stale value | Move a run-pod policy of yours to `tranibor/sandbox: "true"` |
+| The variables | An entry `CHOREGOS_X` of `global.extraEnv` (or of the door's `extraEnv`) is refused at render time, with `TRANIBOR_X`: the processes no longer read the former names (ADR 0176 R4 closes in the same release) | Rename your `extraEnv` entries to `TRANIBOR_*` |
+| The mount paths | The chart's files under `/etc/tranibor/` only: the second, read-only mount under `/etc/choregos/` is gone, and a value that names a path under `/etc/choregos/` is refused at render time | Move a plugin source's `key:`, or a variable of yours, from `/etc/choregos/…` to `/etc/tranibor/…` |
+| The CLI in the API image | `/opt/tranibor/cli/` only: the link `/opt/choregos/cli` and the API's fallback to it are gone | A `TRANIBOR_CLI_DIR` or a volume that names `/opt/choregos/cli` moves to `/opt/tranibor/cli` |
+| The Kyverno exception | The chart's PolicyException `tranibor-buildkitd` names `tranibor-pod-security` alone | Delete the former `choregos-*` ClusterPolicies (the list in the 0.30.0 notes below): left installed, `choregos-pod-security` refuses the builder, which no exception covers any more |
+| The metrics | Each series under its `tranibor_*` name alone: the `choregos_*` twins are no longer served | Move your dashboards, recording rules and alerts to `tranibor_*`; the history before 0.30.0 stays under `choregos_*` in your time-series database |
+
+**What this round keeps, and why**: the ServiceAccount `choregos-orchestrator` the workers run as and the
+executor's binding to it (beside `tranibor-orchestrator`), the alerts and their rule group, the dashboards'
+uids and the default namespaces of external dependencies and of the platform, which the R9b table of 0.30.0
+below lists as kept, move in a later release, announced in its notes. The labels of the Jobs, Secrets,
+PipelineRuns and claims (`choregos/run-id`, `choregos/project`, `choregos/work-item`) are round R7's, and
+the workers' `choregos/queue` round R6's: each leaves in its own change.
+
 ## Upgrading to 0.30.0: the commands and files take the name tranibor (ADR 0226, R5)
 
 ([ADR 0226](adr/0226-the-former-name-leaves-every-layer-wire-included.md), round R5.) The commands a person
@@ -3949,8 +3975,7 @@ allowed domain answers 200 through the proxy, any other gets 403 from Squid).
 
 ### The per-run egress proxy (`tranibor-egress`)
 
-`global.egress.enabled: true` renders a Deployment and a Service named `tranibor-egress` (and, until 0.32.0,
-a second Service on the same pods under the former name `choregos-egress`) in the release
+`global.egress.enabled: true` renders a Deployment and a Service named `tranibor-egress` in the release
 namespace, from the API image (`python -m tranibor_api.egress`), with a restricted pod (non-root,
 read-only root file system, all capabilities dropped, `RuntimeDefault` seccomp, no service account
 token). Nothing is rendered by default.
@@ -3966,11 +3991,11 @@ token). Nothing is rendered by default.
 | `global.egress.resources` | 50m/64Mi, limits 500m/256Mi | |
 
 `tranibor-orchestrator.runner.egressProxy` MUST name the Service
-(`http://tranibor-egress.<release-namespace>.svc:3128`, or its former name) — the chart refuses to render
+(`http://tranibor-egress.<release-namespace>.svc:3128`) — the chart refuses to render
 `global.egress.enabled` with an empty value (`templates/guard.yaml`): a proxy nobody sends traffic to
-would look like a control. The default value, `http://choregos-egress.{namespace}.svc:3128`, resolves to
-it when `runner.namespacePattern` is the release namespace; it keeps the former name until 0.32.0 because a
-project namespace provisioned before 0.30.0 has only that one.
+would look like a control, and a value that names the former Service, gone since 0.32.0. The default value,
+`http://tranibor-egress.{namespace}.svc:3128`, resolves to it when `runner.namespacePattern` is the release
+namespace, and to provisioning's proxy in a project's runners namespace.
 
 With `networkPolicies.enabled` the chart goes with it: `tranibor-allow-platform` no longer selects runner
 pods or the proxy (a runner must not reach PostgreSQL or Temporal); `tranibor-runner-egress` lets runner
@@ -4174,8 +4199,7 @@ its route.
 
 ### The CLI served by the instance (S62-08)
 
-The API image carries the native `tranibor` binaries (S62-07) in `/opt/tranibor/cli/` (and, until 0.32.0,
-a link to it at the former `/opt/choregos/cli/`), with their
+The API image carries the native `tranibor` binaries (S62-07) in `/opt/tranibor/cli/`, with their
 `SHA256SUMS` and `manifest.json` (`TRANIBOR_CLI_DIR` points elsewhere). The instance serves them on the
 console's host, so a person installs the CLI of the exact version it runs without reaching GitHub:
 

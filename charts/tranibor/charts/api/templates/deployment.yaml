@@ -38,7 +38,7 @@ spec:
         startingStep: 1
       {{- end }}
   {{- end }}
-  # Its component, not its name (ADR 0226, R9b): `global.labelValues` changes the name and recreates nothing.
+  # Its component, not its name (ADR 0226, R9b): a name label that moves recreates nothing.
   selector:
     matchLabels:
       app.kubernetes.io/component: api
@@ -244,8 +244,8 @@ spec:
             {{- with (dig "mcp" "oauth" dict .Values.global) }}
             {{- if .enabled }}
             {{- range ($.Values.global.extraEnv | default list) }}
-            {{- if hasPrefix "TRANIBOR_MCP_OAUTH_" (include "tranibor.envName" .name) }}
-            {{- fail (printf "global.extraEnv: %s is set by global.mcp.oauth; two values for the same name, Kubernetes would keep the last one without saying anything" (include "tranibor.envNameSaid" .name)) }}
+            {{- if hasPrefix "TRANIBOR_MCP_OAUTH_" .name }}
+            {{- fail (printf "global.extraEnv: %s is set by global.mcp.oauth; two values for the same name, Kubernetes would keep the last one without saying anything" .name) }}
             {{- end }}
             {{- end }}
             # The MCP gateway accepts the IdP's tokens (ADR 0030): Claude connects to it through
@@ -284,9 +284,9 @@ spec:
             {{- end }}
             {{- end }}
             {{- range ($.Values.global.extraEnv | default list) }}
-            {{- $name := include "tranibor.envName" .name }}
+            {{- $name := .name }}
             {{- if hasKey $apiOwned $name }}
-            {{- fail (printf "global.extraEnv: %s is set by the tranibor-api chart; use %s instead (two values for one name: Kubernetes keeps the last one without saying so)" (include "tranibor.envNameSaid" .name) (get $apiOwned $name)) }}
+            {{- fail (printf "global.extraEnv: %s is set by the tranibor-api chart; use %s instead (two values for one name: Kubernetes keeps the last one without saying so)" .name (get $apiOwned $name)) }}
             {{- end }}
             {{- end }}
             {{- include "tranibor.commonEnv" . | nindent 12 }}

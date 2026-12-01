@@ -210,7 +210,7 @@ spec:
         app.kubernetes.io/name: {{ include "tranibor.podName" (dict "root" $ "name" "outposts-door") }}
         app.kubernetes.io/instance: {{ .Release.Name }}
         app.kubernetes.io/component: outposts-door
-        # NOT `part-of: choregos`: `tranibor-allow-ingress` admits every pod of the namespace to the
+        # NOT `part-of: tranibor`: `tranibor-allow-ingress` admits every pod of the namespace to the
         # pods that carry it. The door takes requests from the entrance only (`tranibor-outposts-door-net`).
       annotations:
         # A rotation of the signing key, or a new announced key, redeploys the pods.

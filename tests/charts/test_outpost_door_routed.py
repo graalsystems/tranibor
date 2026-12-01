@@ -27,7 +27,7 @@ from typing import Any
 import pytest
 import yaml
 
-from .conftest import both_names, names_selected
+from .conftest import names_selected, pod_names
 
 CHART = pathlib.Path(__file__).resolve().parents[2] / "charts" / "tranibor"
 DOOR = "tranibor-outposts-door"
@@ -709,8 +709,8 @@ def test_outposts_open_no_way_out_of_the_platforms_namespace() -> None:
 def test_dedicated_the_door_reaches_the_database_and_nothing_else() -> None:
     policies = _policies(_documents(ON, HOSTS, DEDICATED))
     door = policies["tranibor-outposts-door-net"]
-    # Either value of the door's name (ADR 0226, R9b: `global.labelValues`).
-    assert names_selected(door["podSelector"]) == both_names("outposts-door")
+    # The door by its name.
+    assert names_selected(door["podSelector"]) == pod_names("outposts-door")
     assert door["policyTypes"] == ["Ingress", "Egress"]
     dns, database = door["egress"]
     assert {port["port"] for port in dns["ports"]} == {53}
@@ -727,15 +727,14 @@ def test_dedicated_the_door_reaches_the_database_and_nothing_else() -> None:
     ]
     # Its pods are out of the platform's own egress policy (Temporal, the model gateway, the memory,
     # the plugin servers) and do not carry the label that admits every pod of the namespace.
-    (excluded,) = policies["tranibor-allow-platform"]["podSelector"]["matchExpressions"]
-    assert excluded["operator"] == "NotIn" and both_names("outposts-door") <= set(excluded["values"])
+    excluded, _ = policies["tranibor-allow-platform"]["podSelector"]["matchExpressions"]
+    assert excluded["operator"] == "NotIn" and pod_names("outposts-door") <= set(excluded["values"])
     deployment = _named(_documents(ON, HOSTS, DEDICATED), "Deployment", DOOR)
     assert deployment is not None
     labels = deployment["spec"]["template"]["metadata"]["labels"]
     assert "app.kubernetes.io/part-of" not in labels
     assert names_selected(policies["tranibor-allow-ingress"]["podSelector"], "app.kubernetes.io/part-of") == {
-        "tranibor",
-        "choregos",
+        "tranibor"
     }
 
 
@@ -768,7 +767,7 @@ def test_the_alert_on_a_second_poll_is_rendered_with_the_platforms_rules(flavour
     assert "ChoregosOutpostPollConflict" not in {rule["alert"] for rule in without}
     (conflict,) = [rule for rule in rules(ON, HOSTS) if rule["alert"] == "ChoregosOutpostPollConflict"]
     # The new series (ADR 0226, R9b); the API serves it under the former name too, for the operators' rules.
-    assert {"tranibor_outpost_poll_conflicts_total", "choregos_outpost_poll_conflicts_total"} <= NAMES
+    assert "tranibor_outpost_poll_conflicts_total" in NAMES
     assert "tranibor_outpost_poll_conflicts_total" in conflict["expr"]
     assert conflict["labels"]["severity"] == "critical"
     # The organisation is named by the series' label, left for the alert manager to fill in.

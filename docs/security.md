@@ -303,8 +303,8 @@ platform writes over files a user uploaded, and rootless BuildKit makes a user n
 the setuid `newuidmap`, so privilege escalation stays allowed and SETUID/SETGID stay in the bounding
 set) and mounts inside it, which the RuntimeDefault seccomp profile and AppArmor refuse. The
 container is therefore `Unconfined` for both, and a Kyverno `PolicyException` (`tranibor-buildkitd`)
-lifts the `non-root` rule of `tranibor-pod-security` (and of the former `choregos-pod-security`, until its
-owner deletes it after the upgrade to 0.30.0) for that Deployment's pods only. That rule
+lifts the `non-root` rule of `tranibor-pod-security` for that Deployment's pods only (since 0.32.0 it no
+longer names the former policy, which its owner deleted during the window of ADR 0226). That rule
 refuses `Unconfined` on any container, init container (native sidecars included), ephemeral
 container or pod AppArmor profile; the exception is the one place it is lifted.
 

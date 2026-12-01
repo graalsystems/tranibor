@@ -1012,6 +1012,7 @@ def runtime_fact(connectors: dict[str, ConnectorFact], policy: Any) -> RuntimeFa
     import os
 
     from tranibor_adapters import fakes_enabled
+    from tranibor_adapters.errors import ConfigurationError
     from tranibor_adapters.executor.agent_sandbox import runtime_class_refusal, warm_pool_of
     from tranibor_adapters.registry import default_executor_kind
     from tranibor_core.runtime_class import (
@@ -1051,7 +1052,10 @@ def runtime_fact(connectors: dict[str, ConnectorFact], policy: Any) -> RuntimeFa
     refusal = policy_runtime_refusal(asked, deployment)
     if refusal is not None:
         return RuntimeFact(asked, refusal)
-    warm_pool = warm_pool_of(config.get("warm_pool"), os.environ.get("TRANIBOR_SANDBOX_WARM_POOL"))
+    try:
+        warm_pool = warm_pool_of(config.get("warm_pool"), os.environ.get("TRANIBOR_SANDBOX_WARM_POOL"))
+    except ConfigurationError as exc:  # a pool removed in 0.32.0 (ADR 0226): the sentence `start` raises
+        return RuntimeFact(asked, str(exc))
     return RuntimeFact(
         asked, runtime_class_refusal(pod_runtime_class(asked, deployment), str(pool), str(warm_pool))
     )

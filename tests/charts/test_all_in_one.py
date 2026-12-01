@@ -190,7 +190,8 @@ def test_every_new_image_is_pinned_by_tag_and_digest() -> None:
 def test_the_egress_proxy_and_the_network_policies_are_on_and_the_executor_is_k8s_job() -> None:
     documents = _aio()
     assert {"tranibor-egress"} <= _names(documents, "Deployment")
-    assert {"tranibor-egress", "choregos-egress"} <= _names(documents, "Service")
+    assert "tranibor-egress" in _names(documents, "Service")
+    assert "choregos-egress" not in _names(documents, "Service"), "gone since 0.32.0 (ADR 0226, R9b)"
     policies = _names(documents, "NetworkPolicy")
     assert {
         "tranibor-default-deny-egress",
@@ -202,7 +203,7 @@ def test_the_egress_proxy_and_the_network_policies_are_on_and_the_executor_is_k8
     assert "choregos-objectstore" not in runner and "choregos-keycloak" not in runner
     store_policy = _one(documents, "NetworkPolicy", "tranibor-objectstore-ingress")
     allowed = json.dumps(store_policy["spec"]["ingress"][0])
-    assert "choregos-api" in allowed and "tranibor-api" in allowed
+    assert "tranibor-api" in allowed and "choregos-api" not in allowed
     assert "choregos-runner" not in allowed and "tranibor-runner" not in allowed
     env = _env(_one(documents, "Deployment", "tranibor-api"))
     assert env["TRANIBOR_EXECUTOR_KIND"] == "k8s_job"

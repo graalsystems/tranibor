@@ -28,7 +28,7 @@ from typing import Any
 import pytest
 import yaml
 
-from .conftest import both_names, names_selected
+from .conftest import names_selected, pod_names
 from .test_pod_security import violations
 from .test_single_node_agent_network import _selects as evaluate
 
@@ -88,24 +88,22 @@ def test_template_and_pool_fit_the_pinned_crds() -> None:
 
 
 @needs_helm
-def test_the_former_template_and_pool_stay_cold_for_the_suspended_sandboxes() -> None:
-    """ADR 0226 (R9b): a suspended sandbox's claim names the former pool, whose template holds its
-    workspace; both stay for the window, the pool at size 0 so nothing new is warmed from it. The same
-    pod otherwise: a sandbox resumed from it is held by the same policies."""
+def test_the_former_template_pool_and_account_are_gone() -> None:
+    """ADR 0226 (R9b): the former pair, kept at size 0 for the window, and the former runners' account are
+    no longer rendered since 0.32.0; `formerPool: false` still renders, `true` is refused."""
     objects = _objects("tranibor-orchestrator.runner.warmPool.size=3")
-    template = objects["SandboxTemplate/choregos-runner"]
-    pool = objects["SandboxWarmPool/choregos-runner"]
-    assert _crds().problems(template) == [] and _crds().problems(pool) == []
-    assert pool["spec"]["replicas"] == 0
-    assert pool["spec"]["sandboxTemplateRef"]["name"] == "choregos-runner"
-    current = objects["SandboxTemplate/tranibor-runner"]["spec"]
-    assert template["spec"]["podTemplate"]["metadata"] == current["podTemplate"]["metadata"]
-    assert template["spec"]["podTemplate"]["spec"]["serviceAccountName"] == "choregos-runner"
-    assert "ServiceAccount/choregos-runner" in objects
-    assert template["spec"]["volumeClaimTemplates"] == current["volumeClaimTemplates"]
-    dropped = _objects("tranibor-orchestrator.runner.sandbox.formerPool=false")
-    assert {"SandboxTemplate/choregos-runner", "SandboxWarmPool/choregos-runner"}.isdisjoint(dropped)
-    assert {"SandboxTemplate/tranibor-runner", "SandboxWarmPool/tranibor-runner"} <= set(dropped)
+    assert [name for name in objects if name.split("/")[0] in {"SandboxTemplate", "SandboxWarmPool"}] == [
+        "SandboxTemplate/tranibor-runner",
+        "SandboxWarmPool/tranibor-runner",
+    ]
+    assert [name for name in objects if name.startswith("ServiceAccount/") and "runner" in name] == [
+        "ServiceAccount/tranibor-runner"
+    ]
+    assert objects["SandboxWarmPool/tranibor-runner"]["spec"]["replicas"] == 3
+    assert set(_objects("tranibor-orchestrator.runner.sandbox.formerPool=false")) == set(_objects())
+    refused = _render(*SANDBOX_VALUES, "tranibor-orchestrator.runner.sandbox.formerPool=true", check=False)
+    assert refused.returncode != 0
+    assert "runner.sandbox.formerPool=true: the former warm pool was removed in 0.32.0" in refused.stderr
 
 
 @needs_helm
@@ -131,9 +129,8 @@ def test_the_validator_does_refuse_a_pruned_field() -> None:
 
 @needs_helm
 def test_the_sandbox_pod_passes_the_kyverno_non_root_rule() -> None:
-    for name in ("tranibor-runner", "choregos-runner"):
-        pod = _objects()[f"SandboxTemplate/{name}"]["spec"]["podTemplate"]["spec"]
-        assert violations(pod) == [], name
+    pod = _objects()["SandboxTemplate/tranibor-runner"]["spec"]["podTemplate"]["spec"]
+    assert violations(pod) == []
 
 
 def test_the_template_policy_carries_the_pod_rule() -> None:
@@ -160,7 +157,7 @@ def test_a_warm_sandbox_holds_no_credential() -> None:
     pod = _objects(
         "tranibor-orchestrator.runner.envFromSecrets={git-credentials}",
         "tranibor-orchestrator.runner.env.LOG_FORMAT=json",
-    )["SandboxTemplate/choregos-runner"]["spec"]["podTemplate"]["spec"]
+    )["SandboxTemplate/tranibor-runner"]["spec"]["podTemplate"]["spec"]
     assert pod["automountServiceAccountToken"] is False
     text = yaml.safe_dump(pod)
     for forbidden in ("secretKeyRef", "secretRef", "envFrom", "git-credentials", "projected"):
@@ -183,7 +180,7 @@ def test_runtime_class_and_storage_reach_the_template() -> None:
     template = _objects(
         "global.runner.runtimeClass=gvisor",
         "tranibor-orchestrator.runner.sandbox.storage=20Gi",
-    )["SandboxTemplate/choregos-runner"]
+    )["SandboxTemplate/tranibor-runner"]
     assert template["spec"]["podTemplate"]["spec"]["runtimeClassName"] == "gvisor"
     claim = template["spec"]["volumeClaimTemplates"][0]
     assert claim["spec"]["resources"]["requests"]["storage"] == "20Gi"
@@ -266,11 +263,11 @@ def test_only_the_orchestrator_executor_may_reach_the_assignment_port() -> None:
     # the former one only, and each peer alone lets the executor in.
     peers = rule["from"]
     assert [sorted(peer["podSelector"]["matchLabels"]) for peer in peers] == [
-        ["tranibor/queue"],
-        ["choregos/queue"],
+        ["app.kubernetes.io/name", "tranibor/queue"],
+        ["app.kubernetes.io/name", "choregos/queue"],
     ]
-    # The workers under either value of their name (`global.labelValues`, R9b).
-    assert all(names_selected(peer["podSelector"]) == both_names("orchestrator") for peer in peers)
+    # The workers by their name, `tranibor-orchestrator` alone since 0.32.0 (R9b).
+    assert all(names_selected(peer["podSelector"]) == pod_names("orchestrator") for peer in peers)
     for peer in peers:
         assert peer["namespaceSelector"] == {"matchLabels": {"kubernetes.io/metadata.name": "choregos"}}
         assert _selects(peer["podSelector"], executor_pod), "the orchestrator's executor workers get in"
@@ -280,7 +277,7 @@ def test_only_the_orchestrator_executor_may_reach_the_assignment_port() -> None:
 @needs_helm
 def test_no_other_policy_reopens_the_sandbox_pods() -> None:
     """NetworkPolicies add up: one broader ingress rule on the sandbox pods undoes the one above.
-    `choregos-allow-ingress` admits the whole namespace to `app.kubernetes.io/part-of: choregos`
+    `tranibor-allow-ingress` admits the whole namespace to `app.kubernetes.io/part-of: tranibor`
     pods — which is why the sandbox pods do not carry that label."""
     objects = _objects("networkPolicies.enabled=true")
     sandbox_pod = objects["SandboxTemplate/tranibor-runner"]["spec"]["podTemplate"]["metadata"]["labels"]
@@ -321,7 +318,7 @@ def test_the_executor_is_told_how_long_a_finished_sandbox_keeps_its_volume() -> 
 
 
 def _pod(*overrides: str) -> dict[str, Any]:
-    return _objects(*overrides)["SandboxTemplate/choregos-runner"]["spec"]["podTemplate"]["spec"]
+    return _objects(*overrides)["SandboxTemplate/tranibor-runner"]["spec"]["podTemplate"]["spec"]
 
 
 SEPARATE = "global.runner.agentIsolation=container"
@@ -339,7 +336,7 @@ def test_by_default_the_agent_has_a_container_of_its_own() -> None:
     sidecar after the egress gate, and the API and the workers (which render `k8s_job`'s Job from it) are
     told `container`."""
     objects = _objects()
-    pod = objects["SandboxTemplate/choregos-runner"]["spec"]["podTemplate"]["spec"]
+    pod = objects["SandboxTemplate/tranibor-runner"]["spec"]["podTemplate"]["spec"]
     assert [c["name"] for c in pod["initContainers"]] == ["egress-gate", "agent"]
     runner_env = {e["name"]: e["value"] for e in pod["containers"][0]["env"]}
     assert runner_env["TRANIBOR_RUNNER_AGENT_ISOLATION"] == "container"
@@ -402,7 +399,7 @@ def test_the_two_containers_share_the_workspace_and_the_exchange_directory_only(
 
 @needs_helm
 def test_the_separate_agent_template_fits_the_pinned_crds() -> None:
-    template = _objects(SEPARATE)["SandboxTemplate/choregos-runner"]
+    template = _objects(SEPARATE)["SandboxTemplate/tranibor-runner"]
     assert _crds().problems(template) == []
 
 
@@ -435,7 +432,7 @@ def test_the_api_and_the_workers_read_the_same_isolation_as_the_template(isolati
         (container, *_) = objects[name]["spec"]["template"]["spec"]["containers"]
         env = {e["name"]: e.get("value") for e in container["env"]}
         assert env["TRANIBOR_RUNNER_AGENT_ISOLATION"] == isolation, name
-    pod = objects["SandboxTemplate/choregos-runner"]["spec"]["podTemplate"]["spec"]
+    pod = objects["SandboxTemplate/tranibor-runner"]["spec"]["podTemplate"]["spec"]
     assert ("agent" in {c["name"] for c in pod["initContainers"]}) is (isolation == "container")
 
 

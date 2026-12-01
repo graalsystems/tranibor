@@ -129,9 +129,9 @@ def test_ecphoria_s_data_directory_is_the_volume_the_steps_mount(
 def test_the_backup_and_the_restore_may_reach_ecphoria(docs: list[dict[str, Any]]) -> None:
     """Egress is denied by default in the namespace: the steps' pods must be let out to port 8432."""
     platform = _one(docs, "NetworkPolicy", "tranibor-allow-platform")["spec"]
-    (excluded,) = platform["podSelector"]["matchExpressions"]
+    excluded = platform["podSelector"]["matchExpressions"][0]
     assert excluded["operator"] == "NotIn"
-    for pod in ("choregos-backup", "choregos-restore"):
+    for pod in ("tranibor-backup", "tranibor-restore"):
         assert pod not in excluded["values"]
     to_memory = [
         rule

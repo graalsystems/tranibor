@@ -38,7 +38,7 @@ spec:
         app.kubernetes.io/name: {{ include "tranibor.podName" (dict "root" $ "name" "egress") }}
         app.kubernetes.io/instance: {{ .Release.Name }}
         app.kubernetes.io/component: egress
-        # NOT `part-of: choregos`: `tranibor-allow-ingress` admits every pod of the namespace to the pods
+        # NOT `part-of: tranibor`: `tranibor-allow-ingress` admits every pod of the namespace to the pods
         # that carry it, and NetworkPolicies add up. The proxy takes traffic from runner pods only.
       annotations:
         checksum/config: {{ toJson $e | sha256sum }}
@@ -81,15 +81,11 @@ spec:
             - { name: tmp, mountPath: /tmp }
       volumes:
         - { name: tmp, emptyDir: {} }
-{{- /* `tranibor-egress`, and the former `choregos-egress` on the same pods (former name, read until 0.32.0 (ADR 0226), R9b): a run
-   started before the upgrade, or a suspended sandbox, was given the former address and goes out through it
-   until it ends, and the default `runner.egressProxy` names it for the window. */}}
-{{- range $service := list "tranibor-egress" "choregos-egress" }}
 ---
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ $service }}
+  name: tranibor-egress
   labels:
     app.kubernetes.io/name: {{ include "tranibor.podName" (dict "root" $ "name" "egress") }}
     app.kubernetes.io/instance: {{ $.Release.Name }}
@@ -103,5 +99,4 @@ spec:
   selector:
     app.kubernetes.io/component: egress
     app.kubernetes.io/instance: {{ $.Release.Name }}
-{{- end }}
 {{- end }}

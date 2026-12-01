@@ -2789,7 +2789,7 @@
     "values": {},
     "egress": [],
     "fields": {
-      "warm_pool": "the SandboxWarmPool's name, choregos-runner by default",
+      "warm_pool": "the SandboxWarmPool's name, tranibor-runner by default",
       "pool_image": "the image the pool's pods are made from",
       "runtime_class": "the template's RuntimeClass, for example gvisor",
       "max_active": "concurrent runs; beyond it a run waits"
@@ -2924,7 +2924,7 @@
       {
         "key": "permissions",
         "title": "Permissions",
-        "markdown": "The orchestrator creates, reads and deletes `PipelineRun`s and `Secret`s in the runner namespaces. A\nstage's pod runs as `choregos-runner`, the account the chart creates: give it nothing beyond what the\nrunner needs. That account is the deployment's and is not set on a connector."
+        "markdown": "The orchestrator creates, reads and deletes `PipelineRun`s and `Secret`s in the runner namespaces. A\nstage's pod runs as `tranibor-runner`, the account the chart creates: give it nothing beyond what the\nrunner needs. That account is the deployment's and is not set on a connector."
       },
       {
         "key": "in_choregos",

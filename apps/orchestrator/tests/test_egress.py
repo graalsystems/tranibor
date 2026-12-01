@@ -60,10 +60,8 @@ def test_only_the_proxy_goes_out_to_the_internet() -> None:
     netpol = {d["metadata"]["name"]: d for d in _docs(files["netpol.yaml"])}
     rules = netpol["allow-platform-egress"]["spec"]["egress"]
     destinations = [to for rule in rules for to in rule["to"]]
-    # The proxy's pods under either name (ADR 0226, R9b): a namespace provisioned again keeps the former
-    # pods until Argo CD prunes them.
-    proxy = {"key": "app.kubernetes.io/name", "operator": "In", "values": [EGRESS_NAME, "choregos-egress"]}
-    assert {"podSelector": {"matchExpressions": [proxy]}} in destinations
+    # The proxy's pods by their name, `tranibor-egress` alone since 0.32.0 (ADR 0226, R9b).
+    assert {"podSelector": {"matchLabels": {"app.kubernetes.io/name": EGRESS_NAME}}} in destinations
     namespaces = [to.get("namespaceSelector", {}).get("matchLabels", {}).get(KUBE_NS) for to in destinations]
     assert "choregos-egress" not in namespaces, "the phantom namespace is no longer promised"
     outbound = next(d for d in _docs(files["egress.yaml"]) if d["kind"] == "NetworkPolicy")
@@ -88,10 +86,10 @@ def test_the_configuration_normalises_the_domains() -> None:
 
 def test_the_agent_pod_receives_the_proxy_of_its_namespace() -> None:
     settings = SimpleNamespace(
-        runner_env={"TZ": "UTC"}, runner_egress_proxy="http://choregos-egress.{namespace}.svc:3128"
+        runner_env={"TZ": "UTC"}, runner_egress_proxy="http://tranibor-egress.{namespace}.svc:3128"
     )
     env = runner_environment(settings, "proj-billing-runners")
-    assert env["HTTPS_PROXY"] == "http://choregos-egress.proj-billing-runners.svc:3128"
+    assert env["HTTPS_PROXY"] == "http://tranibor-egress.proj-billing-runners.svc:3128"
     assert env["https_proxy"] == env["HTTPS_PROXY"]
     assert ".svc" in env["NO_PROXY"] and "127.0.0.1" in env["NO_PROXY"]
     assert env["TZ"] == "UTC"
@@ -115,7 +113,7 @@ def test_the_internal_callback_never_goes_through_the_egress_proxy() -> None:
     """
     settings = SimpleNamespace(
         runner_env={},
-        runner_egress_proxy="http://choregos-egress.{namespace}.svc:3128",
+        runner_egress_proxy="http://tranibor-egress.{namespace}.svc:3128",
         callback_url="http://choregos-api:8000",
         gateway_url="http://litellm:4000",
         memory_url="http://ecphoria:8432",
@@ -144,10 +142,10 @@ def test_the_direct_hosts_come_from_the_platforms_urls() -> None:
 
 def test_the_pod_asks_the_proxy_for_credentials_only_if_the_deployment_requires_it() -> None:
     """ADR 0070: `TRANIBOR_EGRESS_AUTH=run` tells the runner to present its run id and token."""
-    proxy = "http://choregos-egress.{namespace}.svc:3128"
+    proxy = "http://tranibor-egress.{namespace}.svc:3128"
     base = {"runner_env": {"TZ": "UTC"}, "runner_egress_proxy": proxy}
     with_auth = runner_environment(SimpleNamespace(**base, runner_egress_auth="run"), "choregos")
     assert with_auth["TRANIBOR_EGRESS_AUTH"] == "run"
-    assert with_auth["HTTPS_PROXY"] == "http://choregos-egress.choregos.svc:3128", "no credentials here"
+    assert with_auth["HTTPS_PROXY"] == "http://tranibor-egress.choregos.svc:3128", "no credentials here"
     for settings in (SimpleNamespace(**base, runner_egress_auth=""), SimpleNamespace(**base)):
         assert "TRANIBOR_EGRESS_AUTH" not in runner_environment(settings, "choregos")
