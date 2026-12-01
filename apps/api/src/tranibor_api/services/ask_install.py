@@ -9,8 +9,9 @@ organisation that exists, and when an organisation is created. It is idempotent 
 - the plugin comes from the plugin directory baked in the image (`OFFLINE`), under the same gate as any
   install; an organisation that already has it (from the chart's default plugins) keeps its copy;
 - the assistant is installed with the audience `["@members"]` (every person holding a role in the
-  organisation, administrators included) and no owner group, and STARTED; under the `regulated` preset
-  (`settings.preset`) it is installed STOPPED: an administrator starts it when the organisation decides to;
+  organisation, administrators included) and no owner group, and STARTED; when the deployment is regulated
+  (`TRANIBOR_ASK_INSTALL_STOPPED=true`, `Settings.ask_install_stopped`) it is installed STOPPED:
+  an administrator starts it when the organisation decides to;
 - **an administrator's decision is final**: the first pass writes a marker (`settings.ask`), and once it is
   there nothing is touched again. A stop stays a stop, an uninstall stays an uninstall, through every restart
   and every upgrade of the platform;
@@ -48,8 +49,7 @@ log = get_logger(__name__)
 PLUGIN = "ask"
 ASSISTANT = "ask"
 MARKER = "ask"
-REGULATED = "regulated"
-STOPPED_REASON = "the regulated preset installs the house assistant stopped"
+STOPPED_REASON = "this deployment installs the house assistant stopped"
 
 INSTALLED = "installed"
 DECIDED = "decided"  # the marker is there: an administrator's choice, left alone
@@ -92,7 +92,7 @@ async def reconcile_org(session: AsyncSession, org_id: str, settings: Settings |
         return DECIDED
     if not await _ensure_plugin(session, org_id, settings):
         return UNAVAILABLE
-    stopped = (organisation.settings or {}).get("preset") == REGULATED
+    stopped = settings.ask_install_stopped
     async with session.begin_nested():
         row = await assistants.install(
             session,

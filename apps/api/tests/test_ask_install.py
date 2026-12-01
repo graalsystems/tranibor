@@ -2,10 +2,11 @@
 """The house assistant `ask` in every organisation, `@members`, and the resolution of a discussion (S63-51).
 
 ADR 0236: the bundled plugin `ask` is installed STARTED for the audience `@members` in every
-organisation (new, and existing ones at start-up), stopped under the `regulated` preset, and an
-administrator's stop or uninstall is final. `POST /me/conversations` names what a discussion is about and the
-platform resolves the assistant: the organisation's default for the scope, the house assistant, the first
-ready assistant of the person, or an honest 409 `no_assistant_available`.
+organisation (new, and existing ones at start-up), stopped on a regulated deployment
+(`TRANIBOR_ASK_INSTALL_STOPPED`), and an administrator's stop or uninstall is final.
+`POST /me/conversations` names what a discussion is about and the platform resolves the assistant: the
+organisation's default for the scope, the house assistant, the first ready assistant of the person, or an
+honest 409 `no_assistant_available`.
 """
 
 from __future__ import annotations
@@ -116,11 +117,18 @@ async def test_an_organisation_without_the_plugin_is_retried_not_marked(
     assert "ask" not in await _settings(), "no marker: the next start-up tries again"
 
 
-async def test_the_regulated_preset_installs_ask_stopped(
-    client: AsyncClient, admin: str, org: str, offline: Path
+async def test_a_regulated_deployment_installs_ask_stopped(
+    client: AsyncClient, admin: str, org: str, offline: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    await _set_setting("preset", "regulated")
-    assert await _reconcile() == [("northwind", "installed")]
+    from tranibor_api import config
+    from tranibor_api.services import ask_install
+
+    # the real signal: the deployment's environment variable, read through Settings
+    monkeypatch.setenv("TRANIBOR_ASK_INSTALL_STOPPED", "true")
+    regulated = config.Settings()
+    assert regulated.ask_install_stopped is True
+    assert config.Settings.model_fields["ask_install_stopped"].default is False, "started unless declared"
+    assert await ask_install.reconcile_all(regulated) == [("northwind", "installed")]
     house = await _ask(client)
     assert house is not None
     assert (house["status"], house["audience_groups"]) == ("suspended", ["@members"])

@@ -317,6 +317,10 @@ class Settings(BaseSettings):
     plugins_config: str = ""
     #: The offline plugin directory baked into the image; wins over the file's `offline`.
     plugins_offline: str = ""
+    #: Install the house assistant `ask` STOPPED instead of started (ADR 0236 point 3, S63-51): a deployment
+    #: that is regulated (`TRANIBOR_ASK_INSTALL_STOPPED=true`) lets an administrator start it. Read when an
+    #: organisation is first reconciled; an organisation already decided is never touched again.
+    ask_install_stopped: bool = False
     #: The user documentation baked into the image (`docs/site/**`, S62-10, ADR 0150), served by the
     #: MCP door's `docs_search` and `docs_read`. An absent directory: this build bundles none.
     docs_dir: str = "/opt/choregos/docs"

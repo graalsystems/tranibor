@@ -23,6 +23,8 @@ vi.mock("@/lib/api", async (importOriginal) => {
         meta: { has_more: false },
       }),
       orgActions: vi.fn().mockResolvedValue({ items: [{ id: "a1" }, { id: "a2" }], meta: { has_more: false, next_cursor: null } }),
+      // The ticket is addressed to the person (#2399): the inbox counts only what waits for them.
+      myPending: vi.fn().mockResolvedValue({ items: [{ kind: "human_step", id: "hr", where: { work_item_id: "w2" } }] }),
     },
   };
 });
