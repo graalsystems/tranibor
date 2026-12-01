@@ -394,33 +394,23 @@ async def test_the_real_manifest_with_reach_person_is_what_the_conversation_read
 async def test_the_cap_never_drops_this_discussion_s_own_files(
     client: AsyncClient, admin: str, project: dict[str, Any]
 ) -> None:
+    """S63-69 appends the discussion's file base LAST. Its kind is not the point here (a `personal` base is
+    hidden from the test's platform scope on PostgreSQL), only its place in the list and `restrict`."""
     from tranibor_api.db.models import KnowledgeBase
     from tranibor_api.db.session import session_scope
     from tranibor_api.services.conversation_knowledge import MAX_SEARCHED_BASES, SEARCH_TOOL, serve
 
     ids = await _reader(client, extra=10)
     async with session_scope(orgs="*") as session:
-        bases = list(
-            (
-                await session.execute(
-                    select(KnowledgeBase).where(
-                        KnowledgeBase.id.in_([ids[f"extra-{i:02d}"] for i in range(10)])
-                    )
-                )
-            ).scalars()
+        found = await session.execute(
+            select(KnowledgeBase).where(KnowledgeBase.id.in_([ids[f"extra-{i:02d}"] for i in range(10)]))
         )
-        bases.sort(key=lambda b: b.slug)
-        files = (
-            await session.execute(
-                select(KnowledgeBase).where(KnowledgeBase.id == ids["discussion-files-mine"])
-            )
-        ).scalar_one()
-        # S63-69 appends the discussion's file base LAST: it must still be searched under the cap.
-        offered = [*bases, files]
-        restrict = {files.id: {ids["documents"]["discussion-files-mine"]}}
+        bases = sorted(found.scalars(), key=lambda b: b.slug)
+        files = bases[-1]  # extra-09, offered last: the position S63-69 gives the file base
+        restrict = {files.id: {ids["documents"][files.slug]}}
         text = await serve(
-            session, offered, SEARCH_TOOL, {"query": "private file", "top_k": 10}, None, restrict
+            session, bases, SEARCH_TOOL, {"query": "Rates note number 9", "top_k": 10}, None, restrict
         )
-    assert 'base="discussion-files-mine"' in text
+    assert f'base="{files.slug}"' in text
     assert f"at most {MAX_SEARCHED_BASES} per search" in text
-    assert "Not searched (3 more bases" in text
+    assert "Not searched (2 more bases" in text
