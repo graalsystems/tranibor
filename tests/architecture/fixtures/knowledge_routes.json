@@ -63,6 +63,13 @@
     "operation_id": "uploadKnowledgeDocument"
   },
   {
+    "path": "/orgs/{org}/knowledge/{slug}/documents",
+    "methods": [
+      "GET"
+    ],
+    "operation_id": "listKnowledgeDocuments"
+  },
+  {
     "path": "/orgs/{org}/knowledge/{slug}/documents/{document_id}",
     "methods": [
       "GET"

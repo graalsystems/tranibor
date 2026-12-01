@@ -56,6 +56,11 @@ updates:
       interval: weekly
     ignore:
       - dependency-name: "@types/vscode"
+      # An extension runs on the Node the editor embeds (VS Code 1.96, the oldest `engines.vscode`
+      # accepts, is Electron 32 and Node 20), not on the Node of the machine: newer types would type
+      # APIs the editor does not have. The major moves by hand with `engines.vscode`.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       vscode-minor:
         patterns: ["*"]
@@ -103,3 +108,9 @@ updates:
     groups:
       compose-images:
         patterns: ["*"]
+    # PostgreSQL moves a major version by hand: from 18 the official image keeps its data under another
+    # path, so a running install's volume is not read any more and needs a dump or `pg_upgrade` first.
+    # A tag bump cannot carry that migration (#2411 took 16 to 19 and the local install failed to start).
+    ignore:
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]

@@ -25,6 +25,8 @@ NIGHTLY = ROOT / ".github" / "workflows" / "nightly.yml"
 JOB = "servicenow-live"
 DIGEST = re.compile(r"@sha256:[0-9a-f]{64}$")
 SECRETS = ("URL", "USERNAME", "PASSWORD")
+#: Optional: a test skips, naming why, when one is unset; the job must still pass each one from the secrets.
+OPTIONAL_SECRETS = ("CLIENT_ID", "CLIENT_SECRET")
 RAN = "steps.gate.outputs.skip == ''"
 
 
@@ -67,6 +69,23 @@ def test_the_credentials_are_secrets_and_past_the_gate_nothing_skips() -> None:
         variable = f"TRANIBOR_LIVE_SERVICENOW_{name}"
         assert str(env[variable]).replace(" ", "") == f"${{{{secrets.{variable}}}}}", variable
     assert env["TRANIBOR_LIVE_REQUIRED"] == "servicenow", "past the gate, a missing variable fails"
+
+
+def test_the_optional_credentials_reach_the_suite_from_the_secrets() -> None:
+    """The CI user's OAuth client is optional (its tests skip without it), so a job that stopped passing it
+    would stay green while the OAuth proof skipped every night: each one is read from the repository's
+    secrets."""
+    env = _job()["env"]
+    for name in OPTIONAL_SECRETS:
+        variable = f"TRANIBOR_LIVE_SERVICENOW_{name}"
+        assert str(env.get(variable, "")).replace(" ", "") == f"${{{{secrets.{variable}}}}}", variable
+
+
+def test_the_job_names_the_catalog_item_the_suite_orders() -> None:
+    """The catalog test skips without its item, so a job that stopped naming it would stay green while the
+    request item went unproven every night. The item is named by its sys_id, which is not a credential."""
+    item = str(_job()["env"].get("TRANIBOR_LIVE_SERVICENOW_CATALOG_ITEM", ""))
+    assert re.fullmatch(r"[0-9a-f]{32}", item), f"a catalog item's sys_id, not {item!r}"
 
 
 def test_the_server_image_and_the_plugin_source_are_pinned() -> None:

@@ -320,6 +320,7 @@ export type {
   ProjectKnowledgeBaseCreate,
   KnowledgeBasePatch,
   KnowledgeDocument,
+  KnowledgeDocumentPage,
   KnowledgeEvalCase,
   KnowledgeGrant,
   KnowledgeGrants,

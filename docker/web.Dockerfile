@@ -5,7 +5,7 @@
 # mount it, and none of them is shipped: no published image carries the authority.
 FROM scratch AS build-ca
 
-FROM node:24-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54 AS builder
+FROM node:24-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS builder
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN corepack enable
 WORKDIR /app
@@ -38,7 +38,7 @@ RUN --mount=type=bind,from=build-ca,target=/mnt/build-ca --mount=type=bind,sourc
 # virtual store `.pnpm` — checked, `esbuild@0.21.5` and `@playwright+test` were still there, and
 # `.pnpm` is what Trivy reads. A clean install into an empty tree is the only one that starts
 # from the `dependencies` alone.
-FROM node:24-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54 AS deps-prod
+FROM node:24-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS deps-prod
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN corepack enable
 WORKDIR /app/apps/web
@@ -47,7 +47,7 @@ COPY packages/contracts/ts /app/packages/contracts/ts
 RUN --mount=type=bind,from=build-ca,target=/mnt/build-ca --mount=type=bind,source=docker/build-ca.sh,target=/mnt/build-ca.sh \
     . /mnt/build-ca.sh && pnpm install --prod --frozen-lockfile --ignore-scripts
 
-FROM node:24-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54 AS runtime
+FROM node:24-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS runtime
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 # No `useradd` here: the `node` image already provides a non-root `node` user with UID 1000,
 # and creating a second account on the same UID makes `useradd` exit with 4

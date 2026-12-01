@@ -106,6 +106,7 @@ import type {
   ProjectKnowledgeBaseCreate,
   KnowledgeBasePatch,
   KnowledgeDocument,
+  KnowledgeDocumentPage,
   KnowledgeEvalCase,
   KnowledgeGrant,
   KnowledgeGrants,
@@ -980,6 +981,17 @@ export const api = {
     form.append("file", file);
     return request<KnowledgeDocument>(`/orgs/${org}/knowledge/${slug}/documents`, { method: "POST", body: form });
   },
+  /** A base's documents, newest first, one page at a time; `q` searches titles and file names (ADR 0206). */
+  knowledgeDocuments: (
+    org: string,
+    slug: string,
+    params: { q?: string; status?: string[]; cursor?: string; limit?: number } = {},
+  ) =>
+    request<KnowledgeDocumentPage>(
+      `/orgs/${org}/knowledge/${slug}/documents${query(
+        compact({ q: params.q, status: params.status?.join(","), cursor: params.cursor, limit: params.limit?.toString() }),
+      )}`,
+    ),
   exportKnowledgeBase: (org: string, slug: string) => okfBundle(`/orgs/${org}/knowledge/${slug}/export`, slug),
   knowledgeDocument: (org: string, slug: string, id: string) =>
     request<KnowledgeDocument>(`/orgs/${org}/knowledge/${slug}/documents/${id}`),

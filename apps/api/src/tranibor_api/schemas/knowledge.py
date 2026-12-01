@@ -137,6 +137,13 @@ class KnowledgeDocumentDto(Dto):
     okf: KnowledgeDocumentOkf | None = None
 
 
+class KnowledgeDocumentPage(Dto):
+    """One page of a base's documents, newest first (ADR 0206)."""
+
+    items: list[KnowledgeDocumentDto]
+    meta: PageMeta
+
+
 class KnowledgeBaseUser(Dto):
     """An agent whose current revision reads the base: a run of it is served the base."""
 

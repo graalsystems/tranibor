@@ -5994,6 +5994,23 @@ paths:
     parameters:
       - { $ref: "#/components/parameters/Org" }
       - { name: slug, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [knowledge]
+      operationId: listKnowledgeDocuments
+      description: >-
+        The base's documents, newest first, one page at a time (ADR 0206). `q` keeps those whose title or file name
+        holds it (any case); `status` is a comma-separated list of states (`pending,converting` is the work still
+        running). Both are applied before the page is cut. A member who may read the base may list it.
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 300 } }
+        - { name: status, in: query, schema: { type: string, maxLength: 200 }, description: "comma-separated: pending, converting, ready, failed" }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/KnowledgeDocumentPage" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
     post:
       tags: [knowledge]
       operationId: uploadKnowledgeDocument
@@ -13621,6 +13638,12 @@ components:
           type: boolean
           default: false
           description: "whether the person reading may acknowledge it: a project owner or above, on the alert's project for a project alert, on the organisation for an agent alert"
+    KnowledgeDocumentPage:
+      type: object
+      required: [items, meta]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/KnowledgeDocument" } }
+        meta: { $ref: "#/components/schemas/PageMeta" }
     BudgetAlertPage:
       type: object
       required: [items, meta]

@@ -170,6 +170,55 @@ async def test_without_the_declaration_only_the_installation_s_own_bases_are_off
     assert "open-a" not in _offered(upstream)
 
 
+async def _hide_after_attaching(ids: dict[str, Any], how: str) -> None:
+    """Attach `open-a` (hidden from Ask afterwards) and `open-b` (left visible, the control) to the
+    installation, either as a binding or as a base the installation owns (a seeded one)."""
+    from tranibor_api.db.models import AssistantKnowledgeBinding, KnowledgeBase
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        for slug in ("open-a", "open-b"):
+            if how == "bound":
+                session.add(
+                    AssistantKnowledgeBinding(
+                        org_id=ids["org"], installation_id=ids["installation"], name="house_research",
+                        knowledge_base_id=ids[slug],
+                    )
+                )  # fmt: skip
+            else:
+                (base,) = (
+                    await session.execute(select(KnowledgeBase).where(KnowledgeBase.id == ids[slug]))
+                ).scalars()
+                base.installation_id = ids["installation"]
+        await session.execute(
+            update(KnowledgeBase).where(KnowledgeBase.id == ids["open-a"]).values(hidden_from_ask=True)
+        )
+
+
+@pytest.mark.parametrize("how", ["bound", "seeded"])
+async def test_a_hidden_base_attached_to_the_installation_is_never_served_without_reach(
+    how: str, client: AsyncClient, admin: str, project: dict[str, Any], upstream: Upstream
+) -> None:
+    """No `reach: person` declaration: the two other paths into `installation_bases` (a binding, a base the
+    installation owns) drop a base flagged hidden_from_ask, in the list and in a search result."""
+    from tranibor_api.db.models import AgentSessionRecord
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.conversation_knowledge import installation_bases
+
+    ids = await _reader(client)
+    await _hide_after_attaching(ids, how)
+    conversation = await _open("northwind", READER, installation_id=ids["installation"])
+    async with session_scope(orgs="*") as session:
+        record = await session.get(AgentSessionRecord, conversation)
+        assert record is not None
+        slugs = {b.slug for b in await installation_bases(session, record)}
+    assert "open-b" in slugs and "open-a" not in slugs
+    upstream.model.call("knowledge_search", {"query": "rates refunds"}).say("done")
+    assert (await _say(client, conversation, "Rates?")).status_code == 200
+    (found,) = _tool_results(upstream)
+    assert 'base="open-b"' in found and "open-a" not in found and "flat" not in found
+
+
 async def test_a_base_made_invisible_mid_discussion_is_dropped_at_the_next_turn(
     client: AsyncClient, admin: str, project: dict[str, Any], upstream: Upstream, reach_person: None
 ) -> None:
