@@ -7,7 +7,7 @@
 #     --build-arg RUNNER_IMAGE=ghcr.io/graalsystems/tranibor-runner:<tag> -t my-registry/ticket-triager .
 # Then pin the pushed image by digest in the operator's `TRANIBOR_AGENT_IMAGES`.
 ARG RUNNER_IMAGE=ghcr.io/graalsystems/tranibor-runner:0.27.17
-FROM ghcr.io/astral-sh/uv:0.5.11@sha256:0ac957607303916420297a4c9c213bb33fbd3c888f9cd7f4f7273596ebf42b85 AS uv
+FROM ghcr.io/astral-sh/uv:0.13.10@sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f AS uv
 
 FROM ${RUNNER_IMAGE}
 USER root

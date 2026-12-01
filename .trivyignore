@@ -10,3 +10,10 @@
 # fixes exist for cosign (v3.1.4) and trivy (v0.76.1), none yet for hubble and gitleaks. Revisit when
 # they ship one, at the latest at the expiry.
 CVE-2026-56857 exp:2027-01-31
+
+# CVE-2026-137199, cross-spawn before 7.1.0 / 6.0.7: command injection when spawning a batch file
+# (`.bat`, `.cmd`) on Windows — cross-spawn's Windows shim only; on Linux it calls `child_process.spawn`
+# unchanged. Every image is Linux. Found 2026-12-01 in the runner image, cross-spawn 7.0.6 under a
+# globally installed npm tool (agent CLIs, Stryker). Revisit when those tools ship 7.1.0, at the latest
+# at the expiry.
+CVE-2026-137199 exp:2027-01-31

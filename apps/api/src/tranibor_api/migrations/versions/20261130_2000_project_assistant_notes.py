@@ -5,7 +5,7 @@
 every project that exists today.
 
 Revision ID: 7b2d5e9a1c43
-Revises: 4c8e1a7d2f90
+Revises: 7d2b9e4a1c6f
 Create Date: 2026-11-30 20:00:00+00:00
 """
 
@@ -17,7 +17,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "7b2d5e9a1c43"
-down_revision: str | None = "4c8e1a7d2f90"
+down_revision: str | None = "7d2b9e4a1c6f"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

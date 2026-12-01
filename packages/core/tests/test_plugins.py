@@ -338,7 +338,7 @@ def test_a_procedure_webhook_of_a_server_without_one_is_refused(plugin: Path) ->
     assert "names no server of `hello` with a webhook" in _problems(plugin)
 
 
-def _tracker(plugin: Path, value: str) -> None:
+def _tracker(plugin: Path, value: str | list[str]) -> None:
     _edit(
         plugin / "templates" / "hello-flow" / "manifest.yaml",
         lambda d: d["requires"].update(connectors={"tracker": value}),
@@ -395,6 +395,36 @@ def test_a_plugin_tracker_that_is_not_a_tracker_server_of_the_plugin_is_refused(
 ) -> None:
     _tracker(plugin, value)
     assert needle in _problems(plugin)
+
+
+def test_a_template_may_name_several_trackers_in_order(plugin: Path) -> None:
+    """ADR 0233: a plugin's server first, the core's ServiceNow tracker where the server cannot run."""
+    _edit(plugin / "servers" / "hello.yaml", _profile)
+    _tracker(plugin, ["plugin:hello/hello", "servicenow"])
+    assert load_directory(plugin).servers["hello"]["implements"] == ["tracker"]
+
+
+@pytest.mark.parametrize(
+    ("value", "needle"),
+    [
+        (["servicenow", "plugin:hello/other"], "the tracker `plugin:hello/other` names no server of `hello`"),
+        (["servicenow", "plugin:servicenow/servicenow"], "is another plugin's than `hello`"),
+        (["servicenow", "plugin:Hello"], "requires/connectors/tracker"),
+        ([], "requires/connectors/tracker"),
+        (["servicenow", "servicenow"], "requires/connectors/tracker"),
+    ],
+)
+def test_every_choice_of_a_tracker_list_is_checked(plugin: Path, value: list[str], needle: str) -> None:
+    _tracker(plugin, value)
+    assert needle in _problems(plugin)
+
+
+def test_only_the_tracker_may_be_a_list(plugin: Path) -> None:
+    _edit(
+        plugin / "templates" / "hello-flow" / "manifest.yaml",
+        lambda d: d["requires"].update(connectors={"scm": ["github", "gitlab"]}),
+    )
+    assert "requires/connectors/scm" in _problems(plugin)
 
 
 def test_a_procedure_is_parsed_with_the_adr_0067_rules(plugin: Path) -> None:

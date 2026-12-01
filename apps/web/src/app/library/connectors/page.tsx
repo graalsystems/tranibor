@@ -3,17 +3,22 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState, type ReactNode } from "react";
 import { CatalogueCard, CatalogueGrid } from "@/components/catalogue/catalogue-grid";
 import { CataloguePurpose } from "@/components/catalogue/catalogue-purpose";
 import { EnablementDrawer } from "@/components/catalogue/enablement-drawer";
 import { CatalogueFacets } from "@/components/catalogue/facets";
+import { ProjectConnectorDrawer } from "@/components/catalogue/project-connector-drawer";
 import { ConnectorIcon } from "@/components/connector-icon";
+import { settingsHref } from "@/components/project-settings/groups";
 import { Badge, Button, ReadState } from "@/components/ui";
 import { OrgPageHeader } from "@/components/org-page-header";
 import { api } from "@/lib/api";
-import { NO_FILTERS, type CatalogueFilters } from "@/lib/catalogue";
+import { NO_FILTERS, projectsLabel, type CatalogueFilters } from "@/lib/catalogue";
+import { cn } from "@/lib/cn";
 import { filterConnectorEntries } from "@/lib/connector-catalogue";
+import { someOf } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import type { ConnectorCatalogueEntry, ConnectorEnablement } from "@/lib/types";
 
@@ -21,6 +26,16 @@ const TOGGLES = [
   { key: "organisation", label: "Organisation connectors" },
   { key: "project", label: "Project connectors" },
 ];
+
+const SCOPE_HINT = {
+  project: "Configured in a project's settings, by its owner.",
+  organisation: "Declared once in the organisation by its administrator, then turned on for projects.",
+} as const;
+
+type View = "cards" | "list";
+
+/** What a card or a row may open: the enablement of an installed connector, or a type's projects. */
+type Opened = { enablement: ConnectorEnablement; projects: string[] } | { entry: ConnectorCatalogueEntry };
 
 /** The families in the order the server sent them, each once. */
 function familiesOf(entries: ConnectorCatalogueEntry[]): string[] {
@@ -32,103 +47,236 @@ function familiesOf(entries: ConnectorCatalogueEntry[]): string[] {
  * once by the administrator and enabled per project; a project connector is configured in the
  * project's settings. What the caller may do comes from the server (`can`, `cannot_reason`), never
  * from a role guessed here.
+ *
+ * Nothing on a card or a row grows with the number of projects: at most two controls (the project the
+ * page was opened for, `?project=<slug>`, and a panel for the others) and names cut to a few. The
+ * page shows cards, or a dense list (`?view=list`).
  */
 export default function ConnectorCataloguePage() {
+  return (
+    <Suspense>
+      <ConnectorCatalogue />
+    </Suspense>
+  );
+}
+
+function ConnectorCatalogue() {
   const { org } = useSession();
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const view: View = params.get("view") === "list" ? "list" : "cards";
+  const project = params.get("project") || null;
   const catalogue = useQuery({ queryKey: ["connector-catalogue", org], queryFn: () => api.connectorCatalogue(org) });
   const [filters, setFilters] = useState<CatalogueFilters>(NO_FILTERS);
-  const [enabling, setEnabling] = useState<{ enablement: ConnectorEnablement; projects: string[] } | null>(null);
+  const [opened, setOpened] = useState<Opened | null>(null);
   const entries = catalogue.data?.entries ?? [];
   const shown = filterConnectorEntries(entries, filters);
+
+  function go(next: { view?: View; project?: string | null }) {
+    const query = new URLSearchParams(params.toString());
+    const v = next.view ?? view;
+    const p = next.project === undefined ? project : next.project;
+    if (v === "list") query.set("view", "list");
+    else query.delete("view");
+    if (p) query.set("project", p);
+    else query.delete("project");
+    const text = query.toString();
+    router.replace(text ? `${pathname}?${text}` : pathname);
+  }
+
+  const open = {
+    enablement: (enablement: ConnectorEnablement, projects: string[]) => setOpened({ enablement, projects }),
+    projects: (entry: ConnectorCatalogueEntry) => setOpened({ entry }),
+  };
+
   return (
     <div className="space-y-5">
       <OrgPageHeader title="Connector types" />
       <p className="max-w-3xl text-sm text-ink-muted">
-        The systems Tranibor can reach, by family. Installing one happens in Administration → Installed connectors. An organisation connector is declared once by the administrator and
-        turned on for the projects that need it; a project connector is configured in the project&apos;s settings.
-        MCP servers have{" "}
+        The systems Tranibor can reach, by family. Installing one happens in Administration → Installed connectors. An{" "}
+        <strong className="font-medium text-ink">organisation</strong> connector is declared once by the administrator and turned on
+        for the projects that need it; a <strong className="font-medium text-ink">project</strong> connector is configured in the
+        project&apos;s settings, by its owner. MCP servers have{" "}
         <Link href="/library/mcp-servers" className="underline">
           their own library
         </Link>
         .
       </p>
       <CataloguePurpose kind="connectors" />
+      {project && (
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" role="status" data-testid="project-context">
+          <span>
+            Configuring for <strong data-verbatim>{project}</strong>.
+          </span>
+          <button type="button" className="text-ink-muted underline pointer-coarse:min-h-11" onClick={() => go({ project: null })}>
+            Show every project
+          </button>
+        </p>
+      )}
       <ReadState lecture={catalogue} quoi="the library" />
       {catalogue.data && (
         <>
-          <CatalogueFacets
-            filters={filters}
-            onChange={setFilters}
-            categories={familiesOf(entries)}
-            toggles={TOGGLES}
-            shown={shown.length}
-            total={entries.length}
-            noun="connectors"
-          />
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="min-w-0 flex-1">
+              <CatalogueFacets
+                filters={filters}
+                onChange={setFilters}
+                categories={familiesOf(entries)}
+                toggles={TOGGLES}
+                shown={shown.length}
+                total={entries.length}
+                noun="connectors"
+              />
+            </div>
+            <span className="inline-flex overflow-hidden rounded border border-line-strong text-xs" role="group" aria-label="View">
+              {(["cards", "list"] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  aria-pressed={view === v}
+                  className={cn(
+                    "px-2.5 py-1 pointer-coarse:min-h-11",
+                    view === v ? "bg-surface-sunken text-ink" : "text-ink-muted hover:text-ink",
+                  )}
+                  onClick={() => go({ view: v })}
+                >
+                  {v === "list" ? "List" : "Cards"}
+                </button>
+              ))}
+            </span>
+          </div>
           {shown.length === 0 ? (
             <CatalogueGrid items={shown} keyOf={(e) => e.type} empty="Loosen a filter, or search for another word." render={() => null} />
           ) : (
-            familiesOf(shown).map((family) => (
-              <section key={family} aria-labelledby={`family-${family}`} className="space-y-3" data-testid={`family-${family}`}>
-                <h2 id={`family-${family}`} className="text-base font-semibold">
-                  {family}
-                </h2>
-                <CatalogueGrid
-                  items={shown.filter((entry) => entry.family === family)}
-                  keyOf={(entry) => `${entry.kind}/${entry.type}`}
-                  empty=""
-                  render={(entry) => (
-                    <Entry
-                      entry={entry}
-                      onProjects={(enablement) => setEnabling({ enablement, projects: entry.can.enable_projects })}
+            familiesOf(shown).map((family) => {
+              const inFamily = shown.filter((entry) => entry.family === family);
+              return (
+                <section key={family} aria-labelledby={`family-${family}`} className="space-y-3" data-testid={`family-${family}`}>
+                  <h2 id={`family-${family}`} className="text-base font-semibold">
+                    {family}
+                  </h2>
+                  {view === "list" ? (
+                    <EntryTable family={family} entries={inFamily} project={project} open={open} />
+                  ) : (
+                    <CatalogueGrid
+                      items={inFamily}
+                      keyOf={(entry) => `${entry.kind}/${entry.type}`}
+                      empty=""
+                      render={(entry) => <Entry entry={entry} project={project} open={open} />}
                     />
                   )}
-                />
-              </section>
-            ))
+                </section>
+              );
+            })
           )}
         </>
       )}
-      {enabling && (
-        <EnablementDrawer
-          org={org}
-          enablement={enabling.enablement}
-          projects={enabling.projects}
-          onClose={() => setEnabling(null)}
-        />
+      {opened && "enablement" in opened && (
+        <EnablementDrawer org={org} enablement={opened.enablement} projects={opened.projects} onClose={() => setOpened(null)} />
       )}
+      {opened && "entry" in opened && <ProjectConnectorDrawer entry={opened.entry} onClose={() => setOpened(null)} />}
     </div>
   );
 }
 
+type Openers = {
+  enablement: (enablement: ConnectorEnablement, projects: string[]) => void;
+  projects: (entry: ConnectorCatalogueEntry) => void;
+};
+
 function where(item: ConnectorEnablement): string {
   if (item.availability === "all_projects") return "on for every project";
   if (item.enabled_projects.length === 0) return "on in no project yet";
-  return `on in ${item.enabled_projects.join(", ")}`;
+  return `on in ${someOf(item.enabled_projects)}`;
 }
 
-function Entry({ entry, onProjects }: { entry: ConnectorCatalogueEntry; onProjects: (enablement: ConnectorEnablement) => void }) {
-  const id = `${entry.kind}-${entry.type}`;
-  const project = entry.scope === "project";
+/** Where a type is in use, one short line each: configured in projects, or installed and turned on. */
+function usage(entry: ConnectorCatalogueEntry): { key: string; text: ReactNode }[] {
+  const lines: { key: string; text: ReactNode }[] = [];
+  if (entry.configured_in.length > 0) lines.push({ key: "configured", text: `Configured in ${someOf(entry.configured_in)}` });
+  for (const item of entry.enablement) {
+    lines.push({
+      key: `enablement-${item.connector}`,
+      text: (
+        <>
+          Installed as <strong data-verbatim>{item.connector}</strong> — {where(item)}
+        </>
+      ),
+    });
+  }
+  return lines;
+}
+
+const LINK = "inline-flex items-center rounded border border-line px-2 py-1 text-sm underline pointer-coarse:min-h-11";
+
+/**
+ * What the caller may do with a type, as the server decided. A project connector offers at most two
+ * controls whatever the number of projects: the project the page was opened for, and a panel for the
+ * others (or a single link when there is only one project to configure in).
+ */
+function Actions({ entry, project, open }: { entry: ConnectorCatalogueEntry; project: string | null; open: Openers }) {
+  const projectScope = entry.scope === "project";
   const selected = entry.enablement.filter((item) => item.availability === "selected_projects");
-  const canDeclare = !project && entry.can.install;
-  const canConfigure = project && entry.can.configure_projects.length > 0;
+  const canDeclare = !projectScope && entry.can.install;
+  const configurable = projectScope ? entry.can.configure_projects : [];
+  const here = project && configurable.includes(project) ? project : null;
+  const only = configurable.length === 1 ? configurable[0]! : null;
+  const direct = here ?? only;
+  const panel = configurable.length > 1 || (configurable.length > 0 && entry.configured_in.some((slug) => slug !== direct));
   const canEnable = entry.can.enable_projects.length > 0 && selected.length > 0;
   return (
+    <>
+      <div className="flex flex-wrap gap-2" data-testid={`actions-${entry.kind}-${entry.type}`}>
+        {canDeclare && (
+          <Link href={`/admin/connectors?type=${entry.kind}/${entry.type}`} className={LINK}>
+            Declare
+          </Link>
+        )}
+        {direct && (
+          <Link href={settingsHref(direct, "connections")} className={LINK}>
+            Configure in <span data-verbatim>&nbsp;{direct}</span>
+          </Link>
+        )}
+        {panel && (
+          <Button size="sm" onClick={() => open.projects(entry)}>
+            {direct ? "Other projects…" : "Configure…"}
+          </Button>
+        )}
+        {canEnable &&
+          selected.map((item) => (
+            <Button key={item.connector} size="sm" onClick={() => open.enablement(item, entry.can.enable_projects)}>
+              {projectsLabel(item.connector, selected.length)}
+            </Button>
+          ))}
+      </div>
+      {!canDeclare && configurable.length === 0 && !canEnable && entry.cannot_reason && (
+        <p className="text-xs text-ink-muted">{entry.cannot_reason}</p>
+      )}
+    </>
+  );
+}
+
+function ScopeBadge({ entry }: { entry: ConnectorCatalogueEntry }) {
+  const project = entry.scope === "project";
+  return (
+    <Badge tone={project ? "neutral" : "accent"} title={SCOPE_HINT[entry.scope]}>
+      {project ? "Project" : "Organisation"}
+    </Badge>
+  );
+}
+
+function Entry({ entry, project, open }: { entry: ConnectorCatalogueEntry; project: string | null; open: Openers }) {
+  return (
     <CatalogueCard
-      id={id}
+      id={`${entry.kind}-${entry.type}`}
       titleLevel="h3"
       icon={<ConnectorIcon kind={entry.kind} type={entry.type} className="shrink-0 text-ink-muted" />}
       title={entry.display}
       publisher={`${entry.kind}/${entry.type}`}
-      description={
-        project
-          ? "Configured in a project's settings, by its owner."
-          : "Declared once in the organisation by its administrator, then turned on for projects."
-      }
       badges={
         <>
-          <Badge tone={project ? "neutral" : "accent"}>{project ? "Project" : "Organisation"}</Badge>
+          <ScopeBadge entry={entry} />
           {entry.installed_as.length > 0 && <Badge tone="ok">Installed</Badge>}
         </>
       }
@@ -141,47 +289,79 @@ function Entry({ entry, onProjects }: { entry: ConnectorCatalogueEntry; onProjec
               Needs {entry.secret_fields.length} {entry.secret_fields.length === 1 ? "secret" : "secrets"}
             </p>
           )}
-          {entry.configured_in.length > 0 && <p>Configured in {entry.configured_in.join(", ")}</p>}
-          {entry.enablement.map((item) => (
-            <p key={item.connector} data-testid={`enablement-${item.connector}`}>
-              Installed as <strong data-verbatim>{item.connector}</strong> — {where(item)}
+          {usage(entry).map((line) => (
+            <p key={line.key} data-testid={line.key === "configured" ? undefined : line.key}>
+              {line.text}
             </p>
           ))}
         </>
       }
-      footer={
-        <>
-          <div className="flex flex-wrap gap-2">
-            {canDeclare && (
-              <Link
-                href={`/admin/connectors?type=${entry.kind}/${entry.type}`}
-                className="inline-flex items-center rounded border border-line px-2 py-1 text-sm underline pointer-coarse:min-h-11"
-              >
-                Declare
-              </Link>
-            )}
-            {canConfigure &&
-              entry.can.configure_projects.map((slug) => (
-                <Link
-                  key={slug}
-                  href={`/p/${slug}/settings`}
-                  className="inline-flex items-center rounded border border-line px-2 py-1 text-sm underline pointer-coarse:min-h-11"
-                >
-                  Configure in <span data-verbatim>&nbsp;{slug}</span>
-                </Link>
-              ))}
-            {canEnable &&
-              selected.map((item) => (
-                <Button key={item.connector} size="sm" onClick={() => onProjects(item)}>
-                  Projects…
-                </Button>
-              ))}
-          </div>
-          {!canDeclare && !canConfigure && !canEnable && entry.cannot_reason && (
-            <p className="text-xs text-ink-muted">{entry.cannot_reason}</p>
-          )}
-        </>
-      }
+      footer={<Actions entry={entry} project={project} open={open} />}
     />
+  );
+}
+
+/** The dense view: one row per type, the same facts and the same actions as a card. */
+function EntryTable({
+  family,
+  entries,
+  project,
+  open,
+}: {
+  family: string;
+  entries: ConnectorCatalogueEntry[];
+  project: string | null;
+  open: Openers;
+}) {
+  return (
+    <div className="overflow-x-auto rounded-md border border-line">
+      <table className="w-full min-w-[44rem] table-fixed text-left text-sm" aria-labelledby={`family-${family}`}>
+        <thead className="bg-surface-sunken text-xs text-ink-muted">
+          <tr>
+            <th scope="col" className="w-[32%] px-3 py-2 font-medium">
+              Connector
+            </th>
+            <th scope="col" className="w-32 px-3 py-2 font-medium">
+              Scope
+            </th>
+            <th scope="col" className="px-3 py-2 font-medium">
+              In use
+            </th>
+            <th scope="col" className="w-[30%] px-3 py-2 font-medium">
+              <span className="sr-only">Actions</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-line">
+          {entries.map((entry) => {
+            const lines = usage(entry);
+            return (
+              <tr key={`${entry.kind}/${entry.type}`} data-testid={`row-${entry.kind}-${entry.type}`} className="align-top">
+                <th scope="row" className="px-3 py-2 font-normal">
+                  <span className="flex items-center gap-2 font-medium text-ink" data-verbatim>
+                    <ConnectorIcon kind={entry.kind} type={entry.type} className="shrink-0 text-ink-muted" />
+                    {entry.display}
+                  </span>
+                  <span className="block text-xs text-ink-muted" data-verbatim>
+                    {entry.kind}/{entry.type}
+                    {entry.secret_fields.length > 0 &&
+                      ` · ${entry.secret_fields.length} ${entry.secret_fields.length === 1 ? "secret" : "secrets"}`}
+                  </span>
+                </th>
+                <td className="px-3 py-2">
+                  <ScopeBadge entry={entry} />
+                </td>
+                <td className="px-3 py-2 text-xs text-ink-muted">
+                  {lines.length === 0 ? "—" : lines.map((line) => <p key={line.key}>{line.text}</p>)}
+                </td>
+                <td className="px-3 py-2">
+                  <Actions entry={entry} project={project} open={open} />
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }

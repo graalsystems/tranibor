@@ -113,7 +113,7 @@ agent pod is scheduled beside it. The `cluster-proof` CI job runs both, on kind 
 
 ```bash
 helm upgrade --install tranibor oci://ghcr.io/graalsystems/charts/tranibor \
-  --version 0.30.1 --namespace tranibor --create-namespace \
+  --version 0.30.2 --namespace tranibor --create-namespace \
   -f my-values.yaml
 ```
 
@@ -1030,8 +1030,11 @@ and the launcher's port. Tekton waits for a sidecar to be ready before the first
 after the last step; with Tekton's `enable-kubernetes-sidecar` feature flag (Kubernetes 1.29+) the sidecar
 is a native one. The executor renders the same Task for either: Tekton's controller makes the difference.
 Both were run on kind (runc) and on AKS (Kata) with Tekton Pipelines v1.6.0 (S87-06). Under gVisor
-every step of the agent stage fails, `failed to load /tekton/bin/entrypoint: permission denied` (#2361):
-do not set `global.runner.runtimeClass: gvisor` with the `tekton` executor.
+every step of the agent stage fails, `failed to load /tekton/bin/entrypoint: permission denied` (#2361),
+so the pair is refused before any run: the chart does not render `global.runner.executor: tekton` with a
+gVisor `runtimeClass` (`gvisor`, `runsc`), the executor refuses a run whose pod would name one (a
+`sandbox.runtime: gvisor` policy on a deployment that names no class), `/readiness` lists `runtime-class`
+as to do, and `tranibor cluster check` fails its RuntimeClass check. Keep gVisor with `k8s_job`.
 A Tekton sidecar needs no Kubernetes version of its own,
 so `tekton` does not refuse an older cluster as `k8s_job` does.
 
@@ -2330,7 +2333,7 @@ and Ecphoria the chart already carried, the two pieces a bare cluster lacked:
 | The egress proxy and NetworkPolicies | **On**, with the egress gate; the object store and Keycloak are walled like the PostgreSQL (the store admits only the API, the backup and its bucket Job; a runner reaches neither) |
 
 ```bash
-helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.30.1 \
+helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.30.2 \
   -n tranibor --create-namespace \
   -f values/all-in-one.yaml -f my-site.yaml     # all-in-one.yaml is in charts/tranibor/values/ of the chart
 ```
@@ -2850,7 +2853,7 @@ being killed by its liveness probe (#2139) can return to the defaults.
 
 ```bash
 curl -s https://<api-host>/edition
-{"edition":"community","features":[],"version":"0.30.1","publisher":null,"edition_version":null}
+{"edition":"community","features":[],"version":"0.30.2","publisher":null,"edition_version":null}
 ```
 
 `version` is the core's. `publisher` and `edition_version` are announced by the edition's plugin:

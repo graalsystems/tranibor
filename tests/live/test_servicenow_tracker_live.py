@@ -23,8 +23,10 @@ from __future__ import annotations
 import json
 import os
 import secrets
+import time
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -140,6 +142,31 @@ async def test_an_incident_carried_by_oauth_client_credentials(oauth_tracker: Se
     await carry_an_incident(oauth_tracker, "oauth")
 
 
+async def test_a_token_the_instance_refuses_is_renewed_once(
+    oauth_tracker: ServiceNowTracker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A cached token the instance no longer honours (revoked, or expired before the cache says) is answered
+    401; the client fetches a new one and replays the request, once. The cached token is replaced by one the
+    instance never issued: a bearer refused is not a failed login, so nothing can lock the CI user out."""
+    oauth = oauth_tracker.client.oauth
+    assert oauth is not None
+    assert (await oauth_tracker.test())["ok"] is True  # a token is fetched and cached
+    refused = f"tranibor-live-{RUN}-{secrets.token_hex(16)}"
+    oauth._token = (refused, time.monotonic() + 3600)
+    renewals: list[bool] = []
+    fetch = oauth.token
+
+    async def counted(client: Any, instance_url: str, *, renew: bool = False) -> str:
+        renewals.append(renew)
+        return await fetch(client, instance_url, renew=renew)
+
+    monkeypatch.setattr(oauth, "token", counted)
+    answer = await oauth_tracker.test()
+    assert answer["ok"] is True, answer
+    assert renewals.count(True) == 1, renewals  # one 401, one new token, then the new one is reused
+    assert oauth._token is not None and oauth._token[0] != refused
+
+
 async def carry_an_incident(tracker: ServiceNowTracker, mode: str) -> None:
     group = await group_id(tracker)
     new = NewItem(
@@ -244,6 +271,51 @@ async def test_a_request_item_is_carried_when_an_admin_files_it(admin_tracker: S
         await admin_tracker.close_item(key)
     assert (await admin_tracker.fetch_item(key)).state == "Closed Complete"
     assert key not in await admin_tracker.list_candidates(CONFIG)
+
+
+async def test_a_request_item_ordered_from_the_catalog(tracker: ServiceNowTracker) -> None:
+    """A request item as a person gets one: ordered from the catalog. The integration user orders the item
+    the instance's admin made for the suite (`TRANIBOR_LIVE_SERVICENOW_CATALOG_ITEM`, its sys_id, named by the
+    job; no flow, an empty execution plan, a rule giving its request items the suite's group, runbook) through
+    the Service Catalog API, which files the request and its item where the Table API refuses the user an
+    insert; the tracker then reads the item, finds it in the group's poll, moves it on `task`'s states with a
+    work note and closes it complete. Read without `require()`: an instance without the item skips."""
+    catalog_item = os.environ.get("TRANIBOR_LIVE_SERVICENOW_CATALOG_ITEM", "")
+    if not catalog_item:
+        pytest.skip("no catalog item: TRANIBOR_LIVE_SERVICENOW_CATALOG_ITEM is not set (runbook)")
+    ordered = await tracker.client.request(
+        "POST", f"/api/sn_sc/servicecatalog/items/{catalog_item}/order_now", json={"sysparm_quantity": "1"}
+    )
+    request = str(((ordered or {}).get("result") or {}).get("sys_id") or "")
+    assert request, f"the order filed no request: {ordered}"
+    found = await tracker.client.request(
+        "GET",
+        "/api/now/table/sc_req_item",
+        params={"sysparm_query": f"request={request}", "sysparm_fields": "number", "sysparm_limit": "2"},
+    )
+    rows = (found or {}).get("result") or []
+    assert len(rows) == 1, f"one item ordered, {len(rows)} filed: {rows}"
+    key = str(rows[0]["number"])
+    try:
+        assert key.startswith("RITM")
+        item = await tracker.fetch_item(key)
+        assert (item.item_type, item.state) == ("sc_req_item", "Open")  # task's states, nothing moved it yet
+        assert recent(item.created_at)
+        polled = await tracker.list_candidates(CONFIG)
+        assert key in polled, "the catalog item's fulfilment group is not the suite's group"
+        await tracker.set_state(key, TrackerStateMapping(status="work in progress"))  # case-blind labels
+        text = f"Run {RUN}: fulfilling the order."
+        first = await tracker.comment(key, text)
+        assert await tracker.comment(key, text) == first  # a replayed note writes nothing
+        item = await tracker.fetch_item(key)
+        assert item.state == "Work in Progress"
+        notes = [c for c in item.comments if RUN in c.body]
+        assert [(n.body.startswith(text), n.marker) for n in notes] == [(True, first)], notes  # once, marked
+    finally:
+        await tracker.close_item(key)
+    assert (await tracker.fetch_item(key)).state == "Closed Complete"
+    await tracker.close_item(key)  # closing a closed item does nothing
+    assert key not in await tracker.list_candidates(CONFIG)
 
 
 async def test_a_delivery_shaped_as_the_business_rule_sends_it(tracker: ServiceNowTracker) -> None:

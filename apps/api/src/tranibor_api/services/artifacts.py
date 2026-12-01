@@ -437,6 +437,40 @@ async def record_input_file(
     )
 
 
+#: The producer of a note an assistant saved to a work item (S63-62): `assistant:<conversation id>`.
+SAVED_BY_ASSISTANT = "assistant:"
+
+
+async def record_note(
+    session: AsyncSession,
+    store: ObjectStore,
+    *,
+    org_id: str,
+    item: WorkItem,
+    conversation_id: str,
+    name: str,
+    data: bytes,
+) -> ArtifactRecord:
+    """A markdown note saved to the work item as an artefact of its own, produced by no step and handed by
+    no one: the object store first, then the row. Same bytes, same version."""
+    stored = await put_input_file(
+        store, org_id=org_id, work_item_id=item.id, name=name, type_="markdown", data=data
+    )
+    return await _record(
+        session,
+        org_id=org_id,
+        item=item,
+        run=None,
+        producer=f"{SAVED_BY_ASSISTANT}{conversation_id}",
+        name=stored.name,
+        type_=stored.type,
+        digest=stored.digest,
+        size=stored.size,
+        key=stored.key,
+        url=stored.url,
+    )
+
+
 async def read_content(store: ObjectStore, row: ArtifactRecord) -> bytes:
     """The bytes of a revision, after checking they still hash to its digest."""
     data = await store.get(row.storage_key) if row.storage_key else inline_bytes(row.content)

@@ -79,7 +79,9 @@ contents:
 - **Templates** have a `manifest.yaml` that matches `template.schema.json`. A template whose project
   tracker is a server of the plugin says `requires.connectors.tracker: plugin:<plugin>/<server>`; the
   server must be one of the same plugin and declare `implements: [tracker]` (see
-  [The tracker profile](#the-tracker-profile)).
+  [The tracker profile](#the-tracker-profile)). It may instead give a list of trackers, in order of
+  preference, such as `[plugin:servicenow/servicenow, servicenow]` (ADR 0233); every `plugin:` choice of
+  the list is checked the same way.
   A template may ship the knowledge bases its agents read (`defaults.knowledge`, see
   [Knowledge bases](#knowledge-bases)); a source that reads a template input must name an input the
   template declares.
@@ -781,6 +783,7 @@ An organisation administrator installs, upgrades and uninstalls (ADR 0074); ever
 
 ```
 GET    /api/v1/orgs/{org}/plugins
+POST   /api/v1/orgs/{org}/plugins/check-updates  # the same list, its sources' indexes read now
 POST   /api/v1/orgs/{org}/plugins/install        {"source": "tranibor", "name": "hello", "version": "^1"}
 POST   /api/v1/orgs/{org}/plugins/{name}/upgrade {"version": "1.1.0"}   # absent: the newest
 DELETE /api/v1/orgs/{org}/plugins/{name}
@@ -790,6 +793,21 @@ POST   /api/v1/orgs/{org}/plugin-approvals/{id}/approve
 
 In the console: **Library → Plugins** (sources, what they offer, what is installed, the requests waiting
 for a second administrator).
+
+**How a new version shows.** Each installed plugin's `latest` is the newest version its source's index
+offers to this core, as the API last read that index; the console shows it as "X available" with an
+"Upgrade to X" button. The list never waits for a source: each API replica keeps each remote index ten
+minutes, reads every remote index when it starts and every ten minutes after (`index_refresh_loop`), so a
+newly published version shows within ten minutes whether or not anybody opened the page. **Check for
+updates** (`POST …/plugins/check-updates`, the administrator's) reads the indexes of the installed
+plugins' sources at once and answers the list; a source read in the last thirty seconds is not read again.
+The offline directory is read at every listing. The **Sources** section reads every index at each display.
+
+**Where the MCP servers are.** A card lists what the plugin itself brought. A profile plugin (`dns`,
+`identity`, `gitops`…) brings the profile, the agents, skills, templates and evals, and no server: its
+servers are in the plugins that implement the profile (`dns-ovh`, `identity-keycloak`, `gitops-argocd`…),
+whose cards list them under *Servers* with their instances. An agent that calls an organisation's
+connector (GitHub, Jira…) names it in its spec; the plugin does not bring it.
 
 `source` is one the deployment declares ([Sources and trust](#sources-and-trust)), or `offline`; the
 version is exact or a range, and the newest version inside it that this core admits is installed. Every
@@ -1129,7 +1147,10 @@ approval).
 - **A project's tracker.** A template that says `requires.connectors.tracker: plugin:<plugin>/<server>`
   gives a project born from it the tracker connector `{type: plugin, config: {plugin, server}}`; the
   creation is a 422 while the plugin is not installed in the organisation or the server is not
-  `deployed` (configure it first). `PUT /projects/{id}/connectors/tracker` with `type: plugin` checks
+  `deployed` (configure it first). A template that lists several trackers (ADR 0233) gives the project the
+  first one the organisation can use: a plugin's server that does not run is passed over, a core tracker
+  type (say `servicenow`, ADR 0228) is always usable and wires nothing, the project's tracker being then set
+  with its settings like Jira's; the creation is a 422 only when no choice can be used, naming each reason. `PUT /projects/{id}/connectors/tracker` with `type: plugin` checks
   the same and accepts `plugin` and `server` only: where the server answers and its token are read from
   the organisation's connector each time the adapter is built, never typed nor stored on the project.
 - **Webhooks.** A procedure gives `{{plugin_webhook_url:<plugin>/<server>}}`; the system posts its

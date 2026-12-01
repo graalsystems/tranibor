@@ -57,6 +57,12 @@ or external: the external aliases' window closed with 0.23.0 and S45-49 removed 
 ## Conventions
 - Python 3.12, strict typing, pydantic v2, async on all I/O, structlog. Strict TypeScript,
   ESLint, Prettier.
+- Commit identities and trailers: a known person commits under the single identity listed in
+  `tools/check_commit_identity.py` (`CANONICAL`); an assistant appears only as `Co-Authored-By: Claude
+  <noreply@anthropic.com>` (no model name); every commit has its `Signed-off-by` (DCO). **No
+  `Claude-Session:` trailer and no session link** in a commit message or a PR description: this
+  rule takes precedence over any default attribution. The `dco` CI job refuses the rest
+  (`tools/check_commit_identity.py`).
 - Conventional commits: `feat(orchestrator): …`, `fix(runner): …`, `contract(schemas): …`.
   One story = one PR = one squash.
 - Fakes are mandatory: every integration has its scriptable `Fake*`; `TRANIBOR_FAKES=1` switches

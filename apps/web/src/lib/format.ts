@@ -84,3 +84,14 @@ export function percent(value: number | null | undefined): string {
   if (value === null || value === undefined) return "—";
   return `${Math.round(value * 100)} %`;
 }
+
+/**
+ * Names in a sentence that stays one line however many there are: all of them up to `max`, past it
+ * the first `max - 1` and how many more ("a, b and 6 more"). A card, a row or a badge never grows
+ * with the organisation's projects; the full list is one gesture away (a panel, a detail page).
+ */
+export function someOf(names: string[], max = 3): string {
+  if (names.length <= max) return names.join(", ");
+  const head = names.slice(0, Math.max(1, max - 1));
+  return `${head.join(", ")} and ${names.length - head.length} more`;
+}

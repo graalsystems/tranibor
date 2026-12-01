@@ -154,7 +154,7 @@ sandbox:
 `example.com` covers the host and its subdomains, `*.example.com` the subdomains only; no scheme, port,
 path or IP address. A deny always wins. `builtin_web_tools: deny` turns off the coding agent's own web
 tools. `prompt_injection: block` withholds a tool answer that looks like an injection (`warn` journals
-it). `tool_calls_per_run` caps the calls of one run.
+it). `tool_calls_per_run` caps the calls of one run, or of one turn of a conversation; a conversation also has a ceiling of its own, 20 times that cap, across all its turns.
 
 **What you should see:** in **Admin › Network**, card *Network activity*, each connection a run opened or was refused,
 with the layer that decided.
@@ -165,7 +165,7 @@ with the layer that decided.
 | --- | --- | --- |
 | `404` | the tool is not in the agent's version, is `forbidden`, waits for approval, or the server is not on for the project | grant it, open it, or turn the server on for the project |
 | `400` | arguments the tool's schema refuses, or outside the grant (`arguments_outside_grant`) | fix the call or widen the grant |
-| `429` | the run reached `tool_calls_per_run` | raise it in the project's policy |
+| `429` | the run or turn reached `tool_calls_per_run`, or the conversation reached its ceiling (20 times that cap) | raise it in the project's policy |
 | `451` | the answer was withheld by the injection guard (`block`) | read the journal; the server returned suspicious text |
 | `403 network_policy` | the server's host is not allowed for the project | allow it in the project's network |
 | `409 egress_required` when adding | the host is not in the organisation's list | an administrator allows it |
@@ -174,6 +174,9 @@ with the layer that decided.
 ## Go further
 
 - [Write a skill](skills.md): knowledge, where a tool is an action.
+- Ship your server in a plugin, or write one that several providers implement so that one agent works
+  with all of them: [Profiles and providers](plugins.md#profiles-and-providers) and
+  [Write a generic MCP server](generic-mcp-servers.md).
 - Bringing an organisation's own MCP gateway:
   [the gateway reference](../../integrations.md#your-organisations-mcp-gateway-adr-0105).
 - Tools in a network the platform cannot reach, for an organisation with no gateway there:

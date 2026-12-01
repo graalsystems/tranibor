@@ -20,6 +20,7 @@ import type {
   Conversation,
   ConversationAction,
   ConversationActionList,
+  ConversationFileList,
   ConversationActionRefusal,
   ConversationCandidate,
   ConversationCandidatePage,
@@ -68,6 +69,7 @@ export type {
   Conversation,
   ConversationAction,
   ConversationCandidate,
+  ConversationFile,
   ConversationMessage,
   ConversationSummary,
   Delegation,
@@ -184,6 +186,16 @@ export const assistantsApi = {
   deleteConversation: (id: string) => request<void>(`/me/conversations/${enc(id)}`, { method: "DELETE" }),
   cancelTurn: (id: string) => request<ConversationSummary>(`/me/conversations/${enc(id)}/cancel`, post()),
   conversationActions: (id: string) => request<ConversationActionList>(`/me/conversations/${enc(id)}/actions`),
+  /** The files of a discussion (S63-69, ADR 0237): the owner's alone, kept in their private base. */
+  conversationFiles: (id: string) => request<ConversationFileList>(`/me/conversations/${enc(id)}/files`),
+  /** Gives files to a discussion, multipart: each is checked, converted and indexed before the answer. */
+  uploadConversationFiles: (id: string, files: File[]) => {
+    const form = new FormData();
+    for (const file of files) form.append("file", file, file.name);
+    return request<ConversationFileList>(`/me/conversations/${enc(id)}/files`, { method: "POST", body: form });
+  },
+  deleteConversationFile: (id: string, file: string) =>
+    request<void>(`/me/conversations/${enc(id)}/files/${enc(file)}`, { method: "DELETE" }),
   confirmAction: (id: string, action: string) =>
     request<ConversationAction>(`/me/conversations/${enc(id)}/actions/${enc(action)}/confirm`, post()),
   /** A refusal says why (ADR 0154 §7): the reason is kept on the action and in the audit log. */

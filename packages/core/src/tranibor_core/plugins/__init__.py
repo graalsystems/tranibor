@@ -26,7 +26,8 @@ rather than the first:
 - each procedure through the ADR 0067 parser (`tranibor_core.procedures.parse`), and each
   `{{plugin_webhook_url:<plugin>/<server>}}` it holds names this plugin and a server of it with a webhook;
 - each template that takes its tracker from a plugin (`requires.connectors.tracker:
-  plugin:<plugin>/<server>`) names this plugin and a server of it that `implements: [tracker]`;
+  plugin:<plugin>/<server>`, or such a choice among several, ADR 0233) names this plugin and a server
+  of it that `implements: [tracker]`;
 - each server file against `plugin-server.schema.json`, plus what a schema cannot say (unique
   operation names, a compensation that names an operation of the same server, egress fields that the
   configuration schema declares, and — for a server that `implements: [tracker]` — every tool of the
@@ -567,10 +568,13 @@ def _agents(root: Path, refs: list[str], problems: list[str]) -> dict[str, dict[
     return agents
 
 
-def _plugin_tracker(manifest: Any) -> str | None:
+def template_trackers(manifest: Any) -> list[str]:
+    """The trackers a template accepts, in its order of preference (ADR 0233): its
+    `requires.connectors.tracker`, one choice or a list of them; empty when it names none."""
     connectors = ((manifest or {}).get("requires") or {}).get("connectors") or {}
     tracker = connectors.get("tracker") if isinstance(connectors, dict) else None
-    return tracker if isinstance(tracker, str) and tracker.startswith(PLUGIN_TRACKER) else None
+    choices = [tracker] if isinstance(tracker, str) else tracker if isinstance(tracker, list) else []
+    return [str(choice) for choice in choices]
 
 
 def _template_knowledge(manifest: dict[str, Any], where: str, problems: list[str]) -> set[str]:
@@ -616,8 +620,9 @@ def _skills_and_templates(
         problems.extend(found)
         if not found:
             knowledge |= _template_knowledge(manifest, where, problems)
-        tracker = None if found else _plugin_tracker(manifest)
-        if tracker is not None:
+        for tracker in [] if found else template_trackers(manifest):
+            if not tracker.startswith(PLUGIN_TRACKER):
+                continue
             owner, _, server = tracker.removeprefix(PLUGIN_TRACKER).partition("/")
             if owner != plugin:
                 problems.append(f"{where}: the tracker `{tracker}` is another plugin's than `{plugin}`")
@@ -1002,4 +1007,5 @@ __all__ = [
     "plugin_files",
     "profiles_from",
     "suite_problems",
+    "template_trackers",
 ]

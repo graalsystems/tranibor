@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tranibor API
-  version: 0.30.1
+  version: 0.30.2
   description: |
     The Tranibor platform API. The console and the CLI use this API and nothing else.
     Auth: an OIDC session (cookie) or `Authorization: Bearer <api_token>`.
@@ -4423,7 +4423,11 @@ paths:
       tags: [agents]
       operationId: listMyConversations
       description: "The caller's durable conversations (ADR 0134), the most recently active first: title, agent, last activity, status. Only the caller's own."
-      parameters: [{ $ref: "#/components/parameters/Cursor" }, { $ref: "#/components/parameters/Limit" }]
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+        - { name: scope_kind, in: query, required: false, schema: { type: string, enum: [organisation, project, work_item] }, description: "Only the discussions about everything, a project or a work item (ADR 0230)." }
+        - { name: scope_ref, in: query, required: false, schema: { type: string, maxLength: 255 }, description: "Only those about this project (id, slug or `org:slug`) or work item (id or key), looked up among the caller's organisations; with `scope_kind`. A key present in two of them is refused (404)." }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ConversationPage" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -4623,6 +4627,14 @@ paths:
         need to a console approval), not_available, launch_rebound (the launch is no longer bound to the proposal's
         project and workflow). 403 with `code: launch_forbidden`: the person may not create work items in the bound
         project; nothing is created. 422: the workflow refuses the inputs; nothing is created.
+        S63-61: a proposal with a form (a work item proposed by the discussion) takes the person's edits in the
+        optional body: the title and the fields, which replace the proposed ones whole. Without a body the
+        proposal is confirmed as it was made. A body on a proposal that has no form is 409 `no_form`. Generic
+        proposals also answer 409 `start_workflows_bound`, `workflow_inactive` and `workflow_not_requestable`
+        (what was checked at the proposal no longer holds), and 403 `item_forbidden`; nothing is created.
+      requestBody:
+        required: false
+        content: { application/json: { schema: { $ref: "#/components/schemas/ConversationActionConfirmation" } } }
       responses:
         "200": { description: The action, executed or confirmed with the source's error in `result`, content: { application/json: { schema: { $ref: "#/components/schemas/ConversationAction" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -4650,6 +4662,60 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /me/conversations/{conversation_id}/files:
+    parameters:
+      - { name: conversation_id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [agents]
+      operationId: uploadMyConversationFiles
+      description: >-
+        Gives files to a discussion (S63-69, ADR 0237). Each file is at most 10 MiB and a discussion holds at most
+        20 (409 beyond; 413 for a file too large; 422 when the bytes do not match the extension, are a zip bomb or
+        hold no text). The bytes are checked, converted in a child process and indexed into the person's private
+        base "Discussion files" before the answer; the same bytes twice are one file. A turn is told the name,
+        title and outline of the files named in `files` of its message, never their bytes; it reads them through
+        the knowledge tools, as cited passages limited to this discussion. Only the conversation's owner (404
+        otherwise); no administrator reads the base.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items: { type: string, format: binary }
+      responses:
+        "201": { description: The discussion's files after the upload, content: { application/json: { schema: { $ref: "#/components/schemas/ConversationFileList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { description: A file is larger than 10 MiB }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    get:
+      tags: [agents]
+      operationId: listMyConversationFiles
+      description: The files of the discussion, oldest first (the owner's alone).
+      responses:
+        "200": { description: The files, content: { application/json: { schema: { $ref: "#/components/schemas/ConversationFileList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /me/conversations/{conversation_id}/files/{file_id}:
+    parameters:
+      - { name: conversation_id, in: path, required: true, schema: { type: string } }
+      - { name: file_id, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [agents]
+      operationId: deleteMyConversationFile
+      description: Erases one file of the discussion with its chunks; one audit row. Only the conversation's owner (404 otherwise).
+      responses:
+        "204": { description: Erased }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /orgs/{org}/agents/{slug}/metrics:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -5195,7 +5261,21 @@ paths:
       operationId: listPlugins
       description: >-
         The plugins installed in the organisation (ADR 0093): version, source, content digest, what each brought, and
-        the newest version its source offers. Any member of the organisation.
+        the newest version its source offers, as the API last read the source's index (at start-up, then every ten
+        minutes; `checkPluginUpdates` reads it now). Any member of the organisation.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PluginList" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /orgs/{org}/plugins/check-updates:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    post:
+      tags: [agents]
+      operationId: checkPluginUpdates
+      description: >-
+        The installed plugins as `listPlugins` answers them, after reading at once the index of every source they come
+        from: `latest` names a version published since the API last read that index, which `listPlugins` keeps ten
+        minutes per replica. A source read in the last thirty seconds is not read again; one that cannot be read leaves
+        `latest` empty, and `listPluginSources` says why. The organisation administrator's (ADR 0074).
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PluginList" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -5917,6 +5997,23 @@ paths:
     parameters:
       - { $ref: "#/components/parameters/Org" }
       - { name: slug, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [knowledge]
+      operationId: listKnowledgeDocuments
+      description: >-
+        The base's documents, newest first, one page at a time (ADR 0206). `q` keeps those whose title or file name
+        holds it (any case); `status` is a comma-separated list of states (`pending,converting` is the work still
+        running). Both are applied before the page is cut. A member who may read the base may list it.
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 300 } }
+        - { name: status, in: query, schema: { type: string, maxLength: 200 }, description: "comma-separated: pending, converting, ready, failed" }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/KnowledgeDocumentPage" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
     post:
       tags: [knowledge]
       operationId: uploadKnowledgeDocument
@@ -8958,6 +9055,10 @@ components:
         agent: { type: string }
         agent_version: { type: integer }
         installation_id: { type: [string, "null"] }
+        scope_kind: { type: string, enum: [organisation, project, work_item], description: "what the discussion is about (ADR 0230): everything, one project, one work item" }
+        scope_ref: { type: [string, "null"], description: "the project's id or the work item's id (ids, never names: a slug or a key can be renamed); null for `organisation`" }
+        scope_name: { type: [string, "null"], description: "the project's name or the work item's key and title, for a list" }
+        pending_proposals: { type: integer, description: "actions this conversation proposed that wait for the person's Confirm or Cancel" }
         org: { type: [string, "null"], description: "the slug of the organisation the conversation belongs to" }
         assistant: { type: [string, "null"], description: "the slug of the assistant's installation in that organisation, when it is one" }
         status: { type: string, enum: [open, idle, closed, failed] }
@@ -8998,6 +9099,11 @@ components:
           type: boolean
           default: false
           description: "ADR 0154 §4, G2. The turn keeps running, and is booked once, when the client that sent it goes away; its progress is read from `GET /me/conversations/{id}/events` and its answer from `GET /me/conversations/{id}`. A client that stays receives the same answer as without it."
+        files:
+          type: [array, "null"]
+          maxItems: 20
+          items: { type: string }
+          description: "S63-69, ADR 0237. Ids of files of this discussion (`POST /me/conversations/{id}/files`) the person attaches to the message. The turn is told each one's name, title and outline, never its bytes. Optional and additive; an id that is not a file of the discussion is 422."
     ConversationFeedbackCreate:
       type: object
       description: "A thumb on one answer of a session (S63-17, ADR 0140)."
@@ -11803,6 +11909,7 @@ components:
         aliases: { type: array, items: { type: string }, default: [], description: "the slugs the organisation had before; they still resolve to it (ADR 0090). The organisation's id never changes, its slug is an address." }
         tool_scripts: { type: [string, "null"], enum: [enabled, disabled, null], default: null, description: "whether the organisation's runs may be offered tool scripts (S57-05b, ADR 0122 §6): `enabled`, `disabled`, or null to follow the deployment's default (`TRANIBOR_TOOL_SCRIPTS`). Past it, the organisation's ceiling and each project's policy (`tools.scripts: offer`) decide; the deployment's brake (`TRANIBOR_TOOL_SCRIPTS_ALLOWED`) wins over it." }
         complete_agents: { type: [string, "null"], enum: [required, null], default: null, description: "whether a new version of an internal agent must inherit nothing from its project (S60-05, ADR 0127 §8): `required` refuses it with a 422 `agent_incomplete` naming the components it leaves out; null does not. A restore and a fork reproduce a version already accepted and are not judged." }
+        start_workflows: { type: string, enum: [person, bound], default: person, description: "who a discussion may propose to start a workflow for (S63-60, ADR 0158 amended): `person` (the default) lets it propose any workflow its person may start (`item:control`) that is not `metadata.requestable: false`; `bound` only through a need bound to a workflow." }
     OrgCreate:
       type: object
       required: [slug, name]
@@ -11819,6 +11926,7 @@ components:
         fx_rate: { type: [number, "null"], exclusiveMinimum: 0, description: "units of `currency` per 1 USD, declared by the organisation; the server stamps the date (`fx_rate_set_on`). Refused (422) with `EUR` or `USD`. Absent or null: unchanged, and dropped when the currency changes (ADR 0214)." }
         tool_scripts: { type: [string, "null"], enum: [enabled, disabled, null], description: "the organisation's switch for tool scripts (S57-05b); org_admin only, a platform administrator who is not one is refused (403). Absent: unchanged; `enabled` or `disabled`: the organisation's choice; null: back to the deployment's default. Audited in `org.update`." }
         complete_agents: { type: [string, "null"], enum: [required, null], description: "require complete agents (S60-05, ADR 0127 §8); org_admin only (403 otherwise). Absent: unchanged; `required`: required; null: no longer required. Audited in `org.update`." }
+        start_workflows: { type: [string, "null"], enum: [person, bound, null], description: "who a discussion may propose to start a workflow for (S63-60); org_admin only (403 otherwise). Absent: unchanged; `person` or `bound`: the choice; null: back to the default, `person`. Audited in `org.update`." }
     WorkItemCreate:
       type: object
       required: [title]
@@ -11973,6 +12081,23 @@ components:
         audience_groups: { type: array, items: { type: string, minLength: 1, maxLength: 255 } }
         channel: { type: string, enum: [stable, candidate] }
         policy_overrides: { type: object, additionalProperties: true }
+    ConversationFile:
+      type: object
+      description: "One file of a discussion (S63-69, ADR 0237)."
+      required: [id, filename, size, created_at, state]
+      properties:
+        id: { type: string }
+        filename: { type: string }
+        size: { type: integer }
+        created_at: { type: string, format: date-time }
+        state: { type: string, enum: [ready, failed] }
+        title: { type: [string, "null"] }
+        error: { type: [string, "null"] }
+    ConversationFileList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ConversationFile" } }
     ConversationActionList:
       type: object
       required: [items]
@@ -12009,6 +12134,12 @@ components:
         executed_at: { type: [string, "null"], format: date-time }
         refusal_reason: { type: [string, "null"], description: "Why the person refused the action; null when it was not refused, or refused without a reason (before ADR 0154 §7)." }
         created_at: { type: string, format: date-time }
+    ConversationActionConfirmation:
+      type: object
+      description: What the person changed on a proposal's form before confirming it (S63-61).
+      properties:
+        title: { type: [string, "null"], minLength: 1, maxLength: 500, description: The work item's title, as edited. }
+        fields: { type: [object, "null"], additionalProperties: true, description: "The work item's fields, as edited; they replace the proposed ones whole." }
     ConversationActionRefusal:
       type: object
       required: [reason]
@@ -12450,6 +12581,14 @@ components:
       type: object
       properties:
         context: { type: [object, "null"], additionalProperties: true, description: "Validated against `surfaces.embed.context_schema`; data for the agent, never a subject." }
+        scope: { oneOf: [{ $ref: "#/components/schemas/ConversationScope" }, { type: "null" }], description: "What the discussion is about; absent is everything. A project or work item the person cannot read is 404." }
+    ConversationScope:
+      type: object
+      required: [kind]
+      description: "The subject of a discussion (ADR 0230): `ref` is given for a project (its slug) and a work item (its id or key), and only for them."
+      properties:
+        kind: { type: string, enum: [organisation, project, work_item] }
+        ref: { type: [string, "null"], maxLength: 255 }
     AssistantReadinessItem:
       type: object
       required: [kind, message, fix_by, groups]
@@ -13479,6 +13618,12 @@ components:
           type: boolean
           default: false
           description: "whether the person reading may acknowledge it: a project owner or above, on the alert's project for a project alert, on the organisation for an agent alert"
+    KnowledgeDocumentPage:
+      type: object
+      required: [items, meta]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/KnowledgeDocument" } }
+        meta: { $ref: "#/components/schemas/PageMeta" }
     BudgetAlertPage:
       type: object
       required: [items, meta]

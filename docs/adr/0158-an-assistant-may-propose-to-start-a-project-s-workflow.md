@@ -1,5 +1,7 @@
 # 0158 — An assistant may propose to start a workflow a project already runs
 
+> **Amended (S63-59, 2026-11-30)**: see "Amendment 1" at the end. A discussion may propose to file a work item in any active, requestable workflow of a project where the person holds `item:control` (behind the organisation switch `start_workflows`), to pause, resume or rerun a step, and to save to a ticket; point 6 ("left out: following a work item the conversation did not start") is lifted. Points 1-5 and 7-8 stand for bound launches, unchanged.
+
 - **Status**: proposed, 2026-11-12 (the amendment it records was approved by the product owner the same day)
 - **Concerns**: `packages/contracts/schemas/assistant.schema.json` (a new key `launches`),
   `choregos_core.plugins.assistants` (validation), a new table `assistant_launch_bindings`, two columns of
@@ -128,3 +130,43 @@ conversation already holds, in the project that runs it, and later *"where is it
 - The person who confirms needs a role in the bound project. An organisation that wants a wide audience to
   start a project's workflow gives that audience the developer role there, or keeps the workflow's own gates
   for what must be reviewed.
+
+## Amendment 1 (S63-59, 2026-11-30): a discussion proposes work beyond its bound launches
+
+Decided with the "Ask" redesign ([ADR 0235](0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md), [ADR 0236](0236-every-member-can-ask-a-house-assistant-installed-started.md)); stream S63. Nothing here is built by this amendment: the
+contract change, the API and the console are S63-60 to S63-62.
+
+1. **A generic proposal, `propose_work_item`.** A discussion may propose to create a work item in any
+   **active workflow of a project where the person holds `item:control`** (ADR 0061's matrix, the right the
+   console's "New work item" button needs), with no binding by an installation owner, unless the workflow
+   sets `metadata.requestable: false` (a project owner's way to keep a workflow out of Ask while it stays
+   open to the console). The tool is offered only when the organisation switch **`start_workflows`** is
+   `person` (the default, also on existing organisations). `bound` keeps the behaviour above exactly: only
+   bound, enabled launches are offered. The form is built from the workflow's `metadata.inputs`.
+2. **Two more proposals.** `propose_item_action(work_item, pause | resume | rerun_stage)` and
+   `save_to_ticket(work_item)` (a note or a handed file written on the ticket), each offered when a work
+   item is in focus or named and the person holds the right the same gesture needs in the console.
+3. **Always a proposal; no new kind.** Each is a `ConversationAction` of `kind: launch` (work item) or
+   `kind: write` (action on an item, save to a ticket), with the reserved need `tranibor` (the core's, not a
+   plugin's). No new kind is added: the REST and MCP changes stay additive ([ADR 0168](0168-the-surfaces-frozen-for-1-0.md)). Calling the tool
+   starts nothing: it stores a `proposed` action with a readable summary and its `target`.
+4. **Confirmed in a person session, one gesture per card.** The action is confirmed by the conversation's
+   owner under their own cookie, from the console, the frame or a surface ([ADR 0154](0154-the-terminal-is-a-surface-of-the-platform.md) points 6-7), never
+   through a token or the door. One card is one gesture: **no batch**, no "confirm all"; a second proposal
+   is a second card.
+5. **Re-checked at confirmation.** The confirmation re-reads, from the confirming person's own request: the
+   `item:control` (or the right of the action) in the project, the workflow **still active and still
+   requestable**, and the switch **still `person`** (a generic proposal confirmed after the switch became
+   `bound` is refused, `409`, nothing is created). A bound launch re-checks its binding as point 5 above
+   says. The work item is created through the one creation path (`tickets.create_work_item`), the person
+   its reporter and initiator.
+6. **Point 6 is lifted: discussions follow what they started.** For every work item a discussion started
+   (bound launch or generic), the discussion's next reads carry a note appended from the work item as it is
+   then (state, whether it ended, its artefacts), read with the person's current rights, **with no model
+   call** to produce it. Still left out: a message pushed when a work item moves, an artefact's content
+   in the conversation, following a work item the discussion did not start.
+7. **Audit and budget** are those of point 7: the work item is the project's; each proposal writes a line of
+   the reads journal ([ADR 0235](0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md) point 4) with the need `tranibor` and the operation (`propose`, `status`).
+
+Rejected: a tool that creates the work item directly under `mcp:write` (ADR 0139 point 4 stands); a switch
+per project instead of the organisation's (the project's own lever is `requestable`); a batch confirmation.

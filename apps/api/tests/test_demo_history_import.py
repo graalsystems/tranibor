@@ -14,7 +14,13 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import func, select
 
 from .conftest import login
-from .kits.demo_history import DOCUMENT, INVOICES, URL, _document, demo_history_opted_in  # noqa: F401 - the fixture `demo`
+from .kits.demo_history import (  # noqa: F401 - the fixture `demo`
+    DOCUMENT,
+    INVOICES,
+    URL,
+    _document,
+    demo_history_opted_in,
+)
 
 
 async def _count(model: Any, *where: Any) -> int:

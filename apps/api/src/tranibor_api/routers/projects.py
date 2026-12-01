@@ -13,6 +13,8 @@ from tranibor_core import utcnow
 from tranibor_core.agent_completeness import ORG_SETTING as COMPLETE_AGENTS_SETTING
 from tranibor_core.agent_completeness import org_requires_complete
 from tranibor_core.memory_scope import MEMORY_KEY_SETTING, memory_key
+from tranibor_core.start_workflows import ORG_SETTING as START_WORKFLOWS_SETTING
+from tranibor_core.start_workflows import start_workflows_of
 from tranibor_core.temporal_connection import organisation_scope
 from tranibor_core.tool_scripts_switch import ORG_SETTING as TOOL_SCRIPTS_SETTING
 from tranibor_core.tool_scripts_switch import org_tool_scripts
@@ -97,6 +99,7 @@ async def list_orgs(
                 aliases=aliases[o.id],
                 tool_scripts=org_tool_scripts(o.settings),
                 complete_agents="required" if org_requires_complete(o.settings) else None,
+                start_workflows=start_workflows_of(o.settings),
             )
             for o in rows
         ],
@@ -200,16 +203,19 @@ def _audited(organisation: Organization) -> dict[str, Any]:
         "fx_rate": read_display_currency(organisation.settings).rate,
         "tool_scripts": org_tool_scripts(organisation.settings),
         "complete_agents": "required" if org_requires_complete(organisation.settings) else None,
+        "start_workflows": start_workflows_of(organisation.settings),
     }
 
 
 def _refuse_admin_switches(org: str, body: OrgUpdate) -> None:
     """The organisation's switches are its org_admin's alone, like its policy ceiling: tool scripts
-    (S57-05b) and complete agents (S60-05, ADR 0127)."""
+    (S57-05b), complete agents (S60-05, ADR 0127) and who starts workflows from a discussion (S63-60)."""
     if "tool_scripts" in body.model_fields_set:
         raise forbidden(f"the tool scripts of {org} are switched by its org_admin")
     if "complete_agents" in body.model_fields_set:
         raise forbidden(f"whether {org} requires complete agents is its org_admin's choice")
+    if "start_workflows" in body.model_fields_set:
+        raise forbidden(f"who may start a workflow from a discussion in {org} is its org_admin's choice")
 
 
 @router.patch("/orgs/{org}", response_model=OrgDto, operation_id="updateOrg")
@@ -288,7 +294,11 @@ async def update_org(org: str, body: OrgUpdate, session: Db, principal: Me) -> O
     organisation.settings = {**(organisation.settings or {}), **display_change}
     # `null` takes the organisation back to no choice: the key is removed, so the orchestrator reads none
     # (`tranibor_core.tool_scripts_switch`), and nor does publication (`tranibor_core.agent_completeness`).
-    for field, key in (("tool_scripts", TOOL_SCRIPTS_SETTING), ("complete_agents", COMPLETE_AGENTS_SETTING)):
+    for field, key in (
+        ("tool_scripts", TOOL_SCRIPTS_SETTING),
+        ("complete_agents", COMPLETE_AGENTS_SETTING),
+        ("start_workflows", START_WORKFLOWS_SETTING),
+    ):
         if field in body.model_fields_set:
             settings = {k: v for k, v in (organisation.settings or {}).items() if k != key}
             if (choice := getattr(body, field)) is not None:
@@ -314,6 +324,7 @@ async def update_org(org: str, body: OrgUpdate, session: Db, principal: Me) -> O
         aliases=await aliases_of(session, organisation.id),
         tool_scripts=org_tool_scripts(organisation.settings),
         complete_agents="required" if org_requires_complete(organisation.settings) else None,
+        start_workflows=start_workflows_of(organisation.settings),
     )
 
 

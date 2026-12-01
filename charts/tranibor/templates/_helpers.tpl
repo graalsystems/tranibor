@@ -129,15 +129,19 @@ alarm). Both set and different: refused, that is a contradiction.
 {{- $runner := .Values.global.runner | default dict -}}
 {{- $local := "" -}}
 {{- with .Values.runner }}{{- $local = .runtimeClass | default "" -}}{{- end -}}
+{{- $class := $local -}}
 {{- if hasKey $runner "runtimeClass" -}}
 {{- $global := $runner.runtimeClass | default "" -}}
 {{- if and $local (ne $local $global) -}}
 {{- fail (printf "runner.runtimeClass=%s on the orchestrator differs from global.runner.runtimeClass=%q: set the RuntimeClass once, in global.runner.runtimeClass." $local $global) -}}
 {{- end -}}
-{{- $global -}}
-{{- else -}}
-{{- $local -}}
+{{- $class = $global -}}
 {{- end -}}
+{{- /* Tekton's steps cannot load its entrypoint under gVisor (#2361, `tranibor_core.runtime_class`). */ -}}
+{{- if and (eq (include "tranibor.executorKind" .) "tekton") (has $class (list "gvisor" "runsc")) -}}
+{{- fail (printf "global.runner.executor=tekton with RuntimeClass %s: under gVisor every step of Tekton's agent stage fails to load its entrypoint (finding #2361). Run Tekton under runc or Kata, or set global.runner.executor: k8s_job to keep gVisor." $class) -}}
+{{- end -}}
+{{- $class -}}
 {{- end -}}
 
 {{/*

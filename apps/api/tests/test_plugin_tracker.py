@@ -195,6 +195,93 @@ async def test_a_template_s_start_rules_become_the_project_s(
     assert rule["labels_any"] == ["urgent"] and not rule.get("item_type"), "the request's own rules win"
 
 
+def _trackers(tmp_path: Path, choices: str) -> None:
+    """The offline copy of `desk-flow` (the `kube` fixture's) names its tracker choices (ADR 0233)."""
+    manifest = tmp_path / "plugins" / "desk" / "1.0.0" / "templates" / "desk-flow" / "manifest.yaml"
+    manifest.write_text(manifest.read_text().replace("tracker: plugin:desk/desk", f"tracker: {choices}"))
+
+
+async def _trackers_of(client: AsyncClient, project_id: str) -> list[dict[str, Any]]:
+    connectors = (await client.get(f"/api/v1/projects/{project_id}/connectors")).json()
+    return [c for c in connectors if c["kind"] == "tracker"]
+
+
+async def test_a_core_tracker_after_the_plugin_s_lets_the_project_be_made_without_its_server(
+    client: AsyncClient, admin: str, kube: FakeKubernetesApi, tmp_path: Path
+) -> None:
+    """#2422: the ITSM template could only be used where the plugin's server runs (Kubernetes), though the
+    core has its own ServiceNow tracker (ADR 0228). With `[plugin:desk/desk, servicenow]`, a project made
+    while the server does not run is created and wired to nothing: its tracker is set like Jira's. Once the
+    server runs, the plugin's tracker comes first again."""
+    _trackers(tmp_path, "[plugin:desk/desk, servicenow]")
+    await _install(client)
+    created = await _project(client, "without-server")
+    assert created.status_code == 201, created.text
+    assert not [c for c in await _trackers_of(client, created.json()["id"]) if c["type"] == "plugin"]
+    put = await client.put(
+        f"/api/v1/projects/{created.json()['id']}/connectors/tracker", json={"type": "internal", "config": {}}
+    )
+    assert put.status_code == 200, put.text
+
+    await _configure(client)
+    _server(kube)
+    wired = await _project(client, "with-server")
+    assert wired.status_code == 201, wired.text
+    (tracker,) = await _trackers_of(client, wired.json()["id"])
+    assert (tracker["type"], tracker["config"]) == ("plugin", {"plugin": "desk", "server": "desk"})
+
+
+async def test_a_core_tracker_listed_first_wins_over_a_running_server(
+    client: AsyncClient, admin: str, kube: FakeKubernetesApi, tmp_path: Path
+) -> None:
+    _trackers(tmp_path, "[servicenow, plugin:desk/desk]")
+    await _install(client)
+    await _configure(client)
+    _server(kube)
+    created = await _project(client)
+    assert created.status_code == 201, created.text
+    assert not [c for c in await _trackers_of(client, created.json()["id"]) if c["type"] == "plugin"]
+
+
+async def test_a_list_of_one_choice_is_refused_as_the_single_choice_is(
+    client: AsyncClient, admin: str, kube: FakeKubernetesApi, tmp_path: Path
+) -> None:
+    _trackers(tmp_path, "[plugin:desk/desk]")
+    await _install(client)
+    refused = await _project(client)
+    assert refused.status_code == 422, refused.text
+    assert (
+        "takes its tracker from `plugin:desk/desk`: the server `desk` of `desk` is not running"
+        in refused.text
+    )
+
+
+async def test_when_no_choice_can_be_used_the_refusal_gives_each_reason(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Two plugins' servers, neither usable: the refusal names both and why (a plugin validates only its
+    own servers, so the scripted manifest stands in for a template no single plugin could ship)."""
+    from types import SimpleNamespace
+
+    from tranibor_api.errors import ApiError
+    from tranibor_api.services import plugin_tracker, templates
+
+    async def manifest(*_: Any) -> tuple[dict[str, Any], None]:
+        return {"requires": {"connectors": {"tracker": ["plugin:a/one", "plugin:b/two"]}}}, None
+
+    async def problem(_session: Any, _org: str, plugin: str, server: str) -> str:
+        return f"no `{server}` for `{plugin}`"
+
+    monkeypatch.setattr(templates, "template_manifest", manifest)
+    monkeypatch.setattr(plugin_tracker, "tracker_problem", problem)
+    project = SimpleNamespace(template_ref="plugin:a/flow", org_id="o", slug="p", id="i")
+    with pytest.raises(ApiError) as refused:
+        await plugin_tracker.wire_template_tracker(None, project)  # type: ignore[arg-type]
+    detail = str(refused.value.detail)
+    assert "`plugin:a/one` or `plugin:b/two`" in detail
+    assert "`plugin:a/one`: no `one` for `a`; `plugin:b/two`: no `two` for `b`" in detail
+
+
 async def test_a_plugin_tracker_of_a_plugin_not_installed_is_refused(
     client: AsyncClient, admin: str, kube: FakeKubernetesApi
 ) -> None:
