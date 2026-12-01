@@ -287,7 +287,7 @@ async def test_each_query_is_a_step_the_person_sees_and_the_journal_keeps_no_que
     from .kits.conversation_steps import events_of
 
     conversation = await _conversation(client, admin)
-    upstream.model.call("web_search", {"query": QUERY}).call("web_search", {"query": "second one"}).say("Ok.")
+    upstream.model.call("web_search", {"query": QUERY}).call("web_search", {"query": SECRET_QUERY}).say("Ok.")
     answered = await client.post(
         f"/api/v1/me/conversations/{conversation}/messages",
         json={"input": "Search for it.", "stream": True, "events": ["steps"]},
@@ -295,15 +295,15 @@ async def test_each_query_is_a_step_the_person_sees_and_the_journal_keeps_no_que
     assert answered.status_code == 200, answered.text
     steps = [e[2] for e in events_of(answered.text) if e[1] == "step"]
     assert [(s["kind"], s["state"], s["label"]) for s in steps] == [
+        ("web", "started", f"Searching the web: {QUERY}"),
+        ("web", "done", f"Searched the web: {QUERY}"),
         ("web", "started", "Searching the web"),
         ("web", "done", "Searched the web"),
-        ("web", "started", "Searching the web"),
-        ("web", "done", "Searched the web"),
-    ]
+    ], "the person sees the query; a query holding a secret is never echoed"
     journal = (await _lines(conversation))["journal"]
     assert [p["label"] for t, p in journal if t == "turn.step"] == ["Searched the web"] * 2
-    assert QUERY not in json.dumps(journal) and "second one" not in json.dumps(journal)
-    assert "second one" not in answered.text.split("event: response.completed")[0], "no query in a step"
+    assert QUERY not in json.dumps(journal) and "AKIAIOSFODNN7EXAMPLE" not in json.dumps(journal)
+    assert "AKIAIOSFODNN7EXAMPLE" not in answered.text and "hunter2" not in answered.text
 
 
 async def test_a_web_page_is_guarded_in_block_mode_whatever_the_policy_says(
