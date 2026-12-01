@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { requestLabel, requestSummary, waitingTickets, waitingInProject } from "@/lib/a-decider";
-import type { Action, HumanRequest, WorkItemDto } from "@/lib/types";
+import { addressedTo, requestLabel, requestSummary, splitByAddressee, waitingTickets, waitingInProject } from "@/lib/a-decider";
+import type { Action, HumanRequest, PendingItem, WorkItemDto } from "@/lib/types";
 
 const MAINTENANT = Date.parse("2026-10-08T12:00:00Z");
 const heure = (h: number) => new Date(MAINTENANT + h * 3_600_000).toISOString();
@@ -55,5 +55,33 @@ describe("what waits in one project (S39-04)", () => {
   it("keeps the project's actions; its budget alerts are narrowed by the server, not here", () => {
     const narrowed = waitingInProject([action("a1", "billing-api"), action("a2", "checkout-web")], "billing-api");
     expect(narrowed.map((a) => a.id)).toEqual(["a1"]);
+  });
+});
+
+describe("whom a waiting ticket is addressed to (#2399)", () => {
+  const step = (workItem: string, request: string, kind: PendingItem["kind"] = "human_step") =>
+    ({ kind, id: request, what: "", where: { work_item_id: workItem }, since: heure(-1) }) as unknown as PendingItem;
+
+  it("keeps as the person's only the requests `GET /me/pending` lists as their human steps", () => {
+    const waiting = waitingTickets([ticket("mine", {}), ticket("theirs", {}), ticket("action", {})], MAINTENANT);
+    const { mine, others } = splitByAddressee(waiting, [step("mine", "hr-mine"), step("action", "hr-action", "governed_action")]);
+    expect(mine.map((a) => a.item.id)).toEqual(["mine"]);
+    expect(others.map((a) => a.item.id).sort()).toEqual(["action", "theirs"]);
+  });
+
+  it("matches a request on its work item too: two tickets whose requests share an id are not confused", () => {
+    const waiting = waitingTickets([ticket("a", { id: "hr1" }), ticket("b", { id: "hr1" })], MAINTENANT);
+    const { mine, others } = splitByAddressee(waiting, [step("a", "hr1")]);
+    expect(mine.map((a) => a.item.id)).toEqual(["a"]);
+    expect(others.map((a) => a.item.id)).toEqual(["b"]);
+  });
+
+  it("says whom a request is addressed to, in words", () => {
+    expect(addressedTo({ assignee: { group: "buyers", user: null, reassigned: false } })).toBe("the group buyers");
+    expect(addressedTo({ assignee: { user: "lea@acme.dev", group: null, reassigned: false } })).toBe("lea@acme.dev");
+    expect(addressedTo({ assignee: { user: "lea@acme.dev", group: "buyers", reassigned: false } })).toBe(
+      "lea@acme.dev, then the group buyers once its SLA has passed",
+    );
+    expect(addressedTo({ assignee: null })).toBe("anyone who may decide in the project");
   });
 });
