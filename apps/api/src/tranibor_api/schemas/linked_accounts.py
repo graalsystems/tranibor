@@ -43,14 +43,16 @@ class LinkedAccountPage(Dto):
 
 
 class LinkedAccountDeclare(Dto):
-    """An administrator declares a member's account: stored and shown as NOT verified."""
+    """An administrator declares a member's account: stored and shown as NOT verified. By login alone,
+    the platform reads the numeric id from the forge's public profile."""
 
-    provider: ForgeProvider
+    #: GitHub unless another forge is named.
+    provider: ForgeProvider = "github"
     #: The instance; by default github.com or gitlab.com. Forgejo has no default.
     base_url: str | None = Field(default=None, max_length=255)
-    #: The forge's numeric user id, never a login.
-    external_id: str = Field(pattern=r"^[0-9]{1,20}$")
-    #: Display only: it is never matched.
+    #: The forge's numeric user id, never a login. Absent: read from the forge by `login`.
+    external_id: str | None = Field(default=None, pattern=r"^[0-9]{1,20}$")
+    #: Display only: it is never matched. Without `external_id`, the forge is asked for it.
     login: str = Field(min_length=1, max_length=255)
 
 

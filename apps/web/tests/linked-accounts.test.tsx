@@ -119,14 +119,34 @@ describe("a member's linked accounts, for an administrator", () => {
     vi.resetAllMocks();
   });
 
-  it("declares an account by numeric id on any forge", async () => {
+  it("declares a GitHub account by its login alone, the id read by the platform (ADR 0245)", async () => {
     vi.mocked(api.memberLinkedAccounts).mockResolvedValue({ items: [VERIFIED], meta: { has_more: false, next_cursor: null } });
     vi.mocked(api.declareMemberLinkedAccount).mockResolvedValue(DECLARED);
     wrap(<MemberLinkedAccounts org="acme" userId="u2" />);
     expect(await screen.findByText("Verified")).toBeTruthy();
+    expect(screen.queryByLabelText("User id")).toBeNull();
+    expect(screen.queryByLabelText("Forge")).toBeNull();
+    expect(screen.queryByLabelText("Instance")).toBeNull();
+    const declare = screen.getByRole("button", { name: "Declare" }) as HTMLButtonElement;
+    expect(declare.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Login"), { target: { value: " octocat " } });
+    fireEvent.click(declare);
+    await waitFor(() =>
+      expect(api.declareMemberLinkedAccount).toHaveBeenCalledWith("acme", "u2", {
+        provider: "github",
+        base_url: null,
+        login: "octocat",
+      }),
+    );
+  });
+
+  it("names another forge and instance only as an option", async () => {
+    vi.mocked(api.memberLinkedAccounts).mockResolvedValue({ items: [], meta: { has_more: false, next_cursor: null } });
+    vi.mocked(api.declareMemberLinkedAccount).mockResolvedValue(DECLARED);
+    wrap(<MemberLinkedAccounts org="acme" userId="u2" />);
+    fireEvent.click(await screen.findByLabelText(/Another instance/));
     fireEvent.change(screen.getByLabelText("Forge"), { target: { value: "forgejo" } });
     fireEvent.change(screen.getByLabelText("Login"), { target: { value: "octo" } });
-    fireEvent.change(screen.getByLabelText("User id"), { target: { value: "7a7" } });
     const declare = screen.getByRole("button", { name: "Declare" }) as HTMLButtonElement;
     expect(declare.disabled).toBe(true);
     fireEvent.change(screen.getByLabelText("Instance"), { target: { value: "https://forge.acme.example" } });
@@ -135,9 +155,16 @@ describe("a member's linked accounts, for an administrator", () => {
       expect(api.declareMemberLinkedAccount).toHaveBeenCalledWith("acme", "u2", {
         provider: "forgejo",
         base_url: "https://forge.acme.example",
-        external_id: "77",
         login: "octo",
       }),
+    );
+    // Unticked, the form is back to github.com whatever was typed under the option.
+    vi.mocked(api.declareMemberLinkedAccount).mockClear();
+    fireEvent.click(screen.getByLabelText(/Another instance/));
+    fireEvent.change(screen.getByLabelText("Login"), { target: { value: "octo" } });
+    fireEvent.click(screen.getByRole("button", { name: "Declare" }));
+    await waitFor(() =>
+      expect(api.declareMemberLinkedAccount).toHaveBeenCalledWith("acme", "u2", { provider: "github", base_url: null, login: "octo" }),
     );
   });
 
@@ -160,13 +187,11 @@ describe("a member's linked accounts, for an administrator", () => {
     );
     wrap(<MemberLinkedAccounts org="acme" userId="u2" />);
     fireEvent.change(await screen.findByLabelText("Login"), { target: { value: "mallory" } });
-    fireEvent.change(screen.getByLabelText("User id"), { target: { value: "1001" } });
     fireEvent.click(screen.getByRole("button", { name: "Declare" }));
     expect(await screen.findByText("this github user id is already linked to another member")).toBeTruthy();
     expect(api.declareMemberLinkedAccount).toHaveBeenCalledWith("acme", "u2", {
       provider: "github",
       base_url: null,
-      external_id: "1001",
       login: "mallory",
     });
   });
