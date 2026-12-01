@@ -46,6 +46,11 @@
           "type": "object",
           "description": "JSON Schema of the fields of a work item of this workflow (ADR 0031)."
         },
+        "requestable": {
+          "type": "boolean",
+          "default": true,
+          "description": "Whether a discussion may propose a work item of this workflow on its own (ADR 0158, amended). Absent: true. false hides the workflow from generic proposals only; bound needs, the console and the API still start it."
+        },
         "finding_types": {
           "type": "array",
           "maxItems": 30,
