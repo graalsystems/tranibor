@@ -52,9 +52,11 @@ PROVED_OFF_CLUSTER: Mapping[tuple[str, str], str] = {
     ("outpost", "claim"): (
         "apps/orchestrator/tests/test_start_run_on_outpost.py::test_no_run_token_is_minted_at_start"
     ),
-    # Offered as `container`, which the daemon's docker mode honours with the agent apart, or does not claim.
+    # Every run is offered as `container`, claimed only by a machine in docker mode, whose host starts the
+    # agent in a container of its own and refuses a `process` offer (S89-25's docker host).
     ("outpost", "separate_agent"): (
-        "packages/adapters/tests/test_outpost_run_executor.py::test_start_offers_the_run_and_carries_no_token"
+        "packages/outpost/tests/test_runhost_docker.py"
+        "::test_the_agent_runs_in_a_container_of_its_own_or_not_at_all"
     ),
 }
 OFF_ANY_CLUSTER = frozenset({"outpost"})
@@ -150,6 +152,15 @@ def test_only_an_executor_off_any_cluster_is_proved_elsewhere(monkeypatch: pytes
     for proof in PROVED_OFF_CLUSTER.values():
         path, _, test = proof.partition("::")
         assert f"def {test}(" in (root / path).read_text(encoding="utf-8"), f"{proof} does not exist"
+
+
+def test_the_outpost_s_separate_agent_is_proved_where_the_agent_starts() -> None:
+    """`separate_agent` lets `/readiness` and `refuse_unless_separate` count on the agent being apart from
+    the runner's credentials (ADR 0146 §9, ADR 0222). On a person's runner the daemon starts the agent (ADR
+    0240 §10): the proof is a test of its docker host, which fails when the agent shares the runner's
+    container or a native offer is run, never a test of the offer's label, which every runner could ignore."""
+    proof = PROVED_OFF_CLUSTER[("outpost", "separate_agent")]
+    assert proof.startswith("packages/outpost/tests/test_runhost_docker.py::"), proof
 
 
 def test_agent_sandbox_proves_all_five() -> None:

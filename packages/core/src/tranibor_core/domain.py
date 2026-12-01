@@ -356,6 +356,11 @@ class StageJobSpec(Model):
     #: from the run's backend (`tranibor_core.placement.provider_of`). None: no subscription, or a run
     #: placed before placement named it. Only the outpost executor reads it.
     subscription_provider: str | None = None
+    #: What the project's policy asks of the place that runs the agent (`sandbox.runtime`: `default`, `gvisor`
+    #: or `kata`), apart from the deployment's class (`runtime_class`), which is what the platform's pods run
+    #: under. Only the outpost executor reads it: a person's machine has no runtime class, and a run whose
+    #: policy requires one is offered nowhere (ADR 0240 §10).
+    sandbox_runtime: str = "default"
 
 
 #: The reason of a run that waited past its queue bound and never started (`ExecStatus.reason`, and the

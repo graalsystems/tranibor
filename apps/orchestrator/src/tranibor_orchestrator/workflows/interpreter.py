@@ -72,6 +72,12 @@ BUDGET_NEVER_RETRIES = "budget-never-retries"
 #: their runner; replay once the plan resets). Asked only for such a result: no history before this marker
 #: holds the question, and one recorded before it retried the stage as a failed attempt, as it replays.
 SUBSCRIPTION_NEVER_RETRIES = "subscription-never-retries"
+#: A run queued at its start (an offer waiting for its person's runner, a Job waiting for a slot) is awaited
+#: for its queue bound (`QUEUE_MAX_MINUTES`) on top of its budget (S89-17, ADR 0240 §6). Before this marker
+#: `await_run` had the budget's time only: an offer to a laptop asleep longer than that ended with the
+#: activity's timeout and a failed interpreter, never `queue_timeout` at its bound. Asked only for a run
+#: queued at its start: a history recorded before the marker replays its shorter timeouts.
+AWAIT_RUN_COVERS_ITS_QUEUE = "await-run-covers-its-queue"
 #: The same failure on two consecutive attempts of a stage escalates instead of retrying (S27-07):
 #: a third identical attempt would cost the same and fail the same.
 IDENTICAL_FAILURE_ESCALATES = "identical-failure-escalates"

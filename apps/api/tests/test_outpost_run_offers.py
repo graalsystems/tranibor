@@ -35,7 +35,7 @@ async def ada(client: AsyncClient, org: str) -> str:
     return ADA
 
 
-def _spec(run: runs_kit.PersonalRun, owner_id: str | None = None) -> Any:
+def _spec(run: runs_kit.PersonalRun, owner_id: str | None = None, api_url: str = API_URL) -> Any:
     import tranibor_contracts
     from tranibor_contracts import StageInput
     from tranibor_core.domain import StageJobSpec
@@ -47,7 +47,7 @@ def _spec(run: runs_kit.PersonalRun, owner_id: str | None = None) -> Any:
         project_slug=run.project_slug,
         namespace="tranibor",
         runner_image="registry.example/tranibor-runner:1.0",
-        api_url=API_URL,
+        api_url=api_url,
         run_token="",
         stage_input=step,
         environment="test",
@@ -113,6 +113,7 @@ async def test_cancel_withdraws_and_the_claiming_machine_is_told(client: AsyncCl
 async def test_never_another_person_s_runner(client: AsyncClient, org: str) -> None:
     """Bob has a runner and Ada has none: Ada's run is refused, never offered to Bob's machine; and the
     service refuses an offer whose work owner is not the runner's owner (ADR 0240 §8)."""
+    from tranibor_adapters.executor import outpost_runs as outpost_executor
     from tranibor_adapters.executor.outpost_runs import RunNotOffered
     from tranibor_api.db.session import session_scope
     from tranibor_api.services import outpost_runs
@@ -128,6 +129,7 @@ async def test_never_another_person_s_runner(client: AsyncClient, org: str) -> N
     with pytest.raises(RunNotOffered) as refused:
         await _executor().start(_spec(adas))
     assert refused.value.code == NO_RUNNER and "ada has no runner" in str(refused.value)
+    assert NO_RUNNER == outpost_executor.NO_RUNNER, "the fake's word is the platform's (ADR 0005)"
     async with session_scope(orgs="*") as session:
         with pytest.raises(outpost_runs.NotOffered) as not_offered:
             await outpost_runs.offer_run(
@@ -144,6 +146,65 @@ async def test_never_another_person_s_runner(client: AsyncClient, org: str) -> N
                 max_minutes=30,
             )
     assert not_offered.value.reason == outpost_runs.NOT_WORK_OWNER
+
+
+@pytest.mark.parametrize(
+    ("api_url", "doors", "environment", "refused"),
+    [
+        # The cluster's own address, the chart's default callback: no run door, and in the clear.
+        ("http://tranibor-api:8000/api/v1/internal", [], "prod", True),
+        ("https://tranibor-api.tranibor.svc/api/v1/internal", [], "prod", True),
+        # A run door over TLS, named or under a wildcard.
+        ("https://runs.example.com/api/v1/internal", ["runs.example.com"], "prod", False),
+        ("https://eu.runs.example.com/api/v1/internal", ["*.runs.example.com"], "prod", False),
+        ("https://RUNS.example.com./api/v1/internal", ["runs.example.com"], "staging", False),
+        # A run door in the clear: only on a personal installation's `runs` network, one machine's.
+        ("http://runs.example.com/api/v1/internal", ["runs.example.com"], "prod", True),
+        ("http://edge:8080/api/v1/internal", ["127.0.0.1", "localhost", "edge"], "personal", False),
+        ("http://edge:8080/api/v1/internal", ["127.0.0.1", "localhost"], "personal", True),
+        # The runner's own machine: no network carries the token.
+        ("http://127.0.0.1:8700/api/v1/internal", [], "prod", False),
+        ("http://localhost:8000/api/v1/internal", [], "test", False),
+        ("http://[::1]:8000/api/v1/internal", [], "test", False),
+        # Not an address a runner calls at all.
+        ("ftp://runs.example.com/", ["runs.example.com"], "prod", True),
+    ],
+)
+def test_a_runner_is_sent_to_a_run_door_only(
+    api_url: str, doors: list[str], environment: str, refused: bool
+) -> None:
+    """ADR 0240 §12: a person's runner calls the run's API at a run door (`TRANIBOR_RUN_DOOR_HOSTS`), never at
+    the cluster's own address, which a laptop's network may resolve to anyone; over TLS, but on a personal
+    installation's `runs` network or the runner's own loopback, where no network carries the run token."""
+    from tranibor_api.services.outpost_runs import run_door_refusal
+
+    said = run_door_refusal(api_url, doors=doors, environment=environment)
+    assert (said is not None) == refused, said
+
+
+async def test_an_offer_to_the_cluster_s_own_address_is_never_placed(
+    client: AsyncClient, ada: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The callback a hosted deployment gives its pods (`http://tranibor-api:8000`) is not offered to a
+    laptop: the run token minted at the claim would go there in the clear. The run is refused, nothing is
+    written; a run door named by the deployment is offered."""
+    from tranibor_adapters.executor.outpost_runs import RunNotOffered
+    from tranibor_api.db.models import OutpostRun
+    from tranibor_api.services.outpost_runs import NO_RUN_DOOR
+
+    await runs_kit.runner_daemon(client)
+    run = await runs_kit.a_run_of()
+    with pytest.raises(RunNotOffered) as refused:
+        await _executor().start(_spec(run, api_url="http://tranibor-api:8000/api/v1/internal"))
+    assert refused.value.code == NO_RUN_DOOR and "TRANIBOR_RUN_DOOR_HOSTS" in str(refused.value)
+    runner = await runs_kit.runner_of(run.owner_id)
+    assert await kit.rows_of(runner.slug, OutpostRun) == [], "nothing is written for a laptop to claim"
+
+    kit.configure(monkeypatch, run_door_hosts='["runs.example.com"]')
+    await _executor().start(_spec(run, api_url="https://runs.example.com/api/v1/internal"))
+    assert (
+        await runs_kit.offer_row(run.id, run.owner_id)
+    ).api_url == "https://runs.example.com/api/v1/internal"
 
 
 def test_the_platform_builds_the_executor_over_its_port(monkeypatch: pytest.MonkeyPatch) -> None:

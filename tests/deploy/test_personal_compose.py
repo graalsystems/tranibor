@@ -1154,6 +1154,26 @@ def test_the_workers_place_runs_at_the_outpost_and_hand_them_the_edge(
     assert not settings.fakes
 
 
+def test_the_workers_offer_runs_at_a_run_door(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The workers place each offer (`DatabaseRunOffers`, over `services.outpost_runs.offer_run`), which
+    refuses an address no run door names (ADR 0240 §12): the run doors the API opens are the workers' too,
+    or every run of the person's runner is refused `no_run_door`."""
+    from tranibor_api.services.outpost_runs import run_door_refusal
+
+    _environment_of(WORKER, monkeypatch)
+    callback = f"{OrchestratorSettings(_env_file=None).callback_url}/api/v1/internal"
+    seen_by_the_workers = Settings(_env_file=None)
+    assert (
+        run_door_refusal(
+            callback, doors=seen_by_the_workers.run_door_hosts, environment=seen_by_the_workers.env
+        )
+        is None
+    ), f"the workers would refuse to send a runner to {callback}"
+    assert set(seen_by_the_workers.run_door_hosts) == set(_api_settings(monkeypatch).run_door_hosts), (
+        "one list of run doors, the API's and the workers'"
+    )
+
+
 def test_the_workers_name_no_proxy_a_person_s_runner_would_drop(monkeypatch: pytest.MonkeyPatch) -> None:
     """An offer carries a proxy on the runner's own loopback only (`tranibor_core.offer_environment`): the
     platform writes no other and the daemon drops any other. A proxy the workers' settings name for runs

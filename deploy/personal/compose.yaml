@@ -103,6 +103,10 @@ x-platform-env: &platform-env
   TRANIBOR_API_URL: ${TRANIBOR_PUBLIC_URL:-http://127.0.0.1:${TRANIBOR_LOOPBACK_PORT:-8700}}
   # What runs call back: the edge's loopback listener, by its name on the `runs` network (the run door).
   TRANIBOR_INTERNAL_API_URL: http://edge:8080
+  # The run doors (ADR 0144): where the run's API answers (the computer's loopback and the edge's name on
+  # `runs`; under any public name, the relay's, it answers 404), and the only addresses the workers send a
+  # person's runner to (ADR 0240 §12).
+  TRANIBOR_RUN_DOOR_HOSTS: '["127.0.0.1", "localhost", "edge"]'
   TRANIBOR_GATEWAY_URL: http://litellm:4000
   TRANIBOR_GATEWAY_MASTER_KEY: ${TRANIBOR_GATEWAY_MASTER_KEY:?missing from secrets.env (tranibor local init, then --env-file)}
   TRANIBOR_OBJECT_STORE_URL: s3://tranibor
@@ -231,9 +235,7 @@ services:
       TRANIBOR_OUTPOSTS: "on"
       TRANIBOR_OUTPOSTS_DOOR_URL: ${TRANIBOR_OUTPOSTS_DOOR_URL:-http://edge:8080}
       TRANIBOR_OUTPOSTS_DOOR_SIGNING_KEY: ${TRANIBOR_OUTPOSTS_DOOR_SIGNING_KEY:?missing from secrets.env (tranibor local init, then --env-file)}
-      # The run's API answers where runs call (ADR 0144): the computer's loopback and the edge's name on
-      # `runs`; under any public name (the relay's) it answers 404.
-      TRANIBOR_RUN_DOOR_HOSTS: '["127.0.0.1", "localhost", "edge"]'
+      # The run's API answers at the run doors only (`TRANIBOR_RUN_DOOR_HOSTS`, above).
       TRANIBOR_INTERNAL_API_GUARD: enforce
       # The edge is the one proxy in front of the API; on the relay door it gives the phone's address.
       TRANIBOR_TRUSTED_PROXY_HOPS: "1"

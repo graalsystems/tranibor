@@ -15,12 +15,22 @@ mints none for it, because it declares `claim` (`start_run`).
 - `logs` points at the run's journal: the platform reads nothing of that machine but what its runner posts.
 
 Its capabilities are `queue` (an offer waits without anything running), `claim` (the token is the claim's)
-and `separate_agent` (the docker mode starts the agent in a container of its own, ADR 0240 §10); a run under
-`container` is offered as such, and the runner honours it or does not claim it.
+and `separate_agent` (the docker mode starts the agent in a container of its own, ADR 0240 §10). Every run is
+offered as `container`, whatever the deployment's setting or its opt-out: a machine claims it only in docker
+mode (`outposts/runs.py`, `ISOLATION_OF_MODE`), whose host refuses anything else
+(`tranibor_outpost.runhost_docker`). Native mode is placed under the organisation's policy (S89-51), never
+here. What a laptop cannot honour (a remote agent, a hosted agent's container, a job, an agent in an image of
+its own, a `sandbox.runtime` of `gvisor` or `kata`) is offered nowhere: placement refuses most of it first,
+and `start` refuses all of it, for a run that reaches it unplaced (a job is never placed) or whose policy
+changed since its placement.
 
 The port is the platform's (`tranibor_api.services.outpost_run_offers.DatabaseRunOffers`, over the door's
-`outpost_runs`) or the scriptable `FakeRunOffers`: the adapters know nothing of the API's tables. The
-executor sits behind `RoutingExecutor` like any other, routed by its kind (`outpost`).
+`outpost_runs`) or the scriptable `FakeRunOffers`: the adapters know nothing of the API's tables. In phase A
+the executor is a deployment's own (the personal installation's, ADR 0242) or a project's runtime: no build
+path puts it behind `RoutingExecutor` beside the platform's executor, and a run placed on a runner where the
+executor is the platform's is refused at its start (`subscription_needs_personal_runner`), never run there.
+`RoutingExecutor` delegates to it by its kind (`outpost`) when a test builds one; routing a hosted
+deployment's runs between the two waits for personal runners on a hosted deployment (S89-86).
 """
 
 from __future__ import annotations
@@ -34,6 +44,7 @@ from tranibor_contracts import ExecutorKind, StageInput
 from tranibor_contracts.enums import SubscriptionProvider
 from tranibor_core.agent_isolation import SEPARATE_AGENT
 from tranibor_core.domain import QUEUE_TIMEOUT, ExecRef, ExecStatus, StageJobSpec
+from tranibor_core.placement import RUNTIMES_NOT_ON_A_RUNNER
 from tranibor_core.production import ENVIRONMENT_VARIABLE
 
 from ..base import CLAIM
@@ -54,7 +65,11 @@ RUNNER_LEASE_LOST: Final = "runner_lease_lost"
 
 #: Why `start` offered nothing: the run has no work owner (a shared project's, ADR 0240 §8).
 NO_WORK_OWNER: Final = "no_work_owner"
-#: ... or it asks for what a person's runner does not run: a remote agent (A2A) or a hosted agent's container.
+#: ... or its work owner has no runner in the run's organisation: the port's word, the fake's as the
+#: platform's (`DatabaseRunOffers`, ADR 0005).
+NO_RUNNER: Final = "no_runner"
+#: ... or it asks for what a person's runner does not run: a remote agent (A2A), a hosted agent's container, a
+#: job, an agent in an image of its own, a runtime class, the agent beside the runner.
 NOT_FOR_A_RUNNER: Final = "not_for_a_runner"
 
 #: The separator of an outpost run's reference: `<outpost id>/<run id>`. The orchestrator keeps the reference
@@ -203,7 +218,10 @@ class OutpostRunExecutor:
 
     @staticmethod
     def _step_a_runner_runs(spec: StageJobSpec) -> StageInput:
-        """The step, when a person's runner can run it; `RunNotOffered` otherwise."""
+        """The step, when a person's runner can run it; `RunNotOffered` otherwise. Placement refuses most of
+        these steps before any model or money (`tranibor_core.placement.not_for_a_runner`); this is the last
+        gate, for a run that reaches the executor unplaced (a job, a run prepared before placement was
+        recorded) or whose policy changed after it was placed."""
         step = spec.stage_input
         if step is None:
             raise RunNotOffered(
@@ -223,6 +241,32 @@ class OutpostRunExecutor:
                 "a hosted agent's container is not offered to a person's runner: it runs beside the "
                 "platform's runner only",
             )
+        if step.job is not None:
+            raise RunNotOffered(
+                NOT_FOR_A_RUNNER,
+                "a job is not offered to a person's runner: it calls no model, and a runner runs "
+                "subscription runs only, whose environment holds the person's sign-in (ADR 0240 §9)",
+            )
+        if step.agent.image or spec.agent_image:
+            raise RunNotOffered(
+                NOT_FOR_A_RUNNER,
+                "an agent written in code, in an image the operator named (ADR 0063), is not offered to a "
+                "person's runner: an offer carries no image, and the runner would start it in its own",
+            )
+        if spec.sandbox_runtime in RUNTIMES_NOT_ON_A_RUNNER:
+            raise RunNotOffered(
+                NOT_FOR_A_RUNNER,
+                f"the policy's `sandbox.runtime` is `{spec.sandbox_runtime}`: a person's machine has no such "
+                "runtime class, and the run is not offered there without it (ADR 0240 §10)",
+            )
+        if spec.agent_isolation != "container":
+            raise RunNotOffered(
+                NOT_FOR_A_RUNNER,
+                "a person's runner runs the agent in a container of its own (docker mode, ADR 0240 §10): its "
+                "native mode, the agent beside the runner, is placed under the organisation's "
+                "`sandbox.personal_runner.native` only (S89-51), never under the deployment's "
+                "TRANIBOR_AGENT_ISOLATION",
+            )
         if not spec.work_owner_user_id:
             raise RunNotOffered(
                 NO_WORK_OWNER,
@@ -233,7 +277,11 @@ class OutpostRunExecutor:
 
     async def start(self, spec: StageJobSpec) -> ExecRef:
         """Offer the run; start nothing, mint nothing. Replayable: a second start meets the first offer."""
-        refuse_unless_separate(str(self.kind), self.capabilities, spec)
+        # The deployment's opt-out (`TRANIBOR_AGENT_ISOLATION=none-accepted`) accepts the platform's own
+        # executors, never a member's laptop (ADR 0240 §10 and its amended ADR 0222 §2): it is not read here.
+        refuse_unless_separate(
+            str(self.kind), self.capabilities, spec.model_copy(update={"agent_isolation_accepted": False})
+        )
         step = self._step_a_runner_runs(spec)
         seen = await self.offers.offer(
             RunOffer(
@@ -289,6 +337,7 @@ __all__ = [
     "EXPIRED",
     "LOST",
     "NOT_FOR_A_RUNNER",
+    "NO_RUNNER",
     "NO_WORK_OWNER",
     "OFFERED",
     "OFFER_STATES",

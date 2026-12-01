@@ -26,6 +26,7 @@ from typing import Any
 
 import pytest
 from tranibor_adapters.executor import local_docker
+from tranibor_adapters.executor.separate_agent import AGENT_UID
 from tranibor_contracts.enums import SubscriptionProvider
 from tranibor_contracts.outpost import OutpostRun, OutpostRunsPolicy
 from tranibor_outpost import runhost_docker
@@ -277,6 +278,30 @@ async def test_signing_out_removes_the_ended_runs_that_still_hold_the_token(tmp_
             await forget_subscription_copies(docker=str(docker.path))
     finally:
         del os.environ["FAKE_DOCKER_DOWN"]
+
+
+async def test_the_agent_runs_in_a_container_of_its_own_or_not_at_all(tmp_path: Path) -> None:
+    """The outpost executor's `separate_agent` (S89-17, ADR 0146 §9, ADR 0240 §10), where it holds: the
+    daemon's docker host starts a `container` offer's agent in a container of its own, beside the runner's
+    and not in it (its network namespace only, another user, read-only, none of the run's secrets), and
+    refuses a `process` offer before Docker is asked anything."""
+    docker = Docker(tmp_path / "docker")
+    host = DockerRunHost(image="registry.example/runner:1", network=NETWORK, docker=str(docker.path))
+    run = _offer()
+    await host.start(run, _environment(tmp_path, run))
+
+    runner, agent = docker.runs()
+    name = runner["argv"][runner["argv"].index("--name") + 1]
+    apart = agent["argv"]
+    assert apart[apart.index("--name") + 1] != name, "the agent's container is not the runner's"
+    assert apart[apart.index("--network") + 1] == f"container:{name}"
+    assert "--read-only" in apart and apart[apart.index("--user") + 1].startswith(f"{AGENT_UID}:")
+    assert agent["env"] == dict.fromkeys(WATCHED), "the agent's container is given no secret"
+
+    native = _offer("run-native", isolation="process")
+    with pytest.raises(ValueError, match="docker"):
+        await host.start(native, _environment(tmp_path, native))
+    assert len(docker.runs()) == 2, "a `process` offer starts nothing"
 
 
 async def test_the_host_refuses_a_native_offer(tmp_path: Path) -> None:

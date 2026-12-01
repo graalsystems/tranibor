@@ -34,12 +34,14 @@ This module is imported by the door: it imports nothing that reaches an organisa
 
 from __future__ import annotations
 
+import ipaddress
 import json
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Any, Final
+from urllib.parse import urlsplit
 
 from pydantic import ValidationError
 from sqlalchemy import func, select, update
@@ -51,10 +53,12 @@ from tranibor_contracts.outpost import MAX_SEALED_RUN_BYTES, RunIsolation
 from tranibor_contracts.outpost import OutpostRun as OfferPlaintext
 from tranibor_core import utcnow
 from tranibor_core.offer_environment import OFFER_VARIABLES, refused_offer_variables
+from tranibor_core.production import is_personal
 from tranibor_core.redaction import redact
 from tranibor_core.run_closure import OPEN_RUN_STATUSES, close_run
 from tranibor_core.subscription_credentials import SUBSCRIPTION_VARIABLES, shapes_in
 
+from ..config import get_settings
 from ..db.models import AgentSessionRecord, Outpost, OutpostRun, Project, Run
 from ..db.session import in_outpost_scope
 from ..logging import get_logger
@@ -101,6 +105,63 @@ SECRET: Final = "secret"  # noqa: S105 - a reason, not a secret
 ENV_NOT_ALLOWED: Final = "env_not_allowed"
 TOO_LARGE: Final = "too_large"
 ID_TAKEN: Final = "id_taken"
+NO_RUN_DOOR: Final = "no_run_door"
+
+#: The names of the runner's own machine: a run's API there is reached over no network.
+_LOOPBACK_NAMES: Final = frozenset({"localhost"})
+
+
+def _on_the_runner_s_machine(host: str) -> bool:
+    if host in _LOOPBACK_NAMES:
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def _named(host: str, doors: Iterable[str]) -> bool:
+    """`host` is one of `doors` (`TRANIBOR_RUN_DOOR_HOSTS`; a leading `*.` names every sub-domain)."""
+    for entry in doors:
+        door = entry.strip().lower().rstrip(".")
+        if host == door or (door.startswith("*.") and host.endswith(door[1:])):
+            return True
+    return False
+
+
+def run_door_refusal(api_url: str, *, doors: Iterable[str], environment: str | None) -> str | None:
+    """Why a person's runner may not be told to call the run's API at `api_url`, None when it may (ADR 0240
+    §12, ADR 0144). The runner calls back from the person's own network, which the platform does not know:
+
+    - a run door (`TRANIBOR_RUN_DOOR_HOSTS`), never the cluster's own address (the chart's callback,
+      `http://tranibor-api:8000`), which a laptop's network may resolve to anyone (a search domain, LLMNR,
+      mDNS), and which would receive the run token minted at the claim;
+    - over TLS, but in a personal installation, whose `runs` network is a Docker network of one machine;
+    - or the runner's own machine (a loopback address), which no network carries.
+
+    The sentence names the host and the setting, never the run's token or anything of the offer."""
+    parts = urlsplit(api_url.strip())
+    try:
+        host = (parts.hostname or "").lower().rstrip(".")
+    except ValueError:
+        host = ""
+    if parts.scheme not in {"http", "https"} or not host:
+        return "the run's API address is no `http(s)://` address a runner can call"
+    if _on_the_runner_s_machine(host):
+        return None
+    if not _named(host, doors):
+        return (
+            f"the run's API is at `{host}`, which is no run door (TRANIBOR_RUN_DOOR_HOSTS, the chart's "
+            "`runDoor.hostnames`): a person's runner calls the run's API at a run door only, never at the "
+            "cluster's own address, which its network may resolve to anyone (ADR 0240 §12)"
+        )
+    if parts.scheme != "https" and not is_personal(environment):
+        return (
+            f"the run door `{host}` is reached over plain HTTP: outside a personal installation, whose "
+            "`runs` network is one machine's, the run token minted at the claim would cross the person's "
+            "network in the clear (ADR 0240 §12)"
+        )
+    return None
 
 
 class NotOffered(Exception):  # noqa: N818 - a decision at placement, not a failure
@@ -317,16 +378,12 @@ async def offer_run(  # noqa: PLR0913 - one offer is these facts, keyword-only
     revoked, when the offer is not a subscription run (an offer carries no gateway key in phase A,
     ADR 0240 §9), when the outpost's owner is not the run's work owner or the work is not theirs
     (`not_work_owner`: a stage's run of their personal space, `project_id` required; a turn of a
-    conversation they opened; ADR 0240 §8, §11), when its plaintext is not the contract's, when its
-    environment carries a secret or a variable an offer does not carry (`tranibor_core.offer_environment`),
-    when it would weigh more than the door carries, or when its id is another offer's."""
+    conversation they opened; ADR 0240 §8, §11), when its `api_url` is no run door the runner may call
+    (`no_run_door`, `run_door_refusal`), when its plaintext is not the contract's, when its environment
+    carries a secret or a variable an offer does not carry (`tranibor_core.offer_environment`), when it
+    would weigh more than the door carries, or when its id is another offer's."""
     if outpost.owner_user_id is None:
         raise NotOffered(NOT_PERSONAL, f"`{outpost.slug}` is an organisation's outpost: it takes no run")
-    if work_owner_user_id != outpost.owner_user_id:
-        raise NotOffered(
-            NOT_WORK_OWNER,
-            f"`{outpost.slug}` is not the work owner's runner: a run goes to its work owner's only",
-        )
     if outpost.status == OutpostStatus.REVOKED.value:
         raise NotOffered(REVOKED, f"`{outpost.slug}` is revoked: no machine of it will claim a run")
     if RunCredential(credential) is not RunCredential.SUBSCRIPTION:
@@ -340,6 +397,10 @@ async def offer_run(  # noqa: PLR0913 - one offer is these facts, keyword-only
         raise NotOffered(INVALID, "a conversation turn's offer names the subject of its token (`turn-…`)")
     if queue_minutes < 1:
         raise NotOffered(INVALID, "an offer waits one minute at least")
+    settings = get_settings()
+    door_refused = run_door_refusal(api_url, doors=settings.run_door_hosts, environment=settings.env)
+    if door_refused is not None:
+        raise NotOffered(NO_RUN_DOOR, door_refused)
     await _refuse_another_persons_work(
         session,
         outpost,
@@ -574,6 +635,7 @@ __all__ = [
     "ENV_NOT_ALLOWED",
     "LOST_REASON",
     "NOT_WORK_OWNER",
+    "NO_RUN_DOOR",
     "TOKEN_MARGIN_MINUTES",
     "Load",
     "NotOffered",
@@ -585,6 +647,7 @@ __all__ = [
     "lose_held",
     "offer_run",
     "plaintext",
+    "run_door_refusal",
     "status",
     "sweep_outpost",
     "withdraw",

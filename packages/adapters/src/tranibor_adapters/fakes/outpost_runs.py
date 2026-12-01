@@ -15,7 +15,7 @@ from ..executor.outpost_runs import (
     ENDED,
     EXPIRED,
     LOST,
-    NO_WORK_OWNER,
+    NO_RUNNER,
     OFFERED,
     OfferSeen,
     RunNotOffered,
@@ -50,7 +50,7 @@ class FakeRunOffers:
             return self.offers[offer.run_id]
         outpost_id = self._runner_of(offer.work_owner_user_id)
         if outpost_id is None:
-            raise RunNotOffered(NO_WORK_OWNER, f"{offer.work_owner_user_id} has no runner")
+            raise RunNotOffered(NO_RUNNER, f"{offer.work_owner_user_id} has no runner")
         seen = OfferSeen(
             outpost_id=outpost_id,
             run_id=offer.run_id,

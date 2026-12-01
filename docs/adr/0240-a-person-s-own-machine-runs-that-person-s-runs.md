@@ -292,6 +292,17 @@ guarantee (ADR 0101).
 - Stories S89-08, S89-15 to S89-18, S89-25, S89-34 to S89-39 and S89-51 to S89-55 build it. This record proves
   nothing; each guarantee above names the test that will hold it.
 
+## Amendment, 2026-12-01: in phase A the executor is a deployment's or a project's own (S89-17)
+
+6 says the executor sits behind `RoutingExecutor` beside the platform's. No build path does that in phase A:
+the executor is the personal installation's only one (ADR 0242) or a project's `runtime: outpost` connector,
+and a run placed on a runner where the deployment's executor is the platform's is refused at its start
+(`subscription_needs_personal_runner`), never run there. Routing a hosted deployment's runs between the two
+waits for personal runners on a hosted deployment (S89-86) and the run door they call (12, S65-02). What 6
+asks of a routing executor holds already: `start_run` asks it which of its two would take the run
+(`capabilities_to_start`), and mints no token and no key when that one claims. Held by
+`apps/orchestrator/tests/test_start_run_on_outpost.py::test_behind_a_routing_executor_the_executor_that_takes_the_run_decides`.
+
 ## Not proved
 
 This record is the decision; it proves nothing. No run has executed on a real laptop: sleep, Docker Desktop's

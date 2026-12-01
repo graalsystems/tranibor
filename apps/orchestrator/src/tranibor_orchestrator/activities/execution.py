@@ -289,6 +289,9 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
                 "executor_ref": run.executor_ref,
                 "kind": run.executor_kind,
                 "reused": True,
+                # Still waiting where the first start left it (an offer nobody claimed yet): the workflow
+                # gives the wait its queue bound on this answer too.
+                "queued": run.status == "queued",
                 "capabilities": capabilities,
             }
         try:
@@ -324,6 +327,8 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
             stage_input=stage_input.model_copy(update={"gateway_key": None}),
             timeout_minutes=stage_input.budget.max_minutes + 10,
             runtime_class=pod_runtime,
+            # What the policy asks of the place, apart from the deployment's class: a runner has no class.
+            sandbox_runtime=str(bundle.policy.sandbox.runtime),
             env=runner_environment(settings, _runner_namespace(settings, bundle.slug)),
             labels=wire.labels_with_former(
                 {
@@ -349,6 +354,8 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
         try:
             # Where it was placed or not at all, before any key is minted (ADR 0240 §9, ADR 0241 §2).
             _refuse_another_place(bundle.adapters.executor, spec, run)
+            # The executor that takes THIS run claims it at a person's runner (ADR 0240 §4): no token, no key.
+            claims = CLAIM in _capabilities_to_start(bundle.adapters.executor, spec)
         except ConfigurationError as refusal:
             await _fail_run_on_configuration(session, bundle, run, payload, stage_input.run_id, refusal)
             raise ApplicationError(
@@ -357,10 +364,12 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
         # A remote agent's access token (ADR 0062): exchanged from the organisation's credential,
         # short-lived, for the run's Secret only. The provider rotates the refresh token at every
         # exchange: the new one is committed BEFORE the executor starts, so that a failure after
-        # this line cannot lose it.
+        # this line cannot lose it. A run offered to a person's runner gets no gateway key: the runner runs
+        # subscription runs only and an offer carries none (ADR 0240 §9), and a live key would wait, with
+        # the budget it holds, for a laptop that may sleep for hours (ADR 0240, consequences).
         spec = spec.model_copy(
             update={
-                "gateway_key": await _gateway_key(session, bundle, run, stage_input),
+                "gateway_key": None if claims else await _gateway_key(session, bundle, run, stage_input),
                 "remote_token": await mint_remote_token(session, bundle.project.org_id, stage_input),
             }
         )
@@ -371,7 +380,7 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
         try:
             # A run claimed by the place that runs it has its token minted at that claim, never here (ADR 0240
             # §4): a token minted now would wait, valid, for a laptop that may sleep for hours.
-            if CLAIM not in _capabilities_to_start(bundle.adapters.executor, spec):
+            if not claims:
                 spec = spec.model_copy(update={"run_token": _run_token(bundle, stage_input)})
             # The executor's call is external (Kubernetes, Tekton, a cloud, a token exchange): the session
             # holds no pooled connection across it (#2311, as #1354 did for the API's tool calls). What was
@@ -390,10 +399,10 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
         # An executor that can queue (`queue`) may have created the run WITHOUT a pod, because the
         # concurrency cap was reached. Marking it "running" would make the board, the run page and
         # the measures lie: nothing runs. So it is asked for its state, and only those that can
-        # answer are asked.
+        # answer are asked: the executor that took THIS run, behind a routing one too.
         in_queue = False
         queue_reason = ""
-        if "queue" in getattr(bundle.adapters.executor, "capabilities", frozenset()):
+        if "queue" in capabilities:
             state = await bundle.adapters.executor.status(ref)
             in_queue = state.state == "pending" and bool(state.message)
             queue_reason = state.message if in_queue else ""
@@ -493,6 +502,30 @@ async def await_run(payload: dict[str, Any]) -> dict[str, Any]:
         return outcome
 
 
+#: What `await_run` heartbeats of its time in the queue, read back by its next attempt.
+QUEUED_DETAIL = "in_queue_s"
+#: The same, as an attempt of an earlier release heartbeated it.
+_QUEUED_DETAIL_BEFORE = "en_file_s"  # lang: fr-ok - a heartbeat of an attempt in flight at the upgrade
+
+
+def _queued_before() -> float:
+    """The seconds the previous attempt of this wait counted in the queue (its last heartbeat), 0 for a first
+    attempt or outside an activity. Without it every retry (a worker restarted, a heartbeat missed) started
+    the queue's bound over, and an offer to a sleeping laptop was never withdrawn at its bound
+    (ADR 0240 §6)."""
+    try:
+        details = activity.info().heartbeat_details
+    except RuntimeError:
+        return 0.0
+    last = details[-1] if details else None
+    if not isinstance(last, dict):
+        return 0.0
+    counted = last.get(QUEUED_DETAIL, last.get(_QUEUED_DETAIL_BEFORE))
+    if not isinstance(counted, int | float):
+        return 0.0
+    return max(0.0, float(counted))
+
+
 async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
     """Wait for the end of the run, with heartbeat and clean cancellation (S1-03)."""
     settings = get_settings()
@@ -506,7 +539,8 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
         minutes=float(payload.get("queue_timeout_minutes", QUEUE_MAX_MINUTES))
     ).total_seconds()
     waited = 0.0
-    in_queue = 0.0
+    # A retried attempt goes on from what the last one counted in the queue: the bound is the run's.
+    in_queue = _queued_before()
     interval = float(payload.get("poll_seconds", settings.heartbeat_seconds))
     has_run = False
     lost = 0
@@ -621,8 +655,8 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
         lost = lost + 1 if status.state == "unknown" else 0
         if lost >= LOST_POLLS:
             return await _lost_run(payload["project_id"], run_id, ref, status)
-        with contextlib.suppress(RuntimeError):  # hors contexte Temporal (tests unitaires)
-            activity.heartbeat({"run_id": run_id, "waited_s": waited, "en_file_s": in_queue})
+        with contextlib.suppress(RuntimeError):  # outside an activity (unit tests)
+            activity.heartbeat({"run_id": run_id, "waited_s": waited, QUEUED_DETAIL: in_queue})
         await asyncio.sleep(interval)
         if status.state == "pending" and not has_run:
             in_queue += interval

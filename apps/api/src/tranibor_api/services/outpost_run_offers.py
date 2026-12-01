@@ -27,7 +27,7 @@ from typing import Final
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from tranibor_adapters.executor.outpost_runs import OfferSeen, RunNotOffered, RunOffer
+from tranibor_adapters.executor.outpost_runs import NO_RUNNER, OfferSeen, RunNotOffered, RunOffer
 from tranibor_contracts.enums import RunCredential
 
 from ..db.models import Outpost, Project, Run, User
@@ -37,9 +37,9 @@ from . import outpost_runs
 
 logger = get_logger("tranibor.outposts.run_offers")
 
-#: Why nothing was offered, beyond `services.outpost_runs`' own reasons.
+#: Why nothing was offered, beyond `services.outpost_runs`' own reasons; `NO_RUNNER` is the port's word, the
+#: fake's as this one's (ADR 0005).
 NO_RUN: Final = "no_run"
-NO_RUNNER: Final = "no_runner"
 
 Sessions = Callable[[], AbstractAsyncContextManager[AsyncSession]]
 

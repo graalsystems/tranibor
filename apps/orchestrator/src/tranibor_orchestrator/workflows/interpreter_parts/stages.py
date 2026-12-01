@@ -30,6 +30,7 @@ with workflow.unsafe.imports_passed_through():
 
 from ..interpreter import (
     ALREADY_FIXED_ON_EVIDENCE,
+    AWAIT_RUN_COVERS_ITS_QUEUE,
     BUDGET_NEVER_RETRIES,
     BUDGET_RESERVATION,
     DECISION_LEDGER,
@@ -58,6 +59,7 @@ class StagesMixin(InterpreterBase):
             )
         key = transition.key
         resumed = await self._resume_suspension(params, key)
+        queued_at_start = False
         if resumed is not None:
             run_id, budget = resumed
             self.current_run = run_id
@@ -120,6 +122,16 @@ class StagesMixin(InterpreterBase):
                 self.current_run = None  # closed `failed` by `start_run`; nothing runs
                 return escalated
             capabilities = list((started or {}).get("capabilities") or [])
+            queued_at_start = bool((started or {}).get("queued"))
+        # A run queued at its start (an offer waiting for its person's runner, a Job waiting for a slot)
+        # waits its queue bound before its budget's time begins (`await_run`, ADR 0240 §6): the activity is
+        # given both, or Temporal ends the wait first and the run never closes at its bound. The condition
+        # first, `patched` next: a history whose run started at once never asks.
+        queue_minutes = (
+            int(stage_activities.QUEUE_MAX_MINUTES)
+            if queued_at_start and workflow.patched(AWAIT_RUN_COVERS_ITS_QUEUE)
+            else 0
+        )
         awaited = await execute_on_its_queue(
             stage_activities.await_run,
             {
@@ -127,10 +139,10 @@ class StagesMixin(InterpreterBase):
                 "run_id": run_id,
                 "timeout_minutes": int(budget["max_minutes"]) + 10,
             },
-            start_to_close_timeout=timedelta(minutes=int(budget["max_minutes"]) + 20),
+            start_to_close_timeout=timedelta(minutes=int(budget["max_minutes"]) + 20 + queue_minutes),
             # GLOBAL bound, all attempts included: without it, twenty resumptions of a
             # two-hour wait would make a ticket that never dies.
-            schedule_to_close_timeout=timedelta(minutes=int(budget["max_minutes"]) + 90),
+            schedule_to_close_timeout=timedelta(minutes=int(budget["max_minutes"]) + 90 + queue_minutes),
             heartbeat_timeout=timedelta(minutes=5),
             retry_policy=POLL_RETRY,
         )

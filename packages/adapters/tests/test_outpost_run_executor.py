@@ -7,12 +7,14 @@ import json
 from typing import Any
 
 import pytest
+import structlog
 import tranibor_contracts
 from tranibor_adapters import build
 from tranibor_adapters.base import CLAIM, EXECUTOR_CAPABILITIES
 from tranibor_adapters.errors import AdapterError, AgentIsolationRefusedError
 from tranibor_adapters.executor.isolation import declared_capabilities
 from tranibor_adapters.executor.outpost_runs import (
+    NO_RUNNER,
     NO_WORK_OWNER,
     NOT_FOR_A_RUNNER,
     RUNNER_LEASE_LOST,
@@ -25,7 +27,7 @@ from tranibor_adapters.fakes.executor import FakeExecutor
 from tranibor_adapters.fakes.outpost_runs import FakeRunOffers
 from tranibor_contracts import ExecutorKind, StageInput
 from tranibor_core.agent_isolation import SEPARATE_AGENT
-from tranibor_core.domain import QUEUE_TIMEOUT, ExecRef, StageJobSpec
+from tranibor_core.domain import QUEUE_TIMEOUT, AgentContainer, ExecRef, StageJobSpec
 
 ADA = "user-ada"
 RUN = "personal-ada-7-t-implement-1"
@@ -33,9 +35,22 @@ RUN = "personal-ada-7-t-implement-1"
 STRAY_TOKEN = "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJydW4ifQ.c2lnbmF0dXJl"
 
 
-def _step(run_id: str = RUN) -> StageInput:
+def _step(run_id: str = RUN, **changes: Any) -> StageInput:
     example = tranibor_contracts.schemas_dir() / "examples" / "stage-input.example.json"
-    return StageInput.model_validate({**json.loads(example.read_text(encoding="utf-8")), "run_id": run_id})
+    step = {**json.loads(example.read_text(encoding="utf-8")), "run_id": run_id}
+    return StageInput.model_validate(step | changes)
+
+
+def _with_agent_image() -> StageInput:
+    """A step whose agent is written in code, in an image the operator named (ADR 0063)."""
+    agent = _step().agent.model_dump(mode="json", exclude_none=True)
+    return _step(agent={**agent, "image": "registry.example/code-agent:1"})
+
+
+def _a_job(image: str | None = None) -> StageInput:
+    """A job's step (ADR 0056): an operator's command, which calls no model, in its own image or the
+    runner's."""
+    return _step(job={"image": image, "command": ["make", "report"]})
 
 
 def _spec(**changes: Any) -> StageJobSpec:
@@ -145,12 +160,30 @@ async def test_logs_point_to_the_runs_journal() -> None:
     assert len(lines) == 1 and f"GET /api/v1/runs/{RUN}/events" in lines[0]
 
 
+#: A hosted agent's container (ADR 0080), as the orchestrator gives one: pinned by digest.
+HOSTED = AgentContainer(image="registry.example/hosted-agent@sha256:" + "0" * 64)
+
+
 @pytest.mark.parametrize(
     ("changes", "code"),
     [
         ({"work_owner_user_id": None}, NO_WORK_OWNER),
         ({"stage_input": None}, NOT_FOR_A_RUNNER),
         ({"remote_token": "a-remote-agent-s-token"}, NOT_FOR_A_RUNNER),
+        # A hosted agent's container runs beside the platform's runner only (ADR 0080).
+        ({"agent_container": HOSTED}, NOT_FOR_A_RUNNER),
+        # A job calls no model, and a runner runs subscription runs only: its command would run beside the
+        # person's sign-in (ADR 0240 §9). Nor can an offer carry the image it names.
+        ({"stage_input": _a_job()}, NOT_FOR_A_RUNNER),
+        ({"stage_input": _a_job("registry.example/a-job:1")}, NOT_FOR_A_RUNNER),
+        # An image the offer cannot carry: the daemon would run the agent in its own runner image.
+        ({"stage_input": _with_agent_image()}, NOT_FOR_A_RUNNER),
+        ({"agent_image": "registry.example/code-agent:1"}, NOT_FOR_A_RUNNER),
+        # A runtime the policy requires, which a person's machine has no class for (ADR 0240 §10).
+        ({"sandbox_runtime": "gvisor"}, NOT_FOR_A_RUNNER),
+        ({"sandbox_runtime": "kata"}, NOT_FOR_A_RUNNER),
+        # Native mode (the agent beside the runner) waits for S89-51: docker only, whatever the deployment.
+        ({"agent_isolation": "process", "environment": "dev"}, NOT_FOR_A_RUNNER),
     ],
 )
 async def test_start_refuses_what_a_runner_does_not_take(changes: dict[str, Any], code: str) -> None:
@@ -160,10 +193,35 @@ async def test_start_refuses_what_a_runner_does_not_take(changes: dict[str, Any]
     assert refused.value.code == code and offers.asked == []
 
 
+async def test_a_deployment_s_runtime_class_is_not_the_policy_s() -> None:
+    """The deployment's class (`TRANIBOR_RUNNER_RUNTIME_CLASS`) is what its pods run under; a person's
+    machine is no pod, and only the policy's `sandbox.runtime` asks something of the place that runs it."""
+    _, offers, _ = await _offered(runtime_class="gvisor", sandbox_runtime="default")
+    assert len(offers.asked) == 1
+
+
 async def test_a_person_without_a_runner_is_refused() -> None:
+    """The fake says what the platform's port says (`DatabaseRunOffers`, ADR 0005)."""
     offers = FakeRunOffers(runners={})
-    with pytest.raises(RunNotOffered):
+    with pytest.raises(RunNotOffered) as refused:
         await OutpostRunExecutor(offers).start(_spec())
+    assert refused.value.code == NO_RUNNER
+
+
+async def test_the_deployment_s_opt_out_never_offers_a_native_run() -> None:
+    """ADR 0222's variable accepts the platform's own executors, never a member's laptop: the opt-out of a
+    runner's native mode is the organisation's policy, placed by S89-51 (ADR 0240 §10, its amended ADR 0222
+    §2). Until then a run whose agent would share the runner's container is offered nowhere, and no line
+    says it was accepted."""
+    offers = FakeRunOffers()
+    with structlog.testing.capture_logs() as logs, pytest.raises((RunNotOffered, AgentIsolationRefusedError)):
+        await OutpostRunExecutor(offers).start(
+            _spec(agent_isolation="process", agent_isolation_accepted=True, environment="prod")
+        )
+    assert offers.asked == []
+    assert not [log for log in logs if log["event"] == "agent_isolation.none_accepted"], (
+        "the deployment's opt-out was read as a laptop's"
+    )
 
 
 async def test_an_unisolated_agent_in_production_is_refused_before_anything_is_offered() -> None:

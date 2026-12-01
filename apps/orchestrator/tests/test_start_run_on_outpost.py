@@ -11,8 +11,10 @@ These run the real port (`DatabaseRunOffers`, over `services.outpost_runs`) on t
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
+from dataclasses import replace
 from datetime import timedelta
 from typing import Any
 
@@ -20,49 +22,13 @@ import pytest
 from sqlalchemy import select
 
 from .conftest import Fixture
+from .kits.personal_runner import OWNER
+from .kits.personal_runner import ada_s_space_and_runner as _ada_s_space_and_runner
 
 pytestmark = pytest.mark.asyncio
 
-OWNER = "Ada Lovelace"
 #: A token of the platform, whatever its claims: a JWS whose header is base64url JSON.
 JWT_SHAPE = re.compile(r"eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
-
-
-async def _ada_s_space_and_runner(setup: Fixture) -> tuple[str, str]:
-    """The fixture's project made Ada's personal space (ADR 0134), with the policy that places its runs on her
-    runner (`sandbox.personal_runner`, S89-18), and Ada's runner in its organisation (ADR 0240 §1). Returns
-    her id and her runner's."""
-    from tranibor_api.db.models import Outpost, PolicyDef, Project, User
-    from tranibor_api.db.session import session_scope
-    from tranibor_api.services.definitions import policy_model
-
-    async with session_scope() as session:
-        row = (
-            await session.execute(
-                select(PolicyDef).where(
-                    PolicyDef.project_id == setup.project_id, PolicyDef.is_active.is_(True)
-                )
-            )
-        ).scalar_one()
-        policy = policy_model(row).model_dump(mode="json", exclude_none=True)
-        policy["sandbox"]["personal_runner"] = {"placement": "required", "credential": ["subscription"]}
-        row.json_doc = policy
-        ada = User(email="ada@northwind.dev", display_name=OWNER)
-        session.add(ada)
-        await session.flush()
-        project = await session.get(Project, setup.project_id)
-        assert project is not None
-        project.kind, project.owner_user_id = "personal", ada.id
-        runner = Outpost(
-            org_id=project.org_id,
-            slug="personal-0123456789ab",
-            display_name="Ada's runner",
-            capabilities=["runs"],
-            owner_user_id=ada.id,
-        )
-        session.add(runner)
-        await session.flush()
-        return str(ada.id), str(runner.id)
 
 
 async def _prepared(setup: Fixture) -> dict[str, Any]:
@@ -83,10 +49,11 @@ async def _prepared(setup: Fixture) -> dict[str, Any]:
 
 
 async def _started_on_the_runner(
-    setup: Fixture, monkeypatch: pytest.MonkeyPatch
+    setup: Fixture, monkeypatch: pytest.MonkeyPatch, executor: Any = None, **payload: Any
 ) -> tuple[str, dict[str, Any], list[str]]:
-    """Start a run of Ada's space on the outpost executor over the real port. Returns the run's id, what
-    `start_run` returned to the workflow, and the run ids a run token was minted for."""
+    """Start a run of Ada's space on the outpost executor over the real port (or on `executor`, which holds
+    it). Returns the run's id, what `start_run` returned to the workflow, and the run ids a run token was
+    minted for."""
     from tranibor_adapters.executor.outpost_runs import OutpostRunExecutor
     from tranibor_api.services.outpost_run_offers import DatabaseRunOffers
     from tranibor_orchestrator.activities import execution
@@ -99,7 +66,7 @@ async def _started_on_the_runner(
         return "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJydW4ifQ.c2lnbmF0dXJl"
 
     monkeypatch.setattr(execution, "mint_run_token", mint_run_token)
-    setup.adapters.executor = OutpostRunExecutor(DatabaseRunOffers())
+    setup.adapters.executor = executor or OutpostRunExecutor(DatabaseRunOffers())
     plan = await _prepared(setup)
     run_id = str(plan["run_id"])
     started = await activities.start_run(
@@ -108,14 +75,16 @@ async def _started_on_the_runner(
             "work_item_id": setup.work_item_id,
             "run_id": run_id,
             "stage_input": plan["stage_input"],
+            **payload,
         }
     )
     return run_id, started, minted
 
 
-async def _offer(run_id: str, **changes: Any) -> Any:
-    """The run's offer, read (and changed) as the platform under its outpost's name, which the executor's
-    reference keeps: on PostgreSQL a session that names no outpost sees no offer."""
+async def _offer(run_id: str) -> Any:
+    """The run's offer, read as the platform under its outpost's name, which the executor's reference keeps:
+    on PostgreSQL a session that names no outpost sees no offer. Never changed here: what an offer names is
+    written once (`outpost_runs_frozen`)."""
     from tranibor_api.db.models import OutpostRun
     from tranibor_api.db.session import in_outpost_scope, session_scope
 
@@ -123,10 +92,16 @@ async def _offer(run_id: str, **changes: Any) -> Any:
     async with session_scope() as session, in_outpost_scope(session, outpost_id):
         rows = (await session.execute(select(OutpostRun).where(OutpostRun.id == run_id))).scalars().all()
         assert len(rows) == 1, f"{len(rows)} offers for {run_id}"
-        for name, value in changes.items():
-            setattr(rows[0], name, value)
-        await session.flush()
         return rows[0]
+
+
+async def _offers_at(runner_id: str) -> list[Any]:
+    """Every offer written to the runner, read under its name."""
+    from tranibor_api.db.models import OutpostRun
+    from tranibor_api.db.session import in_outpost_scope, session_scope
+
+    async with session_scope() as session, in_outpost_scope(session, runner_id):
+        return list((await session.execute(select(OutpostRun))).scalars().all())
 
 
 async def _run(run_id: str) -> Any:
@@ -245,8 +220,9 @@ async def test_an_offer_past_its_own_bound_closes_the_run_never_admitted(
     setup: Fixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The offer carries the run's queue bound: when it expired first (the orchestrator's count of its polls
-    lags the clock), the run closes `queue_timeout` all the same, never as a bare failure."""
-    from tranibor_core import utcnow
+    lags the clock), the run closes `queue_timeout` all the same, never as a bare failure. The clock moves,
+    not the row: on PostgreSQL what an offer names is written once (`outpost_runs_frozen`)."""
+    from tranibor_api.services import outpost_runs as door
     from tranibor_orchestrator.activities import execution
     from tranibor_orchestrator.activities import stage as activities
 
@@ -255,7 +231,8 @@ async def test_an_offer_past_its_own_bound_closes_the_run_never_admitted(
     offer = await _offer(run_id)
     bound = offer.expires_at.replace(tzinfo=None) - offer.created_at.replace(tzinfo=None)
     assert abs(bound - timedelta(minutes=execution.QUEUE_MAX_MINUTES)) < timedelta(minutes=1), bound
-    await _offer(run_id, expires_at=utcnow() - timedelta(seconds=1))
+    later = offer.expires_at + timedelta(seconds=1)
+    monkeypatch.setattr(door, "utcnow", lambda: later)
 
     awaited = await activities.await_run(
         {"project_id": setup.project_id, "run_id": run_id, "timeout_minutes": 30, "poll_seconds": 0.01}
@@ -265,3 +242,170 @@ async def test_an_offer_past_its_own_bound_closes_the_run_never_admitted(
     assert awaited["result"]["reason"] == "queue_timeout"
     assert (await _offer(run_id)).state == "expired"
     assert (await _run(run_id)).result["reason"] == "queue_timeout"
+
+
+async def test_the_offer_waits_the_run_s_own_queue_bound(
+    setup: Fixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The bound `start_run` is given is the offer's: seven minutes, not the port's six hours."""
+    await _ada_s_space_and_runner(setup)
+    run_id, _, _ = await _started_on_the_runner(setup, monkeypatch, queue_timeout_minutes=7)
+    offer = await _offer(run_id)
+    bound = offer.expires_at.replace(tzinfo=None) - offer.created_at.replace(tzinfo=None)
+    assert abs(bound - timedelta(minutes=7)) < timedelta(seconds=30), bound
+
+
+async def test_an_offer_holds_no_gateway_key(setup: Fixture, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A run waiting for an offline runner holds no key (ADR 0240, consequences): a runner runs subscription
+    runs only and an offer carries none (§9), so none is minted while the offer waits, possibly for hours.
+    Its reservation is S89-19's."""
+    await _ada_s_space_and_runner(setup)
+    await _started_on_the_runner(setup, monkeypatch)
+    assert setup.adapters.gateway.keys == {}, "a live key for a run that may wait hours for a laptop"
+
+
+async def test_behind_a_routing_executor_the_executor_that_takes_the_run_decides(
+    setup: Fixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`start_run` asks a routing executor which of its two would take THIS run (`capabilities_to_start`):
+    a run the routing sends to the outpost executor is placed there, minted no token, and queued for its
+    owner's runner, although the routing's first executor claims nothing and queues nothing."""
+    from tranibor_adapters.executor.outpost_runs import OutpostRunExecutor
+    from tranibor_adapters.executor.routing import RoutingExecutor
+    from tranibor_adapters.fakes.executor import FakeExecutor
+    from tranibor_api.services.outpost_run_offers import DatabaseRunOffers
+    from tranibor_contracts import ExecutorKind
+
+    class _Pool(FakeExecutor):
+        kind = ExecutorKind.AGENT_SANDBOX
+
+    pool = _Pool(capabilities=frozenset())
+    # The run's runner image is not the pool's: the routing sends it to its second executor, the outpost.
+    routing = RoutingExecutor(pool, OutpostRunExecutor(DatabaseRunOffers()), "registry.example/pool:1")
+    _, runner_id = await _ada_s_space_and_runner(setup)
+    run_id, started, minted = await _started_on_the_runner(setup, monkeypatch, executor=routing)
+
+    assert minted == [] and pool.started == []
+    assert started["kind"] == "outpost" and "claim" in started["capabilities"], started
+    assert started["queued"] is True, "the outpost executor's queue, not the pool's"
+    assert (await _offer(run_id)).outpost_id == runner_id
+
+
+async def test_a_retried_wait_keeps_what_it_waited_in_the_queue(
+    setup: Fixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A retried `await_run` (a worker restarted, a heartbeat missed) goes on counting the queue from its last
+    heartbeat: the queue bound is the run's, not each attempt's (ADR 0240 §6)."""
+    from temporalio.testing import ActivityEnvironment
+    from tranibor_orchestrator.activities import execution
+    from tranibor_orchestrator.activities import stage as activities
+
+    await _ada_s_space_and_runner(setup)
+    run_id, _, _ = await _started_on_the_runner(setup, monkeypatch)
+    environment = ActivityEnvironment()
+    waited = execution.QUEUE_MAX_MINUTES * 60 - 0.01
+    environment.info = replace(
+        environment.info,
+        attempt=2,
+        heartbeat_details=[{"run_id": run_id, "waited_s": 0.0, "in_queue_s": waited}],
+    )
+    payload = {"project_id": setup.project_id, "run_id": run_id, "timeout_minutes": 30, "poll_seconds": 0.01}
+
+    awaited = await asyncio.wait_for(environment.run(activities.await_run, payload), timeout=20)
+
+    assert awaited["status"] == "queue_timed_out", awaited
+    assert (await _offer(run_id)).state == "cancelled", "withdrawn at the bound"
+
+
+async def test_the_offer_is_written_with_no_connection_of_start_run_held(
+    setup: Fixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The outpost executor writes its offer in a transaction of its own (`DatabaseRunOffers`): `start_run`
+    has committed and handed its connection back before it is called (#2311), so the two never wait on each
+    other, and what `start_run` wrote of the run is there for the offer's checks to read."""
+    from tranibor_adapters.executor.outpost_runs import OutpostRunExecutor
+    from tranibor_api.db.session import get_engine
+    from tranibor_api.services.outpost_run_offers import DatabaseRunOffers
+
+    executor = OutpostRunExecutor(DatabaseRunOffers())
+    real = executor.start
+    held: list[int] = []
+
+    async def watching(spec: Any) -> Any:
+        held.append(get_engine().pool.checkedout())
+        return await real(spec)
+
+    monkeypatch.setattr(executor, "start", watching)
+    await _ada_s_space_and_runner(setup)
+    run_id, _, _ = await _started_on_the_runner(setup, monkeypatch, executor=executor)
+
+    assert held == [0], "start_run held a pooled connection while the offer was written"
+    assert (await _offer(run_id)).state == "offered"
+
+
+async def test_a_policy_that_asks_a_runtime_class_is_never_offered(
+    setup: Fixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The executor is the last gate (ADR 0240 §10): a policy whose `sandbox.runtime` became `gvisor` after
+    the run was placed on Ada's runner reaches `start_run`, which hands the executor what the policy asks of
+    the place (`sandbox_runtime`), apart from the deployment's class. A person's machine has no such class:
+    the run is refused `not_for_a_runner` and closed, and nothing is written for a machine to claim."""
+    from temporalio.exceptions import ApplicationError
+    from tranibor_adapters.executor.outpost_runs import NOT_FOR_A_RUNNER, OutpostRunExecutor
+    from tranibor_api.db.models import PolicyDef
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.definitions import policy_model
+    from tranibor_api.services.outpost_run_offers import DatabaseRunOffers
+    from tranibor_orchestrator.activities import stage as activities
+
+    _, runner_id = await _ada_s_space_and_runner(setup)
+    setup.adapters.executor = OutpostRunExecutor(DatabaseRunOffers())
+    plan = await _prepared(setup)
+    assert (await _run(str(plan["run_id"]))).executed_at == f"outpost:{runner_id}", "placed on her runner"
+    async with session_scope() as session:
+        active = PolicyDef.project_id == setup.project_id, PolicyDef.is_active.is_(True)
+        row = (await session.execute(select(PolicyDef).where(*active))).scalar_one()
+        policy = policy_model(row).model_dump(mode="json", exclude_none=True)
+        policy["sandbox"]["runtime"] = "gvisor"
+        row.json_doc = policy
+
+    with pytest.raises(ApplicationError) as refused:
+        await activities.start_run(
+            {
+                "project_id": setup.project_id,
+                "work_item_id": setup.work_item_id,
+                "run_id": plan["run_id"],
+                "stage_input": plan["stage_input"],
+            }
+        )
+
+    assert refused.value.type == NOT_FOR_A_RUNNER and "gvisor" in str(refused.value), refused.value
+    assert await _offers_at(runner_id) == [], "nothing is written for a laptop to claim"
+    run = await _run(str(plan["run_id"]))
+    assert run.status == "failed" and run.result["reason"] == NOT_FOR_A_RUNNER
+
+
+async def test_a_retried_start_still_says_the_run_is_queued(
+    setup: Fixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A start retried after the offer was written (its first answer lost with a worker) finds the run's
+    reference and starts nothing again; it still tells the workflow the run waits in the queue, which then
+    gives the wait its queue bound (`await-run-covers-its-queue`)."""
+    from tranibor_orchestrator.activities import stage as activities
+
+    _, runner_id = await _ada_s_space_and_runner(setup)
+    run_id, started, _ = await _started_on_the_runner(setup, monkeypatch)
+    run = await _run(run_id)
+
+    again = await activities.start_run(
+        {
+            "project_id": setup.project_id,
+            "work_item_id": setup.work_item_id,
+            "run_id": run_id,
+            "stage_input": run.stage_input,
+        }
+    )
+
+    assert again["reused"] is True and again["executor_ref"] == started["executor_ref"]
+    assert again["queued"] is True, "the retried start forgot that the offer waits for Ada's runner"
+    assert len(await _offers_at(runner_id)) == 1

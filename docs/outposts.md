@@ -277,19 +277,44 @@ only ([Deployment](deployment.md#outposts-adrs-0147-0149)).
 `services/outpost_runs.py`: `offer_run`, `status`, `withdraw`). It declares `queue`, `claim` and
 `separate_agent`, and starts nothing:
 
-- **No token at the start.** `start_run` mints no run token for an executor that declares `claim`; the door
-  mints it at the claim, and none crosses a workflow's history.
+- **No token and no key at the start.** `start_run` mints no run token for the executor that takes a run
+  and declares `claim` (behind a `RoutingExecutor`, the one it would choose); the door mints it at the
+  claim, and none crosses a workflow's history. Nor does it mint a gateway key: a runner runs subscription
+  runs only. The run's budget reservation is still held while the offer waits, until S89-19.
 - **Whose runner.** A run of a personal space is offered to its owner's runner, in its organisation, and to
   no one else's; a shared project's run has no work owner and is refused (`no_work_owner`), and so is a
-  person without a runner (`no_runner`), never retried. A remote agent's step and a hosted agent's
-  container are not offered (`not_for_a_runner`).
+  person without a runner (`no_runner`), never retried.
+- **What a runner does not take** (`not_for_a_runner`), refused by placement first where it places the step,
+  and by the executor for any run that reaches it (a job, which is never placed, a run whose policy changed
+  after its placement): a remote agent's step, a hosted agent's container, a job (it calls no
+  model, and its command would run beside the person's sign-in), an agent in an image of its own (an offer
+  carries no image), a policy whose `sandbox.runtime` is `gvisor` or `kata`, and the agent beside the runner
+  (`process`): every run is offered as `container`, whatever `TRANIBOR_RUNNER_AGENT_ISOLATION` says, and
+  `TRANIBOR_AGENT_ISOLATION=none-accepted` is never read for it. Native mode waits for the organisation's
+  `sandbox.personal_runner.native` (S89-51).
+- **Where the runner calls back.** An offer's `api_url` is the run's API at a run door
+  (`TRANIBOR_RUN_DOOR_HOSTS`, [ADR 0144](adr/0144-the-run-s-api-answers-only-where-runs-are.md)), over TLS,
+  or the runner's own loopback, or, in a personal installation, the edge on its `runs` network; `offer_run`
+  refuses anything else (`no_run_door`), the cluster's own address (`http://tranibor-api:8000`) first among
+  them, which a laptop's network may resolve to anyone. The workers judge it on their own settings: the
+  personal bundle gives them the API's list; the chart gives it to the API only, so a hosted deployment's
+  offers are refused until personal runners come to the chart (S89-86).
 - **What the run says.** Unclaimed, the run is `queued`, "waiting for *owner*'s runner"; claimed, it runs;
   ended, it follows the exit code; lost, it fails (`runner_lease_lost`) and the run is closed `lost`. A cancel
   withdraws the offer, and a claimed one reaches its machine in `cancel_runs`. Its log is a pointer to the
   run's journal (`GET /api/v1/runs/{id}/events`): the platform reads nothing of that machine.
-- **The queue bound.** The offer expires at the run's queue bound (`QUEUE_MAX_MINUTES`, six hours, or the
-  run's `queue_timeout_minutes`); at that bound the orchestrator withdraws it and closes the run
-  `queue_timeout`, as any queued run, and an offer that expired first closes it the same way.
+- **The queue bound.** The offer expires at the run's queue bound (`QUEUE_MAX_MINUTES`, six hours, a
+  `preferred` placement's `prefer_wait_minutes`, or the run's `queue_timeout_minutes`); at that bound the
+  orchestrator withdraws it and closes the run `queue_timeout`, as any queued run, and an offer that expired
+  first closes it the same way. The interpreter gives the wait of a run queued at its start (a retried
+  start says so too) the queue bound on top of its budget (the `await-run-covers-its-queue` marker), and a
+  retried wait goes on counting from its last heartbeat. A work item whose history predates the marker keeps its shorter wait: its budget plus
+  90 minutes, after which the interpreter fails and the run is closed `cancelled`.
+- **Where it runs.** In phase A the executor is a deployment's own (the personal installation's, ADR 0242)
+  or a project's runtime connector. No build path puts it behind a `RoutingExecutor` beside the platform's
+  executor yet: on a deployment whose executor is the platform's, a run placed on a runner is refused at its
+  start (`subscription_needs_personal_runner`), never run there. Routing a hosted deployment's runs between
+  the two waits for personal runners on a hosted deployment (S89-86) and the run door they need.
 
 **Placement** decides which runs go to it (`place_run`,
 `apps/orchestrator/src/tranibor_orchestrator/activities/placement.py`, over the rule
