@@ -248,6 +248,49 @@ def test_rule_7_an_on_demand_task_reads_with_the_session_s_identity(plugin: Path
     assert load_directory(plugin).assistants
 
 
+def test_rule_7b_confirmation_and_conversation_delivery_belong_to_a_task_started_from_a_conversation(
+    plugin: Path,
+) -> None:
+    """S63-75: `confirm: proposal` and the `conversation` delivery need an `on_demand` trigger."""
+    _edit(plugin / ASSISTANT, lambda d: d["tasks"][0].update(confirm="proposal"))
+    assert any("needs an `on_demand` trigger" in p for p in _problems(plugin))
+    _edit(
+        plugin / ASSISTANT,
+        lambda d: (d["tasks"][0].pop("confirm"), d["tasks"][0].update(deliver=["inbox", "conversation"])),
+    )
+    assert any("needs an `on_demand` trigger" in p for p in _problems(plugin))
+    _edit(
+        plugin / ASSISTANT,
+        lambda d: d["tasks"][0].update(
+            delegation="none",
+            triggers=[{"kind": "on_demand"}],
+            confirm="proposal",
+            deliver=["inbox", "conversation"],
+            max_cost_usd=0.5,
+        ),
+    )
+    assert load_directory(plugin).assistants
+
+
+def test_rule_7b_a_task_that_needs_confirmation_has_no_trigger_but_on_demand(plugin: Path) -> None:
+    """A schedule or a poll beside an `on_demand` trigger would start the run with no confirmation."""
+    _edit(
+        plugin / ASSISTANT,
+        lambda d: d["tasks"][1].update(
+            confirm="proposal", triggers=[*d["tasks"][1]["triggers"], {"kind": "on_demand"}]
+        ),
+    )
+    assert any("must be `on_demand`" in p for p in _problems(plugin))
+
+
+def test_rule_7b_the_confirmation_is_the_proposal_and_nothing_else(plugin: Path) -> None:
+    _edit(
+        plugin / ASSISTANT,
+        lambda d: d["tasks"][0].update(delegation="none", triggers=[{"kind": "on_demand"}], confirm="auto"),
+    )
+    assert any("confirm" in p for p in _problems(plugin))
+
+
 def test_rule_7_a_poll_calls_an_operation_of_a_declared_need(plugin: Path) -> None:
     _edit(plugin / ASSISTANT, lambda d: d["tasks"][1]["triggers"][0].update(operation="market_data__sell"))
     assert _problems(plugin) == [

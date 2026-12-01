@@ -200,6 +200,19 @@ def _tasks(doc: dict[str, Any], ref: str, needs: dict[str, dict[str, Any]], prob
         # A task triggered only on demand runs with the session's identity: it needs no delegation.
         on_demand = all(trigger.get("kind") == "on_demand" for trigger in task["triggers"])
         delegated = task["delegation"] == "read_only" or on_demand
+        asks_the_conversation = task.get("confirm") == "proposal" or "conversation" in (
+            task.get("deliver") or []
+        )
+        if asks_the_conversation and not any(t.get("kind") == "on_demand" for t in task["triggers"]):
+            problems.append(
+                f"{ref}:tasks/{index}: `confirm: proposal` and the `conversation` delivery belong to a run "
+                "started from a conversation: the task needs an `on_demand` trigger (S63-75)"
+            )
+        if task.get("confirm") == "proposal" and not on_demand:
+            problems.append(
+                f"{ref}:tasks/{index}: every trigger of a `confirm: proposal` task must be `on_demand`: "
+                "a schedule or a poll would start it with no person's confirmation (S63-75)"
+            )
         for position, name in enumerate(task.get("needs") or []):
             _task_need(f"{ref}:tasks/{index}/needs/{position}", str(name), delegated, needs, problems)
         for position, trigger in enumerate(task["triggers"]):
