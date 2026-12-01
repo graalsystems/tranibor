@@ -29,6 +29,27 @@ Status words: **exists** (in the code), **missing**, **unknown** (only a run on 
 | The distillation's merge keeps a contradiction apart | **missing**: told to merge "the same rule" | `knowledge/distill.py` `REDUCE_INSTRUCTIONS` |
 | An agent told that two hits disagree | **missing** | `knowledge_search`, `knowledge_get` |
 
+## 0 bis. The review of 2026-11-30: what was confirmed in the code
+
+A read-only review of the knowledge package, each finding reproduced on the code at `b88c3e3` (fakes, or the
+local PostgreSQL 16). Fixed in S88-02: deprecated documents and OKF headers reached the distillation; a
+citation by a title two documents share landed on the last one; nothing checked what a principle states.
+The rest are stories S88-15 to S88-21:
+
+| # | Confirmed | Effect | Story |
+|:--|:--|:--|:--|
+| 1 | The index is `to_tsvector('simple', text)` (accents kept) while the query strips accents and ORs every token | In full-text mode a French question matches no accented word and ranks by `de`, `la`, `des`; in hybrid mode half the fusion is that noise. The tests run on SQLite, where both sides strip accents: CI cannot see it | S88-15 |
+| 2 | A sync skips an existing document whose new bytes equal another document's, and moves its cursor on | The old text is served for good (reproduced: "30 days" still found after the file said "90 days"); an unreadable item is skipped the same way | S88-16 |
+| 3 | A workbook's title is its first sheet's name; chunks are prefixed by the title only; a cut table loses its header row | Every workbook whose first sheet is `Sheet1` shares one title; a chunk of rows has no column names and no file name | S88-17 |
+| 4 | Search hits carry no lifecycle; a date-only `stale_after` is never stale | An `index`-mode agent cannot know a hit is a draft or out of date | S88-18 |
+| 5 | The excerpt is the first 600 of up to 1 200 characters | A hit whose answer is in its second half shows an excerpt without it | S88-19 |
+| 6 | A distillation piece of a long section starts with no heading; the cut is not fence-aware | The model cannot cite the section; a `#` comment in a fenced block is taken for a heading | S88-20 |
+| 7 | The eval matches expected documents by title and counts names, not documents | Title collisions inflate recall and hit@1; one document named twice counts twice | S88-21 |
+
+Doubts, not verified, left as findings: chunks do not record their embedding model (two models of one
+dimension would be compared silently); a twin lookup in the sync uses `scalar_one_or_none()` and would
+fail the whole sync if two rows ever shared a digest; results have no source diversity.
+
 ## 1. What could not be decided from the code
 
 1. **Whether contradictions are frequent enough in a real base to be worth a model's time.** A curated
@@ -60,10 +81,17 @@ Status words: **exists** (in the code), **missing**, **unknown** (only a run on 
 |:--|:-:|:-:|:--|:--|
 | S88-00 | 0 | S | This plan, the backlog and the status rows | — |
 | S88-01 | 0 | S | ADR 0230: a knowledge base is audited | — |
-| S88-02 | 1 | S | The distillation's merge keeps incompatible candidates apart | — |
+| S88-02 | 1 | M | A distilled principle holds to what it cites; a skill says where its sources disagree | — |
 | S88-03 | 1 | M | A base's health report, with no model call | — |
 | S88-04 | 1 | M | The seeded corpus: planted contradictions, traps and duplicates | — |
 | S88-07 | 1 | M | A base may be indexed without being served by its index | — |
+| S88-15 | 1 | M | French full text: the same normalisation on both sides, a query that is not an OR of every word | — |
+| S88-16 | 1 | M | A sync never keeps a stale twin, nor moves its cursor past a transient failure | — |
+| S88-17 | 1 | M | A workbook is titled by its file, and a cut table keeps its header | — |
+| S88-18 | 1 | S | A search hit says its document's lifecycle; a date-only `stale_after` is read | — |
+| S88-19 | 1 | S | A hit's excerpt is the part of its chunk that answers | — |
+| S88-20 | 1 | S | A distillation piece keeps its heading path, and cuts outside fences | — |
+| S88-21 | 1 | S | The eval names documents by id, and refuses an ambiguous name | — |
 | S88-05 | 2 | M | Measure: a probe on a real base's export, go or no-go | S88-04 |
 | S88-06 | 2 | M | Near duplicates by MinHash, in the health report | S88-03 |
 | S88-08 | 2 | M | The conflict register: table, rights, decisions, resolution by removal | S88-01 |
@@ -76,7 +104,9 @@ Status words: **exists** (in the code), **missing**, **unknown** (only a run on 
 
 ```
 wave 0  00 plan · 01 ADR
-wave 1  02 merge fix · 03 health · 04 seeded corpus · 07 index apart from serving   (independent)
+wave 1  02 grounding · 03 health · 04 seeded corpus · 07 index apart from serving   (independent)
+        15 French full text · 16 sync twins · 17 workbooks · 18 lifecycle on hits · 19 excerpts
+        20 distillation pieces · 21 eval by id                                  (the review's fixes)
 wave 2  05 probe on a real base (04) · 06 near duplicates (03) · 08 register (01) · 10 health panel (03)
         ── D2, D3, D4 decided on S88-05's numbers ──
 wave 3  09 the audit (04, 05, 07, 08)
@@ -85,8 +115,9 @@ wave 4  11 conflicts tab (09, 10) · 12 measured (09)
 wave 5  13 disputed hits (12) · 14 audit after sync (12)
 ```
 
-Waves 1 and 2 deliver value whatever the probe says: the merge stops erasing contradictions, curators
-see their base's health, a `files` base gets an eval. If S88-05 says no-go, the stream ends after wave 2
+Waves 1 and 2 deliver value whatever the probe says: a distilled skill stops erasing contradictions and
+inventing figures, curators see their base's health, a `files` base gets an eval, and the defects the
+review of 2026-11-30 (section 0 bis) confirmed in what agents are served are fixed. If S88-05 says no-go, the stream ends after wave 2
 minus S88-08, and ADR 0230 is amended to keep its health half only.
 
 ### S88-00 · docs(plan): a knowledge base is audited
@@ -104,19 +135,22 @@ minus S88-08, and ADR 0230 is amended to keep its health half only.
 - **Accepted when**: the ADR is indexed (`tests/docs/test_adr_index.py`) and its links resolve
   (`tests/docs/test_links.py`).
 
-### S88-02 · fix(api): the distillation's merge keeps incompatible candidates apart
+### S88-02 · fix(api): a distilled principle holds to what it cites; a skill says where its sources disagree
 
-- `REDUCE_INSTRUCTIONS` gains one rule: candidates that state the same rule with incompatible values
-  are not merged; they are answered under `conflicts: [{subject, statements: [{statement, sources}]}]`.
-  The platform checks each statement's sources as it checks a principle's (a source not cited by the
-  candidates is dropped), and `render()` lists the conflicts in `references/sources.md` under their own
-  heading, for the person who approves the version. The fake distiller's merge answers a conflict when
-  two candidates share a title and differ in their statement.
-- No contract change: the conflicts live in the skill's files, not in the API's answer.
-- **Accepted when**: a merge test with two candidates "logs are kept 30 days" and "logs are kept one
-  year" publishes no principle carrying either value alone, and a `references/sources.md` naming both,
-  red with the rule's handling removed; the merge digest changes with the prompt (one test).
-- **Does not prove**: that a real model follows the rule; S88-12 measures it on the seeded corpus.
+- Grown from S to M once the code was read: a base of one part is **never merged** (`step_reduce` publishes
+  the map's principles as they are), so a rule in the merge prompt alone would have left most bases
+  unchanged. The checks run on the final principles, merged or not, with no model call (ADR 0230 §10):
+  figures checked against what is cited, disputed principles marked, two principles of one subject that
+  never agree marked, the merge's own `conflicts` kept only with the documents' sentences.
+- `SKILL.md` gains *Where the sources disagree*; the distillation's record counts `conflicts`; the console's
+  label says "sources disagree in N places" and no longer calls every drop "no source".
+- The corpus leaves out deprecated documents and OKF headers; a citation by a shared title is refused.
+- **Accepted when**: `apps/api/tests/test_knowledge_grounding.py` holds each check, red with it removed: no
+  grounding in the reduce, deprecated documents kept, no dispute check, no cross-principle check, the
+  model's words taken as an excerpt, titles matched when ambiguous; a base of one part whose two documents
+  disagree publishes both excerpts; the merge digest follows the rules' version.
+- **Does not prove**: that a real model follows the merge rule; S88-12 measures it. It cost every base one
+  new map pass (the parts' text changed with the headers removed).
 
 ### S88-03 · feat(api): a base's health report, with no model call
 
@@ -145,6 +179,58 @@ minus S88-08, and ADR 0230 is amended to keep its health half only.
 - **Does not prove**: that real bases look like this one. It is written by the people who build the
   detector, and measures what they imagined; S88-05 and the register's own precision (S88-12) are the
   checks against that bias.
+
+### S88-15 · fix(api): French full text, the same normalisation on both sides
+
+- The index and the query normalise alike: an `unaccent`-wrapped `simple` configuration, or a language
+  configuration chosen per base, with stopwords; the query built with `websearch_to_tsquery`, not an OR of
+  every token. A migration rebuilds the index (human review: a migration).
+- **Accepted when**: a PostgreSQL test (`tests/` marked for the real database) finds `sécurité` from
+  `securite`, `politiques` from `politique`, and ranks a chunk about `chiffrement` above one made of `de la`;
+  red against the current index. The SQLite path keeps its behaviour.
+
+### S88-16 · fix(api): a sync never keeps a stale twin, nor moves its cursor past a transient failure
+
+- A changed item whose bytes equal another document's updates its own document (or removes it, said in
+  the summary), never skips it; an item unreadable for a transient reason goes into a retry list kept with
+  the cursor, and is fetched again at the next pass.
+- **Accepted when**: the reproduction of the review (a fake SharePoint source, `policy.md` overwritten with
+  `policy-final.md`'s bytes) leaves no document serving the old text; an unreadable item is fetched at the
+  next sync; each red with its change removed.
+
+### S88-17 · fix(api): a workbook is titled by its file, and a cut table keeps its header
+
+- A converted workbook's title is its file name's stem (or its core properties' title); a chunk's prefix
+  names its document's file; a table cut across chunks repeats its header and separator lines.
+- **Accepted when**: `tva-2025.xlsx` is titled `tva-2025`; every chunk of a 2 000-row sheet starts with
+  the header row; red with each change removed. Existing documents change at their next conversion.
+
+### S88-18 · fix(api): a search hit says its document's lifecycle; a date-only `stale_after` is read
+
+- `knowledge_search` hits carry `status` and `stale`; `stale_after: 2025-01-01` is the end of that day UTC.
+  A contract change (the citation's shape).
+- **Accepted when**: a hit of a draft and of a stale document says so; a date-only value is stale the day
+  after; red without each.
+
+### S88-19 · fix(api): a hit's excerpt is the part of its chunk that answers
+
+- The excerpt is centred on the chunk's sentence that best matches the question, within the same length.
+- **Accepted when**: a chunk whose answer sits in its second half yields an excerpt holding it; red with
+  the first-600-characters cut.
+
+### S88-20 · fix(api): a distillation piece keeps its heading path, and cuts outside fences
+
+- `cut_document` repeats the heading path at the top of each piece of a long section and finds headings
+  with the fence-aware scanner the chunker uses.
+- **Accepted when**: piece 2 of a long section starts with its heading path; a `# comment` in a fenced block
+  starts no piece; red with each change removed.
+
+### S88-21 · fix(api): the eval names documents by id, and refuses an ambiguous name
+
+- Each expected name resolves once to a document id (file name first, a title only when unique); an
+  ambiguous name is refused when the eval set is saved; recall counts documents, not names.
+- **Accepted when**: two documents sharing a title make the eval set refuse that title; a document named
+  by its file name and its title counts once; red with each change removed.
 
 ### S88-05 · measure(knowledge): a probe on a real base's export, go or no-go
 
@@ -268,8 +354,9 @@ minus S88-08, and ADR 0230 is amended to keep its health half only.
 
 ## 5. Effort and where this plan may be wrong
 
-About 21 agent-days (S ≈ ½ d, M ≈ 1½ d, L ≈ 4 d); the critical path is S88-04, S88-05, S88-09,
-S88-12, S88-13, about 10 agent-days, plus the time a base's owner takes to label 50 rows. Waves 1 and 2
+About 28 agent-days (S ≈ ½ d, M ≈ 1½ d, L ≈ 4 d), of which about 6½ are the review's fixes (S88-15 to
+S88-21); the critical path is S88-04, S88-05, S88-09, S88-12, S88-13, about 10 agent-days, plus the time a
+base's owner takes to label 50 rows. Waves 1 and 2
 are worth taking even if the rest is never built.
 
 What could make this plan wrong:
