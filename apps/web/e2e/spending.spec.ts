@@ -10,9 +10,14 @@ test("the month's spend, its forecast and its budget read", async ({ page }) => 
   await expect(page.getByRole("heading", { name: "Spend", level: 1 })).toBeVisible();
   const mois = page.getByTestId("month");
   await expect(mois).toContainText("Forecast at month end (linear)");
-  await expect(mois).toContainText("Budget: daily budget × days in the month");
+  // The demo organisation's ceiling caps no daily spend: the projects' default cap applies, said as such,
+  // with no month total and no share read against it (#2400).
+  await expect(mois).toContainText("No budget set");
+  await expect(mois).toContainText("The default cap of");
+  await expect(mois).not.toContainText("Budget: daily budget × days in the month");
   await expect(mois).toContainText("€"); // the organisation's currency: the euro by default
-  await expect(page.getByTestId("budget-state")).toBeVisible();
+  await expect(page.getByTestId("budget-default")).toBeVisible();
+  await expect(page.getByTestId("budget-state")).toHaveCount(0);
 });
 
 test("the most expensive: agents, workflows, tickets; models and tools apart; a CSV per grouping", async ({

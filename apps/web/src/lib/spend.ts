@@ -3,7 +3,7 @@
  * What the spend screen computes (S29-03): which currency a row is read in, the month's forecast,
  * and the top of a breakdown. Pure, so the numbers on the screen can be checked without a browser.
  */
-import type { CostReport } from "./types";
+import type { CostReport, PolicyCeilingState } from "./types";
 
 /**
  * The currency an organisation reads its spend in: an ISO 4217 code (ADR 0214). `EUR` and `USD` come from the
@@ -105,6 +105,19 @@ export function monthForecast(
     over: budget !== null && Math.max(spent, forecast) > budget,
     ratio: budget ? spent / budget : null,
   };
+}
+
+/**
+ * Whether a person set the daily budget the month is read against (#2400). A report's `budget_usd` is the
+ * projects' daily caps (summed for the organisation), and a project's cap is its policy's: the one its
+ * template or the platform's preset wrote when the project was born, a default nobody chose. The console
+ * sets a budget in one place, the organisation's policy ceiling ("Daily spend per project"), which every
+ * project's cap is brought down to; that is the signal read here. The cost report does not say more without
+ * a contract change, so a project policy edited by hand reads as "not set" too.
+ */
+export function dailyBudgetSet(state: PolicyCeilingState | null | undefined): boolean {
+  const daily = state?.ceiling?.budgets?.daily_project_usd;
+  return typeof daily === "number" && daily > 0;
 }
 
 /** The EUR per USD the ledger applied over a report, or `null` when nothing was spent. */

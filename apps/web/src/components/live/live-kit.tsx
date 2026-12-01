@@ -150,7 +150,8 @@ export function useActivityFeed({
   slug,
   demo,
 }: {
-  org: string;
+  /** `null` while the session still reads the organisation: the stream opens once it is named (#2402). */
+  org: string | null;
   slug: string;
   demo: boolean;
 }): Feed {
@@ -164,7 +165,9 @@ export function useActivityFeed({
   }, []);
 
   useEffect(() => {
-    if (demo || typeof EventSource === "undefined") return;
+    // Opened on the default organisation before the session had named the real one, the stream got a
+    // 403 and the board said RECONNECTING until the organisation changed (#2402).
+    if (demo || org === null || typeof EventSource === "undefined") return;
     const reread = () => {
       clearTimeout(refresh.current);
       refresh.current = setTimeout(

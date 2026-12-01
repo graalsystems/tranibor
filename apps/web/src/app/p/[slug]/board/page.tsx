@@ -58,9 +58,9 @@ export default function BoardPage({ params }: { params: Promise<{ slug: string }
     }),
   });
   // The board is live (ADR 0187 §4): one activity stream for the project, read by each workflow's section.
-  const { org, orgs } = useSession();
+  const { org, orgs, chargement } = useSession();
   const currency: Currency = orgCurrency(orgs, org);
-  const feed = useActivityFeed({ org, slug, demo: IS_MOCK });
+  const feed = useActivityFeed({ org: chargement ? null : org, slug, demo: IS_MOCK });
   const today = new Date().toISOString().slice(0, 10);
   // What the ledger says for this month: today's spend, and its rate to the organisation's currency.
   const spendReport = useQuery({
