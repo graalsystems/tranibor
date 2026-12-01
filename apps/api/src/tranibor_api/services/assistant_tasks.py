@@ -263,7 +263,7 @@ async def _task_workflow(
     text = await plugin_files.plugin_text(session, row.org_id, row.plugin, str(declared["workflow"]))
     if text is None:
         raise conflict(f"the plugin `{row.plugin}` no longer ships `{declared['workflow']}`")
-    workflow, report = parse_workflow(text, strict=False)
+    workflow, report = parse_workflow(text, strict=False, recorded=True)
     if not report.valid:
         raise unprocessable(
             f"the workflow `{declared['workflow']}` of the task is invalid",
@@ -300,6 +300,7 @@ async def _publish_task_workflow(
             text,
             source="plugin",
             origin=f"plugin:{row.plugin}/{declared['workflow']}"[:200],
+            recorded=True,
         )
     return name, workflow
 

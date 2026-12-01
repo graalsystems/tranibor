@@ -8,7 +8,7 @@ from typing import Any
 
 from tranibor_adapters.executor.tekton import CORE_API, TEKTON_API, KubernetesClient
 from tranibor_contracts import InboundEvent
-from tranibor_contracts.wire import label_keys, read_label
+from tranibor_contracts.wire import label, read_label
 from tranibor_core.domain import CheckRun, CiStatus
 
 from ...names import DeliveryEvent
@@ -19,12 +19,6 @@ CLOUD_EVENT_MAP = {
     "dev.tekton.event.pipelinerun.failed.v1": DeliveryEvent.CI_FAILED,
     "dev.tekton.event.pipelinerun.unknown.v1": DeliveryEvent.CI_STARTED,
 }
-
-
-def _identity(run: dict[str, Any]) -> str:
-    """A PipelineRun's identity, for a run both selectors return (it carries both label families)."""
-    metadata = run.get("metadata") or {}
-    return str(metadata.get("uid") or metadata.get("name") or "")
 
 
 class TektonCi:
@@ -40,17 +34,14 @@ class TektonCi:
         self.pipeline = pipeline
 
     async def status_for(self, repo: str, sha: str) -> CiStatus:
-        # A pipeline labels its runs `tranibor/sha=<commit>`, or, written before ADR 0226, `choregos/sha`:
-        # a selector names one key, so both are asked.
-        runs: list[dict[str, Any]] = []
-        for key in label_keys("sha", domain=False):
-            payload = await self.client.request(
-                "GET",
-                f"{TEKTON_API}/namespaces/{self.namespace}/pipelineruns",
-                params={"labelSelector": f"{key}={sha}"},
-            )
-            seen = {_identity(r) for r in runs}
-            runs += [r for r in (payload or {}).get("items", []) if _identity(r) not in seen]
+        # A pipeline labels its runs `tranibor/sha=<commit>`; the former key is not asked for since 0.32.0
+        # (ADR 0226, R7).
+        payload = await self.client.request(
+            "GET",
+            f"{TEKTON_API}/namespaces/{self.namespace}/pipelineruns",
+            params={"labelSelector": f"{label('sha', domain=False)}={sha}"},
+        )
+        runs: list[dict[str, Any]] = list((payload or {}).get("items", []))
         if not runs:
             return CiStatus(state="unknown", sha=sha)
         checks: list[CheckRun] = []

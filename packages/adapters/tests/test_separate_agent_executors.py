@@ -83,13 +83,18 @@ async def _render() -> dict[str, Any]:
 
 
 def _without_the_new_label_family(value: Any) -> Any:
-    """The rendering as it was before ADR 0226: each `tranibor/*` label it now writes beside its former
-    `choregos/*` twin (same value, checked here) is set aside."""
+    """The rendering as it was before ADR 0226: a `tranibor/*` label still written beside its former
+    `choregos/*` twin (round R9b's, same value, checked here) is set aside; one written alone since 0.32.0
+    (round R7's: `run-id`, `project`) is read back under the former key it had then."""
     if isinstance(value, dict):
         kept = {}
         for key, item in value.items():
             if isinstance(key, str) and key.startswith("tranibor/"):
-                assert value.get("choregos/" + key.removeprefix("tranibor/")) == item, key
+                former = "choregos/" + key.removeprefix("tranibor/")
+                if former in value:
+                    assert value[former] == item, key
+                else:
+                    kept[former] = _without_the_new_label_family(item)
                 continue
             kept[key] = _without_the_new_label_family(item)
         return kept
@@ -101,7 +106,7 @@ def _without_the_new_label_family(value: Any) -> Any:
 async def test_process_renders_exactly_what_it_did_before() -> None:
     """The rollback: a deployment that sets `process` gets the Job and the containers of 0.27.15, but for
     the pod's `choregos/sandbox` label (finding #2082: the run-pod policy holds a Job's pod in any mode)
-    and the `tranibor/*` labels written beside the `choregos/*` ones (ADR 0226)."""
+    and the `tranibor/*` labels (ADR 0226)."""
     rendered = json.loads(json.dumps(await _render()))
     assert _without_the_new_label_family(rendered) == json.loads(BEFORE.read_text(encoding="utf-8"))
 

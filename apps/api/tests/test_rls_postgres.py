@@ -448,7 +448,7 @@ async def test_a_webhook_routes_its_event_under_rls(pg_app: Any, two_organisatio
         "pipelineRun": {
             "metadata": {
                 "name": "run-1",
-                "labels": {"choregos/project": "invoicing-a", "choregos/work-item": "a-1"},
+                "labels": {"tranibor/project": "invoicing-a", "tranibor/work-item": "a-1"},
             }
         }
     }

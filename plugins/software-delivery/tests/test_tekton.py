@@ -72,7 +72,8 @@ async def test_start_creates_the_runs_secret_then_the_pipelinerun() -> None:
     ]
     secret = wire.body(-2)
     assert base64.b64decode(secret["data"]["token"]).decode() == "jeton-de-run"
-    assert secret["metadata"]["labels"]["choregos/run-id"] == "wi-1-t-implement-1"
+    assert secret["metadata"]["labels"]["tranibor/run-id"] == "wi-1-t-implement-1"
+    assert "choregos/run-id" not in secret["metadata"]["labels"], "new family only (ADR 0226, R7)"
     pr = wire.body(-1)
     params = {p["name"]: p["value"] for p in pr["spec"]["params"]}
     assert params["repo-url"] == "" and params["revision"] == "main", (
@@ -171,8 +172,8 @@ async def test_ci_aggregates_the_pipelineruns_of_a_sha() -> None:
     wire = Wire({("GET", f"{TEKTON_API}/namespaces/ci/pipelineruns"): (200, runs)})
     ci_status = await TektonCi(k8s(wire), namespace="ci").status_for("northwind/billing", "abc")
     assert ci_status.state == "running" and [c.status for c in ci_status.runs] == ["completed", "in_progress"]
-    # ADR 0226: the new label, then the former one; a run carrying both is counted once.
-    assert [r.url.params["labelSelector"] for r in wire.requests] == ["tranibor/sha=abc", "choregos/sha=abc"]
+    # ADR 0226, R7: the new label only since 0.32.0.
+    assert [r.url.params["labelSelector"] for r in wire.requests] == ["tranibor/sha=abc"]
     vide = await TektonCi(
         k8s(Wire({("GET", f"{TEKTON_API}/namespaces/ci/pipelineruns"): (200, {"items": []})})), namespace="ci"
     ).status_for("r", "abc")
@@ -185,8 +186,8 @@ async def test_ci_aggregates_the_pipelineruns_of_a_sha() -> None:
     ).state == "failure"
 
 
-async def test_ci_finds_a_run_labelled_only_with_the_former_sha_label() -> None:
-    """ADR 0226: a pipeline labelled before the rename carries `choregos/sha` only."""
+async def test_ci_no_longer_asks_for_the_former_sha_label() -> None:
+    """ADR 0226, R7: a run labelled `choregos/sha` only is not found since 0.32.0."""
     import httpx
 
     def answer(request: httpx.Request) -> httpx.Response:
@@ -201,7 +202,7 @@ async def test_ci_finds_a_run_labelled_only_with_the_former_sha_label() -> None:
 
     client = KubernetesClient(K8S, token="t", client=httpx.AsyncClient(transport=httpx.MockTransport(answer)))
     found = await TektonCi(client, namespace="ci").status_for("r", "abc")
-    assert found.state == "success" and len(found.runs) == 1
+    assert found.state == "unknown" and found.runs == []
 
 
 async def test_triggering_a_pipeline_passes_repository_and_revision() -> None:
@@ -229,10 +230,11 @@ def test_a_tekton_cloudevent_becomes_a_ci_event() -> None:
             "metadata": {
                 "name": "run-1",
                 "labels": {
-                    "choregos/project": "billing",
-                    "choregos/work-item": "billing-12",
-                    "choregos/sha": "abc",
-                    "choregos/run-id": "r-1",
+                    "tranibor/project": "billing",
+                    "tranibor/work-item": "billing-12",
+                    "tranibor/sha": "abc",
+                    "tranibor/run-id": "r-1",
+                    "choregos/project": "ignored",
                 },
             }
         }

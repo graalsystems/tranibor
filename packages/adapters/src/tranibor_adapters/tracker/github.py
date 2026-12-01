@@ -22,7 +22,7 @@ from .fields import COST, RISK, RUN, SIZE, current_name, present_name
 from .github_events import parse_github_event
 from .start_rules import label_searches
 
-#: `<!-- tranibor:status -->`; a comment written under the former `choregos:` marker is found too.
+#: `<!-- tranibor:status -->`.
 STATUS_COMMENT_MARKER = wire.marker("status")
 
 PROJECT_FIELDS_QUERY = """

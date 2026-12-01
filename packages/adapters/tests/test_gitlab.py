@@ -43,7 +43,7 @@ def test_an_empty_project_is_refused_at_construction() -> None:
     ids=["english-names", "block-from-before-S22-21"],
 )
 async def test_reading_a_ticket_with_metadata(block: str) -> None:
-    description = f"Credit notes are not deducted.\n\n<!-- choregos:fields {block} -->\n"
+    description = f"Credit notes are not deducted.\n\n<!-- tranibor:fields {block} -->\n"
 
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path.endswith("/notes"):
@@ -75,7 +75,7 @@ async def test_reading_a_ticket_with_metadata(block: str) -> None:
 
     assert item.title == "Avoirs"
     assert item.size is Size.M and item.risk is Risk.LOW
-    assert "choregos:fields" not in item.body, "the metadata does not pollute the body"
+    assert "tranibor:fields" not in item.body, "the metadata does not pollute the body"
     assert [c.author for c in item.comments] == ["marie"], "system notes are dropped"
 
 
@@ -145,7 +145,7 @@ async def test_the_fields_live_in_the_description() -> None:
                 200,
                 json={
                     "iid": 12,
-                    "description": 'Ticket body.\n\n<!-- choregos:fields {"Taille": "M"} -->',
+                    "description": 'Ticket body.\n\n<!-- tranibor:fields {"Taille": "M"} -->',
                 },
             )
         sent_body.update(jsonlib.loads(request.content))
@@ -156,7 +156,7 @@ async def test_the_fields_live_in_the_description() -> None:
     description = sent_body["description"]
     assert description.startswith("Ticket body.")
     assert description.count("tranibor:fields") == 1, "a single metadata block"
-    assert "choregos:fields" not in description, "the block written before ADR 0226 is replaced, not kept"
+    assert "choregos:fields" not in description
     payload = jsonlib.loads(description.split("tranibor:fields", 1)[1].rsplit("-->", 1)[0].strip())
     # The block from before S22-21 (former French `Size`) is rewritten under the English name, no duplicate.
     assert payload == {"Cost (€)": "1,25", "Run": "https://x/1", "Size": "M"}

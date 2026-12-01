@@ -25,13 +25,13 @@ from .gitlab_events import parse_gitlab_event
 from .gitlab_instance import check_instance
 from .start_rules import label_searches
 
-#: `<!-- tranibor:status -->`; a comment written under the former `choregos:` marker is found too.
+#: `<!-- tranibor:status -->`.
 STATUS_COMMENT_MARKER = wire.marker("status")
-#: The fields block written into an issue's description: `<!-- tranibor:fields {...} -->`; a description
-#: written before ADR 0226 carries `<!-- choregos:fields`, read too.
+#: The fields block written into an issue's description: `<!-- tranibor:fields {...} -->` (the former
+#: marker is not read since 0.32.0, ADR 0226).
 METADATA_START = "<!-- tranibor:fields"
 METADATA_END = "-->"
-METADATA_RE = re.compile(r"<!-- (?:tranibor|choregos):fields(?P<json>.*?)" + re.escape(METADATA_END), re.S)
+METADATA_RE = re.compile(re.escape(METADATA_START) + r"(?P<json>.*?)" + re.escape(METADATA_END), re.S)
 
 
 class GitLabTracker:

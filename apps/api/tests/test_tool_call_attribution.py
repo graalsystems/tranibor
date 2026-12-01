@@ -31,7 +31,7 @@ from .kits.tool_catalogue import intercept, run_with_catalogue
 from .test_broker import ORG, TOOLS, _prepare
 
 DIGEST = "5c" * 32
-SCRIPT = {"X-Choregos-Tool-Origin": "script", "X-Choregos-Script": DIGEST}
+SCRIPT = {"X-Tranibor-Tool-Origin": "script", "X-Tranibor-Script": DIGEST}
 #: A job step's command: `prepare_job` writes it in the run's StageInput, beside `backend: job`.
 JOB_COMMAND = ["python", "snapshot.py"]
 
@@ -127,14 +127,14 @@ def _provider_answers(monkeypatch: pytest.MonkeyPatch, seen: list[Any]) -> None:
     ("job", "sent", "origin", "digest"),
     [
         (False, {}, "model", None),
-        (False, {"X-Choregos-Tool-Origin": "model"}, "model", None),
+        (False, {"X-Tranibor-Tool-Origin": "model"}, "model", None),
         (False, SCRIPT, "script", DIGEST),
         # A job step sends nothing today (the runner gives its command the run token): it is `job`.
         (True, {}, "job", None),
-        (True, {"X-Choregos-Tool-Origin": "job"}, "job", None),
+        (True, {"X-Tranibor-Tool-Origin": "job"}, "job", None),
         # Whatever it says: the door is read from the run, and a job step has no bridge to journal a script.
         (True, SCRIPT, "job", None),
-        (True, {"X-Choregos-Tool-Origin": "model"}, "job", None),
+        (True, {"X-Tranibor-Tool-Origin": "model"}, "job", None),
         # The names of ADR 0226 (`X-Tranibor-*`), read beside the former ones for the window.
         (False, {"X-Tranibor-Tool-Origin": "script", "X-Tranibor-Script": DIGEST}, "script", DIGEST),
     ],
@@ -199,7 +199,7 @@ async def test_a_run_that_is_not_a_job_step_cannot_claim_to_be_one(
 
     response = await client.post(
         f"/api/v1/internal/runs/{run_id}/tools/recherche_profils",
-        headers={**headers, "X-Choregos-Tool-Origin": "job"},
+        headers={**headers, "X-Tranibor-Tool-Origin": "job"},
         json={"metier": "x"},
     )
 
@@ -451,10 +451,10 @@ async def test_every_refusal_is_the_same_for_every_door(
     job = {"command": JOB_COMMAND, "tools": {"fournisseur": ["*"]}}
     arms: list[tuple[str, dict[str, str], str]] = [
         ("run-parity-model", {}, "model"),
-        ("run-parity-model-said", {"X-Choregos-Tool-Origin": "model"}, "model"),
+        ("run-parity-model-said", {"X-Tranibor-Tool-Origin": "model"}, "model"),
         ("run-parity-script", SCRIPT, "script"),
         ("run-parity-job", {}, "job"),
-        ("run-parity-job-said", {"X-Choregos-Tool-Origin": "job"}, "job"),
+        ("run-parity-job-said", {"X-Tranibor-Tool-Origin": "job"}, "job"),
         ("run-parity-job-script", SCRIPT, "job"),
     ]
     outcomes: dict[str, list[tuple[Any, ...]]] = {}

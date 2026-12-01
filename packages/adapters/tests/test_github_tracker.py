@@ -146,9 +146,9 @@ async def test_the_status_comment_is_rewritten_not_duplicated() -> None:
     assert wire.sent("POST") == []
 
 
-async def test_a_status_comment_written_under_the_former_marker_is_rewritten_not_duplicated() -> None:
-    """ADR 0226: a comment written before the rename carries `<!-- choregos:status -->`; it is found and
-    rewritten under the new marker."""
+async def test_a_status_comment_under_the_former_marker_is_no_longer_the_platform_s() -> None:
+    """ADR 0226, R7: the former `<!-- choregos:status -->` is not looked for since 0.32.0: the comment is
+    left as it is and a new one is written."""
     assert STATUS_COMMENT_MARKER == "<!-- tranibor:status -->"
     wire = Wire(
         {
@@ -156,13 +156,13 @@ async def test_a_status_comment_written_under_the_former_marker_is_rewritten_not
                 200,
                 [{"id": 6, "body": "<!-- choregos:status -->\nold"}],
             ),
-            ("PATCH", f"/repos/{REPO}/issues/comments/6"): (200, {}),
+            ("POST", f"/repos/{REPO}/issues/12/comments"): (201, {"id": 9}),
         }
     )
     await tracker(wire).upsert_status_comment(f"{REPO}#12", "new")
-    assert wire.sent("PATCH") == [("PATCH", f"/repos/{REPO}/issues/comments/6")]
+    assert wire.sent("PATCH") == []
+    assert wire.sent("POST") == [("POST", f"/repos/{REPO}/issues/12/comments")]
     assert wire.body(-1)["body"] == "<!-- tranibor:status -->\nnew"
-    assert wire.sent("POST") == []
 
 
 async def test_without_a_status_comment_one_is_created() -> None:

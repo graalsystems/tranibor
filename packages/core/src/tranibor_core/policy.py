@@ -24,7 +24,7 @@ from tranibor_contracts import (
     Policy,
     Size,
 )
-from tranibor_contracts.recorded import fold_policy
+from tranibor_contracts.recorded import fold_api_version, fold_policy
 
 from .errors import Issue, ValidationError
 from .gates import matches_any
@@ -181,9 +181,11 @@ class PolicyEngine:
 def parse_policy(text: str, *, recorded: bool = False) -> Policy:
     """Parse a YAML/JSON policy with readable errors.
 
-    `recorded`: the policy of a template or a content plugin, written before ADR 0181 C2's window closed
-    (its former fields are folded into the `delivery` section, `tranibor_contracts.recorded`). A policy a
-    person sends is not one: a former field there is refused, naming the section."""
+    `recorded`: the policy of a template or a content plugin, or one the platform stored, written before
+    ADR 0181 C2's window closed (its former fields are folded into the `delivery` section,
+    `tranibor_contracts.recorded`) or under the former `apiVersion` (ADR 0226, R7: read as
+    `tranibor/v1`). A policy a person sends is not one: a former field there is refused, naming the
+    section, and so is the former `apiVersion`."""
     try:
         raw = yaml.safe_load(text)
     except yaml.YAMLError as exc:
@@ -191,7 +193,7 @@ def parse_policy(text: str, *, recorded: bool = False) -> Policy:
     if not isinstance(raw, dict):
         raise ValidationError([Issue("yaml.not_a_mapping", "the policy must be an object")], subject="policy")
     try:
-        return Policy.model_validate(fold_policy(raw) if recorded else raw)
+        return Policy.model_validate(fold_api_version(fold_policy(raw)) if recorded else raw)
     except PydanticValidationError as exc:
         issues = [
             Issue(f"schema.{e['type']}", e["msg"], ".".join(str(p) for p in e["loc"])) for e in exc.errors()

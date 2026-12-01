@@ -1142,7 +1142,7 @@
       {
         "key": "at",
         "title": "At the cluster",
-        "markdown": "1. Label each `PipelineRun` the platform should follow with `tranibor/sha=<commit>`; the connector\n   finds a commit's runs through that label (a run labelled `choregos/sha` is still found until 0.32.0). Runs that carry `tranibor/project`, `tranibor/work-item`\n   and `tranibor/run-id` (or the former `choregos/*` labels) are also mapped back to their work item.\n2. Point Tekton's CloudEvents sink at the platform:\n   `https://tranibor.example.com/api/v1/webhooks/tekton?token=<the shared webhook secret>`. Tekton's sink is configured by URL and\n   cannot add a header, which is why the secret travels in the query string. The parameter is\n   `token`: the former spelling was removed in 0.24.0, so a sink URL set up with it is refused (401)."
+        "markdown": "1. Label each `PipelineRun` the platform should follow with `tranibor/sha=<commit>`; the connector\n   finds a commit's runs through that label only (the former key is not read since 0.32.0). Runs that carry\n   `tranibor/project`, `tranibor/work-item` and `tranibor/run-id` are also mapped back to their work item.\n2. Point Tekton's CloudEvents sink at the platform:\n   `https://tranibor.example.com/api/v1/webhooks/tekton?token=<the shared webhook secret>`. Tekton's sink is configured by URL and\n   cannot add a header, which is why the secret travels in the query string. The parameter is\n   `token`: the former spelling was removed in 0.24.0, so a sink URL set up with it is refused (401)."
       },
       {
         "key": "permissions",
@@ -1162,7 +1162,7 @@
       {
         "key": "fails",
         "title": "When it fails",
-        "markdown": "- `Forbidden` from the cluster: the API's service account lacks the `Role` above.\n- Status stays `unknown`: no `PipelineRun` carries the `tranibor/sha` (or `choregos/sha`) label of that commit.\n- Tekton events refused with `401`: the secret in the sink URL differs from the platform's.\n- Events never arrive: the sink URL is unreachable from the cluster, or Tekton's `config-defaults` ConfigMap does\n  not name it in `default-cloud-events-sink`."
+        "markdown": "- `Forbidden` from the cluster: the API's service account lacks the `Role` above.\n- Status stays `unknown`: no `PipelineRun` carries the `tranibor/sha` label of that commit.\n- Tekton events refused with `401`: the secret in the sink URL differs from the platform's.\n- Events never arrive: the sink URL is unreachable from the cluster, or Tekton's `config-defaults` ConfigMap does\n  not name it in `default-cloud-events-sink`."
       }
     ],
     "values": {
@@ -3546,7 +3546,7 @@
       {
         "key": "fails",
         "title": "When it fails",
-        "markdown": "- `401`: wrong email, or an expired or revoked token. The email and the token must belong to the same\n  account. A service account's token with `auth: basic` is refused this way too: set `auth: scoped`.\n- `403`: the token lacks `read:jira-work` or `write:jira-work`, or the account lacks one of the project\n  permissions above.\n- `404` on the project: wrong `project_key`, or the account is not in the project (step 2 at Atlassian).\n- `cannot read the cloud id`: the site's `/_edge/tenant_info` did not answer; set `cloud_id` by hand\n  (it is on that page, from a browser).\n- A webhook answered `401 invalid shared secret`: the `X-Tranibor-Secret` header is missing or differs\n  from the platform's shared secret. A rule written before 0.30.0 sends `X-Choregos-Secret`: it is still\n  accepted until 0.32.0; rename the header in the rule before then.\n- Nothing starts after labelling: the label must be exactly `agent-ready`, and the webhook must reach\n  this platform from Jira.\n- A timeout: the egress allowlist must open the Atlassian site and, for a scoped token,\n  `api.atlassian.com`."
+        "markdown": "- `401`: wrong email, or an expired or revoked token. The email and the token must belong to the same\n  account. A service account's token with `auth: basic` is refused this way too: set `auth: scoped`.\n- `403`: the token lacks `read:jira-work` or `write:jira-work`, or the account lacks one of the project\n  permissions above.\n- `404` on the project: wrong `project_key`, or the account is not in the project (step 2 at Atlassian).\n- `cannot read the cloud id`: the site's `/_edge/tenant_info` did not answer; set `cloud_id` by hand\n  (it is on that page, from a browser).\n- A webhook answered `401 invalid shared secret`: the `X-Tranibor-Secret` header is missing or differs\n  from the platform's shared secret. A rule written before 0.30.0 may still send the header's former\n  name, which is refused since 0.32.0: rename it `X-Tranibor-Secret` in the rule.\n- Nothing starts after labelling: the label must be exactly `agent-ready`, and the webhook must reach\n  this platform from Jira.\n- A timeout: the egress allowlist must open the Atlassian site and, for a scoped token,\n  `api.atlassian.com`."
       }
     ],
     "values": {

@@ -151,3 +151,19 @@ def test_the_pod_asks_the_proxy_for_credentials_only_if_the_deployment_requires_
     assert with_auth["HTTPS_PROXY"] == "http://choregos-egress.choregos.svc:3128", "no credentials here"
     for settings in (SimpleNamespace(**base, runner_egress_auth=""), SimpleNamespace(**base)):
         assert "TRANIBOR_EGRESS_AUTH" not in runner_environment(settings, "choregos")
+
+
+def test_the_proxy_s_selector_keeps_the_key_it_was_created_with_and_nothing_else_does() -> None:
+    """ADR 0226, R7 (0.32.0): the project label is written new only, but a Deployment's selector is fixed:
+    the proxy's keeps the former key it was created with in 0.30 and 0.31, and so do its pods' labels."""
+    from tranibor_orchestrator.gitops import IMMUTABLE_PROJECT_KEY, render_egress_proxy
+
+    documents = list(yaml.safe_load_all(render_egress_proxy("proj-acme-runners", "acme", ["pypi.org"])))
+    deployment = next(d for d in documents if d["kind"] == "Deployment")
+    selector = deployment["spec"]["selector"]["matchLabels"]
+    assert IMMUTABLE_PROJECT_KEY == "choregos/project"
+    assert selector["tranibor/project"] == selector[IMMUTABLE_PROJECT_KEY] == "acme"
+    assert selector.items() <= deployment["spec"]["template"]["metadata"]["labels"].items()
+    for other in (d for d in documents if d["kind"] in ("ConfigMap", "Service")):
+        assert IMMUTABLE_PROJECT_KEY not in other["metadata"]["labels"], other["kind"]
+        assert other["metadata"]["labels"]["tranibor/project"] == "acme"

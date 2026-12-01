@@ -24,7 +24,7 @@ HISTORIES = pathlib.Path(__file__).resolve().parents[3] / "tests" / "replay" / "
 
 def _arrival(policy: str = "allowed", params: dict[str, Any] | None = None) -> dict[str, Any]:
     return {
-        "apiVersion": "choregos/v1",
+        "apiVersion": "tranibor/v1",
         "kind": "Workflow",
         "metadata": {
             "name": "onboarding",

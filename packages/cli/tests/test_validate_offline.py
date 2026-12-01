@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
-WORKFLOW = """apiVersion: choregos/v1
+WORKFLOW = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: {name: delivery, version: 1}
 actors:

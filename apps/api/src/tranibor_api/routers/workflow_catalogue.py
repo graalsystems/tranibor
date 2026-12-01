@@ -122,6 +122,7 @@ async def adopt_workflow(ctx: ProjectCtx, body: WorkflowAdopt, session: Db) -> W
         create_only=not update,
         becomes_default=body.make_default,
         origin=entry.origin,
+        recorded=True,
     )
     await record(
         session,

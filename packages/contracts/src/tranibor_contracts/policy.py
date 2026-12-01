@@ -5,12 +5,14 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from pydantic import BeforeValidator, Field, model_validator
+from pydantic import BeforeValidator, Field, ValidationInfo, field_validator, model_validator
 
 from . import delivery as _delivery
 from .approval import ApprovalRule
 from .delivery import PolicyDelivery
 from .enums import Risk, Severity, Size
+from .open_lists import STORED
+from .recorded import read_api_version
 from .stage import (
     MAX_CONCURRENT_TOOL_CALLS,
     Compression,
@@ -229,8 +231,9 @@ class PolicyMetadata(Strict):
 
 
 class Policy(Strict):
-    #: `tranibor/v1`; a document written as `choregos/v1` is read as it was written (ADR 0226).
-    apiVersion: Literal["tranibor/v1", "choregos/v1"] = "tranibor/v1"  # noqa: N815
+    #: `tranibor/v1`. The former `choregos/v1` is refused on a policy sent to the platform since 0.32.0
+    #: (ADR 0226, R7), and read as `tranibor/v1` from storage (`_recorded_api_version`).
+    apiVersion: Literal["tranibor/v1"] = "tranibor/v1"  # noqa: N815
     kind: Literal["Policy"] = "Policy"
     metadata: PolicyMetadata
     budgets: Budgets = Field(default_factory=Budgets)
@@ -247,6 +250,15 @@ class Policy(Strict):
     #: The `software-delivery` plugin's section (ADR 0181 C2): the bounds on a diff, the approval of a
     #: merge and the release trains.
     delivery: PolicyDelivery = Field(default_factory=PolicyDelivery)
+
+    @field_validator("apiVersion", mode="before")
+    @classmethod
+    def _recorded_api_version(cls, value: Any, info: ValidationInfo) -> Any:
+        """A policy the platform stored may carry the former `choregos/v1` (`tranibor_contracts.recorded`):
+        read in the context `{"stored": True}` as `tranibor/v1`. Anywhere else the former name is refused."""
+        if (info.context or {}).get(STORED):
+            return read_api_version(value)
+        return value
 
     @model_validator(mode="before")
     @classmethod

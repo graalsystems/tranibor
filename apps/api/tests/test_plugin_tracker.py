@@ -150,7 +150,7 @@ async def test_a_server_discover_reached_is_still_running_for_the_template_and_t
     assert created.status_code == 201, created.text
     fake.add("INC0000001", "VPN drops")
     answered = await client.post(
-        HOOK, content=fake.delivery("INC0000001"), headers={"X-Choregos-Secret": SECRET}
+        HOOK, content=fake.delivery("INC0000001"), headers={"X-Tranibor-Secret": SECRET}
     )
     assert answered.status_code == 202, answered.text
     assert len(dispatched) == 1
@@ -426,7 +426,7 @@ async def test_a_server_that_does_not_run_is_404(
 ) -> None:
     await _install(client)  # installed, never configured: no replica
     _server(kube)
-    answered = await client.post(HOOK, content=b"{}", headers={"X-Choregos-Secret": SECRET})
+    answered = await client.post(HOOK, content=b"{}", headers={"X-Tranibor-Secret": SECRET})
     assert answered.status_code == 404, answered.text
 
 
@@ -436,7 +436,7 @@ async def test_a_delivery_no_server_recognises_is_401(
     fake = await _ready(client, kube)
     fake.add("INC0000001", "VPN drops")
     answered = await client.post(
-        HOOK, content=fake.delivery("INC0000001"), headers={"X-Choregos-Secret": "wrong"}
+        HOOK, content=fake.delivery("INC0000001"), headers={"X-Tranibor-Secret": "wrong"}
     )
     assert answered.status_code == 401 and not dispatched
 
@@ -447,10 +447,10 @@ async def test_a_replayed_delivery_is_ignored(
     fake = await _ready(client, kube)
     fake.add("INC0000001", "VPN drops")
     body = fake.delivery("INC0000001")
-    first = await client.post(HOOK, content=body, headers={"X-Choregos-Secret": SECRET})
+    first = await client.post(HOOK, content=body, headers={"X-Tranibor-Secret": SECRET})
     assert first.status_code == 202 and first.json() == {"accepted": True, "duplicate": False, "events": 1}
     fetched = [c for c in fake.calls if c[0] == "tracker_fetch_item"]
-    again = await client.post(HOOK, content=body, headers={"X-Choregos-Secret": SECRET})
+    again = await client.post(HOOK, content=body, headers={"X-Tranibor-Secret": SECRET})
     assert again.json()["duplicate"] is True and again.json()["events"] == 0
     assert len(dispatched) == 1
     assert [c for c in fake.calls if c[0] == "tracker_fetch_item"] == fetched, "a duplicate is not re-read"
@@ -472,7 +472,7 @@ async def test_an_archived_project_on_the_same_tracker_does_not_unroute_the_deli
     assert (await _project(client)).status_code == 201
     fake.add("INC0000001", "VPN drops")
     answered = await client.post(
-        HOOK, content=fake.delivery("INC0000001"), headers={"X-Choregos-Secret": SECRET}
+        HOOK, content=fake.delivery("INC0000001"), headers={"X-Tranibor-Secret": SECRET}
     )
     assert answered.status_code == 202 and answered.json()["events"] == 1, answered.text
     (event,) = dispatched
@@ -493,7 +493,7 @@ async def test_the_payload_is_not_trusted_the_item_is_re_read(
     }
     fake.answers["tracker_parse_event"] = {"structuredContent": {"verified": True, "events": [forged]}}
     answered = await client.post(
-        HOOK, content=json.dumps(forged).encode(), headers={"X-Choregos-Secret": SECRET}
+        HOOK, content=json.dumps(forged).encode(), headers={"X-Tranibor-Secret": SECRET}
     )
     assert answered.status_code == 202, answered.text
     (event,) = dispatched
@@ -516,7 +516,7 @@ async def test_the_server_s_author_and_fields_reach_the_work_item_as_fields_trac
     answer = fake._call("tracker_fetch_item", {"key": "INC0000001"})["structuredContent"]
     answer |= {"author": "Noah Petit", "fields": {"site": {"name": "Lyon"}, "tracker": {"kind": "forged"}}}
     fake.answers["tracker_fetch_item"] = {"structuredContent": answer}
-    sent = await client.post(HOOK, content=fake.delivery("INC0000001"), headers={"X-Choregos-Secret": SECRET})
+    sent = await client.post(HOOK, content=fake.delivery("INC0000001"), headers={"X-Tranibor-Secret": SECRET})
     assert sent.status_code == 202, sent.text
     assert len(dispatched) == 1
     assert trackers == [
@@ -538,11 +538,10 @@ def _parsed_headers(fake: FakePluginTrackerServer) -> list[dict[str, Any]]:
     return [dict(args["headers"]) for tool, args in fake.calls if tool == "tracker_parse_event"]
 
 
-async def test_a_sender_s_header_reaches_the_server_under_both_names(
+async def test_a_sender_s_header_reaches_the_server_as_sent(
     client: AsyncClient, admin: str, kube: FakeKubernetesApi, dispatched: list[InboundEvent]
 ) -> None:
-    """ADR 0226: a server built before the rename reads `X-Choregos-Secret`, a newer one `X-Tranibor-Secret`;
-    a sender may send either, and the server is handed both."""
+    """ADR 0226, R7: the platform no longer adds the former twin of a relayed header (0.32.0)."""
     fake = await _ready(client, kube)
     fake.add("INC0000001", "VPN drops")
     answered = await client.post(
@@ -551,7 +550,7 @@ async def test_a_sender_s_header_reaches_the_server_under_both_names(
     assert answered.status_code == 202, answered.text
     (seen,) = _parsed_headers(fake)
     lowered = {k.lower(): v for k, v in seen.items()}
-    assert lowered["x-tranibor-secret"] == lowered["x-choregos-secret"] == SECRET
+    assert lowered["x-tranibor-secret"] == SECRET and "x-choregos-secret" not in lowered
 
 
 async def test_the_sender_s_authorization_reaches_no_server_that_did_not_ask_for_it(
@@ -559,7 +558,7 @@ async def test_the_sender_s_authorization_reaches_no_server_that_did_not_ask_for
 ) -> None:
     fake = await _ready(client, kube)
     fake.add("INC0000001", "VPN drops")
-    headers = {"X-Choregos-Secret": SECRET, "Authorization": "Bearer sender-signed-jwt"}
+    headers = {"X-Tranibor-Secret": SECRET, "Authorization": "Bearer sender-signed-jwt"}
     answered = await client.post(HOOK, content=fake.delivery("INC0000001"), headers=headers)
     assert answered.status_code == 202, answered.text
     (seen,) = _parsed_headers(fake)
@@ -583,7 +582,7 @@ async def test_a_server_that_declares_it_receives_the_sender_s_authorization(
     )
     fake = await _ready(client, kube)
     fake.add("INC0000001", "VPN drops")
-    headers = {"X-Choregos-Secret": SECRET, "Authorization": "Bearer sender-signed-jwt"}
+    headers = {"X-Tranibor-Secret": SECRET, "Authorization": "Bearer sender-signed-jwt"}
     answered = await client.post(HOOK, content=fake.delivery("INC0000001"), headers=headers)
     assert answered.status_code == 202, answered.text
     (seen,) = _parsed_headers(fake)

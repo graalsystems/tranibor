@@ -118,7 +118,7 @@ async def test_a_policy_without_memory_renders_no_preferences(
         assert record is not None
         space = record.project_id
     policy = (
-        "apiVersion: choregos/v1\nkind: Policy\nmetadata: { name: no-memory, version: 2 }\n"
+        "apiVersion: tranibor/v1\nkind: Policy\nmetadata: { name: no-memory, version: 2 }\n"
         "memory: { enabled: false }\n"
     )
     put = await client.put(f"/api/v1/projects/{space}/policy", json={"yaml": policy})

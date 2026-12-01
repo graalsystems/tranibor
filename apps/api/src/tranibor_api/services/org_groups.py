@@ -86,8 +86,8 @@ def _counted(org_id: _Column | str) -> ColumnElement[bool]:
 
 async def principal_groups(session: AsyncSession, user_id: str) -> list[str]:
     """The table's groups of one person, in every organisation they belong to, as
-    `tranibor:<org slug>:<group slug>`, and the former `choregos:` form beside it for the window of ADR
-    0226 (an edition's check may still read it): one query. The slug is read now (it can change)."""
+    `tranibor:<org slug>:<group slug>` (the former `choregos:` form is not emitted since 0.32.0, ADR 0226):
+    one query. The slug is read now (it can change)."""
     rows = (
         await session.execute(
             select(Organization.slug, OrgGroup.slug)
@@ -101,7 +101,7 @@ async def principal_groups(session: AsyncSession, user_id: str) -> list[str]:
             .order_by(Organization.slug, OrgGroup.slug)
         )
     ).all()
-    return [both for org_slug, group_slug in rows for both in wire.group_names(org_slug, group_slug)]
+    return [wire.group(org_slug, group_slug) for org_slug, group_slug in rows]
 
 
 async def groups_of(session: AsyncSession, user: User) -> list[str]:

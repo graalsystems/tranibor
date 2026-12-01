@@ -274,7 +274,7 @@ async def test_an_incomplete_identity_is_refused_clearly() -> None:
 async def test_no_tag_name_carries_a_character_refused_by_arm() -> None:
     """The regression that cost S13-05: ARM refuses `< > % & \\ ? /` in a tag *name*.
 
-    Our labels are written Kubernetes-style (`choregos/run-id`), exactly the forbidden
+    Our labels are written Kubernetes-style (`tranibor/run-id`), exactly the forbidden
     shape. The simulated transport does not validate names, so the eighteen tests next to it
     passed while no job could have been created. This test redoes the validation here.
     """
@@ -305,8 +305,9 @@ async def test_no_tag_name_carries_a_character_refused_by_arm() -> None:
 
     tags = sent_body["tags"]
     # The translation keeps the meaning: a `/` becomes `_`, the rest is intact.
-    assert tags["choregos_run-id"] == job.run_id
-    assert tags["choregos_project"] == job.project_slug
+    assert tags["tranibor_run-id"] == job.run_id
+    assert tags["tranibor_project"] == job.project_slug
+    assert "choregos_run-id" not in tags, "the former family is not written since 0.32.0 (ADR 0226, R7)"
     assert tags["app.kubernetes.io_name"] == "tranibor"
     assert tags["choregos_stage"] == "implement"
     assert tags["carefree"] == "ok"

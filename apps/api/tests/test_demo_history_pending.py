@@ -24,7 +24,7 @@ URL = "/api/v1/projects/{id}/demo-history"
 #: without the software-delivery plugin, whose workflow a project otherwise starts with. `shipped` is
 #: terminal, so that a request on the first work item is refused as one on an ended work item.
 INVOICES = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: invoices

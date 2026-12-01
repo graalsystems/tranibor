@@ -24,8 +24,7 @@ PROTOCOL_VERSION = "2025-06-18"
 SERVER_INFO = {"name": "choregos-tools", "version": "1.0.0"}
 
 
-#: The prefixes of the platform's own keys on an entry of the run's tool list (`x-tranibor-access`, and
-#: the former `x-choregos-access`, ADR 0226).
+#: The prefix of the platform's own keys on an entry of the run's tool list (`x-tranibor-access`).
 PLATFORM_KEYS = PLATFORM_KEY_PREFIXES
 
 
@@ -34,8 +33,8 @@ def listed_to_the_model(tool: dict[str, Any]) -> dict[str, Any]:
 
     Without `outputSchema`: a relayed call's `structuredContent` is the API's whole answer and its notices
     (S57-04), never the operation's output, and an MCP client validates `structuredContent` against a tool's
-    output schema — it would refuse every answer. Without the platform's `x-tranibor-*` keys (nor the former
-    `x-choregos-*`), at the top and inside `annotations`: MCP's tool has no such key, and a strict client
+    output schema — it would refuse every answer. Without the platform's `x-tranibor-*` keys, at the top
+    and inside `annotations`: MCP's tool has no such key, and a strict client
     could refuse the list. MCP's own `annotations` stay. The tool bridge (S57-07) reads the API's list itself,
     whole."""
     listed = {k: v for k, v in tool.items() if k != "outputSchema" and not k.startswith(PLATFORM_KEYS)}

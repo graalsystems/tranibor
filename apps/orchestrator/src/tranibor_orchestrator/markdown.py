@@ -13,7 +13,7 @@ from datetime import timedelta
 
 from tranibor_contracts import wire
 
-#: `<!-- tranibor:status -->`; the trackers find a comment written under the former `choregos:` too.
+#: `<!-- tranibor:status -->` (the former marker is not looked for since 0.32.0, ADR 0226).
 STATUS_MARKER = wire.marker("status")
 #: The human request's comment, `<!-- tranibor:human -->` (formerly `<!-- choregos:human -->`).
 HUMAN_MARKER = wire.marker("human")

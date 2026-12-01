@@ -180,7 +180,7 @@ async def _jira(client: AsyncClient, delivery: str, moves: tuple[str, str], cate
     answer = await client.post(
         "/api/v1/webhooks/jira",
         json=payload,
-        headers={"X-Choregos-Secret": SECRET, "X-Atlassian-Webhook-Identifier": delivery},
+        headers={"X-Tranibor-Secret": SECRET, "X-Atlassian-Webhook-Identifier": delivery},
     )
     assert answer.status_code == 202, answer.text
 
@@ -268,7 +268,7 @@ def test_a_move_brings_a_work_item_back_only_into_a_to_do_or_in_progress_categor
 
 # ───────────────────────── triggers ─────────────────────────
 
-INCIDENT = """apiVersion: choregos/v1
+INCIDENT = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: incident, version: 1 }
 actors:

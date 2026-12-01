@@ -69,7 +69,7 @@ def _archive(root: Path, tmp_path: Path) -> bytes:
 def _index(release: dict[str, Any], version: str = "1.0.0") -> str:
     return yaml.safe_dump(
         {
-            "apiVersion": "choregos/v1",
+            "apiVersion": "tranibor/v1",
             "kind": "PluginIndex",
             "plugins": {"hello": {"versions": {version: release}}},
         }

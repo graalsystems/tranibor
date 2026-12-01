@@ -58,7 +58,7 @@ def _calls(settings: RunnerSettings) -> list[dict[str, Any]]:
         {
             "url": _bridge(settings, "/tools/crm__list_contacts"),
             "body": {"q": "acme"},
-            "headers": {"X-Choregos-Script": DIGEST},
+            "headers": {"X-Tranibor-Script": DIGEST},
         },
         {"url": _bridge(settings, "/tools"), "method": "GET"},
         {"url": _bridge(settings, "/tools/crm__list_contacts"), "body": {}},
@@ -70,7 +70,7 @@ async def _run(stage_input: StageInput, settings: RunnerSettings) -> tuple[Any, 
         {"turns": [{"http": _calls(settings), "result": valid_result()}]}, stage_input, settings.workspace
     )
     client = FakeInternalClient(stage_input)
-    client.run_tools = [{"name": "crm__list_contacts", "x-choregos-access": "read", "outputSchema": {}}]
+    client.run_tools = [{"name": "crm__list_contacts", "x-tranibor-access": "read", "outputSchema": {}}]
     outcome = await Runner(settings, client).execute(stage_input, client)  # type: ignore[arg-type]
     assert outcome.exit_code is Exit.OK, outcome.detail
     seen = json.loads((agent_home(stage_input) / "http.json").read_text(encoding="utf-8"))

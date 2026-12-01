@@ -24,7 +24,7 @@ pytestmark = pytest.mark.asyncio
 
 HISTORIES = pathlib.Path(__file__).resolve().parents[3] / "tests" / "replay" / "histories"
 
-FIX = """apiVersion: choregos/v1
+FIX = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: fix-a-finding, version: 1 }
 initial: inbox

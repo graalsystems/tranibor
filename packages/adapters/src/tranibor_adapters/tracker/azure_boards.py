@@ -45,7 +45,7 @@ from .azure_html import html_to_text, markdown_to_html
 from .fields import COST, FORMER_NAMES, RISK, RUN, SIZE, current_name
 from .ticket_fields import TRACKER_FIELD, answers, person, tracker_block
 
-#: `[tranibor:status]`; a comment written under the former `[choregos:status]` is found too.
+#: `[tranibor:status]`.
 STATUS_COMMENT_MARKER = wire.marker("status", html=False)
 AGENT_READY_LABEL = "agent-ready"
 #: The comments endpoints exist only as a preview in 7.1.
@@ -437,8 +437,7 @@ class AzureBoardsTracker:
 
     def verify_webhook(self, headers: Mapping[str, str], body: bytes) -> bool:
         """A service hook does not sign its deliveries: it carries a secret, as the password of the
-        basic authentication the subscription sets, or in an `X-Tranibor-Secret` header (formerly
-        `X-Choregos-Secret`)."""
+        basic authentication the subscription sets, or in an `X-Tranibor-Secret` header."""
         return bool(self.webhook_secret) and hmac.compare_digest(
             self.webhook_secret, shared_secret_of(headers)
         )

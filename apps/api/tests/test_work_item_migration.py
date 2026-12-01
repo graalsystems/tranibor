@@ -14,7 +14,7 @@ from httpx import AsyncClient
 
 from .kits.work_item_migration import make_work_item, signals_of
 
-ARRIVAL = """apiVersion: choregos/v1
+ARRIVAL = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: {name: onboarding, version: 1}
 actors:

@@ -250,14 +250,19 @@ async def publish_workflow(  # noqa: PLR0913 - the only write path: its options 
     becomes_default: bool = False,
     create_only: bool = False,
     origin: str | None = None,
+    recorded: bool = False,
 ) -> WorkflowDef:
     """The ONLY write path of a workflow (ADR 0031): the alias, the PUT by name, the restoration.
 
     Each publication adds a version, none is overwritten, and it deactivates only the active
     version of the SAME name: publishing `offboarding` does not touch `onboarding`. A pinned work
-    item ends on its version.
+    item ends on its version. `recorded`: the text is not a person's but one the platform stored (a
+    restoration) or a plugin or a template shipped (an adoption, an assistant's task, a template's
+    workflow published again as it ships, `source: template`), which may say the former `apiVersion`
+    (ADR 0226, R7, `parse_workflow`); a person's own workflow is refused with it.
     """
-    workflow, report = parse_workflow(source_yaml, strict=False)
+    recorded = recorded or source in SHIPPED_SOURCES
+    workflow, report = parse_workflow(source_yaml, strict=False, recorded=recorded)
     if not report.valid:
         raise unprocessable(
             "invalid workflow",
@@ -421,7 +426,10 @@ async def ensure_defaults(
         from .agent_catalogue import install_named_agents
 
         await install_named_agents(
-            session, project.org_id, [parse_workflow(s, strict=False)[0] for s in delivered.workflows], SYSTEM
+            session,
+            project.org_id,
+            [parse_workflow(s, strict=False, recorded=True)[0] for s in delivered.workflows],
+            SYSTEM,
         )
     if not project.default_workflow:
         project.default_workflow = workflow.name
@@ -460,7 +468,7 @@ async def _publish_what_template_delivers(
     """The template's workflows, active together; returns the default's."""
     rows: dict[str, WorkflowDef] = {}
     for source in delivered.workflows:
-        parsed, report = parse_workflow(source, strict=False)
+        parsed, report = parse_workflow(source, strict=False, recorded=True)
         if not report.valid:
             raise unprocessable(
                 f"template `{project.template_ref}` ships an invalid workflow",
@@ -533,12 +541,17 @@ def report_unenforced_policy(policy: Policy, project: str) -> list[str]:
     return paths
 
 
+#: The `source` of a workflow a plugin or a template shipped, published again as it ships: a signed archive
+#: may have written it under the former `apiVersion` (ADR 0226, R7), read then as `tranibor/v1`.
+SHIPPED_SOURCES = frozenset({"template", "plugin", "catalogue"})
+
+
 def policy_model(row: PolicyDef | None) -> Policy:
     if row is None:
         return load_preset(DEFAULT_POLICY_PRESET)
     if row.json_doc:
-        return Policy.model_validate(row.json_doc)
-    return parse_policy(row.yaml)
+        return Policy.model_validate(row.json_doc, context={STORED: True})
+    return parse_policy(row.yaml, recorded=True)
 
 
 #: Where an organisation keeps its policy ceiling (S27-05), in `organizations.settings`.

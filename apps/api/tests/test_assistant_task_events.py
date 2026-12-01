@@ -210,7 +210,7 @@ async def test_the_door_takes_only_the_signature_of_that_task(
     # Another task's key opens no other task's door.
     other_task = await _post(anonymous, _event("ann@northwind.dev"), key=await _key("delegated_event"))
     assert other_task.status_code == 401
-    # A sender configured before ADR 0226 signs in `X-Choregos-Signature`: still read, checked the same way.
+    # The former header is not read since 0.32.0 (ADR 0226, R7): a wrong key there is no key at all.
     former_wrong = await _post(
         anonymous, _event("ann@northwind.dev"), key="chtev_nope", header="X-Choregos-Signature"
     )
@@ -221,16 +221,16 @@ async def test_the_door_takes_only_the_signature_of_that_task(
     assert await _runs() == [] and await _journal() == []
 
 
-async def test_a_sender_of_the_former_header_is_still_read(
+async def test_a_sender_of_the_former_header_is_no_longer_read(
     client: AsyncClient, org: str, app: Any, offline: Path, markets: Any
 ) -> None:
-    """ADR 0226: a sender configured before the rename signs in `X-Choregos-Signature`."""
+    """ADR 0226, R7: `X-Choregos-Signature` is not read since 0.32.0, even signed with the right key."""
     await _ready(client)
     ann = await _subscriber(client, app, "ann@northwind.dev")
     await _subscribe(ann)
     sent = await _post(_anon(app), _event("ann@northwind.dev"), header="X-Choregos-Signature")
-    assert sent.status_code == 202, sent.text
-    assert len(await _runs()) == 1
+    assert sent.status_code == 401, sent.text
+    assert await _runs() == []
 
 
 async def test_the_subscribers_gate_judges_an_event_as_it_judges_a_window(

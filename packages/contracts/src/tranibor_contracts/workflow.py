@@ -19,7 +19,7 @@ from pydantic import (
 
 from .enums import ActorType, Severity, StateKind, StateOutcome
 from .open_lists import CONNECTOR_KIND_PATTERN, FINDING_TYPE_PATTERN, STORED, OpenList
-from .recorded import FORMER_APPROVER_ROLES
+from .recorded import FORMER_APPROVER_ROLES, read_api_version
 
 Identifier = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9_-]{0,62}$")]
 Slug = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]{0,62}$")]
@@ -680,8 +680,9 @@ class ArtifactSpec(Strict):
 class Workflow(Strict):
     """Complete definition of a workflow. Static validation lives in `tranibor_core.dsl`."""
 
-    #: `tranibor/v1`; a document written as `choregos/v1` is read as it was written (ADR 0226).
-    apiVersion: Literal["tranibor/v1", "choregos/v1"] = "tranibor/v1"  # noqa: N815
+    #: `tranibor/v1`. The former `choregos/v1` is refused on a document sent to the platform since 0.32.0
+    #: (ADR 0226, R7), and read as `tranibor/v1` from storage or a recorded history (`_recorded_api_version`).
+    apiVersion: Literal["tranibor/v1"] = "tranibor/v1"  # noqa: N815
     kind: Literal["Workflow"] = "Workflow"
     metadata: WorkflowMetadata
     actors: dict[str, Actor]
@@ -704,6 +705,16 @@ class Workflow(Strict):
     #: no stage ran, and nothing anywhere reported an anomaly. The three shipped templates
     #: escaped by luck: `inbox` is the shortest there.
     initial: str | None = None
+
+    @field_validator("apiVersion", mode="before")
+    @classmethod
+    def _recorded_api_version(cls, value: Any, info: ValidationInfo) -> Any:
+        """A workflow read back from storage, or from a running workflow's history, may carry the former
+        `choregos/v1`: its version is never rewritten (a work item pins its digest) and a history never is
+        (`tranibor_contracts.recorded`). Anywhere else the former name is refused."""
+        if (info.context or {}).get(STORED):
+            return read_api_version(value)
+        return value
 
     @property
     def initial_state(self) -> str:

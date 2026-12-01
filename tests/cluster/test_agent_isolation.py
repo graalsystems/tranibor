@@ -512,7 +512,7 @@ def job_result(where: str, result: dict[str, Any]) -> dict[str, Any]:
     }
     kubectl_shared("apply", "-f", "-", input_text=json.dumps(secret))
     kubectl_shared("apply", "-f", "-", input_text=json.dumps(_job_manifest(where)))
-    selector = f"choregos/run-id={RUN_ID}"
+    selector = f"tranibor/run-id={RUN_ID}"
     deadline, done = time.monotonic() + 300, dict[str, Any]()
     while time.monotonic() < deadline:
         status = kubectl_shared("-n", where, "get", "job", f"run-{RUN_ID}", "-o", "json", check=False)

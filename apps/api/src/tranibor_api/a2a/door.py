@@ -382,12 +382,11 @@ def _extensions(served: list[Skill]) -> dict[str, Any]:
     return {
         "extensions": [
             {
-                "uri": uri,
+                "uri": wire.A2A_SKILL_FIELDS_EXTENSION,
                 "description": "params.skills maps a skill id to the JSON Schema of its data part.",
                 "required": False,
                 "params": {"skills": fields},
             }
-            for uri in wire.A2A_SKILL_FIELDS_EXTENSIONS
         ]
     }
 

@@ -126,9 +126,9 @@ PFSENSE_WRITE_OPERATIONS: tuple[OperationSpec, ...] = (
     ),
 )
 
-#: The marker a rule written by an action carries in its description: what makes a replay find it. Written
-#: `[tranibor:<hash>]`; a rule written before ADR 0226 carries `[choregos:<hash>]`, found too.
-_MARKER = re.compile(r"\s*\[(?:tranibor|choregos):[0-9a-f]+\]")
+#: The marker a rule written by an action carries in its description: what makes a replay find it,
+#: `[tranibor:<hash>]` (the former `[choregos:<hash>]` is not looked for since 0.32.0, ADR 0226).
+_MARKER = re.compile(r"\s*\[tranibor:[0-9a-f]+\]")
 
 
 def marker(action_key: str) -> str:
@@ -215,12 +215,7 @@ class PfSenseFirewall:
     async def create_firewall_rule(self, rule: dict[str, Any], action_key: str) -> dict[str, Any]:
         """Idempotent by the action's marker: a replay after a lost answer finds the rule it made."""
         tag = marker(action_key)
-        existing: list[Any] = []
-        # A replay finds the rule it made under the marker it wrote, the former one included (ADR 0226).
-        for form in wire.marker_twins(tag):
-            existing = await self._data("GET", "/firewall/rules", params={"descr__contains": form})
-            if existing:
-                break
+        existing = await self._data("GET", "/firewall/rules", params={"descr__contains": tag})
         if existing:
             return {"rule": existing[0], "tracker": existing[0].get("tracker"), "created": False}
         descr = f"{_MARKER.sub('', str(rule.get('descr') or ''))} {tag}".strip()

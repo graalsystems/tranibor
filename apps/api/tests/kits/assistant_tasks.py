@@ -36,7 +36,7 @@ ME = "/api/v1/me"
 TASKS = f"{ME}/assistants/northwind/investment-assistant/tasks"
 
 
-WORKFLOW = """apiVersion: choregos/v1
+WORKFLOW = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: {name: morning-brief, version: 1}
 actors:

@@ -552,8 +552,7 @@ async def report_claims(
 
     The agent inherits the egress token, not the key: without this, it could post its own run's
     counters. A deployment that configured no key accepts the egress token alone, as before. The key
-    comes in `X-Tranibor-Egress-Key`, or in the former `X-Choregos-Egress-Key` from a proxy of a release
-    before ADR 0226."""
+    comes in `X-Tranibor-Egress-Key` (the former name is not read since 0.32.0, ADR 0226)."""
     claims, egress = _network_token(id, authorization)
     key = get_settings().egress_report_key
     sent = x_tranibor_egress_key or x_choregos_egress_key or ""

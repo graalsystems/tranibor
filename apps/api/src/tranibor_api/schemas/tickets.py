@@ -257,7 +257,7 @@ class TriggerTokenDto(Dto):
     name: str
     url: str
     token: str
-    #: The HMAC key of `X-Choregos-Signature` (S56-04); it changes with the token.
+    #: The HMAC key of `X-Tranibor-Signature` (S56-04); it changes with the token.
     signing_secret: str
 
 

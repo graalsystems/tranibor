@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 /**
- * An organisation's own name and logo (S42-13), on the demo build (no API). The cookie `choregos_org`
+ * An organisation's own name and logo (S42-13), on the demo build (no API). The cookie `tranibor_org`
  * makes the root layout draw that organisation's sample theme on the first paint; the layered
  * Acme section has a `format: "asset"` field that uploads through the mock.
  */
@@ -10,7 +10,7 @@ test.describe("the remembered organisation's theme, drawn by the server", () => 
   test.use({ javaScriptEnabled: false });
 
   test("name, logo, favicon and footer are the organisation's before any script", async ({ page, context, baseURL }) => {
-    await context.addCookies([{ name: "choregos_org", value: "acme-labs", url: baseURL! }]);
+    await context.addCookies([{ name: "tranibor_org", value: "acme-labs", url: baseURL! }]);
     await page.goto("/");
     await expect(page.getByText("Acme Labs", { exact: true }).locator("visible=true").first()).toBeVisible();
     await expect(page.locator("img[data-testid^=wordmark-logo]").locator("visible=true").first()).toHaveAttribute(
@@ -23,14 +23,14 @@ test.describe("the remembered organisation's theme, drawn by the server", () => 
   });
 
   test("a cookie that is not a slug is ignored", async ({ page, context, baseURL }) => {
-    await context.addCookies([{ name: "choregos_org", value: "..%2F..%2Fadmin", url: baseURL! }]);
+    await context.addCookies([{ name: "tranibor_org", value: "..%2F..%2Fadmin", url: baseURL! }]);
     await page.goto("/");
     await expect(page.getByTestId("footer-foundation")).toContainText("Tranibor by GRAAL.SYSTEMS SAS");
     await expect(page.getByText("Acme Labs")).toHaveCount(0);
   });
 
   test("the sign-in page wears the remembered organisation too", async ({ page, context, baseURL }) => {
-    await context.addCookies([{ name: "choregos_org", value: "acme-labs", url: baseURL! }]);
+    await context.addCookies([{ name: "tranibor_org", value: "acme-labs", url: baseURL! }]);
     await page.goto("/login");
     await expect(page.getByText("Acme Labs", { exact: true }).locator("visible=true").first()).toBeVisible();
   });

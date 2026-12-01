@@ -1983,9 +1983,7 @@ export type RunTool = {
     readOnlyHint?: boolean;
     [key: string]: unknown;
   };
-  /** @deprecated The same value as `x-tranibor-access`, under its former name (ADR 0226), listed until 0.32.0 for a runner of an earlier release. A plugin tool may still declare it. */
-  "x-choregos-access": "read" | "write" | "approval";
-  /** `read`: a call reads (a catalogue tool — writers are not listed —, a connector read, `web_fetch`, `web_search`, a plugin tool annotated `readOnlyHint`). `write`: a connector write the policy allows, played as a governed action; or a plugin tool that does not say it only reads. `approval`: a connector operation under approval — calling it proposes an action, a person decides. A plugin tool may declare its own, beside its `name` (under this key or the former `x-choregos-access`). */
+  /** `read`: a call reads (a catalogue tool — writers are not listed —, a connector read, `web_fetch`, `web_search`, a plugin tool annotated `readOnlyHint`). `write`: a connector write the policy allows, played as a governed action; or a plugin tool that does not say it only reads. `approval`: a connector operation under approval — calling it proposes an action, a person decides. A plugin tool may declare its own, beside its `name`, under this key (the former `x-choregos-access` is refused since 0.32.0). */
   "x-tranibor-access": "read" | "write" | "approval";
   [key: string]: unknown;
 };
@@ -4179,7 +4177,7 @@ export type OrgGroupUpdate = {
   description?: string | null;
 };
 
-/** A group that belongs to the organisation (ADR 0160). A person in it carries it as `tranibor:<org>:<slug>` (formerly `choregos:<org>:<slug>`, read until 0.32.0, ADR 0226) wherever a group is checked. */
+/** A group that belongs to the organisation (ADR 0160). A person in it carries it as `tranibor:<org>:<slug>` wherever a group is checked. */
 export type OrgGroup = {
   slug: string;
   name: string;

@@ -90,8 +90,8 @@ async def test_a_plugin_tracker_event_for_an_ended_interpreter_is_kept(
         session.add(WorkItem(project_id=project.id, tracker_key="INC0000001", title="VPN drops"))
     get_temporal().gone.add(interpreter_id("desked", "INC0000001"))  # type: ignore[attr-defined]
     body = fake.delivery("INC0000001")
-    first = await client.post(HOOK, content=body, headers={"X-Choregos-Secret": SECRET})
+    first = await client.post(HOOK, content=body, headers={"X-Tranibor-Secret": SECRET})
     assert first.status_code == 202, first.text
     assert first.json() == {"accepted": True, "duplicate": False, "events": 1}
-    again = await client.post(HOOK, content=body, headers={"X-Choregos-Secret": SECRET})
+    again = await client.post(HOOK, content=body, headers={"X-Tranibor-Secret": SECRET})
     assert again.status_code == 202 and again.json()["duplicate"] is True

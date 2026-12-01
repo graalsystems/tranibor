@@ -12,7 +12,7 @@ from tranibor_adapters.fakes.tracker import FakeTracker
 from tranibor_contracts import InboundEvent, InboundEventType
 from tranibor_core.domain import NewItem
 
-ONBOARDING = """apiVersion: choregos/v1
+ONBOARDING = """apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: onboarding

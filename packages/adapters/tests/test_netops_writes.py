@@ -35,9 +35,9 @@ async def test_a_created_rule_is_created_once_per_action() -> None:
     assert first["rule"]["descr"].startswith("LAN to the admin port [tranibor:")
 
 
-async def test_a_replay_finds_the_rule_it_wrote_under_the_former_marker() -> None:
-    """ADR 0226 and ADR 0008: a rule an action wrote before the rename carries `[choregos:<hash>]`; the
-    action replayed after it finds that rule and creates no second one."""
+async def test_a_rule_under_the_former_marker_is_not_the_action_s_any_more() -> None:
+    """ADR 0226, R7: the former `[choregos:<hash>]` marker is not looked for since 0.32.0. An action of
+    0.30 and 0.31 wrote the new one; one replayed after the upgrade finds its rule by it (below)."""
     from tranibor_adapters.netops.pfsense import marker
 
     fake = FakePfSense()
@@ -48,8 +48,10 @@ async def test_a_replay_finds_the_rule_it_wrote_under_the_former_marker() -> Non
     written = await firewall._data("POST", "/firewall/rule", json={**former, "apply": True})
     writes = fake.writes
     again = await firewall.create_firewall_rule(RULE, action_key="action-old")
-    assert again["created"] is False and again["tracker"] == written["tracker"]
-    assert fake.writes == writes, "no second rule"
+    assert again["created"] is True and again["tracker"] != written["tracker"]
+    assert fake.writes == writes + 1
+    replayed = await firewall.create_firewall_rule(RULE, action_key="action-old")
+    assert replayed["created"] is False and replayed["tracker"] == again["tracker"]
 
 
 async def test_an_update_returns_the_previous_rule_and_a_replay_says_it_no_longer_knows_it() -> None:

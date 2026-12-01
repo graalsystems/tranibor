@@ -21,7 +21,7 @@ PERSON = "lea@northwind.dev"
 
 def _workflow(actor: str) -> str:
     return f"""
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: release

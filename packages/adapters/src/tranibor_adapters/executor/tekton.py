@@ -297,12 +297,10 @@ class TektonExecutor:
             "metadata": {
                 "name": name,
                 "namespace": spec.namespace,
-                "labels": wire.labels_with_former(
-                    {
-                        wire.label("run-id", domain=False): spec.run_id,
-                        wire.label("project", domain=False): spec.project_slug,
-                    }
-                ),
+                "labels": {
+                    wire.label("run-id", domain=False): spec.run_id,
+                    wire.label("project", domain=False): spec.project_slug,
+                },
             },
             "type": "Opaque",
             "data": run_secret_data(spec),
@@ -340,13 +338,11 @@ class TektonExecutor:
             "metadata": {
                 "name": name,
                 "namespace": spec.namespace,
-                "labels": wire.labels_with_former(
-                    {
-                        wire.label("run-id", domain=False): spec.run_id,
-                        wire.label("project", domain=False): spec.project_slug,
-                        **spec.labels,
-                    }
-                ),
+                "labels": {
+                    wire.label("run-id", domain=False): spec.run_id,
+                    wire.label("project", domain=False): spec.project_slug,
+                    **spec.labels,
+                },
             },
             "spec": {
                 # Inline (S87-05): no Pipeline nor Task of the namespace is read to run the agent stage.

@@ -8,7 +8,10 @@ import json
 from pathlib import Path
 from typing import Any
 
+import pytest
+from pydantic import ValidationError as PydanticValidationError
 from tranibor_contracts import Workflow
+from tranibor_contracts.open_lists import STORED
 from tranibor_core.dsl.parser import checksum, parse_workflow
 from tranibor_core.dsl.process import to_process
 
@@ -35,12 +38,16 @@ def test_the_digest_of_a_group_only_workflow_does_not_move() -> None:
 
 
 def test_the_digest_does_not_move_with_the_name_of_the_api_version() -> None:
-    """ADR 0226: `tranibor/v1` and `choregos/v1` are one document; a pin made before the rename holds."""
+    """ADR 0226: `tranibor/v1` and `choregos/v1` are one document; a pin made before the rename holds. Since
+    0.32.0 the former is read only from storage (the stored context), and refused anywhere else."""
     document = _example()
     assert document["apiVersion"] == "tranibor/v1", "the example is written with the new name"
     former = {**document, "apiVersion": "choregos/v1"}
-    assert Workflow.model_validate(former).apiVersion == "choregos/v1", "read as it was written"
-    assert checksum(Workflow.model_validate(former)) == GROUP_ONLY_DIGEST
+    with pytest.raises(PydanticValidationError):
+        Workflow.model_validate(former)
+    stored = Workflow.model_validate(former, context={STORED: True})
+    assert stored.apiVersion == "tranibor/v1", "a stored version is read under the new name"
+    assert checksum(stored) == GROUP_ONLY_DIGEST
     assert checksum(former) == checksum(document)
     assert Workflow.model_validate({k: v for k, v in document.items() if k != "apiVersion"}).apiVersion == (
         "tranibor/v1"

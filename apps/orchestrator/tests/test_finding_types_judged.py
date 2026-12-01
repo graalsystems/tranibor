@@ -17,7 +17,7 @@ from .conftest import Fixture, stage_result
 pytestmark = pytest.mark.asyncio
 
 WORKFLOW = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: warranty-claims

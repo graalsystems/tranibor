@@ -183,13 +183,14 @@ def test_bytes_that_do_not_match_the_announced_digest_are_not_written(
     assert not target.exists()
 
 
-def test_the_digest_of_an_api_before_the_rename_is_checked_too(platform: Platform, tmp_path: Path) -> None:
-    """An API of a release before ADR 0226 announces the digest in `X-Choregos-Digest`."""
+def test_the_former_digest_header_is_no_longer_read(platform: Platform, tmp_path: Path) -> None:
+    """ADR 0226, R7: the former name of `X-Tranibor-Digest` is not read since 0.32.0, so a digest announced
+    under it alone is no digest: the bytes are written as the API sent them."""
     platform.content("spec.md", b"tampered", digest=_digest(b"original"), header="X-Choregos-Digest")
     target = tmp_path / "spec.md"
     result = _run("download", ITEM, "spec.md", str(target))
-    assert result.exit_code == 1 and "announced" in " ".join(result.output.split())
-    assert not target.exists()
+    assert result.exit_code == 0, result.output
+    assert target.read_bytes() == b"tampered"
 
 
 def test_a_missing_revision_exits_1_and_writes_nothing(platform: Platform, tmp_path: Path) -> None:

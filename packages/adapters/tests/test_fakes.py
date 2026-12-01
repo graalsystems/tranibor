@@ -38,7 +38,7 @@ async def test_tracker_lifecycle() -> None:
     assert item.state == "In progress"
     assert "choregos:in_progress" in item.labels
 
-    marker = "<!-- choregos:status -->"
+    marker = "<!-- tranibor:status -->"
     await tracker.upsert_status_comment(key, "v1", marker)
     await tracker.upsert_status_comment(key, "v2", marker)
     item = await tracker.fetch_item(key)

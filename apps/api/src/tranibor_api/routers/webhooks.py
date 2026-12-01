@@ -16,7 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from tranibor_adapters.errors import AdapterError, UpstreamError
 from tranibor_contracts import InboundEvent, InboundEventType, wire
-from tranibor_contracts.wire import read_header, with_twin_headers
+from tranibor_contracts.wire import read_header
 from tranibor_core import utcnow
 from tranibor_core.temporal_connection import organisation_scope
 
@@ -204,7 +204,7 @@ def _by_labels(matches: list[Any], issue: dict[str, Any]) -> list[Any]:
 #: Verbs a tracker comment can carry. None is honoured (ADR 0102): a tracker login is not a principal.
 DECISION_VERBS = frozenset({"approve", "reject", "answer", "scope"})
 CONTROL_VERBS = frozenset({"pause", "resume", "stop"})
-COMMAND_MARKER = wire.marker("command")  # formerly `<!-- choregos:command -->` (ADR 0226)
+COMMAND_MARKER = wire.marker("command")
 
 
 LINK_HINT = "you can link your GitHub account on My account (or an organisation administrator declares it)"
@@ -682,8 +682,7 @@ async def azure_boards_webhook(
     session: PlatformDb,
 ) -> WebhookAck:
     """A service hook does not sign its deliveries: the shared secret is the only barrier, sent as the
-    password of the subscription's basic authentication or in an `X-Tranibor-Secret` header (formerly
-    `X-Choregos-Secret`, ADR 0226)."""
+    password of the subscription's basic authentication or in an `X-Tranibor-Secret` header."""
     from tranibor_adapters.azure_devops import shared_secret_of
     from tranibor_adapters.tracker.azure_boards_events import parse_azure_boards_event
 
@@ -1165,8 +1164,7 @@ async def plugin_webhook(
     if not candidates:
         raise not_found("Plugin tracker server", f"{org}/{plugin}/{server}")
     body = await request.body()
-    # A server built before ADR 0226 reads `X-Choregos-*`, a newer one `X-Tranibor-*`: both are relayed.
-    headers = with_twin_headers({k: v for k, v in request.headers.items() if k.lower() not in _NOT_FORWARDED})
+    headers = {k: v for k, v in request.headers.items() if k.lower() not in _NOT_FORWARDED}
     sender = request.headers.get("authorization")
     for connector in candidates:
         # A sender that signs with a bearer token (ADR 0198): only the server that declares it sees it.

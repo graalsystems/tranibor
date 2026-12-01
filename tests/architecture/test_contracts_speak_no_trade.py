@@ -299,6 +299,8 @@ def test_the_excluded_recorded_module_only_folds_former_spellings() -> None:
         if fn.__module__ == recorded.__name__
     }
     assert functions <= {
+        "fold_api_version",
+        "read_api_version",
         "fold_stage_input",
         "fold_work_item_links",
         "fold_artifacts",

@@ -22,7 +22,7 @@ Prerequisites (see `docs/runbooks/aca-live.md`) :
         --resource https://management.azure.com --query accessToken -o tsv)
     uv run pytest tests/live/test_aca_live.py -m live
 
-The jobs created carry the `choregos/run-id` tag and are deleted by the fixture; the resource
+The jobs created carry the `tranibor/run-id` tag and are deleted by the fixture; the resource
 group is disposable and goes away with one `az group delete`.
 """
 
@@ -173,7 +173,7 @@ async def test_the_run_token_does_not_appear_in_arm(executor: AcaExecutor) -> No
         # Its name is translated: ARM refuses the `/` in a tag name, which no test against a
         # simulated transport could say.
         tags = (rendered or {}).get("tags", {})
-        assert tags.get("choregos_run-id") == run_id
+        assert tags.get("tranibor_run-id") == run_id
         assert not any("/" in name for name in tags), f"tag with a forbidden name: {sorted(tags)}"
     finally:
         await cleanup(executor, ref.name)

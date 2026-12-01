@@ -1487,7 +1487,7 @@ The run's tool list (`GET /internal/runs/{id}/tools`) says what a call of each t
 
 A connector operation whose server declares an `outputSchema` is listed with it: it describes the
 `structuredContent` of the tool's `result`. The run's tool server lists the tools to the model
-without `outputSchema` and without the `x-tranibor-*` and `x-choregos-*` keys: it hands back the API's whole answer as
+without `outputSchema` and without the `x-tranibor-*` keys: it hands back the API's whole answer as
 `structuredContent`, which an MCP client would check against the operation's schema and refuse, and
 MCP has no such keys. MCP's `annotations` reach the model.
 
@@ -3115,12 +3115,12 @@ last 60 seconds to that host over every project and every replica (from the cost
 retrying recovers one minute after it stops. Governed writes are checked against the allowed set only
 (they are played by a workflow, which retries).
 
-Every request carries `User-Agent: Tranibor/<version> Choregos/<version> (+<contact>)` (the former
-token beside the new one until 0.32.0, for a site that keys on it): the ceiling's `user_agent_contact`,
+Every request carries `User-Agent: Tranibor/<version> (+<contact>)` (the former product token is not
+sent since 0.32.0): the ceiling's `user_agent_contact`,
 else the deployment's `TRANIBOR_USER_AGENT_CONTACT`, else the project's page. It is sent on MCP calls,
 web crawls, git knowledge fetches and skill downloads. A web crawl also waits between two pages for the
 longer of the site's `Crawl-delay` (its
-`robots.txt` read under the names `TraniborKnowledge`, `Tranibor`, `ChoregosKnowledge` and `Choregos`) and
+`robots.txt` read under the names `TraniborKnowledge` and `Tranibor`) and
 `60 / per_host_per_minute` seconds, and stops, keeping every page it did not reach, when the site
 answers 429 (or 503 with `Retry-After`).
 
@@ -3132,12 +3132,12 @@ answers 429 (or 503 with `Retry-After`).
 - the host must be in the run's network and not denied; `https`, or `http` on the default port, never
   another port, never credentials; an IP address, or a name that resolves to a private address, is
   refused, and the connection is pinned to the address that was checked;
-- the site's `robots.txt` is read (cached for an hour) for the `Tranibor` token and, until 0.32.0, the former `Choregos` one: a disallowed path, or a
+- the site's `robots.txt` is read (cached for an hour) for the `Tranibor` token: a disallowed path, or a
   `robots.txt` that cannot be read, is a refusal (`robots_disallowed`) and the page is not requested;
 - a host is never called faster than allowed: the effective requests per minute per host (counted
   across the organisation), the run's own rate, and the site's `Crawl-delay` give a `429` with
   `retry_after_s` — the agent is told to wait, and a refused call is not counted;
-- the request carries `User-Agent: Tranibor/<version> Choregos/<version> (+<contact>)`;
+- the request carries `User-Agent: Tranibor/<version> (+<contact>)`;
 - at most three redirects, each target going through every check above (a redirect to a host the run may
   not reach stops there);
 - the answer is text, HTML (returned as text, scripts and styles dropped), JSON or markdown, cut at

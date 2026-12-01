@@ -40,11 +40,11 @@ async def test_the_secret_travels_in_the_header_or_the_url_and_nothing_else_pass
     url = "/api/v1/webhooks/jenkins"
     assert (await client.post(url, json=NOTIFICATION)).status_code == 401
     assert (
-        await client.post(url, json=NOTIFICATION, headers={"x-choregos-secret": "non"})
+        await client.post(url, json=NOTIFICATION, headers={"x-tranibor-secret": "non"})
     ).status_code == 401
     assert (await client.post(url, json=NOTIFICATION, params={"token": "non"})).status_code == 401
     by_header = {**NOTIFICATION, "name": "by-header"}
-    assert (await client.post(url, json=by_header, headers={"x-choregos-secret": SECRET})).status_code == 202
+    assert (await client.post(url, json=by_header, headers={"x-tranibor-secret": SECRET})).status_code == 202
     by_url = {**NOTIFICATION, "name": "by-url"}
     assert (await client.post(url, json=by_url, params={"token": SECRET})).status_code == 202
 
@@ -53,7 +53,7 @@ async def test_a_redelivered_notification_is_a_duplicate_and_an_uninteresting_ph
     client: AsyncClient, project: dict[str, Any], secret: Any
 ) -> None:
     url = "/api/v1/webhooks/jenkins"
-    headers = {"x-choregos-secret": SECRET}
+    headers = {"x-tranibor-secret": SECRET}
     first = await client.post(url, json=NOTIFICATION, headers=headers)
     again = await client.post(url, json=NOTIFICATION, headers=headers)
     assert first.json()["duplicate"] is False and again.json()["duplicate"] is True

@@ -4,8 +4,8 @@
 `FakePluginTrackerServer` answers MCP over HTTP through an `httpx.MockTransport`: `initialize`, `tools/list`
 (the eight profile tools) and `tools/call`. It keeps items, notes and states the way the profile says a real
 server does: a replayed `action_key` writes nothing, an upsert with the same text adds nothing, closing a
-closed item answers `closed: false`, and `tracker_parse_event` verifies the `X-Tranibor-Secret` header (or the
-former `X-Choregos-Secret`) against its secret and answers `{kind, item_key, delivery_id}` per event,
+closed item answers `closed: false`, and `tracker_parse_event` verifies the `X-Tranibor-Secret` header
+against its secret and answers `{kind, item_key, delivery_id}` per event,
 `delivery_id = <key>:<revision>` so a replayed delivery has the same id.
 
 It also records every request (`requests`), so a test can see the bearer token on each call, and lets a
@@ -37,8 +37,7 @@ class FakeItem:
 
 
 class FakePluginTrackerServer:
-    """In-memory tracker profile server. `secret`: what `X-Tranibor-Secret` (or `X-Choregos-Secret`) must
-    carry."""
+    """In-memory tracker profile server. `secret`: what `X-Tranibor-Secret` must carry."""
 
     def __init__(self, secret: str = "fake-webhook-secret", *, token: str | None = None) -> None:
         self.secret = secret

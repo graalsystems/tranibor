@@ -24,7 +24,7 @@ REJECT = {"approved": False, "decided_by": "ana", "kind": "approval", "reason": 
 
 def _research(min_succeeded: int = 1, max_children: int = 20) -> dict[str, Any]:
     return {
-        "apiVersion": "choregos/v1",
+        "apiVersion": "tranibor/v1",
         "kind": "Workflow",
         "metadata": {"name": "research", "version": 1},
         "initial": "screened",
@@ -57,7 +57,7 @@ def _research(min_succeeded: int = 1, max_children: int = 20) -> dict[str, Any]:
 
 def _review() -> dict[str, Any]:
     return {
-        "apiVersion": "choregos/v1",
+        "apiVersion": "tranibor/v1",
         "kind": "Workflow",
         "metadata": {
             "name": "review",

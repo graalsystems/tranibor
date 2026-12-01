@@ -120,7 +120,7 @@ async def test_a_server_with_a_fake_runs_its_eval_instance_where_the_deployment_
     assert set(deployments) == {real, fake}
     assert deployments[real]["spec"]["replicas"] == 0, "the server's own instance: nobody configured it"
     assert deployments[fake]["spec"]["replicas"] == 1
-    assert deployments[fake]["metadata"]["labels"]["choregos.dev/fake"] == "true"
+    assert deployments[fake]["metadata"]["labels"]["tranibor.dev/fake"] == "true"
     secrets = _objects(kube, "secrets")
     token = {TOKEN_ENV: _env(secrets[real])[TOKEN_ENV], "TRANIBOR_INSTANCE_NAME": "servicenow"}
     assert _env(secrets[fake]) == {"SERVICENOW_FAKE": "1", **with_legacy(token)}, (
@@ -155,7 +155,7 @@ def _org_objects(api: FakeKubernetesApi, org_id: str) -> dict[str, list[str]]:
         resource: sorted(
             name
             for name, obj in _objects(api, resource).items()
-            if obj["metadata"]["labels"].get("choregos.dev/org") == org_id
+            if obj["metadata"]["labels"].get("tranibor.dev/org") == org_id
         )
         for resource in _RESOURCES
     }

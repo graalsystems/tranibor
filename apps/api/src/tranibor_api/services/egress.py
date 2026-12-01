@@ -443,7 +443,7 @@ def refusal_409(items: list[EgressVerdict], organisation: str) -> ApiError:
         409,
         "Network access required",
         f"{organisation} has not opened {hosts}: an administrator allows it (egress_required)",
-        type_="https://choregos.dev/problems/egress-required",
+        type_="https://tranibor.dev/problems/egress-required",
         extra=body.model_dump(mode="json"),
     )
 

@@ -230,7 +230,7 @@ def skills_of(card: dict[str, Any]) -> list[dict[str, Any]]:
     extensions = (card.get("capabilities") or {}).get("extensions") or []
     fields: dict[str, Any] = {}
     for extension in extensions:
-        if isinstance(extension, dict) and extension.get("uri") in wire.A2A_SKILL_FIELDS_EXTENSIONS:
+        if isinstance(extension, dict) and extension.get("uri") == wire.A2A_SKILL_FIELDS_EXTENSION:
             fields = (extension.get("params") or {}).get("skills") or {}
     return [{**skill, "fields": fields.get(skill.get("id"))} for skill in card.get("skills") or []]
 

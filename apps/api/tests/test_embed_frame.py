@@ -68,7 +68,7 @@ async def test_a_frame_with_the_token_alone_converses_and_nothing_more(
     # ADR 0226: `embed_frame.HEADER` is `X-Tranibor-Embed`; a frame of the previous release sends the former.
     assert embed_frame.HEADER == "X-Tranibor-Embed"
     former = AsyncClient(
-        transport=ASGITransport(app=app), base_url="http://test", headers={"X-Choregos-Embed": token}
+        transport=ASGITransport(app=app), base_url="http://test", headers={"X-Tranibor-Embed": token}
     )
     assert (await former.get(ME)).status_code == 200
 

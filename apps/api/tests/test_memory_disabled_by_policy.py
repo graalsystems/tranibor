@@ -15,7 +15,7 @@ from httpx import AsyncClient
 from .agent_scopes_kit import ORG
 
 POLICY_WITHOUT_MEMORY = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Policy
 metadata: { name: no-memory, version: 2 }
 memory: { enabled: false }

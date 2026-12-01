@@ -14,7 +14,7 @@ from httpx import AsyncClient
 from sqlalchemy import func, select
 
 POLICY_THAT_PROMISES = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Policy
 metadata: { name: promises, version: 1 }
 approvals:

@@ -320,7 +320,7 @@ def _check_workflow(path: Path, ref: str, problems: list[str]) -> None:
     """A task's workflow must be a valid workflow (the workflow schema and the static rules): a stub that
     the scheduler could not publish is refused when the plugin is validated, not at the first run."""
     try:
-        parse_workflow(path.read_text(encoding="utf-8"))
+        parse_workflow(path.read_text(encoding="utf-8"), recorded=True)
     except ValidationError as exc:
         problems.extend(f"{ref}: {issue.message} ({issue.path or '/'})" for issue in exc.issues)
     except (OSError, UnicodeDecodeError) as exc:

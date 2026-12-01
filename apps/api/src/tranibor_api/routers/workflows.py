@@ -505,7 +505,13 @@ async def restore_version(name: str, version: int, ctx: ProjectCtx, session: Db)
     if earlier is None:
         raise not_found("Version", f"{name} v{version}")
     row = await publish_workflow(
-        session, ctx.principal, ctx.project, earlier.yaml, source=earlier.source, expected_name=name
+        session,
+        ctx.principal,
+        ctx.project,
+        earlier.yaml,
+        source=earlier.source,
+        expected_name=name,
+        recorded=True,
     )
     return workflow_dto(row, ctx.project)
 

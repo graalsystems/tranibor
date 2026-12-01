@@ -76,7 +76,7 @@ async def test_an_unknown_state_is_a_named_error() -> None:
     from tranibor_core import parse_workflow
 
     wf, _ = parse_workflow(
-        """apiVersion: choregos/v1
+        """apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: tiny, version: 1 }
 actors:

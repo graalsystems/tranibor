@@ -36,6 +36,10 @@ FORMER_EGRESS_NAME = "choregos-egress"
 #: Both values of the proxy pods' `app.kubernetes.io/name` the runners may reach: the pods carry the former
 #: one for the window, and the new one from 0.32.0 on.
 EGRESS_PODS = (EGRESS_NAME, FORMER_EGRESS_NAME)
+#: The former project label the proxy Deployment's selector was created with (ADR 0226, R7): a selector
+#: is immutable, so it stays there, and on the proxy's pods, after the platform stopped writing it on
+#: anything else (0.32.0).
+IMMUTABLE_PROJECT_KEY = f"{wire.FORMER_NAME}/project"
 #: The runners' service account: the new one, and the former one the executors fall back to in a namespace
 #: provisioned before 0.30.0 (`executor.tekton.RunnerServiceAccount`). Both are rendered for the window.
 RUNNER_ACCOUNTS = ("tranibor-runner", "choregos-runner")
@@ -109,9 +113,12 @@ def render_egress_proxy(
     # The pods keep the former value of `app.kubernetes.io/name` for the window, as the chart's own do by
     # default (`global.labelValues`, ADR 0226 R9b): a label has one value, and an operator's policy in the
     # runners' namespace may select it. The runners' policy below admits either value.
-    labels = wire.labels_with_former(
-        {"app.kubernetes.io/name": FORMER_EGRESS_NAME, wire.label("project", domain=False): slug}
-    )
+    labels = {"app.kubernetes.io/name": FORMER_EGRESS_NAME, wire.label("project", domain=False): slug}
+    # A Deployment's selector cannot change (Kubernetes refuses the update): the proxy keeps the one it was
+    # created with in 0.30 and 0.31, the former project key included (`IMMUTABLE_PROJECT_KEY`), so its
+    # selector and its pods' labels keep that key (ADR 0226 §6: stored state now). Every other object is
+    # labelled new only.
+    selected = {**labels, IMMUTABLE_PROJECT_KEY: slug}
     # The only directories Squid writes; emptyDirs, the rest of the filesystem read-only.
     volumes = (("log", "/var/log/squid"), ("spool", "/var/spool/squid"), ("run", "/run"), ("tmp", "/tmp"))  # noqa: S108
     return _dump(
@@ -128,9 +135,9 @@ def render_egress_proxy(
                 "metadata": {"name": EGRESS_NAME, "namespace": namespace, "labels": labels},
                 "spec": {
                     "replicas": 1,
-                    "selector": {"matchLabels": labels},
+                    "selector": {"matchLabels": selected},
                     "template": {
-                        "metadata": {"labels": labels},
+                        "metadata": {"labels": selected},
                         "spec": {
                             "automountServiceAccountToken": False,
                             "securityContext": {
@@ -254,13 +261,11 @@ def render_project_manifests(
                 "kind": "Namespace",
                 "metadata": {
                     "name": ns,
-                    "labels": wire.labels_with_former(
-                        {
-                            wire.label("project", domain=False): slug,
-                            "pod-security.kubernetes.io/enforce": "restricted",
-                            "pod-security.kubernetes.io/audit": "restricted",
-                        }
-                    ),
+                    "labels": {
+                        wire.label("project", domain=False): slug,
+                        "pod-security.kubernetes.io/enforce": "restricted",
+                        "pod-security.kubernetes.io/audit": "restricted",
+                    },
                 },
             }
             for ns in (runners, ci)
@@ -275,7 +280,7 @@ def render_project_manifests(
                 "metadata": {
                     "name": "choregos-quota",
                     "namespace": ns,
-                    "labels": wire.labels_with_former({wire.label("project", domain=False): slug}),
+                    "labels": {wire.label("project", domain=False): slug},
                 },
                 "spec": {
                     "hard": {
@@ -348,9 +353,7 @@ def render_project_manifests(
                 "metadata": {
                     "name": "allow-platform-egress",
                     "namespace": runners,
-                    "annotations": wire.labels_with_former(
-                        {wire.label("allow-domains", domain=False): ",".join(allowed_domains)}
-                    ),
+                    "annotations": {wire.label("allow-domains", domain=False): ",".join(allowed_domains)},
                 },
                 "spec": {
                     "podSelector": {},
@@ -448,9 +451,10 @@ def render_project_manifests(
                 "metadata": {
                     "name": f"{app}-{env}",
                     "namespace": "argocd",
-                    "labels": wire.labels_with_former(
-                        {wire.label("project", domain=False): slug, wire.label("env", domain=False): env}
-                    ),
+                    "labels": {
+                        wire.label("project", domain=False): slug,
+                        wire.label("env", domain=False): env,
+                    },
                     "finalizers": ["resources-finalizer.argocd.argoproj.io"],
                 },
                 "spec": {
@@ -509,7 +513,7 @@ def render_project_manifests(
             {
                 "apiVersion": "kustomize.config.k8s.io/v1beta1",
                 "kind": "Kustomization",
-                "commonLabels": wire.labels_with_former({wire.label("project", domain=False): slug}),
+                "commonLabels": {wire.label("project", domain=False): slug},
                 "resources": [
                     "namespaces.yaml",
                     "quotas.yaml",

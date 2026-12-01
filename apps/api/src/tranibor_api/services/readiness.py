@@ -1119,7 +1119,7 @@ async def template_workflow_facts(
     try:
         shipped: dict[str, tuple[str, str]] = {}
         for ref, source in shipped_workflows(*await template_manifest(session, template_ref, org_id)):
-            parsed, _ = parse_workflow(source, strict=False)
+            parsed, _ = parse_workflow(source, strict=False, recorded=True)
             shipped[parsed.metadata.name] = (ref, checksum(parsed))
     except (ApiError, WorkflowInvalid, OSError, yaml.YAMLError):
         return ()

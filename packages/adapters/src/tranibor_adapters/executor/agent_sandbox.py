@@ -88,6 +88,9 @@ FORMER_ASSIGNED = wire.former_label("assigned-at", domain=False)
 #: written; the queue is listed by the former, which every Secret carries for the window.
 QUEUED = wire.label("queued", domain=False)
 FORMER_QUEUED = wire.former_label("queued", domain=False)
+#: The label of ONE run, on its claim and its Secret, and what the queue counts claims by: `tranibor/run-id`
+#: only since 0.32.0 (ADR 0226, R7). Every claim of 0.30 and 0.31 carries it beside the former key.
+RUN_ID_LABEL = wire.label("run-id", domain=False)
 #: The warm pool claims are made from (ADR 0226, R9b): the chart renders `tranibor-runner` and keeps the
 #: former pool, at size 0, for the window, because the claims of suspended sandboxes name it.
 WARM_POOL = "tranibor-runner"
@@ -234,13 +237,11 @@ class AgentSandboxExecutor:
             "api_url": spec.api_url,
             "env": dict(spec.env),
             "timeout_minutes": spec.timeout_minutes,
-            "labels": wire.labels_with_former(
-                {
-                    wire.label("run-id", domain=False): spec.run_id,
-                    wire.label("project", domain=False): spec.project_slug,
-                    **spec.labels,
-                }
-            ),
+            "labels": {
+                RUN_ID_LABEL: spec.run_id,
+                wire.label("project", domain=False): spec.project_slug,
+                **spec.labels,
+            },
         }
         queued = "true" if self.max_active else "false"
         secret = {
@@ -249,9 +250,8 @@ class AgentSandboxExecutor:
             "metadata": {
                 "name": name,
                 "namespace": spec.namespace,
-                "labels": wire.labels_with_former(
-                    {wire.label("run-id", domain=False): spec.run_id, QUEUED: queued}
-                ),
+                # The run's label new only (R7, 0.32.0); the queue's under both names (R9b).
+                "labels": {RUN_ID_LABEL: spec.run_id, **wire.labels_with_former({QUEUED: queued})},
             },
             "type": "Opaque",
             "data": {
@@ -288,11 +288,7 @@ class AgentSandboxExecutor:
                 },
                 # An annotation, not a label: claim labels must be in the controller's allowlisted
                 # domains. It tells whoever looks at the pod which run it serves.
-                "additionalPodMetadata": {
-                    "annotations": wire.labels_with_former(
-                        {wire.label("run-id", domain=False): str(assignment.get("run_id", ""))}
-                    )
-                },
+                "additionalPodMetadata": {"annotations": {RUN_ID_LABEL: str(assignment.get("run_id", ""))}},
             },
         }
         created = await self.client.request("POST", self._claims(namespace), json=claim)
@@ -326,7 +322,7 @@ class AgentSandboxExecutor:
         claims = await self.client.request(
             "GET",
             self._claims(namespace),
-            params={"labelSelector": wire.former_label("run-id", domain=False)},
+            params={"labelSelector": RUN_ID_LABEL},
         )
         active = sum(1 for claim in (claims or {}).get("items", []) if not _finished(claim))
         secrets = await self.client.request(

@@ -90,7 +90,7 @@ class FakeTracker:
 
     def status_comment(self, key: str, marker: str = "<!-- tranibor:status -->") -> str | None:
         for comment in reversed(self.items[key].comments):
-            if comment.marker in wire.marker_twins(marker):
+            if comment.marker == marker:
                 return comment.body
         return None
 
@@ -136,8 +136,7 @@ class FakeTracker:
         self.calls.append(("upsert_status_comment", key))
         item = self.items[key]
         for comment in item.comments:
-            # Found under either name (ADR 0226), rewritten under the one written now.
-            if comment.marker in wire.marker_twins(marker):
+            if comment.marker == marker:
                 comment.marker = marker
                 comment.body = markdown
                 comment.ts = utcnow()

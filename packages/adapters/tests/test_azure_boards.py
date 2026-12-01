@@ -380,8 +380,9 @@ def _basic(password: str, user: str = "hook") -> dict[str, str]:
 
 def test_the_shared_secret_protects_the_webhook_by_header_or_basic_auth() -> None:
     tracker = build(FakeAzureBoardsServer())
-    assert tracker.verify_webhook({"X-Choregos-Secret": "s3cret"}, b"{}") is True
-    assert tracker.verify_webhook({"x-choregos-secret": "s3cret"}, b"{}") is True
+    assert tracker.verify_webhook({"X-Tranibor-Secret": "s3cret"}, b"{}") is True
+    assert tracker.verify_webhook({"x-tranibor-secret": "s3cret"}, b"{}") is True
+    assert tracker.verify_webhook({"X-Choregos-Secret": "s3cret"}, b"{}") is False, "removed in 0.32.0"
     assert tracker.verify_webhook(_basic("s3cret"), b"{}") is True
     assert tracker.verify_webhook(_basic("s3cret", user=""), b"{}") is True
     assert tracker.verify_webhook(_basic("other"), b"{}") is False

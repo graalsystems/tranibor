@@ -100,8 +100,8 @@ the board.
 - `cannot read the cloud id`: the site's `/_edge/tenant_info` did not answer; set `cloud_id` by hand
   (it is on that page, from a browser).
 - A webhook answered `401 invalid shared secret`: the `X-Tranibor-Secret` header is missing or differs
-  from the platform's shared secret. A rule written before 0.30.0 sends `X-Choregos-Secret`: it is still
-  accepted until 0.32.0; rename the header in the rule before then.
+  from the platform's shared secret. A rule written before 0.30.0 may still send the header's former
+  name, which is refused since 0.32.0: rename it `X-Tranibor-Secret` in the rule.
 - Nothing starts after labelling: the label must be exactly `agent-ready`, and the webhook must reach
   this platform from Jira.
 - A timeout: the egress allowlist must open the Atlassian site and, for a scoped token,

@@ -55,7 +55,7 @@ BRIDGE_PATH = "/bridge/v1"
 MODULE_NAMES = frozenset({"Any", "annotations", "call"})
 #: The longest first sentence `INDEX.md` keeps of a description.
 SUMMARY_CHARS = 200
-#: Every access the API says a tool has (`x-tranibor-access`, formerly `x-choregos-access`).
+#: Every access the API says a tool has (`x-tranibor-access`).
 ACCESSES = ("read", "write", "approval")
 ACCESS_NOTES = {
     "read": "Access: read.",

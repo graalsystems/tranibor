@@ -42,7 +42,7 @@ DIGEST = "ab" * 32
 TOOLS = (
     b'{"tools": [{"name": "pfsense__list_firewall_rules", "description": "[pfsense] Lists the rules", '
     b'"inputSchema": {"type": "object"}, "outputSchema": {"type": "object", "required": ["rules"]}, '
-    b'"annotations": {"readOnlyHint": true}, "x-choregos-access": "read"}]}'
+    b'"annotations": {"readOnlyHint": true}, "x-tranibor-access": "read"}]}'
 )
 #: An answer of `callRunTool` as the API writes it: its own key order and spacing, kept byte for byte.
 ANSWER = (
@@ -163,13 +163,13 @@ async def bridged(make_bridged: Callable[..., Awaitable[Bridged]]) -> AsyncItera
         yield http, api, journal
 
 
-async def test_a_script_of_the_former_client_is_still_read(bridged: Bridged) -> None:
-    """A client generated before ADR 0226 sends `X-Choregos-Script`: the bridge reads it."""
+async def test_the_former_script_header_is_no_longer_read(bridged: Bridged) -> None:
+    """ADR 0226, R7: the former name of `X-Tranibor-Script` is not read since 0.32.0."""
     http, api, _ = bridged
     response = await http.post(f"/bridge/v1/tools/{TOOL}", json={}, headers={"X-Choregos-Script": DIGEST})
     assert response.status_code == 200
     [sent] = api.requests
-    assert sent.headers["x-tranibor-script"] == DIGEST
+    assert "x-tranibor-script" not in sent.headers
 
 
 async def test_a_call_is_relayed_with_the_run_token_the_origin_and_the_script(bridged: Bridged) -> None:
@@ -182,9 +182,9 @@ async def test_a_call_is_relayed_with_the_run_token_the_origin_and_the_script(br
     [sent] = api.requests
     assert (sent.method, sent.url.path) == ("POST", f"/api/v1/internal/runs/{RUN}/tools/{TOOL}")
     assert sent.headers["authorization"] == f"Bearer {TOKEN}", "the runner's run token, not the agent's"
-    # The new names (ADR 0226), and the former ones beside them for an API of the previous release.
-    assert sent.headers["x-tranibor-tool-origin"] == sent.headers["x-choregos-tool-origin"] == "script"
-    assert sent.headers["x-tranibor-script"] == sent.headers["x-choregos-script"] == DIGEST
+    # The new names only (ADR 0226, R7, 0.32.0).
+    assert sent.headers["x-tranibor-tool-origin"] == "script" and "x-choregos-tool-origin" not in sent.headers
+    assert sent.headers["x-tranibor-script"] == DIGEST and "x-choregos-script" not in sent.headers
     assert sent.content == arguments, "the arguments as the script sent them"
     assert response.status_code == 200
     assert response.content == ANSWER, "the API's answer, byte for byte: status_code, remaining, suspicions"
@@ -199,7 +199,7 @@ async def test_a_call_without_a_digest_is_still_a_script_s(bridged: Bridged) -> 
     response = await http.post(f"/bridge/v1/tools/{TOOL}")
 
     [sent] = api.requests
-    assert sent.headers["x-choregos-tool-origin"] == "script" and "x-choregos-script" not in sent.headers
+    assert sent.headers["x-tranibor-tool-origin"] == "script" and "x-tranibor-script" not in sent.headers
     assert sent.content == b"{}", "no body is no arguments"
     assert response.status_code == 200
     assert journal.of(CALL_EVENT)[0]["script_sha256"] is None
@@ -210,10 +210,10 @@ async def test_the_origin_is_the_bridge_s_to_say_not_the_caller_s(bridged: Bridg
     await http.post(
         f"/bridge/v1/tools/{TOOL}",
         json={},
-        headers={"X-Choregos-Tool-Origin": "job", "Authorization": "Bearer stolen"},
+        headers={"X-Tranibor-Tool-Origin": "job", "Authorization": "Bearer stolen"},
     )
     [sent] = api.requests
-    assert sent.headers["x-choregos-tool-origin"] == "script"
+    assert sent.headers["x-tranibor-tool-origin"] == "script"
     assert sent.headers["authorization"] == f"Bearer {TOKEN}"
 
 
@@ -274,7 +274,7 @@ async def test_the_tool_list_is_the_api_s_whole(bridged: Bridged) -> None:
     assert sent.headers["authorization"] == f"Bearer {TOKEN}"
     assert response.status_code == 200 and response.content == TOOLS
     [tool] = response.json()["tools"]
-    assert {"outputSchema", "x-choregos-access", "inputSchema"} <= set(tool), "not stripped for a script"
+    assert {"outputSchema", "x-tranibor-access", "inputSchema"} <= set(tool), "not stripped for a script"
     assert journal.lines == [], "a listing is not a call"
 
 
@@ -349,7 +349,7 @@ async def test_a_body_over_one_mebibyte_is_refused_unread(bridged: Bridged) -> N
 async def test_a_malformed_script_digest_is_refused(bridged: Bridged) -> None:
     http, api, _ = bridged
     for digest in ("AB" * 32, "ab" * 31, "not-a-digest"):
-        response = await http.post(f"/bridge/v1/tools/{TOOL}", json={}, headers={"X-Choregos-Script": digest})
+        response = await http.post(f"/bridge/v1/tools/{TOOL}", json={}, headers={"X-Tranibor-Script": digest})
         assert response.status_code == 400, digest
     assert api.requests == []
 
@@ -462,7 +462,7 @@ async def test_the_sidecar_reads_its_run_s_input_and_serves_the_bridge(
 ) -> None:
     api = FakeApi(scripts=ToolScripts(max_concurrent_calls=3))
     async with _sidecar(api, monkeypatch) as http:
-        response = await http.post(f"/bridge/v1/tools/{TOOL}", json={}, headers={"X-Choregos-Script": DIGEST})
+        response = await http.post(f"/bridge/v1/tools/{TOOL}", json={}, headers={"X-Tranibor-Script": DIGEST})
         await http.get("/bridge/v1/tools")
         await http.post(f"/bridge/v1/tools/{TOOL}", json={})
 
@@ -471,7 +471,7 @@ async def test_the_sidecar_reads_its_run_s_input_and_serves_the_bridge(
     input_request = next(r for r in api.requests if r.url.path.endswith("/input"))
     assert input_request.headers["authorization"] == f"Bearer {TOKEN}"
     calls = [r for r in api.requests if "/tools/" in r.url.path]
-    assert all(r.headers["x-choregos-tool-origin"] == "script" for r in calls)
+    assert all(r.headers["x-tranibor-tool-origin"] == "script" for r in calls)
     # Journaled through the internal API, numbered apart from the runner's own events.
     assert [e["type"] for e in api.events] == [CALL_EVENT, CALL_EVENT]
     assert api.events[0]["payload"]["script_sha256"] == DIGEST

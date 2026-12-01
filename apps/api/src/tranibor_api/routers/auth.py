@@ -59,7 +59,7 @@ router = APIRouter(tags=["session"])
 logger = get_logger("choregos.auth")
 
 #: Cookie that carries the PKCE `code_verifier` and the nonce between `/login` and `/callback`.
-OIDC_COOKIE = "tranibor_oidc"  # formerly `choregos_oidc`, read by `former_cookies` (ADR 0226)
+OIDC_COOKIE = "tranibor_oidc"
 OIDC_HANDSHAKE_S = 600
 
 #: The role groups an identity provider sends, bare or as `tranibor:<org>:<group>` (ADR 0181 C1 named
@@ -651,8 +651,8 @@ async def _relink_in_window(
 
 
 def roles_from_groups(groups: list[str], default_org: str) -> dict[str, Role]:
-    """`tranibor:<org>:<group>` (or the former `tranibor:<org>:<group>`, ADR 0226) → role on that org. A
-    bare group only counts for `default_org`.
+    """`tranibor:<org>:<group>` (or the former prefix, which the chart's embedded identity provider still
+    sends, `wire.GROUP_PREFIXES`) → role on that org. A bare group only counts for `default_org`.
 
     When several groups target the same organisation, the highest wins.
     """
@@ -863,9 +863,9 @@ async def _development_groups(session: Any, email: str, settings: Settings) -> l
     """
     name = "org-admins" if email.lower() in settings.dev_admins else "contributors"
     if settings.oidc_default_org:
-        return list(wire.group_names(settings.oidc_default_org, name))
+        return [wire.group(settings.oidc_default_org, name)]
     orgs = (await session.execute(select(Organization.slug))).scalars().all()
-    return [both for org in orgs for both in wire.group_names(org, name)]
+    return [wire.group(org, name) for org in orgs]
 
 
 @router.get("/auth/callback", operation_id="authCallback")

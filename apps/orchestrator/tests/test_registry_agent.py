@@ -106,7 +106,7 @@ async def test_the_interpreter_passes_on_the_agent_the_actor_names(
 
     await install_agent(setup)
     document = {
-        "apiVersion": "choregos/v1",
+        "apiVersion": "tranibor/v1",
         "kind": "Workflow",
         "metadata": {"name": "arrival", "version": 1},
         "initial": "request",

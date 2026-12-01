@@ -35,10 +35,11 @@ def groups_for_org(groups: Iterable[Any] | None, org_slug: str) -> set[str]:
     """The groups a person carries **for one organisation** (S40-27).
 
     The identity provider may send a group bare (`architects`) or namespaced for an organisation
-    (`tranibor:acme:architects`, the same prefix that carries the role; the former `choregos:` prefix is
-    read too, ADR 0226). For `org_slug` both count, as the bare name, and a namespaced group counts under
-    both prefixes; a group namespaced for **another** organisation does not, so two organisations of one
-    instance never confuse their `architects`. `User.groups` stays as sent.
+    (`tranibor:acme:architects`, the same prefix that carries the role, or the former one,
+    `wire.GROUP_PREFIXES`). For `org_slug` both count, as the bare name and as `tranibor:<org>:<group>`; a
+    group namespaced for
+    **another** organisation does not, so two organisations of one instance never confuse their
+    `architects`. `User.groups` stays as sent.
     """
     carried: set[str] = set()
     for raw in groups or []:
@@ -47,7 +48,7 @@ def groups_for_org(groups: Iterable[Any] | None, org_slug: str) -> set[str]:
         named = wire.group_org_and_name(group)
         if named is not None and named[0] == org_slug:
             carried.add(named[1])
-            carried.update(wire.group_names(org_slug, named[1]))
+            carried.add(wire.group(org_slug, named[1]))
     return carried
 
 
@@ -79,8 +80,8 @@ def decider_group_verdict(principal: Principal, org_slug: str, group: str | None
 
 async def groups_known_in(session: AsyncSession, org_id: str) -> set[str]:
     """The groups the identity provider has sent for the organisation's members at their sign-ins, as
-    the organisation names them (a `tranibor:<slug>:<group>`, or the former `choregos:` form, of this
-    organisation counts as `<group>`; the slug is read now, it can change), and the organisation's own groups
+    the organisation names them (a `tranibor:<slug>:<group>` of this organisation counts as `<group>`; the
+    slug is read now, it can change), and the organisation's own groups
     that have a member (ADR 0160): an empty group is carried by nobody either."""
     org_slug = (
         await session.execute(select(Organization.slug).where(Organization.id == org_id))

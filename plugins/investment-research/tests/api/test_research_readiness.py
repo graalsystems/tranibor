@@ -16,6 +16,7 @@ from typing import Any
 
 import pytest
 from httpx import AsyncClient
+from tranibor_contracts.recorded import FORMER_API_VERSION
 
 #: The investment research template is the `investment-research` plugin's (S83-07, ADR 0181 O4-3): the core
 #: ships its published archive offline (`plugins/offline/`), and its job steps name the job image.
@@ -167,7 +168,12 @@ async def test_a_workflow_copied_before_its_template_was_fixed_is_flagged_until_
 async def test_a_workflow_published_by_hand_is_not_judged(client: AsyncClient, admin: str) -> None:
     pid = await _research_project(client, "research")
     await _activate(pid)
-    mine = _shipped_campaign().replace("    output_types: { strategies: json }\n", "")
+    # A person's own workflow says `tranibor/v1` (the archive was signed under the former one, ADR 0226 R7).
+    mine = (
+        _shipped_campaign()
+        .replace("    output_types: { strategies: json }\n", "")
+        .replace(f"apiVersion: {FORMER_API_VERSION}", "apiVersion: tranibor/v1")
+    )
     put = await client.put(
         f"/api/v1/projects/{pid}/workflows/campaign",
         json={"yaml": mine, "source": "platform", "activate": True},

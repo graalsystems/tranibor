@@ -17,7 +17,7 @@ CEILING = {
 
 
 def _policy(ticket_m: float = 10, stage_m: float = 5, turns: int = 40, daily: float = 50) -> str:
-    return f"""apiVersion: choregos/v1
+    return f"""apiVersion: tranibor/v1
 kind: Policy
 metadata: {{ name: tight, version: 1 }}
 budgets:

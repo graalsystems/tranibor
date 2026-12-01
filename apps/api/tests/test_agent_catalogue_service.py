@@ -164,7 +164,7 @@ def templates(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> pathli
     folder = root / "catalogue-trial"
     folder.mkdir(parents=True)
     (folder / "manifest.yaml").write_text(
-        "apiVersion: choregos/v1\nkind: Template\nmetadata: {name: catalogue-trial, version: 1.0.0}\n"
+        "apiVersion: tranibor/v1\nkind: Template\nmetadata: {name: catalogue-trial, version: 1.0.0}\n"
         "defaults:\n  workflows: ['template:default-request@1']\n"
         "  skills: [catalogue:madr-4]\n  agents: [catalogue:reviewer, catalogue:nobody-knows]\n",
         encoding="utf-8",

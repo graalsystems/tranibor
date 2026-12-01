@@ -206,7 +206,7 @@ async def test_mcp_calls_carry_the_organisations_contact(
     ] == 200
     agents = {received["user-agent"] for _, received, _ in supplier.received[-3:]}
     # ADR 0226: the new product token, and the former one a site may key on beside it.
-    assert agents == {f"Tranibor/{__version__} Choregos/{__version__} (+security@ops.example)"}
+    assert agents == {f"Tranibor/{__version__} (+security@ops.example)"}
 
 
 async def test_the_user_agent_falls_back_to_the_deployments_contact_then_the_project_page(

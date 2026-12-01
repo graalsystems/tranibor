@@ -10,10 +10,10 @@ makes the request:
 - the host must be in the run's effective network (agent ∩ project ∩ organisation, plus the repository
   host) and not denied; an IP literal or a name that resolves to a private address is refused, and the
   connection is pinned to the address that was checked;
-- `robots.txt` of each origin, read for the `Choregos` token and cached for an hour; `Crawl-delay` and
+- `robots.txt` of each origin, read for the `Tranibor` token and cached for an hour; `Crawl-delay` and
   the effective per-host rate (counted organisation-wide from the cost ledger) become a 429 with a
   `retry_after_s`; the run's own rate too;
-- `User-Agent: Tranibor/<version> Choregos/<version> (+<contact>)` (the former token beside, ADR 0226);
+- `User-Agent: Tranibor/<version> (+<contact>)` (the former token is not sent since 0.32.0, ADR 0226);
 - at most three redirects, each target going through every check above;
 - the address the agent writes is checked like a search query (ADR 0083 §5): path and query go through
   `tranibor_core.redaction`, as written and percent-decoded, and an address that redaction would change
@@ -65,9 +65,9 @@ if TYPE_CHECKING:
     from tranibor_adapters.fakes.scenes import WebScene
 
 TOOL_NAME = "web_fetch"
-#: The user-agent tokens robots.txt addresses: the new one, and the former one a site may have written
-#: its rules for (ADR 0226). A page is read only when every token may read it; the longest delay wins.
-ROBOTS_TOKENS = ("Tranibor", "Choregos")
+#: The user-agent tokens robots.txt addresses. The former product token is not honoured since 0.32.0
+#: (ADR 0226, R7). A page is read only when every token may read it; the longest delay wins.
+ROBOTS_TOKENS = ("Tranibor",)
 ROBOTS_TOKEN = ROBOTS_TOKENS[0]
 MAX_BYTES = 2 * 1024 * 1024
 MAX_REDIRECTS = 3

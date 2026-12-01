@@ -44,6 +44,7 @@ from urllib.parse import urlsplit
 import yaml
 from jsonschema import Draft202012Validator
 from tranibor_contracts import load_schema
+from tranibor_contracts.recorded import fold_api_version
 
 from ..errors import ChoregosError
 from . import MAX_BYTES, MAX_FILES, PluginError, opened
@@ -301,6 +302,9 @@ def parse_index(raw: bytes | str | dict[str, Any], *, trusted: bool = False) -> 
             doc = yaml.safe_load(raw)
         except yaml.YAMLError as exc:
             raise SourceError("index", f"the index is not YAML ({exc.__class__.__name__})") from exc
+    # An index published before ADR 0226 R7 says the former `apiVersion`: a published document, read
+    # as `tranibor/v1` (`tranibor_contracts.recorded`).
+    doc = fold_api_version(doc)
     errors = sorted(
         Draft202012Validator(load_schema("plugin-index.schema.json")).iter_errors(doc),
         key=lambda e: list(e.absolute_path),

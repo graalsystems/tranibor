@@ -240,13 +240,11 @@ class AcaExecutor:
         definition: dict[str, Any] = {
             "location": self.location,
             "tags": _tags(
-                wire.labels_with_former(
-                    {
-                        wire.label("run-id", domain=False): spec.run_id,
-                        wire.label("project", domain=False): spec.project_slug,
-                        **spec.labels,
-                    }
-                )
+                {
+                    wire.label("run-id", domain=False): spec.run_id,
+                    wire.label("project", domain=False): spec.project_slug,
+                    **spec.labels,
+                }
             ),
             "properties": {
                 "environmentId": self.environment_id,
@@ -382,7 +380,7 @@ class AcaExecutor:
 
 
 # Azure refuses `< > % & \\ ? /` in a tag **name**, except for the reserved prefixes `hidden` and
-# `link`. Our labels are written Kubernetes-style (`choregos/run-id`), which is exactly the
+# `link`. Our labels are written Kubernetes-style (`tranibor/run-id`), which is exactly the
 # forbidden shape: without this translation, ARM answers 400 and **no job is ever created**. The 18
 # tests against a simulated transport saw nothing, because a simulated transport does not validate
 # tag names; a real subscription said so on the first call (S13-05).
@@ -390,7 +388,7 @@ _TAG_RESERVED = "<>%&\\?/"
 
 
 def _tag_name(name: str) -> str:
-    """A tag name ARM accepts. `choregos/run-id` -> `choregos_run-id`."""
+    """A tag name ARM accepts. `tranibor/run-id` -> `tranibor_run-id`."""
     return "".join("_" if c in _TAG_RESERVED else c for c in name)
 
 

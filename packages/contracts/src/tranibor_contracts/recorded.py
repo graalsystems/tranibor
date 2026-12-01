@@ -34,6 +34,10 @@ rewritten by Alembic data migrations. What no migration can reach stays readable
   policy sent through the REST API is not such a document: it is refused
   (`tranibor_contracts.delivery.refuse_former_policy`), as is a project that writes a former field.
 
+- the former `apiVersion` (ADR 0226, R7, its window closed in 0.32.0): refused on a document
+  sent to the platform, read as `tranibor/v1` from a stored workflow or policy, a recorded history, and
+  the documents of a plugin's archive or a template's folder (`FORMER_API_VERSION`).
+
 A stage document that writes both spellings keeps the successor's value for a link, and the former
 field's value for a piece of evidence (what `Evidence.with_facts` wrote while both forms were written: the
 field won over an agent's fact of the same name). Each spelling here is read only, never written; the
@@ -48,6 +52,8 @@ from typing import Any
 
 import yaml
 from pydantic import BaseModel
+
+from .wire import FORMER_NAME
 
 #: A stage result's former evidence fields, each now the named fact of the same name
 #: (`tranibor_contracts.delivery.EVIDENCE_FACTS`). Kept here, not imported: `workflow` imports this module.
@@ -77,6 +83,30 @@ GUESSED_ROLES_IN_A_REPOSITORY: frozenset[str] = frozenset(
 )
 #: ... and those taken to look at production (it needs a `cd`).
 GUESSED_ROLES_IN_PRODUCTION: frozenset[str] = frozenset({"verify_prod"})
+
+
+#: The platform's former `apiVersion` (ADR 0226, R7). Since 0.32.0 a document sent to the platform under it
+#: is refused (`tranibor_contracts.wire.API_VERSION` is the only one written and accepted). It is still READ
+#: as `tranibor/v1` from what cannot be rewritten: a workflow or a policy the platform stored (the
+#: validation context `{"stored": True}`: its version is never rewritten, and a work item pins its digest)
+#: and a running workflow's definition in its Temporal history (the interpreter validates it in that
+#: context), and the documents of a plugin's archive or a template's folder (`fold_api_version`): the
+#: content plugins the core ships offline were signed and published under it.
+FORMER_API_VERSION = f"{FORMER_NAME}/v1"
+_API_VERSION = "tranibor/v1"
+
+
+def read_api_version(value: Any) -> Any:
+    """The former `apiVersion` as the new one; any other value as it is (the model then judges it)."""
+    return _API_VERSION if value == FORMER_API_VERSION else value
+
+
+def fold_api_version(document: Any) -> Any:
+    """A recorded document (a plugin's manifest, a template's manifest, workflow or policy, an assistant, a
+    plugin index) whose `apiVersion` is the former one: the same document under `tranibor/v1`."""
+    if isinstance(document, dict) and document.get("apiVersion") == FORMER_API_VERSION:
+        return {**document, "apiVersion": _API_VERSION}
+    return document
 
 
 #: The relation of the link to the change request (`stage.CHANGE_REQUEST`).

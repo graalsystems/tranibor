@@ -383,7 +383,7 @@ async def test_a_plugin_server_receives_the_persons_token_next_to_the_platforms(
     calls = [r for r in seen if json.loads(r.content)["method"] == "tools/call"]
     (call,) = calls
     assert call.headers["authorization"] == "Bearer platform-token"
-    assert call.headers["x-choregos-user-token"] == "the-persons-token"
+    assert call.headers["x-tranibor-user-token"] == "the-persons-token"
     # ADR 0226: the new name, beside the former one a server built before it reads.
     assert call.headers["x-tranibor-user-token"] == "the-persons-token"
 

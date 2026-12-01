@@ -77,7 +77,7 @@ def test_a_default_from_any_agent_state_is_recognised(dev_complex: Any) -> None:
     assert move_edge(without_escalation, "documented", "needs_human", "a question") == ("default", None)
 
 
-DELIVERY = """apiVersion: choregos/v1
+DELIVERY = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: {name: delivery, version: 1}
 initial: inbox

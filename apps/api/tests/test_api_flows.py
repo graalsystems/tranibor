@@ -43,7 +43,7 @@ async def test_project_creation_sets_defaults(client: AsyncClient, project: dict
 
 async def test_workflow_validation_reports_line_and_column(client: AsyncClient, admin: str) -> None:
     bad = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: t, version: 1 }
 actors: { dev: { type: agent, role: implement } }
@@ -64,7 +64,7 @@ transitions:
 async def test_put_invalid_workflow_is_422(client: AsyncClient, project: dict[str, Any]) -> None:
     response = await client.put(
         f"/api/v1/projects/{project['id']}/workflow",
-        json={"yaml": "apiVersion: choregos/v1\nkind: Workflow\nmetadata: {name: x, version: 1}\n"},
+        json={"yaml": "apiVersion: tranibor/v1\nkind: Workflow\nmetadata: {name: x, version: 1}\n"},
     )
     assert response.status_code == 422
     assert response.headers["content-type"].startswith("application/problem+json")
@@ -378,7 +378,7 @@ async def test_a_jira_webhook_creates_the_work_item_and_starts_the_workflow(
     response = await client.post(
         "/api/v1/webhooks/jira",
         json=payload,
-        headers={"X-Choregos-Secret": "s3cret", "X-Atlassian-Webhook-Identifier": "d-1"},
+        headers={"X-Tranibor-Secret": "s3cret", "X-Atlassian-Webhook-Identifier": "d-1"},
     )
     assert response.status_code == 202
     assert response.json()["accepted"] is True
@@ -386,7 +386,7 @@ async def test_a_jira_webhook_creates_the_work_item_and_starts_the_workflow(
     replayed = await client.post(
         "/api/v1/webhooks/jira",
         json=payload,
-        headers={"X-Choregos-Secret": "s3cret", "X-Atlassian-Webhook-Identifier": "d-1"},
+        headers={"X-Tranibor-Secret": "s3cret", "X-Atlassian-Webhook-Identifier": "d-1"},
     )
     assert replayed.json()["duplicate"] is True, "a replayed delivery counts only once"
 
@@ -561,7 +561,7 @@ async def test_a_declined_ticket_says_so_and_is_not_a_success(
     from tranibor_api.db.session import session_scope
 
     yaml_text = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: access, version: 1 }
 actors:

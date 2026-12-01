@@ -15,7 +15,7 @@ from httpx import AsyncClient
 
 
 def _flow(name: str, state: str) -> str:
-    return f"""apiVersion: choregos/v1
+    return f"""apiVersion: tranibor/v1
 kind: Workflow
 metadata: {{name: {name}, version: 1}}
 actors:
@@ -42,7 +42,7 @@ def templates(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> Any:
             _flow("offboarding", "departure"), encoding="utf-8"
         )
         manifest = {
-            "apiVersion": "choregos/v1",
+            "apiVersion": "tranibor/v1",
             "kind": "Template",
             "metadata": {"name": "hr", "version": "1.0.0", "display": "HR"},
             "requires": {"connectors": {"tracker": "internal"}},
@@ -165,7 +165,7 @@ def test_the_template_schema_knows_these_fields() -> None:
 
     schema = Draft202012Validator(contracts.load_schema("template.schema.json"))
     manifest = {
-        "apiVersion": "choregos/v1",
+        "apiVersion": "tranibor/v1",
         "kind": "Template",
         "metadata": {"name": "hr", "version": "1.0.0", "display": "HR"},
         "requires": {"connectors": {"tracker": "internal"}},
@@ -203,7 +203,7 @@ async def test_a_template_s_policy_written_the_former_way_is_read_into_its_secti
     and the text it stores, which a person edits and sends back, does too (comments kept)."""
     templates({"workflows": ["workflows/arrival.yaml"], "policy": "./policy.yaml"})
     former = (
-        "apiVersion: choregos/v1\nkind: Policy\nmetadata: { name: hr-delivery, version: 1 }\n"
+        "apiVersion: tranibor/v1\nkind: Policy\nmetadata: { name: hr-delivery, version: 1 }\n"
         "scope:\n  max_diff_files: 30  # a reviewer's reading\n"
         "release_train:\n  prod: { mode: train }\n"
     )

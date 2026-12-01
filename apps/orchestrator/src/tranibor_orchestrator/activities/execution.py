@@ -295,15 +295,13 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
             timeout_minutes=stage_input.budget.max_minutes + 10,
             runtime_class=pod_runtime,
             env=runner_environment(settings, _runner_namespace(settings, bundle.slug)),
-            labels=wire.labels_with_former(
-                {
-                    wire.label("project", domain=False): bundle.slug,
-                    wire.label("run-id", domain=False): stage_input.run_id,
-                    wire.label("work-item", domain=False): stage_input.work_item.key.replace(
-                        "/", "_"
-                    ).replace("#", "-"),
-                }
-            ),
+            labels={
+                wire.label("project", domain=False): bundle.slug,
+                wire.label("run-id", domain=False): stage_input.run_id,
+                wire.label("work-item", domain=False): stage_input.work_item.key.replace("/", "_").replace(
+                    "#", "-"
+                ),
+            },
             # A hosted agent's container beside the runner (ADR 0080): loopback addresses only.
             agent_container=agent_container(stage_input),
             # Where the agent runs (ADR 0146): an executor that cannot start its container refuses.

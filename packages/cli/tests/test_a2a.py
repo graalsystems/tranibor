@@ -21,8 +21,8 @@ API = "http://api.test"
 DOOR = f"{API}/a2a/orgs/acme"
 CARD = f"{DOOR}/.well-known/agent-card.json"
 CONSOLE = "https://tranibor.example.com/p/billing-api/items/t-1"
-#: The card's skill-fields extension (ADR 0226 R7): the door announces it under its URI and, for the
-#: window, under the former one too; a door of an earlier release announces only the former one.
+#: The card's skill-fields extension (ADR 0226 R7): the door announces it under its URI only; the former
+#: one is not read since 0.32.0.
 FIELDS_EXTENSION = "https://tranibor.dev/a2a/extensions/skill-fields/v1"
 FORMER_FIELDS_EXTENSION = "https://choregos.dev/a2a/extensions/skill-fields/v1"
 
@@ -150,12 +150,15 @@ def test_skills_list_each_skill_with_the_fields_of_the_card_s_extension(uri: str
     respx.get(CARD).mock(return_value=Response(200, json=card))
     shown = _cli("skills")
     assert shown.exit_code == 0, shown.output
-    assert "ticket* (string), priority (low|high)" in shown.stdout
     assert "billing-api/notes" in shown.stdout
     as_json = _cli("skills", "--json")
     skills = json.loads(as_json.stdout)
-    assert skills[0]["fields"]["required"] == ["ticket"]
     assert skills[1]["fields"] is None
+    if uri == FORMER_FIELDS_EXTENSION:
+        assert skills[0]["fields"] is None, "the former URI is not read since 0.32.0"
+        return
+    assert "ticket* (string), priority (low|high)" in shown.stdout
+    assert skills[0]["fields"]["required"] == ["ticket"]
 
 
 @respx.mock

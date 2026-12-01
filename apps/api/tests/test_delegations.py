@@ -38,7 +38,7 @@ AUDIENCE_OF_SOURCE = "markets-mcp"
 LONG = 3650
 
 
-WORKFLOW = """apiVersion: choregos/v1
+WORKFLOW = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: {name: morning-brief, version: 1}
 actors:

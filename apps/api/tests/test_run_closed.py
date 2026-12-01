@@ -100,7 +100,7 @@ async def _call(client: AsyncClient, run_id: str, method: str, path: str, body: 
     headers = token_of(run_id)
     if method == "PUT":
         return await client.put(
-            f"{RUNS}/{run_id}{path}", headers={**headers, "X-Choregos-Digest": "sha256:0"}, content=b"late"
+            f"{RUNS}/{run_id}{path}", headers={**headers, "X-Tranibor-Digest": "sha256:0"}, content=b"late"
         )
     return await client.request(method, f"{RUNS}/{run_id}{path}", headers=headers, json=body)
 

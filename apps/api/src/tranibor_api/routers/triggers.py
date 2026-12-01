@@ -2,7 +2,7 @@
 """HTTP triggers (S56-01, ADR 0113): the door another system calls, its token, and firing it by hand.
 
 `POST /webhooks/triggers/{org}/{project}/{name}` takes the caller's JSON with the trigger's token
-(`Authorization: Bearer`, `X-Tranibor-Token` (formerly `X-Choregos-Token`), or `?token=` for a sender that can
+(`Authorization: Bearer`, `X-Tranibor-Token`, or `?token=` for a sender that can
 only set a URL), maps it onto a work item and starts it in the trigger's workflow or the one the project's
 routing picks. The project routes list the declared triggers, mint a token (shown once) and fire a trigger
 with a payload typed by a person — the same mapping, initiated by that person.
@@ -208,7 +208,7 @@ async def trigger_webhook(
     idempotency_key: Annotated[str, Header()] = "",
 ) -> TriggerAck | JSONResponse:
     """Another system opens a work item. 404: no such trigger, or none with a token; 401: a wrong
-    token, or a wrong or missing `X-Tranibor-Signature` (or the former `X-Choregos-Signature`) for a trigger
+    token, or a wrong or missing `X-Tranibor-Signature` for a trigger
     with `auth: signature` (S56-04); 413: a body over 256 KiB; 422: not a JSON object, or a work item the
     workflow refuses; 409: the project's tracker is external. A replayed delivery (`Idempotency-Key`, else the
     body's digest) answers `duplicate` and starts nothing."""

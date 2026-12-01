@@ -113,7 +113,7 @@ async def test_an_alert_for_a_loop_that_cannot_take_it_is_acknowledged_not_500(
     if case == "disabled":
         await _disable_memory(project["id"])
     response = await client.post(
-        "/api/v1/webhooks/alertmanager", json=ALERT, headers={"X-Choregos-Secret": "s3cret"}
+        "/api/v1/webhooks/alertmanager", json=ALERT, headers={"X-Tranibor-Secret": "s3cret"}
     )
     assert response.status_code == 202, response.text
     alerted = [s for s in get_temporal().signals if s[:2] == ("mem-billing-api", "alert")]

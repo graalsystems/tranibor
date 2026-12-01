@@ -66,7 +66,7 @@ describe("the instance theme, read on the server (S39-03b)", () => {
     ]);
   });
 
-  it("reads the organisation remembered under the cookie's former name (ADR 0226)", async () => {
+  it("ignores the cookie's former name (ADR 0226, R7: removed in 0.32.0)", async () => {
     vi.stubEnv("TRANIBOR_API_URL", "http://api.test");
     const fetcher = vi.fn(async () => new Response(JSON.stringify(SAMPLE_THEME)));
     vi.stubGlobal("fetch", fetcher);
@@ -74,7 +74,7 @@ describe("the instance theme, read on the server (S39-03b)", () => {
     cookieName = "choregos_org";
     cookie = "acme-labs";
     await instanceTheme();
-    expect((fetcher.mock.calls[0] as unknown as [string])[0]).toBe("http://api.test/api/v1/theme?org=acme-labs");
+    expect((fetcher.mock.calls[0] as unknown as [string])[0]).toBe("http://api.test/api/v1/theme");
   });
 
   it.each(["../admin", "Acme", "a b", "acme?x=1", "-acme", "a".repeat(64), "acme/../x"])(
@@ -186,7 +186,7 @@ describe("a host an organisation owns lands on that organisation, theme first (A
     },
   );
 
-  it("reads the former header of an API before ADR 0226 (X-Choregos-Host-Org)", async () => {
+  it("ignores the header's former name (ADR 0226, R7: removed in 0.32.0)", async () => {
     vi.stubEnv("TRANIBOR_API_URL", "http://api.test");
     vi.stubGlobal(
       "fetch",
@@ -194,14 +194,14 @@ describe("a host an organisation owns lands on that organisation, theme first (A
     );
     incoming = { host: "agentic.client.com" };
     const { servedLook } = await import("@/lib/served-theme-server");
-    expect((await servedLook()).hostOrg).toBe("acme");
+    expect((await servedLook()).hostOrg).toBeNull();
   });
 
   it("takes the organisation from the header only when it is a slug", async () => {
     vi.stubEnv("TRANIBOR_API_URL", "http://api.test");
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => new Response(JSON.stringify(SAMPLE_THEME), { headers: { "x-choregos-host-org": "../Admin" } })),
+      vi.fn(async () => new Response(JSON.stringify(SAMPLE_THEME), { headers: { "x-tranibor-host-org": "../Admin" } })),
     );
     incoming = { host: "agentic.client.com" };
     const { servedLook } = await import("@/lib/served-theme-server");

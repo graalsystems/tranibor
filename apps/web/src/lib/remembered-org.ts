@@ -8,13 +8,11 @@
  * grants nothing, every API route still checks the session, and an unknown or malformed value
  * means the instance theme.
  *
- * Before ADR 0226 the cookie was `choregos_org`: the server still reads it when the new one is absent, and
- * the next choice writes the new one and clears it.
+ * The cookie's former name is not read since 0.32.0 (ADR 0226, R7).
  */
 import { storedName } from "./stored-names";
 
 export const ORG_COOKIE = "tranibor_org";
-export const FORMER_ORG_COOKIE = "choregos_org";
 export const ORG_STORAGE_KEY = storedName("org");
 
 /** The same shape the API accepts for an organisation slug (`theme.ORG_SLUG`). */
@@ -31,7 +29,6 @@ export function rememberOrgCookie(slug: string): void {
   if (!safe || typeof document === "undefined") return;
   const secure = typeof window !== "undefined" && window.location.protocol === "https:" ? "; Secure" : "";
   document.cookie = `${ORG_COOKIE}=${safe}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`;
-  document.cookie = `${FORMER_ORG_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax${secure}`;
 }
 
 /** The slug remembered by `localStorage`, validated; null without one or without storage. */

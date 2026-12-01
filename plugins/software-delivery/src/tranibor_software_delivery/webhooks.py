@@ -45,9 +45,9 @@ async def tekton_webhook(
 ) -> WebhookAck:
     """CloudEvents `dev.tekton.event.pipelinerun.{successful,failed}.v1`.
 
-    Authenticated by the shared secret, in the `X-Tranibor-Secret` header (formerly `X-Choregos-Secret`, ADR
-    0226) OR in the sink URL (`?token=`): Tekton's CloudEvents sink is configured with a URL and adds no
-    header. The former spelling of the parameter was removed in 0.24.0 (S45-49): it authenticates nothing.
+    Authenticated by the shared secret, in the `X-Tranibor-Secret` header OR in the sink URL (`?token=`):
+    Tekton's CloudEvents sink is configured with a URL and adds no header. The former spelling of the
+    parameter was removed in 0.24.0 (S45-49): it authenticates nothing.
     There used to be NO check: harmless while row-level security hid everything from this route on PostgreSQL,
     an anonymous write path as soon as it sees the projects ("CI passed" on any work item).
     """
@@ -100,8 +100,8 @@ async def jenkins_webhook(
     """A build notification from Jenkins: the Notification plugin's payload, or the flat one a pipeline
     posts (`connectors.ci.jenkins.parse_jenkins_event`).
 
-    Authenticated like the Tekton sink, by the shared secret in `X-Tranibor-Secret` (or `X-Choregos-Secret`)
-    or in the URL (`?token=`): the Notification plugin takes a URL and no header."""
+    Authenticated like the Tekton sink, by the shared secret in `X-Tranibor-Secret` or in the URL
+    (`?token=`): the Notification plugin takes a URL and no header."""
     from tranibor_api.routers.webhooks import already_seen, dispatch, json_body
 
     settings = get_settings()

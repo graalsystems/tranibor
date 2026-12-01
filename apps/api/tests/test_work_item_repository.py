@@ -16,7 +16,7 @@ DIAMCTL = {
     "url": "https://github.com/northwind/diamctl.git",
     "test_command": "go test ./...",
 }
-STRICT = """apiVersion: choregos/v1
+STRICT = """apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: fix

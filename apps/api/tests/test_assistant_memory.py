@@ -383,7 +383,7 @@ async def test_a_policy_without_memory_cuts_every_tool_and_the_injection(
     assert {"memory_search", "memory_propose", "memory_get_profile"} <= names
 
     policy = (
-        "apiVersion: choregos/v1\nkind: Policy\nmetadata: { name: no-memory, version: 2 }\n"
+        "apiVersion: tranibor/v1\nkind: Policy\nmetadata: { name: no-memory, version: 2 }\n"
         "memory: { enabled: false }\n"
     )
     put = await client.put(f"/api/v1/projects/{project_id}/policy", json={"yaml": policy})

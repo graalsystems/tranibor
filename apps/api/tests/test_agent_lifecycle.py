@@ -279,7 +279,7 @@ async def test_an_agent_an_active_workflow_names_is_not_deleted(
     client: AsyncClient, project: dict[str, Any]
 ) -> None:
     await _create(client)
-    yaml_text = """apiVersion: choregos/v1
+    yaml_text = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: {name: intake, version: 1}
 actors:

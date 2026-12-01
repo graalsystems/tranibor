@@ -81,7 +81,7 @@ _BOOKKEEPING = frozenset({COST, SIZE, RISK, RUN, *FORMER_NAMES.values()})
 _LINK_WORDS = {"origin": "Originates from", "duplicate": "Duplicate of", "blocks": "Blocks"}
 _DATE = "%Y-%m-%d %H:%M:%S"
 _HTML_MARKER = re.compile(r"^<!--\s*([a-z]+):([A-Za-z0-9._:-]{1,80})\s*-->$")
-_ANY_MARKER = re.compile(rf"\[(?:{wire.NAME}|{wire.FORMER_NAME}):[A-Za-z0-9._:-]{{1,80}}\]")
+_ANY_MARKER = re.compile(rf"\[{wire.NAME}:[A-Za-z0-9._:-]{{1,80}}\]")
 _JOURNAL_HEADER = re.compile(
     r"^(?P<on>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) - (?P<by>[^\n]*?) "
     r"\((?P<kind>Work notes|Comments|Additional comments)\)$",
@@ -418,7 +418,7 @@ def _when(value: Any) -> datetime | None:
 
 def _comment(entry: Mapping[str, Any]) -> Comment:
     found = _ANY_MARKER.search(entry["value"])
-    marker = wire.marker_twins(found.group(0))[0] if found else None
+    marker = found.group(0) if found else None
     when = _when(entry["on"])
     return Comment(
         id=entry["id"],

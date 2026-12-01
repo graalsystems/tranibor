@@ -98,12 +98,12 @@ def test_a_plugin_case_name_resolves_to_the_case_its_plugin_ships(servicenow: li
 async def test_the_server_s_declaration_governs_its_tools(servicenow: list[FakePluginServer]) -> None:
     api = await eval_doors.EvalApi(_case(E3)).ready()
     listed = {tool["name"]: tool for tool in api.listed()}
-    assert listed["servicenow__get_record"]["x-choregos-access"] == "read"
+    assert listed["servicenow__get_record"]["x-tranibor-access"] == "read"
     # The case allows writes: the work note runs as a governed action; the comment to the caller and the
     # resolution carry `human_approval`, which no policy lowers.
-    assert listed["servicenow__add_work_note"]["x-choregos-access"] == "write"
-    assert listed["servicenow__add_comment"]["x-choregos-access"] == "approval"
-    assert listed["servicenow__resolve_incident"]["x-choregos-access"] == "approval"
+    assert listed["servicenow__add_work_note"]["x-tranibor-access"] == "write"
+    assert listed["servicenow__add_comment"]["x-tranibor-access"] == "approval"
+    assert listed["servicenow__resolve_incident"]["x-tranibor-access"] == "approval"
     assert "needs a human approval" in listed["servicenow__add_comment"]["description"]
     assert {"sys_id", "limit"} <= set(listed["servicenow__similar_incidents"]["inputSchema"]["properties"])
     [fake] = servicenow

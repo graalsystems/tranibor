@@ -158,18 +158,15 @@ async def test_the_card_says_which_fields_a_skill_takes(client: AsyncClient, pro
     from tranibor_api.a2a.door import SKILL_FIELDS_EXTENSION
     from tranibor_contracts import wire
 
-    # The card names both URIs for the window of ADR 0226; the guide names the new one only (R8).
-    new, *former_uris = wire.A2A_SKILL_FIELDS_EXTENSIONS
-    assert new in _page() and not any(uri in _page() for uri in former_uris)
+    # The card and the guide name the new URI only (ADR 0226, R7 and R8).
+    assert wire.A2A_SKILL_FIELDS_EXTENSION in _page() and "choregos.dev" not in _page()
     await _publish(client, project)
     token = await _token(client)
     raw = (await client.get(CARD, headers={"Authorization": f"Bearer {token}"})).json()
     assert parse_card(raw).skills, "a client that ignores the extension must still read the card"
-    extension, former = raw["capabilities"]["extensions"]
+    (extension,) = raw["capabilities"]["extensions"]
     assert extension["uri"] == SKILL_FIELDS_EXTENSION == "https://tranibor.dev/a2a/extensions/skill-fields/v1"
     assert extension["required"] is False
-    # A client keyed on the former URI finds the same extension (ADR 0226).
-    assert former == {**extension, "uri": "https://choregos.dev/a2a/extensions/skill-fields/v1"}
     schema = extension["params"]["skills"]["billing-api/ship-a-change"]
     assert schema["required"] == ["ticket"] and set(schema["properties"]) == {"ticket", "priority"}
 

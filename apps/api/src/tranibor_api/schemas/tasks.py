@@ -92,7 +92,7 @@ class TaskEventAck(Dto):
 
 class TaskEventKey(Dto):
     """The key and the URL of a task's event door, for whoever manages the installation: the sender signs
-    the body with the key (`X-Choregos-Signature: sha256=<HMAC-SHA256 of the body>`)."""
+    the body with the key (`X-Tranibor-Signature: sha256=<HMAC-SHA256 of the body>`)."""
 
     url: str
     secret: str

@@ -16,7 +16,7 @@ from typer.testing import CliRunner
 API = "http://api.test"
 KB = f"{API}/api/v1/orgs/acme/knowledge"
 
-MANIFEST = """apiVersion: choregos/v1
+MANIFEST = """apiVersion: tranibor/v1
 kind: KnowledgeBase
 slug: acme
 name: Acme
@@ -311,12 +311,23 @@ def test_sync_and_eval_call_the_endpoints() -> None:
     assert "§ S > T (not found)" in evaluated.output
 
 
-def test_the_shipped_example_is_a_valid_manifest() -> None:
-    from tranibor_cli.knowledge import collect_uploads, load_manifest
+def test_the_shipped_example_is_a_valid_manifest_once_its_api_version_is_the_new_one(tmp_path: Path) -> None:
+    """The example of `trials/` is a record, written under the former `apiVersion` (history, never rewritten).
+    The CLI refuses that name since 0.32.0 (ADR 0226, R7); the rest of the example stays a valid manifest."""
+    import shutil
+
+    from tranibor_cli.knowledge import ManifestError, collect_uploads, load_manifest
 
     example = Path(__file__).parents[3] / "trials" / "knowledge" / "example-kb.yaml"
-    manifest = load_manifest(example)
-    assert {u.filename for u in collect_uploads(manifest, example.parent)} == {"offers.md", "about.md"}
+    with pytest.raises(ManifestError, match="tranibor/v1"):
+        load_manifest(example)
+    copy = tmp_path / "kb"
+    shutil.copytree(example.parent, copy)
+    rewritten = copy / example.name
+    text = rewritten.read_text(encoding="utf-8")
+    rewritten.write_text(text.replace("apiVersion: choregos/v1", "apiVersion: tranibor/v1"), encoding="utf-8")
+    manifest = load_manifest(rewritten)
+    assert {u.filename for u in collect_uploads(manifest, copy)} == {"offers.md", "about.md"}
 
 
 def test_eval_says_indexing_is_in_progress_instead_of_a_bare_score() -> None:

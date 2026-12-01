@@ -64,6 +64,11 @@ RUNNER_POD_LABELS = {
     **wire.labels_with_former({wire.label("sandbox", domain=False): "true"}),
 }
 
+#: The label of ONE run, on its Job, its Secret and its pod, and what the executor selects them by:
+#: `tranibor/run-id` only since 0.32.0 (ADR 0226, R7). Every Job of 0.30 and 0.31 carries it beside the
+#: former key, and a run's Job does not outlive the release before.
+RUN_ID_LABEL = wire.label("run-id", domain=False)
+
 
 class KubernetesJobExecutor:
     kind = ExecutorKind.K8S_JOB
@@ -211,7 +216,7 @@ class KubernetesJobExecutor:
 
     async def _queue_state(self, namespace: str) -> tuple[int, list[dict[str, Any]]]:
         """How many runs are running, and which Jobs are waiting, the oldest first."""
-        selector = "choregos/run-id"
+        selector = RUN_ID_LABEL
         payload = await self.client.request(
             "GET", f"{BATCH_API}/namespaces/{namespace}/jobs", params={"labelSelector": selector}
         )
@@ -287,7 +292,7 @@ class KubernetesJobExecutor:
             "metadata": {
                 "name": name,
                 "namespace": spec.namespace,
-                "labels": wire.labels_with_former({wire.label("run-id", domain=False): spec.run_id}),
+                "labels": {RUN_ID_LABEL: spec.run_id},
             },
             "type": "Opaque",
             "data": run_secret_data(spec),
@@ -370,13 +375,11 @@ class KubernetesJobExecutor:
             "metadata": {
                 "name": name,
                 "namespace": spec.namespace,
-                "labels": wire.labels_with_former(
-                    {
-                        wire.label("run-id", domain=False): spec.run_id,
-                        wire.label("project", domain=False): spec.project_slug,
-                        **spec.labels,
-                    }
-                ),
+                "labels": {
+                    RUN_ID_LABEL: spec.run_id,
+                    wire.label("project", domain=False): spec.project_slug,
+                    **spec.labels,
+                },
             },
             "spec": {
                 "backoffLimit": 0,  # the retry is decided by the orchestrator, not by Kubernetes
@@ -387,7 +390,7 @@ class KubernetesJobExecutor:
                     # (Cilium, NetworkPolicy) select runners by family, not one by one.
                     "metadata": {
                         "labels": {
-                            **wire.labels_with_former({wire.label("run-id", domain=False): spec.run_id}),
+                            RUN_ID_LABEL: spec.run_id,
                             **RUNNER_POD_LABELS,
                         }
                     },
@@ -515,7 +518,7 @@ class KubernetesJobExecutor:
         pods = await self.client.request(
             "GET",
             f"{CORE_API}/namespaces/{ref.namespace}/pods",
-            params={"labelSelector": f"choregos/run-id={ref.run_id}"},
+            params={"labelSelector": f"{RUN_ID_LABEL}={ref.run_id}"},
         )
         items = sorted(
             (pods or {}).get("items", []) or [],
@@ -550,7 +553,7 @@ class KubernetesJobExecutor:
         pods = await self.client.request(
             "GET",
             f"{CORE_API}/namespaces/{ref.namespace}/pods",
-            params={"labelSelector": f"choregos/run-id={ref.run_id}"},
+            params={"labelSelector": f"{RUN_ID_LABEL}={ref.run_id}"},
         )
         items = sorted(
             (pods or {}).get("items", []) or [],
@@ -578,7 +581,7 @@ class KubernetesJobExecutor:
         pods = await self.client.request(
             "GET",
             f"{CORE_API}/namespaces/{ref.namespace}/pods",
-            params={"labelSelector": f"choregos/run-id={ref.run_id}"},
+            params={"labelSelector": f"{RUN_ID_LABEL}={ref.run_id}"},
         )
         for pod in (pods or {}).get("items", []):
             # The `runner` container by name: under ADR 0146 the agent's is beside it, and its output

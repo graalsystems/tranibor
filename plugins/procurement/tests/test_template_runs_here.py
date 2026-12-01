@@ -39,7 +39,8 @@ WORKFLOWS = {
 
 
 def _workflow(path: Path) -> Any:
-    workflow, report = parse_workflow(path.read_text(encoding="utf-8"))
+    # The signed archive's workflow, read as the platform reads a template's (ADR 0226, R7: `recorded`).
+    workflow, report = parse_workflow(path.read_text(encoding="utf-8"), recorded=True)
     assert workflow is not None, report
     return workflow
 

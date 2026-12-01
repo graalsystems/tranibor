@@ -321,7 +321,7 @@ async def test_the_other_channels_send_each_artifact_once(
     assert len(received) == 1, "the webhook got the artifact once"
     request = received[0]
     body = request.content
-    assert request.headers["x-tranibor-signature"] == request.headers["x-choregos-signature"]  # ADR 0226
+    assert "x-choregos-signature" not in request.headers  # ADR 0226, R7: the new name only
     stamp, signature = re.fullmatch(
         r"t=(\d+),v1=([0-9a-f]{64})", request.headers["x-tranibor-signature"]
     ).groups()  # type: ignore[union-attr]
@@ -546,7 +546,7 @@ async def test_the_webhook_key_is_shown_once_to_a_manager_and_rotates(
         set_a2a_transport(None)
     (request,) = received
     stamp, signature = re.fullmatch(
-        r"t=(\d+),v1=([0-9a-f]{64})", request.headers["x-choregos-signature"]
+        r"t=(\d+),v1=([0-9a-f]{64})", request.headers["x-tranibor-signature"]
     ).groups()  # type: ignore[union-attr]
 
     def signed(secret: str) -> str:

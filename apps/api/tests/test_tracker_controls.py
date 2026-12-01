@@ -209,7 +209,7 @@ async def test_a_jira_display_name_is_not_an_identity(
         "self": "https://acme.atlassian.net/rest/api/3/issue/1",
         "fields": {"summary": "Refunds", "labels": ["agent-ready"]},
     }
-    headers = {"X-Choregos-Secret": "generic"}
+    headers = {"X-Tranibor-Secret": "generic"}
     born = await client.post(
         "/api/v1/webhooks/jira",
         json={

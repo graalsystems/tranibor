@@ -485,7 +485,7 @@ async def project_tracker(session: AsyncSession, project: Project) -> tuple[Conn
         raise upstream(row.type, f"the tracker connector cannot be built: {error}") from error
 
 
-ORIGIN_MARKER = wire.marker("origin")  # formerly `<!-- choregos:origin -->` (ADR 0226)
+ORIGIN_MARKER = wire.marker("origin")
 #: The label of an issue the platform files: `source:tranibor`, and until 0.32.0 the former `source:choregos`
 #: beside it, which a tracker's saved search or automation may still filter on (ADR 0226, R9c).
 FILED_LABEL = f"source:{wire.NAME}"

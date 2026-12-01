@@ -61,7 +61,7 @@ from urllib.parse import unquote
 
 import httpx
 from tranibor_contracts import EventType
-from tranibor_contracts.wire import ACCESS_KEYS, read_header
+from tranibor_contracts.wire import ACCESS_KEY, read_header
 from tranibor_core import mcp
 
 #: The doors a cell may give a run's tools (ADR 0122).
@@ -197,7 +197,7 @@ class EvalApi:
                 "description": tool.description,
                 "inputSchema": tool.input_schema,
                 "annotations": {"readOnlyHint": tool.access == "read"},
-                **dict.fromkeys(ACCESS_KEYS, tool.access),
+                ACCESS_KEY: tool.access,
             }
             for tool in self.tools.values()
         ]

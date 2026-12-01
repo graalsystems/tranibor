@@ -1,9 +1,9 @@
 """What the run's tool list says of each tool, and the door a call came through (S57-05, ADR 0122).
 
 `getRunTools` announces, beside MCP's `name`, `description` and `inputSchema`, MCP's own
-`annotations.readOnlyHint`, the platform's `x-choregos-access` (`read`, `write`, `approval`) and the
+`annotations.readOnlyHint`, the platform's `x-tranibor-access` (`read`, `write`, `approval`) and the
 `outputSchema` an operation declares: what the generated client of a script reads (S57-08).
-`callRunTool` reads `X-Choregos-Tool-Origin` and `X-Choregos-Script` and records them on
+`callRunTool` reads `X-Tranibor-Tool-Origin` and `X-Tranibor-Script` and records them on
 `tranibor.tool.called` (and, since S57-06, on the ledger line and the span); nothing else reads them.
 """
 
@@ -48,7 +48,8 @@ async def _listed(client: AsyncClient, base: str, headers: dict[str, str]) -> di
 
 
 def _access(tool: dict[str, Any]) -> tuple[bool, str]:
-    return tool["annotations"]["readOnlyHint"], tool["x-choregos-access"]
+    assert "x-choregos-access" not in tool, "listed under the new name only since 0.32.0 (ADR 0226, R7)"
+    return tool["annotations"]["readOnlyHint"], tool["x-tranibor-access"]
 
 
 # ───────────────────────── getRunTools ─────────────────────────
@@ -127,7 +128,7 @@ async def test_an_extension_tool_says_what_it_does_or_is_a_write(
             {"name": "update", "description": "Updates.", "inputSchema": {"type": "object"},
              "result_max_bytes": 4096},
             {"name": "propose", "description": "Proposes.", "inputSchema": {"type": "object"},
-             "annotations": {"readOnlyHint": True}, "x-choregos-access": "approval"},
+             "annotations": {"readOnlyHint": True}, "x-tranibor-access": "approval"},
         ],
     )  # fmt: skip
     run_id, headers = await run_extension_tool(project["id"])
@@ -149,7 +150,7 @@ async def test_an_extension_tool_declaring_another_access_is_refused_when_listed
                 "name": "odd",
                 "description": "Odd.",
                 "inputSchema": {"type": "object"},
-                "x-choregos-access": "admin",
+                "x-tranibor-access": "admin",
             }
         ],
     )
@@ -159,6 +160,28 @@ async def test_an_extension_tool_declaring_another_access_is_refused_when_listed
     assert "x-tranibor-access='admin'" in listing.json()["detail"]
     called = await client.post(f"/api/v1/internal/runs/{run_id}/tools/odd", headers=headers, json={})
     assert called.status_code == 500, "refused the same way when called"
+
+
+async def test_an_extension_tool_declaring_the_former_access_key_is_refused_not_taken_for_a_write(
+    client: AsyncClient, project: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ADR 0226, R7: `x-choregos-access` is not read since 0.32.0. Ignored, an `approval` it declared would
+    become a `write`; the tool is refused instead, naming the key to declare."""
+    _extension(
+        monkeypatch,
+        [
+            {
+                "name": "propose",
+                "description": "Proposes.",
+                "inputSchema": {"type": "object"},
+                "x-choregos-access": "approval",
+            }
+        ],
+    )
+    run_id, headers = await run_extension_tool(project["id"])
+    listing = await client.get(f"/api/v1/internal/runs/{run_id}/tools", headers=headers)
+    assert listing.status_code == 500, listing.text
+    assert "x-choregos-access" in listing.json()["detail"] and "x-tranibor-access" in listing.json()["detail"]
 
 
 # ───────────────────────── callRunTool: the origin headers ─────────────────────────
@@ -198,12 +221,12 @@ async def _call(
 @pytest.mark.parametrize(
     "extra",
     [
-        {"X-Choregos-Tool-Origin": "agent"},
-        {"X-Choregos-Tool-Origin": "Script"},
-        {"X-Choregos-Tool-Origin": ""},
-        {"X-Choregos-Script": "0F" * 32},
-        {"X-Choregos-Script": "0f" * 31},
-        {"X-Choregos-Tool-Origin": "script", "X-Choregos-Script": "g" * 64},
+        {"X-Tranibor-Tool-Origin": "agent"},
+        {"X-Tranibor-Tool-Origin": "Script"},
+        {"X-Tranibor-Tool-Origin": ""},
+        {"X-Tranibor-Script": "0F" * 32},
+        {"X-Tranibor-Script": "0f" * 31},
+        {"X-Tranibor-Tool-Origin": "script", "X-Tranibor-Script": "g" * 64},
     ],
 )
 async def test_an_origin_header_outside_the_contract_is_a_400_and_nothing_is_booked(
@@ -232,8 +255,8 @@ async def test_an_origin_header_outside_the_contract_is_a_400_and_nothing_is_boo
     ("extra", "origin", "digest"),
     [
         ({}, "model", None),
-        ({"X-Choregos-Tool-Origin": "model"}, "model", None),
-        ({"x-choregos-tool-origin": "script", "X-Choregos-Script": DIGEST}, "script", DIGEST),
+        ({"X-Tranibor-Tool-Origin": "model"}, "model", None),
+        ({"x-tranibor-tool-origin": "script", "X-Tranibor-Script": DIGEST}, "script", DIGEST),
         # `job` is read from the run, not from the header (S57-06): `test_tool_call_attribution.py`.
     ],
 )
@@ -265,8 +288,6 @@ def test_the_contract_names_the_origins_the_api_reads() -> None:
     assert tuple(headers[internal.TOOL_ORIGIN_HEADER]["enum"]) == internal.TOOL_ORIGINS
     assert headers[internal.SCRIPT_HEADER]["pattern"] == "^[0-9a-f]{64}$"
     entry = contracts.load_openapi()["components"]["schemas"]["RunTool"]["properties"]
-    for key in wire.ACCESS_KEYS:  # ADR 0226: both names, the former one listed for the window
-        assert entry[key]["enum"] == ["read", "write", "approval"]
-    assert {f"X-Choregos-{n}" for n in ("Tool-Origin", "Script")} <= set(headers), (
-        "the former names, read too"
-    )
+    assert entry[wire.ACCESS_KEY]["enum"] == ["read", "write", "approval"]
+    assert "x-choregos-access" not in entry, "the former key is not listed since 0.32.0 (ADR 0226, R7)"
+    assert not [h for h in headers if h.startswith("X-Choregos-")], "nor are the former headers read"

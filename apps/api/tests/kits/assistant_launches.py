@@ -29,7 +29,7 @@ DECLARATION: dict[str, Any] = {
     "required": True,
 }
 
-REVIEW = """apiVersion: choregos/v1
+REVIEW = """apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: review

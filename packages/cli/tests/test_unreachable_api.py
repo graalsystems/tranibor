@@ -92,6 +92,6 @@ def test_login_help_says_the_first_token_comes_from_the_console() -> None:
 
 def test_a_knowledge_command_fails_cleanly(api_url: str, tmp_path: Path) -> None:
     manifest = tmp_path / "kb.yaml"
-    manifest.write_text("apiVersion: choregos/v1\nkind: KnowledgeBase\nslug: acme\nname: Acme\n")
+    manifest.write_text("apiVersion: tranibor/v1\nkind: KnowledgeBase\nslug: acme\nname: Acme\n")
     result = _run("knowledge", "apply", "-f", str(manifest))
     _assert_clean(result, api_url)

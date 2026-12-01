@@ -19,7 +19,7 @@ HISTORIES = pathlib.Path(__file__).resolve().parents[3] / "tests" / "replay" / "
 ATTESTED = "I handed the badge over in person to its holder"
 FORM = {"type": "object", "required": ["badge_uid"], "properties": {"badge_uid": {"type": "string"}}}
 BADGE: dict[str, Any] = {
-    "apiVersion": "choregos/v1",
+    "apiVersion": "tranibor/v1",
     "kind": "Workflow",
     "metadata": {
         "name": "onboarding",

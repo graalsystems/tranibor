@@ -184,5 +184,6 @@ async def test_the_platform_s_run_pod_selector_selects_both_pod_shapes(
     assert _selects(selector, job_pod), "a k8s_job pod is outside the run-pod policy"
 
 
-async def test_a_job_s_pod_carries_its_run_under_both_keys(job_pod: dict[str, str]) -> None:
-    assert job_pod["tranibor/run-id"] == job_pod["choregos/run-id"] == "r-1"
+async def test_a_job_s_pod_carries_its_run_under_the_new_key_only(job_pod: dict[str, str]) -> None:
+    """ADR 0226, R7: the former `choregos/run-id` is not written since 0.32.0."""
+    assert job_pod["tranibor/run-id"] == "r-1" and "choregos/run-id" not in job_pod

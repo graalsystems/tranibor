@@ -33,7 +33,7 @@ async def test_without_a_provider_the_community_default_is_served(client: AsyncC
     body = response.json()
     assert body["id"] == "default" and body["product_name"] == "Tranibor"
     assert body["default_mode"] == "dark" and body["tokens"] == {"dark": {}, "light": {}}
-    assert response.headers["x-choregos-theme"] == "default"
+    assert response.headers["x-tranibor-theme"] == "default"
     # ADR 0226: the new name, and the former one beside it for a console of the previous release.
     assert response.headers["x-tranibor-theme"] == "default"
     assert response.headers["cache-control"] == "no-cache"
@@ -52,7 +52,7 @@ async def test_a_provider_theme_is_served_and_matches_the_contract(client: Async
     assert response.status_code == 200
     assert response.json() == SAMPLE_THEME
     assert response.json()["radius"]["pill"] == 0  # the square-corner brand reaches the console
-    assert response.headers["x-choregos-theme"] == "provided"
+    assert response.headers["x-tranibor-theme"] == "provided"
     jsonschema.validate(response.json(), _schema())
     assert seen[0][0] is not None and seen[0][1] is None
 
@@ -74,7 +74,7 @@ async def test_a_provider_with_nothing_to_say_gives_the_default(client: AsyncCli
     declare_theme_provider(lambda session, org: None)
     response = await client.get("/api/v1/theme")
     assert response.json()["id"] == "default"
-    assert response.headers["x-choregos-theme"] == "default"
+    assert response.headers["x-tranibor-theme"] == "default"
 
 
 async def test_a_provider_that_raises_falls_back_to_the_default(client: AsyncClient) -> None:
@@ -85,7 +85,7 @@ async def test_a_provider_that_raises_falls_back_to_the_default(client: AsyncCli
     response = await client.get("/api/v1/theme")
     assert response.status_code == 200
     assert response.json()["id"] == "default"
-    assert response.headers["x-choregos-theme"] == "fallback"
+    assert response.headers["x-tranibor-theme"] == "fallback"
 
 
 async def test_an_invalid_theme_is_never_served_and_the_log_names_the_violation(client: AsyncClient) -> None:
@@ -97,7 +97,7 @@ async def test_an_invalid_theme_is_never_served_and_the_log_names_the_violation(
     with structlog.testing.capture_logs() as logs:
         response = await client.get("/api/v1/theme")
     assert response.json()["id"] == "default"
-    assert response.headers["x-choregos-theme"] == "fallback"
+    assert response.headers["x-tranibor-theme"] == "fallback"
     event = next(entry for entry in logs if entry["event"] == "theme.invalid")
     assert any("ink on surface: too hard" in violation for violation in event["violations"])
 
