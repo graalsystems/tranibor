@@ -67,11 +67,13 @@ from .budgets import lock_budget_scopes
 from .conversation_installation import apply_installation
 from .conversation_instructions import render_instructions_of
 from .conversation_signals import memory_written_of
+from .conversation_summary import summary_writer
 from .conversation_title import model_title
 from .conversation_turns import (
     claim_turn,
     clear_cancel_request,
     compress_history,
+    compression_threshold,
     forget_turn,
     refuse_if_not_allowed,
     register_turn,
@@ -107,6 +109,7 @@ async def open_conversation(  # noqa: PLR0913 - the terms of a conversation, one
     installation_id: str | None = None,
     max_turns: int | None = None,
     retention_days: int | None = None,
+    scope: tuple[str, str | None] = ("organisation", None),
 ) -> AgentSessionRecord:
     """A conversation with the agent in the caller's personal space, created on first use (S63-03).
 
@@ -141,6 +144,8 @@ async def open_conversation(  # noqa: PLR0913 - the terms of a conversation, one
             installation_id=installation_id,
             max_turns=max_turns,
             retention_days=retention_days,
+            scope_kind=scope[0],
+            scope_ref=scope[1],
         ),
     )
     if installation_id is not None and record.messages:
@@ -262,9 +267,22 @@ async def _turn(
             run_id=f"turn:{record.id}:{number}",
         )
         await release_connection(session)  # the number, the lease and the key's row, and the locks, end here
-        compressed = compress_history(record, text)
+        from .model_catalogue import max_input_tokens_of
+
+        window = await max_input_tokens_of(session, record.org_id, record.model)
+        compressed = await compress_history(
+            record,
+            text,
+            threshold=compression_threshold(window),
+            writer=summary_writer(session, record, str(key.key)),
+        )
         if compressed:
-            await journal(session, record, "conversation.compressed", {"turns_summarised": compressed})
+            await journal(
+                session,
+                record,
+                "conversation.compressed",
+                {"turns_summarised": compressed.turns_summarised, "receipts": compressed.receipts},
+            )
         await journal(
             session,
             record,
@@ -399,6 +417,8 @@ def summary_of(record: AgentSessionRecord) -> ConversationSummary:
         agent=record.agent_slug,
         agent_version=record.agent_version,
         installation_id=record.installation_id,
+        scope_kind=record.scope_kind,
+        scope_ref=record.scope_ref,
         status=effective_status(record),
         turns=record.turns,
         cost_usd=record.cost_usd,

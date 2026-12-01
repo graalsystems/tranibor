@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Alert, Button, Card, Code, ErrorNote, Tabs, Select, tabClasses } from "@/components/ui";
-import { api, orgSlug, qualify } from "@/lib/api";
+import { api, orgSlug, qualifyNow } from "@/lib/api";
 import { shortDate } from "@/lib/format";
 import {
   A2A_ENTRY,
@@ -35,7 +35,7 @@ const DUREES = [7, 30, 90] as const;
  * The token is still offered, one click further.
  */
 export function IntegrationsPanel({ client, projet, base }: { client: ClientId; projet?: string; base: string }) {
-  const scope = projet ? qualify(projet) : undefined;
+  const scope = projet ? qualifyNow(projet) : undefined;
   const infos = useQuery({ queryKey: ["integrations"], queryFn: () => api.integrations(), staleTime: Infinity });
   const url = infos.data ? gateUrl(infos.data.mcp_url, scope) : "…";
   const [ecriture, setEcriture] = useState(false);
