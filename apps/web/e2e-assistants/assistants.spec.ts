@@ -28,13 +28,13 @@ test("from my assistants to a conversation: the streamed answer, the memory prop
   await page.getByRole("button", { name: "Send" }).click();
   await expect(page.getByText("Ask what went well.")).toBeVisible();
 
-  // The thumb goes to the conversation's organisation (`acme`), not to the session's current one.
-  await page.getByRole("button", { name: "Bad answer" }).click();
+  // Every answer has its thumb; the feedback goes to the conversation, naming the answer by its number.
+  await page.getByRole("button", { name: "Bad answer" }).last().click();
   await page.getByLabel("Comment").fill("too vague");
   await page.getByRole("button", { name: "Send feedback" }).click();
   await expect(page.getByText("Thank you for your feedback.")).toBeVisible();
   const sent = (await calls(request)).filter((c) => c.path.endsWith("/feedback"));
-  expect(sent.at(-1)).toMatchObject({ path: "/orgs/acme/agent-sessions/c1/feedback", body: { rating: "down" } });
+  expect(sent.at(-1)).toMatchObject({ path: "/me/conversations/c1/feedback", body: { rating: "down", response: 2 } });
 });
 
 test("a write waiting for me shows what the source says it would change", async ({ page }) => {
