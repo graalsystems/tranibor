@@ -108,6 +108,10 @@ def test_a_server_declares_its_fake_with_variables_no_administrator_reaches(plug
         for p in problems
     ), problems
     assert any("fake variable `TRANIBOR_SERVER_TOKEN` is the platform's" in p for p in problems)
+    # The former prefix stays the platform's after ADR 0176 R4 closed: a server image may still read it.
+    _edit(server, {"fake": {"env": {"CHOREGOS_SERVER_TOKEN": "x"}}})  # compat-ok
+    former = "fake variable `CHOREGOS_SERVER_TOKEN` is the platform's"  # compat-ok
+    assert any(former in p for p in _problems(plugin))
     _edit(server, {"fake": {"scenes": ["default"]}})
     assert any("servers/servicenow.yaml:fake: 'env' is a required property" in p for p in _problems(plugin))
 

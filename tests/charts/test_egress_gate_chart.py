@@ -18,7 +18,6 @@ from typing import Any
 import pytest
 import yaml
 from tranibor_adapters.executor import egress_gate
-from tranibor_contracts.env import adopted
 from tranibor_core.egress_gate import GATE_CONTAINER, REPORT_ENV, EgressGate, gate_from_env
 
 CHART = pathlib.Path(__file__).resolve().parents[2] / "charts" / "tranibor"
@@ -111,7 +110,7 @@ def test_the_executor_is_told_to_gate_its_pods_by_default() -> None:
     assert env["TRANIBOR_RUNNER_EGRESS_GATE"] == "true"
     assert env["TRANIBOR_RUNNER_EGRESS_GATE_TARGET"] == "1.1.1.1:443"
     assert env["TRANIBOR_RUNNER_EGRESS_GATE_DEADLINE"] == "30"
-    assert gate_from_env(adopted(env)) == EgressGate()
+    assert gate_from_env(env) == EgressGate()
 
 
 def test_the_single_node_profile_gates_its_agent_pods() -> None:

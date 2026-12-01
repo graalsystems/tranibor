@@ -5,7 +5,6 @@ from __future__ import annotations
 import httpx
 import pytest
 from tranibor_adapters.memory.ecphoria import EcphoriaMemory, _memory
-from tranibor_contracts.env import LEGACY_PREFIX, PREFIX, adopted
 from tranibor_core.domain import Fact, Provenance
 
 from ._transport import Wire
@@ -235,19 +234,17 @@ async def test_an_ecphoria_without_a_paged_queue_gives_its_one_page() -> None:
     assert ([p.id for p in page.items], page.next_cursor) == (["p1"], None)
 
 
-@pytest.mark.parametrize("prefix", [PREFIX, LEGACY_PREFIX])
-def test_the_by_id_tools_follow_the_deployment_s_variable_under_either_name(
-    monkeypatch: pytest.MonkeyPatch, prefix: str
+def test_the_by_id_tools_follow_the_deployment_s_variable_and_not_its_former_name(
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """#2388: the chart writes `TRANIBOR_MEMORY_SCOPED_BY_ID`; a site that set the former name keeps it,
-    adopted under the new one as every process does at import (ADR 0226)."""
+    """#2388: the chart writes `TRANIBOR_MEMORY_SCOPED_BY_ID`. The former name was adopted under it for
+    ADR 0176's R4 window, which closed with 0.32.0: set alone, it turns nothing on."""
     from tranibor_adapters.registry import build
 
     monkeypatch.delenv("TRANIBOR_FAKES", raising=False)
-    for name in (PREFIX + "MEMORY_SCOPED_BY_ID", LEGACY_PREFIX + "MEMORY_SCOPED_BY_ID"):
-        monkeypatch.delenv(name, raising=False)
+    monkeypatch.delenv("TRANIBOR_MEMORY_SCOPED_BY_ID", raising=False)
+    monkeypatch.setenv("CHOREGOS_MEMORY_SCOPED_BY_ID", "1")  # compat-ok
     assert build("memory", "ecphoria").scoped_by_id is False
-    for name, value in adopted({prefix + "MEMORY_SCOPED_BY_ID": "1"}).items():
-        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("TRANIBOR_MEMORY_SCOPED_BY_ID", "1")
     assert build("memory", "ecphoria").scoped_by_id is True
     assert build("memory", "ecphoria", {"scoped_by_id": False}).scoped_by_id is False

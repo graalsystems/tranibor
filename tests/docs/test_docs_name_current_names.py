@@ -1,7 +1,7 @@
 """The reference pages name what a reader must type today (S80-42, ADR 0176 R4, ADR 0186).
 
 A page that tells a reader which variable to set, or which repository to add, must name the current one:
-``TRANIBOR_*`` (the ``CHOREGOS_*`` name is a fallback of the window), the core repository. The old
+``TRANIBOR_*`` (no process reads ``CHOREGOS_*`` since 0.32.0, ADR 0176 R4), the core repository. The old
 names that stay on a page are listed, each with its reason. History (ADRs, plan, changelogs) is not read.
 """
 
@@ -18,7 +18,6 @@ HISTORY = ("docs/adr/", "docs/plan/", "docs/site/node_modules/")
 #: The former variables a page may still spell, and why.
 FORMER_VARIABLES = {
     "CHOREGOS_X": "the R9b upgrade notes: a former name a values file may still set in `extraEnv` (ADR 0226)",
-    "CHOREGOS_SERVER_TOKEN": "the plugin-server token's fallback name (docs/plugins.md)",
 }
 
 

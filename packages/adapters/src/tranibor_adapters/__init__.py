@@ -13,8 +13,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import tranibor_contracts  # noqa: F401 - adopts the former environment variable names, first (ADR 0176 R4)
-
 from .base import (
     AgentBackend,
     DecisionClient,

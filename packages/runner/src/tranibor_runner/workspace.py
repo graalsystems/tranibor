@@ -24,7 +24,6 @@ from urllib.parse import urlsplit
 
 from tranibor_contracts import STAGE_RESULT_SCHEMA, ArtifactDisplay, ContextPack, StageInput
 from tranibor_contracts.delivery import Repository, ScopeMember, StageDelivery, repository_of
-from tranibor_contracts.env import with_legacy
 from tranibor_core.domain import REPOSITORY_FIELD, TRACKER_FIELD
 from tranibor_core.dsl.flow import MERGE_CONFLICT_DOCUMENT
 
@@ -1886,4 +1885,4 @@ def workspace_env(stage_input: StageInput, extra: dict[str, Any] | None = None) 
         "TRANIBOR_ALLOWED_PATHS": ":".join(stage_input.allowed_paths),
     }
     env.update({k: str(v) for k, v in (extra or {}).items()})
-    return with_legacy(env)
+    return env

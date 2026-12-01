@@ -10,8 +10,8 @@ day: a branch that falls behind `origin/main` is not rebased through hundreds of
 (reset to `origin/main`, run this, replay the hand-written commits), as for `rename_python_packages.py`.
 
 What it renames: every `CHOREGOS_<NAME>` (and the prefix alone, in `env_prefix="CHOREGOS_"` and
-`f"CHOREGOS_{name}"`) in a tracked text file. The process reads the new name; the old one is adopted by
-`tranibor_contracts.env` when a package is imported, so a deployment that sets the old name keeps working.
+`f"CHOREGOS_{name}"`) in a tracked text file. The process reads the new name only: the old one was
+adopted under it from 0.27.17 to 0.31.x, and since 0.32.0 `tranibor_contracts.env` only reports it.
 
 What it never renames, each for a reason:
 
@@ -53,10 +53,9 @@ EXCLUDED_PREFIXES = (
     "packages/contracts/ts/",
     "packages/contracts/src/tranibor_contracts/env.py",
     "tests/compat/",
-    # a golden render of what `process` hands a job: both spellings, on purpose (R4 adoption)
+    # a golden render of what `process` handed a job before 0.32.0: both spellings, on purpose
     "packages/adapters/tests/fixtures/separate_agent/",
     "tools/rename_env_vars.py",
-    "compat/",
 )
 SKIPPED_SUFFIXES = (
     ".jpeg",

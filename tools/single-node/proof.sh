@@ -285,7 +285,7 @@ token() {
 # <content>` fails unless the record holds that content.
 MEMORY_RECORD='
 import json, os, sys, urllib.request
-env = lambda name: os.environ.get("TRANIBOR_" + name) or os.environ["CHOREGOS_" + name]
+env = lambda name: os.environ["TRANIBOR_" + name]
 url, token = env("MEMORY_URL").rstrip("/"), env("MEMORY_TOKEN")
 headers = {"Authorization": "Bearer " + token, "Content-Type": "application/json", "X-Ecphoria-Tenant": "proof"}
 def ask(method, path, body=None):

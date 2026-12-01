@@ -134,7 +134,7 @@ async def _as_the_executor_sets_them(executor: str, monkeypatch: pytest.MonkeyPa
     """The run's variables in the runner's process environment, as `executor` puts them there."""
     monkeypatch.delenv("TRANIBOR_EGRESS_AUTH", raising=False)
     for name, value in (await EXECUTORS[executor](_spec())).items():
-        if name.startswith(("TRANIBOR_RUN_", "CHOREGOS_RUN_")):  # compat-ok
+        if name.startswith("TRANIBOR_RUN_"):
             monkeypatch.setenv(name, value)
 
 
@@ -143,6 +143,14 @@ async def test_the_executor_hands_the_run_secrets_to_the_runner(executor: str) -
     """The premise of every test below: the secrets really are in the runner's environment."""
     env = await EXECUTORS[executor](_spec())
     assert {name: env.get(name) for name in RUN_SECRETS} == RUN_SECRETS
+
+
+@pytest.mark.parametrize("executor", sorted(EXECUTORS))
+async def test_the_executor_hands_no_variable_under_the_former_name(executor: str) -> None:
+    """ADR 0176 R4 closed in 0.32.0: the runner reads `TRANIBOR_*` only, and no executor writes the
+    former `CHOREGOS_*` twin of a variable any more, a credential least of all."""
+    env = await EXECUTORS[executor](_spec())
+    assert not [name for name in env if name.startswith("CHOREGOS_")], sorted(env)  # compat-ok
 
 
 # ───────────────────────── what a process the runner starts sees ─────────────────────────
@@ -156,7 +164,8 @@ def _digest(value: str) -> str:
 LABELS = {"run-token": RUN_TOKEN, "remote-token": REMOTE_TOKEN, "gateway-key": GATEWAY_KEY}
 
 #: Run in the agent's process (or a check's, or a job's): which variables hold each secret, by
-#: digest so that the probe itself carries none, and which `TRANIBOR_RUN_*` variables exist. Printed
+#: digest so that the probe itself carries none, and which `TRANIBOR_RUN_*` variables exist (or
+#: `CHOREGOS_RUN_*`, the former name, which nothing may hand on either). Printed
 #: as `label -> names`, a shape the journal's redaction leaves readable (`NAME=value` is masked).
 PROBE = (
     "import hashlib, os, sys\n"
@@ -186,8 +195,8 @@ AGENT_SEES = {
     "run-token": "",
     "remote-token": "",
     "gateway-key": "OPENAI_API_KEY",
-    # The run id is no credential: it comes under both names during the window (ADR 0176 R4).
-    "run-variables": "CHOREGOS_RUN_ID,TRANIBOR_RUN_ID",  # compat-ok
+    # The run id is no credential; it has one name since ADR 0176 R4 closed (0.32.0).
+    "run-variables": "TRANIBOR_RUN_ID",
 }
 
 
@@ -239,7 +248,6 @@ async def _run_the_agent(stage_input: StageInput, settings: RunnerSettings) -> d
 def _assert_holds_no_run_secret(env: dict[str, str]) -> None:
     assert not {name for name in env if name.startswith(("TRANIBOR_RUN_", "CHOREGOS_RUN_"))} - {  # compat-ok
         "TRANIBOR_RUN_ID",
-        "CHOREGOS_RUN_ID",  # compat-ok
     }, sorted(env)
     for value in (RUN_TOKEN, REMOTE_TOKEN):
         assert value not in json.dumps(env)
@@ -303,7 +311,7 @@ async def test_the_checks_run_the_agents_code_without_the_run_secrets(
         "run-token": "",
         "remote-token": "",
         "gateway-key": "",
-        "run-variables": "CHOREGOS_RUN_ID,TRANIBOR_RUN_ID",  # compat-ok
+        "run-variables": "TRANIBOR_RUN_ID",
     }
 
 
@@ -329,10 +337,10 @@ async def test_a_job_still_gets_its_run_token_and_no_other_secret(
     assert outcome.exit_code is Exit.OK, outcome.detail
     [finished] = [event for event in client.events if event["type"] == "job.finished"]
     assert _read_probe(finished["payload"]["stdout"]) == {
-        "run-token": "CHOREGOS_RUN_TOKEN,TRANIBOR_RUN_TOKEN",  # compat-ok
+        "run-token": "TRANIBOR_RUN_TOKEN",
         "remote-token": "",
         "gateway-key": "",
-        "run-variables": "CHOREGOS_RUN_ID,CHOREGOS_RUN_TOKEN,TRANIBOR_RUN_ID,TRANIBOR_RUN_TOKEN",  # compat-ok
+        "run-variables": "TRANIBOR_RUN_ID,TRANIBOR_RUN_TOKEN",
     }
 
 
@@ -358,6 +366,21 @@ def test_every_run_variable_but_the_run_id_is_left_out() -> None:
         "HTTPS_PROXY": "http://run-1:egress-token@proxy:3128",
         "PATH": "/usr/bin",
     }
+
+
+def test_a_run_variable_under_the_former_name_is_left_out_too() -> None:
+    """A worker of 0.31.x (a rolling upgrade, a run queued before it) still hands the runner each run
+    variable under its former name too: `CHOREGOS_RUN_TOKEN` is the same credential, so it stays out of
+    every process the runner starts, and the former run id goes with it (nothing reads it any more)."""
+    environ = {
+        "CHOREGOS_RUN_TOKEN": RUN_TOKEN,  # compat-ok
+        "CHOREGOS_RUN_REMOTE_TOKEN": REMOTE_TOKEN,  # compat-ok
+        "CHOREGOS_RUN_GATEWAY_KEY": GATEWAY_KEY,  # compat-ok
+        "CHOREGOS_RUN_ID": "run-1",  # compat-ok
+        "TRANIBOR_RUN_ID": "run-1",
+        "PATH": "/usr/bin",
+    }
+    assert agent_base_environment(environ) == {"TRANIBOR_RUN_ID": "run-1", "PATH": "/usr/bin"}
 
 
 def test_the_acp_client_starts_from_it_and_its_own_variables_win(

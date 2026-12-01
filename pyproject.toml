@@ -35,18 +35,6 @@ dependencies = [
   # The SNI relay and the installation's relay agent (ADR 0244): a program of its own, which nothing of the
   # core imports; installed here so that the workspace's tests and type checks see it.
   "tranibor-sni-relay",
-  # The former names (ADR 0176 R2): empty wheels that ship the `choregos_*` import aliases.
-  "choregos-contracts", # compat-ok
-  "choregos-core", # compat-ok
-  "choregos-adapters", # compat-ok
-  "choregos-runner", # compat-ok
-  "choregos-tools-mcp", # compat-ok
-  "choregos-playbooks", # compat-ok
-  "choregos-cli", # compat-ok
-  "choregos-api", # compat-ok
-  "choregos-orchestrator", # compat-ok
-  "choregos-agent-sdk", # compat-ok
-  "choregos-outpost", # compat-ok
 ]
 
 [dependency-groups]
@@ -75,7 +63,7 @@ dev = [
 default-groups = ["dev"]
 
 [tool.uv.workspace]
-members = ["packages/*", "apps/api", "apps/orchestrator", "compat/*", "plugins/investment-research", "plugins/software-delivery", "plugins/procurement", "plugins/vault-transit", "tests/testkit"]
+members = ["packages/*", "apps/api", "apps/orchestrator", "plugins/investment-research", "plugins/software-delivery", "plugins/procurement", "plugins/vault-transit", "tests/testkit"]
 exclude = ["packages/contracts/ts", "apps/web"]
 
 [tool.uv.sources]
@@ -98,17 +86,6 @@ tranibor-vault-transit = { workspace = true }
 tranibor-render-check = { workspace = true }
 tranibor-make = { workspace = true }
 tranibor-sni-relay = { workspace = true }
-choregos-contracts = { workspace = true } # compat-ok
-choregos-core = { workspace = true } # compat-ok
-choregos-adapters = { workspace = true } # compat-ok
-choregos-runner = { workspace = true } # compat-ok
-choregos-tools-mcp = { workspace = true } # compat-ok
-choregos-playbooks = { workspace = true } # compat-ok
-choregos-cli = { workspace = true } # compat-ok
-choregos-api = { workspace = true } # compat-ok
-choregos-orchestrator = { workspace = true } # compat-ok
-choregos-agent-sdk = { workspace = true } # compat-ok
-choregos-outpost = { workspace = true } # compat-ok
 
 [tool.ruff]
 line-length = 110

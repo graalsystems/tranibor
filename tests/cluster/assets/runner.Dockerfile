@@ -8,7 +8,6 @@ COPY --from=ghcr.io/astral-sh/uv:0.5.11@sha256:0ac957607303916420297a4c9c213bb33
 WORKDIR /app
 COPY pyproject.toml uv.lock README.md ./
 COPY packages packages
-COPY compat compat
 COPY apps/api/pyproject.toml apps/api/
 COPY apps/orchestrator/pyproject.toml apps/orchestrator/
 RUN mkdir -p apps/api/src apps/orchestrator/src \

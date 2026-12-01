@@ -58,12 +58,9 @@ EXCLUDED_PREFIXES = (
     "trials/",
     "uv.lock",
     "tools/rename_python_packages.py",
-    # The module that implements the aliases says the old names in its examples.
-    "packages/contracts/src/tranibor_contracts/_compat.py",
-    # The compatibility shims are written with the old names, on purpose.
-    "compat/",
+    # The tests that the old names are gone (ADR 0176 R2, 0.32.0) spell them, on purpose.
     "tests/compat/",
-    # The former name's ceilings (ADR 0226) list the shims' paths, which hold the old names.
+    # The former name's ceilings (ADR 0226) list files by path, some of which held the old names.
     "tools/former_name_baseline.tsv",
 )
 #: Prose files a human edits by hand once the script has run (they say both names on purpose).

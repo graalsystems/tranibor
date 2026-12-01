@@ -34,7 +34,6 @@ from urllib.parse import urlsplit
 import httpx
 from tranibor_contracts import ExecutorKind, StageResult, wire
 from tranibor_contracts.delivery import repositories_of, repository_of
-from tranibor_contracts.env import with_legacy_entries
 from tranibor_core.agent_isolation import SEPARATE_AGENT
 from tranibor_core.domain import (
     RUN_GATEWAY_KEY_ENV,
@@ -638,11 +637,10 @@ WORKSPACE_ENV = "TRANIBOR_WORKSPACE"
 def runner_env_entries(spec: StageJobSpec, secret: str) -> list[dict[str, Any]]:
     """The runner's environment, the same for a Job's container and a Tekton step: the run's id and API,
     its token, gateway key and remote agent's token by reference to the run's Secret, the spec's own
-    variables, each with its former name too. A run on a lent subscription gets its work owner's token by
+    variables. A run on a lent subscription gets its work owner's token by
     the same reference (ADR 0297 §5); no other run's container names that variable."""
     lent = spec.lent_subscription
-    return with_legacy_entries(
-        [
+    return [
             {"name": "TRANIBOR_RUN_ID", "value": spec.run_id},
             {"name": "TRANIBOR_API_URL", "value": spec.api_url},
             {
@@ -672,7 +670,6 @@ def runner_env_entries(spec: StageJobSpec, secret: str) -> list[dict[str, Any]]:
             ),
             *[{"name": key, "value": value} for key, value in spec.env.items()],
         ]
-    )
 
 
 def run_secret_data(spec: StageJobSpec) -> dict[str, str]:

@@ -46,7 +46,6 @@ from tranibor_contracts.delivery import (
     without_commands,
 )
 from tranibor_contracts.enums import RunCredential, SubscriptionProvider
-from tranibor_contracts.env import with_legacy
 from tranibor_contracts.wire import run_relative
 from tranibor_core import telemetry
 from tranibor_core.agent_isolation import (
@@ -1052,8 +1051,7 @@ class Runner:
         token = self.settings.run_token or (
             "" if stage_input.callbacks.run_token == REDACTED else stage_input.callbacks.run_token
         )
-        env = with_legacy(
-            {
+        env = {
                 **workspace_env(stage_input),
                 # The run token is the run's, scoped to it and short-lived: what a job uses to call a
                 # connector through the internal API (`POST /runs/{id}/tools/{name}`), never a provider key.
@@ -1063,7 +1061,6 @@ class Runner:
                 "TRANIBOR_RUN_TOKEN": token,
                 "TRANIBOR_WORKSPACE": str(workspace.path),
             }
-        )
         # A recipe that names tools (ADR 0334 §2): the bridge on a Unix socket, its path in one variable, the
         # generated client in the run directory. Nothing for any other job.
         served = await job_tools.serve(client, journal, stage_input, workspace.path, secrets=(token,))

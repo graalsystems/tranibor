@@ -23,7 +23,6 @@ from typing import Any
 
 import httpx
 from tranibor_contracts import ExecutorKind, wire
-from tranibor_contracts.env import with_legacy_entries
 from tranibor_core.agent_isolation import SEPARATE_AGENT
 from tranibor_core.domain import RUN_GATEWAY_KEY_ENV, RUN_REMOTE_TOKEN_ENV, ExecRef, ExecStatus, StageJobSpec
 
@@ -198,8 +197,7 @@ class AcaExecutor:
             "name": "runner",
             "image": spec.runner_image,
             "args": ["run"],
-            "env": with_legacy_entries(
-                [
+            "env": [
                     {"name": "TRANIBOR_RUN_ID", "value": spec.run_id},
                     {"name": "TRANIBOR_API_URL", "value": spec.api_url},
                     # The token goes through a job secret: it does not appear in the definition
@@ -220,8 +218,7 @@ class AcaExecutor:
                     # The subscription its work owner lent to the platform (ADR 0297 §5), a job secret too.
                     *([{"name": lent[0], "secretRef": "run-lent-subscription"}] if lent else []),
                     *[{"name": key, "value": value} for key, value in spec.env.items()],
-                ]
-            ),
+                ],
             "resources": self._resources(spec),
         }
         template: dict[str, Any] = {"containers": [container]}

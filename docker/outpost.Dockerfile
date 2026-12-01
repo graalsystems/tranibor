@@ -10,7 +10,6 @@ COPY --from=ghcr.io/astral-sh/uv:0.5.11@sha256:0ac957607303916420297a4c9c213bb33
 WORKDIR /app
 COPY pyproject.toml uv.lock README.md ./
 COPY packages packages
-COPY compat compat
 # A workspace member (ADR 0181): uv reads every member's metadata, and this image installs none of its code.
 COPY plugins/investment-research/pyproject.toml plugins/investment-research/
 COPY plugins/software-delivery/pyproject.toml plugins/software-delivery/
