@@ -31,8 +31,7 @@ metadata:
 spec:
   # The API alone: it computes the series from the database (`metriques.py`). The
   # front end, scraped too before, answered 404 every thirty seconds.
-  # Either value of `part-of` (ADR 0226, R9b: `global.labelValues`; former name, read until 0.32.0 (ADR 0226)); the former Service `choregos-api` has
-  # no `component` and is not scraped a second time.
+  # Either value of `part-of` (ADR 0226, R9b: `global.labelValues`; former name, read until 0.32.0 (ADR 0226)).
   selector:
     matchLabels:
       app.kubernetes.io/component: api

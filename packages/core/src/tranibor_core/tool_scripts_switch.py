@@ -4,7 +4,7 @@ S57-05b).
 
 The organisation decides: its setting `tool_scripts` (a key of `Organization.settings`) is `enabled`,
 `disabled`, or absent, and absent follows the deployment's default (`TRANIBOR_TOOL_SCRIPTS`, Helm
-`choregos-orchestrator.runner.toolScripts.enabled`). The deployment keeps a hard brake,
+`tranibor-orchestrator.runner.toolScripts.enabled`). The deployment keeps a hard brake,
 `TRANIBOR_TOOL_SCRIPTS_ALLOWED` (Helm `…toolScripts.allowed`, on by default): off, no run of any
 organisation is offered them, whatever its setting says. Past this switch, the organisation's ceiling
 (which only forbids) and the project's policy (`tools.scripts: offer`, per role) decide as before.

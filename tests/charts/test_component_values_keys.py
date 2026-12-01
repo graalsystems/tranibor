@@ -1,10 +1,12 @@
 """The chart takes the name tranibor (ADR 0226, R6): its keys, its objects, what keeps its name.
 
-* A component is set under `tranibor-<component>`; its former key `choregos-<component>` is read too for
-  the window, through one helper (`templates/_values.tpl`), and renders the same objects; a setting
-  written under both names refuses to render and names both.
+* A component is set under `tranibor-<component>`, read through one helper (`templates/_values.tpl`).
+  Its former key `choregos-<component>`, read for the window (0.30.x, 0.31.x), refuses to render since
+  0.32.0 and names the key to use: Helm would otherwise ignore it and drop the operator's settings.
 * The objects the chart renders are `tranibor-*` (or named after the release), except the short list
-  of names something outside the chart holds: application code (R7), an in-flight run, or data.
+  of names something outside the chart holds: application code (R7, R9b), or data. The API's former
+  Service `choregos-api`, kept for the runs in flight during the window, is gone, and a
+  `global.internalApiUrl` that still names it refuses to render.
 * What holds data keeps its name: the claims and the StatefulSets that own them, and their selectors,
   which Kubernetes does not let an upgrade change.
 * The queue label is rendered under both names; the policy that lets the executor in admits either.
@@ -40,7 +42,6 @@ OUTPOSTS = [
 #: to 0.30.0: the chart takes the name tranibor", and R9b's section after it). Each is rendered beside its
 #: `tranibor-*` twin, never instead of it (`test_every_kept_name_has_its_twin`).
 KEPT = {
-    ("Service", "choregos-api"): "the API's former address, for runs started before the upgrade",
     (
         "ServiceAccount",
         "choregos-orchestrator",
@@ -62,7 +63,6 @@ KEPT = {
 #: The twin each kept object is rendered beside; the orchestrator's has none yet: the workers move to it once
 #: every project has been provisioned again.
 TWINS = {
-    ("Service", "choregos-api"): ("Service", "tranibor-api"),
     ("ServiceAccount", "choregos-runner"): ("ServiceAccount", "tranibor-runner"),
     ("SandboxTemplate", "choregos-runner"): ("SandboxTemplate", "tranibor-runner"),
     ("SandboxWarmPool", "choregos-runner"): ("SandboxWarmPool", "tranibor-runner"),
@@ -128,13 +128,27 @@ def _values_file(tmp_path: pathlib.Path, prefix: str, settings: dict[str, Any]) 
     return ["-f", str(path)]
 
 
+#: Every component of the chart, by its internal key (`_values.tpl`'s list, `Chart.yaml`'s aliases).
+COMPONENTS = [
+    "api",
+    "web",
+    "orchestrator",
+    "tools",
+    "postgresql",
+    "temporal",
+    "litellm",
+    "ecphoria",
+    "laya",
+    "websearch",
+    "objectstore",
+    "keycloak",
+]
+
+
 @helm
-def test_the_former_keys_render_what_the_new_keys_render(tmp_path: pathlib.Path) -> None:
+def test_the_keys_render_the_settings(tmp_path: pathlib.Path) -> None:
     new = _comparable(_docs(*_values_file(tmp_path, "tranibor", SETTINGS)))
-    former = _comparable(_docs(*_values_file(tmp_path, "choregos", SETTINGS)))
-    default = _comparable(_docs())
-    assert new == former
-    assert new != default, "the settings changed nothing: the test proves nothing"
+    assert new != _comparable(_docs()), "the settings changed nothing: the test proves nothing"
     api = next(d for d in new if d["kind"] == "Deployment" and d["metadata"]["name"] == "tranibor-api")
     assert api["spec"]["replicas"] == 3, "false and 3 were both read (`autoscaling.enabled: false`)"
     assert not [d for d in new if d["kind"] == "HorizontalPodAutoscaler"]
@@ -145,55 +159,46 @@ def test_the_former_keys_render_what_the_new_keys_render(tmp_path: pathlib.Path)
 
 
 @helm
-def test_each_name_may_hold_part_of_the_settings(tmp_path: pathlib.Path) -> None:
-    """A values file half moved: what is left under the former key and what moved are both read."""
-    split = _values_file(tmp_path, "tranibor", {"api": SETTINGS["api"], "web": SETTINGS["web"]})
-    split += _values_file(
-        tmp_path, "choregos", {"orchestrator": SETTINGS["orchestrator"], "websearch": {"enabled": True}}
+@pytest.mark.parametrize("component", COMPONENTS)
+def test_a_former_key_refuses_to_render_and_names_the_key_to_use(component: str) -> None:
+    """Helm ignores an unknown key: read no more and not refused, a former key would drop its settings."""
+    rendered = _render("--set", f"choregos-{component}.enabled=true")
+    assert rendered.returncode != 0, f"choregos-{component} was ignored without a word"
+    assert f"choregos-{component} is no longer read" in rendered.stderr
+    assert (
+        f"Move its settings under tranibor-{component}" in rendered.stderr and "ADR 0226" in rendered.stderr
     )
-    rendered = _comparable(_docs(*split))
-    assert rendered == _comparable(_docs(*_values_file(tmp_path, "tranibor", SETTINGS)))
-    assert rendered != _comparable(_docs()), "neither name was read"
 
 
 @helm
-@pytest.mark.parametrize(
-    ("current", "former", "conflict"),
-    [
-        ("tranibor-api.replicaCount=3", "choregos-api.replicaCount=3", True),
-        ("tranibor-api.image.tag=1", "choregos-api.image.repository=x", False),
-        ("tranibor-web.ingress.hostnames={a.example}", "choregos-web.ingress={}", True),
-        ("tranibor-websearch.enabled=true", "choregos-websearch.enabled=false", True),
-    ],
-)
-def test_a_setting_under_both_names_refuses_to_render(current: str, former: str, conflict: bool) -> None:
-    rendered = _render("--set", current, "--set", former)
-    if not conflict:
-        assert rendered.returncode == 0, "two different settings of one component are no conflict"
-        return
-    assert rendered.returncode != 0, "the chart chose one of two values"
-    named = f"{current.split('=', 1)[0]} and {former.split('=', 1)[0]} are both set"
-    assert named in rendered.stderr and "ADR 0226" in rendered.stderr
+def test_a_values_file_half_moved_refuses_to_render(tmp_path: pathlib.Path) -> None:
+    """What is left under a former key, beside what moved, is refused too: it is not read any more."""
+    split = _values_file(tmp_path, "tranibor", {"api": SETTINGS["api"], "web": SETTINGS["web"]})
+    split += _values_file(tmp_path, "choregos", {"orchestrator": SETTINGS["orchestrator"]})
+    rendered = _render(*split)
+    assert rendered.returncode != 0 and "choregos-orchestrator is no longer read" in rendered.stderr
+    assert "tranibor-orchestrator" in rendered.stderr
 
 
 @helm
 def test_a_component_s_values_are_a_map() -> None:
-    rendered = _render("--set", "choregos-api=on")
-    assert rendered.returncode != 0 and "choregos-api: a component's values are a map" in rendered.stderr
+    rendered = _render("--set", "tranibor-api=on")
+    assert rendered.returncode != 0 and "tranibor-api: a component's values are a map" in rendered.stderr
 
 
-def test_every_subchart_is_read_under_both_names() -> None:
-    """The helper's list is the Chart.yaml's aliases: a subchart added without it would read neither key."""
+def test_every_subchart_is_read_under_its_key() -> None:
+    """The helper's list is the Chart.yaml's aliases: a subchart added without it would read no key, and
+    its former key would not be refused."""
     chart = yaml.safe_load((CHART / "Chart.yaml").read_text(encoding="utf-8"))
     aliases = [dependency["alias"] for dependency in chart["dependencies"]]
     assert [dependency["name"] for dependency in chart["dependencies"]] == [f"tranibor-{a}" for a in aliases]
     helpers = (CHART / "templates" / "_values.tpl").read_text(encoding="utf-8")
     listed = helpers.split('{{- define "tranibor.components" -}}\n', 1)[1].split("\n", 1)[0].split()
-    assert sorted(listed) == sorted(aliases)
+    assert sorted(listed) == sorted(aliases) == sorted(COMPONENTS)
     conditions = {d["alias"]: d["condition"].split(",") for d in chart["dependencies"] if "condition" in d}
     for alias, paths in conditions.items():
         if not paths[0].startswith("global."):
-            assert paths == [f"tranibor-{alias}.enabled", f"choregos-{alias}.enabled", f"{alias}.enabled"]
+            assert paths == [f"tranibor-{alias}.enabled", f"{alias}.enabled"]
     values = yaml.safe_load((CHART / "values.yaml").read_text(encoding="utf-8"))
     assert not [key for key in values if key.startswith(("tranibor-", "choregos-"))], (
         "a default under an operator's key would be read as the operator's own setting"
@@ -253,21 +258,52 @@ def test_every_kept_name_has_its_twin() -> None:
 
 
 @helm
-def test_the_api_keeps_its_former_address_for_the_runs_in_flight() -> None:
+def test_the_api_has_one_address() -> None:
+    """The former Service `choregos-api`, kept for the runs in flight during the window, is gone."""
     # Offline, with the operator's API only: the monitoring objects are rendered on request (S87-16).
     docs = _docs("--set", "monitoring.serviceMonitor=true", "--set", "monitoring.skipCrdCheck=true")
     services = {d["metadata"]["name"]: d for d in docs if d["kind"] == "Service"}
-    current, former = services["tranibor-api"], services["choregos-api"]
-    assert former["spec"]["selector"] == current["spec"]["selector"]
-    assert former["spec"]["ports"] == current["spec"]["ports"]
+    assert "choregos-api" not in services
+    api = [
+        s
+        for s in services.values()
+        if (s["spec"].get("selector") or {}).get("app.kubernetes.io/component") == "api"
+    ]
+    assert [s["metadata"]["name"] for s in api] == ["tranibor-api"]
     (monitor,) = [d for d in docs if d["kind"] == "ServiceMonitor"]
-    selected = monitor["spec"]["selector"]["matchLabels"].items()
-    assert selected <= current["metadata"]["labels"].items()
-    assert not selected <= former["metadata"]["labels"].items(), "the API's pods would be scraped twice"
+    assert monitor["spec"]["selector"]["matchLabels"].items() <= api[0]["metadata"]["labels"].items()
     for deployment in (d for d in docs if d["kind"] == "Deployment"):
         for container in deployment["spec"]["template"]["spec"]["containers"]:
             urls = [e.get("value", "") for e in container.get("env", []) if e["name"].endswith("_API_URL")]
             assert not [u for u in urls if "choregos-api" in u], f"{deployment['metadata']['name']}: {urls}"
+
+
+@helm
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://choregos-api:8000",
+        "http://choregos-api.platform:8000",
+        "http://choregos-api.platform.svc.cluster.local:8000",
+    ],
+)
+def test_an_internal_api_url_naming_the_former_service_refuses_to_render(url: str) -> None:
+    rendered = _render("--set", f"global.internalApiUrl={url}")
+    assert rendered.returncode != 0, f"{url} names a Service the chart no longer renders"
+    assert "names the API's former Service, choregos-api" in rendered.stderr
+    assert "tranibor-api" in rendered.stderr
+
+
+@helm
+def test_an_internal_api_url_of_the_operator_s_own_renders() -> None:
+    # A run door, a relay of the operator's, and a public hostname of the operator's own.
+    for url in (
+        "http://tranibor-api:8000",
+        "https://run.example.com",
+        "http://choregos-api-relay:8000",
+        "https://choregos-api.internal.example.com",
+    ):
+        assert _render("--set", f"global.internalApiUrl={url}").returncode == 0, url
 
 
 # ───────────────────────────── what holds data ─────────────────────────────

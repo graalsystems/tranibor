@@ -11,7 +11,7 @@ class EgressSettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="TRANIBOR_EGRESS_", env_file=".env", extra="ignore")
 
     #: The API's internal base URL, as the pod reaches it.
-    api_url: str = "http://choregos-api:8000/api/v1"
+    api_url: str = "http://tranibor-api:8000/api/v1"
     port: int = 3128
     health_port: int = 8081
     #: The destination ports a tunnel may open. Anything else is refused whatever the host.

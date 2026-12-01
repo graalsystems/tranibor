@@ -178,7 +178,7 @@ def announce(settings: Settings) -> None:
                 f"runs call back on `{guard.callback}`, a public hostname of this API that is not a run "
                 f"door: {PREFIX} stays served there and `enforce` is not applied, so that no run is "
                 "refused. Send runs to the in-cluster Service, or give them a hostname of their own "
-                "(`choregos-api.runDoor.hostnames` in the chart, TRANIBOR_RUN_DOOR_HOSTS) and set "
+                "(`tranibor-api.runDoor.hostnames` in the chart, TRANIBOR_RUN_DOOR_HOSTS) and set "
                 "TRANIBOR_INTERNAL_API_URL (`global.internalApiUrl`) to it."
             ),
         )

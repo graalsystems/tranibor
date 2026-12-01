@@ -61,7 +61,7 @@ def _pod_labels(dep: dict[str, Any]) -> dict[str, str]:
 
 # (piece, default Deployment name, default `app.kubernetes.io/name`, subchart values key, component)
 PIECES = [
-    ("ecphoria", "c-ecphoria", "choregos-ecphoria", "choregos-ecphoria", "memory"),
+    ("ecphoria", "c-ecphoria", "choregos-ecphoria", "tranibor-ecphoria", "memory"),
     ("searxng", "c-searxng", "choregos-searxng", "tranibor-websearch.searxng", "websearch"),
     ("firecrawl", "c-firecrawl", "choregos-firecrawl", "tranibor-websearch.firecrawl", "websearch"),
     ("redis", "c-firecrawl-redis", "choregos-firecrawl-redis", "tranibor-websearch.redis", "websearch"),

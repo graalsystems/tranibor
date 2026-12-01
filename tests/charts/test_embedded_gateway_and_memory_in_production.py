@@ -20,7 +20,7 @@ import yaml
 
 CHART = pathlib.Path(__file__).resolve().parents[2] / "charts" / "tranibor"
 PROD = CHART / "values" / "prod.yaml"
-E = "choregos-ecphoria"
+E = "tranibor-ecphoria"
 
 pytestmark = pytest.mark.skipif(shutil.which("helm") is None, reason="helm absent")
 
