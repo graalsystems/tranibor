@@ -305,3 +305,21 @@ runner, and for nothing else.
 ## Amendment, 2026-11-30: the desktop app's runner-only mode is one more way in (S89-88)
 
 §4's list of the token's entry points gains the desktop app's runner-only mode for a hosted deployment (ADR 0243, amended the same day): its native Connect Claude window, opened by the app or by the link `tranibor://connect-claude` that carries nothing, spawns `tranibor-outpost personal login claude` and writes the token to its standard input only, and still no page the platform serves has a field for it.
+
+## Amendment, 2026-12-01: in docker mode the token is passed to the runner's container (S89-25)
+
+§4 says the token reaches the vendor CLI's environment "in docker mode the agent's container, passed by name",
+and §6 (*No Docker socket*) that a socket's holder "could `docker inspect` the agent's container and read its
+environment". The daemon does otherwise, and the code is right: the agent's container holds no secret in its
+configuration, as ADR 0146 decides for every agent's container. In docker mode the token is named on the
+`docker run` of the run's **runner** container, its value carried in the `docker` process's own environment,
+never in an argument (`tranibor_outpost.runhost_docker.SECRET_VARIABLES`, `LocalDockerExecutor.run_secrets`);
+the runner holds it in its environment and hands it to the vendor's CLI, which runs in the agent's container,
+over the launcher's connection. What a Docker socket's holder can `docker inspect` is therefore the runner
+container's configuration, and only while the run lives: the daemon removes that container, its agent's and
+their volumes as soon as it reads the run's exit code, and `personal logout claude` removes those of runs that
+ended while no daemon watched them. Tests: `packages/outpost/tests/test_runhost_docker.py`
+(`::test_the_secrets_are_named_never_valued_on_the_command_line`,
+`::test_a_run_that_ended_leaves_no_container_that_holds_a_secret`, and the real-Docker
+`::test_a_real_docker_runs_a_trivial_runner_with_its_secrets_by_name`), `packages/outpost/tests/test_cli.py`
+(`::test_signing_out_on_a_runner_removes_the_ended_runs_that_hold_the_token`).

@@ -441,10 +441,13 @@ read. The refusal never prints back what was typed, even when the token took the
 (`personal login <token>`): it names what is expected, `claude`, and nothing else. It checks the token's shape (an API key is refused: it belongs to a deployment's model gateway) and
 keeps it in the OS keychain when the machine has one (macOS Keychain, a Secret Service; install the package
 with its `keychain` extra, which brings `keyring`), otherwise in `secrets/anthropic.token` under the state
-directory, mode 0600. A file that its group or others may read is not used. Nothing else holds it: `doctor`
-says whether it is there and where, the daemon's log masks it, its journal never receives it, and the
-platform never sees it. The runner announces `anthropic` to the door only while a usable token is there,
-and puts it only in the environment of a run whose credential is `subscription` with that provider. That
+directory, mode 0600. A file that its group or others may read is not used. `doctor` says whether it is
+there and where, the daemon's log masks it, its journal never receives it, and the platform never sees it.
+The runner announces `anthropic` to the door only while a usable token is there, and puts it only in the
+environment of a run whose credential is `subscription` with that provider: while that run lives, its
+runner's container holds a copy, which Docker keeps in the container's configuration (`docker inspect`
+reads it, for whoever holds the Docker socket), and the daemon removes that container as soon as the run
+ends. That
 environment starts from a fixed `PATH` (`/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin`) and the daemon's
 `LANG`, never from the daemon's own environment (its `HOME`, its proxies, what a shell profile set), and
 takes from the offer only `TRANIBOR_ENV` and a proxy on the runner's own loopback: any other variable of an
@@ -454,7 +457,10 @@ whose CLI turns out to be signed out ends `subscription_login_required`: sign in
 your plan's usage limit ends `subscription_limit`. Neither is retried, nor moved to the organisation's gateway:
 the work item waits for you, with a request that says what to do (sign in again here, or replay the stage once
 your plan resets, at the time Claude Code gave when it gave one).
-`personal logout claude` forgets the token, wherever it was kept.
+`personal logout claude` forgets the token, wherever it was kept, and on a runner whose policy runs runs in
+Docker removes the containers of the runs that ended while no daemon watched them and still hold it. A run
+still running keeps its copy until it ends, when the daemon removes its container; the command says how
+many there are.
 
 ### A person's own runner: its runs
 
@@ -469,9 +475,17 @@ runs:
   mode: docker                 # the only mode this version runs
   max_concurrent: 1            # 1 to 16
   image: null                  # null: the published runner image of this daemon's release
-  network: tranibor_runs       # the personal installation's runs network
+  network: tranibor_runs       # the personal installation's runs network: internal
 audit: { file: /var/lib/tranibor-outpost/audit.jsonl }   # the state directory of the bundle's runner
 ```
+
+`network` is the network a run's containers join, and it keeps the agent in: it must exist and be internal,
+so that a run reaches outside only through the egress proxy
+([ADR 0240](adr/0240-a-person-s-own-machine-runs-that-person-s-runs.md) §10). Docker's own networks are
+refused in the policy file (`host` would give the agent the machine's loopback, where the door and the
+internal API listen; `none`, `bridge` and `default` either reach nothing or reach outside directly), and
+`run` does not start when Docker says the network is missing or not internal. When Docker does not answer
+yet, the daemon starts all the same, and each run's start checks the network again.
 
 With `runs.enabled`, the daemon enrols and polls with door protocol 2 and announces `runs` and nothing else
 ([ADR 0240](adr/0240-a-person-s-own-machine-runs-that-person-s-runs.md) §1, §3). Each poll says what it takes:
@@ -483,7 +497,8 @@ runner as a process, is not served by this version.
 For each offer the door hands over, in this order: the journal decides first, and an id it holds is never
 started again, whoever sends it, after a restart too; the door's signature is checked against `door_keys`
 before anything is opened; the envelope is opened with the instance's key and must be a run of a stage, for
-this runner's mode and, for a subscription run, a provider signed in here; the offer is written to the
+this runner's mode, on the person's subscription (a runner takes no gateway run yet) with a provider signed
+in at that moment, and the runner must have room left; the offer is written to the
 journal (`journal/runs.jsonl`); only then is it started. An offer that fails a check is not started and not
 listed, its lease lapses and the platform closes the run as lost. The audit log has one line per step, with
 the codes it uses for calls: `signature_refused` (the envelope was not opened), `call_unreadable`,
@@ -495,16 +510,24 @@ In docker mode each run is two containers, started as the platform's local execu
 runner's, on `network`, every capability dropped, and the agent's own, in the runner's network namespace,
 under another uid, read-only, holding no secret. The run token and the subscription token are named on
 `docker run`'s command line and their values travel in the `docker` process's environment, never in an
-argument; Docker keeps them in the container's configuration, as it keeps every variable it gives a
-container. The runner calls the run's API at the address the offer names, a run door, never the outposts'
-door. The daemon needs a Docker it can reach, and so holds what a Docker socket gives.
+argument. Docker keeps them in the runner's container's configuration, as it keeps every variable it gives a
+container, for as long as that container exists; the runner hands the subscription token to the vendor's
+CLI in the agent's container over the launcher's connection, and the agent's container holds neither in its
+configuration. The runner calls the run's API at the address the offer names, a run door, never the
+outposts' door. The daemon needs a Docker it can reach, and so holds what a Docker socket gives.
 
-While a run lives the daemon lists it in each poll, which renews its lease. When it ends, the next poll
-reports its exit code and no longer lists it. When the door waits for it no more (`cancel_runs`), the daemon
-removes both containers and reports 137; a run Docker could not start is reported 125. Stopping the daemon
-leaves its runs to Docker: the next start asks Docker about each run its journal holds, takes back the ones
-that still live, reports the ones that ended, and starts none. The run token and the subscription token are
-in no file of the state directory and in no line of the audit log or of the daemon's own log.
+While a run lives the daemon lists it in each poll, which renews its lease. When it ends, its exit code is
+read, and both containers and their two volumes are removed at once: nothing of the run, its tokens
+included, is left for `docker inspect`, and nothing is kept for `docker logs` (the run's log is the
+platform's). The next poll reports its exit code and no longer lists it. When the door waits for it no more
+(`cancel_runs`), the daemon removes both containers and reports 137; a run Docker could not start is reported
+125, once whatever its start made is removed. A removal Docker did not carry out (Docker stopped, a container
+it would not remove) is not reported done: the daemon asks again every two seconds, and reports the run only
+once it is. A `docker run` that outlives its time (fifteen minutes, for a first pull) is killed, not left to
+start the container later. Stopping the daemon leaves its runs to Docker: the next start asks Docker about
+each run its journal holds, takes back the ones that still live, reports and removes the ones that ended,
+and starts none. The run token and the subscription token are in no file of the state directory and in no
+line of the audit log or of the daemon's own log.
 
 ### Exit codes
 

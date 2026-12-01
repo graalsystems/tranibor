@@ -12,12 +12,15 @@ shell's history and the process list keep those), never an environment variable.
 - otherwise in `<state dir>/secrets/anthropic.token`: a directory 0700 and a file 0600, written beside and
   renamed into place. A file that its group or anyone else may read is not used (`Presence.problem`).
 
-Nothing else holds it. `doctor` says whether it is there and where it is kept, never what it is
+Nothing else keeps it. `doctor` says whether it is there and where it is kept, never what it is
 (`doctor.subscription_checks`); the daemon's log masks it wherever a line would carry it (it is remembered as
 a known secret when it is read, `tranibor_core.redaction`); the journal never receives it. The platform never
 sees it: the daemon announces the provider in its runner block only while a usable token is there
 (`runner_block`), and puts the token only in the environment of a run whose credential is `subscription`
 with that provider (`child_environment`), where the runner hands it to the vendor's CLI and nothing else.
+In docker mode that run's runner container holds a copy in its configuration while the run lives, and is
+removed as soon as the run ends; `personal logout` removes those of runs that ended while no daemon watched
+them (`runhost_docker.py`).
 
 That environment is built from nothing the daemon or the platform could slip a variable into: a fixed `PATH`
 and the daemon's `LANG`, the offer's variables that `tranibor_core.offer_environment` lists (the

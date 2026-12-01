@@ -502,6 +502,11 @@ The test that fails without it: `packages/outpost/tests/test_daemon_runs.py`.
 
 Native mode is S89-51.
 
+Contract, by addition and outside S89-08's list: the optional `runs` block of `outpost-policy.schema.json`
+(`OutpostRunsPolicy`, `IMAGE_REFERENCE_PATTERN`, `DOCKER_NETWORK_PATTERN`, `DEFAULT_RUNS_NETWORK`) and its
+generated `ts/schemas.ts`. It goes in the wave PR as a `contract(schemas)` commit of its own, labelled
+contract-change (ADR 0001).
+
 ### S89-26 · build(outpost): a native tranibor-outpost binary for Linux and macOS
 
 Phase A, wave 6, size M. Depends on: S89-25.

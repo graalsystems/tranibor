@@ -618,7 +618,7 @@
 3	packages/adapters/src/tranibor_adapters/executor/aca.py
 2	packages/adapters/src/tranibor_adapters/executor/agent_sandbox.py
 6	packages/adapters/src/tranibor_adapters/executor/k8s_job.py
-10	packages/adapters/src/tranibor_adapters/executor/local_docker.py
+9	packages/adapters/src/tranibor_adapters/executor/local_docker.py
 2	packages/adapters/src/tranibor_adapters/executor/tekton.py
 2	packages/adapters/src/tranibor_adapters/fakes/agent_sandbox.py
 1	packages/adapters/src/tranibor_adapters/fakes/forge_accounts.py

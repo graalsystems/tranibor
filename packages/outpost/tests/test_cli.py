@@ -7,7 +7,9 @@ would on a machine: they read a policy file, write a state directory, and print.
 
 from __future__ import annotations
 
+import asyncio
 import json
+import os
 import re
 import stat
 from collections.abc import Iterator
@@ -16,14 +18,21 @@ from typing import Any
 
 import httpx
 import pytest
-from tranibor_contracts.outpost import FINGERPRINT_PATTERN
-from tranibor_outpost import __version__
+from tranibor_contracts.enums import SubscriptionProvider
+from tranibor_contracts.outpost import FINGERPRINT_PATTERN, OutpostRun
+from tranibor_outpost import __version__, cli, logs, runhost_docker
 from tranibor_outpost import identity as identities
+from tranibor_outpost import policy as policies
+from tranibor_outpost import secrets as vendor_secrets
 from tranibor_outpost.cli import app
+from tranibor_outpost.daemon import Daemon
 from tranibor_outpost.fakes import FakeDoor
+from tranibor_outpost.runhost_docker import DockerRunHost
+from tranibor_outpost.settings import Settings
 from typer.testing import CliRunner
 
 from ._bench import policy_document, private_spellings, write_policy
+from ._docker import Docker
 from ._wire import Background, closed_port
 
 FINGERPRINT = re.compile(FINGERPRINT_PATTERN.strip("^$"))
@@ -227,3 +236,149 @@ def test_doctor_prints_one_line_per_check_and_fails_when_one_does(machine: Machi
     write_policy(machine.root, policy_document(machine.door, machine.root) | {"door_keys": []})
     broken = machine.run("doctor")
     assert broken.exit_code == 1 and "FAILED  policy" in broken.output and "door_keys" in broken.output
+
+
+# ───────────────────────── a person's runner (S89-25) ─────────────────────────
+
+#: What `claude setup-token` prints: an OAuth token of a Claude subscription.
+CLAUDE_TOKEN = "sk-ant-oat01-" + "Kc3" * 30
+#: The runs network the runner's policy names: not the default, so that a host on another is seen.
+RUNS_NETWORK = "my_runs"
+
+
+def _runner(machine: Machine, **runs: Any) -> None:
+    """The machine becomes a person's own runner: its door is a person's, its policy enables runs."""
+    origin = machine.door.origin
+    machine.door = FakeDoor(personal=True)
+    machine.door.origin = origin
+    document = {
+        "control_plane": origin,
+        "door_keys": [machine.door.public_key],
+        "endpoints": {},
+        "runs": {
+            "enabled": True,
+            "mode": "docker",
+            "max_concurrent": 1,
+            "image": "registry.example/tranibor-runner:1",
+            "network": RUNS_NETWORK,
+            **runs,
+        },
+        "audit": {"file": str(machine.root / "log" / "audit.jsonl")},
+    }
+    machine.policy = write_policy(machine.root, document)
+
+
+def _docker_on_path(machine: Machine, monkeypatch: pytest.MonkeyPatch, *, internal: bool = True) -> Docker:
+    """A scripted `docker` first on the PATH, holding the runs network the policy names."""
+    docker = Docker(machine.root / "bin")
+    docker.network(RUNS_NETWORK, internal=internal)
+    monkeypatch.setenv("PATH", f"{docker.path.parent}{os.pathsep}{os.environ.get('PATH', '')}")
+    return docker
+
+
+def test_a_runners_enrolment_speaks_protocol_2_and_announces_runs(machine: Machine) -> None:
+    _runner(machine)
+    result = machine.run("enrol", "--token", machine.door.enrolment_token())
+    assert result.exit_code == 0, result.output
+    sent = json.loads(next(body for verb, _, body in machine.door.received if verb == "enrol"))
+    assert (sent["protocol"], sent["capabilities"]) == (2, ["runs"])
+
+
+def test_run_serves_a_persons_runner_on_its_policys_network(
+    machine: Machine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _runner(machine)
+    docker = _docker_on_path(machine, monkeypatch)
+    assert machine.run("enrol", "--token", machine.door.enrolment_token()).exit_code == 0
+    (instance,) = machine.door.instances.values()
+    machine.door.approve(instance.id, instance.fingerprint)
+    monkeypatch.setattr(vendor_secrets, "system_keychain", lambda: None)
+    vendor_secrets.VendorSecrets(machine.state, None).store(SubscriptionProvider.ANTHROPIC, CLAUDE_TOKEN)
+    served: list[Daemon] = []
+
+    class Served(Daemon):
+        def __init__(self, **keywords: Any) -> None:
+            super().__init__(**keywords)
+            served.append(self)
+
+    monkeypatch.setattr(cli, "Daemon", Served)
+    settings = Settings(machine.policy, machine.state)
+    logs.configure("DEBUG")  # the enrolment's runner closed the output its log was given
+
+    async def until_polled() -> int:
+        task = asyncio.create_task(
+            cli._serve(
+                settings,
+                policies.load(machine.policy),
+                identities.load(settings.identity_dir),
+                instance.id,
+                1.0,
+            )
+        )
+        async with asyncio.timeout(10):
+            while not machine.door.poll_documents:
+                await asyncio.sleep(0.01)
+        served[0].stop()
+        code = await task
+        await asyncio.sleep(4 * machine.door.max_wait_s)  # the poll it left answers before the door closes
+        return code
+
+    assert asyncio.run(until_polled()) == 0
+    poll = machine.door.poll_documents[0]
+    assert (poll["protocol"], poll["capabilities"]) == (2, ["runs"])
+    assert poll["runner"]["modes"] == ["docker"] and poll["runner"]["subscriptions"] == ["anthropic"]
+    host = served[0].runs.host if served[0].runs is not None else None
+    assert isinstance(host, DockerRunHost) and host.network == RUNS_NETWORK
+    assert ["network", "inspect", RUNS_NETWORK] in docker.argvs("network")
+
+
+@pytest.mark.parametrize(
+    ("case", "said"),
+    [
+        ("a network that reaches outside", "not internal"),
+        ("no such network", "does not exist"),
+        ("no published image for this release", "runs.image"),
+    ],
+)
+def test_run_does_not_serve_a_runner_it_cannot_keep_in(
+    machine: Machine,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    case: str,
+    said: str,
+) -> None:
+    _runner(machine, **({"image": None} if case == "no published image for this release" else {}))
+    docker = _docker_on_path(machine, monkeypatch, internal=case != "a network that reaches outside")
+    if case == "no such network":
+        docker.forget_network(RUNS_NETWORK)
+    monkeypatch.setattr(runhost_docker, "__version__", "0.0.0+local")
+    own = identities.create(machine.state / "identity")
+    settings = Settings(machine.policy, machine.state)
+    code = asyncio.run(cli._serve(settings, policies.load(machine.policy), own, "instance-1", 1.0))
+    assert code == cli.CANNOT_START
+    assert said in capsys.readouterr().err
+    assert not any(verb == "poll" for verb, _, _ in machine.door.received), "it never polled"
+
+
+def test_signing_out_on_a_runner_removes_the_ended_runs_that_hold_the_token(
+    machine: Machine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _runner(machine)
+    docker = _docker_on_path(machine, monkeypatch)
+    monkeypatch.setattr(vendor_secrets, "system_keychain", lambda: None)
+    kept = vendor_secrets.VendorSecrets(machine.state, None)
+    kept.store(SubscriptionProvider.ANTHROPIC, CLAUDE_TOKEN)
+    host = DockerRunHost(image="registry.example/runner:1", network=RUNS_NETWORK)
+    for run_id in ("run-ended", "run-live"):
+        run = OutpostRun.model_validate(FakeDoor(personal=True).run_plaintext(run_id))
+        asyncio.run(host.start(run, vendor_secrets.child_environment(run, outpost="i-1", secrets=kept)))
+    ended = host._executor.container("run-ended")
+    docker.set(ended, Status="exited", Running=False, ExitCode=0)  # it ended while no daemon watched it
+    result = machine.run("personal", "logout", "claude")
+    assert result.exit_code == 0, result.output
+    assert "Signed out of claude." in result.output
+    assert "Removed 1 ended run(s)" in result.output and "1 run(s) still running" in result.output
+    live = host._executor.container("run-live")
+    assert set(docker.containers()) == {live, f"{live}-agent"}, (
+        "the run still running, and its agent, are kept"
+    )

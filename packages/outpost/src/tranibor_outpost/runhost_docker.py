@@ -6,30 +6,47 @@ It is `LocalDockerExecutor` (`tranibor_adapters.executor.local_docker`), used as
 does: the runner's container on the runs network, every capability dropped and `no-new-privileges`; the
 agent's own container (the launcher) in the runner's network namespace, as another uid, read-only, holding no
 secret and no variable but `TMPDIR` and `HOME`; the two volumes they share, and only those; a container that
-already exists is not started again; the ten newest finished runs are kept for `docker logs`. What this
-module adds:
+already exists is not started again. What this module adds:
 
 - the offer turned into the executor's spec: the runner's image of the policy, the run's API at the offer's
   `api_url` (a run door, ADR 0240 §12), its maximum minutes, and the agent in its own container, always;
 - every secret of the environment the daemon built for the run (`secrets.child_environment`) passed by name:
   the run token and the person's subscription token are named on `docker run`'s command line and their
   values travel in the `docker` process's own environment (`LocalDockerExecutor.run_secrets`), never in an
-  argument, which anyone on the machine reads (`ps`). Docker keeps them in the container's configuration, as
-  it keeps every variable it gives a container;
-- what a daemon needs and an orchestrator did not: a state that tells a Docker that does not answer
-  (`HostUnavailableError`) from a container that is gone, and a stop that returns the exit code and leaves no
-  volume behind.
+  argument, which anyone on the machine reads (`ps`). The runner's container holds them in its environment
+  and hands the subscription token to the vendor's CLI over the launcher's connection; the agent's container
+  never holds them in its configuration (ADR 0241 §4, as amended);
+- a runs network that keeps the agent in: it must exist and be internal, so that a run reaches outside only
+  through the egress proxy (ADR 0240 §10). `start` refuses another, and `network_fault` says why, for the
+  daemon to refuse to serve on it;
+- an end that leaves nothing behind. Docker keeps every variable it gave a container in that container's
+  configuration, where whoever holds the Docker socket reads it (`docker inspect`): once a run is over, its
+  runner's container is removed, its agent's with it and their two volumes, as soon as its exit code is read
+  (`state`). A container Docker did not remove is not reported removed (`HostUnavailableError`), and the
+  daemon asks again at its next look. The run's own log is the platform's: nothing is kept for `docker logs`;
+- a state that tells a Docker that does not answer (`HostUnavailableError`) from a container that is gone,
+  and a stop that returns the exit code;
+- `forget_subscription_copies`, for `personal logout`: the ended runs whose runner's container still holds a
+  subscription token (one that ended while no daemon watched it) are removed, and those still running are
+  named: they hold it until they end.
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
 from collections.abc import Mapping
+from dataclasses import dataclass, field
 from typing import Any, Final
 
-from tranibor_adapters.executor.local_docker import LocalDockerExecutor, _shared_volumes, _sidecars
+from tranibor_adapters.executor.local_docker import (
+    RUN_LABEL,
+    LocalDockerExecutor,
+    _shared_volumes,
+    _sidecars,
+)
 from tranibor_contracts.outpost import DEFAULT_RUNS_NETWORK, OutpostRun, OutpostRunsPolicy, RunnerMode
-from tranibor_core.domain import ExecRef, StageJobSpec
+from tranibor_core.domain import StageJobSpec
 from tranibor_core.publishing import PUBLISHING
 
 from . import __version__
@@ -46,8 +63,9 @@ _ABSENT: Final = ("no such object", "no such container")
 _OVER: Final = ("exited", "dead")
 
 
-def default_image(version: str = __version__) -> str:
+def default_image(version: str | None = None) -> str:
     """The published runner image of the daemon's own release: what `runs.image` means when it is null."""
+    version = version or __version__
     if "+" in version or version.startswith("0.0.0"):
         raise ValueError(
             f"this daemon's release is unknown ({version}): no published runner image matches it. Name the "
@@ -115,14 +133,42 @@ class DockerRunHost:
             environment=environment.get("TRANIBOR_ENV", ""),
         )
 
+    async def network_fault(self) -> str | None:
+        """Why the runs network cannot carry a run, None when it can: it exists and is internal, so that the
+        runner and its agent reach outside only through the egress proxy (ADR 0240 §10).
+        `HostUnavailableError` when Docker cannot say."""
+        code, stdout, stderr = await _command(self._executor, "network", "inspect", self.network)
+        if code != 0:
+            if "not found" in stderr.lower():
+                return (
+                    f"the runs network `{self.network}` does not exist: start the personal installation, "
+                    "which makes it, or name its network in the policy's `runs.network`"
+                )
+            raise HostUnavailableError(f"docker network inspect: {stderr.strip()[:300]}")
+        try:
+            internal = json.loads(stdout)[0].get("Internal")
+        except (ValueError, IndexError, AttributeError) as error:
+            raise HostUnavailableError(
+                "docker network inspect answered something that is not a network"
+            ) from error
+        if internal is not True:
+            return (
+                f"the runs network `{self.network}` is not internal: a run on it would reach outside without "
+                "the egress proxy (ADR 0240 §10). Name the personal installation's `runs` network, which is"
+            )
+        return None
+
     async def start(self, run: OutpostRun, environment: Mapping[str, str]) -> None:
-        """Starts the run's runner and its agent's container; a run whose container exists is not started
-        again (`LocalDockerExecutor.start`)."""
+        """Starts the run's runner and its agent's container, on an internal runs network only; a run whose
+        container exists is not started again (`LocalDockerExecutor.start`)."""
         if run.isolation != "container":
             raise ValueError(
                 "docker mode runs the agent in a container of its own: an offer of `process` isolation is "
                 "the native mode's"
             )
+        fault = await self.network_fault()
+        if fault is not None:
+            raise ValueError(fault)
         spec = self.spec(run, environment)
         self._executor.secrets_of[run.id] = {
             name: value for name, value in environment.items() if name in SECRET_VARIABLES
@@ -132,45 +178,120 @@ class DockerRunHost:
         finally:
             self._executor.secrets_of.pop(run.id, None)
 
-    async def _inspect(self, name: str) -> dict[str, Any] | None:
-        """The container's state, None when there is none; `HostUnavailableError` when Docker cannot say."""
-        try:
-            code, stdout, stderr = await self._executor.command("inspect", name)
-        except (OSError, TimeoutError) as error:
-            raise HostUnavailableError(f"docker: {error}") from error
-        if code != 0:
-            if any(absent in stderr.lower() for absent in _ABSENT):
-                return None
-            raise HostUnavailableError(f"docker inspect: {stderr.strip()[:300]}")
-        try:
-            described: list[dict[str, Any]] = json.loads(stdout)
-            state: dict[str, Any] = described[0].get("State", {})
-        except (ValueError, IndexError, AttributeError) as error:
-            raise HostUnavailableError("docker inspect answered something that is not a container") from error
-        return state
-
     async def state(self, run_id: str) -> HostState:
+        """Whether the run lives, or how it ended. Once it is over its containers are removed, and the secrets
+        Docker kept in their configuration with them: asked again, the host has nothing of the run."""
         name = self._executor.container(run_id)
-        state = await self._inspect(name)
+        state = await _inspect(self._executor, name)
         if state is None:
             return HostState()
-        status = state.get("Status")
-        if status not in _OVER and (status is not None or state.get("Running")):
+        if _lives(state):
             return HostState(running=True)
-        # The runner is done: its agent's container is stopped, as Kubernetes stops a sidecar.
-        await self._executor.command("rm", "--force", *_sidecars(name))
-        return HostState(exit_code=min(max(int(state.get("ExitCode", 0)), 0), 255))
+        exit_code = min(max(int(state.get("ExitCode", 0)), 0), 255)
+        await _remove(self._executor, name)
+        return HostState(exit_code=exit_code)
 
     async def stop(self, run_id: str) -> int:
         """Stops the run, its agent with it, and removes what they shared. One that had ended keeps its exit
-        code; one that was running is reported as a shell reports a process SIGKILL ended."""
+        code; one that was running is reported as a shell reports a process SIGKILL ended. A container Docker
+        did not remove is not reported stopped: `HostUnavailableError`."""
         state = await self.state(run_id)
         if state.exit_code is not None:
             return state.exit_code
-        name = self._executor.container(run_id)
-        await self._executor.cancel(ExecRef(kind=self._executor.kind, name=name, run_id=run_id))
-        await self._executor.command("volume", "rm", "--force", *_shared_volumes(name))
+        await _remove(self._executor, self._executor.container(run_id))
         return STOPPED_EXIT
 
 
-__all__ = ["SECRET_VARIABLES", "DockerRunHost", "HostUnavailableError", "default_image"]
+# ───────────────────────── what Docker holds of a run ─────────────────────────
+
+
+async def _command(executor: _Executor, *args: str) -> tuple[int, str, str]:
+    try:
+        return await executor.command(*args)
+    except (OSError, TimeoutError) as error:
+        raise HostUnavailableError(f"docker: {error}") from error
+
+
+async def _inspect(executor: _Executor, name: str) -> dict[str, Any] | None:
+    """The container's state, None when there is none; `HostUnavailableError` when Docker cannot say."""
+    code, stdout, stderr = await _command(executor, "inspect", name)
+    if code != 0:
+        if any(absent in stderr.lower() for absent in _ABSENT):
+            return None
+        raise HostUnavailableError(f"docker inspect: {stderr.strip()[:300]}")
+    try:
+        described: list[dict[str, Any]] = json.loads(stdout)
+        state: dict[str, Any] = described[0].get("State", {})
+    except (ValueError, IndexError, AttributeError) as error:
+        raise HostUnavailableError("docker inspect answered something that is not a container") from error
+    return state
+
+
+def _lives(state: Mapping[str, Any]) -> bool:
+    status = state.get("Status")
+    return status not in _OVER and (status is not None or bool(state.get("Running")))
+
+
+async def _remove(executor: _Executor, name: str) -> None:
+    """Removes a run's runner container, its agent's and their two volumes. `HostUnavailableError` while the
+    runner's container is still there: whoever asked asks again."""
+    await _command(executor, "rm", "--force", name, *_sidecars(name))
+    if await _inspect(executor, name) is not None:
+        raise HostUnavailableError(f"docker did not remove {name}")
+    with contextlib.suppress(HostUnavailableError):  # the working tree: no secret is kept there
+        await _command(executor, "volume", "rm", "--force", *_shared_volumes(name))
+
+
+@dataclass(frozen=True)
+class Copies:
+    """The runs' containers that held a subscription token in their configuration when a person signed out."""
+
+    #: Ended, and removed with their agent's container and their volumes.
+    removed: list[str] = field(default_factory=list)
+    #: Still running: they hold it until they end, and the daemon removes each one as it ends.
+    running: list[str] = field(default_factory=list)
+
+
+async def forget_subscription_copies(*, docker: str = "docker") -> Copies:
+    """Removes every ended run's container that still holds a subscription token, and names those still
+    running. Only a run's runner container is looked at (`RUN_LABEL`), and only one whose configuration names
+    a token variable: no other container of the machine is touched. `HostUnavailableError` when Docker cannot
+    say."""
+    executor = _Executor(network=DEFAULT_RUNS_NETWORK, docker=docker)
+    names_only = "{{.Names}}"
+    code, stdout, stderr = await _command(
+        executor, "ps", "--all", "--filter", f"label={RUN_LABEL}", "--format", names_only
+    )
+    if code != 0:
+        raise HostUnavailableError(f"docker ps: {stderr.strip()[:300]}")
+    names = stdout.split()
+    if not names:
+        return Copies()
+    # A container removed in between is missing from the answer, and named on its standard error.
+    _code, stdout, _stderr = await _command(executor, "inspect", *names)
+    try:
+        described: list[dict[str, Any]] = json.loads(stdout) if stdout.strip() else []
+    except ValueError as error:
+        raise HostUnavailableError("docker inspect answered something that is not a container") from error
+    copies = Copies()
+    for container in described:
+        variables = (container.get("Config") or {}).get("Env") or []
+        if not any(str(entry).split("=", 1)[0] in ALL_TOKEN_VARIABLES for entry in variables):
+            continue
+        name = str(container.get("Name", "")).lstrip("/")
+        if _lives(container.get("State") or {}):
+            copies.running.append(name)
+        else:
+            await _remove(executor, name)
+            copies.removed.append(name)
+    return copies
+
+
+__all__ = [
+    "SECRET_VARIABLES",
+    "Copies",
+    "DockerRunHost",
+    "HostUnavailableError",
+    "default_image",
+    "forget_subscription_copies",
+]

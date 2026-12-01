@@ -6,8 +6,12 @@ The runner's container joins the runs network; the agent's container (the launch
 network namespace and holds nothing of the run's. The run token and the person's subscription token are named
 on Docker's command line and their values travel in the `docker` process's own environment: a value on a
 command line is readable by anyone on the machine (`ps`). The first tests drive a scripted `docker` that
-records what it was given; the last one runs a real container of a trivial image when a Docker daemon
-answers, and is skipped with the reason otherwise.
+records what it was given (`_docker.py`); the last one runs a real container of a trivial image when a Docker
+daemon answers, and is skipped with the reason otherwise.
+
+A run's end leaves nothing behind: Docker keeps every variable it gave a container in its configuration, where
+whoever holds the Docker socket reads it, so an ended run's containers and volumes are removed as soon as its
+exit code is read. The runs network must be internal, and a `docker run` given up on is killed.
 """
 
 from __future__ import annotations
@@ -17,82 +21,21 @@ import json
 import os
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
+from tranibor_adapters.executor import local_docker
 from tranibor_contracts.enums import SubscriptionProvider
-from tranibor_contracts.env import LEGACY_PREFIX
-from tranibor_contracts.outpost import OutpostRun
+from tranibor_contracts.outpost import OutpostRun, OutpostRunsPolicy
+from tranibor_outpost import runhost_docker
 from tranibor_outpost.runhost_docker import DockerRunHost, HostUnavailableError
 from tranibor_outpost.secrets import VendorSecrets, child_environment
 
+from ._docker import LEGACY_RUN_TOKEN, NETWORK, WATCHED, Docker
+
 TOKEN = "sk-ant-oat01-" + "Kc3" * 30
 RUN_TOKEN = "eyJhbGciOiJFZERTQSJ9.eyJzdWIiOiJydW4tZG9ja2VyLTEifQ." + "S" * 86
-#: The run token under its former name, which the executor also gives a runner of the previous release.
-LEGACY_RUN_TOKEN = f"{LEGACY_PREFIX}RUN_TOKEN"
-#: The names the scripted `docker` reports from its own environment, beside its arguments.
-WATCHED = ("TRANIBOR_RUN_TOKEN", LEGACY_RUN_TOKEN, "CLAUDE_CODE_OAUTH_TOKEN")
-
-FAKE_DOCKER = """#!{python}
-import json, os, sys
-LOG, STATE = {log!r}, {state!r}
-args = sys.argv[1:]
-with open(LOG, "a", encoding="utf-8") as f:
-    f.write(json.dumps({{"argv": args, "env": {{n: os.environ.get(n) for n in {watched!r}}}}}) + "\\n")
-try:
-    with open(STATE, encoding="utf-8") as f:
-        containers = json.load(f)
-except FileNotFoundError:
-    containers = {{}}
-verb = args[0] if args else ""
-if verb == "inspect":
-    name = args[-1]
-    if os.environ.get("FAKE_DOCKER_DOWN"):
-        sys.stderr.write("Cannot connect to the Docker daemon at unix:///var/run/docker.sock\\n")
-        sys.exit(1)
-    if name not in containers:
-        sys.stderr.write("Error: No such object: " + name + "\\n")
-        sys.exit(1)
-    print(json.dumps([{{"State": containers[name]}}]))
-elif verb == "run":
-    name = args[args.index("--name") + 1]
-    containers[name] = {{"Running": True, "ExitCode": 0}}
-    print("0123456789ab")
-elif verb == "rm":
-    for name in args[1:]:
-        containers.pop(name, None)
-with open(STATE, "w", encoding="utf-8") as f:
-    json.dump(containers, f)
-"""
-
-
-class Docker:
-    """A scripted `docker` executable: what it was given, and the containers it pretends to hold."""
-
-    def __init__(self, root: Path) -> None:
-        root.mkdir(parents=True, exist_ok=True)
-        self.log, self.state = root / "calls.jsonl", root / "containers.json"
-        self.path = root / "docker"
-        self.path.write_text(
-            FAKE_DOCKER.format(
-                python=sys.executable, log=str(self.log), state=str(self.state), watched=WATCHED
-            ),
-            encoding="utf-8",
-        )
-        self.path.chmod(0o755)
-
-    def calls(self) -> list[dict[str, Any]]:
-        return [json.loads(line) for line in self.log.read_text(encoding="utf-8").splitlines()]
-
-    def runs(self) -> list[dict[str, Any]]:
-        return [call for call in self.calls() if call["argv"][0] == "run"]
-
-    def set(self, name: str, **state: Any) -> None:
-        containers = json.loads(self.state.read_text(encoding="utf-8"))
-        containers[name] = state
-        self.state.write_text(json.dumps(containers), encoding="utf-8")
 
 
 def _offer(run_id: str = "run-docker-1", **changed: Any) -> OutpostRun:
@@ -169,8 +112,10 @@ async def test_the_secrets_are_named_never_valued_on_the_command_line(tmp_path: 
 
 
 async def test_a_gateway_run_gets_no_subscription_token(tmp_path: Path) -> None:
+    """The lane refuses a gateway offer in phase A (`test_daemon_runs.py`); the host, given one all the same,
+    still names no subscription token for it."""
     docker = Docker(tmp_path / "docker")
-    host = DockerRunHost(image="registry.example/runner:1", network="tranibor_runs", docker=str(docker.path))
+    host = DockerRunHost(image="registry.example/runner:1", network=NETWORK, docker=str(docker.path))
     run = _offer(credential="gateway", provider=None)
     await host.start(run, _environment(tmp_path, run))
     runner = docker.runs()[0]
@@ -182,20 +127,20 @@ async def test_a_gateway_run_gets_no_subscription_token(tmp_path: Path) -> None:
 
 async def test_the_host_reads_a_runs_state_and_stops_it(tmp_path: Path) -> None:
     docker = Docker(tmp_path / "docker")
-    host = DockerRunHost(image="registry.example/runner:1", network="tranibor_runs", docker=str(docker.path))
+    host = DockerRunHost(image="registry.example/runner:1", network=NETWORK, docker=str(docker.path))
     for run_id in ("run-a", "run-b"):
         run = _offer(run_id)
         await host.start(run, _environment(tmp_path, run))
     assert (await host.state("run-a")).running
-    docker.set(host._executor.container("run-a"), Running=False, ExitCode=3)
-    ended = await host.state("run-a")
-    assert (ended.running, ended.exit_code) == (False, 3)
     # A run that ended keeps its code when it is stopped; one that runs is stopped, its agent with it.
+    docker.set(host._executor.container("run-a"), Status="exited", Running=False, ExitCode=3)
     assert await host.stop("run-a") == 3
     assert await host.stop("run-b") == 137
-    removed = [call["argv"] for call in docker.calls() if call["argv"][0] == "rm"]
     stopped = host._executor.container("run-b")
-    assert any(stopped in argv and f"{stopped}-agent" in argv for argv in removed)
+    assert any(stopped in argv and f"{stopped}-agent" in argv for argv in docker.argvs("rm"))
+    # It leaves no volume behind: the working tree and the exchange directory go with it.
+    assert ["volume", "rm", "--force", f"{stopped}-tree", f"{stopped}-exchange"] in docker.argvs("volume")
+    assert docker.containers() == {} and docker.world()["volumes"] == []
     gone = await host.state("run-b")
     assert gone.gone and not gone.running
     # A Docker that does not answer is not a run that is gone.
@@ -207,9 +152,136 @@ async def test_the_host_reads_a_runs_state_and_stops_it(tmp_path: Path) -> None:
         del os.environ["FAKE_DOCKER_DOWN"]
 
 
+async def test_a_run_that_ended_leaves_no_container_that_holds_a_secret(tmp_path: Path) -> None:
+    """Docker keeps every variable it gave a container in its configuration, where `docker inspect` reads it:
+    once the run is over, its runner's container goes, the subscription token with it, and its agent's
+    container and their two volumes with them."""
+    docker = Docker(tmp_path / "docker")
+    host = DockerRunHost(image="registry.example/runner:1", network=NETWORK, docker=str(docker.path))
+    run = _offer("run-a")
+    await host.start(run, _environment(tmp_path, run))
+    name = host._executor.container("run-a")
+    assert docker.holding_a_secret() == [name], "while it runs, the runner holds them: it needs them"
+    docker.set(name, Status="exited", Running=False, ExitCode=3)
+    ended = await host.state("run-a")
+    assert (ended.running, ended.exit_code) == (False, 3)
+    assert docker.holding_a_secret() == [] and docker.containers() == {}
+    assert any(name in argv and f"{name}-agent" in argv for argv in docker.argvs("rm"))
+    assert docker.world()["volumes"] == []
+    # Asked again, it has nothing of the run: its end was read once, and the lane journaled it.
+    assert (await host.state("run-a")).gone
+
+
+async def test_a_container_docker_did_not_remove_is_not_reported_removed(tmp_path: Path) -> None:
+    docker = Docker(tmp_path / "docker")
+    host = DockerRunHost(image="registry.example/runner:1", network=NETWORK, docker=str(docker.path))
+    for run_id in ("run-a", "run-b"):
+        run = _offer(run_id)
+        await host.start(run, _environment(tmp_path, run))
+    docker.set(host._executor.container("run-a"), Status="exited", Running=False, ExitCode=3)
+    os.environ["FAKE_DOCKER_RM_FAILS"] = "1"
+    try:
+        # A stop whose `docker rm` failed: the run still lives, and the lane asks again at its next look.
+        with pytest.raises(HostUnavailableError):
+            await host.stop("run-b")
+        # An end whose container stays: not read as over until it is gone, so that it is removed.
+        with pytest.raises(HostUnavailableError):
+            await host.state("run-a")
+    finally:
+        del os.environ["FAKE_DOCKER_RM_FAILS"]
+    assert set(docker.containers()) >= {host._executor.container("run-a"), host._executor.container("run-b")}
+    assert await host.stop("run-b") == 137
+    assert (await host.state("run-a")).exit_code == 3
+    assert docker.holding_a_secret() == []
+
+
+async def test_a_docker_run_that_outlives_its_time_is_killed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A `docker run` given up on and left running could still start the runner's container, with both
+    tokens, after the daemon reported the run as not started."""
+    docker = Docker(tmp_path / "docker")
+    host = DockerRunHost(image="registry.example/runner:1", network=NETWORK, docker=str(docker.path))
+    monkeypatch.setattr(local_docker, "PULL_TIMEOUT_S", 0.5)
+    monkeypatch.setenv("FAKE_DOCKER_RUN_SLEEP", "20")
+    run = _offer()
+    with pytest.raises(TimeoutError):
+        await host.start(run, _environment(tmp_path, run))
+    (started,) = docker.runs()
+    with pytest.raises(ProcessLookupError):
+        os.kill(started["pid"], 0)
+    assert docker.containers() == {}
+
+
+async def test_the_runs_network_must_be_internal(tmp_path: Path) -> None:
+    """The agent's container shares the runner's network: on a network that reaches outside, it would
+    reach outside without the egress proxy (ADR 0240 §10)."""
+    docker = Docker(tmp_path / "docker")
+    docker.network("outside", internal=False)
+    assert await DockerRunHost(network=NETWORK, image="r:1", docker=str(docker.path)).network_fault() is None
+    missing = await DockerRunHost(network="nowhere", image="r:1", docker=str(docker.path)).network_fault()
+    assert missing is not None and "nowhere" in missing and "does not exist" in missing
+    host = DockerRunHost(network="outside", image="r:1", docker=str(docker.path))
+    reaches_out = await host.network_fault()
+    assert reaches_out is not None and "internal" in reaches_out
+    run = _offer()
+    with pytest.raises(ValueError, match="internal"):
+        await host.start(run, _environment(tmp_path, run))
+    assert docker.runs() == [], "nothing was started on it"
+    os.environ["FAKE_DOCKER_DOWN"] = "1"
+    try:
+        with pytest.raises(HostUnavailableError):
+            await host.network_fault()
+    finally:
+        del os.environ["FAKE_DOCKER_DOWN"]
+
+
+def test_the_host_of_a_policy_is_on_its_network_with_its_image() -> None:
+    settings = OutpostRunsPolicy(enabled=True, network="my_runs", image="registry.example/runner:7")
+    host = DockerRunHost.of(settings)
+    assert (host.network, host._executor.network, host.image) == (
+        "my_runs",
+        "my_runs",
+        "registry.example/runner:7",
+    )
+
+
+def test_an_unknown_release_has_no_default_image(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(runhost_docker, "__version__", "0.0.0+local")
+    with pytest.raises(ValueError, match=r"runs\.image"):
+        DockerRunHost.of(OutpostRunsPolicy(enabled=True))
+
+
+async def test_signing_out_removes_the_ended_runs_that_still_hold_the_token(tmp_path: Path) -> None:
+    """A run that ended while no daemon watched it keeps its runner's container, and the token in its
+    configuration: `personal logout claude` removes it. One still running keeps it until it ends."""
+    from tranibor_outpost.runhost_docker import forget_subscription_copies
+
+    docker = Docker(tmp_path / "docker")
+    host = DockerRunHost(image="registry.example/runner:1", network=NETWORK, docker=str(docker.path))
+    for run_id in ("run-ended", "run-live"):
+        run = _offer(run_id)
+        await host.start(run, _environment(tmp_path, run))
+    run = _offer("run-gateway", credential="gateway", provider=None)
+    await host.start(run, _environment(tmp_path, run))
+    ended, live, gateway = (host._executor.container(r) for r in ("run-ended", "run-live", "run-gateway"))
+    docker.set(ended, Status="exited", Running=False, ExitCode=0)
+    docker.set(gateway, Status="exited", Running=False, ExitCode=0)
+    copies = await forget_subscription_copies(docker=str(docker.path))
+    assert (copies.removed, copies.running) == ([ended], [live])
+    assert ended not in docker.containers() and f"{ended}-tree" not in docker.world()["volumes"]
+    assert {live, gateway} <= set(docker.containers()), "a run still running, and a gateway run, are kept"
+    os.environ["FAKE_DOCKER_DOWN"] = "1"
+    try:
+        with pytest.raises(HostUnavailableError):
+            await forget_subscription_copies(docker=str(docker.path))
+    finally:
+        del os.environ["FAKE_DOCKER_DOWN"]
+
+
 async def test_the_host_refuses_a_native_offer(tmp_path: Path) -> None:
     docker = Docker(tmp_path / "docker")
-    host = DockerRunHost(image="registry.example/runner:1", network="tranibor_runs", docker=str(docker.path))
+    host = DockerRunHost(image="registry.example/runner:1", network=NETWORK, docker=str(docker.path))
     run = _offer(isolation="process")
     with pytest.raises(ValueError, match="docker"):
         await host.start(run, _environment(tmp_path, run))
@@ -258,32 +330,39 @@ def _docker_answers() -> str | None:
     return None
 
 
+def _docker(*arguments: str) -> subprocess.CompletedProcess[bytes]:
+    return subprocess.run(["docker", *arguments], capture_output=True, check=False)
+
+
 async def test_a_real_docker_runs_a_trivial_runner_with_its_secrets_by_name(tmp_path: Path) -> None:
     why = await asyncio.to_thread(_docker_answers)
     if why is not None:
         pytest.skip(why)
     run = _offer(f"run-s89-25-{os.getpid()}")
-    host = DockerRunHost(image=TRIVIAL_IMAGE, network="bridge")
+    # An internal network, as the personal installation's `runs`: the host starts nothing on another.
+    network = f"tranibor-s89-25-{os.getpid()}"
+    assert _docker("network", "create", "--internal", network).returncode == 0
+    host = DockerRunHost(image=TRIVIAL_IMAGE, network=network)
     name = host._executor.container(run.id)
     try:
         await host.start(run, _environment(tmp_path, run))
+        inspected = json.loads(_docker("inspect", name).stdout)[0]
+        # While it runs, Docker keeps its environment, as it must; its command line holds no secret.
+        assert f"CLAUDE_CODE_OAUTH_TOKEN={TOKEN}" in inspected["Config"]["Env"]
+        assert TOKEN not in json.dumps(inspected["Args"]) and RUN_TOKEN not in json.dumps(inspected["Args"])
+        assert inspected["HostConfig"]["CapDrop"] == ["ALL"]
+        assert list(inspected["NetworkSettings"]["Networks"]) == [network]
         async with asyncio.timeout(60):
             while (state := await host.state(run.id)).running:
                 await asyncio.sleep(0.5)
         assert state.exit_code == 7, "the runner did not find its secrets"
-        inspected = json.loads(
-            subprocess.run(["docker", "inspect", name], capture_output=True, check=True).stdout
-        )[0]
-        # Docker keeps a container's environment, as it must; its command line holds no secret.
-        assert f"CLAUDE_CODE_OAUTH_TOKEN={TOKEN}" in inspected["Config"]["Env"]
-        assert TOKEN not in json.dumps(inspected["Args"]) and RUN_TOKEN not in json.dumps(inspected["Args"])
-        assert inspected["HostConfig"]["CapDrop"] == ["ALL"]
+        # Once it ended, nothing of it is left for `docker inspect` to read: no container, no volume.
+        for container in (name, f"{name}-agent"):
+            assert _docker("inspect", container).returncode != 0, f"{container} is still there"
+        for volume in (f"{name}-tree", f"{name}-exchange"):
+            assert _docker("volume", "inspect", volume).returncode != 0, f"{volume} is still there"
     finally:
-        # A run that ended is kept for `docker logs`, as the executor keeps its ten newest: this one is not.
         await host.stop(run.id)
-        subprocess.run(["docker", "rm", "--force", name, f"{name}-agent"], capture_output=True, check=False)
-        subprocess.run(
-            ["docker", "volume", "rm", "--force", f"{name}-tree", f"{name}-exchange"],
-            capture_output=True,
-            check=False,
-        )
+        _docker("rm", "--force", name, f"{name}-agent")
+        _docker("volume", "rm", "--force", f"{name}-tree", f"{name}-exchange")
+        _docker("network", "rm", network)

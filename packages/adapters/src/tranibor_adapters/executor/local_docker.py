@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import io
 import json
 import os
@@ -31,6 +32,8 @@ PULL_TIMEOUT_S = 900.0
 #: How many finished run containers are kept for `docker logs` and the result (#439). The older
 #: ones are removed when a new run starts: by then the orchestrator has long read them.
 KEEP_FINISHED = 10
+#: The label every run's container carries, its value the run's id.
+RUN_LABEL = "choregos.run-id"
 
 
 class LocalDockerExecutor:
@@ -64,7 +67,16 @@ class LocalDockerExecutor:
             stderr=asyncio.subprocess.PIPE,
             env={**os.environ, **env} if env else None,
         )
-        stdout, stderr = await asyncio.wait_for(process.communicate(), timeout=timeout)
+        try:
+            stdout, stderr = await asyncio.wait_for(process.communicate(), timeout=timeout)
+        except (TimeoutError, asyncio.CancelledError):
+            # A `docker` given up on is not left running: a `docker run` would still create its container,
+            # its secrets with it, after its caller reported that it did not start.
+            if process.returncode is None:
+                with contextlib.suppress(ProcessLookupError):
+                    process.kill()
+                await asyncio.shield(process.wait())
+            raise
         return process.returncode or 0, stdout, stderr.decode(errors="replace")
 
     async def _run(
@@ -79,7 +91,7 @@ class LocalDockerExecutor:
         Each one holds its run's workspace; without this, every run left a container behind.
         `docker ps` lists the newest first. A failure here never stops a run from starting.
         """
-        filters = ("--filter", "label=choregos.run-id", "--filter", "status=exited")
+        filters = ("--filter", f"label={RUN_LABEL}", "--filter", "status=exited")
         code, stdout, _ = await self._run("ps", "--all", *filters, "--format", "{{.Names}}")
         stale = stdout.split()[KEEP_FINISHED:] if code == 0 else []
         if stale:
@@ -133,7 +145,7 @@ class LocalDockerExecutor:
             # (#439): a value on the command line is readable by anyone on the host (`ps`).
             *(arg for key in secrets for arg in ("--env", key)),
             "--label",
-            f"choregos.run-id={spec.run_id}",
+            f"{RUN_LABEL}={spec.run_id}",
             "--label",
             f"choregos.project={spec.project_slug}",
         ]

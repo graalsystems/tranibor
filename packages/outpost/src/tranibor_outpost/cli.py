@@ -7,7 +7,8 @@
   policy, nor without an enrolled identity, nor when it cannot write its journal or its audit log.
 - `doctor` checks what stands between this machine and a working outpost, one line per check.
 - `personal login claude` keeps the token `claude setup-token` printed, read from standard input only, for
-  the person's own subscription runs; `personal logout claude` forgets it (`secrets.py`, ADR 0241 §4).
+  the person's own subscription runs; `personal logout claude` forgets it, and removes the ended runs
+  whose container still holds it (`secrets.py`, `runhost_docker.py`, ADR 0241 §4).
 - `personal enrol --url <platform> --org <org>` enrols this machine as the person's own runner on a hosted
   deployment, through the device flow: the person approves it on the console's `/device` page, and no
   session token is kept (`personal.py`, ADR 0248 §10).
@@ -42,7 +43,7 @@ from . import secrets as vendor_secrets
 from .audit import AuditLog, AuditWriteError
 from .daemon import Daemon, Exit
 from .journal import Journal, JournalError
-from .runhost_docker import DockerRunHost
+from .runhost_docker import DockerRunHost, forget_subscription_copies
 from .settings import DEFAULT_POLICY, DEFAULT_STATE_DIR, Settings, SettingsError
 from .toolhost import ToolHost
 
@@ -258,11 +259,19 @@ async def _serve(
     host: runs.RunHost | None = None
     if (asked := runs.runs_on(loaded)) is not None:
         try:
-            host = DockerRunHost.of(asked)
+            docker = DockerRunHost.of(asked)
+            fault = await docker.network_fault()
         except ValueError as error:
-            typer.echo(f"tranibor-outpost: {error}", err=True)
+            fault = str(error)
+        except runs.HostUnavailableError as error:
+            # Docker is not up yet: the daemon serves, and each run's start checks its network again.
+            typer.echo(f"tranibor-outpost: Docker does not answer yet ({error}): runs wait for it", err=True)
+            fault = None
+        if fault is not None:
+            typer.echo(f"tranibor-outpost: {fault}", err=True)
             journal.close()
             return CANNOT_START
+        host = docker
     door = uplink.Uplink(
         loaded.control_plane,
         own,
@@ -400,11 +409,42 @@ def personal_logout(
     context: typer.Context,
     vendor: Annotated[str, typer.Argument(metavar="VENDOR", help="The vendor to sign out of: `claude`.")],
 ) -> None:
-    """Forget the vendor's token: this runner no longer announces its subscription."""
+    """Forget the vendor's token: this runner no longer announces its subscription, and the ended runs that
+    still hold it in their container are removed."""
     settings: Settings = context.obj
     provider = _provider_of(context, "logout", vendor)
     removed = vendor_secrets.VendorSecrets.at(settings.state_dir).remove(provider)
     _say(f"Signed out of {vendor}." if removed else f"No {vendor} token was kept here.")
+    _forget_copies(settings)
+
+
+def _forget_copies(settings: Settings) -> None:
+    """On a runner whose policy runs runs in Docker: each run's container holds the token in its configuration
+    while it runs, and the daemon removes it as the run ends. One that ended while no daemon watched it is
+    removed here; one still running keeps it until it ends."""
+    try:
+        loaded = policy.load(settings.policy)
+    except policy.PolicyError:
+        return  # no runner's policy here: this machine starts no run
+    asked = runs.runs_on(loaded)
+    if asked is None or asked.mode != "docker":
+        return
+    try:
+        copies = asyncio.run(forget_subscription_copies())
+    except runs.HostUnavailableError as error:
+        typer.echo(
+            f"tranibor-outpost: Docker does not answer ({error}): the containers of ended runs were not "
+            "checked. Sign out again once it answers.",
+            err=True,
+        )
+        return
+    if copies.removed:
+        _say(f"Removed {len(copies.removed)} ended run(s) whose container still held the token.")
+    if copies.running:
+        _say(
+            f"{len(copies.running)} run(s) still running hold the token until they end; the daemon removes "
+            "each one as it ends."
+        )
 
 
 @personal.command("enrol")

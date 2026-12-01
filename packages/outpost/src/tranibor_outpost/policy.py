@@ -10,7 +10,8 @@ cannot check who orders it does not serve (ADR 0101). Valid means four things, c
 order and all reported: the document is what `outpost-policy.schema.json` describes, the model
 `OutpostPolicy` reads it, every entry of `door_keys` parses as an Ed25519 public key, and a policy
 that enables runs describes a person's runner this daemon serves: one that serves no endpoint
-(ADR 0240 §1), in a mode this daemon runs (`docker`; the native mode is not served yet).
+(ADR 0240 §1), in a mode this daemon runs (`docker`; the native mode is not served yet), on a network
+that is none of Docker's own (`host`, `none`, `bridge`, `default`; ADR 0240 §10).
 
 Deny by default: an alias the file does not hold, a tool outside an endpoint's patterns, a write
 where `writes` is not `allow`, a payload above the ceiling are each refused by the daemon, with one
@@ -33,7 +34,7 @@ from pydantic import ValidationError
 from tranibor_contracts import load_schema
 from tranibor_contracts.outpost import OutpostEndpoint, OutpostPolicy
 
-from .runs import SERVED_MODES, runs_on
+from .runs import REFUSED_NETWORKS, SERVED_MODES, runs_on
 
 POLICY_SCHEMA = "outpost-policy.schema.json"
 
@@ -112,6 +113,12 @@ def runner_faults(policy: OutpostPolicy) -> list[str]:
         faults.append(
             "runs.enabled: a person's runner announces `runs` and nothing else (ADR 0240 §1): its "
             "`endpoints` is empty, and an organisation's tools go to an outpost of their own"
+        )
+    if runs.network.lower() in REFUSED_NETWORKS:
+        faults.append(
+            f"runs.network: `{runs.network}` is Docker's own network, which a run never joins: `host` would "
+            "give its agent the machine's loopback, and the others reach outside without the egress proxy "
+            "(ADR 0240 §10). Name the personal installation's internal `runs` network (`tranibor_runs`)"
         )
     return faults
 

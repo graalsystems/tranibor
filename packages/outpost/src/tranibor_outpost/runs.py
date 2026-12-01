@@ -16,9 +16,10 @@ kinds it runs (a stage's run: a conversation's turn is not this daemon's yet) an
    journaled, since nothing shows the door sent it;
 3. the envelope is opened with the instance's sealing key under the offer's id, and must hold an
    `OutpostRun` whose id and kind are the offer's (`call_unreadable` otherwise); its kind must be one the
-   runner announced, its isolation its mode's (`container` for `docker`), and its provider, for a
-   subscription run, one whose sign-in the runner holds now (`unsupported_kind` otherwise); and there
-   must be room (`busy`). A refusal of this step is journaled: the door did send it;
+   runner announced, its isolation its mode's (`container` for `docker`), its credential `subscription` (in
+   phase A a runner takes no gateway run, ADR 0240 §9) and its provider one whose sign-in the runner holds
+   now (`unsupported_kind` otherwise); and there must be room (`busy`). A refusal of this step is
+   journaled: the door did send it;
 4. it is journaled, on disk, and only then started.
 
 A refused offer is never listed in `runs_running`: its lease lapses and the platform closes the run as
@@ -29,7 +30,9 @@ that failed (ADR 0147 §10).
 is looked at every `watch_every_s`. When it has ended, its exit code is journaled and the next poll reports
 it in `runs_ended` and no longer lists it: no poll forgets it in between. `cancel_runs` stops it, its agent
 with it, and it is reported 137, as a shell reports a process SIGKILL ended. A run its host could not start
-is reported 125, Docker's own code for a `docker run` that failed.
+is reported 125, Docker's own code for a `docker run` that failed, once its host has removed whatever the
+start made. A stop or a removal Docker did not carry out is asked again at the next look, never at once,
+and the run is not reported before it is carried out.
 
 **After a restart** nothing is started again: an offer the journal says was taken is asked of its host,
 which outlives the daemon as containers do. One that still lives is held again and listed; one that ended
@@ -93,6 +96,11 @@ ISOLATION_OF_MODE: Final[Mapping[str, str]] = MappingProxyType({"docker": "conta
 #: The modes this daemon serves. `native`, the runner as a process and the agent its child, is not served by
 #: this version: a policy that names it is refused (`policy.py`).
 SERVED_MODES: Final[tuple[RunnerMode, ...]] = ("docker",)
+#: Docker's own networks, which a run's containers never join (ADR 0240 §10): `host` is the machine's (its
+#: loopback, where the door and the internal API listen), `none` reaches nothing, not even the run's API, and
+#: `bridge` and `default` reach outside without the egress proxy. Any other must be internal, which the
+#: docker host checks at start (`runhost_docker.DockerRunHost.network_fault`).
+REFUSED_NETWORKS: Final = frozenset({"host", "none", "bridge", "default"})
 #: The minutes a run token outlives its run's maximum: the door mints it for both (ADR 0240 §4).
 TOKEN_MARGIN_MINUTES: Final = 15
 #: How often the host of a run is asked whether it still lives.
@@ -331,7 +339,8 @@ class RunLane:
             return OutpostRefusalCode.CALL_UNREADABLE
         if run.kind not in OFFER_KINDS or run.isolation != ISOLATION_OF_MODE[self.settings.mode]:
             return OutpostRefusalCode.UNSUPPORTED_KIND
-        if run.credential is RunCredential.SUBSCRIPTION and run.provider not in announced(self.secrets):
+        # In phase A a runner takes subscription runs only: an offer carries no gateway key (ADR 0240 §9).
+        if run.credential is not RunCredential.SUBSCRIPTION or run.provider not in announced(self.secrets):
             return OutpostRefusalCode.UNSUPPORTED_KIND
         if self.free() <= 0:
             return OutpostRefusalCode.BUSY
@@ -357,12 +366,11 @@ class RunLane:
             await self.host.start(run, environment)
         except asyncio.CancelledError:
             raise  # the daemon stops: the journal says it was taken, and the next start asks its host
-        except (
-            Exception
-        ) as error:  # the host did not start it: the platform hears it at once, not at the lapse
+        except Exception as error:  # the host did not start it: the platform hears it soon, not at the lapse
             log.error("run.not_started", run_id=run.id, reason=str(error)[:300])
-            with contextlib.suppress(Exception):
-                await self.host.stop(run.id)
+            # A start cut short may still have made the runner's container, its secrets with it: the run is
+            # reported only once its host has removed whatever it made.
+            await self._until_stopped(run.id)
             await self._end(run.id, NOT_STARTED_EXIT, OutpostAnswerOutcome.ERROR, facts, started)
             return
         if not await self._journalled(self.journal.start_run(run.id)):
@@ -378,22 +386,27 @@ class RunLane:
 
     async def _watch(self, run_id: str, facts: _Facts, started: float, stop: asyncio.Event) -> None:
         """Asks its host until it ends, or stops it when the door waits for it no more."""
-        while True:
-            if stop.is_set():
-                code = await self._stopped(run_id)
-                if code is not None:
-                    await self._end(run_id, code, OutpostAnswerOutcome.RESULT, facts, started)
-                    return
-            else:
-                state = await self._state(run_id)
-                if state is not None and state.exit_code is not None:
-                    await self._end(run_id, state.exit_code, OutpostAnswerOutcome.RESULT, facts, started)
-                    return
-                if state is not None and state.gone:
-                    await self._lose(run_id, facts, started)
-                    return
+        while not stop.is_set():
+            state = await self._state(run_id)
+            if state is not None and state.exit_code is not None:
+                await self._end(run_id, state.exit_code, OutpostAnswerOutcome.RESULT, facts, started)
+                return
+            if state is not None and state.gone:
+                await self._lose(run_id, facts, started)
+                return
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(stop.wait(), timeout=self.watch_every_s)
+        code = await self._until_stopped(run_id)
+        await self._end(run_id, code, OutpostAnswerOutcome.RESULT, facts, started)
+
+    async def _until_stopped(self, run_id: str) -> int:
+        """Stops the run and returns its exit code. A stop Docker did not carry out is asked again at the next
+        look, never at once: the run's stop event is set by then, and waiting on it would not wait."""
+        while True:
+            code = await self._stopped(run_id)
+            if code is not None:
+                return code
+            await asyncio.sleep(self.watch_every_s)
 
     async def _state(self, run_id: str) -> HostState | None:
         try:
@@ -407,9 +420,12 @@ class RunLane:
     async def _stopped(self, run_id: str) -> int | None:
         try:
             code = await self.host.stop(run_id)
-        except Exception as error:  # Docker does not answer: asked again at the next look
-            log.warning("run.not_stopped", run_id=run_id, reason=str(error)[:300])
+        except Exception as error:  # Docker does not answer: asked again at the next look, said once
+            if f"stop:{run_id}" not in self._said:
+                self._said.add(f"stop:{run_id}")
+                log.warning("run.not_stopped", run_id=run_id, reason=str(error)[:300])
             return None
+        self._said.discard(f"stop:{run_id}")
         log.info("run.stopped", run_id=run_id, exit_code=code)
         return code
 
@@ -488,6 +504,7 @@ __all__ = [
     "ISOLATION_OF_MODE",
     "NOT_STARTED_EXIT",
     "OFFER_KINDS",
+    "REFUSED_NETWORKS",
     "SERVED_MODES",
     "STOPPED_EXIT",
     "HostState",

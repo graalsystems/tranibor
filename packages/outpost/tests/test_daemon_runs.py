@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 import yaml
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -60,7 +61,7 @@ class RunsBench(Bench):
     secrets: VendorSecrets | None = None
 
     async def start(self, **more: Any) -> Daemon:  # type: ignore[override]
-        return await super().start(host=self.host, secrets=self.secrets, run_watch_s=0.01, **more)
+        return await super().start(host=self.host, secrets=self.secrets, **({"run_watch_s": 0.01} | more))
 
     def polls(self) -> list[dict[str, Any]]:
         """The bodies of the polls the door took, in order."""
@@ -211,6 +212,97 @@ async def test_a_run_journalled_and_never_started_is_not_started_after_a_restart
     assert [line["outcome"] for line in executed] == ["unanswered"]
 
 
+async def test_a_run_that_ended_while_the_daemon_was_down_is_reported_at_the_next_start(
+    tmp_path: Path, daemon_log: io.StringIO
+) -> None:
+    b = await runs_bench(tmp_path, daemon_log)
+    offer = b.door.submit_run()
+    await b.start()
+    await until(lambda: any(b.listed(offer.id)))
+    await b.kill()
+    b.host.finish(offer.id, 5)
+
+    before = len(b.polls())
+    await b.start()
+    await until(lambda: offer.exit_code is not None)
+    await b.stop()
+    assert b.host.attempts == [offer.id], "not started again"
+    assert [e for poll in b.polls()[before:] for e in poll.get("runs_ended", [])] == [
+        {"id": offer.id, "exit_code": 5}
+    ]
+    assert (offer.state, offer.exit_code) == ("ended", 5)
+
+
+async def test_a_run_whose_docker_does_not_answer_at_restart_is_held_again_not_lost(
+    tmp_path: Path, daemon_log: io.StringIO
+) -> None:
+    b = await runs_bench(tmp_path, daemon_log)
+    offer = b.door.submit_run()
+    await b.start()
+    await until(lambda: any(b.listed(offer.id)))
+    await b.kill()
+    b.host.unavailable = True
+
+    before = len(b.polls())
+    await b.start()
+    await until(lambda: len(b.polls()) >= before + 3)
+    assert b.logged("run.adopted") and not b.logged("run.lost")
+    assert all(b.listed(offer.id)[before:]), "it is this daemon's again: listed, its lease renewed"
+    b.host.unavailable = False
+    b.host.finish(offer.id, 6)
+    await until(lambda: offer.exit_code is not None)
+    await b.stop()
+    assert b.host.attempts == [offer.id] and (offer.state, offer.exit_code) == ("ended", 6)
+
+
+async def test_a_run_removed_behind_the_daemons_back_is_lost_and_no_longer_listed(
+    tmp_path: Path, daemon_log: io.StringIO
+) -> None:
+    b = await runs_bench(tmp_path, daemon_log)
+    offer = b.door.submit_run()
+    await b.start()
+    await until(lambda: any(b.listed(offer.id)))
+    b.host.forget(offer.id)  # `docker rm -f` by someone else
+    await until(lambda: b.logged("run.lost"))
+    after = len(b.polls())
+    await until(lambda: len(b.polls()) >= after + 2)
+    await b.stop()
+    assert not any(b.listed(offer.id)[after:]) and not any(b.reported(offer.id))
+    executed = [line for line in b.lines(offer.id) if line["event"] == "executed"]
+    assert [line["outcome"] for line in executed] == ["unanswered"]
+
+
+class _DropsThePollThatReportsAnEnd(httpx.AsyncBaseTransport):
+    """The network drops the first poll that carries a run's end, before the door reads it."""
+
+    def __init__(self, door: FakeDoor) -> None:
+        self._door = door.transport()
+        self.dropped: list[list[dict[str, Any]]] = []
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/poll") and not self.dropped:
+            ended = json.loads(request.content).get("runs_ended")
+            if ended:
+                self.dropped.append(ended)
+                raise httpx.ConnectError("the network dropped this poll", request=request)
+        return await self._door.handle_async_request(request)
+
+
+async def test_an_end_a_poll_did_not_deliver_is_carried_by_the_next(
+    tmp_path: Path, daemon_log: io.StringIO
+) -> None:
+    b = await runs_bench(tmp_path, daemon_log)
+    offer = b.door.submit_run()
+    path = _DropsThePollThatReportsAnEnd(b.door)
+    await b.start(transport=path, backoff=uplink.Backoff(base=0.02, cap=0.05))
+    await until(lambda: any(b.listed(offer.id)))
+    b.host.finish(offer.id, 4)
+    await until(lambda: offer.exit_code is not None)
+    await b.stop()
+    assert path.dropped == [[{"id": offer.id, "exit_code": 4}]]
+    assert (offer.state, offer.exit_code) == ("ended", 4)
+
+
 # ───────────────────────── its end, its cancellation ─────────────────────────
 
 
@@ -261,6 +353,116 @@ async def test_cancel_stops_the_run_and_its_end_is_reported(tmp_path: Path, daem
     _listed_until_reported(b, offer.id, 137)
 
 
+async def test_a_cancel_while_docker_does_not_answer_is_asked_again_at_each_look_not_in_a_loop(
+    tmp_path: Path, daemon_log: io.StringIO
+) -> None:
+    b = await runs_bench(tmp_path, daemon_log)
+    offer = b.door.submit_run()
+    await b.start(run_watch_s=0.05)
+    await until(lambda: any(b.listed(offer.id)))
+    b.host.unavailable = True  # Docker Desktop is stopped
+    b.door.cancel_run(offer.id)
+    await until(lambda: b.host.stop_attempts)
+    await asyncio.sleep(0.5)
+    # One attempt per look (every 0.05 s here), not one per turn of the event loop.
+    assert 2 <= len(b.host.stop_attempts) <= 15, len(b.host.stop_attempts)
+    assert offer.exit_code is None, "not reported as stopped while Docker did not stop it"
+    b.host.unavailable = False  # Docker answers again: the run is stopped, and reported 137
+    await until(lambda: offer.exit_code is not None)
+    await b.stop()
+    assert b.host.stopped == [offer.id] and (offer.state, offer.exit_code) == ("cancelled", 137)
+
+
+async def test_a_run_its_host_could_not_start_is_reported_125(
+    tmp_path: Path, daemon_log: io.StringIO
+) -> None:
+    b = await runs_bench(tmp_path, daemon_log)
+    offer = b.door.submit_run()
+    # What Docker said names the run token: the daemon's log masks it, as it masks it everywhere.
+    b.host.on_start = lambda run: setattr(b.host, "fail_start", f"docker: cannot start {run.run_token}")
+    await b.start()
+    await until(lambda: offer.exit_code is not None)
+    await b.stop()
+    assert (offer.state, offer.exit_code) == ("ended", 125)
+    assert b.host.attempts == [offer.id] and b.host.started == []
+    executed = [line for line in b.lines(offer.id) if line["event"] == "executed"]
+    assert [line["outcome"] for line in executed] == ["error"]
+    (not_started,) = b.logged("run.not_started")
+    assert offer.token is not None and offer.token not in daemon_log.getvalue()
+    assert "docker: cannot start" in not_started["reason"]
+
+
+async def test_a_run_not_started_is_reported_only_once_its_host_removed_what_it_made(
+    tmp_path: Path, daemon_log: io.StringIO
+) -> None:
+    """A `docker run` cut short may still create the runner's container, with both tokens: the platform hears
+    125 only once the host has removed whatever it made."""
+    b = await runs_bench(tmp_path, daemon_log)
+    offer = b.door.submit_run()
+    b.host.fail_start = "docker run timed out"
+    b.host.unavailable = True  # and Docker stops answering
+    await b.start(run_watch_s=0.02)
+    await until(lambda: len(b.host.stop_attempts) >= 3)
+    before = len(b.polls())
+    await until(lambda: len(b.polls()) >= before + 2)
+    assert offer.exit_code is None and b.host.stopped == []
+    b.host.unavailable = False
+    await until(lambda: offer.exit_code is not None)
+    await b.stop()
+    assert b.host.stopped == [offer.id] and (offer.state, offer.exit_code) == ("ended", 125)
+
+
+def _signed_offer(b: RunsBench, run_id: str, **plaintext: Any) -> dict[str, Any]:
+    """An offer the door sealed to this instance and signed, handed whatever the runner announced."""
+    sealed = b.door.sealed_run_for(b.instance_id, run_id, b.door.run_plaintext(run_id, **plaintext))
+    signature = b.door.run_signature_for(run_id, b.instance_id, sealed)
+    return {"id": run_id, "kind": "stage_run", "sealed": sealed, "signature": signature}
+
+
+def _journalled(b: RunsBench) -> str:
+    runs = b.state / "journal" / "runs.jsonl"
+    return runs.read_text(encoding="utf-8") if runs.exists() else ""
+
+
+async def test_an_offer_beyond_the_room_is_refused_busy(tmp_path: Path, daemon_log: io.StringIO) -> None:
+    b = await runs_bench(tmp_path, daemon_log, max_concurrent=1)
+    first = b.door.submit_run()
+    await b.start()
+    await until(lambda: any(b.listed(first.id)))
+    # The door, or whoever sits on the path, hands a second offer to a runner that announced no room.
+    b.door.hand_run_as_is(_signed_offer(b, "run-beyond-1"))
+    await until(lambda: any(line["event"] == "refused" for line in b.lines("run-beyond-1")))
+    await b.door.polled(2)
+    await b.stop()
+    assert b.host.attempts == [first.id], "the second was not started"
+    assert not any(b.listed("run-beyond-1"))
+    refused = [line for line in b.lines("run-beyond-1") if line["event"] == "refused"]
+    assert [line["refusal"] for line in refused] == ["busy"]
+    assert "run-beyond-1" in _journalled(b), "the door did send it: its refusal is journaled"
+
+
+async def test_what_a_runner_takes_is_computed_at_each_poll(tmp_path: Path, daemon_log: io.StringIO) -> None:
+    b = await runs_bench(tmp_path, daemon_log)
+    assert b.secrets is not None
+    await b.start()
+    await until(b.polls)
+    assert b.polls()[-1]["runner"]["subscriptions"] == ["anthropic"]
+    b.secrets.remove(SubscriptionProvider.ANTHROPIC)  # `personal logout claude`, the daemon running
+    signed_out = len(b.polls())
+    await until(lambda: len(b.polls()) >= signed_out + 2)
+    assert b.polls()[-1]["runner"]["subscriptions"] == []
+    # An offer for the provider it no longer holds, handed all the same, is not started.
+    b.door.hand_run_as_is(_signed_offer(b, "run-signed-out-1"))
+    await until(lambda: any(line["event"] == "refused" for line in b.lines("run-signed-out-1")))
+    refused = [line for line in b.lines("run-signed-out-1") if line["event"] == "refused"]
+    assert [line["refusal"] for line in refused] == ["unsupported_kind"] and b.host.attempts == []
+    b.secrets.store(SubscriptionProvider.ANTHROPIC, TOKEN)  # signed in again
+    signed_in = len(b.polls())
+    await until(lambda: len(b.polls()) >= signed_in + 2)
+    await b.stop()
+    assert b.polls()[-1]["runner"]["subscriptions"] == ["anthropic"]
+
+
 async def test_a_runner_takes_no_more_runs_than_its_room(tmp_path: Path, daemon_log: io.StringIO) -> None:
     b = await runs_bench(tmp_path, daemon_log, max_concurrent=1)
     first, second = b.door.submit_run(), b.door.submit_run()
@@ -268,6 +470,9 @@ async def test_a_runner_takes_no_more_runs_than_its_room(tmp_path: Path, daemon_
     await until(lambda: len(b.host.started) == 1)
     await until(lambda: sum(b.listed(first.id)) >= 2)
     assert second.state == "offered" and b.polls()[-1]["runner"]["run_capacity"] == 0
+    # A runner always waits on its poll, room or not: a full one does not poll in a tight loop.
+    full = [poll for poll in b.polls() if poll["runner"]["run_capacity"] == 0]
+    assert full and all(poll["wait_s"] > 0 for poll in full)
     b.host.finish(first.id, 0)
     await until(lambda: len(b.host.started) == 2)
     await b.stop()
@@ -327,10 +532,19 @@ FORGERIES: dict[str, Callable[[FakeDoor, str, str, str], str | None]] = {
 
 @pytest.mark.parametrize("forgery", list(FORGERIES))
 async def test_an_unsigned_or_foreign_signed_run_is_refused(
-    tmp_path: Path, daemon_log: io.StringIO, forgery: str
+    tmp_path: Path, daemon_log: io.StringIO, monkeypatch: pytest.MonkeyPatch, forgery: str
 ) -> None:
     b = await runs_bench(tmp_path, daemon_log)
+    opened: list[str] = []
+    real_open = identities.Identity.open
+
+    def spy(self: identities.Identity, offer_id: str, sealed: str) -> dict[str, Any]:
+        opened.append(offer_id)
+        return real_open(self, offer_id, sealed)
+
+    monkeypatch.setattr(identities.Identity, "open", spy)
     run_id = "run-forged-1"
+    # Sealed to this instance: it would open, and it would be started.
     sealed = b.door.sealed_run_for(b.instance_id, run_id, b.door.run_plaintext(run_id))
     offer: dict[str, Any] = {"id": run_id, "kind": "stage_run", "sealed": sealed}
     signature = FORGERIES[forgery](b.door, run_id, b.instance_id, sealed)
@@ -340,13 +554,19 @@ async def test_an_unsigned_or_foreign_signed_run_is_refused(
     await b.start()
     await until(lambda: b.lines(run_id))
     await b.door.polled(2)
-    assert await b.stop() is Exit.STOPPED
     assert b.host.attempts == [], "not started"
+    assert opened == [], "the envelope was not opened: its signature is checked first"
     assert not any(b.listed(run_id)), "never listed: its lease lapses"
     # One line, which names the class and nothing the envelope held: it was not opened.
     (line,) = b.lines(run_id)
     assert (line["event"], line["refusal"]) == ("refused", "signature_refused")
     assert "kind" not in line and "signed_by" not in line
+    # Nothing is journaled: a forgery under a real offer's id does not make the journal refuse the real one.
+    assert run_id not in _journalled(b)
+    genuine = b.door.submit_run(run_id)
+    await until(lambda: b.host.started)
+    assert await b.stop() is Exit.STOPPED
+    assert b.host.attempts == [run_id] and genuine.state == "claimed" and opened == [run_id]
 
 
 def _offer(b: RunsBench, case: str) -> tuple[str, dict[str, Any]]:
@@ -374,6 +594,8 @@ def _offer(b: RunsBench, case: str) -> tuple[str, dict[str, Any]]:
         plaintext |= {"isolation": "process"}
     elif case == "a provider it holds no sign-in for":
         plaintext |= {"provider": "google"}
+    elif case == "a gateway run":
+        plaintext = b.door.run_plaintext(run_id, credential="gateway", provider=None)
     if sealed is None:
         sealed = b.door.sealed_run_for(recipient, run_id, plaintext)
     signature = b.door.run_signature_for(run_id, b.instance_id, sealed)
@@ -396,6 +618,8 @@ def _x25519() -> Any:
         ("a kind it does not run", "unsupported_kind"),
         ("an isolation of a mode it does not run", "unsupported_kind"),
         ("a provider it holds no sign-in for", "unsupported_kind"),
+        # In phase A a runner takes subscription runs only (ADR 0240 §9): it repeats the door's rule.
+        ("a gateway run", "unsupported_kind"),
     ],
 )
 async def test_an_offer_signed_by_the_door_that_this_runner_cannot_start_is_refused(
@@ -436,6 +660,17 @@ def test_a_runner_serves_no_endpoint(tmp_path: Path) -> None:
     document["endpoints"] = {"tracker": {"url": "http://tracker.internal/mcp", "tools": []}}
     faults = _faults(tmp_path, document)
     assert any(fault.startswith("runs.enabled:") and "endpoints" in fault for fault in faults)
+
+
+@pytest.mark.parametrize("network", ["host", "none", "bridge", "default", "HOST"])
+def test_a_network_that_shares_the_machines_or_reaches_out_unproxied_is_refused(
+    tmp_path: Path, network: str
+) -> None:
+    """With `host` the agent's container would share the machine's loopback, where the door and the internal
+    API listen; `bridge` and `default` reach outside without the egress proxy (ADR 0240 §10)."""
+    faults = _faults(tmp_path, runs_policy(FakeDoor(personal=True), tmp_path, network=network))
+    (fault,) = [fault for fault in faults if fault.startswith("runs.network:")]
+    assert network in fault and "internal" in fault
 
 
 def test_runs_switched_off_is_an_outpost_of_tools(tmp_path: Path) -> None:
