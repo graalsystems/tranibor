@@ -3543,10 +3543,14 @@ paths:
       tags: [admin]
       operationId: declareMemberLinkedAccount
       description: >-
-        An organisation administrator declares the member's account on a forge instance by its numeric user id
-        (ADR 0161, ADR 0102): stored and shown NOT verified, and it replaces the member's link on that instance.
-        A link the member proved for the same account stays verified. 409 when the account is linked to another
-        member; 422 for a login in place of an id, a Forgejo account without `base_url`, or a non-https instance.
+        An organisation administrator declares the member's account on a forge instance (ADR 0161, ADR 0102,
+        ADR 0245): GitHub at github.com unless `provider` and `base_url` say otherwise, by `login` alone (the
+        platform reads the numeric user id from the forge's public profile, under the organisation's egress
+        allowlist) or by numeric `external_id`. Stored and shown NOT verified, and it replaces the member's link
+        on that instance. A link the member proved for the same account stays verified. 409 when the account is
+        linked to another member; 422 for a login in place of an id, a login the forge does not know, a forge the
+        egress allowlist keeps closed, a Forgejo account without `base_url`, or a non-https instance; 502 when
+        the forge does not answer the read.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/LinkedAccountDeclare" } } }
@@ -3556,6 +3560,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/ValidationError" }
+        "502": { description: "The forge did not answer the read of the login" }
   /orgs/{org}/members/{user_id}/linked-accounts/{account_id}:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -7626,12 +7631,12 @@ components:
         created_at: { type: string, format: date-time }
     LinkedAccountDeclare:
       type: object
-      required: [provider, external_id, login]
+      required: [login]
       properties:
-        provider: { type: string, enum: [github, gitlab, forgejo] }
+        provider: { type: string, enum: [github, gitlab, forgejo], default: github }
         base_url: { type: [string, "null"], maxLength: 255, description: "the instance; by default https://github.com or https://gitlab.com, required for Forgejo" }
-        external_id: { type: string, pattern: "^[0-9]{1,20}$", description: "the forge's numeric user id, never a login" }
-        login: { type: string, minLength: 1, maxLength: 255, description: "display only" }
+        external_id: { type: [string, "null"], pattern: "^[0-9]{1,20}$", description: "the forge's numeric user id, never a login; absent, read from the forge's public profile of `login`" }
+        login: { type: string, minLength: 1, maxLength: 255, description: "display only, never matched; without `external_id`, the account the forge is asked for" }
     ForgeInstance:
       type: object
       description: A forge instance the caller can link an account on.
