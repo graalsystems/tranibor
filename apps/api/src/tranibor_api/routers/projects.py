@@ -152,6 +152,9 @@ async def create_org(body: OrgCreate, session: Db, principal: Me) -> OrgDto:
     from ..services.plugin_defaults import reconcile_org
 
     await reconcile_org(session, org.id)
+    from ..services import ask_install
+
+    await ask_install.reconcile_org(session, org.id)  # the house assistant, started (ADR 0236)
     return OrgDto(slug=org.slug, name=org.name, role=Role.ORG_ADMIN, **_display_fields(org))
 
 

@@ -5,8 +5,10 @@ Three permissions, decided here and nowhere else:
 
 - `assistant:manage`: the organisation administrator (the role carries it), or a member of one of the
   installation's owner groups.
-- `assistant:use`: a member of one of the installation's audience groups. No organisation role carries it:
-  an administrator who is not in the audience does not talk to the assistant.
+- `assistant:use`: a member of one of the installation's audience groups, or anyone who holds a role in the
+  organisation when the audience holds the reserved `@members` (ADR 0236 point 2; administrators included).
+  No organisation role carries it by itself: an administrator who is not in the audience does not talk to
+  the assistant.
 - `assistant:audit`: the owners, the administrator, and the privacy officers. `privacy_officer` is not an
   organisation role (the `Role` enum is a published contract): it is a list of IdP groups the platform
   names in `TRANIBOR_ASSISTANT_PRIVACY_OFFICER_GROUPS`.
@@ -33,6 +35,10 @@ from ..db.session import session_scope
 from ..rbac import Permission, Principal
 from .budgets import start_of_month
 
+#: The reserved audience: every person who holds a role in the organisation. The only value that begins with
+#: `@`; it is an audience and never an owner group (`services.assistants.check_groups`).
+MEMBERS = "@members"
+
 CAP_KEYS = (
     "per_conversation_usd",
     "per_user_month_usd",
@@ -44,7 +50,9 @@ CAP_KEYS = (
 def holds(principal: Principal, permission: Permission, org: str, row: AssistantInstallation) -> bool:
     groups = set(principal.groups)
     if permission is Permission.ASSISTANT_USE:
-        return org in principal.org_roles and bool(groups & set(row.audience_groups))
+        if org not in principal.org_roles:
+            return False
+        return MEMBERS in row.audience_groups or bool(groups & set(row.audience_groups))
     if principal.can(permission, org) or groups & set(row.owner_groups):
         return True
     if permission is Permission.ASSISTANT_AUDIT:
