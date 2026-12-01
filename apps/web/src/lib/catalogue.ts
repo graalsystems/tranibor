@@ -46,3 +46,17 @@ export function categoryLabel(category: string): string {
   const spaced = category.replaceAll("-", " ");
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
+
+/** Whether a project's slug holds the filter of a panel that lists projects, whatever its case. */
+export function matchesProject(slug: string, filter: string): boolean {
+  const needle = filter.trim().toLowerCase();
+  return !needle || slug.toLowerCase().includes(needle);
+}
+
+/**
+ * The label of the button that opens an installed connector's projects: "Projects…" when the entry
+ * has one installation, its name too when it has several, so two buttons never read the same.
+ */
+export function projectsLabel(connector: string, installations: number): string {
+  return installations > 1 ? `Projects of ${connector}…` : "Projects…";
+}
