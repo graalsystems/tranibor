@@ -14,7 +14,7 @@ from httpx import AsyncClient
 
 SECRET = "s3cret"
 
-STRICT = """apiVersion: choregos/v1
+STRICT = """apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: access
@@ -187,7 +187,7 @@ async def _deliver(client: AsyncClient, delivery: str, changelog: dict[str, Any]
     sent = await client.post(
         "/api/v1/webhooks/jira",
         json=payload,
-        headers={"X-Choregos-Secret": SECRET, "X-Atlassian-Webhook-Identifier": delivery},
+        headers={"X-Tranibor-Secret": SECRET, "X-Atlassian-Webhook-Identifier": delivery},
     )
     assert sent.status_code == 202, sent.text
 

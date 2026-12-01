@@ -94,9 +94,9 @@ async def test_a_tekton_cloudevent_is_routed_only_once(
             "metadata": {
                 "name": "run-1",
                 "labels": {
-                    "choregos/project": "billing-api",
-                    "choregos/work-item": "BILLING-API-1",
-                    "choregos/sha": "abc",
+                    "tranibor/project": "billing-api",
+                    "tranibor/work-item": "BILLING-API-1",
+                    "tranibor/sha": "abc",
                 },
             }
         }
@@ -123,7 +123,7 @@ async def test_tekton_webhook_accepts_token_and_no_longer_the_former_parameter(
 
     monkeypatch.setenv("TRANIBOR_GENERIC_WEBHOOK_SECRET", "s3cret-tekton")
     reset_settings_cache()
-    body = {"pipelineRun": {"metadata": {"name": "r", "labels": {"choregos/project": "billing-api"}}}}
+    body = {"pipelineRun": {"metadata": {"name": "r", "labels": {"tranibor/project": "billing-api"}}}}
     headers = {"ce-type": "dev.tekton.event.pipelinerun.successful.v1"}
     try:
         no_secret = await client.post(
@@ -132,13 +132,13 @@ async def test_tekton_webhook_accepts_token_and_no_longer_the_former_parameter(
         forged = await client.post(
             "/api/v1/webhooks/tekton",
             json=body,
-            headers={**headers, "ce-id": "t-2", "x-choregos-secret": "non"},
+            headers={**headers, "ce-id": "t-2", "x-tranibor-secret": "non"},
         )
         assert no_secret.status_code == 401 and forged.status_code == 401
         header = await client.post(
             "/api/v1/webhooks/tekton",
             json=body,
-            headers={**headers, "ce-id": "t-3", "x-choregos-secret": "s3cret-tekton"},
+            headers={**headers, "ce-id": "t-3", "x-tranibor-secret": "s3cret-tekton"},
         )
         former_parameter = await client.post(
             "/api/v1/webhooks/tekton",

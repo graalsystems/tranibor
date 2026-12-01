@@ -333,7 +333,7 @@ def _check_workflow(path: Path, ref: str, problems: list[str], deliver_outputs: 
     the task's `deliver_outputs` must be an output one of its steps declares, or one its `artifacts` types
     (#1739)."""
     try:
-        workflow, _ = parse_workflow(path.read_text(encoding="utf-8"))
+        workflow, _ = parse_workflow(path.read_text(encoding="utf-8"), recorded=True)
     except ValidationError as exc:
         problems.extend(f"{ref}: {issue.message} ({issue.path or '/'})" for issue in exc.issues)
         return

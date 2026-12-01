@@ -15,7 +15,7 @@ from .conftest import login
 BASE = "/api/v1/orgs/northwind/workflow-catalogue"
 ALL = f"{BASE}?limit=200"
 
-GHOST = """apiVersion: choregos/v1
+GHOST = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: ghostly, version: 1, catalogue: { title: Ghostly, tags: [demo] } }
 actors:
@@ -64,7 +64,7 @@ def _front_desk(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None
     (folder / "workflows").mkdir(parents=True)
     (folder / "workflows" / "reviewed.yaml").write_text(REVIEWED, encoding="utf-8")
     (folder / "manifest.yaml").write_text(
-        "apiVersion: choregos/v1\nkind: Template\nmetadata: {name: front-desk, version: 1.0.0}\n"
+        "apiVersion: tranibor/v1\nkind: Template\nmetadata: {name: front-desk, version: 1.0.0}\n"
         "defaults:\n  workflows: ['template:default-request@1', ./workflows/reviewed.yaml]\n",
         encoding="utf-8",
     )

@@ -74,5 +74,5 @@ _UNESCAPE = re.compile(r"\\([{}\[\]])")
 
 def text_of_wiki(value: object) -> str:
     """What Tranibor reads back from a v2 text field: the string, with the escapes `markdown_to_wiki`
-    added removed, so that a marker such as `[choregos:status]` is found again."""
+    added removed, so that a marker such as `[tranibor:status]` is found again."""
     return _UNESCAPE.sub(r"\1", value) if isinstance(value, str) else ""

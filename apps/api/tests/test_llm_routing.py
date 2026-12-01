@@ -15,7 +15,7 @@ from tranibor_adapters.fakes.model_server import FakeModelServer
 
 
 def _workflow(name: str, state: str, description: str) -> str:
-    return f"""apiVersion: choregos/v1
+    return f"""apiVersion: tranibor/v1
 kind: Workflow
 metadata: {{name: {name}, version: 1, description: "{description}"}}
 actors:

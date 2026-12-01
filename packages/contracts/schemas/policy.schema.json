@@ -7,7 +7,7 @@
   "required": ["apiVersion", "kind", "metadata"],
   "additionalProperties": false,
   "properties": {
-    "apiVersion": { "enum": ["tranibor/v1", "choregos/v1"], "description": "`tranibor/v1`; the former `choregos/v1` is read until 0.32.0 (ADR 0226)" },
+    "apiVersion": { "const": "tranibor/v1", "description": "`tranibor/v1`; the former `choregos/v1` is refused since 0.32.0 (ADR 0226)" },
     "kind": { "const": "Policy" },
     "metadata": {
       "type": "object",

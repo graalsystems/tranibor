@@ -245,7 +245,7 @@ async def task_event(
 ) -> TaskEventAck | JSONResponse:
     """A system posts an event for one person: the task's `trigger` names, by a JSON pointer, the email of the
     subscriber, and the task starts in their personal space. 404: no such task, or none with a `trigger`; 401:
-    a wrong or missing `X-Tranibor-Signature` (formerly `X-Choregos-Signature`; HMAC-SHA256 of the body under
+    a wrong or missing `X-Tranibor-Signature` (HMAC-SHA256 of the body under
     the key of `.../tasks/{task}/event-key`); 413: a body over 256 KiB; 422: not a JSON object, or an event
     that names no subscriber, several, or one nobody matches; 409: the subscriber's budget, delegation or
     audience refuses it. Refused events are journaled. A replayed event (the trigger's `idempotency` pointer,

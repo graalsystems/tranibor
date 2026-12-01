@@ -67,6 +67,7 @@ from typing import Any
 import yaml
 from jsonschema import Draft202012Validator
 from tranibor_contracts import load_schema
+from tranibor_contracts.recorded import fold_api_version
 from tranibor_contracts.wire import API_VERSION
 
 from ..errors import TraniborError
@@ -167,8 +168,11 @@ def _schema_problems(where: str, schema: str, document: Any) -> list[str]:
 
 
 def _yaml(path: Path, where: str, problems: list[str]) -> Any:
+    """A document of the plugin. An archive the core ships offline was signed and published under the
+    former `apiVersion`, which no release can rewrite: it is read as `tranibor/v1` (ADR 0226,
+    R7, `tranibor_contracts.recorded`)."""
     try:
-        return yaml.safe_load(path.read_text(encoding="utf-8"))
+        return fold_api_version(yaml.safe_load(path.read_text(encoding="utf-8")))
     except (yaml.YAMLError, UnicodeDecodeError) as exc:
         problems.append(f"{where}: not readable YAML ({exc.__class__.__name__})")
         return None

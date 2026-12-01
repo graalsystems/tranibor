@@ -2,7 +2,7 @@
 """An allow-listed web site, crawled (S33-04).
 
 Same scheme and host as the start URL, under its path prefix; `robots.txt` obeyed for the
-`ChoregosKnowledge` agent; depth and page caps; HTML pages only. The host must not resolve to a
+`TraniborKnowledge` agent; depth and page caps; HTML pages only. The host must not resolve to a
 private, loopback or link-local address: a knowledge base is not a way into the cluster's network.
 
 A crawl sees the whole site each time (`full=True`): a page it no longer reaches was deleted. A crawl
@@ -38,11 +38,11 @@ from tranibor_contracts import wire
 from ..http.egress import guarded
 from .base import Changes, SourceItem, SourceRefusedError
 
-#: The former product token is sent beside the new one for the window of ADR 0226: a site keyed on it.
-USER_AGENT = "TraniborKnowledge/1.0 ChoregosKnowledge/1.0 (+https://tranibor.dev)"
-#: The names a site's `robots.txt` may address the crawler by: its historical one, and the platform's
-#: (ADR 0070). A page either of them is refused is not read; the longer `Crawl-delay` wins.
-ROBOTS_TOKENS = (*wire.ROBOTS_TOKENS, *wire.FORMER_ROBOTS_TOKENS)
+#: The former product token is not sent since 0.32.0 (ADR 0226, R7).
+USER_AGENT = "TraniborKnowledge/1.0 (+https://tranibor.dev)"
+#: The names a site's `robots.txt` may address the crawler by: its own, and the platform's (ADR 0070). A
+#: page either of them is refused is not read; the longer `Crawl-delay` wins.
+ROBOTS_TOKENS = wire.ROBOTS_TOKENS
 MAX_DEPTH = 5
 MAX_PAGES = 500
 MAX_PAGE_BYTES = 5 * 1024 * 1024

@@ -83,7 +83,7 @@ async def test_the_triggers_are_paged_in_the_order_the_configuration_declares_th
 
 
 #: A workflow whose agent needs the test's workspace kind, shared to the organisation's catalogue.
-BENCHED = """apiVersion: choregos/v1
+BENCHED = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: benched, version: 1 }
 actors:

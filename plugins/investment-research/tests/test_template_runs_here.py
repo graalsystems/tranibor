@@ -24,7 +24,9 @@ PLUGIN = Path(__file__).resolve().parents[1]
 
 
 def _jobs() -> list[Any]:
-    workflow, report = parse_workflow((TEMPLATE / "workflows" / "campaign.yaml").read_text(encoding="utf-8"))
+    workflow, report = parse_workflow(
+        (TEMPLATE / "workflows" / "campaign.yaml").read_text(encoding="utf-8"), recorded=True
+    )
     assert workflow is not None, report
     return [a for a in workflow.actors.values() if getattr(a, "type", None) == "job"]
 

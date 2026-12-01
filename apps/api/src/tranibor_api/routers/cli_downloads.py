@@ -86,7 +86,7 @@ def _no_cli_bundled(what: str = "CLI") -> ApiError:
         f"No {what} bundled",
         f"this build of Tranibor bundles no `{program}` {what if what == 'CLI' else 'runner'}; download "
         f"version {__version__} from {release_url()}",
-        type_=f"https://choregos.dev/problems/no-{slug}-bundled",
+        type_=f"https://tranibor.dev/problems/no-{slug}-bundled",
         extra={"code": f"no_{slug}_bundled", "version": __version__, "release_url": release_url()},
     )
 
@@ -98,7 +98,7 @@ def broken(detail: str, what: str = "CLI") -> ApiError:
         status.HTTP_503_SERVICE_UNAVAILABLE,
         f"{what} bundle unusable",
         f"{detail}; download version {__version__} from {release_url()}",
-        type_=f"https://choregos.dev/problems/{slug}-bundle-unusable",
+        type_=f"https://tranibor.dev/problems/{slug}-bundle-unusable",
         extra={"code": f"{slug}_bundle_unusable", "version": __version__, "release_url": release_url()},
     )
 

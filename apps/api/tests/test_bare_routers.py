@@ -400,7 +400,7 @@ async def test_alertmanager_requires_the_shared_secret_then_signals(
         ]
     }
     response = await client.post(
-        "/api/v1/webhooks/alertmanager", json=alerts, headers={"X-Choregos-Secret": "s3cret"}
+        "/api/v1/webhooks/alertmanager", json=alerts, headers={"X-Tranibor-Secret": "s3cret"}
     )
     assert response.status_code == 202 and response.json()["events"] == 2
     assert any(
@@ -409,7 +409,7 @@ async def test_alertmanager_requires_the_shared_secret_then_signals(
     )
     assert (
         await client.post(
-            "/api/v1/webhooks/alertmanager", json=alerts, headers={"X-Choregos-Secret": "s3cret"}
+            "/api/v1/webhooks/alertmanager", json=alerts, headers={"X-Tranibor-Secret": "s3cret"}
         )
     ).json()["events"] == 0
 

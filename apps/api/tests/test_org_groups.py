@@ -16,7 +16,7 @@ ORG = "northwind"
 BASE = f"/api/v1/orgs/{ORG}/groups"
 GROUP = "release-captains"
 WORKFLOW = f"""
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: release
@@ -345,7 +345,8 @@ async def test_the_principal_carries_the_table_groups_namespaced_and_only_while_
         user = (await session.execute(select(User).where(User.email == "cap@northwind.dev"))).scalar_one()
         principal = await principal_for_user(session, user, narrow=False)
     # ADR 0226: the new prefix, and the former one beside it during the window.
-    assert principal.groups == ["from-the-idp", f"tranibor:{ORG}:{GROUP}", f"choregos:{ORG}:{GROUP}"]
+    # The new prefix only since 0.32.0 (ADR 0226, R7).
+    assert principal.groups == ["from-the-idp", f"tranibor:{ORG}:{GROUP}"]
 
     cap_id = await _user_id("cap@northwind.dev")
     assert (await client.delete(f"/api/v1/orgs/{ORG}/members/{cap_id}")).status_code == 204

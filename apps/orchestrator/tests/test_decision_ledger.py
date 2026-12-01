@@ -19,7 +19,7 @@ from .test_decision_branch import ROUTE, _publish, _replay_and_archive, _start, 
 pytestmark = pytest.mark.asyncio
 
 #: An agent asked for an answer and its confidence (ADR 0106), and a declined end.
-DEVELOP = """apiVersion: choregos/v1
+DEVELOP = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: develop-and-answer, version: 3 }
 initial: inbox

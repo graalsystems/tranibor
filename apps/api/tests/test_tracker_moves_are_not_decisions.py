@@ -108,7 +108,7 @@ async def test_a_jira_status_change_is_not_signalled(
                 "issue": issue,
                 "changelog": changelog,
             },
-            headers={"X-Choregos-Secret": SECRET, "X-Atlassian-Webhook-Identifier": delivery},
+            headers={"X-Tranibor-Secret": SECRET, "X-Atlassian-Webhook-Identifier": delivery},
         )
         assert response.status_code == 202, response.text
         return response

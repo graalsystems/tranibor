@@ -45,7 +45,6 @@ from .db.session import create_all, dispose_engine
 from .doors import install_door_guard
 from .errors import REQUEST_ID_PATTERN, install_error_handlers, internal_error
 from .events import PostgresRelay
-from .former_cookies import FormerCookiesMiddleware
 from .framing import never_framed
 from .internal_api_guard import announce as announce_the_internal_api_guard
 from .internal_api_guard import install_internal_api_guard
@@ -601,9 +600,6 @@ def create_app() -> FastAPI:
     # A personal installation answers through its edge only, which names the door (ADR 0242 §6): outside the
     # origin guard and the limiter, inside the logging middleware, so that a refusal is logged with its id.
     install_door_guard(app)
-    # Outside the origin guard and every route: a cookie set under its former name (`choregos_*`) is
-    # read under its new one, then cleared (ADR 0226).
-    app.add_middleware(FormerCookiesMiddleware)
 
     @app.middleware("http")
     async def logging_middleware(

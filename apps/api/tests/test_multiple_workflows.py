@@ -13,7 +13,7 @@ from httpx import AsyncClient
 
 
 def _workflow_yaml(name: str, state: str = "request", version: int = 1) -> str:
-    return f"""apiVersion: choregos/v1
+    return f"""apiVersion: tranibor/v1
 kind: Workflow
 metadata: {{name: {name}, version: {version}}}
 actors:

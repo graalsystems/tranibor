@@ -36,7 +36,7 @@ from .jira_events import parse_jira_event, person_of
 from .ticket_fields import TRACKER_FIELD, jira_answers, person, tracker_block
 from .wiki import markdown_to_wiki, text_of_wiki
 
-#: `[tranibor:status]`; a comment written under the former `[choregos:status]` is found too.
+#: `[tranibor:status]`.
 STATUS_COMMENT_MARKER = wire.marker("status", html=False)
 #: A marker as the platform writes it for a Markdown tracker, with what separates it from the text.
 _HTML_MARKER = re.compile(rf"{wire.ANY_MARKER.pattern}\s*")

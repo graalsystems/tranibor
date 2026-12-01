@@ -71,7 +71,9 @@ RUNNER_POD_LABELS = {
     "app.kubernetes.io/component": "runner",
     wire.label("sandbox", domain=False): "true",
 }
-#: The label that names a run on its Job and its pod, and that the executor selects them by.
+#: The label of ONE run, on its Job, its Secret and its pod, and what the executor selects them by:
+#: `tranibor/run-id` only since 0.34.0 (ADR 0226, R7). Every Job of 0.30 to 0.33 carries it beside the
+#: former key, and a run's Job does not outlive the release before.
 RUN_ID = wire.label("run-id", domain=False)
 
 
@@ -349,7 +351,7 @@ class KubernetesJobExecutor:
             "metadata": {
                 "name": name,
                 "namespace": spec.namespace,
-                "labels": wire.labels_with_former({wire.label("run-id", domain=False): spec.run_id}),
+                "labels": {RUN_ID: spec.run_id},
             },
             "type": "Opaque",
             "data": run_secret_data(spec),
@@ -436,13 +438,9 @@ class KubernetesJobExecutor:
                 "name": name,
                 "namespace": spec.namespace,
                 "labels": {
-                    **wire.labels_with_former(
-                        {
-                            wire.label("run-id", domain=False): spec.run_id,
-                            wire.label("project", domain=False): spec.project_slug,
-                            **spec.labels,
-                        }
-                    ),
+                    RUN_ID: spec.run_id,
+                    wire.label("project", domain=False): spec.project_slug,
+                    **spec.labels,
                     # What the queue is ordered and counted by (ADR 0332).
                     **queue_labels(spec),
                 },

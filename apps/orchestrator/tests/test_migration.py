@@ -25,7 +25,7 @@ pytestmark = pytest.mark.asyncio
 
 #: A parked ticket: a waiting state with no outgoing transition, which only the board would move.
 PARKING: dict[str, Any] = {
-    "apiVersion": "choregos/v1",
+    "apiVersion": "tranibor/v1",
     "kind": "Workflow",
     "metadata": {"name": "parking", "version": 1},
     "initial": "parked",
@@ -37,7 +37,7 @@ PARKING: dict[str, Any] = {
     "transitions": [],
 }
 ARRIVAL: dict[str, Any] = {
-    "apiVersion": "choregos/v1",
+    "apiVersion": "tranibor/v1",
     "kind": "Workflow",
     "metadata": {"name": "onboarding", "version": 1},
     "initial": "request",
@@ -177,7 +177,7 @@ async def test_recording_the_same_migration_twice_does_not_double_it(setup: Fixt
 
 #: A ticket a person must approve first: the human wait a re-route must not wait behind (ADR 0123).
 REVIEW: dict[str, Any] = {
-    "apiVersion": "choregos/v1",
+    "apiVersion": "tranibor/v1",
     "kind": "Workflow",
     "metadata": {"name": "support", "version": 1},
     "initial": "review",

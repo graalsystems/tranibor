@@ -21,7 +21,7 @@ from .conftest import login
 
 ORG = "/api/v1/orgs/northwind"
 ARRIVAL = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: onboarding

@@ -33,7 +33,7 @@ FAILURE = StageResult(status=StageStatus.FAILED, summary="the smoke test failed"
 #: request and release train, the `software-delivery` plugin's) is not this test's: a person says so. The
 #: agent holds the core's `verify` role: `verify_prod` and its playbook are the plugin's (S83-12).
 VERIFY_IN_PRODUCTION = """\
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: verify-in-production

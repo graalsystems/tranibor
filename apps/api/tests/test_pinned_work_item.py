@@ -11,7 +11,7 @@ from typing import Any
 
 from httpx import AsyncClient
 
-STAFFING = """apiVersion: choregos/v1
+STAFFING = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: {name: staffing, version: 1}
 actors:

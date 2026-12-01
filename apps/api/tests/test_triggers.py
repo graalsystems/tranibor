@@ -11,7 +11,7 @@ from typing import Any
 
 from httpx import AsyncClient
 
-INCIDENT = """apiVersion: choregos/v1
+INCIDENT = """apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: incident
@@ -216,7 +216,7 @@ async def test_a_wrong_token_or_an_unknown_trigger_is_refused_and_records_nothin
     no_token_yet = await _call(client, "routed", token, {"summary": "x"})
     unknown = await _call(client, "nope", token, SNOW)
     other_org = await client.post(
-        "/api/v1/webhooks/triggers/acme/desk/incident", json=SNOW, headers={"X-Choregos-Token": token}
+        "/api/v1/webhooks/triggers/acme/desk/incident", json=SNOW, headers={"X-Tranibor-Token": token}
     )
 
     assert wrong.status_code == 401 and none.status_code == 401
@@ -231,7 +231,7 @@ async def test_a_rotated_token_replaces_the_old_one(client: AsyncClient, admin: 
 
     assert (await _call(client, "incident", old, SNOW)).status_code == 401
     by_header = await client.post(
-        "/api/v1/webhooks/triggers/northwind/desk/incident", json=SNOW, headers={"X-Choregos-Token": new}
+        "/api/v1/webhooks/triggers/northwind/desk/incident", json=SNOW, headers={"X-Tranibor-Token": new}
     )
     assert by_header.status_code == 202, by_header.text
     # ADR 0226: the token under the header's new name.
@@ -364,7 +364,7 @@ async def test_a_payload_its_when_does_not_match_is_acknowledged_and_ignored(
 async def test_a_signed_trigger_takes_the_signature_and_not_the_token(
     client: AsyncClient, admin: str
 ) -> None:
-    """S56-04: `X-Choregos-Signature: sha256=<HMAC of the body>`, hex or base64; a token is refused."""
+    """S56-04: `X-Tranibor-Signature: sha256=<HMAC of the body>`, hex or base64; a token is refused."""
     import base64
     import hashlib
     import hmac
@@ -381,11 +381,11 @@ async def test_a_signed_trigger_takes_the_signature_and_not_the_token(
         return client.post(url, content=content, headers={"Content-Type": "application/json", **headers})
 
     by_token = await post({"Authorization": f"Bearer {minted['token']}"})
-    wrong = await post({"X-Choregos-Signature": "sha256=" + "0" * 64})
-    tampered = await post({"X-Choregos-Signature": f"sha256={mac.hexdigest()}"}, body + b" ")
-    by_hex = await post({"X-Choregos-Signature": f"sha256={mac.hexdigest()}"})
+    wrong = await post({"X-Tranibor-Signature": "sha256=" + "0" * 64})
+    tampered = await post({"X-Tranibor-Signature": f"sha256={mac.hexdigest()}"}, body + b" ")
+    by_hex = await post({"X-Tranibor-Signature": f"sha256={mac.hexdigest()}"})
     by_b64 = await post(
-        {"X-Choregos-Signature": "sha256=" + base64.b64encode(mac.digest()).decode(), "Idempotency-Key": "2"}
+        {"X-Tranibor-Signature": "sha256=" + base64.b64encode(mac.digest()).decode(), "Idempotency-Key": "2"}
     )
 
     assert by_token.status_code == 401 and wrong.status_code == 401 and tampered.status_code == 401
@@ -393,7 +393,7 @@ async def test_a_signed_trigger_takes_the_signature_and_not_the_token(
     assert by_b64.status_code == 202 and by_b64.json()["outcome"] == "created_work_item", by_b64.text
     rotated = (await _token(client, project, "signed"))["signing_secret"]
     assert rotated != minted["signing_secret"], "the signing secret changes with the token"
-    stale = await post({"X-Choregos-Signature": f"sha256={mac.hexdigest()}", "Idempotency-Key": "3"})
+    stale = await post({"X-Tranibor-Signature": f"sha256={mac.hexdigest()}", "Idempotency-Key": "3"})
     assert stale.status_code == 401
     # ADR 0226: the header's new name, checked the same way.
     fresh = hmac.new(rotated.encode(), body, hashlib.sha256)

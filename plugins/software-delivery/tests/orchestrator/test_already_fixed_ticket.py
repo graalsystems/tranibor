@@ -34,7 +34,7 @@ from tranibor_testkit.orchestrator import Fixture, recording_history, stage_resu
 pytestmark = pytest.mark.asyncio
 
 HISTORIES = pathlib.Path(__file__).resolve().parents[4] / "tests" / "replay" / "histories"
-MARKER = "<!-- choregos:already-fixed -->"
+MARKER = "<!-- tranibor:already-fixed -->"
 UNPROVEN = "the implementation changed nothing and the evidence does not prove the fix already exists"
 
 

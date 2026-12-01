@@ -300,7 +300,7 @@ def test_the_first_field_of_a_block_transition_does_not_move() -> None:
 
 
 #: A workflow written BEFORE #175: its effects are in the names (`pr_open`, `merged`, `deployed_prod`).
-FORMER = """apiVersion: choregos/v1
+FORMER = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: former, version: 1 }
 actors:

@@ -28,6 +28,6 @@ def test_a_group_with_another_word_before_it_is_bare_and_gives_nothing() -> None
 def test_a_namespaced_group_counts_for_its_organisation_under_both_names(prefix: str) -> None:
     carried = groups_for_org([f"{prefix}:acme:architects", f"{prefix}:other:auditors"], "acme")
     assert "architects" in carried
-    # An approval rule written with either prefix matches the person.
-    assert {"tranibor:acme:architects", "choregos:acme:architects"} <= carried
+    # An approval rule written with the new prefix matches the person (the former twin is not added).
+    assert "tranibor:acme:architects" in carried
     assert "auditors" not in carried, "another organisation's group is not this one's"

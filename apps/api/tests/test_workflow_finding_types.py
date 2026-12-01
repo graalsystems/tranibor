@@ -17,7 +17,7 @@ from httpx import AsyncClient
 from .kits.closed_runs import _stage_input, token_of
 
 WARRANTY = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: warranty-claims

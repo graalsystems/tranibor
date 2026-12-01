@@ -74,7 +74,7 @@ async def test_reading_an_issue_uses_v2_and_a_bearer_token() -> None:
                             {
                                 "id": "7",
                                 "author": {"name": "bot", "displayName": "Bot"},
-                                "body": "\\[choregos:status\\]\nall green",
+                                "body": "\\[tranibor:status\\]\nall green",
                             }
                         ]
                     },
@@ -85,7 +85,7 @@ async def test_reading_an_issue_uses_v2_and_a_bearer_token() -> None:
     item = await tracker(handler).fetch_item("BILL-42")
     assert item.body == "h1. Why\nThe total ignores them."
     assert item.url == f"{BASE}/browse/BILL-42"
-    assert item.comments[0].marker == "[tranibor:status]", "found under the former marker (ADR 0226)"
+    assert item.comments[0].marker == "[tranibor:status]"
     # A user is its login or key: no accountId exists on Data Center.
     assert item.fields["tracker"]["reporter"]["account_id"] == "JIRAUSER1"
 
@@ -115,7 +115,7 @@ async def test_the_status_comment_is_found_again_and_rewritten() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         calls.append((request.method, request.url.path))
         if request.method == "GET":
-            return httpx.Response(200, json={"comments": [{"id": "5", "body": "\\[choregos:status\\]\nold"}]})
+            return httpx.Response(200, json={"comments": [{"id": "5", "body": "\\[tranibor:status\\]\nold"}]})
         return httpx.Response(200, json={})
 
     await tracker(handler).upsert_status_comment("BILL-1", "new")
@@ -185,9 +185,10 @@ def test_webhook_signature_is_verified_and_cannot_be_downgraded() -> None:
     assert not t.verify_webhook(_signed(body, "other"), body)
     assert not t.verify_webhook(_signed(b"{}"), body)
     # A bad signature is not rescued by a correct shared-secret header.
-    assert not t.verify_webhook({**_signed(body, "other"), "X-Choregos-Secret": "s3cret"}, body)
+    assert not t.verify_webhook({**_signed(body, "other"), "X-Tranibor-Secret": "s3cret"}, body)
     # A DC without signing still works through the shared-secret header, as on Cloud.
-    assert t.verify_webhook({"x-choregos-secret": "s3cret"}, body)
+    assert t.verify_webhook({"x-tranibor-secret": "s3cret"}, body)
+    assert not t.verify_webhook({"x-choregos-secret": "s3cret"}, body), "removed in 0.32.0 (ADR 0226)"
     assert not t.verify_webhook({}, body)
 
 
@@ -211,7 +212,7 @@ def test_the_cloud_webhook_still_requires_its_header() -> None:
     cloud = JiraTracker(RestClient("https://x.atlassian.net"), "BILL", webhook_secret="s3cret")
     body = b"{}"
     assert not cloud.verify_webhook(_signed(body), body)  # a DC signature means nothing on Cloud
-    assert cloud.verify_webhook({"X-Choregos-Secret": "s3cret"}, body)
+    assert cloud.verify_webhook({"X-Tranibor-Secret": "s3cret"}, body)
 
 
 def test_the_builtin_builds_a_bearer_client_without_an_email() -> None:

@@ -299,13 +299,9 @@ class AgentSandboxExecutor:
             "env": dict(spec.env),
             "timeout_minutes": spec.timeout_minutes,
             "labels": {
-                **wire.labels_with_former(
-                    {
-                        wire.label("run-id", domain=False): spec.run_id,
-                        wire.label("project", domain=False): spec.project_slug,
-                        **spec.labels,
-                    }
-                ),
+                RUN_ID: spec.run_id,
+                wire.label("project", domain=False): spec.project_slug,
+                **spec.labels,
                 # On the claim too: the cap of each slot counts the claims of that slot (ADR 0332).
                 **queue_labels(spec),
             },
@@ -318,7 +314,7 @@ class AgentSandboxExecutor:
                 "name": name,
                 "namespace": spec.namespace,
                 "labels": {
-                    **wire.labels_with_former({RUN_ID: spec.run_id}),
+                    RUN_ID: spec.run_id,
                     QUEUED: queued,
                     **queue_labels(spec),
                 },

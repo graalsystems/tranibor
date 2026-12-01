@@ -51,7 +51,7 @@ async def _jira(client: AsyncClient, delivery: str, payload: dict[str, Any]) -> 
     response = await client.post(
         "/api/v1/webhooks/jira",
         json=payload,
-        headers={"X-Choregos-Secret": SECRET, "X-Atlassian-Webhook-Identifier": delivery},
+        headers={"X-Tranibor-Secret": SECRET, "X-Atlassian-Webhook-Identifier": delivery},
     )
     assert response.status_code == 202, response.text
 

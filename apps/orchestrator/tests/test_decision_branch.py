@@ -21,7 +21,7 @@ pytestmark = pytest.mark.asyncio
 
 HISTORIES = pathlib.Path(__file__).resolve().parents[3] / "tests" / "replay" / "histories"
 
-ROUTE = """apiVersion: choregos/v1
+ROUTE = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: route-by-decision, version: 1 }
 initial: inbox

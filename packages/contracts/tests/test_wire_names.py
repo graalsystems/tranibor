@@ -1,121 +1,137 @@
-"""The wire names and their former twins (ADR 0226, R7): read both, write the new one."""
+"""The wire names (ADR 0226). Round R7's window closed in 0.32.0: the former names are neither read nor
+written; what still reads a former `apiVersion` is `tranibor_contracts.recorded`."""
 
 from __future__ import annotations
 
 import pathlib
 
 import pytest
-from tranibor_contracts import wire
+from pydantic import ValidationError
+from tranibor_contracts import Policy, Workflow, recorded, wire
+from tranibor_contracts.open_lists import STORED
 
 
-def test_a_header_is_read_under_its_new_name_first_then_its_former_one() -> None:
+def test_a_header_is_read_under_its_new_name_only() -> None:
     assert wire.header("Secret") == "X-Tranibor-Secret"
-    assert wire.former_header("Secret") == "X-Choregos-Secret"
     assert wire.read_header({"x-tranibor-secret": "new", "x-choregos-secret": "old"}, "Secret") == "new"
-    assert wire.read_header({"X-Choregos-Secret": "old"}, "Secret") == "old"
-    assert wire.read_header({"X-Choregos-Secret": "old", "X-Tranibor-Secret": ""}, "Secret") == "old"
-    assert wire.read_header({}, "Secret") == ""
+    assert wire.read_header({"X-Choregos-Secret": "old"}, "Secret") == "", "the former name is not read"
+    assert wire.read_header({"X-Choregos-Secret": "old", "X-Tranibor-Secret": ""}, "Secret") == ""
     assert wire.read_header({}, "Secret", "none") == "none"
+    for gone in ("former_header", "both_headers", "with_twin_headers", "header_names"):
+        assert not hasattr(wire, gone), gone
 
 
-def test_a_header_sent_to_a_reader_of_either_name_carries_both() -> None:
-    assert wire.both_headers("Signature", "t=1,v1=ab") == {
-        "X-Tranibor-Signature": "t=1,v1=ab",
-        "X-Choregos-Signature": "t=1,v1=ab",
-    }
-    relayed = wire.with_twin_headers({"x-choregos-secret": "s", "X-Tranibor-Token": "t", "Accept": "*/*"})
-    lowered = {k.lower(): v for k, v in relayed.items()}
-    assert lowered == {
-        "x-choregos-secret": "s",
-        "x-tranibor-secret": "s",
-        "x-tranibor-token": "t",
-        "x-choregos-token": "t",
-        "accept": "*/*",
-    }
-    # A twin the sender set itself keeps its own value.
-    both = wire.with_twin_headers({"X-Tranibor-Secret": "a", "X-Choregos-Secret": "b"})
-    assert both == {"X-Tranibor-Secret": "a", "X-Choregos-Secret": "b"}
-
-
-def test_the_access_key_of_a_tool_is_read_under_either_name() -> None:
+def test_the_access_key_of_a_tool_is_read_under_its_new_name_only() -> None:
     assert wire.read_access({"x-tranibor-access": "write", "x-choregos-access": "read"}) == "write"
-    assert wire.read_access({"x-choregos-access": "approval"}) == "approval"
-    assert wire.read_access({}) is None
+    assert wire.read_access({"x-choregos-access": "approval"}) is None
+    assert wire.PLATFORM_KEY_PREFIXES == ("x-tranibor-",)
 
 
-def test_both_api_versions_are_the_platform_s() -> None:
-    assert wire.is_api_version("tranibor/v1") and wire.is_api_version("choregos/v1")
-    assert not wire.is_api_version("v1")
-    assert wire.is_kube_api_version("tranibor.dev/v1alpha1") and wire.is_kube_api_version(
-        "choregos.dev/v1alpha1"
-    )
+def test_only_the_new_api_versions_are_the_platform_s() -> None:
+    assert wire.is_api_version("tranibor/v1") and not wire.is_api_version("choregos/v1")
+    assert wire.is_kube_api_version("tranibor.dev/v1alpha1")
+    assert not wire.is_kube_api_version("choregos.dev/v1alpha1")
     assert wire.API_VERSION == "tranibor/v1" and wire.KUBE_API_VERSION == "tranibor.dev/v1alpha1"
 
 
-def test_labels_are_written_under_both_families_and_read_under_either() -> None:
-    written = wire.labels_with_former({"tranibor.dev/org": "acme", "tranibor/run-id": "r1", "app": "x"})
-    assert written == {
-        "tranibor.dev/org": "acme",
-        "choregos.dev/org": "acme",
-        "tranibor/run-id": "r1",
-        "choregos/run-id": "r1",
-        "app": "x",
+_WORKFLOW = {
+    "kind": "Workflow",
+    "metadata": {"name": "w", "version": 1},
+    "actors": {"owner": {"type": "human", "group": "po"}},
+    "states": {"inbox": {"display": "Inbox"}, "done": {"display": "Done", "terminal": True}},
+    "transitions": [{"id": "t1", "from": "inbox", "to": "done", "by": "owner"}],
+}
+
+
+def test_a_document_sent_under_the_former_api_version_is_refused() -> None:
+    with pytest.raises(ValidationError, match="tranibor/v1"):
+        Workflow.model_validate({**_WORKFLOW, "apiVersion": "choregos/v1"})
+    with pytest.raises(ValidationError, match="tranibor/v1"):
+        Policy.model_validate({"apiVersion": "choregos/v1", "metadata": {"name": "p", "version": 1}})
+
+
+def test_a_stored_or_recorded_document_under_the_former_api_version_is_still_read() -> None:
+    """A stored workflow version is never rewritten (a work item pins its digest), and a running workflow's
+    history carries its definition as it was written: the interpreter reads both in the stored context."""
+    stored = Workflow.model_validate({**_WORKFLOW, "apiVersion": "choregos/v1"}, context={STORED: True})
+    assert stored.apiVersion == "tranibor/v1"
+    policy = Policy.model_validate(
+        {"apiVersion": "choregos/v1", "metadata": {"name": "p", "version": 1}}, context={STORED: True}
+    )
+    assert policy.apiVersion == "tranibor/v1"
+    assert recorded.fold_api_version({"apiVersion": "choregos/v1", "kind": "Plugin"}) == {
+        "apiVersion": "tranibor/v1",
+        "kind": "Plugin",
     }
-    assert wire.read_label({"choregos.dev/org": "old"}, "org") == "old"
+    assert recorded.fold_api_version({"apiVersion": "v2"}) == {"apiVersion": "v2"}
+
+
+def test_labels_are_read_under_the_new_family_only() -> None:
+    assert wire.read_label({"choregos.dev/org": "old"}, "org") is None
     assert wire.read_label({"tranibor.dev/org": "new", "choregos.dev/org": "old"}, "org") == "new"
-    assert wire.read_label({"choregos/run-id": "r"}, "run-id", domain=False) == "r"
+    assert wire.read_label({"choregos/run-id": "r"}, "run-id", domain=False) is None
+    assert wire.read_label({"tranibor/run-id": "r"}, "run-id", domain=False) == "r"
     assert wire.read_label(None, "org") is None
 
 
-def test_a_group_is_namespaced_under_either_prefix() -> None:
+def test_a_group_is_emitted_new_only_and_still_read_under_the_former_prefix() -> None:
+    """The platform's own producers emit `tranibor:` only since 0.32.0; the former prefix is still read,
+    because the chart's embedded identity provider imported its realm's groups under it (stored state)."""
     assert wire.group("acme", "architects") == "tranibor:acme:architects"
     assert wire.group_org_and_name("tranibor:acme:architects") == ("acme", "architects")
     assert wire.group_org_and_name("choregos:acme:architects") == ("acme", "architects")
     assert wire.group_org_and_name("architects") is None
     assert wire.group_org_and_name("tranibor:acme") is None
     assert wire.strip_group_prefix("choregos:acme:x") == "acme:x"
+    assert not hasattr(wire, "group_names"), "nothing emits the former prefix any more"
 
 
-def test_a_cookie_is_read_under_its_new_name_then_its_former_one() -> None:
+def test_the_embedded_identity_provider_still_names_its_groups_under_the_former_prefix() -> None:
+    """The reason the former group prefix is still read: when the chart's realm says `tranibor:`, and the
+    realms already imported are migrated, `GROUP_PREFIXES` can lose its former entry."""
+    realm = (
+        pathlib.Path(__file__).resolve().parents[3]
+        / "charts/tranibor/charts/keycloak/templates/keycloak.yaml"
+    )
+    assert 'printf "choregos:%s:%s"' in realm.read_text(encoding="utf-8")
+    assert wire.GROUP_PREFIXES == ("tranibor:", "choregos:")
+
+
+def test_a_cookie_has_its_new_name_only() -> None:
     assert wire.cookie("session") == "tranibor_session"
-    assert wire.read_cookie({"tranibor_session": "n", "choregos_session": "o"}, "session") == ("n", False)
-    assert wire.read_cookie({"choregos_session": "o"}, "session") == ("o", True)
-    assert wire.read_cookie({}, "session") == (None, False)
+    for gone in ("former_cookie", "read_cookie", "cookie_names"):
+        assert not hasattr(wire, gone), gone
 
 
-def test_a_marker_is_written_new_and_found_under_either_name() -> None:
+def test_a_marker_is_written_and_found_under_its_new_name_only() -> None:
     assert wire.marker("origin") == "<!-- tranibor:origin -->"
     assert wire.marker("status", html=False) == "[tranibor:status]"
-    assert wire.has_marker("x <!-- choregos:origin --> y", "origin")
+    assert not wire.has_marker("x <!-- choregos:origin --> y", "origin")
     assert wire.has_marker("<!-- tranibor:origin -->", "origin")
     assert not wire.has_marker("<!-- tranibor:delivered -->", "origin")
     assert not wire.has_marker(None, "origin")
-    assert wire.has_marker("[choregos:status] text", "status", html=False)
+    assert not wire.has_marker("[choregos:status] text", "status", html=False)
+    assert wire.carries_marker("x\n<!-- tranibor:status -->\nnew", "<!-- tranibor:status -->")
+    assert not wire.carries_marker("x\n<!-- choregos:status -->\nold", "<!-- tranibor:status -->")
+    assert not wire.carries_marker(None, "<!-- tranibor:status -->")
+    assert wire.ANY_MARKER.search("<!-- tranibor:human -->")
+    assert not wire.ANY_MARKER.search("<!-- choregos:human -->")
 
 
-def test_the_platform_s_own_groups_are_emitted_under_both_prefixes_for_the_window() -> None:
-    assert wire.group_names("acme", "architects") == ("tranibor:acme:architects", "choregos:acme:architects")
-
-
-def test_the_schemas_accept_both_api_versions_and_name_themselves_tranibor() -> None:
+def test_the_schemas_accept_the_new_api_version_only_and_name_themselves_tranibor() -> None:
     from tranibor_contracts import load_schema
 
     for name in ("workflow", "policy", "plugin", "plugin-index", "template", "assistant"):
         schema = load_schema(f"{name}.schema.json")
         assert schema["$id"].startswith(wire.SCHEMA_ID_BASE), name
-        assert set(schema["properties"]["apiVersion"]["enum"]) == set(wire.API_VERSIONS), name
+        assert schema["properties"]["apiVersion"]["const"] == wire.API_VERSION, name
 
 
-def test_a_whole_marker_has_two_forms_and_is_found_under_either() -> None:
-    assert wire.marker_twins("<!-- tranibor:status -->") == (
-        "<!-- tranibor:status -->",
-        "<!-- choregos:status -->",
-    )
-    assert wire.marker_twins("[choregos:3fa2]") == ("[tranibor:3fa2]", "[choregos:3fa2]")
-    assert wire.marker_twins("plain") == ("plain",)
-    assert wire.carries_marker("x\n<!-- choregos:status -->\nold", "<!-- tranibor:status -->")
-    assert not wire.carries_marker("<!-- tranibor:human -->", "<!-- tranibor:status -->")
-    assert not wire.carries_marker(None, "<!-- tranibor:status -->")
+def test_the_a2a_extension_and_the_robots_tokens_are_the_new_ones_only() -> None:
+    assert wire.A2A_SKILL_FIELDS_EXTENSION == "https://tranibor.dev/a2a/extensions/skill-fields/v1"
+    assert wire.ROBOTS_TOKENS == ("TraniborKnowledge", "Tranibor")
+    for gone in ("A2A_SKILL_FIELDS_EXTENSIONS", "FORMER_ROBOTS_TOKENS", "FORMER_PROBLEM_BASE"):
+        assert not hasattr(wire, gone), gone
 
 
 # ─── round R9c: what the product shows, posts and loads (ADR 0226) ──────────────────────────────────

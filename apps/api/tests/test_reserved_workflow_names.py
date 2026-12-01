@@ -14,7 +14,7 @@ from httpx import AsyncClient
 
 
 def _workflow(name: str) -> str:
-    return f"""apiVersion: choregos/v1
+    return f"""apiVersion: tranibor/v1
 kind: Workflow
 metadata: {{name: {name}, version: 1}}
 actors:

@@ -31,6 +31,6 @@ async def test_a_body_that_is_not_a_json_object_is_refused(
     sent = await client.post(
         f"/api/v1/webhooks/{sink}",
         content=body,
-        headers={"x-choregos-secret": SECRET, "ce-id": f"bad-{body!r}", "ce-type": "x"},
+        headers={"x-tranibor-secret": SECRET, "ce-id": f"bad-{body!r}", "ce-type": "x"},
     )
     assert sent.status_code == 400, sent.text

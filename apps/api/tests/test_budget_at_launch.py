@@ -6,7 +6,7 @@ from typing import Any
 
 from httpx import AsyncClient
 
-WITH_BUDGET = """apiVersion: choregos/v1
+WITH_BUDGET = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: {name: capped, version: 1}
 actors:

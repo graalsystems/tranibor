@@ -1315,8 +1315,8 @@ export type PluginIndexRelease = {
 
 /** A plugin source's index, index.yaml: name → versions → where and what (ADR 0093). */
 export type PluginIndex = {
-  /** `tranibor/v1`; the former `choregos/v1` is read until 0.32.0 (ADR 0226) */
-  apiVersion: "tranibor/v1" | "choregos/v1";
+  /** `tranibor/v1`; the former `choregos/v1` is refused since 0.32.0 (ADR 0226) */
+  apiVersion: "tranibor/v1";
   kind: "PluginIndex";
   plugins: {
     [key: string]: {
@@ -1635,8 +1635,8 @@ export type PluginGlob = string;
 
 /** A plugin's manifest, plugin.yaml at the root of its directory (ADR 0093). */
 export type Plugin = {
-  /** `tranibor/v1`; the former `choregos/v1` is read until 0.32.0 (ADR 0226) */
-  apiVersion: "tranibor/v1" | "choregos/v1";
+  /** `tranibor/v1`; the former `choregos/v1` is refused since 0.32.0 (ADR 0226) */
+  apiVersion: "tranibor/v1";
   kind: "Plugin";
   metadata: {
     /** unique within a source */
@@ -1716,8 +1716,8 @@ export type PolicyApprovalRule = {
 
 /** A project's policy: budgets, approvals, attempts, scope, sandbox, findings. */
 export type Policy = {
-  /** `tranibor/v1`; the former `choregos/v1` is read until 0.32.0 (ADR 0226) */
-  apiVersion: "tranibor/v1" | "choregos/v1";
+  /** `tranibor/v1`; the former `choregos/v1` is refused since 0.32.0 (ADR 0226) */
+  apiVersion: "tranibor/v1";
   kind: "Policy";
   metadata: {
     name: string;
@@ -2010,7 +2010,7 @@ export type Project = {
     when?: {
       [key: string]: string | Array<string>;
     };
-    /** `token`: the bearer token; `signature`: `X-Tranibor-Signature: sha256=<HMAC-SHA256 of the body>` (or the former `X-Choregos-Signature`) keyed by the signing secret (S56-04). */
+    /** `token`: the bearer token; `signature`: `X-Tranibor-Signature: sha256=<HMAC-SHA256 of the body>` keyed by the signing secret (S56-04). */
     auth?: "token" | "signature";
     /** A member's e-mail: each work item the trigger opens is born offered to them, never accepted (ADR 0247 §7). An address that names nobody who may hold the item gives an item nobody holds, and the call's outcome is `responsible_not_offered`. */
     responsible?: string | null;
@@ -2939,8 +2939,8 @@ export type StageResult = {
 
 /** A stack template's manifest (docs/plan/03 §3.2). */
 export type Template = {
-  /** `tranibor/v1`; the former `choregos/v1` is read until 0.32.0 (ADR 0226) */
-  apiVersion: "tranibor/v1" | "choregos/v1";
+  /** `tranibor/v1`; the former `choregos/v1` is refused since 0.32.0 (ADR 0226) */
+  apiVersion: "tranibor/v1";
   kind: "Template";
   metadata: {
     name: string;
@@ -3499,8 +3499,8 @@ export type WorkflowDecisionQuestion = {
 
 /** Choregos workflow DSL: a declarative state machine per project (docs/plan/01 §1.4). */
 export type Workflow = {
-  /** `tranibor/v1`; the former `choregos/v1` is read until 0.32.0 (ADR 0226) */
-  apiVersion: "tranibor/v1" | "choregos/v1";
+  /** `tranibor/v1`; the former `choregos/v1` is refused since 0.32.0 (ADR 0226) */
+  apiVersion: "tranibor/v1";
   kind: "Workflow";
   metadata: {
     name: WorkflowSlug;

@@ -96,7 +96,7 @@ def _parsed(text: str) -> Workflow | None:
     """The engine's reading of a YAML, once per text (S55-04): the library re-parsed every core, template,
     plugin and shared workflow on every listing. The text is the key, so an edited file is read again."""
     try:
-        workflow, report = parse_workflow(text, strict=False)
+        workflow, report = parse_workflow(text, strict=False, recorded=True)
     except (WorkflowInvalid, yaml.YAMLError):
         return None
     if workflow is None or report is None or not report.valid:

@@ -77,7 +77,7 @@ async def test_without_a_resolver_every_host_is_the_instance(client: AsyncClient
     extensions.declare_theme_provider(lambda session, org: sample(id=org or "instance"))
     response = await client.get("/api/v1/theme", headers={"Host": "agentic.client.com"})
     assert response.json()["id"] == "instance"
-    assert "x-choregos-host-org" not in response.headers
+    assert "x-tranibor-host-org" not in response.headers
 
 
 async def test_a_host_an_organisation_owns_serves_that_organisations_theme(client: AsyncClient) -> None:
@@ -85,8 +85,8 @@ async def test_a_host_an_organisation_owns_serves_that_organisations_theme(clien
     response = await client.get("/api/v1/theme", headers={"Host": "agentic.client.com"})
     assert response.status_code == 200
     assert response.json()["id"] == "acme"
-    assert response.headers["x-choregos-host-org"] == "acme"
-    assert response.headers["x-choregos-theme"] == "provided"
+    assert response.headers["x-tranibor-host-org"] == "acme"
+    assert response.headers["x-tranibor-theme"] == "provided"
     assert hosts.themed == ["acme"]
 
 
@@ -116,7 +116,7 @@ async def test_an_unknown_host_keeps_the_requested_organisation_or_the_instance(
         "/api/v1/theme", params={"org": "other"}, headers={"Host": "console.example.com"}
     )
     assert remembered.json()["id"] == "other"
-    assert "x-choregos-host-org" not in remembered.headers
+    assert "x-tranibor-host-org" not in remembered.headers
     plain = await client.get("/api/v1/theme", headers={"Host": "console.example.com"})
     assert plain.json()["id"] == "instance"
     assert hosts.themed == ["other", None]
@@ -135,7 +135,7 @@ async def test_a_resolver_answer_that_is_not_a_slug_is_no_organisation(client: A
     hosts = _plug({"agentic.client.com": "../Admin"})
     response = await client.get("/api/v1/theme", headers={"Host": "agentic.client.com"})
     assert response.json()["id"] == "instance"
-    assert "x-choregos-host-org" not in response.headers
+    assert "x-tranibor-host-org" not in response.headers
     assert hosts.themed == [None]
 
 
@@ -169,7 +169,7 @@ async def test_a_host_resolver_alone_still_names_the_organisation(client: AsyncC
     declare_host_resolver(lambda session, host: "acme")
     response = await client.get("/api/v1/theme", headers={"Host": "agentic.client.com"})
     assert response.json()["id"] == "default"
-    assert response.headers["x-choregos-host-org"] == "acme"
+    assert response.headers["x-tranibor-host-org"] == "acme"
 
 
 async def test_the_answer_varies_with_the_host(client: AsyncClient) -> None:

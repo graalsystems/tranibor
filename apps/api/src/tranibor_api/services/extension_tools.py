@@ -16,8 +16,11 @@ from ..errors import ApiError, conflict
 
 #: The platform's own key on an entry of the run's tool list (ADR 0122): what a call does. The run's
 #: tool server does not list it to the model, which reads it in the description and `readOnlyHint`.
-#: `x-tranibor-access`; the former `x-choregos-access` is read and listed too (ADR 0226).
+#: `x-tranibor-access`.
 ACCESS_KEY = wire.ACCESS_KEY
+#: The key's former name (ADR 0226, R7): read until 0.32.0, refused since. A tool that still declares it
+#: is refused rather than taken for a `write` (or a `read`): an `approval` it declares must not be lost.
+REMOVED_ACCESS_KEY = "x-choregos-access"
 ACCESSES = ("read", "write", "approval")
 
 
@@ -66,12 +69,19 @@ def extension_result_cap(plugin: str, tool: dict[str, Any]) -> int | None:
 
 
 def extension_access(plugin: str, tool: dict[str, Any]) -> str:
-    """What calling an extension's tool does (ADR 0122): the `x-tranibor-access` (or the former
-    `x-choregos-access`) it declares beside
-    its `name` (`read`, `write`, `approval` — a call that proposes what a person decides), else `read`
-    when it is annotated `readOnlyHint: true`, else `write`: the platform does not know what it does,
-    and MCP's own default is not read-only. Any other declaration is an extension bug, refused when
-    the tools are listed, as a bad `result_max_bytes` is."""
+    """What calling an extension's tool does (ADR 0122): the `x-tranibor-access` it declares beside its
+    `name` (`read`, `write`, `approval` — a call that proposes what a person decides), else `read` when it
+    is annotated `readOnlyHint: true`, else `write`: the platform does not know what it does, and MCP's own
+    default is not read-only. Any other declaration is an extension bug, refused when the tools are
+    listed, as a bad `result_max_bytes` is; so is the key's former name, `x-choregos-access`."""
+    if REMOVED_ACCESS_KEY in tool:
+        raise ApiError(
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+            "Plugin tool refused",
+            f"tool `{tool.get('name')}` of the plugin `{plugin}` declares {REMOVED_ACCESS_KEY}, a name"
+            " removed"
+            f" in 0.32.0 (ADR 0226): it declares {ACCESS_KEY}",
+        )
     declared = wire.read_access(tool)
     if declared is not None:
         if declared not in ACCESSES:

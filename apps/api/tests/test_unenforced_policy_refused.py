@@ -9,7 +9,7 @@ import pytest
 from httpx import AsyncClient
 
 PROMISING_POLICY = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Policy
 metadata: { name: promising, version: 1 }
 delivery:
@@ -18,7 +18,7 @@ delivery:
 """
 
 WORKFLOW_WITH_REVIEW_HUMANS = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: stored, version: 1 }
 actors:

@@ -21,7 +21,7 @@ KB = f"{ORG}/knowledge"
 REPO = "https://github.com/acme/billing.git"
 
 MANIFEST: dict[str, Any] = {
-    "apiVersion": "choregos/v1",
+    "apiVersion": "tranibor/v1",
     "kind": "Template",
     "metadata": {"name": "kb-flow", "version": "1.0.0", "display": "KB flow"},
     "requires": {"connectors": {}},

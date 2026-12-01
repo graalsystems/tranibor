@@ -20,7 +20,7 @@ from .kits.approvals import _decide, graph  # noqa: F401 - `graph` is a fixture
 
 ORG = "/api/v1/orgs/northwind"
 GRANT = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: grant

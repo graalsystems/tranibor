@@ -53,7 +53,7 @@ def plug_in():
     step_effect("open_bridge", gesture="opens a bridge", when=ENTERED, plugin="itsm", execute=open_bridge)
 """
 
-DESK = """apiVersion: choregos/v1
+DESK = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: incident-desk, version: 1 }
 initial: inbox

@@ -25,7 +25,9 @@ CASES = yaml.safe_load((TEMPLATE / "evals" / "cases.yaml").read_text(encoding="u
 def _gates(transition_id: str, workflow_file: str = "campaign.yaml") -> list[tuple[str, dict[str, Any]]]:
     from tranibor_core.dsl import parse_workflow
 
-    workflow, report = parse_workflow((TEMPLATE / "workflows" / workflow_file).read_text(encoding="utf-8"))
+    workflow, report = parse_workflow(
+        (TEMPLATE / "workflows" / workflow_file).read_text(encoding="utf-8"), recorded=True
+    )
     assert workflow is not None, report
     (transition,) = [t for t in workflow.transitions if t.id == transition_id]
     return [(g.name, dict(g.params or {})) for g in transition.gates]

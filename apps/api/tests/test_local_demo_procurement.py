@@ -34,7 +34,7 @@ EMAIL = "admin@choregos.local"
 FIXTURES = pathlib.Path(__file__).resolve().parents[3] / "plugins" / "procurement" / "tests" / "fixtures"
 
 PLUGIN = """\
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Plugin
 metadata:
   name: procurement
@@ -52,7 +52,7 @@ contents:
 """
 
 TEMPLATE = """\
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Template
 metadata:
   name: procurement-sourcing
@@ -71,7 +71,7 @@ steps: []
 """
 
 WORKFLOW = """\
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: offer-comparison

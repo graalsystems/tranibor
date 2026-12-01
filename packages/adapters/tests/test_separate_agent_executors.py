@@ -84,12 +84,16 @@ async def _render() -> dict[str, Any]:
 
 #: The labels born after ADR 0226 (ADR 0332: the queue's class and slot): no former twin, set aside too.
 _NEW_ONLY = {ADMISSION, SLOT}
+#: The run's labels round R7 writes under the new key alone since 0.34.0.
+_R7 = {"tranibor/run-id", "tranibor/project"}
 
 
 def _without_the_new_label_family(value: Any) -> Any:
     """The rendering as it was before ADR 0226: each `tranibor/*` label it still writes beside its former
     `choregos/*` twin (same value, checked here) is set aside, and so are the labels that never had one. The
-    run pod's own labels and account have one name since 0.34.0 (R9b): the fixture holds them under it."""
+    run pod's own labels and account have one name since 0.34.0 (R9b): the fixture holds them under it. A
+    run's `run-id` and `project`, written alone since 0.34.0 (R7), are read back under the former key they
+    had then (`_R7`)."""
     if isinstance(value, dict):
         kept = {}
         for key, item in value.items():
@@ -98,6 +102,9 @@ def _without_the_new_label_family(value: Any) -> Any:
             twin = "choregos/" + key.removeprefix("tranibor/") if isinstance(key, str) else ""
             if isinstance(key, str) and key.startswith("tranibor/") and twin in value:
                 assert value[twin] == item, key
+                continue
+            if key in _R7:
+                kept[twin] = _without_the_new_label_family(item)
                 continue
             kept[key] = _without_the_new_label_family(item)
         return kept

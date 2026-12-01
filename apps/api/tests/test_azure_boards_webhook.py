@@ -108,13 +108,13 @@ async def test_a_delivery_needs_the_shared_secret_in_basic_auth_or_a_header(
     client: AsyncClient, admin: str
 ) -> None:
     body = payload(1, "Billing", "acme")
-    for headers in (basic("wrong"), {"X-Choregos-Secret": "wrong"}, {}):
+    for headers in (basic("wrong"), {"X-Tranibor-Secret": "wrong"}, {}):
         refused = await client.post("/api/v1/webhooks/azure-boards", json=body, headers=headers)
         assert refused.status_code == 401, headers
     assert (await _deliver(client, body, basic(SECRET)))["accepted"] is True
     assert (
         await _deliver(
-            client, payload(1, "Billing", "acme", notification="n-2"), {"X-Choregos-Secret": SECRET}
+            client, payload(1, "Billing", "acme", notification="n-2"), {"X-Tranibor-Secret": SECRET}
         )
     )["accepted"] is True
 

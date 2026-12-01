@@ -192,7 +192,7 @@ async def test_second_ecosystem_is_cleanly_refused_until_it_is_enabled(platform:
     from tranibor_api.config import get_settings
 
     secret = get_settings().generic_webhook_secret
-    for source, header in (("jira", "X-Choregos-Secret"), ("gitlab", "X-Gitlab-Token")):
+    for source, header in (("jira", "X-Tranibor-Secret"), ("gitlab", "X-Gitlab-Token")):
         response = await platform.client.post(
             f"/api/v1/webhooks/{source}",
             content=b'{"event": "test"}',
@@ -204,6 +204,6 @@ async def test_second_ecosystem_is_cleanly_refused_until_it_is_enabled(platform:
     refused = await platform.client.post(
         "/api/v1/webhooks/jira",
         content=b"{}",
-        headers={"X-Choregos-Secret": "wrong", "content-type": "application/json"},
+        headers={"X-Tranibor-Secret": "wrong", "content-type": "application/json"},
     )
     assert refused.status_code == 401

@@ -13,7 +13,7 @@ from .kits.human_actor import _decide, _member
 
 GROUP = "release-captains"
 WORKFLOW = f"""
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: release

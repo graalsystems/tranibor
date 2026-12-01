@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 from httpx import AsyncClient
 
-ARRIVAL = """apiVersion: choregos/v1
+ARRIVAL = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: arrival, version: 1 }
 actors:

@@ -23,11 +23,11 @@ describe("the remembered organisation (S42-13)", () => {
     expect(document.cookie).toContain("tranibor_org=acme-labs");
   });
 
-  it("clears the cookie's former name when it writes the new one (ADR 0226)", () => {
+  it("no longer touches the cookie's former name (ADR 0226, R7: removed in 0.32.0)", () => {
     document.cookie = "choregos_org=old-org; Path=/";
     rememberOrgCookie("acme-labs");
     expect(document.cookie).toContain("tranibor_org=acme-labs");
-    expect(document.cookie).not.toContain("choregos_org");
+    expect(document.cookie).toContain("choregos_org=old-org");
   });
 
   it("reads the choice kept in the browser, validated", () => {

@@ -29,7 +29,7 @@ AWAITED = "awaited_event"
 STILL_TRUE = "still_true"
 
 WORKFLOW = f"""\
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: reread-after-wait

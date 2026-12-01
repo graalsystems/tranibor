@@ -19,7 +19,9 @@ from .content import TEMPLATE
 def _workflow(name: str) -> Any:
     from tranibor_core.dsl import parse_workflow
 
-    workflow, report = parse_workflow((TEMPLATE / "workflows" / f"{name}.yaml").read_text(encoding="utf-8"))
+    workflow, report = parse_workflow(
+        (TEMPLATE / "workflows" / f"{name}.yaml").read_text(encoding="utf-8"), recorded=True
+    )
     assert workflow is not None, report
     return workflow
 

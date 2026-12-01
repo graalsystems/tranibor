@@ -73,7 +73,7 @@ AUDIT_RECENT: Final = 20
 #: How many waiting requests of the organisation are examined for the person: the oldest beyond are not.
 PENDING_SCAN: Final = 500
 #: The prefixes of an identity provider's group namespaced for an organisation (`tranibor:<org>:<group>`,
-#: or the former `choregos:<org>:<group>`).
+#: or the former one the chart's embedded identity provider still sends, `wire.GROUP_PREFIXES`).
 _PREFIXES = wire.GROUP_PREFIXES
 
 

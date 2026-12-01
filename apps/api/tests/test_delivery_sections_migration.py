@@ -42,7 +42,7 @@ PLAIN_PROJECT = {"slug": "hr", "org": "acme"}
 
 #: A policy as people write it: block style, comments, a train, the diff bounds and a merge rule.
 BLOCK_POLICY = """# The team's policy.
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Policy
 metadata:
   name: team
@@ -64,7 +64,7 @@ release_train:
     approval: { group: release-captains, required: true }
 """
 FLOW_POLICY = (
-    "{apiVersion: choregos/v1, kind: Policy, metadata: {name: solo, version: 1}, "
+    "{apiVersion: tranibor/v1, kind: Policy, metadata: {name: solo, version: 1}, "
     "scope: {max_diff_files: 9}}\n"
 )
 

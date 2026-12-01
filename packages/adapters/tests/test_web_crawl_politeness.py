@@ -58,7 +58,7 @@ async def test_the_crawl_waits_between_pages_for_the_organisations_rate() -> Non
 
 async def test_the_crawl_waits_for_the_longer_of_crawl_delay_and_the_rate() -> None:
     sleeps: list[float] = []
-    robots = "User-agent: ChoregosKnowledge\nCrawl-delay: 7\n"
+    robots = "User-agent: TraniborKnowledge\nCrawl-delay: 7\n"
     await _crawl(_site(robots), sleeps, per_host_per_minute=60).changes(None)
     assert sleeps == [7.0, 7.0, 7.0]
     sleeps.clear()
@@ -82,26 +82,32 @@ async def test_a_429_stops_the_crawl_and_forbids_every_deletion() -> None:
 
 async def test_the_platforms_user_agent_is_sent_and_the_platforms_robots_token_obeyed() -> None:
     seen: list[httpx.Request] = []
-    agent = "Choregos/9.9 (+https://ops.example.com/contact)"
-    robots = "User-agent: Choregos\nDisallow: /guide/p2.html\n"
+    agent = "Tranibor/9.9 (+https://ops.example.com/contact)"
+    robots = "User-agent: Tranibor\nDisallow: /guide/p2.html\n"
     changes = await _crawl(_site(robots, seen=seen), [], user_agent=agent).changes(None)
     assert {r.headers["user-agent"] for r in seen} == {agent}
     assert f"{ROOT}p2.html" not in [i.ref for i in changes.items]
     assert f"{ROOT}p1.html" in [i.ref for i in changes.items]
 
 
-async def test_the_default_user_agent_names_both_tokens() -> None:
-    """ADR 0226: the new product token, and the former one a site may key on beside it."""
+async def test_the_default_user_agent_names_the_new_token_only() -> None:
+    """ADR 0226, R7: the former product token is not sent since 0.32.0."""
     seen: list[httpx.Request] = []
     await _crawl(_site(seen=seen), []).changes(None)
-    assert {r.headers["user-agent"] for r in seen} == {
-        "TraniborKnowledge/1.0 ChoregosKnowledge/1.0 (+https://tranibor.dev)"
-    }
+    assert {r.headers["user-agent"] for r in seen} == {"TraniborKnowledge/1.0 (+https://tranibor.dev)"}
 
 
-@pytest.mark.parametrize("token", ["Tranibor", "TraniborKnowledge", "Choregos", "ChoregosKnowledge"])
-async def test_the_robots_rules_of_either_name_are_obeyed(token: str) -> None:
+@pytest.mark.parametrize("token", ["Tranibor", "TraniborKnowledge"])
+async def test_the_robots_rules_of_the_new_names_are_obeyed(token: str) -> None:
     robots = f"User-agent: {token}\nDisallow: /guide/p2.html\n"
     changes = await _crawl(_site(robots), []).changes(None)
     assert f"{ROOT}p2.html" not in [i.ref for i in changes.items]
     assert f"{ROOT}p1.html" in [i.ref for i in changes.items]
+
+
+@pytest.mark.parametrize("token", ["Choregos", "ChoregosKnowledge"])
+async def test_the_robots_rules_of_the_former_names_apply_no_more(token: str) -> None:
+    """ADR 0226, R7: the former tokens are not honoured since 0.32.0."""
+    robots = f"User-agent: {token}\nDisallow: /guide/p2.html\n"
+    changes = await _crawl(_site(robots), []).changes(None)
+    assert f"{ROOT}p2.html" in [i.ref for i in changes.items]

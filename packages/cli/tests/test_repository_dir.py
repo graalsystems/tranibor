@@ -12,7 +12,7 @@ import pytest
 from tranibor_core.repository_dir import DIRECTORIES, former_file, repository_file
 from typer.testing import CliRunner
 
-WORKFLOW = """apiVersion: choregos/v1
+WORKFLOW = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: {name: NAME, version: 1}
 actors:

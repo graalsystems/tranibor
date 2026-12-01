@@ -13,7 +13,7 @@ from httpx import Response
 from typer.testing import CliRunner
 
 API = "http://api.test"
-ONBOARDING = """apiVersion: choregos/v1
+ONBOARDING = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: {name: onboarding, version: 1}
 actors:

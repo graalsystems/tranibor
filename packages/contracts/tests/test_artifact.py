@@ -114,7 +114,7 @@ def test_the_workflow_schema_knows_every_type() -> None:
 
 def _workflow(attachments: object) -> dict[str, object]:
     return {
-        "apiVersion": "choregos/v1",
+        "apiVersion": "tranibor/v1",
         "kind": "Workflow",
         "metadata": {"name": "t", "version": 1, "attachments": attachments},
         "actors": {"owner": {"type": "human", "group": "po"}},

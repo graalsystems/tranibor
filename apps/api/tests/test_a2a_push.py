@@ -96,7 +96,7 @@ async def _config(task_id: str) -> Any:
 
 def _signed_by(request: httpx.Request, secret: str) -> bool:
     # ADR 0226: the signature under its new name, and the same value under the former one.
-    assert request.headers["x-tranibor-signature"] == request.headers["x-choregos-signature"]
+    assert "x-choregos-signature" not in request.headers, "the new name only since 0.32.0 (ADR 0226, R7)"
     stamp, signature = (part.split("=", 1)[1] for part in request.headers["x-tranibor-signature"].split(","))
     expected = hmac.new(secret.encode(), stamp.encode() + b"." + request.content, hashlib.sha256)
     return hmac.compare_digest(signature, expected.hexdigest())
@@ -180,7 +180,7 @@ async def test_a_notification_is_signed_carries_the_event_id_and_ends_with_the_t
     (call,) = receiver.calls
     assert call.url == HOOK
     assert call.headers["x-a2a-notification-token"] == "partner-check"
-    assert call.headers["x-choregos-event-id"] == call.headers["idempotency-key"] == first
+    assert call.headers["x-tranibor-event-id"] == call.headers["idempotency-key"] == first
     assert call.headers["x-tranibor-event-id"] == first
     assert _signed_by(call, secret)
     assert not _signed_by(call, "another-secret")
@@ -193,7 +193,7 @@ async def test_a_notification_is_signed_carries_the_event_id_and_ends_with_the_t
 
     done = await _happen(task["id"], state="done")
     assert len(await deliver_pending()) == 1
-    assert receiver.calls[-1].headers["x-choregos-event-id"] == done
+    assert receiver.calls[-1].headers["x-tranibor-event-id"] == done
     assert json.loads(receiver.calls[-1].content)["status"]["state"] == "completed"
     await _happen(task["id"])
     assert await deliver_pending() == []  # the final state was delivered: the registration ended
@@ -221,7 +221,7 @@ async def test_a_failed_call_is_sent_again_with_the_same_event_id(
         await session.execute(update(A2aPushConfig).values(next_attempt_at=None))
     receiver.status = 200
     assert len(await deliver_pending()) == 1
-    assert [c.headers["x-choregos-event-id"] for c in receiver.calls] == [event, event]
+    assert [c.headers["x-tranibor-event-id"] for c in receiver.calls] == [event, event]
     assert (await _config(task["id"])).cursor_event_id == event
 
 

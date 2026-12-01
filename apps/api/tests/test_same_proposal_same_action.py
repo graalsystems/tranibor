@@ -78,7 +78,7 @@ async def test_the_same_call_under_approval_proposes_one_action(
 
     first = await client.post(TOOL, headers=headers, json=change)
     again = await client.post(TOOL, headers=headers, json=change)
-    script = await client.post(TOOL, headers={**headers, "X-Choregos-Tool-Origin": "script"}, json=change)
+    script = await client.post(TOOL, headers={**headers, "X-Tranibor-Tool-Origin": "script"}, json=change)
     other = await client.post(TOOL, headers=headers, json={**change, "changes": {"destination_port": "9444"}})
 
     for answer in (first, again, script, other):

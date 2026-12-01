@@ -10,7 +10,7 @@ from typing import Any
 from httpx import AsyncClient
 
 WORKFLOW = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: release

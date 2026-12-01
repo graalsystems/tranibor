@@ -53,7 +53,7 @@ RUN_TOOLS = [
         "description": f"[pfsense] {operation.replace('_', ' ').capitalize()}.",
         "inputSchema": {"type": "object"},
         "annotations": {"readOnlyHint": True},
-        "x-choregos-access": "read",
+        "x-tranibor-access": "read",
     }
     for operation in ("list_interfaces", "list_firewall_rules", "list_aliases")
 ]

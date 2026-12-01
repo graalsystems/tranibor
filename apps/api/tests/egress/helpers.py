@@ -140,7 +140,7 @@ def _policy(allow: list[str], **extra: Any) -> str:
     network = ", ".join([f"allow_domains: {allow!r}", *(f"{k}: {v}" for k, v in extra.items())]).replace(
         "'", '"'
     )
-    return f"""apiVersion: choregos/v1
+    return f"""apiVersion: tranibor/v1
 kind: Policy
 metadata: {{ name: net, version: 1 }}
 sandbox:

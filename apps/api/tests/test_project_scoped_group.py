@@ -12,7 +12,7 @@ from httpx import AsyncClient
 from .kits.human_actor import _decide, _member
 
 WORKFLOW = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: release

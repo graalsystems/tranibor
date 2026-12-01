@@ -205,7 +205,7 @@ async def test_hand_made_labels_are_translated_and_state_ids_are_untouched(
     assert created.status_code == 201, created.text
     pid = created.json()["id"]
     hand_made = """\
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata: {name: preuve-agent, version: 1}
 initial: inbox

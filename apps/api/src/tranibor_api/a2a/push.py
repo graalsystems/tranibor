@@ -32,7 +32,7 @@ from typing import Any
 import httpx
 from sqlalchemy import exists, func, or_, select
 from tranibor_contracts import wire
-from tranibor_contracts.wire import both_headers, header
+from tranibor_contracts.wire import header
 from tranibor_core import utcnow
 from tranibor_core.egress import EgressRefusedError, host_port_of
 from tranibor_core.mcp import INVALID_PARAMS, METHOD_NOT_FOUND
@@ -60,8 +60,7 @@ BATCH = 100
 MAX_ATTEMPTS = 8
 TIMEOUT_S = 10.0
 #: `t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<body>">`: the receiver checks it and the age of `t`.
-#: Sent under both names for the window of ADR 0226 (`both_headers`): a receiver registered before it
-#: checks `X-Choregos-Signature`; the value is the same under either name.
+#: Under the new name only since 0.32.0 (ADR 0226, R7): a receiver checks `X-Tranibor-Signature`.
 SIGNATURE = header("Signature")
 EVENT_ID = header("Event-Id")
 #: A2A's header for the token the client gave at registration.
@@ -305,8 +304,8 @@ async def _deliver(session: Any, config: A2aPushConfig) -> bool:
     stamp = str(int(time.time()))
     headers = {
         "Content-Type": "application/json",
-        **both_headers("Signature", f"t={stamp},v1={sign(stored['secret'], stamp, body)}"),
-        **both_headers("Event-Id", latest.id),
+        SIGNATURE: f"t={stamp},v1={sign(stored['secret'], stamp, body)}",
+        EVENT_ID: latest.id,
         "Idempotency-Key": latest.id,
     }
     if stored.get("token"):

@@ -35,7 +35,7 @@ async def test_an_alertmanager_delivery_that_is_not_json_is_a_400(
     reset_settings_cache()
     try:
         sent = await client.post(
-            "/api/v1/webhooks/alertmanager", content=b"\x00", headers={"x-choregos-secret": "s3cret"}
+            "/api/v1/webhooks/alertmanager", content=b"\x00", headers={"x-tranibor-secret": "s3cret"}
         )
         assert sent.status_code == 400, sent.text
     finally:

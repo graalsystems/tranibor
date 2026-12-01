@@ -3,7 +3,7 @@
 Since S57-04 a relayed call's `structuredContent` is the API's whole answer and its notices, never the
 operation's output. An MCP client validates `structuredContent` against a tool's `outputSchema`: the
 schema the API announces for the bridge (S57-07) would make it refuse every answer. The platform's
-`x-choregos-*` keys are not MCP's either. MCP's own `annotations` reach the model.
+`x-tranibor-*` keys are not MCP's either. MCP's own `annotations` reach the model.
 """
 
 from __future__ import annotations
@@ -17,10 +17,10 @@ from tranibor_tools_mcp.server import listed_to_the_model
 OUTPUT = {"type": "object", "required": ["quantity"], "properties": {"quantity": {"type": "integer"}}}
 API_TOOLS: list[dict[str, Any]] = [
     {"name": "supplier__stock", "description": "[supplier] the stock", "inputSchema": {"type": "object"},
-     "outputSchema": OUTPUT, "annotations": {"readOnlyHint": True, "x-choregos-access": "read"},
-     "x-choregos-access": "read"},
+     "outputSchema": OUTPUT, "annotations": {"readOnlyHint": True, "x-tranibor-access": "read"},
+     "x-tranibor-access": "read"},
     {"name": "supplier__order_pc", "description": "[supplier] orders a PC", "inputSchema": {"type": "object"},
-     "annotations": {"readOnlyHint": False}, "x-choregos-access": "approval", "x-choregos-other": 1},
+     "annotations": {"readOnlyHint": False}, "x-tranibor-access": "approval", "x-tranibor-other": 1},
 ]  # fmt: skip
 
 
@@ -40,7 +40,7 @@ async def test_the_model_s_list_never_carries_an_output_schema_nor_the_platform_
     assert listed is not None
     tools = {tool["name"]: tool for tool in listed["result"]["tools"]}
     text = json.dumps(listed)
-    assert "outputSchema" not in text and "x-choregos-" not in text
+    assert "outputSchema" not in text and "x-tranibor-" not in text
     assert tools["supplier__stock"] == {
         "name": "supplier__stock",
         "description": "[supplier] the stock",

@@ -122,8 +122,8 @@ async def test_with_a_key_the_agents_egress_token_alone_cannot_report(
     egress = await _egress_token(client, "run-egress-5", run_token)
 
     assert await _report(client, "run-egress-5", egress) == 403
-    assert await _report(client, "run-egress-5", {**egress, "X-Choregos-Egress-Key": "a-guess"}) == 403
-    assert await _report(client, "run-egress-5", {**egress, "X-Choregos-Egress-Key": KEY}) == 202
+    assert await _report(client, "run-egress-5", {**egress, "X-Tranibor-Egress-Key": "a-guess"}) == 403
+    assert await _report(client, "run-egress-5", {**egress, "X-Tranibor-Egress-Key": KEY}) == 202
     # ADR 0226: the new name of the key's header.
     assert await _report(client, "run-egress-5", {**egress, "X-Tranibor-Egress-Key": "a-guess"}) == 403
     assert await _report(client, "run-egress-5", {**egress, "X-Tranibor-Egress-Key": KEY}) == 202
@@ -139,6 +139,6 @@ async def test_the_key_opens_nothing_without_the_runs_token(
 ) -> None:
     mine = await _egress_token(client, "run-egress-6", await _run(project, "run-egress-6"))
     await _run(project, "run-egress-7")
-    with_key = {**mine, "X-Choregos-Egress-Key": KEY}
+    with_key = {**mine, "X-Tranibor-Egress-Key": KEY}
     assert await _report(client, "run-egress-7", with_key) == 403
-    assert await _report(client, "run-egress-7", {"X-Choregos-Egress-Key": KEY}) == 401
+    assert await _report(client, "run-egress-7", {"X-Tranibor-Egress-Key": KEY}) == 401

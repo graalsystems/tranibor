@@ -44,7 +44,7 @@ createServer(async (req, res) => {
   const path = url.pathname.replace("/api/v1", "");
   const payload = req.method === "POST" ? await body(req) : null;
   if (path === "/__calls") return json(res, 200, calls);
-  const token = req.headers["x-tranibor-embed"] ?? req.headers["x-choregos-embed"];
+  const token = req.headers["x-tranibor-embed"];
   calls.push({ method: req.method, path, body: payload, token: token ?? null });
   if (path === "/public/assistants/northwind/coach/embed") return json(res, 200, { embed_origins: ["http://localhost:3100"] });
   if (path === "/me/assistants/northwind/coach/embed-token" && req.method === "POST") {

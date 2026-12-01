@@ -134,7 +134,7 @@ async def test_a_file_cannot_take_the_name_of_the_diff(
     refused = await client.put(
         "/api/v1/internal/runs/run-present/outputs/diff",
         params={"type": "file"},
-        headers={**headers, "x-choregos-digest": DIGEST},
+        headers={**headers, "x-tranibor-digest": DIGEST},
         content=DECK,
     )
     assert refused.status_code == 422, refused.text

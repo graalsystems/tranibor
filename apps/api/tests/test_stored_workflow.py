@@ -26,7 +26,7 @@ from .conftest import without_postgres
 #: A workflow whose first declared state is NOT the shortest name. `end` (3) would come
 #: before `starts` (6) in the order of `jsonb`.
 WORKFLOW = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: order, version: 1 }
 actors:

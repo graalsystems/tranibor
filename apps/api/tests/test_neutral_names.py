@@ -122,7 +122,7 @@ async def test_the_catalogue_carries_only_the_neutral_name(
 
 
 WRITES = """\
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: writes, version: 1 }
 actors:
@@ -176,7 +176,7 @@ def test_a_stored_workflow_reads_a_former_approver_role_and_a_new_one_is_refused
     with pytest.raises(ValidationError):
         ActionApprover.model_validate({"role": "developer"})
     # The flag reaches the parser the API reads a stored version's YAML with.
-    assert parse_workflow.__kwdefaults__ == {"strict": True, "stored": False}
+    assert parse_workflow.__kwdefaults__ == {"strict": True, "stored": False, "recorded": False}
 
 
 async def test_an_approval_rule_ranks_only_the_neutral_roles() -> None:

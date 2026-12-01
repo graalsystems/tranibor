@@ -19,7 +19,7 @@ REMOVED_REPORT_KEYS = ("refus", "cout_outils_eur", "evenements", "deduites", "ac
 REMOVED_LINE_KEYS = ("cible", "demandes", "refus", "motifs")  # lang: fr-ok
 
 WORKFLOW_WITH_THE_CODES_OF_S34_03 = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: t, version: 1 }
 actors:
@@ -38,7 +38,7 @@ transitions:
 """
 
 WORKFLOW_WITH_A_MISSING_PLAYBOOK = """
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: t, version: 1 }
 actors:
