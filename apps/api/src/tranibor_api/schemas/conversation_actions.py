@@ -42,5 +42,15 @@ class ConversationActionRefusal(Dto):
     reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 
 
+class ConversationActionConfirmation(Dto):
+    """What the person changed on a proposal's form before confirming it (S63-61): the work item's title and
+    its fields, which replace the proposed ones whole. Absent: the proposal as it was made."""
+
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)] | None = (
+        None
+    )
+    fields: dict[str, Any] | None = None
+
+
 class ConversationActionList(Dto):
     items: list[ConversationAction]

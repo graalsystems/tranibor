@@ -75,9 +75,12 @@ async def test_a_files_base_is_listed_and_read_whole_and_a_restricted_one_is_ser
     conversation = await _open("northwind", admin, installation_id=ids["installation"])
     assert (await _say(client, conversation, "tone?")).status_code == 200
     (_, first) = upstream.model.requests[0]
-    assert {t["function"]["name"] for t in first["tools"]} == {"knowledge_list", "knowledge_get"}, (
-        "a files base has no index to search"
-    )
+    offered = {t["function"]["name"] for t in first["tools"]} - {
+        "propose_item_action",
+        "save_to_ticket",
+        "propose_work_item",
+    }
+    assert offered == {"knowledge_list", "knowledge_get"}, "a files base has no index to search"
     (_, last) = upstream.model.requests[-1]
     listed, read, searched = [m["content"] for m in last["messages"] if m["role"] == "tool"]
     assert f'document_id="{ids["document"]}"' in listed and 'path="guide.md"' in listed
