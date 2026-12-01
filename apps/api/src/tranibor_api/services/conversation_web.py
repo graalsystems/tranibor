@@ -61,6 +61,16 @@ def is_tainted(record: AgentSessionRecord) -> bool:
     return bool((record.context or {}).get(TAINTED_RESTRICTED))
 
 
+def carry_mark(record: AgentSessionRecord, action: Any) -> dict[str, bool]:
+    """A proposal made once the discussion read restricted content says so, to the person who decides it and
+    in the journal (ADR 0238, per-call taint): what it proposes may come from what they may not share. The
+    one helper every proposal creator calls; the returned dict is merged into the journal payload."""
+    if not is_tainted(record):
+        return {}
+    action.summary = f"{action.summary}{MARKED_SUMMARY}"
+    return {"tainted_restricted": True}
+
+
 def taint(record: AgentSessionRecord, reason: str) -> bool:
     """Marks the conversation, once and for good; whether this call is the one that marked it."""
     if is_tainted(record):

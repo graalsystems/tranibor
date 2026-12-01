@@ -569,3 +569,23 @@ async def test_a_confirm_task_is_not_started_by_a_schedule_or_a_poll(monkeypatch
 
 async def _none() -> None:
     return None
+
+
+async def test_a_task_proposed_after_a_restricted_read_carries_the_mark(
+    client: AsyncClient,
+    org: str,
+    app: Any,
+    inputs_plugin: Path,
+    markets: Any,  # noqa: F811
+) -> None:
+    from tranibor_api.services.conversation_web import MARKED_SUMMARY
+
+    from .kits.conversations import proposed_events, taint
+
+    _, conversation = await _setup(client, app)
+    await taint(conversation)
+    assert "NOTHING was started" in await _call(conversation, {"task": "ask_confirmed", "inputs": INPUTS})
+    (action,) = await _actions(conversation)
+    assert action.summary.endswith(MARKED_SUMMARY), action.summary
+    (event,) = await proposed_events(conversation)
+    assert event["tainted_restricted"] is True and event["summary"].endswith(MARKED_SUMMARY)

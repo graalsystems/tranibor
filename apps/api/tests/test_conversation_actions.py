@@ -663,3 +663,27 @@ async def test_an_inline_write_bound_for_user_consent_executes_under_the_persons
     finally:
         set_consent_transport(None)
         set_secret_store(None)
+
+
+async def test_a_proposal_made_after_a_restricted_read_carries_the_mark_in_the_summary_and_the_journal(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,  # noqa: F811
+    source: Any,  # noqa: F811
+    idp: FakeIdentityProvider,  # noqa: F811
+) -> None:
+    from tranibor_api.services.conversation_web import MARKED_SUMMARY
+
+    from .kits.conversations import proposed_events, taint
+
+    ids = await _ready(client)
+    await _agent(client, mcp_servers=NEEDS)
+    upstream.model.call(WRITE, ARGUMENTS).say("I proposed the order; please confirm it.")
+    conversation = await _open("northwind", admin, installation_id=ids["installation"])
+    await taint(conversation)
+    assert (await _say(client, conversation, "Order two laptops.")).status_code == 200
+    (action,) = (await client.get(f"{ME}/{conversation}/actions")).json()["items"]
+    assert action["summary"].endswith(MARKED_SUMMARY), action["summary"]
+    (event,) = await proposed_events(conversation)
+    assert event["tainted_restricted"] is True and event["summary"].endswith(MARKED_SUMMARY)

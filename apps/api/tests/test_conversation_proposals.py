@@ -749,3 +749,25 @@ async def test_two_proposals_are_two_cards_and_confirming_one_leaves_the_other(
     after = (await client.get(f"{ME}/{conversation}/actions")).json()["items"]
     assert sorted(a["status"] for a in after) == ["executed", "proposed"]
     assert len(await _items()) == len(before) + 1
+
+
+@pytest.mark.parametrize("tool", ["propose_item_action", "save_to_ticket"])
+async def test_a_platform_proposal_made_after_a_restricted_read_carries_the_mark(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream, tool: str
+) -> None:
+    from tranibor_api.services.conversation_web import MARKED_SUMMARY
+
+    from .kits.conversations import proposed_events, taint
+
+    item = await _ready(client, project, offline)
+    conversation = await _conversation()
+    await taint(conversation)
+    arguments = (
+        _pause(item)
+        if tool == "propose_item_action"
+        else {"work_item": item["tracker_key"], "title": "Supplier findings", "markdown": MARKDOWN}
+    )
+    (action,) = await _propose(client, upstream, conversation, tool, arguments)
+    assert action["summary"].endswith(MARKED_SUMMARY), action["summary"]
+    (event,) = await proposed_events(conversation)
+    assert event["tainted_restricted"] is True and event["summary"].endswith(MARKED_SUMMARY)

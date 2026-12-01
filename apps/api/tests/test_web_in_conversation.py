@@ -439,19 +439,20 @@ async def test_a_marked_work_item_taints_the_conversation_and_the_web_is_refused
 async def test_a_proposal_made_after_the_taint_carries_the_mark(
     client: AsyncClient, admin: str, project: dict[str, Any], backend: Any
 ) -> None:
+    """The helper every proposal creator calls; each creator has its own test through its real path
+    (test_conversation_actions, test_conversation_launches, test_task_inputs, test_conversation_proposals)."""
     from tranibor_api.db.models import AgentSessionRecord, ConversationAction
     from tranibor_api.db.session import session_scope
-    from tranibor_api.services.conversation_actions import _carry_mark
-    from tranibor_api.services.conversation_web import MARKED_SUMMARY, taint
+    from tranibor_api.services.conversation_web import MARKED_SUMMARY, carry_mark, taint
 
     conversation = await _conversation(client, admin)
     async with session_scope(orgs="*") as session:
         record = await session.get(AgentSessionRecord, conversation)
         assert record is not None
         action = ConversationAction(summary="Order 7 on hold")
-        assert _carry_mark(record, action) == {} and action.summary == "Order 7 on hold"
+        assert carry_mark(record, action) == {} and action.summary == "Order 7 on hold"
         taint(record, "restricted_passage")
-        assert _carry_mark(record, action) == {"tainted_restricted": True}
+        assert carry_mark(record, action) == {"tainted_restricted": True}
         assert action.summary == f"Order 7 on hold{MARKED_SUMMARY}"
 
 

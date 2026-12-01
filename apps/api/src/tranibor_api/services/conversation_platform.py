@@ -60,6 +60,7 @@ from ..tenant_host import org_base_url_of_id
 from .agent_sessions import journal
 from .artifacts import handed_artifacts, record_note
 from .conversation_launches import person_of
+from .conversation_web import carry_mark
 from .definitions import work_item_workflow, workflow_model
 from .handed_files import HandedFile, attachments_of, hand_files, is_terminal, slug
 from .work_item_controls import apply_control, rerun_stage
@@ -255,6 +256,7 @@ async def call(
         proposed = await _save(session, record, project, item, workflow, arguments)
     if isinstance(proposed, str):
         return proposed
+    marked = carry_mark(record, proposed)
     session.add(proposed)
     await session.flush()
     await journal(
@@ -266,6 +268,7 @@ async def call(
             "need": NEED,
             "operation": proposed.operation,
             "summary": proposed.summary,
+            **marked,
         },
     )
     return (

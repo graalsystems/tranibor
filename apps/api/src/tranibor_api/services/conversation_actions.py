@@ -63,6 +63,7 @@ from .broker import (
     tool_action,
 )
 from .conversation_needs import need_identities, previews, write_tools
+from .conversation_web import carry_mark
 from .events import persist_event
 from .identity_exchange import SERVICE, USER_CONSENT, USER_EXCHANGE, Acting
 from .mcp_gateway import RouteRefusal, route_of
@@ -258,17 +259,6 @@ async def _propose_governed(
     return row
 
 
-def _carry_mark(record: AgentSessionRecord, action: ConversationAction) -> dict[str, bool]:
-    """A proposal made once the discussion read restricted content says so, to the person who decides it and
-    in the journal (ADR 0238, per-call taint): what it proposes may come from what they may not share."""
-    from .conversation_web import MARKED_SUMMARY, is_tainted
-
-    if not is_tainted(record):
-        return {}
-    action.summary = f"{action.summary}{MARKED_SUMMARY}"
-    return {"tainted_restricted": True}
-
-
 async def propose(
     session: AsyncSession,
     record: AgentSessionRecord,
@@ -290,7 +280,7 @@ async def propose(
             return proposed
         action = proposed
         action.diff = diff
-        marked = _carry_mark(record, action)
+        marked = carry_mark(record, action)
         await session.flush()
         await journal(
             session,
@@ -319,7 +309,7 @@ async def propose(
         summary=summary_of(entry.need, operation, arguments),
         diff=diff,
     )
-    marked = _carry_mark(record, action)
+    marked = carry_mark(record, action)
     session.add(action)
     await session.flush()
     await journal(

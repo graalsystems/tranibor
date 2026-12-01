@@ -51,6 +51,7 @@ from ..schemas.tickets import WorkItemCreate
 from ..tenant_host import org_base_url, org_base_url_of_id
 from . import assistant_launches, assistants
 from .agent_sessions import journal
+from .conversation_web import carry_mark
 
 #: The tools of a launch are `launch__<name>`; a need may not be called `launch` (ADR 0158 point 1).
 PREFIX = "launch__"
@@ -229,13 +230,20 @@ async def _propose(
         summary=summary_of(launch_name, project.slug, binding.workflow, title.strip()),
         target={"project_id": project.id, "project": project.slug, "workflow": binding.workflow},
     )
+    marked = carry_mark(record, action)
     session.add(action)
     await session.flush()
     await journal(
         session,
         record,
         "action.proposed",
-        {"action_id": action.id, "need": launch_name, "operation": START, "summary": action.summary},
+        {
+            "action_id": action.id,
+            "need": launch_name,
+            "operation": START,
+            "summary": action.summary,
+            **marked,
+        },
     )
     return (
         f"Action `{action.id}` is proposed and awaits the person's confirmation: {action.summary}. NOTHING "
