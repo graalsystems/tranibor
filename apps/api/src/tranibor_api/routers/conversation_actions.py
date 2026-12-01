@@ -15,6 +15,7 @@ from ..deps import Config, Db, Me
 from ..errors import not_found
 from ..schemas.conversation_actions import (
     ConversationAction,
+    ConversationActionConfirmation,
     ConversationActionList,
     ConversationActionRefusal,
 )
@@ -56,13 +57,18 @@ async def list_actions(conversation_id: str, session: Db, principal: Me) -> Conv
     operation_id="confirmMyConversationAction",
 )
 async def confirm_action(
-    conversation_id: str, action_id: str, session: Db, principal: Me, settings: Config
+    conversation_id: str,
+    action_id: str,
+    session: Db,
+    principal: Me,
+    settings: Config,
+    body: ConversationActionConfirmation | None = None,
 ) -> ConversationAction:
     require_person_session(principal, "confirming a write", settings=settings, legacy=CONVERSATION_ACTIONS)
     record = await _mine(session, principal, conversation_id)
     # Leaving the audience cuts what the assistant may do for the person, a write included.
     await require_audience(session, principal, record)
-    return service.to_dto(await service.confirm(session, record, action_id, principal))
+    return service.to_dto(await service.confirm(session, record, action_id, principal, body))
 
 
 @router.post(
