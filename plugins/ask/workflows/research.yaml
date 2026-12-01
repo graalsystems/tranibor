@@ -1,0 +1,152 @@
+# SPDX-License-Identifier: Apache-2.0
+# The research task of the house assistant (ADR 0239, synthesis §5.9, S63-76): a governed run in the personal
+# space, one work item per run, that plans sub-questions, gathers, and writes `report.md` with a Summary first
+# and numbered sources. Started by the Research switch or by a confirmed `propose_task` (S63-75).
+#
+# What this file decides, and what it leaves to the platform:
+# - It never reads platform data as the person (ADR 0235): the focus card arrives as an input, captured by the
+#   conversation. The agents have no platform reader.
+# - NO web when an input is restricted or a discussion file is present: the planner says `web: "no"` and the
+#   transition `t-route-*-offline` is then the only way on, to an agent whose web is closed (`web: []`,
+#   ADR 0127, enforced by the platform). The planner's flag is the model's reading of the inputs; the closed
+#   agent is what holds when it is wrong in the safe direction, and the web agent re-checks the inputs itself.
+# - Knowledge is read on the initiator's behalf (knowledge/on_behalf.py, ADR 0097); a restricted base taints
+#   the run (restricted.py, ADR 0114): the web is withdrawn and the report is marked restricted.
+# - The cost cap is `budget.ticket_usd`, tightened by the task's `max_cost_usd` (assistants/ask.yaml); a run
+#   that spends it stops and waits for a person instead of going on.
+# - The runner class is the platform's: every agent run is sandboxed in gVisor in production (ADR 0222,
+#   ADR 0227); a workflow has no field to choose it, so none is declared here.
+apiVersion: tranibor/v1
+kind: Workflow
+metadata:
+  name: research
+  version: 1
+  description: Plan the sub-questions, gather from the web, the organisation's knowledge and the discussion's files, and write a report with a Summary first and numbered sources.
+  inputs:
+    type: object
+    properties:
+      question: { type: string, minLength: 1, maxLength: 2000, description: What to find out. }
+      focus: { type: string, maxLength: 20000, description: "The focus card the conversation captured: what the person was looking at, as text." }
+      files: { type: array, maxItems: 20, items: { type: string, maxLength: 500 }, description: References of the discussion's files. }
+      restricted: { type: boolean, default: false, description: True when the question, the focus card or a file is restricted. }
+      check_plan: { type: boolean, default: false, description: Ask the person to check the plan before anything is gathered. }
+    required: [question]
+    additionalProperties: false
+  attachments:
+    accept: [markdown, text, pdf, docx, xlsx, csv]
+    min: 0
+    max: 20
+initial: open
+actors:
+  planner: { type: agent, role: plan, agent: research-planner, max_turns: 8, max_minutes: 5 }
+  web_gatherer: { type: agent, role: gather_web, agent: research-web-gatherer, max_turns: 40, max_minutes: 20 }
+  offline_gatherer: { type: agent, role: gather_offline, agent: research-offline-gatherer, max_turns: 30, max_minutes: 15 }
+  writer: { type: agent, role: write, agent: research-writer, max_turns: 10, max_minutes: 8 }
+  platform: { type: system }
+  # Off by default (`check_plan`). A personal space has no group of its own: the person answers as a member of
+  # the project, an organisation administrator may always answer (ADR 0153).
+  checker: { type: human, group: "{project}", sla_hours: 24 }
+states:
+  open: { display: Question received, kind: wait }
+  planned: { display: Plan ready }
+  awaiting_check_web: { display: Check the plan, kind: wait }
+  awaiting_check_offline: { display: Check the plan, kind: wait }
+  gather_web: { display: Gathering }
+  gather_offline: { display: Gathering }
+  gathered: { display: Notes ready }
+  done: { display: Report ready, terminal: true }
+  needs_human: { display: Stopped, kind: wait }
+  abandoned: { display: Abandoned, terminal: true, outcome: cancelled }
+transitions:
+  - id: t-plan
+    from: open
+    to: planned
+    by: planner
+    outputs: [sub_questions, web, check_plan]
+    gates: [outputs_present]
+    on_fail: { to: open, max_attempts: 2, escalate_to: needs_human }
+  # The routing reads the planner's outputs and nothing else (a `when` reads the last stage's outputs). The
+  # four exits are tried in this order; the last has no condition.
+  - id: t-route-check-web
+    from: planned
+    to: awaiting_check_web
+    by: platform
+    when: { check_plan: "yes", web: "yes" }
+  - id: t-route-check-offline
+    from: planned
+    to: awaiting_check_offline
+    by: platform
+    when: { check_plan: "yes" }
+  - id: t-route-web
+    from: planned
+    to: gather_web
+    by: platform
+    when: { web: "yes" }
+  - id: t-route-offline
+    from: planned
+    to: gather_offline
+    by: platform
+  - id: t-check-web
+    from: awaiting_check_web
+    to: gather_web
+    by: checker
+    on_reject: abandoned
+    timeout_hours: 72
+  - id: t-check-offline
+    from: awaiting_check_offline
+    to: gather_offline
+    by: checker
+    on_reject: abandoned
+    timeout_hours: 72
+  - id: t-gather-web
+    from: gather_web
+    to: gathered
+    by: web_gatherer
+    inputs: [sub_questions, attachments]
+    outputs: [notes]
+    gates: [outputs_present]
+    on_fail: { to: gather_web, max_attempts: 2, escalate_to: needs_human }
+  - id: t-gather-offline
+    from: gather_offline
+    to: gathered
+    by: offline_gatherer
+    inputs: [sub_questions, attachments]
+    outputs: [notes]
+    gates: [outputs_present]
+    on_fail: { to: gather_offline, max_attempts: 2, escalate_to: needs_human }
+  - id: t-write
+    from: gathered
+    to: done
+    by: writer
+    inputs: [sub_questions, notes]
+    outputs: [report]
+    gates:
+      - outputs_present
+      - name: output_sections
+        params:
+          outputs: { report: [summary, sources] }
+          ordered: true
+          patterns:
+            # the classification line first, then the Summary as the first section; then a numbered source line
+            report:
+              - '\A\s*Classification: (restricted|standard)[ \t]*\n+\s*#+[ \t]+Summary\b'
+              - '(?m)^\s*\[1\][ \t]+\S'
+    on_fail: { to: gathered, max_attempts: 2, escalate_to: needs_human }
+  - id: t-abandon
+    from: needs_human
+    to: abandoned
+    by: checker
+    timeout_hours: 168
+artifacts:
+  report: { show: tab, title: Report }
+budget:
+  ticket_usd: 2
+  on_exceeded: needs_human
+defaults:
+  from_any_agent_state:
+    on_question: needs_human
+    on_budget_exceeded: needs_human
+    on_timeout: needs_human
+  needs_human:
+    on_answer: resume
+    on_abandon: abandoned
