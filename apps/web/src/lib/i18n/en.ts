@@ -96,6 +96,20 @@ export const en = {
     "Each of these is addressed to a group you are not in, to another person, or needs a rank you do not hold here. They are listed so you know what waits, without a decision: the API refuses one from anyone the request does not name. An organisation administrator may still answer from the ticket's page, and that override is audited.",
   "inbox.imported":
     "Imported for a demonstration: deciding records the decision; no workflow runs this ticket, so nothing follows from it.",
+  "board.showEmpty": "Show empty columns ({count})",
+  "board.hideEmpty": "Hide empty columns",
+  "board.newWorkItem": "New work item",
+  "board.loading": "Loading…",
+  "board.waitingOne": "1 ticket waits for a person",
+  "board.waitingMany": "{count} tickets wait for a person",
+  "board.inColumn": " · in {column}",
+  "board.inFlight": "In flight",
+  "board.waitingForPerson": "Waiting for a person",
+  "board.failed": "Failed",
+  "board.doneToday": "Done today",
+  "board.spentToday": "Spent today",
+  "board.live": "LIVE",
+  "board.reconnecting": "RECONNECTING",
 } as const;
 
 export type MessageKey = keyof typeof en;

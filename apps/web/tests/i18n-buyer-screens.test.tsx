@@ -6,6 +6,7 @@ import { render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DecisionBar } from "@/components/decision-bar";
 import { InboxView } from "@/components/inbox-view";
+import { LiveIndicator } from "@/components/live/live-kit";
 import { LOCALE_KEY, translate } from "@/lib/i18n";
 import { en } from "@/lib/i18n/en";
 import { fr } from "@/lib/i18n/fr";
@@ -75,7 +76,7 @@ afterEach(() => window.localStorage.removeItem(LOCALE_KEY));
 describe("the console's catalogue (ADR 0240)", () => {
   it("translates every key the buyer screens use, rather than repeating the English", () => {
     const screens = (Object.keys(en) as (keyof typeof en)[]).filter((key) =>
-      /^(next|decision|item|inbox)\./.test(key),
+      /^(next|decision|item|inbox|board)\./.test(key),
     );
     expect(screens.length).toBeGreaterThan(50);
     for (const key of screens)
@@ -163,5 +164,21 @@ describe("the inbox, in French", () => {
     expect(
       await screen.findByText(french("inbox.emptyMineTitle")),
     ).toBeInTheDocument();
+  });
+});
+
+describe("the board's live badge, in French", () => {
+  it("says live and reconnecting in the person's language", () => {
+    const { rerender } = render(
+      <LiveIndicator connection="live" wall={false} />,
+    );
+    expect(screen.getByTestId("live-indicator").textContent).toBe(
+      french("board.live"),
+    );
+    expect(french("board.live")).not.toBe(en["board.live"]);
+    rerender(<LiveIndicator connection="reconnecting" wall={false} />);
+    expect(screen.getByTestId("live-indicator").textContent).toBe(
+      french("board.reconnecting"),
+    );
   });
 });

@@ -100,4 +100,18 @@ export const fr: Messages = {
     "Chacun est adressé à un groupe dont vous n'êtes pas membre, à une autre personne, ou demande un rang que vous n'avez pas ici. Ils sont listés pour que vous sachiez ce qui attend, sans décision : l'API refuse celle de toute personne que la demande ne nomme pas. Un administrateur de l'organisation peut encore répondre depuis la page du dossier, et ce passe-droit est tracé.", // lang: fr-ok
   "inbox.imported":
     "Importé pour une démonstration : décider enregistre la décision ; aucun workflow ne fait tourner ce dossier, donc rien n'en découle.", // lang: fr-ok
+  "board.showEmpty": "Afficher les colonnes vides ({count})", // lang: fr-ok
+  "board.hideEmpty": "Masquer les colonnes vides", // lang: fr-ok
+  "board.newWorkItem": "Nouveau dossier", // lang: fr-ok
+  "board.loading": "Chargement…", // lang: fr-ok
+  "board.waitingOne": "1 dossier attend une personne", // lang: fr-ok
+  "board.waitingMany": "{count} dossiers attendent une personne", // lang: fr-ok
+  "board.inColumn": " · dans {column}", // lang: fr-ok
+  "board.inFlight": "En cours", // lang: fr-ok
+  "board.waitingForPerson": "En attente d'une personne", // lang: fr-ok
+  "board.failed": "En échec", // lang: fr-ok
+  "board.doneToday": "Terminés aujourd'hui", // lang: fr-ok
+  "board.spentToday": "Dépensé aujourd'hui", // lang: fr-ok
+  "board.live": "EN DIRECT", // lang: fr-ok
+  "board.reconnecting": "RECONNEXION", // lang: fr-ok
 };
