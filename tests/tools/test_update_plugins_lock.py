@@ -26,6 +26,7 @@ def test_the_archives_are_what_the_lock_says() -> None:
     index, locked = read(OFFLINE)
     assert set(locked) == {
         "software-delivery",
+        "ask",
         "netops",
         "authoring",
         "mcp-clients",
@@ -39,6 +40,10 @@ def test_the_archives_are_what_the_lock_says() -> None:
     assert index == PUBLISHING.plugin_index.removeprefix("oci://")
     current = index.rsplit("/", 1)[0]
     for entry in locked.values():
+        if entry.local is not None:  # the core's own plugin: packed here, never pulled (ADR 0236)
+            assert entry.name == "ask" and entry.source == "plugins/ask", entry
+            assert entry.signature.startswith("none, packed from plugins/ask"), entry
+            continue
         assert entry.source == f"{current}/{entry.name}:{entry.version}", entry
         assert entry.signature == f"keyless, {PUBLISHING.plugin_signing_identity}", entry
 
@@ -83,7 +88,10 @@ def test_a_refresh_reads_the_publishing_index_not_the_lock_s(
     assert asked == [(update_lock.INDEX, {"netops": "1.2.2"})], "only the plugin named moves"
     assert update_lock.read(copy)[0] == update_lock.INDEX, "the lock is rewritten to the index it read"
     assert update_lock.main(["--directory", str(copy), "--no-verify"]) == 0
-    assert asked[-1] == (update_lock.INDEX, {n: e.version for n, e in update_lock.read(copy)[1].items()})
+    assert asked[-1] == (
+        update_lock.INDEX,
+        {n: e.version for n, e in update_lock.read(copy)[1].items() if e.local is None},
+    )
 
 
 def _cosign(tmp_path: Path, version: str) -> str:
@@ -101,3 +109,36 @@ def test_verifying_needs_cosign_v3(tmp_path: Path, capsys: pytest.CaptureFixture
     assert update_lock.cosign_problem(str(tmp_path / "absent")) is not None
     assert update_lock.main(["--directory", str(OFFLINE), "--cosign", old]) == 1
     assert "v2.6.1" in capsys.readouterr().err
+
+
+def test_a_plugin_of_this_repository_is_packed_not_pulled(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ADR 0236: `plugins/ask` is the archive's source; a source changed and not packed fails the check, and a
+    refresh neither pulls it nor moves it."""
+    shutil.copytree(OFFLINE, tmp_path / "offline")
+    copy = tmp_path / "offline"
+    assert problems(copy) == []
+    source = tmp_path / "plugins" / "ask"
+    shutil.copytree(ROOT / "plugins" / "ask", source)
+    monkeypatch.setattr(update_lock, "ROOT", tmp_path)
+    assert problems(copy) == []
+    prompt = source / "agents" / "ask.yaml"
+    prompt.write_text(prompt.read_text(encoding="utf-8") + "\n# one more line\n", encoding="utf-8")
+    found = problems(copy)
+    assert any("ask-0.1.0.tar.gz is not plugins/ask packed" in p for p in found), found
+    assert update_lock.main(["--directory", str(copy), "--build", "ask"]) == 0
+    assert problems(copy) == []
+    asked: list[dict[str, str | None]] = []
+
+    async def refreshed(
+        directory: Path, index_ref: str, wanted: dict[str, str | None], verify: bool, cosign: str
+    ) -> dict[str, update_lock.Locked]:
+        asked.append(wanted)
+        return {}
+
+    monkeypatch.setattr(update_lock, "_refresh", refreshed)
+    assert update_lock.main(["--directory", str(copy), "--no-verify"]) == 0
+    assert "ask" not in asked[-1] and "netops" in asked[-1], asked
+    assert update_lock.main(["--directory", str(copy), "--no-verify", "--plugin", "ask@0.1.0"]) == 1
+    assert "ask" in update_lock.read(copy)[1], "a refresh keeps the entry"
