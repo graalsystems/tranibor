@@ -7,6 +7,8 @@
 > discussion's organisation. Point 1 is amended: the scope is where a discussion starts, not what it is
 > limited to. The tools are booked on one path ([ADR 0235](0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md) point 4). The other points stand.
 
+> **Amended by [ADR 0237](0237-a-file-dropped-into-a-discussion-is-that-discussions-private-source.md)** (2026-11-30): §8, handing a discussion's file to the ticket is an explicit option, never a default.
+
 - **Status**: accepted, 2026-11-30 (product owner's brief of 2026-11-30, inspired by orca.dev's chats
   tied to a scope); stories S63-31 to S63-38
 - **Concerns**: `agent_sessions` (`kind = conversation`), `GET /me/conversations`, the assistant
@@ -44,8 +46,10 @@ easier to reach and no more useful. Reading the code shows why:
    console shows the scope as a visible chip the person can change before the first message
    ("About: PROJ-42 · Everything"); it cannot change once the conversation has started.
 2. **The scope is stored on the conversation**, not only in `context`: `scope_kind`
-   (`organisation` | `project` | `work_item`) and `scope_ref` (the project slug or the work item
-   reference), both nullable-by-default as `organisation`, indexed with `user_id`. `GET
+   (`organisation` | `project` | `work_item`) and `scope_ref` (the project id or the work item
+   id, never a slug or an `ACME-101` reference, which can be renamed; names are read on show and only
+   if the person can still read the subject), both nullable-by-default as `organisation`, indexed with
+   `user_id` and `last_activity_at`. `GET
    /me/conversations` filters on them and returns, for each, the title, `last_activity_at`, the scope
    (with a display name) and the number of pending proposals. This is a contract change (S63-32).
    `context` stays what the surface tells the agent; it no longer carries the subject.
