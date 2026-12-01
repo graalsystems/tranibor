@@ -6478,6 +6478,13 @@
     "type": "Boolean()"
    },
    {
+    "default": "False",
+    "name": "hidden_from_ask",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.elements.False_ object>",
+    "type": "Boolean()"
+   },
+   {
     "default": null,
     "name": "installation_id",
     "nullable": true,
@@ -11214,6 +11221,13 @@
     "nullable": true,
     "server_default": null,
     "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "assistant_notes",
+    "nullable": true,
+    "server_default": null,
+    "type": "Text()"
    },
    {
     "default": "<function uuid7>",

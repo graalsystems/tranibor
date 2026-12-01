@@ -20,6 +20,7 @@ from tranibor_adapters.forge_accounts import (
     ForgeAccountError,
     ForgeAccounts,
     forge_accounts,
+    lookup_user,
     normalise_base_url,
 )
 
@@ -132,6 +133,65 @@ async def test_an_unreadable_user_is_an_error_naming_the_status() -> None:
     with pytest.raises(ForgeAccountError) as refused:
         await adapter.read_user("t")
     assert refused.value.status == 401
+
+
+@pytest.mark.parametrize(
+    ("provider", "base_url", "url"),
+    [
+        ("github", "https://github.com", "https://api.github.com/users/Octo.Cat"),
+        ("github", "https://ghe.corp.example", "https://ghe.corp.example/api/v3/users/Octo.Cat"),
+        ("gitlab", "https://gitlab.com", "https://gitlab.com/api/v4/users?username=Octo.Cat"),
+        ("forgejo", "https://forge.corp.example", "https://forge.corp.example/api/v1/users/Octo.Cat"),
+    ],
+)
+async def test_a_login_is_looked_up_on_the_forges_public_profile_without_a_token(
+    provider: str, base_url: str, url: str
+) -> None:
+    """ADR 0245: the numeric id and the login as the forge spells it, read anonymously."""
+    fake = FakeForge()
+    fake.user("octo.cat", 583231)
+
+    user = await lookup_user(provider, base_url, "Octo.Cat", transport=fake.transport())
+
+    assert (user.external_id, user.login) == ("583231", "octo.cat")
+    [request] = fake.requests
+    assert str(request.url) == url
+    assert "authorization" not in request.headers
+
+
+async def test_a_login_the_forge_does_not_know_or_cannot_name_is_refused() -> None:
+    fake = FakeForge()
+    for provider, base in (("github", "https://github.com"), ("gitlab", "https://gitlab.com")):
+        with pytest.raises(ForgeAccountError) as unknown:
+            await lookup_user(provider, base, "nobody", transport=fake.transport())
+        assert unknown.value.code == "not_found"
+    for bad in ("../admin", "a/b", "", "-x", "a b", "x" * 256):
+        with pytest.raises(ConfigurationError):
+            await lookup_user("github", "https://github.com", bad, transport=fake.transport())
+    assert len(fake.requests) == 2, "a malformed login never reaches the forge"
+    with pytest.raises(ConfigurationError):
+        await lookup_user("bitbucket", "https://bitbucket.org", "octo", transport=fake.transport())
+
+
+async def test_a_forge_that_does_not_answer_a_lookup_is_an_error_naming_it() -> None:
+    def answer(status: int, body: object) -> httpx.MockTransport:
+        return httpx.MockTransport(lambda request: httpx.Response(status, json=body))
+
+    for transport, code in (
+        (answer(403, {"message": "rate limited"}), "unreadable"),
+        (answer(200, ["not", "an", "object"]), "unreadable"),
+        (answer(200, {"id": "583231", "login": "octo"}), "no_numeric_user_id"),
+    ):
+        with pytest.raises(ForgeAccountError) as failed:
+            await lookup_user("github", "https://github.com", "octo", transport=transport)
+        assert failed.value.code == code
+
+    def unreachable(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("down", request=request)
+
+    with pytest.raises(ForgeAccountError) as down:
+        await lookup_user("github", "https://github.com", "octo", transport=httpx.MockTransport(unreachable))
+    assert down.value.code == "unreachable"
 
 
 def test_the_base_url_is_one_spelling_per_instance() -> None:

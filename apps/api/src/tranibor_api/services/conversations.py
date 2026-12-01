@@ -67,6 +67,7 @@ from .budgets import lock_budget_scopes
 from .conversation_installation import apply_installation
 from .conversation_instructions import render_instructions_of
 from .conversation_signals import memory_written_of
+from .conversation_steps import Emit
 from .conversation_summary import summary_writer
 from .conversation_title import model_title
 from .conversation_turns import (
@@ -182,11 +183,17 @@ def derive_title(text: str) -> str:
 
 
 async def converse(
-    session: AsyncSession, record: AgentSessionRecord, text: str, *, on_delta: OnDelta | None = None
+    session: AsyncSession,
+    record: AgentSessionRecord,
+    text: str,
+    *,
+    on_delta: OnDelta | None = None,
+    emit: Emit | None = None,
+    wants: frozenset[str] = frozenset(),
 ) -> AgentResponse:
     """One turn, as a task registered by conversation id so `cancel_turn` can reach it. With `on_delta`,
     the model's text is handed to it chunk by chunk as the gateway streams it."""
-    task = asyncio.ensure_future(_turn(session, record, text, on_delta))
+    task = asyncio.ensure_future(_turn(session, record, text, on_delta, emit, wants))
     register_turn(record.id, task)
     # A cancel may reach another replica: it leaves a flag on the row, which this one polls (S63-23).
     watcher = None if get_settings().is_sqlite else asyncio.ensure_future(watch_cancel(record.id, task))
@@ -199,7 +206,12 @@ async def converse(
 
 
 async def _turn(
-    session: AsyncSession, record: AgentSessionRecord, text: str, on_delta: OnDelta | None
+    session: AsyncSession,
+    record: AgentSessionRecord,
+    text: str,
+    on_delta: OnDelta | None,
+    emit: Emit | None = None,
+    wants: frozenset[str] = frozenset(),
 ) -> AgentResponse:
     """Reopen an idle conversation, refuse what is refused, claim the turn, reserve, mint the turn's key,
     run the loop, settle the key."""
@@ -297,7 +309,9 @@ async def _turn(
     cancelled = False
     answer: AgentResponse | None = None
     try:
-        answer = await respond(session, record, project, [text], turn_key=str(key.key), on_delta=on_delta)
+        answer = await respond(
+            session, record, project, [text], turn_key=str(key.key), on_delta=on_delta, emit=emit, wants=wants
+        )
         answer = answer.model_copy(update={"memory_updated": await memory_written_of(session, record.id)})
         if first and answer.status == "completed" and record.title is None:
             # The same model, on the turn's key: its cost is the turn's. The cut message stands in.

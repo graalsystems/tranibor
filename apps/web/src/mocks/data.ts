@@ -3566,7 +3566,14 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     const org = decodeURIComponent(memberLinks[1] ?? "");
     const userId = decodeURIComponent(memberLinks[2] ?? "");
     if (method === "POST") {
-      const declared = body as { provider: LinkedAccount["provider"]; base_url?: string | null; external_id: string; login: string };
+      const given = body as { provider?: LinkedAccount["provider"]; base_url?: string | null; external_id?: string | null; login: string };
+      // Without an id, the API reads it from the forge's public profile (ADR 0245): the demo makes one up.
+      const declared = {
+        provider: given.provider ?? "github",
+        base_url: given.base_url,
+        login: given.login.trim(),
+        external_id: given.external_id ?? String(583000 + mockLinkedAccounts.length),
+      };
       const baseUrl = declared.base_url || (declared.provider === "gitlab" ? "https://gitlab.com" : "https://github.com");
       const sameInstance = (a: LinkedAccount) => a.org === org && a.provider === declared.provider && a.base_url === baseUrl;
       if (mockLinkedAccounts.some((a) => sameInstance(a) && a.external_id === declared.external_id && a.user_id !== userId)) {
