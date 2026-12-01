@@ -136,12 +136,6 @@ KEPT = (
         "the local demo's administrator: the local install's database holds that user and its memberships"
         " (R9c)",
     ),
-    _kept(
-        r"named `choregos` before|`choregos` still runs it"
-        r"|The former file, `~/\.config/choregos/config\.json`",
-        "the generated CLI reference names the former command and profile once, for the window (R5)",
-        "cli/reference.md",
-    ),
 )
 
 

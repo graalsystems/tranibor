@@ -1,4 +1,4 @@
-# The `choregos-outpost` daemon: what an outpost's operator runs in their own network (ADR 0147).
+# The `tranibor-outpost` daemon: what an outpost's operator runs in their own network (ADR 0147).
 #
 # It is not one of the platform's own workloads. It dials one hostname, the door's, and the MCP
 # servers its policy file names; it listens on nothing, so the image has neither `EXPOSE` nor
@@ -49,7 +49,6 @@ USER 1000
 # `tranibor-contracts` carries the door's document and the policy file's schema, and a daemon that
 # cannot read them refuses every policy. Checked here, where a missing file fails the build.
 RUN tranibor-outpost --version \
- && choregos-outpost --version \
  && python -c "import tranibor_contracts as c, tranibor_outpost.policy as p; \
       c.load_outpost_door(); p.load(c.schemas_dir() / 'examples' / 'outpost-policy.example.yaml')" \
  && test ! -e /app/packages

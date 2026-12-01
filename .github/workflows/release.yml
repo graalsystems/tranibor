@@ -25,8 +25,7 @@ jobs:
   # The `tranibor` CLI as native binaries (S62-07): one per target, each built on a runner of its own
   # OS and architecture (Nuitka does not cross-compile), each smoke-tested there where no Python is
   # available. The file names are a shared contract (S62-08 serves them): `tranibor-<platform>` since
-  # ADR 0226 R5, and for its window the GitHub release also attaches each under its former name,
-  # `choregos-<platform>` (the same bytes, the `release` job below), which the instance serves too.
+  # ADR 0226 R5, the one name since 0.32.0 closed the window of the former `choregos-<platform>`.
   cli-binaries:
     name: cli binary (${{ matrix.name }})
     runs-on: ${{ matrix.runner }}
@@ -247,7 +246,7 @@ jobs:
             set -e
             cd /opt/tranibor/cli
             test "$(readlink /opt/choregos/cli)" = /opt/tranibor/cli
-            grep "  tranibor-" SHA256SUMS | sha256sum -c -
+            sha256sum -c SHA256SUMS
             ./tranibor-linux-$(uname -m | sed s/aarch64/arm64/) --version'
       - name: store the digest
         env:
@@ -634,11 +633,6 @@ jobs:
         with:
           name: cli-dist
           path: dist/cli
-      # For the window of ADR 0226 R5, each binary and its bundle under the former name too
-      # (`choregos-<platform>`, the same bytes): a download URL written before the rename keeps working,
-      # and SHA256SUMS already gives the digest under both names.
-      - name: the CLI binaries under their former names too
-        run: python3 tools/cli_binary/release.py dist/cli --former-names
       # The notes are bounded and travel as a file (tools/release_notes.py). v0.29.4: main had been
       # rewritten after v0.29.3, `--latest` took the whole history and the action, which got it as
       # its `body` input (an environment variable), failed twice with "Argument list too long".

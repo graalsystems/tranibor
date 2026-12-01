@@ -3008,6 +3008,27 @@ container has ended. The job now carries the agent's container beside the runner
 | The agent's uid on `aca` | The image's own `USER`, the same as the runner's (1000): Container Apps has no `securityContext`. What keeps the run's credentials from the agent is its own process namespace and a container given no secret; a file the runner leaves in `/workspace` or `/exchange` is writable by the agent, as on the other executors through the shared group. | Nothing; an agent image with its own `USER` gives it another uid. |
 | A deployment on `aca` under `process` | Unchanged: one container (in staging and prod only with `acceptUnisolatedAgent`). | Nothing; or switch to `container`. |
 
+## Upgrading to 0.32.0: the commands and files answer only to tranibor (ADR 0226, R5)
+
+([ADR 0226](adr/0226-the-former-name-leaves-every-layer-wire-included.md), round R5.) 0.32.0 closes the
+window that "Upgrading to 0.30.0: the commands and files take the name tranibor" below opened: the former
+names of the commands and of the CLI's files are no longer released, installed, served or read. **Before
+upgrading**, move every script, runbook, Job, unit and repository off them; the table says what each now does.
+
+| What | Since 0.32.0 | What to do before upgrading |
+| :-- | :-- | :-- |
+| The CLI's files under `choregos-<platform>` | No longer attached to the GitHub release (with their cosign bundles) nor listed in `SHA256SUMS`, which gives each digest once; the instance's `/downloads/cli/` answers a 404 that names the files it holds | A script that downloads a binary by name asks for `tranibor-<platform>` |
+| The install scripts (`/cli/install.sh`, `/cli/install.ps1`) | They install `tranibor` alone: no link under the former name beside it on Linux and macOS, no `.cmd` on Windows, and the former default folder is no longer cleaned up. An instance released before 0.30.0 (`--url`, `TRANIBOR_URL`), whose manifest lists only the former file names, is refused: "has no binary for …" | Type `tranibor`. Delete the link or `.cmd` an earlier install left beside it (it still points at `tranibor` until you do), and the former folder if it is still on your `PATH` |
+| `tranibor self update` | Refuses a manifest that names the platform's file under the former name (an instance released before 0.30.0), and replaces nothing | Upgrade the instance first |
+| The images' commands, and the CLI package's entry point | The former names (`choregos-admin`, `-api`, `-orchestrator`, `-runner`, `-outpost`, `-tools`, and the CLI's `choregos`) are no longer installed: a call to one is `command not found`. The images start the `tranibor-*` commands, as since 0.30.0 | A runbook, a Job, a pipeline step or a systemd unit moves to `tranibor-admin`, `tranibor-runner`, `tranibor-outpost`…; a person types `tranibor` |
+| The CLI's former profile, `~/.config/choregos/config.json` | Never read: a CLI with only that file is not signed in, and says so once on stderr | Run `tranibor login` (it writes `~/.config/tranibor/config.json`), then delete the former file, which holds a token |
+| A repository's former directory (its `workflow.yaml`, `policy.yaml`) | Never read: `tranibor workflow validate`, `show` and `push` without a path, in a repository that has only the former file, stop with the move to make | `git mv .choregos .tranibor` and commit, or name the file. The policies' `deny_paths` still keep agents out of the former directory (round R9a decides when that goes) |
+
+**Unchanged by this round**: the directory a run's workspace uses between the runner and the agent (R9a);
+the API image's former CLI directory, a link to `/opt/tranibor/cli/` (R9b); the investment-research
+plugin's former command (R9c); every stored name ADR 0226 §6 keeps (Secret names, the outpost
+StatefulSet, the outpost protocol's `typ` and `Upgrade` values).
+
 ## Upgrading to 0.30.0: the commands and files take the name tranibor (ADR 0226, R5)
 
 ([ADR 0226](adr/0226-the-former-name-leaves-every-layer-wire-included.md), round R5.) The commands a person
@@ -3133,7 +3154,7 @@ outpost at a time:
 3. Set `persistence.statefulSetName: <release>-tranibor-outpost` and upgrade the release: the former
    StatefulSet is deleted (its claims are not), the new one's pods take the copied claims.
 4. Check that each instance kept its identity (`kubectl -n <ns> exec <release>-tranibor-outpost-<n> -c
-   outpost -- choregos-outpost doctor`: the same fingerprint, no new enrolment pending), then delete the
+   outpost -- tranibor-outpost doctor`: the same fingerprint, no new enrolment pending), then delete the
    former claims.
 
 **The default Secret names keep their former names.** A Secret name is stored state ([ADR

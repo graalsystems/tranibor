@@ -32,13 +32,9 @@ IMAGE_COMPONENTS = ("api", "orchestrator", "tools", "web", "runner", "laya", "ou
 #: platform's, named by the prefix alone, and the outpost's, `<prefix>-outpost` (ADR 0147), each
 #: packaged from its directory.
 CHARTS = {"": "charts/tranibor", "-outpost": "charts/tranibor-outpost"}
-#: The product's former name (ADR 0226). The native CLI's files are released under it too for the
-#: window of R5 (through 0.31.x): images and charts are no longer published under it (ADR 0176 R3 (e)),
-#: but an installed `choregos` binary and its `self update` still look for its own name.
-FORMER_CLI_PREFIX = "choregos"
 #: The native CLI's platforms (ADR 0151), `(os, arch)` in the manifest's words, and the end of each file's
-#: name: the file is `<prefix>-<end>`, `tranibor-linux-x86_64` (ADR 0226 R5), and for the deprecation
-#: window also under the former prefix, `choregos-linux-x86_64` (the same bytes).
+#: name: the file is `<prefix>-<end>`, `tranibor-linux-x86_64` (ADR 0226 R5), and under that name alone
+#: since 0.32.0, when the window that also released it under its earlier prefix closed.
 CLI_PLATFORMS: dict[tuple[str, str], str] = {
     ("linux", "x86_64"): "linux-x86_64",
     ("linux", "arm64"): "linux-arm64",
@@ -102,26 +98,13 @@ class Publishing:
             raise ValueError(f"{suffix!r} names no chart of the release: {sorted(CHARTS)}")
         return f"{self.image_prefix}{suffix}"
 
-    def cli_file(self, os_name: str, arch: str, *, former: bool = False) -> str:
-        """The native CLI's file for a platform: `<image_prefix>-<platform>`, or under the former prefix."""
+    def cli_file(self, os_name: str, arch: str) -> str:
+        """The native CLI's file for a platform: `<image_prefix>-<platform>`, its one name."""
         try:
             end = CLI_PLATFORMS[(os_name, arch)]
         except KeyError:
             raise ValueError(f"no native CLI is built for {os_name}/{arch}") from None
-        return f"{FORMER_CLI_PREFIX if former else self.image_prefix}-{end}"
-
-    def cli_file_names(self, os_name: str, arch: str) -> tuple[str, str]:
-        """Both names of a platform's file for the window of ADR 0226 R5: the current one, then the former."""
-        return self.cli_file(os_name, arch), self.cli_file(os_name, arch, former=True)
-
-    def cli_twin(self, name: str) -> str | None:
-        """The other name of a CLI file (`tranibor-linux-x86_64` <-> `choregos-linux-x86_64`), or None."""
-        for current, former in (self.cli_file_names(*platform) for platform in CLI_PLATFORMS):
-            if name == current:
-                return former
-            if name == former:
-                return current
-        return None
+        return f"{self.image_prefix}-{end}"
 
     def signing_identity(self, ref: str, workflow: str = RELEASE_WORKFLOW) -> str:
         """The keyless identity of what a workflow of the source repository signed at `ref`."""

@@ -18,7 +18,7 @@ chain (`ExportEvent`). The loop runs in every API replica, as the other periodic
 
 What it does not do: retention (a cursor that points before a deleted prefix is shipped what remains, and
 the gap is logged), a second sink, or verification of the chain before shipping: the log is shipped as it
-stands, a break is `choregos-admin audit verify`'s to find, and the receiver's.
+stands, a break is `tranibor-admin audit verify`'s to find, and the receiver's.
 """
 
 from __future__ import annotations

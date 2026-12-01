@@ -73,7 +73,7 @@ class AuditCheckpoint(Base, PkMixin):
     `genesis`: what the migration chained of the history that existed, unsigned; the chain proves nothing
     of those entries before that moment. `prune`: the last entry a retention prune removed (`seq`, `hash`),
     unsigned and written before the delete: a walk of what remains starts from it (ADR 0221). `signed`: a
-    head `choregos-admin audit checkpoint` verified and
+    head `tranibor-admin audit checkpoint` verified and
     signed with an Ed25519 key the deployment keeps outside the database (`key_id` is its public half, as
     the outposts write a key; `signature` the unpadded base64url of 64 bytes)."""
 

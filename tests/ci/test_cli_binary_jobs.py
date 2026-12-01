@@ -115,8 +115,8 @@ def test_the_images_wait_for_the_binaries_and_the_api_image_carries_them() -> No
         s for s in jobs["images"]["steps"] if s.get("uses", "").startswith("actions/download-artifact")
     )
     assert download["with"]["name"] == "cli-dist" and download["if"] == "matrix.image == 'api'"
-    # SHA256SUMS names each file twice (ADR 0226 R5); the image holds the current names, all checked.
-    assert 'grep "  tranibor-" SHA256SUMS | sha256sum -c -' in _runs(jobs["images"])
+    # SHA256SUMS names each file once since 0.32.0 (ADR 0226 R5): every line is checked in the image.
+    assert "sha256sum -c SHA256SUMS" in _runs(jobs["images"])
     assert "./tranibor-linux-$(uname -m | sed s/aarch64/arm64/) --version" in _runs(jobs["images"])
 
 
@@ -127,22 +127,11 @@ def test_the_github_release_attaches_the_binaries() -> None:
     assert "dist/cli/*" in publish["with"]["files"].split()
 
 
-def test_the_github_release_attaches_the_former_names_too() -> None:
-    """ADR 0226 R5: for the window, a `choregos-<platform>` download URL keeps working (the same bytes)."""
+def test_the_github_release_no_longer_attaches_the_former_names() -> None:
+    """ADR 0226 R5, closed in 0.32.0: the release attaches each binary under `tranibor-<platform>` alone."""
     steps = _jobs(RELEASE)["changelog"]["steps"]
-    names = [step.get("name", step.get("uses", "")) for step in steps]
-    former = names.index("the CLI binaries under their former names too")
-    assert steps[former]["run"] == "python3 tools/cli_binary/release.py dist/cli --former-names"
-    download = next(
-        index
-        for index, step in enumerate(steps)
-        if step.get("uses", "").startswith("actions/download-artifact")
-        and step["with"].get("name") == "cli-dist"
-    )
-    publish = next(
-        i for i, s in enumerate(steps) if s.get("uses", "").startswith("softprops/action-gh-release")
-    )
-    assert download < former < publish
+    assert not any("former" in str(step.get("name", "")) for step in steps)
+    assert not any("--former-names" in str(step.get("run", "")) for step in steps)
 
 
 def test_the_api_dockerfile_copies_the_binaries_only_when_given() -> None:

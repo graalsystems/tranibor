@@ -28,7 +28,7 @@ from typing import Any
 from tranibor_core.publishing import PUBLISHING, SIGNING_ISSUER
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-#: The command the reference names (ADR 0226 R5); `choregos`, the former one, is a link to it.
+#: The command the reference names (ADR 0226 R5), its one name since 0.32.0.
 PROGRAM = "tranibor"
 TARGET = ROOT / "docs" / "cli.md"
 SITE_TARGET = ROOT / "docs" / "site" / "cli" / "reference.md"
@@ -40,11 +40,9 @@ Generated from the CLI itself by `tools/gen_cli_reference.py` — do not edit by
 
 ## Installing the CLI
 
-The command is `tranibor` (ADR 0226 R5). For a window of two minor versions the former names still
-work: the release also attaches each file under its former name (`choregos-linux-x86_64`, the same
-bytes), an instance serves both, the install scripts put a `choregos` link to `tranibor` on the
-PATH, `tranibor self update` accepts an instance whose files carry the former names, and
-`choregos` stays an entry point of the Python package. `docs/deployment.md` says when they go.
+The command is `tranibor` (ADR 0226 R5). The former names it kept through 0.31.x (the files, the
+command, the profile, the repository's directory) are no longer released, installed or read since
+0.32.0: `docs/deployment.md` ("Upgrading to 0.32.0") says what to do with what an earlier install left.
 
 `tranibor` ships as one native, self-contained file per platform: nothing to install first, no
 Python, no SDK, no runtime. Each release attaches them to its GitHub release, under names that
@@ -58,7 +56,7 @@ do not change between versions, and the API image carries the same files in `/op
 | macOS, Intel | `tranibor-macos-x86_64` |
 | Windows x86_64 | `tranibor-windows-x86_64.exe` |
 
-Beside them, `SHA256SUMS` (each digest under both names), `manifest.json` (the version, and each
+Beside them, `SHA256SUMS` (each file's digest), `manifest.json` (the version, and each
 file's platform, digest and size) and a cosign bundle per file (`<file>.sigstore.json`). Download
 one, check it, put it on the PATH:
 
@@ -88,12 +86,10 @@ remains the way to work on the CLI itself.
 
 The profile lives in `~/.config/tranibor/config.json` (`TRANIBOR_CONFIG` overrides the
 path): `api_url`, `token`, `org`. `tranibor login` writes it; `TRANIBOR_API_URL`,
-`TRANIBOR_TOKEN` and `TRANIBOR_ORG` are read when no profile exists. For the window of ADR 0226 R5,
-the former file, `~/.config/choregos/config.json`, is read when the new one is absent (and
-`TRANIBOR_CONFIG` names no other file); it is never written again.
+`TRANIBOR_TOKEN` and `TRANIBOR_ORG` are read when no profile exists.
 
 `tranibor workflow validate`, `show` and `push` read `.tranibor/workflow.yaml` when no path is
-given, and the former `.choregos/workflow.yaml` when the repository has no `.tranibor/` file yet.
+given.
 
 ## Install from your instance
 
@@ -108,8 +104,6 @@ irm https://<your-instance>/cli/install.ps1 | iex             # Windows: %LOCALA
 
 The scripts check the binary's sha256 against the instance's manifest
 (`/downloads/cli/manifest.json`) and never use sudo; `sh -s -- --prefix DIR` installs into `DIR/bin`.
-Beside `tranibor` they leave the former command, `choregos` (a link on Linux and macOS, a
-`choregos.cmd` on Windows), in place of the binary an earlier install left.
 `tranibor self update` later replaces the binary with the instance's current one. When the CLI
 talks to an instance that runs another version, it says so in one line on stderr, at most once a
 day (`TRANIBOR_NO_VERSION_CHECK=1` silences it).
@@ -133,13 +127,11 @@ sidebar_position: 2
 
 This page is generated from the CLI itself, and the repository's tests fail when it differs from the
 commands. `tranibor <command> --help` prints the same text for the version you installed
-([Install the CLI](install.md)). The command was named `choregos` before; for a window of two minor
-versions, `choregos` still runs it (a link the install scripts leave beside it).
+([Install the CLI](install.md)).
 
 The profile lives in `~/.config/tranibor/config.json` (`TRANIBOR_CONFIG` names another file):
 `api_url`, `token`, `org`. `tranibor login` writes it; `TRANIBOR_API_URL`, `TRANIBOR_TOKEN` and
-`TRANIBOR_ORG` are read when no profile exists. The former file, `~/.config/choregos/config.json`, is
-read when the new one is absent, and never written again.
+`TRANIBOR_ORG` are read when no profile exists.
 
 """
 

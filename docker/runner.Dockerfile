@@ -283,18 +283,16 @@ RUN /app/.venv/bin/tranibor-runner --help >/dev/null
 # built FROM this one: the `investment-research` plugin's `tranibor-quant` is in its own job image
 # (`plugins/investment-research/Dockerfile`, ADR 0181 O4-3), not here.
 # The platform's commands, by name, for whoever calls them so (a Tekton step's `tranibor-runner run`),
-# without putting the venv's `python3` in front of the workspace (#713). The former names
-# (`choregos-runner`, `choregos-tools`) stay for the window of ADR 0226 R5: a pipeline written before it
-# calls them.
+# without putting the venv's `python3` in front of the workspace (#713). The former names left with
+# 0.32.0 (ADR 0226 R5).
 RUN set -eux; \
-    for command in tranibor-runner tranibor-tools choregos-runner choregos-tools; do \
+    for command in tranibor-runner tranibor-tools; do \
       ln -s "/app/.venv/bin/$command" "/usr/local/bin/$command"; \
     done; \
     test "$(command -v python3)" = /usr/local/bin/python3; \
     python3 -c 'import sys; assert sys.prefix == sys.base_prefix, sys.prefix'; \
     if python3 -c 'import tranibor_runner' 2>/dev/null; then exit 1; fi; \
-    tranibor-runner --help >/dev/null; \
-    choregos-runner --help >/dev/null
+    tranibor-runner --help >/dev/null
 # headroom must hand the gateway's budget refusal to the agent as the gateway wrote it, or a spent
 # key looks like a silent agent and is retried with a fresh one (S37-12): the image's headroom, a
 # fake gateway refusing for budget, and the runner's own detector, with no network.

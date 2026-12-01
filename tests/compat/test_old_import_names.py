@@ -253,11 +253,11 @@ def test_every_package_has_its_shim_distribution() -> None:
 
 
 def test_the_old_console_scripts_and_plugin_groups_are_still_read() -> None:
-    """R2 kept the `choregos` command beside `tranibor`; R9c of ADR 0226 moved the entry-point groups to
-    `tranibor.*` and loads the former ones beside them until 0.32.0 (a plugin installed from outside the
-    repository may still register under them)."""
+    """R2 kept the former command beside `tranibor`, until R5 of ADR 0226 removed it in 0.32.0; R9c moved
+    the entry-point groups to `tranibor.*` and loads the former ones beside them until 0.32.0 (a plugin
+    installed from outside the repository may still register under them)."""
     cli = tomllib.loads((ROOT / "packages/cli/pyproject.toml").read_text())["project"]["scripts"]
-    assert cli == {"tranibor": "tranibor_cli.main:main", "choregos": "tranibor_cli.main:main"}
+    assert cli == {"tranibor": "tranibor_cli.main:main"}
     from tranibor_adapters import EXTENSION_GROUP
     from tranibor_api.migrate import MIGRATIONS_GROUP
     from tranibor_contracts import wire

@@ -97,26 +97,26 @@ class Manifest:
     files: list[dict[str, Any]]
 
     def entry(self, system: str, arch: str) -> dict[str, Any]:
-        """The platform's file, under its name (`tranibor-<platform>`) or, from an instance released before
-        ADR 0226 R5, its former name (`choregos-<platform>`); any other name is refused."""
+        """The platform's file, under its name (`tranibor-<platform>`, ADR 0226 R5); any other name is
+        refused, the former `choregos-<platform>` of an instance released before 0.30.0 included (0.32.0)."""
         for candidate in self.files:
             if candidate.get("os") == system and candidate.get("arch") == arch:
-                names, given = binary_names(system, arch), candidate.get("name")
-                if given not in names:
+                name, given = binary_name(system, arch), candidate.get("name")
+                if given != name:
                     raise UpdateError(
                         f"the instance's manifest names its {system}/{arch} binary {given!r}, "
-                        f"not {' or '.join(names)}; nothing was replaced"
+                        f"not {name}; nothing was replaced"
                     )
                 return candidate
         raise UpdateError(f"the instance's CLI {self.version} has no binary for {system}/{arch}")
 
 
-def binary_names(system: str, arch: str) -> tuple[str, ...]:
-    """The names a platform's binary may have in an instance's manifest: the current one, then the former."""
+def binary_name(system: str, arch: str) -> str | None:
+    """The name a platform's binary has in an instance's manifest, or None for a platform with no binary."""
     try:
-        return PUBLISHING.cli_file_names(system, arch)
+        return PUBLISHING.cli_file(system, arch)
     except ValueError:
-        return ()
+        return None
 
 
 def fetch_manifest(http: httpx.Client, api_url: str) -> Manifest:

@@ -205,7 +205,7 @@ RUN --mount=type=bind,from=cli,target=/mnt/cli \
       mkdir -p /opt/tranibor/cli /opt/choregos \
       && cp /mnt/cli/* /opt/tranibor/cli/ \
       && chmod 0644 /opt/tranibor/cli/* \
-      && find /opt/tranibor/cli \( -name 'tranibor-*' -o -name 'choregos-*' \) ! -name '*.json' -exec chmod 0755 {} + \
+      && find /opt/tranibor/cli -name 'tranibor-*' ! -name '*.json' -exec chmod 0755 {} + \
       && ln -s /opt/tranibor/cli /opt/choregos/cli; \
     fi
 USER 1000

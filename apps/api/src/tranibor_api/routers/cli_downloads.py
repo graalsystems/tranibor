@@ -8,10 +8,9 @@ The native binaries (S62-07) lie in `TRANIBOR_CLI_DIR` (`/opt/tranibor/cli` in t
 
 - `GET /downloads/cli/manifest.json`: the manifest, as the build wrote it, once checked.
 - `GET /downloads/cli/<name>`: a file the manifest lists, or `SHA256SUMS`. Nothing else: the name
-  is looked up in the manifest, never joined to a path, so `../` reaches nothing. For the window of
-  ADR 0226 R5 a file is also served under its other name (`choregos-linux-x86_64` for
-  `tranibor-linux-x86_64`, and the reverse for a bundle built before the rename): a script or a
-  `choregos self update` that asks for the former name gets the same bytes.
+  is looked up in the manifest, never joined to a path, so `../` reaches nothing. A file has one name,
+  `tranibor-<platform>` (ADR 0226 R5); the window that also served it under its former name closed
+  with 0.32.0, so a `choregos-<platform>` is a 404 naming the files the bundle holds.
 - `GET /cli/install.sh`, `GET /cli/install.ps1`: the install scripts, with this instance's public
   URL written in them; they fetch the manifest and the binary from the same host and verify the
   sha256 before installing.
@@ -134,13 +133,8 @@ def read_manifest(directory: Path) -> tuple[CliManifest, bytes]:
 
 
 def _listed(manifest: CliManifest, name: str) -> CliFile | None:
-    """The manifest's entry for `name`, or for its other name (ADR 0226 R5): the same file either way."""
-    twin = PUBLISHING.cli_twin(name)
-    for wanted in (name, twin):
-        entry = next((candidate for candidate in manifest.files if candidate.name == wanted), None)
-        if entry is not None:
-            return entry
-    return None
+    """The manifest's entry for `name`, under the one name it lists."""
+    return next((candidate for candidate in manifest.files if candidate.name == name), None)
 
 
 def _etag(sha256: str) -> str:
@@ -199,7 +193,7 @@ async def cli_file(name: str, request: Request) -> Response:
     return FileResponse(
         path,
         media_type="application/octet-stream",
-        filename=name,  # the name asked for: the current one or, for the window, the former
+        filename=entry.name,
         headers=headers,
     )
 

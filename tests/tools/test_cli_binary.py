@@ -19,7 +19,7 @@ import urllib.request
 import pygments.lexers
 import pytest
 from tranibor_cli import a2a
-from tranibor_core.publishing import CLI_PLATFORMS, FORMER_CLI_PREFIX, PUBLISHING
+from tranibor_core.publishing import CLI_PLATFORMS, PUBLISHING
 
 from tools.cli_binary import build, release, smoke
 
@@ -31,25 +31,28 @@ CONTRACT = {
     "tranibor-macos-x86_64": ("macos", "x86_64"),
     "tranibor-windows-x86_64.exe": ("windows", "x86_64"),
 }
-#: Their former names, still attached to the release and served by the instance for the window.
-FORMER = {name: name.replace("tranibor-", "choregos-", 1) for name in CONTRACT}
 
 
 def test_the_five_file_names_are_the_contract_s() -> None:
     assert {name: target for target, name in build.TARGETS.items()} == CONTRACT
     assert release.TARGETS == CONTRACT
-    assert release.FORMER_NAMES == FORMER
 
 
 def test_the_names_follow_the_publishing_identity() -> None:
     """The scripts read `publishing.json` as a file (no workspace yet); the code reads it as a module."""
     assert build.PLATFORMS == release.PLATFORMS == CLI_PLATFORMS
-    assert (build.PREFIX, build.FORMER_PREFIX) == (release.PREFIX, release.FORMER_PREFIX)
-    assert (PUBLISHING.image_prefix, FORMER_CLI_PREFIX) == (build.PREFIX, build.FORMER_PREFIX)
+    assert build.PREFIX == release.PREFIX == PUBLISHING.image_prefix
     for name, (os_name, arch) in CONTRACT.items():
-        assert PUBLISHING.cli_file_names(os_name, arch) == (name, FORMER[name])
-        assert PUBLISHING.cli_twin(name) == FORMER[name] and PUBLISHING.cli_twin(FORMER[name]) == name
-    assert PUBLISHING.cli_twin("manifest.json") is None
+        assert PUBLISHING.cli_file(os_name, arch) == name
+
+
+def test_the_former_names_are_gone_from_the_release_scripts() -> None:
+    """ADR 0226 R5 closed in 0.32.0: no former prefix, no copies under it, no `--former-names`."""
+    for module in (build, release):
+        assert not any(name.startswith("FORMER") for name in vars(module)), module.__name__
+    assert not hasattr(release, "former_copies")
+    for script in ("build.py", "release.py"):
+        assert "choregos" not in (pathlib.Path(release.__file__).parent / script).read_text(encoding="utf-8")
 
 
 def test_this_machine_has_a_target() -> None:
@@ -148,26 +151,8 @@ def test_the_manifest_and_the_sums(tmp_path: pathlib.Path) -> None:
         assert entry["size"] == len(entry["name"])
         assert entry["sha256"] == release.sha256(tmp_path / entry["name"])
     sums = (tmp_path / "SHA256SUMS").read_text(encoding="utf-8").splitlines()
-    # Each digest under the file's name, then under its former name (ADR 0226 R5), which the manifest
-    # never lists: a CLI picks its file by platform.
-    assert sums == [f"{e['sha256']}  {e['name']}" for e in manifest["files"]] + [
-        f"{e['sha256']}  {FORMER[e['name']]}" for e in manifest["files"]
-    ]
-
-
-def test_the_github_release_s_former_names_are_copies_with_their_bundles(tmp_path: pathlib.Path) -> None:
-    _binaries(tmp_path, list(CONTRACT))
-    release.write(tmp_path, "0.25.3")
-    for name in CONTRACT:
-        (tmp_path / f"{name}.sigstore.json").write_text(f'{{"bundle": "{name}"}}', encoding="utf-8")
-    written = release.former_copies(tmp_path)
-    assert sorted(written) == sorted([*FORMER.values(), *(f"{n}.sigstore.json" for n in FORMER.values())])
-    for name, former in FORMER.items():
-        assert (tmp_path / former).read_bytes() == (tmp_path / name).read_bytes()
-        bundle = (tmp_path / f"{name}.sigstore.json").read_bytes()
-        assert (tmp_path / f"{former}.sigstore.json").read_bytes() == bundle
-    manifest = json.loads((tmp_path / "manifest.json").read_text(encoding="utf-8"))
-    assert [entry["name"] for entry in manifest["files"]] == list(CONTRACT), "the manifest is not rewritten"
+    # Each digest under the file's one name: the former names left SHA256SUMS in 0.32.0 (ADR 0226 R5).
+    assert sums == [f"{e['sha256']}  {e['name']}" for e in manifest["files"]]
 
 
 def test_a_release_without_all_five_binaries_is_refused(tmp_path: pathlib.Path) -> None:

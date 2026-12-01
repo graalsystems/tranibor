@@ -76,10 +76,10 @@ def test_the_readme_says_the_new_name_and_the_notice_keeps_the_former_one() -> N
     assert (ROOT / "NOTICE").read_text().startswith("Tranibor (formerly Choregos)\n")
 
 
-def test_the_cli_installs_tranibor_and_keeps_choregos_as_the_same_entry_point() -> None:
+def test_the_cli_installs_tranibor_alone() -> None:
+    """The former entry point left with 0.32.0, when the window of ADR 0226 R5 closed."""
     scripts = tomllib.loads((ROOT / "packages/cli/pyproject.toml").read_text())["project"]["scripts"]
-    assert scripts["tranibor"] == "tranibor_cli.main:main"
-    assert scripts["choregos"] == scripts["tranibor"], "the alias is the same main, with nothing extra"
+    assert scripts == {"tranibor": "tranibor_cli.main:main"}
 
 
 def test_the_cli_says_tranibor() -> None:

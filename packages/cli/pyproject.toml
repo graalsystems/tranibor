@@ -15,7 +15,6 @@ dependencies = [
 
 [project.scripts]
 tranibor = "tranibor_cli.main:main"
-choregos = "tranibor_cli.main:main"
 
 [build-system]
 requires = ["hatchling"]

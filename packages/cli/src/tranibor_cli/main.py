@@ -18,7 +18,7 @@ import httpx
 import typer
 from rich.console import Console
 from rich.table import Table
-from tranibor_core.repository_dir import DIRECTORY, repository_file
+from tranibor_core.repository_dir import DIRECTORY, FORMER_DIRECTORY, former_file, repository_file
 
 from . import __version__, attachments, device_login, money, theme
 from . import chat as chat_module
@@ -973,15 +973,23 @@ def workflow_list(project: str) -> None:
     console.print(table)
 
 
-#: The workflow a repository declares (ADR 0226 R5); the former `.choregos/workflow.yaml` is read when it is
-#: absent.
+#: The workflow a repository declares (ADR 0226 R5); the former `.choregos/workflow.yaml` is no longer read
+#: (0.32.0).
 DEFAULT_WORKFLOW = Path(DIRECTORY) / "workflow.yaml"
 
 
 def workflow_file(path: Path) -> Path:
-    """The file to read: `path` as given, except the default one, which falls back to the former directory's
-    workflow when the repository has no `.tranibor/workflow.yaml` yet."""
-    return repository_file(Path(), "workflow.yaml") if path == DEFAULT_WORKFLOW else path
+    """The file to read: `path` as given. For the default one, a repository that has only the former
+    directory's workflow is refused with the move to make, rather than told the file does not exist."""
+    if path != DEFAULT_WORKFLOW:
+        return path
+    former = former_file(Path(), "workflow.yaml")
+    if former is not None:
+        fail(
+            f"{former} is no longer read (ADR 0226, 0.32.0): move it with "
+            f"`git mv {FORMER_DIRECTORY} {DIRECTORY}`, or name the file to read"
+        )
+    return repository_file(Path(), "workflow.yaml")
 
 
 @workflow_app.command("push")

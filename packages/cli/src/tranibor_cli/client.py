@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from collections.abc import AsyncIterator, Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -16,20 +17,29 @@ import httpx
 PAGE_LIMIT = 200
 #: Where the profile lives unless `TRANIBOR_CONFIG` names another file (ADR 0226 R5).
 DEFAULT_CONFIG_PATH = Path.home() / ".config" / "tranibor" / "config.json"
-#: The profile's former place: read when the default profile is absent, for the window of ADR 0226 R5,
-#: and never written again (`tranibor login` writes `DEFAULT_CONFIG_PATH`).
+#: The profile's former place, read through 0.31.x when the default profile was absent (ADR 0226 R5).
+#: Never read since 0.32.0: its presence alone is said once, as it holds a token to sign in again for.
 FORMER_CONFIG_PATH = Path.home() / ".config" / "choregos" / "config.json"
 CONFIG_PATH = Path(os.environ.get("TRANIBOR_CONFIG", DEFAULT_CONFIG_PATH))
+#: The former profiles this process already said it does not read: each is said once.
+_SAID: set[Path] = set()
 
 
 def profile_path() -> Path | None:
-    """The profile file to read: `CONFIG_PATH`, else the former default when `CONFIG_PATH` is the default
-    one and absent; None when there is none. A file `TRANIBOR_CONFIG` names is never replaced by another."""
-    if CONFIG_PATH.exists():
-        return CONFIG_PATH
-    if CONFIG_PATH == DEFAULT_CONFIG_PATH and FORMER_CONFIG_PATH.exists():
-        return FORMER_CONFIG_PATH
-    return None
+    """The profile file to read, `CONFIG_PATH`; None when there is none."""
+    return CONFIG_PATH if CONFIG_PATH.exists() else None
+
+
+def _say_the_former_profile_is_not_read() -> None:
+    """Once per process, on stderr: the former profile is there, unread, so the CLI is not signed in."""
+    if FORMER_CONFIG_PATH in _SAID or CONFIG_PATH != DEFAULT_CONFIG_PATH or not FORMER_CONFIG_PATH.exists():
+        return
+    _SAID.add(FORMER_CONFIG_PATH)
+    print(
+        f"! {FORMER_CONFIG_PATH} is no longer read (ADR 0226, 0.32.0): run `tranibor login` to write "
+        f"{DEFAULT_CONFIG_PATH}, then delete the former file, which holds a token",
+        file=sys.stderr,
+    )
 
 
 class NoOrganisationError(RuntimeError):
@@ -38,8 +48,7 @@ class NoOrganisationError(RuntimeError):
 
 @dataclass
 class Profile:
-    """The connection profile, stored in `~/.config/tranibor/config.json` (`~/.config/choregos/config.json`
-    is read when it is absent, for the window of ADR 0226 R5)."""
+    """The connection profile, stored in `~/.config/tranibor/config.json` (ADR 0226 R5)."""
 
     api_url: str = "http://localhost:8000"
     token: str = ""
@@ -53,6 +62,7 @@ class Profile:
         if path is not None:
             data = json.loads(path.read_text(encoding="utf-8"))
             return cls(**{k: v for k, v in data.items() if k in {"api_url", "token", "org"}})
+        _say_the_former_profile_is_not_read()
         return cls(
             api_url=os.environ.get("TRANIBOR_API_URL", "http://localhost:8000"),
             token=os.environ.get("TRANIBOR_TOKEN", ""),

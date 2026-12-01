@@ -8,13 +8,11 @@ sidebar_position: 2
 
 This page is generated from the CLI itself, and the repository's tests fail when it differs from the
 commands. `tranibor <command> --help` prints the same text for the version you installed
-([Install the CLI](install.md)). The command was named `choregos` before; for a window of two minor
-versions, `choregos` still runs it (a link the install scripts leave beside it).
+([Install the CLI](install.md)).
 
 The profile lives in `~/.config/tranibor/config.json` (`TRANIBOR_CONFIG` names another file):
 `api_url`, `token`, `org`. `tranibor login` writes it; `TRANIBOR_API_URL`, `TRANIBOR_TOKEN` and
-`TRANIBOR_ORG` are read when no profile exists. The former file, `~/.config/choregos/config.json`, is
-read when the new one is absent, and never written again.
+`TRANIBOR_ORG` are read when no profile exists.
 
 
 ## `tranibor a2a`
