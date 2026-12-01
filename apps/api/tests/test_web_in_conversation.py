@@ -179,11 +179,12 @@ async def _lines(conversation: str) -> dict[str, Any]:
                 .order_by(AgentSessionEvent.seq)
             )
         ).scalars()
+        rows = [(s.type, s.payload) for s in steps if s.type == "turn.step"]
         return {
             "ledger": [(r.provider, r.model, r.session_id, r.installation_id, r.user_id) for r in ledger],
             "events": [(e.type, e.payload) for e in events if e.type == "tranibor.tool.called"],
             "reads": [(r.need, r.operation, r.subject_type, r.subject_key) for r in reads],
-            "steps": [(s.type, s.payload) for s in steps if s.type == "step.web_search"],
+            "journal": rows,
         }
 
 
@@ -280,15 +281,29 @@ async def test_a_search_is_one_ledger_line_with_the_session_and_a_fingerprint_ne
     assert record.tool_calls == 1, "booked once on the conversation's running total"
 
 
-async def test_each_query_is_a_step_the_person_sees(
+async def test_each_query_is_a_step_the_person_sees_and_the_journal_keeps_no_query(
     client: AsyncClient, admin: str, project: dict[str, Any], upstream: Upstream, backend: Any
 ) -> None:
+    from .kits.conversation_steps import events_of
+
     conversation = await _conversation(client, admin)
     upstream.model.call("web_search", {"query": QUERY}).call("web_search", {"query": "second one"}).say("Ok.")
-    await _turn(client, conversation)
-    steps = (await _lines(conversation))["steps"]
-    assert [p["query"] for _, p in steps] == [QUERY, "second one"]
-    assert all(p["label"] == "Searching the web" for _, p in steps)
+    answered = await client.post(
+        f"/api/v1/me/conversations/{conversation}/messages",
+        json={"input": "Search for it.", "stream": True, "events": ["steps"]},
+    )
+    assert answered.status_code == 200, answered.text
+    steps = [e[2] for e in events_of(answered.text) if e[1] == "step"]
+    assert [(s["kind"], s["state"], s["label"]) for s in steps] == [
+        ("web", "started", "Searching the web"),
+        ("web", "done", "Searched the web"),
+        ("web", "started", "Searching the web"),
+        ("web", "done", "Searched the web"),
+    ]
+    journal = (await _lines(conversation))["journal"]
+    assert [p["label"] for t, p in journal if t == "turn.step"] == ["Searched the web"] * 2
+    assert QUERY not in json.dumps(journal) and "second one" not in json.dumps(journal)
+    assert "second one" not in answered.text.split("event: response.completed")[0], "no query in a step"
 
 
 async def test_a_web_page_is_guarded_in_block_mode_whatever_the_policy_says(
@@ -438,3 +453,44 @@ async def test_a_proposal_made_after_the_taint_carries_the_mark(
         taint(record, "restricted_passage")
         assert _carry_mark(record, action) == {"tainted_restricted": True}
         assert action.summary == f"Order 7 on hold{MARKED_SUMMARY}"
+
+
+async def _marked_item(project_id: str, key: str, marks: list[str] | None) -> str:
+    from tranibor_api.db.models import WorkItem
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        item = WorkItem(project_id=project_id, tracker_key=key, title="Late supplier", state="review")
+        item.restricted_knowledge = marks
+        session.add(item)
+        await session.flush()
+        return item.id
+
+
+async def test_reading_a_marked_work_item_through_the_real_reader_withdraws_the_web_in_the_same_turn(
+    client: AsyncClient, admin: str, project: dict[str, Any], upstream: Upstream, backend: Any
+) -> None:
+    """The door's reader `get_work_item` (S63-45) served a work item marked by a restricted base (S63-71)."""
+    conversation = await _conversation(client, admin)
+    item = await _marked_item(project["id"], "REC-13", ["coach-policies"])
+    upstream.model.call("platform_get_work_item", {"work_item": item}).call(
+        "web_search", {"query": QUERY}
+    ).say("I could not search.")
+    await _turn(client, conversation)
+    assert "Late supplier" in _tool_results(upstream)[0], "the item was really read"
+    assert "web_search is withdrawn" in _tool_results(upstream)[-1]
+    assert backend.calls == []
+    assert (await _record(conversation)).context["tainted_by"] == "marked_work_item"
+
+
+async def test_reading_an_unmarked_work_item_leaves_the_web_offered(
+    client: AsyncClient, admin: str, project: dict[str, Any], upstream: Upstream, backend: Any
+) -> None:
+    conversation = await _conversation(client, admin)
+    item = await _marked_item(project["id"], "REC-14", None)
+    upstream.model.call("platform_get_work_item", {"work_item": item}).call(
+        "web_search", {"query": QUERY}
+    ).say("Both.")
+    await _turn(client, conversation)
+    assert [c["query"] for c in backend.calls] == [QUERY]
+    assert "tainted_restricted" not in ((await _record(conversation)).context or {})

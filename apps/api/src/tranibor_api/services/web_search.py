@@ -221,7 +221,14 @@ async def search(
         ok, reason = decide(host, net)
         if not ok:
             await journal(
-                session, project, host, "denied", reason, "broker", run_id=run.id, agent_slug=run.agent_slug
+                session,
+                project,
+                host,
+                "denied",
+                reason,
+                "broker",
+                run_id=run.id if run else None,
+                agent_slug=run.agent_slug if run else None,
             )
             return (
                 *_refusal(

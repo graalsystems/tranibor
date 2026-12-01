@@ -16,12 +16,14 @@ extra tool of a conversation goes through):
 - the call is booked once by `book_call` — a `CostLedger` line `search:<backend>` carrying the session, the
   tool's price and the guard run in `block` mode (a web page is not trusted whatever the policy says) —,
   with the query's fingerprint and length in the event and the reads journal, never its text;
-- the person sees the query as a step in the thread (`step.web_search`).
+- the person sees each search as a step of the turn (S63-52 wraps every extra tool call: "Searching the web",
+  then "Searched the web"; the label holds no query, which may be the secret that was refused).
 
-**Per-call taint.** The first read of restricted content marks the conversation (`context.tainted_restricted`):
-a passage of a restricted base (ADR 0114), a work item marked by one, or anything of the person's discussion
-files. The mark is read at the CALL, not at the start of the turn: a model that read a restricted passage
-and, in the same turn, calls `web_search` is refused, and the next turns are no longer offered the tool.
+**Per-call taint.** The first read of restricted content marks the conversation
+(`context.tainted_restricted`): a passage of a restricted base (ADR 0114), a work item marked by one, or
+anything of the person's discussion files. The mark is read at the CALL, not at the start of the turn: a
+model that read a restricted passage and, in the same turn, calls `web_search` is refused,
+and the next turns are no longer offered the tool.
 The mark is only ever added to, and the proposals made after it carry it (`conversation_actions`).
 """
 
@@ -53,8 +55,6 @@ WITHDRAWN = (
 
 #: Said in a proposal made after the taint (`conversation_actions`).
 MARKED_SUMMARY = " [drafted after reading restricted content]"
-
-STEP_LABEL = "Searching the web"
 
 
 def is_tainted(record: AgentSessionRecord) -> bool:
@@ -136,11 +136,6 @@ async def call_web(
     code, body, backend = await web_search.search(session, None, project, arguments)
     if backend is None:
         return str(body.get("error") or "web_search is not offered"), 404, body, 0.0, None, about
-    from .agent_sessions import journal
-
-    # a query refused for what it holds (422) is never written down: it may be the secret itself
-    shown = {} if code == 422 else {"query": query[:400]}
-    await journal(session, record, "step.web_search", {"label": STEP_LABEL, **shown, **about})
     price = web_search.price_usd(backend) if code == 200 else 0.0
     if code == 200:
         content = body.get("content") or []
