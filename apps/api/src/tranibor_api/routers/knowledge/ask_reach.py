@@ -11,7 +11,7 @@ from ...knowledge.access import is_personal
 from ...schemas.knowledge import AskKnowledge, AskKnowledgeBase
 from ...services.conversation_knowledge import MAX_SEARCHED_BASES
 from ...services.organisations import organisation_by_slug
-from ._common import _grant_dtos, _grants_of, _manage, _member
+from ._common import _grant_dtos, _grants_of, _manage, _member, _members_of
 from ._router import router
 
 
@@ -37,6 +37,7 @@ async def get_ask_knowledge(org: str, session: Db, principal: Me) -> AskKnowledg
         if not is_personal(base)
     ]
     grants = await _grants_of(session, [base.id for base in bases])
+    members = await _members_of(session, organisation)
     shown: list[AskKnowledgeBase] = []
     for base in bases:
         shown.append(
@@ -49,7 +50,7 @@ async def get_ask_knowledge(org: str, session: Db, principal: Me) -> AskKnowledg
                 hidden_from_ask=base.hidden_from_ask,
                 groups=list(base.groups or []),
                 projects=list(base.projects or []),
-                grants=await _grant_dtos(session, base, grants[base.id]),
+                grants=await _grant_dtos(session, base, grants[base.id], members),
                 searched_by_ask=not base.hidden_from_ask,
             )
         )

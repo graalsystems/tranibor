@@ -36,7 +36,7 @@ from tranibor_core.prompt_loop import LoopTool
 
 from ..db.models import AgentSessionRecord, AssistantInstallation, KnowledgeBase, KnowledgeDocument
 from ..knowledge import okf
-from ..knowledge.access import is_personal, served_to_project, visible_to
+from ..knowledge.access import is_personal, visible_to
 from ..knowledge.index import search
 from ..knowledge.reading import READ_CHARS, continuation, read
 from .discussion_files import WITHHELD
@@ -101,7 +101,9 @@ async def readable_bases(session: AsyncSession, record: AgentSessionRecord) -> l
     readable = [b for b in bases if visible_to(person, org, b, grants.get(b.id, []))]
     focus = _focus_project(record)
     if focus:
-        readable.sort(key=lambda b: (not served_to_project(b, focus), b.slug))
+        # Only a base that NAMES the project goes first: an org-wide base serves every project, so it gets
+        # no priority (it would otherwise rank level with the focus base and the cut would decide).
+        readable.sort(key=lambda b: (not (b.scope == "projects" and focus in (b.projects or [])), b.slug))
     return readable
 
 

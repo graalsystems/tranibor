@@ -270,3 +270,81 @@ async def test_what_ask_can_read_lists_every_base_with_its_audience_to_an_admini
     assert by_slug["hidden-notes"]["searched_by_ask"] is False
     assert by_slug["open-a"]["searched_by_ask"] is True
     assert not any(slug.startswith("discussion-files-") for slug in by_slug)
+
+
+async def test_the_project_in_focus_ranks_its_base_ahead_of_org_wide_ones_under_the_cap(
+    client: AsyncClient, admin: str, project: dict[str, Any], upstream: Upstream, reach_person: None
+) -> None:
+    from tranibor_api.db.models import AgentSessionRecord, KnowledgeBase, KnowledgeGrant
+    from tranibor_api.db.session import session_scope
+
+    ids = await _reader(client, extra=10)  # open-b sorts last by slug: only the focus can bring it in
+    async with session_scope(orgs="*") as session:
+        base = await session.get(KnowledgeBase, ids["open-b"])
+        assert base is not None
+        base.scope, base.projects = "projects", ["alpha"]
+        session.add(
+            KnowledgeGrant(org_id=ids["org"], knowledge_base_id=base.id, subject_type="user",
+                           subject=ids["reader"], role="viewer")
+        )  # fmt: skip
+    conversation = await _open("northwind", READER, installation_id=ids["installation"])
+    async with session_scope(orgs="*") as session:
+        record = await session.get(AgentSessionRecord, conversation)
+        assert record is not None
+        record.context = {**(record.context or {}), "project": "alpha"}
+    upstream.model.call("knowledge_search", {"query": "rates", "top_k": 10}).say("done")
+    assert (await _say(client, conversation, "Rates?")).status_code == 200
+    (found,) = _tool_results(upstream)
+    # the focus base is searched (it is not named as left out); the cut falls on the org-wide bases
+    # with the highest slugs
+    assert "open-b" not in found.split("Not searched")[1]
+    assert "Not searched (4 more bases, at most 8 per search): extra-07, extra-08, extra-09, open-a" in found
+
+
+async def test_what_ask_can_read_runs_a_constant_number_of_queries(
+    client: AsyncClient, admin: str, project: dict[str, Any]
+) -> None:
+    from sqlalchemy import event
+    from tranibor_api.db.session import get_engine
+
+    async def queries(extra: int) -> int:
+        await _reader(client, extra=extra)
+        await as_user(client, ADMIN)
+        seen: list[str] = []
+
+        def count(conn: Any, cursor: Any, statement: str, *rest: Any) -> None:
+            seen.append(statement)
+
+        engine = get_engine().sync_engine
+        event.listen(engine, "before_cursor_execute", count)
+        try:
+            assert (await client.get("/api/v1/orgs/northwind/ask/knowledge")).status_code == 200
+        finally:
+            event.remove(engine, "before_cursor_execute", count)
+        return len(seen)
+
+    few = await queries(0)
+    # `_reader` builds a new world each call: a second one adds bases of a new slug set would clash, so
+    # the many-bases case is a fresh listing after adding bases directly
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        from tranibor_api.db.models import Organization
+
+        org = (
+            await session.execute(select(Organization).where(Organization.slug == "northwind"))
+        ).scalar_one()
+        for index in range(6):
+            await _base(session, org.id, f"more-{index}", "x")
+    seen_many: list[str] = []
+
+    def count_many(conn: Any, cursor: Any, statement: str, *rest: Any) -> None:
+        seen_many.append(statement)
+
+    engine = get_engine().sync_engine
+    event.listen(engine, "before_cursor_execute", count_many)
+    try:
+        assert (await client.get("/api/v1/orgs/northwind/ask/knowledge")).status_code == 200
+    finally:
+        event.remove(engine, "before_cursor_execute", count_many)
+    assert len(seen_many) == few, f"{few} queries for 5 bases, {len(seen_many)} for 11: the listing is N+1"
