@@ -18,12 +18,15 @@ import {
   ErrorNote,
   Eyebrow,
   Heading,
+  tabClasses,
 } from "@/components/ui";
 import {
   requestLabel,
   phraseDeBudget,
   requestSummary,
   useADecider,
+  addressedTo,
+  type Waiting,
 } from "@/lib/a-decider";
 import { api } from "@/lib/api";
 import { relative } from "@/lib/format";
@@ -33,8 +36,10 @@ import { useSession } from "@/lib/session";
 /**
  * The inbox of what waits for a person (S23-02): the tickets stopped on a human request,
  * decided here as on the board, then the governed actions awaiting their approval
- * (ADR 0035). Groups are not verified yet: everyone sees everything that waits in
- * the organisation, and the page says so rather than suggest a filter.
+ * (ADR 0035). The tickets are those addressed to the person — their groups, or them by
+ * name — as `GET /me/pending` lists them, which is the decision route's own rule (#2399); what
+ * waits for someone else is behind an explicit "Addressed to others" filter that offers no
+ * decision, since the API would refuse it.
  */
 export function InboxView({
   project,
@@ -49,6 +54,9 @@ export function InboxView({
   // A developer sees the alert but is not offered the gesture (`can_acknowledge`); should the role
   // change between the read and the click, the API's refusal is shown, not swallowed.
   const [refus, setRefus] = useState<string | null>(null);
+  const [audience, setAudience] = useState<"mine" | "others">("mine");
+  const ticketsReady = inbox.pret && inbox.ticketsReady;
+  const shown = audience === "mine" ? inbox.tickets : inbox.othersTickets;
   return (
     <div className="space-y-6">
       <div className="space-y-2">
@@ -61,16 +69,14 @@ export function InboxView({
             <>
               Everything in project {project} that cannot move until someone
               decides: a ticket that asks for an approval, an answer or a task,
-              and a write into a system outside Tranibor. Groups are not checked
-              yet — you see what is addressed to others too.{" "}
+              and a write into a system outside Tranibor. <AddressedNote />{" "}
               <Link href="/inbox">The whole organisation&apos;s inbox</Link>
             </>
           ) : (
             <>
               Everything in organisation {org} that cannot move until someone
               decides: a ticket that asks for an approval, an answer or a task,
-              and a write into a system outside Tranibor. Groups are not checked
-              yet — you see what is addressed to others too.
+              and a write into a system outside Tranibor. <AddressedNote />
             </>
           )}
         </p>
@@ -87,89 +93,106 @@ export function InboxView({
         title="Tickets"
         action={
           <span className="text-xs text-ink-muted">
-            {inbox.tickets.length} waiting
+            {inbox.tickets.length} waiting for you
           </span>
         }
       >
-        {!inbox.pret ? (
-          <p className="text-sm text-ink-muted">Reading…</p>
-        ) : inbox.tickets.length === 0 ? (
-          <Empty title="No ticket waits" icon={CircleCheck} hue={6}>
-            Every ticket in flight is in the hands of an agent or the platform.
-          </Empty>
-        ) : (
-          <ul className="divide-y divide-line" data-testid="waiting-tickets">
-            {inbox.tickets.map(({ item, request, overdue }) => (
-              <li
-                key={item.id}
-                className="space-y-2 py-4 first:pt-0"
-                data-testid={`waiting-${item.id}`}
+        <div
+          role="tablist"
+          aria-label="Whom the tickets are addressed to"
+          className="mb-3 flex gap-6 border-b border-line"
+        >
+          {(
+            [
+              ["mine", `Addressed to you (${inbox.tickets.length})`],
+              ["others", `Addressed to others (${inbox.othersTickets.length})`],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              id={`inbox-tab-${id}`}
+              aria-selected={audience === id}
+              aria-controls="inbox-tickets"
+              className={tabClasses(audience === id)}
+              onClick={() => setAudience(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div
+          role="tabpanel"
+          id="inbox-tickets"
+          aria-labelledby={`inbox-tab-${audience}`}
+          className="space-y-3"
+        >
+          {inbox.mineError && (
+            <ErrorNote>
+              What is addressed to you could not be read, so no ticket is
+              offered to decide here: {String(inbox.mineError)}
+            </ErrorNote>
+          )}
+          {inbox.minePartial && (
+            <p className="text-xs text-ink-muted" data-testid="mine-partial">
+              More waits for you than the inbox reads at once: a ticket of yours
+              may be listed under “Addressed to others” until the newer ones are
+              decided.
+            </p>
+          )}
+          {audience === "others" && (
+            <p
+              className="max-w-3xl text-sm text-ink-muted"
+              data-testid="others-note"
+            >
+              Each of these is addressed to a group you are not in, to another
+              person, or needs a rank you do not hold here. They are listed so
+              you know what waits, without a decision: the API refuses one from
+              anyone the request does not name. An organisation administrator
+              may still answer from the ticket&apos;s page, and that override is
+              audited.
+            </p>
+          )}
+          {!ticketsReady ? (
+            <p className="text-sm text-ink-muted">Reading…</p>
+          ) : shown.length === 0 ? (
+            audience === "mine" ? (
+              <Empty title="No ticket waits for you" icon={CircleCheck} hue={6}>
+                Nothing in flight is addressed to you or to one of your groups.
+              </Empty>
+            ) : (
+              <Empty
+                title="Nothing waits for others"
+                icon={CircleCheck}
+                hue={6}
               >
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <Badge tone={request.kind === "approval" ? "ink" : "neutral"}>
-                    {requestLabel(request.kind)}
-                  </Badge>
-                  <Link
-                    href={`/p/${item.project_slug}/items/${item.id}`}
-                    className="font-medium hover:underline"
-                  >
-                    {item.title}
-                  </Link>
-                  <ImportedBadge imported={item.imported} />
-                </div>
-                {item.imported && (
-                  <p
-                    className="text-xs text-ink-muted"
-                    data-testid={`imported-decision-${item.id}`}
-                  >
-                    Imported for a demonstration: deciding records the decision;
-                    no workflow runs this ticket, so nothing follows from it.
-                  </p>
-                )}
-                <p className="text-sm">{requestSummary(request)}</p>
-                <p className="text-xs text-ink-muted">
-                  {!project && (
-                    <>
-                      <span data-verbatim>{item.project_slug}</span> ·{" "}
-                    </>
-                  )}
-                  {item.tracker_key} · {item.state_display ?? item.state} ·
-                  asked {relative(request.requested_at)}
-                  {request.due_at && (
-                    <span
-                      className={
-                        overdue ? "font-medium text-danger" : undefined
-                      }
-                    >
-                      {" "}
-                      · {overdue ? "overdue" : "due"} {relative(request.due_at)}
-                    </span>
-                  )}
-                </p>
-                {request.kind === "task" ? (
-                  // A form and an attestation do not fit in a row: the ticket's page.
-                  <Link
-                    href={`/p/${item.project_slug}/items/${item.id}`}
-                    className="text-sm"
-                  >
-                    Do the task
-                  </Link>
-                ) : (
-                  <DecisionBar
-                    itemId={item.id}
-                    kind={request.kind}
-                    request={request}
-                    onDone={() =>
-                      queryClient.invalidateQueries({
-                        queryKey: ["items", item.project_slug],
-                      })
-                    }
-                  />
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
+                Every waiting ticket here is addressed to you.
+              </Empty>
+            )
+          ) : (
+            <ul
+              className="divide-y divide-line"
+              data-testid={
+                audience === "mine" ? "waiting-tickets" : "others-tickets"
+              }
+            >
+              {shown.map((entry) => (
+                <TicketRow
+                  key={entry.item.id}
+                  entry={entry}
+                  project={project}
+                  decide={audience === "mine"}
+                  onDone={() =>
+                    queryClient.invalidateQueries({
+                      queryKey: ["items", entry.item.project_slug],
+                    })
+                  }
+                />
+              ))}
+            </ul>
+          )}
+        </div>
       </Card>
 
       <Card
@@ -395,6 +418,99 @@ export function InboxView({
         )}
       </Card>
     </div>
+  );
+}
+
+/** What the inbox's description says of whom it lists (#2399). */
+function AddressedNote() {
+  return (
+    <>
+      You see what is addressed to you — one of your groups, or you by name;
+      what waits for someone else is under “Addressed to others”, without a
+      decision, because the API refuses one from anyone the request does not
+      name.
+    </>
+  );
+}
+
+/** One waiting ticket; `decide` is false for one addressed to someone else, which offers no gesture. */
+function TicketRow({
+  entry: { item, request, overdue },
+  project,
+  decide,
+  onDone,
+}: {
+  entry: Waiting;
+  project?: string;
+  decide: boolean;
+  onDone: () => void;
+}) {
+  return (
+    <li
+      className="space-y-2 py-4 first:pt-0"
+      data-testid={`waiting-${item.id}`}
+    >
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <Badge tone={request.kind === "approval" ? "ink" : "neutral"}>
+          {requestLabel(request.kind)}
+        </Badge>
+        <Link
+          href={`/p/${item.project_slug}/items/${item.id}`}
+          className="font-medium hover:underline"
+        >
+          {item.title}
+        </Link>
+        <ImportedBadge imported={item.imported} />
+      </div>
+      {decide && item.imported && (
+        <p
+          className="text-xs text-ink-muted"
+          data-testid={`imported-decision-${item.id}`}
+        >
+          Imported for a demonstration: deciding records the decision; no
+          workflow runs this ticket, so nothing follows from it.
+        </p>
+      )}
+      <p className="text-sm">{requestSummary(request)}</p>
+      <p className="text-xs text-ink-muted">
+        {!project && (
+          <>
+            <span data-verbatim>{item.project_slug}</span> ·{" "}
+          </>
+        )}
+        {item.tracker_key} · {item.state_display ?? item.state} · asked{" "}
+        {relative(request.requested_at)}
+        {request.due_at && (
+          <span className={overdue ? "font-medium text-danger" : undefined}>
+            {" "}
+            · {overdue ? "overdue" : "due"} {relative(request.due_at)}
+          </span>
+        )}
+      </p>
+      {!decide ? (
+        <p
+          className="text-xs text-ink-muted"
+          data-testid={`addressed-${item.id}`}
+        >
+          Addressed to {addressedTo(request)}.
+        </p>
+      ) : request.kind === "task" ? (
+        // A form and an attestation do not fit in a row: the ticket's page.
+        <Link
+          href={`/p/${item.project_slug}/items/${item.id}`}
+          className="text-sm"
+        >
+          Do the task
+        </Link>
+      ) : (
+        <DecisionBar
+          itemId={item.id}
+          kind={request.kind}
+          request={request}
+          onDone={onDone}
+        />
+      )}
+    </li>
   );
 }
 
