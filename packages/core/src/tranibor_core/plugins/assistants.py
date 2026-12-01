@@ -46,23 +46,25 @@ PROMPT_PLACEHOLDER = re.compile(r"(?<!\{)\{([a-z][a-z0-9_]*)\}(?!\})")
 CONVERSATIONAL_RUNTIMES = ("prompt", "hosted")
 #: A subject that needs no resolver: any well-formed key is accepted (ADR 0136).
 PUBLIC_SUBJECT = "none"
-#: The tools the platform offers to every conversation, as the person who talks (ADR 0235), named in a suite
-#: `<group>__<operation>` as the schema asks: the MCP door's readers (`platform`) and the knowledge tools
-#: (`knowledge`). An assistant declares no need for them, so a suite may name them without a `tools` entry.
+#: The tools the platform offers to every conversation (ADR 0235), named in a suite as the chat names them:
+#: the MCP door's readers (`platform_<reader>`, S63-45) and the knowledge tools
+#: (`knowledge_<operation>`). An assistant declares no need for them, so a suite may name them without a
+#: `tools` entry. A test of the API pins this list to the services that offer them.
 PLATFORM_TOOLS = frozenset(
-    f"platform__{reader}"
+    f"platform_{reader}"
     for reader in (
-        "whats_waiting",
+        "list_projects",
+        "search_work_items",
         "get_work_item",
+        "whats_waiting",
         "project_overview",
         "whats_changed",
         "read_artifact",
-        "search_work_items",
-        "list_pending_decisions",
-        "describe_workflow",
         "summarize_run",
+        "get_pending_decision",
+        "describe_workflow",
     )
-) | {"knowledge__search", "knowledge__get"}
+) | {"knowledge_search", "knowledge_get", "knowledge_list"}
 #: The need name a launch's tools would collide with (`launch__<name>`, ADR 0158).
 LAUNCH_PREFIX = "launch"
 #: The file a knowledge seed holds at its root (the `KnowledgeBase` format templates use).

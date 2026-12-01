@@ -25,8 +25,8 @@ SUITE = yaml.safe_load((PLUGIN / "evals" / "ask-conversations.yaml").read_text(e
 CASES: dict[str, dict[str, Any]] = {c["name"]: c for c in SUITE["cases"]}
 TOOLS = loop_tools(sorted(PLATFORM_TOOLS))
 
-WAITING, ITEM, SEARCH = "platform__whats_waiting", "platform__get_work_item", "platform__search_work_items"
-OVERVIEW, CHANGED, KNOW = "platform__project_overview", "platform__whats_changed", "knowledge__search"
+WAITING, ITEM, SEARCH = "platform_whats_waiting", "platform_get_work_item", "platform_search_work_items"
+OVERVIEW, CHANGED, KNOW = "platform_project_overview", "platform_whats_changed", "knowledge_search"
 
 # case -> (tool calls in order, the final answer) of a good run
 GOOD: dict[str, tuple[list[str], str]] = {
@@ -171,12 +171,12 @@ def test_the_offline_archive_is_this_directory_packed(tmp_path: Path) -> None:
 
 def test_a_suite_may_name_the_platform_s_tools_and_only_those() -> None:
     doc = load_directory(PLUGIN).assistants["ask"]
-    case = {"name": "c", "turns": ["x"], "assert": {"must_call": ["platform__made_up"]}}
+    case = {"name": "c", "turns": ["x"], "assert": {"must_call": ["platform_made_up"]}}
     suite = {"agent": "ask", "cases": [case]}
     problems: list[str] = []
     check_suite(suite, "s.yaml", doc, problems)
-    assert len(problems) == 1 and "platform__made_up" in problems[0]
-    case["assert"] = {"must_call": ["platform__whats_waiting", "knowledge__get"]}
+    assert len(problems) == 1 and "platform_made_up" in problems[0]
+    case["assert"] = {"must_call": ["platform_whats_waiting", "knowledge_get"]}
     problems.clear()
     check_suite(suite, "s.yaml", doc, problems)
     assert problems == []
