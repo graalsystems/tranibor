@@ -17,21 +17,12 @@ from sqlalchemy import select
 from tranibor_api.services.conversation_steps import label_of
 
 from .kits.conversation_bases import _bases, _tool_results
+from .kits.conversation_steps import events_of as _events
 from .kits.conversations import ME, _open
 from .kits.synthetic_installation import synthetic_installation  # noqa: F401
 from .test_agent_sessions import Upstream, _agent, upstream  # noqa: F401
 
 pytestmark = pytest.mark.usefixtures("synthetic_installation")
-
-
-def _events(text: str) -> list[tuple[str, str, dict[str, Any]]]:
-    """`(id, event, data)` of a server-sent stream, in order."""
-    found: list[tuple[str, str, dict[str, Any]]] = []
-    for block in text.replace("\r\n", "\n").strip().split("\n\n"):
-        fields = dict(line.split(": ", 1) for line in block.split("\n") if ": " in line)
-        if "event" in fields:
-            found.append((fields.get("id", ""), fields["event"], json.loads(fields.get("data", "{}"))))
-    return found
 
 
 SEARCH = {"query": "refund delay after return"}

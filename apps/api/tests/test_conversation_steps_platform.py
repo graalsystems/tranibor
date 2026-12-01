@@ -18,14 +18,21 @@ from sqlalchemy import select
 
 from .agent_scopes_kit import as_user
 from .kits.assistant_install import offline  # noqa: F401
+from .kits.conversation_steps import (
+    ADMIN,
+    PERSON,
+    about,
+    events_of,
+    installed,
+    pause,
+    person,
+    ready_with_ticket,
+    tool_messages,
+)
 from .kits.conversations import ME
 from .kits.mcp_two_organisations import _item
 from .kits.synthetic_installation import synthetic_installation  # noqa: F401
 from .test_agent_sessions import Upstream, upstream  # noqa: F401
-from .test_conversation_platform import PERSON, _about, _person, _told
-from .test_conversation_platform import _ready as _installed
-from .test_conversation_proposals import ADMIN, _conversation, _pause, _ready
-from .test_conversation_steps import _events
 
 pytestmark = pytest.mark.usefixtures("synthetic_installation")
 
@@ -40,16 +47,16 @@ async def _stream(
         json={"input": "Look at it.", "stream": True, "events": events},
     )
     assert sent.status_code == 200, sent.text
-    return _events(sent.text)
+    return events_of(sent.text)
 
 
 async def test_a_ticket_read_is_a_numbered_source_a_step_in_its_key_and_counted(
     client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
 ) -> None:
-    await _installed(client, offline)
-    await _person(client)
+    await installed(client, offline)
+    await person(client)
     item = await _item(project["id"], "REC-13", "Late supplier", waiting=False)
-    conversation = await _about(PERSON, ("work_item", item))
+    conversation = await about(PERSON, ("work_item", item))
     upstream.model.call("platform_get_work_item", {}).call(
         "platform_get_work_item", {"work_item": "REC-13"}
     ).say("It is late [1].")
@@ -64,7 +71,7 @@ async def test_a_ticket_read_is_a_numbered_source_a_step_in_its_key_and_counted(
     sources = [e[2] for e in seen if e[1] == "source"]
     assert [(s["n"], s["kind"]) for s in sources] == [(1, "work_item")], "the same ticket keeps its number"
     assert sources[0]["title"].startswith("REC-13") and sources[0]["url"]
-    first, second = _told(upstream)[:2]
+    first, second = tool_messages(upstream)[:2]
     assert first.startswith("[1] <platform_result") and second.startswith("[1] <platform_result")
     final = seen[-1][2]
     assert [s["n"] for s in final["sources"]] == [1]
@@ -83,10 +90,10 @@ async def test_the_journal_of_a_platform_read_keeps_labels_and_never_the_ticket_
     from tranibor_api.db.models import AgentSessionEvent
     from tranibor_api.db.session import session_scope
 
-    await _installed(client, offline)
-    await _person(client)
+    await installed(client, offline)
+    await person(client)
     item = await _item(project["id"], "REC-13", "Late supplier", waiting=False)
-    conversation = await _about(PERSON, ("work_item", item))
+    conversation = await about(PERSON, ("work_item", item))
     upstream.model.call("platform_get_work_item", {}).say("Done.")
     await as_user(client, PERSON)
     await _stream(client, conversation, ["steps"])
@@ -108,9 +115,9 @@ async def test_the_journal_of_a_platform_read_keeps_labels_and_never_the_ticket_
 async def test_a_platform_proposal_is_announced_with_the_action_it_made(
     client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
 ) -> None:
-    item = await _ready(client, project, offline)
-    conversation = await _conversation(ADMIN)
-    upstream.model.call("propose_item_action", _pause(item)).say("Please confirm.")
+    item = await ready_with_ticket(client, project, offline)
+    conversation = await about(ADMIN)
+    upstream.model.call("propose_item_action", pause(item)).say("Please confirm.")
     seen = await _stream(client, conversation, ["steps", "proposals"])
     (action,) = (await client.get(f"{ME}/{conversation}/actions")).json()["items"]
 
@@ -125,8 +132,8 @@ async def test_a_platform_proposal_is_announced_with_the_action_it_made(
 async def test_without_proposals_asked_for_none_is_sent(
     client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
 ) -> None:
-    item = await _ready(client, project, offline)
-    conversation = await _conversation(ADMIN)
-    upstream.model.call("propose_item_action", _pause(item)).say("Please confirm.")
+    item = await ready_with_ticket(client, project, offline)
+    conversation = await about(ADMIN)
+    upstream.model.call("propose_item_action", pause(item)).say("Please confirm.")
     seen = await _stream(client, conversation, ["steps"])
     assert "proposal" not in [e[1] for e in seen]
