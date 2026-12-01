@@ -301,6 +301,17 @@ def _plan_eval(plan: Plan, api: Client, base_path: str, manifest: Manifest, curr
         plan.add("~" if have else "+", label, lambda: api.put(f"{base_path}/eval", json={"cases": cases}))
 
 
+def _documents(api: Client, base_path: str, current: dict[str, Any]) -> list[dict[str, Any]]:
+    """The base's documents, from their paged list (ADR 0206), every page. An API older than that route
+    answers its path 405 (only the upload is served there): its base still carries them inline."""
+    try:
+        return list(api.get_pages(f"{base_path}/documents"))
+    except ApiError as exc:
+        if exc.status_code not in {404, 405}:
+            raise
+        return list(current.get("documents") or [])
+
+
 def build_plan(api: Client, org: str, manifest: Manifest, uploads: list[Upload], *, prune: bool) -> Plan:
     """Reads the base and plans the difference; calls nothing that changes it."""
     plan = Plan()
@@ -314,6 +325,8 @@ def build_plan(api: Client, org: str, manifest: Manifest, uploads: list[Upload],
         current = None
     _plan_base(plan, api, root, manifest, current)
     known = current or {"sources": [], "documents": [], "eval_set": []}
+    if current is not None:
+        known = {**current, "documents": _documents(api, base_path, current)}
     _plan_sources(plan, api, base_path, manifest, known, prune)
     _plan_uploads(plan, api, base_path, uploads, known, prune)
     _plan_eval(plan, api, base_path, manifest, known)

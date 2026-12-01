@@ -6,6 +6,7 @@ import KnowledgeBasePage from "@/app/knowledge/[slug]/page";
 import { api } from "@/lib/api";
 import { accessLabel, grantKey, grantName, grantsBody, permissionsOf, roleHint } from "@/lib/knowledge";
 import type { KnowledgeBase, KnowledgeGrant } from "@/lib/types";
+import { documentsServer } from "./page";
 
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind" }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -15,6 +16,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
     api: {
       ...real.api,
       knowledgeBase: vi.fn(),
+      knowledgeDocuments: vi.fn(),
       members: vi.fn(),
       projects: vi.fn(),
       putKnowledgeGrants: vi.fn(),
@@ -50,6 +52,7 @@ const base: KnowledgeBase = {
 
 function show(value: KnowledgeBase) {
   vi.mocked(api.knowledgeBase).mockResolvedValue(value);
+  vi.mocked(api.knowledgeDocuments).mockImplementation(documentsServer(value.documents ?? []));
   return act(async () => {
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -180,6 +183,7 @@ describe("the access card (S42-11)", () => {
     const reason = "You read this knowledge base through a viewer grant: editors change it.";
     await show({ ...base, can: NOTHING, my_role: "viewer", grants: null, cannot_reason: reason });
     await screen.findByTestId("knowledge-access");
+    await screen.findByTestId("knowledge-documents");
     const distill = screen.getByRole("button", { name: "Distill" });
     expect(distill).toBeDisabled();
     expect(distill).toHaveAttribute("title", reason);

@@ -688,10 +688,12 @@ ADR 0093 and 0096); a project picks this tracker or the plugin's `tracker/plugin
   `TRANIBOR_GENERIC_WEBHOOK_SECRET` (any ServiceNow project, told apart by `instance`, then by the project that
   already holds the item; an ambiguity routes nothing). Each record is de-duplicated on
   `sys_id:sys_mod_count` and re-read through the connector before anything acts on it.
-- **Limits, said plainly.** Built against a scripted instance and the plugin server's records of a live one
-  (Australia release); **this core adapter has not run against a live instance yet**. Knowledge articles,
-  configuration items, similar incidents and a reply the caller reads are not part of it: they stay the
-  plugin's governed tools.
+- **Limits, said plainly.** Built against a scripted instance; it runs against a live one (an Australia
+  Personal Developer Instance) every night since 2026-11-30, by basic authentication and by OAuth client
+  credentials, on incidents and changes (`docs/runbooks/servicenow-nightly.md`). A request item is proven
+  only once, by hand, filed by an admin; **the Business Rule's delivery to a deployment and a project carried
+  end to end on this tracker are not proven by a test yet**. Knowledge articles, configuration items, similar
+  incidents and a reply the caller reads are not part of it: they stay the plugin's governed tools.
 
 ## Your organisation's MCP gateway (ADR 0105)
 
