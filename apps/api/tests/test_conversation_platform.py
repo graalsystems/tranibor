@@ -310,6 +310,7 @@ async def test_a_discussion_opened_with_a_project_bound_token_reads_that_project
     listed = _told(upstream)[0]
     assert "billing-api" in listed and "payments" not in listed, listed
 
+
 NOTES = "Client ACME. Answer in French."
 
 
