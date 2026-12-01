@@ -3298,6 +3298,8 @@ export type KnowledgePermissions = {
   archive: boolean;
   /** change scope, projects, groups or restricted (organisation administrator, or owner of the base's project) */
   widen: boolean;
+  /** change `hidden_from_ask`: organisation administrators only (ADR 0238) */
+  hide_from_ask?: boolean;
 };
 
 export type KnowledgeDocument = {

@@ -246,11 +246,15 @@ async def test_only_an_administrator_hides_a_base_from_ask(
             KnowledgeGrant(org_id=ids["org"], knowledge_base_id=ids["open-a"], subject_type="user",
                            subject=ids["reader"], role="owner")
         )  # fmt: skip
+    # the owner is told so: `can.hide_from_ask` is the administrators' alone, `can.widen` is not
+    shown = (await client.get(f"{ORG}/open-a")).json()["can"]
+    assert shown["hide_from_ask"] is False
     refused = await client.patch(f"{ORG}/open-a", json={"hidden_from_ask": True})
     assert refused.status_code == 403, refused.text
     await as_user(client, ADMIN)
     done = await client.patch(f"{ORG}/open-a", json={"hidden_from_ask": True})
     assert done.status_code == 200 and done.json()["hidden_from_ask"] is True
+    assert done.json()["can"]["hide_from_ask"] is True
     assert (await client.get(f"{ORG}/open-a")).json()["hidden_from_ask"] is True
 
 
@@ -348,3 +352,75 @@ async def test_what_ask_can_read_runs_a_constant_number_of_queries(
     finally:
         event.remove(engine, "before_cursor_execute", count_many)
     assert len(seen_many) == few, f"{few} queries for 5 bases, {len(seen_many)} for 11: the listing is N+1"
+
+
+async def test_the_real_manifest_with_reach_person_is_what_the_conversation_reads(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """No patch of `assistants.manifest`: the document comes from the core loader, through `plugin_files`."""
+    import shutil
+    import tempfile
+    from pathlib import Path
+
+    import yaml
+    from tranibor_api.services import plugin_files
+    from tranibor_core.plugins import load_directory
+
+    source = Path(__file__).resolve().parents[3] / "tests" / "fixtures" / "plugins" / "investment-assistant"
+    root = Path(tempfile.mkdtemp()) / "plugin"
+    shutil.copytree(source, root)
+    path = root / "assistants" / "investment-assistant.yaml"
+    document = yaml.safe_load(path.read_text())
+    document["knowledge"].append({"reach": "person"})
+    path.write_text(yaml.safe_dump(document, sort_keys=False))
+    loaded = load_directory(root).assistants["investment-assistant"]
+
+    async def stored(session: object, org_id: str, plugin: str, name: str) -> tuple[None, dict[str, Any]]:
+        return None, loaded
+
+    monkeypatch.setattr(plugin_files, "plugin_assistant", stored)
+    ids = await _reader(client)
+    upstream.model.call("knowledge_search", {"base": "open-a", "query": "rates"}).say("flat")
+    conversation = await _open("northwind", READER, installation_id=ids["installation"])
+    assert (await _say(client, conversation, "Rates?")).status_code == 200
+    (found,) = _tool_results(upstream)
+    assert 'base="open-a"' in found
+
+
+async def test_the_cap_never_drops_this_discussion_s_own_files(
+    client: AsyncClient, admin: str, project: dict[str, Any]
+) -> None:
+    from tranibor_api.db.models import KnowledgeBase
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.conversation_knowledge import MAX_SEARCHED_BASES, SEARCH_TOOL, serve
+
+    ids = await _reader(client, extra=10)
+    async with session_scope(orgs="*") as session:
+        bases = list(
+            (
+                await session.execute(
+                    select(KnowledgeBase).where(
+                        KnowledgeBase.id.in_([ids[f"extra-{i:02d}"] for i in range(10)])
+                    )
+                )
+            ).scalars()
+        )
+        bases.sort(key=lambda b: b.slug)
+        files = (
+            await session.execute(
+                select(KnowledgeBase).where(KnowledgeBase.id == ids["discussion-files-mine"])
+            )
+        ).scalar_one()
+        # S63-69 appends the discussion's file base LAST: it must still be searched under the cap.
+        offered = [*bases, files]
+        restrict = {files.id: {ids["documents"]["discussion-files-mine"]}}
+        text = await serve(
+            session, offered, SEARCH_TOOL, {"query": "private file", "top_k": 10}, None, restrict
+        )
+    assert 'base="discussion-files-mine"' in text
+    assert f"at most {MAX_SEARCHED_BASES} per search" in text
+    assert "Not searched (3 more bases" in text

@@ -10506,6 +10506,7 @@ components:
         share: { type: boolean, description: "change the grants" }
         archive: { type: boolean }
         widen: { type: boolean, description: "change scope, projects, groups or restricted (organisation administrator, or owner of the base's project)" }
+        hide_from_ask: { type: boolean, default: false, description: "change `hidden_from_ask`: organisation administrators only (ADR 0238)" }
     KnowledgeDocument:
       type: object
       required: [id, filename, title, mime, size_bytes, digest, source, status]

@@ -175,6 +175,7 @@ async def _dto(
         share=allowed[KnowledgeAction.SHARE].allowed,
         archive=allowed[KnowledgeAction.ARCHIVE].allowed,
         widen=allowed[KnowledgeAction.WIDEN].allowed,
+        hide_from_ask=can_manage(principal, org),
     )
     shown = await _grant_dtos(session, base, held) if with_documents and can.share else None
     counts = {

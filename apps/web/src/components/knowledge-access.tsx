@@ -129,7 +129,7 @@ export function KnowledgeAccess({ org, base, onChange }: { org: string; base: Kn
         ) : (
           <p className="text-ink-muted">Only an organisation administrator, or an owner of the project that owns this base, changes who it is served to or restricts it.</p>
         )}
-        {can.widen ? (
+        {can.hide_from_ask ? (
           <label className="flex items-center gap-2" data-testid="knowledge-hidden-from-ask">
             <input type="checkbox" checked={hidden} onChange={(event) => void saveHidden(event.target.checked)} />
             {t("askReach.hidden")}

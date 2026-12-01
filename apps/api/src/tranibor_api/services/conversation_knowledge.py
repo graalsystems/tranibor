@@ -251,8 +251,13 @@ async def serve(
         chosen = [b for b in chosen if b.serving_mode == "index"]
         if not chosen:
             return "this knowledge base is not indexed: list its documents with `knowledge_list`"
-        skipped = chosen[MAX_SEARCHED_BASES:]
-        chosen = chosen[:MAX_SEARCHED_BASES]
+        # This discussion's own files (`restrict`) are taken first: the cut never drops what the person
+        # dropped into the very discussion; the other bases fill what is left of the cap.
+        limited_first = [b for b in chosen if b.id in restrict]
+        rest = [b for b in chosen if b.id not in restrict]
+        room = max(0, MAX_SEARCHED_BASES - len(limited_first))
+        skipped = rest[room:]
+        chosen = limited_first + rest[:room]
         try:
             top_k = int(arguments.get("top_k") or 5)
         except (TypeError, ValueError):

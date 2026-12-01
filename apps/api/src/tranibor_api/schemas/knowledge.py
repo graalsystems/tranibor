@@ -97,6 +97,8 @@ class KnowledgePermissions(Dto):
     share: bool
     archive: bool
     widen: bool
+    #: hide the base from Ask: organisation administrators only, never a base or project owner (ADR 0238)
+    hide_from_ask: bool = False
 
 
 class KnowledgeDocumentOkf(Dto):

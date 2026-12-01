@@ -399,7 +399,7 @@ export function refreshBody(draft: RefreshDraft): RefreshBody {
   return { refresh_mode: "cron", refresh_cron: cronOf(draft), refresh_timezone: draft.timezone };
 }
 
-const EVERYTHING: KnowledgePermissions = { edit: true, distill: true, share: true, archive: true, widen: true };
+const EVERYTHING: KnowledgePermissions = { edit: true, distill: true, share: true, archive: true, widen: true, hide_from_ask: true };
 
 /**
  * What the caller may do with a base, as the server said (`can`, S42-11). A response without it
