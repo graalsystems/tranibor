@@ -4782,7 +4782,8 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     [
       /^\/me\/pending$/,
       {
-        items: workItems.items
+        // The people-ops project's ticket waits for its badge task too (S30-08): the demo's person may do it.
+        items: [...workItems.items, peopleOpsFixtures.waitingForBadge]
           .filter((w) => w.pending_request && !w.pending_request.decided_at)
           .map((w) => ({
             kind: "human_step",
