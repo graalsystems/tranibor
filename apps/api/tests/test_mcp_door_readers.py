@@ -15,13 +15,11 @@ from typing import Any
 from httpx import AsyncClient
 from sqlalchemy import event
 
-from . import test_mcp_door_one_organisation as _first
+from .kits.mcp_two_organisations import ADMIN, _item, _principal
 from .test_mcp_door import _rpc, _token
-from .test_mcp_door_one_organisation import ADMIN, _item, _principal
 
 CONTRIBUTOR = "contributor@northwind.dev"
 #: The fixture of the organisations test, under this module's name so that its tests find it.
-two_organisations = _first.two_organisations
 NEW_READERS = ("whats_waiting", "project_overview")
 
 
