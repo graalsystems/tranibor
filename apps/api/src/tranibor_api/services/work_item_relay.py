@@ -9,7 +9,8 @@ down or the process killed. This relay makes that start again.
 
 A candidate is a work item whose interpreter was asked for (`temporal_wf_id` written in the creating
 transaction), still open, created more than `GRACE` ago (younger ones are left to their own commit's
-start) and less than `WINDOW` ago, on which nothing has run yet (no run, no human request). Starting is
+start) and less than `WINDOW` ago, on which nothing has run yet (no run, no human request) and whose
+interpreter did not die (no `failure` mark). Starting is
 idempotent: the id is deterministic and the start refuses a duplicate of a running or completed
 interpreter (`ALLOW_DUPLICATE_FAILED_ONLY`), so an interpreter that did start, but waits in a state that
 writes neither, is asked again for at most `WINDOW` and starts nothing. Every replica runs it, without a
@@ -17,14 +18,19 @@ lock, as the actions' relay does.
 
 What it does not do: start a work item created without its interpreter (`start=False`: no
 `temporal_wf_id`), a trial's work item, or one lost for longer than `WINDOW` (a platform down that long
-is an incident: `POST /work-items/{id}/start` starts one by hand).
+is an incident: `POST /work-items/{id}/start` starts one by hand). Nor one whose interpreter started and
+died before its first run (#2397: a job step naming an image `TRANIBOR_JOB_IMAGES` does not declare):
+`record_workflow_failure` marked it, and the start policy allows a new run after a FAILED one, so every
+pass started it again, its `load_context` wiped the mark, and the same refusal killed it once more. The
+work item looked alive for `WINDOW`, the console never said "Stopped by an error". It stays stopped,
+with its error, until a person restarts it by hand.
 """
 
 from __future__ import annotations
 
 from datetime import timedelta
 
-from sqlalchemy import exists, select
+from sqlalchemy import JSON, exists, or_, select
 from tranibor_core import utcnow
 from tranibor_core.temporal_connection import organisation_scope
 
@@ -66,6 +72,9 @@ async def start_unstarted_work_items(
                     WorkItem.created_at > now - window,
                     ~exists().where(Run.work_item_id == WorkItem.id),
                     ~exists().where(HumanRequest.work_item_id == WorkItem.id),
+                    # No mark of a dead interpreter: SQL `NULL`, or the JSON `null` a (re)start's
+                    # `load_context` writes when it drops the mark.
+                    or_(WorkItem.failure.is_(None), WorkItem.failure == JSON.NULL),
                 )
                 .order_by(WorkItem.created_at)
                 .limit(batch)

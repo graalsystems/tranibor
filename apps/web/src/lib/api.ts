@@ -186,6 +186,7 @@ import type {
   ProcedureSummary,
   FindingPage,
   MeDto,
+  PendingList,
   Memory,
   MemoryAbReport,
   GatewayKeyPage,
@@ -600,6 +601,11 @@ async function everyRow<T>(
 
 export const api = {
   me: () => request<MeDto>("/me"),
+  /**
+   * What waits for the caller (`GET /me/pending`, ADR 0154 §4): the human steps listed there are the ones the
+   * decision route lets them answer themselves — rank, group, person, SLA — so the inbox splits its tickets on it.
+   */
+  myPending: (limit: number = MY_PENDING_LIMIT) => request<PendingList>(`/me/pending?limit=${limit}`),
   cliManifest,
   /** The embedded component (S63-12, ADR 0139 point 6): who may frame it (public), and its conversation. */
   assistantEmbed: (org: string, slug: string) =>
@@ -1828,6 +1834,9 @@ function memoryParams(which?: MemoryChoice): Record<string, string> {
   if (which?.memory === "own" && which.agent) out.agent = which.agent;
   return out;
 }
+
+/** The most `GET /me/pending` lists at once: a longer list is cut, newest first, and the inbox says so. */
+export const MY_PENDING_LIMIT = 200;
 
 /** How many pending actions the inbox reads at most: five pages of 200. */
 export const ACTIONS_CAP = 1000;
