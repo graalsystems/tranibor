@@ -84,9 +84,8 @@ async def test_the_metrics_tell_the_edition(client: Any) -> None:
 
     await refresh()
     body = (await client.get("/metrics")).text
-    for prefix in ("tranibor", "choregos"):  # the former name too, until 0.32.0 (ADR 0226, R9b)
-        assert f'{prefix}_edition_info{{edition="community",version=' in body
-        assert body.count(f"{prefix}_edition_info{{") == 1, "a single series: it is not a measurement"
+    assert 'tranibor_edition_info{edition="community",version=' in body
+    assert body.count("tranibor_edition_info{") == 1, "a single series: it is not a measurement"
 
 
 @pytest.mark.asyncio
