@@ -176,6 +176,10 @@ class StagesMixin(InterpreterBase):
 
         outcomes = await self._gates(params, transition, run_id)
 
+        # Read before the work item's budget rewrites a spent work item's result as `budget`: a
+        # subscription stop still names its own remedy (sign in again, or the plan's reset time), which the
+        # budget's request does not.
+        as_it_ended = result
         result = self._within_the_work_item_budget(result, spend, context)
         for request in result.scope_changes_requested:
             await self._request_scope_change(params, transition, request)
@@ -183,8 +187,8 @@ class StagesMixin(InterpreterBase):
         # Signed out, or at its limit, its person's subscription stopped the run (ADR 0241 §8): a retry would
         # meet the same, and the organisation's gateway is not the person's to spend. The condition first,
         # `patched` next: a history without such a result never asks.
-        if stopped_on_its_subscription(result) and workflow.patched(SUBSCRIPTION_NEVER_RETRIES):
-            return await self._subscription_stopped(params, engine, transition, result, run_id)
+        if stopped_on_its_subscription(as_it_ended) and workflow.patched(SUBSCRIPTION_NEVER_RETRIES):
+            return await self._subscription_stopped(params, engine, transition, as_it_ended, run_id)
         if (
             result.reason == "budget"
             and result.status is not StageStatus.DONE

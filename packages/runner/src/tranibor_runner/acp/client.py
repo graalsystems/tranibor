@@ -115,6 +115,9 @@ class PromptOutcome:
     #: The `message` of each error a prompt ended with, as the agent wrote it (`errors` keeps the whole
     #: error): a subscription's usage limit is read at its start (ADR 0241 §8, S89-23).
     error_messages: list[str] = field(default_factory=list)
+    #: The last message chunk of the current turn, never a thought (`said` keeps both, across turns): where
+    #: the CLI's usage-limit message is read when the turn then fails without it (S89-23).
+    last_message: str = ""
 
 
 def _option_id(params: dict[str, Any], allowed: bool) -> str:
@@ -333,6 +336,7 @@ class AcpClient:
             # Stopped by the guard: no further prompt (a repair, a DoD round) reopens the session.
             return self.outcome
         self.outcome.turns += 1
+        self.outcome.last_message = ""
         try:
             response = await self._prompt_until_tripped(text, timeout)
             if response is None:
@@ -674,6 +678,8 @@ class AcpClient:
             if isinstance(text, str) and text:
                 self.outcome.said.append(text[:500])
                 del self.outcome.said[:-SAID_KEPT]
+                if kind == "agent_message_chunk":
+                    self.outcome.last_message = text[:500]
         if kind in {"tool_call", "tool_call_update"}:
             # The update too: it is often the first to carry the call's arguments (S22-44).
             await self._watch(update)

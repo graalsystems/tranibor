@@ -32,11 +32,21 @@ SIGN_IN: Mapping[SubscriptionProvider, str] = MappingProxyType(
     {SubscriptionProvider.ANTHROPIC: "`claude setup-token`, then `tranibor-outpost personal login claude`"}
 )
 
-#: When the plan resets, in the CLI's words ("You've hit your limit · resets 3pm (Europe/Paris)", "Your limit
-#: will reset at 5pm."): what follows "reset(s)", up to the next separator, the end of a sentence or the end.
-_RESETS = re.compile(r"\bresets?\s+(?:at\s+)?(?P<when>.+?)\s*(?:[·\n;]|\.(?:\s|$)|$)", re.IGNORECASE)
-#: The longest reset time kept: the CLI's is a few words.
-_WHEN_MAX = 80
+#: When the plan resets, in the CLI's words ("You've hit your session limit · resets 3pm (Europe/Paris)"):
+#: what follows "reset(s)", up to the next separator (the CLI's "·", or the dash the runner joins its words
+#: with), the end of a sentence or the end.
+_RESETS = re.compile(r"\bresets?\s+(?:at\s+)?(?P<when>.+?)\s*(?:[·—\n;]|\.(?:\s|$)|$)", re.IGNORECASE)
+#: What a reset time may be, and nothing else: it is written into a request in the platform's voice, and the
+#: words before it are the CLI's, or a model's, or text in the repository the model read. The pinned CLI's
+#: own shapes (`usage_limit.resets` of the S89-07 fixture, read from its source): a clock time within a day
+#: ("3pm", "3:30pm"), else a date before it ("Dec 7, 1am", "Jan 7, 2027, 1:30am"), then its IANA time zone
+#: in parentheses. A link, or any other words, is no reset time.
+_MONTH = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)"
+_WHEN = re.compile(
+    rf"(?:{_MONTH} \d{{1,2}}, (?:\d{{4}}, )?)?"
+    r"\d{1,2}(?::\d{2})?\s?[ap]m"
+    r"(?: \((?:UTC|GMT|[A-Z][A-Za-z]*(?:/[A-Za-z0-9_+-]+){1,2})\))?"
+)
 
 
 def stopped_on_its_subscription(result: StageResult) -> bool:
@@ -44,11 +54,25 @@ def stopped_on_its_subscription(result: StageResult) -> bool:
     return result.reason in SUBSCRIPTION_STOPS and result.status is not StageStatus.DONE
 
 
+def disowned(result: StageResult) -> StageResult:
+    """`result` without a subscription stop it could not carry: only the runner of a run on its person's
+    subscription ends it so (ADR 0241 §8). An agent that writes either reason in its own result, or a result
+    posted for a run that is not on a subscription, keeps its status and its words, which say what was
+    claimed, and loses the reason, which would park the stage, never retried, and ask its person, in the
+    platform's voice, to sign in again or to wait for a plan the run may never have used."""
+    if result.reason not in SUBSCRIPTION_STOPS:
+        return result
+    claimed = f"the reason `{result.reason}` is not this result's to give, only a subscription run's runner's"
+    return result.model_copy(update={"reason": None, "summary": f"{claimed}: {result.summary}"[:4000]})
+
+
 def resets_at(text: str) -> str | None:
-    """When the plan resets, when the CLI's words say so; `None` otherwise: nothing is guessed."""
+    """When the plan resets, when the CLI's words say so as a time (`_WHEN`); `None` otherwise: nothing is
+    guessed, and no other words reach the request."""
     if (found := _RESETS.search(text)) is None:
         return None
-    return found.group("when").strip()[:_WHEN_MAX] or None
+    when = found.group("when").strip()
+    return when if _WHEN.fullmatch(when) else None
 
 
 def subscription_question(

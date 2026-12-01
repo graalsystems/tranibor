@@ -31,10 +31,12 @@ from tranibor_contracts import (
     StageResult,
     artifact_digest,
 )
+from tranibor_contracts.enums import RunCredential
 from tranibor_contracts.wire import ACCESS_KEYS, both_headers, former_header, header, read_header
 from tranibor_core import PolicyEngine, matches_any, telemetry, utcnow
 from tranibor_core.run_closure import run_is_closed
 from tranibor_core.run_journal import platform_written
+from tranibor_core.subscription_stop import disowned
 from tranibor_core.workspace import is_read_only_scope
 
 from ..catalogue import call as call_catalogue_tool
@@ -306,6 +308,10 @@ async def post_result(id: str, body: StageResult, session: Db, claims: RunAuth) 
     if body.findings:
         # A type the work item's workflow does not declare is refused before anything is written (ADR 0217).
         refuse_undeclared(await workflow_of(session, item), body.findings)
+    if run.credential != RunCredential.SUBSCRIPTION:
+        # Only a run on its person's subscription ends signed out or at its plan's limit (ADR 0241 §8): any
+        # other run's result loses either reason, which would park its stage for a person, never retried.
+        body = disowned(body)
     payload = body.model_dump(mode="json", by_alias=True)
     await session.refresh(run, with_for_update={"key_share": True})
     if run_is_closed(run):

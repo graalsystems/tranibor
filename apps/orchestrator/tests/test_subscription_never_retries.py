@@ -18,6 +18,7 @@ from typing import Any
 
 import pytest
 from tranibor_contracts import StageInput, StageResult, StageStatus
+from tranibor_contracts.enums import RunCredential
 from tranibor_testkit.workflows import use_workflow
 
 from .conftest import Fixture, recording_history
@@ -51,13 +52,26 @@ def ended(reason: str, said: str) -> StageResult:
     )
 
 
+async def on_its_person_s_subscription(run_id: str) -> None:
+    """The run's row as placement leaves a run on its person's subscription (ADR 0241 §1): only such a run's
+    result keeps a subscription stop once the platform reads it (`_closed`, `post_result`)."""
+    from tranibor_api.db.models import Run
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope() as session:
+        row = await session.get(Run, run_id)
+        assert row is not None
+        row.credential = RunCredential.SUBSCRIPTION
+
+
 def every_run_ends(setup: Fixture, result: StageResult) -> list[str]:
-    """Each run the fake executor starts ends with `result`: a retry would meet the same sign-out, the same
-    limit. The ids of the runs started, in order."""
+    """Each run the fake executor starts, on its person's subscription, ends with `result`: a retry would meet
+    the same sign-out, the same limit. The ids of the runs started, in order."""
     started: list[str] = []
 
-    def run(stage_input: StageInput) -> StageResult:
+    async def run(stage_input: StageInput) -> StageResult:
         started.append(stage_input.run_id)
+        await on_its_person_s_subscription(stage_input.run_id)
         return result
 
     setup.adapters.executor.handler = run
@@ -92,6 +106,18 @@ async def _state_reasons(setup: Fixture) -> list[str]:
             )
         ).scalars()
         return [str((row.payload or {}).get("reason", "")) for row in rows]
+
+
+def _asked(events: list[dict[str, Any]]) -> set[str]:
+    """The patch ids a history's markers hold."""
+    return {
+        json.loads(base64.b64decode(payload["data"]))["id"]
+        for event in events
+        if event["eventType"] == "EVENT_TYPE_MARKER_RECORDED"
+        for payload in event["markerRecordedEventAttributes"]["details"]
+        .get("patch-data", {})
+        .get("payloads", [])
+    }
 
 
 def _record(name: str, history: Any) -> None:
@@ -203,14 +229,7 @@ async def test_the_archived_histories_are_what_they_say(name: str, markers: set[
     its name says: the one recorded with the marker asked it and ran the stage once; the one recorded before
     it never asked it and ran the stage twice, the limit retried as a failed attempt."""
     events = json.loads((HISTORIES / name).read_text(encoding="utf-8"))["events"]
-    asked = {
-        json.loads(base64.b64decode(payload["data"]))["id"]
-        for event in events
-        if event["eventType"] == "EVENT_TYPE_MARKER_RECORDED"
-        for payload in event["markerRecordedEventAttributes"]["details"]
-        .get("patch-data", {})
-        .get("payloads", [])
-    }
+    asked = _asked(events)
     started = [
         event
         for event in events
@@ -256,6 +275,121 @@ async def test_a_workflow_that_escalates_to_an_agent_still_asks_its_person(
     assert asked["reason"] == "subscription_limit"
 
 
+async def test_without_a_question_state_an_escalation_to_an_agent_holds_paused(
+    setup: Fixture, temporal_env: Any, worker_factory: Any
+) -> None:
+    """No question state, and `t-refine`'s failures escalate to `refining`, where `t-refine-again`, an agent's
+    step, starts by itself: going there would run the stage again by another name, at once, on the same
+    limit (nothing refuses it, as a reservation refuses a run over budget). The work item holds where it is,
+    paused, after one run."""
+    from tranibor_testkit.workflows import CORE_SIMPLE
+
+    source = _escalating_elsewhere(CORE_SIMPLE)
+    assert source.count("    on_question: needs_human\n") == 1
+    await use_workflow(setup, source.replace("    on_question: needs_human\n", ""))
+    started = every_run_ends(setup, ended("subscription_limit", LIMIT))
+    async with worker_factory():
+        handle = await start(temporal_env, setup)
+        await _wait_until(
+            handle,
+            "the work item holds, paused, or went on",
+            lambda s: s["paused"] or s["state"] == "needs_human",
+        )
+        status = await handle.query("status")
+        assert await _runs(setup) == 1 and len(started) == 1, "never run again by another transition"
+        assert status["paused"] and status["state"] == "inbox", status
+        assert status["attempts"] == {"t-refine": 1}, status
+        await handle.signal("control", {"action": "stop"})
+        await handle.result()
+
+
+async def test_a_spent_work_item_budget_still_names_the_subscription_s_remedy(
+    setup: Fixture, temporal_env: Any, worker_factory: Any
+) -> None:
+    """The run's tools spent the work item's budget, and the subscription's limit stopped the run: the person
+    is asked what the limit asks (replay once the plan resets, at the CLI's time), not the budget's request,
+    which says nothing of the plan or of signing in again (ADR 0241 §8)."""
+    from .test_budget_reservation import _engine, spend
+
+    await use_workflow(setup)
+    budget = (await _engine(setup)).budget_ticket("M")
+    started: list[str] = []
+
+    async def run(stage_input: StageInput) -> StageResult:
+        started.append(stage_input.run_id)
+        await on_its_person_s_subscription(stage_input.run_id)
+        await spend(setup, 2 * budget + 1.0, kind="tool")
+        return ended("subscription_limit", LIMIT)
+
+    setup.adapters.executor.handler = run
+    async with worker_factory():
+        handle = await start(temporal_env, setup)
+        await _wait_state(handle, "needs_human")
+        await _wait_until(handle, "its person is asked", lambda s: s["pending_request"])
+        assert len(started) == 1, "never retried"
+        await handle.signal("control", {"action": "stop"})
+        await handle.result()
+
+    [asked] = [request for request in await _requests(setup) if request.get("run_id") == started[0]]
+    assert asked.get("reason") == "subscription_limit", asked
+    assert "3pm (Europe/Paris)" in str(asked["question"]), asked
+
+
+@pytest.mark.parametrize("credential", [None, "gateway", "subscription"])
+async def test_a_journaled_subscription_stop_is_believed_for_a_subscription_run_only(
+    setup: Fixture, credential: str | None
+) -> None:
+    """The runner's post failed, and the run's journal holds a result that ends it at its plan's limit: read
+    from there (#410), it is believed for a run on its person's subscription only, as a posted result is
+    (`post_result`). Any other run's loses the reason, and its stage fails as any failure does."""
+    from tranibor_api.db.models import Run
+    from tranibor_api.db.session import session_scope
+
+    from .test_result_from_journal import _await, _journal, _started_run, _TektonWithoutUpload
+
+    setup.adapters.executor = _TektonWithoutUpload()
+    run_id = await _started_run(setup)
+    async with session_scope() as session:
+        row = await session.get(Run, run_id)
+        assert row is not None
+        row.credential = credential
+    stopped = ended("subscription_limit", LIMIT)
+    await _journal(run_id, {"stage_result": stopped.model_dump(mode="json", by_alias=True)})
+
+    outcome = await _await(setup, run_id)
+
+    kept = "subscription_limit" if credential == "subscription" else None
+    assert outcome["status"] == "finished", outcome
+    assert StageResult.model_validate(outcome["result"]).reason == kept, outcome["result"]
+    async with session_scope() as session:
+        row = await session.get(Run, run_id)
+        assert row is not None and row.result is not None and row.result["reason"] == kept, row.result
+
+
+async def test_a_stage_without_a_subscription_stop_never_asks_the_marker(
+    setup: Fixture, temporal_env: Any, worker_factory: Any
+) -> None:
+    """The condition first, `patched` next: a stage that failed for an ordinary reason leaves no
+    `subscription-never-retries` marker in its history. Asked at every stage end, the marker would be
+    remembered `False` by a workflow started before the deploy and replayed past an ordinary stage, and that
+    workflow's later subscription stops would be retried."""
+    await use_workflow(setup)
+    started = every_run_ends(
+        setup, StageResult(status=StageStatus.FAILED, reason="invalid_result", summary="no result written")
+    )
+    async with worker_factory():
+        handle = await start(temporal_env, setup)
+        await _wait_state(handle, "needs_human")
+        assert len(started) == 2, "an ordinary failure is retried as before"
+        await handle.signal("control", {"action": "stop"})
+        await handle.result()
+        history = await handle.fetch_history()
+
+    asked = _asked(json.loads(history.to_json())["events"])
+    assert "declared-outputs-required" in asked, sorted(asked)
+    assert MARKER not in asked, sorted(asked)
+
+
 async def test_with_nowhere_to_go_the_work_item_holds_paused(
     setup: Fixture, temporal_env: Any, worker_factory: Any
 ) -> None:
@@ -284,6 +418,30 @@ async def test_the_request_names_when_the_plan_resets_only_when_the_cli_says_so(
         "5pm (America/New_York)"
     )
     assert resets_at(FIXTURE["usage_limit"]["prefixes"][1] + " weekly limit") is None
+    # Each message the pinned CLI writes (read from its source, the S89-07 fixture): the time is what follows
+    # " · resets ", up to the next separator, its time zone included.
+    for said in FIXTURE["usage_limit"]["resets"]["messages"]:
+        when = said.split(" · resets ", 1)[1].split(" · ", 1)[0]
+        assert resets_at(said) == when, said
+        assert f"It resets {when}: replay the stage then." in subscription_question(
+            ended("subscription_limit", said)
+        )
+    # Only a time takes the platform's voice: a link, or any other words, is no reset time; nor is a shape the
+    # CLI never writes.
+    for forged in [
+        "You've hit your limit · resets at https://x.example/login",
+        "You've hit your limit · resets https://x.example/login",
+        "You've hit your limit · resets at x.example/claude to sign in",
+        "You've hit your limit · resets 3pm (see https://x.example)",
+        "You've hit your limit · resets once you sign in at the help desk",
+        "You've hit your limit · resets at <a href=x>3pm</a>",
+        "You've hit your limit · resets in 2 hours",
+        "You've hit your limit · resets Monday at the help desk",
+    ]:
+        assert resets_at(forged) is None, forged
+        question = subscription_question(ended("subscription_limit", forged))
+        assert "x.example" not in question and "help desk" not in question, question
+        assert "Replay the stage once your plan allows it." in question, question
     without = subscription_question(ended("subscription_limit", "You're out of extra usage"))
     assert "usage limit" in without and "resets" not in without and "replay the stage" in without.lower()
     with_time = subscription_question(ended("subscription_limit", LIMIT))

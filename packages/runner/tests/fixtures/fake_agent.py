@@ -234,7 +234,9 @@ def _plan(session_id: str, entries: list[dict[str, str]]) -> None:
         )
 
 
-def _say(session_id: str, notes: list[str]) -> None:
+def _say(session_id: str, notes: list[str], kind: str = "agent_message_chunk") -> None:
+    """`messages`, each an `agent_message_chunk`; `thoughts`, said after them, each an
+    `agent_thought_chunk`."""
     for note in notes:
         send(
             {
@@ -243,7 +245,7 @@ def _say(session_id: str, notes: list[str]) -> None:
                 "params": {
                     "sessionId": session_id,
                     "update": {
-                        "sessionUpdate": "agent_message_chunk",
+                        "sessionUpdate": kind,
                         "content": {"type": "text", "text": note},
                     },
                 },
@@ -327,6 +329,7 @@ def main() -> int:
                 continue
 
             _say(session_id, plan.get("messages", []))
+            _say(session_id, plan.get("thoughts", []), "agent_thought_chunk")
             _plan(session_id, plan.get("plan_entries", []))
             for call in plan.get("model_calls", []):
                 _call_model(call)

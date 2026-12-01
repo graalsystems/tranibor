@@ -49,6 +49,7 @@ from tranibor_core.hosted import CONNECT_PORT, MCP_PORT, MODEL_PORT
 from tranibor_core.production import ENVIRONMENT_VARIABLE, is_production
 from tranibor_core.recap import build_recap, parse_journal
 from tranibor_core.redaction import REDACTED, redact
+from tranibor_core.subscription_stop import SUBSCRIPTION_STOPS
 
 from . import compression, confine, run_dir, safe_files, tool_scripts
 from .acp import AcpClient, AgentDidNotStartError, AgentExitedError, AgentProtocolError, AgentUnreachableError
@@ -673,8 +674,9 @@ class Runner:
             diagnostics=diagnostics,
             scope_blocked=scope_result.remaining if scope_result else None,
         )
+        code, detail = _for_its_person(final, refused)
         final = await self._publish(client, journal, workspace, stage_input, final, base, start_ref)
-        return RunOutcome(Exit.OK, final, transcript_path=journal.path)
+        return RunOutcome(code, final, transcript_path=journal.path, detail=detail)
 
     # ───────────────────────── internal steps ─────────────────────────
 
@@ -2015,10 +2017,13 @@ def _subscription_stopped(agent: Any, provider: SubscriptionProvider) -> _Refusa
 
 def _at_its_limit(agent: Any) -> str | None:
     """What says a subscription run's plan is at its usage limit (the S89-07 fixture's prefixes): the message
-    of an ACP error a turn failed with, or the last thing the agent said, since nothing follows the CLI's
-    synthetic message. Read for a subscription run only (`_subscription_stopped`)."""
+    of an ACP error a turn failed with, or, when the turn failed with an error that does not carry it, the
+    last message the agent said in that turn, since nothing follows the CLI's synthetic message. The pinned
+    adapter fails the turn at a limit: a turn that ends well, a thought, or a message said before the last,
+    is the model's text, not the CLI's. Read for a subscription run only (`_subscription_stopped`)."""
     outcome: PromptOutcome = agent.outcome
-    return subscription_limit(outcome.error_messages, outcome.said[-1:])
+    said = [outcome.last_message] if outcome.stop_reason == "error" else []
+    return subscription_limit(outcome.error_messages, said)
 
 
 def _signed_out(agent: Any, *more: str) -> str | None:
@@ -2054,6 +2059,20 @@ def _stop(
         reason, detail = _diagnosis_without_result(agent, error, result_path, gateway)
         return Exit.INVALID_RESULT, reason, detail
     return None
+
+
+def _for_its_person(final: StageResult, refused: _Refusal | None) -> tuple[Exit, str]:
+    """How a run whose agent wrote its own result ends — `(exit code, detail)` — once `final` holds what the
+    runner measured. The agent wrote `done` before its subscription stopped it, signed out or at its limit,
+    and the measured checks fail it: no DoD round could run on that stop, and a retry would meet it again, so
+    `final` takes the stop's reason and the run ends for its person (ADR 0241 §8), as it would have without
+    the agent's result. The stop's words come first: the request reads the reset time in the first words that
+    give one, and they are the CLI's, not the agent's. Any other run ends as its result says."""
+    if refused is None or refused.reason not in SUBSCRIPTION_STOPS or final.status is not StageStatus.FAILED:
+        return Exit.OK, ""
+    final.reason = refused.reason
+    final.summary = f"{refused.detail} — {final.summary}"[:4000]
+    return refused.exit_code, refused.detail
 
 
 def _agent_silent(outcome: PromptOutcome) -> bool:

@@ -1279,18 +1279,26 @@ personal outpost's daemon started with `TRANIBOR_RUN_CREDENTIAL=subscription`, t
   gateway run that meets the same error keeps its own reasons.
 - **At its limit, stopped for its person** (S89-23). A message that starts with one of the twelve usage-limit
   prefixes of the pinned SDK (`USAGE_LIMIT_PREFIXES` in `packages/runner/src/tranibor_runner/budget.py`, held
-  equal to the S89-07 fixture), as the last thing the agent said or as the message of the ACP error its turn
-  failed with ("Internal error: …"), ends a subscription run `subscription_limit` (exit code 77,
-  `SUBSCRIPTION_LIMIT`) after that prompt, its result keeping the CLI's words. Read at the start of a message
-  only, and for a subscription run only: a gateway run's agent that writes about a limit, even in those words,
-  finishes as it would have. Behind the workflow marker `subscription-never-retries`, the interpreter sends
-  both reasons to the person after one run (`packages/core/src/tranibor_core/subscription_stop.py`): to the
-  question state first, else the stage's `escalate_to`, else the work item holds where it is, paused
+  equal to the S89-07 fixture), as the message of the ACP error its turn failed with ("Internal error: …"),
+  or as the last message (never a thought) of a turn that failed with another error, ends a subscription run
+  `subscription_limit` (exit code 77, `SUBSCRIPTION_LIMIT`) after that prompt, its result keeping the CLI's
+  words; so does a limit met after the agent wrote `done`, when the measured checks then fail it. Read at the
+  start of a message only, and for a subscription run only: a gateway run's agent that writes about a limit,
+  even in those words, finishes as it would have, and so does a subscription run's agent whose turn ends
+  well. Only the runner gives either reason: an agent that writes one in its own result loses it
+  (`disowned`), and the platform drops it from any result of a run whose credential is not `subscription`,
+  posted (`post_result`) or read from the run's journal. Behind the workflow marker
+  `subscription-never-retries`, asked only for such a result, the interpreter sends both reasons to the
+  person after one run (`packages/core/src/tranibor_core/subscription_stop.py`), before the work item's
+  budget can turn them into `budget`: to the question state first, else the stage's `escalate_to` when no
+  agent's or job's step leaves it, else the work item holds where it is, paused
   (`WorkflowEngine.after_subscription_stopped`); never back to the stage, never to the organisation's
   gateway, which would change who pays; the request names the remedy (sign in again on the runner with
   `claude setup-token` and `tranibor-outpost personal login claude`, or replay the stage once the plan
-  resets, at the time the CLI's words give when they give one). A history recorded before the marker replays
-  unchanged (`tests/replay/histories/wi-subscription-limit-before-the-marker-S89-23.json`).
+  resets, at the time the CLI's words give when they give one in the pinned CLI's own shape, `3pm
+  (Europe/Paris)` or `Jan 7, 2027, 1:30am (America/New_York)`; any other words, a link among them, are not
+  repeated). A history recorded before the marker replays unchanged
+  (`tests/replay/histories/wi-subscription-limit-before-the-marker-S89-23.json`).
 
 Not covered: a copy of the token that is split, encoded or compressed passes both the exact value and the
 shapes; the runner's local transcript, on the person's own machine, is not scrubbed; a tool server run as a

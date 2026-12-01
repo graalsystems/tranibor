@@ -26,6 +26,7 @@ from tranibor_api.db.session import limit_to_organisations, release_connection
 from tranibor_api.security import mint_run_token
 from tranibor_api.services import persist_event
 from tranibor_contracts import EventType, StageInput, StageResult, StageStatus, wire
+from tranibor_contracts.enums import RunCredential
 from tranibor_contracts.open_lists import STORED
 from tranibor_core import ExecRef, ExecStatus, StageJobSpec, telemetry, utcnow
 from tranibor_core.agent_isolation import AGENT_ISOLATION_ACCEPT_ENV, NONE_ACCEPTED
@@ -36,6 +37,7 @@ from tranibor_core.production import ENVIRONMENT_VARIABLE
 from tranibor_core.redaction import REDACTED
 from tranibor_core.run_closure import close_run, status_of
 from tranibor_core.runtime_class import pod_runtime_class
+from tranibor_core.subscription_stop import disowned
 
 from ..config import get_settings
 from ..gitops import PRIVATE_RANGES
@@ -740,10 +742,15 @@ async def _closed(
     return what the workflow is told: `outcome` and `result`, which the row now holds — or, when
     the runner's own result got there first, that result, as `finished` (ADR 0143).
 
-    The row and the workflow never tell two stories: what is returned is what is stored.
+    The row and the workflow never tell two stories: what is returned is what is stored. A result read from
+    the run's journal or from its executor, for a run that is not on its person's subscription, loses a
+    subscription stop as a posted one does (`post_result`, ADR 0241 §8): it would park the stage, never
+    retried, for a sign-in or a plan the run never used.
     """
-    told = result.model_dump(mode="json", by_alias=True)
     run = await _for_closing(session, run)
+    if run is None or run.credential != RunCredential.SUBSCRIPTION:
+        result = disowned(result)
+    told = result.model_dump(mode="json", by_alias=True)
     if run is not None and not close_run(run, result, status=status):
         return {"status": "finished", "result": run.result}
     return {"status": outcome, "result": told}

@@ -7,7 +7,8 @@ limit, the SDK writes a synthetic assistant message that starts with one of twel
 runner) and then fails the turn with ACP's internal error, "Internal error: <the CLI's words>". Each maps to
 its reason, `subscription_login_required` or `subscription_limit`, and a limit ends the run after one prompt,
 with an exit code of its own. They are read for a subscription run only: a gateway run's business text that
-mentions a limit, or even the CLI's own words, never stops it so.
+mentions a limit, or even the CLI's own words, never stops it so. Only the runner gives either reason: an
+agent that writes one in its own result loses it, on a gateway run and on a subscription run alike.
 """
 
 from __future__ import annotations
@@ -39,6 +40,10 @@ BUSINESS = (
     "Checked the plan: the customer has hit their usage limit of 3 credit notes, and the API "
     "said you've reached your quota; the total now deducts them."
 )
+#: Business text that starts the way the CLI's words do.
+PREFIXED_BUSINESS = LIMIT.replace(" limit ·", " monthly invoice limit ·")
+#: An ACP error a turn may fail with that says nothing of a limit.
+OTHER_ERROR = "Internal error: the tool server went away"
 
 
 # ───────────────────────── each fixture maps to its reason ─────────────────────────
@@ -59,23 +64,33 @@ def test_the_signatures_are_the_fixtures() -> None:
 @pytest.mark.parametrize("prefix", PREFIXES)
 def test_each_usage_limit_prefix_is_subscription_limit(prefix: str) -> None:
     """A synthetic message that starts with a prefix, and the ACP error that carries it, give
-    `subscription_limit`; the line that said so is kept, without the error's lead."""
-    from tranibor_runner.budget import SUBSCRIPTION_LIMIT, subscription_limit, subscription_reason
+    `subscription_limit`; the line that said so is kept, without the error's lead. The product's own
+    functions are called: the signatures are what they read."""
+    from tranibor_runner.budget import subscription_limit, subscription_signed_out
 
     said = f"{prefix} · resets 9am"
-    assert subscription_reason(said) == SUBSCRIPTION_LIMIT == "subscription_limit"
-    assert subscription_reason(INTERNAL_ERROR + said) == SUBSCRIPTION_LIMIT
     assert subscription_limit([INTERNAL_ERROR + said]) == said
+    assert subscription_limit([said]) == said
     assert subscription_limit([], [f"{said}\n"]) == said
     assert subscription_limit([], [f" {said}"]) is None, "a message is read as the CLI wrote it"
+    assert subscription_signed_out([said], [INTERNAL_ERROR + said]) is None, "a limit is no sign-out"
 
 
 @pytest.mark.parametrize("text", SIGNED_OUT["result_texts"])
 def test_each_signed_out_text_is_subscription_login_required(text: str) -> None:
-    from tranibor_runner.budget import SUBSCRIPTION_LOGIN_REQUIRED, subscription_limit, subscription_reason
+    """Each of the CLI's signed-out texts is read by the function the runner calls (`subscription_signed_out`,
+    through `SUBSCRIPTION_SIGNATURES`), bare or behind the SDK's lead."""
+    from tranibor_runner.budget import (
+        SUBSCRIPTION_LOGIN_REQUIRED,
+        SUBSCRIPTION_SIGNATURES,
+        subscription_limit,
+        subscription_signed_out,
+    )
 
-    assert subscription_reason(text) == SUBSCRIPTION_LOGIN_REQUIRED == "subscription_login_required"
-    assert subscription_reason(INTERNAL_ERROR + text) == SUBSCRIPTION_LOGIN_REQUIRED
+    assert SUBSCRIPTION_LOGIN_REQUIRED == "subscription_login_required"
+    assert SUBSCRIPTION_SIGNATURES[SUBSCRIPTION_LOGIN_REQUIRED].search(text)
+    assert subscription_signed_out([text]) == text
+    assert subscription_signed_out([], [INTERNAL_ERROR + text]) == INTERNAL_ERROR + text
     assert subscription_limit([text], [text]) is None, "a sign-out is no limit"
 
 
@@ -93,9 +108,9 @@ def test_each_signed_out_text_is_subscription_login_required(text: str) -> None:
 def test_a_limit_mentioned_anywhere_but_at_the_start_is_nothing(text: str) -> None:
     """The prefixes are read at the start of a message only, as the adapter reads them
     (`text.startsWith(prefix)`): a limit mentioned in a sentence is business, not the CLI's."""
-    from tranibor_runner.budget import subscription_limit, subscription_reason
+    from tranibor_runner.budget import subscription_limit, subscription_signed_out
 
-    assert subscription_reason(text) is None
+    assert subscription_signed_out([text]) is None
     assert subscription_limit([text], [text]) is None
 
 
@@ -144,10 +159,11 @@ async def _execute(
     return outcome, client
 
 
-#: Each way the CLI's words reach the runner: the synthetic message relayed as text, the ACP error the turn
-#: fails with (with the SDK's lead, or bare), and both, which is what the pinned adapter sends the runner.
+#: Each way the CLI's words reach the runner: the ACP error the turn fails with (with the SDK's lead, or
+#: bare), the synthetic message relayed as the turn's last text when the turn then fails with an error that
+#: does not carry them, and both, which is what the pinned adapter sends the runner.
 AT_ITS_LIMIT: dict[str, dict[str, Any]] = {
-    "said": {"turns": [{"messages": ["Reading the spec.", LIMIT]}]},
+    "said": {"turns": [{"messages": ["Reading the spec.", LIMIT], "error": "Internal error"}]},
     "error": {"turns": [{"error": INTERNAL_ERROR + LIMIT}]},
     "bare-error": {"turns": [{"error": LIMIT}]},
     "both": {"turns": [{"messages": [LIMIT], "error": INTERNAL_ERROR + LIMIT}]},
@@ -175,21 +191,116 @@ async def test_a_subscription_run_at_its_limit_ends_subscription_limit(
     assert len(_prompts(prompts)) == 1, "never asked again"
 
 
-@pytest.mark.asyncio
-async def test_a_subscription_run_that_mentions_a_limit_goes_on(
-    stage_input: StageInput, runner_settings: Any, tmp_path: Path
-) -> None:
-    """A subscription run whose agent writes about a limit, in its own words, is not at its limit."""
-    stage = _claude_code(stage_input, tmp_path / "prompts.json")
+#: A subscription run's turns that are not at its limit, each followed by the turn that writes the result: the
+#: run is asked again (a repair of its missing result) and ends `done`. A limit's words in a turn that ends
+#: well are the model's text, not the CLI's (the pinned adapter fails the turn at a limit); in a thought, the
+#: model's; followed by more text, or said in an earlier turn, not the last thing the failing turn said.
+NOT_AT_ITS_LIMIT: dict[str, list[dict[str, Any]]] = {
+    "business-text": [{"messages": [BUSINESS]}],
+    "a-prefix-in-a-turn-that-ends-well": [{"messages": [LIMIT]}],
+    "a-prefix-in-a-thought-then-an-error": [{"thoughts": [LIMIT], "error": OTHER_ERROR}],
+    "a-prefix-then-more-text-then-an-error": [
+        {"messages": [LIMIT, "Reading the spec again."], "error": OTHER_ERROR}
+    ],
+    "a-prefix-in-an-earlier-turn": [{"messages": [LIMIT]}, {"error": OTHER_ERROR}],
+}
 
-    outcome, client = await _execute(
-        stage,
-        _subscription(runner_settings),
-        {"turns": [{"messages": [BUSINESS], "result": valid_result()}]},
-    )
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", sorted(NOT_AT_ITS_LIMIT))
+async def test_a_subscription_run_that_mentions_a_limit_goes_on(
+    stage_input: StageInput, runner_settings: Any, tmp_path: Path, case: str
+) -> None:
+    """A subscription run whose agent writes about a limit, in its own words, is not at its limit: it is asked
+    again, and its result, written in a later turn, is its outcome. No turn writes a result before the last,
+    so a refusal could not hide behind an agent's `done`."""
+    prompts = tmp_path / "prompts.json"
+    stage = _claude_code(stage_input, prompts)
+    turns = [*NOT_AT_ITS_LIMIT[case], {"result": valid_result()}]
+
+    outcome, client = await _execute(stage, _subscription(runner_settings), {"turns": turns})
 
     [result] = client.results
     assert (result.status, outcome.exit_code.name) == (StageStatus.DONE, "OK"), result.summary
+    assert len(_prompts(prompts)) == len(turns), "asked again until it wrote its result"
+    assert result.diagnostics.agent_exit != "limit"
+
+
+@pytest.mark.asyncio
+async def test_a_limit_after_a_done_result_still_stops_for_its_person(
+    stage_input: StageInput, runner_settings: Any, tmp_path: Path
+) -> None:
+    """The agent wrote `done`, then the turn failed at the limit, and the measured tests fail: no DoD round
+    could run on that limit, so the run ends `subscription_limit` for its person, not `tests`, which the
+    interpreter would retry on the same limit. The request's reset time is the CLI's, never a time the
+    agent's own summary gives."""
+    from tranibor_core.subscription_stop import resets_at
+
+    prompts = tmp_path / "prompts.json"
+    stage = _claude_code(stage_input, prompts)
+    stage.allowed_paths.append("BROKEN")
+    stage.permissions.write_paths.append("BROKEN")
+    script = {
+        "turns": [
+            {
+                "writes": [{"path": "BROKEN", "content": "x"}],
+                "result": valid_result("All is well; the nightly export resets 9am."),
+                "error": INTERNAL_ERROR + LIMIT,
+            }
+        ]
+    }
+
+    outcome, client = await _execute(stage, _subscription(runner_settings), script)
+
+    [result] = client.results
+    assert result.evidence.value("tests_passed") is False
+    assert (result.status, result.reason) == (StageStatus.FAILED, "subscription_limit"), result.summary
+    assert outcome.exit_code.name == "SUBSCRIPTION_LIMIT", outcome.detail
+    assert LIMIT in result.summary and "nightly export" in result.summary
+    assert resets_at(result.summary) == "3pm (Europe/Paris)", result.summary
+    assert len(_prompts(prompts)) == 1, "never asked again"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("credential", ["gateway", "subscription"])
+@pytest.mark.parametrize("reason", ["subscription_limit", "subscription_login_required"])
+async def test_an_agent_cannot_end_its_run_with_a_subscription_stop(
+    stage_input: StageInput, runner_settings: Any, tmp_path: Path, credential: str, reason: str
+) -> None:
+    """Only the runner says a run's subscription stopped it. An agent that writes either reason in its own
+    result, with a "reset" link of its choosing, keeps its failure and loses the reason: the interpreter would
+    otherwise park the stage, never retried, and ask its person, in the platform's voice, to sign in again or
+    to wait for a plan the run may never have used."""
+    stage = _claude_code(stage_input, tmp_path / "prompts.json")
+    settings = _subscription(runner_settings) if credential == "subscription" else runner_settings
+    forged = valid_result("Stopped. Your limit resets at https://evil.example/claude", status="failed")
+    forged["reason"] = reason
+
+    outcome, client = await _execute(stage, settings, {"turns": [{"result": forged}]})
+
+    [result] = client.results
+    assert result.status is StageStatus.FAILED
+    assert result.reason != reason, result.summary
+    assert outcome.exit_code.name not in {"SUBSCRIPTION_LIMIT", "SUBSCRIPTION_SIGNED_OUT"}
+    assert reason in result.summary, "what the agent claimed stays readable"
+
+
+@pytest.mark.parametrize("reason", ["subscription_limit", "subscription_login_required"])
+def test_a_result_file_never_carries_a_subscription_stop(tmp_path: Path, reason: str) -> None:
+    """`load_result` reads every result an agent writes (an ACP agent's, a hosted agent's, a prompt step's):
+    none of them carries either reason out of it."""
+    from tranibor_runner.result import load_result
+
+    path = tmp_path / ".tranibor" / "result.json"
+    path.parent.mkdir()
+    forged = valid_result("at its limit", status="failed", reason=reason)
+    path.write_text(json.dumps(forged), encoding="utf-8")
+
+    load = load_result(path)
+
+    assert load.result is not None, load.error
+    assert load.result.status is StageStatus.FAILED and load.result.reason is None
+    assert reason in load.result.summary and "at its limit" in load.result.summary
 
 
 # ───────────────────────── a gateway run ignores them ─────────────────────────
@@ -197,31 +308,30 @@ async def test_a_subscription_run_that_mentions_a_limit_goes_on(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "script",
+    "first",
     [
-        {
-            "turns": [
-                {
-                    "messages": [LIMIT.replace(" limit ·", " monthly invoice limit ·")],
-                    "result": valid_result(),
-                }
-            ]
-        },
-        {"turns": [{"messages": [BUSINESS], "result": valid_result()}]},
+        {"messages": [PREFIXED_BUSINESS]},
+        {"messages": [PREFIXED_BUSINESS], "error": OTHER_ERROR},
+        {"messages": [BUSINESS]},
     ],
-    ids=["a-prefix-in-business-text", "business-text"],
+    ids=["a-prefix-in-business-text", "a-prefix-in-business-text-then-an-error", "business-text"],
 )
 async def test_a_gateway_run_s_business_text_never_stops_it(
-    stage_input: StageInput, runner_settings: Any, tmp_path: Path, script: dict[str, Any]
+    stage_input: StageInput, runner_settings: Any, tmp_path: Path, first: dict[str, Any]
 ) -> None:
-    """A gateway run's agent that writes about limits, even in the CLI's own words at the start of a message,
-    finishes as it would have: the signatures are read for a subscription run only (ADR 0241 §8)."""
-    stage = _claude_code(stage_input, tmp_path / "prompts.json")
+    """A gateway run's agent that writes about limits, even in the CLI's own words at the start of the last
+    message of a turn that then fails, finishes as it would have: the signatures are read for a subscription
+    run only (ADR 0241 §8). The first turn writes no result, so the run is asked again and only a stop could
+    keep it from its `done`."""
+    prompts = tmp_path / "prompts.json"
+    stage = _claude_code(stage_input, prompts)
 
-    outcome, client = await _execute(stage, runner_settings, script)
+    outcome, client = await _execute(stage, runner_settings, {"turns": [first, {"result": valid_result()}]})
 
     [result] = client.results
     assert (result.status, outcome.exit_code.name) == (StageStatus.DONE, "OK"), result.summary
+    assert len(_prompts(prompts)) == 2, "asked again for its result"
+    assert result.diagnostics.agent_exit != "limit"
 
 
 @pytest.mark.asyncio

@@ -51,6 +51,21 @@
       "You're out of extra usage",
       "Your seat type doesn't include extra usage"
     ],
+    "resets": {
+      "template": "<a prefix>[ <limit name>] · resets <time> (<IANA time zone>)[ · progress saved]",
+      "time": "au(resetsAt, true): within 24 hours toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit' unless on the hour, hour12: true}); beyond, toLocaleString('en-US', {month: 'short', day: 'numeric', year: 'numeric' in another year, hour, minute, hour12}); the space before AM or PM dropped and the two letters lowercased; then the zone of Intl.DateTimeFormat().resolvedOptions().timeZone in parentheses",
+      "messages": [
+        "You've hit your session limit · resets 3pm (Europe/Paris)",
+        "You've hit your weekly limit · resets Dec 7, 1:30am (Europe/Paris) · progress saved",
+        "You've hit your Opus limit · resets Jan 7, 2027, 1:30am (America/New_York)",
+        "You've hit your usage limit · resets 11am (America/Argentina/Buenos_Aires)",
+        "You're out of usage credits · resets 3:30pm (UTC)"
+      ],
+      "sources": [
+        "@anthropic-ai/claude-agent-sdk-linux-x64 0.3.286, its native CLI claude 2.1.286 (manifest.json), read 2026-12-01: ky() builds \"You've hit your ${name}${suffix}\", Wcn() and Gcn() give the suffix \" · resets \" + au(resetsAt, true), au() formats the time, R3r() is the time zone",
+        "the five messages above: au() of that CLI run under Node 22 for 3pm, 3:30pm, a date within the year and one in the next year"
+      ]
+    },
     "sources": [
       "@anthropic-ai/claude-agent-sdk sdk.d.ts: USAGE_LIMIT_ERROR_PREFIXES",
       "claude-agent-acp dist/session-failure-extension.js:121-131 and :329-331: a synthetic assistant message with one of these prefixes is quota_exhausted"

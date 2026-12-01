@@ -16,10 +16,11 @@ signed out, or its person's plan at its usage limit, read here beside the gatewa
 the S89-07 spike took from the pinned packages' source (`tests/fixtures/subscription/from_source.json`,
 `SUBSCRIPTION_SIGNATURES`), and for a subscription run only. ACP's `auth_required` is read by the ACP client
 (`AcpClient.auth_required`); the CLI's own words, "Please run /login", by `subscription_signed_out`; a
-synthetic message that starts with one of the SDK's usage-limit prefixes, relayed as text or in the ACP error
-the turn fails with, by `subscription_limit`. The run then ends `subscription_login_required` or
-`subscription_limit` (`tranibor_core.subscription_stop`), which the interpreter sends to its person and never
-retries (S89-23).
+synthetic message that starts with one of the SDK's usage-limit prefixes, in the ACP error the turn fails with
+or relayed as the last message of that failing turn, by `subscription_limit`. The run then ends
+`subscription_login_required` or `subscription_limit` (`tranibor_core.subscription_stop`), which the
+interpreter sends to its person and never retries (S89-23). Only the runner gives either reason: an agent's
+own result that carries one loses it (`tranibor_core.subscription_stop.disowned`).
 """
 
 from __future__ import annotations
@@ -89,7 +90,6 @@ __all__ = [
     "USAGE_LIMIT_PREFIXES",
     "gateway_budget_refusal",
     "subscription_limit",
-    "subscription_reason",
     "subscription_signed_out",
 ]
 
@@ -108,21 +108,17 @@ def gateway_budget_refusal(*sources: Iterable[str]) -> str | None:
 
 
 def subscription_signed_out(*sources: Iterable[str]) -> str | None:
-    """The first line where the vendor's CLI says it is signed out (`SIGNED_OUT_MARKER`), or `None`.
+    """The first line where the vendor's CLI says it is signed out (`SUBSCRIPTION_SIGNATURES`: its
+    `SIGNED_OUT_MARKER` anywhere in the line), or `None`.
 
     `sources` are read as `gateway_budget_refusal` reads its own, the most reliable first. The caller reads
     them for a subscription run only: a gateway run's agent has no sign-in of its person to lose."""
+    signature = SUBSCRIPTION_SIGNATURES[SUBSCRIPTION_LOGIN_REQUIRED]
     for source in sources:
         for line in source:
-            if line and SIGNED_OUT_MARKER in line:
+            if line and signature.search(line):
                 return line.strip()[:300]
     return None
-
-
-def subscription_reason(text: str) -> str | None:
-    """The reason the vendor CLI's words give a subscription run (`SUBSCRIPTION_SIGNATURES`), or `None`. A
-    message is read as the CLI wrote it: a limit's prefix stands at its very start."""
-    return next((reason for reason, words in SUBSCRIPTION_SIGNATURES.items() if words.search(text)), None)
 
 
 def subscription_limit(*sources: Iterable[str]) -> str | None:
