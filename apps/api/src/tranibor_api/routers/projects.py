@@ -541,6 +541,13 @@ async def update_project(ctx: ProjectCtx, body: ProjectUpdate, session: Db) -> P
             # control — a project owner could thus open the tools of another trade.
             ctx.require(Permission.TOOLS_GRANT)
         ctx.project.config = body.config.model_dump(mode="json", exclude_none=True)
+    notes_changed = False
+    if "assistant_notes" in body.model_fields_set:
+        # Whoever may edit the project's settings (the gate above) may write them: nobody else. A blank
+        # text clears them; the content is not copied into the audit line, only the fact.
+        notes = (body.assistant_notes or "").strip() or None
+        notes_changed = notes != ctx.project.assistant_notes
+        ctx.project.assistant_notes = notes
     config_after = ctx.project.config or {}
     await record(
         session,
@@ -555,6 +562,7 @@ async def update_project(ctx: ProjectCtx, body: ProjectUpdate, session: Db) -> P
             if config_before.get(key) != config_after.get(key)
         },
         name_changed=ctx.project.name != name_before,
+        assistant_notes_changed=notes_changed,
     )
     return await project_dto(session, ctx.project, ctx.org_slug)
 

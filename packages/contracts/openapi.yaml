@@ -7804,6 +7804,7 @@ components:
         policy_name: { type: [string, "null"] }
         has_release_train: { type: boolean, default: false, x-plugin: software-delivery, description: "An active workflow of the project has a `via: release_train` transition: only then does the project have trains." }
         stats: { $ref: "#/components/schemas/ProjectStats" }
+        assistant_notes: { type: [string, "null"], maxLength: 4000, description: "The notes the project's owners wrote for Ask (markdown, at most 4000 characters); null when there are none. A discussion reads them as data, never as instructions." }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
     ProjectStats:
@@ -7837,6 +7838,7 @@ components:
         name: { type: string }
         config: { $ref: "./schemas/project.schema.json" }
         base_revision: { type: [string, "null"], description: "The `config_revision` the client read; when it is no longer current, the PATCH answers 409 `stale_base` and writes nothing; absent, the last write wins" }
+        assistant_notes: { type: [string, "null"], maxLength: 4000, description: "The notes for Ask: absent leaves them as they are, a blank text clears them; only whoever may edit the project's settings writes them" }
     ProvisionRequest:
       type: object
       properties:

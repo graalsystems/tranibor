@@ -164,7 +164,10 @@ async def call(
         return f"error: {refused}"
     text = _without_restricted(text, structured)
     if len(text) > RESULT_MAX:
-        text = text[:RESULT_MAX] + "\n[truncated]"
+        text = text[:RESULT_MAX]
+        if text.count("<project_notes>") > text.count("</project_notes>"):
+            text += "\n</project_notes>"  # a cut never leaves the owners' notes fence open
+        text += "\n[truncated]"
     wrapped = f'<platform_result source="platform:{tool.name}">\n{DATA_LINE}\n{text}\n</platform_result>'
     n = _numbered(tool.name, structured)
     return numbered(n, wrapped) if n is not None else wrapped
@@ -281,10 +284,10 @@ async def _ticket(session: AsyncSession, ctx: Context, item_id: str) -> list[str
     return lines
 
 
-async def _project(ctx: Context, project_id: str) -> list[str]:
+async def _project(ctx: Context, project_id: str) -> tuple[list[str], str | None]:
     data = await _read(ctx, "project_overview", {"project": project_id})
     if data is None:
-        return ["The project of this discussion is not readable by you (any more)."]
+        return ["The project of this discussion is not readable by you (any more)."], None
     states = ", ".join(f"{n} {s}" for s, n in sorted(data["work_items_by_state"].items())) or "no work item"
     spend = data["spend"]
     budget = (
@@ -300,7 +303,7 @@ async def _project(ctx: Context, project_id: str) -> list[str]:
     lines.append(f"{data['stale_items_total']} stale item(s) (no event for {data['stale_after_days']} days)")
     lines += [f"- {s['key']} {s['title']} [{s['state']}] last event {s['last_event']}" for s in stale]
     lines.append(f"Spend: {spend['month_usd']:.2f} USD this month; {budget}")
-    return lines
+    return lines, data.get("notes")
 
 
 async def _everything(ctx: Context) -> list[str]:
@@ -317,10 +320,11 @@ async def focus_card(session: AsyncSession, record: AgentSessionRecord) -> str |
     ctx = await _context(session, record)
     if ctx is None:
         return None
+    notes: str | None = None  # the project's notes for Ask: fenced data, kept out of the truncation below
     if record.scope_kind == "work_item" and record.scope_ref:
         lines = await _ticket(session, ctx, record.scope_ref)
     elif record.scope_kind == "project" and record.scope_ref:
-        lines = await _project(ctx, record.scope_ref)
+        lines, notes = await _project(ctx, record.scope_ref)
     else:
         lines = await _everything(ctx)
     if not lines:
@@ -328,6 +332,8 @@ async def focus_card(session: AsyncSession, record: AgentSessionRecord) -> str |
     body = "\n".join(lines)
     if len(body) > FOCUS_MAX:
         body = body[:FOCUS_MAX] + "\n[truncated]"
+    if notes:
+        body += "\n" + notes
     return f"{FOCUS_OPEN}\nWhat the person is looking at, as of this turn. {DATA_LINE}\n{body}\n{FOCUS_CLOSE}"
 
 
