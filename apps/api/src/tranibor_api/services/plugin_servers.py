@@ -70,6 +70,7 @@ from tranibor_contracts import wire
 from tranibor_contracts.wire import both_headers, header
 from tranibor_core.egress import host_port_of
 from tranibor_core.plugins import Plugin, configuration_variables
+from tranibor_core.redaction import remember_secret
 
 from ..audit import record
 from ..config import Settings, get_settings
@@ -78,7 +79,7 @@ from ..errors import conflict, unprocessable, upstream
 from ..logging import get_logger
 from ..rbac import Principal
 from ..schemas.projects import OrgConnectorServer
-from ..secret_store import resolved_configuration, store_ref
+from ..secret_store import resolved_configuration, store_names, store_ref
 from .connector_secrets import drop_replaced_store_values, put_values, require_store
 
 log = get_logger(__name__)
@@ -700,6 +701,40 @@ async def check_egress(session: AsyncSession, instance: OrgConnector, config: di
     await check_hosts(session, instance.org_id, hosts, f"server `{instance.name}`")
 
 
+async def _server_token(session: AsyncSession, instance: OrgConnector, *, mint_missing: bool) -> str:
+    """The platform's bearer token for a plugin's server, read from the organisation's store.
+
+    `mint_missing`: a token the store no longer holds while the connector still names it is minted again
+    and stored under the same name, as the first configuration does (#2396), instead of a refusal nobody
+    can clear (a leading `_` is outside the secret routes). It happens when the store forgets and the
+    database does not: in a demonstration the store is the process's memory, and an API restart empties
+    it. Nobody but the platform holds the token, so a new one is only handed to the server by whoever
+    asks for it (a reconcile, an in-process start); any other caller passes `False`."""
+    from tranibor_core.secrets import SecretNotFound
+
+    ref = (instance.secret_refs or {})[SERVER_TOKEN_FIELD]
+    refs = {SERVER_TOKEN_FIELD: ref}
+    try:
+        resolved = await resolved_configuration(session, instance.org_id, KIND, TYPE, {}, refs)
+        return str(resolved[SERVER_TOKEN_FIELD])
+    except SecretNotFound:
+        name = store_names(refs).get(SERVER_TOKEN_FIELD)
+        if not mint_missing or name is None or not name.endswith(f"/{SERVER_TOKEN_FIELD}"):
+            raise
+    token = secrets.token_urlsafe(32)
+    store = require_store({SERVER_TOKEN_FIELD: token})
+    await put_values(
+        session, store, instance.org_id, name.removesuffix(f"/{SERVER_TOKEN_FIELD}"),
+        {SERVER_TOKEN_FIELD: token}, None,
+    )  # fmt: skip
+    remember_secret(token)
+    log.warning(
+        "plugin.server.token_minted_again", org_id=instance.org_id, connector=instance.name,
+        reason="the store holds no value for the connector's token (an API restart in a demonstration)",
+    )  # fmt: skip
+    return token
+
+
 async def _apply(awaitable: Any, instance: OrgConnector) -> None:
     from tranibor_adapters.errors import UpstreamError
 
@@ -719,15 +754,15 @@ async def reconcile(session: AsyncSession, instance: OrgConnector, settings: Set
         return instance.status
     from tranibor_core.secrets import SecretNotFound
 
+    refs = {f: r for f, r in (instance.secret_refs or {}).items() if f != SERVER_TOKEN_FIELD}
     try:
-        resolved = await resolved_configuration(
-            session, instance.org_id, KIND, TYPE, instance.config, instance.secret_refs
-        )
+        # Reconciling hands the token to the server, so a lost one is minted again here (#2396).
+        token = await _server_token(session, instance, mint_missing=True)
+        resolved = await resolved_configuration(session, instance.org_id, KIND, TYPE, instance.config, refs)
     except SecretNotFound as missing:
         raise unprocessable(
             f"the server `{instance.name}` cannot read its configuration: {missing}"
         ) from missing
-    token = str(resolved.pop(SERVER_TOKEN_FIELD))
     if server.get("in_process"):
         # No Deployment: the application starts now, so that a package that cannot be imported fails the
         # install. Its fake needs no configuration, which is not read (ADR 0218).
@@ -873,15 +908,9 @@ async def server_endpoint(session: AsyncSession, instance: OrgConnector) -> tupl
     if server is None:
         return None
     url = str(server["fake_url"]) if bound_fake(instance) is not None else str(server["url"])
-    resolved = await resolved_configuration(
-        session,
-        instance.org_id,
-        KIND,
-        TYPE,
-        {},
-        {SERVER_TOKEN_FIELD: (instance.secret_refs or {})[SERVER_TOKEN_FIELD]},
-    )
-    token = str(resolved[SERVER_TOKEN_FIELD])
+    # An in-process server is started below with the token read here, so a lost one may be minted again;
+    # a Deployment holds the token it was applied with, and only a reconcile hands it a new one.
+    token = await _server_token(session, instance, mint_missing=bool(server.get("in_process")))
     if server.get("in_process"):
         # Started again after a restart of the process, which forgot it (a replay with the same token: no-op).
         await _start_in_process(server, token, get_settings(), instance.name)

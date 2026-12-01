@@ -10,8 +10,9 @@ a handshake cookie holding the PKCE verifier; the forge sends the browser back t
 both, exchanges the code under the organisation's egress allowlist, reads the forge's user and records it
 `verified`. The access token is used for that one read and never stored.
 
-An administrator may still declare a link by numeric id and login (ADR 0102): it is stored NOT verified.
-Whichever way it was written, only `external_id` is ever matched.
+An administrator may still declare a link (ADR 0102): by login alone, the platform reading the forge's
+numeric id from the forge's public profile (`resolve_login`), or by numeric id and login. It is stored NOT
+verified. Whichever way it was written, only `external_id` is ever matched.
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ from typing import Final
 import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from tranibor_adapters.errors import AdapterError
+from tranibor_adapters.errors import AdapterError, ConfigurationError
 from tranibor_adapters.forge_accounts import (
     DEFAULT_BASE_URL,
     GITHUB_COM,
@@ -34,6 +35,7 @@ from tranibor_adapters.forge_accounts import (
     ForgeAccountError,
     ForgeAccounts,
     forge_accounts,
+    lookup_user,
     normalise_base_url,
     provider_of_type,
 )
@@ -43,7 +45,7 @@ from tranibor_core.secrets import SecretNotFound
 from ..audit import record
 from ..config import Settings, get_settings
 from ..db.models import LinkedAccount, Membership, Organization, OrgConnector
-from ..errors import conflict, not_found, unprocessable
+from ..errors import conflict, not_found, unprocessable, upstream
 from ..rbac import Principal
 from ..secret_store import SecretStoreUnavailable, resolved_configuration
 from ..security import read_session, sign_session
@@ -121,6 +123,31 @@ def base_url_for(provider: str, given: str | None) -> str:
     if not normalised.startswith("https://"):
         raise unprocessable("`base_url` must use https")
     return normalised
+
+
+async def resolve_login(
+    session: AsyncSession, organisation: Organization, provider: str, base_url: str, login: str
+) -> tuple[str, str]:
+    """`(numeric id, login as the forge spells it)` of the PUBLIC user `login` on the instance, read without
+    a token under the organisation's egress allowlist. What an administrator declares by login alone: the
+    forge says the account exists and which id it has, not that the member holds it (NOT verified)."""
+    try:
+        async with egress_scope(session, organisation, "api", f"forge-lookup:{base_url}"):
+            user = await lookup_user(provider, base_url, login, transport=_transport(get_settings()))
+    except ConfigurationError as bad:
+        raise unprocessable(str(bad)) from bad
+    except ForgeAccountError as refused:
+        if refused.code == "not_found":
+            raise unprocessable(f"no account `{login}` on {base_url}") from refused
+        if refused.code == "egress_refused":
+            raise unprocessable(
+                f"{base_url} cannot be reached: the organisation's egress allowlist does not open its API "
+                "(Administration > Network)"
+            ) from refused
+        raise upstream(
+            provider, f"{base_url} did not answer the read of `{login}` ({refused.code})"
+        ) from refused
+    return user.external_id, user.login
 
 
 def _instance_of(org: Organization, connector: OrgConnector) -> Instance | None:

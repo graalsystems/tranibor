@@ -187,6 +187,12 @@ platform offers:
 An agent version names the tools it uses; its project can only narrow that list, never widen it. See
 [Tools](build/tools.md).
 
+An agent may also name a **profile** instead of a server: a contract of tools that several providers
+implement, such as `dns/dns@1` served by an OVHcloud and a GoDaddy server. It then reaches every
+**instance** of those servers that its project may use, each under its own name and governance. See
+[Profiles and providers](build/plugins.md#profiles-and-providers) and
+[Write a generic MCP server](build/generic-mcp-servers.md).
+
 ## Knowledge bases and memory
 
 A **knowledge base** is a set of documents a person curates and agents only read: an architecture

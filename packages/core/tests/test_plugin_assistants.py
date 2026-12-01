@@ -452,3 +452,29 @@ def test_a_knowledge_item_is_a_seed_or_a_binding_need_never_both(plugin: Path, i
 def test_a_binding_need_shares_the_names_of_the_seeds(plugin: Path) -> None:
     _edit(plugin / ASSISTANT, lambda d: d["knowledge"].append({**BIND, "name": "investment_policy"}))
     assert _problems(plugin) == [f"{ASSISTANT}:knowledge/1/name: `investment_policy` is declared twice"]
+
+
+# -- `knowledge: [{reach: person}]` (S63-71, ADR 0238) -------------------------------------------------------
+
+
+def test_a_reach_person_knowledge_item_loads_without_a_name(plugin: Path) -> None:
+    _edit(plugin / ASSISTANT, lambda d: d["knowledge"].append({"reach": "person"}))
+    loaded = load_directory(plugin)
+    assert loaded.assistants["investment-assistant"]["knowledge"][-1] == {"reach": "person"}
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"name": "house_research"},
+        {"seed": "knowledge/investment-policy"},
+        {"bind": {"description": "x"}},
+        {"serving_mode": "index"},
+        {"reach": "everyone"},
+    ],
+    ids=["name", "seed", "bind", "serving-mode", "other-value"],
+)
+def test_reach_person_stands_alone(plugin: Path, extra: dict[str, Any]) -> None:
+    _edit(plugin / ASSISTANT, lambda d: d["knowledge"].append({"reach": "person", **extra}))
+    problems = _problems(plugin)
+    assert any(p.startswith(f"{ASSISTANT}:knowledge/1") for p in problems), problems

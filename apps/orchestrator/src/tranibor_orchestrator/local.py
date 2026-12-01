@@ -27,6 +27,7 @@ from .activities import stage as stage_activities
 from .activities import tracker as tracker_activities
 from .activities.interpretation import load_context
 from .activities.stand_ins import RUN_ARTIFACTS
+from .request_wording import approval_summary
 
 Decider = Callable[[str, str], bool]
 StateHook = Callable[[str], Awaitable[None]]
@@ -158,7 +159,7 @@ async def run_local(
                     "work_item_id": work_item_id,
                     "transition_id": key,
                     "kind": "approval",
-                    "payload": {"summary": f"Approval needed to move to `{transition.to}`"},
+                    "payload": {"summary": approval_summary(engine.wf, transition)},
                     "sla_hours": (human.sla_hours if human else 24),
                 }
             )

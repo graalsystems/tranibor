@@ -111,3 +111,41 @@ async def test_the_relay_starts_an_interpreter_whose_start_was_lost(
     assert await start_unstarted_work_items(grace=timedelta(0), window=timedelta(0)) == [], (
         "out of the window"
     )
+
+
+async def test_the_relay_leaves_an_interpreter_that_died_stopped_with_its_error(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    """#2397: a job step named an image `TRANIBOR_JOB_IMAGES` does not declare, and `prepare_stage`
+    refused it before any run. The interpreter died and `record_workflow_failure` marked the work item;
+    the relay saw "nothing has run yet" and started it again on every pass, whose `load_context` wiped
+    the mark: the console never said "Stopped by an error". A marked work item is left alone; once a
+    restart drops the mark (the JSON `null` `load_context` writes), it is a candidate again."""
+    from tranibor_api.db.models import WorkItem
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.work_item_relay import start_unstarted_work_items
+    from tranibor_api.temporal import get_temporal
+    from tranibor_core import utcnow
+
+    created = await client.post(f"/api/v1/projects/{project['id']}/work-items", json={"title": "Offers"})
+    assert created.status_code == 201, created.text
+    item_id = created.json()["id"]
+    message = "unknown job image `procurement` (TRANIBOR_JOB_IMAGES knows: none)"
+    async with session_scope(orgs="*") as session:  # what `record_workflow_failure` writes as it dies
+        row = await session.get(WorkItem, item_id)
+        assert row is not None
+        at = utcnow().isoformat()
+        row.failure = {"message": message, "activity": "prepare_stage", "state": row.state, "at": at}
+    fake = get_temporal()
+    starts = len(fake.started)  # type: ignore[attr-defined]
+
+    assert await start_unstarted_work_items(grace=timedelta(0)) == [], "a dead interpreter was restarted"
+    assert len(fake.started) == starts  # type: ignore[attr-defined]
+    shown = (await client.get(f"/api/v1/work-items/{item_id}")).json()
+    assert shown["failure"]["message"] == message, shown["failure"]
+
+    async with session_scope(orgs="*") as session:  # a person restarted it: `load_context` drops the mark
+        row = await session.get(WorkItem, item_id)
+        assert row is not None
+        row.failure = None
+    assert await start_unstarted_work_items(grace=timedelta(0)) == [item_id]

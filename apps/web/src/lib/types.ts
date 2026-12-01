@@ -84,6 +84,8 @@ export type {
   HandOffEvent,
   HumanRequest,
   HumanRequestAssignee,
+  PendingItem,
+  PendingList,
   DecisionDraft,
   DecisionDraftVia,
   AssigneeChange,
@@ -308,6 +310,8 @@ export type {
 export type { Artifact } from "@tranibor/contracts/schemas";
 /** Knowledge bases (ADR 0051). */
 export type {
+  AskKnowledge,
+  AskKnowledgeBase,
   KnowledgeBase,
   KnowledgeBasePage,
   KnowledgeBaseCreate,

@@ -2689,7 +2689,8 @@ const CONFIGURED_IN: Record<string, string[]> = {
 
 /** The connector catalogue (ADR 0074) as the API answers the demo's administrator. */
 export function connectorCatalogue(): ConnectorCatalogue {
-  const types = [...connectorTypes, { kind: "mcp", type: "mcp", display: "MCP server", config_schema: objet({}), capabilities: ["mcp"], secret_fields: ["token"] }];
+  // The registry already offers `mcp/mcp`: the API lists each type once, and so does the demo.
+  const types = connectorTypes;
   const entries = types
     .filter((t) => !["runtime", "gateway", "memory"].includes(t.kind))
     .map((t) => {
@@ -3565,7 +3566,14 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     const org = decodeURIComponent(memberLinks[1] ?? "");
     const userId = decodeURIComponent(memberLinks[2] ?? "");
     if (method === "POST") {
-      const declared = body as { provider: LinkedAccount["provider"]; base_url?: string | null; external_id: string; login: string };
+      const given = body as { provider?: LinkedAccount["provider"]; base_url?: string | null; external_id?: string | null; login: string };
+      // Without an id, the API reads it from the forge's public profile (ADR 0245): the demo makes one up.
+      const declared = {
+        provider: given.provider ?? "github",
+        base_url: given.base_url,
+        login: given.login.trim(),
+        external_id: given.external_id ?? String(583000 + mockLinkedAccounts.length),
+      };
       const baseUrl = declared.base_url || (declared.provider === "gitlab" ? "https://gitlab.com" : "https://github.com");
       const sameInstance = (a: LinkedAccount) => a.org === org && a.provider === declared.provider && a.base_url === baseUrl;
       if (mockLinkedAccounts.some((a) => sameInstance(a) && a.external_id === declared.external_id && a.user_id !== userId)) {
@@ -4793,6 +4801,23 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     // Checkout Web is being provisioned: no ticket yet, so the inbox does not count Billing API's twice.
     [/^\/projects\/[^/]*checkout-web\/work-items$/, { items: [], meta: { has_more: false } }],
     [/^\/projects\/[^/]+\/work-items$/, workItems],
+    // The demo's person may answer every waiting request (#2399): its inbox offers each of them to decide.
+    [
+      /^\/me\/pending$/,
+      {
+        // The people-ops project's ticket waits for its badge task too (S30-08): the demo's person may do it.
+        items: [...workItems.items, peopleOpsFixtures.waitingForBadge]
+          .filter((w) => w.pending_request && !w.pending_request.decided_at)
+          .map((w) => ({
+            kind: "human_step",
+            id: w.pending_request?.id ?? "",
+            what: w.title,
+            where: { org: "northwind", project_slug: w.project_slug, work_item_id: w.id, work_item_key: w.tracker_key },
+            since: w.pending_request?.requested_at ?? iso(0),
+            decision: { method: "POST", path: `/work-items/${w.id}/decisions`, url: `/p/${w.project_slug}/items/${w.id}` },
+          })),
+      },
+    ],
     [/^\/projects\/[^/]+\/findings$/, findings],
     [/^\/projects\/[^/]+\/releases$/, releases],
     [/^\/projects\/[^/]+\/trains\/prod$/, trains.prod],

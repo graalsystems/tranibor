@@ -37,6 +37,16 @@ connector; a release train needs a deployment connector; an HR workflow with no 
 neither. The **Connections** page puts first what is required and missing, and each card says **Why it
 is needed**.
 
+### Find a connector type, and where it is used
+
+**Connector types** shows one card per type, by family, or a dense table with **List** (the address
+keeps `?view=list`). A card says where the type is in use in a few names ("Configured in billing-api,
+fon and 6 more"); its **Configure…** button opens the full list of projects, configured ones first,
+each with a link to that project's **Settings › Connections**. With a single project to configure in,
+the card links to it directly. Opened from a project's **Settings › Connections** (the "connector types"
+link, `?project=<slug>`), each card offers **Configure in** that project in one click, and **Other
+projects…** for the rest.
+
 ## Connect a project's tools
 
 1. Open the project's **Settings › Connections**.
