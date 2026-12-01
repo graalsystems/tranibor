@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import shutil
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -11,6 +13,7 @@ from httpx import AsyncClient
 from sqlalchemy import select
 
 from ..kits.assistant_install import (
+    FIXTURE,
     ORG,
     _bind,
     _install,
@@ -169,3 +172,20 @@ async def _profile(
                 org_id=store.org_id, memory_store_id=store.id, version=1, document=document, status="active"
             )
         )
+
+
+@pytest.fixture
+def offline(tmp_path: Path) -> Iterator[Path]:
+    from tranibor_api.services.plugin_supply import OfflineDirectory, use_plugin_supply
+
+    root = tmp_path / "plugins"
+    target = root / "investment-assistant" / "0.1.0"
+    shutil.copytree(FIXTURE, target)
+    manifest = target / "assistants" / "investment-assistant.yaml"
+    text = manifest.read_text(encoding="utf-8")
+    marker = "  - { name: preferred_sources"
+    assert marker in text
+    manifest.write_text(text.replace(marker, EXTRA + marker, 1), encoding="utf-8")
+    use_plugin_supply(OfflineDirectory(root))
+    yield root
+    use_plugin_supply(None)

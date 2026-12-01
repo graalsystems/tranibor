@@ -1491,7 +1491,7 @@ without `outputSchema` and without the `x-tranibor-*` and `x-choregos-*` keys: i
 `structuredContent`, which an MCP client would check against the operation's schema and refuse, and
 MCP has no such keys. MCP's `annotations` reach the model.
 
-Spend is bounded per run (`budgets.tool_calls_per_run`) and every call lands in the cost
+Spend is bounded per run or per conversation turn (`budgets.tool_calls_per_run`; a conversation also has a ceiling of 20 times that cap) and every call lands in the cost
 ledger under `kind: tool` — visible on the project overview and in the run's access record.
 Each line says which door the call came through (`origin`: `model`, `script`, `job`; S57-06), and the
 cost reports group by it: `GET /projects/{id}/costs?group_by=origin&kind=tool` (and
