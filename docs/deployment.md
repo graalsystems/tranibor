@@ -3008,6 +3008,41 @@ container has ended. The job now carries the agent's container beside the runner
 | The agent's uid on `aca` | The image's own `USER`, the same as the runner's (1000): Container Apps has no `securityContext`. What keeps the run's credentials from the agent is its own process namespace and a container given no secret; a file the runner leaves in `/workspace` or `/exchange` is writable by the agent, as on the other executors through the shared group. | Nothing; an agent image with its own `USER` gives it another uid. |
 | A deployment on `aca` under `process` | Unchanged: one container (in staging and prod only with `acceptUnisolatedAgent`). | Nothing; or switch to `container`. |
 
+## Upgrading to 0.32.0: the chart reads only its own keys (ADR 0226, R6)
+
+([ADR 0226](adr/0226-the-former-name-leaves-every-layer-wire-included.md), round R6.) The window that
+"Upgrading to 0.30.0: the chart takes the name tranibor" below opened for 0.30.x and 0.31.x closes: the
+chart no longer reads its former values keys, and no longer renders the API's former Service.
+
+| What | Up to 0.31.x | From 0.32.0 |
+| :-- | :-- | :-- |
+| The values keys `choregos-api`, `choregos-web`, `choregos-orchestrator`, `choregos-tools`, `choregos-postgresql`, `choregos-temporal`, `choregos-litellm`, `choregos-ecphoria`, `choregos-laya`, `choregos-websearch`, `choregos-objectstore`, `choregos-keycloak` | Read beside `tranibor-<component>`, a setting under both names refused | **Refused**: a values file or a `--set` that still sets one fails to render, `choregos-api is no longer read: it is the former name of tranibor-api … Move its settings under tranibor-api`. Helm would otherwise ignore the key without a word and drop its settings. The web search's switch is read from `tranibor-websearch.enabled` only |
+| The Service `choregos-api` | Rendered beside `tranibor-api`, on the same pods, for the runs in flight | **Not rendered**: `helm upgrade` (or a sync that prunes) deletes it. A `global.internalApiUrl` that names it (`http://choregos-api:8000`, `http://choregos-api.<ns>.svc…`) fails to render and names `tranibor-api` |
+| The egress proxy's default `TRANIBOR_EGRESS_API_URL` outside the chart | `http://choregos-api:8000/api/v1` | `http://tranibor-api:8000/api/v1` (the chart always set it from `global.internalApiUrl`) |
+
+**Before you upgrade:**
+
+1. Rename every top-level `choregos-<component>:` of your values files to `tranibor-<component>:`, and
+   every `--set choregos-<component>.` to `--set tranibor-<component>.`, wherever they are written: the
+   values files, an Argo CD Application's `helm.values` and `helm.parameters`, a script, a CI job.
+   `grep -rnE '(^|--set[= ]?)choregos-[a-z]+' <your values and scripts>` finds them. `helm template`
+   with your values tells you before the upgrade does.
+2. Move whatever of yours still names the Service `choregos-api` to `tranibor-api`: a
+   `global.internalApiUrl`, a relay's API address, a NetworkPolicy, an Ingress or a route, a monitoring
+   rule.
+3. Let the runs started before your upgrade to 0.30.0 end: they were given `http://choregos-api:8000` and
+   call back there until they end, a suspended sandbox perhaps days later; from 0.32.0 that call finds
+   no Service and the run fails. `kubectl get pods -A -l choregos/sandbox=true
+   --sort-by=.metadata.creationTimestamp` lists the run pods oldest first. A run started on 0.30.x or
+   0.31.x was given `tranibor-api` and is not concerned.
+
+**What keeps its name.** This round does not move what "Upgrading to 0.30.0: the chart takes the name
+tranibor" keeps for other reasons (its table "What keeps the former name, and why"): the outpost's
+StatefulSet and its claims, the default Secret names (stored state, ADR 0226 §6), the objects and labels
+of round R9b, the alerts and the dashboards' uids. The workers still carry their queue under both label
+names: a policy of yours may select the former one, and its removal will be announced in its own
+upgrade notes.
+
 ## Upgrading to 0.30.0: the commands and files take the name tranibor (ADR 0226, R5)
 
 ([ADR 0226](adr/0226-the-former-name-leaves-every-layer-wire-included.md), round R5.) The commands a person
@@ -3044,10 +3079,11 @@ past 0.29.4" below). A deployment that takes the chart from this repository by p
 vendored copy) changes the path from charts/choregos to `charts/tranibor`. The Helm release's name, the namespace,
 the database and its role are deployment values and stay what each deployment chose.
 
-**The values keys.** A component is set under `tranibor-<component>`. The former key is read too, for the
-window, and renders the same objects:
+**The values keys.** A component is set under `tranibor-<component>`. The former key was read too, for the
+window (0.30.x and 0.31.x), and rendered the same objects; 0.32.0 refuses it ("Upgrading to 0.32.0: the
+chart reads only its own keys" above):
 
-| The key from now on | The former key, read for the window |
+| The key from now on | The former key, read in 0.30.x and 0.31.x, refused from 0.32.0 |
 | :-- | :-- |
 | `tranibor-api`, `tranibor-web`, `tranibor-orchestrator`, `tranibor-tools` | `choregos-api`, `choregos-web`, `choregos-orchestrator`, `choregos-tools` |
 | `tranibor-postgresql`, `tranibor-temporal`, `tranibor-litellm`, `tranibor-ecphoria`, `tranibor-laya` | `choregos-postgresql`, `choregos-temporal`, `choregos-litellm`, `choregos-ecphoria`, `choregos-laya` |
@@ -3078,7 +3114,7 @@ the drawn Secrets `<release>-gateway`, `<release>-memory`…) do not change.
 **The in-cluster addresses follow.** The API's Service is `tranibor-api`, so the default
 `global.internalApiUrl` is `http://tranibor-api:8000`; the builder is dialled at `tcp://tranibor-buildkitd:1234`;
 the routes send the console to `tranibor-web` and the door to `tranibor-outposts-door`. **The former
-`choregos-api` Service is kept for the window**, on the same pods (and not scraped twice): a run that
+`choregos-api` Service is kept for the window** (not rendered from 0.32.0), on the same pods (and not scraped twice): a run that
 started before the upgrade was given `http://choregos-api:8000` and calls back there until it ends, a
 suspended sandbox perhaps days later, and a `global.internalApiUrl`, a NetworkPolicy or a relay of yours
 that names `choregos-api` keeps working. Move them to `tranibor-api` within the window. Anything else of

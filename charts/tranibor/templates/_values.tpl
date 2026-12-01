@@ -1,32 +1,17 @@
 {{/*
 The components' values keys (ADR 0226 R6). Each subchart reads its values from an internal key, its
 directory's name (`api`, `web`, `orchestrator`…), which holds the chart's defaults and nothing else.
-An operator sets a component under `tranibor-<component>` (`tranibor-api.runDoor.hostnames`) or, for
-the window of ADR 0226, under its former name `choregos-<component>`: neither key carries a default,
-so what is under them is what the operator wrote, and a setting written under both is seen.
-`templates/values/keys/merged/first.yaml` merges them into the internal key before anything renders.
+An operator sets a component under `tranibor-<component>` (`tranibor-api.runDoor.hostnames`): the key
+carries no default, so what is under it is what the operator wrote.
+`templates/values/keys/merged/first.yaml` merges it into the internal key before anything renders.
+The former keys `choregos-<component>` were read too for the window of ADR 0226 (0.30.x and 0.31.x);
+since 0.32.0 a values file that still sets one refuses to render and names the key to use: Helm
+ignores an unknown key without a word, and the operator's settings would be dropped.
 */}}
 
-{{/* The components, by their internal key: `tranibor-<key>` is the values key, `choregos-<key>` its former name. */}}
+{{/* The components, by their internal key: `tranibor-<key>` is the values key. */}}
 {{- define "tranibor.components" -}}
 api web orchestrator tools postgresql temporal litellm ecphoria laya websearch objectstore keycloak
-{{- end -}}
-
-{{/*
-The dotted paths of the leaves of a map, as a JSON list: (dict "values" <map> "prefix" <path or "">).
-A list, a scalar, null and an empty map are leaves: setting one replaces what was there whole.
-*/}}
-{{- define "tranibor.valueLeaves" -}}
-{{- $leaves := list -}}
-{{- range $key, $value := .values -}}
-{{- $path := ternary $key (printf "%s.%s" $.prefix $key) (empty $.prefix) -}}
-{{- if and (kindIs "map" $value) (not (empty $value)) -}}
-{{- $leaves = concat $leaves (include "tranibor.valueLeaves" (dict "values" $value "prefix" $path) | fromJsonArray) -}}
-{{- else -}}
-{{- $leaves = append $leaves $path -}}
-{{- end -}}
-{{- end -}}
-{{- toJson $leaves -}}
 {{- end -}}
 
 {{/*
@@ -49,43 +34,35 @@ merge library's version, not Helm's rule.
 {{- end -}}
 
 {{/*
-Reads `tranibor-<component>` and `choregos-<component>` into the component's internal key, once per
-render. A path set under both names, or a path under one inside a path set under the other, refuses
-to render: which of two values the operator meant is not the chart's to guess. Merging twice gives the
-same values.
+Reads `tranibor-<component>` into the component's internal key, once per render (merging twice gives
+the same values), after refusing what 0.32.0 no longer reads: a component's former top-level key, and
+a `global.internalApiUrl` that names the API's former Service in the cluster (`<service>`,
+`<service>.<namespace>`, `<service>.<namespace>.svc…`), which the chart no longer renders. A public
+hostname that happens to start with the former name is the operator's own and is not refused.
 */}}
 {{- define "tranibor.componentValues" -}}
 {{- range $component := splitList " " (include "tranibor.components" $) -}}
 {{- $current := printf "tranibor-%s" $component -}}
-{{- /* former name, read until 0.32.0 (ADR 0226) */ -}}
 {{- $former := printf "choregos-%s" $component -}}
-{{- $set := dict -}}
-{{- range $name := list $current $former -}}
-{{- $value := index $.Values $name -}}
+{{- if hasKey $.Values $former -}}
+{{- fail (printf "%s is no longer read: it is the former name of %s, read only until 0.31.x (ADR 0226). Move its settings under %s (a values file's top-level `%s:`, a `--set %s.`); docs/deployment.md, \"Upgrading to 0.32.0: the chart reads only its own keys\"." $former $current $current $current $current) -}}
+{{- end -}}
+{{- $value := index $.Values $current -}}
 {{- if not (kindIs "invalid" $value) -}}
 {{- if not (kindIs "map" $value) -}}
-{{- fail (printf "%s: a component's values are a map of its settings, not %s" $name (kindOf $value)) -}}
-{{- end -}}
-{{- $_ := set $set $name $value -}}
-{{- end -}}
-{{- end -}}
-{{- if and (hasKey $set $current) (hasKey $set $former) -}}
-{{- $old := include "tranibor.valueLeaves" (dict "values" (get $set $former) "prefix" "") | fromJsonArray -}}
-{{- range $path := include "tranibor.valueLeaves" (dict "values" (get $set $current) "prefix" "") | fromJsonArray -}}
-{{- range $other := $old -}}
-{{- if or (eq $path $other) (hasPrefix (printf "%s." $path) $other) (hasPrefix (printf "%s." $other) $path) -}}
-{{- fail (printf "%s.%s and %s.%s are both set: %s is the former name of %s (ADR 0226), read only until the end of its window. Keep the setting under %s and remove it from %s." $current $path $former $other $former $current $current $former) -}}
-{{- end -}}
-{{- end -}}
-{{- end -}}
+{{- fail (printf "%s: a component's values are a map of its settings, not %s" $current (kindOf $value)) -}}
 {{- end -}}
 {{- if not (kindIs "map" (index $.Values $component)) -}}
 {{- $_ := set $.Values $component dict -}}
 {{- end -}}
-{{- range $name := list $former $current -}}
-{{- with get $set $name -}}
-{{- include "tranibor.mergeValues" (dict "into" (index $.Values $component) "from" .) -}}
+{{- include "tranibor.mergeValues" (dict "into" (index $.Values $component) "from" $value) -}}
 {{- end -}}
+{{- end -}}
+{{- $apiUrl := ((.Values.global | default dict).internalApiUrl | default "") | toString -}}
+{{- if $apiUrl -}}
+{{- $labels := (urlParse $apiUrl).host | default "" | splitList ":" | first | splitList "." -}}
+{{- if and (eq (first $labels) "choregos-api") (or (le (len $labels) 2) (eq (index $labels 2) "svc")) -}}
+{{- fail (printf "global.internalApiUrl=%s names the API's former Service, choregos-api, which the chart no longer renders since 0.32.0 (ADR 0226). Name tranibor-api (http://tranibor-api:8000, the default when the value is empty)." $apiUrl) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}

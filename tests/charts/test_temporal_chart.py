@@ -20,7 +20,7 @@ CHART = pathlib.Path(__file__).resolve().parents[2] / "charts" / "tranibor"
 
 pytestmark = pytest.mark.skipif(shutil.which("helm") is None, reason="helm absent")
 
-T = "choregos-temporal"
+T = "tranibor-temporal"
 EMBEDDED = ("global.temporal.embedded=true",)
 TLS_BOTH = (
     f"{T}.tls.enabled=true",

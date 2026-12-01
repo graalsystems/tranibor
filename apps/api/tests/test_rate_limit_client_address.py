@@ -15,7 +15,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from starlette.requests import Request
 
-#: The chart's default trusted ranges (`choregos-api.trustedProxyCidrs`).
+#: The chart's default trusted ranges (`tranibor-api.trustedProxyCidrs`).
 CHART_DEFAULT_RANGES = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"]
 
 

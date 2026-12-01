@@ -777,8 +777,8 @@ global:
 # DEFAULTS for each component, with the defaults of `charts/<component>/values.yaml` under them. They
 # are not where a deployment's values go: set a component under `tranibor-<component>`
 # (`tranibor-api.replicaCount`, `tranibor-orchestrator.runner.egressProxy`, `tranibor-websearch.enabled`).
-# The former keys `choregos-<component>` are read too, for the window of ADR 0226 (two minor
-# versions); a setting written under both names refuses to render. `templates/_values.tpl` merges them.
+# `templates/_values.tpl` merges them. The former keys `choregos-<component>` are no longer read
+# since 0.32.0 (ADR 0226): a values file that still sets one refuses to render.
 api:
   enabled: true
   # Ex. : [{ip: "172.16.3.2", hostnames: ["sso.example.com"]}]

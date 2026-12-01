@@ -15,25 +15,6 @@ spec:
     app.kubernetes.io/component: api
     app.kubernetes.io/instance: {{ .Release.Name }}
 ---
-# The API's former address (former name, read until 0.32.0 (ADR 0226), R6): a run that started before the upgrade was
-# given `http://choregos-api:8000` and calls back there until it ends (a suspended sandbox can wait
-# days for a human answer), and so does whatever of the operator's still names the former Service.
-# The same pods; no `component` label, so the ServiceMonitor does not scrape them twice.
-apiVersion: v1
-kind: Service
-metadata:
-  name: choregos-api
-  labels: {{- include "tranibor.labels" . | nindent 4 }}
-spec:
-  type: ClusterIP
-  ports:
-    - name: http
-      port: {{ .Values.service.port }}
-      targetPort: http
-  selector:
-    app.kubernetes.io/component: api
-    app.kubernetes.io/instance: {{ .Release.Name }}
----
 apiVersion: v1
 kind: ServiceAccount
 metadata:

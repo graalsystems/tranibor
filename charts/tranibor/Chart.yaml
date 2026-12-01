@@ -67,7 +67,7 @@ dependencies:
     alias: websearch
     version: 0.30.2
     repository: file://charts/websearch
-    condition: tranibor-websearch.enabled,choregos-websearch.enabled,websearch.enabled
+    condition: tranibor-websearch.enabled,websearch.enabled
   # ADR 0208, the all-in-one mode: an S3-compatible object store and an OIDC provider, each off by
   # default and each with its own switch, so a site brings its own S3 or its own Keycloak instead.
   - name: tranibor-objectstore

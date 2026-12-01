@@ -196,7 +196,7 @@ def test_the_policy_admits_each_image_with_the_release_signature() -> None:
 @helm
 def test_the_chart_s_defaults_name_the_published_images_and_the_policy_admits_them() -> None:
     """Rendered with its defaults, the chart pulls the core's images under the one published name."""
-    enabled = ["--set=choregos-tools.enabled=true", "--set=choregos-laya.enabled=true"]
+    enabled = ["--set=tranibor-tools.enabled=true", "--set=tranibor-laya.enabled=true"]
     rendered = _pod_images(_render(ROOT / CHARTS[""], *enabled))
     core = {image for image in rendered if image.startswith(PUBLISHING.registry + "/")}
     former = {image for image in core if image.startswith(PUBLISHING.image(f"{FORMER}-"))}

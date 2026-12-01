@@ -34,7 +34,6 @@
 4	apps/api/src/tranibor_api/deps.py
 1	apps/api/src/tranibor_api/egress/__init__.py
 2	apps/api/src/tranibor_api/egress/__main__.py
-1	apps/api/src/tranibor_api/egress/config.py
 12	apps/api/src/tranibor_api/egress/proxy.py
 1	apps/api/src/tranibor_api/egress/report.py
 2	apps/api/src/tranibor_api/embed_frame.py
@@ -42,7 +41,7 @@
 20	apps/api/src/tranibor_api/events.py
 2	apps/api/src/tranibor_api/extensions.py
 1	apps/api/src/tranibor_api/former_cookies.py
-2	apps/api/src/tranibor_api/internal_api_guard.py
+1	apps/api/src/tranibor_api/internal_api_guard.py
 1	apps/api/src/tranibor_api/knowledge/conversion.py
 2	apps/api/src/tranibor_api/knowledge/distill.py
 1	apps/api/src/tranibor_api/knowledge/index.py
@@ -66,7 +65,6 @@
 1	apps/api/src/tranibor_api/outposts/door.py
 3	apps/api/src/tranibor_api/outposts/rendezvous.py
 1	apps/api/src/tranibor_api/rbac.py
-1	apps/api/src/tranibor_api/relay/__main__.py
 1	apps/api/src/tranibor_api/relay/server.py
 1	apps/api/src/tranibor_api/routers/agent_realtime.py
 1	apps/api/src/tranibor_api/routers/agents/pins.py
@@ -274,7 +272,6 @@
 1	apps/api/tests/test_policy_without_phantom_guards.py
 1	apps/api/tests/test_procedures_route.py
 1	apps/api/tests/test_project_scoped_group.py
-1	apps/api/tests/test_rate_limit_client_address.py
 1	apps/api/tests/test_rbac_matrix.py
 1	apps/api/tests/test_readiness_items.py
 1	apps/api/tests/test_received_events.py
@@ -423,11 +420,9 @@
 12	charts/tranibor-outpost/templates/_helpers.tpl
 2	charts/tranibor-outpost/values.yaml
 1	charts/tranibor-outpost/values/example.yaml
-1	charts/tranibor/Chart.yaml
 1	charts/tranibor/charts/api/templates/deployment.yaml
 1	charts/tranibor/charts/api/templates/externalsecret.yaml
 3	charts/tranibor/charts/api/templates/migrations-job.yaml
-2	charts/tranibor/charts/api/templates/service.yaml
 2	charts/tranibor/charts/api/values.yaml
 1	charts/tranibor/charts/ecphoria/templates/deployment.yaml
 1	charts/tranibor/charts/ecphoria/values.yaml
@@ -465,16 +460,14 @@
 3	charts/tranibor/templates/egress.yaml
 2	charts/tranibor/templates/guard.yaml
 2	charts/tranibor/templates/hosted-images-policy.yaml
-3	charts/tranibor/templates/monitoring.yaml
+2	charts/tranibor/templates/monitoring.yaml
 31	charts/tranibor/templates/networkpolicies.yaml
 1	charts/tranibor/templates/outposts-door.yaml
 1	charts/tranibor/templates/plugin-servers-rbac.yaml
 1	charts/tranibor/templates/values/keys/merged/first.yaml
-1	charts/tranibor/tests/api_test.yaml
-2	charts/tranibor/tests/operability_test.yaml
-1	charts/tranibor/tests/outposts_test.yaml
+1	charts/tranibor/tests/operability_test.yaml
 2	charts/tranibor/tests/renamed_test.yaml
-16	charts/tranibor/tests/tenant_test.yaml
+15	charts/tranibor/tests/tenant_test.yaml
 43	charts/tranibor/values.yaml
 8	charts/tranibor/values/all-in-one.yaml
 2	charts/tranibor/values/local.yaml
@@ -528,7 +521,7 @@
 2	docs/TRADEMARK.md
 7	docs/cli.md
 2	docs/code-agents.md
-468	docs/deployment.md
+491	docs/deployment.md
 17	docs/development.md
 1	docs/getting-started.md
 7	docs/hosted-agents.md
@@ -803,7 +796,6 @@
 3	packages/core/src/tranibor_core/repository_dir.py
 1	packages/core/src/tranibor_core/skill_catalogue/schema.json
 5	packages/core/src/tranibor_core/telemetry.py
-1	packages/core/src/tranibor_core/tool_scripts_switch.py
 1	packages/core/tests/fixtures/agent_tree/claude-code-subagent.json
 58	packages/core/tests/fixtures/agent_tree/opencode-task.json
 1	packages/core/tests/test_access.py
@@ -991,7 +983,7 @@
 1	tests/build/test_buildkit.py
 7	tests/charts/conftest.py
 1	tests/charts/test_a2a_door_routed.py
-8	tests/charts/test_adopted_deployments_and_labels.py
+7	tests/charts/test_adopted_deployments_and_labels.py
 1	tests/charts/test_agent_defaults.py
 24	tests/charts/test_agent_sandbox.py
 71	tests/charts/test_all_in_one.py
@@ -1001,10 +993,10 @@
 6	tests/charts/test_backup_memory_through_ecphoria.py
 7	tests/charts/test_backup_mounts_the_owners_claims.py
 7	tests/charts/test_buildkitd_chart.py
-11	tests/charts/test_chart_names.py
+9	tests/charts/test_chart_names.py
 1	tests/charts/test_cli_downloads_routed.py
 1	tests/charts/test_cluster_assumptions.py
-35	tests/charts/test_component_values_keys.py
+37	tests/charts/test_component_values_keys.py
 1	tests/charts/test_context_reduction.py
 1	tests/charts/test_cors_origins.py
 5	tests/charts/test_custom_hosts.py
@@ -1014,7 +1006,7 @@
 3	tests/charts/test_egress_gate_chart.py
 14	tests/charts/test_egress_proxy_chart.py
 2	tests/charts/test_egress_values.py
-3	tests/charts/test_embedded_gateway_and_memory_in_production.py
+2	tests/charts/test_embedded_gateway_and_memory_in_production.py
 16	tests/charts/test_extra_variables.py
 3	tests/charts/test_gateway_context_breakdown.py
 1	tests/charts/test_gateway_type.py
@@ -1024,7 +1016,7 @@
 8	tests/charts/test_label_values.py
 19	tests/charts/test_laya_decisions.py
 7	tests/charts/test_litellm_guardrail.py
-6	tests/charts/test_litellm_options.py
+5	tests/charts/test_litellm_options.py
 1	tests/charts/test_mcp_catalogue_egress.py
 7	tests/charts/test_mcp_door_oauth.py
 1	tests/charts/test_mcp_door_routed.py
@@ -1063,7 +1055,7 @@
 11	tests/charts/test_single_node_agent_network.py
 29	tests/charts/test_single_node_profile.py
 5	tests/charts/test_single_node_proof_object_store.py
-5	tests/charts/test_temporal_chart.py
+4	tests/charts/test_temporal_chart.py
 5	tests/charts/test_temporal_server_reaches_postgres.py
 5	tests/charts/test_temporal_tls_and_codec.py
 1	tests/charts/test_tool_scripts.py

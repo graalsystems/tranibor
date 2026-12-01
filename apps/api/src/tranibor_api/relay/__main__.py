@@ -5,7 +5,7 @@ token (it needs the run-token key, `TRANIBOR_RUN_TOKEN_PRIVATE_KEY`).
 The relay reads its environment and refuses to start without it:
 
 - `TRANIBOR_RELAY_ORG`: the one organisation it serves (a slug);
-- `TRANIBOR_RELAY_API_URL`: the API, e.g. `http://choregos-api:8000/api/v1`;
+- `TRANIBOR_RELAY_API_URL`: the API, e.g. `http://tranibor-api:8000/api/v1`;
 - `TRANIBOR_RELAY_API_TOKEN`: its relay token for that organisation (`mint`);
 - `TRANIBOR_RELAY_CLIENT_TOKEN`: the password its clients (SearXNG, Firecrawl) give, 16 characters or more;
 - `TRANIBOR_RELAY_LISTEN`: `host:port`, `0.0.0.0:3128` by default.
