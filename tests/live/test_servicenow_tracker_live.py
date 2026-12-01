@@ -23,8 +23,10 @@ from __future__ import annotations
 import json
 import os
 import secrets
+import time
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -138,6 +140,31 @@ async def test_an_incident_carried_on_a_real_instance(tracker: ServiceNowTracker
 async def test_an_incident_carried_by_oauth_client_credentials(oauth_tracker: ServiceNowTracker) -> None:
     assert (await oauth_tracker.test())["ok"] is True
     await carry_an_incident(oauth_tracker, "oauth")
+
+
+async def test_a_token_the_instance_refuses_is_renewed_once(
+    oauth_tracker: ServiceNowTracker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A cached token the instance no longer honours (revoked, or expired before the cache says) is answered
+    401; the client fetches a new one and replays the request, once. The cached token is replaced by one the
+    instance never issued: a bearer refused is not a failed login, so nothing can lock the CI user out."""
+    oauth = oauth_tracker.client.oauth
+    assert oauth is not None
+    assert (await oauth_tracker.test())["ok"] is True  # a token is fetched and cached
+    refused = f"tranibor-live-{RUN}-{secrets.token_hex(16)}"
+    oauth._token = (refused, time.monotonic() + 3600)
+    renewals: list[bool] = []
+    fetch = oauth.token
+
+    async def counted(client: Any, instance_url: str, *, renew: bool = False) -> str:
+        renewals.append(renew)
+        return await fetch(client, instance_url, renew=renew)
+
+    monkeypatch.setattr(oauth, "token", counted)
+    answer = await oauth_tracker.test()
+    assert answer["ok"] is True, answer
+    assert renewals.count(True) == 1, renewals  # one 401, one new token, then the new one is reused
+    assert oauth._token is not None and oauth._token[0] != refused
 
 
 async def carry_an_incident(tracker: ServiceNowTracker, mode: str) -> None:
