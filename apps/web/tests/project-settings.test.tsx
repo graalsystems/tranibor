@@ -158,6 +158,7 @@ describe("the project settings page (S40-03b)", () => {
       "section-tools",
       "section-a2a",
       "section-knowledge-memory",
+      "section-ask-notes",
     ]);
     expect(screen.queryByTestId("section-connections")).toBeNull();
   });

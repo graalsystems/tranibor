@@ -46,6 +46,7 @@ OWN_SLUGS = {
     "build/agents": "build/agents.md",
     "build/plugins": "build/plugins.md",
     "build/tools": "build/tools.md",
+    "build/generic-mcp-servers": "build/generic-mcp-servers.md",
     "integrate/mcp": "integrate/mcp.md",
     "integrate/a2a": "integrate/a2a.md",
     "integrate/triggers": "integrate/triggers.md",
@@ -69,7 +70,10 @@ CONTRACT_SLUGS = {
     *OWN_SLUGS,
 }
 #: The pages whose plugin files (titled blocks) are written to disk and loaded as a plugin by the tests.
-PLUGIN_PAGES = {"build/plugins.md", "build/assistants.md"}
+PLUGIN_PAGES = {"build/plugins.md", "build/assistants.md", "build/generic-mcp-servers.md"}
+#: The page whose profile and server files (titled blocks) are loaded as two plugins, one implementing the
+#: other's profile (ADR 0224); the slug is linked from the agents repository's connector pages.
+GENERIC_MCP_PAGE = "build/generic-mcp-servers.md"
 FENCE = re.compile(r"^```([^\n]*)\n(.*?)^```\s*$", re.M | re.S)
 LINK = re.compile(r"\]\(\s*<?([^)\s>]+)")
 LANGUAGES = {"bash", "shell", "powershell", "json", "yaml", "python", "markdown", "text", "mermaid"}
@@ -373,6 +377,11 @@ def test_every_yaml_block_is_checked(page: str, info: str, block: str) -> None:
     elif kind in {"Plugin", "Assistant", "conversation"} or {"catalogue", "agent"} <= set(document):
         assert page in PLUGIN_PAGES, f"{page}: a plugin file outside the pages that are validated as a plugin"
         assert "title=" in info, f'{page}: a plugin file must say its path (title="plugin/file.yaml")'
+    elif page == GENERIC_MCP_PAGE and (
+        {"name", "version", "tools"} <= set(document) or {"name", "image", "operations"} <= set(document)
+    ):
+        # A profile or a server file: test_the_generic_mcp_server_implements_the_profile loads it.
+        assert "title=" in info, f'{page}: a profile or server file must say its path (title="plugin/x.yaml")'
     elif set(document) & {"global", "tranibor-api", "tranibor-web"}:
         missing = [".".join(p) for p in _values_paths(document) if not _in_chart(p)]
         assert not missing, f"{page}: keys the chart does not have: {missing}"
@@ -414,6 +423,40 @@ def test_the_plugin_validates(tmp_path: Path) -> None:
     plugin = load_directory(tmp_path / "billing-team")
     assert plugin.name == "billing-team" and plugin.version == "1.0.0"
     assert plugin.digest.startswith("sha256:")
+
+
+def _generic_mcp_plugins(root: Path) -> tuple[Path, Path]:
+    """The generic MCP page's files, written where their titles say: the profile plugin and the provider."""
+    written = _write_titled_files(SITE / GENERIC_MCP_PAGE, root)
+    assert written == 4, "the page no longer shows the two plugins' four files"
+    return root / "dns", root / "dns-example"
+
+
+def test_the_generic_mcp_server_implements_the_profile(tmp_path: Path) -> None:
+    """The profile plugin of `build/generic-mcp-servers.md` validates, and its provider's server keeps the
+    profile, as `tranibor plugin validate --profiles-from` proves it."""
+    from tranibor_core.plugins import conformance_problems, load_directory, profiles_from
+
+    profiles, provider = _generic_mcp_plugins(tmp_path)
+    declared = load_directory(profiles)
+    assert set(declared.profiles) == {"dns/dns@1"}
+    plugin = load_directory(provider)
+    assert plugin.servers["dns-example"]["implements"] == ["dns/dns@1"]
+    assert conformance_problems(plugin, profiles_from([profiles])) == []
+
+
+def test_the_generic_mcp_check_refuses_a_server_below_the_profile(tmp_path: Path) -> None:
+    """The guard itself: the page's server with its delete no longer held for a person is refused, with the
+    message the page quotes."""
+    from tranibor_core.plugins import conformance_problems, load_directory, profiles_from
+
+    profiles, provider = _generic_mcp_plugins(tmp_path)
+    server = provider / "servers" / "dns-example.yaml"
+    text = server.read_text(encoding="utf-8")
+    assert text.count("  human_approval: true") == 1
+    server.write_text(text.replace("  human_approval: true", "  human_approval: false"), encoding="utf-8")
+    problems = conformance_problems(load_directory(provider), profiles_from([profiles]))
+    assert problems and problems[0] in _text(SITE / GENERIC_MCP_PAGE), problems
 
 
 def _write_titled_files(page: Path, root: Path) -> int:

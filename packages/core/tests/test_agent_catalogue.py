@@ -15,6 +15,8 @@ INTERNAL = [e for e in entries() if e.kind == "internal"]
 #: Recorded on main before the rename (S45-05): the digest of an entry is what an organisation's
 #: installed copy is compared with, so no rename may move one (ADR 0098 §4).
 RECORDED_DIGESTS = {
+    # The house assistant, born in plugins/ask (S63-50): its agent document as the plugin carries it.
+    "ask": "sha256:2fd238c5f9e3b3a4166290ad383ea5414bef2368d98b77a7f4a20613bb114b64",
     # Every document moved once, on purpose: the plugins' versions that declare the five components
     # (S60-04, ADR 0127) — software-delivery 1.1.1, netops 1.2.0, authoring 1.1.0, requests 1.1.0. Sixteen
     # delivery agents moved once more in software-delivery 1.2.0 (the skills and knowledge their

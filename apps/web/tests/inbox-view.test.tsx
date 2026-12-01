@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { InboxView } from "@/components/inbox-view";
 
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme" }) }));
 const workItems = vi.hoisted(() => vi.fn());
+const myPending = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
   return {
@@ -16,6 +17,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
         meta: { has_more: false },
       }),
       workItems,
+      myPending,
       orgActions: vi.fn().mockResolvedValue({
         items: [
           {
@@ -35,27 +37,24 @@ vi.mock("@/lib/api", async (importOriginal) => {
         ],
         meta: { has_more: false, next_cursor: null },
       }),
-      budgetAlerts: vi
-        .fn()
-        .mockResolvedValue({
-          items: [],
-          meta: { has_more: false, next_cursor: null },
-        }),
-      orgEgress: vi
-        .fn()
-        .mockResolvedValue({
-          mode: "enforce",
-          ceiling: {},
-          rules: [],
-          requests: [],
-          can_decide: false,
-        }),
+      budgetAlerts: vi.fn().mockResolvedValue({
+        items: [],
+        meta: { has_more: false, next_cursor: null },
+      }),
+      orgEgress: vi.fn().mockResolvedValue({
+        mode: "enforce",
+        ceiling: {},
+        rules: [],
+        requests: [],
+        can_decide: false,
+      }),
     },
   };
 });
 
 function view(project?: string) {
   workItems.mockResolvedValue({ items: [], meta: { has_more: false } });
+  myPending.mockResolvedValue({ items: [] });
   render(
     <QueryClientProvider client={new QueryClient()}>
       <InboxView project={project} heading="h2" />
@@ -116,6 +115,7 @@ describe("an imported request in the inbox (ADR 0216)", () => {
       ],
       meta: { has_more: false },
     });
+    myPending.mockResolvedValue({ items: [step("w9", "r9")] });
     render(
       <QueryClientProvider client={new QueryClient()}>
         <InboxView project="billing-api" heading="h2" />
@@ -163,5 +163,116 @@ describe("an imported governed action in the inbox (ADR 0216, point 14)", () => 
     const live = screen.getByText("Open a billing account").closest("li");
     expect(imported).toHaveTextContent("Imported");
     expect(live).not.toHaveTextContent("Imported");
+  });
+});
+
+/** A `human_step` of `GET /me/pending`: the decision route lets the caller answer it themselves. */
+function step(workItem: string, request: string) {
+  return {
+    kind: "human_step",
+    id: request,
+    what: "",
+    where: { org: "acme", project_slug: "billing-api", work_item_id: workItem },
+    since: "2026-11-05T09:40:00Z",
+    decision: {
+      method: "POST",
+      path: `/work-items/${workItem}/decisions`,
+      url: "",
+    },
+  };
+}
+
+/** Three waiting approvals of the purchasing demonstration, each addressed to its own group (#2399). */
+function purchasing() {
+  const ticket = (id: string, title: string, group: string) => ({
+    id,
+    project_slug: "billing-api",
+    tracker_key: `acme/purchasing#${id}`,
+    title,
+    state: "waiting",
+    pending_request: {
+      id: `r-${id}`,
+      work_item_id: id,
+      kind: "approval",
+      payload: { summary: `${title}?` },
+      requested_at: "2026-11-05T09:40:00Z",
+      assignee: { user: null, group, reassigned: false },
+    },
+  });
+  workItems.mockResolvedValue({
+    items: [
+      ticket("w-committee", "Committee approval", "purchasing-committee"),
+      ticket("w-supplier", "Supplier review", "supplier-data"),
+      ticket("w-route", "Route confirmation", "buyers"),
+    ],
+    meta: { has_more: false },
+  });
+  render(
+    <QueryClientProvider
+      client={
+        new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      }
+    >
+      <InboxView project="billing-api" heading="h2" />
+    </QueryClientProvider>,
+  );
+}
+
+describe("the inbox lists what is addressed to the person (#2399)", () => {
+  it("offers to decide only the tickets the API lists as theirs, and says the API checks the rest", async () => {
+    myPending.mockResolvedValue({
+      items: [step("w-supplier", "r-w-supplier")],
+    });
+    purchasing();
+    const mine = await screen.findByTestId("waiting-tickets");
+    expect(within(mine).getByText("Supplier review")).toBeInTheDocument();
+    expect(within(mine).queryByText("Committee approval")).toBeNull();
+    expect(within(mine).queryByText("Route confirmation")).toBeNull();
+    expect(
+      within(mine).getAllByRole("button", { name: "Approve" }),
+    ).toHaveLength(1);
+    expect(
+      screen.getByRole("tab", { name: "Addressed to you (1)" }),
+    ).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByText(/Groups are not checked/)).toBeNull();
+    expect(
+      screen.getAllByText(
+        /the API refuses one from anyone the request does not name/,
+      ).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("lists the others only behind the explicit filter, with whom they are addressed to and no gesture", async () => {
+    myPending.mockResolvedValue({
+      items: [step("w-supplier", "r-w-supplier")],
+    });
+    purchasing();
+    await screen.findByTestId("waiting-tickets");
+    fireEvent.click(
+      screen.getByRole("tab", { name: "Addressed to others (2)" }),
+    );
+    const others = await screen.findByTestId("others-tickets");
+    expect(within(others).getByText("Committee approval")).toBeInTheDocument();
+    expect(within(others).getByText("Route confirmation")).toBeInTheDocument();
+    expect(within(others).queryByText("Supplier review")).toBeNull();
+    expect(within(others).queryByRole("button")).toBeNull();
+    expect(screen.getByTestId("addressed-w-committee")).toHaveTextContent(
+      "Addressed to the group purchasing-committee.",
+    );
+    expect(screen.getByTestId("others-note")).toHaveTextContent(
+      "override is audited",
+    );
+  });
+
+  it("offers no decision at all when what is addressed to the person cannot be read", async () => {
+    myPending.mockRejectedValue(new Error("the session expired"));
+    purchasing();
+    expect(
+      await screen.findByText(/could not be read, so no ticket is offered/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(
+      screen.getByRole("tab", { name: "Addressed to others (3)" }),
+    ).toBeInTheDocument();
   });
 });
