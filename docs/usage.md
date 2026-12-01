@@ -3450,9 +3450,13 @@ curl -X POST $API/projects/acme:hr/actions/<id>/decision -d '{"decision": "appro
 - **Waiting for a person**: the console's **inbox** (`/inbox`, top bar, with a count) lists what
   cannot move until someone decides, across the organisation's projects: tickets stopped on a human
   request (approval, question, scope change, task — overdue first, then the nearest due date, then
-  the oldest), decided in place as on the board, and the actions waiting for approval. Groups are
-  not checked yet: everyone sees everything that waits, including what is addressed to others. The
-  former `/approvals` link redirects there. There are two inboxes: the organisation's, which a
+  the oldest), decided in place as on the board, and the actions waiting for approval. Its tickets
+  come in two tabs: **Addressed to you**, the requests the decision route would let you answer (your
+  group, or you, after the SLA your group too; read from `GET /me/pending`), each with its decision
+  gestures; and **Addressed to others**, which names the group or the person and offers no gesture.
+  The API refuses a decision from anyone the request does not name (403, the group or person named),
+  an organisation administrator's override excepted, which is audited. The former `/approvals` link
+  redirects there. There are two inboxes: the organisation's, which a
   **Project** filter (`/inbox?project=<slug>`) narrows to one project, and each project's own
   (`/p/<slug>/inbox`, the **Inbox** entry of the project's sidebar), which lists and counts only
   that project's tickets, actions and project budget alerts. An agent's budget alert stays in the

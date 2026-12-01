@@ -9,6 +9,7 @@ import {
   assistantsApi,
   followTurn,
   streamTurn,
+  type AgentReach,
   type AgentSource,
   type AgentStep,
   type Conversation,
@@ -49,6 +50,8 @@ export interface TurnView {
   text: string;
   steps: AgentStep[];
   sources: AgentSource[];
+  /** What the turn read, counted by the server, once it is done. */
+  reach: AgentReach | null;
   busy: boolean;
   /** A turn of another tab or replica is being followed or polled. */
   following: boolean;
@@ -62,6 +65,7 @@ const IDLE: TurnView = {
   text: "",
   steps: [],
   sources: [],
+  reach: null,
   busy: false,
   following: false,
   error: null,
@@ -105,6 +109,7 @@ export function useTurn(id: string): TurnView & {
         setView((v) => ({
           ...v,
           error: answer.status === "failed" ? t("ask.failed") : v.error,
+          reach: answer.reach ?? null,
           missing: connectLinksOf(acc.text || answer.output_text || "", answer.missing_accounts ?? []),
         }));
       },

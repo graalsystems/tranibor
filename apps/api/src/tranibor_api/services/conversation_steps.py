@@ -404,7 +404,7 @@ async def attach_to_messages(session: AsyncSession, conversation: Conversation) 
             .where(
                 AgentSessionEvent.session_id == conversation.id,
                 or_(
-                    AgentSessionEvent.type.in_(["turn.started", JOURNAL_STEP, JOURNAL_SOURCE]),
+                    AgentSessionEvent.type.in_(["turn.started", JOURNAL_STEP, JOURNAL_SOURCE, JOURNAL_REACH]),
                     AgentSessionEvent.type.like("response.%"),
                 ),
             )
@@ -416,12 +416,14 @@ async def attach_to_messages(session: AsyncSession, conversation: Conversation) 
     responses = 0
     for type_, payload in rows:
         if type_ == "turn.started":
-            current_turn = {"steps": [], "sources": [], "text": None, "response": None}
+            current_turn = {"steps": [], "sources": [], "reach": None, "text": None, "response": None}
             turns.append(current_turn)
         elif type_ == JOURNAL_STEP and current_turn is not None:
             current_turn["steps"].append(AgentStep.model_validate(payload))
         elif type_ == JOURNAL_SOURCE and current_turn is not None:
             current_turn["sources"].append(AgentSource.model_validate(payload))
+        elif type_ == JOURNAL_REACH and current_turn is not None:
+            current_turn["reach"] = AgentReach.model_validate(payload)
         elif type_.startswith("response."):
             responses += 1
             if type_ == "response.completed" and current_turn is not None:
@@ -444,5 +446,6 @@ async def attach_to_messages(session: AsyncSession, conversation: Conversation) 
                 turn["sources"],
                 turn["response"],
             )
+            message.reach = turn["reach"]
             position = found + 1
     return conversation

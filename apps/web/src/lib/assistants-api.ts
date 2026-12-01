@@ -6,10 +6,12 @@
  */
 import type {
   AgentProposal,
+  AgentReach,
   AgentSource,
   AgentStep,
   Assistant,
   AssistantBind,
+  AssistantDefaults,
   AssistantKnowledgeBind,
   AssistantInstall,
   AssistantLaunchBind,
@@ -59,6 +61,7 @@ import type {
 import { API_BASE, ApiError, problemOf, request } from "./api";
 
 export type {
+  AgentReach,
   AgentSource,
   AgentStep,
   Assistant,
@@ -84,6 +87,7 @@ export type {
   MemoryProfileVersion,
   MemorySpace,
   MyAssistant,
+  AssistantDefaults,
   PluginAssistant,
   SubjectErasure,
   TaskEventLine,
@@ -107,7 +111,7 @@ const post = (body?: unknown): RequestInit => ({
 /** What the streamed turn tells its reader. */
 export interface TurnHandlers {
   onDelta: (text: string) => void;
-  onDone: (answer: { status: string; output_text?: string; missing_accounts?: MissingAccount[] }) => void;
+  onDone: (answer: { status: string; output_text?: string; missing_accounts?: MissingAccount[]; reach?: AgentReach }) => void;
   onError: (message: string) => void;
   /** Asking for these is the opt-in: the server sends `step`, `source` and `proposal` events only then. */
   onStep?: (step: AgentStep) => void;
@@ -338,6 +342,10 @@ export const assistantsApi = {
   // The owners.
   pluginAssistants: (org: string, plugin: string) =>
     request<PluginAssistantList>(`/orgs/${enc(org)}/plugins/${enc(plugin)}/assistants`),
+  // Which assistant answers a discussion about everything, a project or a work item (ADR 0230).
+  defaults: (org: string) => request<AssistantDefaults>(`/orgs/${enc(org)}/assistant-defaults`),
+  setDefaults: (org: string, body: AssistantDefaults) =>
+    request<AssistantDefaults>(`/orgs/${enc(org)}/assistant-defaults`, { method: "PUT", body: JSON.stringify(body) }),
   installations: (org: string) => request<AssistantList>(`/orgs/${enc(org)}/assistants`),
   installation: (org: string, slug: string) => request<Assistant>(`/orgs/${enc(org)}/assistants/${enc(slug)}`),
   install: (org: string, body: AssistantInstall) =>

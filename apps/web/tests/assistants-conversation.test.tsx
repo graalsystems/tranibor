@@ -255,7 +255,10 @@ describe("a conversation", () => {
     await screen.findByText("Buy a1");
     const diffs = screen.getAllByTestId("action-diff");
     expect(diffs).toHaveLength(1);
-    expect(diffs[0]).toHaveTextContent('"after": 40');
+    // S63-54: in plain words (label and value), not the raw JSON
+    expect(diffs[0]).toHaveTextContent("Cash after");
+    expect(diffs[0]).toHaveTextContent("40");
+    expect(diffs[0]!.textContent).not.toContain('"after"');
   });
 
   it("shows what the assistant proposes to remember, and decides it", async () => {

@@ -51,7 +51,7 @@ describe("banned words on the Ask surfaces", () => {
         { role: "assistant", content: "Rates rose [1].", response: 1, steps: [{ id: "s", kind: "knowledge", label: "Searched the rate policy", state: "done" }], sources: [{ n: 1, kind: "document", title: "Rate policy", url: "https://docs.example.com/p", read_at: "2026-11-10T08:01:00Z" }] },
       ],
     });
-    const proposal = (kind: string) => ({ id: kind, conversation_id: "c1", kind, need: "orders", operation: "place_order", target: { project: "alpha", workflow: "review" }, arguments: { isin: "FR001", quantity: 10 }, summary: `Do ${kind}`, status: "proposed", created_at: "2026-11-10T08:00:00Z" });
+    const proposal = (kind: string) => ({ id: kind, conversation_id: "c1", kind, need: "orders", operation: "place_order", target: { project: "alpha", workflow: "review" }, arguments: { isin: "FR001", quantity: 10, project_slug: "alpha" }, diff: { status: { from: "open", to: "closed" }, notify: true, labels: ["a", "b"], model_slug: "x" }, summary: `Do ${kind}`, status: "proposed", created_at: "2026-11-10T08:00:00Z" });
     mocks.conversationActions.mockResolvedValue({ items: [proposal("write"), proposal("launch")] });
     const { container } = render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -66,5 +66,9 @@ describe("banned words on the Ask surfaces", () => {
       .replace("Do launch", "")
       .replace("Do write", "");
     expect(found(BANNED_EN, text)).toEqual([]);
+    const diffs = screen.getAllByTestId("action-diff");
+    expect(diffs.length).toBe(2);
+    for (const diff of diffs) expect(diff.textContent).not.toMatch(/[{}"]/); // not raw JSON
+    expect(text).toContain("Status from"); // the diff really was on screen
   });
 });

@@ -4,6 +4,7 @@
 
 import { useId, useState } from "react";
 import { api } from "@/lib/api";
+import { useMessages } from "@/lib/i18n";
 import type { DecisionDraft, HumanRequest } from "@/lib/types";
 import { missingFields, SchemaForm, type JsonSchema } from "./schema-form";
 import { Button, ErrorNote, Input } from "./ui";
@@ -26,6 +27,7 @@ export function DecisionBar({
   taken?: DecisionDraft | null;
   onDone?: () => void;
 }) {
+  const { t } = useMessages();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [answer, setAnswer] = useState(taken?.answer ?? taken?.reason ?? "");
@@ -48,7 +50,14 @@ export function DecisionBar({
   }
 
   if (kind === "task") {
-    return <TaskForm itemId={itemId} payload={request?.payload ?? {}} taken={taken} onDone={onDone} />;
+    return (
+      <TaskForm
+        itemId={itemId}
+        payload={request?.payload ?? {}}
+        taken={taken}
+        onDone={onDone}
+      />
+    );
   }
 
   return (
@@ -57,34 +66,46 @@ export function DecisionBar({
       {kind === "question" ? (
         <>
           <label className="flex min-w-0 flex-1 basis-64 flex-col gap-1">
-            <span className="text-xs text-ink-muted">Answer</span>
+            <span className="text-xs text-ink-muted">
+              {t("decision.answerLabel")}
+            </span>
             <Input
               value={answer}
               onChange={(event) => setAnswer(event.target.value)}
-              placeholder="Your answer…"
+              placeholder={t("decision.answerPlaceholder")}
               className="w-auto"
             />
           </label>
-          <Button tone="primary" disabled={busy || !answer} onClick={() => send("answer")}>
-            Answer
+          <Button
+            tone="primary"
+            disabled={busy || !answer}
+            onClick={() => send("answer")}
+          >
+            {t("decision.answer")}
           </Button>
         </>
       ) : (
         <>
-          <Button tone="primary" disabled={busy} onClick={() => send("approve")}>
-            Approve
+          <Button
+            tone="primary"
+            disabled={busy}
+            onClick={() => send("approve")}
+          >
+            {t("decision.approve")}
           </Button>
           <label className="flex min-w-0 flex-col gap-1">
-            <span className="text-xs text-ink-muted">Reason for sending back</span>
+            <span className="text-xs text-ink-muted">
+              {t("decision.sendBackReason")}
+            </span>
             <Input
               value={answer}
               onChange={(event) => setAnswer(event.target.value)}
-              placeholder="Reason (if sent back)"
+              placeholder={t("decision.sendBackPlaceholder")}
               className="w-auto min-w-48"
             />
           </label>
           <Button tone="danger" disabled={busy} onClick={() => send("reject")}>
-            Send back
+            {t("decision.sendBack")}
           </Button>
         </>
       )}
@@ -109,14 +130,20 @@ function TaskForm({
   taken?: DecisionDraft | null;
   onDone?: () => void;
 }) {
+  const { t } = useMessages();
   const base = useId();
   const formulaire = (payload.form ?? {}) as JsonSchema;
   const attest = typeof payload.attest === "string" ? payload.attest : null;
-  const instructions = typeof payload.instructions === "string" ? payload.instructions : null;
-  const [valeurs, setValeurs] = useState<Record<string, unknown>>(taken?.values ?? {});
+  const instructions =
+    typeof payload.instructions === "string" ? payload.instructions : null;
+  const [valeurs, setValeurs] = useState<Record<string, unknown>>(
+    taken?.values ?? {},
+  );
   // A draft never attests: the person ticks it themselves (ADR 0163 §4).
   const [atteste, setAtteste] = useState(false);
-  const [motif, setMotif] = useState(taken?.kind === "reject" ? (taken.reason ?? "") : "");
+  const [motif, setMotif] = useState(
+    taken?.kind === "reject" ? (taken.reason ?? "") : "",
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const manquants = missingFields(formulaire, valeurs);
@@ -138,9 +165,17 @@ function TaskForm({
     <div className="space-y-3">
       {taken && <TakenNote draft={taken} />}
       {instructions && <p className="text-sm">{instructions}</p>}
-      <SchemaForm schema={formulaire} value={valeurs} onChange={setValeurs} disabled={busy} />
+      <SchemaForm
+        schema={formulaire}
+        value={valeurs}
+        onChange={setValeurs}
+        disabled={busy}
+      />
       {attest && (
-        <label htmlFor={`${base}-atteste`} className="flex items-start gap-2 text-sm">
+        <label
+          htmlFor={`${base}-atteste`}
+          className="flex items-start gap-2 text-sm"
+        >
           <input
             id={`${base}-atteste`}
             type="checkbox"
@@ -148,29 +183,41 @@ function TaskForm({
             onChange={(event) => setAtteste(event.target.checked)}
             disabled={busy}
           />
-          <span>I attest: {attest}</span>
+          <span>{t("decision.attest", { text: attest })}</span>
         </label>
       )}
       <div className="flex flex-wrap items-center gap-2">
         <Button
           tone="primary"
-          disabled={busy || manquants.length > 0 || (attest !== null && !atteste)}
-          onClick={() => send({ kind: "complete", values: valeurs, attested: atteste })}
+          disabled={
+            busy || manquants.length > 0 || (attest !== null && !atteste)
+          }
+          onClick={() =>
+            send({ kind: "complete", values: valeurs, attested: atteste })
+          }
         >
-          Done
+          {t("decision.done")}
         </Button>
         <Input
-          aria-label="Why it cannot be done"
+          aria-label={t("decision.cannotReason")}
           value={motif}
           onChange={(event) => setMotif(event.target.value)}
-          placeholder="Why it cannot be done"
+          placeholder={t("decision.cannotReason")}
           className="w-auto min-w-48"
         />
-        <Button tone="danger" disabled={busy || !motif} onClick={() => send({ kind: "reject", reason: motif })}>
-          Cannot do it
+        <Button
+          tone="danger"
+          disabled={busy || !motif}
+          onClick={() => send({ kind: "reject", reason: motif })}
+        >
+          {t("decision.cannotDo")}
         </Button>
       </div>
-      {manquants.length > 0 && <p className="text-xs text-ink-muted">To fill: {manquants.join(", ")}</p>}
+      {manquants.length > 0 && (
+        <p className="text-xs text-ink-muted">
+          {t("decision.toFill", { fields: manquants.join(", ") })}
+        </p>
+      )}
       {error && <ErrorNote>{error}</ErrorNote>}
     </div>
   );
@@ -178,9 +225,10 @@ function TaskForm({
 
 /** What the person took from a client's draft: the form is filled, the decision is still theirs to press. */
 function TakenNote({ draft }: { draft: DecisionDraft }) {
+  const { t } = useMessages();
   return (
     <p className="basis-full text-xs text-ink-muted" data-testid="draft-taken">
-      Filled from the draft ({draft.kind}). Check it, then decide: nothing is sent until you press a button.
+      {t("decision.draftTaken", { kind: draft.kind })}
     </p>
   );
 }

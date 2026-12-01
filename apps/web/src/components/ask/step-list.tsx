@@ -5,10 +5,28 @@ import { Check, Loader2, X } from "lucide-react";
 import type { AgentStep } from "@/lib/assistants-api";
 import { useMessages } from "@/lib/i18n";
 
-/** What the assistant did to answer, one line each, in the words the server gave (S63-52). */
-export function StepList({ steps }: { steps: readonly AgentStep[] }) {
+/**
+ * What the assistant did to answer, one line each, in the words the server gave (S63-52). While the turn runs
+ * the list is open; once the answer is there (`settled`) it folds into one line, "Read 3 things", that opens
+ * on the list.
+ */
+export function StepList({ steps, settled = false }: { steps: readonly AgentStep[]; settled?: boolean }) {
   const { t } = useMessages();
   if (steps.length === 0) return null;
+  const list = <Lines steps={steps} />;
+  if (!settled) return list;
+  return (
+    <details className="text-xs text-ink-muted" data-testid="steps-summary">
+      <summary className="cursor-pointer">
+        {steps.length === 1 ? t("ask.stepsReadOne") : t("ask.stepsRead", { n: steps.length })}
+      </summary>
+      {list}
+    </details>
+  );
+}
+
+function Lines({ steps }: { steps: readonly AgentStep[] }) {
+  const { t } = useMessages();
   return (
     <ul className="space-y-0.5 text-xs text-ink-muted" aria-label={t("ask.steps")}>
       {steps.map((step) => (

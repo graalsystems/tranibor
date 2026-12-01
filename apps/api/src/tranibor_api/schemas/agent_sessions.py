@@ -217,6 +217,9 @@ class ConversationMessage(Dto):
     #: The answer's number for `POST …/feedback` (S63-54): its 1-based position among the conversation's
     #: responses, which a replaced turn (Retry, Edit last) keeps counting. Null when it cannot be told.
     response: int | None = None
+    #: What that turn read, counted by the server, for the line `Searched: 3 projects, 5 bases` (S63-54):
+    #: from the turn's `turn.reach` row, on an answer only; null when the turn read nothing or is unknown.
+    reach: AgentReach | None = None
 
 
 class Conversation(ConversationSummary):

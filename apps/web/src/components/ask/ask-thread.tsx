@@ -10,8 +10,9 @@ import type { Conversation, ConversationMessage } from "@/lib/assistants-api";
 import { useMessages } from "@/lib/i18n";
 import { Composer } from "./composer";
 import { CopyButton, EditButton, Feedback, RetryButton } from "./message-actions";
-import { SourceList } from "./source-list";
+import { ReachLine, SourceList } from "./source-list";
 import { StepList } from "./step-list";
+import { useAutoScroll } from "./use-auto-scroll";
 import { isHeld, useTurn } from "./use-turn";
 
 function ConnectLinks({ links }: { links: ConnectLink[] }) {
@@ -48,9 +49,10 @@ function Answer({
   const prefix = `m${index}-`;
   return (
     <div className="space-y-2">
-      <StepList steps={message.steps ?? []} />
+      <StepList steps={message.steps ?? []} settled />
       <MarkdownView text={message.content} sources={sources} idPrefix={prefix} links={sources.map((s) => s.url)} />
       <SourceList sources={sources} idPrefix={prefix} />
+      <ReachLine reach={message.reach} />
       {citations.length > 0 && (
         <ul className="flex flex-wrap gap-2" aria-label={t("ask.citations")}>
           {citations.map((c) => (
@@ -97,7 +99,12 @@ export function AskThread({ id, conversation }: { id: string; conversation: Conv
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lease, idle]);
 
+  // The end of the thread stays in view while it grows, unless the person scrolled up to read.
+  const end = useRef<HTMLDivElement>(null);
+  const { follow: pin } = useAutoScroll(end, `${shown.length}|${turn.pending ?? ""}|${turn.text.length}|${turn.steps.map((s) => s.state).join()}|${turn.sources.length}`);
+
   function retry(text: string) {
+    pin();
     setEditing(false);
     void turn.send(text, { replaceLast: true });
   }
@@ -157,16 +164,22 @@ export function AskThread({ id, conversation }: { id: string; conversation: Conv
                 <p className="text-sm text-ink-muted">{turn.following ? t("ask.following") : t("ask.thinking")}</p>
               )}
               <SourceList sources={turn.sources} idPrefix="live-" />
+              <ReachLine reach={turn.reach} />
             </div>
           </Card>
         )}
       </div>
       <ConnectLinks links={turn.missing} />
       {turn.error && <ErrorNote>{turn.error}</ErrorNote>}
+      <div ref={end} />
       <Composer
+        sticky
         busy={turn.busy || turn.following}
         onStop={() => void turn.stop()}
-        onSend={(text) => void turn.send(text)}
+        onSend={(text) => {
+          pin();
+          void turn.send(text);
+        }}
       />
     </div>
   );

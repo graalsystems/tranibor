@@ -236,3 +236,173 @@ describe("what the person reads", () => {
     expect(screen.getByText("Details")).toBeInTheDocument();
   });
 });
+
+describe("the Composer grows and sticks", () => {
+  function sized(height: number) {
+    Object.defineProperty(HTMLTextAreaElement.prototype, "scrollHeight", { configurable: true, get: () => height });
+  }
+  afterEach(() => {
+    delete (HTMLTextAreaElement.prototype as unknown as Record<string, unknown>).scrollHeight;
+  });
+
+  it("grows to what is written, up to its maximum, then scrolls inside", () => {
+    sized(130);
+    render(<Composer onSend={vi.fn()} />);
+    const box = screen.getByLabelText("Message");
+    fireEvent.change(box, { target: { value: "a\nb\nc" } });
+    expect(box.style.height).toBe("130px");
+    expect(box.style.overflowY).toBe("hidden");
+    sized(900);
+    fireEvent.change(box, { target: { value: "x".repeat(2000) } });
+    expect(box.style.height).toBe("240px");
+    expect(box.style.overflowY).toBe("auto");
+  });
+
+  it("is sticky at the bottom in the thread, and not when editing", () => {
+    wrap(<AskThread id="c1" conversation={said as never} />);
+    expect(screen.getAllByTestId("composer")[0]!.className).toContain("sticky");
+    render(<Composer onSend={vi.fn()} />);
+    expect(screen.getAllByTestId("composer").at(-1)!.className).not.toContain("sticky");
+  });
+});
+
+describe("the end of the thread", () => {
+  function scrolling() {
+    const box = document.createElement("div");
+    box.style.overflowY = "auto";
+    document.body.appendChild(box);
+    let top = 0;
+    Object.defineProperty(box, "scrollHeight", { configurable: true, value: 1000 });
+    Object.defineProperty(box, "clientHeight", { configurable: true, value: 400 });
+    Object.defineProperty(box, "scrollTop", { configurable: true, get: () => top, set: (v: number) => (top = v) });
+    return { box, top: () => top, set: (v: number) => (top = v) };
+  }
+  const streaming = () => {
+    let push: (chunk: string) => void = () => undefined;
+    let finish: () => void = () => undefined;
+    mocks.streamTurn.mockImplementation(async (_id: string, _text: string, h: Record<string, (x: unknown) => void>) => {
+      push = h.onDelta!;
+      await new Promise<void>((resolve) => (finish = resolve));
+      h.onDone!({ status: "completed" });
+    });
+    return { push: (c: string) => act(async () => push(c)), finish: () => act(async () => finish()) };
+  };
+
+  it("follows the text while the person is at the end, and stops once they scroll up", async () => {
+    const view = scrolling();
+    const stream = streaming();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AskThread id="c1" conversation={{ ...summary, messages: [] } as never} />
+      </QueryClientProvider>,
+      { container: view.box },
+    );
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "why?" } });
+    fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter" });
+    await stream.push("Rates");
+    expect(view.top(), "scrolled to the end").toBe(1000);
+    // the person scrolls up to read: nothing moves under them
+    view.set(100);
+    fireEvent.scroll(view.box);
+    await stream.push(" rose and rose");
+    expect(view.top()).toBe(100);
+    // back near the end: following again
+    view.set(560);
+    fireEvent.scroll(view.box);
+    await stream.push(" again");
+    expect(view.top()).toBe(1000);
+    await stream.finish();
+  });
+});
+
+describe("what a settled answer says of its work", () => {
+  const three = [
+    { id: "a", kind: "search", label: "Searched your projects", state: "done" },
+    { id: "b", kind: "knowledge", label: "Read the rate policy", state: "done" },
+    { id: "c", kind: "knowledge", label: "Read the pricing note", state: "done" },
+  ];
+
+  it("folds the steps into one line after the answer, and opens on the list", () => {
+    const folded = { ...said, messages: [said.messages[0], { ...said.messages[1], steps: three }] };
+    wrap(<AskThread id="c1" conversation={folded as never} />);
+    const summary = screen.getByText("Read 3 things");
+    const details = summary.closest("details")!;
+    expect(details).not.toHaveAttribute("open");
+    expect(within(details).getByLabelText("What I did")).toHaveTextContent("Read the pricing note");
+    fireEvent.click(summary);
+    expect(details).toHaveAttribute("open");
+  });
+
+  it("says one thing in the singular", () => {
+    wrap(<AskThread id="c1" conversation={said as never} />);
+    expect(screen.getByText("Read 1 thing")).toBeInTheDocument();
+  });
+
+  it("keeps the whole list open while the turn runs", async () => {
+    let finish: () => void = () => undefined;
+    mocks.streamTurn.mockImplementation(async (_id: string, _text: string, h: Record<string, (x: unknown) => void>) => {
+      h.onStep!(three[0]);
+      await new Promise<void>((resolve) => (finish = resolve));
+      h.onDone!({ status: "completed" });
+    });
+    wrap(<AskThread id="c1" conversation={{ ...summary, messages: [] } as never} />);
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "why?" } });
+    fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter" });
+    expect(await screen.findByText("Searched your projects")).toBeInTheDocument();
+    expect(screen.queryByTestId("steps-summary")).not.toBeInTheDocument();
+    await act(async () => finish());
+  });
+
+  it("says what was searched, from the reach the server counted, live and from the history", async () => {
+    const reach = { projects: 3, work_items: 1, bases: 5, web_pages: 0 };
+    wrap(<AskThread id="c1" conversation={{ ...said, messages: [said.messages[0], { ...said.messages[1], reach }] } as never} />);
+    expect(screen.getByTestId("reach-line")).toHaveTextContent("Searched: 3 projects, 1 work item, 5 knowledge bases");
+
+    mocks.streamTurn.mockImplementation(async (_id: string, _text: string, h: Record<string, (x: unknown) => void>) => {
+      h.onDelta!("Done");
+      h.onDone!({ status: "completed", reach: { projects: 1, work_items: 0, bases: 0, web_pages: 2 } });
+      await new Promise<void>(() => undefined);
+    });
+    wrap(<AskThread id="c2" conversation={{ ...summary, messages: [] } as never} />);
+    const box = screen.getAllByLabelText("Message").at(-1)!;
+    fireEvent.change(box, { target: { value: "why?" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(screen.getAllByTestId("reach-line").at(-1)).toHaveTextContent("Searched: 1 project, 2 web pages"));
+  });
+
+  it("shows no coverage line when nothing was read", () => {
+    wrap(<AskThread id="c1" conversation={{ ...said, messages: [said.messages[0], { ...said.messages[1], reach: { projects: 0, work_items: 0, bases: 0, web_pages: 0 } }] } as never} />);
+    expect(screen.queryByTestId("reach-line")).not.toBeInTheDocument();
+  });
+});
+
+describe("a proposal in plain words", () => {
+  it("shows what would change as label and value rows, never as JSON", async () => {
+    mocks.conversation.mockResolvedValue({ ...said, org: "northwind" });
+    mocks.conversationActions.mockResolvedValue({
+      items: [
+        {
+          id: "a1", conversation_id: "c1", kind: "write", need: "orders", operation: "place_order",
+          arguments: { project_slug: "alpha", unit_price: 12 },
+          diff: { status: { from: "open", to: "closed" }, notify: true, labels: ["a", "b"], owner: null },
+          summary: "Close the order", status: "proposed", created_at: "2026-11-10T08:00:00Z",
+        },
+      ],
+    });
+    wrap(<ConversationView id="c1" />);
+    const diff = await screen.findByTestId("action-diff");
+    expect(diff).toHaveAttribute("aria-label", "What would change");
+    expect(diff.tagName).toBe("DL");
+    expect(diff).toHaveTextContent("Status from");
+    expect(diff).toHaveTextContent("open");
+    expect(diff).toHaveTextContent("Notify");
+    expect(diff).toHaveTextContent("yes");
+    expect(diff).toHaveTextContent("a, b");
+    expect(diff).toHaveTextContent("Owner");
+    expect(diff.textContent).not.toMatch(/[{}"[\]]/);
+    expect(screen.getByText("Project")).toBeInTheDocument();
+    expect(screen.queryByText(/slug/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/project slug/i)).not.toBeInTheDocument();
+    expect(diff.closest("pre")).toBeNull();
+  });
+});
