@@ -4,7 +4,7 @@
 Every existing base stays open to Ask under the reader's own rights (false): the flag is an opt-out.
 
 Revision ID: 7b1d3f5a9c20
-Revises: 7d2b5e9a1c34
+Revises: 7d2b9e4a1c6f
 Create Date: 2026-11-30 10:00:00+00:00
 """
 
@@ -16,7 +16,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "7b1d3f5a9c20"
-down_revision: str | None = "7d2b5e9a1c34"
+down_revision: str | None = "7d2b9e4a1c6f"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

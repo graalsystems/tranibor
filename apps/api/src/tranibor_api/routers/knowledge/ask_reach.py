@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from ...db.models import KnowledgeBase
 from ...deps import Db, Me
-from ...knowledge.access import is_discussion_files
+from ...knowledge.access import is_personal
 from ...schemas.knowledge import AskKnowledge, AskKnowledgeBase
 from ...services.conversation_knowledge import MAX_SEARCHED_BASES
 from ...services.organisations import organisation_by_slug
@@ -34,7 +34,7 @@ async def get_ask_knowledge(org: str, session: Db, principal: Me) -> AskKnowledg
                 .order_by(KnowledgeBase.slug)
             )
         ).scalars()
-        if not is_discussion_files(base)
+        if not is_personal(base)
     ]
     grants = await _grants_of(session, [base.id for base in bases])
     shown: list[AskKnowledgeBase] = []

@@ -59,9 +59,8 @@ async def _base(session: Any, org_id: str, slug: str, text: str, **fields: Any) 
 async def _world(extra: int = 0) -> dict[str, Any]:
     """An installation owning no base, and an organisation's bases: two open, one hidden from Ask, one
     restricted, another person's discussion files, and `extra` more open ones."""
-    from tranibor_api.db.models import AssistantInstallation, Organization, User
+    from tranibor_api.db.models import AssistantInstallation, KnowledgeGrant, Organization, User
     from tranibor_api.db.session import session_scope
-    from tranibor_api.knowledge.access import DISCUSSION_FILES_PREFIX
     from tranibor_api.knowledge.index import index_document
 
     ids: dict[str, Any] = {"documents": {}}
@@ -85,12 +84,22 @@ async def _world(extra: int = 0) -> dict[str, Any]:
             ("open-b", "Refunds are paid within fourteen days.", {}),
             ("hidden-notes", "Rates are hidden-from-ask material.", {"hidden_from_ask": True}),
             ("board-notes", "Rates and the confidential merger.", {"restricted": True}),
-            (f"{DISCUSSION_FILES_PREFIX}someone-else", "Rates in a private file.", {}),
+            ("discussion-files-someone-else", "Rates in a private file.", {"kind": "personal"}),
+            # The reader's OWN files: visible_to says yes (owner grant), yet reach never serves them: only
+            # S63-69's door does, within the discussion they were dropped into.
+            ("discussion-files-mine", "Rates in my own private file.", {"kind": "personal"}),
             *[(f"extra-{i:02d}", f"Rates note number {i}.", {}) for i in range(extra)],
         ]
         for slug, text, fields in plan:
             made = await _base(session, org.id, slug, text, **fields)
             ids[slug] = made["base"]
+            if slug == "discussion-files-mine":
+                session.add(
+                    KnowledgeGrant(
+                        org_id=org.id, knowledge_base_id=made["base"], subject_type="user",
+                        subject=reader.id, role="owner",
+                    )
+                )  # fmt: skip
             ids["documents"][slug] = made["document"]
     for document in ids["documents"].values():
         await index_document("northwind", document)
@@ -124,11 +133,13 @@ async def test_every_base_the_person_reads_is_offered_but_not_the_hidden_the_res
     assert (await _say(client, conversation, "Rates?")).status_code == 200
     offered = _offered(upstream)
     assert "open-a" in offered and "open-b" in offered
-    for withheld in ("hidden-notes", "board-notes", "discussion-files-someone-else"):
+    for withheld in (
+        "hidden-notes", "board-notes", "discussion-files-someone-else", "discussion-files-mine"
+    ):  # fmt: skip
         assert withheld not in offered, withheld
     (found,) = _tool_results(upstream)
     assert 'base="open-a"' in found and "hidden" not in found and "merger" not in found
-    assert "private file" not in found
+    assert "private file" not in found and "own private" not in found
 
 
 async def test_an_administrator_still_does_not_get_a_hidden_base_or_anyone_s_discussion_files(
