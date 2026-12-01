@@ -163,7 +163,9 @@ def decide(
 
 def is_discussion_files(base: Any) -> bool:
     """Whether this is a person's private base of discussion files, which no search across bases serves."""
-    return str(getattr(base, "slug", "")).startswith(DISCUSSION_FILES_PREFIX)
+    return getattr(base, "kind", None) == "personal" or str(getattr(base, "slug", "")).startswith(
+        DISCUSSION_FILES_PREFIX
+    )
 
 
 def served_to_project(base: Any, project_slug: str) -> bool:
