@@ -39,6 +39,7 @@ from ..services.assistant_conversations import require_audience
 from ..services.conversation_assistant import with_assistant
 from ..services.conversation_scope import scope_filter
 from ..services.conversation_signals import with_signals
+from ..services.conversation_steps import attach_to_messages
 from ..services.conversation_turns import cancel_turn, refuse_if_not_allowed
 from ..services.conversations import (
     conversation_of,
@@ -46,6 +47,7 @@ from ..services.conversations import (
     delete_conversation,
     summary_of,
 )
+from ..services.discussion_files import attachment_note, own_ready_ids, with_attachments
 from ..services.my_conversations import mine
 from ..services.turn_follow import TurnRun, is_running, position_after, run_of, start_turn
 
@@ -100,7 +102,9 @@ async def list_my_conversations(
 )
 async def get_my_conversation(conversation_id: str, session: Db, principal: Me) -> Conversation:
     record = await mine(session, principal, conversation_id)
-    return (await with_assistant(session, principal, [record], [conversation_of(record)]))[0]
+    conversation = conversation_of(record)
+    await attach_to_messages(session, conversation)
+    return (await with_assistant(session, principal, [record], [conversation]))[0]
 
 
 @router.delete(
@@ -109,7 +113,7 @@ async def get_my_conversation(conversation_id: str, session: Db, principal: Me) 
     operation_id="deleteMyConversation",
 )
 async def delete_my_conversation(conversation_id: str, session: Db, principal: Me) -> Response:
-    await delete_conversation(session, await mine(session, principal, conversation_id))
+    await delete_conversation(session, await mine(session, principal, conversation_id), principal)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -125,14 +129,21 @@ async def send_my_conversation_message(
     record = await mine(session, principal, conversation_id)
     # The audience is read again at every turn (S63-15): leaving the group cuts the next one.
     await require_audience(session, principal, record)
+    # S63-69: the turn is told the attached files' names, titles and outlines, never their bytes.
+    text = with_attachments(
+        body.input,
+        await attachment_note(
+            session, conversation_id, await own_ready_ids(session, conversation_id, body.files or [])
+        ),
+    )
     if not body.stream and not body.detach:
-        return await with_signals(session, await converse(session, record, body.input))
+        return await with_signals(session, await converse(session, record, text))
     # What a turn refuses first is refused before anything starts (409, not an event).
     refuse_if_not_allowed(record)
     if is_running(conversation_id):
         raise conflict(f"a turn of conversation {conversation_id} is already running")
     await release_connection(session)  # the turn reads the conversation from a session of its own
-    run = start_turn(principal, conversation_id, body.input)
+    run = start_turn(principal, conversation_id, text, body.events)
     if body.stream:
         return EventSourceResponse(_sent(run, detach=body.detach))
     return await _answered(run)

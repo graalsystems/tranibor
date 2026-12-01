@@ -1,5 +1,7 @@
 # 0163 — A client prepares a person's decision; the person decides
 
+> **Amended (S63-59, 2026-11-30)**: see "Amendment 1" at the end. The "left for when someone asks" of the last consequence is asked for: `draft_decision` is offered in a discussion's own turns when a request waits for the person; the person's click on the inline decision bar is the decision. Points 1-8 stand.
+
 - **Status**: proposed, 2026-11-14 (the outposts plan's lot L2, approved by the product owner on 2026-11-11;
   rebuilt on the assistants stream S63, which was on `main` by then); S65-20, S65-21a, S65-21 and S65-22
   implement it
@@ -126,3 +128,27 @@ person under their own session (ADR 0139 points 3-5, S63-10; ADR 0154 §6-7).
 - An assistant that runs inside the platform drafts only when it reaches the door as a client. Offering
   `draft_decision` to an assistant's own turns, and telling a person when a draft is deposited for them,
   are left for when someone asks.
+
+## Amendment 1 (S63-59, 2026-11-30): drafts in a discussion; a note on ADR 0030
+
+Decided with the "Ask" redesign ([ADR 0235](0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md), [ADR 0236](0236-every-member-can-ask-a-house-assistant-installed-started.md)); stream S63. Nothing here is built by this amendment.
+
+1. **`draft_decision` in a discussion's own turns.** The assistant of a discussion is offered
+   `draft_decision` only when `decision_drafts.own_requests` returns, for the person, a request that waits
+   for them (point 3's rules, unchanged: their own request, in a project they can read, with `item:decide`).
+   Otherwise the tool is absent. It deposits the same `human_requests.draft` (point 5), by the same code, and
+   the cap and audit of point 6 apply (`workitem.decision.draft`).
+2. **The draft is labelled and shows its evidence.** In the discussion the draft is shown as **to review**,
+   with the evidence it cites (the sources numbered as [ADR 0235](0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md) says), who drafted it and through what.
+   Nothing about it reads as a decision.
+3. **The person's click is the decision.** The discussion shows the request with the **inline decision bar**
+   (`components/decision-bar.tsx`). Pressing it is `POST /work-items/{id}/decisions`: the **same route, the
+   same session, the same `auth_time` and the same re-authentication** as on the ticket page, the
+   attestation ticked by the person (point 4). There is no second decision path.
+4. **No tool and no MCP call ever decides.** `draft_decision`, `get_pending_decision` and `ask_assistant`
+   keep to point 2, and [ADR 0030](0030-an-mcp-door-for-external-clients.md) point 5 stands unchanged: a note
+   on 0030, whose text is not edited, that its "no decision through MCP" covers an assistant's discussion
+   too. No action of kind `decision` is added ([ADR 0168](0168-the-surfaces-frozen-for-1-0.md)).
+
+Consequence: the last bullet of "Consequences" above is no longer true of an assistant that runs inside the
+platform; it is true as before of a client that reaches the door.

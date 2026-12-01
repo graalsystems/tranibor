@@ -39,6 +39,7 @@ import {
   type OutpostRefusal,
 } from "@/lib/outposts";
 import { connectorTarget, connectorTargets, presetOfMcpUrl } from "@/lib/procedures";
+import { someOf } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { kindLabel, isOrgDeclarable } from "@/lib/connector-kinds";
 import type { ConnectorOperation, ConnectorSecretState, OperationPatch, OrgConnector } from "@/lib/types";
@@ -997,10 +998,14 @@ function Availability({ org, instance }: { org: string; instance: OrgConnector }
           <option value="selected_projects">Selected projects</option>
         </Select>
         {current === "selected_projects" && (
-          <span className="text-xs text-ink-muted" data-testid={`on-in-${instance.name}`}>
+          <span
+            className="text-xs text-ink-muted"
+            data-testid={`on-in-${instance.name}`}
+            title={(instance.enabled_projects ?? []).join(", ") || undefined}
+          >
             {(instance.enabled_projects ?? []).length === 0
               ? "on in no project yet"
-              : `on in ${(instance.enabled_projects ?? []).join(", ")}`}
+              : `on in ${someOf(instance.enabled_projects ?? [])}`}
           </span>
         )}
       </label>

@@ -129,16 +129,16 @@
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",
-    "@types/node": "^22.0.0",
+    "@types/node": "^22.20.7",
     "@types/vscode": "1.96.0",
-    "@vitest/coverage-v8": "5.1.0",
-    "@vscode/vsce": "4.1.0",
+    "@vitest/coverage-v8": "5.1.2",
+    "@vscode/vsce": "4.1.1",
     "esbuild": "0.28.2",
-    "eslint": "9.39.5",
-    "prettier": "3.9.10",
+    "eslint": "10.16.0",
+    "prettier": "3.10.1",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.72.2",
-    "vitest": "5.1.0"
+    "typescript-eslint": "8.74.0",
+    "vitest": "5.1.2"
   },
   "packageManager": "pnpm@12.4.2"
 }

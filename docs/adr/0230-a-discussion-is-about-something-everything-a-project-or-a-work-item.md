@@ -7,6 +7,8 @@
 > discussion's organisation. Point 1 is amended: the scope is where a discussion starts, not what it is
 > limited to. The tools are booked on one path ([ADR 0235](0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md) point 4). The other points stand.
 
+> **Amended by [ADR 0237](0237-a-file-dropped-into-a-discussion-is-that-discussions-private-source.md)** (2026-11-30): §8, handing a discussion's file to the ticket is an explicit option, never a default.
+
 - **Status**: accepted, 2026-11-30 (product owner's brief of 2026-11-30, inspired by orca.dev's chats
   tied to a scope); stories S63-31 to S63-38
 - **Concerns**: `agent_sessions` (`kind = conversation`), `GET /me/conversations`, the assistant

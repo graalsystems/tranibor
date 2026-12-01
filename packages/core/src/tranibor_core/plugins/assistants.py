@@ -46,6 +46,25 @@ PROMPT_PLACEHOLDER = re.compile(r"(?<!\{)\{([a-z][a-z0-9_]*)\}(?!\})")
 CONVERSATIONAL_RUNTIMES = ("prompt", "hosted")
 #: A subject that needs no resolver: any well-formed key is accepted (ADR 0136).
 PUBLIC_SUBJECT = "none"
+#: The tools the platform offers to every conversation (ADR 0235), named in a suite as the chat names them:
+#: the MCP door's readers (`platform_<reader>`, S63-45) and the knowledge tools
+#: (`knowledge_<operation>`). An assistant declares no need for them, so a suite may name them without a
+#: `tools` entry. A test of the API pins this list to the services that offer them.
+PLATFORM_TOOLS = frozenset(
+    f"platform_{reader}"
+    for reader in (
+        "list_projects",
+        "search_work_items",
+        "get_work_item",
+        "whats_waiting",
+        "project_overview",
+        "whats_changed",
+        "read_artifact",
+        "summarize_run",
+        "get_pending_decision",
+        "describe_workflow",
+    )
+) | {"knowledge_search", "knowledge_get", "knowledge_list"}
 #: The need name a launch's tools would collide with (`launch__<name>`, ADR 0158).
 LAUNCH_PREFIX = "launch"
 #: The file a knowledge seed holds at its root (the `KnowledgeBase` format templates use).
@@ -119,6 +138,8 @@ def _unique(doc: dict[str, Any], ref: str, problems: list[str]) -> None:
     for where, items in lists.items():
         seen: set[str] = set()
         for index, item in enumerate(items):
+            if "name" not in item:
+                continue  # a `{reach: person}` knowledge item has no name (S63-71)
             name = str(item["name"])
             if name in seen:
                 problems.append(f"{ref}:{where}/{index}/name: `{name}` is declared twice")
@@ -200,6 +221,19 @@ def _tasks(doc: dict[str, Any], ref: str, needs: dict[str, dict[str, Any]], prob
         # A task triggered only on demand runs with the session's identity: it needs no delegation.
         on_demand = all(trigger.get("kind") == "on_demand" for trigger in task["triggers"])
         delegated = task["delegation"] == "read_only" or on_demand
+        asks_the_conversation = task.get("confirm") == "proposal" or "conversation" in (
+            task.get("deliver") or []
+        )
+        if asks_the_conversation and not any(t.get("kind") == "on_demand" for t in task["triggers"]):
+            problems.append(
+                f"{ref}:tasks/{index}: `confirm: proposal` and the `conversation` delivery belong to a run "
+                "started from a conversation: the task needs an `on_demand` trigger (S63-75)"
+            )
+        if task.get("confirm") == "proposal" and not on_demand:
+            problems.append(
+                f"{ref}:tasks/{index}: every trigger of a `confirm: proposal` task must be `on_demand`: "
+                "a schedule or a poll would start it with no person's confirmation (S63-75)"
+            )
         for position, name in enumerate(task.get("needs") or []):
             _task_need(f"{ref}:tasks/{index}/needs/{position}", str(name), delegated, needs, problems)
         for position, trigger in enumerate(task["triggers"]):
@@ -296,8 +330,9 @@ def _check_workflow(path: Path, ref: str, problems: list[str]) -> None:
 def check_suite(suite: dict[str, Any], ref: str, doc: dict[str, Any], problems: list[str]) -> None:
     """A schema-valid conversation suite `suite`, read from `ref`, against the assistant `doc` that names
     it (ADR 0140): it evaluates the assistant's agent, its case names are unique, and every tool an
-    assertion or a scripted result names is a `need__operation` of the assistant, or a tool its launches give
-    the agent (ADR 0158): the `launch__<name>` of each launch, and `launch_status` once it declares one."""
+    assertion or a scripted result names is a `need__operation` of the assistant, a tool its launches give
+    the agent (ADR 0158): the `launch__<name>` of each launch, and `launch_status` once it declares one, or a
+    tool the platform offers to every conversation (`PLATFORM_TOOLS`)."""
     if suite["agent"] != doc["agent"]:
         problems.append(
             f"{ref}:agent: the suite evaluates `{suite['agent']}`, the agent of assistant "
@@ -305,7 +340,7 @@ def check_suite(suite: dict[str, Any], ref: str, doc: dict[str, Any], problems: 
         )
     known = {f"{tool['need']}__{op}" for tool in _mappings(doc.get("tools")) for op in tool["operations"]}
     launches = {f"launch__{launch['name']}" for launch in _mappings(doc.get("launches"))}
-    known |= launches | ({"launch_status"} if launches else set())
+    known |= launches | ({"launch_status"} if launches else set()) | PLATFORM_TOOLS
     seen: set[str] = set()
     for index, case in enumerate(suite["cases"]):
         if case["name"] in seen:
@@ -315,5 +350,5 @@ def check_suite(suite: dict[str, Any], ref: str, doc: dict[str, Any], problems: 
             if tool not in known:
                 problems.append(
                     f"{ref}:cases/{index}/{where}: `{tool}` is not a `need__operation` of the "
-                    "assistant's tools nor the tool of one of its launches"
+                    "assistant's tools nor the tool of one of its launches nor one the platform offers"
                 )

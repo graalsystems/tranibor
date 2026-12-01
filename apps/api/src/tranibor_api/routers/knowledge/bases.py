@@ -18,7 +18,7 @@ from ...db.models import (
     KnowledgeGrant,
 )
 from ...deps import Db, Me, Pagination, ProjectCtx
-from ...errors import conflict, unprocessable
+from ...errors import conflict, forbidden, unprocessable
 from ...keyset import keyset_page
 from ...knowledge import okf
 from ...knowledge.access import (
@@ -252,6 +252,9 @@ async def update_knowledge_base(
     # decide, nobody else (ADR 0081, amended): `restricted` is part of the reach.
     if widens or changes.get("restricted") is not None:
         _require(principal, org, base, KnowledgeAction.WIDEN)
+    if changes.get("hidden_from_ask") is not None and not can_manage(principal, org):
+        # What Ask may read is the administrators' decision, not the base owners' (ADR 0238).
+        raise forbidden("hiding a knowledge base from Ask needs org_admin")
     archives = changes.get("status") is not None
     if archives:
         _require(principal, org, base, KnowledgeAction.ARCHIVE)
@@ -270,7 +273,7 @@ async def update_knowledge_base(
         session, await organisation_by_slug(session, org), projects if scope == "projects" else []
     )
     reindex = changes.get("serving_mode") == "index" and base.serving_mode != "index"
-    for field in ("name", "description", "serving_mode", "status", "restricted"):
+    for field in ("name", "description", "serving_mode", "status", "restricted", "hidden_from_ask"):
         if field in changes and changes[field] is not None:
             setattr(base, field, changes[field])
     base.scope = scope

@@ -12,8 +12,6 @@ the fixture's own.
 
 from __future__ import annotations
 
-import shutil
-from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -23,9 +21,6 @@ from sqlalchemy import select
 
 from .agent_scopes_kit import as_user
 from .conftest import login, without_postgres
-from .kits.assistant_install import (
-    FIXTURE,
-)
 from .kits.assistant_memory import (  # noqa: F401
     AUDIENCE,
     EXTRA,
@@ -38,29 +33,13 @@ from .kits.assistant_memory import (  # noqa: F401
     _stored,
     _tool,
     markets,
+    offline,
 )
 from .kits.synthetic_installation import synthetic_installation  # noqa: F401
 from .test_agent_sessions import Upstream, upstream  # noqa: F401
 
 # The installation of these tests is a row, not a plugin: its readiness is not their subject.
 pytestmark = pytest.mark.usefixtures("synthetic_installation")
-
-
-@pytest.fixture
-def offline(tmp_path: Path) -> Iterator[Path]:
-    from tranibor_api.services.plugin_supply import OfflineDirectory, use_plugin_supply
-
-    root = tmp_path / "plugins"
-    target = root / "investment-assistant" / "0.1.0"
-    shutil.copytree(FIXTURE, target)
-    manifest = target / "assistants" / "investment-assistant.yaml"
-    text = manifest.read_text(encoding="utf-8")
-    marker = "  - { name: preferred_sources"
-    assert marker in text
-    manifest.write_text(text.replace(marker, EXTRA + marker, 1), encoding="utf-8")
-    use_plugin_supply(OfflineDirectory(root))
-    yield root
-    use_plugin_supply(None)
 
 
 # ───────────────────────── the subject resolver ─────────────────────────

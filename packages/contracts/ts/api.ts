@@ -240,12 +240,12 @@ export type LinkedAccount = {
 };
 
 export type LinkedAccountDeclare = {
-  provider: "github" | "gitlab" | "forgejo";
+  provider?: "github" | "gitlab" | "forgejo";
   /** the instance; by default https://github.com or https://gitlab.com, required for Forgejo */
   base_url?: string | null;
-  /** the forge's numeric user id, never a login */
-  external_id: string;
-  /** display only */
+  /** the forge's numeric user id, never a login; absent, read from the forge's public profile of `login` */
+  external_id?: string | null;
+  /** display only, never matched; without `external_id`, the account the forge is asked for */
   login: string;
 };
 
@@ -409,6 +409,8 @@ export type Project = {
   /** An active workflow of the project has a `via: release_train` transition: only then does the project have trains. */
   has_release_train?: boolean;
   stats?: ProjectStats;
+  /** The notes the project's owners wrote for Ask (markdown, at most 4000 characters); null when there are none. A discussion reads them as data, never as instructions. */
+  assistant_notes?: string | null;
   created_at?: string;
   updated_at?: string;
 };
@@ -445,6 +447,8 @@ export type ProjectUpdate = {
   config?: S.Project;
   /** The `config_revision` the client read; when it is no longer current, the PATCH answers 409 `stale_base` and writes nothing; absent, the last write wins */
   base_revision?: string | null;
+  /** The notes for Ask: absent leaves them as they are, a blank text clears them; only whoever may edit the project's settings writes them */
+  assistant_notes?: string | null;
 };
 
 export type ProvisionRequest = {
@@ -1693,6 +1697,42 @@ export type AgentResponse = {
   pending_actions?: Array<AgentPendingAction>;
   /** The accounts a tool of the turn needed and the person has not connected, with where to connect them (G1). */
   missing_accounts?: Array<AgentMissingAccount>;
+  /** S63-52: what the turn read and numbered; `[n]` in `output_text` is the source numbered n. Citations are kept. */
+  sources?: Array<AgentSource>;
+  reach?: AgentReach;
+};
+
+/** S63-52: the `step` event: one call of the turn in plain words (a label, never content). */
+export type AgentStep = {
+  id: string;
+  kind: "read" | "search" | "knowledge" | "web" | "file" | "propose" | "research";
+  label: string;
+  url?: string | null;
+  state: "started" | "done" | "failed";
+};
+
+/** S63-52: the `source` event, and an element of `sources`: a result the turn read, numbered within the turn. */
+export type AgentSource = {
+  n: number;
+  kind: "work_item" | "run" | "artifact" | "document" | "web" | "file";
+  title: string;
+  version?: string | null;
+  url: string;
+  read_at: string;
+};
+
+/** S63-52: the `proposal` event: a write the assistant proposed; the person decides in the console. */
+export type AgentProposal = {
+  action_id: string;
+  summary: string;
+};
+
+/** S63-52: what the turn actually read, counted by the server (not by the model). */
+export type AgentReach = {
+  projects?: number;
+  work_items?: number;
+  bases?: number;
+  web_pages?: number;
 };
 
 /** A passage or document a knowledge tool returned in the turn: what the assistant was given to cite (ADR 0139 §3). */
@@ -1784,6 +1824,10 @@ export type ConversationSummary = {
 export type ConversationMessage = {
   role: "user" | "assistant";
   content: string;
+  /** S63-52: the labels of what the turn did, for the answer it gave. */
+  steps?: Array<AgentStep>;
+  /** S63-52: what the answer read, numbered as its `[n]`. */
+  sources?: Array<AgentSource>;
 };
 
 /** A conversation with what was said in it; the system message and the tool traffic are not shown. */
@@ -1803,8 +1847,12 @@ export type ConversationPage = {
 export type ConversationMessageCreate = {
   input: string;
   stream?: boolean;
+  /** S63-52: opt in to the `step`, `source` and `proposal` events of the stream. Absent: the stream carries none of them. */
+  events?: Array<"steps" | "sources" | "proposals"> | null;
   /** ADR 0154 §4, G2. The turn keeps running, and is booked once, when the client that sent it goes away; its progress is read from `GET /me/conversations/{id}/events` and its answer from `GET /me/conversations/{id}`. A client that stays receives the same answer as without it. */
   detach?: boolean;
+  /** S63-69, ADR 0237. Ids of files of this discussion (`POST /me/conversations/{id}/files`) the person attaches to the message. The turn is told each one's name, title and outline, never its bytes. Optional and additive; an id that is not a file of the discussion is 422. */
+  files?: Array<string> | null;
 };
 
 /** A thumb on one answer of a session (S63-17, ADR 0140). */
@@ -3241,6 +3289,26 @@ export type KnowledgeBasePatch = {
   status?: "active" | "archived" | null;
   /** `agent:manage` only, like the rest of the reach (S42-11) */
   restricted?: boolean | null;
+  /** `agent:manage` only: when true no Ask conversation is ever served the base (S63-71) */
+  hidden_from_ask?: boolean | null;
+};
+
+export type AskKnowledgeBase = {
+  slug: string;
+  name: string;
+  scope: "org" | "projects" | "groups";
+  serving_mode: "files" | "index";
+  restricted: boolean;
+  hidden_from_ask: boolean;
+  groups: Array<string>;
+  projects: Array<string>;
+  grants: Array<KnowledgeGrant>;
+  searched_by_ask: boolean;
+};
+
+export type AskKnowledge = {
+  max_bases_per_search: number;
+  bases: Array<AskKnowledgeBase>;
 };
 
 /** A role on one knowledge base given to a person, a group or a project. Never serves a run (ADR 0081). */
@@ -3276,6 +3344,8 @@ export type KnowledgePermissions = {
   archive: boolean;
   /** change scope, projects, groups or restricted (organisation administrator, or owner of the base's project) */
   widen: boolean;
+  /** change `hidden_from_ask`: organisation administrators only (ADR 0238) */
+  hide_from_ask?: boolean;
 };
 
 export type KnowledgeDocument = {
@@ -3419,6 +3489,8 @@ export type KnowledgeBase = {
   owner_project?: string | null;
   /** people read it only through a grant; a run is served it only on behalf of a person who may read it (S42-11, ADR 0097) */
   restricted?: boolean;
+  /** an administrator opted it out of Ask: no conversation of a house assistant is served it (S63-71) */
+  hidden_from_ask?: boolean;
   can?: KnowledgePermissions;
   /** the server's sentence when the caller may not edit: shown as is, never guessed from roles */
   cannot_reason?: string | null;
@@ -4606,6 +4678,8 @@ export type Org = {
   tool_scripts?: "enabled" | "disabled" | null;
   /** whether a new version of an internal agent must inherit nothing from its project (S60-05, ADR 0127 §8): `required` refuses it with a 422 `agent_incomplete` naming the components it leaves out; null does not. A restore and a fork reproduce a version already accepted and are not judged. */
   complete_agents?: "required" | null;
+  /** who a discussion may propose to start a workflow for (S63-60, ADR 0158 amended): `person` (the default) lets it propose any workflow its person may start (`item:control`) that is not `metadata.requestable: false`; `bound` only through a need bound to a workflow. */
+  start_workflows?: "person" | "bound";
 };
 
 export type OrgCreate = {
@@ -4625,6 +4699,8 @@ export type OrgUpdate = {
   tool_scripts?: "enabled" | "disabled" | null;
   /** require complete agents (S60-05, ADR 0127 §8); org_admin only (403 otherwise). Absent: unchanged; `required`: required; null: no longer required. Audited in `org.update`. */
   complete_agents?: "required" | null;
+  /** who a discussion may propose to start a workflow for (S63-60); org_admin only (403 otherwise). Absent: unchanged; `person` or `bound`: the choice; null: back to the default, `person`. Audited in `org.update`. */
+  start_workflows?: "person" | "bound" | null;
 };
 
 export type WorkItemCreate = {
@@ -4769,6 +4845,21 @@ export type AssistantUpdate = {
   };
 };
 
+/** One file of a discussion (S63-69, ADR 0237). */
+export type ConversationFile = {
+  id: string;
+  filename: string;
+  size: number;
+  created_at: string;
+  state: "ready" | "failed";
+  title?: string | null;
+  error?: string | null;
+};
+
+export type ConversationFileList = {
+  items: Array<ConversationFile>;
+};
+
 export type ConversationActionList = {
   items: Array<ConversationAction>;
 };
@@ -4803,6 +4894,16 @@ export type ConversationAction = {
   /** Why the person refused the action; null when it was not refused, or refused without a reason (before ADR 0154 §7). */
   refusal_reason?: string | null;
   created_at: string;
+};
+
+/** What the person changed on a proposal's form before confirming it (S63-61). */
+export type ConversationActionConfirmation = {
+  /** The work item's title */
+  title?: string | null;
+  /** The work item's fields, as edited; they replace the proposed ones whole. */
+  fields?: {
+    [key: string]: unknown;
+  } | null;
 };
 
 /** Why a proposed write or launch is refused (ADR 0154 §7). */
@@ -6209,6 +6310,11 @@ export type BudgetAlert = {
   can_acknowledge?: boolean;
 };
 
+export type KnowledgeDocumentPage = {
+  items: Array<KnowledgeDocument>;
+  meta: PageMeta;
+};
+
 export type BudgetAlertPage = {
   items: Array<BudgetAlert>;
   meta: PageMeta;
@@ -7007,13 +7113,14 @@ export interface Operations {
   changeAgentLifecycle: { method: "POST"; path: "/orgs/{org}/agents/{slug}/lifecycle"; body: AgentLifecycleChange; response: AgentLifecycleResult };
   changeAgentScope: { method: "POST"; path: "/orgs/{org}/agents/{slug}/scope"; body: AgentScopeChange; response: Agent };
   checkOrgEgress: { method: "POST"; path: "/orgs/{org}/egress/check"; body: EgressCheck; response: EgressCheckResult };
+  checkPluginUpdates: { method: "POST"; path: "/orgs/{org}/plugins/check-updates"; body: never; response: PluginList };
   checkSkillUpdate: { method: "GET"; path: "/orgs/{org}/skills/{slug}/update"; body: never; response: SkillUpdate };
   clearConnectorSecret: { method: "DELETE"; path: "/projects/{id}/connectors/{kind}/secrets/{field}"; body: never; response: Connector };
   clearOrgConnectorSecret: { method: "DELETE"; path: "/orgs/{org}/connectors/{name}/secrets/{field}"; body: never; response: OrgConnector };
   closeAgentSession: { method: "DELETE"; path: "/orgs/{org}/agent-sessions/{session_id}"; body: never; response: void };
   completeMyAccountConnection: { method: "GET"; path: "/me/connected-accounts/callback"; body: never; response: void };
   completeMyLinkedAccount: { method: "GET"; path: "/auth/linked-accounts/callback"; body: never; response: void };
-  confirmMyConversationAction: { method: "POST"; path: "/me/conversations/{conversation_id}/actions/{action_id}/confirm"; body: never; response: ConversationAction };
+  confirmMyConversationAction: { method: "POST"; path: "/me/conversations/{conversation_id}/actions/{action_id}/confirm"; body: ConversationActionConfirmation; response: ConversationAction };
   connectCatalogueClient: { method: "POST"; path: "/orgs/{org}/agent-catalogue/{slug}/connect"; body: AgentCatalogueConnect; response: AgentCatalogueConnection };
   connectMyAccount: { method: "POST"; path: "/me/connected-accounts/{connector}/connect"; body: never; response: ConnectedAccountConnect };
   convertKnowledgeDocument: { method: "POST"; path: "/orgs/{org}/knowledge/{slug}/documents/{document_id}/convert"; body: never; response: KnowledgeDocument };
@@ -7060,6 +7167,7 @@ export interface Operations {
   deleteMyAssistantSubjectMemory: { method: "DELETE"; path: "/me/assistants/{org}/{slug}/memory/{space}/{subject}"; body: never; response: void };
   deleteMyAvatar: { method: "DELETE"; path: "/me/avatar"; body: never; response: void };
   deleteMyConversation: { method: "DELETE"; path: "/me/conversations/{conversation_id}"; body: never; response: void };
+  deleteMyConversationFile: { method: "DELETE"; path: "/me/conversations/{conversation_id}/files/{file_id}"; body: never; response: void };
   deleteMyLinkedAccount: { method: "DELETE"; path: "/me/linked-accounts/{account_id}"; body: never; response: void };
   deleteMyTaskSubscription: { method: "DELETE"; path: "/me/assistants/{org}/{slug}/tasks/{task}"; body: never; response: void };
   deleteOrgConnector: { method: "DELETE"; path: "/orgs/{org}/connectors/{name}"; body: never; response: void };
@@ -7134,6 +7242,7 @@ export interface Operations {
   getAgentSession: { method: "GET"; path: "/orgs/{org}/agent-sessions/{session_id}"; body: never; response: AgentSession };
   getAgentSessionInput: { method: "GET"; path: "/internal/agent-sessions/{id}/input"; body: never; response: StageInput };
   getAgentVersion: { method: "GET"; path: "/orgs/{org}/agents/{slug}/versions/{version}"; body: never; response: AgentVersion };
+  getAskKnowledge: { method: "GET"; path: "/orgs/{org}/ask/knowledge"; body: never; response: AskKnowledge };
   getAssistant: { method: "GET"; path: "/orgs/{org}/assistants/{slug}"; body: never; response: Assistant };
   getAssistantDefaults: { method: "GET"; path: "/orgs/{org}/assistant-defaults"; body: never; response: AssistantDefaults };
   getAssistantEmbed: { method: "GET"; path: "/public/assistants/{org}/{slug}/embed"; body: never; response: AssistantEmbed };
@@ -7326,6 +7435,7 @@ export interface Operations {
   listGroupMembers: { method: "GET"; path: "/projects/{id}/groups/{group}/members"; body: never; response: GroupMembers };
   listImplicitAgents: { method: "GET"; path: "/projects/{id}/implicit-agents"; body: never; response: ImplicitAgentPage };
   listKnowledgeBases: { method: "GET"; path: "/orgs/{org}/knowledge"; body: never; response: KnowledgeBasePage };
+  listKnowledgeDocuments: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/documents"; body: never; response: KnowledgeDocumentPage };
   listKnowledgeGrants: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/grants"; body: never; response: KnowledgeGrants };
   listMachineAccounts: { method: "GET"; path: "/projects/{id}/machine-accounts"; body: never; response: MachineAccountPage };
   listMcpCatalogue: { method: "GET"; path: "/orgs/{org}/mcp-catalogue"; body: never; response: McpCatalogue };
@@ -7335,6 +7445,7 @@ export interface Operations {
   listMyAssistants: { method: "GET"; path: "/me/assistants"; body: never; response: MyAssistantList };
   listMyConnectedAccounts: { method: "GET"; path: "/me/connected-accounts"; body: never; response: ConnectedAccountList };
   listMyConversationActions: { method: "GET"; path: "/me/conversations/{conversation_id}/actions"; body: never; response: ConversationActionList };
+  listMyConversationFiles: { method: "GET"; path: "/me/conversations/{conversation_id}/files"; body: never; response: ConversationFileList };
   listMyConversations: { method: "GET"; path: "/me/conversations"; body: never; response: ConversationPage };
   listMyDelegations: { method: "GET"; path: "/me/delegations"; body: never; response: DelegationList };
   listMyInbox: { method: "GET"; path: "/me/inbox"; body: never; response: InboxList };
@@ -7576,6 +7687,7 @@ export interface Operations {
   upgradePlugin: { method: "POST"; path: "/orgs/{org}/plugins/{name}/upgrade"; body: PluginUpgrade; response: PluginUpgradeResult };
   uploadHostedSource: { method: "POST"; path: "/orgs/{org}/hosted-sources"; body: void; response: HostedSource };
   uploadKnowledgeDocument: { method: "POST"; path: "/orgs/{org}/knowledge/{slug}/documents"; body: void; response: KnowledgeDocument };
+  uploadMyConversationFiles: { method: "POST"; path: "/me/conversations/{conversation_id}/files"; body: void; response: ConversationFileList };
   validateProjectWorkflow: { method: "POST"; path: "/projects/{id}/workflows/validate"; body: WorkflowValidateRequest; response: WorkflowValidation };
   validateWorkflow: { method: "POST"; path: "/workflows/validate"; body: WorkflowValidateRequest; response: WorkflowValidation };
   watchAgent: { method: "PUT"; path: "/orgs/{org}/agents/{slug}/watch"; body: AgentWatchPut; response: AgentSocial };

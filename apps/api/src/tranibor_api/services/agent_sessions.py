@@ -20,9 +20,10 @@ idempotent: a session closed twice is closed once.
 
 from __future__ import annotations
 
+import functools
 import json
-from collections.abc import Mapping
-from dataclasses import dataclass, field
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any, Literal
 from uuid import uuid4
@@ -31,7 +32,7 @@ import httpx
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_adapters.registry import fakes_enabled
-from tranibor_contracts import EventType, ProjectConfig
+from tranibor_contracts import ProjectConfig
 from tranibor_core import GatewayModel, ModelResolutionError, ModelResolver, Spend, utcnow
 from tranibor_core.context_breakdown import EVENT as CONTEXT_BREAKDOWN
 from tranibor_core.context_breakdown import ContextMeter
@@ -43,7 +44,6 @@ from ..config import get_settings
 from ..db.models import (
     AgentSessionEvent,
     AgentSessionRecord,
-    CostLedger,
     GatewayKeyRow,
     ModelCatalogueRow,
     Organization,
@@ -68,7 +68,7 @@ from ..schemas.agent_sessions import (
     AgentSessionEventDto,
 )
 from ..secret_store import get_secret_store
-from .events import persist_event
+from .conversation_steps import Emit, finished, note_proposal, observing, shown
 from .identity_exchange import SERVICE, USER_CONSENT, USER_EXCHANGE, Acting
 from .model_stream import OnDelta, StreamRefused, stream_completion
 
@@ -79,6 +79,7 @@ if TYPE_CHECKING:
     from ..rbac import Principal
     from ..schemas import AgentSpec
     from .broker import BrokerTool
+    from .conversation_extras import ConversationExtras
 
 log = get_logger(__name__)
 
@@ -483,6 +484,8 @@ async def respond(
     *,
     turn_key: str | None = None,
     on_delta: OnDelta | None = None,
+    emit: Emit | None = None,
+    wants: frozenset[str] = frozenset(),
 ) -> AgentResponse:
     """One response of the session: the person's input, the agent's loop, what it said.
 
@@ -542,6 +545,11 @@ async def respond(
 
     async def complete(body: dict[str, Any]) -> dict[str, Any]:
         await cancel_if_requested(session, record)  # a turn asked to stop ends before its next call
+        from .conversation_platform_reads import focused
+
+        body = focused(
+            body, extras.focus, bool(extras.reads)
+        )  # S63-45: the focus card is the last message of every call
         # Up to 300 s: the request's transaction does not wait for it on a pooled connection.
         async with (
             outside_the_transaction(session),
@@ -573,12 +581,16 @@ async def respond(
 
     identities = await identities_of(session, record, spec)
 
+    # S63-52: a conversation shows its work (steps, numbered sources, proposals) and journals it as labels.
+    observer = observing(record, session, extras, emit, wants)
+
+    dispatch = _dispatcher(session, record, project, tools, extras, identities)
+
     async def call_tool(name: str, arguments: dict[str, Any]) -> str:
         await cancel_if_requested(session, record)
+        turn_calls = made["tool_calls"]  # the calls of THIS turn so far: what the cap counts (S63-41)
         made["tool_calls"] += 1
-        if extras.serves(name):
-            return await extras.call(session, name, arguments)
-        return await call_session_tool(session, record, project, tools[name], arguments, identities)
+        return await shown(observer, name, arguments, functools.partial(dispatch, turn_calls=turn_calls))
 
     async def on_event(type_: str, payload: dict[str, Any]) -> None:
         await journal(session, record, type_, payload)
@@ -620,6 +632,7 @@ async def respond(
             code = "budget_exceeded" if budget_refusal(str(exc)) else "model_error"
             error = AgentResponseError(code=code, message=str(exc)[:500])
         await meter.close()
+        await finished(observer)
         return await _book_the_response(session, record, response_id, messages, outcome, error)
     except Exception as failure:
         # Calls were made (and the journal may hold their lines) but the response is not booked:
@@ -633,6 +646,28 @@ async def respond(
             **made,
         )
         raise
+
+
+def _dispatcher(
+    session: AsyncSession,
+    record: AgentSessionRecord,
+    project: Project,
+    tools: dict[str, Any],
+    extras: ConversationExtras,
+    identities: Mapping[str, str],
+) -> Callable[..., Awaitable[str]]:
+    """One tool call of the turn: the conversation's own tools, else the session's."""
+
+    async def dispatch(name: str, arguments: dict[str, Any], *, turn_calls: int) -> str:
+        if extras.serves(name):
+            from .conversation_booking import call_extra
+
+            return await call_extra(session, record, project, extras, name, arguments, turn_calls=turn_calls)
+        return await call_session_tool(
+            session, record, project, tools[name], arguments, identities, turn_calls
+        )
+
+    return dispatch
 
 
 async def _gateway_key(session: AsyncSession, record: AgentSessionRecord, turn_key: str | None) -> str:
@@ -727,10 +762,6 @@ class SessionToolAnswer:
         return render_text(answer, self.text, "session")
 
 
-def _calls_left(cap: int, record: AgentSessionRecord) -> int | None:
-    return max(0, cap - record.tool_calls) if cap else None
-
-
 async def call_session_tool(
     session: AsyncSession,
     record: AgentSessionRecord,
@@ -738,13 +769,16 @@ async def call_session_tool(
     tool: BrokerTool,
     arguments: dict[str, Any],
     identities: Mapping[str, str] | None = None,
+    turn_calls: int | None = None,
 ) -> str:
     """What a loop that gives its model text reads of `answer_session_tool` (a prompt session's tool
     message, a realtime session's `function_call_output`): the courtier's text between the same
     notices a hosted session's runner says (#1399) — the injection guard's flags first, the calls the
     cap leaves the session last — and, since neither channel has an error flag, a status of 400 or
     more said first (`tranibor_core.tool_answer.render_text`)."""
-    return (await answer_session_tool(session, record, project, tool, arguments, identities)).for_the_model()
+    return (
+        await answer_session_tool(session, record, project, tool, arguments, identities, turn_calls)
+    ).for_the_model()
 
 
 async def answer_session_tool(
@@ -754,26 +788,28 @@ async def answer_session_tool(
     tool: BrokerTool,
     arguments: dict[str, Any],
     identities: Mapping[str, str] | None = None,
+    turn_calls: int | None = None,
 ) -> SessionToolAnswer:
-    """One read through the courtier, as a run's: the policy's cap, the schema, the connector's key
-    resolved here (or, in `identities`, the person's exchanged token, ADR 0135: the mode the agent
-    version picks per connector, `service` for any it does not list), the injection guard, a ledger
-    line. What the model reads back is text: the text
-    blocks and, when they do not serialize it, the `structuredContent` (S40-18c), guarded as read."""
+    """One read through the courtier, as a run's: the policy's cap (counted on the turn when `turn_calls`
+    says how many calls the turn made before this one, on the session's running total otherwise), the
+    schema, the connector's key resolved here (or, in `identities`, the person's exchanged token, ADR
+    0135: the mode the agent version picks per connector, `service` for any it does not list), the
+    injection guard, a ledger line. What the model reads back is text: the text blocks and, when they do
+    not serialize it, the `structuredContent` (S40-18c), guarded as read."""
     from tranibor_core.policy import PolicyEngine
 
     from .broker import ArgumentsRefused, call, check_arguments
+    from .conversation_booking import calls_left, ceiling_reached
     from .definitions import effective_policy
 
     engine = PolicyEngine(await effective_policy(session, project.id))
     cap = engine.max_tool_calls_per_run()
-    if cap and record.tool_calls >= cap:
-        text = f"tool call cap reached: this session already called {record.tool_calls} tools (cap {cap})"
-        return SessionToolAnswer(text, 429, 0)
+    if (refused := ceiling_reached(record, cap, turn_calls)) is not None:
+        return SessionToolAnswer(refused, 429, 0)
     try:
         check_arguments(tool, arguments)
     except ArgumentsRefused as refusal:
-        return SessionToolAnswer(str(refusal), 400, _calls_left(cap, record))
+        return SessionToolAnswer(str(refusal), 400, calls_left(cap, record, turn_calls))
     # The server is called with no connection of the request held when its owner allowed it
     # (`allow_release_during_calls`, #1376): the broker commits first. What follows is the call's
     # booking — the count, its line, its events with their notification —, one transaction after the
@@ -782,9 +818,16 @@ async def answer_session_tool(
     code, body = await call(session, tool, arguments, project=project, acting=acting)
     provider = f"mcp:{tool.connector.name}"
     try:
-        answer = await _book_the_tool_call(session, record, project, tool, engine, cap, code, body, acting)
+        answer = await _book_the_tool_call(
+            session, record, project, tool, engine, cap, code, body, acting, turn_calls
+        )
         if release_allowed(session):
             await release_connection(session)
+        if tool.operation.name == "web_fetch" and answer.status_code < 400 and arguments.get("url"):
+            # S63-52: a page the turn read is a numbered source and counts as a page read.
+            from .conversation_steps import number_web_page
+
+            answer = replace(answer, text=number_web_page(str(arguments["url"]), answer.text))
     except Exception as failure:
         # The call was made and is not booked: said here, with what its line would have held,
         # besides the error its caller gets.
@@ -830,60 +873,31 @@ async def _book_the_tool_call(  # noqa: PLR0913 - one call, fact by fact
     code: int,
     body: Any,
     acting: Acting | None = None,
+    turn_calls: int | None = None,
 ) -> SessionToolAnswer:
-    """What the model reads back from a session's tool call, guarded, and what changes its meaning;
-    the call's count, line and events."""
-    from tranibor_core.injection import suspicions as find
-
+    """What the model reads back from a session's tool call, guarded, and what changes its meaning: the
+    connector's side of it (the text of the result, the missing account); the booking itself is
+    `conversation_booking.book_call`, the same for every tool of a conversation."""
     from .broker import session_text
+    from .conversation_booking import book_call, calls_left, refused_by_network
 
-    provider = f"mcp:{tool.connector.name}"
-    refused_by_network = isinstance(body, dict) and body.get("type") in {"network_policy", "rate_limited"}
     text = session_text(body) if code < 400 else json.dumps(body, default=str)[:2000]
-    mode = engine.policy.sandbox.prompt_injection
-    found = [] if mode == "ignore" or refused_by_network else find(text, source=f"tool.{tool.name}")
-    if found:
-        await persist_event(
-            session,
-            EventType.SECURITY_INJECTION_SUSPECTED,
-            project_id=project.id,
-            project_slug=project.slug,
-            subject=record.id,
-            session_id=record.id,
-            tool=tool.name,
-            suspicions=[s.to_dict() for s in found],
-        )
-        if mode == "block":
-            text = f"result of {tool.name} withheld: suspected injection — a human reviews it"
-    answered = 451 if found and mode == "block" else code
-    if not refused_by_network:
-        record.tool_calls += 1
-        session.add(
-            CostLedger(
-                project_id=project.id,
-                session_id=record.id,
-                ts=utcnow(),
-                kind="tool",
-                provider=provider,
-                model=tool.name,
-                cost_usd=tool.operation.price_usd or 0.0,
-                agent_slug=record.agent_slug,
-                agent_version=record.agent_version,
-            )
-        )
-    await persist_event(
+    booked = await book_call(
         session,
-        EventType.TOOL_CALLED,
-        project_id=project.id,
-        project_slug=project.slug,
-        subject=record.id,
-        session_id=record.id,
+        record,
         tool=tool.name,
-        provider=provider,
-        status_code=code,
-        **(acting or Acting(SERVICE)).audit(tool.connector.name),
+        provider=f"mcp:{tool.connector.name}",
+        need=None,
+        status=code,
+        text=text,
+        body=body,
+        price_usd=tool.operation.price_usd or 0.0,
+        project=project,
+        mode=engine.policy.sandbox.prompt_injection,
+        connector=tool.connector.name,
+        operation=tool.operation.name,
+        audit=(acting or Acting(SERVICE)).audit(tool.connector.name),
     )
-    flagged = [s.to_dict() for s in found]
     if code == 422 and isinstance(body, dict) and body.get("connect_url"):
         # What the MCP door reports as `missing_accounts`: the need, and where the person connects it.
         from .connected_accounts import NOT_CONNECTED
@@ -891,17 +905,9 @@ async def _book_the_tool_call(  # noqa: PLR0913 - one call, fact by fact
 
         if body.get("type") == NOT_CONNECTED:
             await note_missing_account(session, record, tool.name.split("__", 1)[0], str(body["connect_url"]))
-    if answered < 400 and record.installation_id:
-        # The one place a conversation's tool results are booked: a resolver need's `subject` is recorded.
-        from .assistant_memory import note_resolved_subjects
-
-        await note_resolved_subjects(session, record, tool.connector.name, tool.operation.name, body)
-    if record.installation_id and not refused_by_network:
-        # The reads journal (S63-16): one line per call, the subject but never the content.
-        from .assistant_reads import journal_read
-
-        await journal_read(session, record, tool.connector.name, tool.operation.name, body)
-    return SessionToolAnswer(text, answered, _calls_left(cap, record), flagged)
+    # The calls the cap leaves, on the turn when it is counted, on the running total otherwise.
+    in_turn = None if turn_calls is None else turn_calls + (0 if refused_by_network(body) else 1)
+    return SessionToolAnswer(booked.text, booked.status, calls_left(cap, record, in_turn), booked.suspicions)
 
 
 # ───────────────────────────── closing ─────────────────────────────
@@ -1057,6 +1063,8 @@ async def journal(
         )
     )
     await session.flush()
+    if type_ == "action.proposed":  # every proposal, whichever tool made it, is shown (S63-52)
+        note_proposal(str(payload.get("action_id") or ""), str(payload.get("summary") or ""))
 
 
 async def _calls_so_far(session: AsyncSession, record: AgentSessionRecord) -> int:

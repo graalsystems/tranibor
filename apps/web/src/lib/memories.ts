@@ -6,6 +6,7 @@
  * a version without `memories` means what its legacy `memory` field says. A test pins the two on the
  * three legacy values.
  */
+import { someOf } from "./format";
 import type { AgentMemoryBinding, AgentSpec, MemoryStore } from "./types";
 
 export type Binding = AgentMemoryBinding & { mode: "read" | "write" };
@@ -78,9 +79,13 @@ export function isLegacyDefault(bindings: Binding[]): boolean {
   return bindings.length === 1 && bindings[0]!.scope === "project" && bindings[0]!.slug === "shared" && bindings[0]!.mode === "write";
 }
 
-/** A global memory's reach, in words. */
-export function reachLabel(m: Pick<MemoryStore, "reach" | "projects">): string {
-  if (m.reach === "projects") return `projects ${(m.projects ?? []).join(", ") || "none yet"}`;
+/**
+ * A global memory's reach, in words. `short` names three projects at most ("a, b and 6 more"), for a
+ * row of a list or an option of a menu; the memory's own page names them all.
+ */
+export function reachLabel(m: Pick<MemoryStore, "reach" | "projects">, { short = false }: { short?: boolean } = {}): string {
+  const projects = m.projects ?? [];
+  if (m.reach === "projects") return `projects ${(short ? someOf(projects) : projects.join(", ")) || "none yet"}`;
   return "every project";
 }
 

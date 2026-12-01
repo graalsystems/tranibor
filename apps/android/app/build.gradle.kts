@@ -19,7 +19,13 @@ val signingKeystore: File? = keystoreBase64?.let {
 
 android {
     namespace = "systems.graal.tranibor"
-    compileSdk = 37
+    // Compose 1.13 is compiled against API 37.1 and asks its dependents to be too (its AAR metadata):
+    // the minor level is the SDK's, so the app's runtime behaviour (targetSdk) does not move.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "systems.graal.tranibor"

@@ -90,57 +90,63 @@ def _vector_literal(vector: list[float]) -> str:
 async def index_document(org: str, document_id: str, embedder: Embedder | None = None) -> int:
     """(Re)builds the chunks of one ready document of an `index` base; returns how many."""
     async with session_scope(orgs=[org]) as session:
-        document = (
-            await session.execute(
-                select(KnowledgeDocument)
-                .options(undefer(KnowledgeDocument.markdown))
-                .where(KnowledgeDocument.id == document_id)
-            )
-        ).scalar_one_or_none()
-        if document is None:
-            return 0
-        base = await session.get(KnowledgeBase, document.knowledge_base_id)
-        await session.execute(delete(KnowledgeChunk).where(KnowledgeChunk.document_id == document_id))
-        if base is None or base.serving_mode != "index" or document.status != "ready":
-            return 0
-        markdown = document.markdown or ""
-        # A document that declares itself withdrawn is not searched; its OKF header is not text to
-        # search, and a `verified` claim in it must not reach an agent as a passage (ADR 0174).
-        if okf.deprecated(markdown):
-            return 0
-        _, body = okf.split(markdown)
-        # Cutting a long document is CPU-bound: a worker process, not the API's event loop (S39-26).
-        chunks = await offload.run(chunk, body, document.title)
-        if not chunks:
-            return 0
-        embedder = embedder if embedder is not None else get_embedder()
-        vectors: list[list[float]] | None = None
-        mode = await search_mode(session, embedder)
-        if embedder is not None and mode != FULL_TEXT:
-            # The organisation's catalogue decides whether this model may embed (ADR 0060).
-            await check_model_usage(session, document.org_id, embedding_model(get_settings()), "embed")
-            vectors = await embedder.embed([c.text for c in chunks])
-        rows = [
-            KnowledgeChunk(
-                org_id=document.org_id,
-                knowledge_base_id=base.id,
-                document_id=document.id,
-                ordinal=c.ordinal,
-                heading_path=c.heading_path,
-                body=c.body,
-                text=c.text,
-                embedding=vectors[i] if vectors is not None and mode == IN_PROCESS else None,
-            )
-            for i, c in enumerate(chunks)
-        ]
-        session.add_all(rows)
-        await session.flush()
-        if vectors is not None and mode == HYBRID:
-            await session.execute(
-                text("UPDATE knowledge_chunks SET embedding_vec = CAST(:v AS vector) WHERE id = :id"),
-                [{"id": row.id, "v": _vector_literal(vectors[i])} for i, row in enumerate(rows)],
-            )
-    logger.info("knowledge.document.indexed", org=org, document=document_id, chunks=len(rows), mode=mode)
+        return await index_in_session(session, document_id, embedder)
+
+
+async def index_in_session(session: AsyncSession, document_id: str, embedder: Embedder | None = None) -> int:
+    """`index_document` inside the caller's session, which keeps its scope: a PERSONAL base (ADR 0237) is
+    visible to its owner's session only, so its documents are indexed from the request that owns them."""
+    document = (
+        await session.execute(
+            select(KnowledgeDocument)
+            .options(undefer(KnowledgeDocument.markdown))
+            .where(KnowledgeDocument.id == document_id)
+        )
+    ).scalar_one_or_none()
+    if document is None:
+        return 0
+    base = await session.get(KnowledgeBase, document.knowledge_base_id)
+    await session.execute(delete(KnowledgeChunk).where(KnowledgeChunk.document_id == document_id))
+    if base is None or base.serving_mode != "index" or document.status != "ready":
+        return 0
+    markdown = document.markdown or ""
+    # A document that declares itself withdrawn is not searched; its OKF header is not text to
+    # search, and a `verified` claim in it must not reach an agent as a passage (ADR 0174).
+    if okf.deprecated(markdown):
+        return 0
+    _, body = okf.split(markdown)
+    # Cutting a long document is CPU-bound: a worker process, not the API's event loop (S39-26).
+    chunks = await offload.run(chunk, body, document.title)
+    if not chunks:
+        return 0
+    embedder = embedder if embedder is not None else get_embedder()
+    vectors: list[list[float]] | None = None
+    mode = await search_mode(session, embedder)
+    if embedder is not None and mode != FULL_TEXT:
+        # The organisation's catalogue decides whether this model may embed (ADR 0060).
+        await check_model_usage(session, document.org_id, embedding_model(get_settings()), "embed")
+        vectors = await embedder.embed([c.text for c in chunks])
+    rows = [
+        KnowledgeChunk(
+            org_id=document.org_id,
+            knowledge_base_id=base.id,
+            document_id=document.id,
+            ordinal=c.ordinal,
+            heading_path=c.heading_path,
+            body=c.body,
+            text=c.text,
+            embedding=vectors[i] if vectors is not None and mode == IN_PROCESS else None,
+        )
+        for i, c in enumerate(chunks)
+    ]
+    session.add_all(rows)
+    await session.flush()
+    if vectors is not None and mode == HYBRID:
+        await session.execute(
+            text("UPDATE knowledge_chunks SET embedding_vec = CAST(:v AS vector) WHERE id = :id"),
+            [{"id": row.id, "v": _vector_literal(vectors[i])} for i, row in enumerate(rows)],
+        )
+    logger.info("knowledge.document.indexed", document=document_id, chunks=len(rows), mode=mode)
     return len(rows)
 
 
@@ -201,46 +207,62 @@ def bm25(query: str, documents: dict[str, str], *, k1: float = 1.2, b: float = 0
     return [key for _, key in sorted(scored, key=lambda item: (-item[0], item[1]))]
 
 
-async def _full_text(session: AsyncSession, base_ids: list[str], query: str) -> list[str]:
+async def _full_text(
+    session: AsyncSession, base_ids: list[str], query: str, documents: list[str] | None = None
+) -> list[str]:
     terms = sorted(set(words(query)))
     if not terms:
         return []
-    rows = await session.execute(
-        text(
-            "SELECT id FROM knowledge_chunks, to_tsquery('simple', :q) AS q "
-            "WHERE knowledge_base_id IN :bases AND search_tsv @@ q "
-            "ORDER BY ts_rank_cd(search_tsv, q) DESC, id LIMIT :n"
-        ).bindparams(bindparam("bases", expanding=True)),
-        {"q": " | ".join(terms), "bases": base_ids, "n": CANDIDATES},
-    )
+    only = " AND document_id IN :docs" if documents is not None else ""
+    statement = text(
+        "SELECT id FROM knowledge_chunks, to_tsquery('simple', :q) AS q "  # noqa: S608 - `only` is a constant
+        f"WHERE knowledge_base_id IN :bases{only} AND search_tsv @@ q "
+        "ORDER BY ts_rank_cd(search_tsv, q) DESC, id LIMIT :n"
+    ).bindparams(bindparam("bases", expanding=True))
+    arguments: dict[str, Any] = {"q": " | ".join(terms), "bases": base_ids, "n": CANDIDATES}
+    if documents is not None:
+        statement = statement.bindparams(bindparam("docs", expanding=True))
+        arguments["docs"] = documents
+    rows = await session.execute(statement, arguments)
     return [str(row[0]) for row in rows]
 
 
-async def _nearest(session: AsyncSession, base_ids: list[str], vector: list[float]) -> list[str]:
-    rows = await session.execute(
-        text(
-            "SELECT id FROM knowledge_chunks "
-            "WHERE knowledge_base_id IN :bases AND embedding_vec IS NOT NULL "
-            "AND vector_dims(embedding_vec) = :dims "
-            "ORDER BY embedding_vec <=> CAST(:v AS vector), id LIMIT :n"
-        ).bindparams(bindparam("bases", expanding=True)),
-        {"bases": base_ids, "dims": len(vector), "v": _vector_literal(vector), "n": CANDIDATES},
-    )
+async def _nearest(
+    session: AsyncSession, base_ids: list[str], vector: list[float], documents: list[str] | None = None
+) -> list[str]:
+    only = " AND document_id IN :docs" if documents is not None else ""
+    statement = text(
+        "SELECT id FROM knowledge_chunks "  # noqa: S608 - `only` is a constant
+        f"WHERE knowledge_base_id IN :bases{only} AND embedding_vec IS NOT NULL "
+        "AND vector_dims(embedding_vec) = :dims "
+        "ORDER BY embedding_vec <=> CAST(:v AS vector), id LIMIT :n"
+    ).bindparams(bindparam("bases", expanding=True))
+    arguments: dict[str, Any] = {
+        "bases": base_ids,
+        "dims": len(vector),
+        "v": _vector_literal(vector),
+        "n": CANDIDATES,
+    }
+    if documents is not None:
+        statement = statement.bindparams(bindparam("docs", expanding=True))
+        arguments["docs"] = documents
+    rows = await session.execute(statement, arguments)
     return [str(row[0]) for row in rows]
 
 
 async def _in_process(
-    session: AsyncSession, base_ids: list[str], query: str, embedder: Embedder | None
+    session: AsyncSession,
+    base_ids: list[str],
+    query: str,
+    embedder: Embedder | None,
+    documents: list[str] | None = None,
 ) -> list[list[str]]:
-    rows = list(
-        (
-            await session.execute(
-                select(KnowledgeChunk.id, KnowledgeChunk.text, KnowledgeChunk.embedding).where(
-                    KnowledgeChunk.knowledge_base_id.in_(base_ids)
-                )
-            )
-        ).tuples()
+    statement = select(KnowledgeChunk.id, KnowledgeChunk.text, KnowledgeChunk.embedding).where(
+        KnowledgeChunk.knowledge_base_id.in_(base_ids)
     )
+    if documents is not None:
+        statement = statement.where(KnowledgeChunk.document_id.in_(documents))
+    rows = list((await session.execute(statement)).tuples())
     vector = await _query_vector(embedder, query) if embedder is not None else None
     if vector is None:
         return [await offload.run(_lexical, query, [(str(i), t) for i, t, _ in rows])]
@@ -279,22 +301,31 @@ def _rankings(
 
 
 async def search(
-    session: AsyncSession, bases: list[Any], query: str, *, k: int = 5, embedder: Embedder | None = None
+    session: AsyncSession,
+    bases: list[Any],
+    query: str,
+    *,
+    k: int = 5,
+    embedder: Embedder | None = None,
+    documents: list[str] | None = None,
 ) -> SearchResult:
-    """The `k` best chunks of these bases for `query`, each with what a citation needs."""
+    """The `k` best chunks of these bases for `query`, each with what a citation needs.
+
+    `documents`, when given, limits the search to those documents (a discussion's files, ADR 0237):
+    the restriction is in the candidate queries, so it cannot be a post-filter that starves the ranking."""
     embedder = embedder if embedder is not None else get_embedder()
     mode = await search_mode(session, embedder)
     by_id = {base.id: base for base in bases if base.serving_mode == "index"}
-    if not by_id or not query.strip():
+    if not by_id or not query.strip() or documents == []:
         return SearchResult(mode=mode)
     base_ids = sorted(by_id)
     if mode == IN_PROCESS:
-        rankings = await _in_process(session, base_ids, query, embedder)
+        rankings = await _in_process(session, base_ids, query, embedder, documents)
     else:
-        rankings = [await _full_text(session, base_ids, query)]
+        rankings = [await _full_text(session, base_ids, query, documents)]
         vector = await _query_vector(embedder, query) if mode == HYBRID and embedder is not None else None
         if vector is not None:
-            rankings.append(await _nearest(session, base_ids, vector))
+            rankings.append(await _nearest(session, base_ids, vector, documents))
     best = fuse(*rankings)[: max(1, min(k, 20))]
     if not best:
         return SearchResult(mode=mode)

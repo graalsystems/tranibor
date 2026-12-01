@@ -5,6 +5,9 @@
  * contracts; the streamed turn is read here too, since `EventSource` cannot POST.
  */
 import type {
+  AgentProposal,
+  AgentSource,
+  AgentStep,
   Assistant,
   AssistantBind,
   AssistantDefaults,
@@ -21,6 +24,7 @@ import type {
   Conversation,
   ConversationAction,
   ConversationActionList,
+  ConversationFileList,
   ConversationActionRefusal,
   ConversationCandidate,
   ConversationCandidatePage,
@@ -69,6 +73,7 @@ export type {
   Conversation,
   ConversationAction,
   ConversationCandidate,
+  ConversationFile,
   ConversationMessage,
   ConversationSummary,
   Delegation,
@@ -104,6 +109,49 @@ export interface TurnHandlers {
   onDelta: (text: string) => void;
   onDone: (answer: { status: string; output_text?: string; missing_accounts?: MissingAccount[] }) => void;
   onError: (message: string) => void;
+  /** Asking for these is the opt-in: the server sends `step`, `source` and `proposal` events only then. */
+  onStep?: (step: AgentStep) => void;
+  onSource?: (source: AgentSource) => void;
+  onProposal?: (proposal: AgentProposal) => void;
+}
+
+/** The events a reader asks the server for: one per handler it gave. */
+export function eventsAsked(handlers: TurnHandlers): string[] {
+  const asked: string[] = [];
+  if (handlers.onStep) asked.push("steps");
+  if (handlers.onSource) asked.push("sources");
+  if (handlers.onProposal) asked.push("proposals");
+  return asked;
+}
+
+/**
+ * What one event of the stream does. Only an explicit end ends the turn (`response.completed`,
+ * `response.failed`, `error`): a name this client does not know is ignored, never read as the end.
+ */
+export function dispatchEvent(event: string, payload: Record<string, unknown>, handlers: TurnHandlers): void {
+  switch (event) {
+    case "response.output_text.delta":
+      handlers.onDelta(String(payload.delta ?? ""));
+      break;
+    case "error":
+      handlers.onError(String(payload.detail ?? "the turn failed"));
+      break;
+    case "response.completed":
+    case "response.failed":
+      handlers.onDone(payload as Parameters<TurnHandlers["onDone"]>[0]);
+      break;
+    case "step":
+      handlers.onStep?.(payload as unknown as AgentStep);
+      break;
+    case "source":
+      handlers.onSource?.(payload as unknown as AgentSource);
+      break;
+    case "proposal":
+      handlers.onProposal?.(payload as unknown as AgentProposal);
+      break;
+    default:
+      break;
+  }
 }
 
 export interface MissingAccount {
@@ -139,7 +187,7 @@ export async function streamTurn(
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-    body: JSON.stringify({ input, stream: true }),
+    body: JSON.stringify({ input, stream: true, ...(eventsAsked(handlers).length ? { events: eventsAsked(handlers) } : {}) }),
     signal,
   });
   if (!response.ok) {
@@ -161,11 +209,7 @@ export async function streamTurn(
     for (const { event, data } of parsed.events) {
       try {
         const payload = JSON.parse(data) as Record<string, unknown>;
-        if (event === "response.output_text.delta") handlers.onDelta(String(payload.delta ?? ""));
-        else if (event === "error") handlers.onError(String(payload.detail ?? "the turn failed"));
-        else if (event.startsWith("response.") && event !== "response.created") {
-          handlers.onDone(payload as Parameters<TurnHandlers["onDone"]>[0]);
-        }
+        dispatchEvent(event, payload, handlers);
       } catch {
         // an unreadable event must not break the stream
       }
@@ -186,6 +230,16 @@ export const assistantsApi = {
   deleteConversation: (id: string) => request<void>(`/me/conversations/${enc(id)}`, { method: "DELETE" }),
   cancelTurn: (id: string) => request<ConversationSummary>(`/me/conversations/${enc(id)}/cancel`, post()),
   conversationActions: (id: string) => request<ConversationActionList>(`/me/conversations/${enc(id)}/actions`),
+  /** The files of a discussion (S63-69, ADR 0237): the owner's alone, kept in their private base. */
+  conversationFiles: (id: string) => request<ConversationFileList>(`/me/conversations/${enc(id)}/files`),
+  /** Gives files to a discussion, multipart: each is checked, converted and indexed before the answer. */
+  uploadConversationFiles: (id: string, files: File[]) => {
+    const form = new FormData();
+    for (const file of files) form.append("file", file, file.name);
+    return request<ConversationFileList>(`/me/conversations/${enc(id)}/files`, { method: "POST", body: form });
+  },
+  deleteConversationFile: (id: string, file: string) =>
+    request<void>(`/me/conversations/${enc(id)}/files/${enc(file)}`, { method: "DELETE" }),
   confirmAction: (id: string, action: string) =>
     request<ConversationAction>(`/me/conversations/${enc(id)}/actions/${enc(action)}/confirm`, post()),
   /** A refusal says why (ADR 0154 §7): the reason is kept on the action and in the audit log. */

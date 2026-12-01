@@ -39,7 +39,12 @@ from .budgets import start_of_month
 #: `@`; it is an audience and never an owner group (`services.assistants.check_groups`).
 MEMBERS = "@members"
 
-CAP_KEYS = ("per_conversation_usd", "per_user_month_usd", "per_installation_month_usd")
+CAP_KEYS = (
+    "per_conversation_usd",
+    "per_user_month_usd",
+    "per_installation_month_usd",
+    "per_task_run_usd",
+)
 
 
 def holds(principal: Principal, permission: Permission, org: str, row: AssistantInstallation) -> bool:

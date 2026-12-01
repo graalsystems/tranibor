@@ -15,3 +15,22 @@ export function byFilters<T extends { name?: string; kind?: string; type?: strin
       ),
     );
 }
+
+/**
+ * What the server does on `listKnowledgeDocuments` (ADR 0206): `q` on the title or the file name, any case,
+ * `status` among the states, then a page cut by position. The mock answers like it, so a test of the
+ * console sees only what the server would send.
+ */
+export function documentsServer<T extends { title: string; filename: string; status: string }>(documents: T[]) {
+  return async (_org: string, _slug: string, params: { q?: string; status?: string[]; cursor?: string; limit?: number } = {}) => {
+    const needle = params.q?.toLowerCase();
+    const kept = documents.filter(
+      (doc) =>
+        (!needle || doc.title.toLowerCase().includes(needle) || doc.filename.toLowerCase().includes(needle)) &&
+        (!params.status || params.status.includes(doc.status)),
+    );
+    const start = Number(params.cursor ?? 0);
+    const end = start + (params.limit ?? 50);
+    return pageOf(kept.slice(start, end), end < kept.length ? String(end) : null);
+  };
+}

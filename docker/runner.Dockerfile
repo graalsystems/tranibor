@@ -5,7 +5,7 @@
 #   2. **pinned versions** — the ACP agents come from `versions.lock`, Renovate proposes the
 #      bumps, the conformance suite validates them;
 #   3. **non-root, no capability** — the cluster's sandbox does the rest.
-FROM python:3.12-slim-bookworm@sha256:935c3c5b12357a7e10caa9c1e6ca5692344d97cf229832ef584be2cec9fc03df AS builder
+FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS builder
 ENV UV_LINK_MODE=copy UV_COMPILE_BYTECODE=1 UV_PYTHON_DOWNLOADS=never
 COPY --from=ghcr.io/astral-sh/uv:0.5.11@sha256:0ac957607303916420297a4c9c213bb33fbd3c888f9cd7f4f7273596ebf42b85 /uv /usr/local/bin/uv
 WORKDIR /app
@@ -31,7 +31,7 @@ RUN mkdir -p apps/api/src apps/orchestrator/src \
 # arm64 under QEMU. So arm64 is cross-compiled against bookworm's glibc. The runtime stage below
 # runs the result. BuildKit sets `BUILDPLATFORM`. The legacy builder (no buildx) does not, and
 # falls back to an amd64 build host.
-FROM --platform=${BUILDPLATFORM:-linux/amd64} rust:1.99-slim-bookworm@sha256:f2c004e3d2d8b547e8cf7ffbc29205385f4e71d23e53e4e383065db5e9f822cd AS rtk
+FROM --platform=${BUILDPLATFORM:-linux/amd64} rust:1.100-slim-bookworm@sha256:bb875b0f8ce726053e259034848c471840e96bfe591fd52556178ae9a05e6126 AS rtk
 ARG TARGETARCH
 COPY packages/runner/src/tranibor_runner/backends/versions.lock /tmp/versions.lock
 WORKDIR /src
@@ -66,7 +66,7 @@ RUN set -eux; \
 # CVE-2026-56857 (CRITICAL, fixed in Go 1.26.9 and 1.27.2) that the images job's Trivy gate refuses
 # (S41-14c). The tag is checked against its commit; the modules are fetched by the pinned Go and
 # checked against the tag's `go.sum` (`-mod=readonly`). Cross-compiled on the build platform.
-FROM --platform=${BUILDPLATFORM:-linux/amd64} golang:1.27.3-bookworm@sha256:d9b6a1beb9474adc2a1ce842573639b44b2a0dd49b6669f51d3821baf9ec37c9 AS gitleaks
+FROM --platform=${BUILDPLATFORM:-linux/amd64} golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34 AS gitleaks
 ARG GITLEAKS_VERSION=v8.30.1
 ARG GITLEAKS_COMMIT=83d9cd684c87d95d656c1458ef04895a7f1cbd8e
 ARG TARGETARCH
@@ -82,7 +82,7 @@ RUN git clone --quiet --depth 1 --branch "${GITLEAKS_VERSION}" https://github.co
 # never meets the runner's. `--require-hashes` checks every wheel against
 # `docker/headroom/requirements.txt` (`make headroom-lock`). The Kompress model is fetched here, at
 # the revision headroom pins, then loaded again with the network forbidden: a run never downloads it.
-FROM python:3.12-slim-bookworm@sha256:935c3c5b12357a7e10caa9c1e6ca5692344d97cf229832ef584be2cec9fc03df AS headroom
+FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS headroom
 COPY --from=ghcr.io/astral-sh/uv:0.5.11@sha256:0ac957607303916420297a4c9c213bb33fbd3c888f9cd7f4f7273596ebf42b85 /uv /usr/local/bin/uv
 ENV UV_PYTHON_DOWNLOADS=never UV_COMPILE_BYTECODE=1 HF_HOME=/opt/headroom/models
 COPY docker/headroom/requirements.txt /tmp/headroom-requirements.txt
@@ -94,7 +94,7 @@ RUN set -eux; \
     /opt/headroom/bin/python -c "$warm" online; \
     HEADROOM_OFFLINE=1 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 /opt/headroom/bin/python -c "$warm" offline
 
-FROM python:3.12-slim-bookworm@sha256:935c3c5b12357a7e10caa9c1e6ca5692344d97cf229832ef584be2cec9fc03df AS runtime
+FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS runtime
 ARG NODE_VERSION=22
 # npm and pnpm at exact versions, never `@latest` (S80-04): the image another day must be the same
 # image. npm is raised above the one Node ships with for the CVE in its `tar` (see below).
@@ -161,13 +161,24 @@ RUN set -eux; \
 # so the global directory lives under an XDG root of the image (`OPENCODE_CONFIG_HOME` in
 # `backends/others.py`, set by the launch plan), owned by the runner's user because opencode also
 # writes there. The provider package (`@ai-sdk/openai-compatible`) is bundled in the binary.
+#
+# `@opencode-ai/sdk`, which the plugin depends on, pins `cross-spawn` to exactly 7.0.6 (1.18.31, and still
+# 1.19.6, the latest on 2026-12-01), which carries CVE-2026-137199 (CRITICAL; command injection when
+# spawning a batch file, on Windows only), fixed in 7.1.0. An npm `overrides` replaces it with
+# OPENCODE_CROSS_SPAWN, a minor release with the same API and the same dependencies, and the build
+# checks that this is the only copy. Drop the override once the SDK pins a fixed version.
+ARG OPENCODE_CROSS_SPAWN=7.1.2
 RUN set -eux; \
     version() { grep "^$1=" /etc/choregos/versions.lock | cut -d= -f2; }; \
     mkdir -p /opt/choregos/xdg-config/opencode; \
     cd /opt/choregos/xdg-config/opencode; \
+    printf '{"overrides":{"cross-spawn":"%s"}}\n' "${OPENCODE_CROSS_SPAWN}" > package.json; \
     npm install --ignore-scripts --no-audit --no-fund --save-exact \
       "@opencode-ai/plugin@$(version opencode-plugin)"; \
     test -f node_modules/@opencode-ai/plugin/package.json; \
+    test "$(find node_modules -path '*/cross-spawn/package.json' | wc -l)" = 1; \
+    node -e 'process.exit(require("./node_modules/cross-spawn/package.json").version === process.argv[1] ? 0 : 1)' \
+      "${OPENCODE_CROSS_SPAWN}"; \
     # opencode also writes `.gitignore` and `opencode.jsonc` here at start when they are missing. In its
     # own container the agent is another uid with a read-only root (ADR 0146), and under Landlock this
     # directory is no write root in either mode: the write failed and opencode exited before

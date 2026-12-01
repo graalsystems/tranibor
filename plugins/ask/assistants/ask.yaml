@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: Apache-2.0
+# The house assistant (ADR 0236, S63-50). It declares no need: the platform's readers, the knowledge tools and
+# the memory tools are offered to every conversation as the person who talks (ADR 0235). Not here yet, each in
+# its own story: `knowledge: reach person` (S63-71), `tools.web` (S63-72), the `research` task (S63-76).
+apiVersion: tranibor/v1
+kind: Assistant
+metadata:
+  name: ask
+  display_name: Ask
+  description: Ask about your work in plain words. It reads what you may read, tells you where the answer comes from and what it could not read, and proposes changes for you to confirm. It never makes a change by itself.
+  icon: chat
+  i18n:
+    fr:
+      description: Posez vos questions sur votre travail. Ask lit ce que vous avez le droit de lire, dit d'où vient la réponse et ce qu'il n'a pas pu lire, et propose les changements que vous confirmez. Il ne change jamais rien de lui-même.  # lang: fr-ok (the French text of the description)
+agent: ask
+audience:
+  # The conversations hold what people wrote about their work: personal data, so a retention and an erasure
+  # mode are mandatory (ADR 0133).
+  personal_data: true
+memory:
+  # The facts a person lets Ask keep about them: proposed by the agent, kept when the person agrees (ADR 0136).
+  - name: about_you
+    description: What the person told Ask about themselves that helps later (a role, a preference, how they like answers).
+    scope: user
+    kind: facts
+    writes: agent_proposes
+    max_facts: 50
+    retention_days: 365
+surfaces:
+  console: true
+  mcp:
+    prompts:
+      - name: ask
+        description: Ask about your work.
+        arguments: [{ name: question, required: true }]
+        message: "{question}"
+  embed:
+    context_schema:
+      type: object
+      properties:
+        about: { type: string, maxLength: 500, description: What the page the person is on is about. }
+policy:
+  budget: { per_user_month_usd: 10, per_conversation_usd: 1, per_installation_month_usd: 500 }
+  conversation: { retention_days: 90, max_turns: 60, idle_close_minutes: 120 }
+  data: { classification: internal, erasure: [by_user] }
+evals: [evals/ask-conversations.yaml]

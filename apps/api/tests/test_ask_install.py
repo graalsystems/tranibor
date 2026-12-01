@@ -24,7 +24,7 @@ from .kits.assistant_install import MARKET, NEWS, _bind, _connector, _install, _
 from .kits.assistant_rights import ME, _as
 
 ORG = "/api/v1/orgs/northwind"
-ASK = INVESTMENT.parent / "ask"
+ASK = Path(__file__).resolve().parents[3] / "plugins" / "ask"  # the real bundled plugin (S63-50)
 MEMBER = "member@northwind.dev"
 ADMIN = "admin@northwind.dev"
 

@@ -912,6 +912,26 @@ These cannot be established from the code and gate production:
   data protection impact assessment ADR 0137 waits for.
 - **The deployment's network policy** under the API pod, which the egress allowlist assumes.
 
+## Ask and personal data: what the data protection impact assessment must cover (S63-68)
+
+Ask, the house assistant ([ADR 0236](adr/0236-every-member-can-ask-a-house-assistant-installed-started.md)),
+is **installed started** on every organisation (stopped only under `regulated`). This page is the
+material for the controller's data protection impact assessment (DPIA); it is not the assessment.
+**The controller must update its DPIA, and the works council's information where one applies, before
+Ask is enabled in production.** That is an operator gesture, not code, and nothing in the platform
+proves it was done.
+
+| Processing | What is recorded | Retention and rights |
+|---|---|---|
+| Reads journal (`assistant_reads`, [ADR 0133](adr/0133-a-plugin-ships-an-assistant-an-organisation-installs-it-for-an-audience.md) §6) | Which person, which discussion, which source subject was read; **never the content** | With the discussion's audit; the person's own rights of access apply |
+| Discussions and messages | The text of the person's questions and the answers | **90 days by default** for the house assistant, shown to the person in `/ask`; the person may delete a discussion at any time |
+| Discussion files ([ADR 0237](adr/0237-a-file-dropped-into-a-discussion-is-that-discussions-private-source.md)) | The file's text, chunks and embeddings in a private `personal` base; one audit row per file (name, size, never content) | **Private to the person and invisible to administrators** (404); erased with the discussion and by the retention; 10 MiB each, 20 per discussion |
+| Knowledge read as the person ([ADR 0238](adr/0238-the-house-assistant-reads-what-its-person-may-read-and-the-web-when-allowed.md)) | Reads journal as above | Limit: permissions are per base, not per document; bases must be configured per audience before enabling; administrators see each base's audience on "What Ask can read" and may hide a base from Ask |
+| Web queries | Each query is **fingerprinted** in the ledger, not stored in clear, and shown to the person as a step; redacted queries are refused | Only when the organisation's `PolicyCeiling.web_search` allows it (born closed, off under `regulated`); withdrawn for the rest of a discussion after a restricted or file read |
+
+What the platform does not settle: the controller's legal basis, the information given to people, the
+works council's opinion, and whether the organisation's bases are partitioned by audience.
+
 ## MCP gateway
 
 An organisation may put its MCP servers behind a gateway it runs

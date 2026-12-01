@@ -11,6 +11,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    StrictBool,
     ValidationInfo,
     field_validator,
     model_validator,
@@ -110,6 +111,15 @@ class WorkflowMetadata(Strict):
     attachments: WorkflowAttachments | None = None
     #: The finding types of this workflow, beside the core's and the plugins' (ADR 0217); absent: none.
     finding_types: list[FindingTypeDecl] | None = Field(default=None, max_length=30)
+    #: Whether a person's discussion may propose a work item of this workflow on its own (ADR 0158,
+    #: amended); absent means `true`. `false` hides the workflow from generic proposals only: bound needs,
+    #: the console and the API still start it. Kept `None` when absent so a stored definition does not change.
+    requestable: StrictBool | None = None
+
+    @property
+    def is_requestable(self) -> bool:
+        """The effective value: a workflow that does not say is requestable (ADR 0158, amended)."""
+        return self.requestable is not False
 
 
 #: An agent role. The core's roles (`StageRole`) keep their meaning: the platform relies on

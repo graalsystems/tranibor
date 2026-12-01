@@ -4,8 +4,9 @@
 from __future__ import annotations
 
 import hashlib
+from typing import Annotated, get_args
 
-from fastapi import Request, Response, status
+from fastapi import Query, Request, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import undefer
@@ -17,15 +18,19 @@ from ...db.models import (
     KnowledgeBase,
     KnowledgeDocument,
 )
-from ...deps import Db, Me
+from ...deps import Db, Me, Pagination
 from ...errors import ApiError, conflict, not_found, unprocessable
+from ...keyset import keyset_page
+from ...knowledge import okf
 from ...knowledge.access import (
     KnowledgeAction,
 )
 from ...knowledge.conversion import PENDING, conversions
 from ...knowledge.formats import DocumentRefusedError, accept
 from ...schemas.knowledge import (
+    DocumentStatus,
     KnowledgeDocumentDto,
+    KnowledgeDocumentPage,
 )
 from ...services import offered_knowledge
 from ._common import _base, _document_dto, _member, _require
@@ -164,6 +169,50 @@ async def _document(
     if document is None:
         raise not_found("Knowledge document", document_id)
     return document
+
+
+@router.get(
+    "/orgs/{org}/knowledge/{slug}/documents",
+    response_model=KnowledgeDocumentPage,
+    operation_id="listKnowledgeDocuments",
+)
+async def list_knowledge_documents(
+    org: str,
+    slug: Slug,
+    session: Db,
+    principal: Me,
+    page: Pagination,
+    q: Annotated[str | None, Query(max_length=300)] = None,
+    states: Annotated[str | None, Query(alias="status", max_length=200)] = None,
+) -> KnowledgeDocumentPage:
+    """The base's documents, newest first, one page at a time (ADR 0206).
+
+    `q` keeps those whose title or file name holds it (any case); `status` is a comma-separated list
+    of states (`pending,converting` is the work still running). Both are applied in SQL before the
+    page is cut, so a search reaches every document of the base, not the ones already shown.
+    """
+    _member(principal, org)
+    base = await _base(session, principal, org, slug)
+    query = select(KnowledgeDocument, func.substr(KnowledgeDocument.markdown, 1, okf.HEAD_CHARS)).where(
+        KnowledgeDocument.knowledge_base_id == base.id
+    )
+    if q and (needle := q.strip()):
+        query = query.where(
+            KnowledgeDocument.title.icontains(needle, autoescape=True)
+            | KnowledgeDocument.filename.icontains(needle, autoescape=True)
+        )
+    if states:
+        wanted = {part.strip() for part in states.split(",") if part.strip()}
+        unknown = sorted(wanted - set(get_args(DocumentStatus)))
+        if unknown:
+            raise unprocessable(f"unknown document status: {', '.join(unknown)}")
+        query = query.where(KnowledgeDocument.status.in_(sorted(wanted)))
+    rows, meta = await keyset_page(
+        session, query, sort=KnowledgeDocument.created_at, tiebreak=KnowledgeDocument.id, page=page
+    )
+    return KnowledgeDocumentPage(
+        items=[_document_dto(document, head=head) for document, head in rows], meta=meta
+    )
 
 
 @router.get(

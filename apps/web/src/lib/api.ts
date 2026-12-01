@@ -98,6 +98,7 @@ import type {
   SkillSources,
   SkillUpdate,
   SkillVersion,
+  AskKnowledge,
   KnowledgeBase,
   KnowledgeDistillEstimate,
   KnowledgeDistillRequest,
@@ -105,6 +106,7 @@ import type {
   ProjectKnowledgeBaseCreate,
   KnowledgeBasePatch,
   KnowledgeDocument,
+  KnowledgeDocumentPage,
   KnowledgeEvalCase,
   KnowledgeGrant,
   KnowledgeGrants,
@@ -966,6 +968,8 @@ export const api = {
   /** A base owned by the project (S39-14): scoped to it, curated by its owners. */
   createProjectKnowledgeBase: (project: string, body: ProjectKnowledgeBaseCreate) =>
     request<KnowledgeBase>(`/projects/${encodeURIComponent(project)}/knowledge`, { method: "POST", body: JSON.stringify(body) }),
+  /** What Ask can read (S63-71): administrators only. */
+  askKnowledge: (org: string) => request<AskKnowledge>(`/orgs/${org}/ask/knowledge`),
   updateKnowledgeBase: (org: string, slug: string, body: KnowledgeBasePatch) =>
     request<KnowledgeBase>(`/orgs/${org}/knowledge/${slug}`, { method: "PATCH", body: JSON.stringify(body) }),
   /** Who holds a role on a base (S42-11): readable and replaceable by callers who can share it. */
@@ -977,6 +981,17 @@ export const api = {
     form.append("file", file);
     return request<KnowledgeDocument>(`/orgs/${org}/knowledge/${slug}/documents`, { method: "POST", body: form });
   },
+  /** A base's documents, newest first, one page at a time; `q` searches titles and file names (ADR 0206). */
+  knowledgeDocuments: (
+    org: string,
+    slug: string,
+    params: { q?: string; status?: string[]; cursor?: string; limit?: number } = {},
+  ) =>
+    request<KnowledgeDocumentPage>(
+      `/orgs/${org}/knowledge/${slug}/documents${query(
+        compact({ q: params.q, status: params.status?.join(","), cursor: params.cursor, limit: params.limit?.toString() }),
+      )}`,
+    ),
   exportKnowledgeBase: (org: string, slug: string) => okfBundle(`/orgs/${org}/knowledge/${slug}/export`, slug),
   knowledgeDocument: (org: string, slug: string, id: string) =>
     request<KnowledgeDocument>(`/orgs/${org}/knowledge/${slug}/documents/${id}`),
@@ -1310,6 +1325,8 @@ export const api = {
     }),
   /** The plugins installed in the organisation (ADR 0093): any member reads them. */
   plugins: (org: string) => request<PluginList>(`/orgs/${org}/plugins`),
+  /** The same list after reading its sources' indexes now: a version published a minute ago shows (administrator). */
+  checkPluginUpdates: (org: string) => request<PluginList>(`/orgs/${org}/plugins/check-updates`, { method: "POST" }),
   /** The deployment's plugin sources, each with its trust policy and what its index offers. */
   pluginSources: (org: string) => request<PluginSources>(`/orgs/${org}/plugin-sources`),
   /**
