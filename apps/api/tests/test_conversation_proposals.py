@@ -378,3 +378,355 @@ async def test_a_person_who_does_not_read_the_work_item_cannot_save_to_it(
     arguments = {"work_item": item["tracker_key"], "title": "Notes", "markdown": MARKDOWN}
     assert await _propose(client, upstream, conversation, "save_to_ticket", arguments) == []
     assert await _artifacts(item["id"]) == []
+
+
+# ---- S63-61: propose_work_item, a form from metadata.inputs, confirmed through tickets.create_work_item ----
+
+INPUTS = {
+    "type": "object",
+    "properties": {
+        "supplier": {"type": "string", "description": "Who is late"},
+        "days": {"type": "integer", "default": 2},
+    },
+    "required": ["supplier"],
+    "additionalProperties": False,
+}
+FORM = {"project": "billing-api", "workflow": "core-simple", "title": "Chase the supplier"}
+
+
+async def _publish(client: AsyncClient, project: dict[str, Any], **metadata: Any) -> None:
+    """The project's workflow republished with `metadata` added: a new version, the active one."""
+    await client.put(
+        f"/api/v1/projects/{project['id']}/connectors/tracker", json={"type": "internal", "config": {}}
+    )
+    document = yaml.safe_load(CORE_SIMPLE)
+    document["metadata"].update(metadata)
+    published = await client.put(
+        f"/api/v1/projects/{project['id']}/workflow", json={"yaml": yaml.safe_dump(document, sort_keys=False)}
+    )
+    assert published.status_code == 200, published.text
+
+
+async def _set_up(client: AsyncClient, project: dict[str, Any], offline: Path, **metadata: Any) -> None:
+    """The assistant installed and a workflow with inputs published, as the administrator."""
+    await install(client, offline)
+    await _agent(client)
+    await _publish(client, project, **({"inputs": INPUTS} | metadata))
+
+
+async def _items() -> list[str]:
+    from tranibor_api.db.models import WorkItem
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        return sorted((await session.execute(select(WorkItem.tracker_key))).scalars())
+
+
+async def _call_directly(conversation: str, arguments: dict[str, Any]) -> str:
+    """The tool called as the loop would call it, whether or not it was offered to the model."""
+    from tranibor_api.db.models import AgentSessionRecord
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.conversation_work_items import call
+
+    async with session_scope(orgs="*") as session:
+        record = await session.get(AgentSessionRecord, conversation)
+        assert record is not None
+        return await call(session, record, arguments)
+
+
+async def _tools(upstream: Upstream) -> set[str]:
+    (_, first) = upstream.model.requests[0]
+    return {t["function"]["name"] for t in first["tools"]}
+
+
+async def _confirm(
+    client: AsyncClient, conversation: str, action: dict[str, Any], body: dict[str, Any] | None = None
+) -> Any:
+    return await client.post(f"{ME}/{conversation}/actions/{action['id']}/confirm", json=body)
+
+
+async def test_a_work_item_is_proposed_with_a_form_and_nothing_is_created(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
+) -> None:
+    await _set_up(client, project, offline)
+    before = await _items()
+    conversation = await _conversation()
+    (action,) = await _propose(
+        client, upstream, conversation, "propose_work_item", FORM | {"fields": {"supplier": "Acme"}}
+    )
+
+    assert "propose_work_item" in await _tools(upstream)
+    assert action["kind"] == "launch" and action["need"] == "tranibor" and action["status"] == "proposed"
+    assert action["summary"] == "Create the work item “Chase the supplier” in billing-api (core-simple)"
+    form = {f["name"]: f for f in action["target"]["form"]["fields"]}
+    assert form["supplier"]["required"] and form["supplier"]["value"] == "Acme"
+    assert form["days"]["type"] == "integer" and form["days"]["value"] == 2, "the workflow's default"
+    assert not form["days"]["required"]
+    assert "NOTHING was created" in _told(upstream)
+    assert await _items() == before, "a proposal creates no work item"
+    assert ("tranibor", "propose_work_item", None) in await _reads()
+
+
+async def test_confirming_creates_the_work_item_through_the_one_path_and_records_it(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
+) -> None:
+    await _set_up(client, project, offline)
+    before = await _items()
+    conversation = await _conversation()
+    (action,) = await _propose(
+        client, upstream, conversation, "propose_work_item", FORM | {"fields": {"supplier": "Acme"}}
+    )
+
+    confirmed = await _confirm(client, conversation, action)
+    assert confirmed.status_code == 200, confirmed.text
+    body = confirmed.json()
+    assert body["status"] == "executed"
+    key = body["result"]["work_item_key"]
+    assert [k for k in await _items() if k not in before] == [key]
+    row = await _row(body["result"]["work_item_id"])
+    assert row.tracker_key == key and row.fields == {"supplier": "Acme"}
+    assert row.reporter == ADMIN and row.initiated_by == f"person:{ADMIN}", row.initiated_by
+    assert row.restricted_knowledge == ["investment-assistant-investment-policy"], (
+        "the assistant's own restricted base"
+    )
+    assert body["result"]["url"].endswith(f"/p/billing-api/items/{row.id}")
+
+    again = await _confirm(client, conversation, action)
+    assert again.status_code == 409 and again.json()["code"] == "action_executed"
+    assert len(await _items()) == len(before) + 1, "one gesture, one work item"
+
+
+async def test_the_person_edits_the_form_and_the_edits_are_what_is_created(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
+) -> None:
+    await _set_up(client, project, offline)
+    conversation = await _conversation()
+    (action,) = await _propose(client, upstream, conversation, "propose_work_item", FORM)
+    form = {f["name"]: f for f in action["target"]["form"]["fields"]}
+    assert form["supplier"]["required"] and form["supplier"]["value"] is None, "left for the person"
+
+    edited = {"title": "Chase Globex", "fields": {"supplier": "Globex", "days": 5}}
+    done = await _confirm(client, conversation, action, edited)
+    assert done.status_code == 200, done.text
+    row = await _row(done.json()["result"]["work_item_id"])
+    assert row.title == "Chase Globex" and row.fields == {"supplier": "Globex", "days": 5}
+
+
+async def test_fields_are_validated_at_the_proposal_and_again_at_the_confirmation(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
+) -> None:
+    await _set_up(client, project, offline)
+    before = await _items()
+    conversation = await _conversation()
+    unknown = FORM | {"fields": {"supplier": "Acme", "colour": "red"}}
+    assert await _propose(client, upstream, conversation, "propose_work_item", unknown) == []
+    assert "do not match the workflow's inputs" in _told(upstream)
+    wrong = FORM | {"fields": {"supplier": "Acme", "days": "many"}}
+    assert await _propose(client, upstream, conversation, "propose_work_item", wrong) == []
+    reserved = FORM | {"fields": {"supplier": "Acme", "tracker": {"id": "x"}}}
+    assert await _propose(client, upstream, conversation, "propose_work_item", reserved) == []
+
+    (action,) = await _propose(client, upstream, conversation, "propose_work_item", FORM)
+    missing = await _confirm(client, conversation, action)  # the required supplier was never filled
+    assert missing.status_code == 422, missing.text
+    bad = await _confirm(client, conversation, action, {"fields": {"supplier": "Acme", "colour": "red"}})
+    assert bad.status_code == 422, bad.text
+    assert await _items() == before, "nothing was created by a refused confirmation"
+    (still,) = (await client.get(f"{ME}/{conversation}/actions")).json()["items"]
+    assert still["status"] == "proposed"
+    assert (await _confirm(client, conversation, action, {"fields": {"supplier": "Acme"}})).status_code == 200
+
+
+async def test_it_is_refused_without_item_control(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
+) -> None:
+    from tranibor_api.db.models import Membership, Project
+    from tranibor_api.db.session import session_scope
+
+    await _set_up(client, project, offline)
+    before = await _items()
+    await add_member(client, "reader@northwind.dev", "viewer")
+    reading = await _conversation("reader@northwind.dev")
+    await as_user(client, "reader@northwind.dev")
+    upstream.model.say("Nothing to propose.")
+    await _say(client, reading, "Start a work item.")
+    assert "propose_work_item" not in await _tools(upstream), (
+        "not offered to a person who controls no project"
+    )
+    refused = await _call_directly(reading, FORM | {"fields": {"supplier": "Acme"}})
+    assert refused.startswith("not proposed") and "may start work" in refused
+    assert (await client.get(f"{ME}/{reading}/actions")).json()["items"] == []
+
+    # A right lost between the proposal and the gesture: 403 and nothing created.
+    await add_member(client, "dev@northwind.dev", "viewer")
+    await add_member(client, "dev@northwind.dev", "contributor", project="billing-api")
+    conversation = await _conversation("dev@northwind.dev")
+    await as_user(client, "dev@northwind.dev")
+    (action,) = await _propose(
+        client, upstream, conversation, "propose_work_item", FORM | {"fields": {"supplier": "Acme"}}
+    )
+    async with session_scope(orgs="*") as session:
+        from sqlalchemy import delete
+
+        pid = (await session.execute(select(Project.id).where(Project.slug == "billing-api"))).scalar_one()
+        await session.execute(delete(Membership).where(Membership.project_id == pid))
+    await as_user(client, "dev@northwind.dev")
+    forbidden = await _confirm(client, conversation, action)
+    assert forbidden.status_code == 403 and forbidden.json()["code"] == "item_forbidden"
+    assert await _items() == before
+
+
+async def test_an_api_token_cannot_confirm_a_work_item(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream, app: Any
+) -> None:
+    await _set_up(client, project, offline)
+    before = await _items()
+    conversation = await _conversation()
+    (action,) = await _propose(
+        client, upstream, conversation, "propose_work_item", FORM | {"fields": {"supplier": "Acme"}}
+    )
+    token = (await client.post("/api/v1/me/tokens", json={"name": "ci", "scopes": ["*"]})).json()["token"]
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as by_token:
+        refused = await by_token.post(
+            f"{ME}/{conversation}/actions/{action['id']}/confirm",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+    assert refused.status_code == 403 and refused.json()["code"] == "decision_requires_session"
+    assert await _items() == before
+
+
+async def test_a_workflow_that_became_inactive_is_409_and_nothing_is_created(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
+) -> None:
+    from tranibor_api.db.models import WorkflowDef
+    from tranibor_api.db.session import session_scope
+
+    await _set_up(client, project, offline)
+    before = await _items()
+    conversation = await _conversation()
+    (action,) = await _propose(
+        client, upstream, conversation, "propose_work_item", FORM | {"fields": {"supplier": "Acme"}}
+    )
+    async with session_scope(orgs="*") as session:
+        for row in (
+            await session.execute(select(WorkflowDef).where(WorkflowDef.name == "core-simple"))
+        ).scalars():
+            row.is_active = False
+
+    refused = await _confirm(client, conversation, action)
+    assert refused.status_code == 409 and refused.json()["code"] == "workflow_inactive", refused.text
+    assert await _items() == before
+    gone = await _call_directly(conversation, FORM | {"fields": {"supplier": "Acme"}})
+    assert gone.startswith("not proposed") and "no workflow" in gone, "an inactive workflow is not proposed"
+
+
+async def test_a_workflow_that_hides_itself_is_not_offered_and_not_confirmed(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
+) -> None:
+    await _set_up(client, project, offline)
+    before = await _items()
+    conversation = await _conversation()
+    (action,) = await _propose(
+        client, upstream, conversation, "propose_work_item", FORM | {"fields": {"supplier": "Acme"}}
+    )
+    await _publish(client, project, inputs=INPUTS, requestable=False, version=2)
+
+    refused = await _confirm(client, conversation, action)
+    assert refused.status_code == 409 and refused.json()["code"] == "workflow_not_requestable", refused.text
+    assert await _items() == before
+    hidden = await _call_directly(conversation, FORM | {"fields": {"supplier": "Acme"}})
+    assert hidden.startswith("not proposed"), "a workflow marked requestable: false is not proposed"
+
+    second = await _conversation()
+    upstream.model.say("Nothing to propose.")
+    await _say(client, second, "Start something.")
+    (_, last) = upstream.model.requests[-1]
+    (listed,) = [t for t in last["tools"] if t["function"]["name"] == "propose_work_item"]
+    assert "`core-simple`" not in listed["function"]["description"], (
+        "the hidden workflow is not in the catalogue"
+    )
+    assert "`default-simple`" in listed["function"]["description"], "the others still are"
+
+
+async def test_a_bound_organisation_is_offered_no_generic_proposal(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
+) -> None:
+    await _set_up(client, project, offline)
+    before = await _items()
+    conversation = await _conversation()
+    (action,) = await _propose(
+        client, upstream, conversation, "propose_work_item", FORM | {"fields": {"supplier": "Acme"}}
+    )
+    assert (
+        await client.patch("/api/v1/orgs/northwind", json={"start_workflows": "bound"})
+    ).status_code == 200
+
+    refused = await _confirm(client, conversation, action)
+    assert refused.status_code == 409 and refused.json()["code"] == "start_workflows_bound", refused.text
+    assert await _items() == before
+    bound = await _call_directly(conversation, FORM | {"fields": {"supplier": "Acme"}})
+    assert bound.startswith("not proposed") and "bound" in bound
+
+    second = await _conversation()
+    upstream.model.say("Nothing to propose.")
+    await _say(client, second, "Start something.")
+    (_, last) = upstream.model.requests[-1]
+    assert "propose_work_item" not in {t["function"]["name"] for t in last["tools"]}
+
+
+async def test_the_restricted_mark_of_the_discussion_is_carried_to_the_work_item(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
+) -> None:
+    from tranibor_api.db.models import KnowledgeBase, Organization
+    from tranibor_api.db.session import session_scope
+
+    await _set_up(client, project, offline)
+    async with session_scope(orgs="*") as session:
+        org = (
+            await session.execute(select(Organization).where(Organization.slug == "northwind"))
+        ).scalar_one()
+        session.add(
+            KnowledgeBase(
+                org_id=org.id,
+                slug="board-notes",
+                name="board",
+                scope="org",
+                restricted=True,
+                serving_mode="files",
+                installation_id=await installation_id(),
+            )
+        )
+    conversation = await _conversation()
+    (action,) = await _propose(
+        client, upstream, conversation, "propose_work_item", FORM | {"fields": {"supplier": "Acme"}}
+    )
+    assert action["target"]["restricted_knowledge"] == [
+        "board-notes",
+        "investment-assistant-investment-policy",
+    ]
+
+    done = await _confirm(client, conversation, action)
+    assert done.status_code == 200, done.text
+    assert (await _row(done.json()["result"]["work_item_id"])).restricted_knowledge == [
+        "board-notes",
+        "investment-assistant-investment-policy",
+    ]
+
+
+async def test_two_proposals_are_two_cards_and_confirming_one_leaves_the_other(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
+) -> None:
+    await _set_up(client, project, offline)
+    before = await _items()
+    conversation = await _conversation()
+    await _propose(client, upstream, conversation, "propose_work_item", FORM | {"fields": {"supplier": "A"}})
+    both = await _propose(
+        client, upstream, conversation, "propose_work_item", FORM | {"fields": {"supplier": "B"}}
+    )
+    assert len(both) == 2 and {a["status"] for a in both} == {"proposed"}
+
+    assert (await _confirm(client, conversation, both[0])).status_code == 200
+    after = (await client.get(f"{ME}/{conversation}/actions")).json()["items"]
+    assert sorted(a["status"] for a in after) == ["executed", "proposed"]
+    assert len(await _items()) == len(before) + 1
