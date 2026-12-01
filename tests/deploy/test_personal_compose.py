@@ -255,7 +255,7 @@ def _sample_secrets() -> dict[str, str]:
 def _settings_values(**overrides: str) -> dict[str, str]:
     return {
         VERSION_VARIABLE: "0.0.0-test",
-        "TRANIBOR_DATA_DIR": "/home/someone/.local/share/tranibor",
+        "TRANIBOR_DATA_DIR": "/home/user/.local/share/tranibor",
         "TRANIBOR_OWNER_EMAIL": "owner@example.org",
         **_sample_secrets(),
         **overrides,

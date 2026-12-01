@@ -393,7 +393,7 @@ def test_an_offer_s_variable_that_could_reach_the_token_never_reaches_the_runner
         "HOME": "/srv/platform/home",
         "HTTPS_PROXY": "http://egress.platform.example:3128",
     }
-    daemons_own = {"PATH": "/home/ada/.local/bin:/usr/bin", "HOME": "/home/ada", "LANG": "en_GB.UTF-8"}
+    daemons_own = {"PATH": "/home/user/.local/bin:/usr/bin", "HOME": "/home/user", "LANG": "en_GB.UTF-8"}
 
     environment = vendor_secrets.child_environment(
         _offer(RunCredential.SUBSCRIPTION, SubscriptionProvider.ANTHROPIC, **taken, **dropped),
@@ -425,10 +425,10 @@ def test_the_runner_starts_from_a_minimal_base_whatever_the_daemon_s_environment
     """Nothing of the daemon's environment but its `LANG`, when it is a locale's name: its `PATH` is replaced
     by the system's directories, and its `HOME`, its proxies and its token are not passed on."""
     daemons_own = {
-        "PATH": "/home/ada/.npm-global/bin:/usr/bin",
-        "HOME": "/home/ada",
+        "PATH": "/home/user/.npm-global/bin:/usr/bin",
+        "HOME": "/home/user",
         "HTTPS_PROXY": "http://127.0.0.1:9",
-        "NODE_EXTRA_CA_CERTS": "/home/ada/ca.pem",
+        "NODE_EXTRA_CA_CERTS": "/home/user/ca.pem",
         "CLAUDE_CODE_OAUTH_TOKEN": TOKEN,
         "LANG": "en_US.UTF-8",
     }
