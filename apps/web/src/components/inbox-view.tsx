@@ -31,6 +31,7 @@ import {
 import { api } from "@/lib/api";
 import { relative } from "@/lib/format";
 import { FAMILY_LABEL } from "@/lib/egress";
+import { useMessages } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 
 /**
@@ -55,28 +56,25 @@ export function InboxView({
   // change between the read and the click, the API's refusal is shown, not swallowed.
   const [refus, setRefus] = useState<string | null>(null);
   const [audience, setAudience] = useState<"mine" | "others">("mine");
+  const { t } = useMessages();
   const ticketsReady = inbox.pret && inbox.ticketsReady;
   const shown = audience === "mine" ? inbox.tickets : inbox.othersTickets;
   return (
     <div className="space-y-6">
       <div className="space-y-2">
-        <Eyebrow>What waits for a person</Eyebrow>
+        <Eyebrow>{t("inbox.eyebrow")}</Eyebrow>
         <Heading as={heading} size="xl">
-          Inbox
+          {t("inbox.title")}
         </Heading>
         <p className="max-w-3xl text-sm text-ink-muted">
           {project ? (
             <>
-              Everything in project {project} that cannot move until someone
-              decides: a ticket that asks for an approval, an answer or a task,
-              and a write into a system outside Tranibor. <AddressedNote />{" "}
-              <Link href="/inbox">The whole organisation&apos;s inbox</Link>
+              {t("inbox.projectIntro", { project })} {t("inbox.addressedNote")}{" "}
+              <Link href="/inbox">{t("inbox.wholeOrg")}</Link>
             </>
           ) : (
             <>
-              Everything in organisation {org} that cannot move until someone
-              decides: a ticket that asks for an approval, an answer or a task,
-              and a write into a system outside Tranibor. <AddressedNote />
+              {t("inbox.orgIntro", { org })} {t("inbox.addressedNote")}
             </>
           )}
         </p>
@@ -90,22 +88,25 @@ export function InboxView({
       )}
 
       <Card
-        title="Tickets"
+        title={t("inbox.tickets")}
         action={
           <span className="text-xs text-ink-muted">
-            {inbox.tickets.length} waiting for you
+            {t("inbox.waitingForYou", { count: inbox.tickets.length })}
           </span>
         }
       >
         <div
           role="tablist"
-          aria-label="Whom the tickets are addressed to"
+          aria-label={t("inbox.tabsLabel")}
           className="mb-3 flex gap-6 border-b border-line"
         >
           {(
             [
-              ["mine", `Addressed to you (${inbox.tickets.length})`],
-              ["others", `Addressed to others (${inbox.othersTickets.length})`],
+              ["mine", t("inbox.tabMine", { count: inbox.tickets.length })],
+              [
+                "others",
+                t("inbox.tabOthers", { count: inbox.othersTickets.length }),
+              ],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -146,28 +147,27 @@ export function InboxView({
               className="max-w-3xl text-sm text-ink-muted"
               data-testid="others-note"
             >
-              Each of these is addressed to a group you are not in, to another
-              person, or needs a rank you do not hold here. They are listed so
-              you know what waits, without a decision: the API refuses one from
-              anyone the request does not name. An organisation administrator
-              may still answer from the ticket&apos;s page, and that override is
-              audited.
+              {t("inbox.othersNote")}
             </p>
           )}
           {!ticketsReady ? (
-            <p className="text-sm text-ink-muted">Reading…</p>
+            <p className="text-sm text-ink-muted">{t("inbox.reading")}</p>
           ) : shown.length === 0 ? (
             audience === "mine" ? (
-              <Empty title="No ticket waits for you" icon={CircleCheck} hue={6}>
-                Nothing in flight is addressed to you or to one of your groups.
-              </Empty>
-            ) : (
               <Empty
-                title="Nothing waits for others"
+                title={t("inbox.emptyMineTitle")}
                 icon={CircleCheck}
                 hue={6}
               >
-                Every waiting ticket here is addressed to you.
+                {t("inbox.emptyMine")}
+              </Empty>
+            ) : (
+              <Empty
+                title={t("inbox.emptyOthersTitle")}
+                icon={CircleCheck}
+                hue={6}
+              >
+                {t("inbox.emptyOthers")}
               </Empty>
             )
           ) : (
@@ -422,16 +422,6 @@ export function InboxView({
 }
 
 /** What the inbox's description says of whom it lists (#2399). */
-function AddressedNote() {
-  return (
-    <>
-      You see what is addressed to you — one of your groups, or you by name;
-      what waits for someone else is under “Addressed to others”, without a
-      decision, because the API refuses one from anyone the request does not
-      name.
-    </>
-  );
-}
 
 /** One waiting ticket; `decide` is false for one addressed to someone else, which offers no gesture. */
 function TicketRow({
@@ -445,6 +435,7 @@ function TicketRow({
   decide: boolean;
   onDone: () => void;
 }) {
+  const { t } = useMessages();
   return (
     <li
       className="space-y-2 py-4 first:pt-0"
@@ -467,8 +458,7 @@ function TicketRow({
           className="text-xs text-ink-muted"
           data-testid={`imported-decision-${item.id}`}
         >
-          Imported for a demonstration: deciding records the decision; no
-          workflow runs this ticket, so nothing follows from it.
+          {t("inbox.imported")}
         </p>
       )}
       <p className="text-sm">{requestSummary(request)}</p>
