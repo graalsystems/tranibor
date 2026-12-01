@@ -167,7 +167,7 @@ export type Problem = {
     column?: number | null;
   }>;
   retry_after?: number;
-  /** A machine code on some 409s: `stale_base` (from an agent publication, or from `updateProject`), `no_change`, `eval_failed` (S40-12), `action_not_in_doubt` and `action_already_settled` (`settleAction`); on the 403 of `approveOutpostInstance`, `approval_requires_session` */
+  /** A machine code on some 409s: `stale_base` (from an agent publication, or from `updateProject`), `no_change`, `eval_failed` (S40-12), `action_not_in_doubt` and `action_already_settled` (`settleAction`); on the 403 of `approveOutpostInstance` and `approveMyRunnerInstance`, `approval_requires_session`; on the 403 of `createMyRunnerEnrolment`, `enrolment_requires_session` */
   code?: string;
   /** On `stale_base` and `no_change`: the agent's latest version */
   latest_version?: number;
@@ -5533,7 +5533,7 @@ export type DeviceToken = {
   /** The id `GET /me/sessions` lists, to end the session. */
   session_id: string;
   kind: "cli" | "editor" | "runner";
-  /** Seconds of inactivity after which the session ends; each use renews it. */
+  /** For `cli` and `editor`, seconds of inactivity after which the session ends, each use renewing it; for `runner`, the session's absolute lifetime (600), never renewed. */
   expires_in: number;
   /** The approving sign-in's authentication time. */
   auth_time?: string | null;

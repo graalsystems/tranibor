@@ -309,3 +309,16 @@ This record is the decision; it proves nothing. No run has executed on a real la
 networking and macOS are untried. The run door is unproven on a real ingress (S65-02), so a hosted deployment's
 runners wait for it. Whether a person's subscription may serve a shared project's request is a reading of the
 vendor's terms that phase C waits for (ADR 0248, planned).
+
+## Amendment, 2026-12-01 (S89-85 review): which session enrols and approves a machine of a runner
+
+§2 asked for "a session that carries an authentication time", which a developer tool's session (`cli`, `editor`)
+also carries: its `/device` page shows no fingerprint and asks for no fresh sign-in, so a phished code would have
+let it issue an enrolment token and approve any machine within the approval's freshness, and the runner it enrolled
+would have outlived it. The code is narrower, and right: `createMyRunnerEnrolment` and `approveMyRunnerInstance`
+take the person's console session, or the `runner` session of the device flow (ADR 0248 §10), and nothing else; an
+API token or a `cli` or `editor` session meets a 403 (`enrolment_requires_session`, `approval_requires_session`).
+A personal installation answers a runner's device sign-in 404 on either door, its runner enrolling with the owner
+ticket of §2. Held by `apps/api/tests/test_device_runner_enrolment.py`
+(`::test_a_developer_surface_session_neither_enrols_nor_approves_a_runner`,
+`::test_a_personal_installation_serves_no_runner_grant`).

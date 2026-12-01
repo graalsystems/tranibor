@@ -291,7 +291,9 @@ paths:
         daemon on a hosted deployment asks with `client_kind` `runner` (ADR 0248 §10, ADR 0240 §2): its request
         names `org` and the `fingerprint` of the instance key it made, which the `/device` page shows the
         person to compare with what their machine printed (422 without either, and 422 for a `fingerprint` on
-        any other kind); 404 where personal runners are not served (`TRANIBOR_PERSONAL_RUNNERS`).
+        any other kind); 404 where personal runners are not served (`TRANIBOR_PERSONAL_RUNNERS`), and 404 on a
+        personal installation, on either door, whose runner enrols with an owner ticket on its loopback door
+        (ADR 0242 §4).
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/DeviceAuthorizationRequest" } } }
@@ -313,8 +315,9 @@ paths:
         `slow_down` (polled faster than `interval`: the interval grows by 5 seconds), `expired_token`,
         `access_denied` (the person refused, or the approver's sign-in belongs to another organisation's
         provider than the one the request named), `invalid_grant` (unknown code), `unsupported_grant_type`.
-        The credential is presented as `Authorization: Bearer` on every other route of the REST API and is
-        listed, with its kind, on `GET /me/sessions`. A `runner` session is not: it lives 10 minutes
+        The session is listed, with its kind, on `GET /me/sessions`, and ended there. A `cli` or `editor`
+        session's credential is presented as `Authorization: Bearer` on every other route of the REST API. A
+        `runner` session is listed there too, but its credential opens two routes only: it lives 10 minutes
         (`expires_in` 600, never renewed), opens `createMyRunnerEnrolment` and `approveMyRunnerInstance` and
         answers 403 (`code` `runner_session`) on every other route, and serves one enrolment: one token in the
         organisation the request named, then the approval of the instance that token enrolled, whose
@@ -3684,7 +3687,10 @@ paths:
         `outpost.create` the first time, then `outpost.enrol`. 404 for an organisation the caller is not a member
         of. 409 `outposts_disabled`, `door_key_missing` or `outpost_revoked`. A `runner` session of the device
         flow (ADR 0248 §10) issues one token, in the organisation its request named: 403 with the `code`
-        `runner_session` for a second one or another organisation.
+        `runner_session` for a second one or another organisation. Only the person's console session and that
+        runner session issue one: an API token or a developer tool's session (`cli`, `editor`), whose sign-in
+        showed no fingerprint and asked for no fresh authentication, meets a 403 with the `code`
+        `enrolment_requires_session`.
       requestBody:
         required: false
         content: { application/json: { schema: { $ref: "#/components/schemas/OutpostEnrolmentCreate" } } }
@@ -3692,7 +3698,7 @@ paths:
         "201": { description: Issued, content: { application/json: { schema: { $ref: "#/components/schemas/OutpostEnrolmentCreated" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403":
-          description: "`code` `runner_session`: a runner session that already issued its token, or asks in another organisation than the one its request named"
+          description: "`code` `enrolment_requires_session`: neither the person's console session nor a runner session of the device flow (an API token, a `cli` or `editor` session); `code` `runner_session`: a runner session that already issued its token, or asks in another organisation than the one its request named"
           content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/OutpostConflict" }
@@ -3709,7 +3715,9 @@ paths:
         else: the fingerprint sent must be the one the door recorded (409 `fingerprint_mismatch` otherwise), and
         only then is the instance `active`. It takes a person's session that carries a recent authentication, one
         less than `approval_step_up_minutes` old (`PersonalRunnerInstance`); 401 `step_up_required` otherwise. An
-        API token cannot approve: 403 with the `code` `approval_requires_session`. Audited as `outpost.approve`.
+        API token cannot approve, nor a developer tool's session (`cli`, `editor`), whose sign-in showed no
+        fingerprint and asked for no fresh authentication: 403 with the `code` `approval_requires_session`; the
+        person's console session approves, and the runner session below. Audited as `outpost.approve`.
         404 for an instance of another person's runner, as for an unknown one. 409 `instance_not_pending` or
         `outpost_revoked`. A `runner` session of the device flow (ADR 0248 §10) approves the instance its own
         enrolment token enrolled and no other (403, `code` `runner_session`), and only with the fingerprint the
@@ -3726,7 +3734,7 @@ paths:
             that approving an instance needs a sign-in less than `approval_step_up_minutes` old
           content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
         "403":
-          description: "`code` `approval_requires_session`: an API token, or any caller that is not a person's session, cannot approve; `code` `runner_session`: a runner session's instance is the one its own token enrolled"
+          description: "`code` `approval_requires_session`: what is neither the person's console session nor a runner session of the device flow (an API token, a `cli` or `editor` session) does not approve; `code` `runner_session`: a runner session's instance is the one its own token enrolled"
           content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/OutpostConflict" }
@@ -7936,7 +7944,7 @@ components:
               line: { type: integer }
               column: { type: [integer, "null"] }
         retry_after: { type: integer }
-        code: { type: string, description: "A machine code on some 409s: `stale_base` (from an agent publication, or from `updateProject`), `no_change`, `eval_failed` (S40-12), `action_not_in_doubt` and `action_already_settled` (`settleAction`); on the 403 of `approveOutpostInstance`, `approval_requires_session`" }
+        code: { type: string, description: "A machine code on some 409s: `stale_base` (from an agent publication, or from `updateProject`), `no_change`, `eval_failed` (S40-12), `action_not_in_doubt` and `action_already_settled` (`settleAction`); on the 403 of `approveOutpostInstance` and `approveMyRunnerInstance`, `approval_requires_session`; on the 403 of `createMyRunnerEnrolment`, `enrolment_requires_session`" }
         latest_version: { type: integer, description: "On `stale_base` and `no_change`: the agent's latest version" }
         latest_revision: { type: string, description: "On `stale_base` from `updateProject`: the project's current `config_revision`" }
         latest_author: { type: [string, "null"], description: "On `stale_base`: who published the latest version" }
@@ -13217,7 +13225,7 @@ components:
         token_type: { type: string, enum: [Bearer] }
         session_id: { type: string, description: "The id `GET /me/sessions` lists, to end the session." }
         kind: { type: string, enum: [cli, editor, runner] }
-        expires_in: { type: integer, description: "Seconds of inactivity after which the session ends; each use renews it." }
+        expires_in: { type: integer, description: "For `cli` and `editor`, seconds of inactivity after which the session ends, each use renewing it; for `runner`, the session's absolute lifetime (600), never renewed." }
         auth_time: { type: [string, "null"], format: date-time, description: "The approving sign-in's authentication time." }
     DeviceTokenError:
       type: object

@@ -103,6 +103,23 @@ def test_a_personal_runner_is_managed_by_its_owner_under_me_and_never_under_outp
     assert "403" in _operation("resumeMyRunner")["responses"]
 
 
+def test_a_runner_session_is_described_as_it_behaves() -> None:
+    """ADR 0248 §10, as the review of S89-85 found the text: a `runner` session's `expires_in` is an absolute
+    lifetime, never renewed; it is listed under My account; a personal installation serves no runner request;
+    and only the console session or the device flow's runner session enrols and approves a runner's
+    machine."""
+    expires_in = SCHEMAS["DeviceToken"]["properties"]["expires_in"]["description"]
+    assert "`runner`" in expires_in and "absolute" in expires_in and "never renewed" in expires_in
+    poll = _operation("pollDeviceToken")["description"]
+    assert "A `runner` session is not:" not in poll
+    assert "`runner` session is listed there too" in poll
+    assert "personal installation" in _operation("startDeviceSignIn")["description"]
+    enrolment = _operation("createMyRunnerEnrolment")["responses"]["403"]["description"]
+    approval = _operation("approveMyRunnerInstance")["responses"]["403"]["description"]
+    assert "enrolment_requires_session" in enrolment and "`cli`" in enrolment
+    assert "approval_requires_session" in approval and "`cli`" in approval
+
+
 def test_a_personal_runner_shows_its_machines_modes_and_provider_names_only() -> None:
     runner = {
         "org": "me",

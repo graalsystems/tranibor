@@ -231,7 +231,10 @@ only ([Deployment](deployment.md#outposts-adrs-0147-0149)).
   nothing else (403 `runner_session`), for 10 minutes and one enrolment: one token in that organisation,
   then the approval of the machine that token enrolled, with the approved fingerprint only (409
   `fingerprint_mismatch`), and the approval ends it. No administrator and no API token takes part, and the
-  daemon writes no session token to disk. A personal installation keeps its owner ticket on the loopback door.
+  daemon writes no session token to disk. A personal installation keeps its owner ticket on the loopback door:
+  it answers a runner's device sign-in 404, on either door. Nothing else enrols or approves a machine of a
+  person's runner: an API token or a `cli` or `editor` session meets a 403 (`enrolment_requires_session`,
+  `approval_requires_session`).
 - **The administrator sees the outpost and nothing of it.** It is listed among the organisation's
   outposts, and an administrator may pause, revoke and delete it. Every route that reaches its instances,
   its enrolment tokens or its calls refuses it (403 `personal_outpost`); on PostgreSQL its rows are hidden

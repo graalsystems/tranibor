@@ -17,6 +17,10 @@ spent on one enrolment. It issues one token, in the organisation the person appr
 instance that token enrolled, and only with the fingerprint the person approved on `/device`, which the door
 must have recorded for that instance; the approval ends it. Each refusal of that grant is a 403 with the
 `code` `runner_session`, but a fingerprint, which is the contract's 409 `fingerprint_mismatch`.
+
+Nothing else enrols or approves a machine of a person's runner: an API token or a developer tool's session
+(`cli`, `editor`) meets a 403 (`enrolment_requires_session`, `approval_requires_session`), since its sign-in
+showed the person no fingerprint and asked for no fresh authentication (`ENROLS_A_RUNNER`).
 """
 
 from __future__ import annotations
@@ -35,7 +39,7 @@ from ..browser_sessions import ENDED, RUNNER_KIND
 from ..db.models import Organization, Outpost, OutpostEnrolment, UserSession
 from ..db.session import in_outpost_scope
 from ..deps import RUNNER_CREDENTIAL, Db, Me, runner_session_refusal
-from ..errors import unauthorized
+from ..errors import ApiError, unauthorized
 from ..freshness import authentication_age
 from ..rbac import Principal
 from ..schemas.outposts import (
@@ -55,6 +59,25 @@ router = APIRouter(tags=["outposts"])
 InstanceId = Annotated[str, Path(pattern=OUTPOST_ID_PATTERN)]
 #: What an audit row of a runner session's gesture says of how it was made.
 DEVICE_FLOW = {"via": "device_flow"}
+#: What enrols a machine into a person's runner and approves it (ADR 0240 §2, ADR 0248 §10): the person's
+#: console session, or the runner session the device flow granted for that machine. Not an API token, and not
+#: a developer surface's session (`cli`, `editor`): its `/device` page shows no fingerprint and asks for no
+#: fresh sign-in, so a phished code would let it enrol and approve any machine.
+ENROLS_A_RUNNER = frozenset({"cookie", RUNNER_CREDENTIAL})
+#: The `code` of the 403 an enrolment token asked with anything else meets.
+ENROLMENT_REQUIRES_SESSION = "enrolment_requires_session"
+
+
+def _console_or_runner_session(principal: Principal, code: str, gesture: str) -> None:
+    """403 with `code` for a caller that is neither the person's console session nor a runner session."""
+    if principal.credential not in ENROLS_A_RUNNER:
+        raise ApiError(
+            403,
+            "Forbidden",
+            f"{gesture} takes your console session, or the session `tranibor-outpost personal enrol` opens "
+            "through the device sign-in: not an API token or a developer tool's session",
+            extra={"code": code},
+        )
 
 
 async def _runner_grant(session: AsyncSession, principal: Principal) -> UserSession | None:
@@ -111,6 +134,7 @@ async def create_my_runner_enrolment(
     """An enrolment token for one of the caller's machines, shown once, creating their runner in this
     organisation the first time (ADR 0240 §1-2)."""
     runners.require_served()
+    _console_or_runner_session(principal, ENROLMENT_REQUIRES_SESSION, "issuing an enrolment token")
     grant = await _runner_grant(session, principal)
     if grant is not None:
         granted = await session.get(Organization, grant.runner_org_id)
@@ -170,8 +194,11 @@ async def approve_my_runner_instance(
     instance: InstanceId, body: OutpostInstanceApprove, session: Db, principal: Me
 ) -> PersonalRunnerInstanceDto:
     """The owner approves a pending machine against the fingerprint its daemon printed, in a session that
-    carries a recent authentication: a token cannot approve (ADR 0147 §4)."""
+    carries a recent authentication: a token cannot approve (ADR 0147 §4), nor a developer tool's session."""
     runners.require_served()
+    _console_or_runner_session(
+        principal, service.APPROVAL_REQUIRES_SESSION, "approving your runner's machine"
+    )
     grant = await _runner_grant(session, principal)
     if grant is not None:
         if grant.runner_enrolment_id is None:

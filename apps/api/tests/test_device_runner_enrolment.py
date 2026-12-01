@@ -26,11 +26,13 @@ from tranibor_api.config import get_settings, reset_settings_cache
 from tranibor_api.db.models import DeviceAuthorization, UserSession
 from tranibor_api.db.session import session_scope
 from tranibor_api.security import read_session, sign_session
+from tranibor_contracts import wire
 from tranibor_contracts.outpost import fingerprint_of
 from tranibor_core import utcnow
 
 from .kits import outposts as kit
 from .kits.outposts import ORG
+from .test_device_pairing import owner, owner_key, personal  # noqa: F401 - fixtures of the personal posture
 
 ADA = "ada@northwind.dev"
 BOB = "bob@northwind.dev"
@@ -203,64 +205,251 @@ async def test_the_whole_flow_makes_an_active_instance(org: str, daemon: AsyncCl
 # ───────────────────────── what the session opens ─────────────────────────
 
 
-def _routes_that_ask_who_calls(app: Any) -> list[tuple[str, str, str]]:
-    """(method, path, operation) of every route of the core whose dependencies resolve the caller."""
-    import importlib
-    import pkgutil
+#: The method a socket route is walked under.
+SOCKET = "WEBSOCKET"
+#: A surface session's bearer that nobody issued: what a runner session's bearer must amount to on a route
+#: that does not ask who calls.
+NOBODY = {"Authorization": "Bearer chs_issued-by-nobody"}
+#: Every route of the application that does not ask who calls, by what it answers instead of a person: a
+#: runner session's bearer is no credential there, and each must answer it as it answers a bearer nobody
+#: issued. A route is named by its `operationId`, or by its method and path when it has none. A route added
+#: without asking who calls is classified here, or `test_a_runner_session_opens_no_other_route` fails.
+WHO_IS_NOT_ASKED: dict[str, frozenset[str]] = {
+    # Signing in, before the caller is anyone (ADR 0154 §6, ADR 0242 §4).
+    "sign-in": frozenset(
+        {
+            "authLogin",
+            "authCallback",
+            "authLogout",
+            "getAuthMethods",
+            "signInAsOwner",
+            "startDeviceSignIn",
+            "pollDeviceToken",
+            "exchangeDevicePairing",
+            "startPasskeySignIn",
+            "signInWithPasskey",
+            "samlMetadata",
+            "samlLogin",
+            "samlAcs",
+        }
+    ),
+    # A sender's signature or secret, never a session.
+    "webhooks": frozenset(
+        {
+            "githubWebhook",
+            "alertmanagerWebhook",
+            "jiraWebhook",
+            "azureBoardsWebhook",
+            "servicenowWebhook",
+            "azureDevopsWebhook",
+            "gitlabWebhook",
+            "pluginWebhook",
+            "triggerWebhook",
+            "taskEventWebhook",
+            "tektonWebhook",
+            "jenkinsWebhook",
+            "argocdWebhook",
+        }
+    ),
+    # A run's, a hosted agent session's or the relay's own token (ADR 0144), never a person's session.
+    "internal": frozenset(
+        {
+            "getRelayOutboundProxy",
+            "getAgentSessionInput",
+            "nextAgentSessionTurn",
+            "postAgentSessionTurnResult",
+            "nextAgentSessionSocketFrames",
+            "postAgentSessionSocketFrames",
+            "listAgentSessionTools",
+            "callAgentSessionTool",
+            "getRunInput",
+            "postRunEvents",
+            "GET /api/v1/internal/runs/{id}/context-parts",
+            "POST /api/v1/internal/runs/{id}/context-breakdown",
+            "getRunNetwork",
+            "postRunNetworkDecisions",
+            "postRunEgressToken",
+            "postRunResult",
+            "postRunFinding",
+            "postScopeChange",
+            "postRunQuestion",
+            "getRunContext",
+            "getRunSkills",
+            "getRunInputs",
+            "getRunInputContent",
+            "putRunOutput",
+            "getRunKnowledge",
+            "searchRunKnowledge",
+            "readRunKnowledge",
+            "searchRunMemory",
+            "getRunTicket",
+            "postRunGitToken",
+            "getRunCiLogs",
+            "getRunTools",
+            "callRunTool",
+        }
+    ),
+    # The MCP and A2A doors take an API token of their scope or an OAuth token, never a session (ADR 0030);
+    # the outposts' door, a request signed by an instance's key (ADR 0148), served while outposts are on.
+    "doors": frozenset(
+        {
+            "POST /outposts/v1/enrol",
+            "POST /outposts/v1/poll",
+            "POST /outposts/v1/calls/{id}/answer",
+            "POST /outposts/v1/calls/{id}/refuse",
+            "GET /.well-known/oauth-protected-resource/{path:path}",
+            "GET /.well-known/oauth-protected-resource",
+            "GET /mcp",
+            "POST /mcp",
+            "DELETE /mcp",
+            "GET /mcp/assistants/{assistant}",
+            "POST /mcp/assistants/{assistant}",
+            "DELETE /mcp/assistants/{assistant}",
+            "GET /mcp/projects/{project}",
+            "POST /mcp/projects/{project}",
+            "DELETE /mcp/projects/{project}",
+            "GET /a2a/orgs/{org}/.well-known/agent-card.json",
+            "POST /a2a/orgs/{org}",
+        }
+    ),
+    # What anyone may read: documents, downloads, probes.
+    "public": frozenset(
+        {
+            "theme",
+            "getMcpGatewayJwks",
+            "getAssistantEmbed",
+            "edition",
+            "GET /edition",
+            "GET /downloads/cli/manifest.json",
+            "GET /downloads/cli/{name}",
+            "GET /cli/install.sh",
+            "GET /cli/install.ps1",
+            "metrics",
+            "healthz",
+            "readyz",
+            "GET /openapi.json",
+            "GET /docs",
+            "GET /docs/oauth2-redirect",
+            "GET /redoc",
+        }
+    ),
+}
 
-    import tranibor_api.routers as package
-    from fastapi import APIRouter
+
+def _served_routes(app: Any) -> list[tuple[str, str, str, bool]]:
+    """(method, path, name, asks who calls) of every route the application serves.
+
+    The walk is the application's own route tree, its included routers entered (FastAPI keeps an included
+    router as one entry of `app.routes`, its routes under `original_router`), so a plugin's routes and a
+    socket are in it. A route asks who calls when `current_principal` is one of its dependencies, at any
+    depth, or when its endpoint or one of its dependencies calls it itself (a socket, `githubAppSetup`)."""
+    from fastapi.routing import APIWebSocketRoute
+    from starlette.routing import Route
     from tranibor_api.deps import current_principal
 
-    def asks(dependant: Any) -> bool:
-        return dependant.call is current_principal or any(asks(d) for d in dependant.dependencies)
+    def calls(call: Any) -> bool:
+        names = getattr(getattr(call, "__code__", None), "co_names", ())
+        return call is current_principal or "current_principal" in names
 
-    found: dict[tuple[str, str], str] = {}
-    for module_info in pkgutil.iter_modules(package.__path__):
-        module = importlib.import_module(f"{package.__name__}.{module_info.name}")
-        for value in vars(module).values():
-            if not isinstance(value, APIRouter):
-                continue
-            for route in value.routes:
-                if isinstance(route, APIRoute) and asks(route.dependant):
-                    for method in sorted(route.methods - {"HEAD"}):
-                        found[(method, "/api/v1" + route.path)] = route.operation_id or route.name
-    # Every operation of the application is one the walk saw, or none could slip past this test.
+    def asks(dependant: Any) -> bool:
+        return calls(dependant.call) or any(asks(d) for d in dependant.dependencies)
+
+    found: list[tuple[str, str, str, bool]] = []
+
+    def walk(routes: Any, prefix: str, asked_above: bool) -> None:
+        for route in routes:
+            included = getattr(route, "original_router", None)
+            if included is not None:
+                context = route.include_context
+                above = asked_above or any(calls(d.dependency) for d in context.dependencies)
+                walk(included.routes, prefix + (context.prefix or ""), above)
+            elif isinstance(route, APIRoute):
+                for method in sorted(route.methods - {"HEAD"}):
+                    path = prefix + route.path
+                    name = route.operation_id or f"{method} {path}"
+                    found.append((method, path, name, asked_above or asks(route.dependant)))
+            elif isinstance(route, APIWebSocketRoute):
+                path = prefix + route.path
+                found.append((SOCKET, path, f"{SOCKET} {path}", asked_above or asks(route.dependant)))
+            elif isinstance(route, Route):
+                for method in sorted((route.methods or set()) - {"HEAD"}):
+                    found.append((method, prefix + route.path, f"{method} {prefix + route.path}", False))
+            else:
+                raise AssertionError(f"a route this walk does not know: {route!r}")
+
+    walk(app.routes, "", False)
+    # Every operation of the contract the application serves is one the walk saw.
+    walked = {name for _, _, name, _ in found}
     served = {
         operation["operationId"]
         for item in app.openapi()["paths"].values()
         for operation in item.values()
         if isinstance(operation, dict) and "operationId" in operation
     }
-    assert set(found.values()) <= served
-    return sorted((method, path, operation) for (method, path), operation in found.items())
+    assert served <= walked, sorted(served - walked)
+    return sorted(found)
+
+
+async def _socket_refusal(app: Any, path: str, bearer: dict[str, str]) -> str | None:
+    """`None` when the socket is closed with 1008 at the runner session's refusal, else what happened."""
+    from .ws_support import AsgiWebSocket, Closed
+
+    headers = {name.lower(): value for name, value in bearer.items()}
+    for query in (f"project={ORG}", f"project={ORG}&session={ORG}"):
+        try:
+            async with AsgiWebSocket(app, f"{path}?{query}", headers):
+                return f"accepted with ?{query}"
+        except Closed as closed:
+            if closed.code != 1008 or "runner session" not in closed.reason:
+                return f"closed {closed.code} with ?{query}: {closed.reason}"
+    return None
 
 
 async def test_a_runner_session_opens_no_other_route(
     app: Any, org: str, daemon: AsyncClient, people: Any
 ) -> None:
-    """Every route that asks who calls answers a runner session 403, but the enrolment and the approval:
-    the person's account, their sessions, their tokens, their runner's pause and revocation included."""
+    """Every route that asks who calls answers a runner session 403, but the enrolment and the approval: the
+    person's account, their sessions, their tokens, their runner's pause and revocation, a plugin's routes
+    included, and a socket closes (1008). Every other route answers its bearer as it answers a bearer nobody
+    issued."""
     bearer = await _runner_session(daemon, people, Machine())
-    routes = _routes_that_ask_who_calls(app)
-    assert {"getMe", "endMySession", "createMyToken", "listMyRunners", "revokeMyRunner"} <= {
-        operation for _, _, operation in routes
-    }, "the walk sees the routes that matter most"
-    opened = {operation for _, _, operation in routes} & OPENED
-    assert opened == OPENED
+    routes = _served_routes(app)
+    asking = {name for _, _, name, asks in routes if asks}
+    assert {"getMe", "endMySession", "createMyToken", "listMyRunners", "revokeMyRunner"} <= asking, (
+        "the walk sees the routes that matter most"
+    )
+    assert {"listReleases", "getProjectDora", "githubAppSetup"} <= asking, "a plugin's, and one asking itself"
+    assert any(method == SOCKET for method, _, _, asks in routes if asks), "and the socket"
+    assert asking & OPENED == OPENED
+    unclassified = {name for _, _, name, asks in routes if not asks}
+    classified = frozenset().union(*WHO_IS_NOT_ASKED.values())
+    assert unclassified == classified, (
+        f"not classified: {sorted(unclassified - classified)}; gone: {sorted(classified - unclassified)}"
+    )
     leaks: list[str] = []
-    for method, path, operation in routes:
-        if operation in OPENED:
+    for method, path, name, asks in routes:
+        if name in OPENED:
             continue
         concrete = re.sub(r"\{[^}]+\}", ORG, path)
+        if method == SOCKET:
+            if (refused := await _socket_refusal(app, concrete, bearer)) is not None:
+                leaks.append(f"{name}: {refused}")
+            continue
         body = {} if method in {"POST", "PUT", "PATCH"} else None
         answer = await daemon.request(method, concrete, headers=bearer, json=body)
-        if operation in REFUSED_BEFORE_WHO:
-            if answer.status_code != REFUSED_BEFORE_WHO[operation]:
-                leaks.append(f"{method} {path} ({operation}): {answer.status_code} {answer.text[:120]}")
+        if not asks:
+            nobody = await daemon.request(method, concrete, headers=NOBODY, json=body)
+            if answer.status_code != nobody.status_code:
+                leaks.append(
+                    f"{name}: {answer.status_code}, but {nobody.status_code} to a bearer nobody issued"
+                )
+            continue
+        if name in REFUSED_BEFORE_WHO:
+            if answer.status_code != REFUSED_BEFORE_WHO[name]:
+                leaks.append(f"{name}: {answer.status_code} {answer.text[:120]}")
             continue
         if answer.status_code != 403 or answer.json().get("code") != "runner_session":
-            leaks.append(f"{method} {path} ({operation}): {answer.status_code} {answer.text[:120]}")
+            leaks.append(f"{name}: {answer.status_code} {answer.text[:120]}")
     assert not leaks, "a runner session opened another route:\n" + "\n".join(leaks)
     # None of those refusals spent the session: it still issues its one enrolment token.
     assert (await daemon.post(f"{ME}/{ORG}/enrolments", headers=bearer)).status_code == 201
@@ -336,15 +525,19 @@ async def test_the_session_ends_after_ten_minutes(org: str, daemon: AsyncClient,
 async def test_the_person_approves_a_runner_under_a_fresh_sign_in(
     org: str, daemon: AsyncClient, people: Any
 ) -> None:
-    """A sign-in 20 minutes old is sent to authenticate again (401 `step_up_required`), and the daemon is
-    still waiting; a fresh one approves."""
+    """A sign-in older than 5 minutes (20, then 6) is sent to authenticate again (401 `step_up_required`),
+    and the daemon is still waiting; one 4 minutes old approves. Five minutes, not ten: the runner session
+    approves its instance under that same sign-in, which `approveMyRunnerInstance` wants less than 10
+    minutes old, so the daemon keeps five minutes at least to enrol."""
     codes = await _start(daemon, Machine())
-    stale = await people(ADA, auth_time=int(time.time()) - 1200)
-    refused = await _approve(stale, codes)
-    assert refused.status_code == 401, refused.text
-    assert refused.json()["errors"][0]["error"] == "step_up_required"
-    assert (await _poll(daemon, codes)).json()["error"] == "authorization_pending"
-    assert (await _approve(await people(ADA), codes)).status_code == 204
+    for minutes in (20, 6):
+        stale = await people(ADA, auth_time=int(time.time()) - minutes * 60)
+        refused = await _approve(stale, codes)
+        assert refused.status_code == 401, (minutes, refused.text)
+        assert refused.json()["errors"][0]["error"] == "step_up_required"
+        assert (await _poll(daemon, codes)).json()["error"] == "authorization_pending"
+    recent = await people(ADA, auth_time=int(time.time()) - 4 * 60)
+    assert (await _approve(recent, codes)).status_code == 204
     assert (await _poll(daemon, codes)).status_code == 200
 
 
@@ -368,6 +561,85 @@ async def test_no_runner_grant_where_personal_runners_are_off(
     machine = Machine()
     body = {"client_kind": "runner", "org": ORG, "fingerprint": machine.fingerprint}
     assert (await daemon.post("/api/v1/auth/device", json=body)).status_code == 404
+
+
+@pytest.mark.usefixtures("owner", "personal")
+@pytest.mark.parametrize("door", ["loopback", "relay"])
+async def test_a_personal_installation_serves_no_runner_grant(daemon: AsyncClient, door: str) -> None:
+    """A personal installation enrols its runner with an owner ticket on the loopback door (ADR 0248 §10,
+    ADR 0242 §4), never with a code a client started elsewhere: a runner device request is a 404 on either
+    door, though personal runners are on there, so a phished approval hands no client through the relay an
+    enrolment token with its door's keys and origin. The terminal's sign-in is not refused: the 404 is the
+    runner kind's."""
+    assert get_settings().personal_runners_on, "personal runners are on in the personal posture"
+    at_the_door = {wire.header("Door"): door}
+    body = {"client_kind": "runner", "org": ORG, "fingerprint": Machine().fingerprint}
+    refused = await daemon.post("/api/v1/auth/device", json=body, headers=at_the_door)
+    assert refused.status_code == 404, refused.text
+    cli = await daemon.post("/api/v1/auth/device", json={"client_kind": "cli"}, headers=at_the_door)
+    assert cli.status_code == 200, cli.text
+    async with session_scope(orgs="*") as session:
+        kinds = (await session.execute(select(DeviceAuthorization.client_kind))).scalars().all()
+    assert kinds == ["cli"], "no runner request was written"
+
+
+@pytest.mark.parametrize("kind", ["cli", "editor"])
+async def test_a_developer_surface_session_neither_enrols_nor_approves_a_runner(
+    org: str, daemon: AsyncClient, people: Any, kind: str
+) -> None:
+    """A `cli` or `editor` sign-in, whose `/device` page shows no fingerprint and asks for no fresh sign-in,
+    issues no enrolment token (403 `enrolment_requires_session`) and approves no machine (403
+    `approval_requires_session`), though its sign-in is a moment old; an API token issues none either. The
+    person's console session does both, and the device flow's runner session (ADR 0240 §2, ADR 0248 §10)."""
+    from tranibor_api.db.models import OutpostInstance
+
+    ada = await people(ADA)
+    start = await daemon.post("/api/v1/auth/device", json={"client_kind": kind, "org": ORG})
+    assert start.status_code == 200, start.text
+    assert (await _approve(ada, start.json())).status_code == 204
+    polled = await _poll(daemon, start.json())
+    assert polled.status_code == 200, polled.text
+    surface = {"Authorization": f"Bearer {polled.json()['access_token']}"}
+    assert (await daemon.get("/api/v1/me", headers=surface)).status_code == 200, "a person's session"
+
+    _coded(await daemon.post(f"{ME}/{ORG}/enrolments", headers=surface), "enrolment_requires_session", 403)
+    token = (await ada.post("/api/v1/me/tokens", json={"name": "ci", "scopes": ["*"]})).json()["token"]
+    by_token = await daemon.post(f"{ME}/{ORG}/enrolments", headers={"Authorization": f"Bearer {token}"})
+    _coded(by_token, "enrolment_requires_session", 403)
+    assert await kit.audit_rows("outpost.enrol") == [], "neither issued a token"
+
+    machine = Machine()
+    issued = await ada.post(f"{ME}/{ORG}/enrolments")
+    assert issued.status_code == 201, issued.text
+    enrolled = await kit.enrol(issued.json()["token"], signing_key=machine.signing_key)
+    approval = f"{ME}/instances/{enrolled.instance.id}/approval"
+    sent = {"fingerprint": machine.fingerprint}
+    _coded(await daemon.post(approval, json=sent, headers=surface), "approval_requires_session", 403)
+    (row,) = await kit.rows_of(enrolled.outpost.slug, OutpostInstance)
+    assert row.status == "pending"
+    assert (await ada.post(approval, json=sent)).status_code == 200, "her console approves it"
+
+
+async def test_a_runner_session_is_listed_and_never_renewed(
+    org: str, daemon: AsyncClient, people: Any
+) -> None:
+    """As the contract says it: the runner session is listed under My account with its kind, and its use does
+    not move its end, 10 minutes from the poll."""
+    bearer = await _runner_session(daemon, people, Machine())
+    listed = (await (await people(ADA)).get("/api/v1/me/sessions")).json()["items"]
+    assert [entry["kind"] for entry in listed if entry["kind"] == "runner"] == ["runner"]
+
+    async def end() -> Any:
+        async with session_scope(orgs="*") as session:
+            row = (
+                await session.execute(select(UserSession).where(UserSession.kind == "runner"))
+            ).scalar_one()
+            return row.expires_at, row.idle_expires_at
+
+    before = await end()
+    assert before[0] == before[1], "its idle limit is its end"
+    assert (await daemon.post(f"{ME}/{ORG}/enrolments", headers=bearer)).status_code == 201
+    assert await end() == before, "a use does not renew it"
 
 
 async def test_a_member_of_another_organisation_does_not_approve_it(

@@ -36,7 +36,10 @@ that fingerprint for the person to compare with what their machine printed, and 
 than `RUNNER_FRESHNESS_MINUTES` old. The session the poll then opens is of kind `runner`: 10 minutes, never
 renewed, carrying the fingerprint and the organisation it was granted for. The principal resolution
 (`deps.refuse_outside_the_runner_routes`) lets it reach `createMyRunnerEnrolment` and
-`approveMyRunnerInstance` only, and `routers/me_runners.py` spends it on one enrolment.
+`approveMyRunnerInstance` only, and `routers/me_runners.py` spends it on one enrolment. A personal
+installation serves no runner request, on either door: its runner enrols with an owner ticket on the loopback
+door (ADR 0242 §4), and a code started through the relay would let a phished approval hand that client an
+enrolment token.
 """
 
 from __future__ import annotations
@@ -52,6 +55,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from tranibor_core import utcnow
+from tranibor_core.production import is_personal
 
 from ..audit import record
 from ..browser_sessions import RUNNER_SESSION_TTL, open_surface_session, surface_credential
@@ -105,6 +109,11 @@ PAIRING_REVOKED = "revoked"
 #: that same sign-in, which `approveMyRunnerInstance` wants less than `APPROVAL_STEP_UP_MINUTES` (10) old, so
 #: the daemon is left five minutes at least to enrol.
 RUNNER_FRESHNESS_MINUTES = 5
+#: The 404 a runner request meets on a personal installation.
+RUNNER_REQUEST_ON_A_PERSONAL_INSTALLATION = (
+    "a personal installation enrols its runner with an owner ticket on its loopback door, on the computer it "
+    "runs on, not with the device flow"
+)
 
 
 def _hash(value: str) -> str:
@@ -141,6 +150,10 @@ async def start_device_sign_in(
     if body.client_kind == RUNNER_CLIENT:
         # A runner whose deployment serves no personal runner would be approved for nothing: 404 first.
         personal_runners.require_served()
+        if is_personal(settings.env):
+            # A personal installation enrols its runner with an owner ticket on the loopback door (ADR 0248
+            # §10, ADR 0242 §4): a code a client started, through the relay or not, never enrols it.
+            raise ApiError(404, "Not Found", RUNNER_REQUEST_ON_A_PERSONAL_INSTALLATION)
     org_slug: str | None = None
     async with in_platform_scope(session):
         if body.org:
