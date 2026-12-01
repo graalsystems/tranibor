@@ -265,6 +265,14 @@ async def reconcile_in_background(settings: Settings) -> None:
         await reconcile_all(settings)
     except Exception:
         log.exception("plugin.default.reconcile_failed")
+    # The house assistant (ADR 0236, S63-51) comes after the plugins: an organisation whose chart already
+    # lists `ask` keeps that copy.
+    from . import ask_install
+
+    try:
+        await ask_install.reconcile_all(settings)
+    except Exception:
+        log.exception("ask.install.reconcile_failed")
 
 
 __all__ = [

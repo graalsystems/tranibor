@@ -5,7 +5,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-quer
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { groupsOf } from "@/components/assistants/install-assistant";
+import { audienceLabel, groupsOf } from "@/components/assistants/install-assistant";
 import { TaskEventJournal, TaskEventKeyCard, TeamsDeliveryCard } from "@/components/assistants/installation-task-events";
 import { InstallationLaunches } from "@/components/assistants/installation-launches";
 import { InstallationMemory } from "@/components/assistants/installation-memory";
@@ -247,7 +247,7 @@ function Settings({ org, slug, assistant, schema }: Ref & { assistant: Assistant
       <div className="space-y-4">
         {schema && <SchemaForm schema={schema} value={config} onChange={setConfig} org={org} nestedObjects />}
         <div className="grid gap-3 md:grid-cols-3">
-          <Field label="Audience groups">{(p) => <Input {...p} value={audience} onChange={(e) => setAudience(e.target.value)} />}</Field>
+          <Field label="Audience groups" hint={`Now: ${audienceLabel(groupsOf(audience))}. Write @members for every member of the organisation.`}>{(p) => <Input {...p} value={audience} onChange={(e) => setAudience(e.target.value)} />}</Field>
           <Field label="Owner groups" hint="Changing owners is the administrator's.">
             {(p) => <Input {...p} value={owners} onChange={(e) => setOwners(e.target.value)} />}
           </Field>
