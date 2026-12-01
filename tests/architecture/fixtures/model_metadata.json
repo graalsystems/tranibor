@@ -11230,6 +11230,13 @@
     "type": "String(length=36)"
    },
    {
+    "default": null,
+    "name": "assistant_notes",
+    "nullable": true,
+    "server_default": null,
+    "type": "Text()"
+   },
+   {
     "default": "<function uuid7>",
     "name": "id",
     "nullable": false,

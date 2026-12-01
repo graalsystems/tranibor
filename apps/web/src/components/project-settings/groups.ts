@@ -50,6 +50,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       { id: "tools", label: "Tools" },
       { id: "a2a", label: "A2A" },
       { id: "knowledge-memory", label: "Knowledge & memory" },
+      { id: "ask-notes", label: "Notes for Ask" },
     ],
   },
   {
