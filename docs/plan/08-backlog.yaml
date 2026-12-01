@@ -7874,7 +7874,8 @@ stories:
     depends_on: [S89-28, S89-29, S89-43]
     acceptance:
       - "Sidecars tranibor and tranibor-outpost; first launch runs doctor, init and up and opens the console signed in; a tray; a native window with bundled assets for Connect Claude; the console origins get no IPC"
-    notes: "PLAN-2026-11-26-personal-use, phase A. apps/desktop."
+      - "The app registers the tranibor:// scheme, and only exactly tranibor://connect-claude opens the native Connect Claude window; any other URL or query is ignored, and never stored or logged"
+    notes: "PLAN-2026-11-26-personal-use, phase A. apps/desktop. The deep link is the product owner's request of 2026-11-30."
   - id: S89-49
     title: "test(desktop): the desktop app end to end in CI"
     stream: S89
@@ -7934,7 +7935,8 @@ stories:
     depends_on: [S89-15, S89-18, S89-19]
     acceptance:
       - "My runner lists instances, modes, providers announced (never a value), last seen and waiting runs; the run page shows executed_at and the credential; the administrators' page shows personal runners apart with no approve action"
-    notes: "PLAN-2026-11-26-personal-use, phase A."
+      - "My runner shows each instance as Claude connected or not connected, with the next step: the exact link tranibor://connect-claude, else the CLI command for the posture, else the docker command; the run page and the notice of a run stopped on subscription_login_required (S89-23) link to it; no page has a field for a token"
+    notes: "PLAN-2026-11-26-personal-use, phase A. Connect Claude's next step is the product owner's request of 2026-11-30."
   - id: S89-55
     title: "feat(api): a person is told when runs wait for their offline runner"
     stream: S89
@@ -8265,3 +8267,19 @@ stories:
     acceptance:
       - "A trigger bound to a chat connector opens a work item in the internal tracker and offers it to the member the proven account names; they act for nobody until they accept"
     notes: "PLAN-2026-11-26-personal-use, phase C."
+  - id: S89-88
+    title: "feat(desktop): the app enrols a runner on a hosted deployment and connects Claude, without a local stack"
+    stream: S89
+    sprint: 20
+    priority: 5
+    size: M
+    depends_on: [S89-48, S89-85, S89-86]
+    acceptance:
+      - "The desktop app's runner-only mode for a hosted deployment, with no tranibor local, compose or stack: the person gives the platform's https URL and organisation, and an http URL is refused except on the loopback"
+      - "The app runs its sidecar tranibor-outpost personal enrol --url --org --json (the device flow), shows the user code, the verification URI and the fingerprint natively, and opens /device in the system browser, where the person signs in afresh and compares the fingerprint"
+      - "Once enrolled it writes the daemon's policy (control plane and door keys from the enrolment's answer only, docker mode), starts tranibor-outpost run supervised, and shows Claude connected or not from tranibor-outpost doctor --json"
+      - "Connect Claude and the tranibor://connect-claude deep link (from the hosted console's My runner, S89-54) spawn tranibor-outpost personal login claude and write the setup token to its standard input only; the token is never typed in a page the platform serves"
+      - "contract-change: the machine-readable output of personal enrol --json, an addition with a closed schema"
+      - "Windows has no native runner (ADR 0240 §10): the mode is refused there or uses the outpost image, and the status row says which"
+      - "Invariants: enrolment by the owner only (device flow, fresh authentication, fingerprint compared by the person); no console IPC, since this mode opens no console WebView; no subscription credential on the platform side; the app runs no agent"
+    notes: "PLAN-2026-11-26-personal-use, phase C. Scenario 3, decided by the product owner on 2026-11-30: a person of an organisation, the runner on their laptop. S89-86 is what lets that runner receive runs. Its row cannot claim a run executed on a hosted deployment, nor signed builds (S89-50)."

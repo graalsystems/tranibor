@@ -301,3 +301,7 @@ runner, and for nothing else.
 - Stories S89-08, S89-18 to S89-25, S89-27, S89-33, S89-34 to S89-41 and S89-56 build it; S89-20 and S89-56 have
   landed. This record proves nothing; their tests do, and each guarantee above names the test that holds it or
   will.
+
+## Amendment, 2026-11-30: the desktop app's runner-only mode is one more way in (S89-88)
+
+§4's list of the token's entry points gains the desktop app's runner-only mode for a hosted deployment (ADR 0243, amended the same day): its native Connect Claude window, opened by the app or by the link `tranibor://connect-claude` that carries nothing, spawns `tranibor-outpost personal login claude` and writes the token to its standard input only, and still no page the platform serves has a field for it.

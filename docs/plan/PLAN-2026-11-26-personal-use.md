@@ -73,6 +73,11 @@ Everything here is community edition. Nothing reads, needs or changes the enterp
 | Phone notifications | Web Push in the browser, with a notification-only service worker |
 | Gemini | Claude only in phase A; Gemini or its successor after a spike |
 
+On 2026-11-30, for scenario 3 (a person of an organisation, the runner on their laptop), the product owner added
+that the desktop app also enrols a runner on a hosted deployment and connects Claude, with no local stack
+(S89-88), that My runner says on each instance whether Claude is connected and what to do next (S89-54), and that
+the app opens its native Connect Claude window from the exact link `tranibor://connect-claude` only (S89-48).
+
 ## 3. The architecture, in one page
 
 1. **The personal runner is a personal outpost** (ADR 0240). An outpost gains an owner; each machine is an
@@ -95,15 +100,17 @@ Everything here is community edition. Nothing reads, needs or changes the enterp
 6. **Web Push** (ADR 0194) tells the person a decision waits, straight from the installation to the push service.
 7. **Conversations run on the runner too**: one offer per turn, Claude Code with only the platform's tools.
 8. **Phase B** adds proven chat accounts and a chat door (ADR 0245) and personal notices (ADR 0246); **phase C**
-   adds the responsible person (ADR 0247) and runs their steps at their runner, under their rights (ADR 0248).
+   adds the responsible person (ADR 0247) and runs their steps at their runner, under their rights (ADR 0248);
+   that runner is enrolled on a hosted deployment with the device flow, from the daemon or from the desktop app
+   with no local stack (S89-85, S89-86, S89-88).
 
 ## 4. Invariants, each held by a test
 
 1. No subscription credential on the platform side, for runs and conversations (S89-33, S89-40, S89-20, S89-21).
 2. No platform service mounts the Docker socket in the personal posture (S89-27).
-3. A personal outpost is enrolled and approved by its owner only (S89-15).
+3. A personal outpost is enrolled and approved by its owner only (S89-15, S89-85, S89-88).
 4. A subscription serves only its work owner's runs, on the work owner's runner (S89-18, S89-66).
-5. The console in the desktop app gets no IPC (S89-48).
+5. The console in the desktop app gets no IPC (S89-48); the runner-only mode opens no console at all (S89-88).
 6. A hand-over cancels what runs for the previous holder (S89-83).
 7. Decisions are taken in a signed-in session with a fresh authentication (unchanged).
 
@@ -116,7 +123,7 @@ Everything here is community edition. Nothing reads, needs or changes the enterp
 | 2 to 6 | A | the posture and its sign-in; the personal outpost, its runs lane, executor and placement; the guards; the runner side; the relay server |
 | 7 to 10 | A | the CLI, the bundle, the starter, conversations on the runner, the relay agent, Web Push, the desktop app, the proofs (S89-32, S89-33, S89-40, S89-47) |
 | 11 to 16 | B | chat accounts, the chat door, rules, proposals, personal notices |
-| 17 to 22 | C | the responsible person and their runner |
+| 17 to 22 | C | the responsible person and their runner, enrolled on a hosted deployment, from the desktop app too (S89-88) |
 
 Stories of the agents repository carry a `PP-` heading and have no backlog entry here.
 
@@ -800,12 +807,13 @@ Phase A, wave 9, size L. Depends on: S89-28, S89-29, S89-43.
 Acceptance:
 
 - Sidecars tranibor and tranibor-outpost; first launch runs doctor, init and up and opens the console signed in; a tray; a native window with bundled assets for Connect Claude; the console origins get no IPC
+- The app registers the tranibor:// scheme, and only exactly tranibor://connect-claude opens the native Connect Claude window; any other URL or query is ignored, and never stored or logged
 
 Where: `apps/desktop/src-tauri/src/main.rs`, `apps/desktop/src-tauri/capabilities/default.json`.
 
 The test that fails without it: `apps/desktop/src-tauri/tests/supervisor.rs`.
 
-apps/desktop.
+apps/desktop. The deep link is the product owner's request of 2026-11-30.
 
 ### S89-49 · test(desktop): the desktop app end to end in CI
 
@@ -878,10 +886,13 @@ Phase A, wave 7, size M. Depends on: S89-15, S89-18, S89-19.
 Acceptance:
 
 - My runner lists instances, modes, providers announced (never a value), last seen and waiting runs; the run page shows executed_at and the credential; the administrators' page shows personal runners apart with no approve action
+- My runner shows each instance as Claude connected or not connected, with the next step: the exact link tranibor://connect-claude, else the CLI command for the posture, else the docker command; the run page and the notice of a run stopped on subscription_login_required (S89-23) link to it; no page has a field for a token
 
 Where: `apps/web/src/app/me/runners/page.tsx`.
 
 The test that fails without it: `apps/web/tests/my-runners.test.tsx`.
+
+Connect Claude's next step is the product owner's request of 2026-11-30.
 
 ### S89-55 · feat(api): a person is told when runs wait for their offline runner
 
@@ -1306,3 +1317,23 @@ Acceptance:
 Where: `apps/api/src/tranibor_api/services/triggers.py`.
 
 The test that fails without it: `apps/api/tests/test_triggers_from_chat.py`.
+
+### S89-88 · feat(desktop): the app enrols a runner on a hosted deployment and connects Claude, without a local stack
+
+Phase C, wave 20, size M. Depends on: S89-48, S89-85, S89-86.
+
+Acceptance:
+
+- The desktop app's runner-only mode for a hosted deployment, with no tranibor local, compose or stack: the person gives the platform's https URL and organisation, and an http URL is refused except on the loopback
+- The app runs its sidecar tranibor-outpost personal enrol --url --org --json (the device flow), shows the user code, the verification URI and the fingerprint natively, and opens /device in the system browser, where the person signs in afresh and compares the fingerprint
+- Once enrolled it writes the daemon's policy (control plane and door keys from the enrolment's answer only, docker mode), starts tranibor-outpost run supervised, and shows Claude connected or not from tranibor-outpost doctor --json
+- Connect Claude and the tranibor://connect-claude deep link (from the hosted console's My runner, S89-54) spawn tranibor-outpost personal login claude and write the setup token to its standard input only; the token is never typed in a page the platform serves
+- contract-change: the machine-readable output of personal enrol --json, an addition with a closed schema
+- Windows has no native runner (ADR 0240 §10): the mode is refused there or uses the outpost image, and the status row says which
+- Invariants: enrolment by the owner only (device flow, fresh authentication, fingerprint compared by the person); no console IPC, since this mode opens no console WebView; no subscription credential on the platform side; the app runs no agent
+
+Where: `apps/desktop/src-tauri/src/runner_only.rs`, `packages/outpost/src/tranibor_outpost/cli.py`, `packages/contracts/schemas/outpost-personal-enrol.schema.json`.
+
+The test that fails without it: `apps/desktop/src-tauri/tests/runner_only.rs` (a fake outpost sidecar records argv, environment and standard input: no tranibor sidecar and no docker or compose argv; an http URL refused except on the loopback; the policy pins the keys of the enrol output; a canary token on standard input only, absent from the log, the settings and the data directory).
+
+Scenario 3, decided by the product owner on 2026-11-30: a person of an organisation, the runner on their laptop. S89-86 is what lets that runner receive runs. Its row cannot claim a run executed on a hosted deployment, nor signed builds (S89-50).
