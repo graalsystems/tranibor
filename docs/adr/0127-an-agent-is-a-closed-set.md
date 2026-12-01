@@ -1,5 +1,7 @@
 # 0127 — An agent is a closed set: instructions, model, tools, knowledge, memory
 
+> **Amended by [ADR 0238](0238-the-house-assistant-reads-what-its-person-may-read-and-the-web-when-allowed.md)** (2026-11-30): `tools.web` is available to conversation turns.
+
 - **Status**: proposed, 2026-11-09, by the product owner's request of that day — contract S60-01;
   implemented by S60-02 (runs), S60-03 (console), S60-04 (catalogue and templates), S60-05
   (publication). Amends [ADR 0033](0033-agent-registry-and-skill-library.md) §2 (the project only
