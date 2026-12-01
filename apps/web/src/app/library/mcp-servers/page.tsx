@@ -17,7 +17,8 @@ import { bodyOfDrafts, EMPTY_DRAFT, problemOfDraft, SecretField, type SecretDraf
 import { Alert, Badge, Button, ReadState, ErrorNote, Input } from "@/components/ui";
 import { OrgPageHeader } from "@/components/org-page-header";
 import { api } from "@/lib/api";
-import { categoriesOf, NO_FILTERS, stars, type CatalogueFilters } from "@/lib/catalogue";
+import { categoriesOf, NO_FILTERS, projectsLabel, stars, type CatalogueFilters } from "@/lib/catalogue";
+import { someOf } from "@/lib/format";
 import { authLabel, filterMcpEntries, hostOf, routesOf, whyNotInstallable } from "@/lib/mcp-catalogue";
 import { SERVER_PATTERN } from "@/lib/mcp-gateway";
 import { useSession } from "@/lib/session";
@@ -122,6 +123,7 @@ function Entry({
   // The server decides what the caller may do and says why not (ADR 0074); the entry's own limits
   // (OAuth, local process) come second.
   const why = entry.can.install ? whyNotInstallable(entry) : (entry.cannot_reason ?? whyNotInstallable(entry));
+  const selected = (entry.enablement ?? []).filter((item) => item.availability === "selected_projects");
   const host = hostOf(entry);
   const routes = routesOf(entry);
   return (
@@ -174,13 +176,11 @@ function Entry({
             {entry.state === "installed" ? "Install again" : "Install"}
           </Button>
           {entry.can.enable_projects.length > 0 &&
-            (entry.enablement ?? [])
-              .filter((item) => item.availability === "selected_projects")
-              .map((item) => (
-                <Button key={item.connector} size="sm" onClick={() => onProjects(item)}>
-                  Projects…
-                </Button>
-              ))}
+            selected.map((item) => (
+              <Button key={item.connector} size="sm" onClick={() => onProjects(item)}>
+                {projectsLabel(item.connector, selected.length)}
+              </Button>
+            ))}
           {why && (
             <p id={`why-${entry.id}`} className="text-xs text-ink-muted">
               {why}
@@ -196,7 +196,7 @@ function Entry({
 function where(item: ConnectorEnablement): string {
   if (item.availability === "all_projects") return "on for every project";
   if (item.enabled_projects.length === 0) return "on in no project yet";
-  return `on in ${item.enabled_projects.join(", ")}`;
+  return `on in ${someOf(item.enabled_projects)}`;
 }
 
 /** The install body's secret: a typed value to seal, or a reference; never both, never an empty field. */

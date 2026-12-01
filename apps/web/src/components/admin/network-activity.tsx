@@ -6,7 +6,7 @@ import { useState } from "react";
 import { Badge, Card, Empty, ReadState, Select, TBody, TD, TH, THead, TR, Table } from "@/components/ui";
 import type { Tone } from "@/components/ui";
 import { api } from "@/lib/api";
-import { relative } from "@/lib/format";
+import { relative, someOf } from "@/lib/format";
 
 const LAYERS: Record<string, string> = {
   proxy: "Egress proxy",
@@ -78,7 +78,9 @@ export function NetworkActivityCard({ org }: { org: string }) {
                     <TD className="text-xs text-ink-muted">{row.reason || "—"}</TD>
                     <TD align="right">{row.count}</TD>
                     <TD align="right">{row.runs}</TD>
-                    <TD className="text-xs">{row.projects.join(", ") || "—"}</TD>
+                    <TD className="text-xs" title={row.projects.join(", ") || undefined}>
+                      {someOf(row.projects) || "—"}
+                    </TD>
                     <TD className="text-xs">{relative(row.last_at)}</TD>
                   </TR>
                 ))}

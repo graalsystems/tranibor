@@ -3,7 +3,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import OrgConnectorsPage from "@/app/admin/connectors/page";
 import { deliveryRows, groupConnectors } from "@/components/org-connectors";
-import { ApiError } from "@/lib/api";
+import { ApiError, api } from "@/lib/api";
 import { kindLabel } from "@/lib/connector-kinds";
 import type { ConnectorDto, ConnectorType, OrgConnector } from "@/lib/types";
 
@@ -132,6 +132,21 @@ describe("the connectors, sorted by what they are (S21-04)", () => {
     expect(screen.getByText(/Connectors this organisation has installed/)).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Project delivery tools — configured in each project" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Declare a connector" })).toBeInTheDocument();
+  });
+
+  it("a connector on in many selected projects names three at most, all of them in its title", async () => {
+    vi.mocked(api.orgConnectors).mockResolvedValueOnce({
+      items: [{ ...annuaire, availability: "selected_projects", enabled_projects: ["alpha", "bravo", "charlie", "delta"] } as OrgConnector],
+      meta: { has_more: false, next_cursor: null },
+    } as never);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <OrgConnectorsPage />
+      </QueryClientProvider>,
+    );
+    const note = await screen.findByTestId("on-in-entra-acme");
+    expect(note).toHaveTextContent("on in alpha, bravo and 2 more");
+    expect(note).toHaveAttribute("title", "alpha, bravo, charlie, delta");
   });
 
   it("a source's link marks a business system's card too (?connector=), not only an MCP server's", async () => {

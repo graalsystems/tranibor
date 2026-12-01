@@ -2689,7 +2689,8 @@ const CONFIGURED_IN: Record<string, string[]> = {
 
 /** The connector catalogue (ADR 0074) as the API answers the demo's administrator. */
 export function connectorCatalogue(): ConnectorCatalogue {
-  const types = [...connectorTypes, { kind: "mcp", type: "mcp", display: "MCP server", config_schema: objet({}), capabilities: ["mcp"], secret_fields: ["token"] }];
+  // The registry already offers `mcp/mcp`: the API lists each type once, and so does the demo.
+  const types = connectorTypes;
   const entries = types
     .filter((t) => !["runtime", "gateway", "memory"].includes(t.kind))
     .map((t) => {
