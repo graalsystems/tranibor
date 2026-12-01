@@ -96,6 +96,7 @@ describe("the builder's rules", () => {
   it("a knowledge base says who it is served to", () => {
     expect(servedTo(BASES[1]!)).toBe("every project of the organisation");
     expect(servedTo({ ...BASES[0]!, scope: "groups", groups: ["network"] })).toBe("the projects of network");
+    expect(servedTo({ ...BASES[0]!, scope: "projects", projects: ["alpha", "bravo", "charlie", "delta", "echo"] })).toBe("projects alpha, bravo and 3 more");
     expect(cleanSpec({}).memory).toBe("project");
     expect(cleanSpec({}).memories).toEqual([{ scope: "project", slug: "shared", mode: "write" }]);
     // A version that still says `memory: agent` is sent as its explicit list, the legacy field back at its default.

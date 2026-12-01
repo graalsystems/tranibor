@@ -75,6 +75,7 @@ from .conversation_turns import (
     compress_history,
     compression_threshold,
     forget_turn,
+    is_quoted,
     refuse_if_not_allowed,
     register_turn,
     retention_until,
@@ -399,9 +400,16 @@ async def _settle_turn(
         )
 
 
-async def delete_conversation(session: AsyncSession, record: AgentSessionRecord) -> None:
-    """Erases the conversation and its transcript. Its ledger lines stay (the money was spent) and lose
-    their `session_id`, as the foreign key's `SET NULL` says; done here too for a database without it."""
+async def delete_conversation(
+    session: AsyncSession, record: AgentSessionRecord, principal: Principal | None = None
+) -> None:
+    """Erases the conversation and its transcript, and the files given to it (documents, chunks, rows: one
+    audit row per file, S63-69). Its ledger lines stay (the money was spent) and lose their `session_id`, as
+    the foreign key's `SET NULL` says; done here too for a database without it. `principal` is `None` when
+    the retention loop erases it."""
+    from .discussion_files import erase_all
+
+    await erase_all(session, record, principal, why="conversation deleted" if principal else "retention")
     await session.execute(
         update(CostLedger).where(CostLedger.session_id == record.id).values(session_id=None)
     )
@@ -429,11 +437,12 @@ def summary_of(record: AgentSessionRecord) -> ConversationSummary:
 
 
 def conversation_of(record: AgentSessionRecord) -> Conversation:
-    """The summary and what was said: the system message and the tool traffic stay out."""
+    """The summary and what was said: the system message, the tool traffic and the third-party text quoted as
+    data (S63-75) stay out."""
     said = [
         ConversationMessage(role=m["role"], content=str(m["content"]))
         for m in [*(record.archived_messages or []), *(record.messages or [])]
-        if m.get("role") in ("user", "assistant") and m.get("content")
+        if m.get("role") in ("user", "assistant") and m.get("content") and not is_quoted(m)
     ]
     return Conversation(**summary_of(record).model_dump(), context=record.context, messages=said)
 

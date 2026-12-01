@@ -270,6 +270,45 @@ describe("rights and per-project enablement (ADR 0074)", () => {
     overrides.clear();
   });
 
+  it("an entry on in many projects names three at most, and its panel sorts, counts and filters them", async () => {
+    const many = Array.from({ length: 9 }, (_, i) => `p-${i + 1}`).reverse();
+    overrides.set("github", {
+      state: "installed",
+      installed_as: ["github"],
+      can: { install: true, configure_projects: [], enable_projects: many },
+      enablement: [{ connector: "github", availability: "selected_projects", enabled_projects: ["p-1", "p-2", "p-3", "p-4"] }],
+    });
+    page();
+    expect(await screen.findByTestId("enablement-github")).toHaveTextContent("on in p-1, p-2 and 2 more");
+    fireEvent.click(within(screen.getByTestId("entry-github")).getByRole("button", { name: "Projects…" }));
+    const drawer = screen.getByRole("dialog");
+    expect(within(drawer).getByTestId("enablement-count")).toHaveTextContent("On in 4 of the 9 projects you can switch.");
+    expect(within(drawer).getAllByRole("checkbox").map((box) => box.closest("label")?.textContent)).toEqual(
+      ["p-1", "p-2", "p-3", "p-4", "p-5", "p-6", "p-7", "p-8", "p-9"],
+    );
+    fireEvent.change(within(drawer).getByLabelText("Filter projects"), { target: { value: "p-7" } });
+    expect(within(drawer).getAllByRole("checkbox")).toHaveLength(1);
+    overrides.clear();
+  });
+
+  it("two installations of one entry name their own Projects… button", async () => {
+    overrides.set("github", {
+      state: "installed",
+      installed_as: ["github", "github-eu"],
+      can: { install: true, configure_projects: [], enable_projects: ["billing-api"] },
+      enablement: [
+        { connector: "github", availability: "selected_projects", enabled_projects: [] },
+        { connector: "github-eu", availability: "selected_projects", enabled_projects: [] },
+      ],
+    });
+    page();
+    const github = await screen.findByTestId("entry-github");
+    expect(within(github).getByRole("button", { name: "Projects of github…" })).toBeInTheDocument();
+    expect(within(github).getByRole("button", { name: "Projects of github-eu…" })).toBeInTheDocument();
+    expect(within(github).queryByRole("button", { name: "Projects…" })).toBeNull();
+    overrides.clear();
+  });
+
   it("an entry on for every project says so", async () => {
     overrides.set("github", { state: "installed", enablement: [{ connector: "github", availability: "all_projects", enabled_projects: [] }] });
     page();

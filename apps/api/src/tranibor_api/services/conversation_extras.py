@@ -27,6 +27,8 @@ class ConversationExtras:
     tasks: dict[str, LoopTool] = field(default_factory=dict)
     #: `launch__<name>` and `launch_status` (ADR 0158), when the installation binds launches.
     launches: dict[str, LoopTool] = field(default_factory=dict)
+    #: base id -> the documents of it this conversation may read: the person's discussion files (S63-69).
+    restrict: dict[str, set[str]] = field(default_factory=dict)
     #: `propose_item_action` and `save_to_ticket` (S63-62): proposals on the platform's own work items.
     platform: dict[str, LoopTool] = field(default_factory=dict)
 
@@ -80,7 +82,7 @@ class ConversationExtras:
         from .conversation_signals import note_citations
 
         cited: list[dict[str, str]] = []
-        text = await serve(session, self.knowledge, name, arguments, cited)
+        text = await serve(session, self.knowledge, name, arguments, cited, self.restrict)
         await note_citations(session, self.record, cited)
         return text
 
@@ -101,10 +103,19 @@ async def conversation_extras(
 
     extras.launches = await offered_launches(session, record)
     from .conversation_platform import offered as offered_platform
+    from .conversation_work_items import offered as offered_work_item
 
-    extras.platform = offered_platform(record)
+    extras.platform = {**offered_platform(record), **await offered_work_item(session, record)}
     # S63-05: an assistant's conversation reads the knowledge of its installation, and of no other.
     extras.knowledge = list(await installation_bases(session, record))
+    from .discussion_files import restriction
+
+    held = await restriction(session, record)
+    if held is not None:
+        # S63-69: this discussion's files, through the same tools, and no other document of the person's base.
+        base, documents = held
+        extras.knowledge.append(base)
+        extras.restrict[base.id] = documents
     if extras.knowledge:
         with_citation_rule(messages)
     spaces = await conversation_spaces(session, record)
