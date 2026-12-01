@@ -139,7 +139,12 @@ async def list_work_items(
     state: Annotated[str | None, Query()] = None,
     size: Annotated[str | None, Query()] = None,
     q: Annotated[str | None, Query()] = None,
+    responsible: Annotated[str | None, Query(min_length=1, max_length=64)] = None,
 ) -> WorkItemPage:
+    if responsible is not None:
+        # Declared by the contract (ADR 0247 §11), served by S89-80: a Mine view answered with every work
+        # item would be wrong, so the filter is refused until then.
+        raise unprocessable("the `responsible` filter is not served yet: list without it")
     # A trial's work item (S32-03) belongs to no workflow: the board and the inbox do not list it,
     # unless it is asked for by its state.
     query = select(WorkItem).where(WorkItem.project_id == ctx.id)

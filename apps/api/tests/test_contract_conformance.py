@@ -13,11 +13,35 @@ PREFIX = "/api/v1"
 CONTRACT_ONLY: dict[str, str] = {
     # S89-08 (ADR 0240 §11): a runner-placed turn's answer, streamed from its deltas.
     "postAgentSessionTurnDeltas": "S89-37",
+    # S89-75 (ADR 0247, Consequences): a work item's responsible person, its gestures and its history.
+    "claimWorkItem": "S89-76",
+    "offerWorkItem": "S89-76",
+    "acceptWorkItem": "S89-76",
+    "refuseWorkItem": "S89-76",
+    "releaseWorkItem": "S89-76",
+    "listWorkItemResponsibility": "S89-76",
+    "listMyWorkItems": "S89-80",
 }
 CONTRACT_ONLY_PATHS: set[str] = {
     "/internal/agent-sessions/{id}/turns/{turn_id}/deltas",
+    "/work-items/{id}/responsible/claim",
+    "/work-items/{id}/responsible/offer",
+    "/work-items/{id}/responsible/accept",
+    "/work-items/{id}/responsible/refuse",
+    "/work-items/{id}/responsible/release",
+    "/work-items/{id}/responsibility",
+    "/me/work-items",
 }
 VERBS = {"get", "post", "put", "patch", "delete"}
+#: Contract-first for an input (ADR 0001): a body property or a query parameter the contract declares on an
+#: operation the API already serves, before the API honours it. Until the story named serves it, the API
+#: refuses it (422) rather than ignore it: a creation that names a holder is not filed with nobody holding
+#: it, and a board asked for its Mine view is not answered with every work item. That story removes the entry
+#: and the refusal (`test_work_item_responsible.py::test_a_declared_input_is_refused_until_it_is_served`).
+CONTRACT_ONLY_INPUTS: dict[tuple[str, str], str] = {
+    ("createWorkItem", "responsible"): "S89-77",
+    ("listWorkItems", "responsible"): "S89-80",
+}
 
 
 def _absent_plugins() -> set[str]:
@@ -96,6 +120,29 @@ async def test_operation_ids_match_contract(app: Any) -> None:
     )
     served = sorted(set(CONTRACT_ONLY) & implemented)
     assert not served, f"served now, remove from CONTRACT_ONLY: {served}"
+
+
+def test_each_input_declared_before_it_is_served_is_the_contract_s() -> None:
+    """`CONTRACT_ONLY_INPUTS` names a query parameter or a body property the contract declares, optional, on
+    an operation the API serves: a stale or misspelt entry would excuse nothing."""
+    spec = contracts.load_openapi()
+    schemas = spec["components"]["schemas"]
+    operations = {
+        op["operationId"]: op for item in spec["paths"].values() for verb, op in item.items() if verb in VERBS
+    }
+    for (operation_id, name), story in CONTRACT_ONLY_INPUTS.items():
+        assert operation_id in operations and operation_id not in CONTRACT_ONLY, (operation_id, story)
+        operation = operations[operation_id]
+        queried = {p.get("name"): p for p in operation.get("parameters", []) if p.get("in") == "query"}
+        body = (
+            operation.get("requestBody", {}).get("content", {}).get("application/json", {}).get("schema", {})
+        )
+        schema = schemas[body["$ref"].rsplit("/", 1)[-1]] if "$ref" in body else body
+        if name in queried:
+            assert not queried[name].get("required"), (operation_id, name)
+        else:
+            assert name in schema.get("properties", {}), f"{operation_id} declares no `{name}` ({story})"
+            assert name not in schema.get("required", []), (operation_id, name)
 
 
 async def test_health_endpoints(client: Any) -> None:

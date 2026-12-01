@@ -16519,6 +16519,14 @@
  "work_item_responsibility": {
   "checks": [
    [
+    "ck_work_item_responsibility_accepted_by_self",
+    "coalesce(state, '') <> 'accepted' OR (by_user_id IS NOT NULL AND by_user_id = to_user_id AND via IN ('cookie', 'frame', 'surface'))"
+   ],
+   [
+    "ck_work_item_responsibility_named_source",
+    "(to_user_id IS NULL) = (source IS NULL)"
+   ],
+   [
     "ck_work_item_responsibility_named_state",
     "(to_user_id IS NULL) = (state IS NULL)"
    ],

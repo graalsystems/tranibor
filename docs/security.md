@@ -626,7 +626,13 @@ their id, e-mail and display name, whether the item is only `offered` to them or
 when, and the door or the gesture that named them (`source`). A page of work items reads its holders in one
 query; a holder the caller cannot see is served by id alone, and a redacted entry names nobody. Every change
 of holder is kept in `work_item_responsibility`, under forced row-level security keyed on the project as
-`work_items` is, where the API's role may read and insert and holds no policy to update or delete
+`work_items` is, where the API's role may read and insert and holds no policy to update or delete; a row must
+name a work item of its own project. The database keeps it as written, as it keeps the audit chain: `UPDATE`
+and `TRUNCATE` are revoked from every role, the table's owner included, and a trigger refuses an update or a
+delete even to an owner that lifted the forced row-level security, letting through only the cascade of a work
+item's or a project's deletion. Checks keep a holder whole (named with its state, date and source, or not at
+all) and an acceptance the person's own: a row that gives `accepted` was made by the person who holds the item
+after it, through a person session (`cookie`, `frame` or `surface`), never through a token or by the system
 (`apps/api/tests/test_work_item_responsible.py`). Nothing changes `initiated_by`, and the responsible person
 changes no run. Claiming, handing over, accepting and releasing come with S89-76, each audited
 `workitem.responsible.<gesture>` and emitting `tranibor.workitem.responsible_changed`. A tracker only ever

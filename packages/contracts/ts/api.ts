@@ -4776,6 +4776,8 @@ export type WorkItemCreate = {
   };
   /** The most this work item may spend, in USD. Only tightens the workflow's `budget.ticket_usd` and the policy's ticket budget; wider is 422 (ADR 0047). */
   budget_usd?: number | null;
+  /** Who holds the work item at birth (ADR 0247 §7): `me`, the creator, `accepted` from their own person session and only `offered` from a token; a member's e-mail, `offered` to them; nothing, nobody (the default in a shared project). An address that names nobody who may hold the item is 422 `cannot_hold`, and nothing is created. */
+  responsible?: string | null;
 };
 
 export type WorkItemUpdate = {
@@ -5722,6 +5724,59 @@ export type Responsible = {
   since: string;
   /** The door or the gesture that named them: `door` at birth through the console, REST, MCP or a personal space; `launch` and `event` for a confirmed launch or event proposal; `trigger` for an HTTP trigger's pointer; `tracker` for a forge assignee with a proven link; `claim`, `handover` and `assign` for the gestures. */
   source: "door" | "claim" | "handover" | "assign" | "tracker" | "trigger" | "launch" | "event";
+  /** False when the holder no longer meets the conditions of ADR 0247 §3 (a person who is a member, holds `item:control` in the project and reads the item; in a personal space, its owner): they count as nobody until the item is released or reassigned, and the item page says "held by <person>, who can no longer hold it". Absent where it is not read. */
+  can_hold?: boolean;
+};
+
+/** A person a change of holder names (ADR 0247 §5). */
+export type ResponsibilityPerson = {
+  user_id: string;
+  /** Null when the person is not visible to the caller: their id is served, never another organisation's address. */
+  email: string | null;
+  /** Null when `email` is. */
+  display_name: string | null;
+};
+
+/** One change of a work item's holder (ADR 0247 §5), as the history keeps it: never updated, never deleted but with its work item. */
+export type WorkItemResponsibilityChange = {
+  /** The change's id: the reference of an `item_offered` entry and notice (ADR 0246). */
+  id: string;
+  work_item_id: string;
+  /** The holder before the change; null when nobody held it. */
+  from: ResponsibilityPerson | null;
+  /** The holder after the change; null when nobody holds it (a refusal, a release). */
+  to: ResponsibilityPerson | null;
+  /** The state the change gave; null exactly when nobody holds the item after it. `accepted` is always the holder's own gesture, from their own session (§2). */
+  state: "offered" | "accepted" | null;
+  /** A gesture of §4, or `birth` when a door named the holder as the work item was created (§7, §8). */
+  gesture: "birth" | "claim" | "handover" | "assign" | "accept" | "refuse" | "release";
+  /** The source the change gave the holder (`Responsible.source`); null when nobody holds the item after it. */
+  source: "door" | "claim" | "handover" | "assign" | "tracker" | "trigger" | "launch" | "event" | null;
+  /** Why, in the words of whoever made the change; never in the event. */
+  reason: string | null;
+  /** Who made the change; null for the system (a door, a tracker, a membership change). */
+  by: ResponsibilityPerson | null;
+  /** The credential the change came through: `cookie`, `frame` or `surface` for a person session, a token's kind, or `system`. */
+  via: string;
+  at: string;
+};
+
+export type WorkItemResponsibilityPage = {
+  items: Array<WorkItemResponsibilityChange>;
+  meta: PageMeta;
+};
+
+/** A hand-over or an assignment (ADR 0247 §4): to whom, and why. */
+export type WorkItemOffer = {
+  /** The person offered the work item: a member's e-mail or user id. */
+  to: string;
+  /** Kept in the history and the audit, never in the event (ADR 0247 §5). */
+  reason: string;
+};
+
+/** Why a work item is refused or released (ADR 0247 §4): optional for its holder, asked of anyone else who releases it. */
+export type WorkItemResponsibilityReason = {
+  reason?: string | null;
 };
 
 export type Totals = {
@@ -6497,9 +6552,9 @@ export type AssistantStop = {
 
 /** One thing that waits for the caller (ADR 0154 §4, G8). */
 export type PendingItem = {
-  /** `human_step`: a workflow's human request. `governed_action`: an action waiting for an approver. `conversation_action`: a write an assistant proposed. `launch`: the start of a workflow an assistant proposed (ADR 0158). */
-  kind: "human_step" | "governed_action" | "conversation_action" | "launch";
-  /** the request's, the action's or the proposal's id */
+  /** `human_step`: a workflow's human request. `governed_action`: an action waiting for an approver. `conversation_action`: a write an assistant proposed. `launch`: the start of a workflow an assistant proposed (ADR 0158). `item_offered`: a work item offered to the caller, which they accept or refuse (ADR 0247 §11). */
+  kind: "human_step" | "governed_action" | "conversation_action" | "launch" | "item_offered";
+  /** the request's, the action's or the proposal's id; for `item_offered`, the responsibility history entry's (ADR 0246) */
   id: string;
   /** one line saying what is asked */
   what: string;
@@ -7200,6 +7255,7 @@ export interface Operations {
   reason?: string;
 }; response: void };
   acceptAgentFeedbackCandidate: { method: "POST"; path: "/orgs/{org}/agents/{slug}/feedback-candidates/{candidate_id}/accept"; body: ConversationCandidateAccept; response: ConversationCandidate };
+  acceptWorkItem: { method: "POST"; path: "/work-items/{id}/responsible/accept"; body: never; response: WorkItem };
   acknowledgeBudgetAlert: { method: "POST"; path: "/orgs/{org}/budget-alerts/{alert_id}/acknowledge"; body: never; response: BudgetAlert };
   addMember: { method: "POST"; path: "/orgs/{org}/members"; body: MembershipUpsert; response: Membership };
   addModelCatalogueEntry: { method: "POST"; path: "/orgs/{org}/models"; body: ModelCatalogueEntryCreate; response: ModelCatalogueEntry };
@@ -7251,6 +7307,7 @@ export interface Operations {
   changeAgentScope: { method: "POST"; path: "/orgs/{org}/agents/{slug}/scope"; body: AgentScopeChange; response: Agent };
   checkOrgEgress: { method: "POST"; path: "/orgs/{org}/egress/check"; body: EgressCheck; response: EgressCheckResult };
   checkSkillUpdate: { method: "GET"; path: "/orgs/{org}/skills/{slug}/update"; body: never; response: SkillUpdate };
+  claimWorkItem: { method: "POST"; path: "/work-items/{id}/responsible/claim"; body: never; response: WorkItem };
   clearConnectorSecret: { method: "DELETE"; path: "/projects/{id}/connectors/{kind}/secrets/{field}"; body: never; response: Connector };
   clearOrgConnectorSecret: { method: "DELETE"; path: "/orgs/{org}/connectors/{name}/secrets/{field}"; body: never; response: OrgConnector };
   closeAgentSession: { method: "DELETE"; path: "/orgs/{org}/agent-sessions/{session_id}"; body: never; response: void };
@@ -7594,6 +7651,7 @@ export interface Operations {
   listMyRunners: { method: "GET"; path: "/me/runners"; body: never; response: PersonalRunnerList };
   listMySessions: { method: "GET"; path: "/me/sessions"; body: never; response: BrowserSessionPage };
   listMyTokens: { method: "GET"; path: "/me/tokens"; body: never; response: ApiTokenPage };
+  listMyWorkItems: { method: "GET"; path: "/me/work-items"; body: never; response: WorkItemPage };
   listOrgActions: { method: "GET"; path: "/orgs/{org}/actions"; body: never; response: ActionPage };
   listOrgActivity: { method: "GET"; path: "/orgs/{org}/activity"; body: never; response: ActivityList };
   listOrgAgentCredentials: { method: "GET"; path: "/orgs/{org}/agent-credentials"; body: never; response: AgentCredentialPage };
@@ -7635,6 +7693,7 @@ export interface Operations {
   listTriggers: { method: "GET"; path: "/projects/{id}/triggers"; body: never; response: TriggerPage };
   listUsableModels: { method: "GET"; path: "/orgs/{org}/models/usable"; body: never; response: UsableModelPage };
   listWorkItemArtifacts: { method: "GET"; path: "/work-items/{id}/artifacts"; body: never; response: ArtifactPage };
+  listWorkItemResponsibility: { method: "GET"; path: "/work-items/{id}/responsibility"; body: never; response: WorkItemResponsibilityPage };
   listWorkItems: { method: "GET"; path: "/projects/{id}/work-items"; body: never; response: WorkItemPage };
   listWorkflowAgents: { method: "GET"; path: "/projects/{id}/workflow-agents"; body: never; response: WorkflowAgentPage };
   listWorkflowCatalogue: { method: "GET"; path: "/orgs/{org}/workflow-catalogue"; body: never; response: WorkflowCatalogueEntryPage };
@@ -7644,6 +7703,7 @@ export interface Operations {
   mintMyEmbedToken: { method: "POST"; path: "/me/assistants/{org}/{slug}/embed-token"; body: never; response: EmbedToken };
   nextAgentSessionSocketFrames: { method: "GET"; path: "/internal/agent-sessions/{id}/socket/next"; body: never; response: AgentSessionSocketNext };
   nextAgentSessionTurn: { method: "GET"; path: "/internal/agent-sessions/{id}/turns/next"; body: never; response: AgentSessionTurn };
+  offerWorkItem: { method: "POST"; path: "/work-items/{id}/responsible/offer"; body: WorkItemOffer; response: WorkItem };
   openMyAssistantConversation: { method: "POST"; path: "/me/assistants/{org}/{slug}/conversations"; body: AssistantConversationOpen; response: Conversation };
   pauseMyRunner: { method: "POST"; path: "/me/runners/{org}/pause"; body: never; response: PersonalRunner };
   pauseOutpost: { method: "POST"; path: "/orgs/{org}/outposts/{slug}/pause"; body: never; response: Outpost };
@@ -7713,6 +7773,7 @@ export interface Operations {
   refreshGitHubInstallations: { method: "POST"; path: "/orgs/{org}/github/refresh"; body: never; response: GitHubAppStatus };
   refuseMyConversationAction: { method: "POST"; path: "/me/conversations/{conversation_id}/actions/{action_id}/refuse"; body: ConversationActionRefusal; response: ConversationAction };
   refuseOrgEgressRequest: { method: "POST"; path: "/orgs/{org}/egress/requests/{rule_id}/refuse"; body: EgressDecision; response: EgressRule };
+  refuseWorkItem: { method: "POST"; path: "/work-items/{id}/responsible/refuse"; body: WorkItemResponsibilityReason; response: WorkItem };
   registerMyPasskey: { method: "POST"; path: "/me/passkeys"; body: PasskeyRegistration; response: Passkey };
   reimportMemory: { method: "POST"; path: "/projects/{id}/memory/reimport"; body: {
   sources?: Array<string>;
@@ -7722,6 +7783,7 @@ export interface Operations {
   relaxProjectOperation: { method: "DELETE"; path: "/projects/{id}/operations/{connector}/{operation}"; body: never; response: void };
   releaseAgentVersion: { method: "POST"; path: "/orgs/{org}/agents/{slug}/releases"; body: AgentReleaseCreate; response: AgentRelease };
   releaseOrgAlias: { method: "DELETE"; path: "/orgs/{org}/aliases/{alias}"; body: never; response: void };
+  releaseWorkItem: { method: "POST"; path: "/work-items/{id}/responsible/release"; body: WorkItemResponsibilityReason; response: WorkItem };
   remoteCredentialCallback: { method: "GET"; path: "/remote-credentials/oauth/callback"; body: never; response: void };
   removeMachineAccount: { method: "DELETE"; path: "/projects/{id}/machine-accounts/{slug}"; body: never; response: void };
   removeMember: { method: "DELETE"; path: "/orgs/{org}/members/{user_id}"; body: never; response: void };

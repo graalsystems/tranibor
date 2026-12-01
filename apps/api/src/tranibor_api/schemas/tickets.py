@@ -9,7 +9,7 @@ from typing import Any, Literal
 from pydantic import ConfigDict, Field
 from tranibor_contracts import Artifact, StageResult
 
-from .base import Dto, PageMeta
+from .base import Dto, PageMeta, absent
 
 
 class WorkItemCreate(Dto):
@@ -30,6 +30,9 @@ class WorkItemCreate(Dto):
     #: The most this work item may spend, in USD (S27-06, ADR 0047). It may only tighten the
     #: workflow's `budget.ticket_usd` and the policy's ticket budget: wider is refused (422).
     budget_usd: float | None = Field(default=None, gt=0)
+    #: Who holds the work item at birth (ADR 0247 §7): `me` or a member's e-mail; `None` names nobody.
+    #: Declared by the contract before it is served: `create_work_item` refuses one until S89-77 sets it.
+    responsible: str | None = Field(default=None, min_length=1, max_length=320)
 
 
 class WorkItemUpdate(Dto):
@@ -168,6 +171,9 @@ class ResponsibleDto(Dto):
     since: datetime
     #: The door or the gesture that named them (`RESPONSIBLE_SOURCES` of the model).
     source: Literal["door", "claim", "handover", "assign", "tracker", "trigger", "launch", "event"]
+    #: False when the holder no longer meets ADR 0247 §3's conditions. Left out of the answer until it is
+    #: read (an addition to the contract, ADR 0168): no route reads it yet (S89-76, S89-80).
+    can_hold: bool | None = Field(default=None, exclude_if=absent)
 
 
 class WorkItemDto(Dto):

@@ -1089,13 +1089,14 @@ def test_the_developer_surfaces_read_what_the_door_reads_and_what_waits_for_the_
     assert events["operationId"] == "followMyConversationTurn"
     assert {p["name"] for p in events["parameters"]} == {"after_seq", "Last-Event-ID"}
     assert "text/event-stream" in events["responses"]["200"]["content"]
-    # G8: what waits, four kinds, each with its decision route.
+    # G8: what waits, four kinds, each with its decision route; and a work item offered (ADR 0247 §11).
     pending = schemas["PendingItem"]
     assert pending["properties"]["kind"]["enum"] == [
         "human_step",
         "governed_action",
         "conversation_action",
         "launch",
+        "item_offered",
     ]
     assert {"what", "where", "since", "decision"} <= set(pending["required"])
     assert spec["paths"]["/me/pending"]["get"]["operationId"] == "listMyPending"

@@ -36,6 +36,9 @@ RESPONSIBLE_SOURCES = ("door", "claim", "handover", "assign", "tracker", "trigge
 #: or `birth` when a door names the holder as the work item is created. Not a database check: the history
 #: is not served yet (S89-76), and a later gesture is a new value, not a migration.
 RESPONSIBILITY_GESTURES = ("birth", "claim", "handover", "assign", "accept", "refuse", "release")
+#: The credentials of a person's own session (`PERSON_CREDENTIALS` of `decision_session.py`): the only ones
+#: an acceptance is made through (ADR 0247 §2).
+PERSON_SESSION_CREDENTIALS = ("cookie", "frame", "surface")
 #: The audit action of each gesture (ADR 0247 §5): `workitem.responsible.<gesture>`.
 RESPONSIBILITY_AUDIT_ACTIONS = {
     gesture: f"workitem.responsible.{gesture}" for gesture in RESPONSIBILITY_GESTURES
@@ -141,17 +144,26 @@ class WorkItem(Base, PkMixin, TimestampMixin):
 class WorkItemResponsibility(Base, PkMixin):
     """One change of a work item's holder (ADR 0247 §5): from whom, to whom, the state and the source it
     gave, the gesture, the reason, who made it and through which credential (`via`: `cookie`, `frame`,
-    `surface`, a token's kind, or `system` for a door or a membership change), and when.
+    `surface`, a token's kind, or `system` for a door or a membership change), and when. A row that gives
+    `accepted` was made by the person who holds the item after it, from their own session (ADR 0247 §2).
 
-    Only ever added to: on PostgreSQL the API's role holds a policy to read and one to insert, under forced
-    row-level security keyed on the project as `work_items` is, and none to update or delete; a work item's
-    or a project's deletion takes its rows with it (their foreign keys' cascade)."""
+    Only ever added to, on PostgreSQL: the API's role holds a policy to read and one to insert, under forced
+    row-level security keyed on the project as `work_items` is, and a row's project must be its work item's;
+    `UPDATE` and `TRUNCATE` are revoked from every role, the table's owner included, and a trigger refuses an
+    update or a delete whatever the policies say. A work item's or a project's deletion takes its rows with
+    it (their foreign keys' cascade, which the trigger lets through)."""
 
     __tablename__ = "work_item_responsibility"
     __table_args__ = (
         CheckConstraint("(to_user_id IS NULL) = (state IS NULL)", name="named_state"),
+        CheckConstraint("(to_user_id IS NULL) = (source IS NULL)", name="named_source"),
         CheckConstraint(_one_of("state", RESPONSIBLE_STATES), name="state"),
         CheckConstraint(_one_of("source", RESPONSIBLE_SOURCES), name="source"),
+        CheckConstraint(
+            "coalesce(state, '') <> 'accepted' OR (by_user_id IS NOT NULL AND by_user_id = to_user_id"
+            f" AND {_one_of('via', PERSON_SESSION_CREDENTIALS)})",
+            name="accepted_by_self",
+        ),
         Index("ix_work_item_responsibility_item_at", "work_item_id", "at"),
     )
 

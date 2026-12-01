@@ -118,6 +118,7 @@ from .secrets import OrgSecret, RemoteCredential, TemporalDataKey
 from .skills import Skill, SkillVersion
 from .tasks import Delegation, TaskEvent, TaskSubscription
 from .work_items import (
+    PERSON_SESSION_CREDENTIALS,
     RESPONSIBILITY_AUDIT_ACTIONS,
     RESPONSIBILITY_GESTURES,
     RESPONSIBLE_SOURCES,
@@ -214,6 +215,7 @@ def is_core_object(obj: Any, name: str | None, type_: str, reflected: bool, comp
 
 __all__ = [
     "ALL_TABLES",
+    "PERSON_SESSION_CREDENTIALS",
     "RESPONSIBILITY_AUDIT_ACTIONS",
     "RESPONSIBILITY_GESTURES",
     "RESPONSIBLE_SOURCES",

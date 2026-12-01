@@ -593,6 +593,9 @@ async def create_work_item(  # noqa: PLR0913 - one creation path, the birth fact
     `in_platform` (a fan-out's child, ADR 0199): the work item is born in the platform under the `key`
     the caller gives, whatever the project's tracker — nothing is filed there.
     """
+    if request.responsible is not None:
+        # Declared by the contract (ADR 0247 §7), set by S89-77: never filed with nobody holding it meanwhile.
+        raise unprocessable("`responsible` is not served yet: leave it out, and nobody holds the work item")
     row, adapter = await project_tracker(session, project)
     if in_platform:
         if not key:

@@ -1788,6 +1788,12 @@ paths:
         - { name: state, in: query, schema: { type: string } }
         - { name: size, in: query, schema: { type: string, enum: [S, M, L, XL] } }
         - { name: q, in: query, schema: { type: string } }
+        - name: responsible
+          in: query
+          description: >-
+            Who holds the work items listed (ADR 0247 §11): `me`, what the caller holds or is offered; `none`, what
+            nobody holds; or a user's id. The board's Mine, Unheld and All.
+          schema: { type: string, minLength: 1, maxLength: 64 }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/WorkItemPage" } } } }
     post:
@@ -1975,6 +1981,128 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /work-items/{id}/responsible/claim:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [work-items]
+      operationId: claimWorkItem
+      summary: Take charge of a work item nobody holds
+      description: >-
+        The caller becomes the work item's holder (ADR 0247 §4) if they may hold it (§3: a person who is a member of
+        the organisation, holds `item:control` in the item's project and reads the item; in a personal space, its
+        owner and nobody else), otherwise 422 `cannot_hold`. From a person session (a console cookie, an embedded
+        frame's token or a developer surface's session) with an authentication less than 10 minutes old (401
+        `step_up_required` otherwise) the claim is `accepted`; from a token it is only `offered` (§2). An item someone
+        holds is 409 `already_held`: taking it is that holder's hand-over or an assignment. A closed item is 409
+        `work_item_closed`. A gesture is a compare-and-set on the holder and the state: of two claims one wins and
+        the other is 409; repeated by its holder, it answers the current state and writes nothing (ADR 0008). Kept in
+        the history, audited `workitem.responsible.claim` and emitted as `tranibor.workitem.responsible_changed`.
+      responses:
+        "200": { description: The work item and its holder, content: { application/json: { schema: { $ref: "#/components/schemas/WorkItem" } } } }
+        "401": { description: "Authentication too old for an acceptance: `errors[0].error` is `step_up_required`" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /work-items/{id}/responsible/offer:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [work-items]
+      operationId: offerWorkItem
+      summary: Hand a work item over, or assign it
+      description: >-
+        A hand-over by the work item's accepted holder, or an assignment by a `project_owner` of the project or an
+        `org_admin`, to any member who may hold it, themself included, held or not (ADR 0247 §4); anyone else is
+        403. The person named becomes the holder, `offered`, and is told (ADR 0246, `item_offered`): nobody accepts
+        for someone else (§2). `to` must name a person who may hold the item (§3), otherwise 422 `cannot_hold`
+        naming the condition that failed; the reason is required. Nothing is handed over in a personal space. A
+        closed item is 409 `work_item_closed`, and a holder or a state that changed meanwhile 409. Audited
+        `workitem.responsible.handover` or `workitem.responsible.assign`, with the reason, which the event never
+        carries.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/WorkItemOffer" } } }
+      responses:
+        "200": { description: The work item and its holder, content: { application/json: { schema: { $ref: "#/components/schemas/WorkItem" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /work-items/{id}/responsible/accept:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [work-items]
+      operationId: acceptWorkItem
+      summary: Accept a work item offered to the caller
+      description: >-
+        Only the person it is offered to, from their own person session (403 `decision_requires_session` from any
+        token) with an authentication less than 10 minutes old (401 `step_up_required`): the holder becomes
+        `accepted` (ADR 0247 §2), the gesture under which, once ADR 0248 lands, runs act for that person. Anyone else
+        is 403; an item not offered to the caller, or closed (`work_item_closed`), is 409; repeated by its holder, it
+        answers the current state and writes nothing. Neither the MCP door nor a chat accepts. Audited
+        `workitem.responsible.accept`.
+      responses:
+        "200": { description: The work item and its holder, content: { application/json: { schema: { $ref: "#/components/schemas/WorkItem" } } } }
+        "401": { description: "Authentication too old: `errors[0].error` is `step_up_required`" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /work-items/{id}/responsible/refuse:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [work-items]
+      operationId: refuseWorkItem
+      summary: Refuse a work item offered to the caller
+      description: >-
+        Only the person it is offered to: nobody holds the item afterwards (ADR 0247 §4). The reason is optional.
+        Anyone else is 403; an item not offered to the caller, or closed, is 409. Audited
+        `workitem.responsible.refuse`.
+      requestBody:
+        required: false
+        content: { application/json: { schema: { $ref: "#/components/schemas/WorkItemResponsibilityReason" } } }
+      responses:
+        "200": { description: The work item, held by nobody, content: { application/json: { schema: { $ref: "#/components/schemas/WorkItem" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /work-items/{id}/responsible/release:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [work-items]
+      operationId: releaseWorkItem
+      summary: Release a work item
+      description: >-
+        By its holder, offered or accepted, or by a `project_owner` of the project or an `org_admin`, who give a
+        reason (422 without one when the release is not the holder's own): nobody holds the item afterwards (ADR
+        0247 §4). Anyone else is 403; a closed item is 409 `work_item_closed` and keeps its holder, the record of who
+        carried it. Audited `workitem.responsible.release`.
+      requestBody:
+        required: false
+        content: { application/json: { schema: { $ref: "#/components/schemas/WorkItemResponsibilityReason" } } }
+      responses:
+        "200": { description: The work item, held by nobody, content: { application/json: { schema: { $ref: "#/components/schemas/WorkItem" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /work-items/{id}/responsibility:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [work-items]
+      operationId: listWorkItemResponsibility
+      summary: Who held the work item, change by change, newest first
+      description: >-
+        One entry per change of holder (ADR 0247 §5): from whom, to whom, the state and the source it gave, the
+        gesture, the reason, who made it, through which credential (`via`) and when. Whoever reads the work item
+        reads its history; a marked item's is 404 to a caller who does not read its bases (ADR 0114). A person the
+        caller does not see is named by id alone. One page at a time (ADR 0206).
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/WorkItemResponsibilityPage" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/ValidationError" }
   /projects/{id}/events/stream:
     parameters: [{ $ref: "#/components/parameters/Id" }]
@@ -4882,6 +5010,22 @@ paths:
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PendingList" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
+  /me/work-items:
+    get:
+      tags: [work-items]
+      operationId: listMyWorkItems
+      summary: The work items the caller holds or is offered
+      description: >-
+        What the caller accepted and what is offered to them (ADR 0247 §11), across the projects of the organisations
+        they belong to and their personal space, readable items only (ADR 0114 §2): a holder who no longer may hold
+        an item (§3) does not find it here. Newest change first, one page at a time (ADR 0206).
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/WorkItemPage" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /runs/{id}/agents:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -12459,6 +12603,15 @@ components:
         labels: { type: array, items: { type: string }, description: "Read by the routing rules." }
         fields: { type: object, additionalProperties: true, description: "The ticket's fields, validated by its workflow's `metadata.inputs`." }
         budget_usd: { type: [number, "null"], exclusiveMinimum: 0, description: "The most this work item may spend, in USD. Only tightens the workflow's `budget.ticket_usd` and the policy's ticket budget; wider is 422 (ADR 0047)." }
+        responsible:
+          type: [string, "null"]
+          minLength: 1
+          maxLength: 320
+          description: >-
+            Who holds the work item at birth (ADR 0247 §7): `me`, the creator, `accepted` from their own person
+            session and only `offered` from a token; a member's e-mail, `offered` to them; nothing, nobody (the
+            default in a shared project). An address that names nobody who may hold the item is 422 `cannot_hold`,
+            and nothing is created.
     WorkItemUpdate:
       type: object
       required: [fields]
@@ -13464,6 +13617,78 @@ components:
             personal space; `launch` and `event` for a confirmed launch or event proposal; `trigger` for an
             HTTP trigger's pointer; `tracker` for a forge assignee with a proven link; `claim`, `handover`
             and `assign` for the gestures.
+        can_hold:
+          type: boolean
+          description: >-
+            False when the holder no longer meets the conditions of ADR 0247 §3 (a person who is a member, holds
+            `item:control` in the project and reads the item; in a personal space, its owner): they count as nobody
+            until the item is released or reassigned, and the item page says "held by <person>, who can no longer
+            hold it". Absent where it is not read.
+    ResponsibilityPerson:
+      type: object
+      description: "A person a change of holder names (ADR 0247 §5)."
+      required: [user_id, email, display_name]
+      properties:
+        user_id: { type: string }
+        email:
+          type: [string, "null"]
+          description: "Null when the person is not visible to the caller: their id is served, never another organisation's address."
+        display_name: { type: [string, "null"], description: "Null when `email` is." }
+    WorkItemResponsibilityChange:
+      type: object
+      description: >-
+        One change of a work item's holder (ADR 0247 §5), as the history keeps it: never updated, never deleted but
+        with its work item.
+      required: [id, work_item_id, from, to, state, gesture, source, reason, by, via, at]
+      properties:
+        id: { type: string, description: "The change's id: the reference of an `item_offered` entry and notice (ADR 0246)." }
+        work_item_id: { type: string }
+        from:
+          oneOf: [{ $ref: "#/components/schemas/ResponsibilityPerson" }, { type: "null" }]
+          description: "The holder before the change; null when nobody held it."
+        to:
+          oneOf: [{ $ref: "#/components/schemas/ResponsibilityPerson" }, { type: "null" }]
+          description: "The holder after the change; null when nobody holds it (a refusal, a release)."
+        state:
+          type: [string, "null"]
+          enum: [offered, accepted, null]
+          description: "The state the change gave; null exactly when nobody holds the item after it. `accepted` is always the holder's own gesture, from their own session (§2)."
+        gesture:
+          type: string
+          enum: [birth, claim, handover, assign, accept, refuse, release]
+          description: "A gesture of §4, or `birth` when a door named the holder as the work item was created (§7, §8)."
+        source:
+          type: [string, "null"]
+          enum: [door, claim, handover, assign, tracker, trigger, launch, event, null]
+          description: "The source the change gave the holder (`Responsible.source`); null when nobody holds the item after it."
+        reason: { type: [string, "null"], description: "Why, in the words of whoever made the change; never in the event." }
+        by:
+          oneOf: [{ $ref: "#/components/schemas/ResponsibilityPerson" }, { type: "null" }]
+          description: "Who made the change; null for the system (a door, a tracker, a membership change)."
+        via:
+          type: string
+          description: "The credential the change came through: `cookie`, `frame` or `surface` for a person session, a token's kind, or `system`."
+        at: { type: string, format: date-time }
+    WorkItemResponsibilityPage:
+      type: object
+      required: [items, meta]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/WorkItemResponsibilityChange" } }
+        meta: { $ref: "#/components/schemas/PageMeta" }
+    WorkItemOffer:
+      type: object
+      description: "A hand-over or an assignment (ADR 0247 §4): to whom, and why."
+      required: [to, reason]
+      additionalProperties: false
+      properties:
+        to: { type: string, minLength: 1, maxLength: 320, description: "The person offered the work item: a member's e-mail or user id." }
+        reason: { type: string, minLength: 1, maxLength: 2000, description: "Kept in the history and the audit, never in the event (ADR 0247 §5)." }
+    WorkItemResponsibilityReason:
+      type: object
+      description: "Why a work item is refused or released (ADR 0247 §4): optional for its holder, asked of anyone else who releases it."
+      additionalProperties: false
+      properties:
+        reason: { type: [string, "null"], minLength: 1, maxLength: 2000 }
     Totals:
       type: object
       properties:
@@ -14321,9 +14546,9 @@ components:
       properties:
         kind:
           type: string
-          enum: [human_step, governed_action, conversation_action, launch]
-          description: "`human_step`: a workflow's human request. `governed_action`: an action waiting for an approver. `conversation_action`: a write an assistant proposed. `launch`: the start of a workflow an assistant proposed (ADR 0158)."
-        id: { type: string, description: "the request's, the action's or the proposal's id" }
+          enum: [human_step, governed_action, conversation_action, launch, item_offered]
+          description: "`human_step`: a workflow's human request. `governed_action`: an action waiting for an approver. `conversation_action`: a write an assistant proposed. `launch`: the start of a workflow an assistant proposed (ADR 0158). `item_offered`: a work item offered to the caller, which they accept or refuse (ADR 0247 §11)."
+        id: { type: string, description: "the request's, the action's or the proposal's id; for `item_offered`, the responsibility history entry's (ADR 0246)" }
         what: { type: string, description: "one line saying what is asked" }
         where:
           type: object
