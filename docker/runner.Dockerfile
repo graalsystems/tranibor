@@ -161,13 +161,24 @@ RUN set -eux; \
 # so the global directory lives under an XDG root of the image (`OPENCODE_CONFIG_HOME` in
 # `backends/others.py`, set by the launch plan), owned by the runner's user because opencode also
 # writes there. The provider package (`@ai-sdk/openai-compatible`) is bundled in the binary.
+#
+# `@opencode-ai/sdk`, which the plugin depends on, pins `cross-spawn` to exactly 7.0.6 (1.18.31, and still
+# 1.19.6, the latest on 2026-12-01), which carries CVE-2026-137199 (CRITICAL; command injection when
+# spawning a batch file, on Windows only), fixed in 7.1.0. An npm `overrides` replaces it with
+# OPENCODE_CROSS_SPAWN, a minor release with the same API and the same dependencies, and the build
+# checks that this is the only copy. Drop the override once the SDK pins a fixed version.
+ARG OPENCODE_CROSS_SPAWN=7.1.2
 RUN set -eux; \
     version() { grep "^$1=" /etc/choregos/versions.lock | cut -d= -f2; }; \
     mkdir -p /opt/choregos/xdg-config/opencode; \
     cd /opt/choregos/xdg-config/opencode; \
+    printf '{"overrides":{"cross-spawn":"%s"}}\n' "${OPENCODE_CROSS_SPAWN}" > package.json; \
     npm install --ignore-scripts --no-audit --no-fund --save-exact \
       "@opencode-ai/plugin@$(version opencode-plugin)"; \
     test -f node_modules/@opencode-ai/plugin/package.json; \
+    test "$(find node_modules -path '*/cross-spawn/package.json' | wc -l)" = 1; \
+    node -e 'process.exit(require("./node_modules/cross-spawn/package.json").version === process.argv[1] ? 0 : 1)' \
+      "${OPENCODE_CROSS_SPAWN}"; \
     # opencode also writes `.gitignore` and `opencode.jsonc` here at start when they are missing. In its
     # own container the agent is another uid with a read-only root (ADR 0146), and under Landlock this
     # directory is no write root in either mode: the write failed and opencode exited before
