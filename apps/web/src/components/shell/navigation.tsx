@@ -44,6 +44,7 @@ import {
   Zap,
   BadgeCheck,
   GitBranch,
+  MessageSquareText,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -295,6 +296,7 @@ export function adminGroups(
         page("/admin", "Overview", LayoutDashboard),
         pages("/admin/members", "Members", Users),
         pages("/admin/groups", "Groups", UsersRound),
+        page("/admin/ask", "What Ask can read", MessageSquareText),
         page("/admin/connectors", "Installed connectors", Plug),
         page("/admin/models", "Models", Cpu),
         page("/admin/remote-agents", "Remote agents", Bot),

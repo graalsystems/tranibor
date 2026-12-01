@@ -97,8 +97,8 @@ export type AssistantSubject = {
 
 export type AssistantMemory = unknown & unknown & unknown;
 
-/** knowledge the assistant offers: a `seed` the installation copies (ADR 0138), or a `bind` need the installation binds to existing bases of the organisation, by reference (ADR 0159); exactly one of the two */
-export type AssistantKnowledge = unknown | unknown;
+/** knowledge the assistant offers: a `seed` the installation copies (ADR 0138), a `bind` need the installation binds to existing bases of the organisation, by reference (ADR 0159), or `reach: person`, which lets the assistant search every base of the organisation its person may read at that turn (ADR 0238); exactly one of the three */
+export type AssistantKnowledge = unknown | unknown | unknown;
 
 /** a need the installation binds to one or more existing knowledge bases of the organisation (ADR 0159): no copy, the base keeps its owners, rights and sources, and a person reads it in a conversation only when they may read the base */
 export type AssistantKnowledgeBind = {

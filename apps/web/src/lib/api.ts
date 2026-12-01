@@ -98,6 +98,7 @@ import type {
   SkillSources,
   SkillUpdate,
   SkillVersion,
+  AskKnowledge,
   KnowledgeBase,
   KnowledgeDistillEstimate,
   KnowledgeDistillRequest,
@@ -967,6 +968,8 @@ export const api = {
   /** A base owned by the project (S39-14): scoped to it, curated by its owners. */
   createProjectKnowledgeBase: (project: string, body: ProjectKnowledgeBaseCreate) =>
     request<KnowledgeBase>(`/projects/${encodeURIComponent(project)}/knowledge`, { method: "POST", body: JSON.stringify(body) }),
+  /** What Ask can read (S63-71): administrators only. */
+  askKnowledge: (org: string) => request<AskKnowledge>(`/orgs/${org}/ask/knowledge`),
   updateKnowledgeBase: (org: string, slug: string, body: KnowledgeBasePatch) =>
     request<KnowledgeBase>(`/orgs/${org}/knowledge/${slug}`, { method: "PATCH", body: JSON.stringify(body) }),
   /** Who holds a role on a base (S42-11): readable and replaceable by callers who can share it. */
