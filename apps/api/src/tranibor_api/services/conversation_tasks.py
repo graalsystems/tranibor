@@ -6,6 +6,13 @@ An installation whose manifest declares tasks with an `on_demand` trigger offers
 does (`assistant_tasks.run_now`): the work item is in the person's personal space, they are its initiator, the
 session's identity applies and NO delegation is used, the budget check and the installation's readiness are
 the click's. The agent is told the work item's key, never more: the result lands in the person's inbox.
+
+S63-75 (ADR 0239): the call may carry `inputs` (a question, the focus card the person's turn captured, file
+references), checked against the task workflow's `metadata.inputs`. A task declaring `confirm: proposal` is
+NOT started by the call: it stores a `ConversationAction` of kind `launch` (target `task`) that the person
+confirms through the existing confirm route, in a session (`conversation_launches.confirm` starts it, as
+them). A task without `confirm` behaves as before. A run started from the conversation remembers it, for
+the `conversation` delivery of its report.
 """
 
 from __future__ import annotations
@@ -17,10 +24,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import Role
 from tranibor_core.prompt_loop import LoopTool
 
-from ..db.models import AgentSessionRecord, AssistantInstallation, Membership, Organization, User
+from ..db.models import (
+    AgentSessionRecord,
+    AssistantInstallation,
+    ConversationAction,
+    Membership,
+    Organization,
+    User,
+)
 from ..errors import ApiError
 from ..rbac import Principal
 from . import assistant_tasks, assistants
+from .agent_sessions import journal
 from .org_groups import groups_of
 
 TOOL = "run_task"
@@ -49,7 +64,14 @@ async def offered(session: AsyncSession, record: AgentSessionRecord) -> dict[str
     )
     parameters = {
         "type": "object",
-        "properties": {"task": {"type": "string", "enum": names}},
+        "properties": {
+            "task": {"type": "string", "enum": names},
+            "inputs": {
+                "type": "object",
+                "description": "The task's inputs (a question, the focus card text, file references), as its "
+                "workflow declares them; omit when it declares none.",
+            },
+        },
         "required": ["task"],
         "additionalProperties": False,
     }
@@ -83,18 +105,76 @@ async def _principal(session: AsyncSession, record: AgentSessionRecord) -> Princ
 
 
 async def call(session: AsyncSession, record: AgentSessionRecord, arguments: dict[str, Any]) -> str:
-    """Starts the task as the conversation's owner; what the agent reads back."""
+    """Starts the task as the conversation's owner, or proposes it (`confirm: proposal`); what the agent reads
+    back."""
     task = str(arguments.get("task") or "")
     principal = await _principal(session, record)
     row = await session.get(AssistantInstallation, record.installation_id) if record.installation_id else None
     organisation = await session.get(Organization, record.org_id)
     if principal is None or row is None or organisation is None:
         return "task not started: the person is no longer a member of the organisation"
+    raw = arguments.get("inputs")
+    if raw is not None and not isinstance(raw, dict):
+        return "task not started: `inputs` is an object"
+    inputs: dict[str, Any] = dict(raw or {})
+    document = await assistants.manifest(session, row)
+    declared = assistant_tasks.task_declaration(document, task) if document is not None else None
+    if declared is not None and declared.get("confirm") == "proposal":
+        return await _propose(session, record, row, declared, inputs)
     try:
-        item, _ = await assistant_tasks.run_now(session, principal, organisation.slug, row.slug, task)
+        item, _ = await assistant_tasks.run_now(
+            session,
+            principal,
+            organisation.slug,
+            row.slug,
+            task,
+            fields=inputs or None,
+            conversation_id=record.id,
+        )
     except ApiError as refused:
         return f"task not started: {refused.detail}"
     return (
         f"The task `{task}` was started (work item {item.tracker_key}). Its result will arrive in the "
         "person's inbox; tell them so, and do not start it again for the same request."
+    )
+
+
+async def _propose(
+    session: AsyncSession,
+    record: AgentSessionRecord,
+    row: AssistantInstallation,
+    declared: dict[str, Any],
+    inputs: dict[str, Any],
+) -> str:
+    """Stores the launch proposal of a `confirm: proposal` task; starts NOTHING."""
+    task = str(declared["name"])
+    if assistant_tasks.trigger_declaration(declared, "on_demand") is None:
+        return f"task not proposed: the task `{task}` has no `on_demand` trigger"
+    try:
+        inputs = await assistant_tasks.check_inputs(session, row, declared, inputs)
+    except ApiError as refused:
+        return f"task not proposed: {refused.detail}"
+    action = ConversationAction(
+        org_id=record.org_id,
+        conversation_id=record.id,
+        user_id=record.user_id or "",
+        need=task,
+        operation="start",
+        kind="launch",
+        arguments={"inputs": inputs},
+        summary=f"run the task `{task}` of `{row.slug}`",
+        target={"task": task, "installation": row.slug},
+    )
+    session.add(action)
+    await session.flush()
+    await journal(
+        session,
+        record,
+        "action.proposed",
+        {"action_id": action.id, "need": task, "operation": "start", "summary": action.summary},
+    )
+    return (
+        f"Action `{action.id}` is proposed and awaits the person's confirmation: {action.summary}. NOTHING "
+        "was started. Tell the person what you propose and that they confirm or refuse it in the console; "
+        "do not call the tool again for the same request."
     )
