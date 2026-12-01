@@ -34,6 +34,7 @@ from ..mcp.caller import Caller
 from ..mcp.tools import Context, Tool, ToolRefused, core_tools
 from ..tenant_host import org_base_url
 from .conversation_launches import person_of
+from .conversation_steps import current, numbered
 from .human_assignee import assignee_of_the_request
 
 PREFIX = "platform_"
@@ -107,14 +108,23 @@ async def _scope_project_id(session: AsyncSession, record: AgentSessionRecord) -
 
 async def offered(session: AsyncSession, record: AgentSessionRecord) -> dict[str, LoopTool]:
     """The readers, in every scope; none once the person is no longer a member."""
+    return (await offered_with_titles(session, record))[0]
+
+
+async def offered_with_titles(
+    session: AsyncSession, record: AgentSessionRecord
+) -> tuple[dict[str, LoopTool], dict[str, str]]:
+    """The readers and the door's own title of each (what a step says when it knows no better, S63-52)."""
     ctx = await _context(session, record)
     if ctx is None:
-        return {}
+        return {}, {}
     project_id = await _scope_project_id(session, record)
     tools: dict[str, LoopTool] = {}
+    titles: dict[str, str] = {}
     for tool in core_tools(ctx):
         if tool.name not in READERS:
             continue
+        titles[PREFIX + tool.name] = tool.title
         schema = dict(tool.schema)
         defaulted = _defaults(record, tool, project_id)
         schema["required"] = [r for r in schema.get("required", []) if r not in defaulted]
@@ -122,7 +132,7 @@ async def offered(session: AsyncSession, record: AgentSessionRecord) -> dict[str
         if defaulted:
             description += " Left out, the argument is this discussion's own."
         tools[PREFIX + tool.name] = LoopTool(PREFIX + tool.name, description, schema)
-    return tools
+    return tools, titles
 
 
 def subject_of(record: AgentSessionRecord, name: str, arguments: Mapping[str, Any]) -> tuple[str, str]:
@@ -158,7 +168,39 @@ async def call(
         if text.count("<project_notes>") > text.count("</project_notes>"):
             text += "\n</project_notes>"  # a cut never leaves the owners' notes fence open
         text += "\n[truncated]"
-    return f'<platform_result source="platform:{tool.name}">\n{DATA_LINE}\n{text}\n</platform_result>'
+    wrapped = f'<platform_result source="platform:{tool.name}">\n{DATA_LINE}\n{text}\n</platform_result>'
+    n = _numbered(tool.name, structured)
+    return numbered(n, wrapped) if n is not None else wrapped
+
+
+def _numbered(tool: str, structured: Any) -> int | None:
+    """Numbers what a read brought that an answer can cite (a ticket, a run, an artefact's revision) and
+    counts what the turn reached. A read that is not one of these has no number."""
+    turn = current()
+    if turn is None or not isinstance(structured, dict):
+        return None
+    if isinstance(project := structured.get("project"), str) and project:
+        turn.reached("project", project)
+    if tool == "get_work_item" and structured.get("key"):
+        turn.reached("work_item", str(structured["work_item"]))
+        turn.name_it(str(structured["key"]))
+        title = f"{structured['key']} — {structured.get('title') or ''}".strip(" —")
+        return turn.number("work_item", str(structured["work_item"]), title, _path(structured))
+    if tool == "read_artifact" and structured.get("name"):
+        turn.reached("work_item", str(structured.get("work_item")))
+        version = f"v{structured['version']}" if structured.get("version") is not None else None
+        key = f"{structured.get('work_item')}:{structured['name']}:{version}"
+        title = f"{structured.get('key') or 'artefact'} · {structured['name']}"
+        return turn.number("artifact", key, title, _path(structured), version)
+    if tool == "summarize_run" and structured.get("run"):
+        title = f"Run {structured.get('stage') or ''} ({structured.get('status') or '?'})".replace("  ", " ")
+        return turn.number("run", str(structured["run"]), title, _path(structured))
+    return None
+
+
+def _path(structured: dict[str, Any]) -> str:
+    """The console link of a read, as the door gave it."""
+    return str(structured.get("console_url") or "")
 
 
 def _without_restricted(text: str, structured: Any) -> str:
@@ -183,6 +225,9 @@ def tell_scope(messages: list[dict[str, Any]]) -> None:
             messages[0] = {**messages[0], "content": f"{messages[0].get('content')}\n\n{SCOPE_RULE}"}
     else:
         messages.insert(0, {"role": "system", "content": SCOPE_RULE})
+    from .conversation_knowledge import with_citation_rule
+
+    with_citation_rule(messages)  # what a read returns is numbered: the answer cites it (S63-52)
 
 
 # ───────────────────────────── the focus card ─────────────────────────────
