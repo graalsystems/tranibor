@@ -1,8 +1,7 @@
-"""The SDK follows the run directory of the runner it runs under (ADR 0226, R9a).
+"""The SDK reads and writes the run directory `.tranibor/` only (ADR 0226, R9a).
 
-From 0.30.0 the runner lays `.tranibor/` (and, for the window, a copy under the former `.choregos/`); a
-runner before 0.30.0 lays `.choregos/` only, and reads the result there with the former id only. The SDK
-reads the new path first, and writes where its runner reads.
+A runner before 0.30.0 laid `.choregos/` and read the result there with the former id; the SDK followed it
+until 0.32.0, and no longer does: it needs a runner of 0.30.0 or later.
 """
 
 from __future__ import annotations
@@ -58,18 +57,20 @@ async def test_under_a_runner_of_0_30_the_sdk_reads_and_writes_the_new_directory
     assert not (tmp_path / ".choregos/result.json").exists()
 
 
-async def test_under_a_runner_before_0_30_the_sdk_uses_the_former_directory_and_id(tmp_path: Path) -> None:
+async def test_the_former_directory_alone_is_not_read_nor_written(tmp_path: Path) -> None:
+    """What a runner before 0.30.0 laid down: the SDK sees no task there, and writes the new directory
+    with the new id only."""
     _lay(tmp_path, ".choregos", "# former task\n")
     ctx, session = _context(tmp_path)
-    assert ctx.task == "# former task\n"
-    assert ctx.fields == {"from": ".choregos"}
-    assert ctx.inputs == [tmp_path / ".choregos/inputs/bars.csv"]
+    assert ctx.task == "the prompt"
+    assert ctx.fields == {} and ctx.inputs == []
     await ctx.write_output("note.md", "hi")
-    assert session.asked == [".choregos/outputs/note.md"], "the former runner's guard allows this path"
+    assert session.asked == [".tranibor/outputs/note.md"]
     path = write_result(tmp_path, Result(summary="done"))
-    assert path == tmp_path / ".choregos/result.json"
-    assert json.loads(path.read_text())["schema"] == "choregos/StageResult/v1", "the only id it reads"
-    assert not (tmp_path / ".tranibor").exists()
+    assert path == tmp_path / ".tranibor/result.json"
+    assert json.loads(path.read_text())["schema"] == "tranibor/StageResult/v1"
+    assert not (tmp_path / ".choregos/result.json").exists()
+    assert not (tmp_path / ".choregos/outputs").exists()
 
 
 def test_without_a_run_directory_the_sdk_writes_the_new_one(tmp_path: Path) -> None:

@@ -14,15 +14,31 @@ from .enums import ApiFormat, FindingType, Severity, StageStatus
 from .open_lists import FINDING_TYPE_PATTERN
 from .workflow import Strict
 
-#: The `schema` each stage document is written with (ADR 0226, R9a). The former `choregos/<Name>/v1` is
-#: accepted on input until 0.32.0, and a stored document keeps the one it was written with: a Temporal
-#: history, a run's stored input or result, re-read and re-serialised, is the same document (ADR 0008).
+#: The `schema` each stage document is written with (ADR 0226, R9a), and the only one its JSON Schema, the
+#: runner (an agent's result) and the MCP tools accept since 0.32.0. The second member of each `Literal` is
+#: the id a document recorded before 0.30.0 carries: these models are also what Temporal's data converter
+#: and the internal API deserialise a recorded history and a stored run with, without a validation context,
+#: so they read it as written and a replay stays deterministic (ADR 0008; `recorded.FORMER_STAGE_SCHEMAS`).
 STAGE_INPUT_SCHEMA: Final = "tranibor/StageInput/v1"
 STAGE_RESULT_SCHEMA: Final = "tranibor/StageResult/v1"
 CONTEXT_PACK_SCHEMA: Final = "tranibor/ContextPack/v1"
 StageInputSchema = Literal["tranibor/StageInput/v1", "choregos/StageInput/v1"]
 StageResultSchema = Literal["tranibor/StageResult/v1", "choregos/StageResult/v1"]
 ContextPackSchema = Literal["tranibor/ContextPack/v1", "choregos/ContextPack/v1"]
+
+
+def refused_schema(document: Any) -> str | None:
+    """Why a stage document an agent or a job hands in is refused for its `schema`: a former id
+    (`choregos/StageResult/v1`...), which only a recorded or stored document may still carry since 0.32.0
+    (ADR 0226, R9a). `None` when it is not one; the message is worded to be sent back to the agent."""
+    schema = document.get("schema") if isinstance(document, dict) else None
+    successor = _recorded.FORMER_STAGE_SCHEMAS.get(schema) if isinstance(schema, str) else None
+    if successor is None:
+        return None
+    return (
+        f"`schema` is `{schema}`, the former id, no longer accepted since 0.32.0: write `{successor}`, "
+        "or leave `schema` out."
+    )
 
 
 def file_outputs(outputs: list[str], output_types: dict[str, str]) -> list[str]:

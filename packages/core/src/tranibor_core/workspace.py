@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from tranibor_contracts.wire import FORMER_RUN_DIRECTORY, RUN_DIRECTORY
+from tranibor_contracts.wire import RUN_DIRECTORY
 
 AgentWorkspace = Literal["none", "read", "write"]
 
@@ -18,9 +18,12 @@ AgentWorkspace = Literal["none", "read", "write"]
 #: the runner's guards (`GuardRails.check_write`, `check_scope`), so the scope is a pattern that
 #: matches no repository file: the step's deliverables (ADR 0049), which are never committed.
 READ_ONLY_WRITE_PATHS: tuple[str, ...] = (f"{RUN_DIRECTORY}/outputs/**",)
-#: The same scope under the run directory's former name (ADR 0226, R9a): what a run started before
-#: 0.30.0 recorded, still recognised as read-only until 0.32.0.
-FORMER_READ_ONLY_WRITE_PATHS: tuple[str, ...] = (f"{FORMER_RUN_DIRECTORY}/outputs/**",)
+#: The same scope under the run directory's former name: what a run started before 0.30.0 recorded in the
+#: database (`runs.allowed_paths`). Stored state (ADR 0226 §6), still recognised as read-only after the
+#: runner stopped reading `.choregos/` in 0.32.0 (R9a): a run waiting on a person since then must never
+#: widen its scope, and forgetting the form would let the policy's automatic grant turn its read into a
+#: write. Recognised only, never written.
+FORMER_READ_ONLY_WRITE_PATHS: tuple[str, ...] = (".choregos/outputs/**",)
 
 
 def write_paths_for(workspace: str, allowed: list[str]) -> list[str]:
@@ -33,5 +36,5 @@ def write_paths_for(workspace: str, allowed: list[str]) -> list[str]:
 
 def is_read_only_scope(paths: list[str] | None) -> bool:
     """Whether a run's recorded scope is the one a `read` workspace gets: such a run never widens it. A
-    run recorded before 0.30.0 holds the former form (ADR 0226, R9a)."""
+    run recorded before 0.30.0 holds the former form (ADR 0226, R9a), stored state read as written."""
     return list(paths or []) in (list(READ_ONLY_WRITE_PATHS), list(FORMER_READ_ONLY_WRITE_PATHS))

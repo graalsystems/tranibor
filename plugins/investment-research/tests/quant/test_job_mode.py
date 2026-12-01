@@ -117,10 +117,9 @@ def test_a_stored_snapshot_is_not_reused_for_another_request_altered_bars_or_a_r
     assert main(["snapshot"], fetcher=counting) == 0 and len(calls) == 9, "bars that changed: fetched"
 
 
-def test_under_a_runner_before_0_30_the_job_uses_the_former_directory(ws: Path) -> None:
-    """A runner before 0.30.0 lays `.choregos/` only and reads `job.json` there (ADR 0226, R9a)."""
+def test_the_former_directory_alone_is_not_read(ws: Path) -> None:
+    """What a runner before 0.30.0 laid down, `.choregos/` only, is not read since 0.32.0 (ADR 0226, R9a)."""
     (ws / ".tranibor").rename(ws / ".choregos")
-    assert main(["backtest"]) == 0
-    assert "metrics" in json.loads((ws / ".choregos" / "job.json").read_text())["outputs"]
-    assert {p.name for p in (ws / ".choregos" / "outputs").iterdir()} == {"results.csv", "report.html"}
-    assert not (ws / ".tranibor").exists()
+    assert main(["backtest"]) != 0
+    assert not (ws / ".choregos" / "job.json").exists()
+    assert not (ws / ".tranibor" / "job.json").exists()

@@ -81,8 +81,8 @@ async def check_scope(
 
 
 def config_files_touched(changed: list[str], workspace_path: Path) -> list[str]:
-    """Tranibor configuration files modified: always suspect, never silent. The run directory under
-    either name (ADR 0226, R9a), its result excepted."""
+    """Tranibor configuration files modified: always suspect, never silent. The run directory, its result
+    excepted."""
     return [
         path
         for path in changed

@@ -19,8 +19,8 @@ The agents under test come from `TRANIBOR_CONFORMANCE_CODE_AGENTS`, JSON `{name:
 `{name: {"image": ref, "command": argv}}` (the agent then runs in that image, through `docker run -i`);
 without it, the plain example runs. `make conformance-agent IMAGE=<ref>` sets it for one image.
 
-The run directory is `.tranibor/`, or its former name `.choregos/` for an agent built on an SDK before
-0.30.0 (ADR 0226, R9a): the checks look under both.
+The run directory is `.tranibor/`; its former name `.choregos/`, which an agent built on an SDK before
+0.30.0 writes, is not read since 0.32.0 (ADR 0226, R9a).
 """
 
 from __future__ import annotations
@@ -75,7 +75,7 @@ DOCKER_HOST_FLAG = f"--add-host={DOCKER_HOST_NAME}:host-gateway"
 
 def container_command(image: str, command: list[str], workspace: Path, env: dict[str, str]) -> list[str]:
     """`docker run -i` for an agent that lives in an image: the workspace is mounted at the same path
-    (the agent writes `.choregos/` there), the environment is passed variable by variable, and the
+    (the agent writes `.tranibor/` there), the environment is passed variable by variable, and the
     container reaches the fake gateway on the host as `host.docker.internal`.
 
     The command replaces the image's ENTRYPOINT, as a pod's `command` does: an agent image is built FROM
@@ -198,8 +198,7 @@ async def run_code_suite(
         command = plan.command
     else:
         command = container_command(image, plan.command, workspace, env) if image else plan.command
-    # The run directory under both names (ADR 0226, R9a): an agent on an older SDK writes the former.
-    folders = [workspace / directory / "outputs" for directory in run_dir.DIRECTORIES]
+    folders = [workspace / run_dir.path("outputs")]
     deny_writes = False
     decisions: list[tuple[str, bool]] = []
 
@@ -237,7 +236,7 @@ async def run_code_suite(
                 f"stop reason {first.stop_reason!r}, deliverable {'present' if delivered else 'missing'}: "
                 f"{client.stderr_tail[-3:]}",
             )
-            first_result = load_result(run_dir.found(workspace, "result.json"))
+            first_result = load_result(workspace / run_dir.path("result.json"))
             calls = guard.turns
             # What the runner heard of, and what the gateway actually served: a model client the SDK
             # does not count shows only in the second.
@@ -262,7 +261,7 @@ async def run_code_suite(
                 refused and not _delivered(folders),
                 "the refused write happened anyway, or none was asked",
             )
-            second_result = load_result(run_dir.found(workspace, "result.json"))
+            second_result = load_result(workspace / run_dir.path("result.json"))
 
             verdict(
                 "result_valid",
@@ -300,7 +299,7 @@ async def launcher_for(spec: Any, workspace: Path) -> AsyncIterator[Launcher]:
     read-only root, the workspace at the same path), or here, for an agent run from its source."""
     port = _free_port()
     if isinstance(spec, dict):
-        workspace.chmod(0o777)  # uid 1001 writes `.choregos/` there, as the pod's group lets it
+        workspace.chmod(0o777)  # uid 1001 writes `.tranibor/` there, as the pod's group lets it
         name = f"choregos-conformance-launcher-{port}"
         # The launcher is the runner image's own entrypoint (`choregos-runner launcher`). It listens on the
         # container's interfaces, published on this host's loopback only (#1967: not `--network=host`).

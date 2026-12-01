@@ -111,7 +111,7 @@ async def test_scope_change_granted_pending_denied(server: tuple[McpServer, Stub
     assert "human" in pending["content"][0]["text"]
 
     client.scope_decision = {"decision": "denied", "reason": "forbidden paths"}
-    denied = await call(mcp, "request_scope_change", {"paths": [".choregos/x"], "justification": "?"})
+    denied = await call(mcp, "request_scope_change", {"paths": [".tranibor/x"], "justification": "?"})
     assert denied["isError"] and "refused" in denied["content"][0]["text"]
 
 
@@ -177,7 +177,7 @@ async def test_validate_result_says_before_finishing_what_the_runner_would_say_a
     """Five repairs in eight runs on the bench: the agent can now check itself."""
     mcp, _ = server
     bad = {
-        "schema": "choregos/StageResult/v1",
+        "schema": "tranibor/StageResult/v1",
         "status": "done",
         "summary": "x",
         "questions": ["a string instead of an object"],
@@ -189,7 +189,7 @@ async def test_validate_result_says_before_finishing_what_the_runner_would_say_a
     assert "questions.0" in text and "findings.0.title" in text
 
     good = {
-        "schema": "choregos/StageResult/v1",
+        "schema": "tranibor/StageResult/v1",
         "status": "done",
         "summary": "x",
         "questions": [],
@@ -199,6 +199,10 @@ async def test_validate_result_says_before_finishing_what_the_runner_would_say_a
     assert not ok.get("isError") and "conforms" in ok["content"][0]["text"]
 
     assert (await mcp.call("validate_result", {"result": "{not json"}))["isError"] is True
+
+    # The former id (ADR 0226, R9a): the runner would refuse it since 0.32.0, so the tool says so first.
+    former = await mcp.call("validate_result", {"result": {**good, "schema": "choregos/StageResult/v1"}})
+    assert former["isError"] is True and "`tranibor/StageResult/v1`" in former["content"][0]["text"]
 
 
 async def test_validate_result_requires_the_outputs_the_transition_declares(
@@ -214,7 +218,7 @@ async def test_validate_result_requires_the_outputs_the_transition_declares(
         return SimpleNamespace(transition=SimpleNamespace(outputs=["size", "risk"]))
 
     client.fetch_input = fetch_input  # type: ignore[attr-defined]
-    base = {"schema": "choregos/StageResult/v1", "status": "done", "summary": "triaged"}
+    base = {"schema": "tranibor/StageResult/v1", "status": "done", "summary": "triaged"}
     nested = await mcp.call(
         "validate_result", {"result": {**base, "outputs": {"triage": '{"size": "S", "risk": "medium"}'}}}
     )

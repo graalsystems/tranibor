@@ -152,9 +152,8 @@ def _scope_hook(scripts_dir: str = "", deny_paths: list[str] | None = None) -> s
     The script is dropped into the agent's workspace, which can read it: its comments
     are in English (ADR 0039). It answers as `GuardRails.check_write` does, rule for rule and in
     the same order (C2, `tests/test_write_guards_agree.py`): a secret-looking file, the run's script
-    directory, the platform's own files under `.tranibor/` (and its former name `.choregos/`, ADR 0226
-    R9a), the policy's `scope.deny_paths`, then the allowed paths. The history of the run directory's
-    exception: `result.json` belongs to the
+    directory, the platform's own files under `.tranibor/`, the policy's `scope.deny_paths`, then the
+    allowed paths. The history of the run directory's exception: `result.json` belongs to the
     PLATFORM, not to the ticket's scope. That is where the agent must write it, as the output
     contract requires. Refusing it put the agent in front of a contradiction; it wrote it in black
     and white in its transcript ("there is a contradiction between the allowed scope and the
@@ -207,14 +206,13 @@ if [ -n "$scripts_dir" ] && [ "$rel" = "$path" ]; then
 fi
 # `.tranibor/` belongs to the platform, not to the work item's scope: the agent writes its
 # `result.json` there, as the output contract requires, and its deliverables under `outputs/`.
-# Its former name `.choregos/` is the platform's too, until 0.32.0 (ADR 0226, R9a).
 case "$rel" in
-  .tranibor/result.json|.choregos/result.json) exit 0 ;;
-  .tranibor/outputs/*|.choregos/outputs/*)
+  .tranibor/result.json) exit 0 ;;
+  .tranibor/outputs/*)
     case "/$rel/" in */../*) ;; *) exit 0 ;; esac ;;
 esac
 case "$rel" in
-  .tranibor|.tranibor/*|.choregos|.choregos/*)
+  .tranibor|.tranibor/*)
     refuse "the agent cannot change the Tranibor configuration (only .tranibor/result.json is expected)" ;;
 esac
 # The project's policy forbids these paths whatever the allowed paths say (scope.deny_paths).

@@ -3008,6 +3008,26 @@ container has ended. The job now carries the agent's container beside the runner
 | The agent's uid on `aca` | The image's own `USER`, the same as the runner's (1000): Container Apps has no `securityContext`. What keeps the run's credentials from the agent is its own process namespace and a container given no secret; a file the runner leaves in `/workspace` or `/exchange` is writable by the agent, as on the other executors through the shared group. | Nothing; an agent image with its own `USER` gives it another uid. |
 | A deployment on `aca` under `process` | Unchanged: one container (in staging and prod only with `acceptUnisolatedAgent`). | Nothing; or switch to `container`. |
 
+## Upgrading to 0.32.0: the run workspace and the stage results answer to tranibor only (ADR 0226, R9a)
+
+([ADR 0226](adr/0226-the-former-name-leaves-every-layer-wire-included.md), round R9a.) The window the
+0.30.0 section below opened is closed: the runner lays down and reads the step's files under `.tranibor/` only,
+and the stage documents an agent, a job or a caller sends carry `tranibor/<Name>/v1` only. Under the former
+name, `.choregos/` is a folder of the repository like any other.
+
+| What | From 0.32.0 | What to do before upgrading |
+| :-- | :-- | :-- |
+| What the runner lays down for an agent or a job to read: `task.md`, `context.md`, `allowed_paths.txt`, `fields.json`, `inputs/` | Written under `.tranibor/` only: no copy under `.choregos/` | Rebuild an agent or a job image that reads `.choregos/` (an agent SDK or a job image before 0.30.0): it finds no task, and its step fails |
+| What the agent or the job writes: `result.json`, `job.json`, `outputs/` | Read under `.tranibor/` only. A result left only at `.choregos/result.json` is missing: the agent is asked to repair it, told that `.choregos/result.json` is not read and where to write it. A deliverable in `.choregos/outputs/` is not collected | The same |
+| The runner's own files: the journal, the agent's session | A journal or a session a runner of 0.29 left under `.choregos/` is no longer taken over: a run waiting on a person since before 0.30.0 starts a fresh session and journal when it resumes | Let such runs finish on 0.31.x first, or accept the fresh start |
+| `.choregos/` in a step's workspace | A repository path: judged by the scope and the policy, committed when changed, brought back from a hosted container under the same rules | Nothing |
+| The guard rails, the scope check, Claude Code's scope hook, the hosted workspace | Only `.tranibor/` is the runner's. Under the presets' and the contract's default policy, `.choregos/**` stays in `scope.deny_paths`: an agent's write there (an old SDK's `.choregos/result.json` included) is refused, not committed | A policy that lists its own `deny_paths` and wants the same keeps `.choregos/**` in its list |
+| The agent SDK (`tranibor-agent-sdk`, the release that ships with 0.32.0) | Reads and writes `.tranibor/` only, the result with `tranibor/StageResult/v1` only: it needs a runner of 0.30.0 or later | Nothing for a platform of 0.30.0 or later |
+| The shipped job images (`tranibor-procurement`, `choregos-quant`) | `.tranibor/` only | Nothing |
+| The `schema` of `StageInput`, `StageResult`, `ContextPack` and the demo history document | Their JSON Schemas (`packages/contracts`) name `tranibor/<Name>/v1` only. The runner refuses a result that writes `choregos/StageResult/v1` and sends it back to the agent, as does the MCP tool `validate_result`; `POST /projects/{id}/demo-history` refuses `choregos/DemoHistory/v1` (`422`) | An agent that writes its result itself writes `tranibor/StageResult/v1`, or leaves `schema` out. A demo history file says `tranibor/DemoHistory/v1` |
+| A document stored before 0.30.0: a run's input, result or context pack in the database, a stage input or result in a Temporal history | Still read as it was written, with its `choregos/<Name>/v1`, and never rewritten: the internal contracts' models (`StageInput`, `StageResult`, `ContextPack`) are what Temporal's data converter and the internal API deserialise them with, so a replay stays deterministic (ADR 0008; `tranibor_contracts.recorded.FORMER_STAGE_SCHEMAS`) | Nothing |
+| The write scope of a `workspace: read` run recorded before 0.30.0 (`.choregos/outputs/**` in `runs.allowed_paths`) | Still recognised as read-only: stored state (ADR 0226 §6), and forgetting it would let the policy's automatic grant widen such a run's scope | Nothing |
+
 ## Upgrading to 0.30.0: the commands and files take the name tranibor (ADR 0226, R5)
 
 ([ADR 0226](adr/0226-the-former-name-leaves-every-layer-wire-included.md), round R5.) The commands a person
@@ -3247,10 +3267,12 @@ this repository may still know only `.choregos/` and `choregos/StageResult/v1`: 
 | The shipped job images (`tranibor-procurement`, `choregos-quant`) | `.tranibor/` | `.choregos/` under a runner before 0.30.0, the same way | Nothing |
 | The policy's default `scope.deny_paths`, the presets | `.tranibor/**`, `.choregos/**`, `.github/workflows/**`, `charts/**` | `.choregos/**` stays in the list | A policy that lists its own `deny_paths` adds `.tranibor/**` |
 | The write scope of a `workspace: read` run | `.tranibor/outputs/**` | A run recorded before the upgrade with `.choregos/outputs/**` is still read-only: it never widens its scope | Nothing |
-| The `schema` of `StageInput`, `StageResult`, `ContextPack` and the demo history document | `tranibor/<Name>/v1` | `choregos/<Name>/v1` is accepted on input. A document stored before the upgrade (a run's input and result, a Temporal history) is read as it was written and keeps its id: replay stays deterministic (ADR 0008) | An agent that writes its result itself writes `tranibor/StageResult/v1`, or leaves `schema` out (the runner fills it in) |
+| The `schema` of `StageInput`, `StageResult`, `ContextPack` and the demo history document | `tranibor/<Name>/v1` | `choregos/<Name>/v1` is accepted on input until 0.32.0. A document stored before the upgrade (a run's input and result, a Temporal history) is read as it was written and keeps its id: replay stays deterministic (ADR 0008) | An agent that writes its result itself writes `tranibor/StageResult/v1`, or leaves `schema` out (the runner fills it in) |
 
 The A2A task id namespace, the Temporal task queues and workflow types and the stored documents are not renamed
-(ADR 0226 §6). The former directory, its copies and the former ids are removed in 0.32.0, in their own change.
+(ADR 0226 §6). The former directory, its copies and the former ids on input are removed in 0.32.0, in their own
+change (the 0.32.0 section above): a stored document keeps its id, a read-only scope recorded before 0.30.0 stays
+read-only, and the default `deny_paths` keep `.choregos/**`.
 
 ## Upgrading to 0.30.0: the names the chart and the code share take the name tranibor (ADR 0226, R9b)
 

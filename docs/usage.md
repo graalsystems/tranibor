@@ -2811,8 +2811,8 @@ a write there (the permission request, Claude Code's scope hook and the ACP file
 reverts one a shell made anyway, and `scope_respected` fails on a change under a denied path, even when no
 allowed path is declared. No scope change grants one. The step's own files, `.tranibor/result.json` and
 `.tranibor/outputs/`, stay writable under a denied `.tranibor/**`. The default list is `.tranibor/**`,
-`.choregos/**` (the former name, read until 0.32.0), `.github/workflows/**` and `charts/**`: a project
-whose agents change its charts lists its own. On a transition the platform takes, `scope_respected` with `over: work_item` holds the same
+`.choregos/**` (the former name: no longer read since 0.32.0, still denied so that a repository that keeps
+the folder keeps it out of an agent's reach), `.github/workflows/**` and `charts/**`: a project whose agents change its charts lists its own. On a transition the platform takes, `scope_respected` with `over: work_item` holds the same
 paths on the work item's whole diff ([ADR 0171](adr/0171-what-is-merged-is-what-was-judged.md)): the
 shipped workflows declare it on their merge transition, so a file under a denied path is not merged
 whoever committed it, a person on the pull request included.

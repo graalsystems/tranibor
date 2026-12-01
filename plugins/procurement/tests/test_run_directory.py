@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The job reads and writes the run directory its runner laid down (ADR 0226, R9a).
+"""The job reads and writes the run directory `.tranibor/` only (ADR 0226, R9a).
 
-From 0.30.0 the runner lays `.tranibor/` (and a copy under the former `.choregos/`) and reads `job.json`
-there first; a runner before 0.30.0 lays and reads `.choregos/` only, until 0.32.0.
+A runner before 0.30.0 laid and read `.choregos/` only; the job followed it until 0.32.0, and no longer
+does: what that runner laid down is not a job's input any more.
 """
 
 from __future__ import annotations
@@ -34,11 +34,9 @@ def test_under_a_runner_of_0_30_the_job_writes_the_new_directory(
     assert not (tmp_path / ".choregos" / "job.json").exists()
 
 
-def test_under_a_runner_before_0_30_the_job_uses_the_former_directory(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_the_former_directory_alone_is_not_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _laid(tmp_path, ".choregos")
     monkeypatch.setenv("TRANIBOR_WORKSPACE", str(tmp_path))
-    assert main(["extract"]) == 0
-    assert "alderbrook-offer.pdf" in (tmp_path / ".choregos" / "job.json").read_text(encoding="utf-8")
-    assert not (tmp_path / ".tranibor").exists()
+    assert main(["extract"]) != 0, "no `.tranibor/inputs/`: the step cannot honour its contract"
+    assert not (tmp_path / ".choregos" / "job.json").exists()
+    assert not (tmp_path / ".tranibor" / "job.json").exists()

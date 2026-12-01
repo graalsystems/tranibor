@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Read, validate and repair `.tranibor/result.json` (or the former `.choregos/result.json`, ADR 0226 R9a).
+"""Read, validate and repair `.tranibor/result.json`.
 
 The agent writes this file; the runner validates it against the contract, asks for a repair
 if needed, then completes it with what it **measured** (evidence, artifacts, diagnostics).
@@ -25,6 +25,7 @@ from tranibor_contracts import (
     coerce_value,
 )
 from tranibor_contracts.open_lists import STORED
+from tranibor_contracts.stage import refused_schema
 
 from . import run_dir, safe_files
 from .dod import merge_evidence
@@ -60,12 +61,11 @@ def load_result(
     goes back to repair (S22-12): on the dev tenant, on 09/10, a triage returned
     a `triage` output (JSON as text) instead of `size` and `risk`, and the `outputs_in` guard
     escalated a ticket that was, in fact, triageable."""
-    # `path` is `<workspace>/.tranibor/result.json` (or the former `.choregos/result.json`, ADR 0226 R9a):
-    # opened from the workspace, no link followed (S65-04b).
+    # `path` is `<workspace>/.tranibor/result.json`: opened from the workspace, no link followed (S65-04b).
     try:
         raw = safe_files.read_text(path.parent.parent, path.relative_to(path.parent.parent))
     except FileNotFoundError:
-        return ResultLoad(None, error=f"`{path.name}` is missing: write it before you finish.")
+        return ResultLoad(None, error=f"`{path.name}` is missing: write it before you finish.{_former(path)}")
     except safe_files.LinkRefusedError as exc:
         return ResultLoad(
             None, error=f"`{path.name}` is a link, or sits behind one: write a regular file. ({exc.path})"
@@ -82,6 +82,8 @@ def load_result(
         )
     if not isinstance(payload, dict):
         return ResultLoad(None, error="the document must be a JSON object.", raw=raw)
+    if (refusal := refused_schema(payload)) is not None:
+        return ResultLoad(None, error=refusal, raw=raw)
     payload.setdefault("schema", STAGE_RESULT_SCHEMA)
     _drop_empty_facts(payload)
     try:
@@ -106,13 +108,10 @@ def load_result(
             None, error="\n".join(["`outputs` holds a value of the wrong kind:", *off_type]), raw=raw
         )
     # `files`: the deliverables a `done` step declares (ADR 0049), expected beside this file in
-    # `.tranibor/outputs/` (or the former `.choregos/outputs/`). A missing one goes back to the agent like a
-    # missing output.
+    # `.tranibor/outputs/`. A missing one goes back to the agent like a missing output.
     workspace = path.parent.parent
     absent = [
-        name
-        for name in files or []
-        if not any(safe_files.is_regular(workspace, Path(d) / "outputs" / name) for d in run_dir.DIRECTORIES)
+        name for name in files or [] if not safe_files.is_regular(workspace, run_dir.path("outputs") / name)
     ]
     if absent and parsed.status is StageStatus.DONE:
         return ResultLoad(
@@ -124,6 +123,15 @@ def load_result(
             raw=raw,
         )
     return ResultLoad(parsed, raw=raw)
+
+
+def _former(path: Path) -> str:
+    """A hint when the agent wrote its result under the run directory's former name, which no runner reads
+    since 0.32.0 (ADR 0226, R9a): an agent built on an agent SDK before 0.30.0 does."""
+    former = Path(".choregos") / path.name
+    if not safe_files.is_regular(path.parent.parent, former):
+        return ""
+    return f" `{former.as_posix()}` is not read since 0.32.0: write `{run_dir.path(path.name).as_posix()}`."
 
 
 def _drop_empty_facts(payload: dict[str, Any]) -> None:

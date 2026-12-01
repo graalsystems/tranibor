@@ -1,8 +1,9 @@
 """R9a of ADR 0226: the run directory and the stage documents' `schema` take the name `tranibor`.
 
-Each twin has its new-name case and its former-name case: the platform writes `.tranibor/` and
-`tranibor/<Name>/v1`, and reads `.choregos/` and `choregos/<Name>/v1` until 0.32.0. A document stored
-before the upgrade (a run's input or result, a Temporal history) keeps the id it was written with.
+Since 0.32.0 the former twins are gone: `.choregos/` is a repository's folder like any other (still denied
+to agents by the default policy), and `choregos/<Name>/v1` is refused from an agent, a job or an API caller.
+A stage document recorded before 0.30.0 (a run's input or result, a Temporal history) is still read as it
+was written, by the models Temporal's data converter and the internal API deserialise it with (ADR 0008).
 """
 
 from __future__ import annotations
@@ -18,21 +19,17 @@ from tranibor_contracts import (
     STAGE_RESULT_SCHEMA,
     ContextPack,
     Policy,
+    StageInput,
     StageResult,
+    wire,
 )
 from tranibor_contracts.demo_history import DemoHistory
 from tranibor_contracts.policy import ScopePolicy
-from tranibor_contracts.stage import CONTEXT_PACK_SCHEMA
-from tranibor_contracts.wire import (
-    FORMER_RUN_DIRECTORY,
-    RUN_DIRECTORIES,
-    RUN_DIRECTORY,
-    run_path,
-    run_paths,
-    run_relative,
-    schema_id,
-    schema_ids,
-)
+from tranibor_contracts.recorded import FORMER_STAGE_SCHEMAS
+from tranibor_contracts.stage import CONTEXT_PACK_SCHEMA, refused_schema
+from tranibor_contracts.wire import RUN_DIRECTORY, run_path, run_relative, schema_id
+
+FORMER_IDS = sorted(FORMER_STAGE_SCHEMAS)
 
 
 def _validator(schema_name: str) -> Draft202012Validator:
@@ -50,27 +47,29 @@ def _validator(schema_name: str) -> Draft202012Validator:
 # ─── the run directory ───────────────────────────────────────────────────────────────────────────────
 
 
-def test_the_run_directory_is_written_under_the_new_name() -> None:
-    assert (RUN_DIRECTORY, FORMER_RUN_DIRECTORY) == (".tranibor", ".choregos")
-    assert RUN_DIRECTORIES == (".tranibor", ".choregos"), "the new one first"
+def test_the_run_directory_has_one_name() -> None:
+    assert RUN_DIRECTORY == ".tranibor"
     assert run_path("result.json") == ".tranibor/result.json"
-    assert run_paths("outputs") == (".tranibor/outputs", ".choregos/outputs")
+    for gone in ("FORMER_RUN_DIRECTORY", "RUN_DIRECTORIES", "run_paths", "schema_ids"):
+        assert not hasattr(wire, gone), f"`wire.{gone}` came back: the window closed in 0.32.0"
 
 
-@pytest.mark.parametrize("directory", [".tranibor", ".choregos"], ids=["new", "former"])
-def test_a_path_under_either_name_is_the_run_directory_s(directory: str) -> None:
-    assert run_relative(f"{directory}/result.json") == "result.json"
-    assert run_relative(f"./{directory}/outputs/deck.pptx") == "outputs/deck.pptx"
-    assert run_relative(directory) == ""
+def test_a_path_under_the_run_directory_is_the_runner_s() -> None:
+    assert run_relative(".tranibor/result.json") == "result.json"
+    assert run_relative("./.tranibor/outputs/deck.pptx") == "outputs/deck.pptx"
+    assert run_relative(".tranibor") == ""
 
 
-def test_a_path_outside_both_is_not() -> None:
+def test_a_path_outside_it_is_not() -> None:
     for path in (
         "src/a.py",
         ".tranibor-x/result.json",
-        ".choregosx/a",
         "docs/.tranibor/result.json",
         ".github/x",
+        # The former name is a repository's own folder since 0.32.0.
+        ".choregos",
+        ".choregos/result.json",
+        "./.choregos/outputs/deck.pptx",
     ):
         assert run_relative(path) is None, path
 
@@ -78,7 +77,8 @@ def test_a_path_outside_both_is_not() -> None:
 # ─── the contract's default deny_paths ───────────────────────────────────────────────────────────────
 
 
-def test_the_default_deny_paths_hold_both_names() -> None:
+def test_the_default_deny_paths_still_hold_the_former_directory() -> None:
+    """Kept after 0.32.0: it costs nothing, and keeps an agent out of a repository's former folder."""
     assert ScopePolicy().deny_paths == [".tranibor/**", ".choregos/**", ".github/workflows/**", "charts/**"]
     schema = contracts.load_schema("policy.schema.json")
     assert schema["properties"]["scope"]["properties"]["deny_paths"]["default"] == ScopePolicy().deny_paths
@@ -91,41 +91,70 @@ def test_the_default_deny_paths_hold_both_names() -> None:
 
 def test_the_stage_documents_are_written_with_the_new_id() -> None:
     assert schema_id("StageResult") == STAGE_RESULT_SCHEMA == "tranibor/StageResult/v1"
-    assert schema_ids("StageInput") == (STAGE_INPUT_SCHEMA, "choregos/StageInput/v1")
+    assert schema_id("StageInput") == STAGE_INPUT_SCHEMA
     assert CONTEXT_PACK_SCHEMA == "tranibor/ContextPack/v1"
+    assert set(FORMER_STAGE_SCHEMAS.values()) == {
+        STAGE_INPUT_SCHEMA,
+        STAGE_RESULT_SCHEMA,
+        CONTEXT_PACK_SCHEMA,
+    }
     result = StageResult(status="done", summary="ok")  # type: ignore[call-arg]
     assert result.model_dump(by_alias=True)["schema"] == "tranibor/StageResult/v1"
     assert ContextPack(query="q").model_dump(by_alias=True)["schema"] == "tranibor/ContextPack/v1"
 
 
 @pytest.mark.parametrize(
-    "schema", ["tranibor/StageResult/v1", "choregos/StageResult/v1"], ids=["new", "former"]
+    ("file", "name"),
+    [
+        ("stage-input.schema.json", "StageInput"),
+        ("stage-result.schema.json", "StageResult"),
+        ("context-pack.schema.json", "ContextPack"),
+        ("demo-history.schema.json", "DemoHistory"),
+    ],
 )
-def test_a_result_is_read_under_either_id_and_keeps_it(schema: str) -> None:
-    """A result stored before the upgrade, re-read and re-serialised, is the same document (ADR 0008)."""
-    stored = {"schema": schema, "status": "done", "summary": "ok"}
-    result = StageResult.model_validate(stored)
-    assert result.model_dump(mode="json", by_alias=True, exclude_none=True)["schema"] == schema
-    _validator("stage-result.schema.json").validate(stored)
+def test_the_published_schemas_name_the_new_id_only(file: str, name: str) -> None:
+    """What an agent, a job or a caller validates against: the former id is not in it any more."""
+    assert contracts.load_schema(file)["properties"]["schema"] == {
+        "const": schema_id(name),
+        "description": f"`{schema_id(name)}` (ADR 0226)",
+    }
 
 
-@pytest.mark.parametrize("name", ["StageInput", "ContextPack"])
-@pytest.mark.parametrize("which", [0, 1], ids=["new", "former"])
-def test_the_other_stage_documents_accept_either_id(name: str, which: int) -> None:
-    schema = schema_ids(name)[which]
-    file = {"StageInput": "stage-input.schema.json", "ContextPack": "context-pack.schema.json"}[name]
-    assert schema in contracts.load_schema(file)["properties"]["schema"]["enum"]
-    if name == "ContextPack":
-        assert ContextPack.model_validate({"schema": schema, "query": "q"}).schema_ == schema
+def test_a_result_with_the_former_id_is_refused_by_the_schema_and_at_the_border() -> None:
+    former = {"schema": "choregos/StageResult/v1", "status": "done", "summary": "ok"}
+    with pytest.raises(ValidationError):
+        _validator("stage-result.schema.json").validate(former)
+    refusal = refused_schema(former)
+    assert refusal is not None and "`tranibor/StageResult/v1`" in refusal and "0.32.0" in refusal
+    assert refused_schema({**former, "schema": STAGE_RESULT_SCHEMA}) is None
+    assert refused_schema({"status": "done"}) is None, "no `schema`: the runner fills it in"
+    assert refused_schema(["not", "a", "document"]) is None
 
 
-@pytest.mark.parametrize("which", [0, 1], ids=["new", "former"])
-def test_a_demo_history_is_accepted_under_either_id(which: int) -> None:
-    schema = schema_ids("DemoHistory")[which]
+@pytest.mark.parametrize("schema", FORMER_IDS)
+def test_a_document_recorded_before_0_30_is_read_and_keeps_its_id(schema: str) -> None:
+    """A run's input, result or context pack in a Temporal history or the database: re-read and
+    re-serialised, it is the same document (ADR 0008). This is the only place the former id is read."""
+    document: StageInput | StageResult | ContextPack
+    if schema.endswith("/StageResult/v1"):
+        document = StageResult.model_validate({"schema": schema, "status": "done", "summary": "ok"})
+    elif schema.endswith("/ContextPack/v1"):
+        document = ContextPack.model_validate({"schema": schema, "query": "q"})
+    else:
+        example = json.loads((contracts.schemas_dir() / "examples" / "stage-input.example.json").read_text())
+        document = StageInput.model_validate({**example, "schema": schema})
+    assert document.model_dump(mode="json", by_alias=True, exclude_none=True)["schema"] == schema
+
+
+def test_a_demo_history_with_the_former_id_is_refused() -> None:
     document = json.loads((contracts.schemas_dir() / "examples" / "demo-history.example.json").read_text())
-    document["schema"] = schema
-    assert DemoHistory.model_validate(document).schema_ == schema
+    assert DemoHistory.model_validate(document).schema_ == "tranibor/DemoHistory/v1"
     _validator("demo-history.schema.json").validate(document)
+    document["schema"] = "choregos/DemoHistory/v1"
+    with pytest.raises(ModelError):
+        DemoHistory.model_validate(document)
+    with pytest.raises(ValidationError):
+        _validator("demo-history.schema.json").validate(document)
 
 
 @pytest.mark.parametrize(

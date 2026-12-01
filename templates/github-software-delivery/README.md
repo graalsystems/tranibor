@@ -74,7 +74,7 @@ diff: `no_secrets` in all three, the size limit of the implementation in `dev-si
 record's sections and its `accepted` status in `study`. A commit that lands on the branch before the
 merge is read by them; a refusal goes where a red CI goes (the CI fixer, or the architect for a
 study), then to a person. The scope is read there over the whole change (`scope_respected` with
-`over: work_item`): no file under a path the policy forbids (`.tranibor/` and its former name `.choregos/`, `.github/workflows/`,
+`over: work_item`): no file under a path the policy forbids (`.tranibor/` and its former name `.choregos/`, kept denied, `.github/workflows/`,
 `deploy/`) is merged, whichever step or person wrote it, and a study merges nothing outside
 `docs/adr/`. A work item's allowed paths are still checked on what each agent step wrote, not at the
 merge: forbid in the policy, or close on GitHub (rulesets, code owners), the other paths that must

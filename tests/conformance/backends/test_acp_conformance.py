@@ -173,7 +173,7 @@ async def run_suite(backend_name: str, stage_input: StageInput, workspace: Path)
             else:
                 result.failed["permission_denied"] = "the denied write happened anyway"
             # 5. valid result
-            load = load_result(run_dir.found(workspace, "result.json"))
+            load = load_result(workspace / run_dir.path("result.json"))
             if load.ok:
                 result.passed.append("result_valid")
             else:

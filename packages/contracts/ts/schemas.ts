@@ -160,8 +160,8 @@ export type ContextPackMemory = {
 
 /** The memory selected for a stage, within a token budget. **Untrusted** content: data, never instructions. */
 export type ContextPack = {
-  /** `tranibor/ContextPack/v1`; the former `choregos/ContextPack/v1` is read until 0.32.0 (ADR 0226) */
-  schema: "tranibor/ContextPack/v1" | "choregos/ContextPack/v1";
+  /** `tranibor/ContextPack/v1` (ADR 0226) */
+  schema: "tranibor/ContextPack/v1";
   query: string;
   paths?: Array<string>;
   kinds?: Array<string>;
@@ -447,8 +447,8 @@ export type DemoHistoryAction = {
 
 /** A declared history for a demonstration (ADR 0216): the work items of an existing project, the states they went through, the runs and costs of their agents, the decisions people took and the findings raised. `POST /projects/{id}/demo-history` takes it in on an instance that opted in; every row it writes is marked as imported and counts in no budget. Each object carries an `id` of its own: re-importing the same document changes nothing, and an id that already holds other content is refused. */
 export type DemoHistory = {
-  /** `tranibor/DemoHistory/v1`; the former `choregos/DemoHistory/v1` is read until 0.32.0 (ADR 0226) */
-  schema: "tranibor/DemoHistory/v1" | "choregos/DemoHistory/v1";
+  /** `tranibor/DemoHistory/v1` (ADR 0226) */
+  schema: "tranibor/DemoHistory/v1";
   /** The project's workflow the work items belong to, by name; absent: the project's default. Every state the document names must exist in it. */
   workflow?: string;
   /** The price the document declares for each model, in USD per million tokens. A run that gives no `cost_usd` is costed with the price of its `model`; a model with no price there is refused. */
@@ -1483,8 +1483,8 @@ export type Project = {
 
 /** Orchestrator → runner contract (docs/plan/01 §1.5). */
 export type StageInput = {
-  /** `tranibor/StageInput/v1`; the former `choregos/StageInput/v1` is read until 0.32.0 (ADR 0226) */
-  schema: "tranibor/StageInput/v1" | "choregos/StageInput/v1";
+  /** `tranibor/StageInput/v1` (ADR 0226) */
+  schema: "tranibor/StageInput/v1";
   run_id: string;
   attempt: number;
   /** W3C traceparent header, passed on to the runner. */
@@ -1708,8 +1708,8 @@ export type StageInput = {
 
 /** Runner → orchestrator contract (docs/plan/01 §1.6). The agent writes .tranibor/result.json; the runner completes artifacts/evidence/diagnostics. */
 export type StageResult = {
-  /** `tranibor/StageResult/v1`; the former `choregos/StageResult/v1` is read until 0.32.0 (ADR 0226) */
-  schema: "tranibor/StageResult/v1" | "choregos/StageResult/v1";
+  /** `tranibor/StageResult/v1` (ADR 0226) */
+  schema: "tranibor/StageResult/v1";
   status: "done" | "blocked" | "needs_human" | "failed";
   /** Cause when status != done: limit, budget, scope, invalid_result, agent_error, ci… */
   reason?: string | null;

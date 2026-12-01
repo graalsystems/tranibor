@@ -28,8 +28,8 @@ from typing import Any
 from tranibor_investment_research.quant.canon import dumps, write_text
 from tranibor_investment_research.quant.errors import InputError
 
-#: The run directory, then its former name (ADR 0226, R9a).
-RUN_DIRECTORIES = (".tranibor", ".choregos")
+#: The run directory (ADR 0226, R9a); its former name, `.choregos`, is not read since 0.32.0.
+RUN_DIRECTORY = ".tranibor"
 
 #: What each command publishes: its JSON documents become inline outputs, its files are copied.
 PUBLISHED: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
@@ -48,10 +48,8 @@ def workspace() -> Path:
 
 
 def run_directory(root: Path) -> Path:
-    """`<root>/.tranibor`, or the former `<root>/.choregos` when only that one was laid down: the job runs
-    under a runner before 0.30.0, which reads its `job.json` there only."""
-    new, former = (root / name for name in RUN_DIRECTORIES)
-    return former if former.is_dir() and not new.is_dir() else new
+    """`<root>/.tranibor`, where the runner lays what the job reads and reads its `job.json`."""
+    return root / RUN_DIRECTORY
 
 
 def paths(command: str, root: Path) -> dict[str, Path]:

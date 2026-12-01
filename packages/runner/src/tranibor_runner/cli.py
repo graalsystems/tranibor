@@ -214,11 +214,11 @@ def backends() -> None:
 @app.command()
 def validate(path: Annotated[Path | None, typer.Argument()] = None) -> None:
     """Validate a `result.json` against the contract, with readable errors. Without a path: the
-    workspace's `.tranibor/result.json`, else the former `.choregos/result.json` (ADR 0226, R9a)."""
+    workspace's `.tranibor/result.json`."""
     from .result import load_result
-    from .run_dir import found
+    from .run_dir import path as run_path
 
-    load = load_result(path if path is not None else found(Path.cwd(), "result.json"))
+    load = load_result(path if path is not None else Path.cwd() / run_path("result.json"))
     if load.ok and load.result is not None:
         typer.echo(f"valid — status={load.result.status}: {load.result.summary}")
         raise typer.Exit(0)

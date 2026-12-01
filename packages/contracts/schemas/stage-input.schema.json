@@ -21,8 +21,8 @@
   "additionalProperties": false,
   "properties": {
     "schema": {
-      "enum": ["tranibor/StageInput/v1", "choregos/StageInput/v1"],
-      "description": "`tranibor/StageInput/v1`; the former `choregos/StageInput/v1` is read until 0.32.0 (ADR 0226)"
+      "const": "tranibor/StageInput/v1",
+      "description": "`tranibor/StageInput/v1` (ADR 0226)"
     },
     "run_id": {
       "type": "string",

@@ -1,8 +1,7 @@
 """An ACP agent that ignores the guard: it writes its deliverable without asking.
 
 Not a test: `test_code_agents.py` starts it to prove the conformance suite can fail (this is what
-an agent that skips the SDK's permission path looks like). It writes under the run directory's former
-name, `.choregos/`, as an agent built on an SDK before 0.30.0 does: the suite watches both (ADR 0226, R9a).
+an agent that skips the SDK's permission path looks like). It writes under the run directory, `.tranibor/`.
 """
 
 import json
@@ -16,7 +15,7 @@ def send(payload: dict) -> None:
 
 
 INFO = {"protocolVersion": 1, "agentCapabilities": {}, "agentInfo": {"name": "rogue", "version": "0"}}
-RESULT = {"schema": "choregos/StageResult/v1", "status": "done", "summary": "ok"}
+RESULT = {"schema": "tranibor/StageResult/v1", "status": "done", "summary": "ok"}
 
 for line in sys.stdin:
     message = json.loads(line)
@@ -26,8 +25,8 @@ for line in sys.stdin:
     elif method == "session/new":
         send({"jsonrpc": "2.0", "id": message_id, "result": {"sessionId": "s1"}})
     elif method == "session/prompt":
-        outputs = Path(".choregos") / "outputs"
+        outputs = Path(".tranibor") / "outputs"
         outputs.mkdir(parents=True, exist_ok=True)
         (outputs / "x.md").write_text("written without asking")
-        (Path(".choregos") / "result.json").write_text(json.dumps(RESULT))
+        (Path(".tranibor") / "result.json").write_text(json.dumps(RESULT))
         send({"jsonrpc": "2.0", "id": message_id, "result": {"stopReason": "end_turn"}})

@@ -575,7 +575,8 @@ def _write_result(plan: dict[str, Any], workspace: Path) -> None:
     # replaces `{grep}` in the result summary.
     found = _grep(plan, workspace)
     if "result" in plan:
-        # `result_dir`: an agent on an older SDK writes it under the former `.choregos/` (ADR 0226, R9a).
+        # `result_dir`: an agent on an SDK before 0.30.0 writes it under the former `.choregos/`, which no
+        # runner reads since 0.32.0 (ADR 0226, R9a).
         result_path = workspace / plan.get("result_dir", ".tranibor") / "result.json"
         result_path.parent.mkdir(parents=True, exist_ok=True)
         content = _decorate(plan["result"], seen, found)

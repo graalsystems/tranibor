@@ -81,7 +81,7 @@ def _routes(project_id: str, workflow_yaml: str, policy_yaml: str) -> list[tuple
             "POST",
             f"/api/v1/projects/{project_id}/demo-history",
             {
-                "schema": "choregos/DemoHistory/v1",
+                "schema": "tranibor/DemoHistory/v1",
                 "work_items": [{"id": "a", "title": "T", "created_at": "2026-11-02T09:00:00Z"}],
             },
         ),

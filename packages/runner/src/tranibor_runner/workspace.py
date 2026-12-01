@@ -27,9 +27,8 @@ from . import run_dir, safe_files
 from .config import agent_base_environment
 from .launcher import NOT_STARTED, Launcher, LauncherError
 
-# Files written by the runner in the workspace: they do not belong to the repository. Each one under
-# both names of the run directory (ADR 0226, R9a): `.tranibor/`, and `.choregos/`, which the runner
-# still mirrors and reads for the window (`run_dir`).
+# Files written by the runner in the workspace, under its run directory `.tranibor/`: they do not belong
+# to the repository.
 RUNNER_FILES = tuple(
     path
     for name in (
@@ -460,7 +459,7 @@ class Workspace:
         return resolved
 
     def _tree_has_content(self) -> bool:
-        return any(entry.name not in (".git", *run_dir.DIRECTORIES) for entry in self.path.iterdir())
+        return any(entry.name not in (".git", run_dir.DIRECTORY) for entry in self.path.iterdir())
 
     def _seed_agent_repository(self) -> None:
         """Give the agent a `.git` of its own, a copy of the runner's, made before the agent starts and
@@ -540,9 +539,8 @@ class Workspace:
         )
 
     def result_path(self) -> Path:
-        """The step's result: `.tranibor/result.json`, or the former `.choregos/result.json` an agent built
-        on an older SDK wrote (ADR 0226, R9a); the new path when there is none yet."""
-        return run_dir.found(self.path, "result.json")
+        """The step's result: `.tranibor/result.json`."""
+        return self.path / run_dir.path("result.json")
 
     async def base_sha(self, base_branch: str) -> str:
         """The reference against which all the run's work will be compared.

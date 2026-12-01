@@ -323,10 +323,6 @@ class Runner:
             self.settings.git_user_email,
             git_dir=git_dir_for(self.settings.workspace, self.settings.git_dir_root),
         )
-        # The journal is written under `.tranibor/`; one a runner of the previous release left under
-        # `.choregos/` in a workspace kept across a person's answer is taken over first (ADR 0226, R9a).
-        with contextlib.suppress(OSError):
-            run_dir.adopt(workspace.path, "transcript.jsonl")
         journal = EventJournal(
             client,
             workspace.path / run_dir.path("transcript.jsonl"),
@@ -776,7 +772,6 @@ class Runner:
             return RunOutcome(Exit.INPUT_NOT_FOUND, detail=f"work item fields: {exc}")
         try:
             write_fields(workspace.path, dict(ticket.get("fields") or {}))
-            workspace.exclude(run_dir.mirror(workspace.path, ("fields.json",)))
         except safe_files.LinkRefusedError as exc:
             return await self._refuse_tree_write(journal, "fields", exc)
         command = list(stage_input.job.command)
@@ -1366,21 +1361,7 @@ class Runner:
     ) -> RunOutcome | None:
         """`task.md` and `context.md`, then the declared inputs as files in `.tranibor/inputs/`
         (S31-03, ADR 0049), listed in `task.md`. An input that does not match its digest stops the
-        run; an API that cannot list them (older than this runner) leaves the agent its prompt. All of
-        it is then copied under `.choregos/` for an agent or a job that reads only the former name
-        (ADR 0226, R9a)."""
-        refusal = await self._write_task(client, journal, stage_input, workspace, context)
-        if refusal is not None:
-            return refusal
-        try:
-            workspace.exclude(run_dir.mirror(workspace.path))
-        except safe_files.LinkRefusedError as exc:
-            return await self._refuse_tree_write(journal, "context", exc)
-        return None
-
-    async def _write_task(
-        self, client: Any, journal: Any, stage_input: StageInput, workspace: Workspace, context: Any
-    ) -> RunOutcome | None:
+        run; an API that cannot list them (older than this runner) leaves the agent its prompt."""
         task = run_dir.path("task.md")
         try:
             workspace.write_context_files(stage_input, context)
@@ -1804,8 +1785,7 @@ def _agent_exit(stop_reason: str, cancelled: bool) -> str:
     }.get(stop_reason, "normal")
 
 
-#: Where a run keeps its agent's conversation id, on the workspace (S35-03). One a runner of the previous
-#: release saved under `.choregos/` is read there when `.tranibor/` holds none (ADR 0226, R9a).
+#: Where a run keeps its agent's conversation id, on the workspace (S35-03).
 SAVED_SESSION = run_dir.path("acp-session.json")
 
 
@@ -1893,8 +1873,7 @@ async def _recap_of_the_kept_journal(
 
 def _saved_session(workspace: Path) -> dict[str, Any] | None:
     try:
-        found = run_dir.found(workspace, SAVED_SESSION.name)
-        data = json.loads(safe_files.read_text(workspace, found.relative_to(workspace)))
+        data = json.loads(safe_files.read_text(workspace, SAVED_SESSION))
     except (OSError, ValueError):
         return None
     return data if isinstance(data, dict) and data.get("session_id") else None

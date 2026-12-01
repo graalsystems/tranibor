@@ -57,8 +57,11 @@ class Attempts(Strict):
 
 class ScopePolicy(Strict):
     auto_grant_max_files: int = Field(default=3, ge=0)
-    #: The platform's directory under both names (ADR 0226: `.tranibor/`, and the former `.choregos/`
-    #: until 0.32.0): a repository's workflow and policy, and the runner's files in the run workspace.
+    #: The platform's directory, `.tranibor/`: a repository's workflow and policy, and the runner's files in
+    #: the run workspace. The former `.choregos/` stays denied after 0.32.0, when the platform stopped
+    #: reading and laying it down (ADR 0226, R9a): a repository that still holds the folder keeps it out of
+    #: an agent's reach, and an agent built on an older SDK that writes its result there is refused at the
+    #: write instead of committing it to the pull request.
     deny_paths: list[str] = Field(
         default_factory=lambda: [".tranibor/**", ".choregos/**", ".github/workflows/**", "charts/**"]
     )

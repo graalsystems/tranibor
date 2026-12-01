@@ -207,8 +207,8 @@ class GuardRails:
                 "write",
                 path,
             )
-        # The run directory under either name (ADR 0226, R9a): an agent built on an older SDK still
-        # writes `.choregos/result.json`, and the runner reads it there when `.tranibor/` holds none.
+        # The run directory. Its former name, `.choregos/`, is a repository path since 0.32.0 (ADR 0226,
+        # R9a), judged below like any other: the default policy denies it.
         if (inside := run_relative(normalized)) is not None:
             if inside == "result.json":
                 return Decision(True, "writing the step's result: allowed", "write", path)

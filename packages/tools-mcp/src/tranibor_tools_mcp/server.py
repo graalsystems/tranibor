@@ -120,6 +120,7 @@ class McpServer:
         """
         from pydantic import ValidationError
         from tranibor_contracts import StageResult, StageStatus
+        from tranibor_contracts.stage import refused_schema
 
         raw = arguments.get("result")
         try:
@@ -128,6 +129,9 @@ class McpServer:
             return text_result(f"this is not JSON: {exc}", is_error=True)
         if not isinstance(data, dict):
             return text_result("expected: a JSON object (`{…}`)", is_error=True)
+        # The former id is read only from a recorded document; the runner refuses it from an agent.
+        if (refusal := refused_schema(data)) is not None:
+            return text_result(f"result does NOT conform:\n- {refusal}", is_error=True)
         try:
             result = StageResult.model_validate(data, context=UNJUDGED)
         except ValidationError as exc:
