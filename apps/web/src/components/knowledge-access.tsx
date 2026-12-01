@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Lock } from "lucide-react";
 import { Badge, Card, ErrorNote, Input, Select, buttonClasses, type Tone } from "@/components/ui";
 import { api } from "@/lib/api";
+import { useMessages } from "@/lib/i18n";
 import { useMemberPicker } from "@/lib/member-pages";
 import { GRANT_ROLES, grantKey, grantName, grantsBody, permissionsOf, readersLabel, roleHint } from "@/lib/knowledge";
 import type { KnowledgeBase, KnowledgeGrant } from "@/lib/types";
@@ -35,6 +36,8 @@ export function KnowledgeAccess({ org, base, onChange }: { org: string; base: Kn
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [restricted, setRestricted] = useState(Boolean(base.restricted));
+  const [hidden, setHidden] = useState(Boolean(base.hidden_from_ask));
+  const { t } = useMessages();
   // The list follows the server's after a save (or another person's), unless someone is editing it.
   const fromServer = JSON.stringify(base.grants ?? []);
   if (fromServer !== seen) {
@@ -77,6 +80,18 @@ export function KnowledgeAccess({ org, base, onChange }: { org: string; base: Kn
     }
   }
 
+  async function saveHidden(next: boolean) {
+    setError(null);
+    setHidden(next);
+    try {
+      await api.updateKnowledgeBase(org, base.slug, { hidden_from_ask: next });
+      onChange();
+    } catch (cause) {
+      setHidden(!next);
+      setError(t("askReach.saveFailed", { reason: cause instanceof Error ? cause.message : "Refused" }));
+    }
+  }
+
   const readers = readersLabel(base);
   const memberRows = [...new Map(members.rows.filter((m) => m.user_id).map((m) => [m.user_id, m])).values()];
   return (
@@ -114,6 +129,12 @@ export function KnowledgeAccess({ org, base, onChange }: { org: string; base: Kn
         ) : (
           <p className="text-ink-muted">Only an organisation administrator, or an owner of the project that owns this base, changes who it is served to or restricts it.</p>
         )}
+        {can.hide_from_ask ? (
+          <label className="flex items-center gap-2" data-testid="knowledge-hidden-from-ask">
+            <input type="checkbox" checked={hidden} onChange={(event) => void saveHidden(event.target.checked)} />
+            {t("askReach.hidden")}
+          </label>
+        ) : null}
         {can.share ? (
           <div className="space-y-3">
             {draft.length === 0 ? (
