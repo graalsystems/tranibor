@@ -9,7 +9,7 @@ vendor_docs:
   - {title: "kubernetes-sigs/agent-sandbox", url: "https://github.com/kubernetes-sigs/agent-sandbox"}
 egress: []
 fields:
-  warm_pool: "the SandboxWarmPool's name, choregos-runner by default"
+  warm_pool: "the SandboxWarmPool's name, tranibor-runner by default"
   pool_image: "the image the pool's pods are made from"
   runtime_class: "the template's RuntimeClass, for example gvisor"
   max_active: "concurrent runs; beyond it a run waits"

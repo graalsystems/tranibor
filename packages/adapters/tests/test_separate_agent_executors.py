@@ -14,7 +14,6 @@ from tranibor_adapters.executor import separate_agent
 from tranibor_adapters.executor.k8s_job import KubernetesJobExecutor
 from tranibor_adapters.executor.local_docker import LocalDockerExecutor
 from tranibor_adapters.executor.queue_order import ADMISSION, SLOT
-from tranibor_adapters.executor.tekton import FORMER_RUNNER_SERVICE_ACCOUNT
 from tranibor_core.agent_isolation import SEPARATE_AGENT
 from tranibor_core.domain import AgentContainer, StageJobSpec
 from tranibor_core.egress_gate import GATE_CONTAINER, EgressGate
@@ -72,12 +71,10 @@ class _Docker(LocalDockerExecutor):
 async def _render() -> dict[str, Any]:
     """The renderings the fixture holds, from the code as it is now, under `process`."""
     out: dict[str, Any] = {}
-    # In a namespace provisioned before 0.30.0, which has the former account only (ADR 0226, R9b).
-    former = FORMER_RUNNER_SERVICE_ACCOUNT
     for gated in (False, True):
         executor = _executor(gated=gated)
-        out[f"job-gate={gated}"] = executor._job(_spec(), "run-r-1", former)
-        out[f"job-hosted-gate={gated}"] = executor._job(_spec(agent_container=HOSTED), "run-r-1", former)
+        out[f"job-gate={gated}"] = executor._job(_spec(), "run-r-1")
+        out[f"job-hosted-gate={gated}"] = executor._job(_spec(agent_container=HOSTED), "run-r-1")
     docker = _Docker()
     for spec in (_spec(), _spec(run_id="r-2", agent_container=HOSTED)):
         await docker.start(spec)
@@ -90,15 +87,17 @@ _NEW_ONLY = {ADMISSION, SLOT}
 
 
 def _without_the_new_label_family(value: Any) -> Any:
-    """The rendering as it was before ADR 0226: each `tranibor/*` label it now writes beside its former
-    `choregos/*` twin (same value, checked here) is set aside, and so are the labels that never had one."""
+    """The rendering as it was before ADR 0226: each `tranibor/*` label it still writes beside its former
+    `choregos/*` twin (same value, checked here) is set aside, and so are the labels that never had one. The
+    run pod's own labels and account have one name since 0.34.0 (R9b): the fixture holds them under it."""
     if isinstance(value, dict):
         kept = {}
         for key, item in value.items():
             if key in _NEW_ONLY:
                 continue
-            if isinstance(key, str) and key.startswith("tranibor/"):
-                assert value.get("choregos/" + key.removeprefix("tranibor/")) == item, key
+            twin = "choregos/" + key.removeprefix("tranibor/") if isinstance(key, str) else ""
+            if isinstance(key, str) and key.startswith("tranibor/") and twin in value:
+                assert value[twin] == item, key
                 continue
             kept[key] = _without_the_new_label_family(item)
         return kept
@@ -128,9 +127,9 @@ def _without_the_former_variables(value: Any) -> Any:
 
 async def test_process_renders_exactly_what_it_did_before() -> None:
     """The rollback: a deployment that sets `process` gets the Job and the containers of 0.27.15, but for
-    the pod's `choregos/sandbox` label (finding #2082: the run-pod policy holds a Job's pod in any mode),
-    the `tranibor/*` labels written beside the `choregos/*` ones (ADR 0226), and without the former
-    variables (ADR 0176 R4, 0.34.0)."""
+    the pod's sandbox label (finding #2082: the run-pod policy holds a Job's pod in any mode), the
+    `tranibor/*` labels written beside the `choregos/*` ones, the pod's labels and account under the new
+    name alone (ADR 0226), and without the former variables (ADR 0176 R4, 0.34.0)."""
     rendered = json.loads(json.dumps(await _render()))
     before = json.loads(BEFORE.read_text(encoding="utf-8"))
     assert FORMER in json.dumps(before), "the fixture holds the former variables this test sets aside"

@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 import yaml
 
-from .conftest import both_names, names_selected
+from .conftest import names_selected, pod_names
 
 CHART = pathlib.Path(__file__).resolve().parents[2] / "charts" / "tranibor"
 HEC = "https://splunk.example:8088/services/collector/event"
@@ -122,7 +122,7 @@ def test_the_egress_policy_names_the_api_and_the_sink() -> None:
         if d["kind"] == "NetworkPolicy"
     }
     policy = policies["tranibor-audit-export-egress"]
-    assert names_selected(policy["spec"]["podSelector"]) == both_names("api")
+    assert names_selected(policy["spec"]["podSelector"]) == pod_names("api")
     [rule] = policy["spec"]["egress"]
     assert rule["to"] == [{"ipBlock": {"cidr": "10.1.0.0/24"}}]
     assert rule["ports"] == [{"protocol": "TCP", "port": 443}]

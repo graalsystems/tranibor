@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 import yaml
 
-from .conftest import both_paths, etc_mounts
+from .conftest import chart_paths, etc_mounts
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 CHART = ROOT / "charts" / "tranibor"
@@ -47,4 +47,4 @@ def test_a_config_map_is_mounted_read_only_and_named_to_the_api(tmp_path: pathli
     spec = _api({"tranibor-api": {"proceduresExtra": "choregos-procedures"}}, tmp_path)
     assert _env(spec)["TRANIBOR_PROCEDURES_EXTRA"] == "/etc/tranibor/procedures"
     assert {"name": "procedures-extra", "configMap": {"name": "choregos-procedures"}} in spec["volumes"]
-    assert etc_mounts(spec["containers"][0], "procedures-extra") == both_paths("/etc/tranibor/procedures")
+    assert etc_mounts(spec["containers"][0], "procedures-extra") == chart_paths("/etc/tranibor/procedures")

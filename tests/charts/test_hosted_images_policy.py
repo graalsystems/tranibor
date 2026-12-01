@@ -24,7 +24,7 @@ import pytest
 import yaml
 from tranibor_core.publishing import PUBLISHING
 
-from .conftest import both_paths, etc_mounts
+from .conftest import chart_paths, etc_mounts
 
 CHART = pathlib.Path(__file__).resolve().parents[2] / "charts" / "tranibor"
 DIGEST = "sha256:" + "a" * 64
@@ -106,7 +106,7 @@ def test_the_key_secret_is_mounted_on_the_api_and_named_to_it() -> None:
         "secretName": "acme-cosign",
         "items": [{"key": "cosign.pub", "path": "cosign.pub"}],
     }
-    assert etc_mounts(pod["containers"][0], "cosign") == both_paths("/etc/tranibor/cosign")
+    assert etc_mounts(pod["containers"][0], "cosign") == chart_paths("/etc/tranibor/cosign")
 
 
 def test_keyless_the_identity_and_issuer_reach_the_api_and_tlog_can_be_off() -> None:

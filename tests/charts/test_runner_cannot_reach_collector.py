@@ -15,9 +15,11 @@ from typing import Any
 
 import pytest
 import yaml
+from tranibor_adapters.executor.k8s_job import RUNNER_POD_LABELS
+
+from .test_single_node_agent_network import POD_OF_0_31, _selects
 
 CHART = pathlib.Path(__file__).resolve().parents[2] / "charts" / "tranibor"
-RUNNER = "choregos-runner"
 COLLECTOR_PORTS = {4317, 4318}
 
 pytestmark = pytest.mark.skipif(shutil.which("helm") is None, reason="helm absent")
@@ -32,23 +34,10 @@ def _policies(*overrides: str) -> list[dict[str, Any]]:
     return [d for d in yaml.safe_load_all(rendered.stdout) if d and d.get("kind") == "NetworkPolicy"]
 
 
-def _selects_runner(policy: dict[str, Any]) -> bool:
-    """Whether the policy's egress rules apply to a pod labelled `app.kubernetes.io/name: choregos-runner`."""
+def _selects_runner(policy: dict[str, Any], labels: dict[str, str] = RUNNER_POD_LABELS) -> bool:
+    """Whether the policy's egress rules apply to a run pod with these labels."""
     spec = policy["spec"]
-    if "Egress" not in spec.get("policyTypes", []):
-        return False
-    selector = spec.get("podSelector") or {}
-    labels = selector.get("matchLabels") or {}
-    if labels and labels != {"app.kubernetes.io/name": RUNNER}:
-        return False
-    for expression in selector.get("matchExpressions") or []:
-        if expression["key"] != "app.kubernetes.io/name":
-            return False
-        if expression["operator"] == "NotIn" and RUNNER in expression.get("values", []):
-            return False
-        if expression["operator"] == "In" and RUNNER not in expression.get("values", []):
-            return False
-    return True
+    return "Egress" in spec.get("policyTypes", []) and _selects(spec.get("podSelector"), labels)
 
 
 def _opens_collector(rule: dict[str, Any]) -> bool:
@@ -60,9 +49,10 @@ def _opens_collector(rule: dict[str, Any]) -> bool:
     return bool(ports & COLLECTOR_PORTS) or "monitoring" in namespaces
 
 
+@pytest.mark.parametrize("pod", [RUNNER_POD_LABELS, POD_OF_0_31], ids=["run-pod", "run-pod-of-0.31"])
 @pytest.mark.parametrize("overrides", [(), ("global.egress.enabled=true",)], ids=["default", "egress-proxy"])
-def test_no_runner_policy_opens_the_collector(overrides: tuple[str, ...]) -> None:
-    runner = [p for p in _policies(*overrides) if _selects_runner(p)]
+def test_no_runner_policy_opens_the_collector(overrides: tuple[str, ...], pod: dict[str, str]) -> None:
+    runner = [p for p in _policies(*overrides) if _selects_runner(p, pod)]
     assert runner, "no NetworkPolicy selects the runner pods any more: this test would prove nothing"
     open_ = [
         (p["metadata"]["name"], rule)

@@ -153,9 +153,9 @@
     "metadata": {
      "labels": {
       "app.kubernetes.io/component": "runner",
-      "app.kubernetes.io/name": "choregos-runner",
-      "choregos/run-id": "r-1",
-      "choregos/sandbox": "true"
+      "app.kubernetes.io/name": "tranibor-runner",
+      "tranibor/run-id": "r-1",
+      "tranibor/sandbox": "true"
      }
     },
     "spec": {
@@ -307,7 +307,7 @@
        "type": "RuntimeDefault"
       }
      },
-     "serviceAccountName": "choregos-runner",
+     "serviceAccountName": "tranibor-runner",
      "volumes": [
       {
        "emptyDir": {
@@ -340,9 +340,9 @@
     "metadata": {
      "labels": {
       "app.kubernetes.io/component": "runner",
-      "app.kubernetes.io/name": "choregos-runner",
-      "choregos/run-id": "r-1",
-      "choregos/sandbox": "true"
+      "app.kubernetes.io/name": "tranibor-runner",
+      "tranibor/run-id": "r-1",
+      "tranibor/sandbox": "true"
      }
     },
     "spec": {
@@ -559,7 +559,7 @@
        "type": "RuntimeDefault"
       }
      },
-     "serviceAccountName": "choregos-runner",
+     "serviceAccountName": "tranibor-runner",
      "volumes": [
       {
        "emptyDir": {
@@ -598,9 +598,9 @@
     "metadata": {
      "labels": {
       "app.kubernetes.io/component": "runner",
-      "app.kubernetes.io/name": "choregos-runner",
-      "choregos/run-id": "r-1",
-      "choregos/sandbox": "true"
+      "app.kubernetes.io/name": "tranibor-runner",
+      "tranibor/run-id": "r-1",
+      "tranibor/sandbox": "true"
      }
     },
     "spec": {
@@ -804,7 +804,7 @@
        "type": "RuntimeDefault"
       }
      },
-     "serviceAccountName": "choregos-runner",
+     "serviceAccountName": "tranibor-runner",
      "terminationGracePeriodSeconds": 30,
      "volumes": [
       {
@@ -844,9 +844,9 @@
     "metadata": {
      "labels": {
       "app.kubernetes.io/component": "runner",
-      "app.kubernetes.io/name": "choregos-runner",
-      "choregos/run-id": "r-1",
-      "choregos/sandbox": "true"
+      "app.kubernetes.io/name": "tranibor-runner",
+      "tranibor/run-id": "r-1",
+      "tranibor/sandbox": "true"
      }
     },
     "spec": {
@@ -1113,7 +1113,7 @@
        "type": "RuntimeDefault"
       }
      },
-     "serviceAccountName": "choregos-runner",
+     "serviceAccountName": "tranibor-runner",
      "terminationGracePeriodSeconds": 30,
      "volumes": [
       {

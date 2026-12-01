@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 import yaml
 
-from .conftest import both_names, names_selected
+from .conftest import names_selected, pod_names
 
 CHART = pathlib.Path(__file__).resolve().parents[2] / "charts" / "tranibor"
 TEMPO = "http://tempo.monitoring.svc:3200"
@@ -64,7 +64,7 @@ def test_only_the_job_s_pods_reach_tempo_s_query_port() -> None:
     assert job is not None and policy is not None
     labels = job["spec"]["jobTemplate"]["spec"]["template"]["metadata"]["labels"]
     selected = names_selected(policy["spec"]["podSelector"])
-    assert selected == both_names("trace-drift")
+    assert selected == pod_names("trace-drift")
     assert labels["app.kubernetes.io/name"] in selected
     (rule,) = policy["spec"]["egress"]
     assert rule["ports"] == [{"protocol": "TCP", "port": 3100}]

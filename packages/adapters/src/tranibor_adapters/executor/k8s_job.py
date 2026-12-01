@@ -49,7 +49,6 @@ from .tekton import (
     GATEWAY_KEY_FIELD,
     RUNNER_SERVICE_ACCOUNT,
     KubernetesClient,
-    RunnerServiceAccount,
     _parse_time,
     run_secret_data,
     runner_env_entries,
@@ -63,18 +62,17 @@ HOSTED_WORKSPACE_VOLUME = "hosted-workspace"
 #: The labels of every pod an agent runs in, the SAME as the warm pool's (`sandbox.yaml`'s
 #: `podTemplate`): the network policies that hold an agent's pod select one of them, the chart's
 #: `tranibor-runner-egress` by name, a platform's (and the chart's `tranibor-runner-assignment`) by
-#: `tranibor/sandbox` or `choregos/sandbox`. A Job's pod without the sandbox label was outside the
-#: platform's run-pod policy and reached Temporal, Redis and the web search from its agent's container
-#: (finding #2082); `tests/charts/test_run_pod_labels.py` fails when the two sets part again.
-#: The sandbox label is written under both names for the window of ADR 0226 (R9b): an operator's run-pod
-#: policy selects the former. `app.kubernetes.io/name` has one value only, and a policy of the operator's
-#: may select it, so it keeps the former value (`docs/deployment.md`, R9b); the chart's own policies and
-#: the code admit either value.
+#: `tranibor/sandbox`. A Job's pod without the sandbox label was outside the platform's run-pod policy
+#: and reached Temporal, Redis and the web search from its agent's container (finding #2082);
+#: `tests/charts/test_run_pod_labels.py` fails when the two sets part again. Their former values are no
+#: longer written since 0.32.0 (ADR 0226, R9b).
 RUNNER_POD_LABELS = {
-    "app.kubernetes.io/name": "choregos-runner",
+    "app.kubernetes.io/name": "tranibor-runner",
     "app.kubernetes.io/component": "runner",
-    **wire.labels_with_former({wire.label("sandbox", domain=False): "true"}),
+    wire.label("sandbox", domain=False): "true",
 }
+#: The label that names a run on its Job and its pod, and that the executor selects them by.
+RUN_ID = wire.label("run-id", domain=False)
 
 
 class KubernetesJobExecutor:
@@ -105,8 +103,8 @@ class KubernetesJobExecutor:
         max_active_per_project: int = 0,
     ) -> None:
         self.client = client or KubernetesClient()
-        #: `tranibor-runner` where the namespace has it, else the former one (ADR 0226, R9b).
-        self.service_accounts = RunnerServiceAccount(service_account)
+        #: The runners' account: the deployment's, else `tranibor-runner` (ADR 0226, R9b).
+        self.service_account = service_account or RUNNER_SERVICE_ACCOUNT
         self.ttl_seconds = ttl_seconds
         # Adjustable: a namespace under a LimitRange refuses the whole pod beyond its per-container
         # ceiling (4 Gi at one operator's tenants), without telling the Job why.
@@ -175,10 +173,8 @@ class KubernetesJobExecutor:
             # Job, returned... and the Secret stayed ownerless for good. It is handed over here.
             await self._attach_secret(spec.namespace, name, existing)
             return ExecRef(kind=self.kind, name=name, namespace=spec.namespace, run_id=spec.run_id)
-        # Which runner account the namespace has (ADR 0226, R9b), asked before anything is written.
-        account = await self.service_accounts.name(self.client, spec.namespace)
         await self._ensure_secret(spec, name)
-        job = self._job(spec, name, account)
+        job = self._job(spec, name, self.service_account)
         if self._bounded(spec.slot):
             active, waiting, held = await self._queue_state(spec.namespace, spec.slot)
             # The runs already waiting that rank before this one (ADR 0332) take a free place first, and a
@@ -277,7 +273,7 @@ class KubernetesJobExecutor:
     ) -> tuple[int, list[dict[str, Any]], Counter[str]]:
         """How many runs of a slot are running, which Jobs of it are waiting, in admission order, and how
         many of the running each project holds."""
-        selector = "choregos/run-id"
+        selector = RUN_ID
         payload = await self.client.request(
             "GET", f"{BATCH_API}/namespaces/{namespace}/jobs", params={"labelSelector": selector}
         )
@@ -460,7 +456,7 @@ class KubernetesJobExecutor:
                     # (Cilium, NetworkPolicy) select runners by family, not one by one.
                     "metadata": {
                         "labels": {
-                            **wire.labels_with_former({wire.label("run-id", domain=False): spec.run_id}),
+                            RUN_ID: spec.run_id,
                             **RUNNER_POD_LABELS,
                         }
                     },
@@ -608,7 +604,7 @@ class KubernetesJobExecutor:
         pods = await self.client.request(
             "GET",
             f"{CORE_API}/namespaces/{ref.namespace}/pods",
-            params={"labelSelector": f"choregos/run-id={ref.run_id}"},
+            params={"labelSelector": f"{RUN_ID}={ref.run_id}"},
         )
         items = sorted(
             (pods or {}).get("items", []) or [],
@@ -643,7 +639,7 @@ class KubernetesJobExecutor:
         pods = await self.client.request(
             "GET",
             f"{CORE_API}/namespaces/{ref.namespace}/pods",
-            params={"labelSelector": f"choregos/run-id={ref.run_id}"},
+            params={"labelSelector": f"{RUN_ID}={ref.run_id}"},
         )
         items = sorted(
             (pods or {}).get("items", []) or [],
@@ -671,7 +667,7 @@ class KubernetesJobExecutor:
         pods = await self.client.request(
             "GET",
             f"{CORE_API}/namespaces/{ref.namespace}/pods",
-            params={"labelSelector": f"choregos/run-id={ref.run_id}"},
+            params={"labelSelector": f"{RUN_ID}={ref.run_id}"},
         )
         for pod in (pods or {}).get("items", []):
             # The `runner` container by name: under ADR 0146 the agent's is beside it, and its output

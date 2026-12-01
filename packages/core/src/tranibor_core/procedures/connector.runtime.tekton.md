@@ -29,7 +29,7 @@ flag (Kubernetes 1.29+) it is a native sidecar.
 ## Permissions
 
 The orchestrator creates, reads and deletes `PipelineRun`s and `Secret`s in the runner namespaces. A
-stage's pod runs as `choregos-runner`, the account the chart creates: give it nothing beyond what the
+stage's pod runs as `tranibor-runner`, the account the chart creates: give it nothing beyond what the
 runner needs. That account is the deployment's and is not set on a connector.
 
 ## In Tranibor

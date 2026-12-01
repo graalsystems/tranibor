@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 import yaml
 
-from .conftest import both_paths
+from .conftest import chart_paths
 
 CHART = pathlib.Path(__file__).resolve().parents[2] / "charts" / "tranibor"
 
@@ -59,7 +59,7 @@ def _env(spec: dict[str, Any]) -> dict[str, str]:
 
 
 def _mounts(spec: dict[str, Any]) -> dict[str, list[str]]:
-    """Each volume's mount paths: the chart's `/etc/tranibor/…`, then its former `/etc/choregos/…` (R9b)."""
+    """Each volume's mount paths: the chart's `/etc/tranibor/…` alone since 0.32.0 (R9b)."""
     (container,) = [c for c in spec["containers"] if c["name"] in ("api", "worker")]
     found: dict[str, list[str]] = {}
     for mount in container.get("volumeMounts", []):
@@ -80,7 +80,7 @@ def test_tls_is_off_by_default_and_the_codec_is_on() -> None:
         assert env["TRANIBOR_TEMPORAL_CODEC_KEYS_FILE"] == "/etc/tranibor/temporal-codec/keys", name
         assert "TRANIBOR_TEMPORAL_ALLOW_CLEAR_PAYLOADS" not in env, name
         assert "temporal-tls" not in _mounts(spec), name
-        assert _mounts(spec)["temporal-codec"] == both_paths("/etc/tranibor/temporal-codec"), name
+        assert _mounts(spec)["temporal-codec"] == chart_paths("/etc/tranibor/temporal-codec"), name
         assert _secret_volumes(spec)["temporal-codec"] == "choregos-temporal-codec", name
 
 
@@ -161,8 +161,8 @@ def test_enabled_the_api_and_every_worker_mount_both_secrets_and_name_the_files(
             }.items()
         ), name
         mounts = _mounts(spec)
-        assert mounts["temporal-tls"] == both_paths("/etc/tranibor/temporal-tls"), name
-        assert mounts["temporal-codec"] == both_paths("/etc/tranibor/temporal-codec"), name
+        assert mounts["temporal-tls"] == chart_paths("/etc/tranibor/temporal-tls"), name
+        assert mounts["temporal-codec"] == chart_paths("/etc/tranibor/temporal-codec"), name
         env = _env(spec)
         assert env["TRANIBOR_TEMPORAL_TLS"] == "true", name
         assert env["TRANIBOR_TEMPORAL_TLS_CA_FILE"] == "/etc/tranibor/temporal-tls/ca.crt", name
@@ -179,7 +179,7 @@ def test_without_mutual_tls_no_client_certificate_is_named() -> None:
         env = _env(spec)
         assert env["TRANIBOR_TEMPORAL_TLS_CA_FILE"].endswith("/ca.crt")
         assert "TRANIBOR_TEMPORAL_TLS_CERT_FILE" not in env and "TRANIBOR_TEMPORAL_TLS_KEY_FILE" not in env
-        assert _mounts(spec)["temporal-codec"] == both_paths("/etc/tranibor/temporal-codec")
+        assert _mounts(spec)["temporal-codec"] == chart_paths("/etc/tranibor/temporal-codec")
 
 
 @pytest.mark.parametrize(

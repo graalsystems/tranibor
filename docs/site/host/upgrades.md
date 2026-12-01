@@ -59,6 +59,17 @@ completed, and the edition answer's `version` naming the new version.
 Upgrading Temporal itself has its own
 [runbook](../../runbooks/temporal-upgrade.md).
 
+## Upgrading to 0.32: the names the chart and the code share
+
+0.32 closes the window 0.30 opened for the runners' service account and warm pool, the egress proxy, the
+pods' labels, the variables, the mount paths, the admission exception and the metrics: each has its
+`tranibor` name alone, and a values file that still names a former one is refused at render time with the
+name to write. The
+[deployment reference](../../deployment.md#upgrading-to-0320-the-names-the-chart-and-the-code-share-have-one-name-adr-0226-r9b)
+lists them. Before you upgrade, on 0.31.x: provision every project again, let no sandbox stay suspended in
+the former warm pool, move your selectors, dashboards and alerts to the new names, give your extra
+variables their `TRANIBOR_*` names, and delete the former admission policies.
+
 ## Upgrading to 0.30
 
 0.30 gives the platform's remaining names their `tranibor` form: the chart and its objects, the commands,

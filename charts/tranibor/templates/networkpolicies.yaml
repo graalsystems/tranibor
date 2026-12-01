@@ -24,8 +24,9 @@ spec:
     matchExpressions:
       - key: app.kubernetes.io/name
         operator: NotIn
-        # Either value of each name (ADR 0226, R9b: `global.labelValues`); former name, read until 0.32.0 (ADR 0226).
-        values: [tranibor-runner, choregos-runner, tranibor-egress, choregos-egress, tranibor-buildkitd, choregos-buildkitd{{ if $outpostsDoor }}, tranibor-outposts-door, choregos-outposts-door{{ end }}]
+        values: [tranibor-runner, tranibor-egress, tranibor-buildkitd{{ if $outpostsDoor }}, tranibor-outposts-door{{ end }}]
+      # Every run pod, whatever its name: one started by 0.31.x carries the former one (ADR 0226, R9b).
+      - { key: tranibor/sandbox, operator: DoesNotExist }
   policyTypes: ["Egress"]
   egress:
     {{- include "tranibor.dnsEgress" (dict "root" $ "tcp" false) | nindent 4 }}
@@ -77,7 +78,7 @@ spec:
     matchExpressions:
       - key: app.kubernetes.io/name
         operator: In
-        values: [tranibor-api, choregos-api, tranibor-orchestrator, choregos-orchestrator]
+        values: [tranibor-api, tranibor-orchestrator]
   policyTypes: ["Egress"]
   egress:
     - to:
@@ -152,7 +153,7 @@ metadata:
 spec:
   podSelector:
     matchExpressions:
-      - {{ include "tranibor.anyPodName" "runner" }}
+      - {{ include "tranibor.runnerPods" . }}
   policyTypes: ["Egress"]
   egress:
     {{- include "tranibor.dnsEgress" (dict "root" $ "tcp" true) | nindent 4 }}
@@ -253,7 +254,7 @@ spec:
   policyTypes: ["Ingress", "Egress"]
   ingress:
     # Only runner pods talk to the proxy.
-    - from: [{ podSelector: { matchExpressions: [{{ include "tranibor.anyPodName" "runner" }}] } }]
+    - from: [{ podSelector: { matchExpressions: [{{ include "tranibor.runnerPods" . }}] } }]
       ports: [{ protocol: TCP, port: {{ $egressPort }} }]
   egress:
     {{- include "tranibor.dnsEgress" (dict "root" $ "tcp" true) | nindent 4 }}
@@ -309,12 +310,11 @@ is the second wall, on the store itself. The gateway and the memory are not wall
 call them by design (the model, the memory's MCP), with a per-run key.
 */}}
 {{- $stores := list }}
-{{- /* The API and the orchestrator, under either value of their name (ADR 0226, R9b). */}}
-{{- $platform := list "tranibor-api" "choregos-api" "tranibor-orchestrator" "choregos-orchestrator" }}
+{{- /* The API and the orchestrator, by their name (ADR 0226, R9b). */}}
+{{- $platform := list "tranibor-api" "tranibor-orchestrator" }}
 {{- if .Values.global.database.embedded }}
-{{- /* The platform's own clients under either value of their name (ADR 0226, R9b; former name, read until 0.32.0 (ADR 0226)); the release's
-       (`-litellm`, `-temporal`) keep theirs. */}}
-{{- $pgClients := list "tranibor-api" "choregos-api" "tranibor-orchestrator" "choregos-orchestrator" "choregos-litellm" "tranibor-outposts-door" "choregos-outposts-door" "tranibor-trace-drift" "choregos-trace-drift" "tranibor-backup" "choregos-backup" "tranibor-restore" "choregos-restore" }}
+{{- /* The platform's own clients by their name (ADR 0226, R9b); the release's (`-litellm`, `-temporal`) keep theirs. */}}
+{{- $pgClients := list "tranibor-api" "tranibor-orchestrator" "choregos-litellm" "tranibor-outposts-door" "tranibor-trace-drift" "tranibor-backup" "tranibor-restore" }}
 {{- /* The embedded Temporal in `server` mode keeps its state in this PostgreSQL (ADR 0195): without
        this entry it waits for the database for ever ("Waiting for PostgreSQL to startup"). */}}
 {{- if and .Values.global.temporal.embedded (eq (toString ((index .Values "temporal" | default dict).mode | default "dev")) "server") }}
@@ -337,7 +337,7 @@ call them by design (the model, the memory's MCP), with a per-run key.
        publishes, S95-12), the backup and the Job that makes its bucket. A runner never receives its keys,
        and the policy keeps it away. */}}
 {{- if (.Values.global.objectStore).embedded }}
-{{- $stores = append $stores (dict "pod" "choregos-objectstore" "port" 9000 "clients" (concat $platform (list "tranibor-backup" "choregos-backup" "tranibor-restore" "choregos-restore" "choregos-objectstore-bucket"))) }}
+{{- $stores = append $stores (dict "pod" "choregos-objectstore" "port" 9000 "clients" (concat $platform (list "tranibor-backup" "tranibor-restore" "choregos-objectstore-bucket"))) }}
 {{- end }}
 {{- range $stores }}
 ---
@@ -370,10 +370,9 @@ metadata:
   name: tranibor-allow-ingress
   labels: {{- include "tranibor.labels" . | nindent 4 }}
 spec:
-  # Either value of `part-of` (ADR 0226, R9b: `global.labelValues`).
   podSelector:
     matchExpressions:
-      - { key: app.kubernetes.io/part-of, operator: In, values: [tranibor, choregos] }
+      - { key: app.kubernetes.io/part-of, operator: In, values: [tranibor] }
       {{- if gt $internalPort 0 }}
       # Not the API's pods: `tranibor-api-ingress` below says which port each caller reaches (ADR 0319).
       - {{ include "tranibor.anyPodName" "api" | replace "operator: In" "operator: NotIn" }}

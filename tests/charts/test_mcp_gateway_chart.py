@@ -66,7 +66,7 @@ def test_an_in_cluster_gateway_opens_the_api_and_the_workers_only() -> None:
     assert policy is not None
     spec = policy["spec"]  # type: ignore[index]
     selector = spec["podSelector"]["matchExpressions"]
-    # Both values of each name for the window of ADR 0226 (R9b: `global.labelValues`).
+    # The callers by their name, `tranibor-*` alone since 0.32.0 (ADR 0226, R9b).
     assert [e["values"] for e in selector] == [list(CALLERS)]
     (rule,) = spec["egress"]
     (peer,) = rule["to"]

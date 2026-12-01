@@ -145,5 +145,5 @@ def test_the_chart_template_and_pool_are_accepted(namespace: str) -> None:
         capture_output=True, text=True, check=True, timeout=120,
     ).stdout  # fmt: skip
     out = kubectl_shared("-n", namespace, "apply", "--dry-run=server", "-f", "-", input_text=rendered)
-    assert "sandboxtemplate.extensions.agents.x-k8s.io/choregos-runner" in out
-    assert "sandboxwarmpool.extensions.agents.x-k8s.io/choregos-runner" in out
+    assert "sandboxtemplate.extensions.agents.x-k8s.io/tranibor-runner" in out
+    assert "sandboxwarmpool.extensions.agents.x-k8s.io/tranibor-runner" in out

@@ -42,11 +42,6 @@ rules:
   - apiGroups: [""]
     resources: ["pods/log"]
     verbs: ["get"]
-  # Which runner account the namespace has (ADR 0226, R9b): `tranibor-runner` when it is there, the
-  # former `choregos-runner` otherwise. Read only, service accounts only.
-  - apiGroups: [""]
-    resources: ["serviceaccounts"]
-    verbs: ["get"]
   # The executor's capacity report (ADR 0340): the namespace's quotas, and what the runs' pods use now
   # from the cluster's metrics API. Read only; a cluster without a metrics API answers 404 and the
   # report says so.
@@ -70,7 +65,7 @@ rules:
   - apiGroups: ["agents.x-k8s.io"]
     resources: ["sandboxes"]
     verbs: ["get", "list", "watch", "patch"]
-  # The runs waiting for a slot (`queue`) are their Secrets, labelled `choregos/queued=true`:
+  # The runs waiting for a slot (`queue`) are their Secrets, labelled `tranibor/queued=true`:
   # listing them is how arrival order is read. `get` on secrets above already reads any of them.
   - apiGroups: [""]
     resources: ["secrets"]

@@ -15,7 +15,7 @@ spec:
       app.kubernetes.io/instance: {{ .Release.Name }}
   template:
     metadata:
-      # NOT `app.kubernetes.io/part-of: choregos`: `choregos-allow-ingress` admits every pod of the
+      # NOT `app.kubernetes.io/part-of: tranibor`: `tranibor-allow-ingress` admits every pod of the
       # namespace to the pods that carry it, and Laya admits LiteLLM only (the policy below).
       labels:
         app.kubernetes.io/name: choregos-laya

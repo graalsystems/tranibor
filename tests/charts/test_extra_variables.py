@@ -132,62 +132,68 @@ def test_an_entry_needs_exactly_one_of_value_or_value_from(extra: tuple[str, ...
 # ───────────────────── a variable under its former name (ADR 0226, R9b) ─────────────────────
 
 
-def test_a_variable_the_chart_sets_is_refused_under_its_former_name_too() -> None:
-    """The chart renders `TRANIBOR_DATABASE_URL`; beside it a `CHOREGOS_DATABASE_URL` would be read as the
-    same variable, and lose to it without a word. The chart set `CHOREGOS_DATABASE_URL` before 0.30.0, so
-    this entry was refused then too: nothing that rendered is refused now."""
+@pytest.mark.parametrize(
+    ("name", "successor"),
+    [
+        ("CHOREGOS_ACME_MODE", "TRANIBOR_ACME_MODE"),  # a name the chart does not set
+        ("CHOREGOS_DATABASE_URL", "TRANIBOR_DATABASE_URL"),  # a name the chart sets
+    ],
+)
+def test_a_former_name_is_refused_with_the_name_to_write(name: str, successor: str) -> None:
+    """Since 0.32.0 no process reads `CHOREGOS_X` as `TRANIBOR_X`: the entry would reach every pod and change
+    nothing. Refused at render time, with the name to write."""
+    rendu = _render(f"global.extraEnv[0].name={name}", "global.extraEnv[0].value=x")
+    assert rendu.returncode != 0, "a former name rendered"
+    assert f"global.extraEnv: {name} is a former name, no longer read since 0.32.0" in rendu.stderr
+    assert f"rename it {successor}" in rendu.stderr
+
+
+def test_a_former_name_is_refused_in_the_door_s_extra_env_too() -> None:
     rendu = _render(
-        "global.extraEnv[0].name=CHOREGOS_DATABASE_URL", "global.extraEnv[0].value=postgresql://x"
+        "global.outposts.enabled=true",
+        "global.outposts.door.dedicated=true",
+        "global.outposts.door.url=https://door.example.com",
+        "global.outposts.door.extraEnv[0].name=CHOREGOS_ACME_MODE",
+        "global.outposts.door.extraEnv[0].value=x",
     )
-    assert rendu.returncode != 0, "a former name shadowed by the chart's variable rendered"
-    assert "CHOREGOS_DATABASE_URL (the former name of TRANIBOR_DATABASE_URL) is already set" in rendu.stderr
-
-
-def test_a_former_name_the_chart_does_not_set_reaches_every_process_as_written() -> None:
-    """An extension may read `CHOREGOS_X` itself; the platform's processes read it as `TRANIBOR_X`."""
-    rendu = _render("global.extraEnv[0].name=CHOREGOS_ACME_MODE", "global.extraEnv[0].value=strict")
-    assert rendu.returncode == 0, rendu.stderr[-400:]
-    readers, porteurs = _porteurs(rendu.stdout, "CHOREGOS_ACME_MODE")
-    assert readers and porteurs == readers
-    assert "TRANIBOR_ACME_MODE" not in rendu.stdout
+    assert rendu.returncode != 0
+    assert "CHOREGOS_ACME_MODE is a former name" in rendu.stderr
 
 
 @pytest.mark.parametrize(
-    ("second", "refused"), [("strict", False), ("lax", True)], ids=["same-value", "two-values"]
+    ("second", "refused"), [("strict", False), ("lax", True)], ids=["same", "two-values"]
 )
-def test_both_names_of_one_variable_need_one_value(second: str, refused: bool) -> None:
+def test_one_name_listed_twice_needs_one_value(second: str, refused: bool) -> None:
     rendu = _render(
-        "global.extraEnv[0].name=CHOREGOS_ACME_MODE",
+        "global.extraEnv[0].name=TRANIBOR_ACME_MODE",
         "global.extraEnv[0].value=strict",
         "global.extraEnv[1].name=TRANIBOR_ACME_MODE",
         f"global.extraEnv[1].value={second}",
     )
     assert (rendu.returncode != 0) is refused, rendu.stderr[-400:]
     if refused:
-        assert "CHOREGOS_ACME_MODE and TRANIBOR_ACME_MODE are one variable with two values" in rendu.stderr
+        assert "TRANIBOR_ACME_MODE is listed twice with two values" in rendu.stderr
 
 
 @pytest.mark.parametrize(
     ("extra", "message"),
     [
         (
-            ("global.extraEnv[0].name=CHOREGOS_CORS_ORIGINS", "global.extraEnv[0].value=x"),
-            "CHOREGOS_CORS_ORIGINS (the former name of TRANIBOR_CORS_ORIGINS) is set by the tranibor-api",
+            ("global.extraEnv[0].name=TRANIBOR_CORS_ORIGINS", "global.extraEnv[0].value=x"),
+            "TRANIBOR_CORS_ORIGINS is set by the tranibor-api",
         ),
         (
             (
                 "global.temporal.tls.enabled=true",
                 "global.temporal.tls.secretName=t",
-                "global.extraEnv[0].name=CHOREGOS_TEMPORAL_TLS",
+                "global.extraEnv[0].name=TRANIBOR_TEMPORAL_TLS",
                 "global.extraEnv[0].value=false",
             ),
-            "CHOREGOS_TEMPORAL_TLS (the former name of TRANIBOR_TEMPORAL_TLS) is set by global.temporal",
+            "TRANIBOR_TEMPORAL_TLS is set by global.temporal",
         ),
     ],
     ids=["api-owned", "temporal-owned"],
 )
-def test_the_other_guards_compare_a_former_name_under_its_new_one(
-    extra: tuple[str, ...], message: str
-) -> None:
+def test_the_other_guards_refuse_a_name_they_set(extra: tuple[str, ...], message: str) -> None:
     rendu = _render(*extra)
     assert rendu.returncode != 0 and message in rendu.stderr, rendu.stderr[-400:]

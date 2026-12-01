@@ -11,20 +11,9 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any
 
-#: The prefix of the platform's series (ADR 0226, R9b), and the former one. Every `tranibor_*` family is
-#: served under its `choregos_*` name too, with the same samples, until 0.32.0 (`metrics.expose`): an
-#: operator's own dashboards, recording rules and alerts read the former names, and a renamed series would
-#: leave them empty without a word. The cost is the platform's own series counted twice in the time-series
-#: database: a few dozen families, whose cardinality is the projects (times stages and models for the costs)
-#: and the sinks, not the runs.
+#: The prefix of the platform's series (ADR 0226, R9b). The former names, served beside these with the same
+#: samples for the window, are no longer served since 0.32.0.
 PREFIX = "tranibor_"
-FORMER_PREFIX = "choregos_"
-
-
-def former_name(name: str) -> str | None:
-    """`choregos_x` for `tranibor_x`, `None` for a name the platform does not prefix."""
-    return FORMER_PREFIX + name.removeprefix(PREFIX) if name.startswith(PREFIX) else None
-
 
 #: The series the platform names, under their new names.
 CURRENT_NAMES = frozenset(
@@ -64,8 +53,8 @@ CURRENT_NAMES = frozenset(
         "tranibor_runner_report_timestamp_seconds",
     }
 )
-#: The inventory: what `/metrics` can produce, the former twins included. The dashboards test refers to it.
-NAMES = CURRENT_NAMES | {twin for name in CURRENT_NAMES if (twin := former_name(name))}
+#: The inventory: what `/metrics` can produce. The dashboards test refers to it.
+NAMES = CURRENT_NAMES
 
 #: (plugin, names, refresh): what extensions declared through `declare_series`.
 _SERIES: list[tuple[str, frozenset[str], Any]] = []
@@ -75,9 +64,7 @@ def declare_series(plugin: str, names: Iterable[str], refresh: Any) -> None:
     """Called by an extension when it loads: `refresh(project_slugs)` (async) returns the metric families
     of `names`, computed at each refresh of the snapshot and served on `/metrics` beside the core's. A name
     the core emits, or another extension declared, stops the start. Idempotent for the same plugin."""
-    named = frozenset(names)
-    # Served under its former name too (`former_name`): the twin is claimed with it.
-    declared = named | {twin for name in named if (twin := former_name(name))}
+    named = declared = frozenset(names)
     if not named or not callable(refresh):
         raise TypeError("a plugin's series are names and an async refresh(project_slugs) -> families")
     if declared & NAMES:
@@ -102,11 +89,9 @@ def emitted_names() -> frozenset[str]:
 
 __all__ = [
     "CURRENT_NAMES",
-    "FORMER_PREFIX",
     "NAMES",
     "PREFIX",
     "declare_series",
     "emitted_names",
     "forget_series",
-    "former_name",
 ]

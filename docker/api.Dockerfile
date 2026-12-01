@@ -203,16 +203,14 @@ FROM commun AS api
 COPY --from=cosign /out/cosign /usr/local/bin/cosign
 # The CLI binaries, when the build was given them (the `cli` stage above): read only, executable.
 # A mount rather than a `COPY --from=cli`: the directory exists only when there is something in it.
-# `/opt/tranibor/cli/` since 0.30.0 (ADR 0226, R9b); the former `/opt/choregos/cli/` is a link to it until
-# 0.32.0, for a `TRANIBOR_CLI_DIR` or a volume that names it.
+# `/opt/tranibor/cli/` (ADR 0226, R9b); the link under the former directory is gone since 0.32.0.
 USER root
 RUN --mount=type=bind,from=cli,target=/mnt/cli \
     if [ -f /mnt/cli/manifest.json ]; then \
-      mkdir -p /opt/tranibor/cli /opt/choregos \
+      mkdir -p /opt/tranibor/cli \
       && cp /mnt/cli/* /opt/tranibor/cli/ \
       && chmod 0644 /opt/tranibor/cli/* \
-      && find /opt/tranibor/cli -name 'tranibor-*' ! -name '*.json' -exec chmod 0755 {} + \
-      && ln -s /opt/tranibor/cli /opt/choregos/cli; \
+      && find /opt/tranibor/cli -name 'tranibor-*' ! -name '*.json' -exec chmod 0755 {} +; \
     fi
 # The runner's binaries (S89-26b): the same, in `/opt/tranibor/outpost/` (`TRANIBOR_OUTPOST_DIR`).
 RUN --mount=type=bind,from=outpost,target=/mnt/outpost \

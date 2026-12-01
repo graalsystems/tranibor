@@ -207,9 +207,9 @@ def test_every_caller_of_a_plugin_server_is_admitted_by_its_policy(tmp_path: pat
         for doc in docs
         if doc.get("kind") == "Deployment"
         and doc["spec"]["template"]["metadata"]["labels"].get("app.kubernetes.io/name")
-        in {"choregos-api", "choregos-orchestrator"}
+        in {"tranibor-api", "tranibor-orchestrator"}
     }
-    queues = {n for n, labels in pods.items() if labels["app.kubernetes.io/name"] == "choregos-orchestrator"}
+    queues = {n for n, labels in pods.items() if labels["app.kubernetes.io/name"] == "tranibor-orchestrator"}
     assert len(queues) >= 4 and "tranibor-api" in pods, sorted(pods)
     server = ServerDeployment(
         name="servicenow-0123abcd",
@@ -227,7 +227,7 @@ def test_every_caller_of_a_plugin_server_is_admitted_by_its_policy(tmp_path: pat
     assert source["namespaceSelector"] == {"matchLabels": {"kubernetes.io/metadata.name": "choregos"}}
     refused = sorted(name for name, labels in pods.items() if not _admits(source["podSelector"], labels))
     assert refused == [], f"callers of a plugin server its policy does not admit: {refused}"
-    assert not _admits(source["podSelector"], {"app.kubernetes.io/name": "choregos-runner"})
+    assert not _admits(source["podSelector"], {"app.kubernetes.io/name": "tranibor-runner"})
     platform = _named(docs, "NetworkPolicy", "tranibor-allow-platform")
     assert platform is not None
     out = sorted(

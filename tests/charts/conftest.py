@@ -32,8 +32,7 @@ NAME_LABEL = "app.kubernetes.io/name"
 
 
 def names_selected(selector: dict[str, Any] | None, key: str = NAME_LABEL) -> set[str]:
-    """The values of `key` a pod selector admits, from its `matchLabels` or an `In` expression: a policy
-    of the chart selects one of the platform's pods under either value of its name (ADR 0226, R9b)."""
+    """The values of `key` a pod selector admits, from its `matchLabels` or an `In` expression."""
     selector = selector or {}
     found = {str(v) for k, v in (selector.get("matchLabels") or {}).items() if k == key}
     for expression in selector.get("matchExpressions") or []:
@@ -43,21 +42,21 @@ def names_selected(selector: dict[str, Any] | None, key: str = NAME_LABEL) -> se
 
 
 def etc_mounts(container: dict[str, Any], volume: str) -> list[str]:
-    """Where `volume` is mounted in `container`, and that every mount of it is read only: a file of the
-    chart's under `/etc/tranibor/` is mounted at its former `/etc/choregos/` path too (ADR 0226, R9b)."""
+    """Where `volume` is mounted in `container`, and that every mount of it is read only. Since 0.32.0 a file
+    of the chart's is mounted under `/etc/tranibor/` alone (ADR 0226, R9b)."""
     mounts = [m for m in container.get("volumeMounts", []) if m["name"] == volume]
     assert all(m.get("readOnly") is True for m in mounts), mounts
     return [str(m["mountPath"]) for m in mounts]
 
 
-def both_paths(path: str) -> list[str]:
-    """`/etc/tranibor/<x>` and `/etc/choregos/<x>`, in the order the chart mounts them."""
-    return [path, "/etc/choregos/" + path.removeprefix("/etc/tranibor/")]
+def chart_paths(path: str) -> list[str]:
+    """Where the chart mounts the file of `path`: there alone, the former directory is gone (R9b)."""
+    return [path]
 
 
-def both_names(*pods: str) -> set[str]:
-    """`tranibor-<pod>` and `choregos-<pod>` for each pod: what a selector of the window admits."""
-    return {f"{prefix}-{pod}" for pod in pods for prefix in ("tranibor", "choregos")}
+def pod_names(*pods: str) -> set[str]:
+    """`tranibor-<pod>` for each pod: what the chart's selectors admit since 0.32.0 (R9b)."""
+    return {f"tranibor-{pod}" for pod in pods}
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -95,3 +94,8 @@ def _chart_names_are_adopted(monkeypatch: pytest.MonkeyPatch) -> None:
             set_env("TRANIBOR_" + name.removeprefix("CHOREGOS_"), value)  # compat-ok
 
     monkeypatch.setenv = setenv  # type: ignore[method-assign]
+
+
+#: How the chart's policies select every run pod since 0.32.0 (ADR 0226, R9b): by the sandbox label, which a
+#: run pod of 0.31.x still running across the upgrade carries too, under its former name.
+RUN_PODS = {"matchExpressions": [{"key": "tranibor/sandbox", "operator": "In", "values": ["true"]}]}

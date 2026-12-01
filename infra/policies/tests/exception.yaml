@@ -9,10 +9,6 @@ spec:
     ruleNames:
     - non-root
     - autogen-non-root
-  - policyName: choregos-pod-security
-    ruleNames:
-    - non-root
-    - autogen-non-root
   match:
     any:
     - resources:

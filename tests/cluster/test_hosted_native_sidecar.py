@@ -78,7 +78,7 @@ def _spec(ns: str, image: str) -> StageJobSpec:
 
 def _pod(ns: str, run_id: str) -> dict[str, Any]:
     pods = json.loads(
-        kubectl_shared("-n", ns, "get", "pods", "-l", f"choregos/run-id={run_id}", "-o", "json")
+        kubectl_shared("-n", ns, "get", "pods", "-l", f"tranibor/run-id={run_id}", "-o", "json")
     )
     (pod,) = pods["items"]
     return dict(pod)
