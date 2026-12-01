@@ -61,6 +61,6 @@ def test_the_project_role_grants_what_the_executor_uses(resource: str, verb: str
     )
 
 
-def test_the_project_role_lets_the_executor_ask_which_runner_account_it_has() -> None:
-    """ADR 0226 (R9b): the executors read `serviceaccounts/tranibor-runner` before naming an account."""
-    assert "get" in _project_role().get("serviceaccounts", set())
+def test_the_project_role_grants_nothing_on_service_accounts() -> None:
+    """ADR 0226 (R9b): since 0.32.0 the executors name `tranibor-runner` without asking the namespace."""
+    assert "serviceaccounts" not in _project_role()

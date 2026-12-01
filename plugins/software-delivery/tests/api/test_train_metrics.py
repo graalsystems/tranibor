@@ -32,9 +32,9 @@ async def test_a_frozen_train_is_exported(client: AsyncClient, project: dict[str
     }
     await refresh()
     body = (await client.get("/metrics")).text
-    for prefix in ("tranibor", "choregos"):  # the former name too, until 0.32.0 (ADR 0226, R9b)
-        assert f'{prefix}_train_frozen{{env="prod",project="billing-api"}} 1.0' in body
-        assert f'{prefix}_train_status{{env="prod",project="billing-api"}} 2.0' in body
+    assert 'tranibor_train_frozen{env="prod",project="billing-api"} 1.0' in body
+    assert 'tranibor_train_status{env="prod",project="billing-api"} 2.0' in body
+    assert "choregos_train" not in body, "the former names are not served since 0.32.0 (ADR 0226, R9b)"
 
 
 def test_the_metrics_ask_a_query_the_train_defines() -> None:

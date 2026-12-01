@@ -164,7 +164,7 @@
 3	apps/api/tests/test_agent_session_sockets.py
 1	apps/api/tests/test_agent_stop.py
 1	apps/api/tests/test_agent_workspace.py
-3	apps/api/tests/test_announced_edition.py
+2	apps/api/tests/test_announced_edition.py
 7	apps/api/tests/test_api_flows.py
 4	apps/api/tests/test_approval_by_group.py
 2	apps/api/tests/test_approvers_from_the_work_item.py
