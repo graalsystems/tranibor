@@ -16,11 +16,19 @@ from typing import Any
 import pytest
 from httpx import AsyncClient
 
-from .kits.assistant_install import offline as _launch_offline  # noqa: F401
-from .kits.assistant_launches import LAUNCH
+from .kits.assistant_launches import (
+    AUDIENCE,
+    LAUNCH,
+    bind_launch,
+    install,
+    installation_id,
+    publish_review,
+    set_groups,
+)
 from .kits.assistant_memory import _agent as _memory_agent
 from .kits.assistant_memory import _assistant
 from .kits.assistant_memory import _open as _open_memory
+from .kits.assistant_memory import offline as memory_offline  # noqa: F401
 from .kits.assistant_tasks import (  # noqa: F401
     ME,
     _ready,
@@ -28,13 +36,37 @@ from .kits.assistant_tasks import (  # noqa: F401
     markets,
     offline,
 )
+from .kits.conversation_bases import _lines
+from .kits.conversations import _open, _say
 from .kits.synthetic_installation import synthetic_installation  # noqa: F401
-from .test_agent_sessions import Upstream, upstream  # noqa: F401
-from .test_assistant_memory import offline as memory_offline  # noqa: F401
-from .test_conversation_booking import _lines
-from .test_conversation_launches import ARGUMENTS, TOOL, _bound, _conversation, _propose
+from .test_agent_sessions import Upstream, _agent, upstream  # noqa: F401
 
 pytestmark = pytest.mark.usefixtures("synthetic_installation")
+
+
+TOOL = f"launch__{LAUNCH}"
+ARGUMENTS = {
+    "title": "Review of the growth portfolio",
+    "inputs": {"portfolio": "growth", "review_date": "2026-12-01"},
+}
+
+
+async def _bound(client: AsyncClient, project: dict[str, Any], offline_root: Path) -> None:
+    await install(client, offline_root)
+    await publish_review(client, project["id"])
+    assert (await bind_launch(client)).status_code == 200
+    await _agent(client)
+
+
+async def _conversation() -> str:
+    await set_groups("admin@northwind.dev", [AUDIENCE])
+    return await _open("northwind", "admin@northwind.dev", installation_id=await installation_id())
+
+
+async def _propose(client: AsyncClient, upstream: Upstream, conversation: str, arguments: Any) -> None:
+    upstream.model.call(TOOL, arguments).say("I proposed the review; please confirm it.")
+    answer = await _say(client, conversation, "Ask the review team to look at my growth portfolio.")
+    assert answer.status_code == 200, answer.text
 
 
 def _own(seen: dict[str, Any]) -> list[tuple[Any, ...]]:
@@ -70,7 +102,7 @@ async def test_a_launch_proposed_in_a_real_turn_is_booked_with_its_own_reads_lin
 ) -> None:
     await _bound(client, project, offline)
     conversation = await _conversation()
-    await _propose(client, upstream, conversation)
+    await _propose(client, upstream, conversation, ARGUMENTS)
     seen = await _lines(conversation)
     assert _own(seen) == [("tool", "conversation", TOOL)]
     assert [e[1:] for e in seen["events"] if e[0] == "tranibor.tool.called"] == [(TOOL, 200)]

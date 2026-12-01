@@ -15,9 +15,8 @@ from typing import Any
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import select
 
-from .kits.conversation_bases import _bases, _tool_results
+from .kits.conversation_bases import _bases, _lines, _tool_results
 from .kits.conversations import _open, _record, _say
 from .kits.synthetic_installation import synthetic_installation  # noqa: F401
 from .test_agent_sessions import INJECTION, Upstream, _agent, _policy, upstream  # noqa: F401
@@ -58,30 +57,6 @@ async def _book(
             arguments,
             turn_calls=turn_calls,
         )
-
-
-async def _lines(conversation: str) -> dict[str, Any]:
-    from tranibor_api.db.models import AgentSessionRecord, AssistantRead, CostLedger, Event
-    from tranibor_api.db.session import session_scope
-
-    async with session_scope(orgs="*") as session:
-        ledger = (
-            await session.execute(select(CostLedger).where(CostLedger.session_id == conversation))
-        ).scalars()
-        events = (await session.execute(select(Event).where(Event.subject == conversation))).scalars()
-        reads = (
-            await session.execute(select(AssistantRead).where(AssistantRead.conversation_id == conversation))
-        ).scalars()
-        record = await session.get(AgentSessionRecord, conversation)
-        assert record is not None
-        return {
-            "ledger": [(r.kind, r.provider, r.model, r.installation_id, r.user_id) for r in ledger],
-            "events": [(e.type, e.payload.get("tool"), e.payload.get("status_code")) for e in events],
-            "reads": [(r.need, r.operation, r.subject_type, r.subject_key) for r in reads],
-            "tool_calls": record.tool_calls,
-            "installation": record.installation_id,
-            "user": record.user_id,
-        }
 
 
 async def _conversation(client: AsyncClient, admin: str) -> str:
