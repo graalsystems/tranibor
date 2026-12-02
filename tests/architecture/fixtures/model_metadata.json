@@ -1380,6 +1380,13 @@
     "type": "String(length=36)"
    },
    {
+    "name": "effort",
+    "type": "String(length=8)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
     "default": null,
     "name": "title",
     "nullable": true,

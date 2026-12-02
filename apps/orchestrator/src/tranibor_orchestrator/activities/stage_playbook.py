@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The text of a stage's playbook: the work item's variables rendered into the agent's instructions.
+
+Helpers of `stage`, which re-exports them; none of them is a Temporal activity.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from tranibor_contracts import ContextPack
+
+from .plan import StagePlan
+from .stage_tools import production_indicator_sources
+
+
+def _render_playbook_text(
+    plan: StagePlan, bundle: Any, item: Any, context: ContextPack, agent: Any = None, assistant: Any = None
+) -> str:
+    from tranibor_playbooks import frame, invariants_in, render_playbook
+
+    documents = item.documents or {}
+    variables = {
+        # `fields`: what the work item was born with (ADR 0031) — a child opened by a fan-out holds
+        # there what its parent measured for it (ADR 0057, S38-15).
+        "ticket": {
+            "key": item.tracker_key,
+            "title": item.title,
+            # The body opens with who filed it (#1179): every agent reads it where it reads the
+            # request, an installed one included, without a new version of its instructions (whose
+            # checksum holds the context block they were installed with).
+            "body": _body_with_its_reporter(item),
+            "fields": dict(item.fields or {}),
+            "reporter": getattr(item, "reporter", None) or "",
+        },
+        "spec": documents.get("spec_markdown", ""),
+        "plan_markdown": documents.get("plan_markdown", ""),
+        # The inputs the transition declares (`inputs: [profils]`), read under their name: this is
+        # how a trade step receives what the previous one produced.
+        "inputs": {name: documents.get(name, "") for name in (plan.inputs or [])},
+        "allowed_paths": list(item.allowed_paths or []),
+        "context": context,
+        "project": bundle.config,
+        "production_indicators": production_indicator_sources(bundle.config, agent),
+    }
+    # The language a person reads the output in is the agent's author's to choose (ADR 0126); a
+    # built-in role, which no author wrote, writes in English.
+    language = getattr(agent.spec, "language", None) if agent is not None else None
+    if agent is not None and agent.spec.instructions.strip():
+        from jinja2 import TemplateError
+        from temporalio.exceptions import ApplicationError
+        from tranibor_core.instructions import render_instructions, render_task_instructions
+
+        # Rendered in the sandbox, then framed: the output contract is not the author's. A
+        # template that does not render (a sandbox-refused escape included) is not retried: it
+        # will not render any better the fifth time.
+        try:
+            if assistant is not None:
+                rendered = render_task_instructions(
+                    agent.spec.instructions,
+                    config=assistant["config"],
+                    preferences=assistant["preferences"],
+                    **variables,
+                )
+            else:
+                rendered = render_instructions(agent.spec.instructions, **variables)
+            return frame(rendered, language)
+        except TemplateError as error:
+            who = f"{agent.agent.slug}@{agent.version}"
+            raise ApplicationError(
+                f"the instructions of the agent `{who}` do not render: {error}",
+                type="InvalidInstructions",
+                non_retryable=True,
+            ) from error
+    # A registry agent without instructions runs its role's playbook, in its own language.
+    return render_playbook(plan.playbook or plan.role, **variables, invariants=invariants_in(language))
+
+
+def _body_with_its_reporter(item: Any) -> str:
+    """The work item's body as an agent reads it: `Filed by: <reporter>` first when it is known."""
+    body = item.body_snapshot or ""
+    # A stand-in work item (an eval's, a dry run's) may not carry the column.
+    reporter = getattr(item, "reporter", None)
+    if not reporter:
+        return body
+    return f"Filed by: {reporter}\n\n{body}" if body else f"Filed by: {reporter}"
