@@ -1697,7 +1697,7 @@ class AgentImportSource(Dto):
     url: str | None = Field(
         default=None,
         max_length=500,
-        description="https://github.com/<owner>/<project> or a gitlab.com project",  # noqa: E501
+        description="https://github.com/<owner>/<project> or a gitlab.com project",
     )
     path: str = Field(default="", max_length=500)
     ref: str | None = Field(
