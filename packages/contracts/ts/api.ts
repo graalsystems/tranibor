@@ -1709,6 +1709,10 @@ export type AgentStep = {
   label: string;
   url?: string | null;
   state: "started" | "done" | "failed";
+  /** S63-67: on a failed step, the connector whose source was not read because the person has not connected her own account there. */
+  connector?: string | null;
+  /** S63-67: with `connector`, the console page that starts the connection. */
+  connect_url?: string | null;
 };
 
 /** S63-52: the `source` event, and an element of `sources`: a result the turn read, numbered within the turn. */
