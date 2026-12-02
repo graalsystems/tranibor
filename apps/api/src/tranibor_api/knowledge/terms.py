@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """What a question asks the PostgreSQL full-text index (S88-15): its content words, not every word.
 
-A question is a sentence. Joined word by word with `|`, "quelle est la politique de sécurité" asked for
-`la` and `de` as much as for `sécurité`, and `ts_rank_cd` then ranked a passage of `de la de la` above
+A question is a sentence. Joined word by word with `|`, a French question asked for its articles as
+much as for its subject, and `ts_rank_cd` then ranked a passage of `de la de la` above
 the one that answered. The words every sentence has (English and French, the languages of the bases
 so far) are left out of the query, never out of the index: a stop word cannot drive a rank it is not
 asked for, and a later list can ask them again without a reindex.

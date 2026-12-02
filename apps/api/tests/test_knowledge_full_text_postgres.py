@@ -74,7 +74,8 @@ async def test_a_french_question_finds_its_passage_whatever_its_accents_and_plur
     assert await _found("securite") == ["access.md"], "the question without accents finds `sécurité`"
     assert await _found("SÉCURITÉ") == ["access.md"], "and with them, in capitals"  # lang: fr-ok
     assert await _found("politiques") == ["access.md"], "the plural finds the singular"
-    assert await _found("revues d'acces") == ["access.md"], "and the singular the plural, elided or not"
+    # The singular finds the plural, elided or not.
+    assert await _found("revues d'acces") == ["access.md"]  # lang: fr-ok
 
 
 @without_postgres
@@ -83,7 +84,8 @@ async def test_stop_words_never_drive_the_rank(pg_app: Any, monkeypatch: pytest.
     found = await _found("Comment fonctionne le chiffrement de la base ?")  # lang: fr-ok
     assert found[:1] == ["crypto.md"], f"`chiffrement` ranks first, not the stop words: {found}"
     assert "noise.md" not in found, "a passage made of `de la` answers no question"
-    assert await _found("de la des") == [], "a question of stop words alone asks the full text nothing"
+    # A question of stop words alone asks the full text nothing.
+    assert await _found("de la des") == []  # lang: fr-ok
 
 
 async def _fold(function: str, value: str) -> str:
@@ -116,7 +118,7 @@ async def test_the_fold_without_unaccent_folds_the_latin_letters_alike(pg_app: A
         ):
             assert await _fold(fallback, value) == await _fold("tranibor_search_text", value)
         folded = await _fold(fallback, "Les Politiques de Sécurité")  # lang: fr-ok
-        assert folded == "les politique de securite"
+        assert folded == "les politique de securite"  # lang: fr-ok
     finally:
         await _administer(PG_URL, f"DROP FUNCTION {fallback}(text)")
 
@@ -127,5 +129,5 @@ def test_a_question_asks_its_content_words_accents_kept() -> None:
     question = "Quelle est la politique de sécurité de l'entreprise pour les données ?"  # lang: fr-ok
     assert query_terms(question) == ["politique", "sécurité", "entreprise", "données"]  # lang: fr-ok
     assert query_terms("What is the retention of the logs, and who owns it?") == ["retention", "logs", "owns"]
-    assert full_text_query("de la, et des") == ""
+    assert full_text_query("de la, et des") == ""  # lang: fr-ok
     assert full_text_query("TLS or SSL") == "tls or ssl", "`or` is a stop word: never a term of the query"
