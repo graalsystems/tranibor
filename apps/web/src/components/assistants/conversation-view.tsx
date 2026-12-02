@@ -6,10 +6,12 @@ import Link from "next/link";
 import { MemoryProposals } from "@/components/assistants/assistant-memory";
 import { AskThread } from "@/components/ask/ask-thread";
 import { ProposalCard } from "@/components/ask/proposal-card";
+import { SuggestedResearch } from "@/components/ask/research-card";
 import { OrgPageHeader } from "@/components/org-page-header";
 import { Card, ReadState, buttonClasses } from "@/components/ui";
 import { assistantsApi } from "@/lib/assistants-api";
 import { useMessages } from "@/lib/i18n";
+import { isResearchProposal } from "@/lib/research";
 
 /**
  * A conversation: the discussion (`AskThread`), the changes waiting for the person's decision
@@ -27,7 +29,9 @@ export function ConversationView({ id, assistant }: { id: string; assistant?: st
   const slug = conversation.data?.assistant ?? hintSlug;
   const known = (mine.data?.items ?? []).find((a) => a.org === org && a.slug === slug);
   const waiting = (actions.data?.items ?? []).filter((a) => a.status === "proposed");
-  const started = (actions.data?.items ?? []).filter((a) => a.kind === "launch" && a.status === "executed" && a.result);
+  const started = (actions.data?.items ?? []).filter(
+    (a) => a.kind === "launch" && a.status === "executed" && a.result && !isResearchProposal(a),
+  );
   return (
     <div className="space-y-6">
       <OrgPageHeader
@@ -41,9 +45,13 @@ export function ConversationView({ id, assistant }: { id: string; assistant?: st
       />
       <ReadState lecture={conversation} quoi={t("ask.thisConversation")} />
       <AskThread id={id} conversation={conversation.data} />
-      {waiting.map((a) => (
-        <ProposalCard key={a.id} action={a} conversation={id} onDecided={() => void actions.refetch()} />
-      ))}
+      {waiting.map((a) =>
+        isResearchProposal(a) ? (
+          <SuggestedResearch key={a.id} action={a} conversation={id} onDecided={() => void actions.refetch()} />
+        ) : (
+          <ProposalCard key={a.id} action={a} conversation={id} onDecided={() => void actions.refetch()} />
+        ),
+      )}
       {started.length > 0 && (
         <Card padding="sm" title={t("ask.startedTitle")}>
           <ul className="space-y-1 text-sm">

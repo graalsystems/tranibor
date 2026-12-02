@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { MarkdownView } from "@/components/markdown-view";
 import { Badge, Card, ErrorNote } from "@/components/ui";
 import { citationsOf, connectLinksOf, connectLinksOfSteps } from "@/lib/assistants";
-import type { Conversation, ConversationMessage } from "@/lib/assistants-api";
+import { assistantsApi, type Conversation, type ConversationMessage } from "@/lib/assistants-api";
 import { useMessages } from "@/lib/i18n";
+import { isReportData, isReportNotice, reportLinkOf } from "@/lib/research";
 import { Composer } from "./composer";
 import { PrepareAnswer } from "./prepare-answer";
 import { DecisionInline } from "./decision-inline";
 import { ConnectCards, withoutLinks } from "./connect-card";
 import { CopyButton, EditButton, Feedback, RetryButton } from "./message-actions";
+import { ResearchCards, ReportSummary, jobsKey } from "./research-card";
 import { ReachLine, SourceList } from "./source-list";
 import { StepList } from "./step-list";
 import { useAutoScroll } from "./use-auto-scroll";
@@ -80,9 +83,15 @@ export function AskThread({ id, conversation }: { id: string; conversation: Conv
   const { t } = useMessages();
   const turn = useTurn(id);
   const [editing, setEditing] = useState(false);
+  const client = useQueryClient();
+  const [research, setResearch] = useState(false);
+  const [startError, setStartError] = useState<string | null>(null);
   const messages = conversation?.messages ?? [];
-  const lastUser = messages.map((m) => m.role).lastIndexOf("user");
-  const lastAnswer = messages.map((m) => m.role).lastIndexOf("assistant");
+  // What a finished research left (its quoted report and the notice with the link) is not a question or an answer.
+  const kinds = messages.map((m) => (isReportData(m) ? "report" : isReportNotice(m) ? "notice" : m.role));
+  const lastUser = kinds.lastIndexOf("user");
+  const lastAnswer = kinds.lastIndexOf("assistant");
+  const reportAfter = kinds.slice(Math.max(lastUser, lastAnswer) + 1).some((k) => k === "report" || k === "notice");
   const shown = turn.replacing && lastUser >= 0 ? messages.slice(0, lastUser) : messages;
   const idle = !turn.busy && !turn.following;
 
@@ -105,6 +114,23 @@ export function AskThread({ id, conversation }: { id: string; conversation: Conv
     void turn.send(`Prepare my answer for ${key}`);
   }
 
+  /** Research starts with the person's own gesture: the switch on, then Send. */
+  async function startResearch(question: string) {
+    setStartError(null);
+    try {
+      await assistantsApi.startConversationJob(id, { task: "research", question });
+      setResearch(false);
+      await client.invalidateQueries({ queryKey: jobsKey(id) });
+    } catch (cause) {
+      setStartError(cause instanceof Error ? cause.message : t("ask.research.startFailed"));
+    }
+  }
+
+  function save(workItem: string) {
+    pin();
+    void turn.send(`Save the report of research ${workItem} to a ticket: propose it and I will confirm.`);
+  }
+
   function retry(text: string) {
     pin();
     setEditing(false);
@@ -115,6 +141,20 @@ export function AskThread({ id, conversation }: { id: string; conversation: Conv
     <div className="space-y-4">
       <div className="space-y-4" aria-live="polite">
         {shown.map((m, index) => {
+          if (kinds[index] === "notice") return null;
+          if (kinds[index] === "report") {
+            const link = kinds[index + 1] === "notice" ? reportLinkOf(messages[index + 1]!.content) : null;
+            return (
+              <ReportSummary
+                key={index}
+                index={index}
+                data={m.content}
+                readAt={conversation?.last_activity_at ?? ""}
+                report={link}
+                onSave={idle ? save : undefined}
+              />
+            );
+          }
           const isLastUser = index === lastUser;
           const lastExchangeEnds = isLastUser && lastAnswer < lastUser;
           return (
@@ -132,10 +172,10 @@ export function AskThread({ id, conversation }: { id: string; conversation: Conv
                 ) : (
                   <div className="space-y-2">
                     <p className="whitespace-pre-wrap text-sm">{m.content}</p>
-                    {isLastUser && idle && (
+                    {isLastUser && idle && !reportAfter && (
                       <div className="flex gap-1">
                         <EditButton onEdit={() => setEditing(true)} />
-                        {lastExchangeEnds && <RetryButton onRetry={() => retry(m.content)} />}
+                        {lastExchangeEnds && !reportAfter && <RetryButton onRetry={() => retry(m.content)} />}
                       </div>
                     )}
                   </div>
@@ -146,7 +186,7 @@ export function AskThread({ id, conversation }: { id: string; conversation: Conv
                   index={index}
                   conversation={id}
                   prepare={idle ? prepare : undefined}
-                  retry={index === lastAnswer && lastUser === lastAnswer - 1 && idle ? () => retry(messages[lastUser]!.content) : undefined}
+                  retry={index === lastAnswer && lastUser === lastAnswer - 1 && idle && !reportAfter ? () => retry(messages[lastUser]!.content) : undefined}
                 />
               )}
             </Card>
@@ -176,16 +216,20 @@ export function AskThread({ id, conversation }: { id: string; conversation: Conv
       <ConnectCards
         links={withoutLinks(turn.missing, lastAnswer >= 0 && !turn.replacing ? answerLinks(messages[lastAnswer]!) : [])}
       />
+      <ResearchCards id={id} />
       {turn.error && <ErrorNote>{turn.error}</ErrorNote>}
+      {startError && <ErrorNote>{startError}</ErrorNote>}
       <div ref={end} />
       {idle && <PrepareAnswer onPrepare={prepare} />}
       <Composer
         sticky
         busy={turn.busy || turn.following}
         onStop={() => void turn.stop()}
+        research={{ on: research, onChange: setResearch }}
         onSend={(text) => {
           pin();
-          void turn.send(text);
+          if (research) void startResearch(text);
+          else void turn.send(text);
         }}
       />
     </div>
