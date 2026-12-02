@@ -8873,6 +8873,13 @@
     "server_default": null
    },
    {
+    "name": "provider_name",
+    "type": "String(length=40)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
     "default": "''",
     "name": "display_name",
     "nullable": false,
@@ -9024,6 +9031,13 @@
     "ix_model_catalogue_org_id",
     [
      "model_catalogue.org_id"
+    ],
+    false
+   ],
+   [
+    "ix_model_catalogue_provider_name",
+    [
+     "model_catalogue.provider_name"
     ],
     false
    ],
@@ -11940,6 +11954,13 @@
     "nullable": true,
     "server_default": null,
     "type": "String(length=200)"
+   },
+   {
+    "name": "effort",
+    "type": "String(length=8)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
    },
    {
     "default": null,
