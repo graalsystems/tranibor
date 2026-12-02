@@ -15,10 +15,7 @@ import { Cog, Link2, Plus, Users } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useDraft } from "@/components/workflows/draft";
 import { WorkflowMap } from "@/components/workflows/map/workflow-map";
-import {
-  mapEdge,
-  type GraphNode,
-} from "@/components/workflows/map/layout";
+import { mapEdge, type GraphNode } from "@/components/workflows/map/layout";
 import { timingOfStep } from "@/components/workflows/timing";
 import {
   GroupMembersLine,
@@ -48,6 +45,8 @@ import {
   BuiltinAgentOfActor,
   type AgentActorFields,
 } from "@/components/agents/builtin-agent";
+import { rich } from "@/components/project/rich";
+import { useMessages } from "@/lib/i18n";
 
 type Definition = {
   initial?: string;
@@ -73,6 +72,7 @@ type Definition = {
  */
 export default function MapPage() {
   const draft = useDraft();
+  const { t } = useMessages();
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -110,7 +110,7 @@ export default function MapPage() {
   if (draft.definition.error)
     return <ErrorNote>{String(draft.definition.error)}</ErrorNote>;
   const graph = draft.graph;
-  if (!graph) return <Empty>The map appears once the workflow is read…</Empty>;
+  if (!graph) return <Empty>{t("project.map.notRead")}</Empty>;
   const noeuds = graph.nodes as GraphNode[];
   // The draft's actors, not the published version's: an actor added on the map can carry a step at once.
   const definition = (draft.document ??
@@ -119,8 +119,7 @@ export default function MapPage() {
   const acteurs = Object.keys(definition.actors ?? {});
   const graphNode =
     choix?.kind === "node" ? noeuds.find((n) => n.id === choix.id) : undefined;
-  const arete =
-    choix?.kind === "edge" ? mapEdge(graph, choix.id) : undefined;
+  const arete = choix?.kind === "edge" ? mapEdge(graph, choix.id) : undefined;
   const steps = draft.process ?? [];
   // Where "Connect to…" starts (S55-13): the state the step chosen on the diagram leaves, where its
   // work items wait — "Add a step after this one" already starts from its arrival, and a state chosen
@@ -129,9 +128,7 @@ export default function MapPage() {
     vue === "diagram" && arete
       ? noeuds.find((n) => n.id === arete.from && !n.terminal)
       : undefined;
-  const chosenStep = arete
-    ? steps.find((e) => e.id === arete.id)
-    : undefined;
+  const chosenStep = arete ? steps.find((e) => e.id === arete.id) : undefined;
   // An agent step that names no registry agent: what it runs is said from the actor's own fields.
   const builtinActor =
     chosenStep?.actor_type === "agent" && !chosenStep.agent
@@ -142,11 +139,15 @@ export default function MapPage() {
         }
       : undefined;
   const timing = chosenStep
-    ? timingOfStep(chosenStep, {
-        timeoutHours: arete?.timeout_hours,
-        graph,
-        onTimeout: definition.defaults?.on_timeout,
-      })
+    ? timingOfStep(
+        chosenStep,
+        {
+          timeoutHours: arete?.timeout_hours,
+          graph,
+          onTimeout: definition.defaults?.on_timeout,
+        },
+        t,
+      )
     : null;
   return (
     <div className="space-y-4">
@@ -155,28 +156,28 @@ export default function MapPage() {
       <div
         className="flex flex-wrap items-center gap-2"
         role="toolbar"
-        aria-label="Edit the workflow"
+        aria-label={t("project.map.toolbar")}
       >
         <Button tone="accent" size="sm" onClick={() => setTool("step")}>
-          <Plus aria-hidden className="size-4" /> Add a step
+          <Plus aria-hidden className="size-4" /> {t("project.map.addStep")}
         </Button>
         <Button size="sm" onClick={() => setTool("actors")}>
-          <Users aria-hidden className="size-4" /> Actors
+          <Users aria-hidden className="size-4" /> {t("project.map.actors")}
           <span className="font-mono text-xs text-ink-muted">
             {acteurs.length}
           </span>
         </Button>
         <Button size="sm" onClick={() => setTool("settings")}>
-          <Cog aria-hidden className="size-4" /> Workflow settings
+          <Cog aria-hidden className="size-4" /> {t("project.map.settings")}
         </Button>
         <span className="text-xs text-ink-muted">
-          Every change goes to a draft; nothing runs before you publish it.
+          {t("project.map.draftNote")}
         </span>
       </div>
       <Drawer
         open={tool === "step"}
         onClose={() => setTool(null)}
-        title="Add a step"
+        title={t("project.map.addStep")}
       >
         {tool === "step" && (
           <StepForm
@@ -189,26 +190,26 @@ export default function MapPage() {
       <Drawer
         open={tool === "actors"}
         onClose={() => setTool(null)}
-        title="Actors"
+        title={t("project.map.actors")}
       >
         {tool === "actors" && <ActorsPanel org={project.data?.org ?? ""} />}
       </Drawer>
       <Drawer
         open={tool === "settings"}
         onClose={() => setTool(null)}
-        title="Workflow settings"
+        title={t("project.map.settings")}
       >
         {tool === "settings" && <WorkflowSettingsPanel />}
       </Drawer>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0 space-y-4">
           <Card
-            title="Graph"
+            title={t("project.map.graph")}
             action={
               <span
                 className="inline-flex overflow-hidden rounded border border-line-strong text-xs"
                 role="group"
-                aria-label="View"
+                aria-label={t("project.map.view")}
               >
                 {(["diagram", "list"] as const).map((v) => (
                   <button
@@ -227,7 +228,9 @@ export default function MapPage() {
                       )
                     }
                   >
-                    {v === "list" ? "List" : "Diagram"}
+                    {v === "list"
+                      ? t("project.map.list")
+                      : t("project.map.diagram")}
                   </button>
                 ))}
               </span>
@@ -286,8 +289,11 @@ export default function MapPage() {
             <Card
               title={
                 drawn.to
-                  ? `New transition from ${drawn.from} to ${drawn.to}`
-                  : `New transition from ${drawn.from}`
+                  ? t("project.map.newTransitionTo", {
+                      from: drawn.from,
+                      to: drawn.to,
+                    })
+                  : t("project.map.newTransition", { from: drawn.from })
               }
               data-testid="drawn-transition"
             >
@@ -306,7 +312,7 @@ export default function MapPage() {
                 className="mt-2 text-xs underline"
                 onClick={() => setDrawn(null)}
               >
-                Cancel
+                {t("project.map.cancel")}
               </button>
             </Card>
           )}
@@ -317,11 +323,13 @@ export default function MapPage() {
                 onClick={() => setDrawn({ from: connectFrom.id })}
                 aria-describedby="connect-from"
               >
-                <Link2 aria-hidden className="size-4" /> Connect to…
+                <Link2 aria-hidden className="size-4" />{" "}
+                {t("project.map.connect")}
               </Button>
               <span id="connect-from" className="text-xs text-ink-muted">
-                A new transition out of{" "}
-                <span data-verbatim>{connectFrom.display}</span>
+                {rich(t("project.map.outOf"), {
+                  state: <span data-verbatim>{connectFrom.display}</span>,
+                })}
               </span>
             </div>
           )}
@@ -334,7 +342,7 @@ export default function MapPage() {
             />
           )}
           {arete && chosenStep && (
-            <Card title="This step">
+            <Card title={t("project.map.thisStep")}>
               <StepDetails
                 step={chosenStep}
                 resolution={
@@ -345,18 +353,21 @@ export default function MapPage() {
                 flow={graph.artifacts}
                 stepsById={new Map(steps.map((e) => [e.id, e]))}
                 decision={decisionActorOf(draft.document, chosenStep.actor)}
-                calibration={{ project: slug, workflow: name, thresholds: workflowThresholds(draft.document, chosenStep.to) }}
+                calibration={{
+                  project: slug,
+                  workflow: name,
+                  thresholds: workflowThresholds(draft.document, chosenStep.to),
+                }}
               />
               {chosenStep.actor_type === "human" && chosenStep.group && (
-                <GroupMembersLine
-                  projectSlug={slug}
-                  group={chosenStep.group}
-                />
+                <GroupMembersLine projectSlug={slug} group={chosenStep.group} />
               )}
               {waitingSentence(
                 activity.data,
                 chosenStep.from,
                 chosenStep.from_display ?? chosenStep.from,
+                undefined,
+                t,
               ) && (
                 <p
                   className="mt-2 text-xs text-ink-muted"
@@ -366,21 +377,23 @@ export default function MapPage() {
                     activity.data,
                     chosenStep.from,
                     chosenStep.from_display ?? chosenStep.from,
+                    undefined,
+                    t,
                   )}
                 </p>
               )}
-              {stepActivitySentence(activity.data, chosenStep.id) && (
+              {stepActivitySentence(activity.data, chosenStep.id, t) && (
                 <p
                   className="mt-2 text-xs text-ink-muted"
                   data-testid="step-activity"
                 >
-                  {stepActivitySentence(activity.data, chosenStep.id)}
+                  {stepActivitySentence(activity.data, chosenStep.id, t)}
                 </p>
               )}
             </Card>
           )}
           {builtinActor && (
-            <Card title="This agent">
+            <Card title={t("project.map.thisAgent")}>
               <BuiltinAgentOfActor
                 key={chosenStep?.actor}
                 projectSlug={slug}
@@ -403,7 +416,10 @@ export default function MapPage() {
           {/* Building on the graph (S55-09): from the step one is looking at, the next one — its
               arrival state prefilled, the target and the actor chosen in the form. */}
           {arete && !noeuds.find((n) => n.id === arete.to)?.terminal && (
-            <Card title="Add a step after this one" data-testid="step-after-step">
+            <Card
+              title={t("project.map.addAfter")}
+              data-testid="step-after-step"
+            >
               <StepForm
                 key={`after-${arete.id ?? arete.from}`}
                 from={arete.to}
@@ -413,11 +429,8 @@ export default function MapPage() {
             </Card>
           )}
           {!graphNode && !arete && !drawn && (
-            <Empty title="Change a step">
-              Choose a step on the graph to see what it does, change it, add
-              the step that follows it, or connect it to another state (click,
-              or Tab then Enter). In the list view, drag a state onto another
-              to draw a new transition.
+            <Empty title={t("project.map.changeTitle")}>
+              {t("project.map.change")}
             </Empty>
           )}
         </div>

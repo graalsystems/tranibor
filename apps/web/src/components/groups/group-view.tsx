@@ -6,67 +6,138 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ConfirmedGesture } from "@/components/confirmed-gesture";
 import { peopleOf } from "@/components/members";
-import { Alert, Button, Card, Empty, ErrorNote, Field, Input, ReadState, Select, Table, TBody, TD, TH, THead, TR, Textarea } from "@/components/ui";
+import {
+  Alert,
+  Button,
+  Card,
+  Empty,
+  ErrorNote,
+  Field,
+  Input,
+  ReadState,
+  Select,
+  Table,
+  TBody,
+  TD,
+  TH,
+  THead,
+  TR,
+  Textarea,
+} from "@/components/ui";
 import { api } from "@/lib/api";
+import { useMessages } from "@/lib/i18n";
 import { useMemberPicker } from "@/lib/member-pages";
 import type { OrgGroup, OrgGroupMember } from "@/lib/types";
 import { SourceBadge } from "./source-badge";
 
-const message = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
+const message = (cause: unknown) =>
+  cause instanceof Error ? cause.message : String(cause);
 
 /**
  * One group of the organisation (ADR 0160): what it is, who is in it, and, for an `internal` group and an
  * administrator, the gestures that change it. A group the identity provider pushes is read-only here:
  * it is changed where it comes from, and the page says so.
  */
-export function GroupView({ org, slug, canManage }: { org: string; slug: string; canManage: boolean }) {
+export function GroupView({
+  org,
+  slug,
+  canManage,
+}: {
+  org: string;
+  slug: string;
+  canManage: boolean;
+}) {
   const client = useQueryClient();
-  const group = useQuery({ queryKey: ["org-group", org, slug], queryFn: () => api.orgGroup(org, slug) });
-  const members = useQuery({ queryKey: ["org-group-members", org, slug], queryFn: () => api.orgGroupMembers(org, slug) });
+  const { t } = useMessages();
+  const group = useQuery({
+    queryKey: ["org-group", org, slug],
+    queryFn: () => api.orgGroup(org, slug),
+  });
+  const members = useQuery({
+    queryKey: ["org-group-members", org, slug],
+    queryFn: () => api.orgGroupMembers(org, slug),
+  });
   const refresh = async () => {
     await client.invalidateQueries({ queryKey: ["org-group", org, slug] });
-    await client.invalidateQueries({ queryKey: ["org-group-members", org, slug] });
+    await client.invalidateQueries({
+      queryKey: ["org-group-members", org, slug],
+    });
     await client.invalidateQueries({ queryKey: ["org-groups", org] });
   };
   const current = group.data;
   const writable = canManage && current?.source === "internal";
   return (
     <div className="space-y-4">
-      <ReadState lecture={group} quoi="the group" />
+      <ReadState lecture={group} quoi={t("admin.group.reading")} />
       {current && (
         <>
           {current.source === "scim" && (
             <div data-testid="group-read-only">
-              <Alert tone="info" title="This group comes from the identity provider">
-                Its name and its members are pushed by the identity provider over SCIM, and changed there. It is read-only
-                here.
+              <Alert tone="info" title={t("admin.group.scimTitle")}>
+                {t("admin.group.scimBody")}
               </Alert>
             </div>
           )}
-          <Summary org={org} group={current} writable={writable} onChange={refresh} />
-          <ReadState lecture={members} quoi="the members" />
-          {members.data && <Members org={org} group={current} members={members.data.items} writable={writable} onChange={refresh} />}
-          {writable && <AddMember org={org} slug={slug} inGroup={members.data?.items ?? []} onChange={refresh} />}
+          <Summary
+            org={org}
+            group={current}
+            writable={writable}
+            onChange={refresh}
+          />
+          <ReadState lecture={members} quoi={t("admin.group.readingMembers")} />
+          {members.data && (
+            <Members
+              org={org}
+              group={current}
+              members={members.data.items}
+              writable={writable}
+              onChange={refresh}
+            />
+          )}
+          {writable && (
+            <AddMember
+              org={org}
+              slug={slug}
+              inGroup={members.data?.items ?? []}
+              onChange={refresh}
+            />
+          )}
         </>
       )}
     </div>
   );
 }
 
-function Summary({ org, group, writable, onChange }: { org: string; group: OrgGroup; writable: boolean; onChange: () => Promise<void> }) {
+function Summary({
+  org,
+  group,
+  writable,
+  onChange,
+}: {
+  org: string;
+  group: OrgGroup;
+  writable: boolean;
+  onChange: () => Promise<void>;
+}) {
   const client = useQueryClient();
   const router = useRouter();
+  const { t } = useMessages();
   const [editing, setEditing] = useState(false);
   return (
-    <Card title={group.name} verbatimTitle action={<SourceBadge source={group.source} />} data-testid="group-summary">
+    <Card
+      title={group.name}
+      verbatimTitle
+      action={<SourceBadge source={group.source} />}
+      data-testid="group-summary"
+    >
       <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
-        <dt className="text-ink-muted">Slug</dt>
+        <dt className="text-ink-muted">{t("admin.groups.slug")}</dt>
         <dd className="font-mono text-xs" data-verbatim>
           {group.slug}
         </dd>
-        <dt className="text-ink-muted">Description</dt>
+        <dt className="text-ink-muted">{t("admin.groups.description")}</dt>
         <dd data-verbatim>{group.description || "—"}</dd>
-        <dt className="text-ink-muted">In a workflow</dt>
+        <dt className="text-ink-muted">{t("admin.group.inWorkflow")}</dt>
         <dd>
           <code>group: {group.slug}</code>
         </dd>
@@ -74,28 +145,46 @@ function Summary({ org, group, writable, onChange }: { org: string; group: OrgGr
       {writable && !editing && (
         <div className="mt-3 flex flex-wrap gap-2">
           <Button size="sm" onClick={() => setEditing(true)}>
-            Edit
+            {t("admin.group.edit")}
           </Button>
           <ConfirmedGesture
             tonDuBouton="danger"
-            question={`Delete ${group.slug}? Its members leave it, and a workflow that names it warns again unless the identity provider sends the group.`}
-            confirmer="Delete the group"
+            question={t("admin.group.deleteQuestion", { slug: group.slug })}
+            confirmer={t("admin.group.deleteConfirm")}
             action={async () => {
               await api.deleteOrgGroup(org, group.slug);
               await client.invalidateQueries({ queryKey: ["org-groups", org] });
               router.push("/admin/groups");
             }}
           >
-            Delete
+            {t("admin.group.delete")}
           </ConfirmedGesture>
         </div>
       )}
-      {writable && editing && <EditGroup org={org} group={group} onDone={() => setEditing(false)} onChange={onChange} />}
+      {writable && editing && (
+        <EditGroup
+          org={org}
+          group={group}
+          onDone={() => setEditing(false)}
+          onChange={onChange}
+        />
+      )}
     </Card>
   );
 }
 
-function EditGroup({ org, group, onDone, onChange }: { org: string; group: OrgGroup; onDone: () => void; onChange: () => Promise<void> }) {
+function EditGroup({
+  org,
+  group,
+  onDone,
+  onChange,
+}: {
+  org: string;
+  group: OrgGroup;
+  onDone: () => void;
+  onChange: () => Promise<void>;
+}) {
+  const { t } = useMessages();
   const [name, setName] = useState(group.name);
   const [description, setDescription] = useState(group.description ?? "");
   const [busy, setBusy] = useState(false);
@@ -105,7 +194,10 @@ function EditGroup({ org, group, onDone, onChange }: { org: string; group: OrgGr
     setBusy(true);
     setError(null);
     try {
-      await api.updateOrgGroup(org, group.slug, { name: name.trim(), description: description.trim() || null });
+      await api.updateOrgGroup(org, group.slug, {
+        name: name.trim(),
+        description: description.trim() || null,
+      });
       await onChange();
       onDone();
     } catch (cause) {
@@ -123,16 +215,38 @@ function EditGroup({ org, group, onDone, onChange }: { org: string; group: OrgGr
         if (name.trim() && !busy) void save();
       }}
     >
-      <Field label="Name">{(props) => <Input {...props} value={name} onChange={(event) => setName(event.target.value)} maxLength={200} />}</Field>
-      <Field label="Description">
-        {(props) => <Textarea {...props} value={description} onChange={(event) => setDescription(event.target.value)} maxLength={2000} rows={2} />}
+      <Field label={t("admin.groups.name")}>
+        {(props) => (
+          <Input
+            {...props}
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            maxLength={200}
+          />
+        )}
+      </Field>
+      <Field label={t("admin.groups.description")}>
+        {(props) => (
+          <Textarea
+            {...props}
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
+            maxLength={2000}
+            rows={2}
+          />
+        )}
       </Field>
       <div className="flex gap-2">
-        <Button tone="primary" type="submit" size="sm" disabled={!name.trim() || busy}>
-          Save
+        <Button
+          tone="primary"
+          type="submit"
+          size="sm"
+          disabled={!name.trim() || busy}
+        >
+          {t("admin.group.save")}
         </Button>
         <Button size="sm" onClick={onDone}>
-          Cancel
+          {t("admin.openTokens.cancel")}
         </Button>
       </div>
       {error && <ErrorNote>{error}</ErrorNote>}
@@ -153,11 +267,12 @@ function Members({
   writable: boolean;
   onChange: () => Promise<void>;
 }) {
+  const { t } = useMessages();
   const [error, setError] = useState<string | null>(null);
   if (members.length === 0) {
     return (
-      <Empty title="Nobody in this group">
-        A step addressed to it waits for an organisation administrator until someone is in it.
+      <Empty title={t("admin.group.emptyTitle")}>
+        {t("admin.group.empty")}
       </Empty>
     );
   }
@@ -171,26 +286,35 @@ function Members({
     }
   }
   return (
-    <Card title="Members" padding="sm">
+    <Card title={t("admin.groups.members")} padding="sm">
       <Table data-testid="group-members">
         <THead>
           <TR>
-            <TH>Person</TH>
-            <TH>Added by</TH>
-            {writable && <TH align="right">Remove</TH>}
+            <TH>{t("admin.group.person")}</TH>
+            <TH>{t("admin.group.addedBy")}</TH>
+            {writable && <TH align="right">{t("admin.group.remove")}</TH>}
           </TR>
         </THead>
         <TBody>
           {members.map((member) => (
-            <TR key={member.user_id} data-testid={`group-member-${member.email}`}>
+            <TR
+              key={member.user_id}
+              data-testid={`group-member-${member.email}`}
+            >
               <TD data-verbatim>{member.email}</TD>
               <TD className="text-xs text-ink-muted" data-verbatim>
                 {member.added_by ?? "—"}
               </TD>
               {writable && (
                 <TD align="right">
-                  <Button size="sm" aria-label={`Remove ${member.email}`} onClick={() => void remove(member)}>
-                    Remove
+                  <Button
+                    size="sm"
+                    aria-label={t("admin.group.removeWho", {
+                      email: member.email,
+                    })}
+                    onClick={() => void remove(member)}
+                  >
+                    {t("admin.group.remove")}
                   </Button>
                 </TD>
               )}
@@ -204,16 +328,29 @@ function Members({
 }
 
 /** Only a member of the organisation joins its groups: the choice is among them. */
-function AddMember({ org, slug, inGroup, onChange }: { org: string; slug: string; inGroup: OrgGroupMember[]; onChange: () => Promise<void> }) {
+function AddMember({
+  org,
+  slug,
+  inGroup,
+  onChange,
+}: {
+  org: string;
+  slug: string;
+  inGroup: OrgGroupMember[];
+  onChange: () => Promise<void>;
+}) {
   // The person is searched on the server (`q`) and the select shows its first page (ADR 0206). Who is already in the group
   // is left out of that page here, so a group that holds the first 200 people still finds the others by searching.
+  const { t } = useMessages();
   const [search, setSearch] = useState("");
   const memberships = useMemberPicker(org, search.trim());
   const [chosen, setChosen] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const already = new Set(inGroup.map((m) => m.user_id));
-  const candidates = peopleOf(memberships.rows).filter((p) => p.userId && !already.has(p.userId));
+  const candidates = peopleOf(memberships.rows).filter(
+    (p) => p.userId && !already.has(p.userId),
+  );
 
   async function add() {
     setBusy(true);
@@ -230,8 +367,11 @@ function AddMember({ org, slug, inGroup, onChange }: { org: string; slug: string
   }
 
   return (
-    <Card title="Add a member">
-      <ReadState lecture={memberships} quoi="the organisation's members" />
+    <Card title={t("admin.group.addTitle")}>
+      <ReadState
+        lecture={memberships}
+        quoi={t("admin.group.readingOrgMembers")}
+      />
       <form
         className="flex flex-wrap items-end gap-3"
         onSubmit={(event) => {
@@ -239,13 +379,29 @@ function AddMember({ org, slug, inGroup, onChange }: { org: string; slug: string
           if (chosen && !busy) void add();
         }}
       >
-        <Field label="Search people" className="min-w-48">
-          {(props) => <Input {...props} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="e-mail" />}
-        </Field>
-        <Field label="Member of the organisation" className="min-w-64">
+        <Field label={t("admin.group.search")} className="min-w-48">
           {(props) => (
-            <Select {...props} value={chosen} onChange={(event) => setChosen(event.target.value)} data-testid="member-choice">
-              <option value="">{candidates.length ? "Choose a person…" : "Everyone is already in it"}</option>
+            <Input
+              {...props}
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder={t("admin.group.searchPlaceholder")}
+            />
+          )}
+        </Field>
+        <Field label={t("admin.group.memberOfOrg")} className="min-w-64">
+          {(props) => (
+            <Select
+              {...props}
+              value={chosen}
+              onChange={(event) => setChosen(event.target.value)}
+              data-testid="member-choice"
+            >
+              <option value="">
+                {candidates.length
+                  ? t("admin.group.choose")
+                  : t("admin.group.everyoneIn")}
+              </option>
               {candidates.map((person) => (
                 <option key={person.userId} value={person.userId}>
                   {person.email}
@@ -255,7 +411,7 @@ function AddMember({ org, slug, inGroup, onChange }: { org: string; slug: string
           )}
         </Field>
         <Button tone="primary" type="submit" disabled={!chosen || busy}>
-          Add to the group
+          {t("admin.group.add")}
         </Button>
       </form>
       {error && <ErrorNote>{error}</ErrorNote>}

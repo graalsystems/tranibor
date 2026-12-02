@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
+"use client";
+
 import { Badge } from "@/components/ui";
+import { translate, useMessages, type MessageKey } from "@/lib/i18n";
+import type { Translate } from "@/lib/next-step";
+
+const english: Translate = (key, values) => translate("en", key, values);
 
 const TON: Record<string, "neutral" | "accent" | "ok" | "warn" | "danger"> = {
   pending_approval: "warn",
@@ -17,16 +23,43 @@ const TON: Record<string, "neutral" | "accent" | "ok" | "warn" | "danger"> = {
   compensation_failed: "danger",
 };
 
+/** The words of a known status (ADR 0241); an unknown one is shown as the API names it. */
+const STATUS_WORDS: Record<string, MessageKey> = {
+  pending_approval: "workflow.status.pendingApproval",
+  approved: "workflow.status.approved",
+  running: "workflow.status.running",
+  awaiting_evidence: "workflow.status.awaitingEvidence",
+  succeeded: "workflow.status.succeeded",
+  rejected: "workflow.status.rejected",
+  failed: "workflow.status.failed",
+  in_doubt: "workflow.status.inDoubt",
+  done: "workflow.status.done",
+  started: "workflow.status.started",
+  compensated: "workflow.status.compensated",
+  compensation_failed: "workflow.status.compensationFailed",
+};
+
 /** The status of an action or an effect, said with its tone. */
 export function Status({ statut }: { statut: string }) {
-  return <Badge tone={TON[statut] ?? "neutral"}>{statut.replaceAll("_", " ")}</Badge>;
+  const { t } = useMessages();
+  const words = STATUS_WORDS[statut];
+  return (
+    <Badge tone={TON[statut] ?? "neutral"}>
+      {words ? t(words) : statut.replaceAll("_", " ")}
+    </Badge>
+  );
 }
 
 /** Who proposed: a person, an agent from the registry (`agent:<slug>`), or a job step of the
  * workflow (`job:<actor>`, ADR 0056), which has no registry agent (#1364). */
-export function propose(par: Record<string, unknown> | undefined): string {
+export function propose(
+  par: Record<string, unknown> | undefined,
+  t: Translate = english,
+): string {
   const id = String(par?.id ?? "—");
-  if (par?.kind === "agent") return id.replace(/^agent:/, "the agent ");
-  if (par?.kind === "job") return id.replace(/^job:/, "the job step ");
+  if (par?.kind === "agent" && id.startsWith("agent:"))
+    return t("workflow.status.byAgent", { agent: id.slice("agent:".length) });
+  if (par?.kind === "job" && id.startsWith("job:"))
+    return t("workflow.status.byJob", { job: id.slice("job:".length) });
   return id;
 }

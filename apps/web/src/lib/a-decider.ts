@@ -15,6 +15,7 @@
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { scopeOf } from "@/components/shell/navigation";
 import { api, MY_PENDING_LIMIT } from "./api";
+import { tl, type MessageKey } from "./i18n";
 import type { Action, BudgetAlert, EgressRule, HumanRequest, PendingItem, WorkItemDto } from "./types";
 
 export interface Waiting {
@@ -24,24 +25,25 @@ export interface Waiting {
   overdue: boolean;
 }
 
-const LIBELLES: Record<string, string> = {
-  approval: "approval",
-  question: "question",
-  scope_change: "scope change",
-  task: "task",
+const LIBELLES: Record<string, MessageKey> = {
+  approval: "lib.decider.kind.approval",
+  scope_change: "lib.decider.kind.scopeChange",
+  task: "lib.decider.kind.task",
 };
 
+/** A request's kind in words, in the rendered locale; any other (`question`, the same word in French) is said from its code. */
 export function requestLabel(kind: string): string {
-  return LIBELLES[kind] ?? kind.replace(/_/g, " ");
+  const key = Object.hasOwn(LIBELLES, kind) ? LIBELLES[kind] : undefined;
+  return key ? tl(key) : kind.replace(/_/g, " ");
 }
 
 /** Whom a request is addressed to, in words (ADR 0153): a person, a group, or the person first. */
 export function addressedTo(request: Pick<HumanRequest, "assignee">): string {
   const who = request.assignee;
-  if (who?.user && who.group) return `${who.user}, then the group ${who.group} once its SLA has passed`;
+  if (who?.user && who.group) return tl("lib.decider.userThenGroup", { user: who.user, group: who.group });
   if (who?.user) return who.user;
-  if (who?.group) return `the group ${who.group}`;
-  return "anyone who may decide in the project";
+  if (who?.group) return tl("lib.decider.group", { group: who.group });
+  return tl("lib.decider.anyone");
 }
 
 /** What the request says about itself: its question, its summary, otherwise its kind. */

@@ -4,8 +4,14 @@
 import Link from "next/link";
 import { MarkdownView } from "@/components/markdown-view";
 import { Badge } from "@/components/ui";
+import { useMessages } from "@/lib/i18n";
 import type { Run } from "@/lib/types";
-import { branchOf, changeRequestOf, commitsOf, evidenceValue } from "@/lib/neutral-names";
+import {
+  branchOf,
+  changeRequestOf,
+  commitsOf,
+  evidenceValue,
+} from "@/lib/neutral-names";
 
 /** The output a reviewer reads first; the other `*_markdown` outputs follow it. */
 const FIRST = "summary_markdown";
@@ -16,26 +22,41 @@ export function latestProposal(runs: readonly Run[] | undefined): Run | null {
     const outputs = run.result?.outputs ?? {};
     return typeof outputs.title === "string" || markdownOutputs(run).length > 0;
   });
-  const when = (run: Run) => Date.parse(run.ended_at ?? run.started_at ?? "") || 0;
+  const when = (run: Run) =>
+    Date.parse(run.ended_at ?? run.started_at ?? "") || 0;
   return [...readable].sort((a, b) => when(b) - when(a))[0] ?? null;
 }
 
 function markdownOutputs(run: Run): Array<[string, string]> {
   const entries = Object.entries(run.result?.outputs ?? {}).filter(
-    (entry): entry is [string, string] => entry[0].endsWith("_markdown") && typeof entry[1] === "string" && entry[1].trim() !== "",
+    (entry): entry is [string, string] =>
+      entry[0].endsWith("_markdown") &&
+      typeof entry[1] === "string" &&
+      entry[1].trim() !== "",
   );
-  return entries.sort(([a], [b]) => Number(b === FIRST) - Number(a === FIRST) || a.localeCompare(b));
+  return entries.sort(
+    ([a], [b]) =>
+      Number(b === FIRST) - Number(a === FIRST) || a.localeCompare(b),
+  );
 }
 
 /** Whether the run, or the work item, changed anything in a repository. */
-function changedTheRepository(run: Run, prUrl: string | null | undefined): boolean {
+function changedTheRepository(
+  run: Run,
+  prUrl: string | null | undefined,
+): boolean {
   const artifacts = run.result?.artifacts;
   return Boolean(
     prUrl ||
-      changeRequestOf(artifacts) ||
-      branchOf(artifacts) ||
-      commitsOf(artifacts).length > 0 ||
-      Number(evidenceValue(run.result?.evidence as Record<string, unknown> | undefined, "diff_files") ?? 0) > 0,
+    changeRequestOf(artifacts) ||
+    branchOf(artifacts) ||
+    commitsOf(artifacts).length > 0 ||
+    Number(
+      evidenceValue(
+        run.result?.evidence as Record<string, unknown> | undefined,
+        "diff_files",
+      ) ?? 0,
+    ) > 0,
   );
 }
 
@@ -46,7 +67,16 @@ function changedTheRepository(run: Run, prUrl: string | null | undefined): boole
  * card, where a YAML snippet read as "the agent changed the code" (2026-11-02). When nothing changed
  * in a repository, the card says so in words.
  */
-export function AgentProposal({ slug, runs, prUrl }: { slug: string; runs: readonly Run[] | undefined; prUrl?: string | null }) {
+export function AgentProposal({
+  slug,
+  runs,
+  prUrl,
+}: {
+  slug: string;
+  runs: readonly Run[] | undefined;
+  prUrl?: string | null;
+}) {
+  const { t } = useMessages();
   const run = latestProposal(runs);
   if (!run) return null;
   const outputs = run.result?.outputs ?? {};
@@ -54,20 +84,41 @@ export function AgentProposal({ slug, runs, prUrl }: { slug: string; runs: reado
   const outcome = typeof outputs.outcome === "string" ? outputs.outcome : null;
   const confidence = outputs.confidence;
   return (
-    <div className="space-y-2 border-b border-line pb-3" data-testid="agent-proposal">
+    <div
+      className="space-y-2 border-b border-line pb-3"
+      data-testid="agent-proposal"
+    >
       <p className="text-xs text-ink-muted">
-        Proposed by{" "}
+        {t("partsA.agentProposal.proposedBy")}{" "}
         <Link href={`/p/${slug}/runs/${run.id}`}>
           {run.transition_id ?? run.stage_role}
-          {run.attempt ? ` · attempt ${run.attempt}` : ""}
+          {run.attempt
+            ? ` · ${t("partsA.common.attempt", { attempt: run.attempt })}`
+            : ""}
         </Link>
-        {run.agent_slug ? ` · agent ${run.agent_slug}` : ""}
+        {run.agent_slug
+          ? ` · ${t("partsA.common.agent", { agent: run.agent_slug })}`
+          : ""}
       </p>
       {(title || outcome || confidence !== undefined) && (
         <div className="flex flex-wrap items-center gap-2">
-          {title && <p className="text-sm font-medium" data-verbatim>{title}</p>}
-          {outcome && <Badge tone="neutral">outcome: {outcome}</Badge>}
-          {confidence !== undefined && confidence !== null && <Badge tone="neutral">confidence {String(confidence)}</Badge>}
+          {title && (
+            <p className="text-sm font-medium" data-verbatim>
+              {title}
+            </p>
+          )}
+          {outcome && (
+            <Badge tone="neutral">
+              {t("partsA.agentProposal.outcome", { outcome })}
+            </Badge>
+          )}
+          {confidence !== undefined && confidence !== null && (
+            <Badge tone="neutral">
+              {t("partsA.agentProposal.confidence", {
+                confidence: String(confidence),
+              })}
+            </Badge>
+          )}
         </div>
       )}
       {markdownOutputs(run).map(([name, text]) => (
@@ -77,7 +128,7 @@ export function AgentProposal({ slug, runs, prUrl }: { slug: string; runs: reado
       ))}
       {!changedTheRepository(run, prUrl) && (
         <p className="text-sm font-medium" data-testid="no-repository-change">
-          No change in the repository: this is a proposal to apply. The agent committed nothing and opened no pull request.
+          {t("partsA.agentProposal.noRepositoryChange")}
         </p>
       )}
     </div>

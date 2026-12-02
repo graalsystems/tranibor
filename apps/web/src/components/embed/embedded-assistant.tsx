@@ -13,7 +13,13 @@ import {
   targetOrigins,
   type EmbedEventType,
 } from "@/lib/embed";
-import { clearEmbedToken, embedHeaders, setEmbedToken, SIGNED_IN_MESSAGES } from "@/lib/embed-token";
+import {
+  clearEmbedToken,
+  embedHeaders,
+  setEmbedToken,
+  SIGNED_IN_MESSAGES,
+} from "@/lib/embed-token";
+import { useMessages } from "@/lib/i18n";
 import { storedName } from "@/lib/stored-names";
 import type { Conversation, ConversationAction } from "@/lib/types";
 
@@ -59,7 +65,11 @@ async function signedIn(): Promise<boolean> {
   return response.ok;
 }
 
-function storageKey(org: string, installation: string, rawContext: string | null): string {
+function storageKey(
+  org: string,
+  installation: string,
+  rawContext: string | null,
+): string {
   return storedName(`embed.${org}.${installation}.${rawContext ?? ""}`);
 }
 
@@ -94,6 +104,13 @@ export function EmbeddedAssistant({
   /** Narrows `memory.updated` to these spaces (comma-separated names in `?memory=`); none: every space the turn wrote. */
   memorySpaces: string[];
 }) {
+  const { t } = useMessages();
+  // Read by the start effect without being one of its dependencies: the locale settling after hydration must
+  // not open the conversation a second time.
+  const translator = useRef(t);
+  useEffect(() => {
+    translator.current = t;
+  });
   const [phase, setPhase] = useState<Phase>({ kind: "starting" });
   const [attempt, setAttempt] = useState(0);
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -101,7 +118,9 @@ export function EmbeddedAssistant({
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const emitRef = useRef<(type: EmbedEventType, payload?: Record<string, unknown>) => void>(() => undefined);
+  const emitRef = useRef<
+    (type: EmbedEventType, payload?: Record<string, unknown>) => void
+  >(() => undefined);
   const root = useRef<HTMLDivElement>(null);
 
   // Starts: who may frame us, who is signed in, which conversation.
@@ -124,7 +143,9 @@ export function EmbeddedAssistant({
             // Remembered: a frame that cannot keep the cookie it just got must not loop through the IdP.
             flag("set");
             const here = window.location.pathname + window.location.search;
-            window.location.assign(api.loginUrl(here, undefined, false, {}, true));
+            window.location.assign(
+              api.loginUrl(here, undefined, false, {}, true),
+            );
             return;
           }
           setPhase({ kind: "signin" });
@@ -147,13 +168,25 @@ export function EmbeddedAssistant({
             conversation = null;
           }
         }
-        conversation ??= await api.openAssistantConversation(org, installation, context);
+        conversation ??= await api.openAssistantConversation(
+          org,
+          installation,
+          context,
+        );
         if (cancelled) return;
         remember(key, conversation.id);
-        setTurns((conversation.messages ?? []).map((m) => ({ role: m.role, content: m.content })));
+        setTurns(
+          (conversation.messages ?? []).map((m) => ({
+            role: m.role,
+            content: m.content,
+          })),
+        );
         setActions((await api.conversationActions(conversation.id)).items);
         setPhase({ kind: "ready", conversation });
-        emitRef.current("conversation.started", { conversation_id: conversation.id, resumed });
+        emitRef.current("conversation.started", {
+          conversation_id: conversation.id,
+          resumed,
+        });
       } catch (error) {
         if (!cancelled && error instanceof ApiError && error.status === 401) {
           // An expired frame token (or a session that ended): ask the person again, never navigate away.
@@ -162,7 +195,10 @@ export function EmbeddedAssistant({
         } else if (!cancelled) {
           setPhase({
             kind: "failed",
-            message: error instanceof Error ? error.message : "The assistant could not be opened.",
+            message:
+              error instanceof Error
+                ? error.message
+                : translator.current("assistants.embed.openFailed"),
           });
         }
       }
@@ -182,8 +218,12 @@ export function EmbeddedAssistant({
         data !== null &&
         SIGNED_IN_MESSAGES.includes(String((data as { type?: unknown }).type))
       ) {
-        const { token, expires_in } = data as { token?: unknown; expires_in?: unknown };
-        if (typeof token === "string" && typeof expires_in === "number") setEmbedToken(token, expires_in);
+        const { token, expires_in } = data as {
+          token?: unknown;
+          expires_in?: unknown;
+        };
+        if (typeof token === "string" && typeof expires_in === "number")
+          setEmbedToken(token, expires_in);
         setPhase({ kind: "starting" });
         setAttempt((n) => n + 1);
       }
@@ -196,7 +236,9 @@ export function EmbeddedAssistant({
   useEffect(() => {
     const node = root.current;
     if (!node || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => emitRef.current("resize", { height: Math.ceil(node.scrollHeight) }));
+    const observer = new ResizeObserver(() =>
+      emitRef.current("resize", { height: Math.ceil(node.scrollHeight) }),
+    );
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
@@ -208,109 +250,196 @@ export function EmbeddedAssistant({
       setDraft("");
       setBusy(true);
       setProblem(null);
-      setTurns((t) => [...t, { role: "user", content: text }, { role: "assistant", content: "" }]);
+      setTurns((list) => [
+        ...list,
+        { role: "user", content: text },
+        { role: "assistant", content: "" },
+      ]);
       const grow = (delta: string) =>
-        setTurns((t) => t.map((turn, i) => (i === t.length - 1 ? { ...turn, content: turn.content + delta } : turn)));
+        setTurns((list) =>
+          list.map((turn, i) =>
+            i === list.length - 1
+              ? { ...turn, content: turn.content + delta }
+              : turn,
+          ),
+        );
       try {
         const response = await api.conversationTurn(conversation.id, text);
-        if (!response.ok || !response.body) throw new ApiError(response.status, { title: response.statusText });
+        if (!response.ok || !response.body)
+          throw new ApiError(response.status, { title: response.statusText });
         let written: string[] = [];
         for await (const item of readEvents(response.body)) {
-          if (item.event === "response.output_text.delta") grow((JSON.parse(item.data) as { delta: string }).delta);
+          if (item.event === "response.output_text.delta")
+            grow((JSON.parse(item.data) as { delta: string }).delta);
           else if (item.event === "response.completed") {
-            written = (JSON.parse(item.data) as { memory_updated?: string[] }).memory_updated ?? [];
+            written =
+              (JSON.parse(item.data) as { memory_updated?: string[] })
+                .memory_updated ?? [];
           } else if (item.event === "error") {
-            throw new Error((JSON.parse(item.data) as { detail?: string }).detail ?? "The turn failed.");
+            throw new Error(
+              (JSON.parse(item.data) as { detail?: string }).detail ??
+                t("assistants.embed.turnFailed"),
+            );
           }
         }
         setActions((await api.conversationActions(conversation.id)).items);
         // The turn says which spaces it wrote or proposed in; `?memory=` narrows them to the host's.
-        const spaces = memorySpaces.length > 0 ? written.filter((w) => memorySpaces.includes(w)) : written;
-        if (spaces.length > 0) emitRef.current("memory.updated", { conversation_id: conversation.id, spaces });
+        const spaces =
+          memorySpaces.length > 0
+            ? written.filter((w) => memorySpaces.includes(w))
+            : written;
+        if (spaces.length > 0)
+          emitRef.current("memory.updated", {
+            conversation_id: conversation.id,
+            spaces,
+          });
       } catch (error) {
-        setProblem(error instanceof Error ? error.message : "The turn failed.");
+        setProblem(
+          error instanceof Error
+            ? error.message
+            : t("assistants.embed.turnFailed"),
+        );
       } finally {
         setBusy(false);
       }
     },
-    [busy, draft, memorySpaces],
+    [busy, draft, memorySpaces, t],
   );
 
-  const decide = useCallback(async (conversation: Conversation, action: ConversationAction) => {
-    setProblem(null);
-    try {
-      const done = await api.confirmConversationAction(conversation.id, action.id);
-      setActions((list) => list.map((a) => (a.id === done.id ? done : a)));
-      emitRef.current("action.confirmed", {
-        conversation_id: conversation.id,
-        action_id: done.id,
-        operation: done.operation,
-        status: done.status,
-      });
-    } catch (error) {
-      setProblem(error instanceof Error ? error.message : "The decision failed.");
-    }
-  }, []);
+  const decide = useCallback(
+    async (conversation: Conversation, action: ConversationAction) => {
+      setProblem(null);
+      try {
+        const done = await api.confirmConversationAction(
+          conversation.id,
+          action.id,
+        );
+        setActions((list) => list.map((a) => (a.id === done.id ? done : a)));
+        emitRef.current("action.confirmed", {
+          conversation_id: conversation.id,
+          action_id: done.id,
+          operation: done.operation,
+          status: done.status,
+        });
+      } catch (error) {
+        setProblem(
+          error instanceof Error
+            ? error.message
+            : t("assistants.embed.decisionFailed"),
+        );
+      }
+    },
+    [t],
+  );
 
   /** A refusal says why (ADR 0154 §7); the confirmation shows the API's own message when it fails. */
-  const refuse = useCallback(async (conversation: Conversation, action: ConversationAction, reason: string) => {
-    setProblem(null);
-    const done = await api.refuseConversationAction(conversation.id, action.id, reason);
-    setActions((list) => list.map((a) => (a.id === done.id ? done : a)));
-  }, []);
+  const refuse = useCallback(
+    async (
+      conversation: Conversation,
+      action: ConversationAction,
+      reason: string,
+    ) => {
+      setProblem(null);
+      const done = await api.refuseConversationAction(
+        conversation.id,
+        action.id,
+        reason,
+      );
+      setActions((list) => list.map((a) => (a.id === done.id ? done : a)));
+    },
+    [],
+  );
 
-  const proposed = useMemo(() => actions.filter((a) => a.status === "proposed"), [actions]);
+  const proposed = useMemo(
+    () => actions.filter((a) => a.status === "proposed"),
+    [actions],
+  );
 
   return (
-    <div ref={root} className="mx-auto flex max-w-2xl flex-col gap-3 p-3 text-sm">
-      {phase.kind === "starting" && <p role="status" className="text-ink-muted">Opening the assistant…</p>}
-      {phase.kind === "failed" && <Alert tone="danger" title="The assistant could not be opened">{phase.message}</Alert>}
+    <div
+      ref={root}
+      className="mx-auto flex max-w-2xl flex-col gap-3 p-3 text-sm"
+    >
+      {phase.kind === "starting" && (
+        <p role="status" className="text-ink-muted">
+          {t("assistants.embed.opening")}
+        </p>
+      )}
+      {phase.kind === "failed" && (
+        <Alert tone="danger" title={t("assistants.embed.openFailedTitle")}>
+          {phase.message}
+        </Alert>
+      )}
       {phase.kind === "signin" && (
         <div className="space-y-2">
-          <p className="text-ink-muted">Sign in to talk to the assistant.</p>
+          <p className="text-ink-muted">{t("assistants.embed.signInPrompt")}</p>
           <Button
             onClick={() =>
               window.open(
-                api.loginUrl(`/embed/signed-in?org=${encodeURIComponent(org)}&installation=${encodeURIComponent(installation)}`),
+                api.loginUrl(
+                  `/embed/signed-in?org=${encodeURIComponent(org)}&installation=${encodeURIComponent(installation)}`,
+                ),
                 "tranibor-signin",
                 "popup,width=520,height=680",
               )
             }
           >
-            Sign in
+            {t("assistants.embed.signIn")}
           </Button>
         </div>
       )}
       {phase.kind === "ready" && (
         <>
-          <ol aria-label="Conversation" className="space-y-2">
+          <ol
+            aria-label={t("assistants.embed.conversation")}
+            className="space-y-2"
+          >
             {turns.map((turn, index) => (
               <li
                 key={index}
                 data-role={turn.role}
-                className={turn.role === "user" ? "ml-8 rounded bg-surface-sunken p-2" : "mr-8 whitespace-pre-wrap p-2"}
+                className={
+                  turn.role === "user"
+                    ? "ml-8 rounded bg-surface-sunken p-2"
+                    : "mr-8 whitespace-pre-wrap p-2"
+                }
               >
                 {turn.content || (busy ? "…" : "")}
               </li>
             ))}
           </ol>
           {proposed.map((action) => (
-            <div key={action.id} role="group" aria-label="Action to confirm" className="rounded border border-line p-2">
+            <div
+              key={action.id}
+              role="group"
+              aria-label={t("assistants.embed.toConfirm")}
+              className="rounded border border-line p-2"
+            >
               <p className="font-medium">{action.summary}</p>
               <p className="text-xs text-ink-muted">{action.operation}</p>
               <ActionDiff diff={action.diff} />
               <div className="mt-2 flex gap-2">
-                <Button tone="primary" size="sm" onClick={() => void decide(phase.conversation, action)}>
-                  Confirm
+                <Button
+                  tone="primary"
+                  size="sm"
+                  onClick={() => void decide(phase.conversation, action)}
+                >
+                  {t("assistants.common.confirm")}
                 </Button>
                 <ConfirmedGesture
-                  question="Refuse this action? Nothing is done."
-                  confirmer="Refuse"
+                  question={t("assistants.embed.refuseQuestion")}
+                  confirmer={t("assistants.detail.refuse")}
                   ton="default"
-                  reason={{ label: "Why you refuse it", required: true, maxLength: 500 }}
-                  action={(reason) => refuse(phase.conversation, action, reason)}
+                  reason={{
+                    label: t("assistants.embed.why"),
+                    required: true,
+                    maxLength: 500,
+                  }}
+                  action={(reason) =>
+                    refuse(phase.conversation, action, reason)
+                  }
                 >
-                  Refuse
+                  {t("assistants.detail.refuse")}
                 </ConfirmedGesture>
               </div>
             </div>
@@ -324,14 +453,18 @@ export function EmbeddedAssistant({
             }}
           >
             <Input
-              aria-label="Message"
+              aria-label={t("assistants.embed.message")}
               className="min-w-0 flex-1"
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
               disabled={busy}
             />
-            <Button type="submit" tone="primary" disabled={busy || draft.trim() === ""}>
-              Send
+            <Button
+              type="submit"
+              tone="primary"
+              disabled={busy || draft.trim() === ""}
+            >
+              {t("assistants.embed.send")}
             </Button>
           </form>
         </>

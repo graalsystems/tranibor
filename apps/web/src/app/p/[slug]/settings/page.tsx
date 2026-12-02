@@ -4,9 +4,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { use, useEffect } from "react";
-import { groupOfAnchor, settingsHref, SETTINGS_GROUPS } from "@/components/project-settings/groups";
+import {
+  groupOfAnchor,
+  settingsHref,
+  SETTINGS_GROUPS,
+} from "@/components/project-settings/groups";
 import { ReadinessPanel } from "@/components/project-settings/readiness-panel";
 import { cn } from "@/lib/cn";
+import { useMessages } from "@/lib/i18n";
 import { HUE_CLASSES } from "@/lib/workflow-hue";
 
 /**
@@ -14,19 +19,32 @@ import { HUE_CLASSES } from "@/lib/workflow-hue";
  * of settings as cards — each with its icon, its hue, what it is for and what it holds. A link to an
  * old anchor (`/settings#tools`, the API's `#agents`) lands on the group that holds it.
  */
-export default function SettingsOverviewPage({ params }: { params: Promise<{ slug: string }> }) {
+export default function SettingsOverviewPage({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}) {
   const { slug } = use(params);
   const router = useRouter();
+  const { t } = useMessages();
   useEffect(() => {
     const anchor = window.location.hash.slice(1);
-    if (anchor && groupOfAnchor(anchor)) router.replace(settingsHref(slug, anchor));
+    if (anchor && groupOfAnchor(anchor))
+      router.replace(settingsHref(slug, anchor));
   }, [router, slug]);
   return (
     <>
-      <section id="readiness" aria-label="Readiness" className="scroll-mt-4 empty:hidden">
+      <section
+        id="readiness"
+        aria-label={t("project.settings.readiness")}
+        className="scroll-mt-4 empty:hidden"
+      >
         <ReadinessPanel slug={slug} />
       </section>
-      <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label="Settings groups overview">
+      <ul
+        className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3"
+        aria-label={t("project.settings.groupsOverview")}
+      >
         {SETTINGS_GROUPS.map((group) => {
           const Icon = group.icon;
           const hue = group.hue ? HUE_CLASSES[group.hue] : undefined;
@@ -44,17 +62,25 @@ export default function SettingsOverviewPage({ params }: { params: Promise<{ slu
                   aria-hidden
                   className={cn(
                     "flex size-9 shrink-0 items-center justify-center rounded-md border",
-                    hue ? cn(hue.soft, hue.line, hue.ink) : "border-failed-line bg-failed-soft text-failed-ink",
+                    hue
+                      ? cn(hue.soft, hue.line, hue.ink)
+                      : "border-failed-line bg-failed-soft text-failed-ink",
                   )}
                 >
                   <Icon className="size-5" strokeWidth={1.75} />
                 </span>
                 <span className="min-w-0 space-y-1">
-                  <span className="block font-medium text-ink">{group.label}</span>
-                  <span className="block text-sm text-ink-muted">{group.lead}</span>
+                  <span className="block font-medium text-ink">
+                    {t(group.label)}
+                  </span>
+                  <span className="block text-sm text-ink-muted">
+                    {t(group.lead)}
+                  </span>
                   {group.sections.length > 1 && (
                     <span className="block text-xs text-ink-muted">
-                      {group.sections.map((section) => section.label).join(" · ")}
+                      {group.sections
+                        .map((section) => t(section.label))
+                        .join(" · ")}
                     </span>
                   )}
                 </span>
