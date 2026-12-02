@@ -3423,6 +3423,8 @@ export type AgentImportItem = {
   content: string;
   /** whether `applyAgentImport` can create it */
   applicable: boolean;
+  /** what `applyAgentImportItems` does: creates it, creates a request a second person must act on, or leaves it listed */
+  outcome?: "creates" | "waits" | "listed";
 };
 
 export type AgentImportPreview = {
@@ -3443,6 +3445,36 @@ export type AgentImportApply = AgentImportSource & {
   project?: string | null;
   /** overrides the declared slug */
   slug?: string | null;
+};
+
+export type AgentImportItems = AgentImportSource & {
+  /** the preview's digest; a different one is a 409 */
+  digest: string;
+  /** the items to apply */
+  items: Array<string>;
+  scope?: string;
+  project?: string | null;
+};
+
+export type AgentImportOutcome = {
+  path: string;
+  shape: "declarative_agent" | "plugin" | "a2a_card" | "hosted_sources" | "skill";
+  /** the agent or skill that exists now */
+  ref?: string | null;
+  detail: string;
+  /** for an item that waits */
+  waits_for?: string | null;
+  /** for an item that waits */
+  request?: string | null;
+};
+
+export type AgentImportResult = {
+  /** what exists now */
+  created?: Array<AgentImportOutcome>;
+  /** what waits for a person other than the importer */
+  waiting?: Array<AgentImportOutcome>;
+  /** what was not applied */
+  refused?: Array<AgentImportOutcome>;
 };
 
 export type SkillGitPreviewRequest = {
@@ -7527,6 +7559,7 @@ export interface Operations {
   [key: string]: unknown;
 }; response: WebhookAck };
   applyAgentImport: { method: "POST"; path: "/orgs/{org}/agent-imports/apply"; body: AgentImportApply; response: Agent };
+  applyAgentImportItems: { method: "POST"; path: "/orgs/{org}/agent-imports/apply-items"; body: AgentImportItems; response: AgentImportResult };
   approveOrgEgressRequest: { method: "POST"; path: "/orgs/{org}/egress/requests/{rule_id}/approve"; body: EgressDecision; response: EgressRule };
   approveOutpostInstance: { method: "POST"; path: "/orgs/{org}/outposts/{slug}/instances/{instance_id}/approve"; body: OutpostInstanceApprove; response: OutpostInstance };
   approvePluginInstall: { method: "POST"; path: "/orgs/{org}/plugin-approvals/{approval_id}/approve"; body: never; response: PluginApproval };

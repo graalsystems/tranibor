@@ -187,3 +187,127 @@ async def test_a_developer_without_the_role_cannot_import(client: AsyncClient, a
         await login(dev, "dev@northwind.dev")
         assert (await dev.post(PREVIEW, json={"url": ANTHROPICS, "ref": "main"})).status_code == 403
         assert (await dev.post(PREVIEW, json={"document": DECLARED})).status_code == 403
+
+
+# ── several items, each through its own gate (S91-20b, ADR 0260 point 5) ─────────────────────────
+
+
+@pytest.fixture
+def remote() -> Iterator[Any]:
+    from .conftest_remote import remote_agent
+
+    yield from remote_agent()
+
+
+def _repo_with(remote: Any) -> dict[str, str]:
+    import json
+
+    return {
+        **{k: v for k, v in REPO.items() if k != ".well-known/agent-card.json"},
+        ".well-known/agent.json": json.dumps({"name": "Rovo Helper", "url": remote.host}),
+        "skills/notes/SKILL.md": _skill_md("notes"),
+    }
+
+
+@pytest.fixture
+def fake_with_remote(remote: Any, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
+    from tranibor_api.services.skill_sources import FakeSourceFetcher, set_fetcher
+
+    from .conftest_remote import set_sealing_key
+
+    set_sealing_key(monkeypatch)
+    remote.security = "none"
+    fetcher = FakeSourceFetcher()
+    fetcher.add(ANTHROPICS, SHA1, tarball(_repo_with(remote)), refs={"main": SHA1})
+    set_fetcher(fetcher)
+    yield fetcher
+    set_fetcher(None)
+
+
+ITEMS = "/api/v1/orgs/northwind/agent-imports/apply-items"
+
+
+async def _apply_items(client: AsyncClient, paths: list[str], preview: dict[str, Any]) -> Any:
+    return await client.post(
+        ITEMS,
+        json={"url": ANTHROPICS, "sha": preview["sha"], "digest": preview["digest"], "items": paths},
+    )
+
+
+async def test_the_preview_says_what_each_item_will_do(
+    client: AsyncClient, admin: str, fake_with_remote: Any
+) -> None:
+    body = await _preview(client)
+    outcome = {i["path"]: i["outcome"] for i in body["items"]}
+    assert outcome["agents/triage.yaml"] == "creates"
+    assert outcome[".well-known/agent.json"] == "creates"
+    assert outcome["skills/notes"] == "creates"
+    assert outcome["skills/pdf"] == "waits", "a script makes it high: a second reviewer"
+    assert outcome["plugin.yaml"] == outcome["hosted.yaml"] == "listed"
+
+
+async def test_apply_items_creates_what_one_administrator_may_and_lists_what_waits(
+    client: AsyncClient, admin: str, fake_with_remote: Any
+) -> None:
+    preview = await _preview(client)
+    applied = await _apply_items(
+        client,
+        ["agents/triage.yaml", ".well-known/agent.json", "skills/notes", "skills/pdf", "plugin.yaml"],
+        preview,
+    )
+    assert applied.status_code == 201, applied.text
+    body = applied.json()
+    created = {o["path"]: o for o in body["created"]}
+    assert set(created) == {"agents/triage.yaml", ".well-known/agent.json", "skills/notes"}
+    assert created["skills/notes"]["ref"] == "notes"
+    waiting = body["waiting"]
+    assert [w["path"] for w in waiting] == ["skills/pdf"]
+    assert waiting[0]["waits_for"] and waiting[0]["request"]
+    assert [r["path"] for r in body["refused"]] == ["plugin.yaml"]
+    agents = {a["slug"]: a for a in (await client.get("/api/v1/orgs/northwind/agents")).json()["items"]}
+    assert set(agents) == {"triage-bot", "rovo-helper"} and agents["rovo-helper"]["kind"] == "remote"
+    version = (await client.get("/api/v1/orgs/northwind/agents/rovo-helper/versions/1")).json()
+    assert version["spec"]["runtime"]["pinned_card"]["digest"], "the live card was read and pinned"
+    skills = {s["slug"]: s for s in (await client.get("/api/v1/orgs/northwind/skills")).json()["items"]}
+    assert set(skills) == {"notes", "pdf"}
+
+
+async def test_a_high_skill_is_not_usable_until_a_second_person_reviews_it(
+    client: AsyncClient, admin: str, fake_with_remote: Any
+) -> None:
+    preview = await _preview(client)
+    await _apply_items(client, ["skills/pdf"], preview)
+    skill = (await client.get("/api/v1/orgs/northwind/skills/pdf")).json()
+    assert skill["versions"][0]["review_status"] != "approved"
+
+
+async def test_apply_items_is_a_409_when_the_source_moved(
+    client: AsyncClient, admin: str, fake_with_remote: Any
+) -> None:
+    preview = await _preview(client)
+    stale = await client.post(
+        ITEMS, json={"url": ANTHROPICS, "sha": SHA1, "digest": "sha256:other", "items": ["skills/notes"]}
+    )
+    assert stale.status_code == 409 and preview["digest"] != "sha256:other"
+    assert (await client.get("/api/v1/orgs/northwind/skills")).json()["items"] == []
+
+
+async def test_one_refused_item_does_not_undo_the_others(
+    client: AsyncClient, admin: str, fake_with_remote: Any
+) -> None:
+    preview = await _preview(client)
+    await _apply_items(client, ["skills/notes"], preview)
+    again = await _apply_items(client, ["skills/notes", "agents/broken.yaml"], preview)
+    body = again.json()
+    assert [r["path"] for r in body["refused"]] == ["agents/broken.yaml"]
+    assert body["refused"][0]["detail"].startswith("refused:")
+
+
+async def test_a_card_that_asks_for_authentication_is_refused_with_the_reason(
+    client: AsyncClient, admin: str, fake_with_remote: Any, remote: Any
+) -> None:
+    remote.security = "bearer"
+    preview = await _preview(client)
+    body = (await _apply_items(client, [".well-known/agent.json"], preview)).json()
+    assert body["created"] == [] and "credential" in body["refused"][0]["detail"]
+    assert (await client.get("/api/v1/orgs/northwind/agents")).json()["items"] == []

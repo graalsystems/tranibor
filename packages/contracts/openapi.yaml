@@ -5609,6 +5609,21 @@ paths:
         "409": { description: "The source changed since the preview, or the agent already exists" }
         "422": { $ref: "#/components/responses/ValidationError" }
         "502": { description: "The repository's host did not answer, or not usefully" }
+  /orgs/{org}/agent-imports/apply-items:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    post:
+      tags: [agents]
+      operationId: applyAgentImportItems
+      description: Applies the items a person picked from one preview, each through its own gate (ADR 0260). A declarative agent and an A2A card are created by one administrator (the card is read live and pinned); a skill is published, and waits for a second reviewer when it is `high`; a plugin or hosted sources are refused here. The answer lists what was created, what waits for whom and what was refused; one refused item does not undo the others. A different digest is a 409.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AgentImportItems" } } }
+      responses:
+        "201": { description: Applied, content: { application/json: { schema: { $ref: "#/components/schemas/AgentImportResult" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { description: The source changed since the preview }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "502": { description: "The repository's host did not answer, or not usefully" }
   /orgs/{org}/skills/import-git/preview:
     parameters: [{ $ref: "#/components/parameters/Org" }]
     post:
@@ -11087,6 +11102,7 @@ components:
         risk: { type: [string, "null"] }
         content: { type: string, description: the digest of the bytes the item was read from }
         applicable: { type: boolean, description: whether `applyAgentImport` can create it }
+        outcome: { type: string, enum: [creates, waits, listed], default: listed, description: "what `applyAgentImportItems` does: creates it, creates a request a second person must act on, or leaves it listed" }
     AgentImportPreview:
       type: object
       required: [digest, items]
@@ -11108,6 +11124,32 @@ components:
             scope: { type: string, default: org }
             project: { type: [string, "null"] }
             slug: { type: [string, "null"], description: overrides the declared slug }
+    AgentImportItems:
+      allOf:
+        - $ref: "#/components/schemas/AgentImportSource"
+        - type: object
+          required: [digest, items]
+          properties:
+            digest: { type: string, description: the preview's digest; a different one is a 409 }
+            items: { type: array, items: { type: string }, minItems: 1, maxItems: 50, description: the items to apply, by preview path }
+            scope: { type: string, default: org }
+            project: { type: [string, "null"] }
+    AgentImportOutcome:
+      type: object
+      required: [path, shape, detail]
+      properties:
+        path: { type: string }
+        shape: { type: string, enum: [declarative_agent, plugin, a2a_card, hosted_sources, skill] }
+        ref: { type: [string, "null"], description: the agent or skill that exists now, or the one a request is about }
+        detail: { type: string }
+        waits_for: { type: [string, "null"], description: for an item that waits, who must act }
+        request: { type: [string, "null"], description: for an item that waits, the id of the request }
+    AgentImportResult:
+      type: object
+      properties:
+        created: { type: array, items: { $ref: "#/components/schemas/AgentImportOutcome" }, description: what exists now }
+        waiting: { type: array, items: { $ref: "#/components/schemas/AgentImportOutcome" }, description: what waits for a person other than the importer }
+        refused: { type: array, items: { $ref: "#/components/schemas/AgentImportOutcome" }, description: what was not applied, and why }
     SkillGitPreviewRequest:
       type: object
       required: [repo_url, ref]

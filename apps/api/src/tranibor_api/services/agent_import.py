@@ -24,6 +24,7 @@ from .skill_sources import (
     SourceRefused,
     SourceUnavailable,
     _members,
+    detect_licence,
     folder,
     read_tarball,
 )
@@ -64,6 +65,12 @@ class ImportItem:
     #: the computed parts the document carried and the import ignored
     ignored: list[str] = field(default_factory=list)
     risk: str | None = None
+    #: a skill: its files, the scripts among them and its licence (kept for the apply, never shown)
+    files: dict[str, str] = field(default_factory=dict)
+    executables: list[str] = field(default_factory=list)
+    licence: str | None = None
+    #: an A2A card: where the platform reads the live card (the card's own `url`)
+    card_url: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -208,7 +215,9 @@ def declared_agent(relative: str, data: bytes) -> ImportItem | None:
     return item
 
 
-def detect(documents: dict[str, bytes], skills: list[Any] | None = None) -> list[ImportItem]:
+def detect(
+    documents: dict[str, bytes], skills: list[Any] | None = None, licences: dict[str, str] | None = None
+) -> list[ImportItem]:
     """Every item the pinned documents hold, by shape. A file may name no shape and is then ignored."""
     items: list[ImportItem] = []
     for relative, data in sorted(documents.items()):
@@ -232,6 +241,8 @@ def detect(documents: dict[str, bytes], skills: list[Any] | None = None) -> list
                 else "a skill rated `low` or `medium` is read by agents, never run",
                 problem=skill.problem, risk=risk,
                 content=sha256(json.dumps(sorted(skill.files.items())).encode()),
+                files=skill.files, executables=skill.executables,
+                licence=None if skill.problem else detect_licence(skill.files, licences or {}),
             )
         )  # fmt: skip
     return items
@@ -274,6 +285,15 @@ def _card(relative: str, data: bytes) -> ImportItem:
         return item
     if isinstance(doc, dict):
         item.name = _text(doc.get("name"), 200)
+        endpoint = _text(doc.get("url"), 2000)
+        if endpoint and endpoint.startswith("https://"):
+            # The card is served where the repository keeps it: its file name says which well-known path.
+            well_known = (
+                ".well-known/agent.json" if relative.endswith("agent.json") else ".well-known/agent-card.json"
+            )
+            item.card_url = f"{endpoint.rstrip('/')}/{well_known}"
+        else:
+            item.notes = ["the card names no https `url`: it is listed, not registered"]
     else:
         item.problem = "an A2A card is a JSON object"
     return item
@@ -282,8 +302,8 @@ def _card(relative: str, data: bytes) -> ImportItem:
 def snapshot(content: bytes, path: str) -> tuple[list[ImportItem], str]:
     """The items of a tarball under `path` and the digest the preview is bound to."""
     documents = read_documents(content, path)
-    skills = read_tarball(content, path).skills
-    items = detect(documents, skills)
+    found = read_tarball(content, path)
+    items = detect(documents, found.skills, found.licences)
     return items, preview_digest(items)
 
 
