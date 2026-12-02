@@ -100,19 +100,29 @@ async def project_effective_network(
     return effective, ceiling
 
 
+async def agent_version_network(
+    session: AsyncSession, slug: str | None, version: int | str | None
+) -> AgentNetwork | None:
+    """The network an agent version declares (`None`: no such version in the registry). The one reader
+    of it, for a run and for a discussion's turn (S63-73)."""
+    if not (slug and version):
+        return None
+    spec = (
+        await session.execute(
+            select(AgentVersion.spec)
+            .join(Agent, Agent.id == AgentVersion.agent_id)
+            .where(Agent.slug == slug, AgentVersion.version == version)
+        )
+    ).scalar_one_or_none()
+    return AgentNetwork.model_validate(spec.get("network") or {}) if spec is not None else None
+
+
 async def _agent_network_of(session: AsyncSession, run: Run) -> AgentNetwork | None:
     """The network the run's agent version declares. A trial (a draft that is no registry version)
     and a job step have no version: the orchestrator wrote what applies into the run's permissions."""
-    if run.agent_slug and run.agent_version:
-        spec = (
-            await session.execute(
-                select(AgentVersion.spec)
-                .join(Agent, Agent.id == AgentVersion.agent_id)
-                .where(Agent.slug == run.agent_slug, AgentVersion.version == run.agent_version)
-            )
-        ).scalar_one_or_none()
-        if spec is not None:
-            return AgentNetwork.model_validate(spec.get("network") or {})
+    declared = await agent_version_network(session, run.agent_slug, run.agent_version)
+    if declared is not None:
+        return declared
     permissions = (run.stage_input or {}).get("permissions") or {}
     if permissions.get("egress") == "listed":
         return AgentNetwork(

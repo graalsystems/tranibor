@@ -804,6 +804,7 @@
 1	packages/core/src/tranibor_core/skill_catalogue/schema.json
 5	packages/core/src/tranibor_core/telemetry.py
 1	packages/core/src/tranibor_core/tool_scripts_switch.py
+67	packages/core/tests/fixtures/agent_tree/claude-code-recorded.json
 1	packages/core/tests/fixtures/agent_tree/claude-code-subagent.json
 58	packages/core/tests/fixtures/agent_tree/opencode-task.json
 1	packages/core/tests/test_access.py
