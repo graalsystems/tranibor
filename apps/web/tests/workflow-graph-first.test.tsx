@@ -7,6 +7,7 @@ import WorkflowGraphPage from "@/app/p/[slug]/workflows/[name]/page";
 import { DraftProvider } from "@/components/workflows/draft";
 import { operations } from "@/components/workflows/operations";
 import { api } from "@/lib/api";
+import { en } from "@/lib/i18n/en";
 import config from "../next.config.mjs";
 
 /**
@@ -260,11 +261,16 @@ describe("a workflow's routes", () => {
   const DIR = join(import.meta.dirname, "../src/app/p/[slug]/workflows/[name]");
 
   it("names the graph first and the steps second", () => {
+    // The tabs' labels are catalogue keys (ADR 0241): the order is the keys', the words the catalogue's.
     const layout = readFileSync(join(DIR, "layout.tsx"), "utf8");
-    expect(layout.indexOf('label: "Graph"')).toBeGreaterThan(-1);
-    expect(layout.indexOf('label: "Graph"')).toBeLessThan(layout.indexOf('label: "Steps"'));
-    expect(layout).toContain('{ suffix: "", label: "Graph" }');
-    expect(layout).toContain('{ suffix: "/steps", label: "Steps" }');
+    const graph = 'label: "project.workflow.graph"';
+    const steps = 'label: "project.workflow.steps"';
+    expect(layout.indexOf(graph)).toBeGreaterThan(-1);
+    expect(layout.indexOf(graph)).toBeLessThan(layout.indexOf(steps));
+    expect(layout).toContain(`{ suffix: "", ${graph} }`);
+    expect(layout).toContain(`{ suffix: "/steps", ${steps} }`);
+    expect(en["project.workflow.graph"]).toBe("Graph");
+    expect(en["project.workflow.steps"]).toBe("Steps");
   });
 
   it("sends an old /map link to the workflow's page, for good", async () => {

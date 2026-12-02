@@ -8,11 +8,15 @@ import { api, artifactDownloadUrl } from "@/lib/api";
 import { humanSize } from "@/lib/artifacts";
 import { type AttachmentRule, handedFiles } from "@/lib/attachments";
 import { shortDate } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
+import type { Translate } from "@/lib/next-step";
 import type { Artifact } from "@/lib/types";
 
 /** Who handed a file, in words (ADR 0201 §2). */
-function handedBy(artifact: Artifact): string {
-  return artifact.handed_by === "a2a" ? "an application" : "a person";
+function handedBy(artifact: Artifact, t: Translate): string {
+  return artifact.handed_by === "a2a"
+    ? t("workflow.files.anApplication")
+    : t("workflow.files.aPerson");
 }
 
 /**
@@ -33,6 +37,7 @@ export function FilesCard({
   terminal: boolean;
   onChanged: () => void;
 }) {
+  const { t } = useMessages();
   const files = handedFiles(artifacts);
   const [adding, setAdding] = useState(false);
   const [chosen, setChosen] = useState<File[]>([]);
@@ -49,7 +54,9 @@ export function FilesCard({
       setAdding(false);
       onChanged();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "request refused");
+      setError(
+        cause instanceof Error ? cause.message : t("workflow.files.refused"),
+      );
     } finally {
       setBusy(false);
     }
@@ -58,23 +65,32 @@ export function FilesCard({
   return (
     <div className="space-y-3 text-sm" data-testid="files-card">
       {files.length === 0 ? (
-        <Empty>no file handed to this work item yet.</Empty>
+        <Empty>{t("workflow.files.none")}</Empty>
       ) : (
         <ul className="divide-y divide-line" data-testid="handed-files">
           {files.map((file) => (
-            <li key={file.name} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2">
+            <li
+              key={file.name}
+              className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2"
+            >
               <a
                 className="break-all font-mono text-accent underline"
-                href={artifactDownloadUrl(itemId, `${file.name}@${file.version}`)}
+                href={artifactDownloadUrl(
+                  itemId,
+                  `${file.name}@${file.version}`,
+                )}
                 download
                 data-verbatim
               >
                 {file.name}
               </a>
               <span className="text-xs text-ink-muted">
-                {file.type} · {humanSize(file.size)} · handed by {handedBy(file)}
+                {file.type} · {humanSize(file.size)} ·{" "}
+                {t("workflow.files.handedBy", { who: handedBy(file, t) })}
                 {file.created_at ? ` · ${shortDate(file.created_at)}` : ""}
-                {file.version > 1 ? ` · revision ${file.version}` : ""}
+                {file.version > 1
+                  ? ` · ${t("workflow.files.revision", { version: file.version })}`
+                  : ""}
               </span>
             </li>
           ))}
@@ -83,10 +99,20 @@ export function FilesCard({
       {open &&
         (adding ? (
           <div className="space-y-2">
-            <AttachmentsField rule={rule} files={chosen} onChange={setChosen} disabled={busy} />
+            <AttachmentsField
+              rule={rule}
+              files={chosen}
+              onChange={setChosen}
+              disabled={busy}
+            />
             <div className="flex gap-2">
-              <Button tone="primary" size="sm" disabled={busy || chosen.length === 0} onClick={() => void send()}>
-                Send the files
+              <Button
+                tone="primary"
+                size="sm"
+                disabled={busy || chosen.length === 0}
+                onClick={() => void send()}
+              >
+                {t("workflow.files.send")}
               </Button>
               <Button
                 size="sm"
@@ -97,13 +123,13 @@ export function FilesCard({
                   setError(null);
                 }}
               >
-                Cancel
+                {t("workflow.files.cancel")}
               </Button>
             </div>
           </div>
         ) : (
           <Button size="sm" onClick={() => setAdding(true)}>
-            Add files
+            {t("workflow.files.add")}
           </Button>
         ))}
       {error && <ErrorNote>{error}</ErrorNote>}

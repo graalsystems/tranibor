@@ -10,6 +10,7 @@
  * when `network.builtin_web_tools` is false (`tranibor_runner/backends/claude_code.py`). Every other
  * runtime (prompt, voice, hosted, a2a) has no coding harness: it has only what the sources below name.
  */
+import { tl, type MessageKey } from "./i18n";
 import type { AgentSpec } from "./types";
 import { effectiveWorkspace, type Workspace } from "./workspace";
 
@@ -28,37 +29,37 @@ export interface Harness {
 
 export const DEFAULT_BACKEND = "claude-code";
 
-const NO_HARNESS: Record<string, string> = {
-  a2a: "It runs elsewhere and is reached over A2A.",
-  prompt: "It is a prompt agent: the platform runs its tool loop, with no sandbox.",
-  voice: "It is a voice session: no sandbox.",
-  hosted: "It runs in its own container: the platform gives it no coding tools.",
+const NO_HARNESS: Record<string, MessageKey> = {
+  a2a: "lib.harness.none.a2a",
+  prompt: "lib.harness.none.prompt",
+  voice: "lib.harness.none.voice",
+  hosted: "lib.harness.none.hosted",
 };
 
 export function harnessOf(spec: Pick<AgentSpec, "backend" | "runtime" | "workspace" | "network">): Harness {
   const kind = spec.runtime?.kind as string | undefined;
   const workspace = effectiveWorkspace(spec as AgentSpec);
-  if (kind && kind in NO_HARNESS) return { kind: "none", backend: null, reason: NO_HARNESS[kind], workspace, tools: [] };
+  if (kind && kind in NO_HARNESS) return { kind: "none", backend: null, reason: tl(NO_HARNESS[kind]!), workspace, tools: [] };
   const named = spec.backend ?? (spec.runtime?.kind === "acp" ? spec.runtime.backend : null) ?? null;
   const tools: BuiltinTool[] = [
     {
       id: "files",
-      label: "Files",
-      detail:
+      label: tl("lib.harness.files.label"),
+      detail: tl(
         workspace === "none"
-          ? "no repository is cloned: only the step's own working files"
+          ? "lib.harness.files.none"
           : workspace === "read"
-            ? "read and search the work item's clone; nothing in it may be written"
-            : "read, edit and create files in the work item's clone",
+            ? "lib.harness.files.read"
+            : "lib.harness.files.write",
+      ),
     },
-    { id: "shell", label: "Shell", detail:
-        "commands in the run's isolated pod: gVisor where the deployment sets it, non-root, no Kubernetes credentials; network only through the run's egress proxy; commands recorded in the run's events",
-    },
+    // "Shell" and "Git" are names, the same in English and French.
+    { id: "shell", label: "Shell", detail: tl("lib.harness.shell") },
   ];
-  if (workspace !== "none") tools.push({ id: "git", label: "Git", detail: "through the shell, on the work item's clone" });
-  if (workspace !== "none") tools.push({ id: "search", label: "Search", detail: "find files and text in the clone" });
+  if (workspace !== "none") tools.push({ id: "git", label: "Git", detail: tl("lib.harness.git") });
+  if (workspace !== "none") tools.push({ id: "search", label: tl("lib.harness.search.label"), detail: tl("lib.harness.search.detail") });
   if ((named ?? DEFAULT_BACKEND) === DEFAULT_BACKEND && spec.network?.builtin_web_tools !== false) {
-    tools.push({ id: "web", label: "Web fetch and search", detail: "the CLI's own, unless the project's network policy switches them off" });
+    tools.push({ id: "web", label: tl("lib.harness.web.label"), detail: tl("lib.harness.web.detail") });
   }
   return { kind: "coding", backend: named, workspace, tools };
 }

@@ -6,46 +6,66 @@ import { ConfirmedGesture } from "@/components/confirmed-gesture";
 import { SettingsSection } from "@/components/project-settings/section";
 import { Card } from "@/components/ui";
 import { api } from "@/lib/api";
+import { useMessages } from "@/lib/i18n";
 
 /** Stopping a project, and retiring it. Each asks first, and says what it does. */
 export function DangerZoneSection({ slug }: { slug: string }) {
   const client = useQueryClient();
-  const project = useQuery({ queryKey: ["project", slug], queryFn: () => api.project(slug) });
+  const { t } = useMessages();
+  const project = useQuery({
+    queryKey: ["project", slug],
+    queryFn: () => api.project(slug),
+  });
   const status = project.data?.status;
-  const refresh = () => client.invalidateQueries({ queryKey: ["project", slug] });
+  const refresh = () =>
+    client.invalidateQueries({ queryKey: ["project", slug] });
   return (
-    <SettingsSection id="danger-zone" title="Danger zone" lead="Gestures that stop the project's work. Each one asks for a confirmation first.">
-      <Card title="Suspend and archive">
+    <SettingsSection
+      id="danger-zone"
+      title={t("project.danger.title")}
+      lead={t("project.danger.lead")}
+    >
+      <Card title={t("project.danger.card")}>
         <div className="space-y-4 text-sm">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="min-w-0 flex-1">
-              <strong>Suspend</strong> — no new run starts and nothing is deleted; the project stays readable.
-              {status === "suspended" && <span className="text-warn"> It is suspended.</span>}
+              <strong>{t("project.danger.suspend")}</strong>{" "}
+              {t("project.danger.suspendExplained")}
+              {status === "suspended" && (
+                <span className="text-warn">
+                  {t("project.danger.suspended")}
+                </span>
+              )}
             </p>
             <ConfirmedGesture
-              confirmer="Suspend the project"
+              confirmer={t("project.danger.suspendConfirm")}
               disabled={status !== "active"}
-              question={`Suspend ${slug}? Runs in flight finish; no new one starts.`}
+              question={t("project.danger.suspendQuestion", { slug })}
               action={() => api.suspendProject(slug)}
               onDone={() => void refresh()}
             >
-              Suspend
+              {t("project.danger.suspend")}
             </ConfirmedGesture>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="min-w-0 flex-1">
-              <strong>Archive</strong> — retires the project: it leaves the lists and its work stops. This is not undone from the console.
-              {status === "archived" && <span className="text-warn"> It is archived.</span>}
+              <strong>{t("project.danger.archive")}</strong>{" "}
+              {t("project.danger.archiveExplained")}
+              {status === "archived" && (
+                <span className="text-warn">
+                  {t("project.danger.archived")}
+                </span>
+              )}
             </p>
             <ConfirmedGesture
-              confirmer="Archive the project"
+              confirmer={t("project.danger.archiveConfirm")}
               tonDuBouton="danger"
               disabled={status === "archived"}
-              question={`Archive ${slug}? Its work stops and it leaves the project lists.`}
+              question={t("project.danger.archiveQuestion", { slug })}
               action={() => api.deleteProject(slug)}
               onDone={() => void refresh()}
             >
-              Archive
+              {t("project.danger.archive")}
             </ConfirmedGesture>
           </div>
         </div>

@@ -11,7 +11,15 @@
  * Pure, deterministic functions: two reads of the same journey give the same map.
  */
 import { effortOf } from "@/lib/effort";
-import type { Effort, JourneyMove, JourneyStep, ProcessStep, WorkItemJourney } from "@/lib/types";
+import type {
+  Effort,
+  JourneyMove,
+  JourneyStep,
+  ProcessStep,
+  WorkItemJourney,
+} from "@/lib/types";
+import { translate, type MessageKey } from "@/lib/i18n";
+import type { Translate } from "@/lib/next-step";
 import {
   type GraphEdge,
   nominalPath,
@@ -21,6 +29,8 @@ import {
   type GraphNode,
 } from "../workflows/map/layout";
 import { writesWorkspace } from "@/lib/neutral-names";
+
+const english: Translate = (key, values) => translate("en", key, values);
 
 /** Who carries a step: the shape of its box, and what it says in so many words. */
 export type StepKind = "agent" | "human" | "platform" | "train" | "decision";
@@ -104,22 +114,22 @@ export type JourneyModel = {
   byId: Map<string, Step>;
 };
 
-const ACTIONS_BY_ROLE: Record<string, string> = {
-  triage: "sizes the work item",
-  refine: "writes the specification",
-  specify: "writes the specification",
-  plan: "plans the work",
-  implement: "writes the change",
-  verify: "runs the checks",
-  test: "runs the checks",
-  review: "reviews the change",
-  address_review: "addresses the review",
-  release_notes: "writes the release notes",
-  fix_ci: "fixes the CI",
-  verify_prod: "checks production",
-  research: "gathers the options",
-  architect: "writes the decision",
-  document: "writes the document",
+const ACTIONS_BY_ROLE: Record<string, MessageKey> = {
+  triage: "workflow.journey.roleTriage",
+  refine: "workflow.journey.roleSpecify",
+  specify: "workflow.journey.roleSpecify",
+  plan: "workflow.journey.rolePlan",
+  implement: "workflow.journey.roleImplement",
+  verify: "workflow.journey.roleVerify",
+  test: "workflow.journey.roleVerify",
+  review: "workflow.journey.roleReview",
+  address_review: "workflow.journey.roleAddressReview",
+  release_notes: "workflow.journey.roleReleaseNotes",
+  fix_ci: "workflow.journey.roleFixCi",
+  verify_prod: "workflow.journey.roleVerifyProd",
+  research: "workflow.journey.roleResearch",
+  architect: "workflow.journey.roleArchitect",
+  document: "workflow.journey.roleDocument",
 };
 
 /** "spec_writer" → "Spec writer"; "release-captains" → "Release captains". */
@@ -129,10 +139,17 @@ export function humanise(name: string): string {
 }
 
 /** A state's lane says who leaves it (`dsl/graph.py`): what one reads when the edge does not name its actor. */
-const KIND_BY_LANE: Record<string, StepKind> = { agent: "agent", human: "human", train: "train", system: "platform", decision: "decision" };
+const KIND_BY_LANE: Record<string, StepKind> = {
+  agent: "agent",
+  human: "human",
+  train: "train",
+  system: "platform",
+  decision: "decision",
+};
 
 function kindOf(edge: GraphEdge, lane?: string): StepKind {
-  if (edge.via === "release_train" || edge.actor_type === "train") return "train";
+  if (edge.via === "release_train" || edge.actor_type === "train")
+    return "train";
   if (edge.actor_type === "agent") return "agent";
   if (edge.actor_type === "human") return "human";
   if (edge.actor_type === "decision") return "decision";
@@ -150,20 +167,45 @@ function boundOf(edges: GraphEdge[], from: string): number | null {
   return null;
 }
 
-function actionOf(edge: GraphEdge, kind: StepKind, step: ProcessStep | undefined, name: (e: string) => string): string {
+function actionOf(
+  edge: GraphEdge,
+  kind: StepKind,
+  step: ProcessStep | undefined,
+  name: (e: string) => string,
+  t: Translate,
+): string {
   const text = `${step?.who ?? ""} ${step?.sentence ?? ""}`;
-  if (kind === "agent") return ACTIONS_BY_ROLE[edge.role ?? ""] ?? (edge.role ? humanise(edge.role).toLowerCase() : "works");
+  if (kind === "agent") {
+    const known = ACTIONS_BY_ROLE[edge.role ?? ""];
+    return known
+      ? t(known)
+      : edge.role
+        ? humanise(edge.role).toLowerCase()
+        : t("workflow.journey.works");
+  }
   if (kind === "train") {
     const env = /release train to ([\w-]+)/.exec(text)?.[1];
-    return env ? `deploys to ${env}` : "deploys";
+    return env
+      ? t("workflow.journey.deploysTo", { env })
+      : t("workflow.journey.deploys");
   }
-  if (kind === "human") return `approves → ${name(edge.to)}`;
+  if (kind === "human")
+    return t("workflow.journey.approves", { state: name(edge.to) });
   // A decision model answers its questions (ADR 0121): what it decides, from its role.
-  if (kind === "decision") return edge.role ? `decides: ${humanise(edge.role).toLowerCase()}` : "decides";
-  if (/opens the pull request/.test(text)) return "opens the pull request";
-  if (/merges the pull request/.test(text)) return "merges the pull request";
-  if (edge.gates?.length) return `checks ${edge.gates.map((g) => g.replace(/_/g, " ")).join(", ")}`;
-  return `moves on → ${name(edge.to)}`;
+  if (kind === "decision")
+    return edge.role
+      ? t("workflow.journey.decidesWhat", {
+          what: humanise(edge.role).toLowerCase(),
+        })
+      : t("workflow.journey.decides");
+  if (/opens the pull request/.test(text)) return t("workflow.journey.opensPr");
+  if (/merges the pull request/.test(text))
+    return t("workflow.journey.mergesPr");
+  if (edge.gates?.length)
+    return t("workflow.journey.checks", {
+      gates: edge.gates.map((g) => g.replace(/_/g, " ")).join(", "),
+    });
+  return t("workflow.journey.movesOn", { state: name(edge.to) });
 }
 
 function stepOf(
@@ -172,12 +214,17 @@ function stepOf(
   process: Map<string, ProcessStep>,
   name: (e: string) => string,
   onPath: boolean,
-  lane?: string,
+  lane: string | undefined,
+  t: Translate,
 ): Step {
   const kind = kindOf(edge, lane);
   const step = process.get(edge.id ?? "");
   const label =
-    kind === "train" ? "Release train" : kind === "platform" ? "Platform" : humanise(edge.actor ?? edge.role ?? "actor");
+    kind === "train"
+      ? t("workflow.journey.releaseTrain")
+      : kind === "platform"
+        ? t("workflow.journey.platform")
+        : humanise(edge.actor ?? edge.role ?? "actor");
   return {
     id: edge.id ?? `${edge.from}->${edge.to}`,
     from: edge.from,
@@ -185,7 +232,7 @@ function stepOf(
     kind,
     actor: edge.actor ?? null,
     label,
-    action: actionOf(edge, kind, step, name),
+    action: actionOf(edge, kind, step, name, t),
     gates: edge.gates ?? [],
     maxRounds: boundOf(edges, edge.from),
     onPath,
@@ -199,8 +246,14 @@ function stepOf(
 }
 
 function factsOf(step: ProcessStep | undefined): StepFacts {
-  const extra = (step ?? {}) as ProcessStep & { resolved_model?: string | null; provider?: string | null; resolved_effort?: unknown };
-  const model = extra.resolved_model ?? (extra.model && !extra.model.startsWith("profile:") ? extra.model : null);
+  const extra = (step ?? {}) as ProcessStep & {
+    resolved_model?: string | null;
+    provider?: string | null;
+    resolved_effort?: unknown;
+  };
+  const model =
+    extra.resolved_model ??
+    (extra.model && !extra.model.startsWith("profile:") ? extra.model : null);
   return {
     model: model ?? null,
     provider: extra.provider ?? null,
@@ -208,19 +261,27 @@ function factsOf(step: ProcessStep | undefined): StepFacts {
     group: extra.group ?? null,
     user: extra.user ?? null,
     slaHours: extra.sla_hours ?? null,
-    decides: extra.actor_type === "decision" ? (extra.outputs ?? []).filter((o) => !o.endsWith("_confidence")) : [],
+    decides:
+      extra.actor_type === "decision"
+        ? (extra.outputs ?? []).filter((o) => !o.endsWith("_confidence"))
+        : [],
   };
 }
 
 /** What a box says it produces, on one line: `→ spec_markdown, allowed_paths`, or `→ branch`. */
-export function outputsOf(step: Pick<Step, "outputs" | "writesBranch">): string | null {
+export function outputsOf(
+  step: Pick<Step, "outputs" | "writesBranch">,
+): string | null {
   const names = [...step.outputs, ...(step.writesBranch ? ["branch"] : [])];
   return names.length > 0 ? `→ ${names.join(", ")}` : null;
 }
 
 const SECONDARY = new Set(["reject", "retry", "escalate"]);
 
-export function buildModel(journey: Pick<WorkItemJourney, "graph" | "process" | "initial">): JourneyModel {
+export function buildModel(
+  journey: Pick<WorkItemJourney, "graph" | "process" | "initial">,
+  t: Translate = english,
+): JourneyModel {
   const graph = journey.graph as Graph;
   const nodes = graph.nodes as GraphNode[];
   const edges = (graph.edges as GraphEdge[]).filter((a) => !a.wildcard);
@@ -232,8 +293,21 @@ export function buildModel(journey: Pick<WorkItemJourney, "graph" | "process" | 
 
   const steps: Step[] = [];
   for (let i = 0; i + 1 < path.length; i += 1) {
-    const edge = edges.find((a) => isNominal(a) && a.from === path[i] && a.to === path[i + 1]);
-    if (edge) steps.push(stepOf(edge, edges, process, name, true, byState.get(edge.from)?.lane));
+    const edge = edges.find(
+      (a) => isNominal(a) && a.from === path[i] && a.to === path[i + 1],
+    );
+    if (edge)
+      steps.push(
+        stepOf(
+          edge,
+          edges,
+          process,
+          name,
+          true,
+          byState.get(edge.from)?.lane,
+          t,
+        ),
+      );
   }
   const byId = new Map(steps.map((e) => [e.id, e]));
   const stepLeaving = (state: string) => steps.find((e) => e.from === state);
@@ -242,11 +316,20 @@ export function buildModel(journey: Pick<WorkItemJourney, "graph" | "process" | 
   const detours: Detour[] = [];
   for (const node of nodes) {
     if (onPath.has(node.id)) continue;
-    const exit = edges.find((a) => isNominal(a) && a.from === node.id && onPath.has(a.to));
+    const exit = edges.find(
+      (a) => isNominal(a) && a.from === node.id && onPath.has(a.to),
+    );
     if (!exit) continue;
-    const step = stepOf(exit, edges, process, name, false, node.lane);
+    const step = stepOf(exit, edges, process, name, false, node.lane, t);
     const sources = steps
-      .filter((e) => edges.some((a) => a.from === e.from && a.to === node.id && SECONDARY.has(a.kind ?? "")))
+      .filter((e) =>
+        edges.some(
+          (a) =>
+            a.from === e.from &&
+            a.to === node.id &&
+            SECONDARY.has(a.kind ?? ""),
+        ),
+      )
       .map((e) => e.id);
     if (sources.length === 0) continue;
     detours.push({ state: node.id, step, sources, back: exit.to });
@@ -265,9 +348,10 @@ export function buildModel(journey: Pick<WorkItemJourney, "graph" | "process" | 
   };
   for (const e of steps) {
     for (const a of edges) {
-      if (a.from !== e.from || a.to === e.from || !SECONDARY.has(a.kind ?? "")) continue;
+      if (a.from !== e.from || a.to === e.from || !SECONDARY.has(a.kind ?? ""))
+        continue;
       if (a.kind === "escalate") continue;
-      const label = secondaryLabel(a);
+      const label = secondaryLabel(a, t);
       if (onPath.has(a.to)) {
         const target = stepLeaving(a.to);
         if (!target || path.indexOf(a.to) >= path.indexOf(e.from)) continue;
@@ -302,7 +386,7 @@ export function buildModel(journey: Pick<WorkItemJourney, "graph" | "process" | 
       fromStep: d.step.id,
       target: { state: d.back },
       kind: "back",
-      label: `Back to ${name(d.back)}`,
+      label: t("workflow.journey.backTo", { state: name(d.back) }),
     });
   }
 
@@ -351,7 +435,13 @@ function phasesOf(steps: Step[], byState: Map<string, GraphNode>): Phase[] {
 
 // ───────────────────────── the journey's state at an instant ─────────────────────────
 
-export type StepStatus = "upcoming" | "running" | "waiting" | "done" | "sent_back" | "failed";
+export type StepStatus =
+  | "upcoming"
+  | "running"
+  | "waiting"
+  | "done"
+  | "sent_back"
+  | "failed";
 
 export type StepState = {
   status: StepStatus;
@@ -376,7 +466,8 @@ export type Instant = {
   phase: number | null;
 };
 
-const ms = (iso: string | null | undefined) => (iso ? Date.parse(iso) : Number.NaN);
+const ms = (iso: string | null | undefined) =>
+  iso ? Date.parse(iso) : Number.NaN;
 const WAITING = new Set(["waiting", "pending_approval"]);
 const RUNNING = new Set([
   "queued",
@@ -392,11 +483,22 @@ const RUNNING = new Set([
 // `in_doubt` (ADR 0149): an action that was sent and never answered. It did not succeed; while the work
 // item is still at its step it is not a failure either, it waits for a person (`atInstant`).
 const IN_DOUBT = "in_doubt";
-const FAILURES = new Set(["failed", "timed_out", "cancelled", "rejected", "rolled_back", "aborted", IN_DOUBT]);
+const FAILURES = new Set([
+  "failed",
+  "timed_out",
+  "cancelled",
+  "rejected",
+  "rolled_back",
+  "aborted",
+  IN_DOUBT,
+]);
 const SENT_BACK = new Set(["reject", "changes_requested", "retry", "escalate"]);
 
 function isEnd(model: JourneyModel, state: string): boolean {
-  return state === model.path.at(-1) || model.exceptions.some((e) => e.id === state && e.terminal);
+  return (
+    state === model.path.at(-1) ||
+    model.exceptions.some((e) => e.id === state && e.terminal)
+  );
 }
 
 function runningAt(pas: JourneyStep, t: number): boolean {
@@ -407,7 +509,11 @@ function runningAt(pas: JourneyStep, t: number): boolean {
   return RUNNING.has(pas.status) || WAITING.has(pas.status);
 }
 
-export function atInstant(journey: Pick<WorkItemJourney, "moves" | "steps">, model: JourneyModel, t: number): Instant {
+export function atInstant(
+  journey: Pick<WorkItemJourney, "moves" | "steps">,
+  model: JourneyModel,
+  t: number,
+): Instant {
   const moves = journey.moves.filter((m) => ms(m.at) <= t);
   const latest = moves.at(-1) ?? null;
   const state = latest?.to ?? model.initial;
@@ -415,9 +521,15 @@ export function atInstant(journey: Pick<WorkItemJourney, "moves" | "steps">, mod
 
   const steps = new Map<string, StepState>();
   for (const step of model.byId.values()) {
-    const attempts = journey.steps.filter((s) => s.transition_id === step.id && ms(s.started_at) <= t);
-    const passes = moves.filter((m) => m.transition_id === step.id && m.kind === "nominal");
-    const sentBack = moves.filter((m) => m.transition_id === step.id && SENT_BACK.has(m.kind));
+    const attempts = journey.steps.filter(
+      (s) => s.transition_id === step.id && ms(s.started_at) <= t,
+    );
+    const passes = moves.filter(
+      (m) => m.transition_id === step.id && m.kind === "nominal",
+    );
+    const sentBack = moves.filter(
+      (m) => m.transition_id === step.id && SENT_BACK.has(m.kind),
+    );
     const lastPass = passes.length ? ms(passes.at(-1)!.at) : -Infinity;
     const lastSentBack = sentBack.length ? ms(sentBack.at(-1)!.at) : -Infinity;
     const running = attempts.filter((p) => runningAt(p, t));
@@ -425,7 +537,10 @@ export function atInstant(journey: Pick<WorkItemJourney, "moves" | "steps">, mod
     let status: StepStatus;
     if (running.length > 0) {
       status =
-        step.kind === "human" || running.some((p) => WAITING.has(p.status) && Number.isNaN(ms(p.ended_at)))
+        step.kind === "human" ||
+        running.some(
+          (p) => WAITING.has(p.status) && Number.isNaN(ms(p.ended_at)),
+        )
           ? "waiting"
           : "running";
     } else if (last?.status === IN_DOUBT && state === step.from) {
@@ -446,7 +561,8 @@ export function atInstant(journey: Pick<WorkItemJourney, "moves" | "steps">, mod
     } else {
       status = "upcoming";
     }
-    const verdict = [...attempts].reverse().find((p) => p.verdict)?.verdict ?? null;
+    const verdict =
+      [...attempts].reverse().find((p) => p.verdict)?.verdict ?? null;
     steps.set(step.id, {
       status,
       attempts,
@@ -461,17 +577,26 @@ export function atInstant(journey: Pick<WorkItemJourney, "moves" | "steps">, mod
     const taken = moves.filter((m) => m.from === arc.from && m.to === arc.to);
     arcs.set(arc.key, {
       times: taken.length,
-      latest: Boolean(latest && latest.from === arc.from && latest.to === arc.to),
+      latest: Boolean(
+        latest && latest.from === arc.from && latest.to === arc.to,
+      ),
     });
   }
 
   const phase = model.phases.findIndex((p) =>
     p.steps.some((id) => {
       const s = steps.get(id)?.status;
-      return s === "running" || s === "waiting" || s === "sent_back" || s === "failed";
+      return (
+        s === "running" ||
+        s === "waiting" ||
+        s === "sent_back" ||
+        s === "failed"
+      );
     }),
   );
-  const lastDone = model.phases.findLastIndex((p) => p.steps.some((id) => steps.get(id)?.status === "done"));
+  const lastDone = model.phases.findLastIndex((p) =>
+    p.steps.some((id) => steps.get(id)?.status === "done"),
+  );
   return {
     t,
     state,
@@ -484,7 +609,9 @@ export function atInstant(journey: Pick<WorkItemJourney, "moves" | "steps">, mod
 }
 
 /** The replay's instants: every move, every start and every end of an attempt, in order. */
-export function instants(journey: Pick<WorkItemJourney, "moves" | "steps">): number[] {
+export function instants(
+  journey: Pick<WorkItemJourney, "moves" | "steps">,
+): number[] {
   const all = new Set<number>();
   for (const m of journey.moves) all.add(ms(m.at));
   for (const s of journey.steps) {
@@ -495,40 +622,63 @@ export function instants(journey: Pick<WorkItemJourney, "moves" | "steps">): num
 }
 
 /** The instant the replay jumps to for a phase: the first time one of its steps moved. */
-export function phaseStart(journey: Pick<WorkItemJourney, "moves" | "steps">, model: JourneyModel, phase: Phase): number | null {
+export function phaseStart(
+  journey: Pick<WorkItemJourney, "moves" | "steps">,
+  model: JourneyModel,
+  phase: Phase,
+): number | null {
   const steps = new Set(phase.steps);
   const departs = new Set(phase.steps.map((id) => model.byId.get(id)?.from));
   const candidats = [
-    ...journey.steps.filter((s) => s.transition_id && steps.has(s.transition_id)).map((s) => ms(s.started_at)),
+    ...journey.steps
+      .filter((s) => s.transition_id && steps.has(s.transition_id))
+      .map((s) => ms(s.started_at)),
     ...journey.moves.filter((m) => departs.has(m.to)).map((m) => ms(m.at)),
   ].filter((t) => !Number.isNaN(t));
   return candidats.length ? Math.min(...candidats) : null;
 }
 
 /** What the most recent arc tells, to announce it during the replay. */
-export function narrate(model: JourneyModel, move: JourneyMove | null): string {
+export function narrate(
+  model: JourneyModel,
+  move: JourneyMove | null,
+  t: Translate = english,
+): string {
   if (!move) return "";
   const to = model.name(move.to);
-  const who = move.transition_id ? model.byId.get(move.transition_id)?.label : undefined;
+  const who = move.transition_id
+    ? model.byId.get(move.transition_id)?.label
+    : undefined;
   switch (move.kind) {
     case "start":
-      return `The work item arrives in ${to}.`;
+      return t("workflow.journey.arrives", { to });
     case "nominal":
-      return who ? `${who} moved it to ${to}.` : `It moved to ${to}.`;
+      return who
+        ? t("workflow.journey.movedBy", { who, to })
+        : t("workflow.journey.moved", { to });
     case "changes_requested":
-      return `${who ?? "A reviewer"} asked for changes: back to ${to}.`;
+      return t("workflow.journey.changesRequested", {
+        who: who ?? t("workflow.journey.aReviewer"),
+        to,
+      });
     case "reject":
-      return `${who ?? "A person"} sent it back to ${to}.`;
+      return t("workflow.journey.sentBack", {
+        who: who ?? t("workflow.journey.aPerson"),
+        to,
+      });
     case "retry":
-      return `${who ?? "The step"} failed: back to ${to} for another round.`;
+      return t("workflow.journey.retried", {
+        who: who ?? t("workflow.journey.theStep"),
+        to,
+      });
     case "escalate":
-      return `Retries ran out: ${to}.`;
+      return t("workflow.journey.escalated", { to });
     case "default":
-      return `It went to ${to}.`;
+      return t("workflow.journey.went", { to });
     case "resume":
-      return `A person answered: it resumes in ${to}.`;
+      return t("workflow.journey.resumed", { to });
     default:
-      return `It moved to ${to}.`;
+      return t("workflow.journey.moved", { to });
   }
 }
 
@@ -538,14 +688,35 @@ export function narrate(model: JourneyModel, move: JourneyMove | null): string {
  */
 export function structure(model: JourneyModel): Instant {
   const steps = new Map<string, StepState>();
-  for (const id of model.byId.keys()) steps.set(id, { status: "upcoming", attempts: [], rounds: 0, verdict: null });
-  const arcs = new Map(model.arcs.map((a) => [a.key, { times: 0, latest: false }]));
-  return { t: Number.NEGATIVE_INFINITY, state: "", steps, visited: new Set(), arcs, latest: null, phase: null };
+  for (const id of model.byId.keys())
+    steps.set(id, {
+      status: "upcoming",
+      attempts: [],
+      rounds: 0,
+      verdict: null,
+    });
+  const arcs = new Map(
+    model.arcs.map((a) => [a.key, { times: 0, latest: false }]),
+  );
+  return {
+    t: Number.NEGATIVE_INFINITY,
+    state: "",
+    steps,
+    visited: new Set(),
+    arcs,
+    latest: null,
+    phase: null,
+  };
 }
 
 /** Parked by an escalation or a question: the latest move led it there, and the work item is still alive.
  * "Replay the stage" brings it back to the step it left from (`rerun_stage`, #313). */
 export function parked(journey: WorkItemJourney | undefined): boolean {
   const latest = journey?.moves.at(-1);
-  return !!journey && !journey.closed && !!latest && ["escalate", "default"].includes(latest.kind);
+  return (
+    !!journey &&
+    !journey.closed &&
+    !!latest &&
+    ["escalate", "default"].includes(latest.kind)
+  );
 }

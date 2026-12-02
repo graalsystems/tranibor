@@ -4,8 +4,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { Card, Empty, ReadState } from "@/components/ui";
 import { api, type CostFilter } from "@/lib/api";
+import { useMessages } from "@/lib/i18n";
 import type { CostReport } from "@/lib/types";
-import { type Currency, type Measure, money, tokenCount, top, topTokens } from "@/lib/spend";
+import {
+  type Currency,
+  type Measure,
+  money,
+  tokenCount,
+  top,
+  topTokens,
+} from "@/lib/spend";
 
 /** Where the spend is read: the whole organisation, or one project (the same report, narrower). */
 export type Scope = { org: string; project: string | null };
@@ -26,11 +34,19 @@ export const reportKey = (scope: Scope, group: string, filtre: CostFilter) =>
   ] as const;
 
 export function fetchReport(scope: Scope, group: string, filtre: CostFilter) {
-  return scope.project ? api.costs(scope.project, group, filtre) : api.orgCosts(scope.org, group, filtre);
+  return scope.project
+    ? api.costs(scope.project, group, filtre)
+    : api.orgCosts(scope.org, group, filtre);
 }
 
-export function csvUrl(scope: Scope, group: string, filtre: CostFilter): string {
-  return scope.project ? api.costsCsvUrl(scope.project, group, filtre) : api.orgCostsCsvUrl(scope.org, group, filtre);
+export function csvUrl(
+  scope: Scope,
+  group: string,
+  filtre: CostFilter,
+): string {
+  return scope.project
+    ? api.costsCsvUrl(scope.project, group, filtre)
+    : api.orgCostsCsvUrl(scope.org, group, filtre);
 }
 
 /**
@@ -54,6 +70,7 @@ export function BreakdownTable({
   testId?: string;
   n?: number;
 }) {
+  const { t } = useMessages();
   const lines =
     measure === "tokens"
       ? topTokens(rows, n).map((row) => ({
@@ -61,13 +78,27 @@ export function BreakdownTable({
           share: row.share,
           figure: (
             <span data-testid="row-tokens">
-              {tokenCount(row.input)} in · {tokenCount(row.output)} out · {tokenCount(row.cached)} cached · {tokenCount(row.cacheWrite)} cache written
+              {t("shell.spend.rowTokens", {
+                input: tokenCount(row.input),
+                output: tokenCount(row.output),
+                cached: tokenCount(row.cached),
+                cacheWrite: tokenCount(row.cacheWrite),
+              })}
             </span>
           ),
         }))
-      : top(rows, currency, n).map((row) => ({ key: row.key, share: row.share, figure: money(row.value, currency) }));
+      : top(rows, currency, n).map((row) => ({
+          key: row.key,
+          share: row.share,
+          figure: money(row.value, currency),
+        }));
   return (
-    <table aria-label={label} className="w-full text-sm" data-testid={testId} data-measure={measure}>
+    <table
+      aria-label={label}
+      className="w-full text-sm"
+      data-testid={testId}
+      data-measure={measure}
+    >
       <tbody>
         {lines.map((row) => (
           <tr key={row.key} className="border-t border-line first:border-t-0">
@@ -78,11 +109,18 @@ export function BreakdownTable({
             </th>
             <td className="w-1/4 py-1.5">
               <div className="h-2 rounded-sm bg-surface-muted" aria-hidden>
-                <div className="h-2 rounded-sm bg-agent" style={{ width: `${Math.max(2, row.share * 100)}%` }} />
+                <div
+                  className="h-2 rounded-sm bg-agent"
+                  style={{ width: `${Math.max(2, row.share * 100)}%` }}
+                />
               </div>
             </td>
-            <td className="py-1.5 pl-3 text-right tabular-nums">{row.figure}</td>
-            <td className="py-1.5 pl-2 text-right text-xs tabular-nums text-ink-muted">{Math.round(row.share * 100)} %</td>
+            <td className="py-1.5 pl-3 text-right tabular-nums">
+              {row.figure}
+            </td>
+            <td className="py-1.5 pl-2 text-right text-xs tabular-nums text-ink-muted">
+              {Math.round(row.share * 100)} %
+            </td>
           </tr>
         ))}
       </tbody>
@@ -111,13 +149,21 @@ export function BreakdownCard({
   measure?: Measure;
   n?: number;
 }) {
-  const report = useQuery({ queryKey: reportKey(scope, group, filtre), queryFn: () => fetchReport(scope, group, filtre) });
+  const report = useQuery({
+    queryKey: reportKey(scope, group, filtre),
+    queryFn: () => fetchReport(scope, group, filtre),
+  });
   const rows = report.data?.rows ?? [];
+  const { t } = useMessages();
   return (
     <Card
       title={title}
       action={
-        <a href={csvUrl(scope, group, filtre)} className="text-xs text-ink-muted hover:text-ink" download>
+        <a
+          href={csvUrl(scope, group, filtre)}
+          className="text-xs text-ink-muted hover:text-ink"
+          download
+        >
           CSV
         </a>
       }
@@ -125,7 +171,7 @@ export function BreakdownCard({
       {!report.data ? (
         <ReadState lecture={report} quoi={title} />
       ) : rows.length === 0 ? (
-        <Empty>Nothing spent here in this period.</Empty>
+        <Empty>{t("shell.spend.nothingSpent")}</Empty>
       ) : (
         <BreakdownTable
           rows={rows}

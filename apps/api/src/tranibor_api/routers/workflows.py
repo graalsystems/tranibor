@@ -18,6 +18,7 @@ from tranibor_core.policy import unenforced_governance
 from tranibor_core.policy_ceiling import PolicyCeiling, widenings
 
 from ..audit import record
+from ..config import get_settings
 from ..db.models import Organization, PolicyDef, Project, WorkflowDef, WorkItem
 from ..deps import Db, Me, Pagination, ProjectCtx, current_principal
 from ..errors import conflict, forbidden, not_found, unprocessable
@@ -98,6 +99,28 @@ async def list_templates() -> list[WorkflowTemplateDto]:
     return out
 
 
+def _unknown_job_images(workflow: Any) -> list[WorkflowIssue]:
+    """A job step names an image the deployment does not declare (#2397): the step would end the
+    interpreter at its first run (`job_image_unknown`), so the workflow's page says it beforehand. The API
+    reads the same `TRANIBOR_JOB_IMAGES` as the orchestrator (the chart and `compose.yaml` set both)."""
+    from tranibor_contracts.workflow import JobActor
+
+    known = get_settings().job_images
+    return [
+        WorkflowIssue(
+            code="job_image_unknown",
+            message=(
+                f"The job step `{name}` names the image `{actor.image}`, which `TRANIBOR_JOB_IMAGES` "
+                f"does not declare ({', '.join(sorted(known)) or 'none declared'}): its first run would "
+                "stop the work item."
+            ),
+            path=f"actors.{name}.image",
+        )
+        for name, actor in workflow.actors.items()
+        if isinstance(actor, JobActor) and actor.image is not None and actor.image not in known
+    ]
+
+
 @router.post(
     "/workflows/validate",
     response_model=WorkflowValidation,
@@ -120,7 +143,8 @@ async def validate(body: WorkflowValidateRequest) -> WorkflowValidation:
     return WorkflowValidation(
         valid=report.valid,
         errors=[WorkflowIssue(**issue.to_dict()) for issue in report.errors],
-        warnings=[WorkflowIssue(**issue.to_dict()) for issue in report.warnings],
+        warnings=[WorkflowIssue(**issue.to_dict()) for issue in report.warnings]
+        + _unknown_job_images(workflow),
         graph=to_graph(workflow),
         process=to_process(workflow),
         document=workflow.model_dump(mode="json", by_alias=True, exclude_none=True),

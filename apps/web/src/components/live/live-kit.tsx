@@ -16,7 +16,9 @@ import {
 import { createPortal } from "react-dom";
 import { API_BASE, api } from "@/lib/api";
 import { cn } from "@/lib/cn";
+import { intlLocale } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
+import type { Translate } from "@/lib/next-step";
 import {
   applyEvent,
   applyItems,
@@ -64,7 +66,7 @@ export function liveMoney(
   } as const;
   const value = converted ? usd * (usdTo ?? 1) : usd;
   try {
-    return new Intl.NumberFormat("en-GB", options).format(value);
+    return new Intl.NumberFormat(intlLocale(), options).format(value);
   } catch {
     return `${code} ${value.toFixed(2)}`;
   }
@@ -413,21 +415,35 @@ function laneName(lanes: LiveLane[], state: string | null): string {
   return lanes.find((lane) => lane.state === state)?.display ?? state ?? "";
 }
 
-function tickerText(entry: TickerEntry, lanes: LiveLane[]): string {
+function tickerText(
+  entry: TickerEntry,
+  lanes: LiveLane[],
+  t: Translate,
+): string {
   const stage = entry.stage ? ` ${entry.stage}` : "";
   switch (entry.kind) {
     case "started":
-      return `started${stage}`;
+      return t("workflow.live.started", { stage });
     case "succeeded":
-      return `finished${stage}`;
+      return t("workflow.live.finished", { stage });
     case "failed":
-      return `failed${stage}${entry.reason ? ` (${entry.reason.replace(/_/g, " ")})` : ""}`;
+      return entry.reason
+        ? t("workflow.live.failedWhy", {
+            stage,
+            reason: entry.reason.replace(/_/g, " "),
+          })
+        : t("workflow.live.failed", { stage });
     case "cancelled":
-      return `cancelled${stage}`;
+      return t("workflow.live.cancelled", { stage });
     case "moved":
-      return `moved ${laneName(lanes, entry.from)} to ${laneName(lanes, entry.to)}`;
+      return t("workflow.live.moved", {
+        from: laneName(lanes, entry.from),
+        to: laneName(lanes, entry.to),
+      });
     case "decided":
-      return `${entry.reason ?? "request"} decided`;
+      return entry.reason
+        ? t("workflow.live.decided", { what: entry.reason })
+        : t("workflow.live.requestDecided");
   }
 }
 
@@ -449,10 +465,11 @@ export function Ticker({
   lanes: LiveLane[];
   wall: boolean;
 }) {
+  const { t } = useMessages();
   return (
     <ol
       role="log"
-      aria-label="Latest events"
+      aria-label={t("workflow.live.latestEvents")}
       data-testid="live-ticker"
       className={cn(
         "flex min-h-10 items-center gap-6 overflow-hidden rounded-md border border-line bg-surface px-4 py-2 whitespace-nowrap",
@@ -460,7 +477,7 @@ export function Ticker({
       )}
     >
       {entries.length === 0 && (
-        <li className="text-ink-subtle">Waiting for the first event.</li>
+        <li className="text-ink-subtle">{t("workflow.live.waitingFirst")}</li>
       )}
       {entries.map((entry, index) => (
         <li
@@ -475,14 +492,14 @@ export function Ticker({
             className={cn("size-1.5 rounded-full", TICKER_TONE[entry.kind])}
           />
           <span className="font-mono text-ink-subtle">
-            {new Date(entry.at).toLocaleTimeString("en-GB", {
+            {new Date(entry.at).toLocaleTimeString(intlLocale(), {
               hour: "2-digit",
               minute: "2-digit",
               second: "2-digit",
             })}
           </span>
           <span className="font-mono">{entry.key}</span>
-          <span>{tickerText(entry, lanes)}</span>
+          <span>{tickerText(entry, lanes, t)}</span>
         </li>
       ))}
     </ol>
@@ -544,7 +561,7 @@ export function Summary({
   return (
     <dl
       data-testid="live-summary"
-      aria-label="Summary"
+      aria-label={t("workflow.live.summary")}
       className={cn(
         "flex flex-wrap items-baseline rounded-md border border-line bg-surface px-4 py-2",
         wall ? "gap-x-10 gap-y-2" : "gap-x-8 gap-y-1",
@@ -598,7 +615,7 @@ export function Clock({ now }: { now: number }) {
       dateTime={new Date(now).toISOString()}
       className="font-mono text-4xl tabular-nums text-ink-muted"
     >
-      {new Date(now).toLocaleTimeString("en-GB", {
+      {new Date(now).toLocaleTimeString(intlLocale(), {
         hour: "2-digit",
         minute: "2-digit",
       })}

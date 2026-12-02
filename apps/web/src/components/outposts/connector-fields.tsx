@@ -5,24 +5,42 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { Empty, Field, Input, ReadState, Select } from "@/components/ui";
 import { api } from "@/lib/api";
-import { outpostConfigProblems, presence, refusalOf, stateLabel, timeoutBounds } from "@/lib/outposts";
+import { useMessages, type MessageKey } from "@/lib/i18n";
+import {
+  outpostConfigProblems,
+  presence,
+  refusalOf,
+  stateLabel,
+  timeoutBounds,
+} from "@/lib/outposts";
 import type { Outpost } from "@/lib/types";
 import { RefusalNote } from "./refusal";
 
 type Config = Record<string, unknown>;
+type Translate = (
+  key: MessageKey,
+  values?: Record<string, string | number>,
+) => string;
 
 /** Why an outpost cannot take a connector, said in its option; `null` when it can. */
-function cannotServe(outpost: Outpost): string | null {
-  if (!outpost.capabilities.includes("tools")) return "not enabled for tools";
-  if (outpost.status === "revoked") return "revoked";
+function cannotServe(outpost: Outpost): MessageKey | null {
+  if (!outpost.capabilities.includes("tools"))
+    return "admin.connectorFields.notForTools";
+  if (outpost.status === "revoked") return "admin.connectorFields.revoked";
   return null;
 }
 
-function optionLabel(outpost: Outpost): string {
-  const name = outpost.display_name !== outpost.slug ? `${outpost.display_name} (${outpost.slug})` : outpost.slug;
+function optionLabel(outpost: Outpost, t: Translate): string {
+  const name =
+    outpost.display_name !== outpost.slug
+      ? `${outpost.display_name} (${outpost.slug})`
+      : outpost.slug;
   const why = cannotServe(outpost);
-  if (why) return `${name} — ${why}`;
-  const status = outpost.status === "active" ? "" : `${stateLabel(outpost.status).toLowerCase()}, `;
+  if (why) return `${name} — ${t(why)}`;
+  const status =
+    outpost.status === "active"
+      ? ""
+      : `${stateLabel(outpost.status).toLowerCase()}, `;
   return `${name} — ${status}${presence(outpost).label.toLowerCase()}`;
 }
 
@@ -52,7 +70,11 @@ export function OutpostConnectorFields({
   errors?: Record<string, string>;
   disabled?: boolean;
 }) {
-  const outposts = useQuery({ queryKey: ["outposts", org], queryFn: () => api.outposts(org) });
+  const { t } = useMessages();
+  const outposts = useQuery({
+    queryKey: ["outposts", org],
+    queryFn: () => api.outposts(org),
+  });
   const items = outposts.data?.items ?? [];
   const chosen = typeof value.outpost === "string" ? value.outpost : "";
   const outpost = items.find((o) => o.slug === chosen);
@@ -67,30 +89,35 @@ export function OutpostConnectorFields({
     onChange(copy);
   };
 
-  if (outposts.error) return <RefusalNote refusal={refusalOf(outposts.error)} />;
-  if (!outposts.data) return <ReadState lecture={outposts} quoi="the outposts" />;
+  if (outposts.error)
+    return <RefusalNote refusal={refusalOf(outposts.error)} />;
+  if (!outposts.data)
+    return <ReadState lecture={outposts} quoi={t("admin.outposts.reading")} />;
   if (items.length === 0) {
     return (
       <Empty
-        title="No outpost yet"
+        title={t("admin.outposts.emptyTitle")}
         action={
           <Link href="/admin/outposts" className="text-sm underline">
-            Create one in Outposts
+            {t("admin.connectorFields.createInOutposts")}
           </Link>
         }
       >
-        A connector at an outpost routes to an outpost of {org}: create the outpost first.
+        {t("admin.connectorFields.empty", { org })}
       </Empty>
     );
   }
   return (
     <div className="space-y-3" data-testid="outpost-connector-fields">
       <p className="text-xs text-ink-muted">
-        No URL and no secret: the server&apos;s address and its credential are written in the outpost&apos;s policy file,
-        never in Tranibor.
+        {t("admin.connectorFields.noUrl")}
       </p>
       <div className="grid gap-3 md:grid-cols-2 [&>*]:min-w-0">
-        <Field label="Outpost" hint="An outpost of this organisation, enabled for tools." error={errors.outpost}>
+        <Field
+          label={t("admin.refusal.outpost")}
+          hint={t("admin.connectorFields.outpostHint")}
+          error={errors.outpost}
+        >
           {(props) => (
             <Select
               {...props}
@@ -99,47 +126,77 @@ export function OutpostConnectorFields({
               onChange={(event) => {
                 const next = items.find((o) => o.slug === event.target.value);
                 // An alias belongs to its outpost: one the new outpost does not announce is cleared.
-                const kept = next && next.endpoints.includes(endpoint) ? endpoint : undefined;
-                const copy: Config = { ...value, outpost: event.target.value || undefined, endpoint: kept };
-                for (const key of ["outpost", "endpoint"]) if (copy[key] === undefined) delete copy[key];
+                const kept =
+                  next && next.endpoints.includes(endpoint)
+                    ? endpoint
+                    : undefined;
+                const copy: Config = {
+                  ...value,
+                  outpost: event.target.value || undefined,
+                  endpoint: kept,
+                };
+                for (const key of ["outpost", "endpoint"])
+                  if (copy[key] === undefined) delete copy[key];
                 onChange(copy);
               }}
             >
               <option value="">—</option>
               {items.map((o) => (
-                <option key={o.slug} value={o.slug} disabled={cannotServe(o) !== null}>
-                  {optionLabel(o)}
+                <option
+                  key={o.slug}
+                  value={o.slug}
+                  disabled={cannotServe(o) !== null}
+                >
+                  {optionLabel(o, t)}
                 </option>
               ))}
-              {chosen && !outpost && <option value={chosen}>{chosen} — not an outpost of {org}</option>}
+              {chosen && !outpost && (
+                <option value={chosen}>
+                  {t("admin.connectorFields.notAnOutpost", {
+                    slug: chosen,
+                    org,
+                  })}
+                </option>
+              )}
             </Select>
           )}
         </Field>
         {announced.length > 0 ? (
           <Field
-            label="Endpoint"
-            hint={`The aliases the instances of ${outpost?.slug} announce, from its policy file.`}
+            label={t("admin.connectorFields.endpoint")}
+            hint={t("admin.connectorFields.endpointHint", {
+              slug: outpost?.slug ?? "",
+            })}
             error={errors.endpoint ?? local.endpoint}
           >
             {(props) => (
-              <Select {...props} value={endpoint} disabled={disabled} onChange={(event) => set("endpoint", event.target.value)}>
+              <Select
+                {...props}
+                value={endpoint}
+                disabled={disabled}
+                onChange={(event) => set("endpoint", event.target.value)}
+              >
                 <option value="">—</option>
                 {announced.map((alias) => (
                   <option key={alias} value={alias}>
                     {alias}
                   </option>
                 ))}
-                {endpoint && !announced.includes(endpoint) && <option value={endpoint}>{endpoint} — not announced now</option>}
+                {endpoint && !announced.includes(endpoint) && (
+                  <option value={endpoint}>
+                    {t("admin.connectorFields.notAnnounced", { endpoint })}
+                  </option>
+                )}
               </Select>
             )}
           </Field>
         ) : (
           <Field
-            label="Endpoint"
+            label={t("admin.connectorFields.endpoint")}
             hint={
               outpost
-                ? `No instance of ${outpost.slug} announces an endpoint yet: type the alias as its policy file writes it.`
-                : "Choose the outpost first: its instances announce the aliases to choose from."
+                ? t("admin.connectorFields.noAnnounced", { slug: outpost.slug })
+                : t("admin.connectorFields.chooseFirst")
             }
             error={errors.endpoint ?? local.endpoint}
           >
@@ -156,10 +213,12 @@ export function OutpostConnectorFields({
           </Field>
         )}
         <Field
-          label="Timeout (seconds)"
-          hint={`${min !== undefined && max !== undefined ? `Between ${min} and ${max}` : "Seconds"}${
-            fallback !== undefined ? `, ${fallback} when left empty` : ""
-          }. It bounds the whole call: the wait for an instance to take it, then the server's answer.`}
+          label={t("admin.connectorFields.timeout")}
+          hint={`${min !== undefined && max !== undefined ? t("admin.connectorFields.between", { min, max }) : t("admin.connectorFields.seconds")}${
+            fallback !== undefined
+              ? t("admin.connectorFields.fallback", { fallback })
+              : ""
+          }${t("admin.connectorFields.timeoutRest")}`}
           error={errors.timeout_s ?? local.timeout_s}
         >
           {(props) => (
@@ -168,10 +227,23 @@ export function OutpostConnectorFields({
               type="number"
               min={min}
               max={max}
-              placeholder={fallback !== undefined ? String(fallback) : undefined}
-              value={typeof value.timeout_s === "number" ? String(value.timeout_s) : ""}
+              placeholder={
+                fallback !== undefined ? String(fallback) : undefined
+              }
+              value={
+                typeof value.timeout_s === "number"
+                  ? String(value.timeout_s)
+                  : ""
+              }
               disabled={disabled}
-              onChange={(event) => set("timeout_s", event.target.value === "" ? undefined : Number(event.target.value))}
+              onChange={(event) =>
+                set(
+                  "timeout_s",
+                  event.target.value === ""
+                    ? undefined
+                    : Number(event.target.value),
+                )
+              }
             />
           )}
         </Field>
