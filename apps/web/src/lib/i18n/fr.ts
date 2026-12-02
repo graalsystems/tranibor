@@ -110,7 +110,6 @@ export const fr: Messages = {
   "ask.noMatch": "Aucune discussion ne correspond.", // lang: fr-ok
   "ask.listFailed": "Vos discussions n'ont pas pu être chargées.", // lang: fr-ok
   "ask.loadMore": "Afficher plus", // lang: fr-ok
-  "ask.untitled": "Discussion sans titre", // lang: fr-ok
   "ask.needsOk": "Attend votre accord", // lang: fr-ok
   "ask.kept": "Conservée {n} jours", // lang: fr-ok
   "ask.pin": "Épingler", // lang: fr-ok

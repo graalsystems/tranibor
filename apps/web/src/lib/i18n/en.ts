@@ -108,7 +108,6 @@ export const en = {
   "ask.noMatch": "No discussion matches.",
   "ask.listFailed": "Your discussions could not be loaded.",
   "ask.loadMore": "Show more",
-  "ask.untitled": "Untitled discussion",
   "ask.needsOk": "Needs your OK",
   "ask.kept": "Kept {n} days",
   "ask.pin": "Pin",
