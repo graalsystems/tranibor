@@ -27,7 +27,7 @@ UNMOVED_IN_1_2_0 = {"compliance", "secops", "ux-designer"}
 VERSION_THREE = {"architect", "prod-verifier", "spec-writer", "researcher"}
 VERSION_FOUR = {"netops"}
 PLUGINS = {
-    "ask": 1,
+    "ask": 5,
     "software-delivery": 19,
     "netops": 1,
     "authoring": 2,
@@ -41,7 +41,7 @@ PLUGINS = {
 #: 1.0.0 republished by the graalsystems source (#2140): the same agents' documents, a new publisher and
 #: README (mcp-clients 1.0.2 renames the product in its clients' descriptions without moving their version).
 PLUGIN_VERSIONS = {
-    "ask": "0.1.1",
+    "ask": "0.2.1",
     "software-delivery": "1.3.0",
     "netops": "1.2.2",
     "authoring": "1.1.2",

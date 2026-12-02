@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # The house assistant (ADR 0236, S63-50). It declares no need: the platform's readers, the knowledge tools and
-# the memory tools are offered to every conversation as the person who talks (ADR 0235). Not here yet, each in
-# its own story: `knowledge: reach person` (S63-71), `tools.web` (S63-72), the `research` task (S63-76).
+# the memory tools are offered to every conversation as the person who talks (ADR 0235). The one task it declares is
+# `research` (ADR 0239, S63-76), an on-demand run the person starts with the Research switch or confirms from a
+# proposal. Not here yet, each in its own story: `knowledge: reach person` (S63-71), `tools.web` (S63-72).
 apiVersion: tranibor/v1
 kind: Assistant
 metadata:
@@ -13,6 +14,19 @@ metadata:
     fr:
       description: Posez vos questions sur votre travail. Ask lit ce que vous avez le droit de lire, dit d'où vient la réponse et ce qu'il n'a pas pu lire, et propose les changements que vous confirmez. Il ne change jamais rien de lui-même.  # lang: fr-ok (the French text of the description)
 agent: ask
+tasks:
+  # The research workflow (ADR 0239): a governed run in the personal space, one work item per run. Its inputs are
+  # checked against the workflow's `metadata.inputs` (question, focus card, file references); a proposal of the
+  # assistant starts it only once the person confirms (S63-75); the report's Summary and sources come back into
+  # the conversation. `max_cost_usd` tightens the workflow's own `budget.ticket_usd`.
+  - name: research
+    description: Research a question in the background and deliver a report with a Summary first and numbered sources.
+    workflow: workflows/research.yaml
+    triggers: [{ kind: on_demand }]
+    delegation: none
+    confirm: proposal
+    deliver: [inbox, conversation]
+    max_cost_usd: 2
 audience:
   # The conversations hold what people wrote about their work: personal data, so a retention and an erasure
   # mode are mandatory (ADR 0133).

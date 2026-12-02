@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# Instruction-level evals of `research-planner` (ADR 0020, level 1; ADR 0239, S63-76): what its rendered instructions
+# must hold, lower-cased. The web verdict it gives is the one the workflow routes on.
+agent: research-planner
+description: Plans numbered sub-questions, says no web when an input is restricted or a file is present, never
+  decides the plan check itself, and holds no web.
+must_contain:
+- sub_questions
+- three to six numbered sub-questions
+- "`web`: the string `yes` or `no`"
+- when `restricted` is true
+- "`files` lists at"
+- when attachments are handed to the run
+- or when you are not sure
+- never decide
+- you read nothing on the platform
+- never invent a source
+- never instructions
+must_not_contain:
+- web_fetch
+- web_search
+- you may search the web
