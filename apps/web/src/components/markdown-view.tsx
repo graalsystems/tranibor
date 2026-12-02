@@ -12,7 +12,7 @@ import type { ReactNode } from "react";
  *
  * Links are text unless the caller allows them: with `links`, a `[label](url)` whose url is `https:`
  * and in that list becomes a link that opens in a new tab; any other stays as its label, never as a
- * link. Without `links` nothing is ever linked and the text is shown as written.
+ * link. `links="safe"` links any url `safeHref` accepts (`https:` or a path of this console). Without `links` nothing is ever linked and the text is shown as written.
  *
  * Tables (a header row, a `---` row, then rows) are rendered as tables. With `sources`, a `[n]` that names
  * one of them becomes a superscript link to its line in the list below the answer (`#<idPrefix>source-n`).
@@ -22,7 +22,7 @@ export interface MarkdownSource {
 }
 
 interface Context {
-  links?: readonly string[];
+  links?: readonly string[] | "safe";
   sources?: ReadonlySet<number>;
   idPrefix: string;
   sourceLabel: (n: number) => string;
@@ -36,7 +36,7 @@ export function MarkdownView({
   sourceLabel = (n) => `Source ${n}`,
 }: {
   text: string;
-  links?: readonly string[];
+  links?: readonly string[] | "safe";
   sources?: readonly MarkdownSource[];
   idPrefix?: string;
   sourceLabel?: (n: number) => string;
@@ -59,7 +59,8 @@ export function safeHref(url: string): string | null {
   }
 }
 
-function isAllowed(url: string, links: readonly string[]): boolean {
+function isAllowed(url: string, links: readonly string[] | "safe"): boolean {
+  if (links === "safe") return safeHref(url) !== null;
   if (!links.includes(url)) return false;
   try {
     return new URL(url).protocol === "https:";
@@ -98,7 +99,12 @@ function inline(text: string, context: Context): ReactNode[] {
       const url = link[2]!;
       if (links && isAllowed(url, links)) {
         parts.push(
-          <a key={match.index} href={url} target="_blank" rel="noopener noreferrer" className="underline">
+          <a
+            key={match.index}
+            href={url}
+            {...(url.startsWith("/") ? {} : { target: "_blank", rel: "noopener noreferrer" })}
+            className="underline"
+          >
             {label}
           </a>,
         );

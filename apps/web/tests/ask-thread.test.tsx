@@ -107,6 +107,16 @@ describe("the thread", () => {
     expect(screen.getByText("Rate policy")).toBeInTheDocument();
   });
 
+  it("links an https address in the answer that is not a source, and only a safe one", () => {
+    const body = "See [the docs](https://elsewhere.example/p) and [bad](javascript:alert(1)) and [http](http://x.example)";
+    const linked = { ...said, messages: [said.messages[0], { ...said.messages[1], content: body }] };
+    wrap(<AskThread id="c1" conversation={linked as never} />);
+    expect(screen.getByRole("link", { name: "the docs" })).toHaveAttribute("href", "https://elsewhere.example/p");
+    expect(screen.getByRole("link", { name: "the docs" })).toHaveAttribute("rel", "noopener noreferrer");
+    expect(screen.queryByRole("link", { name: "bad" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "http" })).toBeNull();
+  });
+
   it("shows the steps and sources as they stream, then the stored ones", async () => {
     let finish: () => void = () => undefined;
     mocks.streamTurn.mockImplementation(async (_id: string, _text: string, h: Record<string, (x: unknown) => void>) => {

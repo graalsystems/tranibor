@@ -105,4 +105,19 @@ describe("tables and numbered sources (S63-54)", () => {
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
     expect(screen.getByText("go")).toBeInTheDocument();
   });
+
+  it('with links="safe", links any https url and console path, and keeps scripts, http and //host as text', () => {
+    render(
+      <MarkdownView
+        text="[ok](https://other.example/x) [here](/conversations/1) [js](javascript:alert(1)) [plain](http://a.example) [proto](//evil.example)"
+        links="safe"
+      />,
+    );
+    const ok = screen.getByRole("link", { name: "ok" });
+    expect(ok).toHaveAttribute("href", "https://other.example/x");
+    expect(ok).toHaveAttribute("rel", "noopener noreferrer");
+    expect(screen.getByRole("link", { name: "here" })).toHaveAttribute("href", "/conversations/1");
+    expect(screen.getAllByRole("link")).toHaveLength(2);
+    for (const word of ["js", "plain", "proto"]) expect(screen.getByTestId("markdown-view")).toHaveTextContent(word);
+  });
 });
