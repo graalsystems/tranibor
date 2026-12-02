@@ -24,6 +24,9 @@ vi.mock("@/lib/assistants-api", async (importOriginal) => {
 export const BANNED_EN = ["installations?", "agents?", "slugs?", "models?", "turns?", "tokens?", "USD", "needs?", "operations?", "bindings?", "launch(?:es|ed|ing)?", "scopes?", "workflow versions?", "raw JSON", "JSON"];
 export const BANNED_FR = ["installations?", "agents?", "slugs?", "modèles?", "tours?", "jetons?", "tokens?", "USD", "besoins?", "opérations?", "liaisons?", "lancements?", "périmètres?", "versions? de workflow", "JSON"]; // lang: fr-ok
 
+/** The one place "needs" is the product's own name for a surface: "Needs your OK" (S63-57), matched as exact text. */
+const ALLOWED_NEEDS: Record<string, string> = { "ask.home.needsOk": "Needs your OK" };
+
 const found = (words: string[], text: string) => words.filter((w) => new RegExp(`(?<![\\p{L}])${w}(?![\\p{L}])`, "iu").test(text));
 
 describe("banned words on the Ask surfaces", () => {
@@ -31,7 +34,8 @@ describe("banned words on the Ask surfaces", () => {
     for (const [catalogue, words] of [[en, BANNED_EN], [fr, BANNED_FR]] as const) {
       for (const [key, value] of Object.entries(catalogue)) {
         if (!key.startsWith("ask.")) continue;
-        expect(found(words, value), `${key}: ${value}`).toEqual([]);
+        const text = catalogue === en && ALLOWED_NEEDS[key] === value ? "" : value;
+        expect(found(words, text), `${key}: ${value}`).toEqual([]);
       }
     }
   });

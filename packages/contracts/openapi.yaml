@@ -4536,6 +4536,35 @@ paths:
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PendingList" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
+  /me/suggestions:
+    get:
+      tags: [agents]
+      operationId: listMySuggestions
+      description: >-
+        Up to four questions worth asking in Ask, computed from the caller's own state with no model call (S63-57,
+        ADR 0236), as keys and parameters that the client writes in the person's language. `about` is a work item's
+        key or id, or `org:project`; absent is everything. A subject the caller cannot read is a 404.
+      parameters:
+        - { name: about, in: query, schema: { type: string, maxLength: 255 } }
+        - { name: org, in: query, schema: { type: string, maxLength: 64 } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/SuggestionList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /me/waiting:
+    get:
+      tags: [agents]
+      operationId: listMyWaiting
+      description: >-
+        What needs the caller's OK (S63-57): the decisions asked of them and the proposals of their conversations not
+        yet confirmed, from `/me/pending` and merged, newest first, with the total `count` even when `items` was cut
+        at `limit`. Only what the caller may read.
+      parameters:
+        - { name: org, in: query, schema: { type: string, maxLength: 64 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/WaitingList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
   /runs/{id}/agents:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -13971,6 +14000,47 @@ components:
       required: [items]
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/PendingItem" } }
+    Suggestion:
+      type: object
+      description: "One question Ask proposes: a key the client has the sentence of, and the values it needs (S63-57)."
+      required: [key, params]
+      properties:
+        key:
+          type: string
+          enum: [waiting, project_changed, summarise_item, find_in_documents, changed_everywhere, stuck, changed_week, decisions_waiting, status_update, why_waiting, what_next, last_step, summarise_this, find_similar]
+        params: { type: object, additionalProperties: { type: [string, integer] }, description: "`count`, `project`, `key`" }
+    SuggestionList:
+      type: object
+      required: [about, items]
+      properties:
+        about: { type: string, enum: [organisation, project, work_item] }
+        items: { type: array, items: { $ref: "#/components/schemas/Suggestion" } }
+    WaitingItem:
+      type: object
+      description: "One thing that needs the caller's OK (S63-57)."
+      required: [kind, source, id, what, where, since, open_path]
+      properties:
+        kind: { type: string, enum: [decision, proposal], description: "`decision`: a step or a governed action asked of them. `proposal`: a change or a start an assistant proposed in their discussion." }
+        source: { type: string, enum: [human_step, governed_action, conversation_action, launch] }
+        id: { type: string }
+        what: { type: string }
+        where:
+          type: object
+          properties:
+            org: { type: [string, "null"] }
+            project_slug: { type: [string, "null"] }
+            work_item_id: { type: [string, "null"] }
+            work_item_key: { type: [string, "null"] }
+            conversation_id: { type: [string, "null"] }
+        since: { type: string, format: date-time }
+        due_at: { type: [string, "null"], format: date-time }
+        open_path: { type: string, description: "the console's own path where to answer it" }
+    WaitingList:
+      type: object
+      required: [count, items]
+      properties:
+        count: { type: integer, minimum: 0, description: "in all, even when `items` was cut at `limit`" }
+        items: { type: array, items: { $ref: "#/components/schemas/WaitingItem" } }
     RunAgentNode:
       type: object
       description: "A node of the run's tree (ADR 0154 §5): the run's agent or a sub-agent it delegated to."

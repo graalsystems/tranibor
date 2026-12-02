@@ -9,6 +9,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ThemePicker } from "@/components/theme-picker";
 import { AccountMenu, personName } from "@/components/account/account-menu";
 import { Count, NavigationList } from "@/components/shell/navigation";
+import { WaitingBadge } from "@/components/ask/waiting";
 import { HelpEntry } from "@/components/docs-link";
 import { AboutEntry, EditionBadge } from "@/components/edition";
 import { OrgSwitcher } from "@/components/org-switcher";
@@ -105,6 +106,7 @@ export function TopNav({ demo = false }: { demo?: boolean }) {
       <div className="ml-auto hidden items-center gap-4 whitespace-nowrap text-xs xl:flex">
         {edition.data && <EditionBadge edition={edition.data.edition} publisher={edition.data.publisher} />}
         {badgeDemo}
+        {me && <WaitingBadge org={org} />}
         <HelpEntry />
         {me ? (
           <AccountMenu me={me} onSignOut={() => void deconnecter()} />
@@ -119,6 +121,7 @@ export function TopNav({ demo = false }: { demo?: boolean }) {
       </div>
       <nav className="ml-auto flex items-center gap-2 xl:hidden" aria-label="Main navigation">
         {/* Help stays in the bar below 1280 px too: the documentation is one tab stop away on a phone. */}
+        {me && <WaitingBadge org={org} />}
         <HelpEntry className="min-h-11" />
         <button
           ref={bouton}

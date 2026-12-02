@@ -9,13 +9,14 @@ import { useSession } from "@/lib/session";
 import { eur, percent, relative } from "@/lib/format";
 import { buttonClasses, Card, Empty, ErrorNote, Stat, StateBadge } from "@/components/ui";
 import { OrgPageHeader } from "@/components/org-page-header";
+import { AskHome } from "@/components/ask/ask-home";
 import { Activity, FolderKanban, Wallet } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { HUE_CLASSES, hueOf } from "@/lib/workflow-hue";
 import { acceptanceRate } from "@/lib/neutral-names";
 
 export default function ProjectsPage() {
-  const { org } = useSession();
+  const { org, me } = useSession();
   const { data, isLoading, error } = useQuery({ queryKey: ["projects", org], queryFn: () => api.projects(org) });
   const projects = data?.items ?? [];
   const actifs = projects.reduce((n, p) => n + (p.stats?.active_work_items ?? 0), 0);
@@ -23,6 +24,7 @@ export default function ProjectsPage() {
 
   return (
     <div className="space-y-12">
+      {me && <AskHome me={me} org={org} />}
       <OrgPageHeader title="Projects"
         eyebrow={<>Organisation {org}</>}
         description="Each project runs its own workflows: a request comes in, agents and people move it on under the rules you set, and every step leaves its evidence."

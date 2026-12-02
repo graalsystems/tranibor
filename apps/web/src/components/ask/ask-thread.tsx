@@ -96,6 +96,21 @@ export function AskThread({ id, conversation }: { id: string; conversation: Conv
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lease, idle]);
 
+  // A question carried in the address (`?q=`, from the home's box or a suggestion) is the discussion's first
+  // message: sent once, when the discussion is known to be empty, and taken out of the address.
+  const first = useRef(false);
+  useEffect(() => {
+    if (first.current || !conversation || (conversation.messages?.length ?? 0) > 0 || !idle) return;
+    const question = new URLSearchParams(window.location.search).get("q")?.trim();
+    if (!question) return;
+    first.current = true;
+    const next = new URLSearchParams(window.location.search);
+    next.delete("q");
+    window.history.replaceState(null, "", `${window.location.pathname}${next.size ? `?${next}` : ""}${window.location.hash}`);
+    void turn.send(question);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conversation, idle]);
+
   // The end of the thread stays in view while it grows, unless the person scrolled up to read.
   const end = useRef<HTMLDivElement>(null);
   const { follow: pin } = useAutoScroll(end, `${shown.length}|${turn.pending ?? ""}|${turn.text.length}|${turn.steps.map((s) => s.state).join()}|${turn.sources.length}`);

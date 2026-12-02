@@ -16,8 +16,7 @@ from .base import Dto
 from .pending import PendingKind, PendingWhere
 
 #: The questions the API proposes, by the situation that made them. The client holds the text of each, in
-#: English
-#: and in French; an unknown key is ignored by an older client.
+#: English and in French; an unknown key is ignored by an older client.
 SuggestionKey = Literal[
     "waiting",
     "project_changed",
