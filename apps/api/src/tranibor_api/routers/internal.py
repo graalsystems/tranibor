@@ -22,7 +22,6 @@ from tranibor_contracts import (
     ARTIFACT_TYPES,
     ATTACHMENTS_INPUT,
     CHANGE_REQUEST,
-    ActionStatus,
     Artifact,
     ContextPack,
     EventType,
@@ -1271,10 +1270,15 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
                 check_arguments(brokered[name], body or {})
             except ArgumentsRefused as refusal:
                 raise _arguments_problem(refusal) from refusal
-            result_body = await propose_call(session, run, project, brokered[name], body or {})
-            # The call found the action it already proposed, approved since and ended in doubt: a claim
-            # that got no answer, not a proposal (ADR 0149 §5).
-            code = 504 if result_body.get("status") == ActionStatus.IN_DOUBT.value else 202
+            # The call may find the action it already proposed and what became of it since: still
+            # waiting (202), done (200, the server's result, which goes through the guard), rejected or
+            # failed (422), or in doubt (504, ADR 0149 §5) — never a settled action told as pending
+            # (ADR 0251 §1, #2535).
+            code, result_body = await propose_call(session, run, project, brokered[name], body or {})
+            if code == 200:
+                code, result_body, suspicions = await _injection_guard(
+                    session, run, project, brokered[name], code, result_body
+                )
             provider, price_eur = f"mcp:{brokered[name].connector.name}", 0.0
         elif name in brokered and brokered[name].is_write:
             # A write, even an allowed one, is a governed action (#241): done once, journaled,
