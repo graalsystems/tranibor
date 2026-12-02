@@ -31,11 +31,11 @@ view show text. The product owner decided on **the real marks**.
 
 ### The navigation
 
-1. **A panel.** The navigation is a rounded panel (radius 14 px, a 1 px border, 10 px inset) set inside
-   the page, whose background is the page's darker shade, as the sidebar already is (ADR 0043 §3: "the
-   sidebar darker than the page" still holds, measured by the same test). It holds a header (a 26 px
-   square carrying the accent and the product's mark, the product's name, a 28 px "new" button), the
-   groups, and a footer (the person's avatar, name and organisation).
+1. **A panel.** The navigation is a rounded panel (radius 14 px, a 1 px border, 10 px inset) inside the
+   sidebar column. The column keeps its darker shade (ADR 0043 §3: "the sidebar darker than the page" still
+   holds, measured by the same test); the panel is the raised surface (`--tranibor-raised`). It holds a
+   header (a 26 px square carrying the accent and the product's mark, the product's name, a 28 px "new"
+   button), the groups, and a footer (the person's avatar, name and organisation).
 2. **A row is a tile and a label.** A row is 36 px high with a 9 px radius: a 26 px tile (7 px radius,
    neutral surface, a 1 px inset border, the icon at 15 px and stroke 1.75 in the muted ink) and the
    label at 13.5 px. A group's title is 11 px, uppercase by CSS (ADR 0043 §7), muted.
@@ -53,13 +53,11 @@ view show text. The product owner decided on **the real marks**.
    filled), the count as a dot on its tile, and each label as the tile's tooltip and accessible name. The
    choice stays in the browser (`SIDEBAR_KEY`), applied before the first paint, as ADR 0043 §8 says.
    Below 1280 px the "menu" drawer shows the same rows with 44 px targets.
-6. **Hues leave the navigation, stay in the content.** `GROUP_HUES` and the per-group hue classes in
-   `navigation.tsx` are removed. ADR 0120's categorical palette is kept for what it was for: a workflow's
-   chip, cards, pills, the workflow families, the settings page's groups. The settings sections page
-   (`app/p/[slug]/settings/page.tsx`) and the admin layout (`app/admin/layout.tsx`), which read
-   `GROUP_HUES` today, take the hue from their own page header or lose it; the navigation never gives a
-   section a hue again. ADR 0120 §2 reads "a workflow, a group of settings" where it read "a section of
-   the navigation".
+6. **Hues leave the navigation, stay in the content.** The navigation no longer tints an icon by its
+   group. `GROUP_HUES` stays for what it also feeds, the header of each page of a family (ADR 0120, S55-02
+   to S55-11), and ADR 0120's categorical palette stays for a workflow's chip, cards, pills, the workflow
+   families and the settings page's groups. ADR 0120 §2 reads "a workflow, a group of settings, the
+   header of a page of a family" where it read "a section of the navigation".
 7. **Shapes.** ADR 0043 §6 ("shapes stay square, except pills and dots") is amended for **this panel
    only**: its radii (14, 9, 7 px) are the exception, and the rest of the console keeps its 1 px square
    shapes.
@@ -105,7 +103,7 @@ view show text. The product owner decided on **the real marks**.
 
 - The navigation says where one is with one signal, in one colour, and a brand theme gives the whole
   panel its accent by recolouring one token.
-- `GROUP_HUES` goes; two pages that read it change in S91-09. ADR 0120 keeps its palette and its test.
+- The navigation loses its three hues; page headers keep theirs. ADR 0120 keeps its palette and its test.
 - The console carries a few kilobytes of SVG paths and a licence notice per source; adding a provider
   is a code change with a notice, not a configuration.
 - The mark of a provider an organisation declares in the console (ADR 0258) is the mark of its **kind**
