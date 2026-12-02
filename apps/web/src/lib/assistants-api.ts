@@ -25,6 +25,9 @@ import type {
   ConversationAction,
   ConversationActionList,
   ConversationFileList,
+  ConversationJob,
+  ConversationJobCreate,
+  ConversationJobList,
   ConversationActionRefusal,
   ConversationCandidate,
   ConversationCandidatePage,
@@ -240,6 +243,11 @@ export const assistantsApi = {
   },
   deleteConversationFile: (id: string, file: string) =>
     request<void>(`/me/conversations/${enc(id)}/files/${enc(file)}`, { method: "DELETE" }),
+  /** The Research switch (S63-77, ADR 0239): starts the research run, the person's own session only. */
+  startConversationJob: (id: string, body: ConversationJobCreate) =>
+    request<ConversationJob>(`/me/conversations/${enc(id)}/jobs`, post(body)),
+  /** The discussion's jobs: state, step label, counts from the run's events, elapsed time (no model call). */
+  conversationJobs: (id: string) => request<ConversationJobList>(`/me/conversations/${enc(id)}/jobs`),
   confirmAction: (id: string, action: string) =>
     request<ConversationAction>(`/me/conversations/${enc(id)}/actions/${enc(action)}/confirm`, post()),
   /** A refusal says why (ADR 0154 §7): the reason is kept on the action and in the audit log. */

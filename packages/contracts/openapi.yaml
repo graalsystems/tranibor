@@ -4742,6 +4742,38 @@ paths:
         "204": { description: Erased }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /me/conversations/{conversation_id}/jobs:
+    parameters:
+      - { name: conversation_id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [agents]
+      operationId: startMyConversationJob
+      description: >-
+        The Research switch (S63-77, ADR 0239): starts the house assistant's research task for the discussion, in
+        the person's personal space and charged to it, with no delegation. The run is handed the question, the
+        focus card captured now and the references of the discussion's ready files; a discussion that holds files
+        marks the run restricted, so that the workflow keeps the web away from them. It needs the person's own
+        session: an API token is refused (403, code decision_requires_session). Stop is `POST
+        /work-items/{id}/actions` with `stop`. The report's summary, link and sources are posted into the
+        discussion when the run ends. Only the conversation's owner (404 otherwise).
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ConversationJobCreate" } } }
+      responses:
+        "201": { description: The job that started, content: { application/json: { schema: { $ref: "#/components/schemas/ConversationJob" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    get:
+      tags: [agents]
+      operationId: listMyConversationJobs
+      description: The discussion's jobs, newest first, with their state, current step label, counts taken from the run's events and elapsed time. No model call.
+      responses:
+        "200": { description: The jobs, content: { application/json: { schema: { $ref: "#/components/schemas/ConversationJobList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /orgs/{org}/agents/{slug}/metrics:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -12233,6 +12265,42 @@ components:
       required: [items]
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/ConversationFile" } }
+    ConversationJobCreate:
+      type: object
+      description: "The Research switch (S63-77, ADR 0239)."
+      required: [question]
+      properties:
+        task: { type: string, enum: [research], default: research }
+        question: { type: string, minLength: 1, maxLength: 2000 }
+        check_plan: { type: boolean, default: false }
+    ConversationJobCounts:
+      type: object
+      required: [steps, sources_read, searches]
+      properties:
+        steps: { type: integer }
+        sources_read: { type: integer }
+        searches: { type: integer }
+    ConversationJob:
+      type: object
+      description: "One background job of a discussion (S63-77): the work item's state and step, counts from the run's events, elapsed time."
+      required: [id, key, task, state, status, step, counts, started_at, elapsed_seconds]
+      properties:
+        id: { type: string }
+        key: { type: string }
+        task: { type: string }
+        state: { type: string }
+        status: { type: string, enum: [running, paused, ended] }
+        step: { type: string }
+        counts: { $ref: "#/components/schemas/ConversationJobCounts" }
+        started_at: { type: string, format: date-time }
+        ended_at: { type: [string, "null"], format: date-time }
+        elapsed_seconds: { type: integer }
+        budget_usd: { type: [number, "null"] }
+    ConversationJobList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ConversationJob" } }
     ConversationActionList:
       type: object
       required: [items]

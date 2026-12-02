@@ -259,6 +259,44 @@ class ConversationFileList(Dto):
     items: list[ConversationFile]
 
 
+class ConversationJobCreate(Dto):
+    """The Research switch (S63-77, ADR 0239): `task` is the house assistant's research task."""
+
+    task: Literal["research"] = "research"
+    question: str = Field(min_length=1, max_length=2000)
+    #: Ask the person to check the plan before anything is gathered (off by default).
+    check_plan: bool = False
+
+
+class ConversationJobCounts(Dto):
+    """Counts taken from the run's journal, no model call."""
+
+    steps: int
+    sources_read: int
+    searches: int
+
+
+class ConversationJob(Dto):
+    """One background job of a discussion: its work item's state and step, counts and elapsed time. Stop is
+    `POST /work-items/{id}/actions` `{stop}`, the person's own."""
+
+    id: str
+    key: str
+    task: str
+    state: str
+    status: Literal["running", "paused", "ended"]
+    step: str
+    counts: ConversationJobCounts
+    started_at: datetime
+    ended_at: datetime | None = None
+    elapsed_seconds: int
+    budget_usd: float | None = None
+
+
+class ConversationJobList(Dto):
+    items: list[ConversationJob]
+
+
 class ConversationFeedbackCreate(Dto):
     """A thumb on one answer of a session (S63-17, ADR 0140)."""
 
