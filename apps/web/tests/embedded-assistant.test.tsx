@@ -163,7 +163,10 @@ describe("the embedded assistant (S63-12)", () => {
     mount();
     fireEvent.change(await screen.findByLabelText("Message"), { target: { value: "Call them" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    expect(await screen.findByTestId("action-diff")).toHaveTextContent('"to": "02"');
+    const diff = await screen.findByTestId("action-diff");
+    expect(diff.tagName).toBe("DL");
+    expect(diff).toHaveTextContent("02");
+    expect(diff.textContent).not.toMatch(/[{}"]/);
   });
 
   it("tells the host which memory spaces the turn wrote in, with no space to watch listed", async () => {
