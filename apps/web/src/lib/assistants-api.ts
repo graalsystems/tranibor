@@ -81,6 +81,7 @@ export type {
   ConversationAction,
   ConversationCandidate,
   ConversationFile,
+  ConversationJob,
   ConversationMessage,
   ConversationSummary,
   Delegation,

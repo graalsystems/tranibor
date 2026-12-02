@@ -24,6 +24,7 @@ export function Composer({
   onCancel,
   hint = true,
   sticky = false,
+  research,
 }: {
   onSend: (text: string) => void;
   onStop?: () => void;
@@ -34,6 +35,8 @@ export function Composer({
   onCancel?: () => void;
   hint?: boolean;
   sticky?: boolean;
+  /** The Research switch (S63-78): when it is on, Send starts a research job with the text instead of a turn. */
+  research?: { on: boolean; onChange: (on: boolean) => void };
 }) {
   const { t } = useMessages();
   const [text, setText] = useState(initial);
@@ -72,7 +75,7 @@ export function Composer({
       <Textarea
         aria-label={t("ask.composerLabel")}
         aria-describedby={hint ? hintId : undefined}
-        placeholder={t("ask.placeholder")}
+        placeholder={research?.on ? t("ask.research.placeholder") : t("ask.placeholder")}
         value={text}
         ref={field}
         onChange={(event) => setText(event.target.value)}
@@ -88,14 +91,27 @@ export function Composer({
           {t("ask.hint")}
         </p>
       )}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        {research && (
+          <button
+            type="button"
+            role="switch"
+            aria-checked={research.on}
+            title={t("ask.research.switchHint")}
+            onClick={() => research.onChange(!research.on)}
+            data-testid="research-switch"
+            className={`rounded-md border px-3 py-1 text-xs ${research.on ? "border-accent-line bg-accent-soft font-medium text-accent-strong" : "text-ink-muted"}`}
+          >
+            {t("ask.research.switch")}
+          </button>
+        )}
         {busy ? (
           <Button tone="default" onClick={onStop}>
             {t("ask.stop")}
           </Button>
         ) : (
           <Button type="submit" tone="primary" disabled={!text.trim()}>
-            {sendLabel ?? t("ask.send")}
+            {sendLabel ?? (research?.on ? t("ask.research.send") : t("ask.send"))}
           </Button>
         )}
         {onCancel && !busy && (
