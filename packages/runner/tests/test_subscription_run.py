@@ -38,6 +38,7 @@ from tranibor_contracts import (
 from tranibor_contracts.enums import RunCredential, SubscriptionProvider
 from tranibor_core.hosted import LOOPBACK_KEY, loopback_url
 from tranibor_core.subscription_credentials import SCRUBBED, shapes_in
+from tranibor_runner import run_dir
 from tranibor_runner.exits import Exit
 from tranibor_runner.runner import Runner
 from tranibor_runner.workspace import git_dir_for
@@ -741,6 +742,60 @@ def test_the_runner_reads_the_daemons_variables(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setenv("TRANIBOR_RUN_CREDENTIAL", "subscriptoin")
     with pytest.raises(ValidationError):
         RunnerSettings()
+
+
+# ───────────────────────── what bounds a subscription run ─────────────────────────
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("credential", [RunCredential.SUBSCRIPTION, RunCredential.GATEWAY])
+async def test_the_task_of_a_subscription_run_names_no_dollar(
+    stage_input: StageInput, runner_settings: Any, monkeypatch: pytest.MonkeyPatch, credential: RunCredential
+) -> None:
+    """The step's `budget.usd` of a subscription run is a nominal figure the contract requires, which
+    nothing measures or enforces (ADR 0241 §3): the agent's task names its turns and minutes and no dollar, so
+    it plans around no USD limit. A gateway run's task still names the dollars its key is capped at."""
+    monkeypatch.setenv(TOKEN_VARIABLE, CANARY)
+    agent_script({"turns": [{"result": valid_result()}]}, stage_input, runner_settings.workspace)
+    client = FakeInternalClient(stage_input)
+    subscription = credential is RunCredential.SUBSCRIPTION
+    settings = _subscription(runner_settings) if subscription else runner_settings
+
+    outcome = await Runner(settings, client).execute(stage_input, client)  # type: ignore[arg-type]
+
+    assert outcome.exit_code is Exit.OK, outcome.detail
+    task = runner_settings.workspace / run_dir.DIRECTORY / "task.md"
+    budget = stage_input.budget
+    section = task.read_text(encoding="utf-8").split("## Budget", 1)[1].split("##", 1)[0]
+    assert f"{budget.max_turns} turns" in section and f"{budget.max_minutes} minutes" in section, section
+    if subscription:
+        assert "USD" not in section and f"{budget.usd:.2f}" not in section, section
+        assert "your subscription" in section, section
+    else:
+        assert f"{budget.usd:.2f} USD" in section, section
+
+
+@pytest.mark.asyncio
+async def test_max_turns_stops_a_subscription_run(
+    stage_input: StageInput, runner_settings: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No USD cap bounds a subscription run: its turns do (ADR 0241 §7). Past the step's `max_turns` tool
+    calls, the turn guard stops the vendor's CLI as it stops a gateway run's agent."""
+    monkeypatch.setenv(TOKEN_VARIABLE, CANARY)
+    step = stage_input.model_copy(deep=True)
+    step.budget.max_turns = 3
+    agent_script(
+        {"turns": [{"commands": [f"step {n}" for n in range(6)], "result": valid_result()}]},
+        step,
+        runner_settings.workspace,
+    )
+    client = FakeInternalClient(step)
+
+    await Runner(_subscription(runner_settings), client).execute(step, client)  # type: ignore[arg-type]
+
+    (result,) = client.results
+    assert (result.status, result.reason) == (StageStatus.FAILED, "max_turns"), result.summary
+    assert "more than the stage's max_turns of 3" in result.summary
 
 
 # ───────────────────────── a gateway run ─────────────────────────

@@ -15,6 +15,7 @@ from ..scheduling import execute_on_its_queue
 
 with workflow.unsafe.imports_passed_through():
     from tranibor_contracts import StageResult, StageStatus
+    from tranibor_contracts.enums import RunCredential
     from tranibor_core import WorkflowEngine
     from tranibor_core.decision_ledger import declares_a_confidence
     from tranibor_core.gates import unchanged_run
@@ -39,6 +40,7 @@ from ..interpreter import (
     RUN_STOPPED_GOES_TO_A_PERSON,
     STORED_DOCUMENT,
     SUBSCRIPTION_NEVER_RETRIES,
+    SUBSCRIPTION_OUTSIDE_THE_WORK_ITEM_BUDGET,
     SUSPEND_AROUND_HUMAN,
     TICKET_SPEND_FROM_LEDGER,
     _attempts_ceiling,
@@ -290,9 +292,17 @@ class StagesMixin(InterpreterBase):
         self, result: StageResult, spend: dict[str, Any], context: dict[str, Any]
     ) -> StageResult:
         """The stage's result, or a person's decision with the reason `budget` once the work item has spent
-        more than its budget (ADR 0047). No activity: the same decision on a replay."""
+        more than its budget (ADR 0047). No activity: the same decision on a replay.
+
+        A run on its work owner's own subscription keeps its result (ADR 0241 §7): what the work item spent is
+        what earlier gateway runs spent, and no USD cap counts a run that spent none of it. The condition
+        first, `patched` next: a history without such a run never asks."""
         ticket_budget = float(spend.get("ticket_budget_usd") or context.get("ticket_budget_usd", 0.0))
         if self.cost_usd > ticket_budget > 0:
+            if spend.get("credential") == RunCredential.SUBSCRIPTION.value and workflow.patched(
+                SUBSCRIPTION_OUTSIDE_THE_WORK_ITEM_BUDGET
+            ):
+                return result
             return result.model_copy(
                 update={
                     "status": StageStatus.NEEDS_HUMAN,

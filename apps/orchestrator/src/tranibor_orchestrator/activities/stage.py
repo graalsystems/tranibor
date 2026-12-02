@@ -298,7 +298,15 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
                 return reserved
             budget = reserved
 
-        await _admettre(bundle, item, run_id, plan, backend, 0.0 if placement.subscription else reserved_usd)
+        await _admettre(
+            bundle,
+            item,
+            run_id,
+            plan,
+            backend,
+            0.0 if placement.subscription else reserved_usd,
+            credential=placement.credential.value,
+        )
 
         # The key itself is minted by `start_run`, which hands it to the run's Secret: no row and
         # no Temporal payload ever holds it (#523). Its cap is reserved here, where the budget

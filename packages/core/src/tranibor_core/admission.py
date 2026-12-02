@@ -12,6 +12,11 @@ nothing and leaves no key behind. It plays them **after** the replay path: a run
 never refused afterwards, which keeps the activity replayable (ADR 0008) and lets what is running
 finish when a rule changes.
 
+What a check reads of a run on its work owner's own subscription (ADR 0241 §3, its note of 2026-12-02):
+`credential` is `subscription` (`gateway` for every other run), and `budget_usd` is 0, because the
+organisation reserves and pays nothing for it. A ceiling on the organisation's money admits such a run by
+its `credential`, never by guessing from a budget of 0, which a free run has too.
+
 A check returns `None` to admit, or raises `AdmissionRefused(reason)`. The refusal stops the stage
 without a retry, and the reason is what the work item shows: it must say what to do. A check that
 raises ANYTHING ELSE is not a refusal, it is a failure; it goes up as it is and the activity is
@@ -27,6 +32,8 @@ import inspect
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
+from tranibor_contracts.enums import RunCredential
+
 
 @dataclass(frozen=True)
 class RunRequest:
@@ -38,7 +45,12 @@ class RunRequest:
     run_id: str
     role: str
     backend: str
+    #: What the organisation reserves for the run: 0 for a run on its work owner's own subscription.
     budget_usd: float
+    #: Where the run's model credential comes from (`RunCredential`): `gateway`, the organisation's, or
+    #: `subscription`, its work owner's own (ADR 0241 §1). A default, so an extension that builds a request
+    #: keeps working.
+    credential: str = RunCredential.GATEWAY.value
 
 
 class AdmissionRefused(Exception):  # noqa: N818 - "refused" says what it is: a decision, not an error

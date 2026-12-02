@@ -528,12 +528,18 @@ class Workspace:
         with exclude.open("a", encoding="utf-8") as handle:
             handle.write("\n# Tranibor — files outside the repository\n" + "\n".join(lines) + "\n")
 
-    def write_context_files(self, stage_input: StageInput, context: ContextPack | None) -> None:
-        """Write `.tranibor/task.md` and `.tranibor/context.md`: what the agent must read."""
+    def write_context_files(
+        self, stage_input: StageInput, context: ContextPack | None, *, subscription: bool = False
+    ) -> None:
+        """Write `.tranibor/task.md` and `.tranibor/context.md`: what the agent must read. A run on its
+        person's own subscription (`subscription`) is told its turns and minutes, and no dollar (ADR 0241
+        §3)."""
         # On a workspace kept across a person's answer the agent has already worked here: it may have left a
         # link or a second name in place of one of these files. `safe_files` follows neither (S65-04b).
         folder = Path(run_dir.DIRECTORY)
-        safe_files.write_text(self.path, folder / "task.md", _task_markdown(stage_input))
+        safe_files.write_text(
+            self.path, folder / "task.md", _task_markdown(stage_input, subscription=subscription)
+        )
         safe_files.write_text(self.path, folder / "context.md", _context_markdown(context))
         safe_files.write_text(
             self.path, folder / "allowed_paths.txt", "\n".join(stage_input.allowed_paths) + "\n"
@@ -726,7 +732,18 @@ def _redact(text: str, token: str | None) -> str:
     return text.replace(token, "***") if token else text
 
 
-def _task_markdown(stage_input: StageInput) -> str:
+def _budget_line(stage_input: StageInput, *, subscription: bool) -> str:
+    """The step's bounds as the agent reads them. A run on its person's own subscription keeps a nominal
+    `budget.usd` the contract requires, which nothing measures or enforces (ADR 0241 §3): its agent is told
+    its turns and minutes only, so it plans around no dollar limit."""
+    budget = stage_input.budget
+    bounds = f"{budget.max_turns} turns · {budget.max_minutes} minutes"
+    if subscription:
+        return f"- your subscription, not measured: {bounds}"
+    return f"- {budget.usd:.2f} USD · {bounds}"
+
+
+def _task_markdown(stage_input: StageInput, *, subscription: bool = False) -> str:
     item = stage_input.work_item
     lines = [
         f"# {item.key} — {item.title}",
@@ -751,8 +768,7 @@ def _task_markdown(stage_input: StageInput) -> str:
             else []
         ),
         "## Budget",
-        f"- {stage_input.budget.usd:.2f} USD · {stage_input.budget.max_turns} turns · "
-        f"{stage_input.budget.max_minutes} minutes",
+        _budget_line(stage_input, subscription=subscription),
         "",
         "## Expected output",
         f"Write `{run_dir.path('result.json').as_posix()}`, conforming to the `{STAGE_RESULT_SCHEMA}` "

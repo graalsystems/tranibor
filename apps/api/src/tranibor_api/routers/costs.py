@@ -16,6 +16,7 @@ from sqlalchemy import case, func, or_, select
 from tranibor_contracts import StageRole
 from tranibor_core import utcnow
 from tranibor_core.cross_review import Arm, StageRun, cross_backend_arms, cross_backend_verdict
+from tranibor_core.placement import SUBSCRIPTION_KIND
 from tranibor_core.tool_ledger import IN_FLIGHT
 
 from ..db.models import (
@@ -41,7 +42,6 @@ from ..schemas import (
     CrossBackendReport,
 )
 from ..services import effective_policy
-from ..services.costs import SUBSCRIPTION_KIND
 
 router = APIRouter(tags=["costs"])
 

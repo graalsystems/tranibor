@@ -23,7 +23,6 @@ from tranibor_api.services import DecidedBy, persist_event, record_cost, record_
 from tranibor_api.services.artifacts import record_diff, record_inline_outputs
 from tranibor_api.services.budget_alerts import unsent_month_alerts
 from tranibor_api.services.budgets import ticket_budget, ticket_spent
-from tranibor_api.services.costs import SUBSCRIPTION_KIND
 from tranibor_api.services.finding_types import workflow_of
 from tranibor_api.services.model_catalogue import priced_spend
 from tranibor_api.services.tickets import outputs_to_store
@@ -34,7 +33,7 @@ from tranibor_core import Message, Spend, elapsed_seconds, utcnow
 from tranibor_core.decision_ledger import declared_confidences
 from tranibor_core.domain import DiffSummary
 from tranibor_core.finding_types import refusal
-from tranibor_core.placement import provider_of
+from tranibor_core.placement import SUBSCRIPTION_KIND, provider_of
 from tranibor_core.run_stop import stopped_by_a_person
 from tranibor_core.temporal_connection import organisation_scope
 from tranibor_core.unified_diff import unified_diff
@@ -97,7 +96,8 @@ async def book_spend(session: Any, bundle: Any, run: Run, settings: Any) -> dict
     """`collect_spend` in an open session: a decision step (ADR 0121) books its spend before its
     key is revoked, in the activity that minted it. Counted once (`spend_collected`)."""
     if run.spend_collected or not await _claim_the_spend(session, run):
-        return {**(run.tokens or {}), **await ticket_view(session, bundle, run.work_item_id)}
+        booked = {**(run.tokens or {}), **await ticket_view(session, bundle, run.work_item_id)}
+        return {**booked, **_on_its_subscription(run)}
     if run.credential == RunCredential.SUBSCRIPTION.value:
         return await _book_subscription(session, bundle, run, settings)
     spend = Spend()
@@ -212,6 +212,9 @@ async def _book_subscription(session: Any, bundle: Any, run: Run, settings: Any)
     the person, not the organisation, and nothing the platform sees measures it. So no USD cap counts the
     line, the run's tokens say `priced_by: none` and `unmeasured`, and its model calls are unknown, not zero:
     the work item stops counting its calls, as it does after a run whose calls a gateway could not read back.
+
+    What it returns says `credential: subscription`: the interpreter then leaves the run's result alone on a
+    work item past its USD budget (`_within_the_work_item_budget`), which earlier gateway runs spent.
     """
     item = await load_work_item(session, run.work_item_id)
     provider = provider_of(run.backend)
@@ -254,10 +257,20 @@ async def _book_subscription(session: Any, bundle: Any, run: Run, settings: Any)
         run.started_at, run.ended_at
     )
     item.totals = totals
-    # Nothing to revoke and no reservation to close: it scrubs a copy a row could still hold, as for any run.
+    # A run prepared after S89-19 has nothing to revoke or close. One prepared before it still holds its
+    # `reserved:<run>` row (the reuse path of `prepare_stage` keeps it), or the key a start then minted: they
+    # are closed here, as for any run, or they would hold the work item's and the day's money.
     await release_run_key(session, bundle, run)
     await session.flush()
-    return {**run.tokens, **await ticket_view(session, bundle, item.id)}
+    return {**run.tokens, **await ticket_view(session, bundle, item.id), **_on_its_subscription(run)}
+
+
+def _on_its_subscription(run: Run) -> dict[str, str]:
+    """`credential: subscription` for a run on its work owner's own subscription, in what `collect_spend`
+    returns the interpreter, a retry's included; nothing for any other run, whose answer is unchanged."""
+    if run.credential == RunCredential.SUBSCRIPTION.value:
+        return {"credential": RunCredential.SUBSCRIPTION.value}
+    return {}
 
 
 async def _claim_the_spend(session: Any, run: Run) -> bool:

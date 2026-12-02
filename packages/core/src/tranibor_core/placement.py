@@ -74,6 +74,11 @@ BACKEND_PROVIDERS: Final[dict[str, SubscriptionProvider]] = {
 #: The providers placement places on in phase A (ADR 0241 §12).
 PLACED_PROVIDERS: Final = frozenset({SubscriptionProvider.ANTHROPIC})
 
+#: The cost ledger's kind of a run on its work owner's own subscription (ADR 0241 §7): cost 0, unmeasured,
+#: the provider named and the model marked `(subscription)`, counted by no USD cap. One definition for the
+#: orchestrator, which books the line, and the API, which reports it (ADR 0099: no new import of the API).
+SUBSCRIPTION_KIND: Final = "subscription"
+
 #: The `sandbox.runtime` values a person's machine has no runtime class for.
 RUNTIMES_NOT_ON_A_RUNNER: Final = frozenset({"gvisor", "kata"})
 

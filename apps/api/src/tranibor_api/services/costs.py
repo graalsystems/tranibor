@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
-from typing import Any, Final
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,6 +13,7 @@ from tranibor_contracts import ChoregosEvent, EventType
 from tranibor_core import (
     utcnow,
 )
+from tranibor_core.placement import SUBSCRIPTION_KIND
 
 from ..db.models import (
     CostLedger,
@@ -22,10 +23,6 @@ from ..events import broadcast
 from ..schemas import (
     CostEstimate,
 )
-
-#: The ledger kind of a run on its work owner's own subscription (ADR 0241 §7): cost 0, unmeasured, the
-#: provider named and the model marked `(subscription)`, counted by no USD cap.
-SUBSCRIPTION_KIND: Final = "subscription"
 
 
 async def estimate_cost(session: AsyncSession, project_id: str, item: WorkItem) -> CostEstimate | None:
@@ -161,7 +158,12 @@ async def record_cost(  # noqa: PLR0913 — one ledger line, field by field, as 
             tokens_out=tokens_out,
         ),
     )
-    # A budget this spend has just crossed becomes an inbox item (S29-04).
+    # A budget this spend has just crossed becomes an inbox item (S29-04). A run on its work owner's own
+    # subscription spent nothing of the organisation's: its line crosses no threshold and suspends no agent,
+    # however far past its monthly cap the agent's gateway runs left it (ADR 0241 §7). Its run's priced tool
+    # calls are lines of kind `tool`, and keep their alerts.
+    if kind == SUBSCRIPTION_KIND:
+        return entry
     from .budget_alerts import check_after_spend
 
     await check_after_spend(session, run_id)

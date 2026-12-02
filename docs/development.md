@@ -889,6 +889,12 @@ name: write it so it says what to do. A check that raises anything else is an ou
 decision; it propagates and Temporal retries. `apps/orchestrator/tests/test_admission.py` proves it
 with an extension installed for real.
 
+`RunRequest.budget_usd` is what the organisation reserves for the run, and `RunRequest.credential`
+says whose model credential it uses: `gateway` (the organisation's) or `subscription` (its work owner's
+own, on their runner, [ADR 0241](adr/0241-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)
+§3). A subscription run reserves nothing, so its `budget_usd` is 0: a check on the organisation's money
+admits it by its `credential`, never by its 0, which a free run has too.
+
 ## Identity seams: revoking a session, granting platform administration
 
 > **Boundary decided on 2026-11-15 (D5, [ADR 0024](adr/0024-two-editions.md), amendment).** SAML,

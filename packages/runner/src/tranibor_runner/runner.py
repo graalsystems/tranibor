@@ -1632,7 +1632,7 @@ class Runner:
     ) -> RunOutcome | None:
         task = run_dir.path("task.md")
         try:
-            workspace.write_context_files(stage_input, context)
+            workspace.write_context_files(stage_input, context, subscription=self.subscription)
             # Deliverables (S31-05) are artifacts, never commits; the task says which files to write.
             workspace.exclude([f"{folder}/" for folder in run_dir.excluded("outputs")])
             safe_files.write_text(workspace.path, task, outputs_markdown(stage_input), append=True)

@@ -135,11 +135,18 @@ A run placed on the person's runner, on their own subscription
 
 - Nothing is reserved and no gateway key is minted: the run offered to the runner carries none, and its
   row names none (`runs.gateway_key_id` stays empty).
-- No USD budget bounds it: not the work item's, the project's day, the organisation's month, nor the
-  agent's day or month, which count what runs spend on the gateway. The run keeps the stage's nominal
-  `budget.usd`, which the contract requires and from which nothing is reserved; it is not a budget.
-- What still bounds it: `max_turns` (in the step the runner reads), `max_minutes` (which the offer
-  carries to the runner) and the tool-call caps.
+- No USD budget counts it: not the work item's, the project's day, the organisation's month, nor the
+  agent's day or month, which count what runs spend on the gateway. It starts on a work item whose budget
+  earlier gateway runs spent, and its result stands there, where a gateway run goes to a person on
+  `budget`. Its line raises no budget alert and suspends no agent.
+- A status is not a budget: an agent its gateway runs got suspended for its monthly budget runs nothing, a
+  run on the subscription included, until a person resumes it.
+- The run keeps the stage's nominal `budget.usd`, which the contract requires and from which nothing is
+  reserved; it is not a budget, and the agent is not told it: its task names its turns and minutes, and no
+  dollar. An extension's admission check sees the run as `credential: subscription`, with `budget_usd` 0.
+- What still bounds it: `max_turns` (in the step the runner reads: past it, the runner stops the vendor's
+  CLI), `max_minutes` (which the offer carries to the runner; past it, plus ten minutes, the platform closes
+  the run and withdraws its offer) and the tool-call caps.
 - At its end it is booked as one line of the cost ledger of kind `subscription`: cost 0, the provider
   (`anthropic`), the model marked `(subscription)`, no token and no model-call count, and the run's tokens
   say `priced_by: none` and `unmeasured`. No spend is read at a gateway. `kind=subscription` keeps those

@@ -78,6 +78,12 @@ SUBSCRIPTION_NEVER_RETRIES = "subscription-never-retries"
 #: activity's timeout and a failed interpreter, never `queue_timeout` at its bound. Asked only for a run
 #: queued at its start: a history recorded before the marker replays its shorter timeouts.
 AWAIT_RUN_COVERS_ITS_QUEUE = "await-run-covers-its-queue"
+#: A run on its work owner's own subscription (ADR 0241 §7, S89-19) keeps its result on a work item that
+#: earlier gateway runs left past its USD budget: no USD cap counts a run that spent none of the
+#: organisation's money, so the interpreter does not turn its `done` into a person's decision on budget. Asked
+#: only for such a run (`collect_spend` answers `credential: subscription`): no history before this marker
+#: holds one, and one recorded before it sent that result to a person, as it replays.
+SUBSCRIPTION_OUTSIDE_THE_WORK_ITEM_BUDGET = "subscription-outside-the-work-item-budget"
 #: The same failure on two consecutive attempts of a stage escalates instead of retrying (S27-07):
 #: a third identical attempt would cost the same and fail the same.
 IDENTICAL_FAILURE_ESCALATES = "identical-failure-escalates"

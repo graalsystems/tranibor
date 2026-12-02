@@ -88,6 +88,14 @@ credential such a run may use, and what keeps the platform from ever holding it.
    contract requires it (`tranibor_contracts.stage.Budget`, `usd > 0`); nothing reserves or mints from it, and
    the run page labels it "not a budget". Test:
    `apps/orchestrator/tests/test_subscription_spend.py::test_no_key_is_minted_and_no_reservation_made`.
+   *Amended 2026-12-02 (S89-19, review):* what a subscription run is told of money. An extension's admission
+   check (`tranibor_core.admission.RunRequest`) reads `credential: subscription` and `budget_usd` 0, since
+   nothing is reserved; a ceiling on the organisation's money admits such a run by its `credential`, never by
+   guessing from a 0, which a free run has too (`gateway` is the field's default, so a check written before it
+   keeps working). The agent is not told the nominal `budget.usd` either: its runner writes "your subscription,
+   not measured: N turns · M minutes" in the task, and no dollar, so the agent plans around no limit that
+   nothing enforces. Tests: `test_subscription_spend.py::test_the_admission_checks_see_a_subscription_run`,
+   `packages/runner/tests/test_subscription_run.py::test_the_task_of_a_subscription_run_names_no_dollar`.
 4. **The token lives on the runner, and reaches only the vendor CLI of a subscription run.** The person gives
    what `claude setup-token` printed to `tranibor-outpost personal login claude`, which reads it from standard
    input only (never an argument, never an environment variable), checks its shape and stores it in the OS
@@ -161,6 +169,31 @@ credential such a run may use, and what keeps the platform from ever holding it.
    orchestrator's timeout, then the outpost's cancel lane) and the tool-call caps. The run page says "your
    subscription: not measured; turns ≤ N, minutes ≤ M", with no dollar figure. Test:
    `apps/orchestrator/tests/test_subscription_spend.py::test_a_subscription_line_spares_the_project_day`.
+   *Amended 2026-12-02 (S89-19, review): what "no USD cap counts it" does, and what it does not.*
+   - *The line raises no alert and suspends no agent.* `record_cost` does not run the budget checks
+     (`check_after_spend`) for a line of kind `subscription`, even when the agent's gateway runs left it past its
+     monthly cap: a 0 line would otherwise suspend the agent again on every run. The run's priced tool calls are
+     lines of kind `tool` and keep their alerts. Test:
+     `test_subscription_spend.py::test_a_subscription_line_suspends_no_agent`.
+   - *Its result stands on a work item past its budget.* `prepare_stage` does not refuse a subscription run on a
+     work item that earlier gateway runs (or its own priced tool calls) left past its USD budget, and the
+     interpreter no longer turns its result into a person's decision on `budget` afterwards:
+     `collect_spend` answers `credential: subscription`, and `_within_the_work_item_budget` leaves such a result
+     alone behind the patch marker `subscription-outside-the-work-item-budget`. A history recorded before the
+     marker replays its old decision. A gateway run on that work item is still refused before it starts. Tests:
+     `test_subscription_spend.py::test_an_overspent_work_item_keeps_its_subscription_run_s_result` (with its
+     gateway control) and the histories `tests/replay/histories/wi-subscription-over-budget-S89-19.json` and
+     `wi-subscription-over-budget-before-the-marker-S89-19.json`.
+   - *A status is not a cap: a suspended agent runs nothing.* An agent its gateway runs got suspended for its
+     monthly budget (`agent.budget_suspend`) refuses its subscription runs too, as it refuses every run, until a
+     person resumes it. `_plan_agent` reads the agent's status and nothing else; admitting a subscription run of
+     a budget-suspended agent would make one status mean two things, and is left to a decision of its own. The
+     agent's daily budget, which refuses without suspending, is not asked for a subscription run. Tests: the
+     control of `test_a_subscription_line_suspends_no_agent`,
+     `test_subscription_spend.py::test_an_agent_whose_day_is_spent_still_runs_on_the_subscription`.
+   - *What bounds it, tested.* Its minutes: `test_subscription_spend.py::test_the_minutes_end_a_subscription_run`
+     (the wait runs out, the run is closed `timeout` and its offer withdrawn). Its turns:
+     `packages/runner/tests/test_subscription_run.py::test_max_turns_stops_a_subscription_run`.
 8. **Signed out or at its limit, a run stops for its person and is never retried.** Signatures taken from the
    spike's fixtures (S89-07, `packages/runner/tests/fixtures/subscription/`) are read for subscription runs
    only, in `tranibor_runner/budget.py` beside `GATEWAY_SIGNATURES`, and give the reasons

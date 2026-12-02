@@ -183,3 +183,25 @@ async def test_every_kind_the_contract_lists_is_served(
     for value in listed:
         response = await client.get(url, params={"kind": value})
         assert response.status_code == 200, (scope, value, response.text)
+
+
+@pytest.mark.parametrize(
+    "path", ["/projects/{id}/costs", "/orgs/{org}/costs", "/projects/{id}/costs.csv", "/orgs/{org}/costs.csv"]
+)
+async def test_the_kind_filter_is_exactly_the_contract_s_enum(app: Any, path: str) -> None:
+    """Both ways: the `kind` the route accepts, as its own OpenAPI says (`^(a|b)$`), is the contract's enum,
+    no value more and none less. A kind the route takes and the contract does not list is a drift too."""
+    import re
+
+    import tranibor_contracts as contracts
+
+    [listed] = [
+        p for p in contracts.load_openapi()["paths"][path]["get"]["parameters"] if p.get("name") == "kind"
+    ]
+    [served] = [
+        p for p in app.openapi()["paths"]["/api/v1" + path]["get"]["parameters"] if p["name"] == "kind"
+    ]
+    [pattern] = [option["pattern"] for option in served["schema"]["anyOf"] if "pattern" in option]
+    accepted = re.fullmatch(r"\^\((?P<alternatives>[a-z|]+)\)\$", pattern)
+    assert accepted is not None, pattern
+    assert set(accepted["alternatives"].split("|")) == set(listed["schema"]["enum"]), (pattern, listed)

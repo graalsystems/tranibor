@@ -15,6 +15,7 @@ from tranibor_api.services import persist_event
 from tranibor_contracts import (
     EventType,
 )
+from tranibor_contracts.enums import RunCredential
 
 from .plan import StagePlan
 
@@ -35,9 +36,17 @@ def _require_llm_guard(bundle: Any) -> None:
 
 
 async def _admettre(
-    bundle: Any, item: Any, run_id: str, plan: StagePlan, backend: str, budget_usd: float
+    bundle: Any,
+    item: Any,
+    run_id: str,
+    plan: StagePlan,
+    backend: str,
+    budget_usd: float,
+    *,
+    credential: str = RunCredential.GATEWAY.value,
 ) -> None:
-    """The admissions declared by the extensions (`tranibor_core.admission`), before any key.
+    """The admissions declared by the extensions (`tranibor_core.admission`), before any key. A run on its
+    work owner's own subscription is told as such (`credential`), with nothing reserved (ADR 0241 §3).
 
     A refusal stops the step WITHOUT a retry, like the guard against injection: retrying would
     change nothing as long as the rule holds, and the work item is marked dead with the reason,
@@ -54,6 +63,7 @@ async def _admettre(
         role=plan.role,
         backend=backend,
         budget_usd=budget_usd,
+        credential=credential,
     )
     try:
         await check(admission_request)
