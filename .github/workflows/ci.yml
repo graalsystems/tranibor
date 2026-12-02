@@ -925,9 +925,11 @@ jobs:
           # its steps cannot load Tekton's entrypoint, #2361). `-s` prints the run's journal, whose text may
           # say "skipped": pytest's own skip lines and summary are read. Calico enforces NetworkPolicies, so
           # the egress gate runs as the stage's first step (#2278).
+          # Then #2361 in one bare pod: which binary a container starts under gVisor and under runc.
           TRANIBOR_CLUSTER_CONTEXT=$(kubectl config current-context) TRANIBOR_TEKTON_EGRESS_GATE=1 \
             TRANIBOR_TEKTON_RUNNER_IMAGE="$TRANIBOR_HOSTED_RUNNER_IMAGE" uv run pytest \
-            tests/cluster/test_tekton_isolation.py tests/cluster/test_tekton_agent_run.py -m cluster -rs -s | tee tekton.out
+            tests/cluster/test_tekton_isolation.py tests/cluster/test_tekton_agent_run.py \
+            tests/cluster/test_gvisor_tekton_entrypoint.py -m cluster -rs -s | tee tekton.out
           ! grep -qE '^SKIPPED|[0-9]+ skipped' tekton.out
           grep -E '^[0-9]+ passed' tekton.out
 
