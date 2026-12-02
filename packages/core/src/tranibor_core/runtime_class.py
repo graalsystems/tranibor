@@ -67,7 +67,9 @@ def policy_runtime_refusal(asked: str, deployment: str | None) -> str | None:
 #: step through `/tekton/bin/entrypoint`, which its `prepare` init container copies with mode 0311; under
 #: gVisor (runsc 20261005.0, Tekton Pipelines v1.6.0) every step of the agent stage then exits 128,
 #: `failed to load /tekton/bin/entrypoint: permission denied`, while `k8s_job`'s pods run under the same
-#: class. Under runc and Kata the same PipelineRun succeeds (S87-06).
+#: class. Under runc and Kata the same PipelineRun succeeds (S87-06). The cause, shown in one bare pod by
+#: `tests/cluster/test_gvisor_tekton_entrypoint.py`: gVisor starts a container's process only from a binary it
+#: may read, and 0311 forbids reading.
 _EXECUTOR_CANNOT_RUN: dict[str, tuple[str, Callable[[str], bool]]] = {"tekton": ("gVisor", is_gvisor_class)}
 
 
