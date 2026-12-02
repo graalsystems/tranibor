@@ -2431,6 +2431,35 @@ export type AgentTrialCreate = {
   budget_usd?: number | null;
   /** the agent the draft would become a version of: its published suite is run too */
   agent?: string | null;
+  /** a conversation with the draft (S91-28), the identifier the console chose: every turn of it shares the one trial cap, and a spent cap refuses the turn (409) */
+  conversation?: string | null;
+  /** what was said so far in the conversation, oldest first */
+  history?: Array<TrialMessage>;
+};
+
+export type TrialMessage = {
+  role: "user" | "agent";
+  content: string;
+};
+
+export type AgentTrialTurn = {
+  turn: number;
+  run_id: string;
+  work_item_id: string;
+  project: string;
+  budget_usd: number;
+  status: string;
+  /** what the turn spent, once its run ended and its spend was collected */
+  cost_usd?: number | null;
+};
+
+export type AgentTrialConversation = {
+  conversation: string;
+  cap_usd: number;
+  /** what the turns spent when over, their budget while they are not: the cap holds on this */
+  committed_usd: number;
+  remaining_usd: number;
+  turns?: Array<AgentTrialTurn>;
 };
 
 export type AgentTrial = {
@@ -2441,6 +2470,11 @@ export type AgentTrial = {
   budget_usd: number;
   status: string;
   evals?: Array<AgentEvalResult>;
+  conversation?: string | null;
+  /** the turn's number in its conversation, from 1; null for a single trial */
+  turn?: number | null;
+  /** the trial cap not yet committed once this turn has its budget */
+  remaining_usd?: number | null;
 };
 
 /** Labels people find the agent by (S40-10); never part of a version */
@@ -7702,6 +7736,7 @@ export interface Operations {
   getAgentReleaseReadiness: { method: "GET"; path: "/orgs/{org}/agents/{slug}/versions/{version}/readiness"; body: never; response: AgentReleaseReadiness };
   getAgentSession: { method: "GET"; path: "/orgs/{org}/agent-sessions/{session_id}"; body: never; response: AgentSession };
   getAgentSessionInput: { method: "GET"; path: "/internal/agent-sessions/{id}/input"; body: never; response: StageInput };
+  getAgentTrialConversation: { method: "GET"; path: "/orgs/{org}/agent-trials/{conversation}"; body: never; response: AgentTrialConversation };
   getAgentVersion: { method: "GET"; path: "/orgs/{org}/agents/{slug}/versions/{version}"; body: never; response: AgentVersion };
   getAskKnowledge: { method: "GET"; path: "/orgs/{org}/ask/knowledge"; body: never; response: AskKnowledge };
   getAssistant: { method: "GET"; path: "/orgs/{org}/assistants/{slug}"; body: never; response: Assistant };

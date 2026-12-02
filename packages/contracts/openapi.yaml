@@ -5086,7 +5086,19 @@ paths:
       responses:
         "201": { description: Started, content: { application/json: { schema: { $ref: "#/components/schemas/AgentTrial" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/agent-trials/{conversation}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: conversation, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [agents]
+      operationId: getAgentTrialConversation
+      description: The turns of one of the caller's trial conversations and what is left of its cap (S91-28). An unknown conversation has no turns and the whole cap left.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AgentTrialConversation" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
   /orgs/{org}/agent-credentials:
     parameters: [{ $ref: "#/components/parameters/Org" }]
     get:
@@ -10163,6 +10175,34 @@ components:
         input: { $ref: "#/components/schemas/AgentSampleInput" }
         budget_usd: { type: [number, "null"], exclusiveMinimum: 0, description: "capped at 0.50 $, at the version's budget per run and at the project's budget per work item" }
         agent: { type: [string, "null"], description: "the agent the draft would become a version of: its published suite is run too" }
+        conversation: { type: [string, "null"], pattern: "^[a-z0-9][a-z0-9-]{7,62}$", description: "a conversation with the draft (S91-28), the identifier the console chose: every turn of it shares the one trial cap, and a spent cap refuses the turn (409)" }
+        history: { type: array, maxItems: 40, items: { $ref: "#/components/schemas/TrialMessage" }, description: "what was said so far in the conversation, oldest first" }
+    TrialMessage:
+      type: object
+      required: [role, content]
+      properties:
+        role: { type: string, enum: [user, agent] }
+        content: { type: string, maxLength: 8000 }
+    AgentTrialTurn:
+      type: object
+      required: [turn, run_id, work_item_id, project, budget_usd, status]
+      properties:
+        turn: { type: integer }
+        run_id: { type: string }
+        work_item_id: { type: string }
+        project: { type: string }
+        budget_usd: { type: number }
+        status: { type: string }
+        cost_usd: { type: [number, "null"], description: "what the turn spent, once its run ended and its spend was collected" }
+    AgentTrialConversation:
+      type: object
+      required: [conversation, cap_usd, committed_usd, remaining_usd]
+      properties:
+        conversation: { type: string }
+        cap_usd: { type: number }
+        committed_usd: { type: number, description: "what the turns spent when over, their budget while they are not: the cap holds on this" }
+        remaining_usd: { type: number }
+        turns: { type: array, items: { $ref: "#/components/schemas/AgentTrialTurn" } }
     AgentTrial:
       type: object
       required: [run_id, work_item_id, project, budget_usd, status]
@@ -10173,6 +10213,9 @@ components:
         budget_usd: { type: number }
         status: { type: string }
         evals: { type: array, items: { $ref: "#/components/schemas/AgentEvalResult" } }
+        conversation: { type: [string, "null"] }
+        turn: { type: [integer, "null"], description: "the turn's number in its conversation, from 1; null for a single trial" }
+        remaining_usd: { type: [number, "null"], description: "the trial cap not yet committed once this turn has its budget" }
     AgentTags:
       type: array
       maxItems: 10
