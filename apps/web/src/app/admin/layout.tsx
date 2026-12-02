@@ -2,13 +2,21 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { Settings } from "lucide-react";
-import { adminTrail, GROUP_HUES, useNavGroups, sectionOf } from "@/components/shell/navigation";
+import {
+  adminTrail,
+  GROUP_HUES,
+  useNavGroups,
+  sectionOf,
+} from "@/components/shell/navigation";
 import { PageHeader } from "@/components/page-header";
-import { BreadcrumbBase, Breadcrumbs, type BreadcrumbStep } from "@/components/ui";
-
-const BASE: BreadcrumbStep[] = [{ href: "/admin", label: "Administration" }];
+import {
+  BreadcrumbBase,
+  Breadcrumbs,
+  type BreadcrumbStep,
+} from "@/components/ui";
+import { useMessages } from "@/lib/i18n";
 
 /**
  * The administration, in sub-pages: the core screens, then one page per section an extension declares
@@ -17,17 +25,22 @@ const BASE: BreadcrumbStep[] = [{ href: "/admin", label: "Administration" }];
  */
 export default function AdminLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const { t } = useMessages();
+  const base = useMemo<BreadcrumbStep[]>(
+    () => [{ href: "/admin", label: t("admin.layout.title") }],
+    [t],
+  );
   const { groups } = useNavGroups(pathname);
   const section = sectionOf(pathname, groups);
-  const steps = adminTrail(pathname, section);
+  const steps = adminTrail(pathname, section, t);
   return (
-    <BreadcrumbBase.Provider value={BASE}>
+    <BreadcrumbBase.Provider value={base}>
       <div className="space-y-4">
         <Breadcrumbs steps={steps} />
         <PageHeader
           icon={section?.icon ?? Settings}
           hue={GROUP_HUES.configure}
-          title={steps.length > 0 ? section!.label : "Administration"}
+          title={steps.length > 0 ? section!.label : t("admin.layout.title")}
         />
         {children}
       </div>

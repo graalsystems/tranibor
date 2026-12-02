@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import Link from "next/link";
 import { Tabs, tabClasses } from "@/components/ui";
+import { useMessages } from "@/lib/i18n";
 
 /**
  * The two views of the skills of an organisation: what it has, and what it can add (ADR 0065). The
@@ -8,17 +9,22 @@ import { Tabs, tabClasses } from "@/components/ui";
  * organisation has is therefore "Installed", as for the connectors.
  */
 export function SkillTabs({ active }: { active: "installed" | "library" }) {
+  const { t } = useMessages();
   return (
-    <Tabs aria-label="Skill views">
-      <Link href="/skills" className={tabClasses(active === "installed")} aria-current={active === "installed" ? "page" : undefined}>
-        Installed
+    <Tabs aria-label={t("agents.skillTabs.label")}>
+      <Link
+        href="/skills"
+        className={tabClasses(active === "installed")}
+        aria-current={active === "installed" ? "page" : undefined}
+      >
+        {t("agents.skillTabs.installed")}
       </Link>
       <Link
         href="/skills/library"
         className={tabClasses(active === "library")}
         aria-current={active === "library" ? "page" : undefined}
       >
-        Library
+        {t("agents.skillTabs.library")}
       </Link>
     </Tabs>
   );

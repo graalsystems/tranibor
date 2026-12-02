@@ -19,24 +19,54 @@ import { ProcedurePanel } from "@/components/procedures/procedure-panel";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useId, useState, type ReactNode } from "react";
-import { Button, Disclosure, ErrorNote, Input, Select, Textarea, tabClasses } from "@/components/ui";
+import {
+  Button,
+  Disclosure,
+  ErrorNote,
+  Input,
+  Select,
+  Textarea,
+  tabClasses,
+} from "@/components/ui";
 import { diffSpecs } from "@/lib/agent-diff";
 import { ApiError, api } from "@/lib/api";
-import { type CeilingNetwork, flaggedByCeiling, isDefaultNetwork, networkMode, parseHosts } from "@/lib/network";
-import { scopeHint, scopeLabel } from "./registry";
+import {
+  type CeilingNetwork,
+  flaggedByCeiling,
+  isDefaultNetwork,
+  networkMode,
+  parseHosts,
+} from "@/lib/network";
+import { useMessages, type MessageKey } from "@/lib/i18n";
+import { english, scopeHint, scopeLabel, type Translate } from "./registry";
 import { refusalSentence, MAX_MESSAGE } from "./history";
 import { ChangeList } from "./spec-changes";
 import { TagEditor } from "./tags";
-import { openByDefault, sectionSummaries, type SectionId } from "./spec-summary";
+import {
+  openByDefault,
+  sectionSummaries,
+  type SectionId,
+} from "./spec-summary";
 import { MemoryBindingsEditor } from "./memory-bindings";
-import { describe, effectiveBindings, writesTo, labelOf, type Binding } from "@/lib/memories";
+import {
+  describe,
+  effectiveBindings,
+  writesTo,
+  labelOf,
+  type Binding,
+} from "@/lib/memories";
 import { EvalSuiteEditor, TrialBench } from "./trial";
 import { usableModels } from "@/lib/usable-models";
 import { EffortSelect } from "@/components/effort-select";
 import { ModelMark } from "@/components/model-mark";
 import { someOf, usd } from "@/lib/format";
-import { NO_TOOL_LABEL, grantNames, keepBounds, type ToolGrant } from "@/lib/mcp-tools";
-import { WORKSPACE_LABELS, type Workspace } from "@/lib/workspace";
+import {
+  grantNames,
+  keepBounds,
+  noToolLabel,
+  type ToolGrant,
+} from "@/lib/mcp-tools";
+import { workspaceLabel, type Workspace } from "@/lib/workspace";
 import { LANGUAGES, languageLabel } from "@/lib/language";
 import type {
   Agent,
@@ -51,18 +81,35 @@ import type {
 } from "@/lib/types";
 
 /** The model profiles a project maps to models (its settings, `models.yaml`). */
-export const MODEL_PROFILES = ["standard", "strong", "cheap", "by_size"] as const;
+export const MODEL_PROFILES = [
+  "standard",
+  "strong",
+  "cheap",
+  "by_size",
+] as const;
 
 /** Statuses of a skill that cannot be carried: archived, or not yet approved (S32-06). */
-const SKILL_UNUSABLE = new Set(["archived", "pending_review", "rejected", "quarantined"]);
+const SKILL_UNUSABLE = new Set([
+  "archived",
+  "pending_review",
+  "rejected",
+  "quarantined",
+]);
 
 export { openByDefault, sectionSummaries, type SectionId };
 
 /** Who a knowledge base is served to: an agent reading it runs only in those projects. */
-export function servedTo(base: KnowledgeBase): string {
-  if (base.scope === "org") return "every project of the organisation";
-  if (base.scope === "projects") return (base.projects ?? []).length ? `projects ${someOf(base.projects ?? [])}` : "no project yet";
-  return (base.groups ?? []).length ? `the projects of ${someOf(base.groups ?? [])}` : "no group yet";
+export function servedTo(base: KnowledgeBase, t: Translate = english): string {
+  if (base.scope === "org") return t("agents.builder.servedOrg");
+  if (base.scope === "projects")
+    return (base.projects ?? []).length
+      ? t("agents.builder.servedProjects", {
+          projects: someOf(base.projects ?? []),
+        })
+      : t("agents.builder.noProjectYet");
+  return (base.groups ?? []).length
+    ? t("agents.builder.servedGroups", { groups: someOf(base.groups ?? []) })
+    : t("agents.builder.noGroupYet");
 }
 
 export function skillUsable(skill: Skill): boolean {
@@ -77,8 +124,13 @@ export function toolMatches(pattern: string, name: string): boolean {
 }
 
 /** The operations of a connector an MCP server entry lets the agent call. */
-export function reachedOperations(connector: OrgConnector | undefined, tools: string[]) {
-  return (connector?.operations ?? []).filter((op) => tools.some((t) => toolMatches(t, op.name)));
+export function reachedOperations(
+  connector: OrgConnector | undefined,
+  tools: string[],
+) {
+  return (connector?.operations ?? []).filter((op) =>
+    tools.some((t) => toolMatches(t, op.name)),
+  );
 }
 
 function parseTools(text: string): string[] {
@@ -97,9 +149,10 @@ function numberOrNull(text: string): number | null {
 /** How a version runs: a coding agent of the runner (`acp`) or code in an operator-named image (ADR 0063). */
 export type RuntimeKind = "acp" | "code";
 
-export const RUNTIME_LABELS: Record<RuntimeKind, string> = {
-  acp: "Coding agent (ACP backend)",
-  code: "Code (image)",
+/** The name of each runtime, a key of the catalogue (ADR 0241): translated where it is shown. */
+export const RUNTIME_LABELS: Record<RuntimeKind, MessageKey> = {
+  acp: "agents.builder.runtime.acp",
+  code: "agents.builder.runtime.code",
 };
 
 export function runtimeKind(spec: AgentSpec): RuntimeKind {
@@ -118,7 +171,9 @@ export function cleanSpec(spec: AgentSpec): AgentSpec {
           runtime: {
             kind: "code" as const,
             image: drafted.image.trim(),
-            command: (drafted.command ?? []).map((a) => a.trim()).filter(Boolean),
+            command: (drafted.command ?? [])
+              .map((a) => a.trim())
+              .filter(Boolean),
             api_format: drafted.api_format ?? "openai",
           },
         }
@@ -128,7 +183,10 @@ export function cleanSpec(spec: AgentSpec): AgentSpec {
     ...(effort && effort !== "auto" ? { effort } : {}),
     model: spec.model || null,
     backend: code ? null : spec.backend || null,
-    limits: { max_turns: spec.limits?.max_turns ?? null, max_minutes: spec.limits?.max_minutes ?? null },
+    limits: {
+      max_turns: spec.limits?.max_turns ?? null,
+      max_minutes: spec.limits?.max_minutes ?? null,
+    },
     budget: {
       ...spec.budget,
       run_usd: spec.budget?.run_usd ?? null,
@@ -157,7 +215,9 @@ export function cleanSpec(spec: AgentSpec): AgentSpec {
  * The tool sources as the API takes them (ADR 0127): a source the author left to the project is ABSENT,
  * never `null` or `[]` (an empty list closes it), so an unchanged version keeps its digest.
  */
-export function cleanTools(tools: AgentSpec["tools"]): AgentSpec["tools"] | undefined {
+export function cleanTools(
+  tools: AgentSpec["tools"],
+): AgentSpec["tools"] | undefined {
   if (!tools) return undefined;
   const out: NonNullable<AgentSpec["tools"]> = {};
   if (tools.scripts != null) out.scripts = tools.scripts;
@@ -184,29 +244,44 @@ export function slugFromName(name: string): string {
     .replace(/^-+|-+$/g, "");
   if (/^[0-9]/.test(slug)) slug = `a-${slug}`;
   slug = slug.slice(0, 63).replace(/-+$/, "");
-  if (slug.length < 2 || (RESERVED_SLUGS as readonly string[]).includes(slug)) return "";
+  if (slug.length < 2 || (RESERVED_SLUGS as readonly string[]).includes(slug))
+    return "";
   return slug;
 }
 
 /** Why a slug cannot be used, or null. */
-export function slugProblem(slug: string): string | null {
+export function slugProblem(
+  slug: string,
+  t: Translate = english,
+): string | null {
   if (!slug) return null;
-  if ((RESERVED_SLUGS as readonly string[]).includes(slug)) return `\`${slug}\` is reserved: it is a page of the console.`;
-  if (!/^[a-z][a-z0-9-]{1,62}$/.test(slug)) return "Use lowercase letters, digits and dashes, starting with a letter (2 to 63 characters).";
+  if ((RESERVED_SLUGS as readonly string[]).includes(slug))
+    return t("agents.builder.slugReserved", { slug });
+  if (!/^[a-z][a-z0-9-]{1,62}$/.test(slug))
+    return t("agents.builder.slugPattern");
   return null;
 }
-
 
 type Mode = { kind: "create" } | { kind: "version"; agent: Agent };
 
 /** Where a saved revision went, from the answer's `channels` (S40-02): the sentence is the server's fact, not a guess. */
-export function publishedSentence(published: { version: number; channels?: Array<"stable" | "candidate"> }, agent: Pick<Agent, "stable_version">): string {
+export function publishedSentence(
+  published: { version: number; channels?: Array<"stable" | "candidate"> },
+  agent: Pick<Agent, "stable_version">,
+  t: Translate = english,
+): string {
   const channels = published.channels ?? [];
-  if (channels.includes("stable")) return `v${published.version} is in production`;
-  if (channels.includes("candidate")) return `v${published.version} saved and sent to testing`;
+  const version = published.version;
+  if (channels.includes("stable"))
+    return t("agents.builder.publishedProduction", { version });
+  if (channels.includes("candidate"))
+    return t("agents.builder.publishedTesting", { version });
   return agent.stable_version != null
-    ? `v${published.version} saved; production still runs v${agent.stable_version}`
-    : `v${published.version} saved`;
+    ? t("agents.builder.publishedStill", {
+        version,
+        stable: agent.stable_version,
+      })
+    : t("agents.builder.publishedSaved", { version });
 }
 
 export function AgentBuilder({
@@ -228,12 +303,21 @@ export function AgentBuilder({
   /** What the first step of the page collected (create mode). */
   /** The input "Try it" starts with, such as a drafted agent's sample (S39-05). */
   initialSample?: { title?: string; body?: string };
-  initial?: { display_name?: string; slug?: string; description?: string; scope?: string; project?: string };
+  initial?: {
+    display_name?: string;
+    slug?: string;
+    description?: string;
+    scope?: string;
+    project?: string;
+  };
   /**
    * Create mode: who the agent may belong to, among what the person may create (ADR 0061) and the
    * projects to choose from. Absent, no scope is asked and the API's default (the organisation) applies.
    */
-  scopes?: { options: Array<"org" | "project" | "personal">; projects: string[] };
+  scopes?: {
+    options: Array<"org" | "project" | "personal">;
+    projects: string[];
+  };
   onDone?: (message: string) => void;
   /** Create mode: the agent that was registered, to go and read it. */
   onCreated?: (agent: Agent) => void;
@@ -242,15 +326,21 @@ export function AgentBuilder({
   /** Version mode: leave the editor without publishing (S40-12). */
   onCancel?: () => void;
 }) {
+  const { t } = useMessages();
   const client = useQueryClient();
   const [name, setName] = useState(initial?.display_name ?? "");
-  const [slug, setSlug] = useState(initial?.slug ?? slugFromName(initial?.display_name ?? ""));
+  const [slug, setSlug] = useState(
+    initial?.slug ?? slugFromName(initial?.display_name ?? ""),
+  );
   // The slug follows the name until a person edits it: it never changes once the agent exists.
   const [slugTouched, setSlugTouched] = useState(false);
   const [description, setDescription] = useState(initial?.description ?? "");
   const [tags, setTags] = useState<string[]>([]);
-  const wanted = scopes?.options.find((s) => s === initial?.scope) ?? scopes?.options[0];
-  const [scope, setScope] = useState<"org" | "project" | "personal" | undefined>(wanted);
+  const wanted =
+    scopes?.options.find((s) => s === initial?.scope) ?? scopes?.options[0];
+  const [scope, setScope] = useState<
+    "org" | "project" | "personal" | undefined
+  >(wanted);
   const [project, setProject] = useState(initial?.project ?? "");
   const projectChoice = project || scopes?.projects[0] || "";
   const [spec, setSpec] = useState<AgentSpec>(() => ({
@@ -258,7 +348,10 @@ export function AgentBuilder({
     limits: { ...start.limits },
     budget: { ...start.budget },
     skills: [...(start.skills ?? [])],
-    mcp_servers: (start.mcp_servers ?? []).map((s) => ({ ...s, tools: [...(s.tools ?? [])] })),
+    mcp_servers: (start.mcp_servers ?? []).map((s) => ({
+      ...s,
+      tools: [...(s.tools ?? [])],
+    })),
     knowledge: (start.knowledge ?? []).map((k) => ({ ...k })),
     // The bindings the version has, or what its legacy `memory` means: the editor works on the list.
     memories: effectiveBindings(start),
@@ -271,61 +364,123 @@ export function AgentBuilder({
   const [panel, setPanel] = useState<"try" | "costs" | "changes">("try");
   // Version mode (S40-12): the version the author started from is what `base_version` names, kept until
   // they publish on top of a newer one on purpose; the message is required.
-  const [base, setBase] = useState(mode.kind === "version" ? mode.agent.latest_version : 0);
+  const [base, setBase] = useState(
+    mode.kind === "version" ? mode.agent.latest_version : 0,
+  );
   const [message, setMessage] = useState("");
-  const [stale, setStale] = useState<{ latest: number; author: string | null } | null>(null);
+  const [stale, setStale] = useState<{
+    latest: number;
+    author: string | null;
+  } | null>(null);
   const [discarding, setDiscarding] = useState(false);
   // New organisation and project agents are released through testing unless the author says otherwise (S40-02, ADR 0071).
   const [viaTesting, setViaTesting] = useState(true);
 
   // Only the models the organisation lets an agent use (`/admin/models`, ADR 0060).
-  const models = useQuery({ queryKey: ["usable-models", org], queryFn: () => usableModels(org, { usage: "agent" }), retry: false });
-  const backends = useQuery({ queryKey: ["platform-backends"], queryFn: () => api.backends(), retry: false });
-  const images = useQuery({ queryKey: ["platform-agent-images"], queryFn: () => api.agentImages(), retry: false });
+  const models = useQuery({
+    queryKey: ["usable-models", org],
+    queryFn: () => usableModels(org, { usage: "agent" }),
+    retry: false,
+  });
+  const backends = useQuery({
+    queryKey: ["platform-backends"],
+    queryFn: () => api.backends(),
+    retry: false,
+  });
+  const images = useQuery({
+    queryKey: ["platform-agent-images"],
+    queryFn: () => api.agentImages(),
+    retry: false,
+  });
   const connectors = useQuery({
     queryKey: ["org-connectors", org, "mcp"],
     queryFn: () => api.orgConnectors(org, { kind: "mcp", limit: 200 }),
     select: (page) => page.items,
     retry: false,
   });
-  const library = useQuery({ queryKey: ["skills", org], queryFn: () => api.skills(org) });
-  const registry = useQuery({ queryKey: ["agents", org], queryFn: () => api.agents(org), enabled: mode.kind === "create", retry: false });
-  const knownTags = [...new Set((registry.data ?? []).flatMap((a) => a.tags ?? []))].sort();
+  const library = useQuery({
+    queryKey: ["skills", org],
+    queryFn: () => api.skills(org),
+  });
+  const registry = useQuery({
+    queryKey: ["agents", org],
+    queryFn: () => api.agents(org),
+    enabled: mode.kind === "create",
+    retry: false,
+  });
+  const knownTags = [
+    ...new Set((registry.data ?? []).flatMap((a) => a.tags ?? [])),
+  ].sort();
   // The organisation's network ceiling flags a host before the API refuses it; a member who cannot read it sees no flag.
-  const ceiling = useQuery({ queryKey: ["policy-ceiling", org], queryFn: () => api.policyCeiling(org), retry: false });
-  const bases = useQuery({ queryKey: ["knowledge", org], queryFn: () => api.knowledgeBases(org), retry: false });
-  const globalMemories = useQuery({ queryKey: ["memories", org, "global"], queryFn: () => api.memories(org, { scope: "global" }), retry: false });
-  const projectMemories = useQuery({ queryKey: ["memories", org, "project"], queryFn: () => api.memories(org, { scope: "project" }), retry: false });
+  const ceiling = useQuery({
+    queryKey: ["policy-ceiling", org],
+    queryFn: () => api.policyCeiling(org),
+    retry: false,
+  });
+  const bases = useQuery({
+    queryKey: ["knowledge", org],
+    queryFn: () => api.knowledgeBases(org),
+    retry: false,
+  });
+  const globalMemories = useQuery({
+    queryKey: ["memories", org, "global"],
+    queryFn: () => api.memories(org, { scope: "global" }),
+    retry: false,
+  });
+  const projectMemories = useQuery({
+    queryKey: ["memories", org, "project"],
+    queryFn: () => api.memories(org, { scope: "project" }),
+    retry: false,
+  });
 
   const mcpConnectors = connectors.data ?? [];
-  const set = (patch: Partial<AgentSpec>) => setSpec((s) => ({ ...s, ...patch }));
+  const set = (patch: Partial<AgentSpec>) =>
+    setSpec((s) => ({ ...s, ...patch }));
   const creating = mode.kind === "create";
-  const problem = creating ? slugProblem(slug) : null;
+  const problem = creating ? slugProblem(slug, t) : null;
   // What the form held when it opened decides which sections start open.
   const [opened] = useState(() => openByDefault(spec));
-  const summaries = sectionSummaries(spec);
+  const summaries = sectionSummaries(spec, t);
   const kind = runtimeKind(spec);
   const code = spec.runtime?.kind === "code" ? spec.runtime : null;
   const setCode = (patch: Partial<CodeRuntime>) =>
     setSpec((s) =>
-      s.runtime?.kind === "code" ? { ...s, runtime: { ...s.runtime, ...patch } } : s,
+      s.runtime?.kind === "code"
+        ? { ...s, runtime: { ...s.runtime, ...patch } }
+        : s,
     );
   const setKind = (next: RuntimeKind) =>
     setSpec((s) => {
       const { runtime: _previous, ...rest } = s;
       void _previous;
       return next === "code"
-        ? { ...rest, backend: null, runtime: { kind: "code", image: "", command: [], api_format: "openai" } }
+        ? {
+            ...rest,
+            backend: null,
+            runtime: {
+              kind: "code",
+              image: "",
+              command: [],
+              api_format: "openai",
+            },
+          }
         : rest;
     });
 
-  const changes = mode.kind === "version" ? diffSpecs(start, cleanSpec(spec)) : [];
+  const changes =
+    mode.kind === "version" ? diffSpecs(start, cleanSpec(spec)) : [];
 
-  async function submit(lifecycle: "active" | "draft" = "active", onTopOf?: number) {
+  async function submit(
+    lifecycle: "active" | "draft" = "active",
+    onTopOf?: number,
+  ) {
     setError(null);
     setFailing([]);
-    if (kind === "code" && (!code?.image || !(code.command ?? []).some((a) => a.trim()))) {
-      setError("A code agent needs an image and a command.");
+    if (
+      kind === "code" &&
+      (!code?.image || !(code.command ?? []).some((a) => a.trim()))
+    ) {
+      setError(t("agents.builder.codeNeeds"));
       return;
     }
     setStale(null);
@@ -340,33 +495,73 @@ export function AgentBuilder({
           ...(tags.length > 0 ? { tags } : {}),
           spec: cleanSpec(spec),
           lifecycle,
-          ...(scope ? { scope, project: scope === "project" ? projectChoice : null } : {}),
+          ...(scope
+            ? { scope, project: scope === "project" ? projectChoice : null }
+            : {}),
           ...(scope && scope !== "personal" && viaTesting
-            ? { release_policy: { on_publish: "candidate" as const, stable: { require_candidate: true } } }
+            ? {
+                release_policy: {
+                  on_publish: "candidate" as const,
+                  stable: { require_candidate: true },
+                },
+              }
             : {}),
         });
         await client.invalidateQueries({ queryKey: ["agents", org] });
-        onDone?.(`${agent.display_name} registered as v${agent.latest_version}${lifecycle === "draft" ? ", as a draft" : ""}`);
+        onDone?.(
+          lifecycle === "draft"
+            ? t("agents.builder.registeredDraft", {
+                name: agent.display_name,
+                version: agent.latest_version,
+              })
+            : t("agents.builder.registered", {
+                name: agent.display_name,
+                version: agent.latest_version,
+              }),
+        );
         onCreated?.(agent);
       } else {
-        const published = await api.publishAgentVersionWithMessage(org, mode.agent.slug, {
-          spec: cleanSpec(spec),
-          message: message.trim(),
-          base_version: onTopOf ?? base,
+        const published = await api.publishAgentVersionWithMessage(
+          org,
+          mode.agent.slug,
+          {
+            spec: cleanSpec(spec),
+            message: message.trim(),
+            base_version: onTopOf ?? base,
+          },
+        );
+        onDone?.(
+          t("agents.builder.keepPinned", {
+            sentence: publishedSentence(published, mode.agent, t),
+          }),
+        );
+        await client.invalidateQueries({
+          queryKey: ["agent", org, mode.agent.slug],
         });
-        onDone?.(`${publishedSentence(published, mode.agent)}; projects keep the version they pinned`);
-        await client.invalidateQueries({ queryKey: ["agent", org, mode.agent.slug] });
         await client.invalidateQueries({ queryKey: ["agents", org] });
       }
     } catch (cause) {
-      if (cause instanceof ApiError && cause.problem.code === "stale_base" && cause.problem.latest_version != null) {
+      if (
+        cause instanceof ApiError &&
+        cause.problem.code === "stale_base" &&
+        cause.problem.latest_version != null
+      ) {
         // The form keeps its content: the author compares, then publishes on top on purpose.
-        setStale({ latest: cause.problem.latest_version, author: cause.problem.latest_author ?? null });
+        setStale({
+          latest: cause.problem.latest_version,
+          author: cause.problem.latest_author ?? null,
+        });
         return;
       }
-      setError(refusalSentence(cause));
+      setError(refusalSentence(cause, t));
       // A failing eval names its case (S32-03): the publication is refused, the case said.
-      const errors = cause instanceof ApiError ? ((cause.problem.errors ?? []) as { loc?: unknown[]; msg?: string }[]) : [];
+      const errors =
+        cause instanceof ApiError
+          ? ((cause.problem.errors ?? []) as {
+              loc?: unknown[];
+              msg?: string;
+            }[])
+          : [];
       setFailing(
         errors
           .filter((e) => Array.isArray(e.loc) && e.loc[0] === "evals")
@@ -378,19 +573,33 @@ export function AgentBuilder({
   }
 
   return (
-    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_26rem]" data-testid="agent-builder">
+    <div
+      className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_26rem]"
+      data-testid="agent-builder"
+    >
       <form
         className="min-w-0 space-y-4"
-        aria-label={creating ? "New agent" : `New version of ${mode.agent.display_name}`}
+        aria-label={
+          creating
+            ? t("agents.newAgent.title")
+            : t("agents.builder.newVersionOf", {
+                name: mode.agent.display_name,
+              })
+        }
         onSubmit={(event) => {
           event.preventDefault();
-          if (!busy && !(creating && (!slug || problem)) && (creating || message.trim())) void submit("active");
+          if (
+            !busy &&
+            !(creating && (!slug || problem)) &&
+            (creating || message.trim())
+          )
+            void submit("active");
         }}
       >
         {creating && (
-          <Section title="Basics">
+          <Section title={t("agents.builder.basics")}>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Name">
+              <Field label={t("agents.common.name")}>
                 {(id) => (
                   <Input
                     id={id}
@@ -402,7 +611,10 @@ export function AgentBuilder({
                   />
                 )}
               </Field>
-              <Field label="Slug" hint={problem ?? "Lowercase letters, digits and dashes; it never changes once the agent exists."}>
+              <Field
+                label={t("agents.builder.slug")}
+                hint={problem ?? t("agents.builder.slugHint")}
+              >
                 {(id) => (
                   <Input
                     id={id}
@@ -419,21 +631,36 @@ export function AgentBuilder({
             </div>
             {scopes && scopes.options.length > 0 && scope && (
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Scope" hint={scopeHint(scope)}>
+                <Field
+                  label={t("agents.governance.scope")}
+                  hint={scopeHint(scope, t)}
+                >
                   {(id) => (
-                    <Select id={id} value={scope} onChange={(e) => setScope(e.target.value as "org" | "project" | "personal")}>
+                    <Select
+                      id={id}
+                      value={scope}
+                      onChange={(e) =>
+                        setScope(
+                          e.target.value as "org" | "project" | "personal",
+                        )
+                      }
+                    >
                       {scopes.options.map((s) => (
                         <option key={s} value={s}>
-                          {scopeLabel(s)}
+                          {scopeLabel(s, undefined, t)}
                         </option>
                       ))}
                     </Select>
                   )}
                 </Field>
                 {scope === "project" && (
-                  <Field label="Project">
+                  <Field label={t("agents.trial.project")}>
                     {(id) => (
-                      <Select id={id} value={projectChoice} onChange={(e) => setProject(e.target.value)}>
+                      <Select
+                        id={id}
+                        value={projectChoice}
+                        onChange={(e) => setProject(e.target.value)}
+                      >
                         {scopes.projects.map((p) => (
                           <option key={p} value={p}>
                             {p}
@@ -445,66 +672,125 @@ export function AgentBuilder({
                 )}
               </div>
             )}
-            <Field label="Description" hint="What the agent is for, in a sentence or two. People read it in the registry.">
+            <Field
+              label={t("agents.common.description")}
+              hint={t("agents.details.descriptionHint")}
+            >
               {(id) => (
-                <Textarea id={id} rows={3} maxLength={4000} value={description} onChange={(e) => setDescription(e.target.value)} />
+                <Textarea
+                  id={id}
+                  rows={3}
+                  maxLength={4000}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                />
               )}
             </Field>
-            <TagEditor value={tags} onChange={setTags} suggestions={knownTags} />
+            <TagEditor
+              value={tags}
+              onChange={setTags}
+              suggestions={knownTags}
+            />
             <InstructionsField spec={spec} set={set} />
           </Section>
         )}
         {!creating && (
-          <Section title="Instructions">
+          <Section title={t("agents.definition.instructions")}>
             <InstructionsField spec={spec} set={set} />
           </Section>
         )}
 
-        <Disclosure title="Model and runtime" summary={summaries.model} defaultOpen={opened.model}>
+        <Disclosure
+          title={t("agents.definition.modelRuntime")}
+          summary={summaries.model}
+          defaultOpen={opened.model}
+        >
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Model" hint="A profile follows the project's mapping; a model is fixed.">
+            <Field
+              label={t("agents.builtin.model")}
+              hint={t("agents.builder.modelHint")}
+            >
               {(id) => (
-                <div className="flex items-center gap-2" data-testid="builder-model">
+                <div
+                  className="flex items-center gap-2"
+                  data-testid="builder-model"
+                >
                   {/* A native <option> cannot hold a mark: the chosen model's provider shows beside the select (ADR 0259). */}
                   <ModelMark
                     model={spec.model}
-                    provider={(models.data ?? []).find((m) => m.model_name === spec.model)?.provider}
+                    provider={
+                      (models.data ?? []).find(
+                        (m) => m.model_name === spec.model,
+                      )?.provider
+                    }
                     size="md"
                   />
-                <Select id={id} value={spec.model ?? ""} onChange={(e) => set({ model: e.target.value || null })}>
-                  <option value="">The project&apos;s profile</option>
-                  <optgroup label="Profiles">
-                    {MODEL_PROFILES.map((p) => (
-                      <option key={p} value={`profile:${p}`}>
-                        profile:{p}
-                      </option>
-                    ))}
-                  </optgroup>
-                  {(models.data ?? []).length > 0 && (
-                    <optgroup label="Models">
-                      {(models.data ?? []).map((m) => (
-                        <option key={m.model_name} value={m.model_name}>
-                          {m.display_name || m.model_name}
+                  <Select
+                    id={id}
+                    value={spec.model ?? ""}
+                    onChange={(e) => set({ model: e.target.value || null })}
+                  >
+                    <option value="">
+                      {t("agents.builder.projectProfile")}
+                    </option>
+                    <optgroup label={t("agents.builder.profiles")}>
+                      {MODEL_PROFILES.map((p) => (
+                        <option key={p} value={`profile:${p}`}>
+                          profile:{p}
                         </option>
                       ))}
                     </optgroup>
-                  )}
-                  {spec.model && !spec.model.startsWith("profile:") && !(models.data ?? []).some((m) => m.model_name === spec.model) && (
-                    <option value={spec.model}>{spec.model} (disabled by the organisation)</option>
-                  )}
-                </Select>
+                    {(models.data ?? []).length > 0 && (
+                      <optgroup label={t("agents.builder.models")}>
+                        {(models.data ?? []).map((m) => (
+                          <option key={m.model_name} value={m.model_name}>
+                            {m.display_name || m.model_name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                    {spec.model &&
+                      !spec.model.startsWith("profile:") &&
+                      !(models.data ?? []).some(
+                        (m) => m.model_name === spec.model,
+                      ) && (
+                        <option value={spec.model}>
+                          {t("agents.builder.disabledByOrg", {
+                            model: spec.model,
+                          })}
+                        </option>
+                      )}
+                  </Select>
                 </div>
               )}
             </Field>
-            <Field label="Reasoning effort" hint="How hard the model thinks: more is slower and dearer. A workflow step can ask for its own.">
-              {(id) => <EffortSelect id={id} value={spec.effort ?? "auto"} onChange={(effort) => set({ effort: effort === "auto" ? null : effort })} />}
-            </Field>
-            <Field label="Runtime" hint="A coding agent of the runner, or an agent you wrote in code, shipped as an image your operator named.">
+            <Field
+              label={t("agents.builder.effort")}
+              hint={t("agents.builder.effortHint")}
+            >
               {(id) => (
-                <Select id={id} value={kind} onChange={(e) => setKind(e.target.value as RuntimeKind)}>
+                <EffortSelect
+                  id={id}
+                  value={spec.effort ?? "auto"}
+                  onChange={(effort) =>
+                    set({ effort: effort === "auto" ? null : effort })
+                  }
+                />
+              )}
+            </Field>
+            <Field
+              label={t("agents.definition.runtime")}
+              hint={t("agents.builder.runtimeHint")}
+            >
+              {(id) => (
+                <Select
+                  id={id}
+                  value={kind}
+                  onChange={(e) => setKind(e.target.value as RuntimeKind)}
+                >
                   {(Object.keys(RUNTIME_LABELS) as RuntimeKind[]).map((k) => (
                     <option key={k} value={k}>
-                      {RUNTIME_LABELS[k]}
+                      {t(RUNTIME_LABELS[k])}
                     </option>
                   ))}
                 </Select>
@@ -512,53 +798,92 @@ export function AgentBuilder({
             </Field>
             {kind === "code" && (
               <div className="flex items-center gap-2 sm:col-span-2">
-                <ProcedurePanel target="agent:code" autoOpen={mode.kind === "create"} />
+                <ProcedurePanel
+                  target="agent:code"
+                  autoOpen={mode.kind === "create"}
+                />
               </div>
             )}
             {kind === "acp" ? (
-              <Field label="Backend" hint="The agent runtime; empty: the project's default.">
+              <Field
+                label={t("agents.definition.backend")}
+                hint={t("agents.builder.backendHint")}
+              >
                 {(id) =>
                   (backends.data ?? []).length > 0 ? (
-                    <Select id={id} value={spec.backend ?? ""} onChange={(e) => set({ backend: e.target.value || null })}>
-                      <option value="">The project&apos;s default</option>
+                    <Select
+                      id={id}
+                      value={spec.backend ?? ""}
+                      onChange={(e) => set({ backend: e.target.value || null })}
+                    >
+                      <option value="">
+                        {t("agents.builder.projectDefault")}
+                      </option>
                       {(backends.data ?? []).map((b) => (
-                        <option key={b.name} value={b.name} disabled={!b.enabled}>
+                        <option
+                          key={b.name}
+                          value={b.name}
+                          disabled={!b.enabled}
+                        >
                           {b.name}
-                          {b.enabled ? "" : " (disabled)"}
+                          {b.enabled ? "" : t("agents.builder.disabled")}
                         </option>
                       ))}
                     </Select>
                   ) : (
-                    <Input id={id} value={spec.backend ?? ""} onChange={(e) => set({ backend: e.target.value || null })} placeholder="claude-code" />
+                    <Input
+                      id={id}
+                      value={spec.backend ?? ""}
+                      onChange={(e) => set({ backend: e.target.value || null })}
+                      placeholder="claude-code"
+                    />
                   )
                 }
               </Field>
             ) : (
               <>
                 <Field
-                  label="Image"
+                  label={t("agents.runtimeForm.image")}
                   hint={
                     (images.data ?? []).length > 0
-                      ? "An image your operator named and pinned; the platform pulls only those."
-                      : "Your operator has not named any image yet (the chart's global.images.agents)."
+                      ? t("agents.builder.imageHint")
+                      : t("agents.builder.noImage")
                   }
                 >
                   {(id) => (
-                    <Select id={id} value={code?.image ?? ""} onChange={(e) => setCode({ image: e.target.value })}>
-                      <option value="">Choose an image</option>
+                    <Select
+                      id={id}
+                      value={code?.image ?? ""}
+                      onChange={(e) => setCode({ image: e.target.value })}
+                    >
+                      <option value="">
+                        {t("agents.builder.chooseImage")}
+                      </option>
                       {(images.data ?? []).map((img) => (
                         <option key={img.name} value={img.name}>
                           {img.name}
-                          {img.digest_pinned ? "" : " (not pinned by digest)"}
+                          {img.digest_pinned
+                            ? ""
+                            : ` (${t("agents.definition.notPinnedDigest")})`}
                         </option>
                       ))}
-                      {code?.image && !(images.data ?? []).some((img) => img.name === code.image) && (
-                        <option value={code.image}>{code.image} (unknown)</option>
-                      )}
+                      {code?.image &&
+                        !(images.data ?? []).some(
+                          (img) => img.name === code.image,
+                        ) && (
+                          <option value={code.image}>
+                            {t("agents.builder.unknownImage", {
+                              image: code.image,
+                            })}
+                          </option>
+                        )}
                     </Select>
                   )}
                 </Field>
-                <Field label="Command" hint="The program the runner starts in the image, one argument per line. It speaks ACP on standard input and output: the tranibor-agent-sdk does it.">
+                <Field
+                  label={t("agents.builder.command")}
+                  hint={t("agents.builder.commandHint")}
+                >
                   {(id) => (
                     <Textarea
                       id={id}
@@ -566,14 +891,29 @@ export function AgentBuilder({
                       rows={3}
                       placeholder={"python\n-m\nmy_agent"}
                       value={(code?.command ?? []).join("\n")}
-                      onChange={(e) => setCode({ command: e.target.value.split("\n") })}
+                      onChange={(e) =>
+                        setCode({ command: e.target.value.split("\n") })
+                      }
                     />
                   )}
                 </Field>
-                <Field label="Model API" hint="The API the code calls through the gateway, with the run's own key.">
+                <Field
+                  label={t("agents.builder.modelApi")}
+                  hint={t("agents.builder.modelApiHint")}
+                >
                   {(id) => (
-                    <Select id={id} value={code?.api_format ?? "openai"} onChange={(e) => setCode({ api_format: e.target.value as "openai" | "anthropic" })}>
-                      <option value="openai">OpenAI-compatible</option>
+                    <Select
+                      id={id}
+                      value={code?.api_format ?? "openai"}
+                      onChange={(e) =>
+                        setCode({
+                          api_format: e.target.value as "openai" | "anthropic",
+                        })
+                      }
+                    >
+                      <option value="openai">
+                        {t("agents.builder.openaiCompatible")}
+                      </option>
                       <option value="anthropic">Anthropic</option>
                     </Select>
                   )}
@@ -583,33 +923,70 @@ export function AgentBuilder({
           </div>
         </Disclosure>
 
-        <WorkspaceSection spec={spec} set={set} summary={summaries.workspace} defaultOpen={opened.workspace} />
+        <WorkspaceSection
+          spec={spec}
+          set={set}
+          summary={summaries.workspace}
+          defaultOpen={opened.workspace}
+        />
 
-        <SkillsSection library={library.data ?? []} spec={spec} set={set} summary={summaries.skills} defaultOpen={opened.skills} />
+        <SkillsSection
+          library={library.data ?? []}
+          spec={spec}
+          set={set}
+          summary={summaries.skills}
+          defaultOpen={opened.skills}
+        />
 
-        <McpSection connectors={mcpConnectors} spec={spec} set={set} summary={summaries.tools} defaultOpen={opened.tools} />
+        <McpSection
+          connectors={mcpConnectors}
+          spec={spec}
+          set={set}
+          summary={summaries.tools}
+          defaultOpen={opened.tools}
+        />
 
         <NetworkSection
           spec={spec}
           set={set}
-          ceiling={((ceiling.data?.ceiling ?? {}) as { network?: CeilingNetwork }).network}
+          ceiling={
+            ((ceiling.data?.ceiling ?? {}) as { network?: CeilingNetwork })
+              .network
+          }
           summary={summaries.network}
           defaultOpen={opened.network}
         />
 
-        <KnowledgeSection bases={bases.data ?? []} spec={spec} set={set} summary={summaries.knowledge} defaultOpen={opened.knowledge} />
+        <KnowledgeSection
+          bases={bases.data ?? []}
+          spec={spec}
+          set={set}
+          summary={summaries.knowledge}
+          defaultOpen={opened.knowledge}
+        />
 
-        <Disclosure title="Memory" summary={summaries.memory} defaultOpen={opened.memory}>
+        <Disclosure
+          title={t("agents.builtin.memory")}
+          summary={summaries.memory}
+          defaultOpen={opened.memory}
+        >
           <MemoryBindingsEditor
             value={effectiveBindings(spec)}
             onChange={(memories) => set({ memories })}
-            options={{ global: globalMemories.data ?? [], project: projectMemories.data ?? [] }}
+            options={{
+              global: globalMemories.data ?? [],
+              project: projectMemories.data ?? [],
+            }}
           />
         </Disclosure>
 
-        <Disclosure title="Limits and budget" summary={summaries.limits} defaultOpen={opened.limits}>
+        <Disclosure
+          title={t("agents.composition.limits")}
+          summary={summaries.limits}
+          defaultOpen={opened.limits}
+        >
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <Field label="Max turns">
+            <Field label={t("agents.definition.maxTurns")}>
               {(id) => (
                 <Input
                   id={id}
@@ -617,11 +994,18 @@ export function AgentBuilder({
                   min={1}
                   max={1000}
                   value={spec.limits?.max_turns ?? ""}
-                  onChange={(e) => set({ limits: { ...spec.limits, max_turns: numberOrNull(e.target.value) } })}
+                  onChange={(e) =>
+                    set({
+                      limits: {
+                        ...spec.limits,
+                        max_turns: numberOrNull(e.target.value),
+                      },
+                    })
+                  }
                 />
               )}
             </Field>
-            <Field label="Max minutes">
+            <Field label={t("agents.definition.maxMinutes")}>
               {(id) => (
                 <Input
                   id={id}
@@ -629,11 +1013,18 @@ export function AgentBuilder({
                   min={1}
                   max={480}
                   value={spec.limits?.max_minutes ?? ""}
-                  onChange={(e) => set({ limits: { ...spec.limits, max_minutes: numberOrNull(e.target.value) } })}
+                  onChange={(e) =>
+                    set({
+                      limits: {
+                        ...spec.limits,
+                        max_minutes: numberOrNull(e.target.value),
+                      },
+                    })
+                  }
                 />
               )}
             </Field>
-            <Field label="Budget per run (USD)">
+            <Field label={t("agents.builder.budgetRun")}>
               {(id) => (
                 <Input
                   id={id}
@@ -641,11 +1032,18 @@ export function AgentBuilder({
                   min={0}
                   step="0.1"
                   value={spec.budget?.run_usd ?? ""}
-                  onChange={(e) => set({ budget: { ...spec.budget, run_usd: numberOrNull(e.target.value) } })}
+                  onChange={(e) =>
+                    set({
+                      budget: {
+                        ...spec.budget,
+                        run_usd: numberOrNull(e.target.value),
+                      },
+                    })
+                  }
                 />
               )}
             </Field>
-            <Field label="Budget per day (USD)">
+            <Field label={t("agents.builder.budgetDay")}>
               {(id) => (
                 <Input
                   id={id}
@@ -653,11 +1051,18 @@ export function AgentBuilder({
                   min={0}
                   step="0.5"
                   value={spec.budget?.daily_usd ?? ""}
-                  onChange={(e) => set({ budget: { ...spec.budget, daily_usd: numberOrNull(e.target.value) } })}
+                  onChange={(e) =>
+                    set({
+                      budget: {
+                        ...spec.budget,
+                        daily_usd: numberOrNull(e.target.value),
+                      },
+                    })
+                  }
                 />
               )}
             </Field>
-            <Field label="Budget per month (USD)">
+            <Field label={t("agents.builder.budgetMonth")}>
               {(id) => (
                 <Input
                   id={id}
@@ -665,29 +1070,51 @@ export function AgentBuilder({
                   min={0}
                   step="1"
                   value={spec.budget?.monthly_usd ?? ""}
-                  onChange={(e) => set({ budget: { ...spec.budget, monthly_usd: numberOrNull(e.target.value) } })}
+                  onChange={(e) =>
+                    set({
+                      budget: {
+                        ...spec.budget,
+                        monthly_usd: numberOrNull(e.target.value),
+                      },
+                    })
+                  }
                 />
               )}
             </Field>
           </div>
         </Disclosure>
 
-        <Disclosure title="Eval suite" summary={summaries.evals} defaultOpen={opened.evals || failing.length > 0}>
-          <EvalSuiteEditor cases={spec.evals ?? []} onChange={(evals) => set({ evals })} />
+        <Disclosure
+          title={t("agents.definition.evalSuite")}
+          summary={summaries.evals}
+          defaultOpen={opened.evals || failing.length > 0}
+        >
+          <EvalSuiteEditor
+            cases={spec.evals ?? []}
+            onChange={(evals) => set({ evals })}
+          />
         </Disclosure>
         {creating && scope && scope !== "personal" && (
           <Disclosure
-            title="Release"
-            summary={viaTesting ? "through testing (recommended)" : "straight to production"}
+            title={t("agents.builder.release")}
+            summary={
+              viaTesting
+                ? t("agents.builder.throughTesting")
+                : t("agents.builder.straight")
+            }
             id="release-section"
           >
             <label className="flex items-start gap-2 text-sm">
-              <input type="checkbox" checked={viaTesting} onChange={(e) => setViaTesting(e.target.checked)} className="mt-1" />
+              <input
+                type="checkbox"
+                checked={viaTesting}
+                onChange={(e) => setViaTesting(e.target.checked)}
+                className="mt-1"
+              />
               <span>
-                Release through testing (recommended)
+                {t("agents.builder.releaseThroughTesting")}
                 <span className="block text-xs text-ink-muted">
-                  A saved revision goes to testing first, and production only takes a revision that was tested. Untick it and
-                  every saved revision goes to production at once. Changeable later, on the agent&apos;s Lifecycle tab.
+                  {t("agents.builder.releaseHint")}
                 </span>
               </span>
             </label>
@@ -696,7 +1123,11 @@ export function AgentBuilder({
 
         {error && <ErrorNote>{error}</ErrorNote>}
         {failing.length > 0 && (
-          <ul className="space-y-1 text-sm text-failed-ink" aria-label="Failing eval cases" data-testid="failing-evals">
+          <ul
+            className="space-y-1 text-sm text-failed-ink"
+            aria-label={t("agents.builder.failingEvals")}
+            data-testid="failing-evals"
+          >
             {failing.map((f) => (
               <li key={f}>{f}</li>
             ))}
@@ -709,60 +1140,103 @@ export function AgentBuilder({
         >
           {creating ? (
             <>
-              <Button type="submit" tone="primary" disabled={busy || !slug || problem !== null}>
-                Create and activate
+              <Button
+                type="submit"
+                tone="primary"
+                disabled={busy || !slug || problem !== null}
+              >
+                {t("agents.builder.createActivate")}
               </Button>
-              <Button type="button" disabled={busy || !slug || problem !== null} onClick={() => void submit("draft")}>
-                Save as draft
+              <Button
+                type="button"
+                disabled={busy || !slug || problem !== null}
+                onClick={() => void submit("draft")}
+              >
+                {t("agents.runtimeForm.saveDraft")}
               </Button>
               {onBack && (
                 <Button type="button" onClick={onBack}>
-                  ← Back to the description
+                  {t("agents.builder.back")}
                 </Button>
               )}
             </>
           ) : (
             <>
               <div className="min-w-[16rem] flex-1">
-                <label htmlFor="revision-message" className="block text-xs text-ink-muted">
-                  What changed and why
+                <label
+                  htmlFor="revision-message"
+                  className="block text-xs text-ink-muted"
+                >
+                  {t("agents.builder.whatChanged")}
                 </label>
                 <Input
                   id="revision-message"
                   value={message}
                   maxLength={MAX_MESSAGE}
-                  placeholder="Tighten the run budget"
+                  placeholder={t("agents.builder.messagePlaceholder")}
                   aria-describedby="revision-message-count"
                   onChange={(e) => setMessage(e.target.value)}
                 />
-                <span id="revision-message-count" className="text-xs text-ink-muted">
-                  {message.length} of {MAX_MESSAGE}
+                <span
+                  id="revision-message-count"
+                  className="text-xs text-ink-muted"
+                >
+                  {t("agents.builder.count", {
+                    count: message.length,
+                    max: MAX_MESSAGE,
+                  })}
                 </span>
               </div>
-              <Button type="submit" tone="primary" disabled={busy || !message.trim()}>
-                {`Publish v${mode.agent.latest_version + 1}`}
+              <Button
+                type="submit"
+                tone="primary"
+                disabled={busy || !message.trim()}
+              >
+                {t("agents.builder.publish", {
+                  version: mode.agent.latest_version + 1,
+                })}
               </Button>
               {onCancel &&
                 (discarding ? (
                   <span className="inline-flex items-center gap-2 text-sm">
-                    Discard {changes.length} change{changes.length === 1 ? "" : "s"}?
+                    {changes.length === 1
+                      ? t("agents.builder.discardOne")
+                      : t("agents.builder.discardMany", {
+                          count: changes.length,
+                        })}
                     <Button size="sm" tone="danger" onClick={onCancel}>
-                      Discard
+                      {t("agents.builder.discard")}
                     </Button>
                     <Button size="sm" onClick={() => setDiscarding(false)}>
-                      Keep editing
+                      {t("agents.builder.keepEditing")}
                     </Button>
                   </span>
                 ) : (
-                  <Button onClick={() => (changes.length > 0 ? setDiscarding(true) : onCancel())}>Discard</Button>
+                  <Button
+                    onClick={() =>
+                      changes.length > 0 ? setDiscarding(true) : onCancel()
+                    }
+                  >
+                    {t("agents.builder.discard")}
+                  </Button>
                 ))}
             </>
           )}
         </div>
         {stale && mode.kind === "version" && (
-          <div role="alert" className="space-y-2 rounded-md border border-line p-3 text-sm" data-testid="stale-base">
+          <div
+            role="alert"
+            className="space-y-2 rounded-md border border-line p-3 text-sm"
+            data-testid="stale-base"
+          >
             <p>
-              v{stale.latest} was published{stale.author ? ` by ${stale.author}` : ""} since you started from v{base}.
+              {stale.author
+                ? t("agents.builder.staleBy", {
+                    latest: stale.latest,
+                    author: stale.author,
+                    base,
+                  })
+                : t("agents.builder.stale", { latest: stale.latest, base })}
             </p>
             <div className="flex flex-wrap items-center gap-3">
               <a
@@ -771,8 +1245,8 @@ export function AgentBuilder({
                 rel="noreferrer"
                 className="underline"
               >
-                {`Compare v${base} \u2192 v${stale.latest}`}
-                <span className="sr-only"> (opens in a new tab: your changes stay here)</span>
+                {t("agents.builder.compare", { base, latest: stale.latest })}
+                <span className="sr-only">{t("agents.builder.newTab")}</span>
               </a>
               <Button
                 size="sm"
@@ -782,7 +1256,7 @@ export function AgentBuilder({
                   void submit("active", stale.latest);
                 }}
               >
-                {`Publish on top of v${stale.latest}`}
+                {t("agents.builder.onTop", { version: stale.latest })}
               </Button>
             </div>
           </div>
@@ -791,16 +1265,27 @@ export function AgentBuilder({
 
       <aside
         className="min-w-0 space-y-3 xl:sticky xl:top-16 xl:max-h-[calc(100dvh-5rem)] xl:overflow-y-auto"
-        aria-label="Try it and what it costs"
+        aria-label={t("agents.builder.sideLabel")}
         data-testid="side-panel"
       >
-        <h2 className="sr-only">Trial and costs</h2>
-        <div role="tablist" aria-label="Side panel" className="flex gap-6 border-b border-line">
+        <h2 className="sr-only">{t("agents.builder.trialCosts")}</h2>
+        <div
+          role="tablist"
+          aria-label={t("agents.builder.sidePanel")}
+          className="flex gap-6 border-b border-line"
+        >
           {(
             [
-              ["try", "Try it"],
-              ["costs", "What it costs and allows"],
-              ...(creating ? [] : ([["changes", `Changes (${changes.length})`]] as const)),
+              ["try", t("agents.trial.tryIt")],
+              ["costs", t("agents.builder.costsTab")],
+              ...(creating
+                ? []
+                : ([
+                    [
+                      "changes",
+                      t("agents.builder.changesTab", { count: changes.length }),
+                    ],
+                  ] as const)),
             ] as ReadonlyArray<readonly [typeof panel, string]>
           ).map(([id, label]) => (
             <button
@@ -818,7 +1303,12 @@ export function AgentBuilder({
           ))}
         </div>
         {/* Both panels stay mounted: a trial under way is not lost when one looks at the costs. */}
-        <div role="tabpanel" id="builder-panel-try" aria-labelledby="builder-tab-try" hidden={panel !== "try"}>
+        <div
+          role="tabpanel"
+          id="builder-panel-try"
+          aria-labelledby="builder-tab-try"
+          hidden={panel !== "try"}
+        >
           <TrialBench
             spec={cleanSpec(spec)}
             agent={mode.kind === "version" ? mode.agent.slug : undefined}
@@ -826,18 +1316,34 @@ export function AgentBuilder({
           />
         </div>
         {!creating && (
-          <div role="tabpanel" id="builder-panel-changes" aria-labelledby="builder-tab-changes" hidden={panel !== "changes"}>
-            <ChangeList changes={changes} empty="Nothing changed yet: edit a field and it shows here, against the version you started from." />
+          <div
+            role="tabpanel"
+            id="builder-panel-changes"
+            aria-labelledby="builder-tab-changes"
+            hidden={panel !== "changes"}
+          >
+            <ChangeList
+              changes={changes}
+              empty={t("agents.builder.nothingChanged")}
+            />
           </div>
         )}
-        <div role="tabpanel" id="builder-panel-costs" aria-labelledby="builder-tab-costs" hidden={panel !== "costs"}>
+        <div
+          role="tabpanel"
+          id="builder-panel-costs"
+          aria-labelledby="builder-tab-costs"
+          hidden={panel !== "costs"}
+        >
           <BuilderSummary
             spec={spec}
             models={models.data ?? []}
             connectors={mcpConnectors}
             library={library.data ?? []}
             bases={bases.data ?? []}
-            memories={[...(globalMemories.data ?? []), ...(projectMemories.data ?? [])]}
+            memories={[
+              ...(globalMemories.data ?? []),
+              ...(projectMemories.data ?? []),
+            ]}
           />
         </div>
       </aside>
@@ -845,10 +1351,20 @@ export function AgentBuilder({
   );
 }
 
-function InstructionsField({ spec, set }: { spec: AgentSpec; set: (patch: Partial<AgentSpec>) => void }) {
+function InstructionsField({
+  spec,
+  set,
+}: {
+  spec: AgentSpec;
+  set: (patch: Partial<AgentSpec>) => void;
+}) {
+  const { t } = useMessages();
   return (
     <div className="space-y-2">
-      <Field label="Instructions" hint="Empty: the playbook of the role speaks.">
+      <Field
+        label={t("agents.definition.instructions")}
+        hint={t("agents.builder.instructionsHint")}
+      >
         {(id) => (
           <Textarea
             id={id}
@@ -860,12 +1376,17 @@ function InstructionsField({ spec, set }: { spec: AgentSpec; set: (patch: Partia
         )}
       </Field>
       <LanguageField spec={spec} set={set} />
-      <Disclosure title="Which variables can I use?" className="border-0" id="template-variables">
+      <Disclosure
+        title={t("agents.builder.variables")}
+        className="border-0"
+        id="template-variables"
+      >
         <p className="text-xs text-ink-muted">
-          The instructions are a template rendered in a sandbox: it reads <code>ticket</code>, <code>spec</code>,{" "}
-          <code>plan_markdown</code>, <code>inputs</code>, <code>allowed_paths</code>, <code>context</code> and{" "}
-          <code>project</code>, and nothing else. The platform appends its frame after it — the output contract and the
-          invariants — which the instructions cannot change.
+          {t("agents.builder.varsA")} <code>ticket</code>, <code>spec</code>,{" "}
+          <code>plan_markdown</code>, <code>inputs</code>,{" "}
+          <code>allowed_paths</code>, <code>context</code>{" "}
+          {t("agents.builder.and")} <code>project</code>
+          {t("agents.builder.varsB")}
         </p>
       </Disclosure>
     </div>
@@ -876,23 +1397,36 @@ function InstructionsField({ spec, set }: { spec: AgentSpec; set: (patch: Partia
  * The language a person reads the agent's output in: its summary, its documents, its questions and
  * findings. The platform's frame asks for it; the result's keys and values stay as the contract says.
  */
-function LanguageField({ spec, set }: { spec: AgentSpec; set: (patch: Partial<AgentSpec>) => void }) {
+function LanguageField({
+  spec,
+  set,
+}: {
+  spec: AgentSpec;
+  set: (patch: Partial<AgentSpec>) => void;
+}) {
+  const { t } = useMessages();
   const current = spec.language || "";
   const known = LANGUAGES.some(([tag]) => tag === current);
   return (
     <Field
-      label="Output language"
-      hint="What people read from this agent is written in it. The result's keys and identifiers stay in English."
+      label={t("agents.builder.outputLanguage")}
+      hint={t("agents.builder.outputLanguageHint")}
     >
       {(id) => (
-        <Select id={id} value={current} onChange={(e) => set({ language: e.target.value || null })}>
-          <option value="">The default: English</option>
+        <Select
+          id={id}
+          value={current}
+          onChange={(e) => set({ language: e.target.value || null })}
+        >
+          <option value="">{t("agents.builder.defaultEnglish")}</option>
           {LANGUAGES.filter(([tag]) => tag !== "en").map(([tag]) => (
             <option key={tag} value={tag}>
               {languageLabel(tag)}
             </option>
           ))}
-          {current && !known && <option value={current}>{languageLabel(current)}</option>}
+          {current && !known && (
+            <option value={current}>{languageLabel(current)}</option>
+          )}
         </Select>
       )}
     </Field>
@@ -908,7 +1442,15 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: (id: string) => ReactNode }) {
+function Field({
+  label,
+  hint,
+  children,
+}: {
+  label: string;
+  hint?: ReactNode;
+  children: (id: string) => ReactNode;
+}) {
   const id = useId();
   return (
     <div className="space-y-1">
@@ -934,29 +1476,42 @@ function SkillsSection({
   summary: string;
   defaultOpen: boolean;
 }) {
+  const { t } = useMessages();
   const [adding, setAdding] = useState("");
   const [version, setVersion] = useState("");
   const carried = spec.skills ?? [];
   const chosen = library.find((s) => s.slug === adding);
   return (
-    <Disclosure title="Skills" summary={summary} defaultOpen={defaultOpen}>
+    <Disclosure
+      title={t("agents.composition.skills")}
+      summary={summary}
+      defaultOpen={defaultOpen}
+    >
       <div data-testid="version-skills" className="space-y-2">
         {carried.length === 0 ? (
-          <p className="text-xs text-ink-muted">None — the playbook of its role is all it reads.</p>
+          <p className="text-xs text-ink-muted">
+            {t("agents.builder.noSkill")}
+          </p>
         ) : (
           <ul className="flex flex-wrap gap-2">
             {carried.map((s) => (
-              <li key={s.slug} className="inline-flex items-center gap-1 rounded border border-line px-2 py-0.5 text-xs">
+              <li
+                key={s.slug}
+                className="inline-flex items-center gap-1 rounded border border-line px-2 py-0.5 text-xs"
+              >
                 <span className="font-mono">
                   {s.slug}
-                  {s.version ? `@${s.version}` : " (latest)"}
+                  {s.version ? `@${s.version}` : t("agents.builder.latest")}
                 </span>
                 <button
                   type="button"
                   className="ml-1 text-ink-muted hover:text-ink"
-                  onClick={() => set({ skills: carried.filter((c) => c.slug !== s.slug) })}
+                  onClick={() =>
+                    set({ skills: carried.filter((c) => c.slug !== s.slug) })
+                  }
                 >
-                  Remove<span className="sr-only"> {s.slug}</span>
+                  {t("agents.memory.remove")}
+                  <span className="sr-only"> {s.slug}</span>
                 </button>
               </li>
             ))}
@@ -964,7 +1519,9 @@ function SkillsSection({
         )}
         <div className="flex flex-wrap items-end gap-2">
           <label className="flex min-w-0 flex-col gap-1">
-            <span className="text-xs text-ink-muted">Add a skill</span>
+            <span className="text-xs text-ink-muted">
+              {t("agents.builder.addSkill")}
+            </span>
             <Select
               value={adding}
               onChange={(e) => {
@@ -976,7 +1533,11 @@ function SkillsSection({
               {library
                 .filter((s) => !carried.some((c) => c.slug === s.slug))
                 .map((s) => (
-                  <option key={s.slug} value={s.slug} disabled={!skillUsable(s)}>
+                  <option
+                    key={s.slug}
+                    value={s.slug}
+                    disabled={!skillUsable(s)}
+                  >
                     {s.slug}
                     {skillUsable(s) ? "" : ` (${s.status.replace(/_/g, " ")})`}
                   </option>
@@ -985,12 +1546,20 @@ function SkillsSection({
           </label>
           {chosen && (
             <label className="flex min-w-0 flex-col gap-1">
-              <span className="text-xs text-ink-muted">Version</span>
-              <Select value={version} onChange={(e) => setVersion(e.target.value)}>
-                <option value="">Latest, read at each run</option>
-                {Array.from({ length: chosen.latest_version }, (_, i) => chosen.latest_version - i).map((v) => (
+              <span className="text-xs text-ink-muted">
+                {t("agents.definition.version")}
+              </span>
+              <Select
+                value={version}
+                onChange={(e) => setVersion(e.target.value)}
+              >
+                <option value="">{t("agents.builder.latestEachRun")}</option>
+                {Array.from(
+                  { length: chosen.latest_version },
+                  (_, i) => chosen.latest_version - i,
+                ).map((v) => (
                   <option key={v} value={v}>
-                    v{v}, pinned
+                    {t("agents.builder.pinnedVersion", { version: v })}
                   </option>
                 ))}
               </Select>
@@ -1001,18 +1570,25 @@ function SkillsSection({
             disabled={!chosen || !skillUsable(chosen)}
             onClick={() => {
               if (!chosen) return;
-              set({ skills: [...carried, version ? { slug: chosen.slug, version: Number(version) } : { slug: chosen.slug }] });
+              set({
+                skills: [
+                  ...carried,
+                  version
+                    ? { slug: chosen.slug, version: Number(version) }
+                    : { slug: chosen.slug },
+                ],
+              });
               setAdding("");
               setVersion("");
             }}
           >
-            Attach
+            {t("agents.agentPage.attach")}
           </Button>
         </div>
         <p className="text-xs text-ink-muted">
-          Not installed yet?{" "}
+          {t("agents.builder.notInstalled")}{" "}
           <Link href="/skills/library" className="underline">
-            Browse the skills library
+            {t("agents.builder.browseSkills")}
           </Link>
           .
         </p>
@@ -1034,38 +1610,66 @@ function McpSection({
   summary: string;
   defaultOpen: boolean;
 }) {
+  const { t } = useMessages();
   const servers = spec.mcp_servers ?? [];
   const [adding, setAdding] = useState("");
   const update = (index: number, tools: ToolGrant[]) =>
-    set({ mcp_servers: servers.map((s, i) => (i === index ? { ...s, tools } : s)) });
+    set({
+      mcp_servers: servers.map((s, i) => (i === index ? { ...s, tools } : s)),
+    });
   return (
-    <Disclosure title="Tools (MCP servers)" summary={summary} defaultOpen={defaultOpen}>
+    <Disclosure
+      title={t("agents.builder.toolsMcp")}
+      summary={summary}
+      defaultOpen={defaultOpen}
+    >
       <ToolSources spec={spec} set={set} />
       <p className="text-xs text-ink-muted">
-        The organisation&apos;s MCP connectors, and the tools of each the agent may call: names, or patterns such as{" "}
-        <code>search_*</code>. None: the tools the platform gives a run of its project.
+        {t("agents.builder.mcpIntroA")} <code>search_*</code>
+        {t("agents.builder.mcpIntroB")}
       </p>
       <ul className="space-y-3" data-testid="mcp-servers">
         {servers.map((server, index) => (
-          <li key={server.connector} className="space-y-1 rounded border border-line p-3">
+          <li
+            key={server.connector}
+            className="space-y-1 rounded border border-line p-3"
+          >
             <div className="flex items-center justify-between gap-2">
               <span className="font-mono text-sm">{server.connector}</span>
-              <Button size="sm" onClick={() => set({ mcp_servers: servers.filter((_, i) => i !== index) })}>
-                Remove<span className="sr-only"> {server.connector}</span>
+              <Button
+                size="sm"
+                onClick={() =>
+                  set({ mcp_servers: servers.filter((_, i) => i !== index) })
+                }
+              >
+                {t("agents.memory.remove")}
+                <span className="sr-only"> {server.connector}</span>
               </Button>
             </div>
             <label className="block space-y-1">
-              <span className="text-xs text-ink-muted">Tool patterns of {server.connector}</span>
+              <span className="text-xs text-ink-muted">
+                {t("agents.builder.toolPatterns", {
+                  server: server.connector ?? "",
+                })}
+              </span>
               <Input
                 defaultValue={grantNames(server.tools).join(", ")}
-                onChange={(e) => update(index, keepBounds(server.tools, parseTools(e.target.value)))}
+                onChange={(e) =>
+                  update(
+                    index,
+                    keepBounds(server.tools, parseTools(e.target.value)),
+                  )
+                }
                 placeholder="track_*, search_orders"
                 className="font-mono"
               />
             </label>
             {(server.tools ?? []).length === 0 && (
-              <p className="text-xs text-warn" data-testid={`no-tool-${server.connector}`}>
-                Opens {NO_TOOL_LABEL}.
+              <p
+                className="text-xs text-warn"
+                data-testid={`no-tool-${server.connector}`}
+              >
+                {t("agents.builder.opensNoTool", { what: noToolLabel() })}
               </p>
             )}
           </li>
@@ -1073,7 +1677,9 @@ function McpSection({
       </ul>
       <div className="flex flex-wrap items-end gap-2">
         <label className="flex min-w-0 flex-col gap-1">
-          <span className="text-xs text-ink-muted">Add a server</span>
+          <span className="text-xs text-ink-muted">
+            {t("agents.builder.addServer")}
+          </span>
           <Select value={adding} onChange={(e) => setAdding(e.target.value)}>
             <option value="">—</option>
             {connectors
@@ -1089,18 +1695,20 @@ function McpSection({
           size="sm"
           disabled={!adding}
           onClick={() => {
-            set({ mcp_servers: [...servers, { connector: adding, tools: [] }] });
+            set({
+              mcp_servers: [...servers, { connector: adding, tools: [] }],
+            });
             setAdding("");
           }}
         >
-          Add
+          {t("agents.builder.add")}
         </Button>
       </div>
       {connectors.length === 0 && (
         <p className="text-xs text-ink-muted">
-          No MCP connector in the organisation yet: an administrator declares one, or installs one from{" "}
+          {t("agents.builder.noConnector")}{" "}
           <Link href="/library/mcp-servers" className="underline">
-            the library
+            {t("agents.builder.theLibrary")}
           </Link>
           .
         </p>
@@ -1128,21 +1736,34 @@ function SourceChoice({
   onChange: (value: string[] | undefined) => void;
   children: (named: string[]) => ReactNode;
 }) {
+  const { t } = useMessages();
   const closed = named != null;
   return (
-    <div className="space-y-1 rounded border border-line p-3" data-testid={`tool-source-${id}`}>
+    <div
+      className="space-y-1 rounded border border-line p-3"
+      data-testid={`tool-source-${id}`}
+    >
       <Field label={label} hint={hint}>
         {(fieldId) => (
-          <Select id={fieldId} value={closed ? "only" : "inherit"} onChange={(e) => onChange(e.target.value === "only" ? [] : undefined)}>
-            <option value="inherit">Inherit from the project</option>
-            <option value="only">Only these</option>
+          <Select
+            id={fieldId}
+            value={closed ? "only" : "inherit"}
+            onChange={(e) =>
+              onChange(e.target.value === "only" ? [] : undefined)
+            }
+          >
+            <option value="inherit">{t("agents.builder.inherit")}</option>
+            <option value="only">{t("agents.builder.onlyThese")}</option>
           </Select>
         )}
       </Field>
       {closed && children(named)}
       {closed && named.length === 0 && (
-        <p className="text-xs text-warn" data-testid={`tool-source-${id}-empty`}>
-          Empty: a run gets nothing from this source.
+        <p
+          className="text-xs text-warn"
+          data-testid={`tool-source-${id}-empty`}
+        >
+          {t("agents.builder.emptySource")}
         </p>
       )}
     </div>
@@ -1150,26 +1771,33 @@ function SourceChoice({
 }
 
 /** The sources of a version's tools besides its MCP servers: the deployment catalogue, extensions, the governed web tools. */
-function ToolSources({ spec, set }: { spec: AgentSpec; set: (patch: Partial<AgentSpec>) => void }) {
+function ToolSources({
+  spec,
+  set,
+}: {
+  spec: AgentSpec;
+  set: (patch: Partial<AgentSpec>) => void;
+}) {
+  const { t } = useMessages();
   const tools = spec.tools ?? {};
-  const put = (patch: NonNullable<AgentSpec["tools"]>) => set({ tools: { ...tools, ...patch } });
+  const put = (patch: NonNullable<AgentSpec["tools"]>) =>
+    set({ tools: { ...tools, ...patch } });
   const web = tools.web ?? [];
   return (
     <div className="space-y-3" data-testid="tool-sources">
       <p className="text-xs text-ink-muted">
-        For each source, leave the choice to the project (the field stays out of the version) or name exactly what the agent uses. A run
-        gets what the version names AND its project and the deployment allow.
+        {t("agents.builder.sourcesIntro")}
       </p>
       <SourceChoice
         id="catalogue"
-        label="Catalogue tools"
-        hint="Names, or group:<name> for a group of the deployment's catalogue."
+        label={t("agents.builder.catalogueTools")}
+        hint={t("agents.builder.catalogueHint")}
         named={tools.catalogue}
         onChange={(catalogue) => put({ catalogue })}
       >
         {(named) => (
           <Input
-            aria-label="Catalogue tools, one name or group:<name> each"
+            aria-label={t("agents.builder.catalogueAria")}
             defaultValue={named.join(", ")}
             onChange={(e) => put({ catalogue: parseTools(e.target.value) })}
             placeholder="read_file, group:git"
@@ -1179,14 +1807,14 @@ function ToolSources({ spec, set }: { spec: AgentSpec; set: (patch: Partial<Agen
       </SourceChoice>
       <SourceChoice
         id="extensions"
-        label="Extension tools"
-        hint="The extensions whose tools the agent uses, by name."
+        label={t("agents.builder.extensionTools")}
+        hint={t("agents.builder.extensionHint")}
         named={tools.extensions}
         onChange={(extensions) => put({ extensions })}
       >
         {(named) => (
           <Input
-            aria-label="Extensions, by name"
+            aria-label={t("agents.builder.extensionAria")}
             defaultValue={named.join(", ")}
             onChange={(e) => put({ extensions: parseTools(e.target.value) })}
             placeholder="jira"
@@ -1196,10 +1824,12 @@ function ToolSources({ spec, set }: { spec: AgentSpec; set: (patch: Partial<Agen
       </SourceChoice>
       <SourceChoice
         id="web"
-        label="Web tools"
-        hint="The governed web tools: fetch and search."
+        label={t("agents.builder.webTools")}
+        hint={t("agents.builder.webHint")}
         named={tools.web}
-        onChange={(next) => put({ web: next as Array<"fetch" | "search"> | undefined })}
+        onChange={(next) =>
+          put({ web: next as Array<"fetch" | "search"> | undefined })
+        }
       >
         {() => (
           <div className="flex gap-4 text-sm">
@@ -1208,7 +1838,13 @@ function ToolSources({ spec, set }: { spec: AgentSpec; set: (patch: Partial<Agen
                 <input
                   type="checkbox"
                   checked={web.includes(name)}
-                  onChange={(e) => put({ web: e.target.checked ? [...web.filter((w) => w !== name), name] : web.filter((w) => w !== name) })}
+                  onChange={(e) =>
+                    put({
+                      web: e.target.checked
+                        ? [...web.filter((w) => w !== name), name]
+                        : web.filter((w) => w !== name),
+                    })
+                  }
                 />
                 {name}
               </label>
@@ -1235,21 +1871,30 @@ function WorkspaceSection({
   summary: string;
   defaultOpen: boolean;
 }) {
+  const { t } = useMessages();
   const choices: [Workspace | "default", string][] = [
-    ["default", `The default: ${WORKSPACE_LABELS.write}`],
-    ["none", WORKSPACE_LABELS.none],
-    ["read", WORKSPACE_LABELS.read],
-    ["write", WORKSPACE_LABELS.write],
+    [
+      "default",
+      t("agents.builder.defaultChoice", { label: workspaceLabel("write") }),
+    ],
+    ["none", workspaceLabel("none")],
+    ["read", workspaceLabel("read")],
+    ["write", workspaceLabel("write")],
   ];
   const current = spec.workspace ?? "default";
   return (
-    <Disclosure title="Workspace" summary={summary} defaultOpen={defaultOpen}>
+    <Disclosure
+      title={t("agents.definition.workspace")}
+      summary={summary}
+      defaultOpen={defaultOpen}
+    >
       <p className="text-xs text-ink-muted">
-        The repository comes from the project that runs the agent. With none, nothing is cloned and the repository&apos;s
-        host is not on the run&apos;s network; with read, the run clones it and may write only its deliverables.
+        {t("agents.builder.workspaceIntro")}
       </p>
       <fieldset className="space-y-1.5" data-testid="agent-workspace-mode">
-        <legend className="text-xs font-medium text-ink-muted">Repository</legend>
+        <legend className="text-xs font-medium text-ink-muted">
+          {t("agents.gate.repository")}
+        </legend>
         {choices.map(([value, label]) => (
           <label key={value} className="flex items-center gap-2 text-sm">
             <input
@@ -1257,7 +1902,9 @@ function WorkspaceSection({
               name="agent-workspace"
               value={value}
               checked={current === value}
-              onChange={() => set({ workspace: value === "default" ? null : value })}
+              onChange={() =>
+                set({ workspace: value === "default" ? null : value })
+              }
             />
             {label}
           </label>
@@ -1284,15 +1931,21 @@ function NetworkSection({
   summary: string;
   defaultOpen: boolean;
 }) {
+  const { t } = useMessages();
   const network = spec.network ?? {};
   // "Only these hosts" with nothing typed yet is `[]` on the wire, which reads as "No internet": the radio
   // remembers the choice until a host is named.
   const [listing, setListing] = useState(false);
-  const mode = listing && (network.domains ?? []).length === 0 ? "listed" : networkMode(spec.network);
+  const mode =
+    listing && (network.domains ?? []).length === 0
+      ? "listed"
+      : networkMode(spec.network);
   const [text, setText] = useState(() => (network.domains ?? []).join("\n"));
-  const patch = (next: AgentNetwork) => set({ network: { ...network, ...next } });
+  const patch = (next: AgentNetwork) =>
+    set({ network: { ...network, ...next } });
   const typed = parseHosts(text);
-  const flagged = mode === "listed" ? flaggedByCeiling(typed.hosts, ceiling) : [];
+  const flagged =
+    mode === "listed" ? flaggedByCeiling(typed.hosts, ceiling) : [];
   const choose = (value: "project" | "none" | "listed") => {
     setListing(value === "listed");
     if (value === "project") patch({ domains: null });
@@ -1300,28 +1953,41 @@ function NetworkSection({
     else patch({ domains: typed.hosts });
   };
   return (
-    <Disclosure title="Network access" summary={summary} defaultOpen={defaultOpen}>
+    <Disclosure
+      title={t("agents.definition.networkAccess")}
+      summary={summary}
+      defaultOpen={defaultOpen}
+    >
       <p className="text-xs text-ink-muted">
-        Which hosts a run of this agent may reach. It can only narrow the project&apos;s policy and the organisation&apos;s
-        network access, never widen them.
+        {t("agents.builder.networkIntro")}
       </p>
       <fieldset className="space-y-1.5" data-testid="agent-network-mode">
-        <legend className="text-xs font-medium text-ink-muted">Hosts</legend>
+        <legend className="text-xs font-medium text-ink-muted">
+          {t("agents.builder.hosts")}
+        </legend>
         {(
           [
-            ["project", "Same as the project's policy"],
-            ["none", "No internet"],
-            ["listed", "Only these hosts"],
+            ["project", "agents.builder.sameAsProject"],
+            ["none", "agents.builder.noInternet"],
+            ["listed", "agents.builder.onlyHosts"],
           ] as const
         ).map(([value, label]) => (
           <label key={value} className="flex items-center gap-2 text-sm">
-            <input type="radio" name="agent-network" checked={mode === value} onChange={() => choose(value)} />
-            {label}
+            <input
+              type="radio"
+              name="agent-network"
+              checked={mode === value}
+              onChange={() => choose(value)}
+            />
+            {t(label)}
           </label>
         ))}
       </fieldset>
       {mode === "listed" && (
-        <Field label="Allowed hosts" hint="One per line. A host name covers its subdomains; *.example.com covers the subdomains only.">
+        <Field
+          label={t("agents.builder.allowedHosts")}
+          hint={t("agents.builder.allowedHostsHint")}
+        >
           {(id) => (
             <Textarea
               id={id}
@@ -1336,46 +2002,73 @@ function NetworkSection({
           )}
         </Field>
       )}
-      {mode === "listed" && typed.hosts.length === 0 && typed.problems.length === 0 && (
-        <p className="text-xs text-ink-muted">Name at least one host: with none, the agent has no internet.</p>
-      )}
+      {mode === "listed" &&
+        typed.hosts.length === 0 &&
+        typed.problems.length === 0 && (
+          <p className="text-xs text-ink-muted">
+            {t("agents.builder.nameOneHost")}
+          </p>
+        )}
       {mode === "listed" && typed.problems.length > 0 && (
-        <ul className="list-disc pl-5 text-xs text-danger" data-testid="agent-network-problems">
+        <ul
+          className="list-disc pl-5 text-xs text-danger"
+          data-testid="agent-network-problems"
+        >
           {typed.problems.map((problem) => (
             <li key={problem}>{problem}</li>
           ))}
         </ul>
       )}
       {flagged.length > 0 && (
-        <ul className="list-disc pl-5 text-xs text-failed-ink" data-testid="agent-network-flagged">
+        <ul
+          className="list-disc pl-5 text-xs text-failed-ink"
+          data-testid="agent-network-flagged"
+        >
           {flagged.map((f) => (
             <li key={f.host}>
-              <span className="font-mono">{f.host}</span>: {f.reason} — the publication would be refused.
+              <span className="font-mono">{f.host}</span>: {f.reason}
+              {t("agents.builder.wouldBeRefused")}
             </li>
           ))}
         </ul>
       )}
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Requests per minute, per host" hint="Politeness: new connections a run opens to one host. Empty: the project's.">
+        <Field
+          label={t("agents.builder.perHost")}
+          hint={t("agents.builder.perHostHint")}
+        >
           {(id) => (
             <Input
               id={id}
               type="number"
               min={1}
               value={network.per_host_per_minute ?? ""}
-              onChange={(e) => patch({ per_host_per_minute: e.target.value ? Number(e.target.value) : null })}
+              onChange={(e) =>
+                patch({
+                  per_host_per_minute: e.target.value
+                    ? Number(e.target.value)
+                    : null,
+                })
+              }
             />
           )}
         </Field>
-        <Field label="Built-in web tools" hint="The agent CLI's own WebFetch and WebSearch. They only ever narrow: off here, off for this agent.">
+        <Field
+          label={t("agents.builder.builtinWeb")}
+          hint={t("agents.builder.builtinWebHint")}
+        >
           {(id) => (
             <Select
               id={id}
               value={network.builtin_web_tools === false ? "off" : ""}
-              onChange={(e) => patch({ builtin_web_tools: e.target.value === "off" ? false : null })}
+              onChange={(e) =>
+                patch({
+                  builtin_web_tools: e.target.value === "off" ? false : null,
+                })
+              }
             >
-              <option value="">As the policy says</option>
-              <option value="off">Off</option>
+              <option value="">{t("agents.builder.asPolicy")}</option>
+              <option value="off">{t("agents.builder.off")}</option>
             </Select>
           )}
         </Field>
@@ -1397,24 +2090,35 @@ function KnowledgeSection({
   summary: string;
   defaultOpen: boolean;
 }) {
+  const { t } = useMessages();
   const [adding, setAdding] = useState("");
   const read = spec.knowledge ?? [];
   return (
-    <Disclosure title="Knowledge" summary={summary} defaultOpen={defaultOpen}>
+    <Disclosure
+      title={t("agents.access.knowledge")}
+      summary={summary}
+      defaultOpen={defaultOpen}
+    >
       <div data-testid="version-bases" className="space-y-2">
         {read.length === 0 ? (
-          <p className="text-xs text-ink-muted">None — it reads no knowledge base.</p>
+          <p className="text-xs text-ink-muted">{t("agents.builder.noBase")}</p>
         ) : (
           <ul className="flex flex-wrap gap-2">
             {read.map((k) => (
-              <li key={k.slug} className="inline-flex items-center gap-1 rounded border border-line px-2 py-0.5 text-xs">
+              <li
+                key={k.slug}
+                className="inline-flex items-center gap-1 rounded border border-line px-2 py-0.5 text-xs"
+              >
                 <span className="font-mono">{k.slug}</span>
                 <button
                   type="button"
                   className="ml-1 text-ink-muted hover:text-ink"
-                  onClick={() => set({ knowledge: read.filter((c) => c.slug !== k.slug) })}
+                  onClick={() =>
+                    set({ knowledge: read.filter((c) => c.slug !== k.slug) })
+                  }
                 >
-                  Remove<span className="sr-only"> {k.slug}</span>
+                  {t("agents.memory.remove")}
+                  <span className="sr-only"> {k.slug}</span>
                 </button>
               </li>
             ))}
@@ -1422,7 +2126,9 @@ function KnowledgeSection({
         )}
         <div className="flex flex-wrap items-end gap-2">
           <label className="flex min-w-0 flex-col gap-1">
-            <span className="text-xs text-ink-muted">Add a knowledge base</span>
+            <span className="text-xs text-ink-muted">
+              {t("agents.builder.addBase")}
+            </span>
             <Select value={adding} onChange={(e) => setAdding(e.target.value)}>
               <option value="">—</option>
               {bases
@@ -1442,16 +2148,25 @@ function KnowledgeSection({
               setAdding("");
             }}
           >
-            Read it
+            {t("agents.builder.readIt")}
           </Button>
         </div>
-        {bases.length === 0 && <p className="text-xs text-ink-muted">No knowledge base in the organisation yet.</p>}
+        {bases.length === 0 && (
+          <p className="text-xs text-ink-muted">
+            {t("agents.builder.noBaseInOrg")}
+          </p>
+        )}
         <p className="text-xs text-ink-muted">
-          Not there?{" "}
-          <a href="/knowledge" target="_blank" rel="noreferrer" className="underline">
-            Create a knowledge base
+          {t("agents.builder.notThere")}{" "}
+          <a
+            href="/knowledge"
+            target="_blank"
+            rel="noreferrer"
+            className="underline"
+          >
+            {t("agents.builder.createBase")}
           </a>{" "}
-          (opens in a new tab), then come back.
+          {t("agents.builder.opensNewTab")}
         </p>
       </div>
     </Disclosure>
@@ -1474,92 +2189,149 @@ export function BuilderSummary({
   bases?: KnowledgeBase[];
   memories?: MemoryStore[];
 }) {
+  const { t } = useMessages();
   const bindings: Binding[] = effectiveBindings(spec);
   const model = models.find((m) => m.model_name === spec.model);
   const servers = spec.mcp_servers ?? [];
   return (
-    <section className="raised h-fit space-y-4 rounded-md border border-line p-4 text-sm" aria-label="What this version costs and allows" data-testid="what-it-allows">
-      <h3 className="text-sm font-semibold">What it costs and allows</h3>
+    <section
+      className="raised h-fit space-y-4 rounded-md border border-line p-4 text-sm"
+      aria-label={t("agents.builder.versionCosts")}
+      data-testid="what-it-allows"
+    >
+      <h3 className="text-sm font-semibold">{t("agents.builder.costsTab")}</h3>
       <div className="space-y-1">
-        <h4 className="text-xs font-medium text-ink-muted">Model</h4>
+        <h4 className="text-xs font-medium text-ink-muted">
+          {t("agents.builtin.model")}
+        </h4>
         {!spec.model ? (
-          <p>The project&apos;s profile for its role and size decides.</p>
+          <p>{t("agents.builder.profileDecides")}</p>
         ) : spec.model.startsWith("profile:") ? (
           <p>
-            <span className="font-mono">{spec.model}</span>: each project maps it to a model in its settings.
+            <span className="font-mono">{spec.model}</span>:{" "}
+            {t("agents.builder.eachProjectMaps")}
           </p>
         ) : model ? (
           <p>
             <span className="font-mono">{model.model_name}</span>:{" "}
-            {model.input_cost_per_1k != null ? `${usd(model.input_cost_per_1k)} in` : "?"} ·{" "}
-            {model.output_cost_per_1k != null ? `${usd(model.output_cost_per_1k)} out` : "?"} per 1,000 tokens
-            {model.priced_by === "override" ? " (the organisation's price)." : "."}
+            {model.input_cost_per_1k != null
+              ? t("agents.builder.priceIn", {
+                  usd: usd(model.input_cost_per_1k),
+                })
+              : "?"}{" "}
+            ·{" "}
+            {model.output_cost_per_1k != null
+              ? t("agents.builder.priceOut", {
+                  usd: usd(model.output_cost_per_1k),
+                })
+              : "?"}
+            {t("agents.builder.per1000")}
+            {model.priced_by === "override"
+              ? t("agents.builder.orgPrice")
+              : "."}
           </p>
         ) : (
           <p>
-            <span className="font-mono">{spec.model}</span>: disabled by the organisation, or not a model of the gateway — a run
-            would fail to resolve it, and a new version cannot name it.
+            <span className="font-mono">{spec.model}</span>:{" "}
+            {t("agents.builder.notAModel")}
           </p>
         )}
       </div>
       {spec.runtime?.kind === "code" && (
         <div className="space-y-1" data-testid="runtime-resolved">
-          <h4 className="text-xs font-medium text-ink-muted">Runtime</h4>
+          <h4 className="text-xs font-medium text-ink-muted">
+            {t("agents.definition.runtime")}
+          </h4>
           <p>
-            Your code runs in the image <span className="font-mono">{spec.runtime.image || "…"}</span>, started by the runner.
-            Tool calls and writes made through the SDK still ask the runner&apos;s guard first, and count as turns.
+            {t("agents.builder.codeRunsIn")}{" "}
+            <span className="font-mono">{spec.runtime.image || "…"}</span>
+            {t("agents.builder.codeRunsB")}
           </p>
         </div>
       )}
       <div className="space-y-1">
-        <h4 className="text-xs font-medium text-ink-muted">Spending</h4>
+        <h4 className="text-xs font-medium text-ink-muted">
+          {t("agents.builder.spending")}
+        </h4>
         <p>
-          {spec.budget?.run_usd != null ? `A run stops at ${usd(spec.budget.run_usd)}` : "A run stops at the project's budget for its role"}
+          {spec.budget?.run_usd != null
+            ? t("agents.builder.runStops", { usd: usd(spec.budget.run_usd) })
+            : t("agents.builder.runStopsProject")}
           {spec.budget?.daily_usd != null
-            ? `; no new run once ${usd(spec.budget.daily_usd)} is spent in a day.`
-            : "; no daily cap of its own."}
+            ? t("agents.builder.dailyCap", { usd: usd(spec.budget.daily_usd) })
+            : t("agents.builder.noDailyCap")}
           {spec.budget?.monthly_usd != null
-            ? ` Alerts at 50, 80 and 100 % of ${usd(spec.budget.monthly_usd)} a month; suspended at 100 %.`
+            ? t("agents.builder.monthlyAlerts", {
+                usd: usd(spec.budget.monthly_usd),
+              })
             : ""}
         </p>
         <p>
-          {spec.limits?.max_turns != null ? `${spec.limits.max_turns} turns` : "The role's turns"},{" "}
-          {spec.limits?.max_minutes != null ? `${spec.limits.max_minutes} minutes` : "the role's minutes"} at most. A project
-          may only tighten these.
+          {spec.limits?.max_turns != null
+            ? t("agents.builder.turns", { count: spec.limits.max_turns })
+            : t("agents.builder.roleTurns")}
+          ,{" "}
+          {spec.limits?.max_minutes != null
+            ? t("agents.builder.minutes", { count: spec.limits.max_minutes })
+            : t("agents.builder.roleMinutes")}{" "}
+          {t("agents.builder.atMost")}
         </p>
       </div>
       <div className="space-y-1">
-        <h4 className="text-xs font-medium text-ink-muted">Skills</h4>
+        <h4 className="text-xs font-medium text-ink-muted">
+          {t("agents.composition.skills")}
+        </h4>
         <p>
           {(spec.skills ?? []).length === 0
-            ? "None."
-            : `${(spec.skills ?? []).length} skill(s), laid where its backend reads them and checked against their digest.`}
+            ? t("agents.access.none")
+            : t("agents.builder.skillsLaid", {
+                count: (spec.skills ?? []).length,
+              })}
         </p>
         {(spec.skills ?? []).some((s) => {
           const found = library.find((l) => l.slug === s.slug);
           return found && !skillUsable(found);
-        }) && <p className="text-failed-ink">A skill it carries is not usable: the run would stop.</p>}
+        }) && (
+          <p className="text-failed-ink">{t("agents.builder.skillUnusable")}</p>
+        )}
       </div>
       <div className="space-y-1" data-testid="resolved-tools">
-        <h4 className="text-xs font-medium text-ink-muted">Tools</h4>
+        <h4 className="text-xs font-medium text-ink-muted">
+          {t("agents.mcpClients.tools")}
+        </h4>
         {servers.length === 0 ? (
-          <p>No MCP server of its own: the tools the platform gives a run of its project.</p>
+          <p>{t("agents.builder.noServer")}</p>
         ) : (
           servers.map((server) => {
-            const connector = connectors.find((c) => c.name === server.connector);
-            const reached = reachedOperations(connector, grantNames(server.tools));
+            const connector = connectors.find(
+              (c) => c.name === server.connector,
+            );
+            const reached = reachedOperations(
+              connector,
+              grantNames(server.tools),
+            );
             return (
               <div key={server.connector}>
                 <p className="font-mono text-xs">{server.connector}</p>
                 {reached.length === 0 ? (
-                  <p className="text-xs text-ink-muted">No operation matches its patterns.</p>
+                  <p className="text-xs text-ink-muted">
+                    {t("agents.builder.noOperation")}
+                  </p>
                 ) : (
                   <ul className="text-xs">
                     {reached.map((op) => (
                       <li key={op.name}>
                         <span className="font-mono">{op.name}</span> —{" "}
-                        {op.policy === "allowed" ? "called freely" : op.policy === "approval" ? "each call asks a person" : "refused"}
-                        {op.price_usd ? `, ${usd(op.price_usd)} a call` : ""}
+                        {op.policy === "allowed"
+                          ? t("agents.builder.calledFreely")
+                          : op.policy === "approval"
+                            ? t("agents.builder.asksPerson")
+                            : t("agents.common.refusedLower")}
+                        {op.price_usd
+                          ? t("agents.builder.aCall", {
+                              usd: usd(op.price_usd),
+                            })
+                          : ""}
                       </li>
                     ))}
                   </ul>
@@ -1569,14 +2341,15 @@ export function BuilderSummary({
           })
         )}
         <p className="text-xs text-ink-muted">
-          At run time the broker intersects these with the project&apos;s grants (a project only tightens) and, for an
-          external agent, with its human&apos;s rights.
+          {t("agents.builder.brokerNote")}
         </p>
       </div>
       <div className="space-y-1" data-testid="resolved-knowledge">
-        <h4 className="text-xs font-medium text-ink-muted">Knowledge</h4>
+        <h4 className="text-xs font-medium text-ink-muted">
+          {t("agents.access.knowledge")}
+        </h4>
         {(spec.knowledge ?? []).length === 0 ? (
-          <p>None.</p>
+          <p>{t("agents.access.none")}</p>
         ) : (
           <ul className="text-xs">
             {(spec.knowledge ?? []).map((k) => {
@@ -1585,33 +2358,47 @@ export function BuilderSummary({
                 <li key={k.slug}>
                   <span className="font-mono">{k.slug}</span> —{" "}
                   {!base
-                    ? "not a base of the organisation: a run would stop."
-                    : `${base.serving_mode === "index" ? "searched with knowledge_search" : "laid read-only in the workspace"}; served to ${servedTo(base)}.`}
+                    ? t("agents.builder.notABase")
+                    : t("agents.builder.servedLine", {
+                        how:
+                          base.serving_mode === "index"
+                            ? t("agents.builder.searchedWith")
+                            : t("agents.builder.laidReadOnly"),
+                        to: servedTo(base, t),
+                      })}
                 </li>
               );
             })}
           </ul>
         )}
         {(spec.knowledge ?? []).length > 0 && (
-          <p className="text-xs text-ink-muted">A run in a project a base is not served to stops before it starts.</p>
+          <p className="text-xs text-ink-muted">
+            {t("agents.builder.notServed")}
+          </p>
         )}
       </div>
       <div className="space-y-1">
-        <h4 className="text-xs font-medium text-ink-muted">Memory</h4>
+        <h4 className="text-xs font-medium text-ink-muted">
+          {t("agents.builtin.memory")}
+        </h4>
         <div data-testid="resolved-memory">
           {bindings.length === 0 ? (
-            <p>No memory: a run neither reads nor writes what earlier runs learnt.</p>
+            <p>{t("agents.builder.noMemory")}</p>
           ) : (
             <>
               <ol className="list-decimal space-y-0.5 pl-5 text-xs">
                 {bindings.map((b) => (
                   <li key={labelOf(b)}>
-                    {describe(b, memories)} — {b.mode === "write" ? "read and written" : "read"}
+                    {describe(b, memories)} —{" "}
+                    {b.mode === "write"
+                      ? t("agents.definition.readWritten")
+                      : t("agents.definition.readOnly")}
                   </li>
                 ))}
               </ol>
               <p className="mt-1 text-xs text-ink-muted">
-                In this order: the earlier memory wins a subject two share. It {writesTo(bindings, memories)}.
+                {t("agents.builder.inThisOrder")} It{" "}
+                {writesTo(bindings, memories)}.
               </p>
             </>
           )}

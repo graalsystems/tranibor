@@ -5,6 +5,7 @@ import { MemberLinkedAccounts } from "@/components/accounts/member-linked-accoun
 import { peopleOf } from "@/components/members";
 import { MembersTable } from "@/components/members-table";
 import { Card } from "@/components/ui";
+import { useMessages } from "@/lib/i18n";
 import { useMemberPages } from "@/lib/member-pages";
 import { useSession } from "@/lib/session";
 
@@ -16,17 +17,23 @@ import { useSession } from "@/lib/session";
  */
 export default function MembersPage() {
   const { me, org } = useSession();
-  const orgAdmin = (me?.memberships ?? []).some((m) => m.org === org && !m.project_slug && m.role === "org_admin");
+  const { t } = useMessages();
+  const orgAdmin = (me?.memberships ?? []).some(
+    (m) => m.org === org && !m.project_slug && m.role === "org_admin",
+  );
   const members = useMemberPages(org, { enabled: orgAdmin });
   const people = peopleOf(members.rows).filter((p) => p.userId);
   return (
     <div className="space-y-4">
       <MembersTable />
       {orgAdmin && people.length > 0 && (
-        <Card title="Linked accounts">
+        <Card title={t("admin.accounts.title")}>
           <ul className="space-y-4">
             {people.map((person) => (
-              <li key={person.userId} data-testid={`linked-accounts-${person.email}`}>
+              <li
+                key={person.userId}
+                data-testid={`linked-accounts-${person.email}`}
+              >
                 <p className="mb-1 font-medium">{person.email}</p>
                 <MemberLinkedAccounts org={org} userId={person.userId} />
               </li>

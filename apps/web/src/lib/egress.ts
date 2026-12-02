@@ -7,16 +7,28 @@
  * `withEgress` gesture live in `components/egress/`.
  */
 import { ApiError } from "./api";
+import { tl, type MessageKey } from "./i18n";
 import type { EgressOverview, EgressRule, EgressVerdict } from "./types";
 
 export type Family = EgressVerdict["used_by"];
 
-/** The pod family that makes the call, in the words a person uses. */
+/** The pod family that makes the call, in the words a person uses. English: `familyLabel(family)` follows the locale. */
 export const FAMILY_LABEL: Record<Family, string> = {
   api: "the API",
   workers: "the workers",
   runners: "agent pods",
 };
+
+const FAMILY_KEYS: Record<Family, MessageKey> = {
+  api: "lib.egress.family.api",
+  workers: "lib.egress.family.workers",
+  runners: "lib.egress.family.runners",
+};
+
+/** `FAMILY_LABEL[family]` in the rendered locale. */
+export function familyLabel(family: Family): string {
+  return tl(FAMILY_KEYS[family]);
+}
 
 /** The verdicts a 409 `egress_required` carries, or `null` for any other error. */
 export function egressRequired(error: unknown): EgressVerdict[] | null {
@@ -31,20 +43,22 @@ export function hostLabel(verdict: Pick<EgressVerdict, "host" | "port">): string
 
 /** "This organisation": `allowed`, `requested by X on D`, or `not allowed`. */
 export function orgLine(verdict: EgressVerdict): string {
-  if (verdict.org === "allowed") return "allowed";
+  if (verdict.org === "allowed") return tl("lib.egress.org.allowed");
   if (verdict.org === "requested") {
-    const by = verdict.requested_by ? ` by ${verdict.requested_by}` : "";
-    const on = verdict.requested_at ? ` on ${new Date(verdict.requested_at).toISOString().slice(0, 10)}` : "";
-    return `requested${by}${on}, waiting for an administrator`;
+    const by = verdict.requested_by ? tl("lib.egress.org.by", { who: verdict.requested_by }) : "";
+    const on = verdict.requested_at
+      ? tl("lib.egress.org.on", { date: new Date(verdict.requested_at).toISOString().slice(0, 10) })
+      : "";
+    return tl("lib.egress.org.requested", { by, on });
   }
-  return "not allowed";
+  return tl("lib.egress.org.notAllowed");
 }
 
 /** "The platform's network", as this deployment declares it. */
 export function ceilingLine(verdict: EgressVerdict): string {
-  if (verdict.ceiling === "open") return "declared open";
-  if (verdict.ceiling === "outside") return "outside the declared ceiling";
-  return "not declared by this deployment";
+  if (verdict.ceiling === "open") return tl("lib.egress.ceiling.open");
+  if (verdict.ceiling === "outside") return tl("lib.egress.ceiling.outside");
+  return tl("lib.egress.ceiling.undeclared");
 }
 
 /** Whether a host needs a change the platform team makes (the app cannot). */

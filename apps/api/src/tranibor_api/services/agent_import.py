@@ -145,7 +145,7 @@ def _parse(relative: str, data: bytes) -> Any:
 
 
 def _mapping(value: Any) -> dict[str, Any]:
-    """A YAML mapping, or an empty one: what the declaration's sections read when absent or malformed."""
+    """`value` when it is a mapping, else an empty one: a missing or malformed section reads as empty."""
     return value if isinstance(value, dict) else {}
 
 
@@ -186,10 +186,11 @@ def declared_agent(relative: str, data: bytes) -> ImportItem | None:
         item.problem = "`purpose.instructions` is missing"
         return item
     item.ignored = sorted(key for key in COMPUTED if key in doc or key in identity)
-    listed = doc.get("tools")
-    tools: list[Any] = listed if isinstance(listed, list) else []
-    names = {t.get("name") if isinstance(t, dict) else t for t in tools if isinstance(t, (str, dict))}
-    named = sorted(name for name in names if isinstance(name, str))
+    tools: list[Any] = doc["tools"] if isinstance(doc.get("tools"), list) else []
+    names: set[Any] = {
+        t.get("name") if isinstance(t, dict) else t for t in tools if isinstance(t, str | dict)
+    }
+    named = sorted(names - {None})
     item.notes = [
         f"names the tool `{t}`: it stays closed until the organisation offers and grants it" for t in named
     ]

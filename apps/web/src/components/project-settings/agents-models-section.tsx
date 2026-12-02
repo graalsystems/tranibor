@@ -4,50 +4,96 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { EvalMatrixTable } from "@/components/eval-matrix";
-import { SettingsSection, useSectionWrites } from "@/components/project-settings/section";
-import { Button, Card, Disclosure, Empty, ErrorNote, ReadState, Field, Input, Select } from "@/components/ui";
+import {
+  SettingsSection,
+  useSectionWrites,
+} from "@/components/project-settings/section";
+import {
+  Button,
+  Card,
+  Disclosure,
+  Empty,
+  ErrorNote,
+  ReadState,
+  Field,
+  Input,
+  Select,
+} from "@/components/ui";
 import { api } from "@/lib/api";
-import { useProjectConfigPatch, type ProjectConfigValue } from "@/lib/project-config";
+import {
+  useProjectConfigPatch,
+  type ProjectConfigValue,
+} from "@/lib/project-config";
 import { useSession } from "@/lib/session";
 import { usableModels } from "@/lib/usable-models";
 import type { AgentBackendInfo, ProjectDto, ProjectModels } from "@/lib/types";
+import { translate, useMessages, type MessageKey } from "@/lib/i18n";
+
+type Translate = (
+  key: MessageKey,
+  values?: Record<string, string | number>,
+) => string;
+const english: Translate = (key, values) => translate("en", key, values);
 
 const PROFILES = ["standard", "strong", "cheap", "by_size"];
 
 /** The models the project's agents call, and the combinations the nightly evals have validated. */
 export function AgentsModelsSection({ slug }: { slug: string }) {
   const { org } = useSession();
-  const matrix = useQuery({ queryKey: ["matrix", slug], queryFn: () => api.modelMatrix(slug) });
-  const models = useQuery({ queryKey: ["models", slug], queryFn: () => api.models(slug) });
+  const { t } = useMessages();
+  const matrix = useQuery({
+    queryKey: ["matrix", slug],
+    queryFn: () => api.modelMatrix(slug),
+  });
+  const models = useQuery({
+    queryKey: ["models", slug],
+    queryFn: () => api.models(slug),
+  });
   // The models the organisation lets agents use (`/admin/models`, ADR 0060), the gateway's list when it has none.
-  const platformModels = useQuery({ queryKey: ["usable-models", org], queryFn: () => usableModels(org, { usage: "agent" }) });
+  const platformModels = useQuery({
+    queryKey: ["usable-models", org],
+    queryFn: () => usableModels(org, { usage: "agent" }),
+  });
   const { faire, notice } = useSectionWrites(slug);
   return (
     <SettingsSection
       id="agents-models"
-      title="Agents & models"
-      lead="Which model each profile calls. The agent runtime itself is a connector, in Connections."
+      title={t("project.agentsModels.title")}
+      lead={t("project.agentsModels.lead")}
     >
       {notice}
       <BackendCard slug={slug} />
-      <Card title="Model profiles">
+      <Card title={t("project.agentsModels.profilesCard")}>
         <ModelsEditor
           models={models.data}
           disponibles={(platformModels.data ?? []).map((m) => m.model_name)}
-          onSave={(body) => faire(() => api.putModels(slug, body), "Profiles saved", ["models", "matrix"])}
+          onSave={(body) =>
+            faire(
+              () => api.putModels(slug, body),
+              t("project.agentsModels.profilesSaved"),
+              ["models", "matrix"],
+            )
+          }
         />
       </Card>
       <Disclosure
-        title="Evaluated combinations"
-        summary={`${(matrix.data?.entries ?? []).length} published by the nightly evals`}
+        title={t("project.agentsModels.evaluated")}
+        summary={t("project.agentsModels.publishedCount", {
+          count: (matrix.data?.entries ?? []).length,
+        })}
       >
         <div className="space-y-2 p-4 pt-0">
           <p className="text-sm text-ink-muted">
-            Published by the nightly evals: an unvalidated combination is refused on save.
+            {t("project.agentsModels.published")}
           </p>
           <EvalMatrixTable entries={matrix.data?.entries ?? []} />
-          <ReadState lecture={matrix} quoi="the eval matrix" />
-          {matrix.data && (matrix.data.entries ?? []).length === 0 && <Empty>No eval published yet</Empty>}
+          <ReadState
+            lecture={matrix}
+            quoi={t("project.agentsModels.readMatrix")}
+          />
+          {matrix.data && (matrix.data.entries ?? []).length === 0 && (
+            <Empty>{t("project.agentsModels.noEval")}</Empty>
+          )}
         </div>
       </Disclosure>
     </SettingsSection>
@@ -63,15 +109,25 @@ function ModelsEditor({
   disponibles: string[];
   onSave: (body: ProjectModels) => Promise<void>;
 }) {
+  const { t } = useMessages();
   const [profils, setProfils] = useState<Record<string, string>>({});
   const [seeded, setSeeded] = useState<ProjectModels | null>(null);
   const [allowUnvalidated, setAllowUnvalidated] = useState(false);
   if (models && models !== seeded) {
     setSeeded(models);
-    setProfils(Object.fromEntries(Object.entries(models.profiles ?? {}).map(([k, v]) => [k, v.litellm_model])));
+    setProfils(
+      Object.fromEntries(
+        Object.entries(models.profiles ?? {}).map(([k, v]) => [
+          k,
+          v.litellm_model,
+        ]),
+      ),
+    );
     setAllowUnvalidated(models.allow_unvalidated ?? false);
   }
-  const options = Array.from(new Set([...disponibles, ...Object.values(profils)])).filter(Boolean);
+  const options = Array.from(
+    new Set([...disponibles, ...Object.values(profils)]),
+  ).filter(Boolean);
   return (
     <div className="space-y-2 text-sm">
       {PROFILES.map((profil) => (
@@ -80,8 +136,16 @@ function ModelsEditor({
           <Input
             list="modeles-disponibles"
             value={profils[profil] ?? ""}
-            placeholder={models?.inherited?.[profil] ? `Inherited: ${models.inherited[profil]}` : "platform/standard"}
-            onChange={(event) => setProfils((p) => ({ ...p, [profil]: event.target.value }))}
+            placeholder={
+              models?.inherited?.[profil]
+                ? t("project.agentsModels.inherited", {
+                    model: models.inherited[profil],
+                  })
+                : "platform/standard"
+            }
+            onChange={(event) =>
+              setProfils((p) => ({ ...p, [profil]: event.target.value }))
+            }
             className="w-64 min-w-0 font-mono"
           />
         </label>
@@ -92,8 +156,12 @@ function ModelsEditor({
         ))}
       </datalist>
       <label className="flex items-center gap-2 text-xs text-ink-muted">
-        <input type="checkbox" checked={allowUnvalidated} onChange={(e) => setAllowUnvalidated(e.target.checked)} />
-        Accept a backend × model combination not validated by the evals
+        <input
+          type="checkbox"
+          checked={allowUnvalidated}
+          onChange={(e) => setAllowUnvalidated(e.target.checked)}
+        />
+        {t("project.agentsModels.allowUnvalidated")}
       </label>
       <div className="flex justify-end">
         <Button
@@ -103,14 +171,17 @@ function ModelsEditor({
               profiles: Object.fromEntries(
                 Object.entries(profils)
                   .filter(([, v]) => v)
-                  .map(([k, v]) => [k, { litellm_model: v, params: {}, max_turns_factor: 1 }]),
+                  .map(([k, v]) => [
+                    k,
+                    { litellm_model: v, params: {}, max_turns_factor: 1 },
+                  ]),
               ),
               allow_unvalidated: allowUnvalidated,
               inherited: {},
             })
           }
         >
-          Save the profiles
+          {t("project.agentsModels.saveProfiles")}
         </Button>
       </div>
     </div>
@@ -123,21 +194,34 @@ export function usableBackends(backends: AgentBackendInfo[]): string[] {
 }
 
 /** Why a default/allowed pair cannot be saved, or null. */
-export function backendProblem(defaultBackend: string, allowed: string[]): string | null {
-  if (allowed.length > 0 && !allowed.includes(defaultBackend)) return "The default backend must be one of the allowed ones.";
+export function backendProblem(
+  defaultBackend: string,
+  allowed: string[],
+  t: Translate = english,
+): string | null {
+  if (allowed.length > 0 && !allowed.includes(defaultBackend))
+    return t("project.agentsModels.backendProblem");
   return null;
 }
 
 function BackendCard({ slug }: { slug: string }) {
-  const project = useQuery({ queryKey: ["project", slug], queryFn: () => api.project(slug) });
-  const backends = useQuery({ queryKey: ["backends"], queryFn: () => api.backends() });
+  const project = useQuery({
+    queryKey: ["project", slug],
+    queryFn: () => api.project(slug),
+  });
+  const backends = useQuery({
+    queryKey: ["backends"],
+    queryFn: () => api.backends(),
+  });
   // Above the form a save re-seeds, so that its "saved" line survives the remount.
   const saving = useProjectConfigPatch(slug);
   if (!project.data) return null;
   return (
     <BackendForm
       saving={saving}
-      key={JSON.stringify((project.data.config as ProjectConfigValue).agent ?? {})}
+      key={JSON.stringify(
+        (project.data.config as ProjectConfigValue).agent ?? {},
+      )}
       project={project.data}
       backends={backends.data ?? []}
       loading={backends.isLoading}
@@ -159,44 +243,75 @@ function BackendForm({
   failed: string | null;
   saving: ReturnType<typeof useProjectConfigPatch>;
 }) {
+  const { t } = useMessages();
   const agent = (project.config as ProjectConfigValue).agent ?? {};
   const { patch, pending, message, error } = saving;
-  const [defaultBackend, setDefaultBackend] = useState(agent.default_backend ?? "claude-code");
-  const [allowed, setAllowed] = useState<string[]>(agent.allowed_backends ?? []);
+  const [defaultBackend, setDefaultBackend] = useState(
+    agent.default_backend ?? "claude-code",
+  );
+  const [allowed, setAllowed] = useState<string[]>(
+    agent.allowed_backends ?? [],
+  );
   const usable = usableBackends(backends);
   const options = Array.from(new Set([...usable, defaultBackend]));
-  const problem = backendProblem(defaultBackend, allowed);
+  const problem = backendProblem(defaultBackend, allowed, t);
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        void patch((latest) => ({ agent: { ...latest.agent, default_backend: defaultBackend, allowed_backends: allowed } }), {
-          saved: "Backend saved",
-        });
+        void patch(
+          (latest) => ({
+            agent: {
+              ...latest.agent,
+              default_backend: defaultBackend,
+              allowed_backends: allowed,
+            },
+          }),
+          {
+            saved: t("project.agentsModels.backendSaved"),
+          },
+        );
       }}
     >
-      <Card title="Agent backend">
+      <Card title={t("project.agentsModels.backendCard")}>
         <div className="grid gap-3 md:grid-cols-2">
-          <Field label="Default backend" hint="The backends this deployment runs. The runtime itself is a connector.">
+          <Field
+            label={t("project.agentsModels.defaultBackend")}
+            hint={t("project.agentsModels.defaultBackendHint")}
+          >
             {(p) => (
-              <Select {...p} value={defaultBackend} onChange={(e) => setDefaultBackend(e.target.value)}>
+              <Select
+                {...p}
+                value={defaultBackend}
+                onChange={(e) => setDefaultBackend(e.target.value)}
+              >
                 {options.map((name) => (
                   <option key={name} value={name}>
                     {name}
-                    {usable.includes(name) || loading ? "" : " (not run by this deployment)"}
+                    {usable.includes(name) || loading
+                      ? ""
+                      : t("project.agentsModels.notRun")}
                   </option>
                 ))}
               </Select>
             )}
           </Field>
           <fieldset className="space-y-1">
-            <legend className="text-xs text-ink-muted">Allowed backends (none ticked: the deployment&apos;s list)</legend>
+            <legend className="text-xs text-ink-muted">
+              {t("project.agentsModels.allowed")}
+            </legend>
             {usable.map((name) => (
               <label key={name} className="flex items-center gap-2 text-sm">
                 <input
                   type="checkbox"
                   checked={allowed.includes(name)}
-                  onChange={(e) => setAllowed(e.target.checked ? [...allowed, name] : allowed.filter((n) => n !== name))}
+                  onChange={(e) =>
+                    setAllowed(
+                      e.target.checked
+                        ? [...allowed, name]
+                        : allowed.filter((n) => n !== name),
+                    )
+                  }
                 />
                 {name}
               </label>
@@ -212,8 +327,12 @@ function BackendForm({
             </p>
           )}
           {error && <ErrorNote>{error}</ErrorNote>}
-          <Button tone="primary" type="submit" disabled={pending || problem !== null}>
-            Save backend
+          <Button
+            tone="primary"
+            type="submit"
+            disabled={pending || problem !== null}
+          >
+            {t("project.agentsModels.saveBackend")}
           </Button>
         </div>
       </Card>

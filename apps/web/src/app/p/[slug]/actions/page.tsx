@@ -9,6 +9,7 @@ import { ImportedBadge } from "@/components/imported-badge";
 import { Button, Card, Empty, ErrorNote } from "@/components/ui";
 import { api } from "@/lib/api";
 import { relative } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 
 /** The project's governed actions: proposed, decided, executed, and what has been undone. */
 export default function ProjectActionsPage({
@@ -17,6 +18,7 @@ export default function ProjectActionsPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = use(params);
+  const { t } = useMessages();
   const actions = useInfiniteQuery({
     queryKey: ["actions", slug],
     queryFn: ({ pageParam }) =>
@@ -28,22 +30,30 @@ export default function ProjectActionsPage({
   const rows = actions.data?.pages.flatMap((page) => page.items);
   if (actions.error) return <ErrorNote>{String(actions.error)}</ErrorNote>;
   return (
-    <Card title="Governed actions">
+    <Card title={t("project.actions.title")}>
       {!actions.data ? (
-        <p className="text-sm text-ink-muted">Reading…</p>
+        <p className="text-sm text-ink-muted">{t("project.actions.reading")}</p>
       ) : rows?.length === 0 ? (
-        <Empty title="No action yet">
-          A tool under approval, or a step that writes elsewhere, proposes one.
+        <Empty title={t("project.actions.noneTitle")}>
+          {t("project.actions.none")}
         </Empty>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm" data-testid="actions">
             <thead className="text-left text-xs text-ink-muted">
               <tr>
-                <th className="py-1 font-normal">Action</th>
-                <th className="py-1 font-normal">Status</th>
-                <th className="py-1 font-normal">Proposed by</th>
-                <th className="py-1 font-normal">Effects</th>
+                <th className="py-1 font-normal">
+                  {t("project.actions.action")}
+                </th>
+                <th className="py-1 font-normal">
+                  {t("project.actions.status")}
+                </th>
+                <th className="py-1 font-normal">
+                  {t("project.actions.proposedBy")}
+                </th>
+                <th className="py-1 font-normal">
+                  {t("project.actions.effects")}
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -67,13 +77,14 @@ export default function ProjectActionsPage({
                   <td>
                     <Status statut={action.status} />
                   </td>
-                  <td className="text-xs">{propose(action.proposed_by)}</td>
+                  <td className="text-xs">{propose(action.proposed_by, t)}</td>
                   <td className="text-xs text-ink-muted">
-                    {
-                      (action.journal ?? []).filter((e) => e.status === "done")
-                        .length
-                    }
-                    /{(action.effects ?? []).length} done
+                    {t("project.actions.done", {
+                      done: (action.journal ?? []).filter(
+                        (e) => e.status === "done",
+                      ).length,
+                      total: (action.effects ?? []).length,
+                    })}
                   </td>
                 </tr>
               ))}
@@ -86,7 +97,7 @@ export default function ProjectActionsPage({
                 onClick={() => void actions.fetchNextPage()}
                 disabled={actions.isFetchingNextPage}
               >
-                More
+                {t("project.actions.more")}
               </Button>
             </div>
           )}

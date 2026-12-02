@@ -7,6 +7,7 @@
  * The server stays the judge: it validates the whole policy on save and clamps it under the ceiling.
  */
 import { parser } from "@lezer/yaml";
+import { tl } from "./i18n";
 
 type SyntaxNode = ReturnType<typeof parser.parse>["topNode"];
 
@@ -92,15 +93,15 @@ function parse(text: string): { mapping: SyntaxNode | null; problem: string | nu
       if (node.type.isError) broken = true;
     },
   });
-  if (broken) return { mapping: null, problem: "the policy YAML does not parse: fix it in the Policy editor first" };
+  if (broken) return { mapping: null, problem: tl("lib.policyNetwork.unparsable") };
   const documents = tree.topNode.getChildren("Document");
-  if (documents.length > 1) return { mapping: null, problem: "the policy holds several YAML documents: edit it in the Policy editor" };
+  if (documents.length > 1) return { mapping: null, problem: tl("lib.policyNetwork.severalDocuments") };
   const document = documents[0];
   if (!document) return { mapping: null, problem: null };
   const mapping = document.getChild("BlockMapping");
   if (!mapping) {
     const other = document.firstChild && !PUNCTUATION.has(document.firstChild.name);
-    return { mapping: null, problem: other ? "the policy is not a YAML mapping: edit it in the Policy editor" : null };
+    return { mapping: null, problem: other ? tl("lib.policyNetwork.notAMapping") : null };
   }
   return { mapping, problem: null };
 }
@@ -191,7 +192,7 @@ export function withSandboxNetwork(text: string, network: SandboxNetwork): Writt
   }
   const back = readSandboxNetwork(yaml);
   if (back === null || JSON.stringify(normalised(back)) !== JSON.stringify(normalised(network))) {
-    return { ok: false, reason: "the network could not be written into this policy: edit `sandbox.network` in the Policy editor" };
+    return { ok: false, reason: tl("lib.policyNetwork.notWritten") };
   }
   return { ok: true, yaml };
 }

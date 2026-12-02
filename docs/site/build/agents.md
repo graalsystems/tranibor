@@ -315,6 +315,7 @@ operator gave. The platform's conformance suite checks a code agent the same way
 
 ## Go further
 
+- [Agents at work, end to end](agents-at-work.md): model, effort, permissions, import and capability requests.
 - [Tools and network](tools.md): what an agent may call and reach.
 - [Package agents as a plugin](plugins.md), to install them in other organisations.
 - [Workflow YAML reference](../reference/workflow-yaml.md): every key of a step.
