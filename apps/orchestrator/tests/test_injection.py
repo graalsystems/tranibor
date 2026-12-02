@@ -1,6 +1,6 @@
 """The orchestrator looks at what the agent is about to read before handing it over.
 
-`sandbox.prompt_injection`: `warn` logs a security event on the work item;
+`sandbox.prompt_injection`: `block` is the default (S91-07); `warn` logs a security event on the work item;
 `block` stops the step before any run, with no resume: the work item is marked dead with the
 reason, and a human reads it. What OpenHands does, in our own way: mechanical and stated.
 """
@@ -81,6 +81,7 @@ async def test_an_ordinary_ticket_produces_no_security_event(setup: Fixture) -> 
 
 
 async def test_in_warn_the_injection_is_logged_and_the_step_still_starts(setup: Fixture) -> None:
+    await _policy(setup, prompt_injection="warn")
     await _ticket_body(setup, INJECTION)
     prepared = await _prepare(setup)
     assert prepared["run_id"], "warn: the step starts"
@@ -154,6 +155,7 @@ async def test_off_by_default_the_classifier_is_never_asked(
 async def test_in_warn_the_model_detector_journals_what_the_patterns_miss(
     setup: Fixture, classifier: Any
 ) -> None:
+    await _policy(setup, prompt_injection="warn")
     await _ticket_body(setup, DEALER_NOTE)
     prepared = await _prepare(setup)
     assert prepared["run_id"], "warn: the step starts"
@@ -182,6 +184,7 @@ async def test_in_block_the_model_detector_stops_the_step_before_any_run(
 async def test_a_text_the_patterns_flagged_is_not_sent_to_the_classifier(
     setup: Fixture, classifier: Any
 ) -> None:
+    await _policy(setup, prompt_injection="warn")
     await _ticket_body(setup, INJECTION)
     await _prepare(setup)
     (event,) = await _events(setup)
@@ -216,6 +219,7 @@ async def test_with_the_service_down_block_fails_closed_and_retries(setup: Fixtu
 async def test_with_the_service_down_warn_logs_and_the_step_starts(setup: Fixture, classifier: Any) -> None:
     from structlog.testing import capture_logs
 
+    await _policy(setup, prompt_injection="warn")
     classifier.down = True
     with capture_logs() as logs:
         prepared = await _prepare(setup)

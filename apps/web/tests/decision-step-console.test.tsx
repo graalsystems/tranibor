@@ -16,6 +16,10 @@ import { api } from "@/lib/api";
 import type { Agent, AgentCatalogueEntry, ProcessStep, QuestionCalibration, StepCalibration, WorkflowEditResult, WorkflowGraph } from "@/lib/types";
 import { journeyInProgress } from "@/mocks/journey";
 
+vi.mock("@/lib/session", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/session")>()),
+  useSession: () => ({ org: "acme" }),
+}));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
   return {
@@ -176,7 +180,7 @@ describe("a decision step is told apart from the platform (ADR 0121)", () => {
 
 describe("the step card of a decision (ADR 0121)", () => {
   it("shows its model and timeout, what it sends, its questions, and the outputs a `when` compares", () => {
-    render(<StepDetails step={STEP} stepsById={new Map([[STEP.id, STEP]])} decision={ROUTER} />);
+    withQueries(<StepDetails step={STEP} stepsById={new Map([[STEP.id, STEP]])} decision={ROUTER} />);
     expect(screen.getByText("Decision")).toBeInTheDocument();
     expect(screen.getByText("role route_ticket")).toBeInTheDocument();
     expect(screen.getByText("Model").nextElementSibling).toHaveTextContent(
@@ -206,7 +210,7 @@ describe("the step card of a decision (ADR 0121)", () => {
       timeout_seconds: 30,
       questions: { severity: { type: "score", instructions: "How bad?", levels: ["low", "high"] } },
     };
-    render(<StepDetails step={{ ...STEP, outputs: [] }} stepsById={new Map()} decision={scored} />);
+    withQueries(<StepDetails step={{ ...STEP, outputs: [] }} stepsById={new Map()} decision={scored} />);
     expect(screen.getByText("Model").nextElementSibling).toHaveTextContent("answers within 30 s");
     const produces = screen.getByText("Produces").nextElementSibling as HTMLElement;
     expect(within(produces).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
