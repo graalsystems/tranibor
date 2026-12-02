@@ -5,7 +5,13 @@ import { ImportedBadge } from "@/components/imported-badge";
 import { CircleCheck, ExternalLink } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { Status, propose } from "@/components/actions/status";
 import { orgConnectorHref } from "@/lib/connector-link";
 import { WatchedAgentsCard } from "@/components/agents/social";
@@ -48,6 +54,9 @@ import { FAMILY_LABEL } from "@/lib/egress";
 import { useMessages } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 
+/** How many rows the list renders at a time; "Show more" adds as many. */
+const PAGE = 100;
+
 /** The hue of each need: a blocked stage stands out, a budget warns, the rest stays calm. */
 const NEED_TONE: Record<Need, Tone> = {
   fix: "danger",
@@ -86,10 +95,19 @@ export function InboxView({
   const [audience, setAudience] = useState<"mine" | "others">("mine");
   const [need, setNeed] = useState<Need | "all">("all");
   const [search, setSearch] = useState("");
+  // The chosen entry is in the address (`?item=`), so a link or a reload opens the same one.
   const [chosen, setChosen] = useState<{ key: string; index: number } | null>(
-    null,
+    () => {
+      if (typeof window === "undefined") return null;
+      const key = new URLSearchParams(window.location.search).get("item");
+      return key ? { key, index: 0 } : null;
+    },
   );
+  const [limit, setLimit] = useState(PAGE);
   const list = useRef<HTMLUListElement>(null);
+  const detail = useRef<HTMLElement>(null);
+  const focusRow = useRef<number | null>(null);
+  const busy = useRef(false);
 
   // The tickets are split by addressee only once `GET /me/pending` is read (or could not be): until then
   // none is listed, rather than every one as someone else's; the rest does not wait for them.
@@ -111,23 +129,77 @@ export function InboxView({
   const selected = selectedEntry(shown, chosen);
   const overdue = mine.filter((entry) => entry.overdue).length;
 
+  // A long list shows a page at a time, and always as far as the chosen entry.
+  const at = selected ? shown.indexOf(selected) : -1;
+  const visible = shown.slice(0, Math.max(limit, at + 1));
+  // The row to focus is focused once rendered: moving past the page renders it first.
+  useEffect(() => {
+    if (focusRow.current === null) return;
+    list.current
+      ?.querySelectorAll<HTMLButtonElement>("button[data-entry]")
+      [focusRow.current]?.focus();
+    focusRow.current = null;
+  });
+
   const choose = (entry: InboxEntry, index: number, focus = false) => {
     setChosen({ key: entry.key, index });
-    if (focus)
-      list.current
-        ?.querySelectorAll<HTMLButtonElement>("button[data-entry]")
-        [index]?.focus();
+    if (focus) focusRow.current = index;
+    const url = new URL(window.location.href);
+    url.searchParams.set("item", entry.key);
+    window.history.replaceState(null, "", url);
+  };
+  /**
+   * A approves the chosen entry from the list: only what the person may decide in one gesture — an
+   * approval or a scope change addressed to them, a host when they are an administrator. A stage to fix
+   * is not approved from the keyboard: approving does not unblock it.
+   */
+  const approve = (entry: InboxEntry): boolean => {
+    if (audience !== "mine" || busy.current) return false;
+    let call: Promise<unknown> | null = null;
+    if (entry.kind === "ticket" && entry.need === "decide")
+      call = api.decide(entry.waiting.item.id, { kind: "approve" });
+    if (entry.kind === "egress" && inbox.canDecideEgress)
+      call = api.approveOrgEgressRequest(org, entry.rule.id);
+    if (!call) return false;
+    busy.current = true;
+    setRefus(null);
+    call
+      .then(() => refresh(entry))
+      .catch((erreur: unknown) =>
+        setRefus(erreur instanceof Error ? erreur.message : String(erreur)),
+      )
+      .finally(() => {
+        busy.current = false;
+      });
+    return true;
   };
   // J and K (or the arrows) move through the list while it has the focus; nothing is bound page-wide,
   // so the Ask field's Ctrl+K and "/" keep theirs.
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (event.ctrlKey || event.metaKey || event.altKey || shown.length === 0)
       return;
+    if (event.key === "a" && selected) {
+      if (approve(selected)) event.preventDefault();
+      return;
+    }
+    // R goes to the decision's first field: the reason for sending back, the answer, the task's form.
+    if (event.key === "r" && audience === "mine") {
+      const field = detail.current?.querySelector<HTMLElement>(
+        "input:not([type=hidden]), textarea, select",
+      );
+      if (field) {
+        event.preventDefault();
+        field.focus();
+      }
+      return;
+    }
     const step = { ArrowDown: 1, j: 1, ArrowUp: -1, k: -1 }[event.key];
     if (!step) return;
     event.preventDefault();
-    const at = selected ? shown.indexOf(selected) : 0;
-    const next = Math.max(0, Math.min(shown.length - 1, at + step));
+    const next = Math.max(
+      0,
+      Math.min(shown.length - 1, Math.max(at, 0) + step),
+    );
     const target = shown[next];
     if (target) choose(target, next, true);
   };
@@ -219,6 +291,7 @@ export function InboxView({
               onClick={() => {
                 setAudience(id);
                 setChosen(null);
+                setLimit(PAGE);
               }}
             >
               {label}
@@ -245,6 +318,7 @@ export function InboxView({
                   onClick={() => {
                     setNeed(id);
                     setChosen(null);
+                    setLimit(PAGE);
                   }}
                   className={cn(
                     "inline-flex items-center gap-1.5 rounded-pill border px-3 py-1 text-[13px] transition-colors duration-200 pointer-coarse:min-h-11",
@@ -270,6 +344,7 @@ export function InboxView({
               onChange={(event) => {
                 setSearch(event.target.value);
                 setChosen(null);
+                setLimit(PAGE);
               }}
             />
           </label>
@@ -343,7 +418,7 @@ export function InboxView({
                   data-testid="inbox-list"
                   className="divide-y divide-line md:max-h-[70vh] md:overflow-y-auto"
                 >
-                  {shown.map((entry, index) => (
+                  {visible.map((entry, index) => (
                     <EntryRow
                       key={entry.key}
                       entry={entry}
@@ -354,6 +429,18 @@ export function InboxView({
                     />
                   ))}
                 </ul>
+              )}
+              {visible.length < shown.length && (
+                <div className="border-t border-line p-3">
+                  <Button
+                    size="sm"
+                    onClick={() => setLimit(visible.length + PAGE)}
+                  >
+                    {t("inbox.showMore", {
+                      count: Math.min(PAGE, shown.length - visible.length),
+                    })}
+                  </Button>
+                </div>
               )}
               {inbox.budgetsHaveMore &&
                 audience === "mine" &&
@@ -372,12 +459,13 @@ export function InboxView({
                 )}
               {shown.length > 1 && (
                 <p className="mt-auto border-t border-line px-4 py-2 text-xs text-ink-muted max-md:hidden">
-                  {t("inbox.keys")}
+                  {t(audience === "mine" ? "inbox.keysDecide" : "inbox.keys")}
                 </p>
               )}
             </div>
             <section
               aria-label={t("inbox.detailLabel")}
+              ref={detail}
               data-testid="inbox-detail"
               className="min-w-0 flex-[999_1_28rem] p-5 md:p-6"
             >

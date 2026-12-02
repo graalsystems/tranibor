@@ -40,7 +40,9 @@ right, where you decide it. Each entry says what it expects of you, and a filter
 | **To acknowledge** | A budget that reached its alert threshold today |
 
 The search finds an entry by its title, its ticket or its project. With the list focused, **J** and **K**
-(or the arrow keys) move to the next and the previous entry. **Addressed to others** lists what waits
+(or the arrow keys) move to the next and the previous entry, **A** approves the chosen approval, and
+**R** goes to the reason for sending it back (or to the answer, or to the task's form). The address
+names the chosen entry, so a link opens the inbox on it. **Addressed to others** lists what waits
 for someone else, without a decision.
 
 Inside a project, its own **Inbox** shows the same for that project only. You can decide a work item

@@ -245,6 +245,9 @@ export const en = {
   "inbox.listLabel": "Waiting items",
   "inbox.detailLabel": "The selected item",
   "inbox.keys": "↑ ↓ or J K move through the list",
+  "inbox.keysDecide":
+    "↑ ↓ or J K move · A approves · R goes to the reason, the answer or the form",
+  "inbox.showMore": "Show {count} more",
   "inbox.noMatchTitle": "Nothing matches",
   "inbox.noMatch": "No waiting item matches this filter or this search.",
   "inbox.showAll": "Show everything",

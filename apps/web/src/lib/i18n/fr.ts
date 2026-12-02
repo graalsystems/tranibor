@@ -249,6 +249,9 @@ export const fr: Messages = {
   "inbox.listLabel": "Éléments en attente", // lang: fr-ok
   "inbox.detailLabel": "L'élément choisi", // lang: fr-ok
   "inbox.keys": "↑ ↓ ou J K pour parcourir la liste", // lang: fr-ok
+  "inbox.keysDecide":
+    "↑ ↓ ou J K pour parcourir · A pour approuver · R pour le motif, la réponse ou le formulaire", // lang: fr-ok
+  "inbox.showMore": "Afficher {count} de plus", // lang: fr-ok
   "inbox.noMatchTitle": "Aucun résultat", // lang: fr-ok
   "inbox.noMatch": "Aucun élément en attente ne correspond à ce filtre ou à cette recherche.", // lang: fr-ok
   "inbox.showAll": "Tout afficher", // lang: fr-ok

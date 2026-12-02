@@ -1,11 +1,18 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { InboxView } from "@/components/inbox-view";
 
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme" }) }));
 const workItems = vi.hoisted(() => vi.fn());
 const myPending = vi.hoisted(() => vi.fn());
+const decide = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
   return {
@@ -18,6 +25,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       }),
       workItems,
       myPending,
+      decide,
       orgActions: vi.fn().mockResolvedValue({
         items: [
           {
@@ -51,6 +59,8 @@ vi.mock("@/lib/api", async (importOriginal) => {
     },
   };
 });
+
+afterEach(() => window.history.replaceState(null, "", "/"));
 
 function mount(project?: string) {
   render(
@@ -97,8 +107,12 @@ describe("the project's inbox (S39-04)", () => {
   it("without a project, lists everything and has no link to itself", async () => {
     view();
     const rows = await list();
-    expect(within(rows).getByText("Order a checkout laptop")).toBeInTheDocument();
-    expect(within(rows).getByText("Open a billing account")).toBeInTheDocument();
+    expect(
+      within(rows).getByText("Order a checkout laptop"),
+    ).toBeInTheDocument();
+    expect(
+      within(rows).getByText("Open a billing account"),
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole("link", { name: /whole organisation/ }),
     ).toBeNull();
@@ -359,7 +373,10 @@ describe("the inbox classes what waits by what is expected of the person (redesi
     // Nothing to acknowledge: no filter for it.
     expect(screen.queryByTestId("need-acknowledge")).toBeNull();
     fireEvent.click(screen.getByTestId("need-answer"));
-    expect(screen.getByTestId("need-answer")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("need-answer")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     const rows = await list();
     expect(within(rows).getAllByRole("listitem")).toHaveLength(1);
     expect(screen.getByTestId("waiting-w-question")).toBeInTheDocument();
@@ -408,7 +425,9 @@ describe("the inbox classes what waits by what is expected of the person (redesi
     fireEvent.click(screen.getByTestId("entry-ticket:w-task:r-w-task"));
     const task = screen.getByTestId("waiting-w-task");
     expect(task).toHaveTextContent("Order the badge at the front desk.");
-    expect(within(task).getByRole("button", { name: "Done" })).toBeInTheDocument();
+    expect(
+      within(task).getByRole("button", { name: "Done" }),
+    ).toBeInTheDocument();
     expect(
       within(task).getByRole("link", { name: "Open the ticket" }),
     ).toHaveAttribute("href", "/p/billing-api/items/w-task");
@@ -454,11 +473,142 @@ describe("while what is addressed to the person is still read (#2399)", () => {
     myPending.mockReturnValue(new Promise(() => {}));
     purchasing();
     const rows = await list();
-    expect(within(rows).getByText("Open a billing account")).toBeInTheDocument();
+    expect(
+      within(rows).getByText("Open a billing account"),
+    ).toBeInTheDocument();
     expect(within(rows).queryByText("Supplier review")).toBeNull();
     expect(screen.getByTestId("tickets-reading")).toBeInTheDocument();
     expect(
       screen.getByRole("tab", { name: "Addressed to others (0)" }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("deciding from the keyboard, and the chosen entry in the address", () => {
+  it("A approves the chosen approval, and nothing a person must fix or fill in", async () => {
+    decide.mockReset().mockResolvedValue({});
+    fourNeeds();
+    await list();
+    const spec = screen.getByTestId("entry-ticket:w-spec:r-w-spec");
+    fireEvent.click(spec);
+    fireEvent.keyDown(spec, { key: "a" });
+    await waitFor(() =>
+      expect(decide).toHaveBeenCalledWith("w-spec", { kind: "approve" }),
+    );
+    const blocked = screen.getByTestId("entry-ticket:w-blocked:r-w-blocked");
+    fireEvent.click(blocked);
+    fireEvent.keyDown(blocked, { key: "a" });
+    const task = screen.getByTestId("entry-ticket:w-task:r-w-task");
+    fireEvent.click(task);
+    fireEvent.keyDown(task, { key: "a" });
+    expect(decide).toHaveBeenCalledTimes(1);
+  });
+
+  it("A decides nothing among what is addressed to others", async () => {
+    decide.mockReset().mockResolvedValue({});
+    myPending.mockResolvedValue({ items: [] });
+    purchasing();
+    await list();
+    fireEvent.click(screen.getByRole("tab", { name: /Addressed to others/ }));
+    fireEvent.keyDown(
+      await screen.findByTestId("entry-ticket:w-committee:r-w-committee"),
+      { key: "a" },
+    );
+    expect(decide).not.toHaveBeenCalled();
+  });
+
+  it("shows the API's refusal of a keyboard approval", async () => {
+    decide
+      .mockReset()
+      .mockRejectedValue(new Error("the request is addressed to buyers"));
+    fourNeeds();
+    await list();
+    const spec = screen.getByTestId("entry-ticket:w-spec:r-w-spec");
+    fireEvent.click(spec);
+    fireEvent.keyDown(spec, { key: "a" });
+    expect(
+      await screen.findByText("the request is addressed to buyers"),
+    ).toBeInTheDocument();
+  });
+
+  it("R goes to the decision's first field: the reason, the answer", async () => {
+    fourNeeds();
+    await list();
+    const spec = screen.getByTestId("entry-ticket:w-spec:r-w-spec");
+    fireEvent.click(spec);
+    fireEvent.keyDown(spec, { key: "r" });
+    expect(document.activeElement).toHaveAttribute(
+      "placeholder",
+      "Reason (if sent back)",
+    );
+    const question = screen.getByTestId("entry-ticket:w-question:r-w-question");
+    fireEvent.click(question);
+    fireEvent.keyDown(question, { key: "r" });
+    expect(
+      within(screen.getByTestId("waiting-w-question")).getByRole("textbox"),
+    ).toHaveFocus();
+  });
+
+  it("keeps the chosen entry in the address, and opens on the one it names", async () => {
+    fourNeeds();
+    await list();
+    fireEvent.click(screen.getByTestId("entry-ticket:w-task:r-w-task"));
+    expect(new URLSearchParams(window.location.search).get("item")).toBe(
+      "ticket:w-task:r-w-task",
+    );
+  });
+
+  it("opens on the entry the address names", async () => {
+    window.history.replaceState(
+      null,
+      "",
+      "/inbox?item=ticket%3Aw-question%3Ar-w-question",
+    );
+    fourNeeds();
+    await list();
+    expect(screen.getByTestId("waiting-w-question")).toBeInTheDocument();
+    expect(
+      screen.getByTestId("entry-ticket:w-question:r-w-question"),
+    ).toHaveAttribute("aria-current", "true");
+  });
+});
+
+describe("a long inbox", () => {
+  it("renders a hundred rows at a time, and the keyboard goes past them", async () => {
+    const ids = Array.from({ length: 130 }, (_, i) => `w${i}`);
+    workItems.mockResolvedValue({
+      items: ids.map((id) => ({
+        id,
+        project_slug: "billing-api",
+        tracker_key: `acme/billing-api#${id}`,
+        title: `Ticket ${id}`,
+        state: "waiting",
+        pending_request: {
+          id: `r-${id}`,
+          work_item_id: id,
+          kind: "approval",
+          payload: {},
+          requested_at: "2026-11-05T09:40:00Z",
+        },
+      })),
+      meta: { has_more: false },
+    });
+    myPending.mockResolvedValue({
+      items: ids.map((id) => step(id, `r-${id}`)),
+    });
+    mount("billing-api");
+    // 130 tickets and the project's action.
+    expect(within(await list()).getAllByRole("listitem")).toHaveLength(100);
+    const last = screen.getByTestId("entry-ticket:w99:r-w99");
+    fireEvent.click(last);
+    fireEvent.keyDown(last, { key: "j" });
+    const next = await screen.findByTestId("entry-ticket:w100:r-w100");
+    expect(next).toHaveFocus();
+    expect(next).toHaveAttribute("aria-current", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Show 30 more" }));
+    expect(within(await list()).getAllByRole("listitem")).toHaveLength(131);
+    expect(
+      screen.queryByRole("button", { name: /^Show \d+ more$/ }),
+    ).toBeNull();
   });
 });

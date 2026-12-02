@@ -3459,7 +3459,10 @@ curl -X POST $API/projects/acme:hr/actions/<id>/decision -d '{"decision": "appro
   whose whole form is shown in the detail) and **To acknowledge** (a budget) — with a filter for each
   need, a search over titles, ticket keys and projects, and the chosen entry shown whole on the right,
   where it is decided; once decided, the next one takes its place. J and K, or the arrows, move through
-  the list while it has the focus. Its entries come in two tabs: **Addressed to you**, the requests the decision route would let you answer (your
+  the list while it has the focus; A approves the chosen entry when one gesture decides it (an approval
+  or a scope change addressed to you, a host for an administrator; never a stage to fix), and R goes to
+  the decision's first field (the reason for sending back, the answer, the task's form). The chosen
+  entry is in the address (`?item=`), and the list renders a hundred rows at a time (**Show more**). Its entries come in two tabs: **Addressed to you**, the requests the decision route would let you answer (your
   group, or you, after the SLA your group too; read from `GET /me/pending`), each with its decision
   gestures; and **Addressed to others**, which names the group or the person and offers no gesture.
   The API refuses a decision from anyone the request does not name (403, the group or person named),
