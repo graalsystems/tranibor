@@ -9085,6 +9085,10 @@ components:
         agent: { type: [string, "null"], description: "The registry agent the actor names, `slug` or `slug@N` (ADR 0033); null for an implicit playbook actor and for any actor that is not an agent." }
         role: { type: [string, "null"], description: "The role of an agent, job or decision actor." }
         model: { type: [string, "null"], description: "The model or profile of an agent actor, as written (`profile:standard`); the catalogue entry of a decision actor (`platform/decide`)." }
+        effort: { oneOf: [{ $ref: "#/components/schemas/Effort" }, { type: "null" }], description: "The reasoning effort an agent step writes (ADR 0255); null when it leaves the agent version's" }
+        resolved_model: { type: [string, "null"], description: "S91-16, on the project's validation only: the model an agent step runs with, the actor's own when it names one, else its agent version's; null when neither is known." }
+        provider: { type: [string, "null"], description: "S91-16, on the project's validation only: the provider of `resolved_model`, from the organisation's catalogue, else the prefix of its name." }
+        resolved_effort: { oneOf: [{ $ref: "#/components/schemas/Effort" }, { type: "null" }], description: "S91-16, on the project's validation only: the step's effort, else the agent version's (ADR 0255)." }
         group: { type: [string, "null"], description: The group of a human actor. }
         user: { type: [string, "null"], description: "The person a human actor names, by e-mail (ADR 0153): asked first, before the group." }
         sla_hours: { type: [integer, "null"], description: The SLA of a human actor. }
