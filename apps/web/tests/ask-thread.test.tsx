@@ -506,7 +506,7 @@ describe("what the discussion follows (S63-65)", () => {
     window.localStorage.setItem(LOCALE_KEY, "fr");
     try {
       wrap(<ConversationList />);
-      expect(await screen.findByText("En attente d'une décision")).toBeInTheDocument();
+      expect(await screen.findByText("En attente d'une décision")).toBeInTheDocument(); // lang: fr-ok (the French catalogue entry)
     } finally {
       window.localStorage.removeItem(LOCALE_KEY);
       mine.mockRestore();
