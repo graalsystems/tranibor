@@ -1030,7 +1030,9 @@ and the launcher's port. Tekton waits for a sidecar to be ready before the first
 after the last step; with Tekton's `enable-kubernetes-sidecar` feature flag (Kubernetes 1.29+) the sidecar
 is a native one. The executor renders the same Task for either: Tekton's controller makes the difference.
 Both were run on kind (runc) and on AKS (Kata) with Tekton Pipelines v1.6.0 (S87-06). Under gVisor
-every step of the agent stage fails, `failed to load /tekton/bin/entrypoint: permission denied` (#2361),
+every step of the agent stage fails, `failed to load /tekton/bin/entrypoint: permission denied` (#2361):
+Tekton copies its entrypoint with mode 0311 and gVisor starts a container's process only from a binary it
+may read (`tests/cluster/test_gvisor_tekton_entrypoint.py`, in the `hosted-cluster` job),
 so the pair is refused before any run: the chart does not render `global.runner.executor: tekton` with a
 gVisor `runtimeClass` (`gvisor`, `runsc`), the executor refuses a run whose pod would name one (a
 `sandbox.runtime: gvisor` policy on a deployment that names no class), `/readiness` lists `runtime-class`
