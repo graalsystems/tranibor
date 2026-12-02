@@ -31,6 +31,8 @@ class StubClient:
             ],
         )
         self.logs = "ERROR: test_total failed"
+        self.capabilities: list[dict[str, Any]] = []
+        self.capability_decision: dict[str, Any] = {"decision": "granted", "reason": "ok", "expires": "run"}
 
     async def report_finding(self, finding: Finding) -> dict[str, Any]:
         self.findings.append(finding)
@@ -39,6 +41,12 @@ class StubClient:
     async def request_scope_change(self, paths: list[str], justification: str) -> dict[str, Any]:
         self.scope.append({"paths": paths, "justification": justification})
         return self.scope_decision
+
+    async def request_capability(
+        self, kind: str, name: str, reason: str, arguments: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        self.capabilities.append({"kind": kind, "name": name, "reason": reason, "arguments": arguments})
+        return self.capability_decision
 
     async def ask_human(self, text: str, options: list[str] | None = None) -> dict[str, Any]:
         self.questions.append({"text": text, "options": options or []})
@@ -113,6 +121,22 @@ async def test_scope_change_granted_pending_denied(server: tuple[McpServer, Stub
     client.scope_decision = {"decision": "denied", "reason": "forbidden paths"}
     denied = await call(mcp, "request_scope_change", {"paths": [".choregos/x"], "justification": "?"})
     assert denied["isError"] and "refused" in denied["content"][0]["text"]
+
+
+async def test_request_capability_granted_pending_refused(server: tuple[McpServer, StubClient]) -> None:
+    mcp, client = server
+    asked = {"kind": "host", "name": "api.example.com", "reason": "to read the changelog"}
+    granted = await call(mcp, "request_capability", asked)
+    assert "granted for this run" in granted["content"][0]["text"]
+    assert client.capabilities[-1]["name"] == "api.example.com"
+
+    client.capability_decision = {"decision": "pending", "reason": "sent to a person", "request_id": "r1"}
+    pending = await call(mcp, "request_capability", asked)
+    assert "sent to a person" in pending["content"][0]["text"] and not pending.get("isError")
+
+    client.capability_decision = {"decision": "refused", "reason": "forbidden by the ceiling"}
+    refused = await call(mcp, "request_capability", asked)
+    assert refused["isError"] and "Do not ask for it again" in refused["content"][0]["text"]
 
 
 async def test_ask_human_tells_the_agent_to_stop(server: tuple[McpServer, StubClient]) -> None:

@@ -16,6 +16,7 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import EventType
+from tranibor_contracts.permissions import RuleSyntaxError, read_rule
 from tranibor_core import aware, utcnow
 from tranibor_core.network import EffectiveNetwork, effective_network, repo_host, unsatisfied
 from tranibor_core.policy_ceiling import PolicyCeiling
@@ -139,6 +140,32 @@ def run_clones_the_repository(run: Run) -> bool:
     return not stage_input or (stage_input.get("delivery") or {}).get("repo") is not None
 
 
+async def _rules_of_the_run(session: AsyncSession, run: Run, project: Project) -> tuple[list[str], list[str]]:
+    """The hosts the run's grants open (ADR 0256) and the hosts an `egress(...)` rule closes (ADR 0257): the
+    proxy reads both, `deny` still winning."""
+    from sqlalchemy import select as _select
+
+    from ..db.models import RunCapabilityGrant
+    from .agent_reach import spec_of_run
+    from .permission_rules import levels_for
+
+    rows = await session.execute(
+        _select(RunCapabilityGrant.name).where(
+            RunCapabilityGrant.run_id == run.id, RunCapabilityGrant.kind == "host"
+        )
+    )
+    closed: list[str] = []
+    for level in await levels_for(session, project, await spec_of_run(session, run, project)):
+        for rule in level.permissions.deny if level.permissions else []:
+            try:
+                parsed = read_rule(rule)
+            except RuleSyntaxError:
+                continue
+            if parsed.kind == "egress" and not parsed.conditions:
+                closed.append(parsed.target)
+    return [name for (name,) in rows.all()], closed
+
+
 async def run_network(session: AsyncSession, run: Run) -> RunNetwork:
     project = await session.get(Project, run.project_id)
     assert project is not None
@@ -153,10 +180,11 @@ async def run_network(session: AsyncSession, run: Run) -> RunNetwork:
         with_repo=run_clones_the_repository(run),
         repo_url=cloned if isinstance(cloned, str) else None,
     )
+    granted, forbidden = await _rules_of_the_run(session, run, project)
     return RunNetwork(
         run_id=run.id,
-        allow=effective.allow,
-        deny=effective.deny,
+        allow=list(dict.fromkeys([*effective.allow, *granted])),
+        deny=list(dict.fromkeys([*effective.deny, *forbidden])),
         implied=effective.implied,
         per_host_per_minute=effective.per_host_per_minute,
         per_run_per_minute=effective.per_run_per_minute,

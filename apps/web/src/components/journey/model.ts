@@ -10,7 +10,8 @@
  *
  * Pure, deterministic functions: two reads of the same journey give the same map.
  */
-import type { JourneyMove, JourneyStep, ProcessStep, WorkItemJourney } from "@/lib/types";
+import { effortOf } from "@/lib/effort";
+import type { Effort, JourneyMove, JourneyStep, ProcessStep, WorkItemJourney } from "@/lib/types";
 import {
   type GraphEdge,
   nominalPath,
@@ -49,6 +50,20 @@ export type Step = {
   inputs: string[];
   /** The step changes the work item's branch (a gate reads the diff), though it lists no output. */
   writesBranch: boolean;
+  /** What the card says of who acts and how (S91-16, D8): the resolved model and its provider, the effort
+   *  an agent step runs at, a person's group and delay, what a decision answers. Null where not known. */
+  facts: StepFacts;
+};
+
+export type StepFacts = {
+  model: string | null;
+  provider: string | null;
+  effort: Effort | null;
+  group: string | null;
+  user: string | null;
+  slaHours: number | null;
+  /** The questions a decision model answers (its confidence outputs left out). */
+  decides: string[];
 };
 
 /** A state off the path that one comes back from: its transition's box, where one falls in from, where one returns to. */
@@ -179,6 +194,21 @@ function stepOf(
     outputs: step?.outputs ?? [],
     inputs: step?.inputs ?? [],
     writesBranch: writesWorkspace(step),
+    facts: factsOf(step),
+  };
+}
+
+function factsOf(step: ProcessStep | undefined): StepFacts {
+  const extra = (step ?? {}) as ProcessStep & { resolved_model?: string | null; provider?: string | null; resolved_effort?: unknown };
+  const model = extra.resolved_model ?? (extra.model && !extra.model.startsWith("profile:") ? extra.model : null);
+  return {
+    model: model ?? null,
+    provider: extra.provider ?? null,
+    effort: effortOf(extra.resolved_effort ?? extra.effort),
+    group: extra.group ?? null,
+    user: extra.user ?? null,
+    slaHours: extra.sla_hours ?? null,
+    decides: extra.actor_type === "decision" ? (extra.outputs ?? []).filter((o) => !o.endsWith("_confidence")) : [],
   };
 }
 

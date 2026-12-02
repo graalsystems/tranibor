@@ -67,7 +67,7 @@ authorship attestation (ADR 0015) cannot see.
    platform's — because that resolution says *which* model serves a tier, not *which tier* the agent
    asked for. A version that names none keeps today's chain and is reported as inheriting it.
 5. **The frame is not a tool of the agent.** The platform's own tools — the `choregos` server's
-   `validate_result`, `report_finding`, `request_scope_change`, `ask_human`, `get_ticket`, `get_context`,
+   `validate_result`, `report_finding`, `request_scope_change`, `request_capability` (ADR 0256), `ask_human`, `get_ticket`, `get_context`,
    `search_memory`, `knowledge_search`… — are the contract between a run and the platform (ADR 0033 §4):
    every run has them, the access endpoint lists them under `frame`, and no version names them.
 6. **What a version reaches in a project is read before it runs.**
