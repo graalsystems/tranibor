@@ -11,7 +11,8 @@
   foresaw); builds on [ADR 0058](0058-connector-secrets-are-write-only-values.md) (sealed write-only
   secrets), [ADR 0088](0088-a-deployment-reference-is-the-operator-s.md), [ADR 0066](0066-the-organisation-egress-allowlist.md)
   and [ADR 0070](0070-network-access-is-bounded-and-enforced-per-run.md) (egress); read by
-  ADR 0259 (the marks, S91-05, not merged when this was written)
+  [ADR 0259](0259-the-console-s-navigation-is-tiles-with-one-accent-and-providers-show-their-marks.md)
+  (the marks)
 
 ## Context
 
@@ -87,7 +88,7 @@ once. Checked on `main` at `44f9fc12b`:
    **vendor** (`GatewayModel.provider` today, derived from the model's own identifier, such as
    `anthropic` in `anthropic/claude-…`), which stays what the marks of ADR 0259 draw: a model shows its
    **vendor's** mark, and the route (the declared provider's name, with its kind) beside it where it
-   matters. An alias (`model_name`) is unique per organisation, so an agent's `model` still names one
+   matters. A provider itself, on Models > Providers, shows the mark of its **kind** (ADR 0259, Consequences). An alias (`model_name`) is unique per organisation, so an agent's `model` still names one
    catalogue entry and therefore one provider; an agent never writes the provider's name. A run uses:
    1. the project's own `gateway` connector, if it has one (ADR 0109 §2, unchanged);
    2. otherwise the provider of the model's catalogue entry;
