@@ -7,6 +7,7 @@
  * actions go through the MCP tools of its version, under each connector's account. Never a secret:
  * an email or a username from the configuration, else the kind of credential.
  */
+import { tl } from "@/lib/i18n";
 import type { ToolConnector, TrackerWrite } from "@/lib/types";
 
 const TRACKER_NAMES: Record<string, string> = {
@@ -19,7 +20,10 @@ const TRACKER_NAMES: Record<string, string> = {
   internal: "the internal tracker",
 };
 
+/** A tracker's name: the product's own, or words for a plugin's and the internal one, in the rendered locale. */
 export function trackerName(type: string): string {
+  if (type === "plugin") return tl("lib.whoWrites.pluginTracker");
+  if (type === "internal") return tl("lib.whoWrites.internalTracker");
   return TRACKER_NAMES[type] ?? type;
 }
 
@@ -34,36 +38,39 @@ export function trackerAccount(type: string, config?: Record<string, unknown>): 
     case "internal":
       return null;
     case "jira":
-      return text(config, "email") ?? "the account of the connector's API token";
+      return text(config, "email") ?? tl("lib.whoWrites.jiraAccount");
     case "github":
     case "github-issues":
-      return "the Tranibor GitHub App";
+      return tl("lib.whoWrites.githubApp");
     case "gitlab-issues":
-      return "the account that owns the connector's GitLab token";
+      return tl("lib.whoWrites.gitlabAccount");
     case "servicenow":
       // An integration user (`basic`), or an OAuth client (`oauth`, the default): never a secret (ADR 0228).
       return config?.auth === "basic"
-        ? (text(config, "username") ?? "the connector's ServiceNow integration user")
-        : (text(config, "client_id") ?? "the connector's ServiceNow OAuth client");
+        ? (text(config, "username") ?? tl("lib.whoWrites.servicenowUser"))
+        : (text(config, "client_id") ?? tl("lib.whoWrites.servicenowClient"));
     case "plugin": {
       const plugin = text(config, "plugin");
       const server = text(config, "server");
-      return plugin && server ? `the plugin server ${plugin}/${server}` : "the plugin's server";
+      return plugin && server ? tl("lib.whoWrites.pluginServer", { plugin, server }) : tl("lib.whoWrites.pluginsServer");
     }
     default:
-      return "the connector's credential";
+      return tl("lib.whoWrites.credential");
   }
 }
 
 /** A timeline entry's tracker write: `via Jira as bot@acme.example`. */
 export function viaInWords(via: TrackerWrite): string {
-  return `via ${trackerName(via.type)} as ${via.account ?? trackerAccount(via.type) ?? "the platform"}`;
+  return tl("lib.whoWrites.via", {
+    tracker: trackerName(via.type),
+    account: via.account ?? trackerAccount(via.type) ?? tl("lib.whoWrites.platform"),
+  });
 }
 
 /** The account a run's tool connector calls as. */
 export function toolAccount(connector: ToolConnector): string {
   if (connector.account) return connector.account;
-  return connector.auth_scheme === "bearer" ? "the connector's key" : "the connector's credential";
+  return tl(connector.auth_scheme === "bearer" ? "lib.whoWrites.key" : "lib.whoWrites.credential");
 }
 
 /** Who started a work item or a run, `<kind>:<subject>` (ADR 0077), in words. */
@@ -75,22 +82,22 @@ export function initiatorInWords(initiatedBy: string | null | undefined): string
     case "person":
       return subject;
     case "mcp":
-      return `${subject}, through MCP`;
+      return tl("lib.whoWrites.initiator.mcp", { subject });
     case "a2a":
-      return `the A2A client ${subject}`;
+      return tl("lib.whoWrites.initiator.a2a", { subject });
     case "machine":
       // An application's account (ADR 0131): `<slug>.<project id>@machines.tranibor.invalid`.
-      return `the application ${subject.split("@")[0]!.split(".")[0]}`;
+      return tl("lib.whoWrites.initiator.machine", { name: subject.split("@")[0]!.split(".")[0]! });
     case "schedule":
-      return `the schedule ${subject}`;
+      return tl("lib.whoWrites.initiator.schedule", { subject });
     case "tracker":
-      return `a ${trackerName(subject)} webhook`;
+      return tl("lib.whoWrites.initiator.tracker", { tracker: trackerName(subject) });
     case "work_item":
-      return `the work item ${subject}`;
+      return tl("lib.whoWrites.initiator.workItem", { subject });
     case "finding":
-      return `the finding ${subject}`;
+      return tl("lib.whoWrites.initiator.finding", { subject });
     case "trial":
-      return `a trial by ${subject}`;
+      return tl("lib.whoWrites.initiator.trial", { subject });
     default:
       return initiatedBy;
   }

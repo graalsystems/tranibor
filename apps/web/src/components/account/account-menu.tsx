@@ -1,11 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { ChevronDown, KeyRound, LogOut, MonitorSmartphone, UserRound } from "lucide-react";
+import {
+  ChevronDown,
+  KeyRound,
+  LogOut,
+  MonitorSmartphone,
+  UserRound,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { ThemePicker } from "@/components/theme-picker";
+import { cn } from "@/lib/cn";
+import { LANGUAGE_NAMES, LOCALES, setLocale, useMessages } from "@/lib/i18n";
 import type { MeDto } from "@/lib/types";
 
 /** The name a person is shown under: their name, else their address. */
@@ -13,20 +21,66 @@ export function personName(me: Pick<MeDto, "display_name" | "email">): string {
   return me.display_name?.trim() || me.email;
 }
 
+/**
+ * The language choice (ADR 0241): English or French, each named in its own language. The choice is stored
+ * (`setLocale`) and every mounted component re-renders in it. A radio group per instance (`useId`), like
+ * the theme's: the header's menu and the narrow panel each carry one.
+ */
+export function LanguagePicker({ className }: { className?: string }) {
+  const { t, locale } = useMessages();
+  const group = useId();
+  return (
+    <fieldset className={cn("flex items-center gap-1", className)}>
+      <legend className="sr-only">{t("shell.language.label")}</legend>
+      {LOCALES.map((value) => (
+        <label
+          key={value}
+          lang={value}
+          className={cn(
+            "inline-flex cursor-pointer items-center rounded px-2 py-1 text-[11px] pointer-coarse:min-h-11",
+            "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus",
+            locale === value
+              ? "bg-accent-soft text-accent-strong"
+              : "text-ink-muted hover:text-ink",
+          )}
+        >
+          <input
+            type="radio"
+            name={group}
+            value={value}
+            checked={locale === value}
+            onChange={() => setLocale(value)}
+            className="sr-only"
+          />
+          {/* Each language is named in its own language, whatever the current one. */}
+          {LANGUAGE_NAMES[value]}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
 const ITEM =
   "flex min-h-9 w-full items-center gap-2 rounded px-2 text-left text-[13px] text-ink no-underline hover:bg-surface-muted pointer-coarse:min-h-11";
 
 /**
  * What concerns the signed-in person, and only them: their account, their access tokens, their
- * preferences and signing out — under their name, in the header. The administration keeps what one
+ * preferences (theme, language) and signing out — under their name, in the header. The administration keeps what one
  * administers for the organisation.
  *
  * A disclosure button and a panel of links (not an ARIA `menu`: the panel also holds the theme's
- * radio group). It closes on Escape (the focus goes back to the button), on a click outside, and
+ * and the language's radio groups). It closes on Escape (the focus goes back to the button), on a click outside, and
  * when the page changes.
  */
-export function AccountMenu({ me, onSignOut }: { me: MeDto; onSignOut: () => void }) {
+export function AccountMenu({
+  me,
+  onSignOut,
+}: {
+  me: MeDto;
+  onSignOut: () => void;
+}) {
   const pathname = usePathname();
+  const { t } = useMessages();
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const root = useRef<HTMLDivElement>(null);
@@ -46,7 +100,8 @@ export function AccountMenu({ me, onSignOut }: { me: MeDto; onSignOut: () => voi
       button.current?.focus();
     }
     function onPointer(event: PointerEvent) {
-      if (root.current && !root.current.contains(event.target as Node)) setOpen(false);
+      if (root.current && !root.current.contains(event.target as Node))
+        setOpen(false);
     }
     window.addEventListener("keydown", onKey);
     document.addEventListener("pointerdown", onPointer);
@@ -64,13 +119,17 @@ export function AccountMenu({ me, onSignOut }: { me: MeDto; onSignOut: () => voi
         type="button"
         aria-expanded={open}
         aria-controls={panelId}
-        aria-label={`Account of ${name}`}
+        aria-label={t("shell.account.label", { name })}
         title={me.email}
         onClick={() => setOpen((value) => !value)}
         className="inline-flex h-7 items-center gap-1 rounded px-2 text-ink hover:bg-surface-muted aria-expanded:bg-surface-muted pointer-coarse:min-h-11"
       >
         <span data-verbatim>{name}</span>
-        <ChevronDown aria-hidden className="size-3.5 text-ink-muted" strokeWidth={1.75} />
+        <ChevronDown
+          aria-hidden
+          className="size-3.5 text-ink-muted"
+          strokeWidth={1.75}
+        />
       </button>
       {open && (
         <div
@@ -78,7 +137,10 @@ export function AccountMenu({ me, onSignOut }: { me: MeDto; onSignOut: () => voi
           className="raised absolute right-0 top-full z-30 mt-1 w-64 whitespace-normal rounded-md border border-line p-1.5 text-left"
         >
           <div className="border-b border-line px-2 pb-2 pt-1">
-            <p className="truncate text-[13px] font-medium text-ink" data-verbatim>
+            <p
+              className="truncate text-[13px] font-medium text-ink"
+              data-verbatim
+            >
               {name}
             </p>
             {name !== me.email && (
@@ -89,32 +151,68 @@ export function AccountMenu({ me, onSignOut }: { me: MeDto; onSignOut: () => voi
           </div>
           <ul className="space-y-0.5 py-1.5">
             <li>
-              <Link href="/account" className={ITEM} onClick={() => setOpen(false)}>
-                <UserRound aria-hidden className="size-4 text-ink-muted" strokeWidth={1.75} />
-                My account
+              <Link
+                href="/account"
+                className={ITEM}
+                onClick={() => setOpen(false)}
+              >
+                <UserRound
+                  aria-hidden
+                  className="size-4 text-ink-muted"
+                  strokeWidth={1.75}
+                />
+                {t("shell.account.myAccount")}
               </Link>
             </li>
             <li>
-              <Link href="/account#sessions" className={ITEM} onClick={() => setOpen(false)}>
-                <MonitorSmartphone aria-hidden className="size-4 text-ink-muted" strokeWidth={1.75} />
-                My sessions
+              <Link
+                href="/account#sessions"
+                className={ITEM}
+                onClick={() => setOpen(false)}
+              >
+                <MonitorSmartphone
+                  aria-hidden
+                  className="size-4 text-ink-muted"
+                  strokeWidth={1.75}
+                />
+                {t("shell.account.mySessions")}
               </Link>
             </li>
             <li>
-              <Link href="/account#tokens" className={ITEM} onClick={() => setOpen(false)}>
-                <KeyRound aria-hidden className="size-4 text-ink-muted" strokeWidth={1.75} />
-                My access tokens
+              <Link
+                href="/account#tokens"
+                className={ITEM}
+                onClick={() => setOpen(false)}
+              >
+                <KeyRound
+                  aria-hidden
+                  className="size-4 text-ink-muted"
+                  strokeWidth={1.75}
+                />
+                {t("shell.account.myTokens")}
               </Link>
             </li>
           </ul>
           <div className="border-t border-line px-2 py-2">
-            <p className="mb-1 text-xs text-ink-muted">Theme</p>
+            <p className="mb-1 text-xs text-ink-muted">
+              {t("shell.account.theme")}
+            </p>
             <ThemePicker />
+          </div>
+          <div className="border-t border-line px-2 py-2">
+            <p className="mb-1 text-xs text-ink-muted">
+              {t("shell.language.label")}
+            </p>
+            <LanguagePicker />
           </div>
           <div className="border-t border-line pt-1.5">
             <button type="button" onClick={onSignOut} className={ITEM}>
-              <LogOut aria-hidden className="size-4 text-ink-muted" strokeWidth={1.75} />
-              Sign out
+              <LogOut
+                aria-hidden
+                className="size-4 text-ink-muted"
+                strokeWidth={1.75}
+              />
+              {t("shell.account.signOut")}
             </button>
           </div>
         </div>

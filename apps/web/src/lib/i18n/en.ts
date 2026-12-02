@@ -3,10 +3,21 @@
  * The English message catalogue (S63-53): the reference. `fr.ts` must hold exactly the same keys
  * (`tests/i18n-catalogue.test.ts` fails on a missing or an extra one). Keys are `area.name`.
  */
+import { project } from "./messages/project.en";
+import { workflow } from "./messages/workflow.en";
+import { agents } from "./messages/agents.en";
+import { admin } from "./messages/admin.en";
+import { assistants } from "./messages/assistants.en";
+import { partsA } from "./messages/partsA.en";
+import { partsB } from "./messages/partsB.en";
+import { shell } from "./messages/shell.en";
+import { lib } from "./messages/lib.en";
+
 export const en = {
   "common.close": "Close",
   "common.dismiss": "Dismiss",
   "common.resize": "Resize panel",
+  "common.skipToContent": "Skip to content",
   "common.notifications": "Notifications",
   "ask.stepsRead": "Read {n} things",
   "ask.stepsReadOne": "Read 1 thing",
@@ -79,9 +90,11 @@ export const en = {
   "ask.turnFailed": "The answer could not be completed.",
   "ask.following": "An answer is on its way…",
   "ask.connectTitle": "Connect your {name} account",
-  "ask.connectBody": "{name} was not read for this answer: your own account is not connected there, and nothing is read under another identity.",
+  "ask.connectBody":
+    "{name} was not read for this answer: your own account is not connected there, and nothing is read under another identity.",
   "ask.connectAction": "Connect {name}",
-  "ask.stepNotConnected": "Could not read {name}: your account is not connected",
+  "ask.stepNotConnected":
+    "Could not read {name}: your account is not connected",
   "ask.conversation": "Conversation",
   "ask.discussions": "Your discussions",
   "ask.search": "Search your discussions",
@@ -175,6 +188,8 @@ export const en = {
   "decision.approve": "Approve",
   "decision.sendBackReason": "Reason for sending back",
   "decision.sendBackPlaceholder": "Reason (if sent back)",
+  "decision.giveUp": "Approve, and give up the work item",
+  "decision.giveUpQuestion": "Give up this work item? It ends without its result, and cannot be resumed.",
   "decision.sendBack": "Send back",
   "decision.attest": "I attest: {text}",
   "decision.done": "Done",
@@ -308,6 +323,15 @@ export const en = {
   "proposal.refused": "It was refused",
   "proposal.doneHeading": "Done from this conversation",
   "proposal.open": "Open",
+  ...project,
+  ...workflow,
+  ...agents,
+  ...admin,
+  ...assistants,
+  ...partsA,
+  ...partsB,
+  ...shell,
+  ...lib,
 } as const;
 
 export type MessageKey = keyof typeof en;

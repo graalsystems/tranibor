@@ -10,6 +10,8 @@ import { Badge, Card, Code, Empty, ReadState } from "@/components/ui";
 import { api } from "@/lib/api";
 import { configureHref, instanceState } from "@/lib/plugins";
 import { useSession } from "@/lib/session";
+import { useMessages } from "@/lib/i18n";
+import { rich } from "@/components/assistants/rich";
 
 /**
  * Library → Plugins → one profile (S86-05, ADR 0224): the contract of tools a plugin declares, the servers
@@ -25,22 +27,32 @@ export default function ProfilePage() {
 }
 
 function Profile() {
+  const { t } = useMessages();
   const { org } = useSession();
   const name = useSearchParams().get("name") ?? "";
-  const profiles = useQuery({ queryKey: ["plugin-profiles", org], queryFn: () => api.pluginProfiles(org) });
+  const profiles = useQuery({
+    queryKey: ["plugin-profiles", org],
+    queryFn: () => api.pluginProfiles(org),
+  });
   const profile = profiles.data?.items.find((p) => p.profile === name);
   return (
     <div className="space-y-6">
-      <OrgPageHeader title={name || "Profile"} />
+      <OrgPageHeader title={name || t("assistants.profile.title")} />
       <p className="text-sm">
         <Link href="/library/plugins" className="underline">
-          Back to the plugins
+          {t("assistants.profile.back")}
         </Link>
       </p>
-      <ReadState lecture={profiles} quoi="the plugin profiles" />
+      <ReadState lecture={profiles} quoi={t("assistants.profile.reading")} />
       {profiles.data && !profile && (
-        <Empty title="No such profile">
-          No installed plugin declares <span data-verbatim>{name || "this profile"}</span>.
+        <Empty title={t("assistants.profile.noSuchTitle")}>
+          {rich(t("assistants.profile.noSuch"), {
+            name: (
+              <span data-verbatim>
+                {name || t("assistants.profile.thisProfile")}
+              </span>
+            ),
+          })}
         </Empty>
       )}
       {profile && (
@@ -49,32 +61,46 @@ function Profile() {
             {profile.description}
           </p>
           <p className="max-w-3xl text-sm text-ink-muted">
-            Declared by <strong data-verbatim>{profile.plugin}</strong>. An agent that names this profile in its
-            <Code>mcp_servers</Code> gets the tools below from whichever instance the organisation runs of a server that
-            implements it.
+            {rich(t("assistants.profile.declaredBy"), {
+              plugin: <strong data-verbatim>{profile.plugin}</strong>,
+              key: <Code>mcp_servers</Code>,
+            })}
           </p>
           <section className="space-y-2" aria-labelledby="profile-tools">
             <h2 id="profile-tools" className="text-lg font-semibold">
-              Tools ({profile.tools.length})
+              {t("assistants.profile.tools", { count: profile.tools.length })}
             </h2>
             <ul className="space-y-1 text-sm" data-testid="profile-tools">
               {profile.tools.map((tool) => (
-                <li key={tool.name} className="flex flex-wrap items-baseline gap-2">
+                <li
+                  key={tool.name}
+                  className="flex flex-wrap items-baseline gap-2"
+                >
                   <Code>{tool.name}</Code>
-                  <Badge tone={tool.access === "read" ? "neutral" : "warn"}>{tool.access}</Badge>
-                  {tool.description && <span className="text-xs text-ink-muted" data-verbatim>{tool.description}</span>}
+                  <Badge tone={tool.access === "read" ? "neutral" : "warn"}>
+                    {tool.access}
+                  </Badge>
+                  {tool.description && (
+                    <span className="text-xs text-ink-muted" data-verbatim>
+                      {tool.description}
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>
           </section>
-          <section className="space-y-3" aria-labelledby="profile-implementations">
+          <section
+            className="space-y-3"
+            aria-labelledby="profile-implementations"
+          >
             <h2 id="profile-implementations" className="text-lg font-semibold">
-              Implementations ({profile.implementations.length})
+              {t("assistants.profile.implementations", {
+                count: profile.implementations.length,
+              })}
             </h2>
             {profile.implementations.length === 0 ? (
-              <Empty title="Nothing implements it">
-                No installed server says it implements this profile; an agent that names it has no tool until one is
-                installed.
+              <Empty title={t("assistants.profile.nothingTitle")}>
+                {t("assistants.profile.nothing")}
               </Empty>
             ) : (
               profile.implementations.map((implementation) => (
@@ -87,16 +113,32 @@ function Profile() {
                   }
                   data-testid={`implementation-${implementation.plugin}-${implementation.server}`}
                 >
-                  <ul className="space-y-1 text-sm" aria-label={`Instances of ${implementation.server}`}>
+                  <ul
+                    className="space-y-1 text-sm"
+                    aria-label={t("assistants.profile.instancesOf", {
+                      server: implementation.server,
+                    })}
+                  >
                     {implementation.instances.map((instance) => {
                       const state = instanceState(instance);
                       return (
-                        <li key={instance.name} className="flex flex-wrap items-center gap-2" data-testid={`instance-${instance.name}`}>
+                        <li
+                          key={instance.name}
+                          className="flex flex-wrap items-center gap-2"
+                          data-testid={`instance-${instance.name}`}
+                        >
                           <Code>{instance.name}</Code>
-                          {instance.default && <Badge tone="accent">Default</Badge>}
+                          {instance.default && (
+                            <Badge tone="accent">
+                              {t("assistants.profile.default")}
+                            </Badge>
+                          )}
                           <Badge tone={state.tone}>{state.label}</Badge>
-                          <Link href={configureHref(instance.name)} className="text-xs underline">
-                            Connector
+                          <Link
+                            href={configureHref(instance.name)}
+                            className="text-xs underline"
+                          >
+                            {t("assistants.profile.connector")}
                           </Link>
                         </li>
                       );
