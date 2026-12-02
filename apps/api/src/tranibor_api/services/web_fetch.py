@@ -55,11 +55,11 @@ from tranibor_core.outbound_proxy import OutboundProxyError, ProxyConfig
 from tranibor_core.redaction import redact
 from tranibor_core.tool_ledger import IN_FLIGHT
 
-from ..db.models import CostLedger, Project, Run
+from ..db.models import CostLedger, Project
 from ..db.session import outside_the_transaction
-from .network import run_network
 from .outbound_proxy import outbound_proxy_for
 from .platform_network import calls_to_host, journal, user_agent
+from .web_caller import WebCaller
 
 if TYPE_CHECKING:
     from tranibor_adapters.fakes.scenes import WebScene
@@ -108,12 +108,11 @@ def announcement() -> dict[str, Any]:
     }
 
 
-async def offered(session: AsyncSession, run: Run) -> bool:
-    """Whether the run's effective network allows at least one host: otherwise there is nothing to read.
+async def offered(session: AsyncSession, caller: WebCaller) -> bool:
+    """Whether the caller's effective network allows at least one host: otherwise there is nothing to read.
     The repository host the platform implies is there so that git works, not so that an agent browses:
     on its own it does not offer the tool (a run it can still read once something else is allowed)."""
-    network = await run_network(session, run)
-    return bool(network.allow)
+    return bool((await caller.network(session)).allow)
 
 
 # ───────────────────────────── the network ─────────────────────────────
@@ -439,7 +438,7 @@ def _decode(body: bytes, headers: dict[str, str]) -> str:
 @dataclass
 class Context:
     session: AsyncSession
-    run: Run
+    caller: WebCaller
     project: Project
     client: WebClient
     #: the organisation's proxy for `web_fetch` when it applies (ADR 0087); `None`: direct
@@ -533,8 +532,8 @@ async def _refuse_journal(ctx: Context, host: str, decision: str, reason: str) -
         decision,
         reason,
         "broker",
-        run_id=ctx.run.id,
-        agent_slug=ctx.run.agent_slug,
+        run_id=ctx.caller.run_id,
+        agent_slug=ctx.caller.agent_slug,
     )
 
 
@@ -607,10 +606,11 @@ async def _politeness(ctx: Context, host: str, crawl_delay: float | None) -> Non
                 retry_after_s=60,
             )
     if ctx.per_run:
+        # The caller's own lines: its run's, or its conversation's (S63-73).
         mine = (
             await ctx.session.execute(
                 select(func.count()).where(
-                    CostLedger.run_id == ctx.run.id,
+                    ctx.caller.mine,
                     CostLedger.kind == "tool",
                     CostLedger.model == TOOL_NAME,
                     # This fetch's own place under the tool-call cap is not a fetch made (S57-03).
@@ -620,11 +620,12 @@ async def _politeness(ctx: Context, host: str, crawl_delay: float | None) -> Non
             )
         ).scalar_one()
         if mine >= ctx.per_run:
+            who = "run" if ctx.caller.run is not None else "discussion"
             await _refuse_journal(ctx, host, "rate_limited", f"per_run_per_minute:{ctx.per_run}")
             raise Refused(
                 429,
                 "rate_limited",
-                f"this run already fetched {mine} pages in the last minute "
+                f"this {who} already fetched {mine} pages in the last minute "
                 f"(limit {ctx.per_run}): wait, then retry",
                 retry_after_s=60,
             )
@@ -654,13 +655,15 @@ async def _politeness(ctx: Context, host: str, crawl_delay: float | None) -> Non
 
 
 async def fetch(
-    session: AsyncSession, run: Run, project: Project, arguments: dict[str, Any], *, fakes: bool
+    session: AsyncSession, caller: WebCaller, arguments: dict[str, Any], *, fakes: bool
 ) -> tuple[int, dict[str, Any], str]:
-    """Reads one page. Returns (status code, result, provider) — the provider (`web:<host>`) is what the
-    ledger and the per-host rate count, the host of the page asked for."""
+    """Reads one page for `caller`, a run or a discussion's turn (S63-73). Returns (status code, result,
+    provider) — the provider (`web:<host>`) is what the ledger and the per-host rate count, the host of the
+    page asked for. The call is not booked here: its caller's door writes the one ledger line."""
     from .web_search import eval_web_scene
 
-    network = await run_network(session, run)
+    project = caller.project
+    network = await caller.network(session)
     scene = await eval_web_scene(session, project)
     try:
         proxy = await outbound_proxy_for(session, project.org_id, TOOL_NAME)
@@ -670,7 +673,7 @@ async def fetch(
         return 502, Refused(502, "proxy_unavailable", str(unusable)).body(), f"web:{host_asked}"
     ctx = Context(
         session=session,
-        run=run,
+        caller=caller,
         project=project,
         client=scene_client(scene) if scene is not None else get_web_client(fakes),
         proxy=proxy,
@@ -782,7 +785,7 @@ async def _answer(
         text, title = html_to_text(raw) if media in {"text/html", "application/xhtml+xml"} else (raw, "")
     await journal(
         ctx.session, ctx.project, host, "allowed", TOOL_NAME, "broker",
-        run_id=ctx.run.id, agent_slug=ctx.run.agent_slug, bytes_down=len(response.body),
+        run_id=ctx.caller.run_id, agent_slug=ctx.caller.agent_slug, bytes_down=len(response.body),
     )  # fmt: skip
     structured: dict[str, Any] = {
         "url": url,
