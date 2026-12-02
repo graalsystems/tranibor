@@ -52,7 +52,7 @@ def test_a_card_is_not_also_a_phone() -> None:
 
 def test_address_and_name_are_said_to_be_undetectable() -> None:
     assert undetectable(["email", "address", "name"]) == ["address", "name"]
-    assert detect_pii("Jane Doe, 12 rue de la Paix", ["address", "name"]) == []
+    assert detect_pii("Jane Doe, 12 Main Street", ["address", "name"]) == []
 
 
 def test_a_level_only_raises_the_floor() -> None:

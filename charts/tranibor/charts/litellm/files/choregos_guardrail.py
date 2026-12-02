@@ -125,7 +125,8 @@ def _fr_id_ok(text: str) -> bool:
     return 97 - value % 97 == int(key)
 
 
-@dataclass(frozen=True, slots=True)
+# No slots: litellm loads this file without registering it in sys.modules, which breaks slotted dataclasses.
+@dataclass(frozen=True)
 class PiiFinding:
     type: str
     start: int
