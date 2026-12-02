@@ -706,11 +706,11 @@ function EntryRow({
         {canEdit || entry.provider_name ? (
           <label className="mt-1 flex items-center gap-1 text-xs text-ink-muted">
             {t("partsB.modelCatalogue.provider")}
-            <select
+            <Select
               aria-label={t("partsB.modelCatalogue.providerOf", {
                 model: entry.model_name,
               })}
-              className="rounded border border-line-strong bg-surface px-1 py-0.5 text-xs text-ink"
+              className="h-6 text-xs"
               value={entry.provider_name ?? ""}
               disabled={!canEdit}
               onChange={(e) =>
@@ -740,7 +740,7 @@ function EntryRow({
                   {p}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
         ) : null}
       </TD>
