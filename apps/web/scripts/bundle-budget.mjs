@@ -88,7 +88,10 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // dependency.
 // 2026-12-01 (S63-71): 2725 -> 2750 kB. Main now sits on the 2725 kB line; the admin screen "What Ask can read" (the
 // bases with their audience, the Hidden-from-Ask toggle, English and French copy) adds to it; no new dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 2750);
+// 2026-12-02 (S63-78): 2750 -> 2800 kB. The Research switch, the suggested and live research cards and the report
+// summary (English and French copy) with main's Ask search and file drop measure 2772 kB in CI, 22 kB over; no new
+// dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 2800);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {
