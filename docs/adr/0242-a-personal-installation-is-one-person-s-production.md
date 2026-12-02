@@ -317,14 +317,39 @@ Temporal upgrade on an unattended personal installation.
   `main.lifespan` calls after the bootstrap, in the posture only. The owner is the bootstrap's address, a member
   of the bootstrap organisation. It creates the owner's personal space at start-up when there is none, where
   ADR 0134 creates a space at its first use: the seed is that first use. A space opened earlier keeps its
-  workflows, takes the starter's as its default, and takes the starter's policy, with the runner's values, as
-  its next version. The seed is recorded once (`organizations.settings.personal_starter`, the audit entry
-  `personal_seed.seeded`) and never repeated, so what the person changes afterwards stands. Held by
-  `apps/api/tests/test_personal_seed.py`, on SQLite and on PostgreSQL under the application role, with a
-  stand-in archive of the starter's names under a test-only lock.
+  workflows and takes the starter's as its default. The seed is recorded once
+  (`organizations.settings.personal_starter`, the audit entry `personal_seed.seeded`) and never repeated, so
+  what the person changes afterwards stands. Held by `apps/api/tests/test_personal_seed.py`, on SQLite and on
+  PostgreSQL under the application role, with a stand-in archive packed from PP-01's own files (vendored from
+  the agents repository at `29ce774`) under a test-only lock.
 - 2026-12-01: the core's lock does not carry the starter yet: PP-01 is not published, and it requires
   `requests` 1.1.4 or later where the lock holds 1.1.2. Until a release locks both, the seed logs
-  `personal_seed.starter_unavailable` at each start and writes nothing.
+  `personal_seed.starter_unavailable` at each start and writes nothing; `test_the_real_lock_seeds_the_starter`
+  is expected to fail until then (strict), so the release that locks PP-01 says so.
+- 2026-12-02 (review of S89-31): what the seed writes for its owner, and what it does not.
+  - **A policy that exists is kept.** A space the seed creates gets the template's policy with
+    `sandbox.personal_runner` exactly `{placement: required, credential: [subscription]}`; the template's
+    other keys there (`native: accepted` included, the organisation's opt-out, ADR 0240 §10) are not written.
+    A space opened earlier keeps its own policy, whoever wrote it: a person through `PUT
+    /projects/{id}/policy`, or the defaults a space receives. Only while its `sandbox.personal_runner` still
+    holds the schema's defaults (`never`, `[gateway]`) does the seed write its next version, the same document
+    with those two values set, audited `policy.put` by the platform with `reason: personal_seed`; any other
+    value is the person's choice and nothing is written. The posture already reads the schema's defaults as
+    these values (`placement.effective_runner_policy`), so the write changes no run: it puts down where a
+    person reads it what the posture does. The starter's own policy (no network host, the CLI's web tools
+    off) is therefore not imposed on a space opened earlier; the person applies it there if they want it.
+  - **Nothing is pre-approved.** The starter and the plugins it requires go through the default plugins'
+    path without `preapproved`: the seed is neither of ADR 0231's two ways around the second person. One the
+    gate holds (a server, a high-risk skill) refuses the seed, which is rolled back with the approval request
+    it raised; the owner may still install it through the gate.
+  - **What is installed is what was checked.** The default plugins' path keeps a plugin present at any
+    version; the seed refuses a `personal-assistant` installed at another version or digest than the lock's,
+    and a required plugin installed outside the starter's range, before the installation and again after it.
+  - **Every agent actor names `claude-code` itself.** The orchestrator takes the actor's backend first, then
+    the agent's spec or runtime, then the space's default (`stage_backend._agent_plan`): an agent actor of the
+    starter that names no backend is refused as one that names another.
+  - **The organisation's row is held `FOR NO KEY UPDATE`**, which still serialises two seeds and leaves the
+    foreign-key checks on the organisation free.
 
 ## Amended, 2026-12-02: one edge per door, and the release's digests (S89-27)
 

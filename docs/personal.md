@@ -165,19 +165,29 @@ owner's personal space (`tranibor_api/personal_seed.py`), in the personal postur
 
 - it installs the offline plugin `personal-assistant` at the version the image's `plugins.lock` names, after
   the plugins it requires (`requests`), through the default plugins' own path: every check of the supply chain
-  and of the lock, recorded as the platform's (`default`), pre-approved by the deployment;
+  and of the lock, recorded as the platform's (`default`). It approves nothing on anyone's behalf: a starter,
+  or a plugin it requires, that the second administrator's gate would hold (one that brings a server, a
+  high-risk skill; ADR 0093 §4) is refused, and the owner may still install it themselves through the gate.
+  What the organisation already has must be what was checked: a `personal-assistant` installed earlier at
+  another version, or a required plugin outside the starter's range, refuses the seed;
 - the owner's personal space takes its template `personal-request`, whose workflow becomes the space's
   default. The space is created then if the owner has none; one a conversation or a task opened earlier keeps
   every workflow it has;
-- the space's policy is the template's (no network host, the agent CLI's web tools off) with
-  `sandbox.personal_runner: {placement: required, credential: [subscription]}` written down, the posture's
-  defaults, as its first version or as the next one when the space had a policy. Its runs go to the owner's
-  runner, on their subscription, and nowhere else: without a runner a run is refused, never run on the
-  platform ([ADR 0241](adr/0241-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)
+- a space the seed creates gets the template's policy (no network host, the agent CLI's web tools off) with
+  `sandbox.personal_runner` exactly `{placement: required, credential: [subscription]}`, the posture's
+  defaults, written down. A space opened earlier keeps its own policy, whatever the owner set in it: when its
+  `sandbox.personal_runner` still holds the schema's defaults (`never`, `[gateway]`, which the posture already
+  reads as these values), its next version is the same document with those two values set, recorded
+  `policy.put` by the platform (`reason: personal_seed`), the earlier version kept; any other value there is
+  the owner's choice and nothing is written. The template's own network restrictions are not imposed on such
+  a space. Either way its runs go to the owner's runner, on their subscription, and nowhere else: without a
+  runner a run is refused, never run on the platform
+  ([ADR 0241](adr/0241-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)
   §2);
-- every agent stage of the starter runs on `claude-code`, the vendor's own CLI. The starter is read from its
-  verified archive and checked before anything is written: one whose agent stage would run on another
-  backend, or whose policy promises a guard nobody enforces, is refused whole.
+- every agent stage of the starter runs on `claude-code`, the vendor's own CLI, because each agent actor of
+  its workflows names it itself. The starter is read from its verified archive and checked before anything is
+  written: one whose agent actor names another backend, or none (its agent's spec or the space's default
+  would then choose), or whose policy promises a guard nobody enforces, is refused whole.
 
 The seed is recorded once, in the organisation's settings (`personal_starter`) and the audit trail
 (`personal_seed.seeded`): the next start writes nothing, and what the person changed afterwards (the policy,
@@ -185,7 +195,8 @@ the default workflow, an uninstalled plugin) stays as they left it. It never sto
 `personal-assistant` entry logs `personal_seed.starter_unavailable` at each start and does nothing else, and
 any refusal on the way (a requirement the lock cannot meet included) rolls the whole seed back and logs
 `personal_seed.failed`. Neither is recorded, so a later start, after an upgrade whose lock carries the
-starter, seeds it.
+starter, seeds it. Two starts at once seed once: the seed holds the organisation's row (`FOR NO KEY UPDATE`),
+which leaves every other write for the organisation free meanwhile.
 
 The personal space is listed nowhere (ADR 0134): the console has no page for it yet, so the seeded starter is
 not shown to its owner.

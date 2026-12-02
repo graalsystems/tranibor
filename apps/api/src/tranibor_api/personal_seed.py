@@ -8,20 +8,27 @@ a member of the bootstrap organisation), it:
 - **installs the starter from the image's lock**: the offline plugin `personal-assistant` (PP-01, in the
   agents repository) at the version `plugins.lock` names, after the plugins it requires (`requests`), through
   the default plugins' own path (`plugin_defaults.reconcile_org`: every check of the supply chain and of the
-  lock, the installer, the audit entry), pre-approved by the deployment as a `default` plugin is (ADR 0093
-  §5-6);
+  lock, the installer, the audit entry). It approves nothing on anyone's behalf: a plugin the second
+  administrator's gate would hold (a server, a high-risk skill, ADR 0093 §4, ADR 0231) is not pre-approved,
+  and the seed is refused. What the organisation already has must be what was checked: a `personal-assistant`
+  installed at another version or content, or a required plugin installed outside the starter's range, is
+  refused too, since the default plugins' path keeps a plugin present at any version;
 - **gives the owner's personal space the template `personal-request`** (`services.personal_spaces`, ADR 0134):
   the space is created if the owner has none yet, and a new one receives what the template delivers through
-  the path a project's creation takes (`ensure_defaults(refuse_unenforced=True)`, ADR 0031, ADR 0101). A space
-  a conversation or a task opened earlier keeps every workflow it has, and the starter's workflow becomes its
-  default;
-- **writes the runner's values down**: the space's policy is the template's, with `sandbox.personal_runner`
-  at `placement: required` and `credential: [subscription]` (ADR 0241 §2), as its first version or as the
-  next one, the earlier versions kept. They are the posture's defaults (`placement.effective_runner_policy`),
-  written where a person reads and edits them;
+  the path a project's creation takes (`ensure_defaults`, ADR 0031), its policy the template's with the
+  runner's values. A space a conversation or a task opened earlier keeps every workflow it has and its own
+  policy, and the starter's workflow becomes its default;
+- **writes the runner's values down**: `sandbox.personal_runner` at `placement: required` and `credential:
+  [subscription]` (ADR 0241 §2), the posture's defaults (`placement.effective_runner_policy`), written where
+  a person reads and edits them. A new space's policy holds exactly these two keys there. An earlier space's
+  policy is kept as it is, and receives them as its next version, the same document with these two values
+  set and audited `policy.put` by the platform, only while it still holds the schema's defaults (`never`,
+  `[gateway]`): any other value there is a person's choice and stays;
 - **keeps every agent stage of the starter on `claude-code`**, the vendor's own CLI, the only backend a run on
-  a person's subscription can be (ADR 0241 §5). A starter one of whose agent stages would run on another is
-  refused whole. Nothing here switches a backend (`local_demo._follow_mode` is the demonstration's, not this);
+  a person's subscription can be (ADR 0241 §5): every agent actor of its workflows names it itself, which wins
+  over its agent's spec and the space's default (`stage_backend._agent_plan`). A starter one of whose agent
+  actors names another, or none, is refused whole. Nothing here switches a backend (`local_demo._follow_mode`
+  is the demonstration's, not this);
 - **records that it ran**, in the organisation's settings (`personal_starter`) and the audit trail
   (`personal_seed.seeded`), in the same transaction. A second start finds the record and writes nothing
   (ADR 0008), so what the person changed afterwards (a policy, an uninstalled plugin, another default
@@ -30,10 +37,11 @@ a member of the bootstrap organisation), it:
 What it never does: seed outside the personal posture, seed before the owner exists, or stop the API. A lock
 without a `personal-assistant` entry (the core's own, until PP-01 is published) logs
 `personal_seed.starter_unavailable` and records nothing, so the first start of a release whose lock carries it
-seeds it. The starter is read from its verified archive and checked before anything is written (an agent
-stage off `claude-code`, a policy with a guard nobody enforces); any refusal on the way, those and the ones
-the installer makes (a supply-chain check, a requirement the lock cannot meet), rolls everything back and logs
-`personal_seed.failed`, and the next start tries again.
+seeds it. The starter is read from its verified archive and checked before anything is written (the gate, an
+agent stage off `claude-code`, a policy with a guard nobody enforces, ADR 0101, a version installed
+otherwise); any refusal on the way, those and the ones the installer makes (a supply-chain check, a
+requirement the lock cannot meet, a plugin waiting for its second approval), rolls everything back on
+PostgreSQL, the posture's one database, and logs `personal_seed.failed`, and the next start tries again.
 """
 
 from __future__ import annotations
@@ -47,7 +55,7 @@ import yaml
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import Policy
-from tranibor_contracts.project import AgentConfig
+from tranibor_contracts.policy import PersonalRunnerPolicy
 from tranibor_contracts.recorded import fold_policy_text
 from tranibor_core.errors import TraniborError
 from tranibor_core.plugins import Plugin
@@ -59,17 +67,17 @@ from tranibor_core.plugins.sources import (
     load_config,
     read_lock,
 )
+from tranibor_core.plugins.versions import VersionError, admits
 from tranibor_core.production import is_personal
 
 from .audit import record
 from .config import Settings
-from .db.models import Membership, Organization, PolicyDef, Project, User, WorkflowDef
+from .db.models import Membership, Organization, OrgPlugin, PolicyDef, Project, User, WorkflowDef
 from .db.org_aliases import organisation_by_slug_or_alias
 from .db.session import session_scope
 from .errors import ApiError
 from .logging import get_logger
 from .rbac import SYSTEM
-from .services.definitions import project_config
 from .services.plugin_supply import PluginNotFoundError, PluginVersionUnsupportedError
 from .services.templates import Delivery, delivery
 
@@ -174,8 +182,6 @@ async def seed_personal_starter(settings: Settings) -> SeedOutcome:
 
 
 async def _seed(settings: Settings, directory: Path, version: str) -> SeedOutcome:
-    from .services.personal_spaces import find_personal_space
-
     async with session_scope(orgs="*") as session:
         found = await _the_owner(session, settings)
         if found is None:
@@ -185,9 +191,7 @@ async def _seed(settings: Settings, directory: Path, version: str) -> SeedOutcom
         earlier = (organisation.settings or {}).get(RECORD_KEY)
         if earlier is not None:
             return SeedOutcome(ALREADY_SEEDED, space=earlier.get("space"), version=earlier.get("version"))
-        space = await find_personal_space(session, organisation, owner)
-        backend = (project_config(space).agent if space is not None else AgentConfig()).default_backend
-        starter = await _the_starter(settings, version, backend)
+        starter = await _the_starter(settings, version)
         await _install(session, organisation, settings, directory, starter)
         space = await _give_the_space_its_starter(session, organisation, owner, starter)
         organisation.settings = {
@@ -231,8 +235,12 @@ def _detail(error: BaseException) -> str:
 
 
 async def _the_owner(session: AsyncSession, settings: Settings) -> tuple[User, Organization] | None:
-    """The installation's one person, the bootstrap's address, and its organisation, whose row is locked for
-    the transaction and read under the lock: two starts at once seed once."""
+    """The installation's one person, the bootstrap's address and a member of the bootstrap organisation, and
+    that organisation, whose row is locked for the transaction and read under the lock: two starts at once
+    seed once. `FOR NO KEY UPDATE`, as `routers/internal.py` locks a row: it still serialises two seeds, but
+    leaves the foreign-key checks on the organisation (`FOR KEY SHARE`, by every write that names it: an audit
+    entry, a plugin, a project) free, so the seed holds up none of them and cannot deadlock with one against
+    the audit chain's head."""
     addresses = settings.bootstrap_admin_emails
     if not settings.bootstrap_org or not addresses:
         return None
@@ -251,7 +259,7 @@ async def _the_owner(session: AsyncSession, settings: Settings) -> tuple[User, O
         await session.execute(
             select(Organization)
             .where(Organization.id == organisation.id)
-            .with_for_update()
+            .with_for_update(key_share=True)
             .execution_options(populate_existing=True)
         )
     ).scalar_one()
@@ -263,6 +271,8 @@ class _Starter:
     """The starter as its archive ships it, checked before anything is written."""
 
     version: str
+    #: Its content digest, the lock's.
+    digest: str
     #: `requires.plugins`, as (name, version range).
     required: list[tuple[str, str]]
     #: What its template delivers.
@@ -271,35 +281,56 @@ class _Starter:
     policy: tuple[str, Policy]
 
 
-async def _the_starter(settings: Settings, version: str, default_backend: str) -> _Starter:
+async def _the_starter(settings: Settings, version: str) -> _Starter:
     """The starter at the lock's version, read from its verified archive, and refused before anything is
-    written when it cannot be seeded as it is: an agent stage off `claude-code`, a policy with a guard nobody
-    enforces. (A refusal after a write is rolled back on PostgreSQL, the posture's one database.)"""
+    written when it cannot be seeded as it is: a plugin the second administrator's gate holds, an agent stage
+    off `claude-code`, a policy with a guard nobody enforces (ADR 0101, the check a project's creation applies
+    to its template's policy). A refusal after a write is rolled back on PostgreSQL, the posture's one
+    database."""
+    from .services.plugin_sources import assess_plugin
     from .services.plugin_supply import OFFLINE, plugin_supply
 
     async with plugin_supply(settings).obtain(OFFLINE, STARTER_PLUGIN, version) as plugin:
+        _refuse_what_waits_for_a_second_person(plugin.name, plugin.version, assess_plugin(plugin).reasons)
         template = _the_template(plugin)
         starter = _Starter(
-            plugin.version, _required_plugins(plugin), template, _with_the_runner(template.policy)
+            plugin.version,
+            plugin.digest,
+            _required_plugins(plugin),
+            template,
+            _with_the_runner(template.policy),
         )
-    _refuse_another_backend(template.workflows, default_backend)
+    _refuse_another_backend(template.workflows)
     _refuse_unenforced_guards(starter.policy[1])
     return starter
+
+
+def _refuse_what_waits_for_a_second_person(name: str, version: str, reasons: tuple[str, ...]) -> None:
+    """The seed approves nothing on anyone's behalf: a plugin the gate sends to a second administrator (ADR
+    0093 §4) is not pre-approved here, since ADR 0231 names the only two ways around that person (a sole
+    administrator's own approval, the deployment's `defaultPlugins` values) and the seed is neither."""
+    if reasons:
+        raise _Refused(
+            f"`{name}` {version} waits for a second administrator's approval ({'; '.join(reasons)}): the "
+            "seed approves nothing on anyone's behalf (ADR 0093 §4, ADR 0231)"
+        )
 
 
 async def _install(
     session: AsyncSession, organisation: Organization, settings: Settings, directory: Path, starter: _Starter
 ) -> None:
-    """The plugins the starter requires, then the starter, through the default plugins' path."""
+    """The plugins the starter requires, then the starter, through the default plugins' path, never
+    pre-approved: one the gate sends to a second administrator comes back `pending_approval`, a refusal like
+    any other. What the organisation has is checked before and after: the path keeps a plugin present at any
+    version, so the starter's archive checked must be the one installed, and a required plugin's version
+    inside the starter's range."""
     from .services import plugin_defaults as defaults
     from .services.plugin_supply import OFFLINE
 
+    await _refuse_another_version(session, organisation.id, starter)
     wanted = (
-        *(
-            DefaultPlugin(OFFLINE, name, wanted_range, preapproved=True)
-            for name, wanted_range in starter.required
-        ),
-        DefaultPlugin(OFFLINE, STARTER_PLUGIN, starter.version, preapproved=True),
+        *(DefaultPlugin(OFFLINE, name, wanted_range) for name, wanted_range in starter.required),
+        DefaultPlugin(OFFLINE, STARTER_PLUGIN, starter.version),
     )
     outcomes = await defaults.reconcile_org(
         session, organisation.id, settings, PluginsConfig(default_plugins=wanted, offline=directory)
@@ -310,6 +341,43 @@ async def _install(
             "the starter or a plugin it requires was not installed: "
             + "; ".join(f"`{o.plugin}` {o.outcome}: {o.detail}" for o in refused)
         )
+    # Again once installed: a person's install between the first check and the path's own lock is kept by it.
+    await _refuse_another_version(session, organisation.id, starter)
+
+
+async def _refuse_another_version(session: AsyncSession, org_id: str, starter: _Starter) -> None:
+    """What the organisation has installed is what the seed checked: `personal-assistant` at the lock's
+    version and digest, each plugin it requires at a version inside its range."""
+    names = [STARTER_PLUGIN, *(name for name, _ in starter.required)]
+    installed = {
+        row.name: row
+        for row in (
+            await session.execute(
+                select(OrgPlugin).where(OrgPlugin.org_id == org_id, OrgPlugin.name.in_(names))
+            )
+        ).scalars()
+    }
+    found = installed.get(STARTER_PLUGIN)
+    if found is not None and (found.version, found.digest) != (starter.version, starter.digest):
+        raise _Refused(
+            f"the organisation has `{STARTER_PLUGIN}` {found.version} ({found.digest}) installed, not "
+            f"the {starter.version} ({starter.digest}) the lock names and the seed checked: uninstall or "
+            "upgrade it"
+        )
+    for name, wanted_range in starter.required:
+        row = installed.get(name)
+        if row is not None and not _within(wanted_range, row.version):
+            raise _Refused(
+                f"`{STARTER_PLUGIN}` {starter.version} requires `{name}` {wanted_range}; the organisation "
+                f"has {row.version} installed"
+            )
+
+
+def _within(wanted_range: str, version: str) -> bool:
+    try:
+        return wanted_range == "*" or admits(wanted_range, version)
+    except VersionError:
+        return False
 
 
 def _required_plugins(plugin: Plugin) -> list[tuple[str, str]]:
@@ -339,14 +407,18 @@ def _the_template(plugin: Plugin) -> Delivery:
 async def _give_the_space_its_starter(
     session: AsyncSession, organisation: Organization, owner: User, starter: _Starter
 ) -> Project:
-    """The owner's space with the starter's template, its workflow as the default and its policy with the
-    runner's values."""
-    from .services.definitions import ensure_defaults
+    """The owner's space with the starter's template, its workflow as the default and the runner's values
+    written down: in the template's policy for a space without one, in the space's own policy otherwise."""
+    from .services.definitions import active_policy, ensure_defaults
     from .services.personal_spaces import personal_space
 
     space = await personal_space(session, organisation, owner)
     space.template_ref = STARTER_TEMPLATE
-    await _write_the_policy(session, space, *starter.policy)
+    current = await active_policy(session, space.id)
+    if current is None:
+        await _write_the_template_policy(session, space, *starter.policy)
+    else:
+        await _write_the_runner_down(session, space, current)
     has_workflows = (
         await session.execute(
             select(WorkflowDef.id)
@@ -360,22 +432,34 @@ async def _give_the_space_its_starter(
         )
     else:
         # A new space: what the template delivers, through the path a project's creation takes (ADR 0031).
-        # Its policy is written above, so this publishes the workflows, the default and the routing.
-        await ensure_defaults(session, space, refuse_unenforced=True)
+        # Its policy is written above, so this publishes the workflows, the default and the routing; the
+        # policy's guards were checked from the archive (`_the_starter`, ADR 0101), so `refuse_unenforced`
+        # would have nothing left to check here.
+        await ensure_defaults(session, space)
     await session.flush()
     return space
 
 
-def _refuse_another_backend(workflows: list[str], default_backend: str) -> None:
-    """Every agent stage of the starter runs on `claude-code`: its actor names it, or names none on a space
-    whose default it is (`activities/stage.py`: the actor's backend, else the project's)."""
+def _refuse_another_backend(workflows: list[str]) -> None:
+    """Every agent stage of the starter runs on `claude-code`, because its actor names it itself. The
+    orchestrator takes the actor's backend first, then its agent's spec or runtime, then the space's default
+    (`stage_backend._agent_plan`, `activities/stage.py`): only the first is read from the starter alone, so an
+    agent actor that names none is refused as one that names another."""
     from tranibor_core import parse_workflow
 
     for source in workflows:
         workflow, _ = parse_workflow(source, strict=False)
         for name, actor in workflow.actors.items():
-            backend = getattr(actor, "backend", None) or default_backend
-            if actor.type == "agent" and backend != STARTER_BACKEND:
+            if actor.type != "agent":
+                continue
+            backend = getattr(actor, "backend", None)
+            if backend is None:
+                raise _Refused(
+                    f"the stage `{name}` of `{workflow.metadata.name}` names no backend: its agent's spec or "
+                    f"the space's default would choose it, and a run on the owner's subscription is the "
+                    f"vendor's own CLI, `{STARTER_BACKEND}`, named by the actor itself (ADR 0241 §5)"
+                )
+            if backend != STARTER_BACKEND:
                 raise _Refused(
                     f"the stage `{name}` of `{workflow.metadata.name}` runs on `{backend}`: a run on the "
                     f"owner's subscription is the vendor's own CLI, `{STARTER_BACKEND}` (ADR 0241 §5)"
@@ -383,19 +467,17 @@ def _refuse_another_backend(workflows: list[str], default_backend: str) -> None:
 
 
 def _with_the_runner(text: str) -> tuple[str, Policy]:
-    """`text`, the template's policy, with `sandbox.personal_runner` at the starter's values: the YAML stored
-    and the policy it parses to, read as a person's policy is (`PUT /projects/{id}/policy`)."""
+    """`text`, the template's policy, with `sandbox.personal_runner` exactly at the starter's two values: the
+    YAML stored and the policy it parses to, read as a person's policy is (`PUT /projects/{id}/policy`). The
+    template's other keys there are not written by the platform: `native: accepted`, ADR 0222's opt-out, is
+    the organisation's to write, never the deployment's (ADR 0240 §10)."""
     from tranibor_core import parse_policy
 
     document = yaml.safe_load(fold_policy_text(text))
     if not isinstance(document, dict):
         raise _Refused(f"`{STARTER_TEMPLATE}` ships a policy that is not a mapping")
     sandbox: dict[str, Any] = dict(document.get("sandbox") or {})
-    sandbox["personal_runner"] = {
-        **dict(sandbox.get("personal_runner") or {}),
-        "placement": PLACEMENT,
-        "credential": list(CREDENTIAL),
-    }
+    sandbox["personal_runner"] = {"placement": PLACEMENT, "credential": list(CREDENTIAL)}
     document["sandbox"] = sandbox
     written = yaml.safe_dump(document, sort_keys=False, allow_unicode=True, width=110)
     return written, parse_policy(written)
@@ -413,29 +495,73 @@ def _refuse_unenforced_guards(policy: Policy) -> None:
         )
 
 
-async def _write_the_policy(session: AsyncSession, space: Project, text: str, policy: Policy) -> None:
-    """The template's policy with the runner's values: the space's first policy, or its next version, the
-    earlier ones kept."""
-    from .services.definitions import active_policy, report_unenforced_policy
+async def _write_the_template_policy(
+    session: AsyncSession, space: Project, text: str, policy: Policy
+) -> None:
+    """The template's policy with the runner's values: the first policy of a space that has none."""
+    from .services.definitions import report_unenforced_policy
 
     report_unenforced_policy(policy, space.slug)
-    current = await active_policy(session, space.id)
-    version = policy.metadata.version
-    if current is not None:
-        version = max(current.version + 1, version)
-        current.is_active = False
-        await session.flush()
     session.add(
         PolicyDef(
             project_id=space.id,
             name=policy.metadata.name,
-            version=version,
+            version=policy.metadata.version,
             yaml=text,
             json_doc=policy.model_dump(mode="json", exclude_none=True),
             is_active=True,
         )
     )
     await session.flush()
+
+
+async def _write_the_runner_down(session: AsyncSession, space: Project, current: PolicyDef) -> None:
+    """The space's own policy, kept: whoever wrote it, a person through `PUT /projects/{id}/policy` or the
+    defaults a space receives, its document stands. Only while its `sandbox.personal_runner` still holds the
+    schema's defaults (`never`, `[gateway]`, which the posture reads as the starter's values) is its next
+    version written: the same document with `placement` and `credential` set, the earlier version kept and the
+    change audited `policy.put` by the platform. Any other value is a person's choice and stays."""
+    from tranibor_core import parse_policy
+
+    from .services.definitions import policy_model
+
+    runner, schema = policy_model(current).sandbox.personal_runner, PersonalRunnerPolicy()
+    if (runner.placement, list(runner.credential)) != (schema.placement, list(schema.credential)):
+        return
+    document = yaml.safe_load(fold_policy_text(current.yaml))
+    if not isinstance(document, dict):
+        raise _Refused(f"the policy of the personal space `{space.slug}` is not a mapping")
+    sandbox: dict[str, Any] = dict(document.get("sandbox") or {})
+    sandbox["personal_runner"] = {
+        **dict(sandbox.get("personal_runner") or {}),
+        "placement": PLACEMENT,
+        "credential": list(CREDENTIAL),
+    }
+    document["sandbox"] = sandbox
+    written = yaml.safe_dump(document, sort_keys=False, allow_unicode=True, width=110)
+    policy = parse_policy(written)
+    current.is_active = False
+    await session.flush()
+    row = PolicyDef(
+        project_id=space.id,
+        name=policy.metadata.name,
+        version=max(current.version + 1, policy.metadata.version),
+        yaml=written,
+        json_doc=policy.model_dump(mode="json", exclude_none=True),
+        is_active=True,
+    )
+    session.add(row)
+    await session.flush()
+    await record(
+        session,
+        SYSTEM,
+        "policy.put",
+        org_id=space.org_id,
+        target_type="policy",
+        target_id=row.id,
+        name=row.name,
+        reason="personal_seed",
+    )
 
 
 async def _publish_beside_its_workflows(
