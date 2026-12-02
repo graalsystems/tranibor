@@ -37,6 +37,13 @@ export function contextWindow(tokens: number): string {
 export function ModelCataloguePanel() {
   const { org, orgs } = useSession();
   const client = useQueryClient();
+  // The providers declared for this organisation, to name the one that serves a model (ADR 0258 §5).
+  const providers = useQuery({
+    queryKey: ["providers", org],
+    queryFn: () => api.orgProviders(org),
+    select: (page) => page.items.map((p) => p.name),
+    retry: false,
+  });
   const catalogue = useQuery({ queryKey: ["model-catalogue", org], queryFn: () => api.modelCatalogue(org), retry: false });
   const canEdit = (orgs ?? []).find((o) => o.slug === org)?.role === "org_admin";
   // Whose gateway this is (S44-04): the organisation's own connector of kind `gateway`, else the deployment's.
@@ -287,7 +294,7 @@ export function ModelCataloguePanel() {
                 </THead>
                 <TBody>
                   {data.entries.map((entry) => (
-                    <EntryRow key={entry.id} entry={entry} canEdit={canEdit} org={org} act={act} />
+                    <EntryRow key={entry.id} entry={entry} canEdit={canEdit} org={org} act={act} providers={providers.data ?? []} />
                   ))}
                 </TBody>
               </Table>
@@ -367,10 +374,12 @@ function EntryRow({
   canEdit,
   org,
   act,
+  providers,
 }: {
   entry: ModelCatalogue["entries"][number];
   canEdit: boolean;
   org: string;
+  providers: string[];
   act: (gesture: () => Promise<unknown>, done?: string) => Promise<void>;
 }) {
   const [input, setInput] = useState(entry.price_override?.input_per_1k?.toString() ?? "");
@@ -413,6 +422,30 @@ function EntryRow({
           </span>
         )}
         {entry.source === "manual" && <Badge tone="neutral">added by hand</Badge>}
+        {canEdit || entry.provider_name ? (
+          <label className="mt-1 flex items-center gap-1 text-xs text-ink-muted">
+            Provider
+            <select
+              aria-label={`Provider of ${entry.model_name}`}
+              className="rounded border border-line-strong bg-surface px-1 py-0.5 text-xs text-ink"
+              value={entry.provider_name ?? ""}
+              disabled={!canEdit}
+              onChange={(e) =>
+                void patch(
+                  e.target.value ? { provider_name: e.target.value } : { clear_provider_name: true },
+                  e.target.value ? `${entry.model_name} now runs through ${e.target.value}` : `${entry.model_name} back on the organisation's gateway`,
+                )
+              }
+            >
+              <option value="">organisation&apos;s gateway</option>
+              {[...new Set([...providers, ...(entry.provider_name ? [entry.provider_name] : [])])].map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
       </TD>
       <TD>
         <span className="text-xs text-ink-muted">{price(entry)}</span>

@@ -242,29 +242,36 @@ async def visible_provider(session: AsyncSession, org_id: str, name: str) -> Mod
     ).scalar_one_or_none()
 
 
-async def entries_using(session: AsyncSession, name: str) -> list[str]:
-    """The catalogue entries (model names) that name the provider, in the rows the caller can see."""
-    return list(
-        (
-            await session.execute(
-                select(ModelCatalogueRow.model_name)
-                .where(ModelCatalogueRow.provider_name == name)
-                .order_by(ModelCatalogueRow.model_name)
-            )
-        ).scalars()
+async def entries_using(session: AsyncSession, name: str, org_id: str | None = None) -> list[str]:
+    """The catalogue entries that name the provider: one organisation's (`org_id`, by model name), or,
+    from the platform's view (`org_id` None), every organisation's (`organisation/model`)."""
+    from ..db.models import Organization
+
+    query = (
+        select(Organization.slug, ModelCatalogueRow.model_name)
+        .join(Organization, Organization.id == ModelCatalogueRow.org_id)
+        .where(ModelCatalogueRow.provider_name == name)
+        .order_by(Organization.slug, ModelCatalogueRow.model_name)
     )
+    if org_id is not None:
+        query = query.where(ModelCatalogueRow.org_id == org_id)
+    rows = (await session.execute(query)).all()
+    return [model if org_id is not None else f"{slug}/{model}" for slug, model in rows]
 
 
-async def model_counts(session: AsyncSession, names: list[str]) -> dict[str, int]:
-    """How many catalogue entries name each provider, in the rows the caller can see."""
+async def model_counts(session: AsyncSession, names: list[str], org_id: str | None = None) -> dict[str, int]:
+    """How many catalogue entries name each provider: one organisation's (`org_id`), or, from the
+    platform's view (`org_id` None), every organisation's."""
     if not names:
         return {}
-    rows = await session.execute(
+    query = (
         select(ModelCatalogueRow.provider_name, func.count())
         .where(ModelCatalogueRow.provider_name.in_(names))
         .group_by(ModelCatalogueRow.provider_name)
     )
-    return dict(rows.all())
+    if org_id is not None:
+        query = query.where(ModelCatalogueRow.org_id == org_id)
+    return dict((await session.execute(query)).all())
 
 
 async def provider_for_model(

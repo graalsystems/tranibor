@@ -4844,7 +4844,7 @@ export type GatewayModel = {
   internal_price?: boolean;
   source?: "gateway" | "manual";
   owned_by?: string;
-  /** The declared provider that serves the model (ADR 0258 §5), distinct from its vendor (`provider`); null on an entry that has none yet, which runs by the organisation's single provider, else the platform's default, else the deployment's gateway. */
+  /** The declared provider that serves the model (ADR 0258 §5), distinct from its vendor (`provider`); null on an entry that has none yet, which runs through the organisation's gateway as before (ADR 0258 §5, amended). */
   provider_name?: string | null;
 };
 
@@ -4894,7 +4894,7 @@ export type ModelCatalogueEntry = {
   display_name: string;
   source: "gateway" | "manual";
   enabled: boolean;
-  /** The declared provider that serves the model (ADR 0258 §5), distinct from its vendor (`provider`); null on an entry that has none yet, which runs by the organisation's single provider, else the platform's default, else the deployment's gateway. */
+  /** The declared provider that serves the model (ADR 0258 §5), distinct from its vendor (`provider`); null on an entry that has none yet, which runs through the organisation's gateway as before (ADR 0258 §5, amended). */
   provider_name?: string | null;
   allowed_roles: Array<string>;
   usages: Array<"agent" | "embed" | "distill" | "eval" | "route" | "decide">;
@@ -4935,6 +4935,9 @@ export type ModelCataloguePatch = {
   clear_cache_multipliers?: boolean;
   max_usd_per_minute?: number | null;
   clear_max_usd_per_minute?: boolean;
+  /** the declared provider that serves the model (ADR 0258 §5), visible to the organisation; null is no change, `clear_provider_name` removes it */
+  provider_name?: string | null;
+  clear_provider_name?: boolean;
   notes?: string | null;
 };
 

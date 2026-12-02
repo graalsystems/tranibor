@@ -12576,7 +12576,7 @@ components:
         internal_price: { type: boolean, default: false }
         source: { type: string, enum: [gateway, manual], default: gateway }
         owned_by: { type: string, default: "" }
-        provider_name: { type: [string, "null"], description: "The declared provider that serves the model (ADR 0258 §5), distinct from its vendor (`provider`); null on an entry that has none yet, which runs by the organisation's single provider, else the platform's default, else the deployment's gateway." }
+        provider_name: { type: [string, "null"], description: "The declared provider that serves the model (ADR 0258 §5), distinct from its vendor (`provider`); null on an entry that has none yet, which runs through the organisation's gateway as before (ADR 0258 §5, amended)." }
     PriceOverride:
       type: object
       required: [input_per_1k, output_per_1k]
@@ -12623,7 +12623,7 @@ components:
         display_name: { type: string }
         source: { type: string, enum: [gateway, manual] }
         enabled: { type: boolean }
-        provider_name: { type: [string, "null"], description: "The declared provider that serves the model (ADR 0258 §5), distinct from its vendor (`provider`); null on an entry that has none yet, which runs by the organisation's single provider, else the platform's default, else the deployment's gateway." }
+        provider_name: { type: [string, "null"], description: "The declared provider that serves the model (ADR 0258 §5), distinct from its vendor (`provider`); null on an entry that has none yet, which runs through the organisation's gateway as before (ADR 0258 §5, amended)." }
         allowed_roles: { type: array, items: { type: string } }
         usages: { type: array, items: { type: string, enum: [agent, embed, distill, eval, route, decide] } }
         price_override: { oneOf: [{ $ref: "#/components/schemas/PriceOverride" }, { type: "null" }] }
@@ -12643,7 +12643,7 @@ components:
         model_name: { type: string, minLength: 1, maxLength: 200 }
         display_name: { type: [string, "null"], maxLength: 200 }
         enabled: { type: boolean, default: true }
-        provider_name: { type: [string, "null"], description: "the declared provider that serves a model added by hand (ADR 0258 §5); null: the organisation's single provider" }
+        provider_name: { type: [string, "null"], description: "the declared provider that serves a model added by hand (ADR 0258 §5); null: it runs through the organisation's gateway as before" }
         allowed_roles: { type: array, items: { type: string } }
         usages: { type: array, items: { type: string, enum: [agent, embed, distill, eval, route, decide] }, default: [agent] }
         price_override: { oneOf: [{ $ref: "#/components/schemas/PriceOverride" }, { type: "null" }] }
@@ -12663,6 +12663,8 @@ components:
         clear_cache_multipliers: { type: boolean, default: false }
         max_usd_per_minute: { type: [number, "null"], exclusiveMinimum: 0 }
         clear_max_usd_per_minute: { type: boolean, default: false }
+        provider_name: { type: [string, "null"], description: "the declared provider that serves the model (ADR 0258 §5), visible to the organisation; null is no change, `clear_provider_name` removes it" }
+        clear_provider_name: { type: boolean, default: false }
         notes: { type: [string, "null"] }
     ModelTiers:
       type: object

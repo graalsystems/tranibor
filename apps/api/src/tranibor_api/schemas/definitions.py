@@ -406,6 +406,9 @@ class ModelCataloguePatch(Dto):
     #: The same: `null` is "no change", `clear_max_usd_per_minute: true` removes it.
     max_usd_per_minute: float | None = Field(default=None, gt=0)
     clear_max_usd_per_minute: bool = False
+    #: A declared provider visible to the organisation; `null` is "no change", `clear_provider_name` clears.
+    provider_name: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9-]{1,39}$")
+    clear_provider_name: bool = False
     notes: str | None = None
 
 

@@ -4598,10 +4598,11 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   }
   if (method === "PATCH" && catalogueEcrit?.[1]) {
     const foundEntry = modelCatalogue.entries.find((e) => e.id === catalogueEcrit[1]) ?? modelCatalogue.entries[0]!;
-    const reqBody = JSON.parse(String(init.body ?? "{}")) as { clear_price_override?: boolean } & Partial<ModelCatalogue["entries"][number]>;
-    const { clear_price_override: effacer, ...champs } = reqBody;
+    const reqBody = JSON.parse(String(init.body ?? "{}")) as { clear_price_override?: boolean; clear_provider_name?: boolean } & Partial<ModelCatalogue["entries"][number]>;
+    const { clear_price_override: effacer, clear_provider_name: effacerFournisseur, ...champs } = reqBody;
     Object.assign(foundEntry, champs);
     if (effacer) foundEntry.price_override = null;
+    if (effacerFournisseur) foundEntry.provider_name = null;
     return foundEntry as T;
   }
   if (method === "DELETE" && catalogueEcrit?.[1]) {
