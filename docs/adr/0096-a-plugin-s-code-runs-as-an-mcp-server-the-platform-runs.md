@@ -1,5 +1,8 @@
 # 0096 — A plugin's code runs as an MCP server the platform runs and governs
 
+> **Amended by [ADR 0253](0253-an-operation-s-access-and-effects-are-the-organisation-s-to-classify-a-server-only-suggests.md)**: a plugin server's operation may declare `effects` (`destructive`, `external`,
+> `exports_data`) beside `access`, as floors an organisation may add to and never lower.
+
 - **Status**: accepted, 2026-10-27, by the product owner's requests of that day (plan
   `docs/plan/PLAN-2026-10-27-servicenow.md`, Decision 2, stream S43) — implemented by S43-06; the
   tracker half of the plan's ADR (Decision 3) is S43-07's
