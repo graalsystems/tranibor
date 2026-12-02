@@ -1,5 +1,7 @@
 # 0127 — An agent is a closed set: instructions, model, tools, knowledge, memory
 
+> **Amended by [ADR 0256](0256-an-agent-asks-for-what-it-lacks-a-grant-is-for-the-run-then-for-the-agent.md)** (2026-12-02): an agent may ask to open the closed set for one run (`request_capability`), and a granted request is proposed as a new version.
+
 > **Amended by [ADR 0238](0238-the-house-assistant-reads-what-its-person-may-read-and-the-web-when-allowed.md)** (2026-11-30): `tools.web` is available to conversation turns.
 
 - **Status**: proposed, 2026-11-09, by the product owner's request of that day — contract S60-01;

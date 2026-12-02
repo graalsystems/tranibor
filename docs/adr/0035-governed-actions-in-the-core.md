@@ -1,5 +1,7 @@
 # 0035 — Governed actions move into the core and run in Temporal; each effect is recorded by key
 
+> **Amended by [ADR 0256](0256-an-agent-asks-for-what-it-lacks-a-grant-is-for-the-run-then-for-the-agent.md)** (2026-12-02): an agent's request for a connector operation it lacks (`request_capability`) is granted for the run, or asked of a person; a granted write is still a proposed action under this ADR.
+
 > **Amended by [ADR 0251](0251-an-agent-learns-what-became-of-what-it-proposed-and-an-approver-may-answer-it.md)**: the outcome of an action proposed by a tool call returns to its run (a frame tool, a step
 > that waits for it, the next stage's context), and an approver may approve with changed arguments when a
 > second approver confirms the changed call.
