@@ -107,6 +107,9 @@ function Agents() {
         actions={
           <>
             <Button onClick={() => setDrawer("catalogue")}>Add from catalogue</Button>
+            <Link href="/agents/import" className={buttonClasses("secondary")}>
+              Import
+            </Link>
             <Link href="/agents/new" className={buttonClasses("primary")}>
               New agent
             </Link>

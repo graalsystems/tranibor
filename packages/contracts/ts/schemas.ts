@@ -1588,6 +1588,8 @@ export type StageInput = {
     params?: {
       [key: string]: unknown;
     };
+    /** The declared model provider the run's key comes from (ADR 0258); null when the run reaches the deployment's gateway or a project's own. */
+    provider_name?: string | null;
     /** The real model behind the platform alias: what a constrained backend checks. */
     provider_model?: string | null;
   };
