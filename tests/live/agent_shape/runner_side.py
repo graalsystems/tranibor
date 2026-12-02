@@ -333,7 +333,7 @@ def repository(root: Path, digests: dict[str, str]) -> Path:
 
 def step(backend: str, origin: Path, crm_token: str) -> StageInput:
     gateway = os.environ["S65A_GATEWAY_URL"].rstrip("/")
-    model = os.environ.get("S65A_MODEL", "choregos-claude-haiku")
+    model = os.environ.get("S65A_MODEL", "tranibor-claude-haiku")
     return StageInput(
         run_id=f"s65a-{backend}",
         attempt=1,

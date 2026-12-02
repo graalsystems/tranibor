@@ -735,7 +735,16 @@ export function StepNumber({ value, className }: { value: number | string; class
  * The console's wordmark: the product's name, in its own letters — not the publisher's mark (ADR
  * 0048). The glyph is a plain geometric figure (a stage and its next step), drawn here.
  */
-export function Wordmark({ className, compact = false }: { className?: string; compact?: boolean }) {
+export function Wordmark({
+  className,
+  compact = false,
+  tile = false,
+}: {
+  className?: string;
+  compact?: boolean;
+  /** The default glyph as a 26 px square filled with the accent (the navigation's header, ADR 0259). */
+  tile?: boolean;
+}) {
   const theme = useServedTheme();
   // `logo` is drawn on the light mode, `logo_dark` on the dark one; one alone serves both.
   const light = theme.logo ?? theme.logo_dark;
@@ -760,6 +769,16 @@ export function Wordmark({ className, compact = false }: { className?: string; c
             className="hidden h-5 w-auto max-w-32 shrink-0 [:root[data-theme=light]_&]:block"
           />
         </>
+      ) : tile ? (
+        <span
+          data-testid="wordmark-tile"
+          className="grid size-[26px] shrink-0 place-items-center rounded-[8px] bg-accent text-accent-ink"
+        >
+          <svg aria-hidden viewBox="0 0 20 20" className="size-[18px]" fill="none">
+            <circle cx="6.5" cy="10" r="2.5" fill="currentColor" />
+            <path d="M10.5 10h5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+          </svg>
+        </span>
       ) : (
         <svg aria-hidden viewBox="0 0 20 20" className="size-5 shrink-0" fill="none">
           <rect x="1.5" y="1.5" width="17" height="17" rx="4" stroke="currentColor" strokeOpacity="0.35" />

@@ -1,28 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
+import { HardDrive } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { MARK_PATHS, type MarkId } from "./provider-marks";
 
 /**
- * The mark of a model provider, as a monogram on a neutral tile. No brand artwork is drawn or fetched:
- * the console's CSP allows no outside image, and a provider's logo is its trademark. A monogram names the
- * provider without claiming to be it; the provider's name is the accessible label and sits beside it.
+ * The mark of a model provider (ADR 0259): its real mark, drawn inline from bundled path data
+ * (`provider-marks.ts`, source and licence in THIRD_PARTY_NOTICES.md), on a neutral tile. Nothing is
+ * fetched: the console's CSP allows no outside image. A mark is its owner's trademark, so it always
+ * sits with the provider's name (the accessible label) and says who serves a model, never who endorses
+ * the console. A provider with no mark keeps a neutral tile with its first letter.
  */
 
 export interface ProviderMark {
   /** The name shown beside the mark. */
   label: string;
-  /** One or two letters. */
+  /** One or two letters: what an unknown provider's tile shows. */
   monogram: string;
+  /** The bundled mark; `null` for a provider that has none (the tile shows the monogram). */
+  mark: MarkId | "local" | null;
 }
 
 const KNOWN: Array<{ match: RegExp; mark: ProviderMark }> = [
-  { match: /^openai$/, mark: { label: "OpenAI", monogram: "O" } },
-  { match: /^azure(_ai|_text)?$|^azure[-/]/, mark: { label: "Azure OpenAI", monogram: "Az" } },
-  { match: /^anthropic$/, mark: { label: "Anthropic", monogram: "A" } },
-  { match: /^mistral(ai)?$|^codestral$/, mark: { label: "Mistral AI", monogram: "M" } },
-  { match: /^(google|gemini|vertex_ai|vertex_ai-[a-z-]+|vertex)$/, mark: { label: "Google", monogram: "G" } },
-  { match: /^(bedrock|sagemaker)$/, mark: { label: "AWS Bedrock", monogram: "Bd" } },
-  { match: /^ollama(_chat)?$/, mark: { label: "Ollama", monogram: "Ol" } },
-  { match: /^(local|vllm|hosted_vllm)$/, mark: { label: "Local", monogram: "Lo" } },
+  { match: /^openai$/, mark: { label: "OpenAI", monogram: "O", mark: "openai" } },
+  { match: /^azure(_ai|_text)?$|^azure[-/]/, mark: { label: "Azure OpenAI", monogram: "Az", mark: "azure" } },
+  { match: /^anthropic$/, mark: { label: "Anthropic", monogram: "A", mark: "anthropic" } },
+  { match: /^mistral(ai)?$|^codestral$/, mark: { label: "Mistral AI", monogram: "M", mark: "mistral" } },
+  { match: /^(google|gemini|vertex_ai|vertex_ai-[a-z-]+|vertex)$/, mark: { label: "Google", monogram: "G", mark: "google" } },
+  { match: /^(bedrock|sagemaker)$/, mark: { label: "AWS Bedrock", monogram: "Bd", mark: "bedrock" } },
+  { match: /^ollama(_chat)?$/, mark: { label: "Ollama", monogram: "Ol", mark: "ollama" } },
+  { match: /^(vllm|hosted_vllm)$/, mark: { label: "vLLM", monogram: "V", mark: "vllm" } },
+  { match: /^openrouter$/, mark: { label: "OpenRouter", monogram: "OR", mark: "openrouter" } },
+  { match: /^local$/, mark: { label: "Local", monogram: "Lo", mark: "local" } },
 ];
 
 /** The mark for a provider string the gateway gave; an unknown provider keeps its own name and first letter. */
@@ -31,24 +39,45 @@ export function providerMark(provider: string | null | undefined): ProviderMark 
   if (!name) return null;
   const key = name.toLowerCase();
   const known = KNOWN.find((k) => k.match.test(key));
-  return known?.mark ?? { label: name, monogram: name.charAt(0).toUpperCase() };
+  return known?.mark ?? { label: name, monogram: name.charAt(0).toUpperCase(), mark: null };
 }
 
-export function ProviderLogo({ provider, className }: { provider: string | null | undefined; className?: string }) {
+export function ProviderLogo({
+  provider,
+  className,
+  size = "md",
+}: {
+  provider: string | null | undefined;
+  className?: string;
+  size?: "sm" | "md";
+}) {
   const mark = providerMark(provider);
   if (!mark) return null;
+  const glyph = size === "sm" ? "size-3" : "size-4";
   return (
     <span
       role="img"
       aria-label={mark.label}
       title={mark.label}
       data-provider={mark.label}
+      data-mark={mark.mark ?? "none"}
       className={cn(
-        "inline-flex size-6 shrink-0 select-none items-center justify-center rounded-md border border-line bg-surface-muted font-mono text-[11px] font-semibold leading-none text-ink",
+        "inline-flex shrink-0 select-none items-center justify-center rounded-md border border-line bg-surface-muted font-mono font-semibold leading-none text-ink",
+        size === "sm" ? "size-5 text-[10px]" : "size-6 text-[11px]",
         className,
       )}
     >
-      {mark.monogram}
+      {mark.mark === "local" ? (
+        <HardDrive aria-hidden className={glyph} strokeWidth={1.75} />
+      ) : mark.mark ? (
+        <svg aria-hidden viewBox="0 0 24 24" className={glyph} fill="currentColor" fillRule="evenodd">
+          {MARK_PATHS[mark.mark].map((d) => (
+            <path key={d} d={d} />
+          ))}
+        </svg>
+      ) : (
+        mark.monogram
+      )}
     </span>
   );
 }
