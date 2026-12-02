@@ -125,6 +125,11 @@ class ModelRef(Strict):
     base_url: str
     api_format: ApiFormat = ApiFormat.OPENAI
     params: dict[str, Any] = Field(default_factory=dict)
+    provider_name: str | None = None
+    """The declared model provider the run's key comes from (ADR 0258), for the run's record and its marks.
+
+    The agent calls `base_url`; this names the provider that URL belongs to. `None` for a run that
+    reaches the deployment's gateway or a project's own."""
     provider_model: str | None = None
     """The real model behind the platform alias, when the gateway knows it.
 

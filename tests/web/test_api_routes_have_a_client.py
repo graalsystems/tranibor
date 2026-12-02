@@ -115,8 +115,21 @@ NOT_CALLED_BY_A_CLIENT: dict[str, str] = {
     "console publishes through the zip import (/skills/import) and the git import (/skills/import-git)",
 }
 
+_PROVIDERS = (
+    "model providers (ADR 0258, S91-11): the contract is declared first, the routes are S91-17 "
+    "and the Models > Providers page is S91-23"
+)
+
 #: Paths whose console screen is a story still to come: that story removes its entries.
 NO_CLIENT_YET: dict[str, str] = {
+    "/orgs/{org}/providers": _PROVIDERS,
+    "/orgs/{org}/providers/{name}": _PROVIDERS,
+    "/orgs/{org}/providers/{name}/key": _PROVIDERS,
+    "/orgs/{org}/providers/{name}/test": _PROVIDERS,
+    "/platform/providers": _PROVIDERS,
+    "/platform/providers/{name}": _PROVIDERS,
+    "/platform/providers/{name}/key": _PROVIDERS,
+    "/platform/providers/{name}/test": _PROVIDERS,
     "/orgs/{org}/security": "the organisation's re-authentication setting (ADR 0170, D5) is "
     "API-only in the core; the enterprise edition's console section writes it today",
     "/orgs/{org}/members/{email}/sessions/revocation": "ending a member's sessions (ADR 0170, D5) "

@@ -1406,6 +1406,230 @@ paths:
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ProjectNetwork" } } } }
         "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/providers:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      tags: [models]
+      operationId: listOrgModelProviders
+      description: >-
+        The model providers the organisation can use (ADR 0258): its own and the platform ones, each with its `level`; every member may read them. A platform provider shows no base URL to a member who is not a platform administrator, and no key state beyond whether it is usable.
+        Never a key: `key` says whether one is set and when.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ModelProviderPage" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [models]
+      operationId: createOrgModelProvider
+      description: >-
+        Declare a provider (ADR 0258). The organisation's administrator only (`model:catalogue:manage`). It is created without a key: the key is typed once through
+        `PUT …/providers/{name}/key`, sealed and never returned. The name is unique across the levels the
+        organisation sees (409 `provider_name_taken`); a `direct` provider is refused in staging and production
+        (409 `direct_refused`, ADR 0109); the host of any other goes through the egress gate (409 `egress_required`,
+        ADRs 0066 and 0070). Several providers per level are allowed: there is no one-gateway conflict.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ModelProviderCreate" } } }
+      responses:
+        "201": { description: Declared, content: { application/json: { schema: { $ref: "#/components/schemas/ModelProvider" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409":
+          description: "State conflict: `provider_name_taken` or `direct_refused` (a `ModelProviderConflict`), or a host to open (`egress_required`)"
+          content: { application/problem+json: { schema: { oneOf: [{ $ref: "#/components/schemas/ModelProviderConflict" }, { $ref: "#/components/schemas/EgressRequired" }] } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/providers/{name}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProviderName" }
+    get:
+      tags: [models]
+      operationId: getOrgModelProvider
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ModelProvider" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [models]
+      operationId: updateOrgModelProvider
+      description: >-
+        Edit a provider's display name, base URL or switch (`enabled`); the name, the kind and the level never change.
+        The organisation's administrator only (`model:catalogue:manage`). A new base URL goes through the egress gate again.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ModelProviderUpdate" } } }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { $ref: "#/components/schemas/ModelProvider" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/EgressRequired" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [models]
+      operationId: deleteOrgModelProvider
+      description: >-
+        Remove a provider and its sealed key. Refused while a catalogue entry still names it (409 `provider_in_use`,
+        with the entries): the models are moved or removed first, a run never falls to another provider (ADR 0258 §5).
+      responses:
+        "204": { description: Removed, with its key }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "`provider_in_use`"
+          content: { application/problem+json: { schema: { $ref: "#/components/schemas/ModelProviderConflict" } } }
+  /orgs/{org}/providers/{name}/key:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProviderName" }
+    put:
+      tags: [models]
+      operationId: setOrgModelProviderKey
+      description: >-
+        Type the provider's key once, or replace it (ADR 0258 §4, ADR 0058). Sealed (AES-256-GCM envelope, key from the
+        deployment), never returned, never logged, never in an audit line; the answer is the provider with its `key`
+        state. For an `openrouter` provider it is OpenRouter's management key. 409 when the deployment has no secrets
+        key (ADR 0058 §4). The organisation's administrator only (`model:catalogue:manage`).
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/SecretValue" } } }
+      responses:
+        "200": { description: Set; the provider with its key state, content: { application/json: { schema: { $ref: "#/components/schemas/ModelProvider" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [models]
+      operationId: clearOrgModelProviderKey
+      description: Delete the sealed key. The provider stays declared and becomes unusable (status `no_key`) until a key is typed again.
+      responses:
+        "200": { description: Cleared, content: { application/json: { schema: { $ref: "#/components/schemas/ModelProvider" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/providers/{name}/test:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProviderName" }
+    post:
+      tags: [models]
+      operationId: testOrgModelProvider
+      description: >-
+        Reach the provider with its key and list its models, as the platform would (ADR 0258): the answer says whether
+        it worked, how many models it lists, what it can do (`capabilities`) and why not. It writes nothing but the
+        provider's `status` and `last_tested_at`, and never echoes the key or a response body that holds it.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ModelProviderTest" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /platform/providers:
+    parameters: []
+    get:
+      tags: [models]
+      operationId: listPlatformModelProviders
+      description: >-
+        The platform model providers (ADR 0258); a platform administrator only.
+        Never a key: `key` says whether one is set and when.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ModelProviderPage" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [models]
+      operationId: createPlatformModelProvider
+      description: >-
+        Declare a provider (ADR 0258). A platform administrator only. It is created without a key: the key is typed once through
+        `PUT …/providers/{name}/key`, sealed and never returned. The name is unique across the levels the
+        organisation sees (409 `provider_name_taken`); a `direct` provider is refused in staging and production
+        (409 `direct_refused`, ADR 0109); the host of any other goes through the egress gate (409 `egress_required`,
+        ADRs 0066 and 0070). Several providers per level are allowed: there is no one-gateway conflict.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ModelProviderCreate" } } }
+      responses:
+        "201": { description: Declared, content: { application/json: { schema: { $ref: "#/components/schemas/ModelProvider" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409":
+          description: "State conflict: `provider_name_taken` or `direct_refused` (a `ModelProviderConflict`), or a host to open (`egress_required`)"
+          content: { application/problem+json: { schema: { oneOf: [{ $ref: "#/components/schemas/ModelProviderConflict" }, { $ref: "#/components/schemas/EgressRequired" }] } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /platform/providers/{name}:
+    parameters:
+      - { $ref: "#/components/parameters/ProviderName" }
+    get:
+      tags: [models]
+      operationId: getPlatformModelProvider
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ModelProvider" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [models]
+      operationId: updatePlatformModelProvider
+      description: >-
+        Edit a provider's display name, base URL or switch (`enabled`); the name, the kind and the level never change.
+        A platform administrator only. A new base URL goes through the egress gate again.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ModelProviderUpdate" } } }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { $ref: "#/components/schemas/ModelProvider" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/EgressRequired" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [models]
+      operationId: deletePlatformModelProvider
+      description: >-
+        Remove a provider and its sealed key. Refused while a catalogue entry still names it (409 `provider_in_use`,
+        with the entries): the models are moved or removed first, a run never falls to another provider (ADR 0258 §5).
+      responses:
+        "204": { description: Removed, with its key }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "`provider_in_use`"
+          content: { application/problem+json: { schema: { $ref: "#/components/schemas/ModelProviderConflict" } } }
+  /platform/providers/{name}/key:
+    parameters:
+      - { $ref: "#/components/parameters/ProviderName" }
+    put:
+      tags: [models]
+      operationId: setPlatformModelProviderKey
+      description: >-
+        Type the provider's key once, or replace it (ADR 0258 §4, ADR 0058). Sealed (AES-256-GCM envelope, key from the
+        deployment), never returned, never logged, never in an audit line; the answer is the provider with its `key`
+        state. For an `openrouter` provider it is OpenRouter's management key. 409 when the deployment has no secrets
+        key (ADR 0058 §4). A platform administrator only.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/SecretValue" } } }
+      responses:
+        "200": { description: Set; the provider with its key state, content: { application/json: { schema: { $ref: "#/components/schemas/ModelProvider" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [models]
+      operationId: clearPlatformModelProviderKey
+      description: Delete the sealed key. The provider stays declared and becomes unusable (status `no_key`) until a key is typed again.
+      responses:
+        "200": { description: Cleared, content: { application/json: { schema: { $ref: "#/components/schemas/ModelProvider" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /platform/providers/{name}/test:
+    parameters:
+      - { $ref: "#/components/parameters/ProviderName" }
+    post:
+      tags: [models]
+      operationId: testPlatformModelProvider
+      description: >-
+        Reach the provider with its key and list its models, as the platform would (ADR 0258): the answer says whether
+        it worked, how many models it lists, what it can do (`capabilities`) and why not. It writes nothing but the
+        provider's `status` and `last_tested_at`, and never echoes the key or a response body that holds it.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ModelProviderTest" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /platform/models:
     get:
       tags: [models]
@@ -7455,6 +7679,7 @@ components:
     egressReportKey: { type: apiKey, in: header, name: X-Tranibor-Egress-Key, description: "The egress proxy's own key, shared with the API and never given to a run's pod (ADR 0145). The former `X-Choregos-Egress-Key` is read too, until 0.32.0 (ADR 0226)." }
   parameters:
     Id: { name: id, in: path, required: true, schema: { type: string } }
+    ProviderName: { name: name, in: path, required: true, description: "a model provider's name (ADR 0258)", schema: { type: string, pattern: "^[a-z][a-z0-9-]{1,39}$" } }
     Org: { name: org, in: path, required: true, schema: { type: string } }
     Env: { name: env, in: path, required: true, schema: { type: string } }
     ConnectorKind:
@@ -11905,6 +12130,88 @@ components:
       properties:
         yaml: { type: string }
         activate: { type: boolean, default: true }
+    ModelProviderKind:
+      type: string
+      enum: [litellm, openai-compatible, openrouter, direct]
+      description: "What a model provider is (ADR 0258 §3). `litellm` and `openai-compatible` are gateways (ADR 0060); `openrouter` has its own adapter (a key per run with a credit limit, spend read back); `direct` is a vendor's API with no intermediary, refused in staging and production (ADR 0109). The direct vendors are reached through `litellm` or `openrouter`."
+    ModelProviderLevel:
+      type: string
+      enum: [platform, organisation]
+      description: "Where a provider is declared (ADR 0258 §2): `platform` by a platform administrator, seen by every organisation; `organisation` by its administrator, seen by that organisation only."
+    ModelProviderStatus:
+      type: string
+      enum: [untested, ok, error, no_key, disabled]
+      description: "`no_key` and `disabled` make the provider's models unusable; so does `error` after a failed test. A run that resolves to an unusable provider is refused before anything is minted, naming it (ADR 0258 §5)."
+    ModelProviderKey:
+      type: object
+      required: [set]
+      description: "The state of a provider's sealed key (ADR 0258 §4): that one is set and when, never the key, never a hash or a fingerprint of it."
+      properties:
+        set: { type: boolean }
+        set_at: { type: [string, "null"], format: date-time }
+        set_by: { type: [string, "null"], description: "who typed it last" }
+    ModelProvider:
+      type: object
+      required: [name, kind, level, enabled, status, key, capabilities]
+      description: "A model provider (ADR 0258). Carries no key: see `key`."
+      properties:
+        name: { type: string, pattern: "^[a-z][a-z0-9-]{1,39}$", description: "unique across the levels an organisation sees; what a catalogue entry's `provider_name` holds" }
+        display_name: { type: string, maxLength: 80 }
+        kind: { $ref: "#/components/schemas/ModelProviderKind" }
+        level: { $ref: "#/components/schemas/ModelProviderLevel" }
+        base_url: { type: [string, "null"], description: "The address the platform calls; null for `openrouter`, whose host the kind fixes. A platform provider's is shown only to a platform administrator." }
+        enabled: { type: boolean }
+        status: { $ref: "#/components/schemas/ModelProviderStatus" }
+        key: { $ref: "#/components/schemas/ModelProviderKey" }
+        capabilities: { type: array, items: { type: string, enum: [list_models, virtual_keys, hard_budget, spend_readback, teams, pricing] }, description: "What the adapter can do (ADR 0060); empty until a test or a sync has read it" }
+        model_count: { type: [integer, "null"], description: "catalogue entries that name this provider" }
+        last_error: { type: [string, "null"], description: "the last test's refusal, never carrying a key" }
+        last_tested_at: { type: [string, "null"], format: date-time }
+        egress_host: { type: [string, "null"], description: "the host recorded in the egress allowlist when the provider was declared (ADR 0066)" }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    ModelProviderCreate:
+      type: object
+      required: [name, kind]
+      description: "Declare a provider (ADR 0258). No key here: it is typed through `PUT …/key`."
+      properties:
+        name: { type: string, pattern: "^[a-z][a-z0-9-]{1,39}$" }
+        display_name: { type: [string, "null"], maxLength: 80 }
+        kind: { $ref: "#/components/schemas/ModelProviderKind" }
+        base_url: { type: [string, "null"], maxLength: 2048, description: "Required for `litellm`, `openai-compatible` and `direct`; refused (422) for `openrouter`, whose host the kind fixes." }
+        enabled: { type: boolean, default: true }
+    ModelProviderUpdate:
+      type: object
+      properties:
+        display_name: { type: [string, "null"], maxLength: 80 }
+        base_url: { type: [string, "null"], maxLength: 2048 }
+        enabled: { type: [boolean, "null"] }
+    ModelProviderPage:
+      type: object
+      required: [items, meta]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ModelProvider" } }
+        meta: { $ref: "#/components/schemas/PageMeta" }
+    ModelProviderTest:
+      type: object
+      required: [ok, capabilities]
+      properties:
+        ok: { type: boolean }
+        model_count: { type: [integer, "null"], description: "models the provider lists" }
+        capabilities: { type: array, items: { type: string } }
+        latency_ms: { type: [integer, "null"] }
+        error: { type: [string, "null"], description: "why not, never carrying a key" }
+    ModelProviderConflict:
+      type: object
+      description: "The 409 body of a provider's refusals (ADR 0258): `provider_name_taken` (a provider of this name exists at a level the organisation sees), `direct_refused` (a `direct` provider in staging or production) and `provider_in_use` (with the catalogue entries that still name it)."
+      required: [type, title, status, code]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        code: { type: string, enum: [provider_name_taken, direct_refused, provider_in_use] }
+        entries: { type: array, items: { type: string }, description: "with `provider_in_use`: the catalogue entries' model names" }
     GatewayModel:
       type: object
       required: [model_name, litellm_model]
@@ -11925,6 +12232,7 @@ components:
         internal_price: { type: boolean, default: false }
         source: { type: string, enum: [gateway, manual], default: gateway }
         owned_by: { type: string, default: "" }
+        provider_name: { type: [string, "null"], description: "The declared provider that serves the model (ADR 0258 §5), distinct from its vendor (`provider`); null on an entry that has none yet, which runs by the organisation's single provider, else the platform's default, else the deployment's gateway." }
     PriceOverride:
       type: object
       required: [input_per_1k, output_per_1k]
@@ -11971,6 +12279,7 @@ components:
         display_name: { type: string }
         source: { type: string, enum: [gateway, manual] }
         enabled: { type: boolean }
+        provider_name: { type: [string, "null"], description: "The declared provider that serves the model (ADR 0258 §5), distinct from its vendor (`provider`); null on an entry that has none yet, which runs by the organisation's single provider, else the platform's default, else the deployment's gateway." }
         allowed_roles: { type: array, items: { type: string } }
         usages: { type: array, items: { type: string, enum: [agent, embed, distill, eval, route, decide] } }
         price_override: { oneOf: [{ $ref: "#/components/schemas/PriceOverride" }, { type: "null" }] }
@@ -11990,6 +12299,7 @@ components:
         model_name: { type: string, minLength: 1, maxLength: 200 }
         display_name: { type: [string, "null"], maxLength: 200 }
         enabled: { type: boolean, default: true }
+        provider_name: { type: [string, "null"], description: "the declared provider that serves a model added by hand (ADR 0258 §5); null: the organisation's single provider" }
         allowed_roles: { type: array, items: { type: string } }
         usages: { type: array, items: { type: string, enum: [agent, embed, distill, eval, route, decide] }, default: [agent] }
         price_override: { oneOf: [{ $ref: "#/components/schemas/PriceOverride" }, { type: "null" }] }
@@ -12076,6 +12386,7 @@ components:
         model_name: { type: string }
         display_name: { type: string }
         provider: { type: string }
+        provider_name: { type: [string, "null"], description: "the declared provider that serves it (ADR 0258 §5); the console shows the vendor's mark and, beside it, this route" }
         input_cost_per_1k: { type: [number, "null"] }
         output_cost_per_1k: { type: [number, "null"] }
         priced_by: { type: string, enum: [gateway, override, none], default: none }
