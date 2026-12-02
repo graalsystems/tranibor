@@ -197,8 +197,15 @@ DOCKER_NETWORK_PATTERN: Final = r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"
 #: installation's `runs` network as its bundle names it (ADR 0240 §10, ADR 0242 §7).
 DEFAULT_RUNS_NETWORK: Final = "tranibor_runs"
 #: An egress proxy a person's runner hands its runs: `http://<host>:<port>`, a name on the runs network, no
-#: credential (the runner adds its run's own) and no path.
-EGRESS_PROXY_PATTERN: Final = r"^http://[A-Za-z0-9][A-Za-z0-9.-]{0,252}:[0-9]{1,5}$"
+#: credential (the runner adds its run's own) and no path. The port is 1-65535, without a leading zero: the
+#: runner reads it (`urlsplit(...).port` raises above 65535) and dials it, and port 0 is no port, as the
+#: offer's own proxy rule says (`tranibor_core.offer_environment`).
+EGRESS_PROXY_PATTERN: Final = (
+    r"^http://[A-Za-z0-9][A-Za-z0-9.-]{0,252}:"
+    r"(6553[0-5]|655[0-2][0-9]|65[0-4][0-9]{2}|6[0-4][0-9]{3}|[1-5][0-9]{4}|[1-9][0-9]{0,3})$"
+)
+#: The longest egress proxy a policy names: the scheme, a DNS name's 253 characters, a colon and five digits.
+MAX_EGRESS_PROXY_LENGTH: Final = 270
 #: The egress proxy a person's runner hands its runs in docker mode, unless its policy names another: the
 #: personal installation's `egress` service on its `runs` network (ADR 0070, ADR 0241 §9).
 DEFAULT_RUNS_EGRESS_PROXY: Final = "http://egress:3128"
@@ -301,9 +308,9 @@ class OutpostRunsPolicy(Strict):
     #: The egress proxy on `network` the runs reach the internet through in docker mode (ADR 0241 §9): the
     #: runner presents its run's credentials to it, and it lets the run reach what the API says that run may
     #: reach. None: the runs get no proxy, and reach nothing outside.
-    egress_proxy: Annotated[str, Field(pattern=EGRESS_PROXY_PATTERN, max_length=270)] | None = (
-        DEFAULT_RUNS_EGRESS_PROXY
-    )
+    egress_proxy: (
+        Annotated[str, Field(pattern=EGRESS_PROXY_PATTERN, max_length=MAX_EGRESS_PROXY_LENGTH)] | None
+    ) = DEFAULT_RUNS_EGRESS_PROXY
 
 
 class OutpostPolicy(Strict):

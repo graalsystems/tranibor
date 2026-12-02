@@ -2904,8 +2904,10 @@ also gets its provider's hosts, implied like the repository's: its vendor CLI re
 through its runner's CONNECT listener and the egress proxy. Today that is `api.anthropic.com` for Claude
 (`tranibor_core.placement.PROVIDER_HOSTS`). No other run gets them, a gateway run of the same project
 included, and every deny list wins over them: a deny list that covers the provider's host refuses the
-subscription at placement (`provider_host_denied`; under `preferred` the run stays on the platform, on
-the gateway). The project's page does not list them, since they belong to a run, not to the project.
+subscription at placement (`provider_host_denied`). Under `preferred` the run then stays on the platform,
+on the gateway, when `sandbox.personal_runner.credential` lists `gateway`; otherwise (the personal
+posture's default is `[subscription]`) it is refused with `gateway_not_listed`. The project's page does
+not list them, since they belong to a run, not to the project.
 
 An agent version may carry its own `network`:
 

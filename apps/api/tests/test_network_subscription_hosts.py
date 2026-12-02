@@ -98,6 +98,12 @@ async def test_a_subscription_run_reaches_its_provider_and_a_gateway_run_of_the_
 async def test_a_subscription_credential_on_another_backend_implies_no_host(
     client: AsyncClient, project: dict[str, Any], backend: str, why: str
 ) -> None:
+    # The control, in the same project: the vendor's own CLI on the same subscription does get the host, so
+    # what is absent below is absent because of the backend, not because no host is ever implied.
+    control = await _run(project, f"run-sub-claude-beside-{backend}", **SUBSCRIPTION)
+    claude = await _network(client, f"run-sub-claude-beside-{backend}", control)
+    assert PROVIDER_HOST in claude["implied"] and _proxy_lets_through(claude, PROVIDER_HOST)
+
     headers = await _run(project, f"run-sub-{backend}", **{**SUBSCRIPTION, "backend": backend})
     network = await _network(client, f"run-sub-{backend}", headers)
     assert PROVIDER_HOST not in network["implied"], why
@@ -113,9 +119,18 @@ async def test_a_deny_list_wins_over_the_provider_s_host(
 ) -> None:
     """Denied by the project's policy, the organisation's ceiling or the instance
     (`TRANIBOR_NETWORK_INSTANCE_DENY`): the host is not implied, the deny list names it, and the egress proxy
-    refuses the tunnel. A run already placed on the subscription is not reached by the API's answer alone:
-    placement refuses a new one (`test_placement.py::test_a_denied_provider_host_*`)."""
+    refuses the tunnel, to a run placed before the deny list named it as to one placed after; each case
+    first sees the host implied for the same project's subscription run, without the deny list. Placement
+    then refuses a new subscription run (`test_placement.py::test_a_denied_provider_host_*`)."""
     from tranibor_api.config import reset_settings_cache
+
+    saved = await client.put(f"/api/v1/projects/{project['id']}/policy", json={"yaml": _policy(["pypi.org"])})
+    assert saved.status_code == 200, saved.text
+    # The control: before any deny list names it, a subscription run of this project reaches its provider.
+    before = await _run(project, f"run-sub-before-{where}", **SUBSCRIPTION)
+    control = await _network(client, f"run-sub-before-{where}", before)
+    assert control["implied"] == ["github.com", PROVIDER_HOST], where
+    assert _proxy_lets_through(control, PROVIDER_HOST), where
 
     if where == "project":
         saved = await client.put(
@@ -130,11 +145,12 @@ async def test_a_deny_list_wins_over_the_provider_s_host(
         reset_settings_cache()
     headers = await _run(project, f"run-sub-denied-{where}", **SUBSCRIPTION)
 
-    network = await _network(client, f"run-sub-denied-{where}", headers)
-
-    assert PROVIDER_HOST not in network["implied"], where
-    assert network["implied"] == ["github.com"], "the deny list takes the provider's host only"
-    assert not _proxy_lets_through(network, PROVIDER_HOST), where
+    # The same run, asked again, and a new one: the deny list has taken the provider's host from both.
+    for run_id, token in ((f"run-sub-before-{where}", before), (f"run-sub-denied-{where}", headers)):
+        network = await _network(client, run_id, token)
+        assert PROVIDER_HOST not in network["implied"], (where, run_id)
+        assert network["implied"] == ["github.com"], "the deny list takes the provider's host only"
+        assert not _proxy_lets_through(network, PROVIDER_HOST), (where, run_id)
 
 
 def test_the_provider_s_hosts_are_the_spike_s_and_only_a_subscription_has_them() -> None:

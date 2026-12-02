@@ -69,10 +69,12 @@ async def place_run(
     remote: bool,
     hosted: bool,
     environment: str,
-    deny: Iterable[str] = (),
+    deny: Iterable[str],
 ) -> Placement:
     """Where the run executes, or a non-retryable refusal a person reads; see the module. `deny`: the run's
-    deny list (`run_network(...).deny`), which wins over its provider's hosts (ADR 0241 §9)."""
+    deny list (`run_network(...).deny`: the instance's, the organisation's ceiling and the project's), which
+    wins over its provider's hosts (ADR 0241 §9). It has no default: every caller states it, `()` for a run
+    that has none, so that none skips the rule by leaving it out."""
     policy = effective_runner_policy(bundle.policy.sandbox.personal_runner, environment)
     owner = work_owner(bundle.project)
     on_a_runner = owner is not None and policy.placement != NEVER

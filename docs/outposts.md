@@ -332,10 +332,13 @@ before anything is reserved, and it reads the policy's `sandbox.personal_runner`
   initiator (a teammate, a token, an automation). A shared project's run has no work owner in phase A,
   whatever its policy says.
 - **`required`** takes the work owner's runner or nothing: no runner, a policy whose `credential` leaves
-  out `subscription`, or a step a person's machine cannot honour (`sandbox.runtime` `gvisor` or `kata`, an
+  out `subscription`, a step a person's machine cannot honour (`sandbox.runtime` `gvisor` or `kata`, an
   A2A step, a hosted agent, `sandbox.llm_security_analyzer`, a backend that is no vendor's CLI, the
-  `google` provider) is refused before any model or money, with the code (`no_work_owner`,
-  `no_personal_runner`, `subscription_not_listed`, `not_for_a_runner`) and a sentence the work item's
+  `google` provider), or a deny list that covers the provider's host (the instance's, the organisation's
+  ceiling or the project's;
+  [ADR 0241](adr/0241-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)
+  §9) is refused before any model or money, with the code (`no_work_owner`, `no_personal_runner`,
+  `subscription_not_listed`, `not_for_a_runner`, `provider_host_denied`) and a sentence the work item's
   escalation shows; it is never run on the platform instead. A runner that exists but is offline or paused
   is placed, and the offer waits for one of its machines.
 - **`preferred`** takes the runner when one of its machines polled lately and it can honour the step,

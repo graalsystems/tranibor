@@ -463,6 +463,45 @@ async def test_what_a_runner_takes_is_computed_at_each_poll(tmp_path: Path, daem
     assert b.polls()[-1]["runner"]["subscriptions"] == ["anthropic"]
 
 
+async def test_a_run_on_a_network_docker_does_not_keep_internal_is_reported_125_never_started(
+    tmp_path: Path, daemon_log: io.StringIO
+) -> None:
+    """S89-24 (plan decision D6): the docker host starts no run on a runs network Docker does not keep
+    internal, before anything is created (`test_runhost_docker.py`). The daemon turns that refusal into a run
+    not started: reported in the next poll with 125, never listed in `runs_running`, its audit line `error`;
+    the platform hears it at once, not when its lease lapses."""
+    from tranibor_outpost.runhost_docker import DockerRunHost
+
+    from ._docker import Docker
+
+    docker = Docker(tmp_path / "fake-docker")
+    docker.network("bridge", internal=False)
+    b = await runs_bench(tmp_path, daemon_log)
+    b.host = DockerRunHost(image=IMAGE, network="bridge", docker=str(docker.path))  # type: ignore[assignment]
+    offer = b.door.submit_run()
+    await b.start()
+    await until(lambda: offer.exit_code is not None)
+    await b.door.polled(2)
+    await b.stop()
+
+    assert (offer.state, offer.exit_code) == ("ended", 125)
+    reported = [index for index, ended in enumerate(b.reported(offer.id)) if ended]
+    assert len(reported) == 1, "reported once"
+    assert b.reported(offer.id)[reported[0]] == [{"id": offer.id, "exit_code": 125}]
+    # Listed, at most, while Docker is asked (which renews its lease); never once it is known not started.
+    assert not any(b.listed(offer.id)[reported[0] :]), "a run that did not start is not said to run"
+    executed = [line for line in b.lines(offer.id) if line["event"] == "executed"]
+    assert [line["outcome"] for line in executed] == ["error"]
+    assert [line["reason"] for line in b.logged("run.not_started")] == [
+        "the runs network `bridge` is not internal: a run on it would reach the internet around its egress "
+        "proxy. Name the personal installation's (`tranibor_runs`), or one created with `docker network "
+        "create --internal`"
+    ]
+    assert docker.runs() == [], "no container was started"
+    created = [call for call in docker.calls() if call["argv"][:2] == ["volume", "create"]]
+    assert created == [], "no volume was created (the daemon's clean-up only removes, by name)"
+
+
 async def test_a_runner_takes_no_more_runs_than_its_room(tmp_path: Path, daemon_log: io.StringIO) -> None:
     b = await runs_bench(tmp_path, daemon_log, max_concurrent=1)
     first, second = b.door.submit_run(), b.door.submit_run()

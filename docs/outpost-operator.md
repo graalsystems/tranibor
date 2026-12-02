@@ -526,12 +526,13 @@ Docker does not keep internal (`docker network create --internal`; the personal 
 `tranibor_runs` is one): the run is reported 125, not started. It hands the runner the proxy under
 `HTTPS_PROXY` and `HTTP_PROXY` (both spellings), with the run's API and the loopback in `NO_PROXY`, and
 `TRANIBOR_EGRESS_AUTH=run`, so that the runner presents its run's own credentials there; a proxy the offer
-named is replaced. The agent, in the runner's network namespace, gets the runner's loopback CONNECT listener
-as its proxy, which lets through only the hosts of the run's `Permissions`; the proxy then asks the API what
-the run may reach. A run on its person's subscription may reach its provider's host (`api.anthropic.com`
-for Claude), and no other run may
+named is never kept, whether the policy names one or not. The proxy's port is 1 to 65535. The agent, in the
+runner's network namespace, gets the runner's loopback CONNECT listener as its proxy, which lets through
+only the hosts of the run's `Permissions`; the proxy then asks the API what the run may reach. A run on its
+person's subscription may reach its provider's host (`api.anthropic.com` for Claude), and no other run may
 ([ADR 0241](adr/0241-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)
-§9). With `egress_proxy: null` the runs get no proxy, and reach nothing outside the runs network.
+§9). With `egress_proxy: null` the runs get no proxy at all, the offer's included, and reach nothing outside
+the runs network.
 
 While a run lives the daemon lists it in each poll, which renews its lease. When it ends, its exit code is
 read, and both containers and their two volumes are removed at once: nothing of the run, its tokens

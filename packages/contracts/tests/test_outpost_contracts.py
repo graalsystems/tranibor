@@ -373,6 +373,23 @@ BROKEN_POLICIES: list[tuple[str, tuple[str | int, ...], dict[str, Any]]] = [
         ("runs", "egress_proxy"),
         _changed(("runs",), {"egress_proxy": "http://run:secret@egress:3128"}),
     ),
+    # The runner reads the port (`urlsplit(...).port`), which raises above 65535, and port 0 is no port: the
+    # offer's own rule refuses it (`tranibor_core.offer_environment`).
+    (
+        "an egress proxy on port 0",
+        ("runs", "egress_proxy"),
+        _changed(("runs",), {"egress_proxy": "http://egress:0"}),
+    ),
+    (
+        "an egress proxy on a port above 65535",
+        ("runs", "egress_proxy"),
+        _changed(("runs",), {"egress_proxy": "http://egress:70000"}),
+    ),
+    (
+        "an egress proxy on the first port beyond the last",
+        ("runs", "egress_proxy"),
+        _changed(("runs",), {"egress_proxy": "http://egress:65536"}),
+    ),
     (
         "a key the runs block does not have",
         ("runs", "workspace_root"),
@@ -416,6 +433,15 @@ def test_a_broken_policy_is_refused_with_the_path_of_its_field(
     with pytest.raises(ValidationError) as refused:
         outpost.OutpostPolicy.model_validate(document)
     assert _model_path(refused.value) == where, what
+
+
+@pytest.mark.parametrize("port", [1, 80, 3128, 9999, 10000, 59999, 64999, 65499, 65529, 65535])
+def test_an_egress_proxy_takes_every_port_a_runner_can_dial(port: int) -> None:
+    """The port bound of `runs.egress_proxy` (S89-24) is 1-65535, and no narrower: what the runner can read
+    (`urlsplit(...).port`) and dial, and what the offer's own proxy rule takes."""
+    document = _changed(("runs",), {"egress_proxy": f"http://egress:{port}"})
+    assert not list(_file("outpost-policy.schema.json").iter_errors(document)), port
+    assert outpost.OutpostPolicy.model_validate(document).runs is not None
 
 
 def test_the_broken_policies_cover_every_field_of_the_file() -> None:
@@ -1132,6 +1158,10 @@ def test_the_bounds_of_the_document_are_the_constants() -> None:
         outpost.IMAGE_REFERENCE_PATTERN,
         outpost.DOCKER_NETWORK_PATTERN,
     )
+    # The runs' way out (S89-24): the schema's default and pattern are the model's.
+    assert runs["egress_proxy"]["default"] == outpost.DEFAULT_RUNS_EGRESS_PROXY
+    assert runs["egress_proxy"]["pattern"] == outpost.EGRESS_PROXY_PATTERN
+    assert runs["egress_proxy"]["maxLength"] == outpost.MAX_EGRESS_PROXY_LENGTH
     assert policy["$defs"]["endpoint"]["properties"]["timeout_s"]["maximum"] == outpost.MAX_LEASE_S
     minutes = API_SCHEMAS["OutpostEnrolmentCreate"]["properties"]["expires_in_minutes"]
     assert minutes["maximum"] * 60 == outpost.ENROLMENT_TTL_S and minutes["default"] == minutes["maximum"]

@@ -813,7 +813,7 @@ export type OutpostPolicyRuns = {
   image?: string | null;
   /** The Docker network a run's runner container joins in docker mode: the personal installation's `runs` network, which reaches the run door and, outside, the egress proxy only (ADR 0242 §7). The daemon starts no run on a network Docker does not keep internal: a run reaches nothing outside but through `egress_proxy`. */
   network?: string;
-  /** The egress proxy on `network` a run reaches the internet through in docker mode (ADR 0070, ADR 0241 §9): the personal installation's `egress` service by default. The daemon hands it to each run's runner, which presents the run's own credentials to it and sends its agent's tunnels there through its loopback CONNECT listener; the proxy lets a run reach what the API says that run may reach, its provider's hosts for a subscription run included. A host and a port, no credential or path. Null: the runs get no proxy, and reach nothing outside. */
+  /** The egress proxy on `network` a run reaches the internet through in docker mode (ADR 0070, ADR 0241 §9): the personal installation's `egress` service by default. The daemon hands it to each run's runner, which presents the run's own credentials to it and sends its agent's tunnels there through its loopback CONNECT listener; the proxy lets a run reach what the API says that run may reach, its provider's hosts for a subscription run included. A host and a port from 1 to 65535, no credential or path. Null: the runs get no proxy, and reach nothing outside. */
   egress_proxy?: string | null;
 };
 

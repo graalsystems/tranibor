@@ -513,6 +513,68 @@ def test_the_page_repeats_no_table_of_settings() -> None:
     assert not _blocks(_text(PLATFORM), "yaml", "bash")
 
 
+def _bullet(text: str, opening: str) -> str:
+    """The list item that opens with `opening`, up to the next item or the end of the list."""
+    start = text.index(opening)
+    end = re.search(r"^(- |\S)", text[start + len(opening) :], re.M)
+    return text[start : start + len(opening) + end.start()] if end else text[start:]
+
+
+def test_the_page_lists_every_code_a_required_placement_refuses_with() -> None:
+    """`docs/outposts.md` is the one page that lists the codes a `required` refusal carries. They are read
+    from the rule itself (`tranibor_core.placement._obstacles`), so that a code it gains, such as S89-24's
+    `provider_host_denied`, is on the page or this turns red; `preferred`'s own refusal is beside it."""
+    import inspect
+
+    from tranibor_core import placement
+
+    source = inspect.getsource(placement._obstacles)
+    codes = sorted(
+        {
+            value
+            for name in re.findall(r"\b[A-Z][A-Z_]+\b", source)
+            if isinstance(value := getattr(placement, name, None), str)
+        }
+    )
+    assert placement.PROVIDER_HOST_DENIED in codes and placement.NO_WORK_OWNER in codes, codes
+    text = _text(PLATFORM)
+    required = _bullet(text, "- **`required`**")
+    missing = [code for code in codes if f"`{code}`" not in required]
+    assert not missing, f"docs/outposts.md's `required` does not list {missing}"
+    assert f"`{placement.GATEWAY_NOT_LISTED}`" in _bullet(text, "- **`preferred`**")
+
+
+def test_a_denied_provider_host_under_preferred_says_when_it_is_refused() -> None:
+    """Under `preferred`, a deny list that covers the provider's host keeps the run on the platform only when
+    the policy lists `gateway`; the personal posture's default (`[subscription]`) refuses it
+    `gateway_not_listed` (`tranibor_core.placement.decide`). The page that says the first says the second."""
+    from tranibor_core.placement import (
+        GATEWAY_NOT_LISTED,
+        PROVIDER_HOST_DENIED,
+        PlacementRefused,
+        RunFacts,
+        RunnerPolicy,
+        RunnerSeen,
+        decide,
+    )
+
+    runner = RunnerSeen(outpost_id="o1", status="active", online=True)
+    denied = RunFacts(backend="claude-code", denied_hosts=("*.anthropic.com",))
+    with pytest.raises(PlacementRefused) as refused:
+        decide(
+            policy=RunnerPolicy(placement="preferred", credential=("subscription",)),
+            work_owner="ada",
+            owner_name="Ada",
+            runner=runner,
+            facts=denied,
+        )
+    assert refused.value.code == GATEWAY_NOT_LISTED
+    paragraphs = [p for p in _text(DOCS / "usage.md").split("\n\n") if f"`{PROVIDER_HOST_DENIED}`" in p]
+    assert paragraphs, "docs/usage.md no longer says what a denied provider host does"
+    for paragraph in paragraphs:
+        assert "`gateway`" in paragraph and f"`{GATEWAY_NOT_LISTED}`" in paragraph, paragraph
+
+
 def test_the_platform_s_commands_are_in_the_cli_reference() -> None:
     reference = _text(DOCS / "cli.md")
     heads = list(re.finditer(r"^#+ `(tranibor[a-z0-9 -]*)`\s*$", reference, re.M))

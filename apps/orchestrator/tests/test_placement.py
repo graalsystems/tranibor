@@ -605,23 +605,42 @@ async def test_a_subscription_run_s_permissions_name_its_provider_s_host_and_a_g
     )
 
 
+async def _set_ceiling_network(setup: Fixture, network: dict[str, Any]) -> None:
+    """The organisation's policy ceiling, with this `network` bound only (`ceiling_of`), as the bundle reads
+    it (`bundle.ceiling.network`)."""
+    from tranibor_api.db.models import Organization, Project
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.definitions import CEILING_KEY
+
+    async with session_scope() as session:
+        project = await session.get(Project, setup.project_id)
+        assert project is not None
+        organisation = await session.get(Organization, project.org_id)
+        assert organisation is not None
+        ceiling = {"ceiling": {"network": network}}
+        organisation.settings = {**(organisation.settings or {}), CEILING_KEY: ceiling}
+
+
 @pytest.mark.parametrize(
-    ("network", "instance_deny"),
+    ("network", "ceiling", "instance_deny"),
     [
-        ({"deny_domains": ["anthropic.com"]}, ""),
-        ({}, "evil.example, *.anthropic.com"),
+        ({"deny_domains": ["anthropic.com"]}, None, ""),
+        ({}, {"deny_domains": ["*.anthropic.com"]}, ""),
+        ({}, None, "evil.example, *.anthropic.com"),
     ],
-    ids=["project", "instance"],
+    ids=["project", "ceiling", "instance"],
 )
 async def test_a_denied_provider_host_refuses_under_required_and_keeps_preferred_on_the_platform(
     setup: Fixture,
     monkeypatch: pytest.MonkeyPatch,
     network: dict[str, Any],
+    ceiling: dict[str, Any] | None,
     instance_deny: str,
 ) -> None:
     """A deny list wins over the provider's host, and placement then refuses the subscription: `required`
     refuses with `provider_host_denied`, before any model or money, and does not run it on the platform
-    instead; `preferred` keeps the run on the platform, on the gateway, which needs no provider host."""
+    instead; `preferred` keeps the run on the platform, on the gateway, which needs no provider host. Each
+    of the three deny lists does: the project's, the organisation's ceiling and the instance's."""
     from tranibor_orchestrator.config import reset_settings_cache
 
     if instance_deny:
@@ -630,6 +649,8 @@ async def test_a_denied_provider_host_refuses_under_required_and_keeps_preferred
     try:
         sandbox = {"network": {"allow_domains": ["pypi.org"], **network}}
         await _scene(setup, ada_runner="online", personal_runner=REQUIRED, **sandbox)
+        if ceiling is not None:
+            await _set_ceiling_network(setup, ceiling)
         error = await _refused(setup)
         assert "`provider_host_denied`" in str(error) and PROVIDER_HOST in str(error), str(error)
         await _no_run(setup)
@@ -641,6 +662,20 @@ async def test_a_denied_provider_host_refuses_under_required_and_keeps_preferred
     finally:
         monkeypatch.delenv("TRANIBOR_NETWORK_INSTANCE_DENY", raising=False)
         reset_settings_cache()
+
+
+def test_every_caller_of_place_run_states_the_run_s_deny_list() -> None:
+    """`place_run`'s `deny` has no default: a caller that left it out would skip the rule that a deny list
+    covering the provider's host refuses the subscription (ADR 0241 §9), and nothing would fail. Every
+    caller (the stage today, a runner-placed conversation turn tomorrow) states the run's deny list, `()`
+    when it has none."""
+    import inspect
+
+    from tranibor_orchestrator.activities.placement import place_run
+
+    deny = inspect.signature(place_run).parameters["deny"]
+    assert deny.kind is inspect.Parameter.KEYWORD_ONLY
+    assert deny.default is inspect.Parameter.empty, "a default deny list would let a caller forget it"
 
 
 def test_the_rule_reads_the_deny_list_it_is_given() -> None:
