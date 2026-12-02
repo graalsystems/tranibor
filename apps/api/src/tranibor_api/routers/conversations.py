@@ -189,7 +189,9 @@ async def send_my_conversation_message(
     await require_audience(session, principal, record)
     if body.effort is not None:  # ADR 0255: from this turn on, and kept
         record.effort = body.effort
-        await session.commit()
+        # Not `session.commit()`: the organisation scope is transaction-local, and the turn's next
+        # transaction would read the conversation's project under no scope at all (404 under RLS).
+        await release_connection(session)
     # S63-69: the turn is told the attached files' names, titles and outlines, never their bytes.
     text = with_attachments(
         body.input,
