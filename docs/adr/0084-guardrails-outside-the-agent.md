@@ -1,5 +1,7 @@
 # 0084 — Guardrails sit outside the agent, at six points; the LLM call's are at the gateway
 
+> **Amended by [ADR 0257](0257-permissions-are-rules-a-person-can-read.md)** (2026-12-02): §7 is decided: personal data, moderation, denied topics and grounding are `content` guardrails at the same points, and permissions are rules across three levels.
+
 - **Status**: accepted, 2026-10-22 — the request-side LLM guard is implemented by S40-21 (secret
   masking, §3), the answer-side guard and the refusal on gateways without the guard by S40-21b
   (§5, §6); size or PII limits are not (§7)

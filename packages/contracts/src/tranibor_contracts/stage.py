@@ -10,7 +10,7 @@ from pydantic import AfterValidator, Field, field_validator, model_validator
 from . import recorded as _recorded
 from .artifact import ARTIFACT_TYPES, ArtifactDisplay
 from .delivery import ResultDelivery, StageDelivery
-from .enums import ApiFormat, FindingType, Severity, StageStatus
+from .enums import EFFORTS, ApiFormat, FindingType, Severity, StageStatus
 from .open_lists import FINDING_TYPE_PATTERN
 from .workflow import Strict
 
@@ -124,7 +124,15 @@ class ModelRef(Strict):
     litellm_model: str
     base_url: str
     api_format: ApiFormat = ApiFormat.OPENAI
+    #: Call parameters. `effort` (ADR 0255) carries the run's resolved reasoning effort, a value of the
+    #: platform's scale (`auto`, `low`, `medium`, `high`, `max`), never a provider's parameter: the
+    #: gateway call translates it. Absent means `auto`.
     params: dict[str, Any] = Field(default_factory=dict)
+    provider_name: str | None = None
+    """The declared model provider the run's key comes from (ADR 0258), for the run's record and its marks.
+
+    The agent calls `base_url`; this names the provider that URL belongs to. `None` for a run that
+    reaches the deployment's gateway or a project's own."""
     provider_model: str | None = None
     """The real model behind the platform alias, when the gateway knows it.
 
@@ -133,6 +141,13 @@ class ModelRef(Strict):
     the **real** model: without this field, `platform/standard` is refused although the
     resolver validated it, and the combination of alias + constrained backend becomes impossible.
     """
+
+    @field_validator("params")
+    @classmethod
+    def _effort_is_on_the_scale(cls, value: dict[str, Any]) -> dict[str, Any]:
+        if "effort" in value and value["effort"] not in EFFORTS:
+            raise ValueError(f"`params.effort` is one of {', '.join(EFFORTS)}")
+        return value
 
 
 class Budget(Strict):

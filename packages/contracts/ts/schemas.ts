@@ -664,7 +664,7 @@ export type Finding = {
 /** A person's decision, routed to a WorkflowInterpreter (console, board, comment, Slack, CLI). */
 export type HumanDecision = {
   request_id?: string | null;
-  kind: "approval" | "question" | "scope_change" | "task";
+  kind: "approval" | "question" | "scope_change" | "task" | "capability";
   approved?: boolean | null;
   answer?: string | null;
   granted_paths?: Array<string>;
@@ -1319,6 +1319,14 @@ export type Plugin = {
   };
 };
 
+export type PolicyPermissionRule = string | {
+  match: string;
+  /** A JSON Schema (draft 2020-12, no reference, 8 KiB) on the call's arguments, with ADR 0250's semantics */
+  when: {
+    [key: string]: unknown;
+  };
+};
+
 export type PolicyApprovalRule = {
   required: "always" | "never" | "by_size" | "by_risk";
   group?: string;
@@ -1497,6 +1505,35 @@ export type Policy = {
     cross_backend?: boolean;
     require_human_for_risk?: Array<"low" | "medium" | "high" | "critical">;
   };
+  /** Rules a person can read (ADR 0257): deny over ask over allow; `default` is what a call matching none gets. Refused when written: a malformed rule, an `ask` on shell/read/egress/model, an `allow` under `default: allow`, a rule written twice. */
+  permissions?: {
+    deny?: Array<PolicyPermissionRule>;
+    ask?: Array<PolicyPermissionRule>;
+    allow?: Array<PolicyPermissionRule>;
+    default?: "allow" | "ask" | "deny";
+  } | null;
+  /** Content guardrails as floors a lower level only raises (ADR 0257 §7). `injection` and `secrets` are the readable names of `sandbox.prompt_injection` and `sandbox.llm_security_analyzer`. */
+  content?: {
+    injection?: "ignore" | "warn" | "block" | null;
+    secrets?: "off" | "mask" | null;
+    pii?: {
+      mode?: "off" | "mask" | "block";
+      types?: Array<"email" | "phone" | "iban" | "card" | "national_id" | "address" | "name">;
+    } | null;
+    moderation?: {
+      mode?: "off" | "warn" | "block";
+      categories?: Array<string>;
+      threshold?: number;
+    } | null;
+    denied_topics?: {
+      mode?: "off" | "warn" | "block";
+      topics?: Array<string>;
+    } | null;
+    grounding?: {
+      mode?: "off" | "warn" | "block";
+      min_score?: number;
+    } | null;
+  } | null;
   /** The built-in web_search tool (ADR 0083): a project can only narrow the organisation's ceiling, which opens it. */
   web_search?: {
     mode?: "allow" | "deny";
@@ -1720,9 +1757,12 @@ export type StageInput = {
     litellm_model: string;
     base_url: string;
     api_format: "openai" | "anthropic" | "gemini";
+    /** Call parameters. `effort` (ADR 0255) carries the run's resolved reasoning effort, a value of the platform's scale (`auto`, `low`, `medium`, `high`, `max`), never a provider's parameter; absent means `auto`. */
     params?: {
       [key: string]: unknown;
     };
+    /** The declared model provider the run's key comes from (ADR 0258); null when the run reaches the deployment's gateway or a project's own. */
+    provider_name?: string | null;
     /** The real model behind the platform alias: what a constrained backend checks. */
     provider_model?: string | null;
   };
@@ -2175,6 +2215,8 @@ export type WorkflowAgentActor = {
   role: string;
   /** profile:<name>, profile:by_size, or a direct LiteLLM identifier. */
   model?: string;
+  /** How hard the model thinks (ADR 0255), on the platform's scale; wins over the agent version's. Absent means the version's, else `auto`. */
+  effort?: "auto" | "low" | "medium" | "high" | "max";
   /** The ACP backend to use (otherwise the project's default). */
   backend?: string;
   fresh_context?: boolean;
@@ -2356,6 +2398,8 @@ export type WorkflowDecisionActor = {
   role: string;
   /** A model catalogue entry with the `decide` usage (ADR 0060), routed by the project's gateway. */
   model?: string;
+  /** How hard the model thinks (ADR 0255), on the platform's scale; absent means `auto`. */
+  effort?: "auto" | "low" | "medium" | "high" | "max";
   /** What is sent to the model, and nothing else: the work item's title, description, labels and type, its fields (`fields.<name>`) and the last stage's outputs (`outputs.<name>`). */
   state: Array<string>;
   /** Output name → question. The name is the output that carries the answer; `<name>_confidence` carries its probability. */

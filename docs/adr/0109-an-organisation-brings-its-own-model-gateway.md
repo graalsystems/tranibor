@@ -42,3 +42,5 @@ its own LLM gateway (2026-10-28) and saw no model on the Models page.
   `openai-compatible` the budgets are Choregos's own, as the Models page already says.
 - A gateway connector without a `base_url` (a `litellm` one reading `CHOREGOS_GATEWAY_URL`) keeps the
   deployment's URL.
+- An organisation may declare several providers, in the console, and the one-gateway rule above goes:
+  [ADR 0258](0258-model-providers-are-declared-in-the-console-several-of-them.md).
