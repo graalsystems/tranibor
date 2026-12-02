@@ -113,10 +113,10 @@ describe("the tools panel in French (ADR 0241)", () => {
     setLocale("fr");
     try {
       const panel = show();
-      expect(within(panel).getByRole("button", { name: "Interdit 3" })).toBeInTheDocument();
-      expect(within(panel).getByRole("radiogroup", { name: "Politique de search" }).textContent).toContain("Autorisé");
-      expect(within(panel).getByRole("button", { name: "Réglages de search" })).toHaveTextContent("Réglages");
-      expect(within(panel).getByRole("textbox", { name: "Chercher dans les outils de ada" })).toBeInTheDocument();
+      expect(within(panel).getByRole("button", { name: "Interdit 3" })).toBeInTheDocument(); // lang: fr-ok
+      expect(within(panel).getByRole("radiogroup", { name: "Politique de search" }).textContent).toContain("Autorisé"); // lang: fr-ok
+      expect(within(panel).getByRole("button", { name: "Réglages de search" })).toHaveTextContent("Réglages"); // lang: fr-ok
+      expect(within(panel).getByRole("textbox", { name: "Chercher dans les outils de ada" })).toBeInTheDocument(); // lang: fr-ok
     } finally {
       setLocale("en");
     }
