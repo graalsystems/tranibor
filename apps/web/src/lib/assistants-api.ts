@@ -25,6 +25,7 @@ import type {
   Conversation,
   ConversationAction,
   ConversationActionList,
+  ConversationFile,
   ConversationFileList,
   ConversationActionConfirmation,
   ConversationJob,
@@ -63,7 +64,8 @@ import type {
   UserErasure,
   WebhookSecret,
 } from "@tranibor/contracts/api";
-import { API_BASE, ApiError, problemOf, request } from "./api";
+import { API_BASE, ApiError, IS_MOCK, problemOf, request } from "./api";
+import { embedHeaders } from "./embed-token";
 
 export type {
   AgentReach,
@@ -191,7 +193,7 @@ export async function streamTurn(
   input: string,
   handlers: TurnHandlers,
   signal?: AbortSignal,
-  options: { replaceLast?: boolean } = {},
+  options: { replaceLast?: boolean; detach?: boolean; files?: string[] } = {},
 ): Promise<void> {
   const response = await fetch(`${API_BASE}/me/conversations/${enc(conversationId)}/messages`, {
     method: "POST",
@@ -203,6 +205,10 @@ export async function streamTurn(
       ...(eventsAsked(handlers).length ? { events: eventsAsked(handlers) } : {}),
       // Retry and Edit last (S63-54): the last exchange is replaced, not added to.
       ...(options.replaceLast ? { replace_last: true } : {}),
+      // The panel's turn outlives the panel (ADR 0154 §4): closing it, or leaving the page, does not stop it.
+      ...(options.detach ? { detach: true } : {}),
+      // The files of the discussion this message is about (S63-70): the turn is told their titles and outlines.
+      ...(options.files?.length ? { files: options.files } : {}),
     }),
     signal,
   });
@@ -295,6 +301,15 @@ export const assistantsApi = {
     for (const file of files) form.append("file", file, file.name);
     return request<ConversationFileList>(`/me/conversations/${enc(id)}/files`, { method: "POST", body: form });
   },
+  /**
+   * Gives ONE file to a discussion and says when its bytes have been sent (`onSent`), so the chip can tell
+   * "uploading" from "reading" (the server converts and indexes before it answers). XMLHttpRequest, because
+   * `fetch` does not report the end of an upload. In demo mode the call is the plain upload.
+   */
+  uploadConversationFile: (id: string, file: File, onSent?: () => void): Promise<ConversationFile> =>
+    IS_MOCK
+      ? assistantsApi.uploadConversationFiles(id, [file]).then((list) => list.items[0]!)
+      : sendFile(`/me/conversations/${enc(id)}/files`, file, onSent),
   deleteConversationFile: (id: string, file: string) =>
     request<void>(`/me/conversations/${enc(id)}/files/${enc(file)}`, { method: "DELETE" }),
   /** The Research switch (S63-77, ADR 0239): starts the research run, the person's own session only. */
@@ -457,3 +472,28 @@ export const assistantsApi = {
       post(),
     ),
 };
+
+function sendFile(path: string, file: File, onSent?: () => void): Promise<ConversationFile> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${API_BASE}${path}`);
+    xhr.withCredentials = true;
+    for (const [name, value] of Object.entries(embedHeaders())) xhr.setRequestHeader(name, String(value));
+    xhr.upload.onload = () => onSent?.();
+    xhr.onerror = () => reject(new Error("network error"));
+    xhr.onload = () => {
+      const answer = new Response(xhr.responseText, { status: xhr.status, statusText: xhr.statusText });
+      if (xhr.status >= 200 && xhr.status < 300) {
+        void answer
+          .json()
+          .then((list: ConversationFileList) => resolve(list.items[0]!))
+          .catch(reject);
+      } else {
+        void problemOf(answer).then((problem) => reject(new ApiError(xhr.status, problem)));
+      }
+    };
+    const form = new FormData();
+    form.append("file", file, file.name);
+    xhr.send(form);
+  });
+}

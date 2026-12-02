@@ -6,7 +6,7 @@ import { expect, test } from "@playwright/test";
  * the thumb, with nothing in the link to say whose it is), and the owner's installation form.
  * Run: `pnpm e2e:assistants` (CI). The Vitest files `assistants-*.test.tsx` prove each gesture on its own.
  */
-const API = "http://127.0.0.1:4200/api/v1";
+const API = `http://127.0.0.1:${process.env.ASSISTANTS_API_PORT ?? "4200"}/api/v1`;
 
 type Call = { method: string; path: string; body: unknown };
 async function calls(request: import("@playwright/test").APIRequestContext): Promise<Call[]> {
