@@ -189,7 +189,7 @@ async def send_my_conversation_message(
     await require_audience(session, principal, record)
     if body.effort is not None:  # ADR 0255: from this turn on, and kept
         record.effort = body.effort
-        await session.commit()
+        await release_connection(session)  # commits, and the next transaction keeps the RLS scope
     # S63-69: the turn is told the attached files' names, titles and outlines, never their bytes.
     text = with_attachments(
         body.input,
