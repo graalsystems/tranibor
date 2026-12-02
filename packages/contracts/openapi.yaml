@@ -11266,12 +11266,12 @@ components:
           properties:
             scripts: { type: [string, "null"], enum: ["off", "offer", null] }
         permissions:
-          oneOf:
+          anyOf:
             - { $ref: "#/components/schemas/Permissions" }
             - { type: "null" }
           description: "Rules the organisation writes once for every project and agent (ADR 0257 §4); a level only tightens."
         content:
-          oneOf:
+          anyOf:
             - { $ref: "#/components/schemas/ContentPolicy" }
             - { type: "null" }
           description: "Content floors every project and agent version may only raise (ADR 0257 §7)."
