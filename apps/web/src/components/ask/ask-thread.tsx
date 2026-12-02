@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { MarkdownView } from "@/components/markdown-view";
 import { Badge, Card, ErrorNote } from "@/components/ui";
 import { citationsOf, connectLinksOf, connectLinksOfSteps } from "@/lib/assistants";
 import { assistantsApi, type Conversation, type ConversationMessage } from "@/lib/assistants-api";
 import { useMessages } from "@/lib/i18n";
-import { hasReport } from "@/lib/research";
+import { hasReport, isResearchProposal } from "@/lib/research";
 import { Composer } from "./composer";
 import { useFocusTicket } from "./use-focus-ticket";
 import { PrepareAnswer } from "./prepare-answer";
 import { DecisionInline } from "./decision-inline";
 import { ConnectCards, withoutLinks } from "./connect-card";
 import { CopyButton, EditButton, Feedback, RetryButton } from "./message-actions";
-import { ResearchCards, ReportSummary, jobsKey } from "./research-card";
+import { ResearchCards, ReportSummary, SuggestedResearch, jobsKey } from "./research-card";
 import { ReachLine, SourceList } from "./source-list";
 import { StepList } from "./step-list";
 import { useAutoScroll } from "./use-auto-scroll";
@@ -97,6 +97,10 @@ export function AskThread({
   const client = useQueryClient();
   const [research, setResearch] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
+  // Shared with ConversationView (same key): the research the model proposes is offered here, so the side
+  // panel shows the one-click card too.
+  const actions = useQuery({ queryKey: ["conversation-actions", id], queryFn: () => assistantsApi.conversationActions(id) });
+  const suggested = (actions.data?.items ?? []).filter((a) => a.status === "proposed" && isResearchProposal(a));
   const messages = conversation?.messages ?? [];
   // The notice a finished research posted carries its report (the API reads the quoted text onto it): it is
   // neither a question nor an answer.
@@ -127,14 +131,16 @@ export function AskThread({
   }
 
   /** Research starts with the person's own gesture: the switch on, then Send. */
-  async function startResearch(question: string) {
+  async function startResearch(question: string): Promise<boolean> {
     setStartError(null);
     try {
       await assistantsApi.startConversationJob(id, { task: "research", question });
       setResearch(false);
       await client.invalidateQueries({ queryKey: jobsKey(id) });
+      return true;
     } catch (cause) {
       setStartError(cause instanceof Error ? cause.message : t("ask.research.startFailed"));
+      return false;
     }
   }
 
@@ -217,6 +223,9 @@ export function AskThread({
       <ConnectCards
         links={withoutLinks(turn.missing, lastAnswer >= 0 && !turn.replacing ? answerLinks(messages[lastAnswer]!) : [])}
       />
+      {suggested.map((a) => (
+        <SuggestedResearch key={a.id} action={a} conversation={id} onDecided={() => void actions.refetch()} />
+      ))}
       <ResearchCards id={id} />
       {turn.error && <ErrorNote>{turn.error}</ErrorNote>}
       {startError && <ErrorNote>{startError}</ErrorNote>}
@@ -230,8 +239,8 @@ export function AskThread({
         research={{ on: research, onChange: setResearch }}
         onSend={(text, options) => {
           pin();
-          if (research) void startResearch(text);
-          else void turn.send(text, options?.files.length ? options : undefined);
+          if (research) return startResearch(text);
+          void turn.send(text, options?.files.length ? options : undefined);
         }}
       />
     </div>

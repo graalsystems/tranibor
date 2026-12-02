@@ -34,7 +34,7 @@ export function Composer({
   research,
 }: {
   /** `options.files`: the ids of the discussion's files the message is about (S63-70). */
-  onSend: (text: string, options?: { files: string[] }) => void;
+  onSend: (text: string, options?: { files: string[] }) => void | boolean | Promise<boolean | void>;
   /** Present: the box takes files (drop, paste, a button) for this discussion, and the ticket it may also copy them to. */
   files?: { conversation: string; ticket: TicketTarget | null };
   onStop?: () => void;
@@ -75,10 +75,13 @@ export function Composer({
     const value = text.trim();
     if (!value || busy || attached.waiting) return;
     setText("");
-    if (files) {
-      onSend(value, { files: attached.readyIds });
-      void attached.sent();
-    } else onSend(value);
+    const outcome = files ? onSend(value, { files: attached.readyIds }) : onSend(value);
+    if (files) void attached.sent();
+    // A send that fails (false, or a rejection) gives the question back: nobody retypes a long one.
+    if (outcome && typeof outcome === "object") {
+      const restore = () => setText((now) => (now ? now : value));
+      void outcome.then((ok) => (ok === false ? restore() : undefined), restore);
+    }
   }
 
   function dropped(list: FileList | null) {

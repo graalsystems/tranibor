@@ -110,6 +110,16 @@ describe("the Research switch", () => {
     expect(screen.getByRole("switch", { name: "Research" })).toHaveAttribute("aria-checked", "true");
   });
 
+  it("gives the question back when the research could not be started", async () => {
+    mocks.startConversationJob.mockRejectedValue(new Error("Forbidden"));
+    wrap(<AskThread id="c1" conversation={{ ...summary, messages: [] } as never} />);
+    fireEvent.click(screen.getByRole("switch", { name: "Research" }));
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "A long question to keep" } });
+    fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter" });
+    await screen.findByText("Forbidden");
+    await waitFor(() => expect(screen.getByLabelText("Message")).toHaveValue("A long question to keep"));
+  });
+
   it("is named in French", () => {
     window.localStorage.setItem(LOCALE_KEY, "fr");
     try {
@@ -211,6 +221,15 @@ describe("the suggested research", () => {
     fireEvent.click(within(card).getByRole("button", { name: "Start research" }));
     await waitFor(() => expect(mocks.confirmAction).toHaveBeenCalledExactlyOnceWith("c1", "a9"));
     await waitFor(() => expect(mocks.conversationJobs.mock.calls.length).toBeGreaterThan(1));
+  });
+
+  it("is offered in the side panel too: AskThread alone shows the card", async () => {
+    mocks.conversationActions.mockResolvedValue({ items: [proposal] });
+    wrap(<AskThread id="c1" conversation={{ ...summary, messages: [{ role: "user", content: "hi" }] } as never} />);
+    const card = await screen.findByTestId("research-suggestion");
+    mocks.confirmAction.mockResolvedValue({ ...proposal, status: "executed" });
+    fireEvent.click(within(card).getByRole("button", { name: "Start research" }));
+    await waitFor(() => expect(mocks.confirmAction).toHaveBeenCalledExactlyOnceWith("c1", "a9"));
   });
 
   it("Not now refuses it, with a reason", async () => {
