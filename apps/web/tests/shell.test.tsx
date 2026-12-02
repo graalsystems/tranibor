@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TopNav } from "@/app/top-nav";
+import { NAV } from "@/components/shell/navigation";
 import { Sidebar } from "@/components/shell/sidebar";
 import { SIDEBAR_KEY } from "@/lib/preferences";
 import { ThemeProvider } from "@/lib/theme";
@@ -155,7 +156,8 @@ describe("the sidebar as tiles with one accent (S91-09, ADR 0259)", () => {
     expect(panel).not.toBeNull();
     expect(panel!.className).toContain("rounded-[14px]");
     const rows = barre.querySelectorAll("[data-nav-row]");
-    expect(rows).toHaveLength(14);
+    // One row per entry of the navigation: an entry added on main must not break the shape test.
+    expect(rows).toHaveLength(NAV.length);
     for (const row of rows) {
       const tile = row.querySelector("[data-nav-tile]");
       expect(tile?.className).toContain("size-[26px]");
@@ -187,7 +189,7 @@ describe("the sidebar as tiles with one accent (S91-09, ADR 0259)", () => {
     const barre = mount("/skills");
     fireEvent.click(within(barre).getByRole("button", { name: /Collapse sidebar/ }));
     expect(document.documentElement.dataset.sidebar).toBe("rail");
-    expect(barre.querySelectorAll("[data-nav-tile]")).toHaveLength(14);
+    expect(barre.querySelectorAll("[data-nav-tile]")).toHaveLength(NAV.length);
     const skills = within(barre).getByRole("link", { name: "Skills" });
     expect(skills).toHaveAttribute("title", "Skills");
     expect(skills.querySelector("[data-nav-tile]")!.className).toContain("bg-accent");
