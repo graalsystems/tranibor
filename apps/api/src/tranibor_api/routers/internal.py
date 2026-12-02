@@ -31,6 +31,7 @@ from tranibor_contracts import (
     StageResult,
     artifact_digest,
 )
+from tranibor_contracts.permissions import CapabilityDecision, CapabilityRequest
 from tranibor_contracts.wire import ACCESS_KEYS, both_headers, former_header, header, read_header
 from tranibor_core import PolicyEngine, matches_any, telemetry, utcnow
 from tranibor_core.run_closure import run_is_closed
@@ -101,6 +102,7 @@ from ..services.artifacts import (
 )
 from ..services.artifacts import latest as latest_artifact
 from ..services.budget_alerts import check_after_spend
+from ..services.capabilities import judge as judge_capability
 from ..services.context_breakdown import (
     MEASURED_BACKENDS,
     gateway_written,
@@ -434,6 +436,24 @@ async def post_finding(id: str, body: Finding, session: Db, claims: OpenRunAuth)
         },
     )
     return FindingAck(accepted=True, finding_id=row.id, remaining=max(0, cap - len(existing) - 1))
+
+
+@router.post("/runs/{id}/capability", response_model=CapabilityDecision, operation_id="postRunCapability")
+async def post_run_capability(
+    id: str, body: CapabilityRequest, session: Db, claims: OpenRunAuth
+) -> CapabilityDecision:
+    """An agent asks for a capability it lacks (ADR 0256): granted, pending (a person decides) or refused."""
+    run, item, project = await _run_and_item(session, id)
+    if body.kind != "scope":
+        return await judge_capability(session, run, item, project, body)
+    # A path is the scope change's: same judgement, same human request, answered in this vocabulary.
+    scope = await post_scope_change(
+        id, ScopeChangeRequestIn(paths=[body.name], justification=body.reason), session, claims
+    )
+    if scope.decision == "granted":
+        return CapabilityDecision(decision="granted", reason=scope.reason or "granted", expires="run")
+    verdict = "pending" if scope.decision == "pending" else "refused"
+    return CapabilityDecision(decision=verdict, reason=scope.reason or verdict)
 
 
 @router.post("/runs/{id}/scope-change", response_model=ScopeChangeDecision, operation_id="postScopeChange")
