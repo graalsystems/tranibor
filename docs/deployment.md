@@ -2969,6 +2969,21 @@ value>` on the first model call. Nothing said the key had never resolved.
 If the API refuses to start with `réglages non résolus`, fix the source of the secret — the key
 is missing where it is stored, not where it is read.
 
+## Upgrading past 0.30.2: the injection check blocks and secrets are masked by default
+
+**`sandbox.prompt_injection` now defaults to `block` and `sandbox.llm_security_analyzer` to `true`**
+(S91-07, decision D3 of the agents-at-work plan). This applies to every project that does not write the
+key, new or existing. A project that wrote a value keeps it, including the `solo` preset's former
+`llm_security_analyzer: false` in a policy already saved.
+
+| What | What happens | What to do |
+| :-- | :-- | :-- |
+| A ticket whose title, body, documents or memory trip the injection patterns | The stage stops before any run, the ticket is marked dead with the reason (`injection_suspected`), a person reads it. Before, it only journaled a security event. | Read the ticket; retry once the text is clean. A project that accepts the risk writes `sandbox.prompt_injection: warn`. |
+| A project on the LiteLLM gateway | Its run keys are marked and the chart's guardrail masks secrets in the request and the answer (`litellm.guardrail.enabled` is already `true`). | Nothing. |
+| A project on a `direct` or `openai-compatible` gateway that wrote nothing | The run goes on **unmasked**; the orchestrator logs `llm_guard_unavailable`. It is not refused. | Move to the LiteLLM gateway to get the masking, or write `llm_security_analyzer: false` to silence the warning. |
+| The same gateways, with `llm_security_analyzer: true` written | Refused, as before. | As above. |
+| The injection classifier unavailable (`TRANIBOR_INJECTION_CLASSIFIER` set) | Under `block` the step fails closed and is retried ([ADR 0219](adr/0219-a-classifier-service-may-read-third-party-text-beside-the-patterns.md)). | Restore the classifier, or write `warn`. |
+
 ## Upgrading past 0.30.0: what the chart assumes about the cluster follows it
 
 S87-16 ([On a managed cluster](#on-a-managed-cluster)). Rendered with the cluster's API versions, as Argo

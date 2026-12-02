@@ -12,6 +12,7 @@ import { ScopeBadge, ScopeFilter } from "@/components/agents/governance";
 import { versionSummary, scopeLabel, type AgentScope } from "@/components/agents/registry";
 import { TagFilter, TagList } from "@/components/agents/tags";
 import { Glossary } from "@/components/glossary";
+import { ModelMark } from "@/components/model-mark";
 import { Badge, Button, Card, Drawer, Empty, ErrorNote, Input, Table, TBody, TD, TH, THead, TR, buttonClasses } from "@/components/ui";
 import { OrgPageHeader } from "@/components/org-page-header";
 import { api, type AgentsParams } from "@/lib/api";
@@ -239,6 +240,7 @@ function Agents() {
                       <LifecycleBadges agent={agent} />
                     </TD>
                     <TD className="font-mono">
+                      <ModelMark model={agent.versions?.find((v) => v.version === agent.latest_version)?.spec?.model} className="mr-2 align-middle" />
                       v{agent.latest_version}
                       <span className="ml-2 font-sans text-xs text-ink-muted">
                         {versionSummary(agent.versions?.find((v) => v.version === agent.latest_version)?.spec)}

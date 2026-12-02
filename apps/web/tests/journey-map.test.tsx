@@ -15,6 +15,10 @@ vi.mock("@/lib/api", async (importOriginal) => {
     api: { ...reel.api, runEvents: vi.fn(), runAccess: vi.fn(), runDiff: vi.fn(), decide: vi.fn() },
   };
 });
+vi.mock("@/lib/session", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/session")>()),
+  useSession: () => ({ org: "acme" }),
+}));
 // The SSE stream of a running run: nothing live here, the stored log is enough.
 vi.mock("@/lib/sse", () => ({ useEventStream: () => ({ events: [], connected: false, error: null }) }));
 

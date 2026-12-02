@@ -53,7 +53,12 @@ test("a dark override never leaks into the light mode, and the reverse", async (
 
 test("the person's own choice still wins over the theme's default mode", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("radio", { name: "Dark" }).check({ force: true });
+  // Until the page hydrates the radio has no handler: the click is retried until the choice is applied,
+  // not raced against the hydration (the tiles sidebar made the first paint heavier).
+  await expect(async () => {
+    await page.getByRole("radio", { name: "Dark" }).check({ force: true });
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark", { timeout: 1000 });
+  }).toPass({ timeout: 10_000 });
   // The choice is applied (and stored) before the reload, or the reload can race it (S41-27).
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   expect(await page.evaluate(() => localStorage.getItem("tranibor.theme"))).toBe("dark");
