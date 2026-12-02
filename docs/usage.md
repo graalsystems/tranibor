@@ -2688,7 +2688,11 @@ source's `interval_minutes` today.
 
 A document deleted at the source leaves the base **and its index** at the next sync. Each source
 shows when it last synced, what it did (added, updated, deleted, skipped and why) and its last
-error; each document links back to where it lives.
+error; each document links back to where it lives. The same bytes twice are one document: a file
+changed to the exact content of another document of the base leaves the base rather than keep
+serving its old text (`removed_as_duplicate`, with `removed_reasons`). A file that could not be read
+during a sync (locked, restricted for a moment) keeps its previous version until the next sync, which
+fetches it again even when the source's delta no longer lists it (`retry_pending` counts them).
 A base can be **distilled** into a principles skill (`POST …/distill`, **distill** on its page): the
 `knowledge-distiller` agent of the catalogue — or the organisation's own version of it, once
 installed and edited — reads the converted documents and answers principles, each citing the
