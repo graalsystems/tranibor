@@ -86,6 +86,10 @@ class McpTool:
     #: `outputSchema`: what the tool promises its `structuredContent` looks like; the broker holds
     #: the server to it (#755). Not part of the schema digest: it does not change what the tool does.
     output_schema: dict[str, Any] | None = None
+    #: `annotations.destructiveHint` and `annotations.openWorldHint`, true only when the server says so.
+    #: Kept as a suggestion of the operation's effects (ADR 0253 §3), never a decision.
+    destructive: bool = False
+    open_world: bool = False
 
 
 def schema_digest(schema: dict[str, Any]) -> str:
@@ -289,6 +293,8 @@ class McpClient:
                             input_schema=dict(raw.get("inputSchema") or {}),
                             read_only=annotations.get("readOnlyHint") is True,
                             output_schema=dict(output) if isinstance(output, dict) else None,
+                            destructive=annotations.get("destructiveHint") is True,
+                            open_world=annotations.get("openWorldHint") is True,
                         )
                     )
                 cursor = (result or {}).get("nextCursor")

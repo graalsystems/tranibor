@@ -54,6 +54,9 @@ class OperationSpec:
     #: Arguments the PLATFORM fills, never the agent: `action_key` (stable for one action and one
     #: call — an idempotency key) and `work_item_key` (the work item the action belongs to).
     platform_arguments: tuple[str, ...] = ()
+    #: What a write does beyond `access`, declared by the type or the plugin's server: a floor an
+    #: organisation may add to and never lower (ADR 0253): `destructive`, `external`, `exports_data`.
+    effects: tuple[str, ...] = ()
 
     @property
     def default_policy(self) -> str:

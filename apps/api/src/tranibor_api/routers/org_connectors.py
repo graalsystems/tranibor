@@ -595,6 +595,8 @@ async def update_operation(
     ).scalar_one_or_none()
     if op_row is None:
         raise not_found("Operation", operation)
+    if "access" in body.model_fields_set or "effects" in body.model_fields_set:
+        _classify(instance, op_row, f"{name}/{operation}", body, principal)
     if body.policy == "allowed":
         declared = declared_operation(instance, operation)
         if declared is not None and declared.human_approval:
@@ -759,6 +761,10 @@ async def discover_operations(org: str, name: Name, session: Db, principal: Me) 
     for tool in tools:
         input_digest = schema_digest(tool.input_schema)
         access_kind = "read" if tool.read_only else "write"
+        # What the server says, kept apart: a suggestion that decides nothing once a person opened the
+        # operation, and what a drift is judged against (ADR 0253 §3-4).
+        hinted_access = access_kind
+        hinted_effects = hinted_effects_of(tool)
         if declared is not None:
             # A plugin's server (ADR 0096): its `operations` are the floor. A tool it does not declare
             # is never added; a declared one keeps its declared access, whatever the server hints.
@@ -780,6 +786,9 @@ async def discover_operations(org: str, name: Name, session: Db, principal: Me) 
                     input_schema=tool.input_schema,
                     output_schema=getattr(tool, "output_schema", None),
                     description=tool.description or None,
+                    effects=declared_effects(declared, tool.name, hinted_effects),
+                    hinted_access=hinted_access,
+                    hinted_effects=hinted_effects,
                 )
             )
             diff.added.append(tool.name)
@@ -788,24 +797,14 @@ async def discover_operations(org: str, name: Name, session: Db, principal: Me) 
         # reads (#755), it does not change what the tool does, so it does not close the operation.
         operation.output_schema = getattr(tool, "output_schema", None)
         if declared is not None and operation.schema_digest is None:
+            operation.hinted_access, operation.hinted_effects = hinted_access, hinted_effects
             # A declared operation the server lists for the first time: its schema is learnt, not a
             # drift — the plugin's declaration opened it at its floor (ADR 0096).
             operation.schema_digest, operation.input_schema = input_digest, tool.input_schema
             operation.description = operation.description or tool.description or None
             diff.unchanged += 1
             continue
-        if operation.schema_digest != input_digest or operation.access != access_kind:
-            operation.policy, operation.schema_digest, operation.access = (
-                "forbidden",
-                input_digest,
-                access_kind,
-            )
-            # What the organisation stated of its delivery was said of the operation that was: an
-            # idempotency key the tool may no longer take, a doubt accepted for another write. Whoever
-            # opens it again says it again (ADR 0149 §6).
-            operation.platform_arguments, operation.in_doubt_accepted = None, False
-            operation.input_schema = tool.input_schema
-            operation.description = tool.description or operation.description
+        if _drifted(operation, tool, declared, input_digest, access_kind):
             diff.changed.append(tool.name)
         else:
             diff.unchanged += 1
@@ -1171,3 +1170,92 @@ async def disable_org_connector(ctx: ProjectCtx, connector: Name, session: Db) -
             project=ctx.slug,
         )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+def hinted_effects_of(tool: Any) -> list[str]:
+    """The effects a server's annotations suggest (ADR 0253 §3): `destructiveHint` and `openWorldHint`,
+    each only when the server says true. `idempotentHint` names no effect the platform reads."""
+    hinted = []
+    if getattr(tool, "destructive", False):
+        hinted.append("destructive")
+    if getattr(tool, "open_world", False):
+        hinted.append("external")
+    return hinted
+
+
+def declared_effects(declared: dict[str, Any] | None, name: str, hinted: list[str]) -> list[str]:
+    """An operation's effects before a person sets them: a plugin's declaration, else the server's hint
+    (a discovered tool is born `forbidden`, so the hint decides nothing until a person opens it)."""
+    if declared is not None:
+        return [str(effect) for effect in (declared.get(name) or {}).get("effects") or ()]
+    return list(hinted)
+
+
+def _drifted(
+    operation: ConnectorOperation,
+    tool: Any,
+    declared: dict[str, Any] | None,
+    input_digest: str,
+    access_kind: str,
+) -> bool:
+    """Whether an operation the server lists again drifted, closing it if it did.
+
+    A drift is the server's: its schema, or, for a discovered tool, its hint against the hint it gave before,
+    never against what a person chose (ADR 0253 §4). A row written before the hint was kept compares with
+    `access`, which stood for it. A plugin's declared access is the plugin's: it drifts only when the row no
+    longer holds it and no person raised it. The server's hints are refreshed either way.
+    """
+    hinted_access, hinted_effects = ("read" if tool.read_only else "write"), hinted_effects_of(tool)
+    if declared is None:
+        hint_moved = (operation.hinted_access or operation.access) != hinted_access
+    else:
+        hint_moved = not operation.access_set_by_person and operation.access != access_kind
+    operation.hinted_access, operation.hinted_effects = hinted_access, hinted_effects
+    if operation.schema_digest == input_digest and not hint_moved:
+        return False
+    operation.policy, operation.schema_digest = "forbidden", input_digest
+    if not operation.access_set_by_person:
+        operation.access = access_kind
+        operation.effects = declared_effects(declared, tool.name, hinted_effects)
+    # What the organisation stated of its delivery was said of the operation that was: an idempotency key
+    # the tool may no longer take, a doubt accepted for another write. Whoever opens it again says it again
+    # (ADR 0149 §6).
+    operation.platform_arguments, operation.in_doubt_accepted = None, False
+    operation.input_schema = tool.input_schema
+    operation.description = tool.description or operation.description
+    return True
+
+
+#: The effects only a write may have (ADR 0253 §1): a read removes nothing and reaches nobody.
+WRITE_ONLY_EFFECTS = frozenset({"destructive", "external"})
+#: How fresh the authentication must be to turn a write into a read, which opens it to sessions and
+#: conversations (ADR 0253 §2), in minutes: the default of an approval's step-up.
+READ_STEP_UP_MINUTES = 10
+
+
+def _classify(
+    instance: OrgConnector, op_row: ConnectorOperation, where: str, body: Any, principal: Any
+) -> None:
+    """The organisation sets an operation's access and effects (ADR 0253 §2), each level only adding: a
+    plugin's or a type's declaration is a floor it never lowers. Turning a write into a read asks for a fresh
+    authentication. Once set, a discovery never overwrites them."""
+    from ..freshness import require_fresh_authentication
+
+    declared = declared_operation(instance, op_row.name)
+    access = body.access if body.access is not None else op_row.access
+    effects = set(body.effects if "effects" in body.model_fields_set and body.effects is not None else [])
+    if "effects" not in body.model_fields_set:
+        effects = set(op_row.effects or [])
+    if declared is not None:
+        if declared.access == "write" and access == "read":
+            raise unprocessable(
+                f"{where} is declared a write by its plugin or its type: it cannot become a read"
+            )
+        missing = set(declared.effects) - effects
+        if missing:
+            raise unprocessable(f"{where} declares {sorted(missing)}: a declared effect is not removed")
+    if access == "read" and effects & WRITE_ONLY_EFFECTS:
+        raise unprocessable(f"{where}: {sorted(effects & WRITE_ONLY_EFFECTS)} only a write may have")
+    if op_row.access == "write" and access == "read":
+        require_fresh_authentication(principal, READ_STEP_UP_MINUTES, gesture="turning a write into a read")
+    op_row.access, op_row.effects, op_row.access_set_by_person = access, sorted(effects), True

@@ -1233,6 +1233,13 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
 
     suspicions: list[dict[str, str]] = []
     price_usd = 0.0
+    # A call that sends data out from a run that read a restricted base needs a person, whatever the
+    # operation's policy says (ADR 0253 §1, ADR 0114). Read before any connection is given back.
+    restricted_export = False
+    if name in brokered and not brokered[name].needs_approval:
+        from ..services.broker import exports_after_restricted_read
+
+        restricted_export = await exports_after_restricted_read(session, run, brokered[name])
     #: What the event says of a search query: its fingerprint and its length, never its text (ADR 0015).
     about_query: dict[str, Any] = {}
     # Every external call below runs with no connection of this request (#1354): the request's
@@ -1262,16 +1269,28 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
                 session, run, project, catalogue_tool, body or {}
             )
             provider, price_eur = catalogue_tool.provider, catalogue_tool.price_eur
-        elif name in brokered and brokered[name].needs_approval:
+        elif name in brokered and (brokered[name].needs_approval or restricted_export):
             # Under approval (ADR 0035): the call PROPOSES the action; nothing goes to the server. The
             # proposal counts against the run's cap, so that a loop does not fill the inbox.
-            from ..services.broker import ArgumentsRefused, check_arguments, propose_call
+            from ..services.broker import (
+                EXPORTS_AFTER_RESTRICTED_READ,
+                ArgumentsRefused,
+                check_arguments,
+                propose_call,
+            )
 
             try:
                 check_arguments(brokered[name], body or {})
             except ArgumentsRefused as refusal:
                 raise _arguments_problem(refusal) from refusal
-            result_body = await propose_call(session, run, project, brokered[name], body or {})
+            result_body = await propose_call(
+                session,
+                run,
+                project,
+                brokered[name],
+                body or {},
+                reason=EXPORTS_AFTER_RESTRICTED_READ if restricted_export else None,
+            )
             # The call found the action it already proposed, approved since and ended in doubt: a claim
             # that got no answer, not a proposal (ADR 0149 §5).
             code = 504 if result_body.get("status") == ActionStatus.IN_DOUBT.value else 202

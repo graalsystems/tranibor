@@ -236,8 +236,15 @@ class OperationDto(Dto):
     platform_arguments: list[PlatformArgument] = Field(default_factory=list)
     #: an in-doubt outcome is accepted for this write through an outpost, explicitly (ADR 0149 §6)
     in_doubt_accepted: bool = False
+    #: what the write does beyond `access` (ADR 0253)
+    effects: list[str] = Field(default_factory=list)
+    #: what the server's annotations said at the last discovery: a suggestion, never a decision (ADR 0253 §3)
+    hinted_access: str | None = None
+    hinted_effects: list[str] = Field(default_factory=list)
+    #: a person set `access` and `effects`; a discovery never overwrites them (ADR 0253 §2)
+    access_set_by_person: bool = False
 
-    @field_validator("platform_arguments", mode="before")
+    @field_validator("platform_arguments", "effects", "hinted_effects", mode="before")
     @classmethod
     def _none_stated(cls, value: Any) -> Any:
         return value or []
@@ -331,8 +338,17 @@ class ProjectOrgConnectorPage(Dto):
     meta: PageMeta
 
 
+#: What a write does beyond `access` (ADR 0253).
+OperationEffect = Literal["destructive", "external", "exports_data"]
+
+
 class OperationPatch(Dto):
     policy: OperationPolicy | None = None
+    #: The organisation's classification of what the operation does (ADR 0253 §2): a plugin's or a type's
+    #: declaration is a floor; a write turned into a read asks for a fresh authentication. Absent leaves it.
+    access: Literal["read", "write"] | None = None
+    #: null or empty (sent) clears the effects the organisation added; a declared effect stays
+    effects: list[OperationEffect] | None = None
     groups: list[str] | None = None
     price_usd: float | None = Field(default=None, ge=0)
     #: null (sent) clears it; absent leaves it

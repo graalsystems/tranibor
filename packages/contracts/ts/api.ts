@@ -686,7 +686,18 @@ export type ConnectorOperation = {
   platform_arguments?: Array<PlatformArgument>;
   /** the administrator's explicit statement that an in-doubt outcome is accepted for this operation: a write through an outpost is delivered at most once, and when the instance that claimed it never answers, its action ends `in_doubt` (ADR 0149 §5-6). True only for a write of a connector of type `mcp-outpost` */
   in_doubt_accepted?: boolean;
+  /** what the operation does beyond `access` (ADR 0253): the organisation's classification, with the floor its plugin or its type declares */
+  effects?: Array<OperationEffect>;
+  /** what the server's `readOnlyHint` said at the last discovery: a suggestion that decides nothing once a person opened the operation, and what a drift is judged against (ADR 0253 §3-4) */
+  hinted_access?: "read" | "write" | null;
+  /** the effects the server's `destructiveHint` and `openWorldHint` suggest (ADR 0253 §3) */
+  hinted_effects?: Array<OperationEffect>;
+  /** a person set `access` and `effects`: a discovery never overwrites them (ADR 0253 §2) */
+  access_set_by_person?: boolean;
 };
+
+/** What a write does beyond `access` (ADR 0253). `destructive`: it removes or overwrites what no compensation restores. `external`: it reaches people or systems outside the organisation. `exports_data`: it sends the organisation's data out; such a call needs a person once its run read a restricted base. `destructive` and `external` only on a write. */
+export type OperationEffect = "destructive" | "external" | "exports_data";
 
 /** An argument the platform fills, never the agent; whatever was written under its name is dropped first. `action_key`: an idempotency key, stable for one governed action and call (the same at every retry and at every delivery, another for another call). `work_item_key`: the work item the action belongs to. The same list as `platform_arguments` of a plugin server's operation (`plugin-server.schema.json`). */
 export type PlatformArgument = "action_key" | "work_item_key";
@@ -1007,6 +1018,10 @@ export type OrgConnectorUpdate = {
 
 export type OperationPatch = {
   policy?: "allowed" | "approval" | "forbidden" | null;
+  /** the organisation's classification (ADR 0253 §2). Refused (422) to lower what a plugin or a type declares; a write turned into a read asks for a fresh authentication (401 `step_up_required`). Once set, a discovery never overwrites it; absent leaves it */
+  access?: "read" | "write" | null;
+  /** the operation's effects (ADR 0253). Refused (422) to remove a declared one, and `destructive` or `external` on a read; null or empty clears the ones the organisation added; absent leaves them */
+  effects?: Array<OperationEffect> | null;
   groups?: Array<string> | null;
   price_usd?: number | null;
   /** an identity-provider group; null clears it */

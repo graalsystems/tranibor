@@ -379,7 +379,13 @@ async def _tools_of_connectors(
 
 
 async def propose_call(
-    session: AsyncSession, run: Run, project: Project, tool: BrokerTool, arguments: dict[str, Any]
+    session: AsyncSession,
+    run: Run,
+    project: Project,
+    tool: BrokerTool,
+    arguments: dict[str, Any],
+    *,
+    reason: str | None = None,
 ) -> dict[str, Any]:
     """A tool under approval, called: a governed action, proposed in the name of the run's agent
     (`agent:<slug>`), or of its job step (`job:<actor>`, `proposer_of`). Nothing reaches the server
@@ -407,7 +413,7 @@ async def propose_call(
     action_id = call_id(run.id, tool.name, arguments)
     action = await session.get(Action, action_id)
     if action is None:
-        action = await _propose_tool_action(session, run, project, tool, arguments, action_id)
+        action = await _propose_tool_action(session, run, project, tool, arguments, action_id, reason=reason)
     if action.status == ActionStatus.IN_DOUBT.value:
         # The same call is the same action, whatever became of it: one that ended in doubt is said
         # so, and repeating the call proposes nothing new (ADR 0149 §5).
@@ -422,9 +428,14 @@ async def _propose_tool_action(
     tool: BrokerTool,
     arguments: dict[str, Any],
     action_id: str | None = None,
+    *,
+    reason: str | None = None,
 ) -> Any:
-    """A tool call's action: a `connector.call` effect, in the name of the run's proposer (`proposer_of`)."""
+    """A tool call's action: a `connector.call` effect, in the name of the run's proposer (`proposer_of`).
+    `reason` says why a person is asked when the operation's own policy would not ask one (ADR 0253 §1)."""
     proposed_by, justification = proposer_of(run)
+    if reason:
+        justification = f"{justification}; {reason}"
     return await tool_action(
         session,
         project,
@@ -1056,3 +1067,30 @@ def readable_text(payload: Any) -> str:
 
     walk(payload)
     return "\n".join(strings)
+
+
+#: Why a call that sends data out needs a person once its run read a restricted base (ADR 0253 §1).
+EXPORTS_AFTER_RESTRICTED_READ = (
+    "a person approves it because the run read restricted content and the operation sends data out "
+    "(exports_data)"
+)
+
+
+def effects_of(tool: BrokerTool) -> set[str]:
+    """What the operation does beyond `access`: the organisation's classification and the floor its plugin
+    or its type declares (ADR 0253 §2)."""
+    declared = declared_operation(tool.connector, tool.operation.name)
+    return set(tool.operation.effects or []) | set(declared.effects if declared is not None else ())
+
+
+async def exports_after_restricted_read(session: AsyncSession, run: Run, tool: BrokerTool) -> bool:
+    """Whether this call sends the organisation's data out from a run whose work item read a restricted base
+    (ADR 0114): it then needs a person, whatever the operation's policy says (ADR 0253 §1)."""
+    if "exports_data" not in effects_of(tool):
+        return False
+    from tranibor_core.restricted import is_marked
+
+    from ..db.models import WorkItem
+
+    item = await session.get(WorkItem, run.work_item_id) if run.work_item_id else None
+    return is_marked(item)
