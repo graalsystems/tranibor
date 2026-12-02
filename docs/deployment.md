@@ -2002,7 +2002,10 @@ later, at its creation:
   high-risk skill) is **not** installed by the platform: it waits for an administrator's approval. It is
   logged (`plugin.default.pending_approval`) and listed by `GET /api/v1/orgs/{org}/plugin-approvals`
   with `default: true`; any administrator of the organisation approves it there;
-- **unless the entry says `preapproved: true`**: listing it so is your approval, given through the
+- **unless the source lists the plugin in `approval.single`** (ADR 0231 option A, signed OCI releases
+  only): the reconcile installs it and the audit records `plugin.approval.waived`, see
+  [plugins](plugins.md#one-administrator-for-the-plugins-the-operator-lists-adr-0231-option-a);
+- **or the entry says `preapproved: true`**: listing it so is your approval, given through the
   review of this deployment's values. The plugin is installed and the audit trail records
   `plugin.default.preapproved` with the gate's reasons and `approved_by: deployment configuration`. The
   API offers no such flag. The default `software-delivery` needs it: its `madr-4` skill links to

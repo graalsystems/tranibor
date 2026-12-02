@@ -4444,6 +4444,10 @@ export type PluginSource = {
   plugins: Array<PluginSourceEntry>;
   /** why the index could not be read; `plugins` is then empty */
   error: string | null;
+  /** The deployment's `approval` for this source (ADR 0231 option A). `single` lists the plugins (`name`, or `name@range`) one administrator installs from a signed OCI release, a server included; the audit records each use as `plugin.approval.waived`. Empty: every plugin that brings a server waits for a second administrator. */
+  approval: {
+    single?: Array<string>;
+  };
 };
 
 export type PluginSources = {
