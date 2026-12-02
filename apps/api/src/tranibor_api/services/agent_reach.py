@@ -58,6 +58,7 @@ from .broker import (
     tools_of_selection,
 )
 from .extension_tools import extension_access, extension_tools
+from .guardrails import guardrails_of
 from .mcp_gateway import OUTPOST_TYPE
 from .permission_rules import levels_for, tool_call
 from .web_caller import WebCaller
@@ -396,6 +397,7 @@ async def access_of(
         model=await _model_of(session, spec, project),
         tools=tools,
         knowledge=[] if remote else await _knowledge_of(session, spec, project),
+        guardrails=await guardrails_of(session, project, stored),
         memories=[]
         if remote or voice
         else [

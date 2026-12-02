@@ -418,3 +418,36 @@ async def test_the_proxy_reads_the_closed_and_the_granted_hosts(
         )
     network = (await client.get(f"/api/v1/internal/runs/{run_id}/network", headers=headers)).json()
     assert "*.evil.example" in network["deny"] and "api.granted.example" in network["allow"]
+
+
+async def test_the_access_carries_the_guardrails_with_where_each_comes_from(
+    extension_tools: None, client: AsyncClient, catalogue: dict[str, Any], web_everywhere: None
+) -> None:
+    await _agent(client, "guarded", model="m")
+    document = (
+        "apiVersion: tranibor/v1\nkind: Policy\nmetadata: { name: g, version: 1 }\n"
+        'scope:\n  deny_paths: ["secrets/**"]\n'
+        'permissions:\n  deny: ["mcp:*/lookup"]\n  ask: ["mcp:*/search_company"]\n'
+    )
+    assert (
+        await client.put(f"/api/v1/projects/{catalogue['id']}/policy", json={"yaml": document})
+    ).status_code == 200
+    ceiling = {
+        "permissions": {"deny": ["egress(*.evil.example)"]},
+        "guardrails": {"prompt_injection": "warn", "secret_masking": "required"},
+    }
+    assert (
+        await client.put("/api/v1/orgs/northwind/policy-ceiling", json={"ceiling": ceiling})
+    ).status_code == 200
+    access = (await client.get(f"{AGENTS}/guarded/access", params={"project": "billing-api"})).json()
+    rules = {
+        (r["effect"], r["rule"], r["level"], r["source"], r["locked"]) for r in access["guardrails"]["rules"]
+    }
+    assert ("deny", "egress(*.evil.example)", "ceiling", "rule", True) in rules
+    assert ("deny", "mcp:*/lookup", "project", "rule", False) in rules
+    assert ("ask", "mcp:*/search_company", "project", "rule", False) in rules
+    assert ("deny", "write(secrets/**)", "project", "legacy", False) in rules
+    content = {c["name"]: c for c in access["guardrails"]["content"]}
+    assert content["injection"]["locked"] is True and content["injection"]["level"] == "ceiling"
+    assert content["secrets"]["locked"] is True
+    assert {limit["name"] for limit in access["guardrails"]["limits"]} >= {"tool calls per run"}

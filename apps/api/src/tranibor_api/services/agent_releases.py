@@ -935,9 +935,16 @@ async def list_releases(
 
 
 async def after_publish(
-    session: AsyncSession, principal: Principal | None, agent: Agent, version: int, author: str | None
+    session: AsyncSession,
+    principal: Principal | None,
+    agent: Agent,
+    version: int,
+    author: str | None,
+    *,
+    hold: bool = False,
 ) -> None:
-    """Called by every site that inserts an `AgentVersion`. A first revision is production; a later one
+    """Called by every site that inserts an `AgentVersion`. `hold`: a proposal (ADR 0256 §5) is saved and
+    no channel moves until a person releases it. A first revision is production; a later one
     follows the agent's `on_publish`: `stable` moves production (its eval suite has just passed), `candidate`
     sends it to testing, `none` leaves both pointers alone."""
     now = utcnow()
@@ -963,6 +970,8 @@ async def after_publish(
                 done_at=now,
             )
         )
+    if hold:
+        return
     if not await _built(session, agent, version):
         # A zip whose image is not built yet: the move waits for its build (`release_built`).
         return
