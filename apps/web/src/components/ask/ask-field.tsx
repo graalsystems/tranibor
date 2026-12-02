@@ -18,7 +18,6 @@ export function AskField({ compact = false, className = "" }: { compact?: boolea
       <button
         type="button"
         onClick={() => openPanel()}
-        aria-label={t("ask.fieldLabel")}
         aria-keyshortcuts="Control+K /"
         className={`inline-flex min-h-11 items-center gap-2 rounded px-3 text-[13px] text-ink hover:bg-surface-muted ${className}`}
       >
@@ -31,7 +30,6 @@ export function AskField({ compact = false, className = "" }: { compact?: boolea
     <button
       type="button"
       onClick={() => openPanel()}
-      aria-label={t("ask.fieldLabel")}
       aria-keyshortcuts="Control+K /"
       data-testid="ask-field"
       className={`flex h-8 w-full max-w-sm items-center gap-2 rounded border border-line-strong bg-surface px-2.5 text-left text-[13px] text-ink-muted transition-colors hover:border-ink-subtle focus-visible:border-accent focus-visible:outline-none ${className}`}

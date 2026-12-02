@@ -51,10 +51,12 @@ test("opens from the top bar, continues the discussion, sends with Enter, and ke
 
   // The question was never in a URL, and a reload does not send it again.
   expect(urls.filter((u) => u.includes(encodeURIComponent(question)) || u.includes("private+question") || u.includes("private%20question"))).toEqual([]);
-  const before = (await calls(request)).filter((c) => c.path.endsWith("/messages")).length;
+  // Only this test's own question: the other specs of the suite post messages on the same fake API at the same time.
+  const mine = async () => (await calls(request)).filter((c) => c.path.endsWith("/messages") && (c.body as { input?: string })?.input === question).length;
+  const before = await mine();
   await page.reload();
   await expect(page.getByTestId("ask-field")).toBeVisible();
-  expect((await calls(request)).filter((c) => c.path.endsWith("/messages")).length).toBe(before);
+  expect(await mine()).toBe(before);
 });
 
 test("opens with Ctrl+K and with /, but a slash typed in a field stays a slash", async ({ page }) => {
