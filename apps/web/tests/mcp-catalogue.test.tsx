@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import McpCataloguePage from "@/app/library/mcp-servers/page";
 import { categoriesOf, matchesText, NO_FILTERS, stars, withToggle } from "@/lib/catalogue";
+import { LOCALE_KEY, setLocale } from "@/lib/i18n";
+import { loadCatalogue } from "@/lib/i18n/core";
 import { filterMcpEntries, whyNotInstallable } from "@/lib/mcp-catalogue";
 import type { McpCatalogue, McpCatalogueEntry } from "@/lib/types";
 import file from "../src/mocks/mcp-catalogue.json";
@@ -114,6 +116,32 @@ describe("the catalogue page", () => {
     page();
     const line = await screen.findByTestId("catalogue-version");
     expect(line).toHaveTextContent(/Library 2099\.1\.0, generated .*, from the project's signed feed, fetched 2099-01-02\./);
+  });
+
+  it("says it in French too, the feed and its date included (ADR 0241, ADR 0263)", async () => {
+    const { api } = await import("@/lib/api");
+    await loadCatalogue("fr");
+    setLocale("fr");
+    try {
+      const fed = withRights();
+      fed.meta = { ...fed.meta, catalogue_version: "2099.1.0", origin: "feed", fetched_at: "2099-01-02T03:04:05Z" };
+      vi.mocked(api.mcpCatalogue).mockResolvedValueOnce(fed);
+      page();
+      const line = await screen.findByTestId("catalogue-version");
+      expect(line).toHaveTextContent(
+        /Bibliothèque 2099\.1\.0, générée le .*, issue du flux signé du projet, récupérée le 2099-01-02\./, // lang: fr-ok
+      );
+      cleanup();
+      page();
+      const bundled = await screen.findByTestId("catalogue-version");
+      expect(bundled).toHaveTextContent(/^Bibliothèque .*\. Les étoiles sont un instantané\.$/); // lang: fr-ok
+      expect(bundled).not.toHaveTextContent("flux signé"); // lang: fr-ok
+    } finally {
+      act(() => setLocale("en"));
+      window.localStorage.removeItem(LOCALE_KEY);
+      document.cookie = `${LOCALE_KEY}=; path=/; max-age=0`;
+      document.documentElement.lang = "en";
+    }
   });
 
   it("lists the entries, each with its badges, and the facets narrow them", async () => {
