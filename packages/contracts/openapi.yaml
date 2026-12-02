@@ -5059,6 +5059,21 @@ paths:
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AgentAccess" } } } }
         "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/permissions/try:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    post:
+      tags: [permissions]
+      operationId: tryPermissionCall
+      description: >-
+        What the permission rules say of one call (ADR 0257 §9): allow, ask or deny, the rule and the level that
+        decided, and what each level said. The same function a run uses; it executes nothing and writes nothing.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/TryRequest" } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/TryAnswer" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /orgs/{org}/agent-trials:
     parameters: [{ $ref: "#/components/parameters/Org" }]
     post:
@@ -10563,6 +10578,65 @@ components:
         tools: { type: array, items: { $ref: "#/components/schemas/AgentAccessTool" } }
         knowledge: { type: array, items: { $ref: "#/components/schemas/AgentAccessItem" } }
         memories: { type: array, items: { $ref: "#/components/schemas/AgentAccessItem" } }
+        guardrails: { $ref: "#/components/schemas/AgentGuardrails" }
+    AgentGuardrails:
+      type: object
+      description: "The guardrails a version runs under in one project, each with where it comes from (ADR 0257 §9): the rules of the three levels, the `default`s that are not `allow`, the content checks and the limits."
+      properties:
+        rules: { type: array, items: { $ref: "#/components/schemas/AgentGuardrailRule" } }
+        defaults: { type: array, items: { $ref: "#/components/schemas/AgentGuardrailSetting" } }
+        content: { type: array, items: { $ref: "#/components/schemas/AgentGuardrailSetting" } }
+        limits: { type: array, items: { $ref: "#/components/schemas/AgentGuardrailSetting" } }
+    AgentGuardrailRule:
+      type: object
+      required: [effect, rule, level]
+      properties:
+        effect: { type: string, enum: [deny, ask, allow] }
+        rule: { type: string, description: "the rule as written, in the grammar of ADR 0257" }
+        level: { type: string, enum: [ceiling, project, agent] }
+        source: { type: string, enum: [rule, legacy], description: "`legacy`: compiled from a list the policy already had" }
+        locked: { type: boolean, description: "written by the organisation: the project and the agent cannot change it" }
+    AgentGuardrailSetting:
+      type: object
+      required: [name, value, level]
+      properties:
+        name: { type: string }
+        value: { type: string }
+        level: { type: string, enum: [ceiling, project, agent, platform] }
+        locked: { type: boolean }
+    TriedCall:
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string, enum: [mcp, connector, shell, read, write, egress, model] }
+        target: { type: string, maxLength: 500 }
+        name: { type: string, maxLength: 200 }
+        arguments: { type: [object, "null"], additionalProperties: true }
+    TryRequest:
+      type: object
+      required: [project, call]
+      properties:
+        project: { type: string }
+        agent: { type: [string, "null"], description: "the agent whose own rules are the third level" }
+        version: { type: [integer, "null"], minimum: 1 }
+        call: { $ref: "#/components/schemas/TriedCall" }
+    LevelVerdict:
+      type: object
+      required: [level, effect]
+      properties:
+        level: { type: string, enum: [ceiling, project, agent] }
+        effect: { type: string, enum: [allow, ask, deny] }
+        rule: { type: [string, "null"], description: "the rule that decided at this level; null when its `default` did" }
+    TryAnswer:
+      type: object
+      required: [effect, source, trail, sentence]
+      properties:
+        effect: { type: string, enum: [allow, ask, deny] }
+        rule: { type: [string, "null"] }
+        level: { type: [string, "null"], enum: [ceiling, project, agent, null] }
+        source: { type: string, enum: [rule, default, legacy] }
+        trail: { type: array, items: { $ref: "#/components/schemas/LevelVerdict" } }
+        sentence: { type: string }
     AgentComponent:
       type: string
       enum: [instructions, model, tools, knowledge, memory]
