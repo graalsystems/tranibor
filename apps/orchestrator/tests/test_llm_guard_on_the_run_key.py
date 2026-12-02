@@ -90,11 +90,12 @@ async def test_a_key_is_never_minted_unguarded_on_a_resume_either() -> None:
 
     from tranibor_adapters.errors import ConfigurationError
     from tranibor_adapters.fakes.gateway import FakeGateway
+    from tranibor_contracts import SandboxPolicy
     from tranibor_orchestrator.activities.run_key import mint_key
 
     gateway = FakeGateway(capabilities=frozenset({"virtual_keys"}))
     bundle = SimpleNamespace(
-        policy=SimpleNamespace(sandbox=SimpleNamespace(llm_security_analyzer=True)),
+        policy=SimpleNamespace(sandbox=SandboxPolicy(llm_security_analyzer=True)),
         adapters=SimpleNamespace(gateway=gateway),
     )
     with pytest.raises(ConfigurationError, match="llm_guard"):

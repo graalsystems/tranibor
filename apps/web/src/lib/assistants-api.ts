@@ -25,7 +25,9 @@ import type {
   Conversation,
   ConversationAction,
   ConversationActionList,
+  ConversationFile,
   ConversationFileList,
+  ConversationActionConfirmation,
   ConversationJob,
   ConversationJobCreate,
   ConversationJobList,
@@ -37,6 +39,7 @@ import type {
   ConversationFeedbackCreate,
   ConversationPage,
   ConversationSummary,
+  ConversationUpdate,
   Delegation,
   DelegationCreate,
   DelegationList,
@@ -61,7 +64,8 @@ import type {
   UserErasure,
   WebhookSecret,
 } from "@tranibor/contracts/api";
-import { API_BASE, ApiError, problemOf, request } from "./api";
+import { API_BASE, ApiError, IS_MOCK, problemOf, request } from "./api";
+import { embedHeaders } from "./embed-token";
 
 export type {
   AgentReach,
@@ -197,7 +201,7 @@ export async function streamTurn(
   input: string,
   handlers: TurnHandlers,
   signal?: AbortSignal,
-  options: { replaceLast?: boolean } = {},
+  options: { replaceLast?: boolean; detach?: boolean; files?: string[] } = {},
 ): Promise<void> {
   const response = await fetch(`${API_BASE}/me/conversations/${enc(conversationId)}/messages`, {
     method: "POST",
@@ -209,6 +213,10 @@ export async function streamTurn(
       ...(eventsAsked(handlers).length ? { events: eventsAsked(handlers) } : {}),
       // Retry and Edit last (S63-54): the last exchange is replaced, not added to.
       ...(options.replaceLast ? { replace_last: true } : {}),
+      // The panel's turn outlives the panel (ADR 0154 §4): closing it, or leaving the page, does not stop it.
+      ...(options.detach ? { detach: true } : {}),
+      // The files of the discussion this message is about (S63-70): the turn is told their titles and outlines.
+      ...(options.files?.length ? { files: options.files } : {}),
     }),
     signal,
   });
@@ -256,6 +264,16 @@ async function readEvents(response: Response, handlers: TurnHandlers): Promise<v
   }
 }
 
+/** What narrows the list of discussions (S63-55). */
+export interface DiscussionFilter {
+  q?: string;
+  scope_kind?: "project" | "work_item";
+  pinned?: boolean;
+  needs_ok?: boolean;
+  cursor?: string | null;
+  limit?: number;
+}
+
 export const assistantsApi = {
   // A person's assistants.
   myAssistants: () => request<MyAssistantList>("/me/assistants"),
@@ -264,7 +282,21 @@ export const assistantsApi = {
   eraseMyData: (org: string, slug: string) =>
     request<UserErasure>(`/me/assistants/${enc(org)}/${enc(slug)}`, { method: "DELETE" }),
   // Conversations.
-  myConversations: () => request<ConversationPage>("/me/conversations"),
+  /** The person's discussions: `q` searches their words, the filters narrow, `cursor` pages (S63-55). */
+  myConversations: (filter: DiscussionFilter = {}) => {
+    const query = new URLSearchParams();
+    if (filter.q?.trim()) query.set("q", filter.q.trim());
+    if (filter.scope_kind) query.set("scope_kind", filter.scope_kind);
+    if (filter.pinned) query.set("pinned", "true");
+    if (filter.needs_ok) query.set("needs_ok", "true");
+    if (filter.cursor) query.set("cursor", filter.cursor);
+    if (filter.limit) query.set("limit", String(filter.limit));
+    const text = query.toString();
+    return request<ConversationPage>(`/me/conversations${text ? `?${text}` : ""}`);
+  },
+  /** Renames, pins and/or sets the reasoning effort of one's own discussion (S63-55, ADR 0255; effort null: the agent version's). */
+  updateConversation: (id: string, change: ConversationUpdate) =>
+    request<Conversation>(`/me/conversations/${enc(id)}`, { method: "PATCH", body: JSON.stringify(change) }),
   conversation: (id: string) => request<Conversation>(`/me/conversations/${enc(id)}`),
   deleteConversation: (id: string) => request<void>(`/me/conversations/${enc(id)}`, { method: "DELETE" }),
   cancelTurn: (id: string) => request<ConversationSummary>(`/me/conversations/${enc(id)}/cancel`, post()),
@@ -277,6 +309,15 @@ export const assistantsApi = {
     for (const file of files) form.append("file", file, file.name);
     return request<ConversationFileList>(`/me/conversations/${enc(id)}/files`, { method: "POST", body: form });
   },
+  /**
+   * Gives ONE file to a discussion and says when its bytes have been sent (`onSent`), so the chip can tell
+   * "uploading" from "reading" (the server converts and indexes before it answers). XMLHttpRequest, because
+   * `fetch` does not report the end of an upload. In demo mode the call is the plain upload.
+   */
+  uploadConversationFile: (id: string, file: File, onSent?: () => void): Promise<ConversationFile> =>
+    IS_MOCK
+      ? assistantsApi.uploadConversationFiles(id, [file]).then((list) => list.items[0]!)
+      : sendFile(`/me/conversations/${enc(id)}/files`, file, onSent),
   deleteConversationFile: (id: string, file: string) =>
     request<void>(`/me/conversations/${enc(id)}/files/${enc(file)}`, { method: "DELETE" }),
   /** The Research switch (S63-77, ADR 0239): starts the research run, the person's own session only. */
@@ -284,8 +325,9 @@ export const assistantsApi = {
     request<ConversationJob>(`/me/conversations/${enc(id)}/jobs`, post(body)),
   /** The discussion's jobs: state, step label, counts from the run's events, elapsed time (no model call). */
   conversationJobs: (id: string) => request<ConversationJobList>(`/me/conversations/${enc(id)}/jobs`),
-  confirmAction: (id: string, action: string) =>
-    request<ConversationAction>(`/me/conversations/${enc(id)}/actions/${enc(action)}/confirm`, post()),
+  /** `edits` is what the person changed on the proposal's form; the server validates it again (S63-61/63). */
+  confirmAction: (id: string, action: string, edits?: ConversationActionConfirmation) =>
+    request<ConversationAction>(`/me/conversations/${enc(id)}/actions/${enc(action)}/confirm`, post(edits)),
   /** A refusal says why (ADR 0154 §7): the reason is kept on the action and in the audit log. */
   refuseAction: (id: string, action: string, reason: string) =>
     request<ConversationAction>(
@@ -438,3 +480,28 @@ export const assistantsApi = {
       post(),
     ),
 };
+
+function sendFile(path: string, file: File, onSent?: () => void): Promise<ConversationFile> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${API_BASE}${path}`);
+    xhr.withCredentials = true;
+    for (const [name, value] of Object.entries(embedHeaders())) xhr.setRequestHeader(name, String(value));
+    xhr.upload.onload = () => onSent?.();
+    xhr.onerror = () => reject(new Error("network error"));
+    xhr.onload = () => {
+      const answer = new Response(xhr.responseText, { status: xhr.status, statusText: xhr.statusText });
+      if (xhr.status >= 200 && xhr.status < 300) {
+        void answer
+          .json()
+          .then((list: ConversationFileList) => resolve(list.items[0]!))
+          .catch(reject);
+      } else {
+        void problemOf(answer).then((problem) => reject(new ApiError(xhr.status, problem)));
+      }
+    };
+    const form = new FormData();
+    form.append("file", file, file.name);
+    xhr.send(form);
+  });
+}

@@ -48,3 +48,21 @@ provenance sit next to it under `packages/core/src/tranibor_core/skill_catalogue
 - Source: <https://github.com/phuryn/pm-skills> at commit `c68487d721e419ec87af1ae6412a842978eab785`
 - Licence: MIT
 - Skills: `grammar-check`, `release-notes`, `summarize-meeting`, `swot-analysis`, `test-scenarios`
+
+## Providers' marks in the console
+
+The console draws the mark of each model provider beside the provider's name
+([ADR 0259](docs/adr/0259-the-console-s-navigation-is-tiles-with-one-accent-and-providers-show-their-marks.md)).
+The marks are bundled as inline SVG path data in `apps/web/src/components/provider-marks.ts`; nothing is
+fetched at run time.
+
+### @lobehub/icons-static-svg
+
+- Source: <https://github.com/lobehub/lobe-icons> (npm `@lobehub/icons-static-svg` 1.107.0)
+- Licence: MIT, Copyright (c) 2023 LobeHub
+- Marks used (monochrome variant, paths unmodified): `openai.svg`, `anthropic.svg`, `mistral.svg`,
+  `google.svg`, `azure.svg`, `bedrock.svg`, `ollama.svg`, `vllm.svg`, `openrouter.svg`
+- The local provider uses a glyph of lucide-react (ISC), not a mark.
+
+The MIT licence covers the file, not the mark: each mark is the trademark of its owner. It is shown
+only to say which provider serves a model, never to suggest an endorsement of Tranibor.

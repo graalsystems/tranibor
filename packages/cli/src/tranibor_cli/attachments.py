@@ -43,8 +43,8 @@ class Upload:
     data: bytes
     media_type: str
 
-    def part(self) -> tuple[str, tuple[str, bytes, str]]:
-        return "files", (self.name, self.data, self.media_type)
+    def part(self, field: str = "files") -> tuple[str, tuple[str, bytes, str]]:
+        return field, (self.name, self.data, self.media_type)
 
 
 def read_uploads(paths: list[Path]) -> list[Upload]:
@@ -74,6 +74,64 @@ def read_uploads(paths: list[Path]) -> list[Upload]:
     if repeated:
         raise AttachError("these file names are given twice, none was sent: " + ", ".join(repeated))
     return uploads
+
+
+#: A discussion's files (ADR 0237 §1, S63-70): 10 MiB each, 20 per discussion, only the types the API reads.
+#: `tests/web/test_discussion_file_types.py` fails when these and the API's drift apart.
+DISCUSSION_MAX_FILE_BYTES = 10 * 1024 * 1024
+DISCUSSION_MAX_FILES = 20
+DISCUSSION_EXTENSIONS = (
+    "docx", "pptx", "xlsx", "pdf", "md", "markdown", "txt", "html", "htm", "yaml", "yml", "json", "toml",
+)  # fmt: skip
+
+
+def check_for_discussion(paths: list[Path], held: int = 0) -> None:
+    """Refuse at the drop, before a byte is read: type, size, count (`held` = files the discussion has)."""
+    if not paths:
+        raise AttachError("name at least one file")
+    if held + len(paths) > DISCUSSION_MAX_FILES:
+        raise AttachError(
+            f"a discussion holds {DISCUSSION_MAX_FILES} files at most ({held} there already, "
+            f"{len(paths)} given): none was sent"
+        )
+    for given in paths:
+        path = given.expanduser()
+        if path.is_dir():
+            raise AttachError(f"{path} is a directory: name the files in it")
+        if not path.is_file():
+            raise AttachError(f"{path}: no such file")
+        if path.suffix.lower().lstrip(".") not in DISCUSSION_EXTENSIONS:
+            raise AttachError(
+                f"{path.name}: a discussion reads {', '.join(DISCUSSION_EXTENSIONS)} files, not "
+                f"{path.suffix or 'this kind'}: none was sent"
+            )
+        try:
+            size = path.stat().st_size
+        except OSError as exc:
+            raise AttachError(f"cannot read {path}: {exc.strerror or exc}") from None
+        if size > DISCUSSION_MAX_FILE_BYTES:
+            raise AttachError(
+                f"{path.name} is {size} bytes: a discussion takes {DISCUSSION_MAX_FILE_BYTES} at most"
+            )
+
+
+def read_discussion_uploads(paths: list[Path], held: int = 0) -> list[Upload]:
+    check_for_discussion(paths, held)
+    uploads: list[Upload] = []
+    for given in paths:
+        path = given.expanduser()
+        try:
+            data = path.read_bytes()
+        except OSError as exc:
+            raise AttachError(f"cannot read {path}: {exc.strerror or exc}") from None
+        uploads.append(
+            Upload(path.name, data, mimetypes.guess_type(path.name)[0] or "application/octet-stream")
+        )
+    return uploads
+
+
+def discussion_files_path(conversation: str) -> str:
+    return f"/me/conversations/{conversation}/files"
 
 
 def attach_path(work_item: str) -> str:

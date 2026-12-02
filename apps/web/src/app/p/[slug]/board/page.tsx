@@ -17,6 +17,7 @@ import {
 } from "@/lib/spend";
 import { Button, Drawer, Empty, ErrorNote } from "@/components/ui";
 import { WorkflowChip } from "@/components/workflow-chip";
+import { rich } from "@/components/project/rich";
 import { cn } from "@/lib/cn";
 import { workflowHueClasses } from "@/lib/workflow-hue";
 import {
@@ -201,14 +202,19 @@ export default function BoardPage({
       </Drawer>
       {created && (
         <p role="status" className="text-sm" data-testid="work-item-created">
-          Created <span className="font-mono">{created.tracker_key}</span>
-          {" · "}
-          <Link href={`/p/${slug}/items/${created.id}`}>open it here</Link>
+          {rich(t("project.board.created"), {
+            key: <span className="font-mono">{created.tracker_key}</span>,
+            here: (
+              <Link href={`/p/${slug}/items/${created.id}`}>
+                {t("project.board.openHere")}
+              </Link>
+            ),
+          })}
           {created.url && (
             <>
               {" · "}
               <a href={created.url} target="_blank" rel="noreferrer">
-                open the issue
+                {t("project.board.openIssue")}
               </a>
             </>
           )}
@@ -222,9 +228,10 @@ export default function BoardPage({
           className="border border-info-line bg-info-soft px-3 py-2 text-sm text-info"
           data-testid="board-truncated"
         >
-          The board shows the {items.data.items.length.toLocaleString("en")}{" "}
-          most recent tickets of this project (at most{" "}
-          {WORK_ITEMS_CAP.toLocaleString("en")}); older ones are not on it.
+          {t("project.board.truncated", {
+            count: items.data.items.length.toLocaleString("en"),
+            cap: WORK_ITEMS_CAP.toLocaleString("en"),
+          })}
         </p>
       )}
       {waiting.length > 0 && (
@@ -254,8 +261,10 @@ export default function BoardPage({
       )}
       {chosen && workflows.data && sections.length === 0 && (
         <Empty>
-          No workflow named <span className="font-mono">{chosen}</span> in this
-          project. <Link href={pathname}>See all workflows</Link>
+          {rich(t("project.board.noWorkflow"), {
+            name: <span className="font-mono">{chosen}</span>,
+            all: <Link href={pathname}>{t("project.board.seeAll")}</Link>,
+          })}
         </Empty>
       )}
       {sections.map((section, index) => (
@@ -296,12 +305,13 @@ function WorkflowSwitcher({
   chosen: string | null;
   workflows: { name: string; is_default: boolean }[];
 }) {
+  const { t } = useMessages();
   const several = workflows.length > 1;
   const pill =
     "inline-flex items-center gap-1.5 rounded-pill border px-3 py-1 text-sm no-underline whitespace-nowrap";
   return (
     <nav
-      aria-label="Board workflow"
+      aria-label={t("project.board.switcherLabel")}
       className="flex flex-wrap items-center gap-1.5"
     >
       {several && (
@@ -315,7 +325,7 @@ function WorkflowSwitcher({
               : "border-line text-ink-muted hover:text-ink",
           )}
         >
-          All workflows
+          {t("project.board.allWorkflows")}
         </Link>
       )}
       {workflows.map((workflow) => {
@@ -339,7 +349,9 @@ function WorkflowSwitcher({
               className={cn("size-2 rounded-full", hue.solid)}
             />
             <span>{workflow.name}</span>
-            {workflow.is_default && <span className="text-xs">(default)</span>}
+            {workflow.is_default && (
+              <span className="text-xs">{t("project.board.default")}</span>
+            )}
           </Link>
         );
       })}

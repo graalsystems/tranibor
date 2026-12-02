@@ -26,11 +26,10 @@ def _require_llm_guard(bundle: Any) -> None:
     before the budget is reserved, and escalated like a model the project cannot use — the
     configuration, not the run, has to change."""
     from temporalio.exceptions import ApplicationError
-    from tranibor_adapters.base import llm_guard_refusal
+    from tranibor_adapters.base import llm_guard_plan
 
-    if not getattr(bundle.policy.sandbox, "llm_security_analyzer", False):
-        return
-    if (refusal := llm_guard_refusal(bundle.adapters.gateway)) is not None:
+    mask, refusal = llm_guard_plan(bundle.policy.sandbox, bundle.adapters.gateway)
+    if mask and refusal is not None:
         raise ApplicationError(refusal, type="ModelResolutionError", non_retryable=True)
 
 

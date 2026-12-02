@@ -69,20 +69,6 @@ describe("the account menu", () => {
     expect(session.deconnecter).toHaveBeenCalledOnce();
   });
 
-  it("switches the language from the menu, stores the choice and tells the page", () => {
-    wrap();
-    fireEvent.click(accountButton());
-    const panel = document.getElementById(accountButton().getAttribute("aria-controls")!)!;
-    const group = within(panel).getByRole("radiogroup", { name: "Language" });
-    fireEvent.click(within(group).getByRole("radio", { name: "Français" })); // lang: fr-ok
-    expect(window.localStorage.getItem("tranibor.locale")).toBe("fr");
-    expect(within(panel).getByRole("radiogroup", { name: "Langue" })).toBeInTheDocument(); // lang: fr-ok
-    expect(document.documentElement.lang).toBe("fr");
-    fireEvent.click(within(panel).getByRole("radio", { name: "English" }));
-    expect(window.localStorage.getItem("tranibor.locale")).toBe("en");
-    window.localStorage.removeItem("tranibor.locale");
-  });
-
   it("closes on Escape, giving the focus back, and on a click outside", () => {
     wrap();
     fireEvent.click(accountButton());

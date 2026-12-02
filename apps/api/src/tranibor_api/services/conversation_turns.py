@@ -44,6 +44,7 @@ from ..config import get_settings
 from ..db.models import AgentSessionRecord
 from ..db.session import release_connection, session_scope
 from ..errors import ApiError, conflict
+from .conversation_search import rebuild as rebuild_search
 
 log = structlog.get_logger()
 
@@ -130,6 +131,15 @@ async def replace_last_turn(session: AsyncSession, record: AgentSessionRecord) -
     if last is None:
         raise conflict(f"conversation {row.id} has no message of yours left to replace")
     row.messages = said[:last]
+    # The discarded exchange must stop being found (S63-55): the index is rebuilt from what is left to read.
+    rebuild_search(
+        row,
+        [
+            str(m.get("content") or "")
+            for m in row.messages
+            if m.get("role") in ("user", "assistant") and not m.get("tool_calls") and not is_quoted(m)
+        ],
+    )
     await session.flush()
 
 

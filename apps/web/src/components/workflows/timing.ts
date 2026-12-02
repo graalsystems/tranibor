@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
+import { translate } from "@/lib/i18n";
+import type { Translate } from "@/lib/next-step";
 import type { ProcessStep } from "@/lib/types";
+
+const english: Translate = (key, values) => translate("en", key, values);
 
 /** What decides how long a transition waits, as the workflow writes it. */
 export type TimingInput = {
@@ -33,29 +37,50 @@ const DEFAULT_TRAIN_WAIT_HOURS = 72;
  * workflow's `on_timeout`, else it goes back to where it was. A guarantee that waits for the CI or a
  * review waits up to `timeout_hours` (24 h by default); a release train, 72 h. Null when nothing waits.
  */
-export function timingSentence(input: TimingInput): string | null {
+export function timingSentence(
+  input: TimingInput,
+  t: Translate = english,
+): string | null {
   if (input.actorType === "human") {
     const sla = input.slaHours ?? DEFAULT_SLA_HOURS;
     const timeout = input.timeoutHours ?? sla * TIMEOUT_TIMES_SLA;
     const where = input.onReject
-      ? `goes back to “${input.onReject}” as if rejected`
+      ? t("workflow.timing.backAsRejected", { state: input.onReject })
       : input.onTimeout
-        ? `goes to “${input.onTimeout}”`
-        : `stays in “${input.from ?? "its state"}” for a person to pick up`;
-    return (
-      `The group is reminded after ${sla} h${input.slaHours ? "" : " (no SLA set: 24 h)"}. ` +
-      `With no decision after ${timeout} h${input.timeoutHours ? "" : ` (no limit set: ${TIMEOUT_TIMES_SLA} × the SLA)`}, ` +
-      `the item ${where}.`
-    );
+        ? t("workflow.timing.goesTo", { state: input.onTimeout })
+        : t("workflow.timing.staysIn", {
+            state: input.from ?? t("workflow.timing.itsState"),
+          });
+    const reminded = input.slaHours
+      ? t("workflow.timing.reminded", { sla })
+      : t("workflow.timing.remindedDefault", {
+          sla,
+          default: DEFAULT_SLA_HOURS,
+        });
+    const decided = input.timeoutHours
+      ? t("workflow.timing.noDecision", { timeout, where })
+      : t("workflow.timing.noDecisionDefault", {
+          timeout,
+          times: TIMEOUT_TIMES_SLA,
+          where,
+        });
+    return `${reminded} ${decided}`;
   }
   if (input.train) {
-    return `It waits for the release train up to ${input.timeoutHours ?? DEFAULT_TRAIN_WAIT_HOURS} h${input.timeoutHours ? "" : " (no limit set)"}.`;
+    const hours = input.timeoutHours ?? DEFAULT_TRAIN_WAIT_HOURS;
+    return input.timeoutHours
+      ? t("workflow.timing.train", { hours })
+      : t("workflow.timing.trainDefault", { hours });
   }
   if (input.asyncGates?.length) {
     const names = input.asyncGates.map((g) => g.replace(/_/g, " ")).join(", ");
-    return `It waits for ${names} up to ${input.timeoutHours ?? DEFAULT_GATE_WAIT_HOURS} h${input.timeoutHours ? "" : " (no limit set)"}.`;
+    const hours = input.timeoutHours ?? DEFAULT_GATE_WAIT_HOURS;
+    return input.timeoutHours
+      ? t("workflow.timing.gates", { names, hours })
+      : t("workflow.timing.gatesDefault", { names, hours });
   }
-  if (input.timeoutHours) return `Nothing on this step waits for an outside event: the ${input.timeoutHours} h limit applies to nothing yet.`;
+  if (input.timeoutHours)
+    return t("workflow.timing.nothingWaits", { hours: input.timeoutHours });
   return null;
 }
 
@@ -63,8 +88,7 @@ export function timingSentence(input: TimingInput): string | null {
  * What "Default" means next to a workflow: the accent badge read as an error on the map (captures of
  * 2026-10-28); it is a neutral fact, said in its tooltip.
  */
-export const DEFAULT_WORKFLOW_HINT =
-  "The project's default: a work item runs it unless it names another workflow or a routing rule sends it elsewhere.";
+export const DEFAULT_WORKFLOW_HINT = english("workflow.timing.defaultHint");
 
 /** The edges and nodes of a workflow's graph, as far as the timing sentence reads them. */
 type GraphForTiming = { nodes: unknown[]; edges: unknown[] } | null | undefined;
@@ -76,20 +100,41 @@ type GraphForTiming = { nodes: unknown[]; edges: unknown[] } | null | undefined;
  */
 export function timingOfStep(
   step: ProcessStep,
-  { timeoutHours, graph, onTimeout }: { timeoutHours?: number | null; graph: GraphForTiming; onTimeout?: string | null },
+  {
+    timeoutHours,
+    graph,
+    onTimeout,
+  }: {
+    timeoutHours?: number | null;
+    graph: GraphForTiming;
+    onTimeout?: string | null;
+  },
+  t: Translate = english,
 ): string | null {
   const nodes = (graph?.nodes ?? []) as { id: string; display?: string }[];
-  const edges = (graph?.edges ?? []) as { kind?: string; from: string; to: string }[];
-  const displayOf = (id?: string | null) => (id ? (nodes.find((n) => n.id === id)?.display ?? id) : null);
-  const rejectTarget = edges.find((e) => e.kind === "reject" && e.from === step.from)?.to;
-  return timingSentence({
-    actorType: step.actor_type,
-    slaHours: step.sla_hours,
-    timeoutHours,
-    onReject: displayOf(rejectTarget),
-    onTimeout: displayOf(onTimeout),
-    from: step.from_display ?? step.from,
-    asyncGates: (step.gates ?? []).filter((g) => g.asynchronous).map((g) => g.name ?? ""),
-    train: step.actor_type === "release_train",
-  });
+  const edges = (graph?.edges ?? []) as {
+    kind?: string;
+    from: string;
+    to: string;
+  }[];
+  const displayOf = (id?: string | null) =>
+    id ? (nodes.find((n) => n.id === id)?.display ?? id) : null;
+  const rejectTarget = edges.find(
+    (e) => e.kind === "reject" && e.from === step.from,
+  )?.to;
+  return timingSentence(
+    {
+      actorType: step.actor_type,
+      slaHours: step.sla_hours,
+      timeoutHours,
+      onReject: displayOf(rejectTarget),
+      onTimeout: displayOf(onTimeout),
+      from: step.from_display ?? step.from,
+      asyncGates: (step.gates ?? [])
+        .filter((g) => g.asynchronous)
+        .map((g) => g.name ?? ""),
+      train: step.actor_type === "release_train",
+    },
+    t,
+  );
 }

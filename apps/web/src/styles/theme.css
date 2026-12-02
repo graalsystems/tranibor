@@ -21,6 +21,9 @@
 :root {
   color-scheme: dark;
 
+  /* The Ask panel's width while it is open (S63-56): the side panel sets it on <html>; closed, no room is made. */
+  --tranibor-side-panel-width: 0px;
+
   --slate-1: #111113;
   --slate-2: #18191b;
   --slate-3: #212225;

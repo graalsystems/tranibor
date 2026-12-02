@@ -1,5 +1,9 @@
 # 0147 — An outpost only dials out
 
+> **Amended by [ADR 0254](0254-a-tool-s-definition-is-pinned-whole-and-its-drift-is-looked-for-on-a-schedule.md)** (§6): an outpost keeps the classification it first read for each tool, a server's
+> later "read" does not undo a "write" until the outpost's owner accepts it, and a call may carry the access the
+> platform pinned, which can only make the outpost refuse more.
+
 - **Status**: proposed, 2026-11-11
 - **Concerns**: a new organisation object, the outpost, and its instances (new tables `outposts`,
   `outpost_instances` and `outpost_enrolments`, the management routes `/orgs/{org}/outposts/*`); a new

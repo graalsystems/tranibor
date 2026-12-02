@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { richMessage } from "@/components/admin/rich-message";
 import { Badge, Button, EngineSentence, ErrorNote } from "@/components/ui";
-import { hasKeyArgument, type DeliveryDraft, type DeliveryStatement } from "@/lib/outposts";
+import { useMessages } from "@/lib/i18n";
+import {
+  hasKeyArgument,
+  type DeliveryDraft,
+  type DeliveryStatement,
+} from "@/lib/outposts";
 import type { ConnectorOperation } from "@/lib/types";
 
 /** What the API said when it refused a change of the rule: its sentence, and the statements it named. */
@@ -38,29 +44,43 @@ export function OperationStatements({
   onChange: (draft: DeliveryDraft) => void;
   onSave: () => void;
 }) {
+  const { t } = useMessages();
   // A key the server would never read promises nothing: the API refuses it. One already stated can be withdrawn.
   const keyArgument = hasKeyArgument(operation);
   const keyClosed = !keyArgument && !stored.key;
-  const changed = draft.key !== stored.key || draft.accepted !== stored.accepted;
+  const changed =
+    draft.key !== stored.key || draft.accepted !== stored.accepted;
   const saysNeither = !stored.key && !stored.accepted;
   return (
-    <div className="space-y-2 rounded border border-line p-3 text-sm" data-testid={`delivery-${operation.name}`} role="group" aria-labelledby={`${id}-title`}>
+    <div
+      className="space-y-2 rounded border border-line p-3 text-sm"
+      data-testid={`delivery-${operation.name}`}
+      role="group"
+      aria-labelledby={`${id}-title`}
+    >
       <div className="flex flex-wrap items-center gap-2">
-        <strong id={`${id}-title`}>How {operation.name} is delivered</strong>
+        <strong id={`${id}-title`}>
+          {t("admin.statements.title", { operation: operation.name })}
+        </strong>
         {saysNeither ? (
           <Badge tone="warn" data-testid={`delivery-state-${operation.name}`}>
-            Says neither: it stays forbidden
+            {t("admin.statements.saysNeither")}
           </Badge>
         ) : (
           <Badge tone="ok" data-testid={`delivery-state-${operation.name}`}>
-            {stored.key && stored.accepted ? "Both stated" : stored.key ? "Takes the key" : "In doubt accepted"}
+            {stored.key && stored.accepted
+              ? t("admin.statements.both")
+              : stored.key
+                ? t("admin.statements.takesKey")
+                : t("admin.statements.doubtAccepted")}
           </Badge>
         )}
       </div>
       <p className="text-xs text-ink-muted">
-        A write through an outpost is delivered at most once: when the instance that took it never answers, nobody knows
-        whether it was made. It is opened (<code>allowed</code> or <code>approval</code>) only when its rule says one of
-        two things; silence opens nothing.
+        {richMessage(t("admin.statements.intro"), {
+          allowed: <code>allowed</code>,
+          approval: <code>approval</code>,
+        })}
       </p>
       <label className="flex items-start gap-2">
         <input
@@ -69,17 +89,24 @@ export function OperationStatements({
           checked={draft.key}
           disabled={keyClosed}
           aria-describedby={`${id}-key-help`}
-          onChange={(event) => onChange({ ...draft, key: event.target.checked })}
+          onChange={(event) =>
+            onChange({ ...draft, key: event.target.checked })
+          }
         />
         <span>
-          It takes the platform&apos;s idempotency key (<code>action_key</code>)
+          {richMessage(t("admin.statements.keyLabel"), {
+            code: <code>action_key</code>,
+          })}
           <span id={`${id}-key-help`} className="block text-xs text-ink-muted">
             {keyArgument
-              ? "The tool has an `action_key` argument and makes a call that arrives twice with the same key harmless. Tranibor fills it; after a doubt the write may be delivered again with the same key. Tranibor does not verify that the server honours it."
-              : "The tool's input schema has no `action_key` argument: the platform cannot hand it one."}
+              ? t("admin.statements.keyHelp")
+              : t("admin.statements.keyClosed")}
           </span>
           {refused?.fields.platform_arguments && (
-            <span className="block text-xs text-danger" data-testid={`refused-platform_arguments-${operation.name}`}>
+            <span
+              className="block text-xs text-danger"
+              data-testid={`refused-platform_arguments-${operation.name}`}
+            >
               <EngineSentence text={refused.fields.platform_arguments} />
             </span>
           )}
@@ -91,16 +118,27 @@ export function OperationStatements({
           className="mt-1"
           checked={draft.accepted}
           aria-describedby={`${id}-doubt-help`}
-          onChange={(event) => onChange({ ...draft, accepted: event.target.checked })}
+          onChange={(event) =>
+            onChange({ ...draft, accepted: event.target.checked })
+          }
         />
         <span>
-          An in-doubt outcome is accepted for it, explicitly (<code>in_doubt_accepted</code>)
-          <span id={`${id}-doubt-help`} className="block text-xs text-ink-muted">
-            An action that calls it may end <code>in_doubt</code>: never replayed, never compensated automatically. A person
-            checks the system behind the outpost.
+          {richMessage(t("admin.statements.doubtLabel"), {
+            code: <code>in_doubt_accepted</code>,
+          })}
+          <span
+            id={`${id}-doubt-help`}
+            className="block text-xs text-ink-muted"
+          >
+            {richMessage(t("admin.statements.doubtHelp"), {
+              code: <code>in_doubt</code>,
+            })}
           </span>
           {refused?.fields.in_doubt_accepted && (
-            <span className="block text-xs text-danger" data-testid={`refused-in_doubt_accepted-${operation.name}`}>
+            <span
+              className="block text-xs text-danger"
+              data-testid={`refused-in_doubt_accepted-${operation.name}`}
+            >
               <EngineSentence text={refused.fields.in_doubt_accepted} />
             </span>
           )}
@@ -108,9 +146,13 @@ export function OperationStatements({
       </label>
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" onClick={onSave} disabled={!changed}>
-          Set
+          {t("admin.statements.set")}
         </Button>
-        {changed && <span className="text-xs text-ink-muted">Also sent with the next policy that opens it.</span>}
+        {changed && (
+          <span className="text-xs text-ink-muted">
+            {t("admin.statements.alsoSent")}
+          </span>
+        )}
       </div>
       {refused?.detail && (
         <div data-testid={`delivery-refusal-${operation.name}`}>

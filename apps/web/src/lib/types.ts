@@ -94,6 +94,15 @@ export type {
   ModelMatrix,
   PolicyDef,
   PolicyCeilingState,
+  TryAnswer,
+  CapabilityAsked,
+  CapabilitiesAsked,
+  CapabilityProposal,
+  TryRequest,
+  TriedCall,
+  AgentGuardrails,
+  AgentGuardrailRule,
+  AgentGuardrailSetting,
   McpGateway,
   McpGatewayAssertion,
   McpGatewayAssertionKey,
@@ -165,6 +174,7 @@ export type {
   JourneyStep,
   ContextBreakdown,
   RunContext,
+  Effort,
 } from "@tranibor/contracts/api";
 
 import type { Operations } from "@tranibor/contracts/api";
@@ -205,6 +215,10 @@ export type {
   AgentCatalogueConnection,
   AgentCatalogueEntry,
   AgentCreate,
+  AgentImportApply,
+  AgentImportItem,
+  AgentImportPreview,
+  AgentImportSource,
   A2aRuntime,
   HostedBuild,
   HostedImageSource,
@@ -291,6 +305,19 @@ export type {
   SkillSources,
   SkillUpdate,
   SkillVersion,
+} from "@tranibor/contracts/api";
+
+/** Model providers, at both levels (ADR 0258). */
+export type {
+  ModelProvider,
+  ModelProviderConflict,
+  ModelProviderCreate,
+  ModelProviderKind,
+  ModelProviderLevel,
+  ModelProviderPage,
+  ModelProviderStatus,
+  ModelProviderTest,
+  ModelProviderUpdate,
 } from "@tranibor/contracts/api";
 
 /** The organisation's model catalogue (ADR 0060). */

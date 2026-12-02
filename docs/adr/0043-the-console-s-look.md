@@ -5,7 +5,9 @@
   longer depends on the Varga Foundation design system
 - **Concerns**: the web console (`apps/web`): its colours, type, shapes and theme; amends
   [ADR 0042](0042-the-interface-s-letter-case.md); keeps the Varga Foundation design system as the
-  component library
+  component library; §6 (shapes) and §8 (the shell) **amended by
+  [ADR 0259](0259-the-console-s-navigation-is-tiles-with-one-accent-and-providers-show-their-marks.md)**:
+  the navigation is a rounded panel of tiles
 
 ## Context
 

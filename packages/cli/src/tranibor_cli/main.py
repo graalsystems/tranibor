@@ -26,6 +26,7 @@ from . import client as client_module
 from . import live as live_module
 from .a2a import a2a_app
 from .activity import activity
+from .agent_import import agent_app
 from .artifacts import artifacts_app
 from .ask import ask
 from .binary_info import binary_info
@@ -74,6 +75,7 @@ app.add_typer(workflow_app, name="workflow")
 app.add_typer(dev_app, name="dev")
 app.add_typer(demo_app, name="demo")
 app.add_typer(knowledge_app, name="knowledge")
+app.add_typer(agent_app, name="agent")
 app.add_typer(plugin_app, name="plugin")
 app.add_typer(a2a_app, name="a2a")
 app.add_typer(self_app, name="self")

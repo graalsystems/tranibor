@@ -5,14 +5,30 @@ import { ImportedBadge } from "@/components/imported-badge";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { DecisionBar } from "@/components/decision-bar";
-import { ActorIcon, Badge, Card, CostChip, Dot, Heading, LEGENDE, toneOfState } from "@/components/ui";
-import { Summary, Ticker, useFlip, useReducedMotion, stageLine } from "@/components/live/live-kit";
+import {
+  ActorIcon,
+  Badge,
+  Card,
+  CostChip,
+  Dot,
+  Heading,
+  LEGENDE,
+  toneOfState,
+} from "@/components/ui";
+import {
+  Summary,
+  Ticker,
+  useFlip,
+  useReducedMotion,
+  stageLine,
+} from "@/components/live/live-kit";
 import { type Column, foldedItems } from "@/components/workflows/board";
 import type { LiveCard, LiveView } from "@/lib/live-flow";
 import { formatElapsed } from "@/lib/activity";
 import { cn } from "@/lib/cn";
 import { workflowHueClasses } from "@/lib/workflow-hue";
 import { relative } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import type { WorkItemDto } from "@/lib/types";
 
 /** One workflow on the board: its heading, a summary of its columns, and the columns themselves. */
@@ -41,7 +57,8 @@ export interface BoardLive {
 }
 
 /** The id a column carries: unique on a page that shows several workflows. */
-export const columnId = (workflow: string, state: string) => `colonne-${workflow}-${state}`;
+export const columnId = (workflow: string, state: string) =>
+  `colonne-${workflow}-${state}`;
 
 export function BoardSection({
   slug,
@@ -58,6 +75,7 @@ export function BoardSection({
   alone: boolean;
   onDecided: () => void;
 }) {
+  const { t } = useMessages();
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const headingId = `workflow-${section.name}`;
   const hue = workflowHueClasses(section.name);
@@ -66,51 +84,99 @@ export function BoardSection({
   // A card that changes column slides there (FLIP); the signature changes when one does.
   useFlip(
     columnsRef,
-    section.columns.map((column) => `${column.state}:${column.items.map((item) => item.id).join(",")}`).join("|"),
+    section.columns
+      .map(
+        (column) =>
+          `${column.state}:${column.items.map((item) => item.id).join(",")}`,
+      )
+      .join("|"),
     Boolean(live) && !reduced,
   );
-  const cards = new Map((live?.flow.cards ?? []).map((card) => [card.id, card]));
+  const cards = new Map(
+    (live?.flow.cards ?? []).map((card) => [card.id, card]),
+  );
   return (
     // The workflow's colour on its section's edge (ADR 0120): the same as its pill above and its chip
     // on a ticket, so a column is never read as another workflow's.
     <section
       aria-labelledby={headingId}
       data-workflow={section.name}
-      className={cn("space-y-2 rounded-md border border-line border-t-4 p-3", hue.stripe)}
+      className={cn(
+        "space-y-2 rounded-md border border-line border-t-4 p-3",
+        hue.stripe,
+      )}
     >
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span aria-hidden className={cn("size-2.5 shrink-0 rounded-full", hue.solid)} />
+        <span
+          aria-hidden
+          className={cn("size-2.5 shrink-0 rounded-full", hue.solid)}
+        />
         <Heading as="h2" size="md" id={headingId} className={hue.ink}>
           <span data-verbatim>{section.name}</span>
         </Heading>
-        <span className="font-mono text-xs text-ink-muted">v{section.version ?? "?"}</span>
-        {section.isDefault && <Badge tone="neutral">Default</Badge>}
-        <span className="text-xs text-ink-muted" data-testid={`board-count-${section.name}`}>
-          {section.total} ticket{section.total === 1 ? "" : "s"}
-          {section.waiting > 0 && <span className="font-medium text-waiting-ink"> · {section.waiting} waiting</span>}
+        <span className="font-mono text-xs text-ink-muted">
+          v{section.version ?? "?"}
+        </span>
+        {section.isDefault && (
+          <Badge tone="neutral">{t("workflow.board.default")}</Badge>
+        )}
+        <span
+          className="text-xs text-ink-muted"
+          data-testid={`board-count-${section.name}`}
+        >
+          {section.total === 1
+            ? t("workflow.board.ticketsOne")
+            : t("workflow.board.ticketsMany", { count: section.total })}
+          {section.waiting > 0 && (
+            <span className="font-medium text-waiting-ink">
+              {t("workflow.board.waiting", { count: section.waiting })}
+            </span>
+          )}
         </span>
         {!alone && (
-          <Link href={`/p/${slug}/board?workflow=${encodeURIComponent(section.name)}`} className="ml-auto text-xs">
-            Only this workflow
+          <Link
+            href={`/p/${slug}/board?workflow=${encodeURIComponent(section.name)}`}
+            className="ml-auto text-xs"
+          >
+            {t("workflow.board.onlyThis")}
           </Link>
         )}
       </header>
-      {section.description && <p className="text-xs text-ink-muted">{section.description}</p>}
+      {section.description && (
+        <p className="text-xs text-ink-muted">{section.description}</p>
+      )}
       {live && <Summary flow={live.flow} spent={live.spent} wall={false} />}
       {section.columns.length === 0 ? (
         <p className="text-sm text-ink-muted">
-          No work item in this workflow{section.hidden > 0 ? ` (${section.hidden} empty columns hidden)` : ""}.
+          {section.hidden > 0
+            ? t("workflow.board.noItemHidden", { hidden: section.hidden })
+            : t("workflow.board.noItem")}
         </p>
       ) : (
         <>
           {/* The summary of the columns: each one is named, even when it is out of sight. */}
-          <nav aria-label={`Columns of ${section.name}`} data-verbatim className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+          <nav
+            aria-label={t("workflow.board.columnsOf", { name: section.name })}
+            data-verbatim
+            className="flex flex-wrap gap-x-4 gap-y-1 text-xs"
+          >
             {section.columns.map((column) => {
-              const waiting = column.items.filter((item) => item.pending_request).length;
+              const waiting = column.items.filter(
+                (item) => item.pending_request,
+              ).length;
               return (
-                <a key={column.state} href={`#${columnId(section.name, column.state)}`} className="text-ink-muted hover:text-ink">
-                  {column.display} <span className="tabular-nums">{column.items.length}</span>
-                  {waiting > 0 && <span className="font-medium text-waiting-ink"> · {waiting} waiting</span>}
+                <a
+                  key={column.state}
+                  href={`#${columnId(section.name, column.state)}`}
+                  className="text-ink-muted hover:text-ink"
+                >
+                  {column.display}{" "}
+                  <span className="tabular-nums">{column.items.length}</span>
+                  {waiting > 0 && (
+                    <span className="font-medium text-waiting-ink">
+                      {t("workflow.board.waiting", { count: waiting })}
+                    </span>
+                  )}
                 </a>
               );
             })}
@@ -129,7 +195,9 @@ export function BoardSection({
                 workflow={section.name}
                 column={column}
                 expanded={expanded.has(column.state)}
-                onExpand={() => setExpanded(new Set([...expanded, column.state]))}
+                onExpand={() =>
+                  setExpanded(new Set([...expanded, column.state]))
+                }
                 onDecided={onDecided}
                 cards={cards}
                 live={live}
@@ -139,9 +207,15 @@ export function BoardSection({
           {live && (
             // The latest events, out of the way until asked for.
             <details className="text-xs" data-testid="board-ticker-details">
-              <summary className="cursor-pointer text-ink-muted">Latest events</summary>
+              <summary className="cursor-pointer text-ink-muted">
+                {t("workflow.board.latestEvents")}
+              </summary>
               <div className="mt-2">
-                <Ticker entries={live.flow.ticker} lanes={live.flow.lanes} wall={false} />
+                <Ticker
+                  entries={live.flow.ticker}
+                  lanes={live.flow.lanes}
+                  wall={false}
+                />
               </div>
             </details>
           )}
@@ -170,18 +244,34 @@ function BoardColumn({
   onExpand: () => void;
   onDecided: () => void;
 }) {
+  const { t } = useMessages();
   const { items, folded } = foldedItems(column, expanded);
   const empty = column.items.length === 0;
   return (
     <section
       id={columnId(workflow, column.state)}
-      aria-label={`${column.display}, ${column.items.length} ticket${column.items.length > 1 ? "s" : ""}`}
+      aria-label={
+        column.items.length > 1
+          ? t("workflow.board.columnMany", {
+              column: column.display,
+              count: column.items.length,
+            })
+          : t("workflow.board.columnOne", {
+              column: column.display,
+              count: column.items.length,
+            })
+      }
       className={cn(
         "scroll-mt-16 space-y-2",
-        empty ? "md:w-28 md:flex-none" : "md:min-w-48 md:max-w-80 md:flex-1 md:basis-48",
+        empty
+          ? "md:w-28 md:flex-none"
+          : "md:min-w-48 md:max-w-80 md:flex-1 md:basis-48",
       )}
     >
-      <header className="flex h-8 items-center gap-2 border-b border-line" title={column.state}>
+      <header
+        className="flex h-8 items-center gap-2 border-b border-line"
+        title={column.state}
+      >
         <Dot tone={toneOfState(column.state, column.kind)} />
         <h3 className={cn(LEGENDE, "truncate")}>{column.display}</h3>
         <span className="ml-auto rounded-pill bg-surface-muted px-1.5 font-mono text-[11px] tabular-nums text-ink-muted">
@@ -190,7 +280,9 @@ function BoardColumn({
       </header>
       {column.horsWorkflow && (
         // Without these words, an "In progress" column after "Done" made no sense (audit of 08/10).
-        <p className="text-xs text-ink-muted">Not a state of this workflow — tickets left here by an older version</p>
+        <p className="text-xs text-ink-muted">
+          {t("workflow.board.notAState")}
+        </p>
       )}
       {items.map((item) => (
         <BoardCard
@@ -203,8 +295,12 @@ function BoardColumn({
         />
       ))}
       {folded > 0 && (
-        <button type="button" className="text-xs text-accent-strong" onClick={onExpand}>
-          Show all {column.items.length}
+        <button
+          type="button"
+          className="text-xs text-accent-strong"
+          onClick={onExpand}
+        >
+          {t("workflow.board.showAll", { count: column.items.length })}
         </button>
       )}
     </section>
@@ -224,6 +320,7 @@ function BoardCard({
   card?: LiveCard;
   live?: BoardLive;
 }) {
+  const { t } = useMessages();
   const running = card?.running ?? null;
   const failure = card?.failure ?? null;
   const status = card?.status ?? "idle";
@@ -243,7 +340,8 @@ function BoardCard({
       <Card
         className={cn(
           "p-2.5",
-          status === "running" && "live-running relative overflow-hidden border-running-line",
+          status === "running" &&
+            "live-running relative overflow-hidden border-running-line",
           status === "failed" && "border-failed-line bg-failed-soft",
           status === "waiting" && "border-waiting-line bg-waiting-soft",
         )}
@@ -253,16 +351,27 @@ function BoardCard({
             // Its runs read a restricted knowledge base you do not read (ADR 0114): listed, not opened.
             <span className="text-sm font-medium">{item.title}</span>
           ) : (
-            <Link href={`/p/${slug}/items/${item.id}`} className="text-sm font-medium no-underline">
+            <Link
+              href={`/p/${slug}/items/${item.id}`}
+              className="text-sm font-medium no-underline"
+            >
               {item.title}
             </Link>
           )}
           {item.redacted ? (
-            <Badge tone="neutral" title={`Read by the readers of ${(item.restricted_knowledge ?? []).join(", ")}`}>
-              Restricted
+            <Badge
+              tone="neutral"
+              title={t("workflow.board.restrictedTitle", {
+                bases: (item.restricted_knowledge ?? []).join(", "),
+              })}
+            >
+              {t("workflow.board.restricted")}
             </Badge>
           ) : (
-            <CostChip costUsd={item.totals?.cost_usd} tokensIn={item.totals?.tokens_in} />
+            <CostChip
+              costUsd={item.totals?.cost_usd}
+              tokensIn={item.totals?.tokens_in}
+            />
           )}
         </div>
         <p className="mt-1 flex flex-wrap items-center gap-2 font-mono text-xs text-ink-muted">
@@ -273,16 +382,28 @@ function BoardCard({
           // What is running now: the stage (and the agent when it is not the stage's own name), for how
           // long, and what it cost so far (ADR 0187 §4).
           <p className="mt-2 flex flex-wrap items-center gap-x-1.5 text-xs text-running-ink">
-            <span data-testid="stage-line">{stageLine(running.stage, running.agent)}</span>
-            <span className="tabular-nums">· {formatElapsed(running.elapsed_ms)}</span>
-            <span className="tabular-nums">· {live.format(running.cost_usd)}</span>
+            <span data-testid="stage-line">
+              {stageLine(running.stage, running.agent)}
+            </span>
+            <span className="tabular-nums">
+              · {formatElapsed(running.elapsed_ms)}
+            </span>
+            <span className="tabular-nums">
+              · {live.format(running.cost_usd)}
+            </span>
           </p>
         ) : (
           item.current_run && (
-          <p className="mt-2 flex items-center gap-2 text-xs">
-            <ActorIcon kind="agent" name={`${item.current_run.stage_role} · attempt ${item.current_run.attempt}`} />
-            <span className="text-ink-muted">{item.current_run.status}</span>
-          </p>
+            <p className="mt-2 flex items-center gap-2 text-xs">
+              <ActorIcon
+                kind="agent"
+                name={t("workflow.board.attempt", {
+                  role: item.current_run.stage_role,
+                  attempt: String(item.current_run.attempt),
+                })}
+              />
+              <span className="text-ink-muted">{item.current_run.status}</span>
+            </p>
           )
         )}
         {running && live && <span aria-hidden className="live-progress" />}
@@ -308,23 +429,36 @@ function BoardCard({
           </p>
         )}
         {item.failure && !failure && (
-          <p className="mt-1 text-xs font-medium text-failed-ink" title={item.failure.message}>
-            Dead · {item.failure.activity ?? "interpreter"}
+          <p
+            className="mt-1 text-xs font-medium text-failed-ink"
+            title={item.failure.message}
+          >
+            {t("workflow.board.dead", {
+              activity: item.failure.activity ?? "interpreter",
+            })}
           </p>
         )}
         {item.pending_request && (
           <div className="mt-2 space-y-2 border border-line border-l-2 border-l-waiting bg-surface p-2">
             <p className="text-xs text-waiting-ink">
-              {String(item.pending_request.payload?.summary ?? item.pending_request.kind)} ·{" "}
-              {relative(item.pending_request.requested_at)}
+              {String(
+                item.pending_request.payload?.summary ??
+                  item.pending_request.kind,
+              )}{" "}
+              · {relative(item.pending_request.requested_at)}
             </p>
             {item.pending_request.kind === "task" ? (
               // A form and an attestation do not fit in a card: the work item's page.
               <Link href={`/p/${slug}/items/${item.id}`} className="text-xs">
-                Do the task
+                {t("workflow.board.doTask")}
               </Link>
             ) : (
-              <DecisionBar itemId={item.id} kind={item.pending_request.kind} onDone={onDecided} />
+              <DecisionBar
+                itemId={item.id}
+                kind={item.pending_request.kind}
+                request={item.pending_request}
+                onDone={onDecided}
+              />
             )}
           </div>
         )}

@@ -9,6 +9,8 @@ import { Button, Card, ErrorNote, Field, Input, Select } from "@/components/ui";
 import { rename } from "@/components/workflows/rename";
 import { ApiError, api } from "@/lib/api";
 import { workflowNameError } from "@/lib/workflow-name";
+import { rich } from "@/components/project/rich";
+import { useMessages } from "@/lib/i18n";
 
 /**
  * One more workflow in the project, from a template: it is born active, next to the others, and
@@ -27,6 +29,7 @@ export default function NewWorkflowPage({
   const { slug } = use(params);
   const router = useRouter();
   const client = useQueryClient();
+  const { t } = useMessages();
   const templates = useQuery({
     queryKey: ["workflow-templates"],
     queryFn: () => api.workflowTemplates(),
@@ -41,7 +44,7 @@ export default function NewWorkflowPage({
   const [erreur, setErreur] = useState<string | null>(null);
   const [envoi, setEnvoi] = useState(false);
   const choisi = templates.data?.find(
-    (t) => t.name === (gabarit || templates.data?.[0]?.name),
+    (template) => template.name === (gabarit || templates.data?.[0]?.name),
   );
   const existants = useQuery({
     queryKey: ["workflows", slug],
@@ -67,28 +70,34 @@ export default function NewWorkflowPage({
       router.push(`/p/${slug}/workflows/${encodeURIComponent(nom)}?view=list`);
     } catch (cause) {
       // Created elsewhere in the meantime: the re-read list says so, under the name, with the link to it.
-      if (cause instanceof ApiError && cause.status === 409) await existants.refetch();
-      else setErreur(cause instanceof Error ? cause.message : "publication refused");
+      if (cause instanceof ApiError && cause.status === 409)
+        await existants.refetch();
+      else
+        setErreur(
+          cause instanceof Error
+            ? cause.message
+            : t("project.newWorkflow.refused"),
+        );
     } finally {
       setEnvoi(false);
     }
   }
 
   return (
-    <Card title="New workflow">
+    <Card title={t("project.newWorkflow.title")}>
       <div className="max-w-xl space-y-4">
         <Field
-          label="Name"
+          label={t("project.newWorkflow.name")}
           hint={
             nom && (!validName || pris)
               ? undefined
-              : "Lowercase letters, digits and dashes — e.g. offboarding"
+              : t("project.newWorkflow.nameHint")
           }
           error={
             nom && !validName
               ? nameError
               : pris
-                ? `A workflow named ${nom} already exists — publishing would replace its active version`
+                ? t("project.newWorkflow.taken", { name: nom })
                 : undefined
           }
         >
@@ -100,17 +109,17 @@ export default function NewWorkflowPage({
             />
           )}
         </Field>
-        <Field label="Start from">
+        <Field label={t("project.newWorkflow.startFrom")}>
           {(props) => (
             <Select
               {...props}
               value={gabarit || choisi?.name || ""}
               onChange={(event) => setGabarit(event.target.value)}
             >
-              {templates.data?.map((t) => (
-                <option key={t.name} value={t.name}>
-                  {t.name}
-                  {t.description ? ` — ${t.description}` : ""}
+              {templates.data?.map((template) => (
+                <option key={template.name} value={template.name}>
+                  {template.name}
+                  {template.description ? ` — ${template.description}` : ""}
                 </option>
               ))}
             </Select>
@@ -118,17 +127,22 @@ export default function NewWorkflowPage({
         </Field>
         {pris && (
           <p className="text-sm">
-            <Link
-              href={`/p/${slug}/workflows/${encodeURIComponent(nom)}`}
-            >
-              Open {nom}
-            </Link>{" "}
-            to change it, or choose another name.
+            {rich(t("project.newWorkflow.openTaken"), {
+              open: (
+                <Link href={`/p/${slug}/workflows/${encodeURIComponent(nom)}`}>
+                  {t("project.newWorkflow.open", { name: nom })}
+                </Link>
+              ),
+            })}
           </p>
         )}
         <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={makeDefault} onChange={(event) => setMakeDefault(event.target.checked)} />
-          Make it the project&apos;s default workflow
+          <input
+            type="checkbox"
+            checked={makeDefault}
+            onChange={(event) => setMakeDefault(event.target.checked)}
+          />
+          {t("project.newWorkflow.makeDefault")}
         </label>
         {erreur && <ErrorNote>{erreur}</ErrorNote>}
         <Button
@@ -136,7 +150,9 @@ export default function NewWorkflowPage({
           onClick={publish}
           disabled={!validName || !choisi || envoi || pris || !existants.data}
         >
-          Publish {nom || "the workflow"}
+          {t("project.newWorkflow.publish", {
+            name: nom || t("project.newWorkflow.theWorkflow"),
+          })}
         </Button>
       </div>
     </Card>

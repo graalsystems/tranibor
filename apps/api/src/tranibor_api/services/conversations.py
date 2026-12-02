@@ -66,11 +66,14 @@ from .agent_sessions import (
 from .budgets import lock_budget_scopes
 from .conversation_installation import apply_installation
 from .conversation_instructions import render_instructions_of
+from .conversation_search import days_left
+from .conversation_search import feed as feed_search
 from .conversation_signals import memory_written_of
 from .conversation_steps import Emit
 from .conversation_summary import summary_writer
 from .conversation_title import model_title
 from .conversation_turns import (
+    DEFAULT_RETENTION_DAYS,
     claim_turn,
     clear_cancel_request,
     compress_history,
@@ -275,7 +278,7 @@ async def _turn(
     # The number, the lease and `retention_until`, under the row's lock, committed before anything slow.
     number = await claim_turn(session, record)
     try:
-        gateway = await session_gateway(session, record.org_id)
+        gateway = await session_gateway(session, record.org_id, record.model)
         key = await mint_key(
             session,
             gateway,
@@ -319,6 +322,7 @@ async def _turn(
             session, record, project, [text], turn_key=str(key.key), on_delta=on_delta, emit=emit, wants=wants
         )
         answer = answer.model_copy(update={"memory_updated": await memory_written_of(session, record.id)})
+        feed_search(record, text, answer)  # S63-55: the person's words and the answer, when it completed
         if first and answer.status == "completed" and record.title is None:
             # The same model, on the turn's key: its cost is the turn's. The cut message stands in.
             written = await model_title(session, record, str(key.key), text, answer.output_text)
@@ -451,8 +455,12 @@ def summary_of(record: AgentSessionRecord) -> ConversationSummary:
         turns=record.turns,
         cost_usd=record.cost_usd,
         max_usd=record.max_usd,
+        effort=record.effort,
         created_at=record.created_at,
         last_activity_at=last_activity(record),
+        pinned=record.pinned,
+        retention_days_left=days_left(record),
+        retention_days=record.retention_days or DEFAULT_RETENTION_DAYS,
     )
 
 

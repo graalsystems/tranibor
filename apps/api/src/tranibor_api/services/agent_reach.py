@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import OutpostStatus
 from tranibor_core import ModelResolutionError, ModelResolver
 from tranibor_core.models import BY_SIZE
+from tranibor_core.permissions import Decision, decide
 
 from ..catalogue import catalogue, expand_names, project_tools
 from ..config import get_settings
@@ -57,7 +58,10 @@ from .broker import (
     tools_of_selection,
 )
 from .extension_tools import extension_access, extension_tools
+from .guardrails import guardrails_of
 from .mcp_gateway import OUTPOST_TYPE
+from .permission_rules import levels_for, tool_call
+from .web_caller import WebCaller
 
 ExtensionTools = Callable[
     [AsyncSession, Run, Project, set[str]], Awaitable[dict[str, tuple[str, dict[str, Any]]]]
@@ -189,7 +193,11 @@ async def tool_reach(
     for kind, module in (("fetch", web_fetch), ("search", web_search)):
         if kind not in web_named:
             continue
-        ok = await (module.offered(session, run) if kind == "fetch" else module.offered(session, project))
+        ok = await (
+            module.offered(session, WebCaller.for_run(run, project))
+            if kind == "fetch"
+            else module.offered(session, project)
+        )
         if kind == "fetch":
             reach.fetch = ok
         else:
@@ -201,7 +209,34 @@ async def tool_reach(
                 else "no search backend serves the project"
             )
             reach.refused.append(_refusal(module.TOOL_NAME, "web", why))
+    await _without_the_denied(session, project, spec, reach)
     return reach
+
+
+async def _without_the_denied(
+    session: AsyncSession, project: Project, spec: dict[str, Any] | None, reach: ToolReach
+) -> None:
+    """A tool a `deny` rule forbids is not listed (ADR 0257 §5). Only the rule's form and name are read: a
+    rule with a condition on the arguments is settled by the call, which reads the same rules again."""
+    levels = await levels_for(session, project, spec)
+
+    def denied(name: str, connector: tuple[str, str] | None = None) -> Decision | None:
+        decision = decide(tool_call(name, connector, None), levels)
+        return decision if decision.effect == "deny" else None
+
+    for source, names in (
+        ("catalogue", [o.name for o in reach.catalogue]),
+        ("extension", list(reach.extensions)),
+    ):
+        for name in names:
+            if (found := denied(name)) is not None:
+                reach.refused.append(_refusal(name, source, f"denied by {found.sentence()}"))
+    reach.catalogue = [o for o in reach.catalogue if denied(o.name) is None]
+    reach.extensions = {n: v for n, v in reach.extensions.items() if denied(n) is None}
+    for name, tool in list(reach.brokered.items()):
+        if (found := denied(name, (tool.connector.type, tool.operation.name))) is not None:
+            reach.refused.append(_refusal(name, "connector", f"denied by {found.sentence()}"))
+            del reach.brokered[name]
 
 
 # ───────────────────────────── the access endpoint ─────────────────────────────
@@ -362,6 +397,7 @@ async def access_of(
         model=await _model_of(session, spec, project),
         tools=tools,
         knowledge=[] if remote else await _knowledge_of(session, spec, project),
+        guardrails=await guardrails_of(session, project, stored),
         memories=[]
         if remote or voice
         else [

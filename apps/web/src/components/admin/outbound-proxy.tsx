@@ -6,8 +6,20 @@ import { useState } from "react";
 import { ConfirmedGesture } from "@/components/confirmed-gesture";
 import { Button, Card, ErrorNote, Field, Input, Select } from "@/components/ui";
 import { api } from "@/lib/api";
-import { endpointProblem, PROXY_KINDS, type ProxyKind } from "@/lib/outbound-proxy";
-import type { OutboundProxy, OutboundProxyPut, OutboundProxyTest } from "@/lib/types";
+import { useMessages } from "@/lib/i18n";
+import {
+  endpointProblem,
+  PROXY_KINDS,
+  proxyKindLabel,
+  proxyKindNote,
+  type ProxyKind,
+} from "@/lib/outbound-proxy";
+import { richMessage } from "./rich-message";
+import type {
+  OutboundProxy,
+  OutboundProxyPut,
+  OutboundProxyTest,
+} from "@/lib/types";
 
 const ALL_KINDS = PROXY_KINDS.map((k) => k.value);
 
@@ -17,31 +29,61 @@ const ALL_KINDS = PROXY_KINDS.map((k) => k.value);
  * `password_set` comes back. Administrators only: the API refuses the others (403), so the card does
  * not render for them.
  */
-export function OutboundProxyCard({ org, canEdit }: { org: string; canEdit: boolean }) {
-  const state = useQuery({ queryKey: ["outbound-proxy", org], queryFn: () => api.outboundProxy(org), enabled: canEdit });
+export function OutboundProxyCard({
+  org,
+  canEdit,
+}: {
+  org: string;
+  canEdit: boolean;
+}) {
+  const { t } = useMessages();
+  const state = useQuery({
+    queryKey: ["outbound-proxy", org],
+    queryFn: () => api.outboundProxy(org),
+    enabled: canEdit,
+  });
   if (!canEdit) return null;
   return (
-    <Card title="Outbound proxy">
+    <Card title={t("admin.proxy.title")}>
       {state.data ? (
         // Keyed by what is stored: a save, or a removal, resets the form to it and empties the password field.
-        <ProxyForm key={`${state.data.updated_at ?? ""}|${state.data.proxy ? "set" : "none"}`} org={org} stored={state.data.proxy} />
+        <ProxyForm
+          key={`${state.data.updated_at ?? ""}|${state.data.proxy ? "set" : "none"}`}
+          org={org}
+          stored={state.data.proxy}
+        />
       ) : state.isError ? (
-        <ErrorNote>{state.error instanceof Error ? state.error.message : "refused"}</ErrorNote>
+        <ErrorNote>
+          {state.error instanceof Error
+            ? state.error.message
+            : t("admin.policyCeiling.refused")}
+        </ErrorNote>
       ) : (
-        <p className="text-sm text-ink-muted">Loading…</p>
+        <p className="text-sm text-ink-muted">{t("admin.common.loading")}</p>
       )}
     </Card>
   );
 }
 
-function ProxyForm({ org, stored }: { org: string; stored: OutboundProxy | null }) {
+function ProxyForm({
+  org,
+  stored,
+}: {
+  org: string;
+  stored: OutboundProxy | null;
+}) {
   const client = useQueryClient();
+  const { t } = useMessages();
   const [enabled, setEnabled] = useState(stored?.enabled ?? true);
   const [endpoint, setEndpoint] = useState(stored?.endpoint ?? "");
-  const [scheme, setScheme] = useState<"http" | "https">(stored?.scheme ?? "http");
+  const [scheme, setScheme] = useState<"http" | "https">(
+    stored?.scheme ?? "http",
+  );
   const [username, setUsername] = useState(stored?.username ?? "");
   const [password, setPassword] = useState("");
-  const [kinds, setKinds] = useState<ProxyKind[]>(stored?.applies_to ?? ALL_KINDS);
+  const [kinds, setKinds] = useState<ProxyKind[]>(
+    stored?.applies_to ?? ALL_KINDS,
+  );
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -50,11 +92,17 @@ function ProxyForm({ org, stored }: { org: string; stored: OutboundProxy | null 
   const [testError, setTestError] = useState<string | null>(null);
 
   const passwordSet = stored?.password_set ?? false;
-  const endpointError = endpoint === "" ? null : endpointProblem(endpoint.trim());
+  const endpointError =
+    endpoint === "" ? null : endpointProblem(endpoint.trim());
   const valid =
-    endpoint.trim() !== "" && !endpointError && username.length <= 512 && (passwordSet || password !== "") && kinds.length > 0;
+    endpoint.trim() !== "" &&
+    !endpointError &&
+    username.length <= 512 &&
+    (passwordSet || password !== "") &&
+    kinds.length > 0;
 
-  const refresh = () => client.invalidateQueries({ queryKey: ["outbound-proxy", org] });
+  const refresh = () =>
+    client.invalidateQueries({ queryKey: ["outbound-proxy", org] });
 
   async function save() {
     setError(null);
@@ -75,7 +123,11 @@ function ProxyForm({ org, stored }: { org: string; stored: OutboundProxy | null 
       setTest(null);
       await refresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "refused");
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : t("admin.policyCeiling.refused"),
+      );
     } finally {
       setBusy(false);
     }
@@ -88,7 +140,11 @@ function ProxyForm({ org, stored }: { org: string; stored: OutboundProxy | null 
     try {
       setTest(await api.testOutboundProxy(org));
     } catch (cause) {
-      setTestError(cause instanceof Error ? cause.message : "refused");
+      setTestError(
+        cause instanceof Error
+          ? cause.message
+          : t("admin.policyCeiling.refused"),
+      );
     } finally {
       setTesting(false);
     }
@@ -96,103 +152,168 @@ function ProxyForm({ org, stored }: { org: string; stored: OutboundProxy | null 
 
   return (
     <div className="space-y-3 text-sm">
-      <p className="text-ink-muted">
-        One proxy for the web search and web reading of {org}. When it is enabled for a kind of traffic, that traffic goes through it or
-        not at all: an unreachable proxy is an error, never a direct call. The target is still checked against the network access
-        above. Agent runs are not concerned.
-      </p>
+      <p className="text-ink-muted">{t("admin.proxy.intro", { org })}</p>
       <label className="flex items-center gap-2">
-        <input type="checkbox" role="switch" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
-        <span>Enabled</span>
+        <input
+          type="checkbox"
+          role="switch"
+          checked={enabled}
+          onChange={(e) => setEnabled(e.target.checked)}
+        />
+        <span>{t("admin.proxy.enabled")}</span>
       </label>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Endpoint" hint="host:port, without a scheme or credentials." error={endpointError}>
+        <Field
+          label={t("admin.connectorFields.endpoint")}
+          hint={t("admin.proxy.endpointHint")}
+          error={endpointError}
+        >
           {(props) => (
-            <Input {...props} value={endpoint} onChange={(e) => setEndpoint(e.target.value)} placeholder="gate.example.com:7000" autoComplete="off" />
+            <Input
+              {...props}
+              value={endpoint}
+              onChange={(e) => setEndpoint(e.target.value)}
+              placeholder="gate.example.com:7000"
+              autoComplete="off"
+            />
           )}
         </Field>
-        <Field label="Scheme" hint="The protocol spoken to the proxy; an https target goes through CONNECT.">
+        <Field
+          label={t("admin.proxy.scheme")}
+          hint={t("admin.proxy.schemeHint")}
+        >
           {(props) => (
-            <Select {...props} value={scheme} onChange={(e) => setScheme(e.target.value as "http" | "https")}>
+            <Select
+              {...props}
+              value={scheme}
+              onChange={(e) => setScheme(e.target.value as "http" | "https")}
+            >
               <option value="http">http</option>
               <option value="https">https</option>
             </Select>
           )}
         </Field>
         <Field
-          label="Username"
-          hint="Provider options such as a country or a sticky session go in the username, as your provider documents them (for example user-…-country-fr-session-…). Tranibor does not build them."
-          error={username.length > 512 ? "At most 512 characters." : null}
+          label={t("admin.proxy.username")}
+          hint={t("admin.proxy.usernameHint")}
+          error={username.length > 512 ? t("admin.proxy.tooLong") : null}
         >
-          {(props) => <Input {...props} value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="off" />}
+          {(props) => (
+            <Input
+              {...props}
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              autoComplete="off"
+            />
+          )}
         </Field>
         <Field
-          label="Password"
+          label={t("admin.proxy.password")}
           hint={
             passwordSet
-              ? "Leave empty to keep the stored password. Typed once, sealed in the secret store, never shown again."
-              : "Required the first time. Typed once, sealed in the secret store, never shown again."
+              ? t("admin.proxy.passwordKeep")
+              : t("admin.proxy.passwordFirst")
           }
         >
           {(props) => (
             <div className="flex items-center gap-2">
-              <Input {...props} type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-              {passwordSet && <span className="text-xs text-ok">set</span>}
+              <Input
+                {...props}
+                type="password"
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+              {passwordSet && (
+                <span className="text-xs text-ok">{t("admin.proxy.set")}</span>
+              )}
             </div>
           )}
         </Field>
       </div>
       <fieldset className="space-y-1.5">
-        <legend className="text-xs font-medium text-ink-muted">Applies to</legend>
-        {PROXY_KINDS.map(({ value, label, note }) => (
-          <label key={value} className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={kinds.includes(value)}
-              onChange={(e) => setKinds(e.target.checked ? [...kinds, value] : kinds.filter((k) => k !== value))}
-            />
-            <span>
-              {label}
-              {note && <span className="text-ink-muted"> — {note}</span>}
-            </span>
-          </label>
-        ))}
-        {kinds.length === 0 && <p className="text-xs text-danger">Choose at least one kind of traffic.</p>}
+        <legend className="text-xs font-medium text-ink-muted">
+          {t("admin.proxy.appliesTo")}
+        </legend>
+        {PROXY_KINDS.map(({ value }) => {
+          const note = proxyKindNote(value);
+          return (
+            <label key={value} className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={kinds.includes(value)}
+                onChange={(e) =>
+                  setKinds(
+                    e.target.checked
+                      ? [...kinds, value]
+                      : kinds.filter((k) => k !== value),
+                  )
+                }
+              />
+              <span>
+                {proxyKindLabel(value)}
+                {note && <span className="text-ink-muted"> — {note}</span>}
+              </span>
+            </label>
+          );
+        })}
+        {kinds.length === 0 && (
+          <p className="text-xs text-danger">{t("admin.proxy.chooseKind")}</p>
+        )}
       </fieldset>
       <div className="flex flex-wrap items-center gap-2">
-        <Button tone="primary" onClick={() => void save()} disabled={!valid || busy}>
-          Save outbound proxy
+        <Button
+          tone="primary"
+          onClick={() => void save()}
+          disabled={!valid || busy}
+        >
+          {t("admin.proxy.save")}
         </Button>
         {stored && (
-          <Button onClick={() => void runTest()} disabled={testing} title="Tests the stored proxy, not the unsaved form">
-            {testing ? "Testing…" : "Test the proxy"}
+          <Button
+            onClick={() => void runTest()}
+            disabled={testing}
+            title={t("admin.proxy.testTitle")}
+          >
+            {testing ? t("admin.proxy.testing") : t("admin.proxy.test")}
           </Button>
         )}
         {stored && (
           <ConfirmedGesture
             tonDuBouton="danger"
-            question="Remove the outbound proxy and its sealed password? Web search and web reading go direct again, and the password does not come back."
-            confirmer="Remove the proxy"
+            question={t("admin.proxy.removeQuestion")}
+            confirmer={t("admin.proxy.removeConfirm")}
             action={async () => {
               await api.deleteOutboundProxy(org);
               await refresh();
             }}
           >
-            Remove
+            {t("admin.proxy.remove")}
           </ConfirmedGesture>
         )}
-        {saved && <span className="text-sm text-ok">Outbound proxy saved</span>}
+        {saved && (
+          <span className="text-sm text-ok">{t("admin.proxy.saved")}</span>
+        )}
       </div>
       {error && <ErrorNote>{error}</ErrorNote>}
       {testError && <ErrorNote>{testError}</ErrorNote>}
       {test &&
         (test.ok ? (
           <p className="text-sm text-ok" role="status">
-            Exit IP <code>{test.exit_ip ?? "unknown"}</code>, country {test.country ?? "unknown"}, {test.elapsed_ms} ms
+            {richMessage(
+              t("admin.proxy.testOk", {
+                country: test.country ?? t("admin.proxy.unknown"),
+                elapsed: test.elapsed_ms,
+              }),
+              { ip: <code>{test.exit_ip ?? t("admin.proxy.unknown")}</code> },
+            )}
           </p>
         ) : (
           <ErrorNote>
-            Test failed after {test.elapsed_ms} ms: {test.error ?? "no reason given"}
+            {t("admin.proxy.testFailed", {
+              elapsed: test.elapsed_ms,
+              reason: test.error ?? t("admin.proxy.noReason"),
+            })}
           </ErrorNote>
         ))}
     </div>

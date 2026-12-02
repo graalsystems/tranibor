@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 from tranibor_contracts import ApiFormat, ModelRef, StageInput
+from tranibor_core.effort import LEVELS
 from tranibor_core.models import BACKEND_MODEL_CONSTRAINT_REASONS
 
 
@@ -71,6 +72,16 @@ class Backend:
     #: it serves the OpenAI, Anthropic and Gemini shapes, so a backend that speaks another keeps the
     #: run's key in its container, and the run says so.
     loopback_model: ClassVar[bool] = True
+    #: Whether the backend's own configuration carries the run's reasoning effort (ADR 0255 §4). Inside a
+    #: container the loopback listener writes it into the model call whatever the backend; a backend that
+    #: is neither carries nothing, and the run says `backend_without_effort`.
+    native_effort: ClassVar[bool] = False
+
+    @staticmethod
+    def effort_of(model: ModelRef) -> str | None:
+        """The run's applied effort (`low` to `max`), or `None` for `auto` (ADR 0255)."""
+        value = model.params.get("effort")
+        return value if value in LEVELS else None
 
     def launch_plan(self, stage_input: StageInput, workspace: Path) -> LaunchPlan:
         raise NotImplementedError

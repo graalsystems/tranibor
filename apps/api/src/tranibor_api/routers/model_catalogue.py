@@ -95,6 +95,7 @@ def _dto(row: ModelCatalogueRow) -> ModelCatalogueEntry:
         display_name=row.display_name or row.model_name,
         source=row.source,
         enabled=row.enabled,
+        provider_name=row.provider_name,
         allowed_roles=list(row.allowed_roles or []),
         usages=list(row.usages or []),
         price_override=override,
@@ -246,12 +247,18 @@ async def add_entry(
     organisation = await organisation_by_slug(session, org)
     if any(r.model_name == body.model_name for r in await _rows(session, organisation)):
         raise conflict(f"`{body.model_name}` is already in the catalogue")
+    if body.provider_name is not None:
+        from ..services.model_providers import visible_provider
+
+        if await visible_provider(session, organisation.id, body.provider_name) is None:
+            raise unprocessable(f"no provider named `{body.provider_name}` is visible to this organisation")
     row = ModelCatalogueRow(
         org_id=organisation.id,
         model_name=body.model_name,
         display_name=body.display_name or body.model_name,
         source="manual",
         enabled=body.enabled,
+        provider_name=body.provider_name,
         allowed_roles=list(body.allowed_roles),
         usages=list(body.usages),
         input_per_1k_override=body.price_override.input_per_1k if body.price_override else None,
@@ -417,6 +424,7 @@ async def usable_models(
                 model_name=name,
                 display_name=(entry.display_name if entry else name),
                 provider=facts.provider if facts else "",
+                provider_name=entry.provider_name if entry else None,
                 input_cost_per_1k=price.input_per_1k,
                 output_cost_per_1k=price.output_per_1k,
                 priced_by=price.priced_by,

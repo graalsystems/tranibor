@@ -4,11 +4,21 @@
 // lang: fr-ok-file
 /** The French message catalogue (S63-53): exactly the keys of `en.ts`, checked by a test. */
 import type { Messages } from "./en";
+import { project } from "./messages/project.fr";
+import { workflow } from "./messages/workflow.fr";
+import { agents } from "./messages/agents.fr";
+import { admin } from "./messages/admin.fr";
+import { assistants } from "./messages/assistants.fr";
+import { partsA } from "./messages/partsA.fr";
+import { partsB } from "./messages/partsB.fr";
+import { shell } from "./messages/shell.fr";
+import { lib } from "./messages/lib.fr";
 
 export const fr: Messages = {
   "common.close": "Fermer", // lang: fr-ok
   "common.dismiss": "Ignorer", // lang: fr-ok
   "common.resize": "Redimensionner le panneau", // lang: fr-ok
+  "common.skipToContent": "Aller au contenu", // lang: fr-ok
   "common.notifications": "Notifications", // lang: fr-ok
   "ask.stepsRead": "Consulté {n} éléments", // lang: fr-ok
   "ask.stepsReadOne": "Consulté 1 élément", // lang: fr-ok
@@ -28,6 +38,8 @@ export const fr: Messages = {
   "ask.title": "Demander", // lang: fr-ok
   "ask.placeholder": "Demandez…", // lang: fr-ok
   "ask.send": "Envoyer", // lang: fr-ok
+  "ask.effort": "Effort de raisonnement", // lang: fr-ok
+  "ask.effortAgents": "Par défaut", // lang: fr-ok
   "ask.newDiscussion": "Nouvelle discussion", // lang: fr-ok
   "ask.thinking": "Réflexion en cours…", // lang: fr-ok
   "ask.empty":
@@ -41,6 +53,23 @@ export const fr: Messages = {
   "ask.stopped": "Arrêté.", // lang: fr-ok
   "ask.copy": "Copier", // lang: fr-ok
   "ask.copied": "Copié", // lang: fr-ok
+  "ask.fieldLabel": "Demander", // lang: fr-ok
+  "ask.fieldPlaceholder": "Demander…", // lang: fr-ok
+  "ask.fieldShortcut": "Ctrl K", // lang: fr-ok
+  "ask.focusLabel": "À propos de", // lang: fr-ok
+  "ask.focusEverything": "Tout", // lang: fr-ok
+  "ask.focusThisTicket": "Ce ticket", // lang: fr-ok
+  "ask.focusChanged": "Désormais à propos de : {focus}", // lang: fr-ok
+  "ask.continuingToday": "Reprise de la discussion d'aujourd'hui", // lang: fr-ok
+  "ask.continuingYesterday": "Reprise de la discussion d'hier", // lang: fr-ok
+  "ask.continuingEarlier": "Reprise d'une discussion précédente", // lang: fr-ok
+  "ask.panelOpenFailed": "La discussion n'a pas pu être ouverte.", // lang: fr-ok
+  "ask.panelOpening": "Ouverture…", // lang: fr-ok
+  "ask.aboutThisTitle": "Vos discussions à ce sujet", // lang: fr-ok
+  "ask.aboutThisNone": "Aucune pour l'instant. Posez une question pour en ouvrir une.", // lang: fr-ok
+  "ask.aboutThisLoading": "Chargement…", // lang: fr-ok
+  "ask.aboutThisFailed": "La liste n'a pas pu être chargée.", // lang: fr-ok
+  "ask.untitled": "Discussion sans titre", // lang: fr-ok
   "ask.retry": "Réessayer", // lang: fr-ok
   "ask.edit": "Modifier", // lang: fr-ok
   "ask.editSend": "Renvoyer", // lang: fr-ok
@@ -75,30 +104,67 @@ export const fr: Messages = {
   "ask.error.tool_failed": "Cette recherche a échoué, ou une source n'a pas pu être lue. La réponse peut être incomplète : dites-le si cela compte, ou réessayez.", // lang: fr-ok
   "ask.error.unknown": "Un problème est survenu et la réponse n'a pas pu aboutir. Réessayez ; si cela continue, prévenez un administrateur.", // lang: fr-ok
   "ask.prepareMessage": "Prépare ma réponse pour {key}", // lang: fr-ok
-  "account.language": "Langue", // lang: fr-ok
-  "account.languageEn": "English", // lang: fr-ok
-  "account.languageFr": "Français", // lang: fr-ok
   "ask.decisionDraftKept": "Le brouillon n'a pas pu être écarté.", // lang: fr-ok
   "ask.following": "Une réponse arrive…", // lang: fr-ok
-  "ask.proposalWrite": "Je voudrais faire une modification", // lang: fr-ok
-  "ask.proposalStart": "Je voudrais lancer un travail", // lang: fr-ok
-  "ask.proposalSafe": "Rien ne change avant votre décision.", // lang: fr-ok
-  "ask.proposalStartNote": "Si vous confirmez, la tâche est créée en votre nom, à condition que vous puissiez en créer dans ce projet.", // lang: fr-ok
-  "ask.proposalDetails": "Détails", // lang: fr-ok
-  "ask.proposalConfirm": "Confirmer", // lang: fr-ok
-  "ask.proposalRefuse": "Refuser", // lang: fr-ok
-  "ask.proposalRefuseQuestion": "Refuser ? Rien n'est modifié.", // lang: fr-ok
-  "ask.proposalReason": "Pourquoi vous refusez", // lang: fr-ok
-  "ask.proposalRefused": "Refusé", // lang: fr-ok
-  "ask.startedTitle": "Lancé depuis cette conversation", // lang: fr-ok
   "ask.connectTitle": "Connectez votre compte {name}", // lang: fr-ok
-  "ask.connectBody": "{name} n'a pas été lu pour cette réponse : votre propre compte n'y est pas connecté, et rien n'est lu sous une autre identité.", // lang: fr-ok
+  "ask.connectBody":
+    "{name} n'a pas été lu pour cette réponse : votre propre compte n'y est pas connecté, et rien n'est lu sous une autre identité.", // lang: fr-ok
   "ask.connectAction": "Connecter {name}", // lang: fr-ok
-  "ask.stepNotConnected": "Lecture de {name} impossible : votre compte n'est pas connecté", // lang: fr-ok
+  "ask.stepNotConnected":
+    "Lecture de {name} impossible : votre compte n'est pas connecté", // lang: fr-ok
   "ask.conversation": "Conversation", // lang: fr-ok
+  "ask.discussions": "Vos discussions", // lang: fr-ok
+  "ask.search": "Chercher dans vos discussions", // lang: fr-ok
+  "ask.filters": "Filtrer les discussions", // lang: fr-ok
+  "ask.filter.all": "Toutes", // lang: fr-ok
+  "ask.filter.project": "Projets", // lang: fr-ok
+  "ask.filter.work_item": "Tickets", // lang: fr-ok
+  "ask.filter.needs_ok": "Attend votre accord", // lang: fr-ok
+  "ask.filter.pinned": "Épinglées", // lang: fr-ok
+  "ask.group.pinned": "Épinglées", // lang: fr-ok
+  "ask.group.today": "Aujourd'hui", // lang: fr-ok
+  "ask.group.week": "7 derniers jours", // lang: fr-ok
+  "ask.group.older": "Plus anciennes", // lang: fr-ok
+  "ask.noDiscussion": "Aucune discussion pour l'instant. Posez une question pour en démarrer une.", // lang: fr-ok
+  "ask.noMatch": "Aucune discussion ne correspond.", // lang: fr-ok
+  "ask.listFailed": "Vos discussions n'ont pas pu être chargées.", // lang: fr-ok
+  "ask.loadMore": "Afficher plus", // lang: fr-ok
+  "ask.needsOk": "Attend votre accord", // lang: fr-ok
+  "ask.kept": "Conservée {n} jours", // lang: fr-ok
+  "ask.pin": "Épingler", // lang: fr-ok
+  "ask.unpin": "Désépingler", // lang: fr-ok
+  "ask.rename": "Renommer", // lang: fr-ok
+  "ask.renameLabel": "Titre de la discussion", // lang: fr-ok
+  "ask.renameEmpty": "Un titre ne peut pas être vide.", // lang: fr-ok
+  "ask.renameFailed": "La discussion n'a pas pu être renommée.", // lang: fr-ok
+  "ask.save": "Enregistrer", // lang: fr-ok
+  "ask.cancel": "Annuler", // lang: fr-ok
+  "ask.delete": "Supprimer", // lang: fr-ok
+  "ask.deleteQuestion": "Supprimer cette discussion et ses fichiers ? C'est irréversible.", // lang: fr-ok
+  "ask.pickDiscussion": "Choisissez une discussion à gauche, ou démarrez-en une depuis un assistant.", // lang: fr-ok
+  "ask.assistants": "Assistants", // lang: fr-ok
   "ask.allConversations": "Toutes les conversations", // lang: fr-ok
   "ask.thisConversation": "cette conversation", // lang: fr-ok
   "ask.citations": "Citations", // lang: fr-ok
+  "ask.attach": "Joindre des fichiers", // lang: fr-ok
+  "ask.attachHint": "Déposez, collez ou joignez des fichiers : 10 Mo au plus chacun, 20 par discussion.", // lang: fr-ok
+  "ask.dropHere": "Déposez les fichiers pour les joindre", // lang: fr-ok
+  "ask.fileUploading": "Envoi…", // lang: fr-ok
+  "ask.fileReading": "Lecture…", // lang: fr-ok
+  "ask.fileReady": "Prêt", // lang: fr-ok
+  "ask.fileFailed": "Lecture impossible", // lang: fr-ok
+  "ask.fileFailedUpload": "L'envoi n'a pas abouti. Vérifiez votre connexion et réessayez.", // lang: fr-ok
+  "ask.fileFailedRead": "Le texte de ce fichier n'a pas pu être lu. Essayez un autre fichier.", // lang: fr-ok
+  "ask.fileRemove": "Retirer {name}", // lang: fr-ok
+  "ask.fileWait": "En attente des fichiers…", // lang: fr-ok
+  "ask.refuseType": "{name} : ce type de fichier ne peut pas être lu ici. Acceptés : {types} et d'autres.", // lang: fr-ok
+  "ask.refuseSize": "{name} : plus de {max} Mo.", // lang: fr-ok
+  "ask.refuseCount": "{name} : une discussion contient {max} fichiers au plus.", // lang: fr-ok
+  "ask.alsoAdd": "Ajouter aussi à {ticket}", // lang: fr-ok
+  "ask.alsoAddNote": "Une copie va au ticket, où son workflow la lit.", // lang: fr-ok
+  "ask.ticketAdded": "{n} ajouté(s) à {ticket}.", // lang: fr-ok
+  "ask.ticketSkipped": "{name} : non ajouté à {ticket}, son workflow n'accepte pas ce type de fichier.", // lang: fr-ok
+  "ask.ticketRefused": "Rien n'a été ajouté à {ticket}. {why}", // lang: fr-ok
   "next.dead.title": "Arrêté par une erreur", // lang: fr-ok
   "next.dead.detail": "Il ne bougera plus tant qu'il n'est pas relancé.", // lang: fr-ok
   "next.dead.detailIn":
@@ -141,6 +207,8 @@ export const fr: Messages = {
   "decision.approve": "Approuver", // lang: fr-ok
   "decision.sendBackReason": "Motif du renvoi", // lang: fr-ok
   "decision.sendBackPlaceholder": "Motif (en cas de renvoi)", // lang: fr-ok
+  "decision.giveUp": "Approuver, et abandonner le dossier", // lang: fr-ok
+  "decision.giveUpQuestion": "Abandonner ce dossier ? Il se termine sans son résultat et ne pourra pas reprendre.", // lang: fr-ok
   "decision.sendBack": "Renvoyer", // lang: fr-ok
   "decision.attest": "J'atteste : {text}", // lang: fr-ok
   "decision.done": "Fait", // lang: fr-ok
@@ -234,4 +302,200 @@ export const fr: Messages = {
   "askReach.adminOnly":
     "Seul un administrateur de l'organisation voit ce que Ask peut lire.", // lang: fr-ok
   "askReach.saveFailed": "Le changement a été refusé : {reason}", // lang: fr-ok
+  "proposal.safe": "Rien ne change avant votre confirmation.", // lang: fr-ok
+  "proposal.details": "Détails", // lang: fr-ok
+  "proposal.needsOk": "Votre accord est nécessaire", // lang: fr-ok
+  "proposal.confirm": "Confirmer", // lang: fr-ok
+  "proposal.cancel": "Annuler", // lang: fr-ok
+  "proposal.cancelWhy": "Pourquoi annulez-vous ?", // lang: fr-ok
+  "proposal.reasonNotNow": "Pas maintenant", // lang: fr-ok
+  "proposal.reasonWrongProject": "Mauvais projet", // lang: fr-ok
+  "proposal.reasonWrongDetails": "Détails incorrects", // lang: fr-ok
+  "proposal.reasonOther": "Autre…", // lang: fr-ok
+  "proposal.otherLabel": "Votre raison", // lang: fr-ok
+  "proposal.otherSend": "Annuler avec cette raison", // lang: fr-ok
+  "proposal.back": "La garder", // lang: fr-ok
+  "proposal.formLegend": "Vérifiez ou modifiez avant de confirmer", // lang: fr-ok
+  "proposal.titleField": "Titre", // lang: fr-ok
+  "proposal.restricted": "Restreint", // lang: fr-ok
+  "proposal.refused": "Refusé", // lang: fr-ok
+  "proposal.doneHeading": "Fait depuis cette conversation", // lang: fr-ok
+  "proposal.open": "Ouvrir", // lang: fr-ok
+  ...project,
+  ...workflow,
+  ...agents,
+  ...admin,
+  ...assistants,
+  ...partsA,
+  ...partsB,
+  ...shell,
+  ...lib,
 };
+
+/**
+ * Keys whose French is, on purpose, the same as the English (a product name, a code, a unit): the catalogue
+ * test refuses any other key left in English.
+ */
+export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
+  "admin.accounts.forge",
+  "admin.accounts.instance",
+  "admin.audit.action",
+  "admin.calls.arguments",
+  "admin.ceilingForm.budgets",
+  "admin.ceilingForm.unit.min",
+  "admin.connectors.plugins",
+  "admin.connectors.type",
+  "admin.egress.mode",
+  "admin.egress.ports",
+  "admin.gateway.audience",
+  "admin.gateway.secret",
+  "admin.gatewayKeys.active",
+  "admin.groups.description",
+  "admin.layout.title",
+  "admin.openTokens.actions",
+  "admin.organisation.title",
+  "admin.outposts.instances",
+  "admin.refusal.alias",
+  "admin.refusal.code",
+  "agents.builder.minutes",
+  "agents.builder.runtime.code",
+  "agents.builtin.prompt",
+  "agents.catalogue.agent",
+  "agents.common.actions",
+  "agents.common.description",
+  "agents.composition.budget",
+  "agents.composition.documentsMany",
+  "agents.composition.documentsOne",
+  "agents.composition.missing.extensions",
+  "agents.composition.organisation",
+  "agents.credentials.type",
+  "agents.definition.backend",
+  "agents.definition.version",
+  "agents.history.message",
+  "agents.page.title",
+  "agents.runtimeForm.image",
+  "agents.runtimeForm.port",
+  "agents.runtimeForm.source",
+  "agents.runtimeForm.zip",
+  "agents.scope.org",
+  "agents.skills.archive",
+  "agents.toolSource.catalogue",
+  "agents.toolSource.extensions",
+  "agents.toolSource.web",
+  "askNotes.counter",
+  "askReach.base",
+  "lib.format.hours",
+  "lib.format.minutes",
+  "lib.format.seconds",
+  "assistants.a2a.workflow",
+  "assistants.catalogue.count",
+  "assistants.common.assistants",
+  "assistants.connectors.actions",
+  "assistants.connectors.organisation",
+  "assistants.connectors.scopeOrg",
+  "assistants.connectors.secretsMany",
+  "assistants.connectors.secretsOne",
+  "assistants.conversations.title",
+  "assistants.detail.agent",
+  "assistants.detail.assertions",
+  "assistants.detail.candidateEyebrow",
+  "assistants.detail.eyebrow",
+  "assistants.detail.updateEyebrow",
+  "assistants.embed.conversation",
+  "assistants.embed.message",
+  "assistants.events.url",
+  "assistants.events.version",
+  "assistants.install.assistant",
+  "assistants.install.plugin",
+  "assistants.install.stable",
+  "assistants.mcp.licence",
+  "assistants.panel.agents",
+  "assistants.panel.client",
+  "assistants.panel.clients",
+  "assistants.plugins.index",
+  "assistants.plugins.instance",
+  "assistants.plugins.instancesMany",
+  "assistants.plugins.instancesOne",
+  "assistants.plugins.source",
+  "assistants.plugins.sources",
+  "assistants.plugins.title",
+  "assistants.plugins.version",
+  "assistants.tasks.cron",
+  "assistants.workspace.tabSources",
+  "partsA.artifacts.sarif.message",
+  "partsA.common.agent",
+  "partsA.contextReduction.compression",
+  "partsA.edition.documentation",
+  "partsA.edition.licence",
+  "partsA.edition.version",
+  "partsA.evalMatrix.backend",
+  "partsA.githubRepo.public",
+  "partsA.glossary.agent.term",
+  "partsA.glossary.client.term",
+  "partsA.knowledgeBase.document",
+  "partsA.knowledgeBase.documents",
+  "partsA.knowledgeIndex.title",
+  "partsA.knowledgeSources.documents",
+  "partsA.knowledgeSources.kind.sharepoint",
+  "partsA.knowledgeSources.title",
+  "partsB.markdownView.source",
+  "partsB.memberProfile.administration",
+  "partsB.memberProfile.col.action",
+  "partsB.modelCatalogue.refusedAgent",
+  "partsB.modelCatalogue.via",
+  "partsB.modelCatalogue.vision",
+  "partsB.orgSwitcher.organisation",
+  "partsB.runScripts.script",
+  "partsB.runScripts.scriptWord",
+  "partsB.runScripts.scriptsMany",
+  "partsB.runScripts.scriptsOne",
+  "project.groups.a2a",
+  "project.groups.agents",
+  "project.groups.notifications",
+  "project.home.total",
+  "project.notifications.title",
+  "project.workflow.yaml",
+  "project.yaml.validation",
+  "shell.accountPage.organisations",
+  "shell.activity.agent",
+  "shell.activity.assistant",
+  "shell.common.organisation",
+  "shell.common.sessions",
+  "shell.common.workflow",
+  "shell.device.code",
+  "shell.home.eyebrow",
+  "shell.knowledge.base",
+  "shell.knowledge.descIndex",
+  "shell.knowledge.documents",
+  "shell.memories.descriptionLabel",
+  "shell.nav.actions",
+  "shell.nav.agents",
+  "shell.nav.ask",
+  "shell.nav.assistants",
+  "shell.nav.groupAdministration",
+  "shell.nav.groupOrganisation",
+  "shell.nav.workflows",
+  "shell.spend.doorScript",
+  "shell.title.action",
+  "shell.topNav.menu",
+  "workflow.activity.hours",
+  "workflow.activity.minutes",
+  "workflow.actors.agent",
+  "workflow.artifacts.type",
+  "workflow.fields.typeDate",
+  "workflow.inDoubt.arguments",
+  "workflow.journeyMap.legendAgent",
+  "workflow.journeyMap.pause",
+  "workflow.map.kindAgent",
+  "workflow.newItem.description",
+  "workflow.newItem.workflow",
+  "workflow.panels.actorAgent",
+  "workflow.panels.transition",
+  "workflow.panels.transitionId",
+  "workflow.settings.description",
+  "workflow.settings.title",
+  "workflow.stepPanel.kindAgent",
+  "workflow.stepPanel.tests",
+  "workflow.stepPanel.transition",
+  "workflow.transition.justification",
+]);

@@ -2040,7 +2040,7 @@ How people sign in to the instance is on **Administration → Identity** (below)
   this project allows"), checked before the platform switch; an empty list restricts nothing. The
   deployment's list (`TRANIBOR_ALLOWED_AGENT_BACKENDS`, chart `global.agents.defaultBackend` and
   `allowedBackends`) only seeds new projects and the readiness check: it does not restrict existing ones. A runtime that fixes its own backend (`code`,
-  `prompt`, `hosted`, remote `a2a`) is not concerned. The runner image installs `claude-code`, `gemini-cli` and `opencode`.
+  `prompt`, `hosted`, remote `a2a`) is not concerned. The runner image installs `claude-code`, `codex`, `gemini-cli`, `goose` and `opencode` (not `copilot-cli`).
   Two of them are held to a model family, a hard constraint no `allow_unvalidated` lifts: `claude-code`
   takes Claude models only, `gemini-cli` Gemini models only. A stage that pairs one with another family is
   refused when its model is resolved ("the backend `gemini-cli` only accepts gemini models (got …)", with the
@@ -2791,7 +2791,7 @@ scope:
   deny_paths: [".tranibor/**", ".choregos/**", ".github/workflows/**", "charts/**"]   # never written, whatever the scope
 sandbox:
   unknown_requests: reject      # refuse what the runner cannot classify (default: allow + journal)
-  prompt_injection: block       # warn (default) journals; block stops the stage before any run
+  prompt_injection: block       # block (the default) stops the stage before any run; warn journals
   llm_security_analyzer: true   # the gateway masks secrets in what goes to the model (ADR 0084)
   suspend_max_hours: 24         # agent_sandbox only: how long a sandbox waits for an answer; 0 = never
 delivery:                       # the software-delivery plugin's section (ADR 0181 C2)

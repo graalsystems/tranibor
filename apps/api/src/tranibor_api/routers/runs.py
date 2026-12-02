@@ -41,6 +41,7 @@ from ..services import run_dto, tool_connectors_of
 from ..services.context_breakdown import MEASURED_BACKENDS, breakdown_of
 from ..services.model_catalogue import max_input_tokens_of
 from ..services.run_cancel import cancel_run_now
+from ..services.step_models import configured_effort_of
 
 router = APIRouter(tags=["runs"])
 
@@ -91,7 +92,9 @@ async def list_runs(id: str, session: Db, principal: Me, page: Pagination) -> Ru
 @router.get("/runs/{id}", response_model=RunDto, operation_id="getRun")
 async def get_run(id: str, session: Db, principal: Me) -> RunDto:
     run, project = await _run(session, id, principal)
-    return run_dto(run, project.slug, await tool_connectors_of(session, run, project))
+    dto = run_dto(run, project.slug, await tool_connectors_of(session, run, project))
+    dto.configured_effort = await configured_effort_of(session, run, project.org_id)
+    return dto
 
 
 @router.post(

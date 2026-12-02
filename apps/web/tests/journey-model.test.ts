@@ -183,3 +183,34 @@ describe("a parked work item is resumed (#313)", () => {
     expect(parked(undefined)).toBe(false);
   });
 });
+
+describe("the step cards never touch (S91-24)", () => {
+  const CARD = 10; // the gap the map keeps between two cards: CARD_GAP in journey-map.tsx
+
+  it.each([1280, 1100, 760, 340])("at %i px: two neighbours on a row are a card and a gap apart, whatever the width", (width) => {
+    const model = buildModel(journeyInProgress(Date.now()));
+    const placement = place(model, width);
+    const byRow = new Map<number, number[]>();
+    for (const step of model.steps) {
+      const at = placement.steps.get(step.id)!;
+      byRow.set(at.y, [...(byRow.get(at.y) ?? []), at.x]);
+    }
+    for (const xs of byRow.values()) {
+      const sorted = [...xs].sort((a, b) => a - b);
+      for (let i = 1; i < sorted.length; i += 1) expect(sorted[i]! - sorted[i - 1]!).toBeGreaterThanOrEqual(placement.pitch - 0.001);
+    }
+    expect(placement.pitch - CARD).toBeGreaterThan(80);
+  });
+
+  it("a detour hangs below the card of the step that sends there, not under its circle", () => {
+    const model = buildModel(journeyInProgress(Date.now()));
+    const placement = place(model, 1280);
+    expect(model.detours.length).toBeGreaterThan(0);
+    for (const detour of model.detours) {
+      const source = placement.steps.get(detour.sources[0]!)!;
+      const at = placement.steps.get(detour.step.id)!;
+      // The card starts 19 px under its circle and runs about 130 px: the detour's circle clears it.
+      expect(at.y - source.y).toBeGreaterThanOrEqual(150);
+    }
+  });
+});
