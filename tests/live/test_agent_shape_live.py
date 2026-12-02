@@ -13,7 +13,7 @@ credentialed MCP server, pass the project's checks (which run in the agent's con
     TRANIBOR_LIVE_RUNNER_IMAGE=<registry>/tranibor-runner:<version> \\
     uv run pytest tests/live/test_agent_shape_live.py -m live -rs
 
-Optional: `TRANIBOR_LIVE_SHAPE_MODEL` (default `choregos-claude-haiku`, the cheapest model of the dev
+Optional: `TRANIBOR_LIVE_SHAPE_MODEL` (default `tranibor-claude-haiku`, the cheapest model of the dev
 gateway's live-tests key), `TRANIBOR_LIVE_SHAPE_RESULTS` (a directory that keeps each harness's JSON
 report), `TRANIBOR_LIVE_SHAPE_LAUNCH_ENV` (a JSON object added to the step's `agent.launch.env`, to try
 a harness's setting without changing its backend), `TRANIBOR_LIVE_SHAPE_PROVIDER_MODEL` (the model behind
@@ -100,7 +100,7 @@ def gateway() -> Gateway:
     if docker("image", "inspect", image, check=False) == "[]":
         docker("pull", "--quiet", image, timeout=1800)
     return Gateway(
-        {**env, "image": image, "model": os.environ.get("TRANIBOR_LIVE_SHAPE_MODEL", "choregos-claude-haiku")}
+        {**env, "image": image, "model": os.environ.get("TRANIBOR_LIVE_SHAPE_MODEL", "tranibor-claude-haiku")}
     )
 
 
@@ -197,7 +197,7 @@ def pod(gateway: Gateway, results: Path) -> Iterator[dict[str, str]]:
 def harnesses() -> list[Any]:
     """The three harnesses; `gemini-cli` only on a Gemini model, the one family the platform gives it
     (#1990: on another, LiteLLM's Gemini adapter gives two calls of one tool the same id)."""
-    model = os.environ.get("TRANIBOR_LIVE_SHAPE_MODEL", "choregos-claude-haiku")
+    model = os.environ.get("TRANIBOR_LIVE_SHAPE_MODEL", "tranibor-claude-haiku")
     gemini = pytest.mark.skipif(
         "gemini" not in model.lower(),
         reason="#1990: gemini-cli is refused on a model that is not Gemini (BACKEND_MODEL_CONSTRAINTS)",

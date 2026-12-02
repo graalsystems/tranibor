@@ -64,6 +64,10 @@ const nextConfig = {
       { source: "/p/:slug/proposals/:id", destination: "/p/:slug/actions/:id", permanent: true },
       // The decisions box became the inbox (S23-02): tickets AND actions that wait for someone.
       { source: "/approvals", destination: "/inbox", permanent: true },
+      // The discussions are Ask's left column now (S63-55): the old list and a conversation's page lead to
+      // it, the id and the query (`?assistant=org/slug`) kept.
+      { source: "/conversations", destination: "/ask", permanent: true },
+      { source: "/conversations/:id", destination: "/ask/:id", permanent: true },
       // The workflow catalogue is the workflow library (S55-04): the word read as French.
       { source: "/p/:slug/workflows/catalogue", destination: "/p/:slug/workflows/library", permanent: true },
       // The organisation's catalogues followed (S55-15): MCP servers, connector types, plugins and the
