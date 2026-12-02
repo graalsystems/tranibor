@@ -804,6 +804,7 @@
 1	packages/core/src/tranibor_core/skill_catalogue/schema.json
 5	packages/core/src/tranibor_core/telemetry.py
 1	packages/core/src/tranibor_core/tool_scripts_switch.py
+67	packages/core/tests/fixtures/agent_tree/claude-code-recorded.json
 1	packages/core/tests/fixtures/agent_tree/claude-code-subagent.json
 58	packages/core/tests/fixtures/agent_tree/opencode-task.json
 1	packages/core/tests/test_access.py
@@ -1133,7 +1134,7 @@
 1	tests/licences/test_mcp_gateway_boundary.py
 9	tests/licences/test_no_operator_in_core.py
 2	tests/licences/test_no_varga.py
-3	tests/live/agent_shape/runner_side.py
+2	tests/live/agent_shape/runner_side.py
 4	tests/live/decisions/compose.yaml
 4	tests/live/decisions/litellm.yaml
 4	tests/live/model/compose.yaml
@@ -1142,7 +1143,7 @@
 1	tests/live/otel/litellm.yaml
 6	tests/live/test_aca_live.py
 1	tests/live/test_aca_two_containers_live.py
-4	tests/live/test_agent_shape_live.py
+1	tests/live/test_agent_shape_live.py
 1	tests/live/test_ecphoria_live.py
 6	tests/live/test_gitlab_live.py
 1	tests/live/test_injection_classifier_live.py

@@ -335,12 +335,14 @@ async def mint_key(
         "session_id": record.id,
         "user": record.user_id,
     }
-    if policy.sandbox.llm_security_analyzer:
+    from tranibor_adapters.base import llm_guard_plan
+
+    mask, unguarded = llm_guard_plan(policy.sandbox, gateway)
+    if mask:
         # The gateway's guard masks secrets for this key, as for a run's (ADR 0084).
-        from tranibor_adapters.base import llm_guard_refusal
         from tranibor_core.llm_guardrail import GUARD_METADATA_KEY, GUARD_REDACT
 
-        if (unguarded := llm_guard_refusal(gateway)) is not None:
+        if unguarded is not None:
             raise unprocessable(
                 unguarded, [{"loc": ["policy", "sandbox", "llm_security_analyzer"], "msg": unguarded}]
             )

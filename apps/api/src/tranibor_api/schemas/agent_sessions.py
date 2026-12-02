@@ -222,6 +222,24 @@ class ConversationSummary(Dto):
     effort: Effort | None = None
     created_at: datetime
     last_activity_at: datetime
+    #: Kept at the top of the person's list (S63-55).
+    pinned: bool = False
+    #: An action this conversation proposed waits for the person's Confirm or Cancel (`pending_proposals`).
+    needs_ok: bool = False
+    #: Whole days before the retention loop erases the discussion, counted from its last turn; null before it
+    #: has a date. `retention_days` is the policy it was counted with.
+    retention_days_left: int | None = None
+    retention_days: int | None = None
+
+
+class ConversationUpdate(Dto):
+    """What a person changes of their own discussion (S63-55): its title and whether it is pinned; and its
+    reasoning effort (S91-15, ADR 0255), from the next turn on. An effort sent as `null` goes back to the
+    agent version's; one left out is untouched."""
+
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    pinned: bool | None = None
+    effort: Effort | None = None
 
 
 class ConversationMessage(Dto):
@@ -273,13 +291,6 @@ class ConversationMessageCreate(Dto):
     #: one's name, title and outline, never its bytes (S63-69, ADR 0237). Additive and optional.
     files: list[str] | None = Field(default=None, max_length=20)
     #: Sets the conversation's reasoning effort from this turn on (ADR 0255); absent leaves it as it is.
-    effort: Effort | None = None
-
-
-class ConversationUpdate(Dto):
-    """What a person changes in a conversation of theirs (S91-15, ADR 0255): its reasoning effort, from the
-    next turn on. `null` goes back to the agent version's."""
-
     effort: Effort | None = None
 
 

@@ -11,6 +11,7 @@ import { CrossBackendCard } from "@/components/cross-backend-card";
 import { CostGraph } from "@/components/cost-graph";
 import { TokensAndCostPanel } from "@/components/spend/tokens-panel";
 import type { DoraMetric } from "@/lib/types";
+import { DiscussionsAbout } from "@/components/ask/discussions-about";
 import { GettingStarted } from "@/components/getting-started";
 import { Card, CostChip, Empty, ErrorNote, ReadState, Label, Stat, StateBadge } from "@/components/ui";
 import { Activity, GitMerge, Timer, TrainFront, Wallet } from "lucide-react";
@@ -210,6 +211,8 @@ export default function ProjectOverview({ params }: { params: Promise<{ slug: st
           )}
         </div>
       </Card>
+
+      <DiscussionsAbout focus={{ kind: "project", ref: slug }} />
     </div>
   );
 }

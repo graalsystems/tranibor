@@ -491,7 +491,7 @@ export type Finding = {
 /** A person's decision, routed to a WorkflowInterpreter (console, board, comment, Slack, CLI). */
 export type HumanDecision = {
   request_id?: string | null;
-  kind: "approval" | "question" | "scope_change" | "task";
+  kind: "approval" | "question" | "scope_change" | "task" | "capability";
   approved?: boolean | null;
   answer?: string | null;
   granted_paths?: Array<string>;
@@ -1146,6 +1146,14 @@ export type Plugin = {
   };
 };
 
+export type PolicyPermissionRule = string | {
+  match: string;
+  /** A JSON Schema (draft 2020-12, no reference, 8 KiB) on the call's arguments, with ADR 0250's semantics */
+  when: {
+    [key: string]: unknown;
+  };
+};
+
 export type PolicyApprovalRule = {
   required: "always" | "never" | "by_size" | "by_risk";
   group?: string;
@@ -1324,6 +1332,35 @@ export type Policy = {
     cross_backend?: boolean;
     require_human_for_risk?: Array<"low" | "medium" | "high" | "critical">;
   };
+  /** Rules a person can read (ADR 0257): deny over ask over allow; `default` is what a call matching none gets. Refused when written: a malformed rule, an `ask` on shell/read/egress/model, an `allow` under `default: allow`, a rule written twice. */
+  permissions?: {
+    deny?: Array<PolicyPermissionRule>;
+    ask?: Array<PolicyPermissionRule>;
+    allow?: Array<PolicyPermissionRule>;
+    default?: "allow" | "ask" | "deny";
+  } | null;
+  /** Content guardrails as floors a lower level only raises (ADR 0257 §7). `injection` and `secrets` are the readable names of `sandbox.prompt_injection` and `sandbox.llm_security_analyzer`. */
+  content?: {
+    injection?: "ignore" | "warn" | "block" | null;
+    secrets?: "off" | "mask" | null;
+    pii?: {
+      mode?: "off" | "mask" | "block";
+      types?: Array<"email" | "phone" | "iban" | "card" | "national_id" | "address" | "name">;
+    } | null;
+    moderation?: {
+      mode?: "off" | "warn" | "block";
+      categories?: Array<string>;
+      threshold?: number;
+    } | null;
+    denied_topics?: {
+      mode?: "off" | "warn" | "block";
+      topics?: Array<string>;
+    } | null;
+    grounding?: {
+      mode?: "off" | "warn" | "block";
+      min_score?: number;
+    } | null;
+  } | null;
   /** The built-in web_search tool (ADR 0083): a project can only narrow the organisation's ceiling, which opens it. */
   web_search?: {
     mode?: "allow" | "deny";

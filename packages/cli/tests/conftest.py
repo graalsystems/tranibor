@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +13,27 @@ try:  # pytest-textual-snapshot 1.0 names the extension `_file_extension`; syrup
     from pytest_textual_snapshot import SVGImageExtension
 
     SVGImageExtension.file_extension = "svg"
+
+    # Rich prefixes every class and id of an exported SVG with `terminal-<adler32 of the drawn segments>`:
+    # a number that moves with state no eye can see (style metadata, an offset), so two renders that look
+    # the same carried two ids and a snapshot written on one commit failed on the next. Both sides of the
+    # comparison drop the number: what a snapshot pins is the picture.
+    _SVG_ID = re.compile(r"terminal-\d+-")
+
+    def _without_the_id(text: Any) -> Any:
+        return _SVG_ID.sub("terminal-", text) if isinstance(text, str) else text
+
+    _serialize = SVGImageExtension.serialize
+    _read = SVGImageExtension.read_snapshot_data_from_location
+
+    def _serialize_without_the_id(self: Any, data: Any, **kwargs: Any) -> Any:
+        return _without_the_id(_serialize(self, data, **kwargs))
+
+    def _read_without_the_id(self: Any, **kwargs: Any) -> Any:
+        return _without_the_id(_read(self, **kwargs))
+
+    SVGImageExtension.serialize = _serialize_without_the_id
+    SVGImageExtension.read_snapshot_data_from_location = _read_without_the_id
 except ImportError:  # the plugin is a test dependency of the workspace's snapshots only
     pass
 

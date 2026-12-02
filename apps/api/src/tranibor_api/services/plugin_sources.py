@@ -38,7 +38,7 @@ import tarfile
 import tempfile
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -357,6 +357,7 @@ async def list_sources(
             "trust": source.trust.as_dict(),
             "plugins": [],
             "error": None,
+            "approval": {"single": [str(entry) for entry in source.approval_single]},
         }
         try:
             entry["plugins"] = listing(await read_index(source, config, backend), core)
@@ -378,19 +379,32 @@ class PluginGate:
     reasons: tuple[str, ...] = ()
     #: each skill's assessment, by its path in the plugin; a `high` one needs the second approval
     skills: dict[str, Assessment] = field(default_factory=dict)
+    #: the server reasons the operator's `approval.single` waived for this release (ADR 0231 option A):
+    #: they would be in `reasons` without it, and they are what `plugin.approval.waived` records
+    waived: tuple[str, ...] = ()
+    #: the source's signer and the source, when something was waived
+    waived_for: tuple[str, str] | None = None
 
     @property
     def needs_second_approval(self) -> bool:
         return bool(self.reasons)
 
+    def without_waiver(self) -> PluginGate:
+        """The gate as it is for a caller that may not use the waiver (not a person's session)."""
+        return PluginGate((*self.waived, *self.reasons), self.skills)
 
-def assess_plugin(plugin: Plugin) -> PluginGate:
+
+def assess_plugin(plugin: Plugin, *, single: bool = False) -> PluginGate:
     """A second administrator approves a plugin that brings a server, or a skill the gate rates `high`
-    (ADR 0050: what a single administrator may not let in alone). Every reason is listed."""
-    reasons = [
+    (ADR 0050: what a single administrator may not let in alone). Every reason is listed.
+
+    `single` (ADR 0231 option A, decided by `fetch_plugin`): the operator listed this release of a signed
+    OCI source, so the *server* reasons are waived (kept in `waived`); a high-risk skill still counts."""
+    server_reasons = [
         f"it brings the server `{name}` ({server.get('image', '')})"
         for name, server in sorted(plugin.servers.items())
     ]
+    reasons = [] if single else list(server_reasons)
     skills: dict[str, Assessment] = {}
     for ref in plugin.manifest["contents"].get("skills", []):
         directory = plugin.root / ref
@@ -403,7 +417,7 @@ def assess_plugin(plugin: Plugin) -> PluginGate:
         if assessment.risk == "high":
             why = sorted({f.code for f in assessment.findings if raises_to_high(f)})
             reasons.append(f"its skill `{ref}` is high risk ({', '.join(why)})")
-    return PluginGate(tuple(reasons), skills)
+    return PluginGate(tuple(reasons), skills, tuple(server_reasons) if single else ())
 
 
 # ───────────────────────────── fetching ─────────────────────────────
@@ -583,7 +597,17 @@ async def fetch_plugin(
             digest=release.digest,
             signature=signature,
         )
-        yield FetchedPlugin(declared, release, plugin, signature, assess_plugin(plugin))
+        # ADR 0231 option A: only a signed OCI release of a plugin the operator listed (never an offline
+        # plugin or a git release, which `_fetch_oci` is the only path to a verified signature for).
+        single = (
+            release.oci is not None
+            and not declared.offline
+            and declared.lets_one_administrator_install(plugin.name, plugin.version)
+        )
+        gate = assess_plugin(plugin, single=single)
+        if gate.waived:
+            gate = replace(gate, waived_for=(declared.name, signature))
+        yield FetchedPlugin(declared, release, plugin, signature, gate)
 
 
 __all__ = [

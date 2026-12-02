@@ -40,9 +40,10 @@ so bound it there.
 Chart (`global.gateway.type: openai-compatible`) or Connectors, **Gateway**: `base_url`, optional `headers`
 and `timeout_s`, then `api_key` and `run_key` in their password fields.
 
-With `sandbox.llm_security_analyzer` in the project's policy (the `team` and `regulated` presets), this
-gateway is refused: it has no guard to mask secrets on the LLM path. Use the LiteLLM gateway,
-or turn the flag off in the policy.
+Secret masking (`sandbox.llm_security_analyzer`) is on by default, and this gateway has no guard to
+mask secrets on the LLM path: a project that did not write the flag runs unmasked, with a warning in the
+orchestrator's log; a project whose policy writes `llm_security_analyzer: true` is refused. Use the
+LiteLLM gateway to mask.
 
 ## Test it
 
