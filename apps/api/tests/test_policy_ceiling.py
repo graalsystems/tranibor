@@ -155,3 +155,28 @@ async def test_the_diff_caps_are_the_ceiling_s_delivery_section(
     assert (
         "delivery.scope.max_diff_files: 50 exceeds the organisation's ceiling of 10" in wider.json()["detail"]
     )
+
+
+async def test_the_ceiling_guardrails_hold_where_the_run_reads_the_policy(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    """S91-19: a policy that loosens the run protections runs brought back to the floor (ADR 0257 §6)."""
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.definitions import effective_policy
+
+    loose = """apiVersion: tranibor/v1
+kind: Policy
+metadata: { name: loose, version: 1 }
+sandbox:
+  prompt_injection: ignore
+  llm_security_analyzer: false
+"""
+    assert (
+        await client.put(f"/api/v1/projects/{project['id']}/policy", json={"yaml": loose})
+    ).status_code == 200
+    ceiling = {"guardrails": {"prompt_injection": "block", "secret_masking": "required"}}
+    assert (await _ceiling(client, ceiling)).status_code == 200
+    async with session_scope() as session:
+        policy = await effective_policy(session, project["id"])
+    assert policy.sandbox.prompt_injection == "block"
+    assert policy.sandbox.llm_security_analyzer is True

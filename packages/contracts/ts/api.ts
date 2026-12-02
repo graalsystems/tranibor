@@ -1417,6 +1417,14 @@ export type ProcessStep = {
   role?: string | null;
   /** The model or profile of an agent actor, as written (`profile:standard`); the catalogue entry of a decision actor (`platform/decide`). */
   model?: string | null;
+  /** The reasoning effort an agent step writes (ADR 0255); null when it leaves the agent version's */
+  effort?: Effort | null;
+  /** S91-16, on the project's validation only: the model an agent step runs with, the actor's own when it names one, else its agent version's; null when neither is known. */
+  resolved_model?: string | null;
+  /** S91-16, on the project's validation only: the provider of `resolved_model`, from the organisation's catalogue, else the prefix of its name. */
+  provider?: string | null;
+  /** S91-16, on the project's validation only: the step's effort, else the agent version's (ADR 0255). */
+  resolved_effort?: Effort | null;
   /** The group of a human actor. */
   group?: string | null;
   /** The person a human actor names, by e-mail (ADR 0153): asked first, before the group. */
@@ -6278,6 +6286,10 @@ export type Run = RunSummary & {
   agent_version?: number | null;
   /** The work item's initiator, copied at stage start (ADR 0077). */
   initiated_by?: string | null;
+  /** The effort the run was applied with (S91-24); null for a run that began before it was recorded. */
+  effort?: "auto" | "low" | "medium" | "high" | "max" | null;
+  /** The effort the agent version is configured with (S91-21). The step's own effort is not kept on the run, so this is not always what ran. */
+  configured_effort?: "auto" | "low" | "medium" | "high" | "max" | null;
   /** The organisation connectors this run's agent may call through the broker, and the account each one calls with (ADR 0107): resolved by the API, so a member who cannot read the organisation's connectors still sees them. */
   tool_connectors?: Array<ToolConnector>;
 };
