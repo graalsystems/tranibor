@@ -1474,6 +1474,8 @@ export type AgentBudget = {
 export type AgentSpec = {
   instructions?: string;
   model?: string | null;
+  /** How hard the model thinks (ADR 0255); a workflow step's own `effort` wins over it. Absent means `auto` and is left out of the stored spec. */
+  effort?: Effort | null;
   /** the ACP coding agent that carries the version; set only with an `acp` runtime (or none) */
   backend?: string | null;
   /** How the version runs (ADR 0063). Absent means an `acp` runtime, the coding agent named by `backend`. `a2a` is a remote agent (ADR 0062). `prompt`, `voice` and `hosted` are ADR 0080's: instructions and tools with no code, the same spoken, and the agent's own container serving Foundry's hosted contract. */
@@ -1796,6 +1798,9 @@ export type AgentSession = {
   events?: Array<AgentSessionEvent>;
 };
 
+/** How hard a model thinks before it answers (ADR 0255): the platform's scale, never a provider's parameter, which the gateway call derives. `auto` (what an absent value means) sends nothing and leaves the choice to the model. A model that cannot reason is warned about when written and runs at `auto`, recorded. */
+export type Effort = "auto" | "low" | "medium" | "high" | "max";
+
 /** A row of the caller's conversations (ADR 0134). `idle` is inactive past its `idle_close_minutes`: a new message reopens it. */
 export type ConversationSummary = {
   id: string;
@@ -1821,6 +1826,8 @@ export type ConversationSummary = {
   cost_usd: number;
   /** the conversation's own cap */
   max_usd?: number | null;
+  /** ADR 0255: the conversation's reasoning effort, over the agent version's, for this conversation only; null: the version's */
+  effort?: Effort | null;
   created_at: string;
   last_activity_at: string;
 };
@@ -1865,6 +1872,8 @@ export type ConversationPage = {
 export type ConversationMessageCreate = {
   input: string;
   stream?: boolean;
+  /** ADR 0255: sets the conversation's reasoning effort from this turn on; absent leaves it as it is */
+  effort?: Effort | null;
   /** S63-52: opt in to the `step`, `source` and `proposal` events of the stream. Absent: the stream carries none of them. */
   events?: Array<"steps" | "sources" | "proposals"> | null;
   /** S63-54: Retry and Edit last. The conversation is cut back to its last message of the person before the turn and `input` replaces it; the journal and the ledger keep the replaced turn. 409 while a turn runs, and when no message of the person is left to replace. */
