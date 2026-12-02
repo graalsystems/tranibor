@@ -24,7 +24,15 @@ try:  # pytest-textual-snapshot 1.0 names the extension `_file_extension`; syrup
         return _SVG_ID.sub("terminal-", text) if isinstance(text, str) else text
 
     _serialize = SVGImageExtension.serialize
-    _read = SVGImageExtension.read_snapshot_data_from_location
+    # syrupy 5 names the reader `read_snapshot_data_from_location`, syrupy 4 (under pytest-textual-snapshot
+    # 1.1.0, the version the lock holds since #2592) `_read_snapshot_data_from_location`: patch whichever
+    # this environment has, or the conftest fails to load and takes the whole CLI suite with it.
+    _READER = next(
+        name
+        for name in ("read_snapshot_data_from_location", "_read_snapshot_data_from_location")
+        if hasattr(SVGImageExtension, name)
+    )
+    _read = getattr(SVGImageExtension, _READER)
 
     def _serialize_without_the_id(self: Any, data: Any, **kwargs: Any) -> Any:
         return _without_the_id(_serialize(self, data, **kwargs))
@@ -33,7 +41,7 @@ try:  # pytest-textual-snapshot 1.0 names the extension `_file_extension`; syrup
         return _without_the_id(_read(self, **kwargs))
 
     SVGImageExtension.serialize = _serialize_without_the_id
-    SVGImageExtension.read_snapshot_data_from_location = _read_without_the_id
+    setattr(SVGImageExtension, _READER, _read_without_the_id)
 except ImportError:  # the plugin is a test dependency of the workspace's snapshots only
     pass
 
