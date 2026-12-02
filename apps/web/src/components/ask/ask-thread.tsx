@@ -1,34 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { MarkdownView } from "@/components/markdown-view";
-import { Alert, Badge, Card, ErrorNote, buttonClasses } from "@/components/ui";
-import { citationsOf, connectLinksOf, type ConnectLink } from "@/lib/assistants";
+import { Badge, Card, ErrorNote } from "@/components/ui";
+import { citationsOf, connectLinksOf, connectLinksOfSteps } from "@/lib/assistants";
 import type { Conversation, ConversationMessage } from "@/lib/assistants-api";
 import { useMessages } from "@/lib/i18n";
 import { Composer } from "./composer";
+import { PrepareAnswer } from "./prepare-answer";
+import { DecisionInline } from "./decision-inline";
+import { ConnectCards, withoutLinks } from "./connect-card";
 import { CopyButton, EditButton, Feedback, RetryButton } from "./message-actions";
 import { ReachLine, SourceList } from "./source-list";
 import { StepList } from "./step-list";
 import { useAutoScroll } from "./use-auto-scroll";
 import { isHeld, useTurn } from "./use-turn";
 
-function ConnectLinks({ links }: { links: ConnectLink[] }) {
-  const { t } = useMessages();
-  if (links.length === 0) return null;
-  return (
-    <div className="space-y-1">
-      {links.map((link) => (
-        <Alert key={link.href} tone="warn" title={t("ask.accountMissing")}>
-          <Link href={link.href} className={buttonClasses("secondary", "sm")}>
-            {t("ask.connectAccount", { name: link.connector })}
-          </Link>
-        </Alert>
-      ))}
-    </div>
-  );
+/** The accounts an answer says it could not use: the steps that failed for it, then any link in its text. */
+function answerLinks(message: ConversationMessage) {
+  const fromSteps = connectLinksOfSteps(message.steps ?? []);
+  return [...fromSteps, ...withoutLinks(connectLinksOf(message.content), fromSteps)];
 }
 
 /** One answer: its steps, its text with numbered sources, the sources, its citations and its actions. */
@@ -37,11 +29,13 @@ function Answer({
   index,
   conversation,
   retry,
+  prepare,
 }: {
   message: ConversationMessage;
   index: number;
   conversation: string;
   retry?: () => void;
+  prepare?: (key: string) => void;
 }) {
   const { t } = useMessages();
   const sources = message.sources ?? [];
@@ -53,6 +47,9 @@ function Answer({
       <MarkdownView text={message.content} sources={sources} idPrefix={prefix} sourceLabel={(n) => t("ask.sourceN", { n })} links="safe" />
       <SourceList sources={sources} idPrefix={prefix} />
       <ReachLine reach={message.reach} />
+      {(message.decisions ?? []).map((d) => (
+        <DecisionInline key={d.request} itemId={d.work_item} requestId={d.request} onPrepare={prepare} />
+      ))}
       {citations.length > 0 && (
         <ul className="flex flex-wrap gap-2" aria-label={t("ask.citations")}>
           {citations.map((c) => (
@@ -64,7 +61,7 @@ function Answer({
           ))}
         </ul>
       )}
-      <ConnectLinks links={connectLinksOf(message.content)} />
+      <ConnectCards links={answerLinks(message)} />
       <div className="flex flex-wrap items-center gap-1">
         <CopyButton text={message.content} />
         {retry && <RetryButton onRetry={retry} />}
@@ -102,6 +99,11 @@ export function AskThread({ id, conversation }: { id: string; conversation: Conv
   // The end of the thread stays in view while it grows, unless the person scrolled up to read.
   const end = useRef<HTMLDivElement>(null);
   const { follow: pin } = useAutoScroll(end, `${shown.length}|${turn.pending ?? ""}|${turn.text.length}|${turn.steps.map((s) => s.state).join()}|${turn.sources.length}`);
+
+  function prepare(key: string) {
+    pin();
+    void turn.send(`Prepare my answer for ${key}`);
+  }
 
   function retry(text: string) {
     pin();
@@ -143,6 +145,7 @@ export function AskThread({ id, conversation }: { id: string; conversation: Conv
                   message={m}
                   index={index}
                   conversation={id}
+                  prepare={idle ? prepare : undefined}
                   retry={index === lastAnswer && lastUser === lastAnswer - 1 && idle ? () => retry(messages[lastUser]!.content) : undefined}
                 />
               )}
@@ -158,6 +161,7 @@ export function AskThread({ id, conversation }: { id: string; conversation: Conv
           <Card padding="sm" eyebrow={t("ask.assistant")}>
             <div className="space-y-2">
               <StepList steps={turn.steps} />
+              <ConnectCards links={connectLinksOfSteps(turn.steps)} />
               {turn.text ? (
                 <MarkdownView text={turn.text} sources={turn.sources} idPrefix="live-" sourceLabel={(n) => t("ask.sourceN", { n })} links="safe" />
               ) : (
@@ -169,9 +173,12 @@ export function AskThread({ id, conversation }: { id: string; conversation: Conv
           </Card>
         )}
       </div>
-      <ConnectLinks links={turn.missing} />
+      <ConnectCards
+        links={withoutLinks(turn.missing, lastAnswer >= 0 && !turn.replacing ? answerLinks(messages[lastAnswer]!) : [])}
+      />
       {turn.error && <ErrorNote>{turn.error}</ErrorNote>}
       <div ref={end} />
+      {idle && <PrepareAnswer onPrepare={prepare} />}
       <Composer
         sticky
         busy={turn.busy || turn.following}

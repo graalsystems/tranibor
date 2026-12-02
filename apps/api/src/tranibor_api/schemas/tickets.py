@@ -92,7 +92,8 @@ class HumanRequestAssignee(Dto):
 class DecisionDraftVia(Dto):
     """Through what a draft came (ADR 0163 point 4)."""
 
-    door: Literal["mcp"] = "mcp"
+    #: `ask`: a discussion's assistant (S63-64, ADR 0163 amended); `mcp`: a client of the door.
+    door: Literal["mcp", "ask"] = "mcp"
     #: The client: the name of the token it used, or its OAuth client id.
     client: str | None = None
     #: The external agent the client embodies, when it is attached to one (ADR 0033).

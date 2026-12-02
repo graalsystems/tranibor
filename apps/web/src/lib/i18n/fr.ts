@@ -72,8 +72,10 @@ export const fr: Messages = {
   "ask.proposalReason": "Pourquoi vous refusez", // lang: fr-ok
   "ask.proposalRefused": "Refusé", // lang: fr-ok
   "ask.startedTitle": "Lancé depuis cette conversation", // lang: fr-ok
-  "ask.accountMissing": "Un compte n'est pas connecté", // lang: fr-ok
-  "ask.connectAccount": "Connectez votre compte {name}", // lang: fr-ok
+  "ask.connectTitle": "Connectez votre compte {name}", // lang: fr-ok
+  "ask.connectBody": "{name} n'a pas été lu pour cette réponse : votre propre compte n'y est pas connecté, et rien n'est lu sous une autre identité.", // lang: fr-ok
+  "ask.connectAction": "Connecter {name}", // lang: fr-ok
+  "ask.stepNotConnected": "Lecture de {name} impossible : votre compte n'est pas connecté", // lang: fr-ok
   "ask.conversation": "Conversation", // lang: fr-ok
   "ask.discussions": "Vos discussions", // lang: fr-ok
   "ask.search": "Chercher dans vos discussions", // lang: fr-ok
@@ -159,6 +161,14 @@ export const fr: Messages = {
   "decision.toFill": "À remplir : {fields}", // lang: fr-ok
   "decision.draftTaken":
     "Rempli d'après le brouillon ({kind}). Vérifiez, puis décidez : rien n'est envoyé avant que vous appuyiez sur un bouton.", // lang: fr-ok
+  "ask.decision.toReview": "À relire", // lang: fr-ok
+  "ask.decision.nothingDecided":
+    "Rien n'est décidé : reprenez le brouillon dans le formulaire ci-dessous et décidez-y, ou écartez-le.", // lang: fr-ok
+  "ask.decision.take": "Reprendre le brouillon", // lang: fr-ok
+  "ask.decision.discard": "Écarter", // lang: fr-ok
+  "ask.decision.prepare": "Préparer ma réponse", // lang: fr-ok
+  "ask.decision.waiting": "En attente de votre décision", // lang: fr-ok
+  "ask.decision.settled": "{key} n'attend plus votre décision.", // lang: fr-ok
   "item.pause": "Mettre en pause", // lang: fr-ok
   "item.resume": "Reprendre", // lang: fr-ok
   "item.start": "Démarrer", // lang: fr-ok

@@ -97,9 +97,9 @@ describe("a conversation", () => {
     wrap(<ConversationView id="c1" />);
     expect(await screen.findByText("Rates rose", { selector: "strong" })).toBeInTheDocument();
     expect(screen.getByLabelText("Citations")).toHaveTextContent("Investment policy · v3");
-    expect(screen.getByRole("link", { name: "Connect your bank account" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Connect Bank" })).toHaveAttribute(
       "href",
-      "/me/connected-accounts/bank/connect?org=northwind",
+      "/me/connected-accounts/bank/connect?org=northwind&return=%2Fassistants",
     );
     fireEvent.click(screen.getByRole("button", { name: "Bad answer" }));
     fireEvent.change(screen.getByLabelText("Comment"), { target: { value: "wrong rate" } });
@@ -191,7 +191,7 @@ describe("a conversation", () => {
     fireEvent.change(await screen.findByLabelText("Message"), { target: { value: "hi" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(await screen.findByText("the turn failed")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Connect your bank account" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Connect Bank" })).toBeInTheDocument();
   });
 
   it("shows a refusal raised before the stream", async () => {

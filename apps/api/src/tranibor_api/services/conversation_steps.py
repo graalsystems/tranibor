@@ -35,9 +35,11 @@ from urllib.parse import quote, urlparse
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import utcnow
+from tranibor_core.redaction import redact
 
 from ..db.models import AgentSessionEvent
 from ..schemas.agent_sessions import (
+    AgentDecision,
     AgentReach,
     AgentSource,
     AgentStep,
@@ -54,6 +56,8 @@ if TYPE_CHECKING:
 STEP, SOURCE, PROPOSAL = "step", "source", "proposal"
 #: The journal's rows (labels and numbers only).
 JOURNAL_STEP, JOURNAL_SOURCE, JOURNAL_REACH = "turn.step", "turn.source", "turn.reach"
+#: A draft left for the person (S63-64, `conversation_decision_drafts`): ids only.
+JOURNAL_DRAFT = "turn.draft"
 #: The `events` a client may ask for, by the event each one switches on.
 OPT_IN = {"steps": STEP, "sources": SOURCE, "proposals": PROPOSAL}
 
@@ -87,6 +91,7 @@ _KNOWN: dict[str, tuple[StepKind, str, str]] = {
     "summarize_run": ("read", "Reading the run", "Read the run"),
     "list_pending_decisions": ("read", "Looking at the decisions waiting", "Looked at the decisions waiting"),
     "get_pending_decision": ("read", "Reading the decision", "Read the decision"),
+    "draft_decision": ("propose", "Preparing your answer", "Prepared your answer"),
     "run_task": ("research", "Starting the task", "Started the task"),
     "launch_status": ("read", "Checking what was started", "Checked what was started"),
 }
@@ -168,6 +173,21 @@ def label_of(
     return Label(kind, (finished if done else doing).format(what=what), url)
 
 
+_QUERY_SHOWN = 80
+
+
+def _with_query(name: str, arguments: Mapping[str, Any], text: str) -> str:
+    """The live label of a web search carries its query (truncated); a query the redaction would change
+    is never echoed, and the journal row keeps the plain label (the query is a fingerprint there)."""
+    if name.removeprefix("platform_") != "web_search":
+        return text
+    query = " ".join(str(arguments.get("query") or "").split())
+    if not query or redact(query) != query:
+        return text
+    shown = query if len(query) <= _QUERY_SHOWN else query[: _QUERY_SHOWN - 1].rstrip() + "…"
+    return f"{text}: {shown}"
+
+
 # ───────────────────────────── the turn ─────────────────────────────
 
 
@@ -192,6 +212,8 @@ class TurnObserver:
     _steps: int = 0
     #: What the call being made was about (set by a tool that numbers its result), for its "done" label.
     named: str | None = None
+    #: `(connector, connect_url)` when the call being made answered `account_not_connected` (S63-67).
+    unconnected: tuple[str, str] | None = None
 
     def name_it(self, what: str) -> None:
         self.named = what
@@ -241,10 +263,17 @@ class TurnObserver:
         started = label_of(name, arguments, title=title, family=family, bases=self.bases)
         await self._send(
             STEP,
-            AgentStep(id=step_id, kind=started.kind, label=started.text, url=started.url, state="started"),
+            AgentStep(
+                id=step_id,
+                kind=started.kind,
+                label=_with_query(name, arguments, started.text),
+                url=started.url,
+                state="started",
+            ),
         )
         token = _CURRENT.set(self)
         self.named = None
+        self.unconnected = None
         try:
             result = await call()
         except BaseException:
@@ -253,18 +282,39 @@ class TurnObserver:
             )
             await self._send(
                 STEP,
-                AgentStep(id=step_id, kind=started.kind, label=started.text, url=started.url, state="failed"),
+                AgentStep(
+                    id=step_id,
+                    kind=started.kind,
+                    label=_with_query(name, arguments, started.text),
+                    url=started.url,
+                    state="failed",
+                ),
             )
             raise
         finally:
             _CURRENT.reset(token)
+        if self.unconnected is not None:
+            # The source was not read: the step says so, with where the person connects her account.
+            connector, connect_url = self.unconnected
+            await self._flush()
+            step = AgentStep(
+                id=step_id,
+                kind=started.kind,
+                label=f"Could not read {service_name(connector)}: your account is not connected",
+                state="failed",
+                connector=connector,
+                connect_url=connect_url,
+            )
+            await self._journal_step(step)
+            await self._send(STEP, step)
+            return result
         done = label_of(
             name, arguments, result, title=title, family=family, bases=self.bases, named=self.named
         )
         await self._flush()
         step = AgentStep(id=step_id, kind=done.kind, label=done.text, url=done.url, state="done")
         await self._journal_step(step)
-        await self._send(STEP, step)
+        await self._send(STEP, step.model_copy(update={"label": _with_query(name, arguments, step.label)}))
         return result
 
     async def _flush(self) -> None:
@@ -305,6 +355,18 @@ _CURRENT: contextvars.ContextVar[TurnObserver | None] = contextvars.ContextVar("
 def current() -> TurnObserver | None:
     """The observer of the call being made, for a tool that has something to number or to say."""
     return _CURRENT.get()
+
+
+def service_name(connector: str) -> str:
+    """A connector's name in words: `microsoft-365` is `Microsoft 365`."""
+    return re.sub(r"[-_.]+", " ", connector).strip().title() or connector
+
+
+def note_unconnected(connector: str, connect_url: str) -> None:
+    """The call being made answered `account_not_connected`: its step will fail, plainly (S63-67)."""
+    observer = current()
+    if observer is not None:
+        observer.unconnected = (connector, connect_url)
 
 
 def note_proposal(action_id: str, summary: str) -> None:
@@ -404,7 +466,9 @@ async def attach_to_messages(session: AsyncSession, conversation: Conversation) 
             .where(
                 AgentSessionEvent.session_id == conversation.id,
                 or_(
-                    AgentSessionEvent.type.in_(["turn.started", JOURNAL_STEP, JOURNAL_SOURCE, JOURNAL_REACH]),
+                    AgentSessionEvent.type.in_(
+                        ["turn.started", JOURNAL_STEP, JOURNAL_SOURCE, JOURNAL_REACH, JOURNAL_DRAFT]
+                    ),
                     AgentSessionEvent.type.like("response.%"),
                 ),
             )
@@ -416,12 +480,21 @@ async def attach_to_messages(session: AsyncSession, conversation: Conversation) 
     responses = 0
     for type_, payload in rows:
         if type_ == "turn.started":
-            current_turn = {"steps": [], "sources": [], "reach": None, "text": None, "response": None}
+            current_turn = {
+                "steps": [],
+                "sources": [],
+                "reach": None,
+                "decisions": [],
+                "text": None,
+                "response": None,
+            }
             turns.append(current_turn)
         elif type_ == JOURNAL_STEP and current_turn is not None:
             current_turn["steps"].append(AgentStep.model_validate(payload))
         elif type_ == JOURNAL_SOURCE and current_turn is not None:
             current_turn["sources"].append(AgentSource.model_validate(payload))
+        elif type_ == JOURNAL_DRAFT and current_turn is not None:
+            current_turn["decisions"].append(AgentDecision.model_validate(payload))
         elif type_ == JOURNAL_REACH and current_turn is not None:
             current_turn["reach"] = AgentReach.model_validate(payload)
         elif type_.startswith("response."):
@@ -447,5 +520,6 @@ async def attach_to_messages(session: AsyncSession, conversation: Conversation) 
                 turn["response"],
             )
             message.reach = turn["reach"]
+            message.decisions = turn["decisions"]
             position = found + 1
     return conversation

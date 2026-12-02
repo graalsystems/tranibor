@@ -63,6 +63,7 @@ from ..tenant_host import org_base_url_of_id
 from .agent_sessions import journal
 from .artifacts import handed_artifacts, record_note
 from .conversation_launches import person_of
+from .conversation_web import carry_mark
 from .definitions import work_item_workflow, workflow_model
 from .handed_files import HandedFile, attachments_of, hand_files, is_terminal, slug
 from .work_item_controls import apply_control, rerun_stage
@@ -73,9 +74,11 @@ ITEM_ACTION: Final = "item_action"
 SAVE: Final = "save_to_ticket"
 PROPOSE_ITEM_ACTION: Final = "propose_item_action"
 PROPOSE_WORK_ITEM: Final = "propose_work_item"
+#: S63-64: `conversation_decision_drafts`, served from `call` like the others.
+DRAFT_DECISION: Final = "draft_decision"
 #: The operation a work item's proposal stores (`conversation_work_items.OPERATION`).
 WORK_ITEM_OPERATION: Final = "create_work_item"
-TOOLS: Final = frozenset({PROPOSE_ITEM_ACTION, SAVE, PROPOSE_WORK_ITEM})
+TOOLS: Final = frozenset({PROPOSE_ITEM_ACTION, SAVE, PROPOSE_WORK_ITEM, DRAFT_DECISION})
 ACTIONS: Final = ("pause", "resume", "rerun_stage")
 TITLE_MAX = 120
 MARKDOWN_MAX = 100_000
@@ -235,6 +238,10 @@ async def call(
 
     if not writes_allowed(record):  # S63-48: opened with a read-only token, never offered, never served
         return "not proposed: this discussion was opened with a read-only token. Nothing was proposed."
+    if name == DRAFT_DECISION:  # S63-64: a draft on the person's own request, never a decision
+        from .conversation_decision_drafts import call as draft_decision
+
+        return await draft_decision(session, record, arguments)
     if name == PROPOSE_WORK_ITEM:  # S63-61: no work item yet, a project and a workflow
         from .conversation_work_items import call as propose_work_item
 
@@ -262,6 +269,7 @@ async def call(
         proposed = await _save(session, record, project, item, workflow, arguments)
     if isinstance(proposed, str):
         return proposed
+    marked = carry_mark(record, proposed)
     session.add(proposed)
     await session.flush()
     await journal(
@@ -273,6 +281,7 @@ async def call(
             "need": NEED,
             "operation": proposed.operation,
             "summary": proposed.summary,
+            **marked,
         },
     )
     return (
