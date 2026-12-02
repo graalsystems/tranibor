@@ -172,9 +172,16 @@ credential such a run may use, and what keeps the platform from ever holding it.
    *Amended 2026-12-02 (S89-19, review): what "no USD cap counts it" does, and what it does not.*
    - *The line raises no alert and suspends no agent.* `record_cost` does not run the budget checks
      (`check_after_spend`) for a line of kind `subscription`, even when the agent's gateway runs left it past its
-     monthly cap: a 0 line would otherwise suspend the agent again on every run. The run's priced tool calls are
-     lines of kind `tool` and keep their alerts. Test:
-     `test_subscription_spend.py::test_a_subscription_line_suspends_no_agent`.
+     monthly cap: a 0 line would otherwise suspend the agent again on every run. The run's free tool calls do
+     the same: the tool route (`call_tool`) runs those checks for a subscription run's call only when the call
+     booked USD, so a tool at 0 (`web_fetch`, an MCP read or an extension's tool at no price, a catalogue tool,
+     whose line holds its price in EUR and 0 USD) and a call refused before it left (`network_policy`, `rate_limited`,
+     `query_redacted`, `url_redacted`: no line, whatever the operation's price) raise no alert and suspend no
+     agent. The run's priced tool calls that are booked are the organisation's money, lines of kind `tool`, and
+     keep their alerts: past the agent's monthly cap, one suspends it. A gateway run's calls run the checks
+     every time, as before. Tests: `test_subscription_spend.py::test_a_subscription_line_suspends_no_agent`,
+     `apps/api/tests/test_subscription_tool_calls.py` (a free call, a refused search and a refused priced read,
+     each with its priced control).
    - *Its result stands on a work item past its budget.* `prepare_stage` does not refuse a subscription run on a
      work item that earlier gateway runs (or its own priced tool calls) left past its USD budget, and the
      interpreter no longer turns its result into a person's decision on `budget` afterwards:

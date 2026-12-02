@@ -1343,7 +1343,8 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
             )
         # The provisional line goes with this transaction, which holds the call's own line (if any).
         await slot.settle(session)
-        await check_after_spend(session, run.id)
+        if _spends_the_organisation_s_money(run, 0.0 if refused_by_network else price_usd):
+            await check_after_spend(session, run.id)
         served = canonical_json(result_body)
         await persist_event(
             session,
@@ -1401,6 +1402,17 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
         # shape with its door (ADR 0122 §2).
         "result_max_bytes": bound,
     }
+
+
+def _spends_the_organisation_s_money(run: Run, booked_usd: float) -> bool:
+    """Whether a tool call's booking runs the budget checks (S29-04, S27-09).
+
+    A run on its work owner's own subscription (ADR 0241 §7) runs them only for a call it booked USD for:
+    its free calls (a tool at 0, or a call refused before it left, which books no line whatever its
+    operation's price) spent nothing of the organisation's, and raise no alert and suspend no agent, where
+    the agent's gateway runs may have left it past its monthly cap. A run on the gateway runs them for every
+    call, as before."""
+    return booked_usd > 0 or run.credential != RunCredential.SUBSCRIPTION.value
 
 
 def _bounded_web(run: Run, result_body: Any) -> Any:

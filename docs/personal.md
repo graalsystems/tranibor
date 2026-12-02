@@ -138,7 +138,10 @@ A run placed on the person's runner, on their own subscription
 - No USD budget counts it: not the work item's, the project's day, the organisation's month, nor the
   agent's day or month, which count what runs spend on the gateway. It starts on a work item whose budget
   earlier gateway runs spent, and its result stands there, where a gateway run goes to a person on
-  `budget`. Its line raises no budget alert and suspends no agent.
+  `budget`. Its line raises no budget alert and suspends no agent, and neither do its free tool calls (a
+  tool at no price, or a call the platform refused before it left). A tool call it pays for, a priced
+  search or read, is the organisation's money: it counts, raises its alerts and, past the agent's monthly
+  cap, suspends the agent.
 - A status is not a budget: an agent its gateway runs got suspended for its monthly budget runs nothing, a
   run on the subscription included, until a person resumes it.
 - The run keeps the stage's nominal `budget.usd`, which the contract requires and from which nothing is

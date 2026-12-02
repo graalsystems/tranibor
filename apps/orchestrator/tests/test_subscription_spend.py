@@ -13,7 +13,8 @@ their own runner. The platform pays nothing for it and measures none of it:
   names none;
 - `book_spend` reads no spend at a gateway and prices nothing: it books one ledger line of kind
   `subscription`, at 0, unmeasured, with the provider and the model marked `(subscription)`. That line raises
-  no budget alert and suspends no agent, however far past its monthly cap the agent's gateway runs left it;
+  no budget alert and suspends no agent, however far past its monthly cap the agent's gateway runs left it
+  (nor do the run's free tool calls: `apps/api/tests/test_subscription_tool_calls.py`);
 - the interpreter leaves the result of a subscription run alone on a work item that earlier gateway runs left
   over its budget (behind the `subscription-outside-the-work-item-budget` marker), where a gateway run there
   goes to a person on budget;
