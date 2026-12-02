@@ -14064,6 +14064,7 @@ components:
             agent_slug: { type: [string, "null"], description: "The agent whose version ran the step." }
             agent_version: { type: [integer, "null"] }
             initiated_by: { type: [string, "null"], description: "The work item's initiator, copied at stage start (ADR 0077)." }
+            configured_effort: { type: [string, "null"], enum: [auto, low, medium, high, max, null], description: "The effort the agent version is configured with (S91-21). The step's own effort is not kept on the run, so this is not always what ran." }
             tool_connectors:
               type: array
               description: >-

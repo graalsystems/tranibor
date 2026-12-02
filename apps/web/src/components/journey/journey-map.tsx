@@ -4,9 +4,9 @@
 import { type RefObject, useEffect, useId, useMemo, useRef, useState } from "react";
 import { buttonClasses, Disclosure, LEGENDE } from "@/components/ui";
 import { KIND_COLOURS } from "@/components/workflows/map/layout";
-import { ModelMark } from "@/components/model-mark";
+import { EffortGauge } from "@/components/effort-gauge";
+import { ProviderLogo, providerMark } from "@/components/provider-logo";
 import { cn } from "@/lib/cn";
-import { EFFORT_LABELS } from "@/lib/effort";
 import { toSentenceCase, relative, shortDate, usd } from "@/lib/format";
 import { evidenceValue } from "@/lib/neutral-names";
 import type { WorkItemJourney } from "@/lib/types";
@@ -913,20 +913,28 @@ function StepFacts({ step }: { step: Step }) {
       </span>
       {(step.kind === "agent" || step.kind === "decision") && facts.model && (
         <span className="flex max-w-full items-center gap-1 text-ink" title={facts.model}>
-          <ModelMark model={facts.model} provider={facts.provider} size="sm" />
+          <StepMark model={facts.model} provider={facts.provider} />
           <span data-testid={`model-${step.id}`} className="min-w-0 truncate font-mono">
             {shortModel(facts.model)}
           </span>
         </span>
       )}
-      {step.kind === "agent" && facts.effort && facts.effort !== "auto" && (
-        <span data-testid={`effort-${step.id}`} className="rounded-pill border border-line px-1.5 text-ink-muted">
-          {EFFORT_LABELS[facts.effort]} effort
-        </span>
+      {step.kind === "agent" && facts.effort && (
+        <EffortGauge effort={facts.effort} label="effort" testId={`effort-${step.id}`} />
       )}
       {who && <span className="max-w-full truncate text-ink-muted">{who}</span>}
     </span>
   );
+}
+
+/**
+ * The provider's mark on a card. The API resolved the provider with the step, so no catalogue read is made
+ * here (a map drawn in a test, a share page or a replay holds no session); a model whose provider is not
+ * known and whose name says nothing gets no mark.
+ */
+function StepMark({ model, provider }: { model: string; provider: string | null }) {
+  const named = provider ?? (model.includes("/") ? model.split("/", 1)[0]! : null);
+  return named && providerMark(named)?.mark ? <ProviderLogo provider={named} size="sm" /> : null;
 }
 
 /** `anthropic/claude-sonnet-4-6` on a card: the part after the provider. */
