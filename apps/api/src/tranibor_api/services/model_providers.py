@@ -271,7 +271,8 @@ async def model_counts(session: AsyncSession, names: list[str], org_id: str | No
     )
     if org_id is not None:
         query = query.where(ModelCatalogueRow.org_id == org_id)
-    return dict((await session.execute(query)).all())
+    rows = await session.execute(query)
+    return {name: count for name, count in rows.all() if name is not None}
 
 
 async def provider_for_model(

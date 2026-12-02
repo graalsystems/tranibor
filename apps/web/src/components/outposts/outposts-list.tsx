@@ -5,9 +5,33 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Alert, Badge, Button, Card, Empty, Field, Input, Lead, ReadState, Table, TBody, TD, TH, THead, TR } from "@/components/ui";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Empty,
+  Field,
+  Input,
+  Lead,
+  ReadState,
+  Table,
+  TBody,
+  TD,
+  TH,
+  THead,
+  TR,
+} from "@/components/ui";
 import { api } from "@/lib/api";
-import { deploymentReadiness, OUTPOST_TONE, presence, refusalOf, stateLabel, type OutpostRefusal } from "@/lib/outposts";
+import { useMessages } from "@/lib/i18n";
+import {
+  deploymentReadiness,
+  OUTPOST_TONE,
+  presence,
+  refusalOf,
+  stateLabel,
+  type OutpostRefusal,
+} from "@/lib/outposts";
 import type { Outpost } from "@/lib/types";
 import { RefusalNote } from "./refusal";
 
@@ -20,40 +44,49 @@ const SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
  * outpost is called, where it stands, how many instances it has, and whether one of them is there.
  */
 export function OutpostsList({ org }: { org: string }) {
-  const outposts = useQuery({ queryKey: ["outposts", org], queryFn: () => api.outposts(org) });
+  const { t } = useMessages();
+  const outposts = useQuery({
+    queryKey: ["outposts", org],
+    queryFn: () => api.outposts(org),
+  });
   const items = outposts.data?.items ?? [];
   // What the deployment would refuse, said before anyone tries (S65-24).
   const readiness = deploymentReadiness(outposts.data);
   const unready = readiness.create ?? readiness.enrol;
   return (
     <div className="space-y-4">
-      <Lead>
-        An outpost is a place of {org} that the platform cannot reach, a network behind a firewall for example. A small
-        program installed there opens every connection itself, takes the tool calls routed to it and answers them; the
-        platform never connects to it. An organisation that already runs an MCP gateway the platform can reach needs none.
-      </Lead>
-      <ReadState lecture={outposts} quoi="the outposts" />
+      <Lead>{t("admin.outposts.lead", { org })}</Lead>
+      <ReadState lecture={outposts} quoi={t("admin.outposts.reading")} />
       {unready && (
         <div data-testid="outposts-deployment-readiness">
-          <Alert tone="warn" title={readiness.create ? "Outposts are switched off" : "No enrolment token can be issued"}>
+          <Alert
+            tone="warn"
+            title={
+              readiness.create
+                ? t("admin.outposts.switchedOff")
+                : t("admin.enrol.unavailable")
+            }
+          >
             {unready}
           </Alert>
         </div>
       )}
       {outposts.data && items.length === 0 && (
-        <Empty title="No outpost yet">Create one below, then enrol its first instance with a token.</Empty>
+        <Empty title={t("admin.outposts.emptyTitle")}>
+          {t("admin.outposts.empty")}
+        </Empty>
       )}
       {items.length > 0 && (
-        <Card title="Outposts" padding="sm">
+        <Card title={t("admin.outposts.title")} padding="sm">
           <Table data-testid="outposts">
             <THead>
               <TR>
-                <TH>Outpost</TH>
-                <TH>Status</TH>
-                <TH>Instances</TH>
-                <TH>Presence</TH>
-                <TH>Endpoints</TH>
-                <TH>Connectors</TH>
+                <TH>{t("admin.refusal.outpost")}</TH>
+                <TH>{t("admin.outposts.status")}</TH>
+                <TH>{t("admin.outposts.instances")}</TH>
+                <TH>{t("admin.outposts.presence")}</TH>
+                <TH>{t("admin.outposts.endpoints")}</TH>
+                <TH>{t("admin.outposts.connectors")}</TH>
               </TR>
             </THead>
             <TBody>
@@ -70,28 +103,60 @@ export function OutpostsList({ org }: { org: string }) {
 }
 
 function OutpostRow({ outpost }: { outpost: Outpost }) {
+  const { t } = useMessages();
   const seen = presence(outpost);
   const { pending, active, revoked } = outpost.instances;
   return (
     <TR data-testid={`outpost-${outpost.slug}`}>
       <TD>
-        <Link href={`/admin/outposts/${outpost.slug}`} className="font-medium" data-verbatim>
+        <Link
+          href={`/admin/outposts/${outpost.slug}`}
+          className="font-medium"
+          data-verbatim
+        >
           {outpost.display_name}
         </Link>
         {outpost.display_name !== outpost.slug && (
-          <span className="block font-mono text-xs text-ink-muted" data-verbatim>
+          <span
+            className="block font-mono text-xs text-ink-muted"
+            data-verbatim
+          >
             {outpost.slug}
           </span>
         )}
       </TD>
       <TD>
-        <Badge tone={OUTPOST_TONE[outpost.status]}>{stateLabel(outpost.status)}</Badge>
+        <Badge tone={OUTPOST_TONE[outpost.status]}>
+          {stateLabel(outpost.status)}
+        </Badge>
       </TD>
       <TD>
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span>{active} approved</span>
-          {pending > 0 ? <Badge tone="warn">{pending} pending</Badge> : <span className="text-ink-muted">0 pending</span>}
-          <span className="text-ink-muted">{revoked} revoked</span>
+          <span>
+            {t(
+              active === 1
+                ? "admin.outposts.approvedOne"
+                : "admin.outposts.approvedMany",
+              { count: active },
+            )}
+          </span>
+          {pending > 0 ? (
+            <Badge tone="warn">
+              {t("admin.outposts.pending", { count: pending })}
+            </Badge>
+          ) : (
+            <span className="text-ink-muted">
+              {t("admin.outposts.pending", { count: 0 })}
+            </span>
+          )}
+          <span className="text-ink-muted">
+            {t(
+              revoked === 1
+                ? "admin.outposts.revokedOne"
+                : "admin.outposts.revokedMany",
+              { count: revoked },
+            )}
+          </span>
         </span>
       </TD>
       <TD>
@@ -110,9 +175,16 @@ function OutpostRow({ outpost }: { outpost: Outpost }) {
 }
 
 /** A new outpost has no instance: its page is where the first one is enrolled, so the creation leads there. */
-function NewOutpost({ org, switchedOff }: { org: string; switchedOff: boolean }) {
+function NewOutpost({
+  org,
+  switchedOff,
+}: {
+  org: string;
+  switchedOff: boolean;
+}) {
   const client = useQueryClient();
   const router = useRouter();
+  const { t } = useMessages();
   const [slug, setSlug] = useState("");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -123,7 +195,10 @@ function NewOutpost({ org, switchedOff }: { org: string; switchedOff: boolean })
     setBusy(true);
     setRefusal(null);
     try {
-      const created = await api.createOutpost(org, { slug, ...(name.trim() ? { display_name: name.trim() } : {}) });
+      const created = await api.createOutpost(org, {
+        slug,
+        ...(name.trim() ? { display_name: name.trim() } : {}),
+      });
       await client.invalidateQueries({ queryKey: ["outposts", org] });
       router.push(`/admin/outposts/${created.slug}`);
     } catch (cause) {
@@ -133,7 +208,7 @@ function NewOutpost({ org, switchedOff }: { org: string; switchedOff: boolean })
   }
 
   return (
-    <Card title="New outpost">
+    <Card title={t("admin.outposts.newTitle")}>
       <form
         className="space-y-3"
         onSubmit={(event) => {
@@ -143,18 +218,41 @@ function NewOutpost({ org, switchedOff }: { org: string; switchedOff: boolean })
       >
         <div className="grid gap-3 sm:grid-cols-2 [&>*]:min-w-0">
           <Field
-            label="Slug"
-            hint="What connectors route by: lower case letters, digits and hyphens."
-            error={wrong ? "Lower case letters, digits and hyphens, 63 at most, not starting with a hyphen." : null}
+            label={t("admin.groups.slug")}
+            hint={t("admin.outposts.slugHint")}
+            error={wrong ? t("admin.outposts.slugError") : null}
           >
-            {(props) => <Input {...props} value={slug} onChange={(event) => setSlug(event.target.value)} autoComplete="off" placeholder="factory-floor" />}
+            {(props) => (
+              <Input
+                {...props}
+                value={slug}
+                onChange={(event) => setSlug(event.target.value)}
+                autoComplete="off"
+                placeholder="factory-floor"
+              />
+            )}
           </Field>
-          <Field label="Name" hint="What people read; the slug when left empty.">
-            {(props) => <Input {...props} value={name} onChange={(event) => setName(event.target.value)} autoComplete="off" maxLength={200} />}
+          <Field
+            label={t("admin.groups.name")}
+            hint={t("admin.groups.nameHint")}
+          >
+            {(props) => (
+              <Input
+                {...props}
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                autoComplete="off"
+                maxLength={200}
+              />
+            )}
           </Field>
         </div>
-        <Button tone="primary" type="submit" disabled={!SLUG.test(slug) || busy || switchedOff}>
-          Create the outpost
+        <Button
+          tone="primary"
+          type="submit"
+          disabled={!SLUG.test(slug) || busy || switchedOff}
+        >
+          {t("admin.outposts.create")}
         </Button>
         {refusal && <RefusalNote refusal={refusal} />}
       </form>

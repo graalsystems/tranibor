@@ -6,16 +6,32 @@ import { useState } from "react";
 import { PolicyCeilingForm } from "@/components/admin/policy-ceiling-form";
 import { Card, ErrorNote, Textarea, buttonClasses } from "@/components/ui";
 import { api } from "@/lib/api";
+import { translate, useMessages, type MessageKey } from "@/lib/i18n";
+
+type Translate = (
+  key: MessageKey,
+  values?: Record<string, string | number>,
+) => string;
+const english: Translate = (key, values) => translate("en", key, values);
 
 /** The JSON a person types, or `null` to remove the ceiling; an error message when it is not JSON. */
-export function parseCeiling(text: string): { ceiling: Record<string, unknown> | null } | { error: string } {
+export function parseCeiling(
+  text: string,
+  t: Translate = english,
+): { ceiling: Record<string, unknown> | null } | { error: string } {
   if (!text.trim()) return { ceiling: null };
   try {
     const value: unknown = JSON.parse(text);
-    if (value === null || typeof value !== "object" || Array.isArray(value)) return { error: "a ceiling is a JSON object" };
+    if (value === null || typeof value !== "object" || Array.isArray(value))
+      return { error: t("admin.policyCeiling.notObject") };
     return { ceiling: value as Record<string, unknown> };
   } catch (cause) {
-    return { error: cause instanceof Error ? cause.message : "not JSON" };
+    return {
+      error:
+        cause instanceof Error
+          ? cause.message
+          : t("admin.policyCeiling.notJson"),
+    };
   }
 }
 
@@ -25,29 +41,48 @@ export function parseCeiling(text: string): { ceiling: Record<string, unknown> |
  * saved before runs clamped, and its page says what was clamped. S42-08: a structured form
  * ({@link PolicyCeilingForm}); the raw JSON stays under "Advanced".
  */
-export function PolicyCeilingCard({ org, canEdit }: { org: string; canEdit: boolean }) {
+export function PolicyCeilingCard({
+  org,
+  canEdit,
+}: {
+  org: string;
+  canEdit: boolean;
+}) {
   const client = useQueryClient();
-  const ceiling = useQuery({ queryKey: ["policy-ceiling", org], queryFn: () => api.policyCeiling(org) });
+  const { t } = useMessages();
+  const ceiling = useQuery({
+    queryKey: ["policy-ceiling", org],
+    queryFn: () => api.policyCeiling(org),
+  });
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
-  const shown = text ?? (ceiling.data?.ceiling ? JSON.stringify(ceiling.data.ceiling, null, 2) : "");
-  const refresh = () => client.invalidateQueries({ queryKey: ["policy-ceiling", org] });
+  const shown =
+    text ??
+    (ceiling.data?.ceiling
+      ? JSON.stringify(ceiling.data.ceiling, null, 2)
+      : "");
+  const refresh = () =>
+    client.invalidateQueries({ queryKey: ["policy-ceiling", org] });
   async function saveRaw() {
     setSaved(false);
     setError(null);
-    const parsed = parseCeiling(shown);
+    const parsed = parseCeiling(shown, t);
     if ("error" in parsed) return setError(parsed.error);
     try {
       await api.putPolicyCeiling(org, parsed.ceiling);
       setText(null);
       await refresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "refused");
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : t("admin.policyCeiling.refused"),
+      );
     }
   }
   return (
-    <Card title="Policy ceiling">
+    <Card title={t("admin.policyCeiling.title")}>
       <div className="space-y-3 text-sm">
         {/* Keyed by the stored ceiling: a save, or another card's, resets the form to what is stored. */}
         <PolicyCeilingForm
@@ -64,20 +99,43 @@ export function PolicyCeilingCard({ org, canEdit }: { org: string; canEdit: bool
         />
         {ceiling.data?.updated_by && (
           <p className="text-xs text-ink-muted">
-            set by {ceiling.data.updated_by} {ceiling.data.updated_at ? `on ${ceiling.data.updated_at.slice(0, 10)}` : ""}
+            {ceiling.data.updated_at
+              ? t("admin.policyCeiling.setByOn", {
+                  who: ceiling.data.updated_by,
+                  date: ceiling.data.updated_at.slice(0, 10),
+                })
+              : t("admin.policyCeiling.setBy", {
+                  who: ceiling.data.updated_by,
+                })}
           </p>
         )}
         <details className="rounded border border-line px-3 py-2">
-          <summary className="cursor-pointer text-xs font-medium">Advanced: raw JSON</summary>
+          <summary className="cursor-pointer text-xs font-medium">
+            {t("admin.policyCeiling.advanced")}
+          </summary>
           <div className="mt-2 space-y-2">
             <p className="text-xs text-ink-muted">
-              The whole ceiling, including the network section. Example:{" "}
-              <code>{'{"budgets": {"ticket_usd": {"M": 20}, "max_turns": {"default": 60}}, "attempts": {"default_max": 2}}'}</code>
+              {t("admin.policyCeiling.rawIntro")}{" "}
+              <code>
+                {
+                  '{"budgets": {"ticket_usd": {"M": 20}, "max_turns": {"default": 60}}, "attempts": {"default_max": 2}}'
+                }
+              </code>
             </p>
-            <Textarea aria-label="Policy ceiling" rows={8} value={shown} readOnly={!canEdit} onChange={(e) => setText(e.target.value)} />
+            <Textarea
+              aria-label={t("admin.policyCeiling.title")}
+              rows={8}
+              value={shown}
+              readOnly={!canEdit}
+              onChange={(e) => setText(e.target.value)}
+            />
             {canEdit && (
-              <button type="button" className={buttonClasses("secondary", "sm")} onClick={() => void saveRaw()}>
-                Save the raw JSON
+              <button
+                type="button"
+                className={buttonClasses("secondary", "sm")}
+                onClick={() => void saveRaw()}
+              >
+                {t("admin.policyCeiling.saveRaw")}
               </button>
             )}
             {error && <ErrorNote>{error}</ErrorNote>}

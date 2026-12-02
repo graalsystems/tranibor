@@ -1,15 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { Bot, CircleUser, Cog, Flag, Hourglass, TrainFront, type LucideIcon } from "lucide-react";
+import {
+  Bot,
+  CircleUser,
+  Cog,
+  Flag,
+  Hourglass,
+  TrainFront,
+  type LucideIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { stageLine, useReducedMotion } from "@/components/live/live-kit";
 import { cn } from "@/lib/cn";
+import { useMessages } from "@/lib/i18n";
 import { formatElapsed } from "@/lib/activity";
 import type { LiveCard, LiveView } from "@/lib/live-flow";
 import { workflowHue, type Hue } from "@/lib/workflow-hue";
-import { KIND_COLOURS, KIND_LABEL, type ActorKind, type Graph, type GraphEdge } from "../map/layout";
+import {
+  KIND_COLOURS,
+  KIND_LABEL_KEY,
+  type ActorKind,
+  type Graph,
+  type GraphEdge,
+} from "../map/layout";
 import {
   HEAD_H,
   MAX_TOKENS,
@@ -54,7 +69,8 @@ const HUE_VAR: Record<Hue, string> = {
   8: "var(--tranibor-cat-8-solid)",
 };
 
-const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const ease = (t: number) =>
+  t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
 /** How large the wall's text is meant to be, against the page's: the flow is read from across a room. */
 export const WALL_TEXT = 1.6;
@@ -83,10 +99,15 @@ function useBox(box: React.RefObject<HTMLDivElement | null>) {
 export function layoutFor(
   wall: boolean,
   size: { w: number; h: number } | null,
-  build: (options: { stationW?: number; gapX?: number; stretch?: number }) => FlowGeometry,
+  build: (options: {
+    stationW?: number;
+    gapX?: number;
+    stretch?: number;
+  }) => FlowGeometry,
 ): { geometry: FlowGeometry; scale: number } {
   const natural = build({});
-  if (!wall || !size || size.w === 0 || size.h === 0) return { geometry: natural, scale: 1 };
+  if (!wall || !size || size.w === 0 || size.h === 0)
+    return { geometry: natural, scale: 1 };
   let geometry = natural;
   let scale = Math.min(WALL_MAX, size.w / geometry.width);
   for (let w = STATION_W; scale < WALL_TEXT && w > MIN_STATION_W; ) {
@@ -95,9 +116,17 @@ export function layoutFor(
     scale = Math.min(WALL_MAX, size.w / geometry.width);
   }
   scale = Math.min(scale, size.h / geometry.height);
-  const gapOf = (g: FlowGeometry) => (g.stations[1] && g.stations[0] ? g.stations[1].x - g.stations[0].x - g.stations[0].w : undefined);
+  const gapOf = (g: FlowGeometry) =>
+    g.stations[1] && g.stations[0]
+      ? g.stations[1].x - g.stations[0].x - g.stations[0].w
+      : undefined;
   const stretch = Math.max(0, size.h / scale - geometry.height);
-  if (stretch > 0) geometry = build({ stationW: geometry.stations[0]?.w, gapX: gapOf(geometry), stretch });
+  if (stretch > 0)
+    geometry = build({
+      stationW: geometry.stations[0]?.w,
+      gapX: gapOf(geometry),
+      stretch,
+    });
   return { geometry, scale };
 }
 
@@ -120,8 +149,11 @@ function Token({
   format: (usd: number | null | undefined) => string;
   arrived: boolean;
 }) {
+  const { t } = useMessages();
   const run = card.running;
-  const elapsed = run?.started_at ? Math.max(0, now - Date.parse(run.started_at)) : (run?.elapsed_ms ?? 0);
+  const elapsed = run?.started_at
+    ? Math.max(0, now - Date.parse(run.started_at))
+    : (run?.elapsed_ms ?? 0);
   const tone =
     card.status === "failed"
       ? "border-failed-line bg-failed-soft text-failed-ink"
@@ -134,9 +166,11 @@ function Token({
     card.status === "running" && run
       ? `${stageLine(run.stage, run.agent)} · ${formatElapsed(elapsed)}${run.cost_usd != null ? ` · ${format(run.cost_usd)}` : ""}`
       : card.status === "failed"
-        ? `Failed: ${(card.failure?.reason ?? "").replace(/_/g, " ")}`
+        ? t("workflow.flow.failed", {
+            reason: (card.failure?.reason ?? "").replace(/_/g, " "),
+          })
         : card.status === "waiting"
-          ? `Waiting: ${card.waiting?.label ?? ""}`
+          ? t("workflow.flow.waiting", { what: card.waiting?.label ?? "" })
           : "";
   const id = `flow-tip-${card.id}`;
   return (
@@ -146,10 +180,18 @@ function Token({
       data-status={card.status}
       data-arrived={arrived ? "true" : undefined}
       className="flow-token group absolute z-10 transition-[left,top] duration-500 ease-out"
-      style={{ left: at.x, top: at.y, width: size.w, height: size.h, ["--live-hue" as string]: hue }}
+      style={{
+        left: at.x,
+        top: at.y,
+        width: size.w,
+        height: size.h,
+        ["--live-hue" as string]: hue,
+      }}
     >
       <div className="flow-token-body relative size-full">
-        {card.status === "running" && <span aria-hidden className="flow-ring" />}
+        {card.status === "running" && (
+          <span aria-hidden className="flow-ring" />
+        )}
         <Link
           href={`/p/${slug}/items/${card.id}`}
           aria-describedby={id}
@@ -186,9 +228,15 @@ function Token({
           )}
         >
           <span className="block font-medium">{card.title}</span>
-          {detail && <span className="mt-1 block tabular-nums text-ink-muted">{detail}</span>}
+          {detail && (
+            <span className="mt-1 block tabular-nums text-ink-muted">
+              {detail}
+            </span>
+          )}
           {card.status === "failed" && card.failure?.summary && (
-            <span className="mt-1 block text-ink-muted">{card.failure.summary}</span>
+            <span className="mt-1 block text-ink-muted">
+              {card.failure.summary}
+            </span>
           )}
         </span>
       </div>
@@ -221,6 +269,7 @@ function Stage({
   onSelect: () => void;
   closedToday: number;
 }) {
+  const { t } = useMessages();
   const colours = KIND_COLOURS[station.kind];
   const Icon = KIND_ICON[station.kind];
   return (
@@ -229,7 +278,16 @@ function Stage({
         type="button"
         onClick={onSelect}
         aria-pressed={selected}
-        aria-label={`${station.display}, ${KIND_LABEL[station.kind]}, ${count} ${count === 1 ? "item" : "items"}`}
+        aria-label={t(
+          count === 1
+            ? "workflow.flow.stationOne"
+            : "workflow.flow.stationMany",
+          {
+            station: station.display,
+            kind: t(KIND_LABEL_KEY[station.kind]),
+            count,
+          },
+        )}
         data-testid="flow-station"
         data-station-id={station.id}
         data-running={running ? "true" : undefined}
@@ -250,7 +308,9 @@ function Stage({
         }}
       >
         <span className="flex flex-col gap-1 px-3 pt-3">
-          <span className="block truncate text-base font-semibold leading-tight">{station.display}</span>
+          <span className="block truncate text-base font-semibold leading-tight">
+            {station.display}
+          </span>
           <span className="flex items-center gap-1.5 text-xs leading-tight">
             <span
               data-testid="flow-actor"
@@ -258,10 +318,14 @@ function Stage({
               style={{ color: colours.text }}
             >
               <Icon aria-hidden className="size-3.5 shrink-0" />
-              <span className="truncate">{actor ?? KIND_LABEL[station.kind]}</span>
+              <span className="truncate">
+                {actor ?? t(KIND_LABEL_KEY[station.kind])}
+              </span>
             </span>
             {station.terminal && closedToday > 0 && (
-              <span className="shrink-0 text-succeeded-ink">{closedToday} today</span>
+              <span className="shrink-0 text-succeeded-ink">
+                {t("workflow.flow.today", { count: closedToday })}
+              </span>
             )}
             <span
               data-testid="flow-count"
@@ -272,20 +336,29 @@ function Stage({
           </span>
         </span>
         {station.reached.length > 0 && count === 0 && (
-          <span className="absolute inset-x-3 bottom-2 truncate text-xs text-ink-subtle">{station.reached[0]}</span>
+          <span className="absolute inset-x-3 bottom-2 truncate text-xs text-ink-subtle">
+            {station.reached[0]}
+          </span>
         )}
       </button>
       {overflow > 0 && (
         <span
           className="absolute z-10 flex items-center justify-center rounded-pill border border-line bg-surface-sunken text-xs font-medium text-ink-muted"
           style={{
-            left: station.x + PAD + ((MAX_TOKENS - 1) % cols) * (token.w + TOKEN_GAP),
-            top: station.y + HEAD_H + 6 + Math.floor((MAX_TOKENS - 1) / cols) * (token.h + TOKEN_GAP),
+            left:
+              station.x +
+              PAD +
+              ((MAX_TOKENS - 1) % cols) * (token.w + TOKEN_GAP),
+            top:
+              station.y +
+              HEAD_H +
+              6 +
+              Math.floor((MAX_TOKENS - 1) / cols) * (token.h + TOKEN_GAP),
             width: token.w,
             height: token.h,
           }}
         >
-          +{overflow} more
+          {t("workflow.flow.more", { count: overflow })}
         </span>
       )}
     </>
@@ -323,29 +396,56 @@ export function FlowView({
   onSelect: (station: string | null) => void;
   format: (usd: number | null | undefined) => string;
 }) {
+  const { t } = useMessages();
   const hue = HUE_VAR[workflowHue(workflow)];
   const reduced = useReducedMotion();
   const box = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
 
   // Keys keep the geometry from being recomputed every second: only counts and places matter to it.
-  const lanesKey = JSON.stringify(flow.lanes.map((l) => [l.state, l.display, l.count, l.hors_workflow, l.cards]));
+  const lanesKey = JSON.stringify(
+    flow.lanes.map((l) => [
+      l.state,
+      l.display,
+      l.count,
+      l.hors_workflow,
+      l.cards,
+    ]),
+  );
   const size = useBox(box);
   const { geometry, scale, parked, overflow } = useMemo(() => {
-    const lanes = (JSON.parse(lanesKey) as [string, string, number, boolean, string[]][]).map(
-      ([state, display, count, outside, cards]) => ({ state, display, count, outside, cards }),
-    );
+    const lanes = (
+      JSON.parse(lanesKey) as [string, string, number, boolean, string[]][]
+    ).map(([state, display, count, outside, cards]) => ({
+      state,
+      display,
+      count,
+      outside,
+      cards,
+    }));
     const counts = new Map(lanes.map((l) => [l.state, l.count]));
-    const outside = lanes.filter((l) => l.outside && l.count > 0).map((l) => ({ id: l.state, display: l.display }));
-    const { geometry, scale } = layoutFor(wall, size, (o) => flowGeometry(graph, initial, counts, outside, o));
+    const outside = lanes
+      .filter((l) => l.outside && l.count > 0)
+      .map((l) => ({ id: l.state, display: l.display }));
+    const { geometry, scale } = layoutFor(wall, size, (o) =>
+      flowGeometry(graph, initial, counts, outside, { ...o, t }),
+    );
     return { geometry, scale, ...parkTokens(geometry, lanes) };
-  }, [graph, initial, lanesKey, wall, size]);
-  const cards = useMemo(() => new Map(flow.cards.map((c) => [c.id, c])), [flow.cards]);
+  }, [graph, initial, lanesKey, wall, size, t]);
+  const cards = useMemo(
+    () => new Map(flow.cards.map((c) => [c.id, c])),
+    [flow.cards],
+  );
   const edges = geometry.edges;
   const actorOf = useMemo(() => {
     const out = new Map<string, string>();
     for (const edge of graph.edges as GraphEdge[]) {
-      if ((!edge.kind || edge.kind === "nominal") && edge.actor && !out.has(edge.from)) out.set(edge.from, edge.actor);
+      if (
+        (!edge.kind || edge.kind === "nominal") &&
+        edge.actor &&
+        !out.has(edge.from)
+      )
+        out.set(edge.from, edge.actor);
     }
     return out;
   }, [graph]);
@@ -361,12 +461,16 @@ export function FlowView({
     for (const [id, now] of parked) {
       const was = previous.get(id);
       const card = cards.get(id);
-      if (!was || !card || was.station === now.station || !card.transition) continue;
-      const t = card.transition;
-      const exact = t.from === was.station && t.to === now.station ? t.edge : null;
+      if (!was || !card || was.station === now.station || !card.transition)
+        continue;
+      const move = card.transition;
+      const exact =
+        move.from === was.station && move.to === now.station ? move.edge : null;
       const edge = edgeOfMove(geometry, was.station, now.station, exact);
       if (edge) {
-        const g = root.querySelector<SVGGElement>(`[data-edge-id="${CSS.escape(edge.id)}"]`);
+        const g = root.querySelector<SVGGElement>(
+          `[data-edge-id="${CSS.escape(edge.id)}"]`,
+        );
         if (g) {
           g.dataset.lit = "true";
           clearTimeout(lit.current.get(edge.id));
@@ -378,22 +482,35 @@ export function FlowView({
           );
         }
       }
-      const el = root.querySelector<HTMLElement>(`[data-token-id="${CSS.escape(id)}"]`);
+      const el = root.querySelector<HTMLElement>(
+        `[data-token-id="${CSS.escape(id)}"]`,
+      );
       const body = el?.querySelector<HTMLElement>(".flow-token-body");
-      if (!el || !body || reduced || typeof body.animate !== "function") continue;
+      if (!el || !body || reduced || typeof body.animate !== "function")
+        continue;
       // The new place is already applied; the transition on the move is switched off for this change.
       el.style.transition = "none";
       void el.offsetWidth;
       el.style.transition = "";
-      const path = travelPath({ x: was.x, y: was.y }, { x: now.x, y: now.y }, edge, geometry.token);
+      const path = travelPath(
+        { x: was.x, y: was.y },
+        { x: now.x, y: now.y },
+        edge,
+        geometry.token,
+      );
       const frames = Array.from({ length: 41 }, (_, i) => {
         const u = i / 40;
         const p = pointAlong(path, ease(u));
         const lift = 1 + 0.1 * Math.sin(Math.PI * u);
-        return { transform: `translate(${p.x - now.x}px, ${p.y - now.y}px) scale(${lift})` };
+        return {
+          transform: `translate(${p.x - now.x}px, ${p.y - now.y}px) scale(${lift})`,
+        };
       });
       el.style.zIndex = "30";
-      const animation = body.animate(frames, { duration: TRAVEL_MS, easing: "linear" });
+      const animation = body.animate(frames, {
+        duration: TRAVEL_MS,
+        easing: "linear",
+      });
       const done = () => {
         el.style.zIndex = "";
       };
@@ -409,31 +526,49 @@ export function FlowView({
   );
 
   // On a page the flow scrolls rather than shrinks: the station the work is at is kept in view.
-  const focus = flow.cards.find((c) => c.status === "running")?.lane ?? flow.lanes.find((l) => l.count > 0)?.state;
+  const focus =
+    flow.cards.find((c) => c.status === "running")?.lane ??
+    flow.lanes.find((l) => l.count > 0)?.state;
   const focusX = focus ? geometry.byId.get(focus) : undefined;
   const focusLeft = focusX ? focusX.x + focusX.w / 2 : null;
   useLayoutEffect(() => {
     const el = box.current;
-    if (wall || !el || focusLeft === null || typeof el.scrollTo !== "function") return;
+    if (wall || !el || focusLeft === null || typeof el.scrollTo !== "function")
+      return;
     const target = Math.max(0, focusLeft * scale - el.clientWidth / 2);
     if (Math.abs(el.scrollLeft - target) < 4) return;
     el.scrollTo({ left: target, behavior: reduced ? "auto" : "smooth" });
   }, [focus, focusLeft, wall, scale, reduced]);
 
-  const running = new Set(flow.cards.filter((c) => c.status === "running").map((c) => c.lane));
+  const running = new Set(
+    flow.cards.filter((c) => c.status === "running").map((c) => c.lane),
+  );
   const lanes = new Map(flow.lanes.map((l) => [l.state, l]));
   return (
     <div
       ref={box}
       data-testid="flow-view"
-      className={cn("w-full", wall ? "flex h-full items-center overflow-hidden" : "overflow-x-auto")}
+      className={cn(
+        "w-full",
+        wall ? "flex h-full items-center overflow-hidden" : "overflow-x-auto",
+      )}
       style={wall ? undefined : { minHeight: geometry.height * scale }}
     >
-      <div style={{ width: geometry.width * scale, height: geometry.height * scale }} className="mx-auto">
+      <div
+        style={{
+          width: geometry.width * scale,
+          height: geometry.height * scale,
+        }}
+        className="mx-auto"
+      >
         <div
           ref={stage}
           className="relative origin-top-left"
-          style={{ width: geometry.width, height: geometry.height, transform: `scale(${scale})` }}
+          style={{
+            width: geometry.width,
+            height: geometry.height,
+            transform: `scale(${scale})`,
+          }}
         >
           <svg
             width={geometry.width}
@@ -447,10 +582,18 @@ export function FlowView({
                 key={`${edge.id}|${edge.from}|${edge.to}`}
                 data-edge-id={edge.id}
                 data-kind={edge.kind}
-                className={cn("flow-edge", edge.kind !== "nominal" && "flow-edge-side")}
+                className={cn(
+                  "flow-edge",
+                  edge.kind !== "nominal" && "flow-edge-side",
+                )}
                 style={{ ["--live-hue" as string]: hue }}
               >
-                <path d={edge.d} className="flow-edge-base" fill="none" markerEnd="url(#flow-arrow)" />
+                <path
+                  d={edge.d}
+                  className="flow-edge-base"
+                  fill="none"
+                  markerEnd="url(#flow-arrow)"
+                />
                 <path d={edge.d} className="flow-edge-pulse" fill="none" />
                 {edge.label && (
                   <text
@@ -465,8 +608,23 @@ export function FlowView({
               </g>
             ))}
             <defs>
-              <marker id="flow-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-                <path d="M 1 1 L 9 5 L 1 9" fill="none" stroke="context-stroke" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+              <marker
+                id="flow-arrow"
+                viewBox="0 0 10 10"
+                refX="8"
+                refY="5"
+                markerWidth="7"
+                markerHeight="7"
+                orient="auto"
+              >
+                <path
+                  d="M 1 1 L 9 5 L 1 9"
+                  fill="none"
+                  stroke="context-stroke"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
               </marker>
             </defs>
           </svg>
@@ -483,7 +641,9 @@ export function FlowView({
               overflow={overflow.get(station.id) ?? 0}
               token={geometry.token}
               cols={geometry.cols}
-              onSelect={() => onSelect(selected === station.id ? null : station.id)}
+              onSelect={() =>
+                onSelect(selected === station.id ? null : station.id)
+              }
             />
           ))}
           {[...parked].map(([id, at]) => {

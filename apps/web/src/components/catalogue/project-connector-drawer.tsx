@@ -8,6 +8,7 @@ import { ProjectFilter } from "@/components/catalogue/project-filter";
 import { settingsHref } from "@/components/project-settings/groups";
 import { projectRows, type ProjectRow } from "@/lib/connector-catalogue";
 import type { ConnectorCatalogueEntry } from "@/lib/types";
+import { useMessages } from "@/lib/i18n";
 
 /**
  * Where a project connector type is configured, and where the caller may configure it (ADR 0074).
@@ -15,23 +16,54 @@ import type { ConnectorCatalogueEntry } from "@/lib/types";
  * here, split in two, sorted and filterable. Each link opens the project's Connections settings,
  * where the connector is actually configured: nothing is written from this panel.
  */
-export function ProjectConnectorDrawer({ entry, onClose }: { entry: ConnectorCatalogueEntry; onClose: () => void }) {
+export function ProjectConnectorDrawer({
+  entry,
+  onClose,
+}: {
+  entry: ConnectorCatalogueEntry;
+  onClose: () => void;
+}) {
+  const { t } = useMessages();
   const [filter, setFilter] = useState("");
-  const total = new Set([...entry.configured_in, ...entry.can.configure_projects]).size;
+  const total = new Set([
+    ...entry.configured_in,
+    ...entry.can.configure_projects,
+  ]).size;
   const { configured, notConfigured } = projectRows(entry, filter);
   return (
-    <InstallDrawer title={entry.display} onClose={onClose} verb="Projects for">
+    <InstallDrawer
+      title={entry.display}
+      onClose={onClose}
+      verb={t("assistants.catalogue.projectsFor")}
+    >
       <div className="space-y-4 text-sm">
-        <p className="text-ink-muted">A project connector is configured in each project&apos;s settings, by its owner.</p>
+        <p className="text-ink-muted">
+          {t("assistants.catalogue.configuredInSettings")}
+        </p>
         <ProjectFilter total={total} value={filter} onChange={setFilter} />
-        <Group id="configured" title="Configured" rows={configured} verb="Settings" label={(slug) => `Settings of ${slug}`} empty="In no project yet." />
+        <Group
+          id="configured"
+          title={t("assistants.catalogue.configured")}
+          rows={configured}
+          verb={t("assistants.catalogue.settings")}
+          label={(slug) =>
+            t("assistants.catalogue.settingsOf", { project: slug })
+          }
+          empty={t("assistants.catalogue.inNoProject")}
+        />
         <Group
           id="not-configured"
-          title="Not configured"
+          title={t("assistants.catalogue.notConfigured")}
           rows={notConfigured}
-          verb="Configure"
-          label={(slug) => `Configure in ${slug}`}
-          empty={entry.can.configure_projects.length === 0 ? "You configure it in no project." : "Nowhere else you can configure it."}
+          verb={t("assistants.catalogue.configure")}
+          label={(slug) =>
+            t("assistants.catalogue.configureIn", { project: slug })
+          }
+          empty={
+            entry.can.configure_projects.length === 0
+              ? t("assistants.catalogue.youConfigureNone")
+              : t("assistants.catalogue.nowhereElse")
+          }
         />
       </div>
     </InstallDrawer>
@@ -55,8 +87,15 @@ function Group({
   empty: string;
 }) {
   return (
-    <section aria-labelledby={`projects-${id}`} className="space-y-2" data-testid={`projects-${id}`}>
-      <h3 id={`projects-${id}`} className="text-xs font-semibold text-ink-muted">
+    <section
+      aria-labelledby={`projects-${id}`}
+      className="space-y-2"
+      data-testid={`projects-${id}`}
+    >
+      <h3
+        id={`projects-${id}`}
+        className="text-xs font-semibold text-ink-muted"
+      >
         {title} ({rows.length})
       </h3>
       {rows.length === 0 ? (
@@ -64,7 +103,10 @@ function Group({
       ) : (
         <ul className="divide-y divide-line rounded border border-line">
           {rows.map((row) => (
-            <li key={row.slug} className="flex items-center justify-between gap-3 px-3 py-1.5">
+            <li
+              key={row.slug}
+              className="flex items-center justify-between gap-3 px-3 py-1.5"
+            >
               <span className="min-w-0 truncate" data-verbatim>
                 {row.slug}
               </span>

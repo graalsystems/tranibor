@@ -3,6 +3,7 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Button, ErrorNote, Input, EngineSentence } from "@/components/ui";
+import { useMessages } from "@/lib/i18n";
 
 type Ton = "default" | "primary" | "accent" | "danger";
 
@@ -26,8 +27,17 @@ export interface ProprietesDeConfirmation {
  * without a word if the API refused; the trains went through `confirm()` and `prompt()`, which block
  * the tab and cannot be styled. The focus goes to the first field, Escape cancels and hands back control.
  */
-export function Confirmation({ question, confirmer, ton = "danger", reason, action, onDone, onAnnuler }: ProprietesDeConfirmation) {
+export function Confirmation({
+  question,
+  confirmer,
+  ton = "danger",
+  reason,
+  action,
+  onDone,
+  onAnnuler,
+}: ProprietesDeConfirmation) {
   const id = useId();
+  const { t } = useMessages();
   const zone = useRef<HTMLDivElement>(null);
   const [texte, setTexte] = useState("");
   const [occupe, setOccupe] = useState(false);
@@ -61,13 +71,17 @@ export function Confirmation({ question, confirmer, ton = "danger", reason, acti
       await action(texte.trim());
       onDone?.();
     } catch (cause) {
-      setErreur(cause instanceof Error ? cause.message : "refused");
+      setErreur(
+        cause instanceof Error ? cause.message : t("partsA.common.refused"),
+      );
       setOccupe(false);
     }
   }
 
-  const tooLong = reason?.maxLength !== undefined && texte.trim().length > reason.maxLength;
-  const blocked = occupe || tooLong || Boolean(reason?.required && !texte.trim());
+  const tooLong =
+    reason?.maxLength !== undefined && texte.trim().length > reason.maxLength;
+  const blocked =
+    occupe || tooLong || Boolean(reason?.required && !texte.trim());
   return (
     <div
       ref={zone}
@@ -81,7 +95,7 @@ export function Confirmation({ question, confirmer, ton = "danger", reason, acti
         <label className="block space-y-1">
           <span className="text-xs text-ink-muted">
             {reason.label}
-            {reason.required ? " (required)" : ""}
+            {reason.required ? ` (${t("partsA.confirmation.required")})` : ""}
           </span>
           <Input
             value={texte}
@@ -95,11 +109,16 @@ export function Confirmation({ question, confirmer, ton = "danger", reason, acti
         </label>
       )}
       <span className="flex flex-wrap gap-2">
-        <Button size="sm" tone={ton} onClick={() => void run()} disabled={blocked}>
+        <Button
+          size="sm"
+          tone={ton}
+          onClick={() => void run()}
+          disabled={blocked}
+        >
           {occupe ? `${confirmer}…` : confirmer}
         </Button>
         <Button size="sm" onClick={onAnnuler} disabled={occupe}>
-          Cancel
+          {t("partsA.common.cancel")}
         </Button>
       </span>
       {erreur && (
@@ -150,7 +169,12 @@ export function ConfirmedGesture({
   }
   return (
     <span ref={declencheur} className="inline-flex">
-      <Button size="sm" tone={tonDuBouton} onClick={() => setOuvert(true)} disabled={disabled}>
+      <Button
+        size="sm"
+        tone={tonDuBouton}
+        onClick={() => setOuvert(true)}
+        disabled={disabled}
+      >
         {children}
       </Button>
     </span>

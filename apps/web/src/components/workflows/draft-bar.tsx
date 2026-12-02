@@ -5,6 +5,7 @@ import { useState } from "react";
 import { ConfirmedGesture } from "@/components/confirmed-gesture";
 import { Button, ErrorNote } from "@/components/ui";
 import { useDraft } from "@/components/workflows/draft";
+import { useMessages } from "@/lib/i18n";
 
 /**
  * What waits to be published, whichever view it was done in (S21-06): the number of gestures, the
@@ -12,34 +13,62 @@ import { useDraft } from "@/components/workflows/draft";
  * If another version went by during the editing, the bar says so and lets one choose.
  */
 export function DraftBar() {
+  const { t } = useMessages();
   const draft = useDraft();
   const [message, setMessage] = useState<string | null>(null);
   if (draft.pending === 0 && !draft.error && !message) return null;
   const { conflict, validation } = draft;
   return (
-    <div className="space-y-2 rounded border border-line border-l-2 border-l-accent bg-surface p-3" data-testid="draft">
+    <div
+      className="space-y-2 rounded border border-line border-l-2 border-l-accent bg-surface p-3"
+      data-testid="draft"
+    >
       {draft.pending > 0 && (
         <div className="flex flex-wrap items-center gap-3">
           <p className="text-sm">
-            {draft.pending} change{draft.pending > 1 ? "s" : ""} not published yet
-            {draft.resumed && <span className="text-ink-muted"> — kept from your last visit</span>}
-            {validation.state === "running" && <span className="text-ink-muted"> — validating…</span>}
+            {draft.pending > 1
+              ? t("workflow.draftBar.pendingMany", { count: draft.pending })
+              : t("workflow.draftBar.pendingOne", { count: draft.pending })}
+            {draft.resumed && (
+              <span className="text-ink-muted">
+                {t("workflow.draftBar.resumed")}
+              </span>
+            )}
+            {validation.state === "running" && (
+              <span className="text-ink-muted">
+                {t("workflow.draftBar.validating")}
+              </span>
+            )}
             {validation.state === "current" && !draft.valid && (
-              <span className="text-danger"> — the workflow would be invalid</span>
+              <span className="text-danger">
+                {t("workflow.draftBar.invalid")}
+              </span>
             )}
           </p>
           <span className="ml-auto inline-flex gap-2">
-            <Button size="sm" onClick={() => void draft.undo()} disabled={draft.busy}>
-              Undo
+            <Button
+              size="sm"
+              onClick={() => void draft.undo()}
+              disabled={draft.busy}
+            >
+              {t("workflow.draftBar.undo")}
             </Button>
             <ConfirmedGesture
               tonDuBouton="default"
-              question={`Discard ${draft.pending} unpublished change${draft.pending > 1 ? "s" : ""}? The workflow goes back to v${draft.definition.data?.version ?? "?"} — undo cannot bring them back.`}
-              confirmer="Discard my changes"
+              question={t(
+                draft.pending > 1
+                  ? "workflow.draftBar.discardQuestionMany"
+                  : "workflow.draftBar.discardQuestionOne",
+                {
+                  count: draft.pending,
+                  version: draft.definition.data?.version ?? "?",
+                },
+              )}
+              confirmer={t("workflow.draftBar.discardConfirm")}
               action={draft.reload}
               disabled={draft.busy}
             >
-              Discard
+              {t("workflow.draftBar.discard")}
             </ConfirmedGesture>
             <Button
               size="sm"
@@ -47,28 +76,46 @@ export function DraftBar() {
               onClick={() => void draft.publish().then(setMessage)}
               disabled={!draft.publishable || Boolean(conflict)}
             >
-              Publish v{(draft.definition.data?.version ?? 0) + 1}
+              {t("workflow.draftBar.publish", {
+                version: (draft.definition.data?.version ?? 0) + 1,
+              })}
             </Button>
           </span>
         </div>
       )}
       {validation.state === "unreachable" && (
         <ErrorNote>
-          Could not validate the text: {validation.message} — publishing waits for a verdict.{" "}
-          <button type="button" className="underline" onClick={draft.revalidate}>
-            Retry
+          {t("workflow.draftBar.unreachable", { message: validation.message })}{" "}
+          <button
+            type="button"
+            className="underline"
+            onClick={draft.revalidate}
+          >
+            {t("workflow.draftBar.retry")}
           </button>
         </ErrorNote>
       )}
       {conflict && (
-        <div className="space-y-2 rounded border border-warn p-2 text-sm" role="alert" data-testid="conflict">
+        <div
+          className="space-y-2 rounded border border-warn p-2 text-sm"
+          role="alert"
+          data-testid="conflict"
+        >
           <p>
-            Someone published a newer version meanwhile: you started from v{conflict.readVersion}, the workflow is now
-            v{conflict.publishedVersion}.
+            {t("workflow.draftBar.conflict", {
+              read: conflict.readVersion,
+              published: conflict.publishedVersion,
+            })}
           </p>
           <span className="inline-flex gap-2">
-            <Button size="sm" onClick={() => void draft.reload()} disabled={draft.busy}>
-              Reload v{conflict.publishedVersion} (discard my changes)
+            <Button
+              size="sm"
+              onClick={() => void draft.reload()}
+              disabled={draft.busy}
+            >
+              {t("workflow.draftBar.reload", {
+                version: conflict.publishedVersion,
+              })}
             </Button>
             <Button
               size="sm"
@@ -76,7 +123,9 @@ export function DraftBar() {
               onClick={() => void draft.overwrite().then(setMessage)}
               disabled={draft.busy || !draft.valid}
             >
-              Publish over v{conflict.publishedVersion}
+              {t("workflow.draftBar.overwrite", {
+                version: conflict.publishedVersion,
+              })}
             </Button>
           </span>
         </div>
@@ -91,8 +140,13 @@ export function DraftBar() {
       ))}
       {draft.lastDiff && (
         <details>
-          <summary className="cursor-pointer text-xs text-ink-muted">Last change</summary>
-          <pre className="mt-1 whitespace-pre-wrap break-all text-xs" data-testid="last-diff">
+          <summary className="cursor-pointer text-xs text-ink-muted">
+            {t("workflow.draftBar.lastChange")}
+          </summary>
+          <pre
+            className="mt-1 whitespace-pre-wrap break-all text-xs"
+            data-testid="last-diff"
+          >
             {draft.lastDiff}
           </pre>
         </details>

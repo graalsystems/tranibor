@@ -3,22 +3,22 @@
 
 import Link from "next/link";
 import { WorkflowChip } from "@/components/workflow-chip";
-import { DEFAULT_WORKFLOW_HINT } from "@/components/workflows/timing";
 import { usePathname } from "next/navigation";
 import { use, type ReactNode } from "react";
 import { Badge, Tabs, tabClasses } from "@/components/ui";
 import { DraftBar } from "@/components/workflows/draft-bar";
 import { DraftProvider } from "@/components/workflows/draft";
 import { useWorkflow } from "@/components/workflows/use-workflow";
+import { useMessages, type MessageKey } from "@/lib/i18n";
 
 // The graph first (S55-06): a workflow is read as a picture, the list of steps is one tab away.
-const VUES = [
-  { suffix: "", label: "Graph" },
-  { suffix: "/flow", label: "Flow" },
-  { suffix: "/steps", label: "Steps" },
-  { suffix: "/yaml", label: "YAML" },
-  { suffix: "/history", label: "History" },
-  { suffix: "/spend", label: "Tokens and cost" },
+const VUES: { suffix: string; label: MessageKey }[] = [
+  { suffix: "", label: "project.workflow.graph" },
+  { suffix: "/flow", label: "project.workflow.flow" },
+  { suffix: "/steps", label: "project.workflow.steps" },
+  { suffix: "/yaml", label: "project.workflow.yaml" },
+  { suffix: "/history", label: "project.workflow.history" },
+  { suffix: "/spend", label: "project.workflow.spend" },
 ];
 
 /** A project's workflow, by its name: its process, its map, its YAML, its history. */
@@ -32,6 +32,7 @@ export default function WorkflowLayout({
   const { slug, name: brut } = use(params);
   const name = decodeURIComponent(brut);
   const pathname = usePathname();
+  const { t } = useMessages();
   const { definition } = useWorkflow(slug, name);
   const base = `/p/${slug}/workflows/${encodeURIComponent(name)}`;
   return (
@@ -39,15 +40,19 @@ export default function WorkflowLayout({
       {/* The trail above already says "Workflows / <name>" (S55-02): here the workflow wears its colour. */}
       <div className="flex flex-wrap items-center gap-3">
         <h2 className="flex min-w-0">
-          <WorkflowChip name={name} version={definition.data?.version} size="md" />
+          <WorkflowChip
+            name={name}
+            version={definition.data?.version}
+            size="md"
+          />
         </h2>
         {definition.data?.is_default && (
-          <Badge tone="neutral" title={DEFAULT_WORKFLOW_HINT}>
-            Default
+          <Badge tone="neutral" title={t("workflow.timing.defaultHint")}>
+            {t("project.workflow.default")}
           </Badge>
         )}
       </div>
-      <Tabs aria-label={`Views of ${name}`}>
+      <Tabs aria-label={t("project.workflow.viewsOf", { name })}>
         {VUES.map((vue) => {
           const href = `${base}${vue.suffix}`;
           const active = pathname === href;
@@ -58,7 +63,7 @@ export default function WorkflowLayout({
               aria-current={active ? "page" : undefined}
               className={tabClasses(active)}
             >
-              {vue.label}
+              {t(vue.label)}
             </Link>
           );
         })}

@@ -1,0 +1,1074 @@
+// SPDX-License-Identifier: Apache-2.0
+// The French messages of the project pages and their settings (app/p, components/project-settings, components/project) (ADR 0241). The whole-file marker below covers the ratchet; the added-lines
+// check of a pull request does not read it, so every message line also carries `lang: fr-ok`.
+// lang: fr-ok-file
+import type { project as english } from "./project.en";
+
+export const project: Record<keyof typeof english, string> = {
+  "project.actions.title": "Actions gouvernées", // lang: fr-ok
+  "project.actions.reading": "Lecture…", // lang: fr-ok
+  "project.actions.noneTitle": "Aucune action pour l'instant", // lang: fr-ok
+  "project.actions.none":
+    "Un outil soumis à approbation, ou une étape qui écrit ailleurs, en propose une.", // lang: fr-ok
+  "project.actions.action": "L'action", // lang: fr-ok
+  "project.actions.status": "Statut", // lang: fr-ok
+  "project.actions.proposedBy": "Proposée par", // lang: fr-ok
+  "project.actions.effects": "Effets", // lang: fr-ok
+  "project.actions.done": "{done}/{total} faits", // lang: fr-ok
+  "project.actions.more": "Plus", // lang: fr-ok
+  "project.action.reading": "Lecture de l'action…", // lang: fr-ok
+  "project.action.actions": "Les actions", // lang: fr-ok
+  "project.action.imported":
+    "Proposée par un historique de démonstration : y répondre enregistre la décision et ne joue rien.", // lang: fr-ok
+  "project.action.proposedBy": "{kind} · proposée par {who}", // lang: fr-ok
+  "project.action.found": "Ce qu'une personne a constaté", // lang: fr-ok
+  "project.action.decision": "Décision", // lang: fr-ok
+  "project.action.noDecision": "Aucune décision enregistrée.", // lang: fr-ok
+  "project.action.decisionBy": "{decision} par {by}", // lang: fr-ok
+  "project.action.signedIn": "(connecté {minutes} min avant)", // lang: fr-ok
+  "project.action.effects": "Effets", // lang: fr-ok
+  "project.action.notStarted": "Pas démarré", // lang: fr-ok
+  "project.action.key": "Clé {key} · {attempts} tentative(s)", // lang: fr-ok
+  "project.action.undoneBy": "Annulé par {effect}", // lang: fr-ok
+  "project.agents.projectAgents": "Agents du projet", // lang: fr-ok
+  "project.agents.ownLead":
+    "Les agents que possède ce projet : son responsable les modifie, et ils ne tournent que dans ses workflows.", // lang: fr-ok
+  "project.agents.noneYet":
+    "Aucun pour l'instant. Dérivez un agent commun dans ce projet, ou écrivez-en un.", // lang: fr-ok
+  "project.agents.builtinOne":
+    "Ses workflows font encore tourner {count} agent intégré : {link}.", // lang: fr-ok
+  "project.agents.builtinMany":
+    "Ses workflows font encore tourner {count} agents intégrés : {link}.", // lang: fr-ok
+  "project.agents.seeImplicit": "voir Agents implicites", // lang: fr-ok
+  "project.agents.forkedFrom": "dérivé de {slug} v{version}", // lang: fr-ok
+  "project.agents.behind": " (en retard)", // lang: fr-ok
+  "project.agents.newProjectAgent": "Nouvel agent de projet", // lang: fr-ok
+  "project.agents.pinned": "Agents épinglés", // lang: fr-ok
+  "project.agents.reading": "Lecture…", // lang: fr-ok
+  "project.agents.nothingPinned": "Rien d'épinglé", // lang: fr-ok
+  "project.agents.nothingPinnedText":
+    "Un acteur de workflow qui nomme un agent fait tourner sa version de production ; épinglez-en un pour conserver une révision ou suivre un canal, et le restreindre.", // lang: fr-ok
+  "project.agents.more": "Plus", // lang: fr-ok
+  "project.agents.refused": "refusé", // lang: fr-ok
+  "project.agents.channelTitle": "Les versions que fait tourner ce projet", // lang: fr-ok
+  "project.agents.runs": "Ce projet fait tourner :", // lang: fr-ok
+  "project.agents.channelLabel": "Versions que fait tourner ce projet", // lang: fr-ok
+  "project.agents.production": "Versions de production", // lang: fr-ok
+  "project.agents.testing": "Versions de test", // lang: fr-ok
+  "project.agents.candidateNote":
+    "Chaque agent qui a une révision en test la fait tourner ici. Les agents sans rien en test font tourner la production. Un épinglage fixe ci-dessous l'emporte toujours.", // lang: fr-ok
+  "project.agents.stableNote":
+    "Chaque agent fait tourner ici sa révision de production, sauf épinglage ci-dessous. Une part des dossiers peut encore faire tourner la révision de test d'un agent (son canari).", // lang: fr-ok
+  "project.agents.followsTesting": "suit le test", // lang: fr-ok
+  "project.agents.followsProduction": "suit la production", // lang: fr-ok
+  "project.agents.fixedRevision": "révision fixe", // lang: fr-ok
+  "project.agents.tightened": "Restreint", // lang: fr-ok
+  "project.agents.unpinQuestion":
+    "Désépingler {agent} ? Ses workflows font désormais tourner sa version de production.", // lang: fr-ok
+  "project.agents.unpinQuestionTightened":
+    "Désépingler {agent} ? Ses workflows font désormais tourner sa version de production, et les limites restreintes ici sont perdues.", // lang: fr-ok
+  "project.agents.unpinConfirm": "Désépingler {agent}", // lang: fr-ok
+  "project.agents.unpin": "Désépingler", // lang: fr-ok
+  "project.agents.pinRefused": "épinglage refusé", // lang: fr-ok
+  "project.agents.pinTitle": "Épingler un agent", // lang: fr-ok
+  "project.agents.agent": "L'agent", // lang: fr-ok
+  "project.agents.follow": "Suivre", // lang: fr-ok
+  "project.agents.followProduction": "Suivre la production", // lang: fr-ok
+  "project.agents.followTesting": "Suivre le test", // lang: fr-ok
+  "project.agents.fixed": "Révision fixe", // lang: fr-ok
+  "project.agents.revision": "Révision", // lang: fr-ok
+  "project.agents.dailyBudget": "Budget quotidien, abaissé (USD)", // lang: fr-ok
+  "project.agents.maxTurns": "Tours maximum, abaissés", // lang: fr-ok
+  "project.agents.pin": "Épingler", // lang: fr-ok
+  "project.agents.implicit": "Agents implicites", // lang: fr-ok
+  "project.agents.implicitLead":
+    "Les acteurs de workflow qui tournent comme agents sans en nommer un : chacun fait tourner le playbook intégré de la plateforme pour son rôle — ouvrez-en un pour voir son prompt, son modèle et ses outils. Pas d'instructions modifiables, pas de versions, pas de coûts propres. Enregistrez-en un, puis nommez-le dans le workflow ({code}).", // lang: fr-ok
+  "project.agents.implicitNone":
+    "Aucun : chaque agent des workflows de ce projet est dans le registre.", // lang: fr-ok
+  "project.agents.registeredWith":
+    "Enregistré avec le playbook {role} pour instructions : nommez-le dans {workflow} — actors.{actor}.agent: {slug}", // lang: fr-ok
+  "project.agents.registeredWithout":
+    "Enregistré sans instructions (le playbook n'a pas pu être lu) : nommez-le dans {workflow} — actors.{actor}.agent: {slug}", // lang: fr-ok
+  "project.agents.registrationRefused": "enregistrement refusé", // lang: fr-ok
+  "project.agents.role": " · rôle {role}", // lang: fr-ok
+  "project.agents.exists": "{slug} existe : nommez-le dans le workflow", // lang: fr-ok
+  "project.agents.register": "Enregistrer", // lang: fr-ok
+  "project.agents.whatItRuns": "Ce qu'il fait tourner", // lang: fr-ok
+  "project.agents.whatItRunsSummary": "prompt, modèle, outils", // lang: fr-ok
+  "project.agents.thisProjectRuns": "Les agents que fait tourner ce projet", // lang: fr-ok
+  "project.agents.noAgentStep":
+    "Aucun workflow actif de ce projet n'a d'étape d'agent.", // lang: fr-ok
+  "project.agents.actor": "Acteur", // lang: fr-ok
+  "project.agents.workflow": "Le workflow", // lang: fr-ok
+  "project.agents.whatRuns": "Ce qui tourne", // lang: fr-ok
+  "project.agents.model": "Modèle", // lang: fr-ok
+  "project.agents.pinnedSuffix": " · épinglé", // lang: fr-ok
+  "project.agents.notInRegistry":
+    "nomme {slug}, qui n'est pas dans le registre", // lang: fr-ok
+  "project.agents.builtin": "agent intégré{playbook} — {link}", // lang: fr-ok
+  "project.agents.playbook": " · playbook {role}", // lang: fr-ok
+  "project.agents.seeWhat": "voir ce qu'il fait tourner", // lang: fr-ok
+  "project.agents.agentOwn": "celui de l'agent", // lang: fr-ok
+  "project.board.created": "Créé {key} · {here}", // lang: fr-ok
+  "project.board.openHere": "l'ouvrir ici", // lang: fr-ok
+  "project.board.openIssue": "ouvrir l'issue", // lang: fr-ok
+  "project.board.truncated":
+    "Le tableau montre les {count} dossiers les plus récents de ce projet (au plus {cap}) ; les plus anciens n'y figurent pas.", // lang: fr-ok
+  "project.board.noWorkflow":
+    "Aucun workflow nommé {name} dans ce projet. {all}", // lang: fr-ok
+  "project.board.seeAll": "Voir tous les workflows", // lang: fr-ok
+  "project.board.switcherLabel": "Workflow du tableau", // lang: fr-ok
+  "project.board.allWorkflows": "Tous les workflows", // lang: fr-ok
+  "project.board.default": "(par défaut)", // lang: fr-ok
+  "project.findings.refused": "action refusée", // lang: fr-ok
+  "project.findings.title": "Constats", // lang: fr-ok
+  "project.findings.filter": "Filtrer par statut", // lang: fr-ok
+  "project.findings.all": "Tous", // lang: fr-ok
+  "project.findings.pending": "À trier", // lang: fr-ok
+  "project.findings.created": "Dossier créé", // lang: fr-ok
+  "project.findings.duplicates": "Doublons", // lang: fr-ok
+  "project.findings.dismissed": "Écartés", // lang: fr-ok
+  "project.findings.severity": "Gravité", // lang: fr-ok
+  "project.findings.type": "Genre", // lang: fr-ok
+  "project.findings.titleColumn": "Titre", // lang: fr-ok
+  "project.findings.evidence": "Preuve", // lang: fr-ok
+  "project.findings.origin": "Origine", // lang: fr-ok
+  "project.findings.status": "Statut", // lang: fr-ok
+  "project.findings.actions": "Gestes", // lang: fr-ok
+  "project.findings.createTicket": "Créer le dossier", // lang: fr-ok
+  "project.findings.agentReady": "Rendre agent-ready", // lang: fr-ok
+  "project.findings.duplicate": "Doublon", // lang: fr-ok
+  "project.findings.dismiss": "Écarter", // lang: fr-ok
+  "project.findings.read": "les constats", // lang: fr-ok
+  "project.findings.none": "Aucun constat", // lang: fr-ok
+  "project.newWorkflow.refused": "publication refusée", // lang: fr-ok
+  "project.newWorkflow.title": "Nouveau workflow", // lang: fr-ok
+  "project.newWorkflow.name": "Nom", // lang: fr-ok
+  "project.newWorkflow.nameHint":
+    "Lettres minuscules, chiffres et tirets — par ex. offboarding", // lang: fr-ok
+  "project.newWorkflow.taken":
+    "Un workflow nommé {name} existe déjà — publier remplacerait sa version active", // lang: fr-ok
+  "project.newWorkflow.startFrom": "Partir de", // lang: fr-ok
+  "project.newWorkflow.openTaken":
+    "{open} pour le modifier, ou choisissez un autre nom.", // lang: fr-ok
+  "project.newWorkflow.open": "Ouvrir {name}", // lang: fr-ok
+  "project.newWorkflow.makeDefault":
+    "En faire le workflow par défaut du projet", // lang: fr-ok
+  "project.newWorkflow.publish": "Publier {name}", // lang: fr-ok
+  "project.newWorkflow.theWorkflow": "le workflow", // lang: fr-ok
+  "project.history.republishedAs":
+    "v{version} republiée en v{published} : les nouveaux dossiers y naissent, ceux en cours finissent sur la leur", // lang: fr-ok
+  "project.history.republished": "v{version} republiée", // lang: fr-ok
+  "project.history.refused": "restauration refusée", // lang: fr-ok
+  "project.history.reading": "Lecture de l'historique…", // lang: fr-ok
+  "project.history.versionsOf": "Versions de {name}", // lang: fr-ok
+  "project.history.version": "N° de version", // lang: fr-ok
+  "project.history.status": "Statut", // lang: fr-ok
+  "project.history.publishedBy": "Publiée par", // lang: fr-ok
+  "project.history.when": "Quand", // lang: fr-ok
+  "project.history.checksum": "Empreinte", // lang: fr-ok
+  "project.history.actions": "Gestes", // lang: fr-ok
+  "project.history.active": "En vigueur", // lang: fr-ok
+  "project.history.superseded": "Remplacée", // lang: fr-ok
+  "project.history.republish": "Republier v{version}", // lang: fr-ok
+  "project.history.cancel": "Annuler", // lang: fr-ok
+  "project.history.restore": "Restaurer v{version}", // lang: fr-ok
+  "project.history.compare": "Comparer", // lang: fr-ok
+  "project.history.from": "De", // lang: fr-ok
+  "project.history.to": "À", // lang: fr-ok
+  "project.history.identical": "v{before} et v{after} sont identiques.", // lang: fr-ok
+  "project.history.changes": "Changements de v{before} à v{after}", // lang: fr-ok
+  "project.history.added": "ajouté : ", // lang: fr-ok
+  "project.history.removed": "retiré : ", // lang: fr-ok
+  "project.trains.read": "les trains de livraison de la politique", // lang: fr-ok
+  "project.trains.noneTitle": "Aucun train de livraison", // lang: fr-ok
+  "project.trains.none":
+    "La politique de ce projet ne déclare aucun environnement release_train.", // lang: fr-ok
+  "project.trains.reasonRequired": "Un motif de gel est requis", // lang: fr-ok
+  "project.trains.refused": "action refusée", // lang: fr-ok
+  "project.trains.environment": "Environnement {env}", // lang: fr-ok
+  "project.trains.readTrain": "le train {env}", // lang: fr-ok
+  "project.trains.pending": "Lot en attente : {count} dossier(s)", // lang: fr-ok
+  "project.trains.departure": " · départ {when}", // lang: fr-ok
+  "project.trains.outsideWindow": " · hors de la fenêtre", // lang: fr-ok
+  "project.trains.frozen": "Train gelé : {reason}", // lang: fr-ok
+  "project.trains.noReason": "sans motif", // lang: fr-ok
+  "project.trains.depart": "Partir maintenant", // lang: fr-ok
+  "project.trains.unfreeze": "Dégeler", // lang: fr-ok
+  "project.trains.freezeReason": "Motif du gel", // lang: fr-ok
+  "project.trains.freezePlaceholder": "Motif du gel (requis)", // lang: fr-ok
+  "project.trains.freeze": "Geler", // lang: fr-ok
+  "project.trains.history": "Historique des lots", // lang: fr-ok
+  "project.trains.batch": "Lot", // lang: fr-ok
+  "project.trains.env": "Env.", // lang: fr-ok
+  "project.trains.status": "Statut", // lang: fr-ok
+  "project.trains.tickets": "Dossiers", // lang: fr-ok
+  "project.trains.when": "Quand", // lang: fr-ok
+  "project.trains.verdict": "Avis", // lang: fr-ok
+  "project.trains.actions": "Gestes", // lang: fr-ok
+  "project.trains.approveQuestion":
+    "Approuver la mise en production du lot R-{batch} ? Ses {count} dossier(s) partent vers {env}.", // lang: fr-ok
+  "project.trains.approveConfirm": "Approuver R-{batch}", // lang: fr-ok
+  "project.trains.approve": "Approuver", // lang: fr-ok
+  "project.trains.abortQuestion":
+    "Abandonner le lot R-{batch} ? Rien n'en atteint {env}.", // lang: fr-ok
+  "project.trains.abortConfirm": "Abandonner R-{batch}", // lang: fr-ok
+  "project.trains.why": "Pourquoi", // lang: fr-ok
+  "project.trains.abort": "Abandonner", // lang: fr-ok
+  "project.trains.readBatches": "les lots", // lang: fr-ok
+  "project.trains.noBatch": "Aucun lot", // lang: fr-ok
+  "project.home.readProvisioning": "le provisionnement", // lang: fr-ok
+  "project.home.provisioning": "Provisionnement", // lang: fr-ok
+  "project.home.waitingFirstStep": "En attente de la première étape…", // lang: fr-ok
+  "project.home.activeTickets": "Dossiers actifs", // lang: fr-ok
+  "project.home.firstPass": "PR fusionnées du premier coup", // lang: fr-ok
+  "project.home.cycleTime": "Temps de cycle médian", // lang: fr-ok
+  "project.home.trains": "Trains en cours", // lang: fr-ok
+  "project.home.cost": "Coût", // lang: fr-ok
+  "project.home.last14": "Les 14 derniers jours", // lang: fr-ok
+  "project.home.spendBy": "Dépenses par agent, workflow, dossier", // lang: fr-ok
+  "project.home.exportCsv": "Exporter en csv", // lang: fr-ok
+  "project.home.readCosts": "les coûts", // lang: fr-ok
+  "project.home.noSpend": "Aucune dépense enregistrée.", // lang: fr-ok
+  "project.home.total": "Total", // lang: fr-ok
+  "project.home.dailyBudget": "Budget quotidien", // lang: fr-ok
+  "project.home.toolsOne": "Outils du catalogue · {count} appel", // lang: fr-ok
+  "project.home.toolsMany": "Outils du catalogue · {count} appels", // lang: fr-ok
+  "project.home.delivery": "Livraison", // lang: fr-ok
+  "project.home.readDora": "les mesures de livraison", // lang: fr-ok
+  "project.home.noDeployment":
+    "Aucun déploiement en production enregistré sur la période.", // lang: fr-ok
+  "project.home.deploymentFrequency": "Fréquence de déploiement", // lang: fr-ok
+  "project.home.leadTime": "Délai de livraison", // lang: fr-ok
+  "project.home.changeFailureRate": "Taux d'échec des changements", // lang: fr-ok
+  "project.home.timeToRestore": "Délai de rétablissement", // lang: fr-ok
+  "project.home.tickets": "Dossiers", // lang: fr-ok
+  "project.home.mostRecent": "Les plus récents", // lang: fr-ok
+  "project.home.readTickets": "les dossiers", // lang: fr-ok
+  "project.home.noTicket":
+    "Aucun dossier pour l'instant — une demande déposée sur le tableau arrive ici.", // lang: fr-ok
+  "project.home.ticket": "Dossier", // lang: fr-ok
+  "project.home.title": "Titre", // lang: fr-ok
+  "project.home.state": "État", // lang: fr-ok
+  "project.home.size": "Taille", // lang: fr-ok
+  "project.home.levelElite": "Élite", // lang: fr-ok
+  "project.home.levelHigh": "Élevé", // lang: fr-ok
+  "project.home.levelMedium": "Moyen", // lang: fr-ok
+  "project.home.levelLow": "Faible", // lang: fr-ok
+  "project.home.noVerdict": "Pas de verdict", // lang: fr-ok
+  "project.home.samples": " · {count} échantillon(s)", // lang: fr-ok
+  "project.home.notEnoughData": " · données insuffisantes", // lang: fr-ok
+  "project.layout.projects": "Projets", // lang: fr-ok
+  "project.item.loading": "Chargement…", // lang: fr-ok
+  "project.item.board": "Tableau", // lang: fr-ok
+  "project.item.refused": "refusé", // lang: fr-ok
+  "project.item.stopQuestion":
+    "Arrêter ce dossier ? Son exécution est annulée et il quitte le workflow — il ne reprend pas, il faudra le déposer de nouveau.", // lang: fr-ok
+  "project.item.stopConfirm": "Arrêter le dossier", // lang: fr-ok
+  "project.item.deadTitle": "Ce dossier est mort.", // lang: fr-ok
+  "project.item.deadBody":
+    "Son interpréteur s'est arrêté{status}{activity} : il ne bougera plus tant qu'il n'aura pas été redémarré.", // lang: fr-ok
+  "project.item.deadIn": " dans {activity}", // lang: fr-ok
+  "project.item.decisionAwaited": "Décision attendue", // lang: fr-ok
+  "project.item.importedDecision":
+    "Cette demande a été importée pour une démonstration : y répondre enregistre la décision, auditée ; aucun workflow ne fait tourner ce dossier, donc aucun agent ne tourne et rien n'est écrit hors de Tranibor.", // lang: fr-ok
+  "project.item.about": "À propos de ce dossier", // lang: fr-ok
+  "project.item.size": "Taille", // lang: fr-ok
+  "project.item.risk": "Risque", // lang: fr-ok
+  "project.item.filed": "Déposé", // lang: fr-ok
+  "project.item.closed": "Clos", // lang: fr-ok
+  "project.item.spent": "Dépensé", // lang: fr-ok
+  "project.item.ofAbout": "sur environ {amount}", // lang: fr-ok
+  "project.item.issue": "Issue liée", // lang: fr-ok
+  "project.item.pullRequest": "Demande de fusion", // lang: fr-ok
+  "project.item.journey": "Parcours", // lang: fr-ok
+  "project.item.journeyUnreadable":
+    "Le parcours ne peut pas être lu : {message}", // lang: fr-ok
+  "project.item.journeyLoading": "Chargement du parcours…", // lang: fr-ok
+  "project.item.history": "Historique et productions", // lang: fr-ok
+  "project.item.costPerStage": "Coût par étape", // lang: fr-ok
+  "project.item.costExplained":
+    "Une ligne par exécution. Une exécution inachevée est relancée — par le workflow jusqu'à sa limite, ou après la réponse d'une personne — et chaque exécution relit le dossier et le dépôt : son coût s'additionne.", // lang: fr-ok
+  "project.item.stage": "Étape", // lang: fr-ok
+  "project.item.backendModel": "Moteur · modèle", // lang: fr-ok
+  "project.item.tokens": "Jetons", // lang: fr-ok
+  "project.item.cost": "Coût", // lang: fr-ok
+  "project.item.result": "Résultat", // lang: fr-ok
+  "project.item.noRun": "Aucune exécution pour l'instant", // lang: fr-ok
+  "project.item.total": "Total : {amount}", // lang: fr-ok
+  "project.item.estimated": "· estimé {median} (p80 {p80})", // lang: fr-ok
+  "project.item.over": "⚠ dépassé", // lang: fr-ok
+  "project.item.timeline": "Chronologie", // lang: fr-ok
+  "project.item.nothing": "Rien à afficher", // lang: fr-ok
+  "project.item.more": "Plus", // lang: fr-ok
+  "project.item.files": "Fichiers", // lang: fr-ok
+  "project.item.artifacts": "Artefacts", // lang: fr-ok
+  "project.item.artifactsUnreadable":
+    "les artefacts ne peuvent pas être lus : {message}", // lang: fr-ok
+  "project.item.artifactsLoading": "chargement des artefacts…", // lang: fr-ok
+  "project.item.handOffs": "Passations", // lang: fr-ok
+  "project.library.title": "Bibliothèque de workflows", // lang: fr-ok
+  "project.library.lead":
+    "Les workflows que ce projet peut adopter. Adopter en copie un dans le projet — les changements ultérieurs de la bibliothèque sont proposés, jamais appliqués — et installe les agents que fournit la plateforme. Aucun plugin n'est installé d'ici.", // lang: fr-ok
+  "project.library.back": "Retour aux workflows du projet", // lang: fr-ok
+  "project.library.search": "Rechercher", // lang: fr-ok
+  "project.library.repository": "Dépôt", // lang: fr-ok
+  "project.library.any": "Tous les workflows", // lang: fr-ok
+  "project.library.without": "Ne demande aucun dépôt", // lang: fr-ok
+  "project.library.with": "Livre du code depuis un dépôt", // lang: fr-ok
+  "project.library.read": "la bibliothèque de workflows", // lang: fr-ok
+  "project.library.noneTitle": "Aucun workflow", // lang: fr-ok
+  "project.library.none": "Rien dans la bibliothèque ne correspond.", // lang: fr-ok
+  "project.library.reading": "Lecture…", // lang: fr-ok
+  "project.library.more": "Plus", // lang: fr-ok
+  "project.library.needsRepo": "Demande un dépôt", // lang: fr-ok
+  "project.library.agentsOf": "Agents de {name}", // lang: fr-ok
+  "project.library.people": "Personnes : {groups}", // lang: fr-ok
+  "project.library.noRepoHere":
+    "Ce projet ne nomme aucun dépôt : ce workflow ne pourrait pas tourner ici.", // lang: fr-ok
+  "project.library.cannotAdopt":
+    "Ne peut pas être adopté tant qu'un administrateur de l'organisation n'a pas installé le plugin qui fournit {agents}.", // lang: fr-ok
+  "project.library.adopt": "Adopter {name}", // lang: fr-ok
+  "project.library.refused": "adoption refusée", // lang: fr-ok
+  "project.library.needsHere": "Ce dont {name} a besoin ici", // lang: fr-ok
+  "project.library.state.configured": "configuré", // lang: fr-ok
+  "project.library.state.provided": "fourni", // lang: fr-ok
+  "project.library.state.missing": "manquant", // lang: fr-ok
+  "project.library.nameHere": "Nom dans ce projet", // lang: fr-ok
+  "project.library.makeDefault": "En faire le workflow par défaut du projet", // lang: fr-ok
+  "project.library.adoptAs": "Adopter sous le nom {name}", // lang: fr-ok
+  "project.library.cancel": "Annuler", // lang: fr-ok
+  "project.library.readingLabel": "Lecture de la bibliothèque de workflows", // lang: fr-ok
+  "project.map.notRead": "La carte apparaît une fois le workflow lu…", // lang: fr-ok
+  "project.map.toolbar": "Modifier le workflow", // lang: fr-ok
+  "project.map.addStep": "Ajouter une étape", // lang: fr-ok
+  "project.map.actors": "Acteurs", // lang: fr-ok
+  "project.map.settings": "Paramètres du workflow", // lang: fr-ok
+  "project.map.draftNote":
+    "Chaque modification va dans un brouillon ; rien ne tourne avant que vous le publiiez.", // lang: fr-ok
+  "project.map.graph": "Graphe", // lang: fr-ok
+  "project.map.view": "Vue", // lang: fr-ok
+  "project.map.list": "Liste", // lang: fr-ok
+  "project.map.diagram": "Diagramme", // lang: fr-ok
+  "project.map.newTransitionTo": "Nouvelle transition de {from} vers {to}", // lang: fr-ok
+  "project.map.newTransition": "Nouvelle transition depuis {from}", // lang: fr-ok
+  "project.map.cancel": "Annuler", // lang: fr-ok
+  "project.map.connect": "Relier à…", // lang: fr-ok
+  "project.map.outOf": "Une nouvelle transition au départ de {state}", // lang: fr-ok
+  "project.map.thisStep": "Cette étape", // lang: fr-ok
+  "project.map.thisAgent": "Cet agent", // lang: fr-ok
+  "project.map.addAfter": "Ajouter une étape après celle-ci", // lang: fr-ok
+  "project.map.changeTitle": "Modifier une étape", // lang: fr-ok
+  "project.map.change":
+    "Choisissez une étape sur le graphe pour voir ce qu'elle fait, la modifier, ajouter l'étape qui la suit, ou la relier à un autre état (clic, ou Tab puis Entrée). Dans la vue liste, faites glisser un état sur un autre pour tracer une nouvelle transition.", // lang: fr-ok
+  "project.memory.decisionRefused": "décision refusée", // lang: fr-ok
+  "project.memory.creationRefused": "Création refusée", // lang: fr-ok
+  "project.memory.memory": "Mémoire", // lang: fr-ok
+  "project.memory.thisProject": "Ce projet", // lang: fr-ok
+  "project.memory.agentOwn": "La mémoire propre d'un agent", // lang: fr-ok
+  "project.memory.organisation": "Organisation (lecture seule ici)", // lang: fr-ok
+  "project.memory.agent": "L'agent", // lang: fr-ok
+  "project.memory.new": "Nouvelle mémoire de projet", // lang: fr-ok
+  "project.memory.search": "Rechercher", // lang: fr-ok
+  "project.memory.searchLabel": "Rechercher dans la mémoire", // lang: fr-ok
+  "project.memory.searchPlaceholder": "Arrondi, incident, convention de test…", // lang: fr-ok
+  "project.memory.validFrom": "Valide à partir du {from}", // lang: fr-ok
+  "project.memory.validTo": " jusqu'au {to}", // lang: fr-ok
+  "project.memory.inForce": " (en vigueur)", // lang: fr-ok
+  "project.memory.source": " · origine {source}", // lang: fr-ok
+  "project.memory.read": "la mémoire", // lang: fr-ok
+  "project.memory.noResult": "Aucune mémoire pour « {query} »", // lang: fr-ok
+  "project.memory.proposed": "Faits proposés par les agents", // lang: fr-ok
+  "project.memory.globalDecided":
+    "Ce que les agents proposent à une mémoire de l'organisation est décidé par un administrateur, dans {registry}.", // lang: fr-ok
+  "project.memory.registry": "le registre de l'organisation", // lang: fr-ok
+  "project.memory.chooseAgent":
+    "Choisissez un agent pour lire sa mémoire propre.", // lang: fr-ok
+  "project.memory.proposedBy": "Proposé par l'exécution {run}", // lang: fr-ok
+  "project.memory.accept": "Accepter", // lang: fr-ok
+  "project.memory.reject": "Rejeter", // lang: fr-ok
+  "project.memory.more": "Plus", // lang: fr-ok
+  "project.memory.readProposed": "les faits proposés", // lang: fr-ok
+  "project.memory.noPending": "Aucun fait en attente", // lang: fr-ok
+  "project.memory.readOnly": "Lue par les seules exécutions de ce projet.", // lang: fr-ok
+  "project.memory.slug": "Identifiant", // lang: fr-ok
+  "project.memory.name": "Nom", // lang: fr-ok
+  "project.memory.description": "Descriptif", // lang: fr-ok
+  "project.memory.create": "Créer", // lang: fr-ok
+  "project.network.title": "Accès réseau", // lang: fr-ok
+  "project.network.read": "l'accès réseau", // lang: fr-ok
+  "project.network.allowed": "Hôtes autorisés", // lang: fr-ok
+  "project.network.noInternet":
+    "Pas d'internet : une exécution ne joint aucun hôte hors de la plateforme.", // lang: fr-ok
+  "project.network.repository": "{host} · dépôt", // lang: fr-ok
+  "project.network.denied": "Hôtes refusés", // lang: fr-ok
+  "project.network.none": "Aucun.", // lang: fr-ok
+  "project.network.perHost": "Requêtes par minute, par hôte", // lang: fr-ok
+  "project.network.perRun": "Requêtes par minute, par exécution", // lang: fr-ok
+  "project.network.noCap": "sans plafond", // lang: fr-ok
+  "project.network.webTools": "Outils web intégrés", // lang: fr-ok
+  "project.network.allowedValue": "Autorisés", // lang: fr-ok
+  "project.network.off": "Désactivés", // lang: fr-ok
+  "project.network.clamps":
+    "L'accès réseau de l'organisation abaisse celui de ce projet :", // lang: fr-ok
+  "project.network.capProblem":
+    "{label} : un nombre entier à partir de 1, ou vide pour aucun plafond", // lang: fr-ok
+  "project.network.perHostCap": "Plafond par hôte (requêtes par minute)", // lang: fr-ok
+  "project.network.perRunCap": "Plafond par exécution (requêtes par minute)", // lang: fr-ok
+  "project.network.orgCaps": "l'organisation le plafonne à {limit}", // lang: fr-ok
+  "project.network.orgSwitchesOff": "l'organisation les désactive", // lang: fr-ok
+  "project.network.saved": "Accès réseau enregistré", // lang: fr-ok
+  "project.network.thisProject": "L'accès réseau de ce projet", // lang: fr-ok
+  "project.network.allowedHint":
+    "Un par ligne. Un hôte couvre ses sous-domaines, *.example.com seulement les sous-domaines, * tout hôte public. Aucun : pas d'internet.", // lang: fr-ok
+  "project.network.deniedHint":
+    "Un par ligne. Un hôte refusé l'emporte sur un hôte autorisé.", // lang: fr-ok
+  "project.network.capHint": "Vide : le projet ne fixe pas de plafond propre.", // lang: fr-ok
+  "project.network.webToolsLabel":
+    "Les agents peuvent utiliser les outils web intégrés de leur CLI (WebFetch, WebSearch)", // lang: fr-ok
+  "project.network.flagged":
+    "{what} : {reason}. L'enregistrement est refusé tant que ce n'est pas dans les limites.", // lang: fr-ok
+  "project.network.savedInto":
+    "Enregistré dans la politique du projet, sous {key}. La part de l'organisation est sur la page Administration.", // lang: fr-ok
+  "project.network.save": "Enregistrer l'accès réseau", // lang: fr-ok
+  "project.connections.title": "Connexions", // lang: fr-ok
+  "project.connections.lead":
+    "Les systèmes externes dont les workflows de ce projet ont besoin, et pourquoi. Un secret est saisi une fois et stocké chiffré ; la console montre ensuite seulement qu'il est défini. Les systèmes que toute l'organisation partage — un annuaire, des serveurs MCP — sont déclarés dans {admin}. Tous les systèmes auxquels un projet peut se connecter sont dans {types}.", // lang: fr-ok
+  "project.connections.adminLink": "Admin › connecteurs", // lang: fr-ok
+  "project.connections.typesLink": "les types de connecteurs", // lang: fr-ok
+  "project.knowledgeMemory.title": "Connaissances et mémoire", // lang: fr-ok
+  "project.knowledgeMemory.lead":
+    "Les documents que lisent les exécutions et ce dont le projet se souvient d'une exécution à l'autre.", // lang: fr-ok
+  "project.knowledgeMemory.knowledge": "Connaissances", // lang: fr-ok
+  "project.knowledgeMemory.basesOne":
+    "{count} base de connaissances servie à ce projet.", // lang: fr-ok
+  "project.knowledgeMemory.basesMany":
+    "{count} bases de connaissances servies à ce projet.", // lang: fr-ok
+  "project.knowledgeMemory.reading": "Lecture…", // lang: fr-ok
+  "project.knowledgeMemory.openKnowledge": "Ouvrir Connaissances", // lang: fr-ok
+  "project.knowledgeMemory.memory": "Mémoire", // lang: fr-ok
+  "project.knowledgeMemory.memoryOn":
+    "La mémoire est active : les exécutions se souviennent et proposent des notes.", // lang: fr-ok
+  "project.knowledgeMemory.memoryOff":
+    "La mémoire est désactivée dans la politique de ce projet.", // lang: fr-ok
+  "project.knowledgeMemory.openMemory": "Ouvrir Mémoire", // lang: fr-ok
+  "project.knowledgeMemory.switched":
+    " · activée ou désactivée dans la politique des garde-fous (memory.enabled)", // lang: fr-ok
+  "project.danger.title": "Zone de danger", // lang: fr-ok
+  "project.danger.lead":
+    "Des gestes qui arrêtent le travail du projet. Chacun demande d'abord une confirmation.", // lang: fr-ok
+  "project.danger.card": "Suspendre et archiver", // lang: fr-ok
+  "project.danger.suspend": "Suspendre", // lang: fr-ok
+  "project.danger.suspendExplained":
+    "— aucune nouvelle exécution ne démarre et rien n'est supprimé ; le projet reste lisible.", // lang: fr-ok
+  "project.danger.suspended": " Il est suspendu.", // lang: fr-ok
+  "project.danger.suspendConfirm": "Suspendre le projet", // lang: fr-ok
+  "project.danger.suspendQuestion":
+    "Suspendre {slug} ? Les exécutions en cours se terminent ; aucune nouvelle ne démarre.", // lang: fr-ok
+  "project.danger.archive": "Archiver", // lang: fr-ok
+  "project.danger.archiveExplained":
+    "— retire le projet : il quitte les listes et son travail s'arrête. Cela ne s'annule pas depuis la console.", // lang: fr-ok
+  "project.danger.archived": " Il est archivé.", // lang: fr-ok
+  "project.danger.archiveConfirm": "Archiver le projet", // lang: fr-ok
+  "project.danger.archiveQuestion":
+    "Archiver {slug} ? Son travail s'arrête et il quitte les listes de projets.", // lang: fr-ok
+  "project.people.title": "Personnes", // lang: fr-ok
+  "project.people.lead":
+    "Les personnes et les groupes du fournisseur d'identité que demandent les workflows. Ils sont gérés dans Membres ; rien n'est dupliqué ici.", // lang: fr-ok
+  "project.people.members": "Membres", // lang: fr-ok
+  "project.people.none": "Aucun membre n'est encore affecté à ce projet.", // lang: fr-ok
+  "project.people.count": "{count} sur ce projet : {roles}.", // lang: fr-ok
+  "project.people.countAtLeast":
+    "Au moins {count} sur ce projet : {roles} (davantage dans Membres).", // lang: fr-ok
+  "project.people.gap": "{title} : {detail}", // lang: fr-ok
+  "project.people.openMembers": "Ouvrir Membres", // lang: fr-ok
+  "project.people.role.viewerOne": "lecteur", // lang: fr-ok
+  "project.people.role.viewerMany": "lecteurs", // lang: fr-ok
+  "project.people.role.contributorOne": "contributeur", // lang: fr-ok
+  "project.people.role.contributorMany": "contributeurs", // lang: fr-ok
+  "project.people.role.approverOne": "approbateur", // lang: fr-ok
+  "project.people.role.approverMany": "approbateurs", // lang: fr-ok
+  "project.people.role.project_ownerOne": "responsable de projet", // lang: fr-ok
+  "project.people.role.project_ownerMany": "responsables de projet", // lang: fr-ok
+  "project.people.role.org_adminOne": "administrateur de l'organisation", // lang: fr-ok
+  "project.people.role.org_adminMany": "administrateurs de l'organisation", // lang: fr-ok
+  "project.askNotes.refused": "refusé", // lang: fr-ok
+  "project.a2a.title": "Un autre agent, via A2A", // lang: fr-ok
+  "project.a2a.lead":
+    "Les fichiers qu'un agent extérieur peut joindre à un message pour les compétences de ce projet.", // lang: fr-ok
+  "project.a2a.positive": "Un nombre positif de Mio", // lang: fr-ok
+  "project.a2a.atMost": "Au plus {limit}", // lang: fr-ok
+  "project.a2a.saved": "Limite de fichier enregistrée", // lang: fr-ok
+  "project.a2a.card": "Fichiers d'un message", // lang: fr-ok
+  "project.a2a.label": "Plus gros fichier qu'un message peut porter (Mio)", // lang: fr-ok
+  "project.a2a.hint":
+    "L'ensemble des fichiers d'un message reste aussi en dessous. {default} sauf si vous le changez, {ceiling} au plus. Un fichier doit aussi être d'un type que liste le workflow.", // lang: fr-ok
+  "project.a2a.save": "Enregistrer la limite de fichier", // lang: fr-ok
+  "project.guardrails.loadingEditor": "Chargement de l'éditeur…", // lang: fr-ok
+  "project.guardrails.budget": "budget de {amount} $ par dossier", // lang: fr-ok
+  "project.guardrails.release": "livraison {trains}", // lang: fr-ok
+  "project.guardrails.defaults": "valeurs par défaut de l'organisation", // lang: fr-ok
+  "project.guardrails.title": "Garde-fous", // lang: fr-ok
+  "project.guardrails.lead":
+    "Les limites que l'orchestrateur applique aux agents de ce projet, et qui doit approuver ce qu'un connecteur peut faire.", // lang: fr-ok
+  "project.guardrails.clamps":
+    "Le plafond de l'organisation abaisse cette politique ; ce qui s'exécute est borné :", // lang: fr-ok
+  "project.guardrails.policy": "Politique", // lang: fr-ok
+  "project.guardrails.saved": "Politique enregistrée", // lang: fr-ok
+  "project.guardrails.yamlLabel": "YAML de la politique", // lang: fr-ok
+  "project.guardrails.save": "Enregistrer la politique", // lang: fr-ok
+  "project.guardrails.explained":
+    "Budgets, tentatives, périmètre, bac à sable et trains de livraison : la même politique que celle appliquée par l'orchestrateur. Le serveur la valide à l'enregistrement.", // lang: fr-ok
+  "project.guardrails.withoutGuards":
+    "{approvals} et {risk} sont acceptés mais pas appliqués : personne n'est sollicité. Pour qu'une personne approuve ou relise, déclarez une transition humaine dans le workflow — un acteur humain, ou {train}. Le départ d'un train de livraison s'approuve via {release}.", // lang: fr-ok
+  "project.events.created_work_item": "a démarré un nouveau dossier", // lang: fr-ok
+  "project.events.started": "a démarré son workflow", // lang: fr-ok
+  "project.events.signalled": "transmis à son workflow", // lang: fr-ok
+  "project.events.boarded": "embarqué dans le train de livraison", // lang: fr-ok
+  "project.events.labels_updated": "étiquettes mises à jour", // lang: fr-ok
+  "project.events.ignored_no_item_key": "ignoré : ne nomme aucun dossier", // lang: fr-ok
+  "project.events.ignored_not_agent_ready": "ignoré : pas étiqueté agent-ready", // lang: fr-ok
+  "project.events.already_open": "déjà ouvert : même clé", // lang: fr-ok
+  "project.events.refused": "refusé", // lang: fr-ok
+  "project.events.ignored":
+    "ignoré : ne correspond pas au filtre du déclencheur", // lang: fr-ok
+  "project.events.reopened": "rouvert : le dossier terminé a redémarré", // lang: fr-ok
+  "project.events.title": "Événements reçus", // lang: fr-ok
+  "project.events.lead":
+    "Les événements webhook envoyés par les outils du projet (suivi, dépôt, CI, déploiement, alertes), les appels à ses déclencheurs HTTP et les déclenchements de ses planifications, et ce que Tranibor a fait de chacun. Seul ce qui a atteint ce projet est listé ; rien de ce qu'une personne a écrit n'est conservé.", // lang: fr-ok
+  "project.events.reading": "Lecture…", // lang: fr-ok
+  "project.events.none":
+    "Aucun événement reçu pour l'instant. Si le suivi devrait en envoyer, vérifiez son webhook dans la procédure d'installation du connecteur.", // lang: fr-ok
+  "project.events.older": "Événements plus anciens", // lang: fr-ok
+  "project.notifications.title": "Notifications", // lang: fr-ok
+  "project.notifications.lead":
+    "Où les trains de livraison, les constats et les revues de mémoire s'annoncent, et demandent une décision.", // lang: fr-ok
+  "project.notifications.connector": "Connecteur de notification", // lang: fr-ok
+  "project.notifications.noConnector":
+    "Aucun connecteur de notification n'est configuré.", // lang: fr-ok
+  "project.notifications.edit": "Le modifier dans Connexions", // lang: fr-ok
+  "project.notifications.configure": "Le configurer dans Connexions", // lang: fr-ok
+  "project.notifications.saved": "Paramètres de notification enregistrés", // lang: fr-ok
+  "project.notifications.channels": "Canaux", // lang: fr-ok
+  "project.notifications.slack": "Canal Slack", // lang: fr-ok
+  "project.notifications.slackHint":
+    "Par exemple #tranibor-dev. Nécessite un connecteur de notification connecté.", // lang: fr-ok
+  "project.notifications.emails": "Adresses e-mail", // lang: fr-ok
+  "project.notifications.emailsHint": "Séparées par des virgules.", // lang: fr-ok
+  "project.notifications.notAddress": "Adresse invalide : {list}", // lang: fr-ok
+  "project.notifications.save": "Enregistrer les paramètres de notification", // lang: fr-ok
+  "project.tools.saved": "Outils enregistrés", // lang: fr-ok
+  "project.tools.title": "Outils", // lang: fr-ok
+  "project.tools.lead":
+    "Le catalogue des outils qu'offre le déploiement, et ceux que ce projet peut utiliser.", // lang: fr-ok
+  "project.tools.catalogue": "Catalogue d'outils", // lang: fr-ok
+  "project.tools.none": "Aucun outil déclaré par le déploiement.", // lang: fr-ok
+  "project.tools.tool": "Outil", // lang: fr-ok
+  "project.tools.provider": "Fournisseur", // lang: fr-ok
+  "project.tools.openTo": "Ouvert à", // lang: fr-ok
+  "project.tools.perCall": "Par appel", // lang: fr-ok
+  "project.tools.thisProject": "Ce projet", // lang: fr-ok
+  "project.tools.remoteMcp": " · MCP distant", // lang: fr-ok
+  "project.tools.platformKey": " · clé de la plateforme", // lang: fr-ok
+  "project.tools.noKey": " · sans clé", // lang: fr-ok
+  "project.tools.everyone": "Tout le monde", // lang: fr-ok
+  "project.tools.allow": "Autoriser {name}", // lang: fr-ok
+  "project.tools.everything": "Tout", // lang: fr-ok
+  "project.tools.allowed": "Autorisé", // lang: fr-ok
+  "project.tools.no": "Non", // lang: fr-ok
+  "project.tools.openAll":
+    "Ouvrir tout le catalogue à ce projet ({star}) : tout ce que le catalogue lui ouvre, maintenant et plus tard", // lang: fr-ok
+  "project.tools.save": "Enregistrer les outils", // lang: fr-ok
+  "project.tools.groupsReadOnly":
+    "Les groupes auxquels un outil est ouvert sont en lecture seule ici : ils sont définis dans les {groups} du projet et seul un détenteur de {grant} peut les changer.", // lang: fr-ok
+  "project.toolScripts.enabled": "activés", // lang: fr-ok
+  "project.toolScripts.disabled": "désactivés", // lang: fr-ok
+  "project.toolScripts.default": "le choix par défaut du déploiement", // lang: fr-ok
+  "project.toolScripts.title": "Scripts d'outils", // lang: fr-ok
+  "project.toolScripts.readPolicy": "la politique", // lang: fr-ok
+  "project.toolScripts.intro":
+    "Avec {offer}, un agent peut aussi appeler les outils de son exécution depuis un script qu'il écrit, via le pont d'outils de l'exécuteur, et ne lire que ce que le script affiche. Chaque appel est gouverné comme ceux du modèle : même liste d'autorisation, même plafond, mêmes approbations, même registre.", // lang: fr-ok
+  "project.toolScripts.orgDisabledTitle":
+    "L'organisation a désactivé les scripts d'outils", // lang: fr-ok
+  "project.toolScripts.orgDisabled":
+    "Aucune exécution de ce projet ne les reçoit, quoi que dise cette politique, tant qu'un administrateur de l'organisation ne les active pas.", // lang: fr-ok
+  "project.toolScripts.forbiddenTitle":
+    "L'organisation interdit les scripts d'outils", // lang: fr-ok
+  "project.toolScripts.forbidden":
+    "Aucune exécution de ce projet ne les reçoit, quoi que dise cette politique : une politique qui les offre est refusée à l'enregistrement.", // lang: fr-ok
+  "project.toolScripts.scripts": "Les scripts", // lang: fr-ok
+  "project.toolScripts.runsGetOff": "les exécutions reçoivent off", // lang: fr-ok
+  "project.toolScripts.notSet":
+    "non défini : un agent dont l'entrée du catalogue les offre par défaut les reçoit quand même", // lang: fr-ok
+  "project.toolScripts.organisation": "L'organisation", // lang: fr-ok
+  "project.toolScripts.operatorChoice":
+    "le choix de son opérateur, que cette page ne voit pas", // lang: fr-ok
+  "project.toolScripts.callsAtOnce": "Appels simultanés", // lang: fr-ok
+  "project.toolScripts.theDefault": " (par défaut)", // lang: fr-ok
+  "project.toolScripts.callsExplained":
+    "appels d'une exécution que le pont relaie ensemble ; le suivant attend", // lang: fr-ok
+  "project.toolScripts.perRole": "Par rôle", // lang: fr-ok
+  "project.toolScripts.atOnce": "{count} simultanés", // lang: fr-ok
+  "project.toolScripts.asProject": "comme le projet", // lang: fr-ok
+  "project.toolScripts.ceilingUnread":
+    "Le plafond de l'organisation n'a pas pu être lu : on ne sait pas ici s'il interdit les scripts d'outils.", // lang: fr-ok
+  "project.toolScripts.liftBan":
+    "Seul un administrateur de l'organisation peut lever l'interdiction, dans le plafond de politique de l'organisation.", // lang: fr-ok
+  "project.toolScripts.switchOn":
+    "Seul un administrateur de l'organisation peut les activer, dans Administration (Scripts d'outils).", // lang: fr-ok
+  "project.toolScripts.setIn":
+    "Défini dans la politique du projet, {scripts}, {concurrent} et {perRole} : {edit}.", // lang: fr-ok
+  "project.toolScripts.editPolicy": "modifier la politique", // lang: fr-ok
+  "project.toolScripts.operatorBrake":
+    "L'opérateur du déploiement peut aussi les refuser à toutes les organisations ; cette page ne voit pas ce frein.", // lang: fr-ok
+  "project.readiness.done": "fait", // lang: fr-ok
+  "project.readiness.check": "à vérifier", // lang: fr-ok
+  "project.readiness.todo": "à faire", // lang: fr-ok
+  "project.readiness.notNeeded": "inutile", // lang: fr-ok
+  "project.readiness.askOwner": "Demandez à un responsable de projet", // lang: fr-ok
+  "project.readiness.askAdmin":
+    "Demandez à l'administrateur de votre organisation", // lang: fr-ok
+  "project.readiness.askOperator": "Demandez à l'opérateur de la plateforme", // lang: fr-ok
+  "project.readiness.outside": "Se fait hors de Tranibor", // lang: fr-ok
+  "project.readiness.title": "État de préparation", // lang: fr-ok
+  "project.readiness.ready": "Prêt à tourner", // lang: fr-ok
+  "project.readiness.todoCount": "{count} à faire", // lang: fr-ok
+  "project.readiness.summary": "{done} sur {total} prêts", // lang: fr-ok
+  "project.readiness.toCheck": ", {count} à vérifier", // lang: fr-ok
+  "project.readiness.sectionLabel": "{section}, état de préparation", // lang: fr-ok
+  "project.readiness.fix": "Corriger", // lang: fr-ok
+  "project.connectorForm.implementation": "Implémentation", // lang: fr-ok
+  "project.connectorForm.secrets":
+    "Secrets — saisis une fois, jamais réaffichés", // lang: fr-ok
+  "project.connectorForm.save": "Enregistrer", // lang: fr-ok
+  "project.connectorCard.via": "via l'application Tranibor sur {account}", // lang: fr-ok
+  "project.connectorCard.notInstalled":
+    "L'application Tranibor n'est pas installée sur {owner}.", // lang: fr-ok
+  "project.connectorCard.standIn": "Substitut de démonstration", // lang: fr-ok
+  "project.connectorCard.neededBy": "Requis par : {workflows}", // lang: fr-ok
+  "project.connectorCard.why": "Pourquoi il est requis", // lang: fr-ok
+  "project.connectorCard.test": "Tester", // lang: fr-ok
+  "project.connectorCard.edit": "Modifier", // lang: fr-ok
+  "project.connectorCard.configure": "Configurer", // lang: fr-ok
+  "project.machine.title": "Les applications", // lang: fr-ok
+  "project.machine.intro":
+    "Une application démarre les workflows de ce projet par la porte A2A sous son propre nom, pas celui d'une personne. Elle ne prend jamais de décision, et elle continue de fonctionner quand la personne qui l'a créée s'en va.", // lang: fr-ok
+  "project.machine.steps": "En connecter une, pas à pas", // lang: fr-ok
+  "project.machine.none": "Aucune application pour l'instant.", // lang: fr-ok
+  "project.machine.reading": "Lecture…", // lang: fr-ok
+  "project.machine.more": "Plus", // lang: fr-ok
+  "project.machine.new": "Nouvelle application", // lang: fr-ok
+  "project.machine.newHint": "Lettres minuscules, chiffres et tirets.", // lang: fr-ok
+  "project.machine.create": "Créer", // lang: fr-ok
+  "project.machine.writesPerDay": "{count} écritures par jour", // lang: fr-ok
+  "project.machine.issue": "Émettre un jeton", // lang: fr-ok
+  "project.machine.removeConfirm": "Supprimer l'application", // lang: fr-ok
+  "project.machine.removeQuestion":
+    "Supprimer {name} ? Ses jetons cessent aussitôt de fonctionner, et son nom ne pourra plus être réutilisé.", // lang: fr-ok
+  "project.machine.remove": "Supprimer", // lang: fr-ok
+  "project.machine.shownOnce": "Jeton, affiché une seule fois :", // lang: fr-ok
+  "project.machine.tokenLine":
+    "{name} · expire le {expires} · dernier usage {used}", // lang: fr-ok
+  "project.machine.never": "jamais", // lang: fr-ok
+  "project.machine.revokeConfirm": "Révoquer le jeton", // lang: fr-ok
+  "project.machine.revokeQuestion":
+    "Révoquer {name} ? Une application qui l'utilise encore est aussitôt refusée.", // lang: fr-ok
+  "project.machine.revoke": "Révoquer", // lang: fr-ok
+  "project.agentsModels.title": "Agents et modèles", // lang: fr-ok
+  "project.agentsModels.lead":
+    "Le modèle qu'appelle chaque profil. L'environnement d'exécution des agents est lui-même un connecteur, dans Connexions.", // lang: fr-ok
+  "project.agentsModels.profilesCard": "Profils de modèles", // lang: fr-ok
+  "project.agentsModels.profilesSaved": "Profils enregistrés", // lang: fr-ok
+  "project.agentsModels.evaluated": "Combinaisons évaluées", // lang: fr-ok
+  "project.agentsModels.publishedCount":
+    "{count} publiées par les évaluations nocturnes", // lang: fr-ok
+  "project.agentsModels.published":
+    "Publiées par les évaluations nocturnes : une combinaison non validée est refusée à l'enregistrement.", // lang: fr-ok
+  "project.agentsModels.readMatrix": "la matrice d'évaluation", // lang: fr-ok
+  "project.agentsModels.noEval": "Aucune évaluation publiée pour l'instant", // lang: fr-ok
+  "project.agentsModels.inherited": "Hérité : {model}", // lang: fr-ok
+  "project.agentsModels.allowUnvalidated":
+    "Accepter une combinaison moteur × modèle non validée par les évaluations", // lang: fr-ok
+  "project.agentsModels.saveProfiles": "Enregistrer les profils", // lang: fr-ok
+  "project.agentsModels.backendProblem":
+    "Le moteur par défaut doit faire partie des moteurs autorisés.", // lang: fr-ok
+  "project.agentsModels.backendSaved": "Moteur enregistré", // lang: fr-ok
+  "project.agentsModels.backendCard": "Moteur des agents", // lang: fr-ok
+  "project.agentsModels.defaultBackend": "Moteur par défaut", // lang: fr-ok
+  "project.agentsModels.defaultBackendHint":
+    "Les moteurs que fait tourner ce déploiement. L'environnement d'exécution est lui-même un connecteur.", // lang: fr-ok
+  "project.agentsModels.notRun": " (non exécuté par ce déploiement)", // lang: fr-ok
+  "project.agentsModels.allowed":
+    "Moteurs autorisés (aucun coché : la liste du déploiement)", // lang: fr-ok
+  "project.agentsModels.saveBackend": "Enregistrer le moteur", // lang: fr-ok
+  "project.triggers.created_work_item": "a démarré un nouveau dossier", // lang: fr-ok
+  "project.triggers.already_open": "déjà ouvert : même clé", // lang: fr-ok
+  "project.triggers.ignored":
+    "ignoré : la charge utile ne correspond pas à `when`", // lang: fr-ok
+  "project.triggers.reopened": "rouvert : le dossier terminé a redémarré", // lang: fr-ok
+  "project.triggers.title": "Déclencheurs", // lang: fr-ok
+  "project.triggers.lead":
+    "Un autre système — un outil de supervision, un formulaire, ServiceNow — ouvre un dossier en appelant l'URL d'un déclencheur avec son jeton. Les déclencheurs et les règles de démarrage du suivi font partie de la configuration du projet ; modifiez-les ci-dessous.", // lang: fr-ok
+  "project.triggers.reading": "Lecture…", // lang: fr-ok
+  "project.triggers.none": "Aucun déclencheur déclaré.", // lang: fr-ok
+  "project.triggers.more": "Plus", // lang: fr-ok
+  "project.triggers.notJson": "Pas du JSON", // lang: fr-ok
+  "project.triggers.aList": "Une liste JSON : [ … ]", // lang: fr-ok
+  "project.triggers.objects": "Chaque entrée est un objet : { … }", // lang: fr-ok
+  "project.triggers.saved": "Déclencheurs et règles de démarrage enregistrés", // lang: fr-ok
+  "project.triggers.triggersLabel": "Déclencheurs (JSON)", // lang: fr-ok
+  "project.triggers.triggersHint":
+    "Chacun : name, title, et en option body, key, labels, fields, workflow, when, auth (« token » ou « signature »).", // lang: fr-ok
+  "project.triggers.rulesLabel": "Règles de démarrage du suivi (JSON)", // lang: fr-ok
+  "project.triggers.rulesHint":
+    "Un élément du suivi qui correspond à une règle démarre sans l'étiquette agent-ready : labels_any, labels_all, item_type, states.", // lang: fr-ok
+  "project.triggers.save": "Enregistrer", // lang: fr-ok
+  "project.triggers.payloadNotJson": "du JSON", // lang: fr-ok
+  "project.triggers.payloadObject": "un objet JSON", // lang: fr-ok
+  "project.triggers.workflow": "le workflow {name}", // lang: fr-ok
+  "project.triggers.routing": "le routage du projet", // lang: fr-ok
+  "project.triggers.signed": "signé", // lang: fr-ok
+  "project.triggers.tokenSet": "jeton défini", // lang: fr-ok
+  "project.triggers.noToken": "pas encore de jeton", // lang: fr-ok
+  "project.triggers.mintNew": "Créer un nouveau jeton", // lang: fr-ok
+  "project.triggers.mint": "Créer le jeton", // lang: fr-ok
+  "project.triggers.shownOnce":
+    "Affiché une seule fois : copiez-le maintenant. L'ancien jeton ne fonctionne plus.", // lang: fr-ok
+  "project.triggers.token": "Jeton : {token}", // lang: fr-ok
+  "project.triggers.signingSecret":
+    "Secret de signature (HMAC-SHA256 du corps, dans {header}) : {secret}", // lang: fr-ok
+  "project.triggers.fireLabel": "Déclencher à la main avec une charge utile", // lang: fr-ok
+  "project.triggers.payloadMust": "La charge utile doit être {what}.", // lang: fr-ok
+  "project.triggers.fire": "Déclencher", // lang: fr-ok
+  "project.triggers.alreadyReceived": "déjà reçu", // lang: fr-ok
+  "project.triggers.in": " dans {workflow}", // lang: fr-ok
+  "project.general.needPrimary":
+    "Renseignez l'URL du dépôt principal : les autres dépôts ont besoin d'un principal.", // lang: fr-ok
+  "project.general.needUrl": "Chaque dépôt a besoin de son URL.", // lang: fr-ok
+  "project.general.needName":
+    "Chaque dépôt a besoin d'un nom : lettres minuscules, chiffres et tirets.", // lang: fr-ok
+  "project.general.twice":
+    "Deux dépôts s'appellent {name} : un dossier en nomme un seul.", // lang: fr-ok
+  "project.general.title": "Général", // lang: fr-ok
+  "project.general.lead":
+    "L'identité du projet, le dépôt dans lequel travaillent les exécutions, et les contrôles que l'exécuteur mesure lui-même plutôt que de croire l'agent.", // lang: fr-ok
+  "project.general.gestureProvisioning": "Provisionnement…", // lang: fr-ok
+  "project.general.gestureResume": "Reprendre", // lang: fr-ok
+  "project.general.gestureProvision": "Provisionner", // lang: fr-ok
+  "project.general.gestureActivate": "Activer", // lang: fr-ok
+  "project.general.refused": "refusé", // lang: fr-ok
+  "project.general.status": "Statut", // lang: fr-ok
+  "project.general.statusLine":
+    "Le projet est {status} : rien ne tourne tant qu'il n'est pas actif.", // lang: fr-ok
+  "project.general.provisionExplained":
+    " Le provisionnement exécute les étapes de son modèle ; la vue d'ensemble les suit.", // lang: fr-ok
+  "project.general.saved": "Paramètres généraux enregistrés", // lang: fr-ok
+  "project.general.identity": "Identité", // lang: fr-ok
+  "project.general.name": "Nom", // lang: fr-ok
+  "project.general.template": "Modèle", // lang: fr-ok
+  "project.general.none": "aucun", // lang: fr-ok
+  "project.general.newer": "Une version plus récente existe : {version}.", // lang: fr-ok
+  "project.general.environments": "Environnements", // lang: fr-ok
+  "project.general.removeEnv": "Retirer l'environnement {env}", // lang: fr-ok
+  "project.general.newEnv": "Nouvel environnement", // lang: fr-ok
+  "project.general.addEnv": "Ajouter l'environnement", // lang: fr-ok
+  "project.general.labels": "Étiquettes", // lang: fr-ok
+  "project.general.label": "Étiquette", // lang: fr-ok
+  "project.general.value": "Valeur", // lang: fr-ok
+  "project.general.repository": "Dépôt", // lang: fr-ok
+  "project.general.repoUrl": "URL du dépôt", // lang: fr-ok
+  "project.general.repoUrlHint": "Laissez vide pour un projet sans dépôt.", // lang: fr-ok
+  "project.general.defaultBranch": "Branche par défaut", // lang: fr-ok
+  "project.general.language": "Langage", // lang: fr-ok
+  "project.general.branchPrefix": "Préfixe de branche", // lang: fr-ok
+  "project.general.branchPrefixHint": "Par défaut tranibor/", // lang: fr-ok
+  "project.general.cloneDepth": "Profondeur de clonage", // lang: fr-ok
+  "project.general.cloneDepthHint": "Par défaut 50", // lang: fr-ok
+  "project.general.nameInProject": "Nom dans le projet", // lang: fr-ok
+  "project.general.nameInProjectHint":
+    "Ce que nomme le champ dépôt d'un dossier ; par défaut {name}", // lang: fr-ok
+  "project.general.lastSegment": "le dernier segment de son URL", // lang: fr-ok
+  "project.general.others": "Autres dépôts", // lang: fr-ok
+  "project.general.othersLead":
+    "Un dossier travaille sur un seul dépôt : celui que nomme son champ {field}, sinon le principal ci-dessus. Sa branche, sa demande de fusion, ses contrôles et ses commandes mesurées sont ceux de ce dépôt. Un changement sur plusieurs dépôts, c'est un dossier enfant par dépôt.", // lang: fr-ok
+  "project.general.repoName": "Nom du dépôt {n}", // lang: fr-ok
+  "project.general.repoUrlN": "URL du dépôt {n}", // lang: fr-ok
+  "project.general.defaultBranchN": "Branche par défaut {n}", // lang: fr-ok
+  "project.general.testCommandN": "Commande de test {n}", // lang: fr-ok
+  "project.general.lintCommandN": "Commande de lint {n}", // lang: fr-ok
+  "project.general.testPlaceholder": "commande de test", // lang: fr-ok
+  "project.general.lintPlaceholder": "commande de lint", // lang: fr-ok
+  "project.general.repositoryN": "dépôt {n}", // lang: fr-ok
+  "project.general.makePrimaryLabel": "Faire de {name} le principal", // lang: fr-ok
+  "project.general.makePrimary": "Rendre principal", // lang: fr-ok
+  "project.general.removeLabel": "Retirer {name}", // lang: fr-ok
+  "project.general.remove": "Retirer", // lang: fr-ok
+  "project.general.addRepository": "Ajouter un dépôt", // lang: fr-ok
+  "project.general.checks": "Contrôles mesurés", // lang: fr-ok
+  "project.general.checksLead":
+    "L'exécuteur les lance après une étape et écrit lui-même le résultat : le code de sortie 0 vaut vrai. Ils vivent sous le dépôt.", // lang: fr-ok
+  "project.general.testCommand": "Commande de test", // lang: fr-ok
+  "project.general.lintCommand": "Commande de lint", // lang: fr-ok
+  "project.general.typecheckCommand": "Commande de vérification de types", // lang: fr-ok
+  "project.general.checksWithoutRepo":
+    "Renseignez une URL de dépôt : sans elle, un contrôle n'a rien dans quoi tourner.", // lang: fr-ok
+  "project.general.facts": "Faits de la définition de terminé", // lang: fr-ok
+  "project.general.factsHint":
+    "Un nom de fait et la commande qui le prouve (code de sortie 0 = vrai). Fonctionne sans dépôt.", // lang: fr-ok
+  "project.general.fact": "Fait", // lang: fr-ok
+  "project.general.command": "Commande", // lang: fr-ok
+  "project.general.save": "Enregistrer les paramètres généraux", // lang: fr-ok
+  "project.general.rowLabel": "{label} n° {n}", // lang: fr-ok
+  "project.general.add": "Ajouter : {what}", // lang: fr-ok
+  "project.run.loading": "Chargement…", // lang: fr-ok
+  "project.run.board": "Tableau", // lang: fr-ok
+  "project.run.ticket": "dossier", // lang: fr-ok
+  "project.run.title": "Exécution {stage} · tentative {attempt}", // lang: fr-ok
+  "project.run.executor": "{backend} · {model} · exécuteur {executor}", // lang: fr-ok
+  "project.run.declaredEnd":
+    "L'agent dit avoir terminé ; la plateforme ne l'a pas constaté", // lang: fr-ok
+  "project.run.transcript": "Transcription complète", // lang: fr-ok
+  "project.run.replayQuestion":
+    "Rejouer cette étape ? Un agent la reprend depuis le début — une nouvelle exécution, facturée comme celle-ci ({cost}).", // lang: fr-ok
+  "project.run.replay": "Rejouer l'étape", // lang: fr-ok
+  "project.run.replayAsked":
+    "Relance demandée — la nouvelle exécution apparaît sur le dossier", // lang: fr-ok
+  "project.run.cost": "Coût", // lang: fr-ok
+  "project.run.tokens":
+    "{in} en entrée · {out} en sortie · {cached} en cache · {written} écrits en cache", // lang: fr-ok
+  "project.run.duration": "Durée", // lang: fr-ok
+  "project.run.turns": "{count} tours d'agent", // lang: fr-ok
+  "project.run.scope": "Périmètre", // lang: fr-ok
+  "project.run.denials": "{count} permission(s) refusée(s)", // lang: fr-ok
+  "project.run.plan": "Plan de l'agent", // lang: fr-ok
+  "project.run.activity": "Activité", // lang: fr-ok
+  "project.run.outputLabel": "sortie de l'exécution", // lang: fr-ok
+  "project.run.journal": "Journal ACP", // lang: fr-ok
+  "project.run.podLogs": "Journaux du pod", // lang: fr-ok
+  "project.run.live": "● En direct", // lang: fr-ok
+  "project.run.closed": "Flux fermé", // lang: fr-ok
+  "project.run.diff": "Différences", // lang: fr-ok
+  "project.run.noFile": "Aucun fichier modifié", // lang: fr-ok
+  "project.run.file": "Fichier", // lang: fr-ok
+  "project.run.outOfScope": "Hors périmètre", // lang: fr-ok
+  "project.section.refused": "refusé", // lang: fr-ok
+  "project.knowledge.back": "Connaissances", // lang: fr-ok
+  "project.flow.noWorkflow": "Ce projet n'a pas encore de workflow.", // lang: fr-ok
+  "project.flow.reading": "Lecture des workflows.", // lang: fr-ok
+  "project.flow.switcherLabel": "Workflow du flux", // lang: fr-ok
+  "project.settings.readiness": "État de préparation", // lang: fr-ok
+  "project.settings.groupsOverview": "Vue d'ensemble des groupes de paramètres", // lang: fr-ok
+  "project.settings.groupsNav": "Groupes de paramètres", // lang: fr-ok
+  "project.settings.overview": "Vue d'ensemble", // lang: fr-ok
+  "project.groups.general": "Général", // lang: fr-ok
+  "project.groups.generalLead":
+    "Le nom du projet, son statut, son dépôt et les contrôles qu'il exécute.", // lang: fr-ok
+  "project.groups.connections": "Connexions", // lang: fr-ok
+  "project.groups.connectionsLead":
+    "Le suivi, le dépôt, le déploiement continu et l'environnement d'exécution du projet, et où il notifie.", // lang: fr-ok
+  "project.groups.notifications": "Notifications", // lang: fr-ok
+  "project.groups.agents": "Agents", // lang: fr-ok
+  "project.groups.agentsLead":
+    "Le moteur et les modèles des agents, les outils qu'ils peuvent appeler, ce qu'ils savent.", // lang: fr-ok
+  "project.groups.agentsModels": "Agents et modèles", // lang: fr-ok
+  "project.groups.tools": "Outils", // lang: fr-ok
+  "project.groups.a2a": "A2A", // lang: fr-ok
+  "project.groups.knowledgeMemory": "Connaissances et mémoire", // lang: fr-ok
+  "project.groups.askNotes": "Notes pour Ask", // lang: fr-ok
+  "project.groups.guardrails": "Garde-fous", // lang: fr-ok
+  "project.groups.guardrailsLead":
+    "Les limites qu'une exécution ne peut pas franchir et les hôtes qu'elle peut joindre.", // lang: fr-ok
+  "project.groups.network": "Réseau", // lang: fr-ok
+  "project.groups.people": "Personnes", // lang: fr-ok
+  "project.groups.peopleLead":
+    "Qui travaille sur le projet, et avec quel rôle.", // lang: fr-ok
+  "project.groups.danger": "Zone de danger", // lang: fr-ok
+  "project.groups.dangerLead": "Suspendre ou archiver le projet.", // lang: fr-ok
+  "project.sections.networkLead":
+    "Les hôtes que les exécutions de ce projet peuvent joindre, dans les limites fixées par l'organisation.", // lang: fr-ok
+  "project.workflow.graph": "Graphe", // lang: fr-ok
+  "project.workflow.flow": "Flux", // lang: fr-ok
+  "project.workflow.steps": "Étapes", // lang: fr-ok
+  "project.workflow.yaml": "YAML", // lang: fr-ok
+  "project.workflow.history": "Historique", // lang: fr-ok
+  "project.workflow.spend": "Jetons et coût", // lang: fr-ok
+  "project.workflow.default": "Par défaut", // lang: fr-ok
+  "project.workflow.viewsOf": "Vues de {name}", // lang: fr-ok
+  "project.yaml.loadingEditor": "Chargement de l'éditeur…", // lang: fr-ok
+  "project.yaml.reading": "Lecture du workflow…", // lang: fr-ok
+  "project.yaml.title": "{name} — fichier YAML", // lang: fr-ok
+  "project.yaml.label": "YAML de {name}", // lang: fr-ok
+  "project.yaml.oneDraft":
+    "Les modifications saisies ici, sur la carte ou dans la vue du processus forment un seul brouillon : la barre ci-dessus le publie.", // lang: fr-ok
+  "project.yaml.validation": "Validation", // lang: fr-ok
+  "project.yaml.validating": "Validation…", // lang: fr-ok
+  "project.yaml.couldNotValidate": "Impossible de valider : {message}.", // lang: fr-ok
+  "project.yaml.retry": "Réessayer", // lang: fr-ok
+  "project.yaml.valid": "✓ workflow valide", // lang: fr-ok
+  "project.yaml.line": "Ligne {line}", // lang: fr-ok
+  "project.steps.reading": "Lecture du workflow…", // lang: fr-ok
+  "project.steps.add": "Ajouter une étape", // lang: fr-ok
+  "project.steps.noTransition": "Aucune transition", // lang: fr-ok
+  "project.steps.noStep": "Ce workflow n'a pas encore d'étape.", // lang: fr-ok
+  "project.steps.label": "Étapes du processus", // lang: fr-ok
+  "project.steps.close": "Fermer", // lang: fr-ok
+  "project.steps.edit": "Modifier {id}", // lang: fr-ok
+  "project.steps.fromTo": "De → à", // lang: fr-ok
+  "project.steps.onlyIf": "Seulement si", // lang: fr-ok
+  "project.steps.onFailure": "En cas d'échec", // lang: fr-ok
+  "project.steps.onRejection": "En cas de refus", // lang: fr-ok
+  "project.steps.atMost": "Au plus", // lang: fr-ok
+  "project.knowledgePage.refused": "Création refusée", // lang: fr-ok
+  "project.knowledgePage.intro":
+    "Les documents que lisent les exécutions de {name}, sans jamais les écrire. Les bases destinées à des groupes de personnes ne sont pas listées ici : une exécution n'en reçoit jamais.", // lang: fr-ok
+  "project.knowledgePage.own": "Les bases de connaissances de ce projet", // lang: fr-ok
+  "project.knowledgePage.new": "Nouvelle base de connaissances", // lang: fr-ok
+  "project.knowledgePage.reading": "Lecture des bases de connaissances…", // lang: fr-ok
+  "project.knowledgePage.noOwnTitle":
+    "Pas encore de base de connaissances propre", // lang: fr-ok
+  "project.knowledgePage.createOne":
+    "Créez-en une : elle est servie aux seules exécutions de ce projet, et ses responsables l'entretiennent.", // lang: fr-ok
+  "project.knowledgePage.askOwner":
+    "Demandez à un responsable de ce projet, ou à un administrateur de l'organisation, d'en créer une.", // lang: fr-ok
+  "project.knowledgePage.also": "Également servies ici", // lang: fr-ok
+  "project.knowledgePage.alsoNote":
+    "Partagées avec plusieurs projets par l'organisation : entretenues depuis le registre de l'organisation.", // lang: fr-ok
+  "project.knowledgePage.shared": "Partagées avec tous les projets", // lang: fr-ok
+  "project.knowledgePage.nothingShared": "Rien de partagé", // lang: fr-ok
+  "project.knowledgePage.noOrgBase":
+    "L'organisation n'a pas de base de connaissances commune à toute l'organisation.", // lang: fr-ok
+  "project.knowledgePage.curated":
+    "Entretenues par l'organisation : voir le {registry}.", // lang: fr-ok
+  "project.knowledgePage.registry": "registre de l'organisation", // lang: fr-ok
+  "project.knowledgePage.servedOnly": "Servie aux seules exécutions de {name}.", // lang: fr-ok
+  "project.knowledgePage.slug": "Identifiant", // lang: fr-ok
+  "project.knowledgePage.name": "Nom", // lang: fr-ok
+  "project.knowledgePage.description": "Descriptif", // lang: fr-ok
+  "project.knowledgePage.servedAs": "Servie comme", // lang: fr-ok
+  "project.knowledgePage.files": "Fichiers — montés dans l'espace de travail", // lang: fr-ok
+  "project.knowledgePage.index": "Index — interrogé, avec citations", // lang: fr-ok
+  "project.knowledgePage.create": "Créer", // lang: fr-ok
+  "project.knowledgePage.base": "La base", // lang: fr-ok
+  "project.knowledgePage.documents": "Les documents", // lang: fr-ok
+  "project.workflows.strategyLabels": "Étiquettes et types", // lang: fr-ok
+  "project.workflows.strategyLabelsSays":
+    "Les règles seules ; une demande qui n'en satisfait aucune va au workflow par défaut.", // lang: fr-ok
+  "project.workflows.strategyRulesLlm": "Les règles, puis un petit modèle", // lang: fr-ok
+  "project.workflows.strategyRulesLlmSays":
+    "Les règles d'abord ; quand aucune ne correspond, un petit modèle lit la demande et choisit un workflow, sinon le workflow par défaut.", // lang: fr-ok
+  "project.workflows.strategyLlm": "Un petit modèle", // lang: fr-ok
+  "project.workflows.strategyLlmSays":
+    "Un petit modèle lit chaque demande et choisit un workflow, sinon le workflow par défaut ; les règles sont conservées mais pas lues.", // lang: fr-ok
+  "project.workflows.labelledAny": "étiqueté {labels}", // lang: fr-ok
+  "project.workflows.or": " ou ", // lang: fr-ok
+  "project.workflows.and": " et ", // lang: fr-ok
+  "project.workflows.ofType": "de type {type}", // lang: fr-ok
+  "project.workflows.always": "toujours", // lang: fr-ok
+  "project.workflows.intro":
+    "Chaque workflow est un processus à part entière. Une demande naît dans l'un d'eux — celui qu'elle nomme, sinon la première règle de routage qu'elle satisfait, sinon le workflow par défaut — et reste attachée à cette version jusqu'à sa fin.", // lang: fr-ok
+  "project.workflows.browse": "Parcourir la bibliothèque", // lang: fr-ok
+  "project.workflows.new": "Nouveau workflow", // lang: fr-ok
+  "project.workflows.noneTitle": "Aucun workflow", // lang: fr-ok
+  "project.workflows.none": "Publiez-en un à partir d'un modèle.", // lang: fr-ok
+  "project.workflows.label": "Les workflows", // lang: fr-ok
+  "project.workflows.routing": "Routage", // lang: fr-ok
+  "project.workflows.readRouting": "le routage", // lang: fr-ok
+  "project.workflows.readWorkflows": "les workflows", // lang: fr-ok
+  "project.workflows.howGood": "La qualité du routage", // lang: fr-ok
+  "project.workflows.try": "Essayer le routage", // lang: fr-ok
+  "project.workflows.defaultCannot":
+    "Le workflow par défaut ne peut pas être désactivé — faites d'abord d'un autre le workflow par défaut", // lang: fr-ok
+  "project.workflows.ruleSends":
+    "Une règle de routage envoie des demandes ici — retirez-la d'abord", // lang: fr-ok
+  "project.workflows.default": "Par défaut", // lang: fr-ok
+  "project.workflows.activeVersion": "Version active", // lang: fr-ok
+  "project.workflows.openItems": "Dossiers ouverts", // lang: fr-ok
+  "project.workflows.routedHere": "Routé ici", // lang: fr-ok
+  "project.workflows.whenModel": "quand le modèle le choisit", // lang: fr-ok
+  "project.workflows.whatever": "Tout ce qu'aucune règle ne réclame", // lang: fr-ok
+  "project.workflows.onlyNamed": "Seulement quand une demande le nomme", // lang: fr-ok
+  "project.workflows.published": "Publié", // lang: fr-ok
+  "project.workflows.makeDefaultQuestion":
+    "Faire de {name} le workflow par défaut ? Une demande qui ne nomme aucun workflow et ne satisfait aucune règle naît désormais dans {name} ; les dossiers déjà en cours restent où ils sont.", // lang: fr-ok
+  "project.workflows.makeDefaultConfirm":
+    "Faire de {name} le workflow par défaut", // lang: fr-ok
+  "project.workflows.makeDefault": "Définir par défaut", // lang: fr-ok
+  "project.workflows.deactivateQuestionOne":
+    "Désactiver {name} ? Il ne prend plus de nouvelle demande ; son dossier ouvert ({count}) finit sur sa version. Le publier de nouveau le rétablit.", // lang: fr-ok
+  "project.workflows.deactivateQuestionMany":
+    "Désactiver {name} ? Il ne prend plus de nouvelle demande ; ses {count} dossiers ouverts finissent sur leur version. Le publier de nouveau le rétablit.", // lang: fr-ok
+  "project.workflows.deactivateConfirm": "Désactiver {name}", // lang: fr-ok
+  "project.workflows.deactivate": "Désactiver", // lang: fr-ok
+  "project.workflows.shareQuestion":
+    "Partager {name} v{version} dans la bibliothèque de l'organisation ? Chaque projet de {org} pourra alors en adopter une copie ; les changements ultérieurs n'atteignent la bibliothèque que s'il est partagé de nouveau.", // lang: fr-ok
+  "project.workflows.shareConfirm": "Partager {name}", // lang: fr-ok
+  "project.workflows.share": "Partager dans la bibliothèque", // lang: fr-ok
+  "project.workflows.nameTaken": "Un workflow nommé {name} existe déjà", // lang: fr-ok
+  "project.workflows.renameRefused": "renommage refusé", // lang: fr-ok
+  "project.workflows.renameLabel": "Renommer {name}", // lang: fr-ok
+  "project.workflows.hidden":
+    "Ce nom est désormais pris par une page de la console : renommez-le pour l'ouvrir. Le nouveau nom reprend son routage ; ses dossiers ouverts finissent sur leur version.", // lang: fr-ok
+  "project.workflows.newName": "Nouveau nom", // lang: fr-ok
+  "project.workflows.rename": "Renommer {name}", // lang: fr-ok
+  "project.workflows.saved":
+    "Routage enregistré — il s'applique à la prochaine demande qui arrive", // lang: fr-ok
+  "project.workflows.refused": "refusé", // lang: fr-ok
+  "project.workflows.strategy": "Stratégie", // lang: fr-ok
+  "project.workflows.namedAlways":
+    "Une demande qui nomme son workflow y va toujours.", // lang: fr-ok
+  "project.workflows.defaultWorkflow": "Workflow par défaut", // lang: fr-ok
+  "project.workflows.chooseDefault": "Choisir le workflow par défaut", // lang: fr-ok
+  "project.workflows.noRule":
+    "Aucune règle — chaque demande qui ne nomme aucun workflow va au workflow par défaut.", // lang: fr-ok
+  "project.workflows.rules": "Règles de routage", // lang: fr-ok
+  "project.workflows.editRule": "Modifier la règle {n}", // lang: fr-ok
+  "project.workflows.edit": "Modifier", // lang: fr-ok
+  "project.workflows.upRule": "Monter la règle {n}", // lang: fr-ok
+  "project.workflows.up": "Monter", // lang: fr-ok
+  "project.workflows.downRule": "Descendre la règle {n}", // lang: fr-ok
+  "project.workflows.down": "Descendre", // lang: fr-ok
+  "project.workflows.removeRule": "Retirer la règle {n}", // lang: fr-ok
+  "project.workflows.remove": "Retirer", // lang: fr-ok
+  "project.workflows.newRule": "Nouvelle règle de routage", // lang: fr-ok
+  "project.workflows.editRoutingRule": "Modifier la règle de routage {n}", // lang: fr-ok
+  "project.workflows.labelledAnyOf": "Étiqueté (l'une de)", // lang: fr-ok
+  "project.workflows.labelledAllOf": "Étiqueté (toutes)", // lang: fr-ok
+  "project.workflows.ofTypeLabel": "De type", // lang: fr-ok
+  "project.workflows.goesTo": "Va vers", // lang: fr-ok
+  "project.workflows.addRule": "Ajouter la règle", // lang: fr-ok
+  "project.workflows.updateRule": "Mettre à jour la règle {n}", // lang: fr-ok
+  "project.workflows.cancel": "Annuler", // lang: fr-ok
+  "project.workflows.needsLabel":
+    "Une règle a besoin d'une étiquette ou d'un type", // lang: fr-ok
+  "project.workflows.modelReads": "Ce que lit le modèle", // lang: fr-ok
+  "project.workflows.modelReadsLegend":
+    "Ce que le modèle lit de chaque workflow : sa description, et une indication que vous écrivez ici — les demandes qu'il prend, dans les mots qu'emploient les gens.", // lang: fr-ok
+  "project.workflows.noDescription": "Pas de description dans son YAML.", // lang: fr-ok
+  "project.workflows.hintFor": "Indication de routage pour {name}", // lang: fr-ok
+  "project.workflows.hintPlaceholder":
+    "nouvelles recrues, arrivées, premier jour", // lang: fr-ok
+  "project.workflows.minConfidence": "Confiance minimale", // lang: fr-ok
+  "project.workflows.minConfidenceSays":
+    "Un modèle de décision (une entrée du catalogue activée pour router et décider) répond avec une probabilité ; en dessous de celle-ci, le workflow par défaut prend la demande. Vide : chaque réponse est retenue. Un modèle de conversation ne donne pas de probabilité et n'y est jamais soumis.", // lang: fr-ok
+  "project.workflows.probability": "Une probabilité entre 0 et 1", // lang: fr-ok
+  "project.workflows.unsaved":
+    "Le routage a des modifications non enregistrées", // lang: fr-ok
+  "project.workflows.chooseBeforeSaving":
+    "Choisissez un workflow par défaut avant d'enregistrer", // lang: fr-ok
+  "project.workflows.discard": "Abandonner", // lang: fr-ok
+  "project.workflows.save": "Enregistrer le routage", // lang: fr-ok
+  "project.workflows.byExplicit": "nommé dans la demande", // lang: fr-ok
+  "project.workflows.byRule": "par une règle", // lang: fr-ok
+  "project.workflows.byLlm": "choisi par le modèle", // lang: fr-ok
+  "project.workflows.byDefault": "le workflow par défaut", // lang: fr-ok
+  "project.workflows.tryLead":
+    "Une demande telle qu'elle arriverait, confrontée au routage enregistré. Rien n'est créé ; quand le modèle est sollicité, son appel est imputé aux coûts.", // lang: fr-ok
+  "project.workflows.title": "Titre", // lang: fr-ok
+  "project.workflows.description": "Descriptif", // lang: fr-ok
+  "project.workflows.labels": "Étiquettes", // lang: fr-ok
+  "project.workflows.tryButton": "Essayer", // lang: fr-ok
+  "project.workflows.noWorkflow": "aucun workflow", // lang: fr-ok
+  "project.workflows.confidence": ", confiance {value}", // lang: fr-ok
+  "project.guardrails.addRule": "Ajouter une règle de permission", // lang: fr-ok
+  "project.guardrails.pasteRule": "Collez ceci sous permissions: dans le YAML", // lang: fr-ok
+};

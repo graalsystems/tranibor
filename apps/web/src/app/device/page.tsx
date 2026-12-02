@@ -14,6 +14,7 @@ import {
 } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { shortDate } from "@/lib/format";
+import { useMessages, type MessageKey } from "@/lib/i18n";
 
 /**
  * Where a developer surface's sign-in is approved (ADR 0154 §6, S67-05). `tranibor login` (or the editor)
@@ -32,10 +33,14 @@ export default function DevicePage() {
   );
 }
 
-const KINDS = { cli: "the command line", editor: "an editor" } as const;
+const KINDS: Record<"cli" | "editor", MessageKey> = {
+  cli: "shell.device.kindCli",
+  editor: "shell.device.kindEditor",
+};
 
 function Device() {
   const params = useSearchParams();
+  const { t } = useMessages();
   const fromLink = params.get("user_code") ?? "";
   const fresh = params.get("fresh") === "1" && params.get("reauthed") !== "1";
   const [typed, setTyped] = useState(fromLink);
@@ -66,11 +71,9 @@ function Device() {
     <div className="mx-auto max-w-md space-y-6 py-12">
       <div className="space-y-3">
         <Heading as="h1" size="xl">
-          Sign in a developer tool
+          {t("shell.device.title")}
         </Heading>
-        <Lead>
-          Approve only a code that a tool of yours is showing you right now.
-        </Lead>
+        <Lead>{t("shell.device.lead")}</Lead>
       </div>
       {code === "" || missing ? (
         <form
@@ -80,54 +83,53 @@ function Device() {
             setCode(typed.trim());
           }}
         >
-          {missing && (
-            <ErrorNote>
-              This code is unknown, expired or already used. Ask the tool for a
-              new one.
-            </ErrorNote>
-          )}
+          {missing && <ErrorNote>{t("shell.device.unknownCode")}</ErrorNote>}
           <Input
-            aria-label="Code"
+            aria-label={t("shell.device.code")}
             value={typed}
             onChange={(event) => setTyped(event.target.value)}
             placeholder="ABCD-EFGH"
             className="w-full font-mono"
           />
           <Button type="submit" tone="primary">
-            Continue
+            {t("shell.device.continue")}
           </Button>
         </form>
       ) : done ? (
         <p role="status" className="text-sm text-ink">
           {done === "approve"
-            ? "Approved. You can go back to the tool: it is signed in as you. End it any time from My account."
-            : "Refused. The tool is not signed in."}
+            ? t("shell.device.approved")
+            : t("shell.device.refused")}
         </p>
       ) : (
         <div className="space-y-4">
-          <ReadState lecture={request} quoi="this sign-in request" />
+          <ReadState lecture={request} quoi={t("shell.device.read")} />
           {request.data && (
             <div className="space-y-4 text-sm">
               <dl className="space-y-1">
                 <div className="flex gap-2">
-                  <dt className="text-ink-muted">Code</dt>
+                  <dt className="text-ink-muted">{t("shell.device.code")}</dt>
                   <dd className="font-mono">{request.data.user_code}</dd>
                 </div>
                 <div className="flex gap-2">
-                  <dt className="text-ink-muted">Asking</dt>
+                  <dt className="text-ink-muted">{t("shell.device.asking")}</dt>
                   <dd>
-                    {request.data.client_name ?? "A tool"} (
-                    {KINDS[request.data.client_kind]})
+                    {request.data.client_name ?? t("shell.device.aTool")} (
+                    {t(KINDS[request.data.client_kind])})
                   </dd>
                 </div>
                 {request.data.org && (
                   <div className="flex gap-2">
-                    <dt className="text-ink-muted">Organisation</dt>
+                    <dt className="text-ink-muted">
+                      {t("shell.common.organisation")}
+                    </dt>
                     <dd>{request.data.org}</dd>
                   </div>
                 )}
                 <div className="flex gap-2">
-                  <dt className="text-ink-muted">Code valid until</dt>
+                  <dt className="text-ink-muted">
+                    {t("shell.device.validUntil")}
+                  </dt>
                   <dd>{shortDate(request.data.expires_at)}</dd>
                 </div>
               </dl>
@@ -138,13 +140,13 @@ function Device() {
                   disabled={decide.isPending}
                   onClick={() => decide.mutate("approve")}
                 >
-                  Approve
+                  {t("shell.device.approve")}
                 </Button>
                 <Button
                   disabled={decide.isPending}
                   onClick={() => decide.mutate("deny")}
                 >
-                  Refuse
+                  {t("shell.device.refuse")}
                 </Button>
               </div>
             </div>

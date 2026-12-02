@@ -4,10 +4,19 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ConfirmedGesture } from "@/components/confirmed-gesture";
-import { Badge, Button, ErrorNote, Field, Input, type Tone } from "@/components/ui";
+import {
+  Badge,
+  Button,
+  ErrorNote,
+  Field,
+  Input,
+  type Tone,
+} from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
 import { relative } from "@/lib/format";
+import { useMessages, type MessageKey } from "@/lib/i18n";
 import type { Agent, AgentLifecycleResult } from "@/lib/types";
+import { english, type Translate } from "./registry";
 
 /**
  * The life of an agent (S32-04): draft → active → deprecated → retired. Apart from its operational
@@ -17,10 +26,27 @@ import type { Agent, AgentLifecycleResult } from "@/lib/types";
 
 export type Lifecycle = "draft" | "active" | "deprecated" | "retired";
 
-const TONE: Record<Lifecycle, Tone> = { draft: "neutral", active: "ok", deprecated: "warn", retired: "danger" };
+const TONE: Record<Lifecycle, Tone> = {
+  draft: "neutral",
+  active: "ok",
+  deprecated: "warn",
+  retired: "danger",
+};
+
+/** The word for a state of the life of an agent. */
+const STATE: Record<Lifecycle, MessageKey> = {
+  draft: "agents.lifecycle.draft",
+  active: "agents.lifecycle.active",
+  deprecated: "agents.lifecycle.deprecated",
+  retired: "agents.lifecycle.retired",
+};
+const stateWord = (lifecycle: string, t: Translate): string =>
+  lifecycle in STATE ? t(STATE[lifecycle as Lifecycle]) : lifecycle;
 
 /** The moves a person may ask for from a state; `retired` is final. */
-export function nextMoves(lifecycle: Lifecycle): Array<"active" | "deprecated" | "retired"> {
+export function nextMoves(
+  lifecycle: Lifecycle,
+): Array<"active" | "deprecated" | "retired"> {
   switch (lifecycle) {
     case "draft":
       return ["active", "retired"];
@@ -33,24 +59,45 @@ export function nextMoves(lifecycle: Lifecycle): Array<"active" | "deprecated" |
   }
 }
 
-const LIBELLE: Record<"active" | "deprecated" | "retired", (from: Lifecycle) => string> = {
-  active: (from) => (from === "draft" ? "Activate" : "Reactivate"),
-  deprecated: () => "Deprecate",
-  retired: () => "Retire…",
+const LIBELLE: Record<
+  "active" | "deprecated" | "retired",
+  (from: Lifecycle) => MessageKey
+> = {
+  active: (from) =>
+    from === "draft"
+      ? "agents.lifecycle.activate"
+      : "agents.lifecycle.reactivate",
+  deprecated: () => "agents.lifecycle.deprecate",
+  retired: () => "agents.lifecycle.retireEllipsis",
 };
 
-export function LifecycleBadges({ agent }: { agent: Pick<Agent, "lifecycle" | "unused" | "last_run_at"> }) {
+export function LifecycleBadges({
+  agent,
+}: {
+  agent: Pick<Agent, "lifecycle" | "unused" | "last_run_at">;
+}) {
+  const { t } = useMessages();
   const lifecycle = (agent.lifecycle ?? "active") as Lifecycle;
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
       {lifecycle !== "active" && (
         <Badge tone={TONE[lifecycle]} data-testid="cycle">
-          {lifecycle}
+          {stateWord(lifecycle, t)}
         </Badge>
       )}
       {agent.unused && (
-        <Badge tone="warn" data-testid="unused" title={agent.last_run_at ? `last run ${relative(agent.last_run_at)}` : "never ran"}>
-          unused for 60 days
+        <Badge
+          tone="warn"
+          data-testid="unused"
+          title={
+            agent.last_run_at
+              ? t("agents.lifecycle.lastRun", {
+                  when: relative(agent.last_run_at),
+                })
+              : t("agents.lifecycle.neverRan")
+          }
+        >
+          {t("agents.lifecycle.unused")}
         </Badge>
       )}
     </span>
@@ -58,20 +105,43 @@ export function LifecycleBadges({ agent }: { agent: Pick<Agent, "lifecycle" | "u
 }
 
 /** What retiring did, in one sentence. */
-export function checklistSentence(result: AgentLifecycleResult): string {
+export function checklistSentence(
+  result: AgentLifecycleResult,
+  t: Translate = english,
+): string {
   const parts = [
-    `${result.revoked_credentials ?? 0} credential${result.revoked_credentials === 1 ? "" : "s"} revoked`,
+    result.revoked_credentials === 1
+      ? t("agents.lifecycle.revokedOne")
+      : t("agents.lifecycle.revokedMany", {
+          count: result.revoked_credentials ?? 0,
+        }),
     (result.unpinned_projects ?? []).length
-      ? `unpinned from ${(result.unpinned_projects ?? []).join(", ")}`
-      : "pinned by no project",
-    "new runs refused",
+      ? t("agents.lifecycle.unpinnedFrom", {
+          projects: (result.unpinned_projects ?? []).join(", "),
+        })
+      : t("agents.lifecycle.pinnedByNone"),
+    t("agents.lifecycle.newRunsRefused"),
   ];
-  if (result.forced) parts.push(`forced past the runs of ${(result.running_work_items ?? []).join(", ")}`);
-  return `Retired: ${parts.join(", ")}.`;
+  if (result.forced)
+    parts.push(
+      t("agents.lifecycle.forcedPast", {
+        items: (result.running_work_items ?? []).join(", "),
+      }),
+    );
+  return t("agents.lifecycle.retiredSentence", { parts: parts.join(", ") });
 }
 
 /** `disabled`: the server says the caller may not manage this agent (`can.manage`, ADR 0061). */
-export function LifecyclePanel({ org, agent, disabled = false }: { org: string; agent: Agent; disabled?: boolean }) {
+export function LifecyclePanel({
+  org,
+  agent,
+  disabled = false,
+}: {
+  org: string;
+  agent: Agent;
+  disabled?: boolean;
+}) {
+  const { t } = useMessages();
   const client = useQueryClient();
   const lifecycle = (agent.lifecycle ?? "active") as Lifecycle;
   const [confirming, setConfirming] = useState(false);
@@ -89,16 +159,34 @@ export function LifecyclePanel({ org, agent, disabled = false }: { org: string; 
     setError(null);
     setDone(null);
     try {
-      const result = await api.changeAgentLifecycle(org, agent.slug, { to, force });
-      setDone(to === "retired" ? checklistSentence(result) : `Now ${result.agent.lifecycle}.`);
+      const result = await api.changeAgentLifecycle(org, agent.slug, {
+        to,
+        force,
+      });
+      setDone(
+        to === "retired"
+          ? checklistSentence(result, t)
+          : t("agents.lifecycle.now", {
+              state: stateWord(result.agent.lifecycle ?? to, t),
+            }),
+      );
       setConfirming(false);
       setInFlight(null);
       await refresh();
     } catch (cause) {
-      if (to === "retired" && cause instanceof ApiError && cause.status === 409 && /in flight/.test(cause.message)) {
+      if (
+        to === "retired" &&
+        cause instanceof ApiError &&
+        cause.status === 409 &&
+        /in flight/.test(cause.message)
+      ) {
         setInFlight(cause.message);
       } else {
-        setError(cause instanceof Error ? cause.message : "refused");
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : t("agents.common.refusedLower"),
+        );
       }
     }
   }
@@ -108,51 +196,85 @@ export function LifecyclePanel({ org, agent, disabled = false }: { org: string; 
     setDone(null);
     try {
       const moved = await api.transferAgentOwnership(org, agent.slug, owner);
-      setDone(`Now owned by ${moved.owner ?? owner}; its credentials stay attached.`);
+      setDone(t("agents.lifecycle.nowOwned", { owner: moved.owner ?? owner }));
       setOwner("");
       await refresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "refused");
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : t("agents.common.refusedLower"),
+      );
     }
   }
 
   return (
     <div className="space-y-3 text-sm" data-testid="lifecycle">
       <div className="flex flex-wrap items-center gap-2">
-        <Badge tone={TONE[lifecycle]}>{lifecycle}</Badge>
+        <Badge tone={TONE[lifecycle]}>{stateWord(lifecycle, t)}</Badge>
         <span className="text-xs text-ink-muted">
-          {agent.last_run_at ? `last run ${relative(agent.last_run_at)}` : "never ran"}
-          {agent.unused ? " — unused for 60 days: a candidate for retirement" : ""}
+          {agent.last_run_at
+            ? t("agents.lifecycle.lastRun", {
+                when: relative(agent.last_run_at),
+              })
+            : t("agents.lifecycle.neverRan")}
+          {agent.unused ? t("agents.lifecycle.retirementCandidate") : ""}
         </span>
       </div>
       {lifecycle === "deprecated" && (
-        <p className="text-xs text-ink-muted">Deprecated: it still runs, and every pin of it says it is on its way out.</p>
+        <p className="text-xs text-ink-muted">
+          {t("agents.lifecycle.deprecatedNote")}
+        </p>
       )}
-      {lifecycle === "draft" && <p className="text-xs text-ink-muted">A draft: no project pins it and no run starts with it.</p>}
+      {lifecycle === "draft" && (
+        <p className="text-xs text-ink-muted">
+          {t("agents.lifecycle.draftNote")}
+        </p>
+      )}
       {lifecycle === "retired" ? (
-        <p className="text-xs text-ink-muted">Retired{agent.retired_at ? ` ${relative(agent.retired_at)}` : ""}: final.</p>
+        <p className="text-xs text-ink-muted">
+          {agent.retired_at
+            ? t("agents.lifecycle.retiredWhen", {
+                when: relative(agent.retired_at),
+              })
+            : t("agents.lifecycle.retiredFinal")}
+        </p>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
           {nextMoves(lifecycle)
             .filter((to) => to !== "retired")
             .map((to) => (
-              <Button key={to} size="sm" disabled={disabled} onClick={() => void move(to)}>
-                {LIBELLE[to](lifecycle)}
+              <Button
+                key={to}
+                size="sm"
+                disabled={disabled}
+                onClick={() => void move(to)}
+              >
+                {t(LIBELLE[to](lifecycle))}
               </Button>
             ))}
           {confirming ? (
             <span className="inline-flex flex-wrap items-center gap-2">
-              its credentials are revoked, its pins removed, no new run starts — for good.
-              <Button size="sm" tone="danger" onClick={() => void move("retired")}>
-                Retire
+              {t("agents.lifecycle.retireWarning")}
+              <Button
+                size="sm"
+                tone="danger"
+                onClick={() => void move("retired")}
+              >
+                {t("agents.lifecycle.retire")}
               </Button>
               <Button size="sm" onClick={() => setConfirming(false)}>
-                Cancel
+                {t("agents.common.cancel")}
               </Button>
             </span>
           ) : (
-            <Button size="sm" tone="danger" disabled={disabled} onClick={() => setConfirming(true)}>
-              {LIBELLE.retired(lifecycle)}
+            <Button
+              size="sm"
+              tone="danger"
+              disabled={disabled}
+              onClick={() => setConfirming(true)}
+            >
+              {t(LIBELLE.retired(lifecycle))}
             </Button>
           )}
         </div>
@@ -160,20 +282,38 @@ export function LifecyclePanel({ org, agent, disabled = false }: { org: string; 
       {inFlight && (
         <div className="space-y-1" role="alert">
           <p className="text-xs">{inFlight}</p>
-          <Button size="sm" tone="danger" onClick={() => void move("retired", true)}>
-            Retire anyway
+          <Button
+            size="sm"
+            tone="danger"
+            onClick={() => void move("retired", true)}
+          >
+            {t("agents.lifecycle.retireAnyway")}
           </Button>
         </div>
       )}
       {lifecycle !== "retired" && (
         <div className="flex flex-wrap items-end gap-2">
-          <Field label="Transfer ownership to" className="min-w-0 flex-1">
+          <Field
+            label={t("agents.lifecycle.transferTo")}
+            className="min-w-0 flex-1"
+          >
             {(props) => (
-              <Input {...props} type="email" placeholder="member@org" value={owner} onChange={(e) => setOwner(e.target.value)} disabled={disabled} />
+              <Input
+                {...props}
+                type="email"
+                placeholder="member@org"
+                value={owner}
+                onChange={(e) => setOwner(e.target.value)}
+                disabled={disabled}
+              />
             )}
           </Field>
-          <Button size="sm" onClick={() => void transfer()} disabled={disabled || !owner.includes("@")}>
-            Transfer
+          <Button
+            size="sm"
+            onClick={() => void transfer()}
+            disabled={disabled || !owner.includes("@")}
+          >
+            {t("agents.lifecycle.transfer")}
           </Button>
         </div>
       )}
@@ -188,15 +328,27 @@ export function LifecyclePanel({ org, agent, disabled = false }: { org: string; 
  * workflow). The server decides and says why not — retire it instead — so the button is offered to
  * whoever may manage the agent, and a refusal stays on screen with its reasons.
  */
-export function DeleteAgent({ org, agent, onDeleted }: { org: string; agent: Agent; onDeleted: () => void }) {
+export function DeleteAgent({
+  org,
+  agent,
+  onDeleted,
+}: {
+  org: string;
+  agent: Agent;
+  onDeleted: () => void;
+}) {
+  const { t } = useMessages();
   const client = useQueryClient();
   if (agent.can?.manage !== true || agent.scope === "platform") return null;
   return (
-    <div className="flex flex-wrap items-center gap-2 text-sm" data-testid="delete-agent">
+    <div
+      className="flex flex-wrap items-center gap-2 text-sm"
+      data-testid="delete-agent"
+    >
       <ConfirmedGesture
         tonDuBouton="danger"
-        question={`Delete ${agent.slug}? Its versions and credentials go with it, and the slug becomes free. Only an agent that never served can be deleted: one that is pinned, has run, or that a workflow names is retired instead.`}
-        confirmer={`Delete ${agent.slug}`}
+        question={t("agents.lifecycle.deleteQuestion", { slug: agent.slug })}
+        confirmer={t("agents.lifecycle.deleteConfirm", { slug: agent.slug })}
         action={async () => {
           await api.deleteAgent(org, agent.slug);
           client.removeQueries({ queryKey: ["agent", org, agent.slug] });
@@ -204,7 +356,7 @@ export function DeleteAgent({ org, agent, onDeleted }: { org: string; agent: Age
           onDeleted();
         }}
       >
-        Delete…
+        {t("agents.lifecycle.delete")}
       </ConfirmedGesture>
     </div>
   );

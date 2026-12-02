@@ -4,17 +4,37 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Lock } from "lucide-react";
-import { Badge, Card, ErrorNote, Input, Select, buttonClasses, type Tone } from "@/components/ui";
+import {
+  Badge,
+  Card,
+  ErrorNote,
+  Input,
+  Select,
+  buttonClasses,
+  type Tone,
+} from "@/components/ui";
 import { api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n";
 import { useMemberPicker } from "@/lib/member-pages";
-import { GRANT_ROLES, grantKey, grantName, grantsBody, permissionsOf, readersLabel, roleHint } from "@/lib/knowledge";
+import {
+  GRANT_ROLES,
+  grantKey,
+  grantName,
+  grantsBody,
+  permissionsOf,
+  readersLabel,
+  roleHint,
+} from "@/lib/knowledge";
 import type { KnowledgeBase, KnowledgeGrant } from "@/lib/types";
 
 type Kind = KnowledgeGrant["subject_type"] | "email";
 
 /** A role's pill: reading is plain, feeding is informational blue, owning is the accent. */
-const ROLE_TONE: Record<KnowledgeGrant["role"], Tone> = { viewer: "neutral", editor: "info", owner: "accent" };
+const ROLE_TONE: Record<KnowledgeGrant["role"], Tone> = {
+  viewer: "neutral",
+  editor: "info",
+  owner: "accent",
+};
 
 /** The list a base's grants edit: copied from the server's, replaced as a whole on save. */
 function initial(base: KnowledgeBase): KnowledgeGrant[] {
@@ -26,7 +46,15 @@ function initial(base: KnowledgeBase): KnowledgeGrant[] {
  * it; the grants below give people a role on it. Every button follows the server's `can`: an
  * administrator or an owner of the owning project widens the reach and restricts the base, whoever may share edits the grants.
  */
-export function KnowledgeAccess({ org, base, onChange }: { org: string; base: KnowledgeBase; onChange: () => void }) {
+export function KnowledgeAccess({
+  org,
+  base,
+  onChange,
+}: {
+  org: string;
+  base: KnowledgeBase;
+  onChange: () => void;
+}) {
   const can = permissionsOf(base);
   const [draft, setDraft] = useState<KnowledgeGrant[]>(() => initial(base));
   const [seen, setSeen] = useState(JSON.stringify(base.grants ?? []));
@@ -46,15 +74,32 @@ export function KnowledgeAccess({ org, base, onChange }: { org: string; base: Kn
   }
   // A member is picked by searching the server (`q`), never from the whole organisation in the browser (ADR 0206).
   const [memberSearch, setMemberSearch] = useState("");
-  const members = useMemberPicker(org, memberSearch.trim(), can.share && kind === "user");
-  const projects = useQuery({ queryKey: ["projects", org], queryFn: () => api.projects(org), enabled: can.share && kind === "project" });
-  const dirty = JSON.stringify(grantsBody(draft)) !== JSON.stringify(grantsBody(base.grants ?? []));
+  const members = useMemberPicker(
+    org,
+    memberSearch.trim(),
+    can.share && kind === "user",
+  );
+  const projects = useQuery({
+    queryKey: ["projects", org],
+    queryFn: () => api.projects(org),
+    enabled: can.share && kind === "project",
+  });
+  const dirty =
+    JSON.stringify(grantsBody(draft)) !==
+    JSON.stringify(grantsBody(base.grants ?? []));
 
   function add() {
     const value = subject.trim();
     if (!value) return;
-    const grant: KnowledgeGrant = { subject_type: kind === "email" ? "user" : kind, subject: kind === "email" ? value.toLowerCase() : value, role };
-    setDraft((list) => [...list.filter((g) => grantKey(g) !== grantKey(grant)), grant]);
+    const grant: KnowledgeGrant = {
+      subject_type: kind === "email" ? "user" : kind,
+      subject: kind === "email" ? value.toLowerCase() : value,
+      role,
+    };
+    setDraft((list) => [
+      ...list.filter((g) => grantKey(g) !== grantKey(grant)),
+      grant,
+    ]);
     setSubject("");
   }
   async function save() {
@@ -62,10 +107,12 @@ export function KnowledgeAccess({ org, base, onChange }: { org: string; base: Kn
     setNotice(null);
     try {
       await api.putKnowledgeGrants(org, base.slug, grantsBody(draft));
-      setNotice("Access saved");
+      setNotice(t("partsA.knowledgeAccess.saved"));
       onChange();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Refused");
+      setError(
+        cause instanceof Error ? cause.message : t("partsA.common.Refused"),
+      );
     }
   }
   async function saveRestricted(next: boolean) {
@@ -76,7 +123,9 @@ export function KnowledgeAccess({ org, base, onChange }: { org: string; base: Kn
       onChange();
     } catch (cause) {
       setRestricted(!next);
-      setError(cause instanceof Error ? cause.message : "Refused");
+      setError(
+        cause instanceof Error ? cause.message : t("partsA.common.Refused"),
+      );
     }
   }
 
@@ -88,50 +137,79 @@ export function KnowledgeAccess({ org, base, onChange }: { org: string; base: Kn
       onChange();
     } catch (cause) {
       setHidden(!next);
-      setError(t("askReach.saveFailed", { reason: cause instanceof Error ? cause.message : "Refused" }));
+      setError(
+        t("askReach.saveFailed", {
+          reason:
+            cause instanceof Error ? cause.message : t("partsA.common.Refused"),
+        }),
+      );
     }
   }
 
   const readers = readersLabel(base);
-  const memberRows = [...new Map(members.rows.filter((m) => m.user_id).map((m) => [m.user_id, m])).values()];
+  const memberRows = [
+    ...new Map(
+      members.rows.filter((m) => m.user_id).map((m) => [m.user_id, m]),
+    ).values(),
+  ];
   return (
-    <Card title="Access">
+    <Card title={t("partsA.knowledgeAccess.title")}>
       <div className="space-y-4 text-sm" data-testid="knowledge-access">
-        <div className="flex flex-wrap items-start gap-2" data-testid="knowledge-readable">
+        <div
+          className="flex flex-wrap items-start gap-2"
+          data-testid="knowledge-readable"
+        >
           {readers.open ? (
-            <Badge tone="ok">Open</Badge>
+            <Badge tone="ok">{t("partsA.knowledge.open")}</Badge>
           ) : (
             <Badge tone="warn" dot={false}>
               <Lock aria-hidden className="size-3" strokeWidth={2} />
-              Restricted
+              {t("partsA.knowledge.restricted")}
             </Badge>
           )}
           <span className="min-w-0 flex-1">
-            <span className="text-ink-muted">Who reads it: </span>
+            <span className="text-ink-muted">
+              {t("partsA.knowledgeAccess.whoReads")}{" "}
+            </span>
             {readers.text}
           </span>
           {base.my_role && (
             <Badge tone="neutral" title={roleHint(base.my_role)}>
-              you: {base.my_role}
+              {t("partsA.knowledgeAccess.you", { role: base.my_role })}
             </Badge>
           )}
         </div>
         {base.owner_project && (
           <p className="text-ink-muted">
-            This base is owned by project {base.owner_project}, whose owners are owners of this base.
+            {t("partsA.knowledgeAccess.ownedBy", {
+              project: base.owner_project,
+            })}
           </p>
         )}
         {can.widen ? (
           <label className="flex items-center gap-2">
-            <input type="checkbox" checked={restricted} onChange={(event) => void saveRestricted(event.target.checked)} />
-            Restricted: only the people granted a role below read it, and a run is served it only for a work item one of them started
+            <input
+              type="checkbox"
+              checked={restricted}
+              onChange={(event) => void saveRestricted(event.target.checked)}
+            />
+            {t("partsA.knowledgeAccess.restrictedLabel")}
           </label>
         ) : (
-          <p className="text-ink-muted">Only an organisation administrator, or an owner of the project that owns this base, changes who it is served to or restricts it.</p>
+          <p className="text-ink-muted">
+            {t("partsA.knowledgeAccess.cannotWiden")}
+          </p>
         )}
         {can.hide_from_ask ? (
-          <label className="flex items-center gap-2" data-testid="knowledge-hidden-from-ask">
-            <input type="checkbox" checked={hidden} onChange={(event) => void saveHidden(event.target.checked)} />
+          <label
+            className="flex items-center gap-2"
+            data-testid="knowledge-hidden-from-ask"
+          >
+            <input
+              type="checkbox"
+              checked={hidden}
+              onChange={(event) => void saveHidden(event.target.checked)}
+            />
             {t("askReach.hidden")}
           </label>
         ) : null}
@@ -139,14 +217,18 @@ export function KnowledgeAccess({ org, base, onChange }: { org: string; base: Kn
           <div className="space-y-3">
             {draft.length === 0 ? (
               <p className="text-ink-muted" data-testid="knowledge-no-grants">
-                No grant yet: the reach above decides who reads it, and its owners feed it.
+                {t("partsA.knowledgeAccess.noGrants")}
               </p>
             ) : (
               <table className="w-full" data-testid="knowledge-grants">
                 <thead className="text-left text-xs text-ink-muted">
                   <tr>
-                    <th className="py-1 font-normal">Who</th>
-                    <th className="py-1 font-normal">Role</th>
+                    <th className="py-1 font-normal">
+                      {t("partsA.knowledgeAccess.who")}
+                    </th>
+                    <th className="py-1 font-normal">
+                      {t("partsA.knowledgeAccess.role")}
+                    </th>
                     <th className="py-1 font-normal" />
                   </tr>
                 </thead>
@@ -155,18 +237,34 @@ export function KnowledgeAccess({ org, base, onChange }: { org: string; base: Kn
                     <tr key={grantKey(grant)} className="border-t border-line">
                       <td className="py-2">
                         <span className="font-medium">{grantName(grant)}</span>{" "}
-                        <span className="text-xs text-ink-muted">{grant.subject_type}</span>
-                        {grant.pending && <Badge tone="neutral" className="ml-2">waiting for sign-in</Badge>}
+                        <span className="text-xs text-ink-muted">
+                          {grant.subject_type}
+                        </span>
+                        {grant.pending && (
+                          <Badge tone="neutral" className="ml-2">
+                            {t("partsA.knowledgeAccess.pending")}
+                          </Badge>
+                        )}
                       </td>
                       <td className="py-2">
                         <Select
                           className="w-28"
-                          aria-label={`Role of ${grantName(grant)}`}
+                          aria-label={t("partsA.knowledgeAccess.roleOf", {
+                            name: grantName(grant),
+                          })}
                           value={grant.role}
                           title={roleHint(grant.role)}
                           onChange={(event) =>
                             setDraft((list) =>
-                              list.map((g) => (grantKey(g) === grantKey(grant) ? { ...g, role: event.target.value as KnowledgeGrant["role"] } : g)),
+                              list.map((g) =>
+                                grantKey(g) === grantKey(grant)
+                                  ? {
+                                      ...g,
+                                      role: event.target
+                                        .value as KnowledgeGrant["role"],
+                                    }
+                                  : g,
+                              ),
                             )
                           }
                         >
@@ -176,16 +274,26 @@ export function KnowledgeAccess({ org, base, onChange }: { org: string; base: Kn
                             </option>
                           ))}
                         </Select>
-                        <span className="mt-0.5 block text-xs text-ink-muted">{roleHint(grant.role)}</span>
+                        <span className="mt-0.5 block text-xs text-ink-muted">
+                          {roleHint(grant.role)}
+                        </span>
                       </td>
                       <td className="py-2 text-right">
                         <button
                           type="button"
                           className={buttonClasses("danger", "sm")}
-                          aria-label={`Remove ${grantName(grant)}`}
-                          onClick={() => setDraft((list) => list.filter((g) => grantKey(g) !== grantKey(grant)))}
+                          aria-label={t("partsA.knowledgeAccess.removeNamed", {
+                            name: grantName(grant),
+                          })}
+                          onClick={() =>
+                            setDraft((list) =>
+                              list.filter(
+                                (g) => grantKey(g) !== grantKey(grant),
+                              ),
+                            )
+                          }
                         >
-                          Remove
+                          {t("partsA.knowledgeAccess.remove")}
                         </button>
                       </td>
                     </tr>
@@ -194,23 +302,48 @@ export function KnowledgeAccess({ org, base, onChange }: { org: string; base: Kn
               </table>
             )}
             <div className="flex flex-wrap items-end gap-2">
-              <Select aria-label="Grant to" value={kind} onChange={(event) => { setKind(event.target.value as Kind); setSubject(""); }} className="w-36">
-                <option value="user">a member</option>
-                <option value="email">an e-mail</option>
-                <option value="group">a group</option>
-                <option value="project">a project</option>
+              <Select
+                aria-label={t("partsA.knowledgeAccess.grantTo")}
+                value={kind}
+                onChange={(event) => {
+                  setKind(event.target.value as Kind);
+                  setSubject("");
+                }}
+                className="w-36"
+              >
+                <option value="user">
+                  {t("partsA.knowledgeAccess.kind.user")}
+                </option>
+                <option value="email">
+                  {t("partsA.knowledgeAccess.kind.email")}
+                </option>
+                <option value="group">
+                  {t("partsA.knowledgeAccess.kind.group")}
+                </option>
+                <option value="project">
+                  {t("partsA.knowledgeAccess.kind.project")}
+                </option>
               </Select>
               {kind === "user" ? (
                 <>
                   <Input
-                    aria-label="Search members"
+                    aria-label={t("partsA.knowledgeAccess.searchMembers")}
                     value={memberSearch}
                     onChange={(event) => setMemberSearch(event.target.value)}
-                    placeholder="Search by e-mail"
+                    placeholder={t("partsA.knowledgeAccess.searchByEmail")}
                     className="w-44"
                   />
-                  <Select aria-label="Member" value={subject} onChange={(event) => setSubject(event.target.value)} className="w-56">
-                    <option value="">{members.hasMore ? "Choose a member (type to narrow the list)" : "Choose a member"}</option>
+                  <Select
+                    aria-label={t("partsA.knowledgeAccess.member")}
+                    value={subject}
+                    onChange={(event) => setSubject(event.target.value)}
+                    className="w-56"
+                  >
+                    <option value="">
+                      {members.hasMore
+                        ? t("partsA.knowledgeAccess.chooseMemberNarrow")
+                        : t("partsA.knowledgeAccess.chooseMember")}
+                    </option>
                     {memberRows.map((m) => (
                       <option key={m.user_id} value={m.user_id}>
                         {m.email ?? m.user_id}
@@ -219,8 +352,15 @@ export function KnowledgeAccess({ org, base, onChange }: { org: string; base: Kn
                   </Select>
                 </>
               ) : kind === "project" ? (
-                <Select aria-label="Project" value={subject} onChange={(event) => setSubject(event.target.value)} className="w-56">
-                  <option value="">Choose a project</option>
+                <Select
+                  aria-label={t("partsA.knowledgeAccess.project")}
+                  value={subject}
+                  onChange={(event) => setSubject(event.target.value)}
+                  className="w-56"
+                >
+                  <option value="">
+                    {t("partsA.knowledgeAccess.chooseProject")}
+                  </option>
                   {(projects.data?.items ?? []).map((p) => (
                     <option key={p.slug} value={p.slug}>
                       {p.name ?? p.slug}
@@ -229,28 +369,56 @@ export function KnowledgeAccess({ org, base, onChange }: { org: string; base: Kn
                 </Select>
               ) : (
                 <Input
-                  aria-label={kind === "email" ? "E-mail" : "Group"}
+                  aria-label={
+                    kind === "email"
+                      ? t("partsA.knowledgeAccess.email")
+                      : t("partsA.knowledgeAccess.group")
+                  }
                   value={subject}
-                  placeholder={kind === "email" ? "ana@example.com" : "IdP group"}
+                  placeholder={
+                    kind === "email"
+                      ? "ana@example.com"
+                      : t("partsA.knowledgeAccess.idpGroup")
+                  }
                   onChange={(event) => setSubject(event.target.value)}
                   className="w-56"
                 />
               )}
-              <Select aria-label="Role" value={role} onChange={(event) => setRole(event.target.value as KnowledgeGrant["role"])} className="w-28">
+              <Select
+                aria-label={t("partsA.knowledgeAccess.role")}
+                value={role}
+                onChange={(event) =>
+                  setRole(event.target.value as KnowledgeGrant["role"])
+                }
+                className="w-28"
+              >
                 {GRANT_ROLES.map((r) => (
                   <option key={r} value={r}>
                     {r}
                   </option>
                 ))}
               </Select>
-              <button type="button" className={buttonClasses("secondary", "sm")} onClick={add} disabled={!subject.trim()}>
-                Add
+              <button
+                type="button"
+                className={buttonClasses("secondary", "sm")}
+                onClick={add}
+                disabled={!subject.trim()}
+              >
+                {t("partsA.common.add")}
               </button>
-              <button type="button" className={buttonClasses("primary", "sm")} onClick={() => void save()} disabled={!dirty}>
-                Save access
+              <button
+                type="button"
+                className={buttonClasses("primary", "sm")}
+                onClick={() => void save()}
+                disabled={!dirty}
+              >
+                {t("partsA.knowledgeAccess.save")}
               </button>
             </div>
-            <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted" data-testid="knowledge-role-legend">
+            <ul
+              className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted"
+              data-testid="knowledge-role-legend"
+            >
               {GRANT_ROLES.map((r) => (
                 <li key={r} className="inline-flex items-center gap-1.5">
                   <Badge tone={ROLE_TONE[r]}>{r}</Badge>
@@ -259,12 +427,13 @@ export function KnowledgeAccess({ org, base, onChange }: { org: string; base: Kn
               ))}
             </ul>
             <p className="text-xs text-ink-muted">
-              A project grant covers that project&apos;s own members, not everyone with an organisation role. An e-mail with no
-              member yet waits for that person.
+              {t("partsA.knowledgeAccess.projectGrant")}
             </p>
           </div>
         ) : (
-          <p className="text-ink-muted">Who holds a role is shown to the owners of this base.</p>
+          <p className="text-ink-muted">
+            {t("partsA.knowledgeAccess.ownersOnly")}
+          </p>
         )}
         {notice && <p role="status">{notice}</p>}
         {error && <ErrorNote>{error}</ErrorNote>}

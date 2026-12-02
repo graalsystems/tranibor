@@ -11,6 +11,7 @@
 
 import type { WorkflowDef } from "@/lib/types";
 import { origineDe, PLACEHOLDER } from "@/lib/integrations";
+import { tl } from "@/lib/i18n";
 import names from "./a2a-names.json";
 
 export const A2A_NAMES = names;
@@ -187,7 +188,7 @@ function cliSnippet(context: SnippetContext): Snippet {
   return {
     id: "cli",
     label: "CLI",
-    where: "a terminal, with the tranibor CLI installed",
+    where: tl("lib.a2a.where.cli"),
     code: [
       `export TRANIBOR_API_URL=${origineDe(context.origin)} TRANIBOR_ORG=${context.org} TRANIBOR_A2A_TOKEN=${context.token ?? PLACEHOLDER}`,
       "# The workflows this token may start, and their fields (* = required)",
@@ -242,10 +243,7 @@ function curlSnippet(context: SnippetContext, version: Version): Snippet {
   return {
     id: version === "0.3" ? "curl" : "a2a-1.0",
     label: version === "0.3" ? "curl (A2A 0.3.0)" : "A2A 1.0",
-    where:
-      version === "0.3"
-        ? "a terminal, or any HTTP client: JSON-RPC over HTTP"
-        : "a terminal, or an A2A 1.0 client: the same URL, the 1.0 names (the header is optional)",
+    where: tl(version === "0.3" ? "lib.a2a.where.curl" : "lib.a2a.where.v1"),
     code: [
       `export A2A=${a2aEndpoint(context.origin, context.org)}`,
       `export TOKEN=${context.token ?? PLACEHOLDER}`,
