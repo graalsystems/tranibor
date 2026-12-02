@@ -4637,6 +4637,90 @@ export type PolicyPut = {
   activate?: boolean;
 };
 
+/** What a model provider is (ADR 0258 §3). `litellm` and `openai-compatible` are gateways (ADR 0060); `openrouter` has its own adapter (a key per run with a credit limit, spend read back); `direct` is a vendor's API with no intermediary, refused in staging and production (ADR 0109). The direct vendors are reached through `litellm` or `openrouter`. */
+export type ModelProviderKind = "litellm" | "openai-compatible" | "openrouter" | "direct";
+
+/** Where a provider is declared (ADR 0258 §2): `platform` by a platform administrator, seen by every organisation; `organisation` by its administrator, seen by that organisation only. */
+export type ModelProviderLevel = "platform" | "organisation";
+
+/** `no_key` and `disabled` make the provider's models unusable; so does `error` after a failed test. A run that resolves to an unusable provider is refused before anything is minted, naming it (ADR 0258 §5). */
+export type ModelProviderStatus = "untested" | "ok" | "error" | "no_key" | "disabled";
+
+/** The state of a provider's sealed key (ADR 0258 §4): that one is set and when, never the key, never a hash or a fingerprint of it. */
+export type ModelProviderKey = {
+  set: boolean;
+  set_at?: string | null;
+  /** who typed it last */
+  set_by?: string | null;
+};
+
+/** A model provider (ADR 0258). Carries no key: see `key`. */
+export type ModelProvider = {
+  /** unique across the levels an organisation sees; what a catalogue entry's `provider_name` holds */
+  name: string;
+  display_name?: string;
+  kind: ModelProviderKind;
+  level: ModelProviderLevel;
+  /** The address the platform calls; null for `openrouter`, whose host the kind fixes. A platform provider's is shown only to a platform administrator. */
+  base_url?: string | null;
+  enabled: boolean;
+  status: ModelProviderStatus;
+  key: ModelProviderKey;
+  /** What the adapter can do (ADR 0060); empty until a test or a sync has read it */
+  capabilities: Array<"list_models" | "virtual_keys" | "hard_budget" | "spend_readback" | "teams" | "pricing">;
+  /** catalogue entries that name this provider */
+  model_count?: number | null;
+  /** the last test's refusal, never carrying a key */
+  last_error?: string | null;
+  last_tested_at?: string | null;
+  /** the host recorded in the egress allowlist when the provider was declared (ADR 0066) */
+  egress_host?: string | null;
+  created_at?: string;
+  updated_at?: string;
+};
+
+/** Declare a provider (ADR 0258). No key here: it is typed through `PUT …/key`. */
+export type ModelProviderCreate = {
+  name: string;
+  display_name?: string | null;
+  kind: ModelProviderKind;
+  /** Required for `litellm`, `openai-compatible` and `direct`; refused (422) for `openrouter`, whose host the kind fixes. */
+  base_url?: string | null;
+  enabled?: boolean;
+};
+
+export type ModelProviderUpdate = {
+  display_name?: string | null;
+  base_url?: string | null;
+  enabled?: boolean | null;
+};
+
+export type ModelProviderPage = {
+  items: Array<ModelProvider>;
+  meta: PageMeta;
+};
+
+export type ModelProviderTest = {
+  ok: boolean;
+  /** models the provider lists */
+  model_count?: number | null;
+  capabilities: Array<string>;
+  latency_ms?: number | null;
+  /** why not, never carrying a key */
+  error?: string | null;
+};
+
+/** The 409 body of a provider's refusals (ADR 0258): `provider_name_taken` (a provider of this name exists at a level the organisation sees), `direct_refused` (a `direct` provider in staging or production) and `provider_in_use` (with the catalogue entries that still name it). */
+export type ModelProviderConflict = {
+  type: string;
+  title: string;
+  status: number;
+  detail?: string;
+  code: "provider_name_taken" | "direct_refused" | "provider_in_use";
+  /** with `provider_in_use`: the catalogue entries' model names */
+  entries?: Array<string>;
+};
+
 export type GatewayModel = {
   model_name: string;
   litellm_model: string;
@@ -4656,6 +4740,8 @@ export type GatewayModel = {
   internal_price?: boolean;
   source?: "gateway" | "manual";
   owned_by?: string;
+  /** The declared provider that serves the model (ADR 0258 §5), distinct from its vendor (`provider`); null on an entry that has none yet, which runs by the organisation's single provider, else the platform's default, else the deployment's gateway. */
+  provider_name?: string | null;
 };
 
 export type PriceOverride = {
@@ -4704,6 +4790,8 @@ export type ModelCatalogueEntry = {
   display_name: string;
   source: "gateway" | "manual";
   enabled: boolean;
+  /** The declared provider that serves the model (ADR 0258 §5), distinct from its vendor (`provider`); null on an entry that has none yet, which runs by the organisation's single provider, else the platform's default, else the deployment's gateway. */
+  provider_name?: string | null;
   allowed_roles: Array<string>;
   usages: Array<"agent" | "embed" | "distill" | "eval" | "route" | "decide">;
   price_override?: PriceOverride | null;
@@ -4722,6 +4810,8 @@ export type ModelCatalogueEntryCreate = {
   model_name: string;
   display_name?: string | null;
   enabled?: boolean;
+  /** the declared provider that serves a model added by hand (ADR 0258 §5); null: the organisation's single provider */
+  provider_name?: string | null;
   allowed_roles?: Array<string>;
   usages?: Array<"agent" | "embed" | "distill" | "eval" | "route" | "decide">;
   price_override?: PriceOverride | null;
@@ -4790,6 +4880,8 @@ export type UsableModel = {
   model_name: string;
   display_name: string;
   provider?: string;
+  /** the declared provider that serves it (ADR 0258 §5); the console shows the vendor's mark and, beside it, this route */
+  provider_name?: string | null;
   input_cost_per_1k?: number | null;
   output_cost_per_1k?: number | null;
   priced_by?: "gateway" | "override" | "none";
@@ -7327,6 +7419,8 @@ export interface Operations {
   checkSkillUpdate: { method: "GET"; path: "/orgs/{org}/skills/{slug}/update"; body: never; response: SkillUpdate };
   clearConnectorSecret: { method: "DELETE"; path: "/projects/{id}/connectors/{kind}/secrets/{field}"; body: never; response: Connector };
   clearOrgConnectorSecret: { method: "DELETE"; path: "/orgs/{org}/connectors/{name}/secrets/{field}"; body: never; response: OrgConnector };
+  clearOrgModelProviderKey: { method: "DELETE"; path: "/orgs/{org}/providers/{name}/key"; body: never; response: ModelProvider };
+  clearPlatformModelProviderKey: { method: "DELETE"; path: "/platform/providers/{name}/key"; body: never; response: ModelProvider };
   closeAgentSession: { method: "DELETE"; path: "/orgs/{org}/agent-sessions/{session_id}"; body: never; response: void };
   completeMyAccountConnection: { method: "GET"; path: "/me/connected-accounts/callback"; body: never; response: void };
   completeMyLinkedAccount: { method: "GET"; path: "/auth/linked-accounts/callback"; body: never; response: void };
@@ -7348,8 +7442,10 @@ export interface Operations {
   createOrgConnector: { method: "POST"; path: "/orgs/{org}/connectors"; body: OrgConnectorCreate; response: OrgConnector };
   createOrgEgressRule: { method: "POST"; path: "/orgs/{org}/egress/rules"; body: EgressRuleCreate; response: EgressRule };
   createOrgGroup: { method: "POST"; path: "/orgs/{org}/groups"; body: OrgGroupCreate; response: OrgGroup };
+  createOrgModelProvider: { method: "POST"; path: "/orgs/{org}/providers"; body: ModelProviderCreate; response: ModelProvider };
   createOutpost: { method: "POST"; path: "/orgs/{org}/outposts"; body: OutpostCreate; response: Outpost };
   createOutpostEnrolment: { method: "POST"; path: "/orgs/{org}/outposts/{slug}/enrolments"; body: OutpostEnrolmentCreate; response: OutpostEnrolmentCreated };
+  createPlatformModelProvider: { method: "POST"; path: "/platform/providers"; body: ModelProviderCreate; response: ModelProvider };
   createPluginServerInstance: { method: "POST"; path: "/orgs/{org}/plugins/{name}/servers/{server}/instances"; body: PluginServerInstanceCreate; response: PluginServerInstance };
   createProject: { method: "POST"; path: "/orgs/{org}/projects"; body: ProjectCreate; response: Project };
   createProjectKnowledgeBase: { method: "POST"; path: "/projects/{id}/knowledge"; body: ProjectKnowledgeBaseCreate; response: KnowledgeBase };
@@ -7382,9 +7478,11 @@ export interface Operations {
   deleteMyTaskSubscription: { method: "DELETE"; path: "/me/assistants/{org}/{slug}/tasks/{task}"; body: never; response: void };
   deleteOrgConnector: { method: "DELETE"; path: "/orgs/{org}/connectors/{name}"; body: never; response: void };
   deleteOrgGroup: { method: "DELETE"; path: "/orgs/{org}/groups/{slug}"; body: never; response: void };
+  deleteOrgModelProvider: { method: "DELETE"; path: "/orgs/{org}/providers/{name}"; body: never; response: void };
   deleteOrgSaml: { method: "DELETE"; path: "/orgs/{org}/saml"; body: never; response: void };
   deleteOutboundProxy: { method: "DELETE"; path: "/orgs/{org}/outbound-proxy"; body: never; response: void };
   deleteOutpost: { method: "DELETE"; path: "/orgs/{org}/outposts/{slug}"; body: never; response: void };
+  deletePlatformModelProvider: { method: "DELETE"; path: "/platform/providers/{name}"; body: never; response: void };
   deletePluginServerInstance: { method: "DELETE"; path: "/orgs/{org}/plugins/{name}/servers/{server}/instances/{instance}"; body: never; response: void };
   deleteProject: { method: "DELETE"; path: "/projects/{id}"; body: never; response: void };
   deleteTeamsDelivery: { method: "DELETE"; path: "/orgs/{org}/assistants/{slug}/delivery/teams"; body: never; response: void };
@@ -7482,12 +7580,14 @@ export interface Operations {
   getOrgCosts: { method: "GET"; path: "/orgs/{org}/costs"; body: never; response: CostReport };
   getOrgEgress: { method: "GET"; path: "/orgs/{org}/egress"; body: never; response: EgressOverview };
   getOrgGroup: { method: "GET"; path: "/orgs/{org}/groups/{slug}"; body: never; response: OrgGroup };
+  getOrgModelProvider: { method: "GET"; path: "/orgs/{org}/providers/{name}"; body: never; response: ModelProvider };
   getOrgSaml: { method: "GET"; path: "/orgs/{org}/saml"; body: never; response: SamlProvider };
   getOrgSecurity: { method: "GET"; path: "/orgs/{org}/security"; body: never; response: OrgSecurity };
   getOutboundProxy: { method: "GET"; path: "/orgs/{org}/outbound-proxy"; body: never; response: OutboundProxyState };
   getOutpost: { method: "GET"; path: "/orgs/{org}/outposts/{slug}"; body: never; response: Outpost };
   getPlatformGitHubApp: { method: "GET"; path: "/platform/github-app"; body: never; response: GitHubAppRegistrationStatus };
   getPlatformIdentity: { method: "GET"; path: "/platform/identity"; body: never; response: PlatformIdentity };
+  getPlatformModelProvider: { method: "GET"; path: "/platform/providers/{name}"; body: never; response: ModelProvider };
   getPolicy: { method: "GET"; path: "/projects/{id}/policy"; body: never; response: PolicyDef };
   getPolicyCeiling: { method: "GET"; path: "/orgs/{org}/policy-ceiling"; body: never; response: PolicyCeilingState };
   getProcedure: { method: "GET"; path: "/procedures/{procedure_id}"; body: never; response: Procedure };
@@ -7672,12 +7772,14 @@ export interface Operations {
   listOrgConnectors: { method: "GET"; path: "/orgs/{org}/connectors"; body: never; response: OrgConnectorPage };
   listOrgGroupMembers: { method: "GET"; path: "/orgs/{org}/groups/{slug}/members"; body: never; response: OrgGroupMemberList };
   listOrgGroups: { method: "GET"; path: "/orgs/{org}/groups"; body: never; response: OrgGroupList };
+  listOrgModelProviders: { method: "GET"; path: "/orgs/{org}/providers"; body: never; response: ModelProviderPage };
   listOrgs: { method: "GET"; path: "/orgs"; body: never; response: OrgPage };
   listOutpostCalls: { method: "GET"; path: "/orgs/{org}/outposts/{slug}/calls"; body: never; response: OutpostCallPage };
   listOutpostEnrolments: { method: "GET"; path: "/orgs/{org}/outposts/{slug}/enrolments"; body: never; response: OutpostEnrolmentList };
   listOutpostInstances: { method: "GET"; path: "/orgs/{org}/outposts/{slug}/instances"; body: never; response: OutpostInstanceList };
   listOutposts: { method: "GET"; path: "/orgs/{org}/outposts"; body: never; response: OutpostList };
   listPendingMemory: { method: "GET"; path: "/projects/{id}/memory/pending"; body: never; response: MemoryPage };
+  listPlatformModelProviders: { method: "GET"; path: "/platform/providers"; body: never; response: ModelProviderPage };
   listPlatformModels: { method: "GET"; path: "/platform/models"; body: never; response: GatewayModelPage };
   listPluginApprovals: { method: "GET"; path: "/orgs/{org}/plugin-approvals"; body: never; response: PluginApprovalList };
   listPluginAssistants: { method: "GET"; path: "/orgs/{org}/plugins/{name}/assistants"; body: never; response: PluginAssistantList };
@@ -7836,8 +7938,10 @@ export interface Operations {
   setAssistantDefaults: { method: "PUT"; path: "/orgs/{org}/assistant-defaults"; body: AssistantDefaults; response: AssistantDefaults };
   setConnectorSecret: { method: "PUT"; path: "/projects/{id}/connectors/{kind}/secrets/{field}"; body: SecretValue; response: Connector };
   setOrgConnectorSecret: { method: "PUT"; path: "/orgs/{org}/connectors/{name}/secrets/{field}"; body: SecretValue; response: OrgConnector };
+  setOrgModelProviderKey: { method: "PUT"; path: "/orgs/{org}/providers/{name}/key"; body: SecretValue; response: ModelProvider };
   setOrgSaml: { method: "PUT"; path: "/orgs/{org}/saml"; body: SamlProviderIn; response: SamlProvider };
   setOrgSecurity: { method: "PUT"; path: "/orgs/{org}/security"; body: OrgSecurity; response: OrgSecurity };
+  setPlatformModelProviderKey: { method: "PUT"; path: "/platform/providers/{name}/key"; body: SecretValue; response: ModelProvider };
   setProjectAgentChannel: { method: "PUT"; path: "/projects/{id}/agent-channel"; body: ProjectAgentChannel; response: ProjectAgentChannel };
   setTrackerIdentity: { method: "PUT"; path: "/orgs/{org}/members/{user_id}/tracker-identities/{tracker}"; body: TrackerIdentityPut; response: TrackerIdentity };
   settleAction: { method: "POST"; path: "/projects/{id}/actions/{action_id}/settlement"; body: ActionSettlementRequest; response: Action };
@@ -7868,7 +7972,9 @@ export interface Operations {
 }; response: WebhookAck };
   testConnector: { method: "POST"; path: "/projects/{id}/connectors/{kind}/test"; body: never; response: ConnectorTestResult };
   testMcpGateway: { method: "POST"; path: "/orgs/{org}/mcp-gateway/test"; body: McpGatewayTestRequest; response: McpGatewayTest };
+  testOrgModelProvider: { method: "POST"; path: "/orgs/{org}/providers/{name}/test"; body: never; response: ModelProviderTest };
   testOutboundProxy: { method: "POST"; path: "/orgs/{org}/outbound-proxy/test"; body: never; response: OutboundProxyTest };
+  testPlatformModelProvider: { method: "POST"; path: "/platform/providers/{name}/test"; body: never; response: ModelProviderTest };
   theme: { method: "GET"; path: "/theme"; body: never; response: Theme };
   tightenProjectOperation: { method: "PUT"; path: "/projects/{id}/operations/{connector}/{operation}"; body: ProjectOperationPut; response: ProjectOperation };
   transferAgentOwnership: { method: "POST"; path: "/orgs/{org}/agents/{slug}/owner"; body: AgentOwnerChange; response: Agent };
@@ -7895,6 +8001,8 @@ export interface Operations {
   updateOrg: { method: "PATCH"; path: "/orgs/{org}"; body: OrgUpdate; response: Org };
   updateOrgConnector: { method: "PATCH"; path: "/orgs/{org}/connectors/{name}"; body: OrgConnectorUpdate; response: OrgConnector };
   updateOrgGroup: { method: "PATCH"; path: "/orgs/{org}/groups/{slug}"; body: OrgGroupUpdate; response: OrgGroup };
+  updateOrgModelProvider: { method: "PATCH"; path: "/orgs/{org}/providers/{name}"; body: ModelProviderUpdate; response: ModelProvider };
+  updatePlatformModelProvider: { method: "PATCH"; path: "/platform/providers/{name}"; body: ModelProviderUpdate; response: ModelProvider };
   updateProject: { method: "PATCH"; path: "/projects/{id}"; body: ProjectUpdate; response: Project };
   updateProjectMemory: { method: "PATCH"; path: "/projects/{id}/memories/{slug}"; body: MemoryStorePatch; response: MemoryStore };
   updateTemplate: { method: "PUT"; path: "/templates/{name}"; body: TemplateUpsert; response: TemplateSummary };
