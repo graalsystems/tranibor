@@ -17,6 +17,10 @@ class CatalogueMetaDto(Dto):
     catalogue_version: str
     generated_at: datetime
     sources: dict[str, str] = Field(default_factory=dict)
+    #: The image's file (`bundled`), or the project's signed feed (`feed`, ADR 0263).
+    origin: Literal["bundled", "feed"] = "bundled"
+    #: When the feed's bundle was downloaded; absent for the bundled file.
+    fetched_at: datetime | None = None
 
 
 class McpCatalogueRemoteDto(Dto):

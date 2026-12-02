@@ -613,6 +613,8 @@ export const assistants = {
   "assistants.mcp.governedLink": "Administration, Connectors",
   "assistants.mcp.version":
     "Library {version}, generated {date}. Stars are a snapshot.",
+  "assistants.mcp.versionFromFeed":
+    "Library {version}, generated {date}, from the project's signed feed, fetched {fetched}. Stars are a snapshot.",
   "assistants.mcp.noun": "servers",
   "assistants.mcp.official": "Official",
   "assistants.mcp.yourOrg": "Your organisation",

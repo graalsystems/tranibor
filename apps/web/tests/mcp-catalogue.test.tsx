@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import McpCataloguePage from "@/app/library/mcp-servers/page";
 import { categoriesOf, matchesText, NO_FILTERS, stars, withToggle } from "@/lib/catalogue";
@@ -98,6 +98,22 @@ describe("the catalogue page", () => {
     expect(purpose).toHaveTextContent("never hands it to the agent");
     expect(purpose).toHaveTextContent("A workflow does not move its ticket through MCP");
     expect(within(purpose).getByRole("link", { name: /connector types/ })).toHaveAttribute("href", "/library/connectors");
+  });
+
+  it("says the library's version, and that it came from the signed feed when it did (ADR 0263)", async () => {
+    const { api } = await import("@/lib/api");
+    page();
+    const bundled = await screen.findByTestId("catalogue-version");
+    expect(bundled).toHaveTextContent(`Library ${catalogue.meta.catalogue_version}, generated`);
+    expect(bundled).not.toHaveTextContent("signed feed");
+    expect(bundled.textContent).toMatch(/\d{4}-\d{2}-\d{2}\. Stars are a snapshot\./);
+    cleanup();
+    const fed = withRights();
+    fed.meta = { ...fed.meta, catalogue_version: "2099.1.0", origin: "feed", fetched_at: "2099-01-02T03:04:05Z" };
+    vi.mocked(api.mcpCatalogue).mockResolvedValueOnce(fed);
+    page();
+    const line = await screen.findByTestId("catalogue-version");
+    expect(line).toHaveTextContent(/Library 2099\.1\.0, generated .*, from the project's signed feed, fetched 2099-01-02\./);
   });
 
   it("lists the entries, each with its badges, and the facets narrow them", async () => {
