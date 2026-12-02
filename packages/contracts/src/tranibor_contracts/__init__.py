@@ -158,6 +158,13 @@ from .outpost import (
     request_signature_header,
     sealed_sha256,
 )
+from .permissions import (
+    CapabilityDecision,
+    CapabilityRequest,
+    ContentPolicy,
+    RuleSyntaxError,
+    parse_rule,
+)
 from .policy import (
     Approvals,
     Attempts,
@@ -431,9 +438,12 @@ __all__ = [
     "Budget",
     "Budgets",
     "Callbacks",
+    "CapabilityDecision",
+    "CapabilityRequest",
     "ChoiceQuestion",
     "ChoregosEvent",  # former name, read until 0.32.0 (ADR 0226)
     "ConnectorKind",
+    "ContentPolicy",
     "ContextOverride",
     "ContextPack",
     "ContextPolicy",
@@ -533,6 +543,7 @@ __all__ = [
     "ReviewPolicy",
     "Risk",
     "Role",
+    "RuleSyntaxError",
     "RunStatus",
     "SandboxPolicy",
     "ScheduleConfig",
@@ -598,6 +609,7 @@ __all__ = [
     "next_sequence",
     "openapi_path",
     "outpost_door_path",
+    "parse_rule",
     "request_signature_claims",
     "request_signature_header",
     "resolve_display",

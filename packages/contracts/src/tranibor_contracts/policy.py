@@ -11,6 +11,7 @@ from . import delivery as _delivery
 from .approval import ApprovalRule
 from .delivery import PolicyDelivery
 from .enums import Risk, Severity, Size
+from .permissions import ContentPolicy, Permissions
 from .stage import (
     MAX_CONCURRENT_TOOL_CALLS,
     Compression,
@@ -247,6 +248,35 @@ class Policy(Strict):
     #: The `software-delivery` plugin's section (ADR 0181 C2): the bounds on a diff, the approval of a
     #: merge and the release trains.
     delivery: PolicyDelivery = Field(default_factory=PolicyDelivery)
+    #: Rules a person can read (ADR 0257): `deny`, `ask`, `allow` patterns the project adds to its
+    #: organisation's and its agents'. `None`: the project writes none, and none is stored.
+    permissions: Permissions | None = None
+    #: Content guardrails the project raises above its organisation's floor (ADR 0257 §7). `None`: none
+    #: written.
+    content: ContentPolicy | None = None
+
+    @model_validator(mode="after")
+    def _one_name_per_guardrail(self) -> Policy:
+        """`content.injection` and `content.secrets` are the readable names of two `sandbox` fields: a policy
+        that writes both differently says two things (ADR 0257 §7)."""
+        if self.content is None:
+            return self
+        written = self.sandbox.model_fields_set
+        differ = "are one setting and differ: write one"
+        injection, secrets = self.content.injection, self.content.secrets
+        if (
+            injection is not None
+            and "prompt_injection" in written
+            and injection != self.sandbox.prompt_injection
+        ):
+            raise ValueError(f"`content.injection` and `sandbox.prompt_injection` {differ}")
+        if (
+            secrets is not None
+            and "llm_security_analyzer" in written
+            and (secrets == "mask") != self.sandbox.llm_security_analyzer
+        ):
+            raise ValueError(f"`content.secrets` and `sandbox.llm_security_analyzer` {differ}")
+        return self
 
     @model_validator(mode="before")
     @classmethod

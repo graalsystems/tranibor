@@ -1508,6 +1508,73 @@ export type AgentSpec = {
   tools?: AgentTools | null;
   /** The language a person reads the agent's output in (ADR 0126): a language tag, a primary subtag optionally followed by a region (`fr`, `de`, `pt-BR`). The platform's frame asks the agent to write its summary, documents, questions and findings in it; the keys, identifiers and enum values of the result contract stay as specified. Absent (left out of the stored spec, so no digest moves) or `en`: English, as before. */
   language?: string | null;
+  /** Rules a person can read (ADR 0257) this version adds to its project's and organisation's; a level only tightens. Absent (left out of the stored spec, so no digest moves): none written. */
+  permissions?: Permissions | null;
+  /** Content floors this version raises above its project's (ADR 0257 §7). Absent: none written. */
+  content?: ContentPolicy | null;
+};
+
+/** One rule (ADR 0257 §1): `mcp:<server>/<tool>`, `connector:<type>.<op>[(arg=glob, arg!=glob)]`, `shell(<pattern>)`, `read(<glob>)`, `write(<glob>)`, `egress(<host>)` or `model(<provider>/<id>)`; `*` is a wildcard. An object adds a JSON Schema `when` on the call's arguments (ADR 0250's semantics). A malformed rule is refused 422 naming the list, the index and the character. */
+export type PermissionRule = string | {
+  match: string;
+  /** JSON Schema draft 2020-12, no reference, at most 8 KiB */
+  when: {
+    [key: string]: unknown;
+  };
+};
+
+/** Rules a person can read, at the organisation's ceiling, a project policy and an agent version (ADR 0257): deny over ask over allow, the strictest level wins, a level only tightens. `default` is what a call matching no rule gets; `allow` means no opinion. Refused 422 when written: a malformed rule, an `ask` on shell/read/egress/model, an `allow` rule under `default: allow`, a rule written twice. */
+export type Permissions = {
+  deny?: Array<PermissionRule>;
+  ask?: Array<PermissionRule>;
+  allow?: Array<PermissionRule>;
+  default?: "allow" | "ask" | "deny";
+};
+
+/** Content guardrails as floors a lower level only raises (ADR 0257 §7). `injection` and `secrets` are the readable names of `sandbox.prompt_injection` and `sandbox.llm_security_analyzer`; a policy that writes both differently is refused 422. */
+export type ContentPolicy = {
+  injection?: "ignore" | "warn" | "block" | null;
+  secrets?: false | "mask" | null;
+  pii?: {
+    mode?: false | "mask" | "block";
+    types?: Array<"email" | "phone" | "iban" | "card" | "national_id" | "address" | "name">;
+  } | null;
+  moderation?: {
+    mode?: "off" | "warn" | "block";
+    categories?: Array<string>;
+    /** lower is stricter: a level may only lower it */
+    threshold?: number;
+  } | null;
+  denied_topics?: {
+    mode?: "off" | "warn" | "block";
+    topics?: Array<string>;
+  } | null;
+  grounding?: {
+    mode?: "off" | "warn" | "block";
+    /** higher is stricter: a level may only raise it */
+    min_score?: number;
+  } | null;
+};
+
+/** The input of the frame tool `request_capability` (ADR 0256): one capability an agent lacks, with the reason a person will read. `name` is a tool (`<server>/<tool>` or a catalogue tool), an operation (exactly `connector:<type>.<operation>`), an egress host, or a workspace path glob. */
+export type CapabilityRequest = {
+  kind: "tool" | "operation" | "host" | "scope";
+  name: string;
+  reason: string;
+  /** an `operation` only: ADR 0128's constraint on the call's arguments, to ask for less than the whole operation */
+  arguments?: {
+    [key: string]: unknown;
+  } | null;
+};
+
+/** What `request_capability` answers (ADR 0256 §2). A grant is for the run and ends with it (`expires: run`); `pending` returns the person's decision later. */
+export type CapabilityDecision = {
+  decision: "granted" | "pending" | "refused";
+  /** told to the model: why, and for `pending` who was asked */
+  reason: string;
+  /** set when granted, and only then */
+  expires?: "run" | null;
+  request_id?: string | null;
 };
 
 /** How a run of this agent calls its tools by default (ADR 0122 §9, S57-15): a default, never a right. Strictest first, the deployment's brake, the organisation's switch (its `tool_scripts` setting, else the deployment's default), the organisation's ceiling, and the project's policy whenever it says something for the stage's role (`tools.per_role.<role>.scripts`, else `tools.scripts`) decide before it; a policy that says nothing leaves it. An eval cell's door ignores it. Since ADR 0127 it also names the tools a run is offered, source by source: a list that is present, even empty, closes its source (a run gets what the version names AND its project and the deployment allow); a list that is absent leaves that source to the project, as before. */
@@ -3840,6 +3907,17 @@ export type PolicyCeiling = {
   tools?: {
     scripts?: "off" | "offer" | null;
   };
+  /** Rules the organisation writes once for every project and agent (ADR 0257 §4); a level only tightens. */
+  permissions?: Permissions | null;
+  /** Content floors every project and agent version may only raise (ADR 0257 §7). */
+  content?: ContentPolicy | null;
+  /** Keys that forbid a project to loosen the run's own protections (ADR 0257 §6). A project value that loosens them is refused 422 or clamped, like any other cap. */
+  guardrails?: {
+    /** the loosest `sandbox.prompt_injection` a project may set: `warn` forbids `ignore`, `block` forbids both */
+    prompt_injection?: "warn" | "block" | null;
+    /** `required`: a project may not turn secret masking off */
+    secret_masking?: "required" | null;
+  };
   /** The software-delivery plugin's section (ADR 0181, S83-13): it caps the project policy's `delivery` section, field by field. A ceiling that writes a cap of this section at its former place is refused (422, naming the section). */
   delivery?: {
     scope?: {
@@ -5927,7 +6005,7 @@ export type HumanRequest = {
   id: string;
   work_item_id?: string;
   transition_id?: string | null;
-  kind: "approval" | "question" | "scope_change" | "task";
+  kind: "approval" | "question" | "scope_change" | "task" | "capability";
   payload?: {
     [key: string]: unknown;
   };
