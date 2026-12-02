@@ -13,6 +13,8 @@ import { api, ApiError } from "@/lib/api";
 import type { AgentDraft } from "@/lib/types";
 import { Alert, Breadcrumbs, Button, Card, Empty, ErrorNote, Input, Textarea, buttonClasses } from "@/components/ui";
 import { OrgPageHeader } from "@/components/org-page-header";
+import { TemplateGallery } from "@/components/agents/template-gallery";
+import type { AgentTemplate } from "@/lib/agent-templates";
 
 // The builder is the heaviest form of the console: the first step does not need it (S32-01).
 const AgentBuilder = dynamic(() => import("@/components/agents/builder").then((m) => m.AgentBuilder), {
@@ -65,6 +67,15 @@ function NewAgent() {
     router.push(configureUrl);
   }
 
+  /** A template opens the builder pre-filled; nothing is saved. */
+  function fromTemplate(template: AgentTemplate) {
+    setInitial({ display_name: template.display_name, slug: slugFromName(template.display_name), description: template.description });
+    setStart(template.spec);
+    setSample(undefined);
+    setNotes([]);
+    router.push(configureUrl);
+  }
+
   /** One model call; nothing is saved. The form opens pre-filled and a person reviews it. */
   async function draftIt() {
     setDraftError(null);
@@ -100,6 +111,7 @@ function NewAgent() {
       />
 
       {step === "describe" || !initial ? (
+        <>
         <Card title="Describe" className="max-w-3xl" data-testid="step-describe">
           <form
             className="space-y-4"
@@ -157,6 +169,8 @@ function NewAgent() {
             {draftError && <ErrorNote>{draftError}</ErrorNote>}
           </form>
         </Card>
+        <TemplateGallery org={org} onPick={fromTemplate} />
+        </>
       ) : org ? (
         <>
           {notes.length > 0 && (

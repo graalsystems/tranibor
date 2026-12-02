@@ -206,3 +206,12 @@ describe("the new agent's page", () => {
     });
   });
 });
+
+describe("start from a template (S91-29)", () => {
+  it("opens the builder pre-filled, saving nothing", async () => {
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: "Use the template Issue triager" }));
+    expect(await screen.findByDisplayValue("Issue triager")).toBeTruthy();
+    expect(api.createAgent).not.toHaveBeenCalled();
+  });
+});
