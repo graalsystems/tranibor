@@ -17,8 +17,8 @@ from .kits.conversations import _open
 from .kits.human_actor import _member, _session
 from .kits.human_requests import _request
 from .kits.memberships import _only
+from .kits.proposals import _proposal
 from .test_agent_sessions import _agent, upstream  # noqa: F401
-from .test_me_pending import _proposal
 
 SUGGESTIONS = "/api/v1/me/suggestions"
 WAITING = "/api/v1/me/waiting"
