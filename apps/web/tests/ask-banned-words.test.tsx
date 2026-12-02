@@ -24,8 +24,11 @@ vi.mock("@/lib/assistants-api", async (importOriginal) => {
 export const BANNED_EN = ["installations?", "agents?", "slugs?", "models?", "turns?", "tokens?", "USD", "needs?", "operations?", "bindings?", "launch(?:es|ed|ing)?", "scopes?", "workflow versions?", "raw JSON", "JSON"];
 export const BANNED_FR = ["installations?", "agents?", "slugs?", "modèles?", "tours?", "jetons?", "tokens?", "USD", "besoins?", "opérations?", "liaisons?", "lancements?", "périmètres?", "versions? de workflow", "JSON"]; // lang: fr-ok
 
-/** The one place "needs" is the product's own name for a surface: "Needs your OK" (S63-57), matched as exact text. */
-const ALLOWED_NEEDS: Record<string, string> = { "ask.home.needsOk": "Needs your OK" };
+/**
+ * The one sentence S63-55 names in its spec: the badge and the filter "Needs your OK" (the person's
+ * own decision waits). "needs" stays banned everywhere else; only this exact text is let through.
+ */
+export const ALLOWED_NEEDS: Record<string, string> = { "ask.filter.needs_ok": "Needs your OK", "ask.needsOk": "Needs your OK", "ask.home.needsOk": "Needs your OK" };
 
 const found = (words: string[], text: string) => words.filter((w) => new RegExp(`(?<![\\p{L}])${w}(?![\\p{L}])`, "iu").test(text));
 
@@ -34,7 +37,7 @@ describe("banned words on the Ask surfaces", () => {
     for (const [catalogue, words] of [[en, BANNED_EN], [fr, BANNED_FR]] as const) {
       for (const [key, value] of Object.entries(catalogue)) {
         if (!key.startsWith("ask.")) continue;
-        const text = catalogue === en && ALLOWED_NEEDS[key] === value ? "" : value;
+        const text = ALLOWED_NEEDS[key] === value ? value.replace(/Needs your OK/, "") : value;
         expect(found(words, text), `${key}: ${value}`).toEqual([]);
       }
     }

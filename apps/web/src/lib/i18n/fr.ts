@@ -77,6 +77,37 @@ export const fr: Messages = {
   "ask.connectAction": "Connecter {name}", // lang: fr-ok
   "ask.stepNotConnected": "Lecture de {name} impossible : votre compte n'est pas connecté", // lang: fr-ok
   "ask.conversation": "Conversation", // lang: fr-ok
+  "ask.discussions": "Vos discussions", // lang: fr-ok
+  "ask.search": "Chercher dans vos discussions", // lang: fr-ok
+  "ask.filters": "Filtrer les discussions", // lang: fr-ok
+  "ask.filter.all": "Toutes", // lang: fr-ok
+  "ask.filter.project": "Projets", // lang: fr-ok
+  "ask.filter.work_item": "Tickets", // lang: fr-ok
+  "ask.filter.needs_ok": "Attend votre accord", // lang: fr-ok
+  "ask.filter.pinned": "Épinglées", // lang: fr-ok
+  "ask.group.pinned": "Épinglées", // lang: fr-ok
+  "ask.group.today": "Aujourd'hui", // lang: fr-ok
+  "ask.group.week": "7 derniers jours", // lang: fr-ok
+  "ask.group.older": "Plus anciennes", // lang: fr-ok
+  "ask.noDiscussion": "Aucune discussion pour l'instant. Posez une question pour en démarrer une.", // lang: fr-ok
+  "ask.noMatch": "Aucune discussion ne correspond.", // lang: fr-ok
+  "ask.listFailed": "Vos discussions n'ont pas pu être chargées.", // lang: fr-ok
+  "ask.loadMore": "Afficher plus", // lang: fr-ok
+  "ask.untitled": "Discussion sans titre", // lang: fr-ok
+  "ask.needsOk": "Attend votre accord", // lang: fr-ok
+  "ask.kept": "Conservée {n} jours", // lang: fr-ok
+  "ask.pin": "Épingler", // lang: fr-ok
+  "ask.unpin": "Désépingler", // lang: fr-ok
+  "ask.rename": "Renommer", // lang: fr-ok
+  "ask.renameLabel": "Titre de la discussion", // lang: fr-ok
+  "ask.renameEmpty": "Un titre ne peut pas être vide.", // lang: fr-ok
+  "ask.renameFailed": "La discussion n'a pas pu être renommée.", // lang: fr-ok
+  "ask.save": "Enregistrer", // lang: fr-ok
+  "ask.cancel": "Annuler", // lang: fr-ok
+  "ask.delete": "Supprimer", // lang: fr-ok
+  "ask.deleteQuestion": "Supprimer cette discussion et ses fichiers ? C'est irréversible.", // lang: fr-ok
+  "ask.pickDiscussion": "Choisissez une discussion à gauche, ou démarrez-en une depuis un assistant.", // lang: fr-ok
+  "ask.assistants": "Assistants", // lang: fr-ok
   "ask.allConversations": "Toutes les conversations", // lang: fr-ok
   "ask.thisConversation": "cette conversation", // lang: fr-ok
   "ask.citations": "Citations", // lang: fr-ok

@@ -57,7 +57,7 @@ One procedure per connector type, knowledge source kind, MCP-door client and ext
 | [Let Tranibor hold the work items](connector.tracker.internal.md) | a project owner | `tracker/internal` | 2026-10-16 |
 | [Use Jira Cloud as the board](connector.tracker.jira.md) | a project owner | `tracker/jira` | 2026-11-01 |
 | [Use a plugin's server as the board](connector.tracker.plugin.md) | a project owner | `tracker/plugin` | 2026-10-28 |
-| [Use ServiceNow as the board](connector.tracker.servicenow.md) | a project owner | `tracker/servicenow` | 2026-11-28 |
+| [Use ServiceNow as the board](connector.tracker.servicenow.md) | a project owner | `tracker/servicenow` | 2026-12-01 |
 | [Search the web through Brave Search API](connector.web_search.brave.md) | an organisation administrator | `web_search/brave` | 2026-10-20 |
 | [Search the web through a self-hosted Firecrawl](connector.web_search.firecrawl.md) | an organisation administrator | `web_search/firecrawl` | 2026-10-23 |
 | [Search the web through Tavily](connector.web_search.tavily.md) | an organisation administrator | `web_search/tavily` | 2026-10-20 |
