@@ -30,7 +30,7 @@ export default function ImportAgent() {
   const source = () =>
     document.trim()
       ? { document }
-      : { repo_url: repo.trim(), path: path.trim(), ref: ref.trim() || "HEAD" };
+      : { url: repo.trim(), path: path.trim(), ref: ref.trim() || "HEAD" };
 
   async function read() {
     setError(null);
@@ -52,7 +52,7 @@ export default function ImportAgent() {
     setError(null);
     setBusy(true);
     try {
-      const pinned = document.trim() ? { document } : { repo_url: repo.trim(), path: path.trim() };
+      const pinned = document.trim() ? { document } : { url: repo.trim(), path: path.trim() };
       const agent = await api.applyAgentImport(org, {
         ...pinned,
         ...(preview.sha ? { sha: preview.sha } : {}),
@@ -121,8 +121,8 @@ export default function ImportAgent() {
         <Card>
           <div className="space-y-3 p-4">
             <p className="text-sm text-ink-muted">
-              {preview.repo
-                ? `${preview.repo} at ${preview.sha?.slice(0, 12)}`
+              {preview.url
+                ? `${preview.url} at ${preview.sha?.slice(0, 12)}`
                 : "The pasted definition"}
             </p>
             {preview.items.length === 0 && (

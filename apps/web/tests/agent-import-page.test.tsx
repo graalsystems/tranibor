@@ -48,7 +48,7 @@ const PLUGIN: AgentImportItem = {
   notes: [],
 };
 const PREVIEW: AgentImportPreview = {
-  repo: "https://github.com/acme/agents",
+  url: "https://github.com/acme/agents",
   ref: "main",
   sha: SHA,
   path: "",
@@ -87,7 +87,7 @@ describe("import an agent", () => {
       sha: SHA,
       digest: "sha256:d",
       item: "agents/a.yaml",
-      repo_url: "https://github.com/acme/agents",
+      url: "https://github.com/acme/agents",
     });
     expect(body).not.toHaveProperty("ref");
   });
