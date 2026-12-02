@@ -202,16 +202,21 @@ function FileChips({ chips, onRemove }: { chips: FileChip[]; onRemove: (chip: Fi
   return (
     <ul className="flex flex-wrap gap-2" data-testid="composer-files">
       {chips.map((chip) => (
-        <li key={chip.key} className="flex items-center gap-2 rounded-control border border-line px-2 py-1 text-xs" data-state={chip.state}>
+        <li key={chip.key} className="flex flex-wrap items-center gap-2 rounded-control border border-line px-2 py-1 text-xs" data-state={chip.state}>
           <span className="break-all" data-verbatim>
             {chip.file.name}
           </span>
-          <span className={chip.state === "failed" ? "text-danger" : "text-ink-muted"} title={chip.error}>
+          <span className={chip.state === "failed" ? "text-danger" : "text-ink-muted"}>
             {t(STATE_KEY[chip.state])}
           </span>
           <button type="button" className="underline" aria-label={t("ask.fileRemove", { name: chip.file.name })} onClick={() => onRemove(chip)}>
             ×
           </button>
+          {chip.state === "failed" && chip.error && (
+            <span role="alert" className="basis-full text-danger" data-testid="composer-file-error">
+              {t(chip.error === "upload" ? "ask.fileFailedUpload" : "ask.fileFailedRead")}
+            </span>
+          )}
         </li>
       ))}
     </ul>

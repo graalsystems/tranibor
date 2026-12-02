@@ -42,7 +42,8 @@ export interface FileChip {
   state: FileState;
   /** The server's id, once it has stored the file (a `failed` one has it too, a refused upload does not). */
   id?: string;
-  error?: string;
+  /** Why it failed, as a catalogue cause (the server's or an exception's own words are not shown). */
+  error?: "upload" | "read";
 }
 
 /** A refusal at the drop: the catalogue key and its values, so the message is worded in the person's language. */

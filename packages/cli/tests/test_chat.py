@@ -2878,3 +2878,21 @@ async def test_attach_before_any_message_opens_the_discussion_and_adds_the_file(
         await _type_in_composer(pilot, f"/attach {notes}")
         await until(pilot, lambda: "added to the discussion" in app.outcome, "the outcome")
     assert platform.resolved.call_count == 1 and sent.called
+
+
+async def test_files_attached_in_one_discussion_do_not_ride_a_message_of_another(
+    platform: Platform, tmp_path: Path
+) -> None:
+    _discussion_files(platform)
+    platform.turn(_sse(_delta("Done."), ("response.completed", COMPLETED)))
+    notes = tmp_path / "notes.md"
+    notes.write_bytes(b"x")
+    app = make_app(conversation=CID)
+    async with app.run_test(size=(160, 40)) as pilot:
+        await ready(pilot)
+        await _type_in_composer(pilot, f"/attach {notes}")
+        await until(pilot, lambda: "added to the discussion" in app.outcome, "the outcome")
+        await pilot.press("ctrl+n")
+        await pilot.press(*"hello", "enter")
+        await until(pilot, lambda: bool(platform.sent_turns), "the turn")
+    assert "files" not in platform.sent_turns[0]

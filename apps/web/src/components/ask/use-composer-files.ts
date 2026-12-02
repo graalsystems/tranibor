@@ -51,8 +51,8 @@ export function useComposerFiles(conversation: string | null, ticket: TicketTarg
       for (const chip of accepted) {
         assistantsApi
           .uploadConversationFile(conversation, chip.file, () => patch(chip.key, { state: "reading" }))
-          .then((stored) => patch(chip.key, { state: stored.state, id: stored.id, error: stored.error ?? undefined }))
-          .catch((cause) => patch(chip.key, { state: "failed", error: cause instanceof Error ? cause.message : t("ask.fileFailed") }))
+          .then((stored) => patch(chip.key, { state: stored.state, id: stored.id, error: stored.state === "failed" ? "read" : undefined }))
+          .catch(() => patch(chip.key, { state: "failed", error: "upload" }))
           .finally(() => void client.invalidateQueries({ queryKey: ["conversation-files", conversation] }));
       }
     },

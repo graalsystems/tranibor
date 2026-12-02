@@ -83,6 +83,8 @@ export const en = {
   "ask.fileReading": "Reading…",
   "ask.fileReady": "Ready",
   "ask.fileFailed": "Could not be read",
+  "ask.fileFailedUpload": "The upload did not go through. Check your connection and try again.",
+  "ask.fileFailedRead": "The text of this file could not be read. Try another file.",
   "ask.fileRemove": "Remove {name}",
   "ask.fileWait": "Waiting for the files…",
   "ask.refuseType": "{name}: this kind of file cannot be read here. Accepted: {types} and more.",

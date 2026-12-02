@@ -113,6 +113,10 @@ describe("file chips", () => {
     wrap(<Composer onSend={onSend} files={{ conversation: "c1", ticket: null }} />);
     drop(file("scan.pdf"), file("fake.pdf"));
     expect(await screen.findAllByText("Could not be read")).toHaveLength(2);
+    // The cause is visible text (not a title), worded by the catalogue, never the server's own words.
+    expect(await screen.findByText(/text of this file could not be read/)).toBeTruthy();
+    expect(screen.getByText(/upload did not go through/)).toBeTruthy();
+    expect(screen.queryByText(/no text found|not a PDF/)).toBeNull();
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "hi" } });
     fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter" });
     expect(onSend).toHaveBeenCalledExactlyOnceWith("hi", { files: [] });

@@ -2051,6 +2051,8 @@ class Workspace(App[None]):
         summary = await self._read(f"/me/conversations/{conversation_id}")
         if summary is None:
             return
+        if conversation_id != self.conversation_id:
+            self.discussion_files = []  # queued ids belong to the discussion they were attached to
         self.conversation_id, self.conversation = conversation_id, summary
         pane = self.query_one("#conversation", VerticalScroll)
         await pane.remove_children()
@@ -2073,6 +2075,7 @@ class Workspace(App[None]):
             self.notify("a turn is running: Esc cancels it", severity="warning")
             return
         self.conversation_id, self.conversation = None, None
+        self.discussion_files = []
         self._fresh = True
         self.show_welcome()
         self.draw_decisions()

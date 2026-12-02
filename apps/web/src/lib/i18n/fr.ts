@@ -85,6 +85,8 @@ export const fr: Messages = {
   "ask.fileReading": "Lecture…", // lang: fr-ok
   "ask.fileReady": "Prêt", // lang: fr-ok
   "ask.fileFailed": "Lecture impossible", // lang: fr-ok
+  "ask.fileFailedUpload": "L'envoi n'a pas abouti. Vérifiez votre connexion et réessayez.", // lang: fr-ok
+  "ask.fileFailedRead": "Le texte de ce fichier n'a pas pu être lu. Essayez un autre fichier.", // lang: fr-ok
   "ask.fileRemove": "Retirer {name}", // lang: fr-ok
   "ask.fileWait": "En attente des fichiers…", // lang: fr-ok
   "ask.refuseType": "{name} : ce type de fichier ne peut pas être lu ici. Acceptés : {types} et d'autres.", // lang: fr-ok
