@@ -1,8 +1,18 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { StepDetails } from "@/components/workflows/step-details";
 import type { AgentResolution, ArtifactFlow, ProcessStep } from "@/lib/types";
 import devComplex from "@/mocks/dev-complex.json";
+
+vi.mock("@/lib/session", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/session")>()),
+  useSession: () => ({ org: "acme" }),
+}));
+
+const withClient = (ui: React.ReactElement) => (
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>
+);
 
 // The steps and the artifact flow the API renders for the `dev-complex` template.
 const steps = devComplex.process as unknown as ProcessStep[];
@@ -23,7 +33,7 @@ const resolved = (slug: string, name: string, extra: Partial<AgentResolution> = 
 });
 
 function renderCard(id: string, resolution?: AgentResolution) {
-  return render(<StepDetails step={step(id)} resolution={resolution} flow={flow} stepsById={parId} />);
+  return render(withClient(<StepDetails step={step(id)} resolution={resolution} flow={flow} stepsById={parId} />));
 }
 
 describe("the step card (S39-13)", () => {
@@ -91,7 +101,7 @@ describe("the step card (S39-13)", () => {
       output_types: {},
     } as unknown as ProcessStep;
     const missing = { name: "ghost", produced_by: [], read_by: ["t-test"], origin: "missing" } as ArtifactFlow;
-    render(<StepDetails step={job} flow={[missing]} stepsById={parId} />);
+    render(withClient(<StepDetails step={job} flow={[missing]} stepsById={parId} />));
     expect(screen.getByText("python run.py")).toBeInTheDocument();
     expect(screen.getByTestId("missing-ghost")).toHaveTextContent("nothing produces it — the step reads it empty");
   });
@@ -99,14 +109,14 @@ describe("the step card (S39-13)", () => {
   it("says that a step reading no allowed paths may change any file", () => {
     const dev = { ...step("t-implement"), inputs: ["allowed_paths"] } as ProcessStep;
     const missing = { name: "allowed_paths", produced_by: [], read_by: ["t-implement"], origin: "missing" } as ArtifactFlow;
-    render(<StepDetails step={dev} flow={[missing]} stepsById={parId} />);
+    render(withClient(<StepDetails step={dev} flow={[missing]} stepsById={parId} />));
     expect(screen.getByTestId("missing-allowed_paths")).toHaveTextContent("may change any file of the repository (`**`)");
   });
 
   it("types an output and names who reads it", () => {
     const deck = { ...step("t-test"), outputs: ["deck"], output_types: { deck: "pptx" }, writes_workspace: false } as ProcessStep;
     const lu = { name: "deck", type: "pptx", produced_by: ["t-test"], read_by: ["t-review"], origin: "step" } as ArtifactFlow;
-    render(<StepDetails step={deck} flow={[lu]} stepsById={parId} />);
+    render(withClient(<StepDetails step={deck} flow={[lu]} stepsById={parId} />));
     expect(screen.getByText("pptx")).toBeInTheDocument();
     expect(screen.getByText(/read by t-review/)).toBeInTheDocument();
   });
