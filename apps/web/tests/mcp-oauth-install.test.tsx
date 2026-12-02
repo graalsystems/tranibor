@@ -194,7 +194,10 @@ describe("the consent draft", () => {
   });
 
   it("reads a probe: a deployment that cannot carry a sign-in blocks, a server without metadata goes by hand", () => {
-    expect(readProbe(undefined).line).toMatch(/Looking/);
+    expect(readProbe(undefined).line).toEqual({ key: "assistants.mcp.oauth.looking" });
+    expect(readProbe({ ...discovered(), per_person_sign_in: false }).blocked).toEqual({
+      key: "assistants.mcp.oauth.noDeployment",
+    });
     expect(readProbe({ ...discovered(), per_person_sign_in: false, per_person_sign_in_reason: "not https" }).blocked).toBe(
       "not https",
     );
