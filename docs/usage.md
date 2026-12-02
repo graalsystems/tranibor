@@ -321,8 +321,8 @@ In the console, **Library → MCP servers** (`/library/mcp-servers`; `/catalogue
 
 **The MCP catalogue** ([ADR 0065](adr/0065-catalogues-of-mcp-servers-and-skills.md)) is a list
 of well-known MCP servers shipped in the image, so an administrator does not need to know a
-vendor's URL by heart: `tranibor_core/mcp_catalogue/catalogue.yaml`, about a hundred entries,
-validated by a JSON Schema. **An entry is an offer, not a connector**: nothing is installed, no
+vendor's URL by heart: `tranibor_core/mcp_catalogue/catalogue.yaml`, about two hundred entries
+refreshed every week through a reviewed pull request, validated by a JSON Schema. **An entry is an offer, not a connector**: nothing is installed, no
 tool is open, no network call is made by listing it. Each entry says who publishes it, whether it is
 *official* (the registry namespace, the repository owner or the host belongs to the vendor, decided
 from a reviewed vendor map and never set by hand), its licence, its stars with their date, how it

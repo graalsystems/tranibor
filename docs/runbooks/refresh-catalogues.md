@@ -4,7 +4,10 @@ The MCP server catalogue and the skills catalogue are files in the image,
 generated from a reviewed seed and **recorded** answers of the official MCP Registry and GitHub (and, for skills, reduced tarballs of pinned commits)
 ([ADR 0065](../adr/0065-catalogues-of-mcp-servers-and-skills.md)). Vendors move fast: nine of the
 first hundred seed repositories were archived within months. Refresh when a server is added,
-when `make catalogues-check` turns red after a seed change, and about once a month.
+when `make catalogues-check` turns red after a seed change. The routine refresh is automatic:
+`.github/workflows/catalogue-refresh.yml` runs it every Monday and opens (or updates) the pull
+request `chore(catalogue): the MCP library refreshed, <version>` from the branch
+`catalogue/mcp-refresh`; this page is what its reviewer, or a maintainer refreshing by hand, does.
 
 ## How to know it is this
 
@@ -64,12 +67,32 @@ release refuse the new signatures (they keep their list) until they upgrade or s
 ## Find candidates
 
 ```bash
-GITHUB_TOKEN=$(gh auth token) uv run python -m tools.catalogues.build_mcp_catalogue --discover
+GITHUB_TOKEN=$(gh auth token) uv run python -m tools.catalogues.discover_mcp --report candidates.md
 ```
 
-prints repositories of the awesome list that are not in the seed, ranked by stars, and writes
-nothing. Raw stars are polluted by repositories that are not MCP servers: read each one before
-promoting it.
+writes a Markdown report and touches nothing else. It reads the official MCP Registry (every
+latest active server with a streamable-http remote on the domain its namespace proves, the domain
+in the top 20,000 of the Tranco list and not under a hosting platform's public suffix),
+`jaw9c/awesome-remote-mcp-servers` (hosted servers with their URL and authentication) and
+`punkpeye/awesome-mcp-servers` (repositories by stars, stdio servers). Each hosted candidate gets
+one unauthenticated `initialize`, never a credential, never a redirect followed: a 200 says `none`,
+a 401 with `resource_metadata` says `oauth`, another 401 says `bearer`; any other answer leaves it
+out. The weekly pull request carries the same report under "Candidates outside the seed".
+
+To promote a candidate, paste its seed line into `seed.yaml`, choose its `categories`, rewrite the
+description for an administrator (what the server reaches, through whose hosted server), add the
+vendor to `vendors` in `overrides.yaml` (its domain) and, when the registry does not list the
+remote, the remote under `remotes`. Then record as above. A popular domain is a signal, not a
+review: read the vendor's page before promoting, and leave out a relay, a pay-per-call proxy or a
+server that runs commands.
+
+### Credentials of the scheduled refresh
+
+A pull request opened with the workflow's own token starts no workflow, so CI does not run on it.
+Set the repository secret `CATALOGUE_REFRESH_TOKEN` (a fine-grained token, or a GitHub App's,
+with *contents* and *pull requests* write on this repository) and CI runs as on any pull request.
+Without it the pull request is still opened: close and reopen it to start CI. The repository
+setting *Allow GitHub Actions to create and approve pull requests* must be on either way.
 
 ## How to check it is fixed
 

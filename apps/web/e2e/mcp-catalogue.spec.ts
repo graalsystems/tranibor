@@ -7,7 +7,7 @@ test("browse, filter, install and land on the connector", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("navigation").getByRole("link", { name: "MCP servers" }).click();
   await expect(page).toHaveURL(/\/library\/mcp-servers$/);
-  await expect(page.getByTestId("catalogue-version")).toContainText("Library 2026.10.0");
+  await expect(page.getByTestId("catalogue-version")).toContainText(/Library \d{4}\.\d{2}\.\d+/);
 
   // An OAuth server installs for each person's own sign-in (ADR 0261); a local process cannot be installed,
   // and the facets narrow the grid.

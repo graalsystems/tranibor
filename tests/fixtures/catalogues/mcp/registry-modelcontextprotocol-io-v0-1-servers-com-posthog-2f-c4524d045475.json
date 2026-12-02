@@ -1,0 +1,9 @@
+{
+ "body": "{\"server\":{\"$schema\":\"https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json\",\"name\":\"com.posthog/mcp\",\"description\":\"Query analytics, manage feature flags and experiments, and investigate errors in PostHog.\",\"title\":\"PostHog\",\"repository\":{\"url\":\"https://github.com/PostHog/posthog\",\"source\":\"github\",\"id\":\"235901813\",\"subfolder\":\"services/mcp\"},\"version\":\"1.0.0\",\"websiteUrl\":\"https://posthog.com/docs/model-context-protocol\",\"icons\":[{\"src\":\"https://brand.posthog.com/logo/posthog-logomark-square.svg\",\"mimeType\":\"image/svg+xml\",\"sizes\":[\"any\"],\"theme\":\"light\"},{\"src\":\"https://brand.posthog.com/logo/posthog-logomark-square.png\",\"mimeType\":\"image/png\",\"sizes\":[\"1600x1600\"],\"theme\":\"light\"},{\"src\":\"https://brand.posthog.com/logo/posthog-logomark-square-white.svg\",\"mimeType\":\"image/svg+xml\",\"sizes\":[\"any\"],\"theme\":\"dark\"},{\"src\":\"https://brand.posthog.com/logo/posthog-logomark-square-white.png\",\"mimeType\":\"image/png\",\"sizes\":[\"1600x1600\"],\"theme\":\"dark\"}],\"remotes\":[{\"type\":\"streamable-http\",\"url\":\"https://mcp.posthog.com/mcp\"}]},\"_meta\":{\"io.modelcontextprotocol.registry/official\":{\"status\":\"active\",\"statusChangedAt\":\"2026-11-22T03:14:45.351905Z\",\"publishedAt\":\"2026-11-22T03:14:45.351905Z\",\"updatedAt\":\"2026-11-22T03:14:45.351905Z\",\"isLatest\":true}}}\n",
+ "headers": {
+  "content-type": "application/json"
+ },
+ "method": "GET",
+ "status": 200,
+ "url": "https://registry.modelcontextprotocol.io/v0.1/servers/com.posthog%2Fmcp/versions/latest"
+}
