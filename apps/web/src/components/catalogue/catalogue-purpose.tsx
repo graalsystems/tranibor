@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import Link from "next/link";
+import { useMessages, type MessageKey } from "@/lib/i18n";
 
 /**
  * "What this catalogue is for", on the two catalogues that look alike and are not (owner review of
@@ -11,39 +12,38 @@ export type CatalogueKind = "connectors" | "mcp-servers";
 
 const PURPOSE: Record<
   CatalogueKind,
-  { title: string; who: string; account: string; not: string; other: { href: string; label: string } }
+  {
+    title: MessageKey;
+    who: MessageKey;
+    account: MessageKey;
+    not: MessageKey;
+    other: { href: string; label: MessageKey };
+  }
 > = {
   connectors: {
-    title: "What it is for: the platform's own integrations",
-    who:
-      "Tranibor calls these systems through their APIs to run your workflows: it reads and moves tickets, " +
-      "comments on them, opens pull requests, runs pipelines, deploys, and syncs knowledge sources. Their " +
-      "events (a ticket labelled agent-ready, a pipeline result) reach the workflow by webhook.",
-    account:
-      "The account configured on the connector, usually a service or bot account: a comment or a transition " +
-      "appears under its name, never under the person who started the workflow.",
-    not:
-      "An agent does not call these itself. It hands its results to the workflow, which writes them " +
-      "(the triage's size and risk, a finding, a question).",
-    other: { href: "/library/mcp-servers", label: "Tools for agents: MCP servers" },
+    title: "assistants.catalogue.connectorsTitle",
+    who: "assistants.catalogue.connectorsWho",
+    account: "assistants.catalogue.connectorsAccount",
+    not: "assistants.catalogue.connectorsNot",
+    other: {
+      href: "/library/mcp-servers",
+      label: "assistants.catalogue.connectorsOther",
+    },
   },
   "mcp-servers": {
-    title: "What it is for: tools your agents call",
-    who:
-      "During its step, an agent calls an MCP server's tools: search Confluence, read an issue, create a page. " +
-      "Installing a server makes an MCP connector of the organisation; its tools are discovered closed, and an " +
-      "administrator opens each one (Administration → Installed connectors). A write is a governed action.",
-    account:
-      "The key configured on the connector, usually a service account's: the platform makes the call with it and " +
-      "never hands it to the agent. It is not the account of the person who started the workflow.",
-    not:
-      "A workflow does not move its ticket through MCP: the platform does that through the connector types, " +
-      "with their APIs.",
-    other: { href: "/library/connectors", label: "The platform's own integrations: connector types" },
+    title: "assistants.catalogue.mcpTitle",
+    who: "assistants.catalogue.mcpWho",
+    account: "assistants.catalogue.mcpAccount",
+    not: "assistants.catalogue.mcpNot",
+    other: {
+      href: "/library/connectors",
+      label: "assistants.catalogue.mcpOther",
+    },
   },
 };
 
 export function CataloguePurpose({ kind }: { kind: CatalogueKind }) {
+  const { t } = useMessages();
   const purpose = PURPOSE[kind];
   const id = `catalogue-purpose-${kind}`;
   return (
@@ -53,18 +53,20 @@ export function CataloguePurpose({ kind }: { kind: CatalogueKind }) {
       className="max-w-3xl space-y-1.5 rounded-md border border-accent-line bg-accent-soft px-4 py-3 text-sm"
     >
       <p id={id} className="font-semibold text-accent-strong">
-        {purpose.title}
+        {t(purpose.title)}
       </p>
-      <p>{purpose.who}</p>
+      <p>{t(purpose.who)}</p>
       <p>
-        <span className="font-medium">With which account: </span>
-        {purpose.account}
+        <span className="font-medium">
+          {t("assistants.catalogue.withAccount")}
+        </span>
+        {t(purpose.account)}
       </p>
       <p>
-        <span className="font-medium">What it is not: </span>
-        {purpose.not}{" "}
+        <span className="font-medium">{t("assistants.catalogue.whatNot")}</span>
+        {t(purpose.not)}{" "}
         <Link href={purpose.other.href} className="underline">
-          {purpose.other.label}
+          {t(purpose.other.label)}
         </Link>
         .
       </p>

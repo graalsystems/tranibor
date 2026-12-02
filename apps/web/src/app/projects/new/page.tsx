@@ -6,15 +6,37 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { ConnectorForm, type ConnectorBody } from "@/components/project-settings/connector-form";
-import { Button, Card, ErrorNote, Heading, Input, Select, StepNumber } from "@/components/ui";
+import {
+  ConnectorForm,
+  type ConnectorBody,
+} from "@/components/project-settings/connector-form";
+import {
+  Button,
+  Card,
+  ErrorNote,
+  Heading,
+  Input,
+  Select,
+  StepNumber,
+} from "@/components/ui";
 import { api } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { needsWorkspace } from "@/lib/neutral-names";
+import { useMessages, type MessageKey } from "@/lib/i18n";
 
-const STEPS = ["template", "project", "connectors", "summary"];
-const TRACKERS = [
-  { value: "internal", label: "Tranibor (requests are filed here)" },
+const STEPS: MessageKey[] = [
+  "shell.newProject.stepTemplate",
+  "shell.newProject.stepProject",
+  "shell.newProject.stepConnectors",
+  "shell.newProject.stepSummary",
+];
+// Product names stay as written; the internal tracker's label is the console's, translated at render.
+const TRACKERS: { value: string; label: string; key?: MessageKey }[] = [
+  {
+    value: "internal",
+    label: "Tranibor (requests are filed here)",
+    key: "shell.newProject.trackerInternal",
+  },
   { value: "github", label: "GitHub Issues / Projects" },
   { value: "jira", label: "Jira" },
   { value: "gitlab", label: "GitLab" },
@@ -32,19 +54,35 @@ const TRACKERS = [
 export default function NewProjectPage() {
   const router = useRouter();
   const { org } = useSession();
-  const templates = useQuery({ queryKey: ["templates"], queryFn: () => api.templates() });
+  const { t } = useMessages();
+  const trackerLabel = (tracker: (typeof TRACKERS)[number]) =>
+    tracker.key ? t(tracker.key) : tracker.label;
+  const templates = useQuery({
+    queryKey: ["templates"],
+    queryFn: () => api.templates(),
+  });
   // Without a template, the project may start from a catalogue workflow (ADR 0111 §7).
-  const catalogue = useQuery({ queryKey: ["workflow-catalogue", org], queryFn: () => api.workflowCatalogue(org) });
+  const catalogue = useQuery({
+    queryKey: ["workflow-catalogue", org],
+    queryFn: () => api.workflowCatalogue(org),
+  });
   // The tracker's types, so that an external tracker's settings and secrets are typed here (ADR 0228): saved
   // with an empty configuration, a Jira, GitLab or ServiceNow tracker was refused and the project left half made.
-  const connectorTypes = useQuery({ queryKey: ["connector-types"], queryFn: () => api.connectorTypes() });
+  const connectorTypes = useQuery({
+    queryKey: ["connector-types"],
+    queryFn: () => api.connectorTypes(),
+  });
   const [trackerBody, setTrackerBody] = useState<ConnectorBody | null>(null);
   const [step, setStep] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // What has already been created: a failure in the middle is not replayed from the start (S23-06). Before, the
   // project was created, the tracker refused, and "create" then returned 409 forever.
-  const [fait, setFait] = useState<{ projet: { id: string; slug: string } | null; tracker: boolean; workflow?: boolean }>({
+  const [fait, setFait] = useState<{
+    projet: { id: string; slug: string } | null;
+    tracker: boolean;
+    workflow?: boolean;
+  }>({
     projet: null,
     tracker: false,
   });
@@ -68,13 +106,24 @@ export default function NewProjectPage() {
   }
 
   const slugValid = /^[a-z0-9][a-z0-9-]{0,62}$/.test(form.slug);
-  const repoValid = form.sansDepot || form.repo.startsWith("http") || /^[\w.-]+\/[\w.-]+$/.test(form.repo);
+  const repoValid =
+    form.sansDepot ||
+    form.repo.startsWith("http") ||
+    /^[\w.-]+\/[\w.-]+$/.test(form.repo);
   const withTemplate = !form.sansDepot && form.template !== "";
   // The workflow the platform gives a project without a template (ADR 0110): adopting it again is moot.
-  const automatique = form.sansDepot ? "core/default-request" : "core/default-simple";
-  const offerts = (catalogue.data ?? []).filter((e) => !form.sansDepot || !needsWorkspace(e));
-  const choisi = withTemplate ? undefined : offerts.find((e) => `${e.source}/${e.name}` === form.workflow);
-  const trackerType = (connectorTypes.data ?? []).find((t) => t.kind === "tracker" && t.type === form.tracker);
+  const automatique = form.sansDepot
+    ? "core/default-request"
+    : "core/default-simple";
+  const offerts = (catalogue.data ?? []).filter(
+    (e) => !form.sansDepot || !needsWorkspace(e),
+  );
+  const choisi = withTemplate
+    ? undefined
+    : offerts.find((e) => `${e.source}/${e.name}` === form.workflow);
+  const trackerType = (connectorTypes.data ?? []).find(
+    (t) => t.kind === "tracker" && t.type === form.tracker,
+  );
   const trackerToSet = form.tracker !== "internal" && trackerType !== undefined;
 
   async function create() {
@@ -87,11 +136,15 @@ export default function NewProjectPage() {
         // The software-delivery section (ADR 0181 C2): the repository and the GitOps live in it only.
         config.delivery = {
           repo: {
-            url: form.repo.startsWith("http") ? form.repo : `https://github.com/${form.repo}.git`,
+            url: form.repo.startsWith("http")
+              ? form.repo
+              : `https://github.com/${form.repo}.git`,
             default_branch: "main",
             language: form.language,
           },
-          ...(form.gitops ? { gitops: { repo_url: form.gitops, apps: [form.slug] } } : {}),
+          ...(form.gitops
+            ? { gitops: { repo_url: form.gitops, apps: [form.slug] } }
+            : {}),
         };
       }
       if (form.channel) config.notify = { slack_channel: form.channel };
@@ -106,22 +159,40 @@ export default function NewProjectPage() {
         setFait({ projet: project, tracker: false });
       }
       if (!fait.tracker) {
-        await api.putConnector(project.id, "tracker", trackerBody ?? { type: form.tracker, config: {} });
+        await api.putConnector(
+          project.id,
+          "tracker",
+          trackerBody ?? { type: form.tracker, config: {} },
+        );
         setFait({ projet: project, tracker: true });
       }
       if (choisi && form.workflow !== automatique && !fait.workflow) {
-        await api.adoptWorkflow(project.id, { source: choisi.source, name: choisi.name, version: choisi.version, make_default: true });
+        await api.adoptWorkflow(project.id, {
+          source: choisi.source,
+          name: choisi.name,
+          version: choisi.version,
+          make_default: true,
+        });
         setFait({ projet: project, tracker: true, workflow: true });
       }
       // Without a template, a project with no repository has nothing to provision: the API activates it.
       if (withTemplate || form.sansDepot) await api.provision(project.id);
       router.push(`/p/${project.slug}`);
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : "refused";
+      const message =
+        cause instanceof Error ? cause.message : t("shell.newProject.refused");
       setError(
         project
-          ? `${project.slug} was created, but ${fait.tracker ? "provisioning" : "connecting its tracker"} failed: ${message}`
-          : `creation refused: ${message}`,
+          ? t(
+              fait.tracker
+                ? "shell.newProject.failedProvisioning"
+                : "shell.newProject.failedTracker",
+              {
+                slug: project.slug,
+                message,
+              },
+            )
+          : t("shell.newProject.creationRefused", { message }),
       );
       setBusy(false);
     }
@@ -129,36 +200,69 @@ export default function NewProjectPage() {
 
   const waitingReason =
     step === 0 && form.sansDepot === null
-      ? "Say what the project delivers to go on"
+      ? t("shell.newProject.waitKind")
       : step === 1 && !form.slug
-      ? "An identifier is needed to go on"
-      : step === 1 && !slugValid
-        ? "The identifier is not valid yet"
-        : step === 1 && !repoValid
-          ? form.repo
-            ? "The repository is not valid yet"
-            : "A repository is needed — or choose a business process in the first step"
-          : step === 2 && trackerToSet && trackerBody === null
-            ? "Fill in the tracker's settings and save them to go on"
-            : null;
+        ? t("shell.newProject.waitSlug")
+        : step === 1 && !slugValid
+          ? t("shell.newProject.waitSlugInvalid")
+          : step === 1 && !repoValid
+            ? form.repo
+              ? t("shell.newProject.waitRepoInvalid")
+              : t("shell.newProject.waitRepo")
+            : step === 2 && trackerToSet && trackerBody === null
+              ? t("shell.newProject.waitTracker")
+              : null;
 
+  const trackerEntry = TRACKERS.find((x) => x.value === form.tracker);
   const recapitulatif: [string, string][] = [
-    ["Organisation", org],
-    ["Template", form.sansDepot ? "None — no code repository" : form.template || "None"],
-    ...(withTemplate ? [] : ([["Workflow", choisi ? `${choisi.title} (${choisi.source})` : "Automatic"]] as [string, string][])),
-    ["Identifier", form.slug],
-    ["Display name", form.name || form.slug],
-    ["Repository", form.sansDepot ? "None" : form.repo],
-    ...(form.sansDepot ? [] : ([["Main language", form.language]] as [string, string][])),
-    ["Tracker", TRACKERS.find((t) => t.value === form.tracker)?.label ?? form.tracker],
-    ...(form.sansDepot ? [] : ([["GitOps repository", form.gitops]] as [string, string][])),
-    ...(form.channel ? ([["Slack channel", form.channel]] as [string, string][]) : []),
+    [t("shell.common.organisation"), org],
+    [
+      t("shell.newProject.sumTemplate"),
+      form.sansDepot
+        ? t("shell.newProject.sumNoRepo")
+        : form.template || t("shell.newProject.none"),
+    ],
+    ...(withTemplate
+      ? []
+      : ([
+          [
+            t("shell.common.workflow"),
+            choisi
+              ? `${choisi.title} (${choisi.source})`
+              : t("shell.newProject.automatic"),
+          ],
+        ] as [string, string][])),
+    [t("shell.newProject.sumIdentifier"), form.slug],
+    [t("shell.newProject.sumDisplayName"), form.name || form.slug],
+    [
+      t("shell.newProject.sumRepository"),
+      form.sansDepot ? t("shell.newProject.none") : form.repo,
+    ],
+    ...(form.sansDepot
+      ? []
+      : ([[t("shell.newProject.sumLanguage"), form.language]] as [
+          string,
+          string,
+        ][])),
+    [
+      t("shell.newProject.sumTracker"),
+      trackerEntry ? trackerLabel(trackerEntry) : form.tracker,
+    ],
+    ...(form.sansDepot
+      ? []
+      : ([[t("shell.newProject.sumGitops"), form.gitops]] as [
+          string,
+          string,
+        ][])),
+    ...(form.channel
+      ? ([[t("shell.newProject.sumSlack"), form.channel]] as [string, string][])
+      : []),
   ];
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       <Heading as="h1" size="xl">
-        New project
+        {t("shell.newProject.title")}
       </Heading>
       {/* Two columns on a phone, four beyond: at 360 px, four 78 px cells did not hold
               a number and "connectors", and the page overflowed (S23-01). */}
@@ -177,9 +281,13 @@ export default function NewProjectPage() {
           >
             <StepNumber
               value={index + 1}
-              className={cn(index <= step && "border-accent bg-accent text-accent-ink")}
+              className={cn(
+                index <= step && "border-accent bg-accent text-accent-ink",
+              )}
             />
-            <span className={cn(index === step && "font-bold")}>{label}</span>
+            <span className={cn(index === step && "font-bold")}>
+              {t(label)}
+            </span>
           </li>
         ))}
       </ol>
@@ -188,7 +296,9 @@ export default function NewProjectPage() {
         {step === 0 && (
           <div className="space-y-3 text-sm">
             <fieldset className="space-y-2">
-              <legend className="mb-1">What does this project deliver?</legend>
+              <legend className="mb-1">
+                {t("shell.newProject.kindQuestion")}
+              </legend>
               <label className="flex items-start gap-2">
                 <input
                   type="radio"
@@ -198,9 +308,9 @@ export default function NewProjectPage() {
                   onChange={() => set("sansDepot", true)}
                 />
                 <span>
-                  A business process, no code repository
+                  {t("shell.newProject.kindProcess")}
                   <span className="block text-xs text-ink-muted">
-                    HR onboarding and offboarding, purchasing, legal, support: requests handled by agents and people.
+                    {t("shell.newProject.kindProcessHint")}
                   </span>
                 </span>
               </label>
@@ -213,48 +323,67 @@ export default function NewProjectPage() {
                   onChange={() => set("sansDepot", false)}
                 />
                 <span>
-                  Software, from a code repository
-                  <span className="block text-xs text-ink-muted">Agents plan, change and deliver the code of a repository.</span>
+                  {t("shell.newProject.kindSoftware")}
+                  <span className="block text-xs text-ink-muted">
+                    {t("shell.newProject.kindSoftwareHint")}
+                  </span>
                 </span>
               </label>
             </fieldset>
             {form.sansDepot === false && (
               <label className="block space-y-1">
-                <span>Stack template</span>
+                <span>{t("shell.newProject.stackTemplate")}</span>
                 <Select
                   value={form.template}
                   onChange={(event) => set("template", event.target.value)}
                   className="w-full"
                 >
-                  <option value="">None — I wire my connectors myself</option>
+                  <option value="">{t("shell.newProject.noTemplate")}</option>
                   {(templates.data ?? []).map((template) => (
-                    <option key={`${template.name}@${template.version}`} value={`${template.name}@${template.version}`}>
+                    <option
+                      key={`${template.name}@${template.version}`}
+                      value={`${template.name}@${template.version}`}
+                    >
                       {template.display}
-                      {template.is_published ? "" : " (unpublished)"}
+                      {template.is_published
+                        ? ""
+                        : t("shell.newProject.unpublished")}
                     </option>
                   ))}
                 </Select>
                 <span className="block text-xs text-ink-muted">
-                  A template installs the labels, the board, the webhooks, the namespaces and the CI.
+                  {t("shell.newProject.templateHint")}
                 </span>
               </label>
             )}
             {form.sansDepot !== null && !withTemplate && (
               <label className="block space-y-1">
-                <span>Workflow</span>
-                <Select aria-label="Workflow" value={form.workflow} onChange={(event) => set("workflow", event.target.value)} className="w-full">
+                <span>{t("shell.common.workflow")}</span>
+                <Select
+                  aria-label={t("shell.common.workflow")}
+                  value={form.workflow}
+                  onChange={(event) => set("workflow", event.target.value)}
+                  className="w-full"
+                >
                   <option value="">
-                    Automatic — {form.sansDepot ? "default-request (needs no repository)" : "default-simple (delivers code)"}
+                    {form.sansDepot
+                      ? t("shell.newProject.automaticRequest")
+                      : t("shell.newProject.automaticSimple")}
                   </option>
                   {offerts.map((entry) => (
-                    <option key={`${entry.source}/${entry.name}`} value={`${entry.source}/${entry.name}`}>
+                    <option
+                      key={`${entry.source}/${entry.name}`}
+                      value={`${entry.source}/${entry.name}`}
+                    >
                       {entry.title} — {entry.source}
-                      {entry.agents.some((a) => a.resolution === "unresolved") ? " (an agent is missing)" : ""}
+                      {entry.agents.some((a) => a.resolution === "unresolved")
+                        ? t("shell.newProject.agentMissing")
+                        : ""}
                     </option>
                   ))}
                 </Select>
                 <span className="block text-xs text-ink-muted">
-                  From the workflow library; it becomes the project&apos;s default. More can be adopted later.
+                  {t("shell.newProject.workflowHint")}
                 </span>
               </label>
             )}
@@ -264,34 +393,53 @@ export default function NewProjectPage() {
         {step === 1 && (
           <div className="space-y-3 text-sm">
             <Field
-              label="Identifier (slug)"
+              label={t("shell.newProject.slugLabel")}
               value={form.slug}
               onChange={(value) => set("slug", value)}
-              placeholder={form.sansDepot ? "employee-onboarding" : "billing-api"}
+              placeholder={
+                form.sansDepot
+                  ? t("shell.newProject.slugProcess")
+                  : "billing-api"
+              }
             />
-            {!slugValid && form.slug && <ErrorNote>Lowercase letters, digits and dashes only</ErrorNote>}
+            {!slugValid && form.slug && (
+              <ErrorNote>{t("shell.newProject.slugInvalid")}</ErrorNote>
+            )}
             <Field
-              label="Display name"
+              label={t("shell.newProject.sumDisplayName")}
               value={form.name}
               onChange={(value) => set("name", value)}
-              placeholder={form.sansDepot ? "Employee onboarding" : "Billing API"}
+              placeholder={
+                form.sansDepot
+                  ? t("shell.newProject.nameProcess")
+                  : "Billing API"
+              }
             />
             {!form.sansDepot && (
               <>
-                <Field label="Repository" value={form.repo} onChange={(value) => set("repo", value)} placeholder="acme/billing-api" />
-                {!repoValid && form.repo && <ErrorNote>Expected: `owner/repo` or an https URL</ErrorNote>}
+                <Field
+                  label={t("shell.newProject.sumRepository")}
+                  value={form.repo}
+                  onChange={(value) => set("repo", value)}
+                  placeholder="acme/billing-api"
+                />
+                {!repoValid && form.repo && (
+                  <ErrorNote>{t("shell.newProject.repoInvalid")}</ErrorNote>
+                )}
                 <label className="block space-y-1">
-                  <span>Main language</span>
+                  <span>{t("shell.newProject.sumLanguage")}</span>
                   <Select
                     value={form.language}
                     onChange={(event) => set("language", event.target.value)}
                     className="w-full"
                   >
-                    {["python", "node", "go", "java", "dotnet", "other"].map((language) => (
-                      <option key={language} value={language}>
-                        {language}
-                      </option>
-                    ))}
+                    {["python", "node", "go", "java", "dotnet", "other"].map(
+                      (language) => (
+                        <option key={language} value={language}>
+                          {language}
+                        </option>
+                      ),
+                    )}
                   </Select>
                 </label>
               </>
@@ -302,7 +450,7 @@ export default function NewProjectPage() {
         {step === 2 && (
           <div className="space-y-3 text-sm">
             <label className="block space-y-1">
-              <span>Tracker (where tickets come from)</span>
+              <span>{t("shell.newProject.trackerLabel")}</span>
               <Select
                 value={form.tracker}
                 onChange={(event) => {
@@ -313,7 +461,7 @@ export default function NewProjectPage() {
               >
                 {TRACKERS.map((tracker) => (
                   <option key={tracker.value} value={tracker.value}>
-                    {tracker.label}
+                    {trackerLabel(tracker)}
                   </option>
                 ))}
               </Select>
@@ -328,32 +476,34 @@ export default function NewProjectPage() {
                   onClearSecret={async () => undefined}
                 />
                 {trackerBody && (
-                  <p className="mt-1 text-xs text-ink-muted" data-testid="tracker-settings-kept">
-                    Settings kept: they are written with the project, its secrets sealed, never shown again.
+                  <p
+                    className="mt-1 text-xs text-ink-muted"
+                    data-testid="tracker-settings-kept"
+                  >
+                    {t("shell.newProject.settingsKept")}
                   </p>
                 )}
               </div>
             )}
             {!form.sansDepot && (
               <Field
-                label="GitOps repository (environments)"
+                label={t("shell.newProject.gitopsLabel")}
                 value={form.gitops}
                 onChange={(value) => set("gitops", value)}
                 placeholder="https://github.com/acme/billing-api-gitops.git"
               />
             )}
             <Field
-              label="Slack channel for notifications (optional)"
+              label={t("shell.newProject.slackLabel")}
               value={form.channel}
               onChange={(value) => set("channel", value)}
               placeholder="#people-ops"
             />
             <p className="text-xs text-ink-muted">
-              An external tracker&apos;s secrets are typed once above and sealed; the other connectors&apos; are set in the
-              project settings.
+              {t("shell.newProject.secretsNote")}
               {form.sansDepot
-                ? "Other connectors (a document store, an HR or ticketing system, notifications) are added in the project settings."
-                : "The other connectors (SCM, CI, CD, gateway) are set in the project settings."}
+                ? t("shell.newProject.otherProcess")
+                : t("shell.newProject.otherSoftware")}
             </p>
           </div>
         )}
@@ -363,7 +513,9 @@ export default function NewProjectPage() {
             {recapitulatif.map(([libelle, valeur]) => (
               <div key={libelle} className="flex justify-between gap-4">
                 <dt className="text-ink-muted">{libelle}</dt>
-                <dd className="min-w-0 break-all text-right">{valeur || "—"}</dd>
+                <dd className="min-w-0 break-all text-right">
+                  {valeur || "—"}
+                </dd>
               </div>
             ))}
           </dl>
@@ -375,7 +527,11 @@ export default function NewProjectPage() {
             {fait.projet && (
               <>
                 {" "}
-                — retrying goes on from there, or <Link href={`/p/${fait.projet.slug}`}>open the project</Link>.
+                {t("shell.newProject.retryNote")}{" "}
+                <Link href={`/p/${fait.projet.slug}`}>
+                  {t("shell.newProject.openProject")}
+                </Link>
+                .
               </>
             )}
           </ErrorNote>
@@ -387,7 +543,7 @@ export default function NewProjectPage() {
             // The project exists: going back to change its identifier would not rename it.
             disabled={step === 0 || fait.projet !== null}
           >
-            Previous
+            {t("shell.newProject.previous")}
           </Button>
           {waitingReason && (
             <p className="ml-auto text-xs text-ink-muted" id="raison-d-attente">
@@ -401,11 +557,19 @@ export default function NewProjectPage() {
               disabled={waitingReason !== null}
               aria-describedby={waitingReason ? "raison-d-attente" : undefined}
             >
-              Next
+              {t("shell.newProject.next")}
             </Button>
           ) : (
-            <Button tone="primary" onClick={create} disabled={busy || !slugValid || !repoValid}>
-              {fait.projet ? "Retry" : withTemplate ? "Create and provision" : "Create"}
+            <Button
+              tone="primary"
+              onClick={create}
+              disabled={busy || !slugValid || !repoValid}
+            >
+              {fait.projet
+                ? t("shell.newProject.retry")
+                : withTemplate
+                  ? t("shell.newProject.createProvision")
+                  : t("shell.newProject.create")}
             </Button>
           )}
         </div>

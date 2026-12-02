@@ -4,6 +4,7 @@
  * journals: it started (endpoint, skill, the card's digest), its task changed state, it finished —
  * or its card had changed and nothing was sent. A run with none of these events is not a remote run.
  */
+import { tl } from "./i18n";
 import type { RunEventDto } from "./types";
 
 export type RemoteStep = { state: string; ts: string };
@@ -79,15 +80,15 @@ export function remoteReasonText(reason: string | null): string | null {
     case null:
       return null;
     case "remote_card_changed":
-      return "The agent's card changed since this version was published. Nothing was sent. Publish a new version to accept the change.";
+      return tl("lib.remoteRun.cardChanged");
     case "remote_auth_required":
-      return "The remote agent refused the credential. Reconnect it in the administration.";
+      return tl("lib.remoteRun.authRequired");
     case "remote_input_required":
-      return "The remote agent asked a question and waits for an answer. Answering it is not supported yet.";
+      return tl("lib.remoteRun.inputRequired");
     case "remote_timeout":
-      return "The remote agent did not finish in time; its task was cancelled.";
+      return tl("lib.remoteRun.timeout");
     case "remote_failed":
-      return "The remote agent ended its task without success.";
+      return tl("lib.remoteRun.failed");
     default:
       return reason.replace(/_/g, " ");
   }

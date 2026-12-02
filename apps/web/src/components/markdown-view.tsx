@@ -2,6 +2,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { useMessages } from "@/lib/i18n";
 
 /**
  * Markdown written by an agent (or shipped with the platform: the setup procedures), rendered by
@@ -33,7 +34,7 @@ export function MarkdownView({
   links,
   sources,
   idPrefix = "",
-  sourceLabel = (n) => `Source ${n}`,
+  sourceLabel,
 }: {
   text: string;
   links?: readonly string[] | "safe";
@@ -41,7 +42,13 @@ export function MarkdownView({
   idPrefix?: string;
   sourceLabel?: (n: number) => string;
 }) {
-  const context: Context = { links, sources: sources ? new Set(sources.map((s) => s.n)) : undefined, idPrefix, sourceLabel };
+  const { t } = useMessages();
+  const context: Context = {
+    links,
+    sources: sources ? new Set(sources.map((s) => s.n)) : undefined,
+    idPrefix,
+    sourceLabel: sourceLabel ?? ((n) => t("partsB.markdownView.source", { n })),
+  };
   return (
     <div className="space-y-2 text-sm" data-testid="markdown-view">
       {blocks(text, context)}
@@ -51,7 +58,8 @@ export function MarkdownView({
 
 /** A url that is safe to put in an `href`: `https:`, or a path of this console (never `//host`, never a script). */
 export function safeHref(url: string): string | null {
-  if (url.startsWith("/") && !url.startsWith("//") && !url.includes("\\")) return url;
+  if (url.startsWith("/") && !url.startsWith("//") && !url.includes("\\"))
+    return url;
   try {
     return new URL(url).protocol === "https:" ? url : null;
   } catch {
@@ -73,15 +81,27 @@ function inline(text: string, context: Context): ReactNode[] {
   const { links, sources, idPrefix, sourceLabel } = context;
   const parts: ReactNode[] = [];
   const pattern = new RegExp(
-    ["`[^`]+`", "\\*\\*[^*]+\\*\\*", "\\*[^*]+\\*", ...(links ? ["\\[[^\\]]+\\]\\([^)\\s]+\\)"] : []), ...(sources ? ["\\[\\d{1,3}\\]"] : [])].join("|"),
+    [
+      "`[^`]+`",
+      "\\*\\*[^*]+\\*\\*",
+      "\\*[^*]+\\*",
+      ...(links ? ["\\[[^\\]]+\\]\\([^)\\s]+\\)"] : []),
+      ...(sources ? ["\\[\\d{1,3}\\]"] : []),
+    ].join("|"),
     "g",
   );
   let last = 0;
   for (const match of text.matchAll(pattern)) {
     if (match.index > last) parts.push(text.slice(last, match.index));
     const token = match[0];
-    if (token.startsWith("`")) parts.push(<code key={match.index} className="font-mono text-[0.92em]">{token.slice(1, -1)}</code>);
-    else if (token.startsWith("**")) parts.push(<strong key={match.index}>{token.slice(2, -2)}</strong>);
+    if (token.startsWith("`"))
+      parts.push(
+        <code key={match.index} className="font-mono text-[0.92em]">
+          {token.slice(1, -1)}
+        </code>,
+      );
+    else if (token.startsWith("**"))
+      parts.push(<strong key={match.index}>{token.slice(2, -2)}</strong>);
     else if (/^\[\d+\]$/.test(token)) {
       const n = Number.parseInt(token.slice(1, -1), 10);
       if (sources?.has(n)) {
@@ -102,7 +122,9 @@ function inline(text: string, context: Context): ReactNode[] {
           <a
             key={match.index}
             href={url}
-            {...(url.startsWith("/") ? {} : { target: "_blank", rel: "noopener noreferrer" })}
+            {...(url.startsWith("/")
+              ? {}
+              : { target: "_blank", rel: "noopener noreferrer" })}
             className="underline"
           >
             {label}
@@ -121,7 +143,12 @@ const MARKER = /^(\s*)([-*]|\d+\.)\s+(.*)$/;
 type Item = { text: string; children: ReactNode[] };
 
 /** One list at the indentation of `lines[from]`, with the lists nested under its items. */
-function list(lines: string[], from: number, key: number, context: Context): { node: ReactNode; next: number } {
+function list(
+  lines: string[],
+  from: number,
+  key: number,
+  context: Context,
+): { node: ReactNode; next: number } {
   const first = MARKER.exec(lines[from]!)!;
   const base = first[1]!.length;
   const ordered = /\d/.test(first[2]!);
@@ -135,7 +162,11 @@ function list(lines: string[], from: number, key: number, context: Context): { n
       let ahead = index + 1;
       while (ahead < lines.length && !lines[ahead]!.trim()) ahead += 1;
       const next = ahead < lines.length ? MARKER.exec(lines[ahead]!) : null;
-      if (next && next[1]!.length >= base && (next[1]!.length > base || /\d/.test(next[2]!) === ordered)) {
+      if (
+        next &&
+        next[1]!.length >= base &&
+        (next[1]!.length > base || /\d/.test(next[2]!) === ordered)
+      ) {
         index = ahead;
         continue;
       }
@@ -147,7 +178,12 @@ function list(lines: string[], from: number, key: number, context: Context): { n
       items.push({ text: marker[3]!, children: [] });
       index += 1;
     } else if (marker && indent > base && items.length > 0) {
-      const nested = list(lines, index, items[items.length - 1]!.children.length, context);
+      const nested = list(
+        lines,
+        index,
+        items[items.length - 1]!.children.length,
+        context,
+      );
       items[items.length - 1]!.children.push(nested.node);
       index = nested.next;
     } else if (!marker && indent > base && items.length > 0) {
@@ -157,7 +193,11 @@ function list(lines: string[], from: number, key: number, context: Context): { n
   }
   const List = ordered ? "ol" : "ul";
   const node = (
-    <List key={key} start={start && start !== 1 ? start : undefined} className={ordered ? "list-decimal pl-5" : "list-disc pl-5"}>
+    <List
+      key={key}
+      start={start && start !== 1 ? start : undefined}
+      className={ordered ? "list-decimal pl-5" : "list-disc pl-5"}
+    >
       {items.map((item, n) => (
         <li key={n}>
           {inline(item.text, context)}
@@ -183,23 +223,51 @@ function cells(line: string): string[] {
 function isTableStart(lines: string[], index: number): boolean {
   const head = lines[index]!;
   const divider = lines[index + 1];
-  return head.includes("|") && divider !== undefined && divider.includes("-") && DIVIDER.test(divider) && cells(divider).length === cells(head).length;
+  return (
+    head.includes("|") &&
+    divider !== undefined &&
+    divider.includes("-") &&
+    DIVIDER.test(divider) &&
+    cells(divider).length === cells(head).length
+  );
 }
 
-function tableAt(lines: string[], from: number, key: number, context: Context): { node: ReactNode; next: number } {
+function tableAt(
+  lines: string[],
+  from: number,
+  key: number,
+  context: Context,
+): { node: ReactNode; next: number } {
   const head = cells(lines[from]!);
-  const align = cells(lines[from + 1]!).map((d) => (d.startsWith(":") && d.endsWith(":") ? "center" : d.endsWith(":") ? "right" : "left"));
+  const align = cells(lines[from + 1]!).map((d) =>
+    d.startsWith(":") && d.endsWith(":")
+      ? "center"
+      : d.endsWith(":")
+        ? "right"
+        : "left",
+  );
   const rows: string[][] = [];
   let index = from + 2;
-  while (index < lines.length && lines[index]!.trim() && lines[index]!.includes("|")) rows.push(cells(lines[index++]!));
-  const style = (n: number) => ({ textAlign: align[n] as "left" | "center" | "right" });
+  while (
+    index < lines.length &&
+    lines[index]!.trim() &&
+    lines[index]!.includes("|")
+  )
+    rows.push(cells(lines[index++]!));
+  const style = (n: number) => ({
+    textAlign: align[n] as "left" | "center" | "right",
+  });
   const node = (
     <div key={key} className="overflow-x-auto">
       <table className="min-w-full border-collapse text-left">
         <thead>
           <tr>
             {head.map((cell, n) => (
-              <th key={n} style={style(n)} className="border border-line px-2 py-1 font-semibold text-ink">
+              <th
+                key={n}
+                style={style(n)}
+                className="border border-line px-2 py-1 font-semibold text-ink"
+              >
                 {inline(cell, context)}
               </th>
             ))}
@@ -209,7 +277,11 @@ function tableAt(lines: string[], from: number, key: number, context: Context): 
           {rows.map((row, r) => (
             <tr key={r}>
               {head.map((_, n) => (
-                <td key={n} style={style(n)} className="border border-line px-2 py-1">
+                <td
+                  key={n}
+                  style={style(n)}
+                  className="border border-line px-2 py-1"
+                >
                   {inline(row[n] ?? "", context)}
                 </td>
               ))}
@@ -232,10 +304,14 @@ function blocks(text: string, context: Context): ReactNode[] {
     if (line.startsWith("```")) {
       const code: string[] = [];
       index += 1;
-      while (index < lines.length && !lines[index]!.startsWith("```")) code.push(lines[index++]!);
+      while (index < lines.length && !lines[index]!.startsWith("```"))
+        code.push(lines[index++]!);
       index += 1;
       out.push(
-        <pre key={key} className="overflow-x-auto border border-line p-2 font-mono text-xs">
+        <pre
+          key={key}
+          className="overflow-x-auto border border-line p-2 font-mono text-xs"
+        >
           {code.join("\n")}
         </pre>,
       );
