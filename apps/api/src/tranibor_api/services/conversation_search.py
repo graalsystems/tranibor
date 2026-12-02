@@ -16,8 +16,9 @@ from __future__ import annotations
 
 import re
 from datetime import datetime
+from typing import Any
 
-from sqlalchemy import and_, false, func, literal
+from sqlalchemy import and_, false, func, literal_column
 from sqlalchemy.sql.elements import ColumnElement
 from tranibor_core import utcnow
 from tranibor_core.domain import aware
@@ -52,7 +53,9 @@ def feed(record: AgentSessionRecord, said: str, answer: AgentResponse) -> None:
 
 
 def _vector() -> ColumnElement[str]:
-    return func.to_tsvector(literal("simple"), func.coalesce(AgentSessionRecord.search_text, ""))
+    # Spelled `'simple'::regconfig`: a bound "simple" is a varchar, undefined for to_tsvector.
+    config: ColumnElement[Any] = literal_column("'simple'::regconfig")
+    return func.to_tsvector(config, func.coalesce(AgentSessionRecord.search_text, ""))
 
 
 def matching(query: str) -> ColumnElement[bool]:
@@ -67,7 +70,7 @@ def matching(query: str) -> ColumnElement[bool]:
                 for w in words
             )
         )
-    tsquery = func.to_tsquery(literal("simple"), " & ".join(f"{w}:*" for w in words))
+    tsquery = func.to_tsquery(literal_column("'simple'::regconfig"), " & ".join(f"{w}:*" for w in words))
     return and_(*(AgentSessionRecord.title.ilike(f"%{w}%") for w in words)) | _vector().bool_op("@@")(tsquery)
 
 

@@ -137,7 +137,7 @@ async def test_postgresql_searches_the_tsvector_the_migration_indexes(
     monkeypatch.undo()
     assert get_settings().is_sqlite
     sql = str(clause.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}))
-    assert "@@" in sql and "to_tsquery('simple', 'refund:* & DROP:*')" in sql
+    assert "@@" in sql and "to_tsquery('simple'::regconfig, 'refund:* & DROP:*')" in sql
     index = re.search(
         r"to_tsvector\('simple', coalesce\(search_text, ''\)\)",
         next(
@@ -145,7 +145,7 @@ async def test_postgresql_searches_the_tsvector_the_migration_indexes(
         ).read_text(),
     )
     assert index is not None
-    assert "to_tsvector('simple', coalesce(agent_sessions.search_text, ''))" in sql
+    assert "to_tsvector('simple'::regconfig, coalesce(agent_sessions.search_text, ''))" in sql
 
 
 async def test_pin_and_the_filters(
