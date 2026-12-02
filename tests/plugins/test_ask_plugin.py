@@ -106,7 +106,9 @@ def test_the_plugin_loads_and_is_the_assistant_the_adr_describes() -> None:
     assert assistant["policy"]["conversation"]["retention_days"] == 90
     assert assistant["policy"]["budget"]["per_user_month_usd"] > 0
     assert not assistant.get("tools"), "no knowledge reach, no web yet (S63-71/72/76)"
-    assert agent["agent"]["spec"]["tools"] == {"catalogue": [], "extensions": [], "web": []}
+    assert agent["agent"]["spec"]["tools"] == {"catalogue": [], "extensions": [], "web": ["search"]}, (
+        "the version names the search (S63-72): a discussion is offered it only then, under the ceiling"
+    )
 
 
 def test_every_case_of_the_suite_has_a_scripted_good_run() -> None:
