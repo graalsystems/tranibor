@@ -73,6 +73,12 @@ class AgentSessionRecord(Base, PkMixin, TimestampMixin):
     #: never changed.
     scope_kind: Mapped[str] = mapped_column(String(16), default="organisation", server_default="organisation")
     scope_ref: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    #: The restriction the door that opened the conversation carried (S63-48, ADR 0235):
+    #: `{"project_id": the project a project-bound MCP token is bound to, "writes": whether its scopes hold
+    #: `mcp:write`}`. Null for the console and for a token with no restriction. The discussion's platform
+    #: tools act as the person narrowed by it, never wider (`conversation_launches.person_of`); a caller
+    #: never gives it.
+    origin: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
     #: The subjects a resolver tool attested in this conversation, indexed for erasure.
     resolved_subjects: Mapped[list[dict[str, Any]]] = mapped_column(Json, default=list, server_default="[]")
     last_activity_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
