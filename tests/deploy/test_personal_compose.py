@@ -15,7 +15,8 @@ reading the bundle's files (running them is the CI job `personal-install`, S89-3
 - only the edge publishes a port, on `127.0.0.1`;
 - PostgreSQL keeps `fsync`, in its command, its environment and its first-start scripts, and its data
   lives on a named volume; a backup holds the person's data and none of the volumes that hold a secret;
-- no secret is written in the file: each one is a required variable of the generated `secrets.env`;
+- no secret is written in the bundle, in the compose file, either Caddyfile or the first-start scripts:
+  each one is a required variable of the generated `secrets.env`;
 - no service can be handed a subscription variable: no pass-through entry, no `env_file`;
 - one Caddy per door, each on its own networks: the loopback door's (`edge`, `Caddyfile`) on `platform`
   and `runs`, the relay door's (`edge-relay`, `Caddyfile.relay`) on `platform` and `relay`, listening on
@@ -42,6 +43,7 @@ from base64 import b64encode
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -73,7 +75,6 @@ from tranibor_orchestrator.config import OrchestratorSettings
 ROOT = Path(__file__).resolve().parents[2]
 BUNDLE = ROOT / "deploy" / "personal"
 COMPOSE = BUNDLE / "compose.yaml"
-CADDYFILE = BUNDLE / "Caddyfile"
 GUIDE = ROOT / "docs" / "personal.md"
 
 #: The service names the bundle's pieces answer to: the edge is also the run door's name on the `runs`
@@ -136,8 +137,6 @@ SHARING = (
 )
 #: The one bind source of the data directory a platform service may have: a file named there.
 DATA_DIR_FILE = re.compile(r"\$\{TRANIBOR_DATA_DIR:\?[^}]*\}/(?!\.\.?$)[A-Za-z0-9._-]+")
-#: Paths a mount source resolves to, for the variables a test does not otherwise give.
-SAMPLE_PATHS = {"TRANIBOR_DATA_DIR": "/home/someone/.local/share/tranibor"}
 #: PostgreSQL settings that trade durability for speed (the development install's, `compose.yaml`), in a
 #: configuration line, a `-c` option or SQL (`= off`, `TO off`).
 UNDURABLE_SETTINGS = re.compile(
@@ -243,7 +242,7 @@ def _mounts(service: Mapping[str, Any]) -> list[Mount]:
         text = str(entry)
         cuts = [i for i, c in enumerate(_blank_interpolations(text)) if c == ":"]
         pieces = [text[a + 1 : b] for a, b in zip([-1, *cuts], [*cuts, len(text)], strict=True)]
-        path = _resolve(pieces[0], SAMPLE_PATHS, unknown="/unknown").startswith((".", "/", "~"))
+        path = _resolve(pieces[0], _sample_paths(), unknown="/unknown").startswith((".", "/", "~"))
         read_only = len(pieces) > 2 and "ro" in pieces[2].split(",")
         found.append(Mount(pieces[0], pieces[1], read_only, "bind" if path else "volume"))
     return found
@@ -371,13 +370,23 @@ def _generated_secrets() -> dict[str, str]:
 
 
 def _settings_values(**overrides: str) -> dict[str, str]:
+    """What the bundle is given: the CLI's settings, `release.env` and `secrets.env`. A home directory names
+    no one (`/home/user`, ADR 0157)."""
     return {
-        **SAMPLE_PATHS,
+        VERSION_VARIABLE: "0.0.0-test",
+        "TRANIBOR_DATA_DIR": "/home/user/.local/share/tranibor",
         "TRANIBOR_OWNER_EMAIL": "owner@example.org",
-        **_sample_release(),
         **_sample_secrets(),
+        **_sample_release(),
         **overrides,
     }
+
+
+@functools.cache
+def _sample_paths() -> Mapping[str, str]:
+    """Paths a mount source resolves to, for the variables a test does not otherwise give: the data
+    directory of `_settings_values`."""
+    return MappingProxyType({"TRANIBOR_DATA_DIR": _settings_values()["TRANIBOR_DATA_DIR"]})
 
 
 def _resolved_env(service: str, values: dict[str, str]) -> dict[str, str]:
@@ -656,7 +665,7 @@ def _mount_overreach(
         return []
     if mount.kind != "bind":
         return [f"{service} mounts a {mount.kind}: {mount.source}"]
-    resolved = posixpath.normpath(_resolve(mount.source, SAMPLE_PATHS, unknown="/unknown"))
+    resolved = posixpath.normpath(_resolve(mount.source, _sample_paths(), unknown="/unknown"))
     if any(s == resolved or s.startswith(resolved.rstrip("/") + "/") for s in SOCKET_PATHS):
         return [f"{service} binds {mount.source}, which holds an engine's socket"]
     if mount.source.startswith("./"):
@@ -896,6 +905,73 @@ def test_the_long_running_services_come_back_after_a_restart() -> None:
 # ───────────────────────────── secrets ─────────────────────────────
 
 
+#: The bundle's files, by their path in it, as the tests read them at collection.
+BUNDLE_FILES = sorted(p.relative_to(BUNDLE).as_posix() for p in BUNDLE.rglob("*") if p.is_file())
+#: Shapes a secret written in a file would have: a subscription token and a provider's key, spelled in
+#: pieces so that no scanner of this repository takes this file for a leak.
+WRITTEN_SECRETS = {
+    "a Claude subscription token": "sk-ant-" + "oat01-" + "Zq7" * 30,
+    "an AWS key": "AKIA" + "Q7ZQ" * 4,
+}
+
+
+def _bundle_files() -> dict[str, str]:
+    """Every file of the bundle as it is written, comments included, by its path in it: the compose file,
+    the Caddyfile of each edge, the first-start scripts. What the secret scan reads."""
+    return {name: (BUNDLE / name).read_text(encoding="utf-8") for name in BUNDLE_FILES}
+
+
+def literal_secrets(files: Mapping[str, str]) -> list[str]:
+    """Each secret's or subscription credential's shape written in a file of the bundle."""
+    return [
+        f"{name}: {label}"
+        for name, text in files.items()
+        for label in [*scan_secrets(text), *shapes_in(text)]
+    ]
+
+
+def _mounted_from_the_bundle() -> set[str]:
+    """Every file a service mounts from the bundle's own directory, by its path in it."""
+    mounted: set[str] = set()
+    for service in _services().values():
+        for mount in _mounts(service):
+            if mount.kind != "bind" or not mount.source.startswith("./"):
+                continue
+            source = BUNDLE / mount.source
+            found = [source] if source.is_file() else sorted(source.rglob("*"))
+            mounted |= {f.relative_to(BUNDLE).as_posix() for f in found if f.is_file()}
+    return mounted
+
+
+def test_the_secret_scan_reads_every_file_of_the_bundle_as_written() -> None:
+    """The review of S89-27: the scan read `Caddyfile` alone, and a secret in `Caddyfile.relay`, where the
+    relay's settings will go (S89-43), passed it. It reads every file of the bundle, the ones each edge and
+    PostgreSQL mount among them."""
+    edges = {edge.path.relative_to(BUNDLE).as_posix() for edge in _edges().values()}
+    assert len(edges) == len(DOOR_NETWORKS), f"one Caddyfile per door: {sorted(edges)}"
+    mounted = _mounted_from_the_bundle()
+    assert edges <= mounted and any(name.startswith("initdb/") for name in mounted)
+    files = _bundle_files()
+    assert mounted <= set(files), (
+        f"files a service mounts that the secret scan does not read: {sorted(mounted - set(files))}"
+    )
+    written = {name: (BUNDLE / name).read_text(encoding="utf-8") for name in BUNDLE_FILES}
+    assert {name: files.get(name) for name in BUNDLE_FILES} == written, (
+        "the scan reads each file as it is written, its comments included"
+    )
+
+
+@pytest.mark.parametrize("secret", WRITTEN_SECRETS.values(), ids=list(WRITTEN_SECRETS))
+@pytest.mark.parametrize("name", BUNDLE_FILES)
+def test_a_secret_written_in_any_file_of_the_bundle_is_caught(name: str, secret: str) -> None:
+    """A secret in a comment is in the file all the same: whoever reads the bundle reads it."""
+    files = _bundle_files()
+    assert name in files, f"{name} is a file of the bundle the secret scan does not read"
+    assert not literal_secrets(files)
+    files[name] += f"\n# {secret}\n"
+    assert literal_secrets(files), f"a secret written in {name} passes the scan"
+
+
 def test_no_literal_secret() -> None:
     """Every secret is a required variable of `secrets.env`, which `tranibor local init` generates at mode
     0600 (ADR 0242 §7): the file names it, never its value, and refuses to start without it."""
@@ -929,13 +1005,9 @@ def test_no_literal_secret() -> None:
                 )
             used.add(variable)
     assert set(required) <= used, f"secrets.env variables no service reads: {sorted(set(required) - used)}"
-    for text in _strings(_bundle()):
-        assert not scan_secrets(text), f"a secret's shape in the compose file: {scan_secrets(text)}"
-        assert not shapes_in(text), (
-            f"a subscription credential's shape in the compose file: {shapes_in(text)}"
-        )
-    caddyfile = CADDYFILE.read_text(encoding="utf-8")
-    assert not scan_secrets(caddyfile) and not shapes_in(caddyfile)
+    # The compose file's values as compose reads them (an escape undone), and every file as it is written.
+    values = {"compose.yaml, its values": "\n".join(_strings(_bundle()))}
+    assert not literal_secrets(values | _bundle_files()), "a secret's shape written in the bundle"
 
 
 def _passwords_in(value: str) -> list[tuple[str, str, str]]:

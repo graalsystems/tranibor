@@ -8,7 +8,8 @@
   schemas `relay-hello`, `relay-open-stream`, `relay-pairing-request`, `relay-pairing-answer` and
   `relay-metadata-line` under `packages/contracts/schemas/`, and their models in a new
   `packages/contracts/src/tranibor_contracts/relay.py`; the `relay` profile of `deploy/personal/compose.yaml`
-  and the relay listener of `deploy/personal/Caddyfile` (both new with ADR 0242's bundle);
+  and the relay listener of `deploy/personal/Caddyfile.relay`, served by an edge of its own, `edge-relay` (both
+  new with ADR 0242's bundle);
   `tranibor local relay` (a new `packages/cli/src/tranibor_cli/local/relay.py`); the readiness item of
   `apps/api/src/tranibor_api/services/readiness.py`; a new chart `charts/tranibor-relay`; two new pages,
   `docs/relay.md` and `docs/runbooks/relay-operations.md`. Builds on [ADR 0010](0010-gates-are-mechanisms.md),
@@ -68,7 +69,8 @@ also needs a public address: Teams and Notion deliver webhooks; Slack's Socket M
      agent opens a new outbound connection to the relay's host, presents the ticket, and splices what comes back
      to the one address its own configuration names, the edge's relay listener (`edge:8443`), with a PROXY
      protocol v2 header carrying the phone's address. The edge accepts that header on the relay listener only,
-     from the agent only.
+     from the agent only: `edge-relay` binds that listener to its own address on the internal `relay` network,
+     which no run and no other platform service joins (ADR 0242 §6).
    - *The port pin holds.* The agent publishes nothing. In the bundle only the edge publishes, on `127.0.0.1`
      (`tests/deploy/test_personal_compose.py::test_only_the_edge_publishes_and_on_loopback`), as every port of
      the development install is on `127.0.0.1` (`tests/dev/test_local_install.py`).
@@ -140,8 +142,9 @@ also needs a public address: Teams and Notion deliver webhooks; Slack's Socket M
 11. **The relay never carries the runner, the run's API or the outposts' door.** On the relay listener,
     `/api/v1/internal/*` and `/outposts/*` answer 404, decided by the listener and never by `Host`, which a
     relay client chooses (ADR 0242 §6), at the edge and again at the API for a request whose door is `relay`; so
-    does `/auth/owner`. A personal runner calls the run door on loopback and on the `runs` network (ADR 0240
-    §12). Web Push goes from the installation to the push service, never through the relay (ADR 0194). Held by
+    do the owner's sign-in, `/api/v1/auth/owner` (in `doors.LOOPBACK_ONLY` beside the other two), and the
+    console's page that posts it, `/auth/owner`. A personal runner calls the run door on loopback and on the
+    `runs` network (ADR 0240 §12). Web Push goes from the installation to the push service, never through the relay (ADR 0194). Held by
     `tests/deploy/test_personal_compose.py::test_the_edge_routes_per_listener`,
     `apps/api/tests/test_owner_sign_in.py` (a `relay` door gets 404 on those paths) and
     `tests/relay/test_relay_end_to_end.py` (internal paths answer 404 through a real relay).
@@ -178,7 +181,7 @@ relay differs on each count:
 | A `relay-open-stream` with a host, a port or any other extra field | refused by the agent | `agent.py`, the schema |
 | A connection past a limit, per installation or per client IP address | closed, the reason on its line | `passthrough.py` |
 | A phone connection while the installation has no control session | closed, nothing stored | `passthrough.py` |
-| `/api/v1/internal/*`, `/outposts/*`, `/auth/owner` through the relay | 404, at the edge and at the API | `Caddyfile`, the API's door check |
+| `/api/v1/internal/*`, `/outposts/*`, `/api/v1/auth/owner`, `/auth/owner` through the relay | 404, at the edge and at the API | `Caddyfile.relay` (`edge-relay`), the API's door check (`doors.LOOPBACK_ONLY`) |
 | Each stream | recorded: one metadata line, kept for the fixed retention | the relay's log |
 | A pairing, a suspension | recorded: account, id, agent key, time; the suspension's reason | the relay's database |
 
@@ -247,3 +250,16 @@ Safari and Android browsers through the relay on real phones.
 ## Amendment, 2026-11-29: catching up after a sleep is not decided (ADR 0245)
 
 §9 said: "A sender's webhook then fails and is retried on the sender's schedule; connectors catch up by polling once the installation is back (phase B)." Phase B's chat door (ADR 0245) polls nothing: it receives what a vendor delivers or retries, and Slack's Socket Mode what Slack sends while a connection is open. Catching up after a sleep is not decided, and no story of phase B delivers it; an event a vendor stops retrying is lost, and the person is not told (ADR 0245, "Recorded, and not prevented"). The verdict of the rejected store-and-forward, "connectors poll", is read the same way. The rest of §9 holds: the relay closes the connection and keeps nothing.
+
+## Amended, 2026-12-02: the relay listener has an edge of its own (S89-27)
+
+- 2026-12-02: the header and the table of refusals named "the relay listener of `deploy/personal/Caddyfile`",
+  beside the loopback listener in one edge on every network. A Caddy listens on every network its container
+  joins, so a run on `runs` could send that listener a PROXY header naming any address. The relay listener is
+  in `deploy/personal/Caddyfile.relay`, served by `edge-relay` on `platform` and `relay` alone and bound to its
+  fixed address on `relay` (ADR 0242 §6, amended the same day); §3, the header and the table now say so.
+- 2026-12-02: §11 said `/auth/owner` answers 404 on the relay door, at the edge and at the API. The relay
+  listener proxied the console's `/auth/owner` and the API's `/api/v1/auth/owner`, which only the sign-in's
+  own check refused there. Both answer 404 at the edge, and `/api/v1/auth/owner` is in `doors.LOOPBACK_ONLY`,
+  so the API's door guard refuses it on the relay door before any route (`apps/api/tests/test_owner_sign_in.py`,
+  `tests/deploy/test_personal_compose.py`); §11 now names both.

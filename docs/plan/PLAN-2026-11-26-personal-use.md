@@ -525,7 +525,7 @@ Acceptance:
 - deploy/personal/compose.yaml uses only published images; only the edge publishes, on 127.0.0.1; no platform service mounts the Docker socket; PostgreSQL keeps fsync; secrets come from a generated file; /outposts and /api/v1/internal are routed on the loopback listener only; outposts on, executor outpost, run-door hosts set
 - A runner profile mounts the socket into the person's runner container only
 
-Where: `deploy/personal/compose.yaml`, `deploy/personal/Caddyfile`.
+Where: `deploy/personal/compose.yaml`, `deploy/personal/Caddyfile`, `deploy/personal/Caddyfile.relay`.
 
 The test that fails without it: `tests/deploy/test_personal_compose.py`.
 
@@ -544,6 +544,19 @@ Where: `packages/cli/src/tranibor_cli/local/__init__.py`.
 The test that fails without it: `tests/architecture/test_cli_local_imports_no_server.py`.
 
 FORBIDDEN_MODULES unchanged.
+
+What S89-27's review changed in the bundle this story ships, and what `up` owes it: the bundle has a fourth
+file, `Caddyfile.relay`, which `edge-relay` mounts (package data and the binary's build included); each image
+of this repository is `<image>:${TRANIBOR_VERSION}@${TRANIBOR_<COMPONENT>_DIGEST}`, so `up` writes
+`<data>/release.env` with the variables the bundle declares in `x-release-env`, the digests read from a
+verified source (a signed release manifest the CLI ships, or `cosign verify`), and passes it as a second
+`--env-file`, which a test checks with `docker compose config` on the shipped bundle and exactly `up`'s
+arguments; the CLI's copy declares `x-release-env`, so it takes no entry in `ALLOWED`
+(`tests/architecture/test_supply_chain_pinned.py`). Before compose runs, `up` refuses a subscription
+credential's shape (`tranibor_core.subscription_credentials`' shapes) in every value it hands compose:
+`secrets.env`, `release.env` and the variables it sets itself, `x-secrets-env.optional` included (the shell's
+value of a variable the bundle names never reaches compose); a test starts nothing when `secrets.env`'s
+`ANTHROPIC_API_KEY` holds a subscription token.
 
 ### S89-29 · feat(cli): the personal runner beside the stack, started, enrolled and watched
 

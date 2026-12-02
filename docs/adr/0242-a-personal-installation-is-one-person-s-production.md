@@ -14,7 +14,7 @@
   paths `services/actions.py` (`_one_of_its_approvers`, `decide`), `services/agent_releases.py`,
   `services/human_assignee.py` (`decider_verdict`) and `freshness.py`; new `owner_sign_in.py` and `passkeys.py`,
   `routers/auth.py` (`redirection_sure`), `routers/device_sign_in.py`, `origin_guard.py`, `browser_sessions.py`;
-  a new `deploy/personal/` (`compose.yaml`, `Caddyfile`); `charts/tranibor/templates/guard.yaml`;
+  a new `deploy/personal/` (`compose.yaml`, `Caddyfile`, `Caddyfile.relay`); `charts/tranibor/templates/guard.yaml`;
   `tranibor local` (a new `packages/cli/src/tranibor_cli/local/`, ADR 0243); a new page `docs/personal.md`.
   Builds on [ADR 0010](0010-gates-are-mechanisms.md),
   [ADR 0101](0101-governance-the-platform-does-not-enforce-is-refused.md),
@@ -136,20 +136,32 @@ rank". A person alone, whose agents propose everything, could approve nothing. A
    `allowed_origins` (`origin_guard.py`) accept the loopback origin (`TRANIBOR_LOOPBACK_URL`) beside the public
    URL. Held by `apps/api/tests/test_owner_sign_in.py` (the cookie's flags per door; a loopback cookie refused
    on the relay door).
-6. **The edge names the door by its listener.** In `deploy/personal/Caddyfile` the loopback listener is
-   published on `127.0.0.1` only and also answers on the internal `runs` network, where the person's runner
-   containers reach it by the edge's service name (the run door, ADR 0144, ADR 0240 §12). The relay listener is
-   published nowhere; only the relay agent reaches it (ADR 0244). Each listener sets `X-Tranibor-Door`
-   (`loopback` or `relay`), replacing whatever the client sent. The API is published nowhere and is not on the
-   `runs` network, so only the edge and the platform's own containers reach it; in this posture a request
-   without a door is refused (421), the health routes excepted. `/outposts/*` (the door of ADR 0148, mounted at
-   the root, which the chart's `customHostApiPaths` does not list) and `/api/v1/internal/*` are routed on the
-   loopback listener only: on the relay listener the edge answers 404, and so does the API for a request whose
-   door is `relay`. Webhook paths (phase B) are public on the relay listener. Held by
-   `tests/deploy/test_personal_compose.py::test_the_edge_routes_per_listener` and
+6. **The edge names the door by its listener, one Caddy per door.** A Caddy listens on every network its
+   container joins, so each door has its own, on its door's networks only. The loopback door is `edge`
+   (`deploy/personal/Caddyfile`): published on `127.0.0.1` only, on `platform` and on the internal `runs`
+   network, where the person's runner containers reach it by its service name (the run door, ADR 0144,
+   ADR 0240 §12). The relay door is `edge-relay` (`deploy/personal/Caddyfile.relay`): published nowhere, on
+   `platform` and on the internal `relay` network, named `edge` there (the relay agent's `edge:8443`), its
+   listener bound to the fixed address `x-relay-network` gives it on `relay`; only the relay agent reaches it
+   (ADR 0244). It requires a PROXY v2 header (`fallback_policy require`) and sets no `allow`: in Caddy 2.10.2 a
+   source `allow` names may omit the header, and a source it does not name still has its header trusted, so
+   who may send a header is who reaches the bound address. Each listener sets `X-Tranibor-Door` (`loopback` or
+   `relay`), replacing whatever the client sent. The API is published nowhere and is not on the `runs` network,
+   so only the edges and the platform's own containers reach it; in this posture a request without a door is
+   refused (421), the health routes excepted. `/outposts/*` (the door of ADR 0148, mounted at the root, which
+   the chart's `customHostApiPaths` does not list), `/api/v1/internal/*` and the owner's sign-in
+   (`/api/v1/auth/owner`, and the console's `/auth/owner` that posts it) are routed on the loopback listener
+   only: on the relay listener the edge answers 404, and so does the API for a request whose door is `relay`
+   (`doors.LOOPBACK_ONLY`). Webhook paths (phase B) are public on the relay listener. Held by
+   `tests/deploy/test_personal_compose.py` (`test_the_edge_routes_per_listener`,
+   `test_each_door_has_an_edge_of_its_own_on_its_own_networks`,
+   `test_the_relay_listener_listens_on_the_relay_network_alone`), `tests/deploy/test_personal_edge_networks.py`
+   (both edges started as compose places them, probed from each network) and
    `apps/api/tests/test_owner_sign_in.py` (421 without a door; each door's routes).
-7. **The bundle: `deploy/personal/compose.yaml`, on published images.** Only the release's `tranibor-*` images
-   by version tag and third-party images pinned by digest; no `build:`. `TRANIBOR_ENV=personal` on every
+7. **The bundle: `deploy/personal/compose.yaml`, on published images.** Only the release's `tranibor-*` images,
+   each by its version tag and the release's digest (`<image>:${TRANIBOR_VERSION}@${TRANIBOR_<COMPONENT>_DIGEST}`,
+   both required, from the `release.env` that `tranibor local up` writes from the signed release; the bundle
+   declares its variables in `x-release-env`), and third-party images pinned by digest; no `build:`. `TRANIBOR_ENV=personal` on every
    platform service. Only the edge (Caddy) publishes a port, on `127.0.0.1`. PostgreSQL keeps `fsync`. Backups
    run nightly and before every upgrade (S89-30) and hold no secret, as ADR 0184 §6 says of its own. Every
    secret comes from `secrets.env`, which `tranibor local init` generates at mode 0600: the session secret, the
@@ -186,7 +198,7 @@ rank". A person alone, whose agents propose everything, could approve nothing. A
 | A pairing created on the relay door or with a stale sign-in; exchanged twice, late, or on the loopback door | refused | `/me/device-pairings`, `/auth/device/session` |
 | A passkey assertion from a foreign origin or with a regressed counter | refused | `passkeys.py` |
 | A cookie on the other door; a request without a door | refused (401; 421) | the API's door check |
-| `/outposts/*` or `/api/v1/internal/*` through the relay | 404, at the edge and at the API | `Caddyfile`, the API |
+| `/outposts/*`, `/api/v1/internal/*` or the owner's sign-in through the relay | 404, at the edge and at the API | `Caddyfile.relay`, the API |
 | A sole-member decision with a stale sign-in | 401 `step_up_required` | `decide`, the release and step routes |
 | A platform service with the Docker socket, a port off loopback, `fsync=off` | refused by a test | `tests/deploy/test_personal_compose.py` |
 | `global.environment: personal` | refused at render | `charts/tranibor/templates/guard.yaml` |
@@ -291,3 +303,17 @@ Temporal upgrade on an unattended personal installation.
   and `check_gesture` (ADR 0170's `approval_freshness_s` and an extension's `reauth` refusal) answer with it, and
   the console sends a step-up that names the passkey to `/login?reauth=passkey` (`apps/api/tests/test_passkeys.py`,
   `apps/web/tests/passkeys.test.tsx`).
+
+## Amended, 2026-12-02: one edge per door, and the release's digests (S89-27)
+
+- 2026-12-02: §6 said the loopback and relay listeners were both in `deploy/personal/Caddyfile`, one edge on
+  every network. A Caddy listens on every network its container joins: a run on `runs` could send the relay
+  listener a PROXY header naming any address, and whatever joined `relay` reached the loopback listener. The
+  bundle runs one Caddy per door, `edge` (`Caddyfile`) on `platform` and `runs`, `edge-relay`
+  (`Caddyfile.relay`) on `platform` and `relay`, the relay listener bound to its fixed address on `relay`, and
+  no `allow` on its `proxy_protocol`; the owner's sign-in joins the routes the relay door does not reach. §6, the
+  header and the table of refusals now say so.
+- 2026-12-02: §7 said the release's images were pinned by version tag. A tag is the registry's to move: each
+  image is named by the release's version and digest, both required from `release.env` (`x-release-env`), and
+  `tests/architecture/test_supply_chain_pinned.py` allows no image of this repository by tag alone. §7 now
+  says so.
