@@ -373,7 +373,9 @@ async def _resolve_model(
         catalogue=await load_policy(session, org_id),
     )
     try:
-        return resolver.resolve(spec.model or "profile:by_size", project=config, backend="prompt")
+        return resolver.resolve(
+            spec.model or "profile:by_size", project=config, backend="prompt", effort=spec.effort
+        )
     except ModelResolutionError as refusal:
         raise unprocessable(str(refusal), [{"loc": ["agent", "model"], "msg": str(refusal)}]) from refusal
 
