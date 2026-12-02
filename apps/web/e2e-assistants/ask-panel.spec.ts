@@ -19,6 +19,7 @@ test("opens from the top bar, continues the discussion, sends with Enter, and ke
   const urls: string[] = [];
   page.on("request", (r) => urls.push(r.url()));
   await page.goto("/assistants");
+  await page.waitForLoadState("networkidle"); // hydrated: a click before that is lost
   await expect(panel(page)).toHaveCount(0);
 
   await page.getByTestId("ask-field").click();
@@ -62,8 +63,11 @@ test("opens from the top bar, continues the discussion, sends with Enter, and ke
 test("opens with Ctrl+K and with /, but a slash typed in a field stays a slash", async ({ page }) => {
   await page.goto("/assistants");
   await expect(page.getByTestId("ask-field")).toBeVisible();
-  await page.keyboard.press("Control+k");
-  await expect(panel(page)).toBeVisible();
+  // The page is server-rendered: a key pressed before it hydrates is lost, so press until the panel answers.
+  await expect(async () => {
+    await page.keyboard.press("Control+k");
+    await expect(panel(page)).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
   await page.keyboard.press("Escape");
   await expect(panel(page)).toHaveCount(0);
 
@@ -82,6 +86,7 @@ test("opens with Ctrl+K and with /, but a slash typed in a field stays a slash",
 
 test("the open panel has no accessibility violation", async ({ page }) => {
   await page.goto("/assistants");
+  await page.waitForLoadState("networkidle");
   await page.getByTestId("ask-field").click();
   await expect(panel(page).getByLabel("Message")).toBeVisible();
   const result = await new AxeBuilder({ page }).include('aside[aria-label="Ask"]').analyze();
