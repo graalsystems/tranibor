@@ -1689,3 +1689,69 @@ class AgentOwnerChange(Dto):
     """The new owner, a member of the organisation; the agent keeps its credentials."""
 
     email: str = Field(min_length=3, max_length=320)
+
+
+class AgentImportSource(Dto):
+    """Where an import reads: a repository at a reference (or, to apply, a commit), or an upload."""
+
+    repo_url: str | None = Field(
+        default=None, max_length=500, description="https://github.com/<owner>/<repo> or a gitlab.com project"
+    )
+    path: str = Field(default="", max_length=500)
+    ref: str | None = Field(
+        default=None, min_length=1, max_length=200, description="a branch, a tag or a commit; preview only"
+    )
+    sha: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=200,
+        description="the full commit the preview pinned; apply only",
+    )
+    document: str | None = Field(
+        default=None, max_length=262_144, description="an uploaded agent definition (YAML or JSON text)"
+    )
+    allow_egress: bool = False
+
+    @model_validator(mode="after")
+    def _one_source(self) -> AgentImportSource:
+        if (self.repo_url is None) == (self.document is None):
+            raise ValueError("give `repo_url` or `document`, not both and not neither")
+        return self
+
+
+class AgentImportItem(Dto):
+    shape: Literal["declarative_agent", "plugin", "a2a_card", "hosted_sources", "skill"]
+    path: str
+    name: str | None = None
+    #: `one_administrator`: an administrator applies it here. `second_person`: it keeps the second person.
+    gate: Literal["one_administrator", "second_person"]
+    why: str
+    notes: list[str] = Field(default_factory=list)
+    problem: str | None = None
+    #: What an `AgentExport` carried that the import computes itself and so dropped.
+    ignored: list[str] = Field(default_factory=list)
+    risk: str | None = None
+    content: str
+    #: Whether `apply` can create it on this route.
+    applicable: bool
+
+
+class AgentImportPreview(Dto):
+    repo: str | None = None
+    ref: str | None = None
+    sha: str | None = None
+    path: str = ""
+    digest: str
+    items: list[AgentImportItem]
+
+
+class AgentImportApply(AgentImportSource):
+    #: The digest the preview returned; a different one means the source moved (409).
+    digest: str = Field(min_length=1, max_length=100)
+    #: The item to create, by its `path` in the preview.
+    item: str = Field(min_length=1, max_length=500)
+    scope: CreatableScope = "org"
+    project: str | None = Field(default=None, min_length=1)
+    slug: str | None = Field(
+        default=None, pattern=SLUG, description="overrides the slug the definition declares"
+    )

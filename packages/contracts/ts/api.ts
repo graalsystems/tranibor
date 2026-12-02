@@ -3214,6 +3214,57 @@ export type SkillSources = {
   default?: boolean;
 };
 
+/** A repository (`repo_url` with `ref` to preview, `sha` to apply) or an uploaded `document`; exactly one of the two */
+export type AgentImportSource = {
+  /** https://github.com/<owner>/<repo> or a gitlab.com project */
+  repo_url?: string | null;
+  path?: string;
+  /** a branch, a tag or a commit; preview only */
+  ref?: string | null;
+  /** the full commit the preview pinned; apply only */
+  sha?: string | null;
+  /** an uploaded agent definition (YAML or JSON text) */
+  document?: string | null;
+  allow_egress?: boolean;
+};
+
+export type AgentImportItem = {
+  shape: "declarative_agent" | "plugin" | "a2a_card" | "hosted_sources" | "skill";
+  path: string;
+  name?: string | null;
+  gate: "one_administrator" | "second_person";
+  why: string;
+  notes?: Array<string>;
+  problem?: string | null;
+  /** what an export computed and the import dropped */
+  ignored?: Array<string>;
+  risk?: string | null;
+  /** the digest of the bytes the item was read from */
+  content: string;
+  /** whether `applyAgentImport` can create it */
+  applicable: boolean;
+};
+
+export type AgentImportPreview = {
+  repo?: string | null;
+  ref?: string | null;
+  sha?: string | null;
+  path?: string;
+  digest: string;
+  items: Array<AgentImportItem>;
+};
+
+export type AgentImportApply = AgentImportSource & {
+  /** the preview's digest; a different one is a 409 */
+  digest: string;
+  /** the item to create */
+  item: string;
+  scope?: string;
+  project?: string | null;
+  /** overrides the declared slug */
+  slug?: string | null;
+};
+
 export type SkillGitPreviewRequest = {
   /** https://github.com/<owner>/<repo> or https://gitlab.com/<group>/…/<project> */
   repo_url: string;
@@ -7139,6 +7190,7 @@ export interface Operations {
   alertmanagerWebhook: { method: "POST"; path: "/webhooks/alertmanager"; body: {
   [key: string]: unknown;
 }; response: WebhookAck };
+  applyAgentImport: { method: "POST"; path: "/orgs/{org}/agent-imports/apply"; body: AgentImportApply; response: Agent };
   approveOrgEgressRequest: { method: "POST"; path: "/orgs/{org}/egress/requests/{rule_id}/approve"; body: EgressDecision; response: EgressRule };
   approveOutpostInstance: { method: "POST"; path: "/orgs/{org}/outposts/{slug}/instances/{instance_id}/approve"; body: OutpostInstanceApprove; response: OutpostInstance };
   approvePluginInstall: { method: "POST"; path: "/orgs/{org}/plugin-approvals/{approval_id}/approve"; body: never; response: PluginApproval };
@@ -7606,6 +7658,7 @@ export interface Operations {
   justification: string;
 }; response: ScopeChangeDecision };
   postWorkItemAction: { method: "POST"; path: "/work-items/{id}/actions"; body: WorkItemAction; response: void };
+  previewAgentImport: { method: "POST"; path: "/orgs/{org}/agent-imports/preview"; body: AgentImportSource; response: AgentImportPreview };
   previewModelCuration: { method: "GET"; path: "/orgs/{org}/models/curate-preview"; body: never; response: ModelCuratePreview };
   previewSkillsFromGit: { method: "POST"; path: "/orgs/{org}/skills/import-git/preview"; body: SkillGitPreviewRequest; response: SkillGitPreview };
   previewWorkflowRouting: { method: "POST"; path: "/projects/{id}/workflow-routing/preview"; body: RoutingPreviewRequest; response: RoutingPreview };

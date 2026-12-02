@@ -5312,6 +5312,36 @@ paths:
         "200": { description: Written, content: { application/json: { schema: { $ref: "#/components/schemas/SkillSources" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/agent-imports/preview:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    post:
+      tags: [agents]
+      operationId: previewAgentImport
+      description: Reads a repository at a reference (resolved to its commit) or an uploaded YAML/JSON definition and lists what it holds by shape, each item with its gate and the digest of what was read; nothing is written (ADR 0260). `agent:manage`, or `skill:import` for an allowlisted repository.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AgentImportSource" } } }
+      responses:
+        "200": { description: The pinned source and its items, content: { application/json: { schema: { $ref: "#/components/schemas/AgentImportPreview" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/EgressRequired" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "502": { description: "The repository's host did not answer, or not usefully" }
+  /orgs/{org}/agent-imports/apply:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    post:
+      tags: [agents]
+      operationId: applyAgentImport
+      description: Creates the declarative agent a preview listed. Names the commit (a full SHA) or the document and the preview's digest; the source is read again and a different digest is a 409. A plugin, hosted sources, a script skill or a broken file is not created here. Every tool the definition names stays closed until the organisation offers and grants it.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AgentImportApply" } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/Agent" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { description: "The source changed since the preview, or the agent already exists" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "502": { description: "The repository's host did not answer, or not usefully" }
   /orgs/{org}/skills/import-git/preview:
     parameters: [{ $ref: "#/components/parameters/Org" }]
     post:
@@ -10566,6 +10596,52 @@ components:
       properties:
         sources: { type: array, items: { type: string }, maxItems: 100 }
         default: { type: boolean, description: true when the organisation has not written its own list }
+    AgentImportSource:
+      type: object
+      description: "A repository (`repo_url` with `ref` to preview, `sha` to apply) or an uploaded `document`; exactly one of the two"
+      properties:
+        repo_url: { type: [string, "null"], description: "https://github.com/<owner>/<repo> or a gitlab.com project" }
+        path: { type: string, default: "" }
+        ref: { type: [string, "null"], description: "a branch, a tag or a commit; preview only" }
+        sha: { type: [string, "null"], description: "the full commit the preview pinned; apply only" }
+        document: { type: [string, "null"], description: an uploaded agent definition (YAML or JSON text) }
+        allow_egress: { type: boolean, default: false }
+    AgentImportItem:
+      type: object
+      required: [shape, path, gate, why, content, applicable]
+      properties:
+        shape: { type: string, enum: [declarative_agent, plugin, a2a_card, hosted_sources, skill] }
+        path: { type: string }
+        name: { type: [string, "null"] }
+        gate: { type: string, enum: [one_administrator, second_person] }
+        why: { type: string }
+        notes: { type: array, items: { type: string } }
+        problem: { type: [string, "null"] }
+        ignored: { type: array, items: { type: string }, description: what an export computed and the import dropped }
+        risk: { type: [string, "null"] }
+        content: { type: string, description: the digest of the bytes the item was read from }
+        applicable: { type: boolean, description: whether `applyAgentImport` can create it }
+    AgentImportPreview:
+      type: object
+      required: [digest, items]
+      properties:
+        repo: { type: [string, "null"] }
+        ref: { type: [string, "null"] }
+        sha: { type: [string, "null"] }
+        path: { type: string }
+        digest: { type: string }
+        items: { type: array, items: { $ref: "#/components/schemas/AgentImportItem" } }
+    AgentImportApply:
+      allOf:
+        - $ref: "#/components/schemas/AgentImportSource"
+        - type: object
+          required: [digest, item]
+          properties:
+            digest: { type: string, description: the preview's digest; a different one is a 409 }
+            item: { type: string, description: the item to create, by its preview path }
+            scope: { type: string, default: org }
+            project: { type: [string, "null"] }
+            slug: { type: [string, "null"], description: overrides the declared slug }
     SkillGitPreviewRequest:
       type: object
       required: [repo_url, ref]
