@@ -58,7 +58,7 @@ APPLY = "/api/v1/orgs/northwind/agent-imports/apply"
 
 
 async def _preview(client: AsyncClient, ref: str = "main") -> dict[str, Any]:
-    response = await client.post(PREVIEW, json={"repo_url": ANTHROPICS, "ref": ref})
+    response = await client.post(PREVIEW, json={"url": ANTHROPICS, "ref": ref})
     assert response.status_code == 200, response.text
     return response.json()
 
@@ -92,7 +92,7 @@ async def test_apply_creates_the_declared_agent_and_audits_it(
     applied = await client.post(
         APPLY,
         json={
-            "repo_url": ANTHROPICS,
+            "url": ANTHROPICS,
             "sha": preview["sha"],
             "digest": preview["digest"],
             "item": "agents/triage.yaml",
@@ -114,7 +114,7 @@ async def test_apply_is_a_409_when_the_source_moved(client: AsyncClient, admin: 
     stale = await client.post(
         APPLY,
         json={
-            "repo_url": ANTHROPICS,
+            "url": ANTHROPICS,
             "sha": other["sha"],
             "digest": preview["digest"],
             "item": "agents/triage.yaml",
@@ -131,7 +131,7 @@ async def test_a_plugin_a_hosted_source_a_script_skill_or_a_broken_file_is_not_c
     preview = await _preview(client)
     refused = await client.post(
         APPLY,
-        json={"repo_url": ANTHROPICS, "sha": preview["sha"], "digest": preview["digest"], "item": item},
+        json={"url": ANTHROPICS, "sha": preview["sha"], "digest": preview["digest"], "item": item},
     )
     assert refused.status_code == 422, refused.text
     assert (await client.get("/api/v1/orgs/northwind/agents")).json()["items"] == []
@@ -142,7 +142,7 @@ async def test_apply_refuses_a_branch_instead_of_a_commit(client: AsyncClient, a
     refused = await client.post(
         APPLY,
         json={
-            "repo_url": ANTHROPICS,
+            "url": ANTHROPICS,
             "sha": "main",
             "digest": preview["digest"],
             "item": "agents/triage.yaml",
@@ -174,10 +174,10 @@ async def test_an_uploaded_definition_previews_and_applies(
 async def test_a_source_needs_exactly_one_of_repository_or_document(
     client: AsyncClient, admin: str, fake: Any
 ) -> None:
-    both = await client.post(PREVIEW, json={"document": DECLARED, "repo_url": ANTHROPICS, "ref": "main"})
+    both = await client.post(PREVIEW, json={"document": DECLARED, "url": ANTHROPICS, "ref": "main"})
     neither = await client.post(PREVIEW, json={})
     assert both.status_code == neither.status_code == 422
-    no_ref = await client.post(PREVIEW, json={"repo_url": ANTHROPICS})
+    no_ref = await client.post(PREVIEW, json={"url": ANTHROPICS})
     assert no_ref.status_code == 422
 
 
@@ -185,5 +185,5 @@ async def test_a_developer_without_the_role_cannot_import(client: AsyncClient, a
     await _member("dev@northwind.dev", "developer")
     async with AsyncClient(transport=ASGITransport(app=client._transport.app), base_url="http://test") as dev:  # type: ignore[attr-defined]
         await login(dev, "dev@northwind.dev")
-        assert (await dev.post(PREVIEW, json={"repo_url": ANTHROPICS, "ref": "main"})).status_code == 403
+        assert (await dev.post(PREVIEW, json={"url": ANTHROPICS, "ref": "main"})).status_code == 403
         assert (await dev.post(PREVIEW, json={"document": DECLARED})).status_code == 403

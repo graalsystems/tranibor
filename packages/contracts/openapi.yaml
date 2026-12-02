@@ -10598,9 +10598,9 @@ components:
         default: { type: boolean, description: true when the organisation has not written its own list }
     AgentImportSource:
       type: object
-      description: "A repository (`repo_url` with `ref` to preview, `sha` to apply) or an uploaded `document`; exactly one of the two"
+      description: "A repository (`url` with `ref` to preview, `sha` to apply) or an uploaded `document`; exactly one of the two"
       properties:
-        repo_url: { type: [string, "null"], description: "https://github.com/<owner>/<repo> or a gitlab.com project" }
+        url: { type: [string, "null"], description: "https://github.com/<owner>/<project> or a gitlab.com project" }
         path: { type: string, default: "" }
         ref: { type: [string, "null"], description: "a branch, a tag or a commit; preview only" }
         sha: { type: [string, "null"], description: "the full commit the preview pinned; apply only" }
@@ -10625,7 +10625,7 @@ components:
       type: object
       required: [digest, items]
       properties:
-        repo: { type: [string, "null"] }
+        url: { type: [string, "null"] }
         ref: { type: [string, "null"] }
         sha: { type: [string, "null"] }
         path: { type: string }
