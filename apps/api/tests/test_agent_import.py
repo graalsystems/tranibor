@@ -358,3 +358,44 @@ async def test_a_plugin_from_a_repository_waits_for_a_second_administrator_who_t
     approved = await client.post(f"{org}/plugin-approvals/{waiting['request']}/approve")
     assert approved.status_code == 200, approved.text
     assert [p["name"] for p in (await client.get(f"{org}/plugins")).json()["items"]] == ["hello"]
+
+
+@pytest.fixture
+def fake_with_hosted() -> Iterator[Any]:
+    from tranibor_adapters.fakes.storage import FakeObjectStore
+    from tranibor_api.object_store import use_object_store
+    from tranibor_api.services.skill_sources import FakeSourceFetcher, set_fetcher
+
+    use_object_store(FakeObjectStore())
+    files = {
+        "agents/echo/hosted.yaml": "display_name: Echo\nentrypoint: main.py\n",
+        "agents/echo/main.py": "print('hi')\n",
+        "agents/echo/requirements.txt": "httpx==0.28.1\n",
+        "agents/lost/hosted.yaml": "display_name: Lost\n",
+    }
+    fetcher = FakeSourceFetcher()
+    fetcher.add(ANTHROPICS, SHA1, tarball(files), refs={"main": SHA1})
+    set_fetcher(fetcher)
+    yield fetcher
+    set_fetcher(None)
+    use_object_store(None)
+
+
+async def test_a_hosted_folder_becomes_a_hosted_agent_built_at_publication(
+    client: AsyncClient, admin: str, fake_with_hosted: Any
+) -> None:
+    preview = await _preview(client)
+    outcome = {i["path"]: i["outcome"] for i in preview["items"]}
+    assert outcome == {"agents/echo/hosted.yaml": "creates", "agents/lost/hosted.yaml": "listed"}
+    applied = await _apply_items(client, list(outcome), preview)
+    assert applied.status_code == 201, applied.text
+    body = applied.json()
+    [created] = body["created"]
+    assert created["ref"] == "echo" and "release gate" in created["detail"]
+    assert [r["path"] for r in body["refused"]] == ["agents/lost/hosted.yaml"]
+    version = (await client.get("/api/v1/orgs/northwind/agents/echo/versions/1")).json()
+    source = version["spec"]["runtime"]["source"]
+    assert source["entry_point"] == ["python", "main.py"] and source["sha256"].startswith("sha256:")
+    assert version["spec"]["runtime"]["build"]["status"] == "pending", "built later, never at import"
+    stored = (await client.get(f"/api/v1/orgs/northwind/hosted-sources/{source['sha256']}")).json()
+    assert sorted(stored["files"]) == ["hosted.yaml", "main.py", "requirements.txt"]

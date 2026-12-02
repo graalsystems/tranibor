@@ -5614,7 +5614,7 @@ paths:
     post:
       tags: [agents]
       operationId: applyAgentImportItems
-      description: Applies the items a person picked from one preview, each through its own gate (ADR 0260). A declarative agent and an A2A card are created by one administrator (the card is read live and pinned); a skill is published, and waits for a second reviewer when it is `high`; a plugin becomes a request for a second administrator's approval; hosted sources are refused here. The answer lists what was created, what waits for whom and what was refused; one refused item does not undo the others. A different digest is a 409.
+      description: Applies the items a person picked from one preview, each through its own gate (ADR 0260). A declarative agent and an A2A card are created by one administrator (the card is read live and pinned); a skill is published, and waits for a second reviewer when it is `high`; a plugin becomes a request for a second administrator's approval; a hosted agent's folder becomes a hosted agent, built at publication and released through its release gate. The answer lists what was created, what waits for whom and what was refused; one refused item does not undo the others. A different digest is a 409.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/AgentImportItems" } } }
