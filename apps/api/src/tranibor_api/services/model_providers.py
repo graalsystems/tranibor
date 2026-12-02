@@ -12,13 +12,13 @@ import time
 from typing import Any
 from urllib.parse import urlparse
 
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import utcnow
 from tranibor_core.redaction import remember_secret
 
 from ..config import get_settings
-from ..db.models import ModelProviderRow
+from ..db.models import ModelCatalogueRow, ModelProviderRow
 from ..errors import ApiError, conflict, unprocessable
 from ..schemas.providers import ModelProvider, ModelProviderKey, ModelProviderTest
 from ..secret_store import (
@@ -96,7 +96,9 @@ def refuse_direct(kind: str) -> None:
         )
 
 
-def to_dto(row: ModelProviderRow, *, show_address: bool = True) -> ModelProvider:
+def to_dto(
+    row: ModelProviderRow, *, show_address: bool = True, model_count: int | None = None
+) -> ModelProvider:
     return ModelProvider(
         name=row.name,
         display_name=row.display_name,
@@ -114,6 +116,7 @@ def to_dto(row: ModelProviderRow, *, show_address: bool = True) -> ModelProvider
         egress_host=row.egress_host,
         last_error=row.last_error,
         last_tested_at=row.last_tested_at,
+        model_count=model_count,
         created_at=row.created_at,
         updated_at=row.updated_at,
     )
@@ -202,10 +205,6 @@ async def run_test(row: ModelProviderRow) -> ModelProviderTest:
     result: ModelProviderTest
     if key is None:
         result = ModelProviderTest(ok=False, capabilities=[], error="no key is set")
-    elif row.kind == "openrouter":
-        result = ModelProviderTest(
-            ok=False, capabilities=[], error="the OpenRouter adapter is not available in this version"
-        )
     else:
         gateway = build_gateway(row, key)
         started = time.monotonic()
@@ -229,3 +228,73 @@ async def run_test(row: ModelProviderRow) -> ModelProviderTest:
     row.last_error, row.last_tested_at = result.error, now
     row.capabilities = result.capabilities if result.ok else row.capabilities
     return result
+
+
+async def visible_provider(session: AsyncSession, org_id: str, name: str) -> ModelProviderRow | None:
+    """The provider `name` as an organisation sees it: its own or the platform's."""
+    return (
+        await session.execute(
+            select(ModelProviderRow).where(
+                ModelProviderRow.name == name,
+                or_(ModelProviderRow.org_id.is_(None), ModelProviderRow.org_id == org_id),
+            )
+        )
+    ).scalar_one_or_none()
+
+
+async def entries_using(session: AsyncSession, name: str) -> list[str]:
+    """The catalogue entries (model names) that name the provider, in the rows the caller can see."""
+    return list(
+        (
+            await session.execute(
+                select(ModelCatalogueRow.model_name)
+                .where(ModelCatalogueRow.provider_name == name)
+                .order_by(ModelCatalogueRow.model_name)
+            )
+        ).scalars()
+    )
+
+
+async def model_counts(session: AsyncSession, names: list[str]) -> dict[str, int]:
+    """How many catalogue entries name each provider, in the rows the caller can see."""
+    if not names:
+        return {}
+    rows = await session.execute(
+        select(ModelCatalogueRow.provider_name, func.count())
+        .where(ModelCatalogueRow.provider_name.in_(names))
+        .group_by(ModelCatalogueRow.provider_name)
+    )
+    return dict(rows.all())
+
+
+async def provider_for_model(
+    session: AsyncSession, org_id: str, model: str, *, settling: bool = False
+) -> ModelProviderRow | None:
+    """The provider a model runs through, or `None` for an entry that names none (the legacy gateway).
+
+    An entry that names a provider runs through that one and no other: a provider that is gone, disabled,
+    without a key or whose last test failed refuses the run, naming it (ADR 0258 §5).
+    """
+    name = (
+        await session.execute(
+            select(ModelCatalogueRow.provider_name).where(
+                ModelCatalogueRow.org_id == org_id, ModelCatalogueRow.model_name == model
+            )
+        )
+    ).scalar_one_or_none()
+    if name is None:
+        return None
+    row = await visible_provider(session, org_id, name)
+    if row is None:
+        raise conflict(f"`{model}` is served by the provider `{name}`, which no longer exists")
+    state = status_of(row)
+    if (
+        settling
+    ):  # closing a key: read its spend and revoke it where it was minted, even when the provider is off
+        return row
+    if state in {"disabled", "no_key", "error"}:
+        why = {"disabled": "is disabled", "no_key": "has no key", "error": "failed its last test"}[state]
+        raise conflict(
+            f"`{model}` is served by the provider `{name}`, which {why}; the run does not fall to another"
+        )
+    return row

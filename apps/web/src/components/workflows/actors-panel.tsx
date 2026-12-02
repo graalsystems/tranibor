@@ -3,6 +3,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { EffortSelect } from "@/components/effort-select";
 import { Button, Card, Input, Select } from "@/components/ui";
 import { useDraft } from "@/components/workflows/draft";
 import {
@@ -16,7 +17,8 @@ import {
 import { describeActor } from "@/components/workflows/document";
 import { operations } from "@/components/workflows/operations";
 import { api } from "@/lib/api";
-import type { Agent, AgentCatalogueEntry } from "@/lib/types";
+import { effortOf } from "@/lib/effort";
+import type { Agent, AgentCatalogueEntry, Effort, WorkflowOperation } from "@/lib/types";
 
 const NAME = /^[a-z][a-z0-9_-]{0,62}$/;
 const ROLE = /^[a-z][a-z0-9_]{1,31}$/;
@@ -58,7 +60,7 @@ export function ActorsPanel({ org }: { org: string }) {
                   <code>{name}</code> — {describeActor(actor)}
                 </span>
                 <span className="flex gap-2">
-                  {actor.type === "decision" && (
+                  {(actor.type === "decision" || actor.type === "agent") && (
                     <button
                       type="button"
                       className="text-xs text-ink-muted underline hover:text-ink"
@@ -79,6 +81,15 @@ export function ActorsPanel({ org }: { org: string }) {
                   </button>
                 </span>
               </div>
+              {editing === name && actor.type === "agent" && (
+                <EditAgentActor
+                  name={name}
+                  effort={effortOf((actor as { effort?: unknown }).effort)}
+                  apply={draft.apply}
+                  busy={draft.busy}
+                  onDone={() => setEditing(null)}
+                />
+              )}
               {editing === name && actor.type === "decision" && (
                 <EditDecisionActor
                   name={name}
@@ -97,6 +108,48 @@ export function ActorsPanel({ org }: { org: string }) {
   );
 }
 
+/** An agent step's reasoning effort (ADR 0255): its own wins over the agent version's; empty follows the version. */
+function EditAgentActor({
+  name,
+  effort,
+  apply,
+  busy,
+  onDone,
+}: {
+  name: string;
+  effort: Effort | null;
+  apply: (...ops: WorkflowOperation[]) => Promise<boolean>;
+  busy: boolean;
+  onDone: () => void;
+}) {
+  const [chosen, setChosen] = useState<Effort | null>(effort);
+  return (
+    <form
+      className="space-y-2 border-l-2 border-line pl-3"
+      aria-label={`Edit the agent ${name}`}
+      onSubmit={(event) => {
+        event.preventDefault();
+        void apply(operations.actorField(name, "effort", chosen)).then((ok) => {
+          if (ok) onDone();
+        });
+      }}
+    >
+      <div className="space-y-1">
+        <span className="text-xs text-ink-muted">Reasoning effort of this step</span>
+        <EffortSelect value={chosen} onChange={setChosen} inherit="The agent version's" />
+      </div>
+      <div className="flex items-center gap-2">
+        <Button size="sm" type="submit" disabled={chosen === effort || busy}>
+          Save
+        </Button>
+        <Button size="sm" type="button" onClick={onDone}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 function AddActorForm({ org, taken }: { org: string; taken: Set<string> }) {
   const draft = useDraft();
   const agents = useQuery({ queryKey: ["agents", org], queryFn: () => api.agents(org), enabled: !!org });
@@ -110,6 +163,7 @@ function AddActorForm({ org, taken }: { org: string; taken: Set<string> }) {
   const [sla, setSla] = useState("24");
   const [command, setCommand] = useState("");
   const [decision, setDecision] = useState(() => draftOf());
+  const [effort, setEffort] = useState<Effort | null>(null);
   const problems = kind === "decision" ? decisionProblems(decision) : [];
   const chosen = offered.find((a) => a.slug === agent);
   const effectiveRole = role || chosen?.role || "";
@@ -130,7 +184,7 @@ function AddActorForm({ org, taken }: { org: string; taken: Set<string> }) {
             : true);
 
   function spec(): Record<string, unknown> {
-    if (kind === "agent") return { type: "agent", role: effectiveRole, agent };
+    if (kind === "agent") return { type: "agent", role: effectiveRole, agent, ...(effort ? { effort } : {}) };
     if (kind === "human") return sla ? { type: "human", group: group, sla_hours: Number(sla) } : { type: "human", group: group };
     if (kind === "job") return { type: "job", role, command: command.trim().split(/\s+/) };
     if (kind === "decision") return decisionSpec(decision);
@@ -148,6 +202,7 @@ function AddActorForm({ org, taken }: { org: string; taken: Set<string> }) {
           setName("");
           setAgent("");
           setRole("");
+          setEffort(null);
           setDecision(draftOf());
         });
       }}
@@ -179,6 +234,10 @@ function AddActorForm({ org, taken }: { org: string; taken: Set<string> }) {
             <span className="text-xs text-ink-muted">Role</span>
             <Input value={effectiveRole} onChange={(e) => setRole(e.target.value)} />
           </label>
+          <div className="space-y-1">
+            <span className="text-xs text-ink-muted">Reasoning effort of this step</span>
+            <EffortSelect value={effort} onChange={setEffort} inherit="The agent version's" />
+          </div>
         </>
       )}
       {kind === "human" && (

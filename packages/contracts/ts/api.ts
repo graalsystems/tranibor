@@ -1417,6 +1417,14 @@ export type ProcessStep = {
   role?: string | null;
   /** The model or profile of an agent actor, as written (`profile:standard`); the catalogue entry of a decision actor (`platform/decide`). */
   model?: string | null;
+  /** The reasoning effort an agent step writes (ADR 0255); null when it leaves the agent version's */
+  effort?: Effort | null;
+  /** S91-16, on the project's validation only: the model an agent step runs with, the actor's own when it names one, else its agent version's; null when neither is known. */
+  resolved_model?: string | null;
+  /** S91-16, on the project's validation only: the provider of `resolved_model`, from the organisation's catalogue, else the prefix of its name. */
+  provider?: string | null;
+  /** S91-16, on the project's validation only: the step's effort, else the agent version's (ADR 0255). */
+  resolved_effort?: Effort | null;
   /** The group of a human actor. */
   group?: string | null;
   /** The person a human actor names, by e-mail (ADR 0153): asked first, before the group. */
@@ -1911,6 +1919,8 @@ export type ConversationSummary = {
 export type ConversationUpdate = {
   title?: string;
   pinned?: boolean;
+  /** ADR 0255: the conversation's reasoning effort, from the next turn on; null: the agent version's; left out: unchanged */
+  effort?: Effort | null;
 };
 
 export type ConversationMessage = {
@@ -7832,6 +7842,7 @@ export interface Operations {
 } };
   postDecision: { method: "POST"; path: "/work-items/{id}/decisions"; body: DecisionRequest; response: HumanRequest };
   postFindingAction: { method: "POST"; path: "/findings/{id}/actions"; body: FindingAction; response: FindingRecord };
+  postRunCapability: { method: "POST"; path: "/internal/runs/{id}/capability"; body: CapabilityRequest; response: CapabilityDecision };
   postRunEgressToken: { method: "POST"; path: "/internal/runs/{id}/egress-token"; body: never; response: EgressToken };
   postRunEvents: { method: "POST"; path: "/internal/runs/{id}/events"; body: {
   events: Array<RunEventIn>;

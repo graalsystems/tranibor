@@ -110,6 +110,7 @@ import type {
 import { readSandboxNetwork } from "@/lib/policy-network";
 import { journeyInProgress, journeyFinished, journeyOf } from "./journey";
 import { egressApi } from "./egress";
+import { providersApi } from "./providers";
 import { MOCK_INSTALLATIONS, activityApi } from "./activity";
 import { peopleOps, peopleOpsApi, peopleOpsFixtures } from "./joiners-leavers";
 import mcpCatalogueFile from "./mcp-catalogue.json";
@@ -3714,6 +3715,9 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   if (social !== undefined) return structuredClone(social) as T;
   const network = egressApi(method, path.split("?")[0] ?? path, body);
   if (network !== undefined) return network as T;
+  // The model providers of the organisation and of the platform (S91-23, ADR 0258).
+  const providers = providersApi(method, path.split("?")[0] ?? path, body);
+  if (providers !== undefined) return providers as T;
   // What is running, and stopping it (S64-06): the list, a run's cancel, an agent's stop.
   const activity = activityApi(method, path, body);
   if (activity !== undefined) return activity as T;
