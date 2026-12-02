@@ -1,8 +1,14 @@
 # 0231 — A source the operator trusts lets one administrator install the plugins it names that bring a server
 
-- **Status**: proposed, 2026-11-30. Asked by the product owner on 2026-11-30: "propose a mode where no second
-  administrator is needed". **Not decided**: the choice between the options below is the product owner's.
-- **Concerns**: [ADR 0050](0050-skill-supply-chain-gate.md) (the second person),
+- **Status**: accepted, 2026-12-02, **option A**, with the recommendations of points 2, 3 and 4 of "What the
+  product owner decides" (a skill rated `high` is not waived; a git release is not waived; no organisation
+  opt-out yet). Proposed 2026-11-30, asked by the product owner the same day: "propose a mode where no second
+  administrator is needed". Option A covers **signed OCI catalogue plugins only**: it does not cover a git
+  import, and a declarative agent import needs no second administrator at all
+  ([ADR 0260](0260-an-agent-is-imported-from-a-repository-or-an-upload-pinned-previewed-and-gated-by-what-it-brings.md)).
+  Implemented by S91-13.
+- **Concerns**: [ADR 0260](0260-an-agent-is-imported-from-a-repository-or-an-upload-pinned-previewed-and-gated-by-what-it-brings.md) (an agent imported from a repository: not this door),
+  [ADR 0050](0050-skill-supply-chain-gate.md) (the second person),
   [ADR 0093](0093-an-agent-ships-as-a-plugin.md) §4 and its precisions S43-05 and S43-09 (the second approval,
   the sole-administrator amendment of 2026-11-10, `preapproved`),
   [ADR 0096](0096-a-plugin-s-code-runs-as-an-mcp-server-the-platform-runs.md) (the server and its image rules),
@@ -153,7 +159,7 @@ plugins).
   of the source, with its server and its image, would install alone. The list is the operator's decision about
   each plugin; a "whole source" switch is the same decision made once for plugins that do not exist yet.
 
-## Decision (recommended: A, with B as a later layer if an organisation must differ)
+## Decision (accepted: A, with B as a later layer if an organisation must differ)
 
 1. **A source may name the plugins one administrator installs** (`sources[].approval.single`, exact names with an
    optional range; no wildcard). The waiver applies to the **server** reasons of `assess_plugin` only, to a
@@ -233,6 +239,9 @@ plugins).
 - The 202 and the approval routes stay for everything else; no migration.
 
 ## What the product owner decides
+
+Decided on 2026-12-02: 1. **A**; 2. **no** (a `high` skill keeps the second person); 3. **no** (OCI only); 4. **later**.
+B stays a possible later layer. The questions as they were put:
 
 1. A, B, C or D (or A then B).
 2. Whether a skill rated `high` in a listed plugin is waived too (recommended: **no**; the catalogue's provider
