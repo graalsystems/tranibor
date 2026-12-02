@@ -182,7 +182,7 @@ async def test_a_source_needs_exactly_one_of_repository_or_document(
 
 
 async def test_a_developer_without_the_role_cannot_import(client: AsyncClient, admin: str, fake: Any) -> None:
-    await _member("dev@northwind.dev", "developer")
+    await _member("dev@northwind.dev", "contributor")
     async with AsyncClient(transport=ASGITransport(app=client._transport.app), base_url="http://test") as dev:  # type: ignore[attr-defined]
         await login(dev, "dev@northwind.dev")
         assert (await dev.post(PREVIEW, json={"url": ANTHROPICS, "ref": "main"})).status_code == 403
