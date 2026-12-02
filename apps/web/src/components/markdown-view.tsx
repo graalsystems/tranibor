@@ -25,6 +25,7 @@ interface Context {
   links?: readonly string[];
   sources?: ReadonlySet<number>;
   idPrefix: string;
+  sourceLabel: (n: number) => string;
 }
 
 export function MarkdownView({
@@ -32,13 +33,15 @@ export function MarkdownView({
   links,
   sources,
   idPrefix = "",
+  sourceLabel = (n) => `Source ${n}`,
 }: {
   text: string;
   links?: readonly string[];
   sources?: readonly MarkdownSource[];
   idPrefix?: string;
+  sourceLabel?: (n: number) => string;
 }) {
-  const context: Context = { links, sources: sources ? new Set(sources.map((s) => s.n)) : undefined, idPrefix };
+  const context: Context = { links, sources: sources ? new Set(sources.map((s) => s.n)) : undefined, idPrefix, sourceLabel };
   return (
     <div className="space-y-2 text-sm" data-testid="markdown-view">
       {blocks(text, context)}
@@ -66,7 +69,7 @@ function isAllowed(url: string, links: readonly string[]): boolean {
 }
 
 function inline(text: string, context: Context): ReactNode[] {
-  const { links, sources, idPrefix } = context;
+  const { links, sources, idPrefix, sourceLabel } = context;
   const parts: ReactNode[] = [];
   const pattern = new RegExp(
     ["`[^`]+`", "\\*\\*[^*]+\\*\\*", "\\*[^*]+\\*", ...(links ? ["\\[[^\\]]+\\]\\([^)\\s]+\\)"] : []), ...(sources ? ["\\[\\d{1,3}\\]"] : [])].join("|"),
@@ -83,7 +86,7 @@ function inline(text: string, context: Context): ReactNode[] {
       if (sources?.has(n)) {
         parts.push(
           <sup key={match.index}>
-            <a href={`#${idPrefix}source-${n}`} aria-label={`Source ${n}`}>
+            <a href={`#${idPrefix}source-${n}`} aria-label={sourceLabel(n)}>
               {token}
             </a>
           </sup>,

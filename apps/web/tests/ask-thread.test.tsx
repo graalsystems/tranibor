@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { LOCALE_KEY } from "@/lib/i18n";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -79,6 +80,17 @@ describe("the Composer", () => {
 });
 
 describe("the thread", () => {
+  it("names the [n] source link in French when the locale is French", () => {
+    window.localStorage.setItem(LOCALE_KEY, "fr");
+    try {
+      wrap(<AskThread id="c1" conversation={said as never} />);
+      expect(screen.getByRole("link", { name: "Source n° 1" })).toHaveAttribute("href", "#m1-source-1");
+      expect(screen.queryByRole("link", { name: "Source 1" })).not.toBeInTheDocument();
+    } finally {
+      window.localStorage.removeItem(LOCALE_KEY);
+    }
+  });
+
   it("shows the steps and the numbered sources of an answer, with [n] pointing at its source", () => {
     wrap(<AskThread id="c1" conversation={said as never} />);
     expect(screen.getByLabelText("What I did")).toHaveTextContent("Searched the rate policy");

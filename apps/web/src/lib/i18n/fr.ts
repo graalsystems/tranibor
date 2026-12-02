@@ -57,7 +57,7 @@ export const fr: Messages = {
   "ask.stepFailed": "a échoué", // lang: fr-ok
   "ask.stepRunning": "en cours", // lang: fr-ok
   "ask.sources": "Sources", // lang: fr-ok
-  "ask.sourceN": "Source {n}", // lang: fr-ok
+  "ask.sourceN": "Source n° {n}", // lang: fr-ok
   "ask.failed": "L'assistant n'a pas pu répondre.", // lang: fr-ok
   "ask.turnFailed": "La réponse n'a pas pu aboutir.", // lang: fr-ok
   "ask.following": "Une réponse arrive…", // lang: fr-ok

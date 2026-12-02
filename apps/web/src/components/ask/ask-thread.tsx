@@ -50,7 +50,7 @@ function Answer({
   return (
     <div className="space-y-2">
       <StepList steps={message.steps ?? []} settled />
-      <MarkdownView text={message.content} sources={sources} idPrefix={prefix} links={sources.map((s) => s.url)} />
+      <MarkdownView text={message.content} sources={sources} idPrefix={prefix} sourceLabel={(n) => t("ask.sourceN", { n })} links={sources.map((s) => s.url)} />
       <SourceList sources={sources} idPrefix={prefix} />
       <ReachLine reach={message.reach} />
       {citations.length > 0 && (
@@ -159,7 +159,7 @@ export function AskThread({ id, conversation }: { id: string; conversation: Conv
             <div className="space-y-2">
               <StepList steps={turn.steps} />
               {turn.text ? (
-                <MarkdownView text={turn.text} sources={turn.sources} idPrefix="live-" links={turn.sources.map((s) => s.url)} />
+                <MarkdownView text={turn.text} sources={turn.sources} idPrefix="live-" sourceLabel={(n) => t("ask.sourceN", { n })} links={turn.sources.map((s) => s.url)} />
               ) : (
                 <p className="text-sm text-ink-muted">{turn.following ? t("ask.following") : t("ask.thinking")}</p>
               )}
