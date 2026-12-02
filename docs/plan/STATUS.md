@@ -115,5 +115,6 @@ that follows from it. Rule since that day: nothing is ✅ without a test that fa
 | [S86](status/S86.md) | Plugin profiles and named server instances: generic agents over decoupled implementations (ADR 0224) |
 | [S87](status/S87.md) | Every executor isolates the agent, and the managed clouds the platform claims are proved (ADR 0227) |
 | [S90](status/S90.md) | An agent's definition a person can read, and approvals that follow the call (ADRs 0249-0250) |
+| [S91](status/S91.md) | Agents at work: asking for what they lack, effort, readable permissions, providers, import (ADRs 0255-0260) |
 | [owner review](status/owner-review.md) | The owner review of 2026-11-03 |
 | [—](status/outside-backlog.md) | Rows that are not backlog stories, named by their pull request |
