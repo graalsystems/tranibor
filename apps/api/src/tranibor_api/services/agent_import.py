@@ -144,6 +144,11 @@ def _parse(relative: str, data: bytes) -> Any:
 # ───────────────────────────── detection ─────────────────────────────
 
 
+def _mapping(value: Any) -> dict[str, Any]:
+    """A YAML mapping, or an empty one: what the declaration's sections read when absent or malformed."""
+    return value if isinstance(value, dict) else {}
+
+
 def _text(value: Any, limit: int) -> str | None:
     return value[:limit] if isinstance(value, str) and value.strip() else None
 
@@ -168,9 +173,9 @@ def declared_agent(relative: str, data: bytes) -> ImportItem | None:
     if doc.get("apiVersion") != API_VERSION:
         item.problem = f"`apiVersion` must be `{API_VERSION}`"
         return item
-    identity = doc.get("identity") if isinstance(doc.get("identity"), dict) else {}
-    purpose = doc.get("purpose") if isinstance(doc.get("purpose"), dict) else {}
-    model = doc.get("model") if isinstance(doc.get("model"), dict) else {}
+    identity = _mapping(doc.get("identity"))
+    purpose = _mapping(doc.get("purpose"))
+    model = _mapping(doc.get("model"))
     slug = _text(identity.get("slug"), 63)
     item.name = slug
     if slug is None or not _SLUG.match(slug):
@@ -181,10 +186,10 @@ def declared_agent(relative: str, data: bytes) -> ImportItem | None:
         item.problem = "`purpose.instructions` is missing"
         return item
     item.ignored = sorted(key for key in COMPUTED if key in doc or key in identity)
-    tools = doc.get("tools") if isinstance(doc.get("tools"), list) else []
-    named = sorted(
-        {t.get("name") if isinstance(t, dict) else t for t in tools if isinstance(t, (str, dict))} - {None}
-    )
+    listed = doc.get("tools")
+    tools: list[Any] = listed if isinstance(listed, list) else []
+    names = {t.get("name") if isinstance(t, dict) else t for t in tools if isinstance(t, (str, dict))}
+    named = sorted(name for name in names if isinstance(name, str))
     item.notes = [
         f"names the tool `{t}`: it stays closed until the organisation offers and grants it" for t in named
     ]
