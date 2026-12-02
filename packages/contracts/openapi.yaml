@@ -5389,7 +5389,10 @@ paths:
         content's digest must equal the index's, the signature must verify against the source's trust policy, and every
         file is validated; any failure is a 422 naming the check, and nothing is written. `version` is an exact version
         or a range; the newest matching version whose `core` range admits this core is chosen. A plugin that brings a
-        server needs a second person's approval: the answer is then a 202 and nothing is installed until it is given.
+        server needs a second person's approval: the answer is then a 202 and nothing is installed until it is given,
+        except a signed OCI release the operator listed in its source's `approval.single` (ADR 0231), which a person's
+        session installs at once (201), the audit recording `plugin.approval.waived` then `plugin.install` with
+        `approval: source_policy`; an API token, a high-risk skill and any other plugin keep the 202.
         Rights per ADR 0074; audited as `plugin.install`.
       requestBody:
         required: true
@@ -5411,8 +5414,10 @@ paths:
       description: >-
         Moves an installed plugin to another version of its source, through the same gate as an install. The catalogue
         rules of ADR 0040 hold: an agent the organisation changed is offered the new version, never overwritten
-        (`offered`), and project pins do not move. Without `version`, the newest admissible one. Audited as
-        `plugin.upgrade`.
+        (`offered`), and project pins do not move. Without `version`, the newest admissible one. A listed, signed OCI
+        release (`approval.single`, ADR 0231) is upgraded on a person's session without a second approval, whatever
+        server it brings; a new reason (a high-risk skill, a version outside the listed range) still answers 202.
+        Audited as `plugin.upgrade`, preceded by `plugin.approval.waived` when the waiver stood.
       requestBody:
         required: false
         content: { application/json: { schema: { $ref: "#/components/schemas/PluginUpgrade" } } }
@@ -11740,13 +11745,23 @@ components:
     PluginSource:
       type: object
       additionalProperties: false
-      required: [name, index, trust, plugins, error]
+      required: [name, index, trust, plugins, error, approval]
       properties:
         name: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,62}$" }
         index: { type: string, description: "`oci://…`, `https://…` or the offline directory's path" }
         trust: { $ref: "#/components/schemas/PluginTrust" }
         plugins: { type: array, items: { $ref: "#/components/schemas/PluginSourceEntry" } }
         error: { type: [string, "null"], description: "why the index could not be read; `plugins` is then empty" }
+        approval:
+          type: object
+          additionalProperties: false
+          description: >-
+            The deployment's `approval` for this source (ADR 0231 option A). `single` lists the plugins (`name`, or
+            `name@range`) one administrator installs from a signed OCI release, a server included; the audit
+            records each use as `plugin.approval.waived`. Empty: every plugin that brings a server waits for a
+            second administrator.
+          properties:
+            single: { type: array, items: { type: string } }
     PluginSources:
       type: object
       additionalProperties: false

@@ -109,6 +109,7 @@ export const pluginSources: PluginSource[] = [
       },
     ],
     error: null,
+    approval: { single: [] },
   },
   {
     name: "offline",
@@ -122,6 +123,7 @@ export const pluginSources: PluginSource[] = [
       },
     ],
     error: null,
+    approval: { single: [] },
   },
   {
     name: "partner",
