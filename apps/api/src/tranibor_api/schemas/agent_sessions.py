@@ -108,6 +108,14 @@ class AgentSource(Dto):
     read_at: datetime
 
 
+class AgentDecision(Dto):
+    """A request the assistant left a draft for in this turn (S63-64, ADR 0163 amended): the console reads the
+    work item and shows the draft, labelled to review, under the decision bar. Ids only."""
+
+    work_item: str
+    request: str
+
+
 class AgentReach(Dto):
     """What the turn actually read, counted by the server (not by the model): `Searched: 3 projects,
     5 bases`. Every count is of distinct things read."""
@@ -214,6 +222,8 @@ class ConversationMessage(Dto):
     #: What the assistant did to answer, and the sources it numbered (S63-52): on an answer only.
     steps: list[AgentStep] = Field(default_factory=list)
     sources: list[AgentSource] = Field(default_factory=list)
+    #: The requests this answer left a draft for (S63-64): the console shows each under the decision bar.
+    decisions: list[AgentDecision] = Field(default_factory=list)
 
 
 class Conversation(ConversationSummary):

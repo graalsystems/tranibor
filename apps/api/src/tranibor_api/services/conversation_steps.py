@@ -38,6 +38,7 @@ from tranibor_core import utcnow
 
 from ..db.models import AgentSessionEvent
 from ..schemas.agent_sessions import (
+    AgentDecision,
     AgentReach,
     AgentSource,
     AgentStep,
@@ -54,6 +55,8 @@ if TYPE_CHECKING:
 STEP, SOURCE, PROPOSAL = "step", "source", "proposal"
 #: The journal's rows (labels and numbers only).
 JOURNAL_STEP, JOURNAL_SOURCE, JOURNAL_REACH = "turn.step", "turn.source", "turn.reach"
+#: A draft left for the person (S63-64, `conversation_decision_drafts`): ids only.
+JOURNAL_DRAFT = "turn.draft"
 #: The `events` a client may ask for, by the event each one switches on.
 OPT_IN = {"steps": STEP, "sources": SOURCE, "proposals": PROPOSAL}
 
@@ -87,6 +90,7 @@ _KNOWN: dict[str, tuple[StepKind, str, str]] = {
     "summarize_run": ("read", "Reading the run", "Read the run"),
     "list_pending_decisions": ("read", "Looking at the decisions waiting", "Looked at the decisions waiting"),
     "get_pending_decision": ("read", "Reading the decision", "Read the decision"),
+    "draft_decision": ("propose", "Preparing your answer", "Prepared your answer"),
     "run_task": ("research", "Starting the task", "Started the task"),
     "launch_status": ("read", "Checking what was started", "Checked what was started"),
 }
@@ -403,7 +407,7 @@ async def attach_to_messages(session: AsyncSession, conversation: Conversation) 
             .where(
                 AgentSessionEvent.session_id == conversation.id,
                 AgentSessionEvent.type.in_(
-                    ["turn.started", JOURNAL_STEP, JOURNAL_SOURCE, "response.completed"]
+                    ["turn.started", JOURNAL_STEP, JOURNAL_SOURCE, JOURNAL_DRAFT, "response.completed"]
                 ),
             )
             .order_by(AgentSessionEvent.seq)
@@ -413,7 +417,7 @@ async def attach_to_messages(session: AsyncSession, conversation: Conversation) 
     current_turn: dict[str, Any] | None = None
     for type_, payload in rows:
         if type_ == "turn.started":
-            current_turn = {"steps": [], "sources": [], "text": None}
+            current_turn = {"steps": [], "sources": [], "decisions": [], "text": None}
             turns.append(current_turn)
         elif current_turn is None:
             continue
@@ -421,9 +425,11 @@ async def attach_to_messages(session: AsyncSession, conversation: Conversation) 
             current_turn["steps"].append(AgentStep.model_validate(payload))
         elif type_ == JOURNAL_SOURCE:
             current_turn["sources"].append(AgentSource.model_validate(payload))
+        elif type_ == JOURNAL_DRAFT:
+            current_turn["decisions"].append(AgentDecision.model_validate(payload))
         else:
             current_turn["text"] = str((payload or {}).get("text", ""))
-    answered = [t for t in turns if t["text"] is not None and (t["steps"] or t["sources"])]
+    answered = [t for t in turns if t["text"] is not None and (t["steps"] or t["sources"] or t["decisions"])]
     position = 0
     for message in conversation.messages:
         if message.role != "assistant" or position >= len(answered):
@@ -431,5 +437,6 @@ async def attach_to_messages(session: AsyncSession, conversation: Conversation) 
         turn = answered[position]
         if message.content[:2000] == turn["text"]:
             message.steps, message.sources = turn["steps"], turn["sources"]
+            message.decisions = turn["decisions"]
             position += 1
     return conversation

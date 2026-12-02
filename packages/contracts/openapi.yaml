@@ -9179,6 +9179,14 @@ components:
         content: { type: string }
         steps: { type: array, items: { $ref: "#/components/schemas/AgentStep" }, description: "S63-52: the labels of what the turn did, for the answer it gave." }
         sources: { type: array, items: { $ref: "#/components/schemas/AgentSource" }, description: "S63-52: what the answer read, numbered as its `[n]`." }
+        decisions: { type: array, items: { $ref: "#/components/schemas/AgentDecision" }, description: "S63-64: the requests this answer left a draft for; the console shows each under the decision bar." }
+    AgentDecision:
+      type: object
+      required: [work_item, request]
+      description: "A request the assistant left a draft for in a turn (S63-64): ids only."
+      properties:
+        work_item: { type: string }
+        request: { type: string }
     Conversation:
       description: "A conversation with what was said in it; the system message and the tool traffic are not shown."
       allOf:
@@ -13331,7 +13339,7 @@ components:
       required: [door]
       description: Through what the draft came (ADR 0163 point 4).
       properties:
-        door: { type: string, enum: [mcp] }
+        door: { type: string, enum: [mcp, ask], description: "`ask`: a discussion's assistant (S63-64); `mcp`: a client of the door." }
         client:
           type: [string, "null"]
           description: The client — the name of the token it used, or its OAuth client id.

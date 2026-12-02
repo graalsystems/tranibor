@@ -13,6 +13,7 @@ import { REASON_MAX } from "@/lib/activity";
 import { citationsOf, connectLinksOf, type ConnectLink } from "@/lib/assistants";
 import { ConfirmedGesture } from "@/components/confirmed-gesture";
 import { ActionDiff } from "@/components/assistants/action-diff";
+import { DecisionInline } from "@/components/ask/decision-inline";
 import { assistantsApi, streamTurn, type ConversationAction } from "@/lib/assistants-api";
 import { useSession } from "@/lib/session";
 
@@ -243,6 +244,9 @@ export function ConversationView({ id, assistant }: { id: string; assistant?: st
             ) : (
               <Answer text={m.content} session={id} org={org || sessionOrg} last={index === lastAnswer && !busy} />
             )}
+            {(m.decisions ?? []).map((d) => (
+              <DecisionInline key={d.request} itemId={d.work_item} requestId={d.request} />
+            ))}
           </Card>
         ))}
         {pending && (

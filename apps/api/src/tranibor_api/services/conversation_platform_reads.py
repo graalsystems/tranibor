@@ -186,6 +186,12 @@ def _numbered(tool: str, structured: Any) -> int | None:
         turn.name_it(str(structured["key"]))
         title = f"{structured['key']} — {structured.get('title') or ''}".strip(" —")
         return turn.number("work_item", str(structured["work_item"]), title, _path(structured))
+    if tool == "get_pending_decision" and structured.get("request_id"):
+        # The request a draft rests on is evidence too: the draft's note cites it as [n] (S63-64).
+        turn.reached("work_item", str(structured["work_item"]))
+        title = f"{structured['key']} — {structured.get('title') or ''}".strip(" —")
+        link = str(structured.get("decision_url") or "")
+        return turn.number("work_item", str(structured["work_item"]), title, link)
     if tool == "read_artifact" and structured.get("name"):
         turn.reached("work_item", str(structured.get("work_item")))
         version = f"v{structured['version']}" if structured.get("version") is not None else None

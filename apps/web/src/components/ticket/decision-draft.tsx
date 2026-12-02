@@ -9,6 +9,7 @@ import type { DecisionDraft, DecisionDraftVia } from "@/lib/types";
 
 /** Who drafted it, in words: the client (a token's name or an OAuth client), and the agent it acts as. */
 export function draftedVia(via: DecisionDraftVia): string {
+  if (via.door === "ask") return "the assistant of a discussion";
   const client = via.client ? `the client ${via.client}` : "a client";
   return via.agent ? `${client} (external agent ${via.agent})` : client;
 }

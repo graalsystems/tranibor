@@ -1828,6 +1828,14 @@ export type ConversationMessage = {
   steps?: Array<AgentStep>;
   /** S63-52: what the answer read, numbered as its `[n]`. */
   sources?: Array<AgentSource>;
+  /** S63-64: the requests this answer left a draft for; the console shows each under the decision bar. */
+  decisions?: Array<AgentDecision>;
+};
+
+/** A request the assistant left a draft for in a turn (S63-64): ids only. */
+export type AgentDecision = {
+  work_item: string;
+  request: string;
 };
 
 /** A conversation with what was said in it; the system message and the tool traffic are not shown. */
@@ -5900,7 +5908,8 @@ export type DecisionDraft = {
 
 /** Through what the draft came (ADR 0163 point 4). */
 export type DecisionDraftVia = {
-  door: "mcp";
+  /** `ask`: a discussion's assistant (S63-64); `mcp`: a client of the door. */
+  door: "mcp" | "ask";
   /** The client — the name of the token it used, or its OAuth client id. */
   client?: string | null;
   /** The external agent the client embodies, when it is attached to one (ADR 0033). */

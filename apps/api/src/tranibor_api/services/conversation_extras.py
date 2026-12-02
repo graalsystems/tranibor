@@ -29,7 +29,8 @@ class ConversationExtras:
     launches: dict[str, LoopTool] = field(default_factory=dict)
     #: base id -> the documents of it this conversation may read: the person's discussion files (S63-69).
     restrict: dict[str, set[str]] = field(default_factory=dict)
-    #: `propose_item_action` and `save_to_ticket` (S63-62): proposals on the platform's own work items.
+    #: `propose_item_action` and `save_to_ticket` (S63-62): proposals on the platform's own work items;
+    #: `draft_decision` (S63-64) when a request waits for the person.
     platform: dict[str, LoopTool] = field(default_factory=dict)
     #: The door's readers (`platform_*`), in every scope (S63-45), and the focus card of this turn.
     reads: dict[str, LoopTool] = field(default_factory=dict)
@@ -123,10 +124,15 @@ async def conversation_extras(
     from .conversation_launches import offered as offered_launches
 
     extras.launches = await offered_launches(session, record)
+    from .conversation_decision_drafts import offered as offered_drafts
     from .conversation_platform import offered as offered_platform
     from .conversation_work_items import offered as offered_work_item
 
-    extras.platform = {**offered_platform(record), **await offered_work_item(session, record)}
+    extras.platform = {
+        **offered_platform(record),
+        **await offered_work_item(session, record),
+        **await offered_drafts(session, record),
+    }
     from .conversation_origin import bound_project_id, writes_allowed
 
     if not writes_allowed(record) or bound_project_id(record) is not None:
