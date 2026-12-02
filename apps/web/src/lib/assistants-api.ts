@@ -189,7 +189,7 @@ export async function streamTurn(
   input: string,
   handlers: TurnHandlers,
   signal?: AbortSignal,
-  options: { replaceLast?: boolean } = {},
+  options: { replaceLast?: boolean; detach?: boolean } = {},
 ): Promise<void> {
   const response = await fetch(`${API_BASE}/me/conversations/${enc(conversationId)}/messages`, {
     method: "POST",
@@ -201,6 +201,8 @@ export async function streamTurn(
       ...(eventsAsked(handlers).length ? { events: eventsAsked(handlers) } : {}),
       // Retry and Edit last (S63-54): the last exchange is replaced, not added to.
       ...(options.replaceLast ? { replace_last: true } : {}),
+      // The panel's turn outlives the panel (ADR 0154 §4): closing it, or leaving the page, does not stop it.
+      ...(options.detach ? { detach: true } : {}),
     }),
     signal,
   });

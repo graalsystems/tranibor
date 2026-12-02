@@ -41,6 +41,23 @@ export const fr: Messages = {
   "ask.stopped": "Arrêté.", // lang: fr-ok
   "ask.copy": "Copier", // lang: fr-ok
   "ask.copied": "Copié", // lang: fr-ok
+  "ask.fieldLabel": "Demander", // lang: fr-ok
+  "ask.fieldPlaceholder": "Demander…", // lang: fr-ok
+  "ask.fieldShortcut": "Ctrl K", // lang: fr-ok
+  "ask.focusLabel": "À propos de", // lang: fr-ok
+  "ask.focusEverything": "Tout", // lang: fr-ok
+  "ask.focusThisTicket": "Ce ticket", // lang: fr-ok
+  "ask.focusChanged": "Désormais à propos de : {focus}", // lang: fr-ok
+  "ask.continuingToday": "Reprise de la discussion d'aujourd'hui", // lang: fr-ok
+  "ask.continuingYesterday": "Reprise de la discussion d'hier", // lang: fr-ok
+  "ask.continuingEarlier": "Reprise d'une discussion précédente", // lang: fr-ok
+  "ask.panelOpenFailed": "La discussion n'a pas pu être ouverte.", // lang: fr-ok
+  "ask.panelOpening": "Ouverture…", // lang: fr-ok
+  "ask.aboutThisTitle": "Vos discussions à ce sujet", // lang: fr-ok
+  "ask.aboutThisNone": "Aucune pour l'instant. Posez une question pour en ouvrir une.", // lang: fr-ok
+  "ask.aboutThisLoading": "Chargement…", // lang: fr-ok
+  "ask.aboutThisFailed": "La liste n'a pas pu être chargée.", // lang: fr-ok
+  "ask.untitled": "Discussion sans titre", // lang: fr-ok
   "ask.retry": "Réessayer", // lang: fr-ok
   "ask.edit": "Modifier", // lang: fr-ok
   "ask.editSend": "Renvoyer", // lang: fr-ok

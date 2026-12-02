@@ -76,9 +76,18 @@ function Answer({
  * copy, retry, edit the last question, stop, a thumb on every answer, and the box to write in. A turn that
  * another tab or replica runs is followed, or read again every 2 s while the conversation says it is held.
  */
-export function AskThread({ id, conversation }: { id: string; conversation: Conversation | undefined }) {
+export function AskThread({
+  id,
+  conversation,
+  detach = false,
+}: {
+  id: string;
+  conversation: Conversation | undefined;
+  /** The turn survives the client (the side panel closes, the person navigates): ADR 0154 §4. */
+  detach?: boolean;
+}) {
   const { t } = useMessages();
-  const turn = useTurn(id);
+  const turn = useTurn(id, { detach });
   const [editing, setEditing] = useState(false);
   const messages = conversation?.messages ?? [];
   const lastUser = messages.map((m) => m.role).lastIndexOf("user");
