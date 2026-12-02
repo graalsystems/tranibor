@@ -12,8 +12,12 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy import update
 
-from .kits.demo_history import URL, demo_history_opted_in  # noqa: F401 - the fixture `demo`
-from .test_demo_history_run_outputs import _runs, _with_outputs
+from .kits.demo_history import (  # noqa: F401 - the fixture `demo`
+    URL,
+    _runs,
+    _with_outputs,
+    demo_history_opted_in,
+)
 
 pytestmark = pytest.mark.usefixtures("demo")
 

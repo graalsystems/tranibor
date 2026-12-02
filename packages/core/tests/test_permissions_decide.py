@@ -121,7 +121,7 @@ def test_no_rule_anywhere_allows_and_says_so() -> None:
 
 
 def test_the_lists_a_policy_has_compile_into_rules_marked_legacy() -> None:
-    policy = load_preset("team")
+    policy = load_preset("team").model_copy(deep=True)  # the preset is cached: never mutate it
     policy.scope.deny_paths = [".github/workflows/**", "secrets/**"]
     policy.sandbox.deny_commands = ["rm -rf *"]
     compiled = compile_legacy(policy)
@@ -135,7 +135,7 @@ def test_the_lists_a_policy_has_compile_into_rules_marked_legacy() -> None:
 
 
 def test_a_legacy_pattern_the_grammar_cannot_read_is_left_to_its_own_list() -> None:
-    policy = load_preset("team")
+    policy = load_preset("team").model_copy(deep=True)  # the preset is cached: never mutate it
     policy.scope.deny_paths = ["/etc/**", "src/../x"]
     policy.sandbox.deny_commands = []
     assert compile_legacy(policy).deny == []
