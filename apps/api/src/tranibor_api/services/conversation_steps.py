@@ -32,7 +32,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote, urlparse
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import utcnow
 from tranibor_core.redaction import redact
@@ -423,15 +423,17 @@ async def sources_of(session: AsyncSession, conversation_id: str) -> tuple[list[
 
 
 async def attach_to_messages(session: AsyncSession, conversation: Conversation) -> Conversation:
-    """`messages[].steps[]` and `messages[].sources[]`: each completed turn's steps and sources go to the
-    answer that turn gave (matched by its text, which the turn's `response.completed` row keeps)."""
+    """`messages[].steps[]`, `messages[].sources[]` and `messages[].response`: each completed turn's steps,
+    sources and answer number go to the answer that turn gave (matched by its text, which the turn's
+    `response.completed` row keeps). `response` is the number `POST …/feedback` takes."""
     rows = (
         await session.execute(
             select(AgentSessionEvent.type, AgentSessionEvent.payload)
             .where(
                 AgentSessionEvent.session_id == conversation.id,
-                AgentSessionEvent.type.in_(
-                    ["turn.started", JOURNAL_STEP, JOURNAL_SOURCE, "response.completed"]
+                or_(
+                    AgentSessionEvent.type.in_(["turn.started", JOURNAL_STEP, JOURNAL_SOURCE, JOURNAL_REACH]),
+                    AgentSessionEvent.type.like("response.%"),
                 ),
             )
             .order_by(AgentSessionEvent.seq)
@@ -439,25 +441,39 @@ async def attach_to_messages(session: AsyncSession, conversation: Conversation) 
     ).all()
     turns: list[dict[str, Any]] = []
     current_turn: dict[str, Any] | None = None
+    responses = 0
     for type_, payload in rows:
         if type_ == "turn.started":
-            current_turn = {"steps": [], "sources": [], "text": None}
+            current_turn = {"steps": [], "sources": [], "reach": None, "text": None, "response": None}
             turns.append(current_turn)
-        elif current_turn is None:
-            continue
-        elif type_ == JOURNAL_STEP:
+        elif type_ == JOURNAL_STEP and current_turn is not None:
             current_turn["steps"].append(AgentStep.model_validate(payload))
-        elif type_ == JOURNAL_SOURCE:
+        elif type_ == JOURNAL_SOURCE and current_turn is not None:
             current_turn["sources"].append(AgentSource.model_validate(payload))
-        else:
-            current_turn["text"] = str((payload or {}).get("text", ""))
-    answered = [t for t in turns if t["text"] is not None and (t["steps"] or t["sources"])]
+        elif type_ == JOURNAL_REACH and current_turn is not None:
+            current_turn["reach"] = AgentReach.model_validate(payload)
+        elif type_.startswith("response."):
+            responses += 1
+            if type_ == "response.completed" and current_turn is not None:
+                current_turn["text"] = str((payload or {}).get("text", ""))
+                current_turn["response"] = responses
+    answered = [t for t in turns if t["text"] is not None]
     position = 0
     for message in conversation.messages:
-        if message.role != "assistant" or position >= len(answered):
+        if message.role != "assistant":
             continue
-        turn = answered[position]
-        if message.content[:2000] == turn["text"]:
-            message.steps, message.sources = turn["steps"], turn["sources"]
-            position += 1
+        # A turn the person replaced (Retry, Edit last: S63-54) stays in the journal with no answer on screen:
+        # look forward for the turn whose text this is rather than stopping at the one that was cut.
+        found = next(
+            (i for i in range(position, len(answered)) if message.content[:2000] == answered[i]["text"]), None
+        )
+        if found is not None:
+            turn = answered[found]
+            message.steps, message.sources, message.response = (
+                turn["steps"],
+                turn["sources"],
+                turn["response"],
+            )
+            message.reach = turn["reach"]
+            position = found + 1
     return conversation
