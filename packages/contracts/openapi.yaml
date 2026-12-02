@@ -10545,7 +10545,7 @@ components:
       additionalProperties: false
       required: [key, label, count]
       properties:
-        key: { type: string, description: "failed, converting, warnings, no_outline, deprecated, draft, stale, sources_failing, sources_overdue, not_in_eval, …" }
+        key: { type: string, description: "failed, converting, warnings, no_outline, deprecated, draft, stale, near_duplicates, unsigned, sources_failing, sources_overdue, not_in_eval, …" }
         label: { type: string }
         count: { type: integer }
         items: { type: array, items: { $ref: "#/components/schemas/KnowledgeHealthItem" }, maxItems: 50 }

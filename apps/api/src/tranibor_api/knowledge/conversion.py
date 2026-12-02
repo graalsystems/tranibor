@@ -133,6 +133,53 @@ def _checked_answer(stdout: bytes, max_bytes: int) -> dict[str, Any]:
     return {"markdown": markdown, "title": result.get("title"), "warnings": warnings}
 
 
+async def _signature(markdown: str, document_id: str) -> list[int] | None:
+    """The document's MinHash signature (S88-06), in the worker process: CPU-bound, never on the loop.
+    A signature that cannot be computed leaves the document without one; the health report counts it."""
+    from . import offload
+    from .minhash import signature
+
+    try:
+        return await offload.run(signature, markdown)  # type: ignore[no-any-return]
+    except Exception:
+        logger.exception("knowledge.document.signature_failed", document=document_id)
+        return None
+
+
+async def fill_signatures(org: str, base_id: str) -> int:
+    """Signs the ready documents of a base converted before signatures existed; returns how many."""
+    async with session_scope(orgs=[org]) as session:
+        # A JSON column may hold SQL NULL or JSON `null`: both are read back as `None`, so the test is here.
+        missing = [
+            document_id
+            for document_id, value in (
+                await session.execute(
+                    select(KnowledgeDocument.id, KnowledgeDocument.minhash).where(
+                        KnowledgeDocument.knowledge_base_id == base_id, KnowledgeDocument.status == READY
+                    )
+                )
+            ).tuples()
+            if not value
+        ]
+    signed = 0
+    for document_id in missing:
+        async with session_scope(orgs=[org]) as session:
+            document = (
+                await session.execute(
+                    select(KnowledgeDocument)
+                    .options(undefer(KnowledgeDocument.markdown))
+                    .where(KnowledgeDocument.id == document_id)
+                )
+            ).scalar_one_or_none()
+            if document is None or not document.markdown:
+                continue
+            found = await _signature(document.markdown, document_id)
+            if found is not None:
+                document.minhash = found
+                signed += 1
+    return signed
+
+
 async def convert_document(org: str, document_id: str) -> str:
     """Claims one pending document, converts it, records the outcome; returns the final status.
 
@@ -179,8 +226,9 @@ async def convert_document(org: str, document_id: str) -> str:
                 "converted_at": utcnow(),
             },
         )
+        values["minhash"] = await _signature(str(result["markdown"]), document_id)
     except ConversionError as exc:
-        status, values = FAILED, {"error": str(exc), "markdown": None}
+        status, values = FAILED, {"error": str(exc), "markdown": None, "minhash": None}
     async with session_scope(orgs=[org]) as session:
         await session.execute(
             update(KnowledgeDocument)

@@ -3286,7 +3286,7 @@ export type KnowledgeHealthItem = {
 };
 
 export type KnowledgeHealthLine = {
-  /** failed, converting, warnings, no_outline, deprecated, draft, stale, sources_failing, sources_overdue, not_in_eval, … */
+  /** failed, converting, warnings, no_outline, deprecated, draft, stale, near_duplicates, unsigned, sources_failing, sources_overdue, not_in_eval, … */
   key: string;
   label: string;
   count: number;

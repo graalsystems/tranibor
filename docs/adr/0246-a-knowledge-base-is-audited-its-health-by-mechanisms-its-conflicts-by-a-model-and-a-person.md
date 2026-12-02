@@ -60,12 +60,14 @@ Two facts bound the answer:
    duplicates (point 2); the open conflicts (point 7). Each line says what it counts and links to the
    documents. **There is no overall score**: an average hides the dimension that is broken, and the
    platform would be vouching for a number half made of a model's judgements.
-2. **Near duplicates are found by a mechanism.** Each converted document gets a MinHash signature (128
-   permutations over word 5-shingles of its markdown, its OKF header removed), written when the document
-   is converted and stored on the document; candidates are found by locality-sensitive hashing (bands of
-   the signature) and reported when their estimated Jaccard similarity is at least 0.8. Two versions of
-   one policy in one base are the most likely source of contradictions; the report names them first.
-   Documents converted before this ADR get their signature at the next conversion or reindex.
+2. **Near duplicates are found by a mechanism.** Each converted document gets a MinHash signature (256
+   permutations over word 5-shingles of its markdown, accents and case aside, its OKF header removed),
+   written when the document is converted and stored on the document; candidates are found by
+   locality-sensitive hashing (32 bands of 8) and reported when their estimated Jaccard similarity is at
+   least 0.7 — below the 0.8 a lightly edited copy reaches, because the estimate errs by about ±0.03 (at
+   128 permutations, a pair of a true 0.84 was estimated 0.73). Two versions of one policy in one base are
+   the most likely source of contradictions; the report names them first. Documents converted before this
+   ADR get their signature at the next conversion or reindex, and are counted apart until then.
 3. **A base may be indexed without being served by its index** (amends ADR 0051 §5). `knowledge_bases`
    gains `indexed` (boolean): an `index` base is always indexed; a `files` base is indexed when its
    curator turns it on, and is still served as files. Its chunks and embeddings are then built, so the

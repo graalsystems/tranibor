@@ -6982,6 +6982,13 @@
    },
    {
     "default": null,
+    "name": "minhash",
+    "nullable": true,
+    "server_default": null,
+    "type": "Json()"
+   },
+   {
+    "default": null,
     "name": "created_by",
     "nullable": true,
     "server_default": null,

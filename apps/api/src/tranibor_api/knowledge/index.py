@@ -170,7 +170,11 @@ async def index_in_session(session: AsyncSession, document_id: str, embedder: Em
 
 
 async def reindex_base(org: str, base_id: str) -> int:
-    """Rebuilds every ready document of a base (after a switch to `index`, or a new embedder)."""
+    """Rebuilds every ready document of a base (after a switch to `index`, or a new embedder), and signs
+    the documents converted before signatures existed (S88-06)."""
+    from .conversion import fill_signatures
+
+    await fill_signatures(org, base_id)
     async with session_scope(orgs=[org]) as session:
         ids = list(
             (

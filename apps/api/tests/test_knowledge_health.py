@@ -115,6 +115,9 @@ async def test_a_healthy_base_has_every_line_at_zero(client: AsyncClient, admin:
         "deprecated": 0,
         "draft": 0,
         "stale": 0,
+        "near_duplicates": 0,
+        # inserted here without a conversion, so never signed (S88-06)
+        "unsigned": 2,
         "sources_failing": 0,
         "sources_overdue": 0,
         "not_in_eval": 1,
