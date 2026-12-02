@@ -12,7 +12,8 @@ export function initialsOf(name: string): string {
   return (first.charAt(0) + second.charAt(0)).toUpperCase();
 }
 
-/** A stable hue for a name, so an entry without a logo keeps its colour from page to page. */
+/** A stable hue for a name, so an entry without a logo keeps its colour from page to page. At 40% saturation
+ * and 28% lightness, white initials keep a contrast of at least 6:1 on every hue (WCAG AA for small text). */
 export function hueOf(name: string): number {
   let hash = 0;
   for (const char of name) hash = (hash * 31 + char.charCodeAt(0)) % 360;
@@ -54,7 +55,7 @@ export function VendorLogo({ name, src, size = 40 }: { name: string; src?: strin
     <span
       aria-hidden
       className="inline-flex shrink-0 items-center justify-center rounded-md text-xs font-semibold text-white"
-      style={{ ...box, backgroundColor: `hsl(${hueOf(name)} 45% 42%)` }}
+      style={{ ...box, backgroundColor: `hsl(${hueOf(name)} 40% 28%)` }}
       data-testid="vendor-initials"
     >
       {initialsOf(name)}
