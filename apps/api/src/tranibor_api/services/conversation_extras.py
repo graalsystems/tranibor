@@ -127,6 +127,13 @@ async def conversation_extras(
     from .conversation_work_items import offered as offered_work_item
 
     extras.platform = {**offered_platform(record), **await offered_work_item(session, record)}
+    from .conversation_origin import bound_project_id, writes_allowed
+
+    if not writes_allowed(record) or bound_project_id(record) is not None:
+        # A project-bound discussion offers no task either: `run_task` starts work as the person, whole.
+        # S63-48: a discussion opened with a read-only token proposes nothing on the platform.
+        extras.tasks, extras.launches, extras.platform = {}, {}, {}
+    # The readers stay: they change nothing, and they read through `person_of`, so the origin narrows them.
     from . import conversation_platform_reads as reads
 
     extras.reads, extras.titles = await reads.offered_with_titles(session, record)
