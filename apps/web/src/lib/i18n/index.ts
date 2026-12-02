@@ -4,7 +4,7 @@
  * (`tranibor.locale`), else the browser's language (`fr*` is French), else English. The server and
  * the first client render are English (no hydration mismatch); the stored choice applies right after.
  */
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { storedName } from "../stored-names";
 import { en, type MessageKey, type Messages } from "./en";
 import { fr } from "./fr";
@@ -67,6 +67,10 @@ export function useMessages(): {
   setLocale: (locale: Locale) => void;
 } {
   const locale = useSyncExternalStore<Locale>(subscribe, detectLocale, () => "en");
+  // The page says which language it is in (screen readers, hyphenation), once the stored choice applies.
+  useEffect(() => {
+    document.documentElement.lang = locale;
+  }, [locale]);
   const t = useCallback((key: MessageKey, values?: Record<string, string | number>) => translate(locale, key, values), [locale]);
   return { locale, t, setLocale };
 }

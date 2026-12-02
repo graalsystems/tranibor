@@ -142,7 +142,15 @@ def start_turn(
             await run.publish(f"response.{answer.status}", answer.model_dump_json(), last=True)
         except ApiError as refused:
             await run.publish(
-                "error", json.dumps({"status": refused.status_code, "detail": refused.detail}), last=True
+                "error",
+                json.dumps(
+                    {
+                        "status": refused.status_code,
+                        "detail": refused.detail,
+                        **({"code": refused.extra["code"]} if refused.extra.get("code") else {}),
+                    }
+                ),
+                last=True,
             )
         except asyncio.CancelledError:
             # A cancelled turn settles `failed` / `cancelled` in `converse`; this is the task itself ending.

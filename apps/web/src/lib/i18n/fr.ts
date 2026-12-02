@@ -60,6 +60,25 @@ export const fr: Messages = {
   "ask.sourceN": "Source n° {n}", // lang: fr-ok
   "ask.failed": "L'assistant n'a pas pu répondre.", // lang: fr-ok
   "ask.turnFailed": "La réponse n'a pas pu aboutir.", // lang: fr-ok
+  "ask.error.budget_exceeded": "L'enveloppe mensuelle de cet assistant est épuisée. Demandez à un administrateur de la relever, ou réessayez le mois prochain.", // lang: fr-ok
+  "ask.error.budget_exhausted": "L'enveloppe mensuelle de cet assistant est épuisée : la question n'a pas été lancée. Demandez à un administrateur de la relever, ou réessayez le mois prochain.", // lang: fr-ok
+  "ask.error.model_error": "L'assistant n'a pas pu terminer cette réponse. Réessayez dans un instant ; si cela continue, prévenez un administrateur.", // lang: fr-ok
+  "ask.error.max_turns": "L'assistant s'est arrêté avant d'avoir une réponse : la question demandait trop d'étapes. Posez une question plus précise.", // lang: fr-ok
+  "ask.error.tool_calls_exceeded": "L'assistant a atteint le nombre de recherches permis pour une question. Posez une question plus précise, ou scindez-la en deux.", // lang: fr-ok
+  "ask.error.cancelled": "La réponse a été arrêtée. Renvoyez la question si vous la voulez toujours.", // lang: fr-ok
+  "ask.error.no_assistant_available": "Aucun assistant n'est disponible pour vous pour l'instant. Demandez à un administrateur d'en installer ou d'en ouvrir un.", // lang: fr-ok
+  "ask.error.assistant_unavailable": "Cet assistant est arrêté ou pas prêt, par exemple parce qu'un administrateur l'a arrêté. Votre discussion est conservée ; voyez avec un administrateur, puis réessayez.", // lang: fr-ok
+  "ask.error.turn_limit_reached": "Cette discussion a atteint sa longueur maximale. Ouvrez une nouvelle discussion pour continuer.", // lang: fr-ok
+  "ask.error.turn_running": "Une réponse est déjà en cours dans cette discussion. Attendez qu'elle se termine, ou arrêtez-la.", // lang: fr-ok
+  "ask.error.turn_on_another_replica": "Cette réponse est en cours d'écriture sur un autre serveur : elle ne peut pas s'afficher en direct. Elle apparaîtra ici dès qu'elle sera terminée.", // lang: fr-ok
+  "ask.error.network_lost": "La connexion a été perdue. Vérifiez votre réseau et renvoyez la question.", // lang: fr-ok
+  "ask.error.tool_failed": "Cette recherche a échoué, ou une source n'a pas pu être lue. La réponse peut être incomplète : dites-le si cela compte, ou réessayez.", // lang: fr-ok
+  "ask.error.unknown": "Un problème est survenu et la réponse n'a pas pu aboutir. Réessayez ; si cela continue, prévenez un administrateur.", // lang: fr-ok
+  "ask.prepareMessage": "Prépare ma réponse pour {key}", // lang: fr-ok
+  "account.language": "Langue", // lang: fr-ok
+  "account.languageEn": "English", // lang: fr-ok
+  "account.languageFr": "Français", // lang: fr-ok
+  "ask.decisionDraftKept": "Le brouillon n'a pas pu être écarté.", // lang: fr-ok
   "ask.following": "Une réponse arrive…", // lang: fr-ok
   "ask.proposalWrite": "Je voudrais faire une modification", // lang: fr-ok
   "ask.proposalStart": "Je voudrais lancer un travail", // lang: fr-ok

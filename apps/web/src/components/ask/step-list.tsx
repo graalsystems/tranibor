@@ -3,6 +3,7 @@
 
 import { Check, Loader2, X } from "lucide-react";
 import type { AgentStep } from "@/lib/assistants-api";
+import { askErrorKey } from "@/lib/ask-errors";
 import { serviceName } from "@/lib/assistants";
 import { useMessages } from "@/lib/i18n";
 
@@ -40,6 +41,7 @@ function Lines({ steps }: { steps: readonly AgentStep[] }) {
             <Loader2 size={12} className="motion-safe:animate-spin" aria-label={t("ask.stepRunning")} />
           )}
           <span>{step.connector ? t("ask.stepNotConnected", { name: serviceName(step.connector) }) : step.label}</span>
+          {step.state === "failed" && !step.connector && <span>{t(askErrorKey("tool_failed"))}</span>}
         </li>
       ))}
     </ul>

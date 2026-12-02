@@ -141,14 +141,18 @@ async def send_my_conversation_message(
     )
     if body.replace_last:
         if is_running(conversation_id):
-            raise conflict(f"a turn of conversation {conversation_id} is already running")
+            raise conflict(
+                f"a turn of conversation {conversation_id} is already running", extra={"code": "turn_running"}
+            )
         await replace_last_turn(session, record)
     if not body.stream and not body.detach:
         return await with_signals(session, await converse(session, record, text))
     # What a turn refuses first is refused before anything starts (409, not an event).
     refuse_if_not_allowed(record)
     if is_running(conversation_id):
-        raise conflict(f"a turn of conversation {conversation_id} is already running")
+        raise conflict(
+            f"a turn of conversation {conversation_id} is already running", extra={"code": "turn_running"}
+        )
     await release_connection(session)  # the turn reads the conversation from a session of its own
     run = start_turn(principal, conversation_id, text, body.events)
     if body.stream:
@@ -164,7 +168,12 @@ async def _answered(run: TurnRun) -> AgentResponse:
     name, data = run.events[-1]
     if name == "error":
         detail = json.loads(data)
-        raise ApiError(int(detail["status"]), "Turn refused", str(detail["detail"]))
+        raise ApiError(
+            int(detail["status"]),
+            "Turn refused",
+            str(detail["detail"]),
+            extra={"code": detail["code"]} if detail.get("code") else None,
+        )
     return AgentResponse.model_validate_json(data)
 
 
@@ -202,7 +211,8 @@ async def follow_my_conversation_turn(
     lease = aware(record.turn_lease_until)
     if lease is not None and lease > utcnow():
         raise conflict(
-            f"the turn of conversation {conversation_id} runs on another replica: not followable here"
+            f"the turn of conversation {conversation_id} runs on another replica: not followable here",
+            extra={"code": "turn_on_another_replica"},
         )
     return EventSourceResponse(_settled(await _latest_answer(session, record), after))
 

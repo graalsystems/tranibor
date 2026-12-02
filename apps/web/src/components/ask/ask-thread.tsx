@@ -102,7 +102,7 @@ export function AskThread({ id, conversation }: { id: string; conversation: Conv
 
   function prepare(key: string) {
     pin();
-    void turn.send(`Prepare my answer for ${key}`);
+    void turn.send(t("ask.prepareMessage", { key }));
   }
 
   function retry(text: string) {

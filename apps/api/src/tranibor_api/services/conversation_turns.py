@@ -97,10 +97,13 @@ def refuse_if_not_allowed(record: AgentSessionRecord, now: datetime | None = Non
             409,
             "Turn limit reached",
             f"the conversation took its {turn_limit(record)} turns: open a new one",
+            extra={"code": "turn_limit_reached"},
         )
     lease = aware(record.turn_lease_until)
     if lease is not None and lease > (now or utcnow()):
-        raise conflict(f"a turn of conversation {record.id} is already running")
+        raise conflict(
+            f"a turn of conversation {record.id} is already running", extra={"code": "turn_running"}
+        )
 
 
 async def replace_last_turn(session: AsyncSession, record: AgentSessionRecord) -> None:
@@ -118,7 +121,7 @@ async def replace_last_turn(session: AsyncSession, record: AgentSessionRecord) -
     ).scalar_one()
     lease = aware(row.turn_lease_until)
     if lease is not None and lease > utcnow():
-        raise conflict(f"a turn of conversation {row.id} is already running")
+        raise conflict(f"a turn of conversation {row.id} is already running", extra={"code": "turn_running"})
     said = list(row.messages or [])
     last = next(
         (i for i in range(len(said) - 1, -1, -1) if said[i].get("role") == "user" and not is_quoted(said[i])),

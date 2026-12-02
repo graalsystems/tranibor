@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { ThemePicker } from "@/components/theme-picker";
+import { LOCALES, useMessages, type Locale } from "@/lib/i18n";
 import type { MeDto } from "@/lib/types";
 
 /** The name a person is shown under: their name, else their address. */
@@ -27,6 +28,7 @@ const ITEM =
  */
 export function AccountMenu({ me, onSignOut }: { me: MeDto; onSignOut: () => void }) {
   const pathname = usePathname();
+  const { t, locale, setLocale } = useMessages();
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const root = useRef<HTMLDivElement>(null);
@@ -110,6 +112,26 @@ export function AccountMenu({ me, onSignOut }: { me: MeDto; onSignOut: () => voi
           <div className="border-t border-line px-2 py-2">
             <p className="mb-1 text-xs text-ink-muted">Theme</p>
             <ThemePicker />
+          </div>
+          <div className="border-t border-line px-2 py-2">
+            <p id={`${panelId}-language`} className="mb-1 text-xs text-ink-muted">
+              {t("account.language")}
+            </p>
+            <div role="radiogroup" aria-labelledby={`${panelId}-language`} className="flex gap-1">
+              {LOCALES.map((choice: Locale) => (
+                <button
+                  key={choice}
+                  type="button"
+                  role="radio"
+                  aria-checked={locale === choice}
+                  lang={choice}
+                  onClick={() => setLocale(choice)}
+                  className="min-h-8 rounded border border-line px-2 text-[13px] text-ink hover:bg-surface-muted aria-checked:bg-surface-muted aria-checked:font-medium pointer-coarse:min-h-11"
+                >
+                  {t(choice === "fr" ? "account.languageFr" : "account.languageEn")}
+                </button>
+              ))}
+            </div>
           </div>
           <div className="border-t border-line pt-1.5">
             <button type="button" onClick={onSignOut} className={ITEM}>
