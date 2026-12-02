@@ -9198,6 +9198,14 @@ components:
         sources: { type: array, items: { $ref: "#/components/schemas/AgentSource" }, description: "S63-52: what the answer read, numbered as its `[n]`." }
         response: { type: [integer, "null"], description: "S63-54: the 1-based position of this answer among all the answers of the conversation, the `response` a thumb names (a replaced turn keeps its number)." }
         reach: { oneOf: [{ $ref: "#/components/schemas/AgentReach" }, { type: "null" }], description: "S63-54: what that turn read, counted by the server, for the line `Searched: 3 projects, 5 bases`; null when unknown." }
+        decisions: { type: array, items: { $ref: "#/components/schemas/AgentDecision" }, description: "S63-64: the requests this answer left a draft for; the console shows each under the decision bar." }
+    AgentDecision:
+      type: object
+      required: [work_item, request]
+      description: "A request the assistant left a draft for in a turn (S63-64): ids only."
+      properties:
+        work_item: { type: string }
+        request: { type: string }
     Conversation:
       description: "A conversation with what was said in it; the system message and the tool traffic are not shown."
       allOf:
@@ -13358,7 +13366,7 @@ components:
       required: [door]
       description: Through what the draft came (ADR 0163 point 4).
       properties:
-        door: { type: string, enum: [mcp] }
+        door: { type: string, enum: [mcp, ask], description: "`ask`: a discussion's assistant (S63-64); `mcp`: a client of the door." }
         client:
           type: [string, "null"]
           description: The client — the name of the token it used, or its OAuth client id.
