@@ -4698,7 +4698,7 @@ paths:
     patch:
       tags: [agents]
       operationId: updateMyConversation
-      description: "S63-55: renames the caller's discussion or pins it. Theirs alone (404 otherwise); it does not move the discussion's last activity."
+      description: "S63-55: renames the caller's discussion or pins it; S91-15: sets its reasoning effort (ADR 0255) from the next turn on, null going back to the agent version's (set only when the field is present). Theirs alone (404 otherwise); it does not move the discussion's last activity."
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/ConversationUpdate" } } }
@@ -7183,6 +7183,18 @@ paths:
         content: { application/json: { schema: { type: object, required: [paths, justification], properties: { paths: { type: array, items: { type: string } }, justification: { type: string } } } } }
       responses:
         "200": { description: Decision, content: { application/json: { schema: { $ref: "#/components/schemas/ScopeChangeDecision" } } } }
+  /internal/runs/{id}/capability:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [internal]
+      security: [{ runToken: [] }]
+      operationId: postRunCapability
+      description: An agent asks for a capability it lacks (ADR 0256). Granted for the run, pending (a person decides) or refused; a path is a scope change.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CapabilityRequest" } } }
+      responses:
+        "200": { description: Decision, content: { application/json: { schema: { $ref: "#/components/schemas/CapabilityDecision" } } } }
   /internal/runs/{id}/question:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     post:
@@ -9593,6 +9605,7 @@ components:
       properties:
         title: { type: string, minLength: 1, maxLength: 200 }
         pinned: { type: boolean }
+        effort: { oneOf: [{ $ref: "#/components/schemas/Effort" }, { type: "null" }], description: "ADR 0255: the conversation's reasoning effort, from the next turn on; null: the agent version's; left out: unchanged" }
     ConversationMessage:
       type: object
       required: [role, content]

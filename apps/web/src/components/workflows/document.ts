@@ -62,7 +62,7 @@ export function describeActor(actor: WorkflowActor): string {
       return `decision \`${String(a.role)}\` by ${String(a.model ?? DEFAULT_DECISION_MODEL)}, ${count} question${count === 1 ? "" : "s"}`;
     }
     case "agent":
-      return `agent ${a.agent ? `\`${String(a.agent)}\`` : "(playbook)"}, role ${String(a.role)}`;
+      return `agent ${a.agent ? `\`${String(a.agent)}\`` : "(playbook)"}, role ${String(a.role)}${a.effort ? `, effort ${String(a.effort)}` : ""}`;
     case "human":
       return `people of @${String(a.group)}${a.sla_hours ? `, within ${String(a.sla_hours)} h` : ""}`;
     case "job":

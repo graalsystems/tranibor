@@ -4,7 +4,7 @@
 Nullable: an entry that names none runs through the organisation's gateway as before.
 
 Revision ID: 9b4e6d2a8c15
-Revises: 7c1d3e5f9a24
+Revises: 9e2b4d6f8a13
 Create Date: 2026-12-02 19:00:00+00:00
 """
 
@@ -16,7 +16,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "9b4e6d2a8c15"
-down_revision: str | None = "7c1d3e5f9a24"
+down_revision: str | None = "9e2b4d6f8a13"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

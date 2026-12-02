@@ -26,6 +26,8 @@ export const en = {
   "ask.title": "Ask",
   "ask.placeholder": "Ask anything…",
   "ask.send": "Send",
+  "ask.effort": "Reasoning effort",
+  "ask.effortAgents": "Default",
   "ask.newDiscussion": "New discussion",
   "ask.thinking": "Thinking…",
   "ask.empty":

@@ -1911,6 +1911,8 @@ export type ConversationSummary = {
 export type ConversationUpdate = {
   title?: string;
   pinned?: boolean;
+  /** ADR 0255: the conversation's reasoning effort, from the next turn on; null: the agent version's; left out: unchanged */
+  effort?: Effort | null;
 };
 
 export type ConversationMessage = {
@@ -7832,6 +7834,7 @@ export interface Operations {
 } };
   postDecision: { method: "POST"; path: "/work-items/{id}/decisions"; body: DecisionRequest; response: HumanRequest };
   postFindingAction: { method: "POST"; path: "/findings/{id}/actions"; body: FindingAction; response: FindingRecord };
+  postRunCapability: { method: "POST"; path: "/internal/runs/{id}/capability"; body: CapabilityRequest; response: CapabilityDecision };
   postRunEgressToken: { method: "POST"; path: "/internal/runs/{id}/egress-token"; body: never; response: EgressToken };
   postRunEvents: { method: "POST"; path: "/internal/runs/{id}/events"; body: {
   events: Array<RunEventIn>;

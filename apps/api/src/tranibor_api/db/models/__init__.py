@@ -57,6 +57,7 @@ from .assistants import (
     ConversationSource,
 )
 from .audit import AuditChainHead, AuditCheckpoint, AuditExportCursor, AuditLog, NetworkDecision
+from .capabilities import RunCapabilityGrant
 from .connectors import (
     ConnectorOperation,
     GitHubAppRegistration,
@@ -301,6 +302,7 @@ __all__ = [
     "Release",
     "RemoteCredential",
     "Run",
+    "RunCapabilityGrant",
     "RunEvent",
     "SamlConsumedAssertion",
     "Skill",
