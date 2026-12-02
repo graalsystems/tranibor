@@ -30,7 +30,7 @@ import {
 } from "@/lib/a-decider";
 import { api } from "@/lib/api";
 import { relative } from "@/lib/format";
-import { FAMILY_LABEL } from "@/lib/egress";
+import { familyLabel } from "@/lib/egress";
 import { useMessages } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 
@@ -278,7 +278,7 @@ export function InboxView({
                     {rule.host}
                   </span>
                   <Badge tone="neutral">
-                    {rule.used_by.map((f) => FAMILY_LABEL[f]).join(", ")}
+                    {rule.used_by.map((f) => familyLabel(f)).join(", ")}
                   </Badge>
                   <span className="text-xs text-ink-muted">
                     {rule.reason ? `${rule.reason} · ` : ""}

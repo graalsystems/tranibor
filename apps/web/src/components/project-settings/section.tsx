@@ -4,6 +4,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { ErrorNote, Heading, Lead } from "@/components/ui";
+import { useMessages } from "@/lib/i18n";
 
 /** One section of the settings page: an anchor, a heading, one sentence of what it is for. */
 export function SettingsSection({
@@ -18,7 +19,12 @@ export function SettingsSection({
   children: ReactNode;
 }) {
   return (
-    <section id={id} aria-labelledby={`${id}-titre`} className="scroll-mt-4 space-y-3" data-testid={`section-${id}`}>
+    <section
+      id={id}
+      aria-labelledby={`${id}-titre`}
+      className="scroll-mt-4 space-y-3"
+      data-testid={`section-${id}`}
+    >
       <div className="space-y-1">
         <Heading as="h2" size="md" id={`${id}-titre`}>
           {title}
@@ -36,17 +42,25 @@ export function SettingsSection({
  */
 export function useSectionWrites(slug: string) {
   const queryClient = useQueryClient();
+  const { t } = useMessages();
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  async function faire(action: () => Promise<unknown>, succes: string, keys: string[]) {
+  async function faire(
+    action: () => Promise<unknown>,
+    succes: string,
+    keys: string[],
+  ) {
     setError(null);
     setMessage(null);
     try {
       await action();
       setMessage(succes);
-      for (const key of keys) void queryClient.invalidateQueries({ queryKey: [key, slug] });
+      for (const key of keys)
+        void queryClient.invalidateQueries({ queryKey: [key, slug] });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "refused");
+      setError(
+        cause instanceof Error ? cause.message : t("project.section.refused"),
+      );
     }
   }
   const notice = (

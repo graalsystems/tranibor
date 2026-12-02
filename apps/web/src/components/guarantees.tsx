@@ -4,6 +4,7 @@
 import { Card, Empty } from "@/components/ui";
 import type { RunEventDto } from "@/lib/types";
 import { Provenance } from "@/components/provenance";
+import { useMessages } from "@/lib/i18n";
 
 export type Verdict = {
   name: string;
@@ -24,7 +25,9 @@ export function verdictsDe(events: RunEventDto[]): Verdict[] {
         passed: Boolean(p.passed),
         pending: Boolean(p.pending),
         detail: String(p.detail ?? ""),
-        annotations: Array.isArray(p.annotations) ? p.annotations.map(String) : [],
+        annotations: Array.isArray(p.annotations)
+          ? p.annotations.map(String)
+          : [],
       };
     });
 }
@@ -40,36 +43,66 @@ export function verdictsDe(events: RunEventDto[]): Verdict[] {
  */
 export function Guarantees({ events }: { events: RunEventDto[] }) {
   const verdicts = verdictsDe(events);
+  const { t } = useMessages();
   const refusees = verdicts.filter((v) => !v.passed && !v.pending).length;
   return (
     <Card
-      title="Gates"
+      title={t("partsA.gates.title")}
       action={
         <span className="flex items-center gap-3 text-xs text-ink-muted">
-          {verdicts.length === 0 ? "—" : `${verdicts.length} evaluated · ${refusees} refused`}
+          {verdicts.length === 0
+            ? "—"
+            : t("partsA.gates.summary", {
+                count: verdicts.length,
+                refused: refusees,
+              })}
           <Provenance de="observed" />
         </span>
       }
     >
       {verdicts.length === 0 ? (
-        <Empty>No gate evaluated on this run (the transition declares none, or the stage did not complete).</Empty>
+        <Empty>{t("partsA.gates.empty")}</Empty>
       ) : (
         <ul className="space-y-2">
           {[...verdicts]
-            .sort((a, b) => Number(a.passed || a.pending) - Number(b.passed || b.pending))
+            .sort(
+              (a, b) =>
+                Number(a.passed || a.pending) - Number(b.passed || b.pending),
+            )
             .map((verdict, index) => (
-              <li key={`${verdict.name}-${index}`} className="flex items-start gap-3 text-sm">
+              <li
+                key={`${verdict.name}-${index}`}
+                className="flex items-start gap-3 text-sm"
+              >
                 <span
-                  aria-label={verdict.pending ? "Pending" : verdict.passed ? "Passed" : "Refused"}
-                  className={verdict.pending ? "text-warn" : verdict.passed ? "text-ok" : "text-danger"}
+                  aria-label={
+                    verdict.pending
+                      ? t("partsA.gates.pending")
+                      : verdict.passed
+                        ? t("partsA.gates.passed")
+                        : t("partsA.gates.refused")
+                  }
+                  className={
+                    verdict.pending
+                      ? "text-warn"
+                      : verdict.passed
+                        ? "text-ok"
+                        : "text-danger"
+                  }
                 >
                   {verdict.pending ? "…" : verdict.passed ? "✓" : "✗"}
                 </span>
                 <span>
                   <span className="font-mono text-xs">{verdict.name}</span>
-                  {verdict.detail && <span className="block text-xs text-ink-muted">{verdict.detail}</span>}
+                  {verdict.detail && (
+                    <span className="block text-xs text-ink-muted">
+                      {verdict.detail}
+                    </span>
+                  )}
                   {(verdict.annotations ?? []).length > 0 && (
-                    <span className="block text-xs text-ink-muted">{verdict.annotations?.join(" · ")}</span>
+                    <span className="block text-xs text-ink-muted">
+                      {verdict.annotations?.join(" · ")}
+                    </span>
                   )}
                 </span>
               </li>

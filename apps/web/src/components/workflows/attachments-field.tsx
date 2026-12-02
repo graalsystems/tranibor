@@ -4,7 +4,13 @@
 import { useState } from "react";
 import { Button } from "@/components/ui";
 import { humanSize } from "@/lib/artifacts";
-import { type AttachmentRule, acceptAttribute, acceptedSentence, fileRefusal } from "@/lib/attachments";
+import { useMessages } from "@/lib/i18n";
+import {
+  type AttachmentRule,
+  acceptAttribute,
+  acceptedSentence,
+  fileRefusal,
+} from "@/lib/attachments";
 
 /**
  * The files a person hands with a work item (ADR 0201): a drop zone that states what the workflow
@@ -15,7 +21,7 @@ export function AttachmentsField({
   files,
   onChange,
   disabled,
-  label = "Files",
+  label,
 }: {
   rule: AttachmentRule;
   files: File[];
@@ -23,6 +29,7 @@ export function AttachmentsField({
   disabled?: boolean;
   label?: string;
 }) {
+  const { t } = useMessages();
   const [refusals, setRefusals] = useState<string[]>([]);
 
   function consider(given: File[]) {
@@ -31,8 +38,16 @@ export function AttachmentsField({
     for (const file of given) {
       const why = fileRefusal(file.name, file.size, rule);
       if (why) refused.push(why);
-      else if (!next.some((kept) => kept.name === file.name && kept.size === file.size)) {
-        if (next.length >= rule.max) refused.push(`${file.name}: at most ${rule.max} files`);
+      else if (
+        !next.some((kept) => kept.name === file.name && kept.size === file.size)
+      ) {
+        if (next.length >= rule.max)
+          refused.push(
+            t("workflow.attachments.atMost", {
+              name: file.name,
+              max: rule.max,
+            }),
+          );
         else next.push(file);
       }
     }
@@ -52,14 +67,14 @@ export function AttachmentsField({
           if (!disabled) consider(Array.from(event.dataTransfer.files));
         }}
         role="group"
-        aria-label="Drop zone for files"
+        aria-label={t("workflow.attachments.dropZone")}
         data-testid="attachments-dropzone"
       >
-        <p className="text-ink-muted">Drop files here, or choose them.</p>
+        <p className="text-ink-muted">{t("workflow.attachments.drop")}</p>
         <input
           type="file"
           multiple
-          aria-label={label}
+          aria-label={label ?? t("workflow.attachments.files")}
           accept={acceptAttribute(rule)}
           disabled={disabled}
           className="text-xs"
@@ -76,7 +91,10 @@ export function AttachmentsField({
       {files.length > 0 && (
         <ul className="space-y-1 text-xs" data-testid="attachments-chosen">
           {files.map((file) => (
-            <li key={`${file.name}:${file.size}`} className="flex items-center gap-2">
+            <li
+              key={`${file.name}:${file.size}`}
+              className="flex items-center gap-2"
+            >
               <span className="break-all font-mono" data-verbatim>
                 {file.name}
               </span>
@@ -85,17 +103,28 @@ export function AttachmentsField({
                 size="sm"
                 type="button"
                 disabled={disabled}
-                aria-label={`Remove ${file.name}`}
+                aria-label={t("workflow.attachments.removeLabel", {
+                  name: file.name,
+                })}
                 onClick={() => onChange(files.filter((kept) => kept !== file))}
               >
-                Remove
+                {t("workflow.attachments.remove")}
               </Button>
             </li>
           ))}
         </ul>
       )}
       <p className="text-xs text-ink-muted" data-testid="attachments-count">
-        {files.length} of {rule.min > 0 ? `${rule.min} required` : "none required"}, {rule.max} at most
+        {rule.min > 0
+          ? t("workflow.attachments.countRequired", {
+              count: files.length,
+              min: rule.min,
+              max: rule.max,
+            })
+          : t("workflow.attachments.countNoneRequired", {
+              count: files.length,
+              max: rule.max,
+            })}
       </p>
       {refusals.map((why) => (
         <p key={why} className="text-xs text-danger" role="alert">

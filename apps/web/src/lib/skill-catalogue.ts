@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /** The skills catalogue as the console reads it (ADR 0065): filters, and the words that explain an entry. */
 import { matchesText, toggled, type CatalogueFilters } from "@/lib/catalogue";
+import { tl } from "@/lib/i18n";
 import type { SkillCatalogueEntry } from "@/lib/types";
 
 export function filterSkillEntries(entries: SkillCatalogueEntry[], filters: CatalogueFilters): SkillCatalogueEntry[] {
@@ -18,33 +19,41 @@ export function filterSkillEntries(entries: SkillCatalogueEntry[], filters: Cata
 export function installAction(entry: SkillCatalogueEntry): { label: string; disabled: boolean } {
   switch (entry.state) {
     case "installed":
-      return { label: "Installed", disabled: true };
+      return { label: tl("lib.skillCatalogue.installed"), disabled: true };
     case "pending_review":
-      return { label: "Waiting for review", disabled: true };
+      return { label: tl("lib.skillCatalogue.pendingReview"), disabled: true };
     case "blocked":
-      return { label: "Install", disabled: true };
+      return { label: tl("lib.skillCatalogue.install"), disabled: true };
     case "update":
-      return { label: "Update", disabled: false };
+      return { label: tl("lib.skillCatalogue.update"), disabled: false };
     default:
-      return { label: "Install", disabled: false };
+      return { label: tl("lib.skillCatalogue.install"), disabled: false };
   }
 }
 
 /** What the person is told before confirming: what they take on, in the order that matters. */
 export function confirmationLines(entry: SkillCatalogueEntry): string[] {
   const lines = [
-    `${entry.files} ${entry.files === 1 ? "file" : "files"}, ${(entry.bytes / 1024).toFixed(1)} KiB, from ${entry.repo.replace("https://github.com/", "")} at commit ${entry.sha.slice(0, 12)}.`,
+    tl(entry.files === 1 ? "lib.skillCatalogue.files.one" : "lib.skillCatalogue.files.many", {
+      n: entry.files,
+      size: (entry.bytes / 1024).toFixed(1),
+      repo: entry.repo.replace("https://github.com/", ""),
+      sha: entry.sha.slice(0, 12),
+    }),
+    // "Licence" is the same word in English and French.
     `Licence ${entry.licence} (${entry.licence_class}).`,
     entry.findings_count === 0
-      ? "The scan found nothing."
-      : `The scan found ${entry.findings_count} ${entry.findings_count === 1 ? "thing" : "things"} a reviewer should read.`,
+      ? tl("lib.skillCatalogue.scanClean")
+      : tl(entry.findings_count === 1 ? "lib.skillCatalogue.scanFound.one" : "lib.skillCatalogue.scanFound.many", {
+          n: entry.findings_count,
+        }),
   ];
   if (entry.licence_class === "copyleft") {
-    lines.push("A copyleft licence: the files are fetched from the repository, not shipped in the image.");
+    lines.push(tl("lib.skillCatalogue.copyleft"));
   }
   if (entry.risk === "high") {
-    lines.push("High risk: a second administrator will have to approve it before an agent can carry it.");
+    lines.push(tl("lib.skillCatalogue.highRisk"));
   }
-  if (entry.delivery === "git") lines.push("Fetched from GitHub at install, at this exact commit.");
+  if (entry.delivery === "git") lines.push(tl("lib.skillCatalogue.fetchedFromGit"));
   return lines;
 }
