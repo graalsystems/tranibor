@@ -256,6 +256,7 @@ class GatewayModelDto(Dto):
     model_name: str
     litellm_model: str
     provider: str = ""
+    provider_name: str | None = None
     input_cost_per_1k: float | None = None
     output_cost_per_1k: float | None = None
     input_audio_cost_per_1k: float | None = None
@@ -361,6 +362,8 @@ class ModelCatalogueEntry(Dto):
     display_name: str
     source: Literal["gateway", "manual"]
     enabled: bool
+    #: The declared provider that serves the model (ADR 0258 §5); null: no provider chosen yet.
+    provider_name: str | None = None
     allowed_roles: list[str] = Field(default_factory=list)
     usages: list[Usage] = Field(default_factory=list)
     price_override: PriceOverride | None = None
@@ -380,6 +383,7 @@ class ModelCatalogueEntryCreate(Dto):
     model_name: str = Field(min_length=1, max_length=200)
     display_name: str | None = Field(default=None, max_length=200)
     enabled: bool = True
+    provider_name: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9-]{1,39}$")
     allowed_roles: list[str] = Field(default_factory=list)
     usages: list[Usage] = Field(default_factory=_agent_usage)
     price_override: PriceOverride | None = None
@@ -457,6 +461,7 @@ class UsableModel(Dto):
     model_name: str
     display_name: str
     provider: str = ""
+    provider_name: str | None = None
     input_cost_per_1k: float | None = None
     output_cost_per_1k: float | None = None
     priced_by: Literal["gateway", "override", "none"] = "none"
