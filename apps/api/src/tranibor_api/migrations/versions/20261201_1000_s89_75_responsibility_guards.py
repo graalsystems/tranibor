@@ -30,7 +30,7 @@ The downgrade drops the trigger and its function, gives `UPDATE` and `TRUNCATE` 
 puts the first revision's append policy back and drops the two checks.
 
 Revision ID: 183e4ef669ae
-Revises: c39d67392660
+Revises: a94429786f37
 Create Date: 2026-12-01 10:00:00+00:00
 """
 
@@ -41,7 +41,7 @@ from collections.abc import Sequence
 from alembic import op
 
 revision: str = "183e4ef669ae"
-down_revision: str | None = "c39d67392660"
+down_revision: str | None = "a94429786f37"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
