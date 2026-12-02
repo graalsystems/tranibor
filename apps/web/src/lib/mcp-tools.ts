@@ -5,8 +5,15 @@
  * written. Every place that shows a server's tools says so with this one helper (S51-07).
  */
 import type { AgentToolGrant } from "@tranibor/contracts/api";
+import { tl } from "./i18n";
 
+/** In English: `noToolLabel()` follows the locale. */
 export const NO_TOOL_LABEL = "no tool — name tools, or * for all";
+
+/** `NO_TOOL_LABEL` in the rendered locale. */
+export function noToolLabel(): string {
+  return tl("lib.mcpTools.noTool");
+}
 
 /** A tool an agent's MCP server entry grants: a name or pattern, or one with bound arguments (ADR 0128). */
 export type ToolGrant = string | AgentToolGrant;
@@ -27,6 +34,6 @@ export function keepBounds(previous: readonly ToolGrant[] | null | undefined, na
 }
 
 export function toolsLabel(tools: readonly ToolGrant[] | null | undefined): string {
-  const named = (tools ?? []).map((g) => (typeof g === "string" ? g : `${g.name} (arguments bound)`));
-  return named.length ? named.join(", ") : NO_TOOL_LABEL;
+  const named = (tools ?? []).map((g) => (typeof g === "string" ? g : tl("lib.mcpTools.bound", { name: g.name })));
+  return named.length ? named.join(", ") : noToolLabel();
 }

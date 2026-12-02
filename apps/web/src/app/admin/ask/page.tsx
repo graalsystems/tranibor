@@ -19,18 +19,29 @@ export default function AskReachPage() {
   const { t } = useMessages();
   const client = useQueryClient();
   const [error, setError] = useState<string | null>(null);
-  const reach = useQuery({ queryKey: ["ask-knowledge", org], queryFn: () => api.askKnowledge(org as string), enabled: Boolean(org) });
-  if (!org) return <Empty>Reading your session…</Empty>;
+  const reach = useQuery({
+    queryKey: ["ask-knowledge", org],
+    queryFn: () => api.askKnowledge(org as string),
+    enabled: Boolean(org),
+  });
+  if (!org) return <Empty>{t("admin.common.readingSession")}</Empty>;
   if (reach.error) return <ErrorNote>{t("askReach.adminOnly")}</ErrorNote>;
   const bases = reach.data?.bases ?? [];
 
   async function toggle(base: AskKnowledgeBase, next: boolean) {
     setError(null);
     try {
-      await api.updateKnowledgeBase(org as string, base.slug, { hidden_from_ask: next });
+      await api.updateKnowledgeBase(org as string, base.slug, {
+        hidden_from_ask: next,
+      });
       await client.invalidateQueries({ queryKey: ["ask-knowledge", org] });
     } catch (cause) {
-      setError(t("askReach.saveFailed", { reason: cause instanceof Error ? cause.message : "Refused" }));
+      setError(
+        t("askReach.saveFailed", {
+          reason:
+            cause instanceof Error ? cause.message : t("admin.ask.refused"),
+        }),
+      );
     }
   }
 
@@ -41,7 +52,11 @@ export default function AskReachPage() {
         <p className="text-ink-muted" data-testid="ask-reach-warning">
           {t("askReach.warning")}
         </p>
-        {reach.data ? <p className="text-ink-muted">{t("askReach.limit", { n: reach.data.max_bases_per_search })}</p> : null}
+        {reach.data ? (
+          <p className="text-ink-muted">
+            {t("askReach.limit", { n: reach.data.max_bases_per_search })}
+          </p>
+        ) : null}
         {error ? <ErrorNote>{error}</ErrorNote> : null}
         {bases.length === 0 && reach.data ? (
           <p className="text-ink-muted">{t("askReach.empty")}</p>
@@ -56,7 +71,11 @@ export default function AskReachPage() {
             </thead>
             <tbody>
               {bases.map((base) => (
-                <tr key={base.slug} className="border-t border-line align-top" data-testid={`ask-reach-${base.slug}`}>
+                <tr
+                  key={base.slug}
+                  className="border-t border-line align-top"
+                  data-testid={`ask-reach-${base.slug}`}
+                >
                   <td className="py-2 font-medium">{base.name}</td>
                   <td className="py-2 space-y-1">
                     {base.restricted ? (
@@ -66,16 +85,38 @@ export default function AskReachPage() {
                     ) : base.scope === "org" ? (
                       <div>{t("askReach.audienceOrg")}</div>
                     ) : null}
-                    {!base.restricted && base.groups.length > 0 ? <div>{t("askReach.audienceGroups", { names: base.groups.join(", ") })}</div> : null}
-                    {!base.restricted && base.projects.length > 0 ? <div>{t("askReach.audienceProjects", { names: base.projects.join(", ") })}</div> : null}
-                    {base.grants.length > 0 ? <div>{t("askReach.granted", { names: base.grants.map((g) => grantName(g)).join(", ") })}</div> : null}
+                    {!base.restricted && base.groups.length > 0 ? (
+                      <div>
+                        {t("askReach.audienceGroups", {
+                          names: base.groups.join(", "),
+                        })}
+                      </div>
+                    ) : null}
+                    {!base.restricted && base.projects.length > 0 ? (
+                      <div>
+                        {t("askReach.audienceProjects", {
+                          names: base.projects.join(", "),
+                        })}
+                      </div>
+                    ) : null}
+                    {base.grants.length > 0 ? (
+                      <div>
+                        {t("askReach.granted", {
+                          names: base.grants
+                            .map((g) => grantName(g))
+                            .join(", "),
+                        })}
+                      </div>
+                    ) : null}
                   </td>
                   <td className="py-2">
                     <input
                       type="checkbox"
                       aria-label={`${t("askReach.hidden")}: ${base.name}`}
                       checked={base.hidden_from_ask}
-                      onChange={(event) => void toggle(base, event.target.checked)}
+                      onChange={(event) =>
+                        void toggle(base, event.target.checked)
+                      }
                     />
                   </td>
                 </tr>

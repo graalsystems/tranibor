@@ -3,14 +3,36 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
-import { BookOpen, Cloud, Database, GitBranch, Globe, Plus, type LucideIcon } from "lucide-react";
+import { Fragment, useState, type ReactNode } from "react";
+import {
+  BookOpen,
+  Cloud,
+  Database,
+  GitBranch,
+  Globe,
+  Plus,
+  type LucideIcon,
+} from "lucide-react";
 import { ProcedurePanel } from "@/components/procedures/procedure-panel";
-import { egressFlag, useEgressGuard } from "@/components/egress/egress-provider";
-import { Badge, Card, Disclosure, ErrorNote, Input, LEGENDE, Select, Textarea, buttonClasses } from "@/components/ui";
+import {
+  egressFlag,
+  useEgressGuard,
+} from "@/components/egress/egress-provider";
+import {
+  Badge,
+  Card,
+  Disclosure,
+  ErrorNote,
+  Input,
+  LEGENDE,
+  Select,
+  Textarea,
+  buttonClasses,
+} from "@/components/ui";
 import { connectorTarget, sourceTarget } from "@/lib/procedures";
 import { api } from "@/lib/api";
 import { relative } from "@/lib/format";
+import { useMessages, type MessageKey } from "@/lib/i18n";
 import { RefreshFields } from "@/components/knowledge-refresh";
 import {
   CONNECTED_KINDS,
@@ -18,8 +40,8 @@ import {
   CREDENTIAL_HEADER,
   draftOf,
   firstUsableKind,
-  GITHUB_APP_HELP,
-  GITHUB_APP_LABEL,
+  githubAppHelp,
+  githubAppLabel,
   githubAppOffered,
   headersOf,
   nextSyncLabel,
@@ -39,33 +61,82 @@ import type { KnowledgeSource } from "@/lib/types";
 
 type Kind = SourceKind;
 const CONNECTED: Kind[] = CONNECTED_KINDS;
-const KIND: Record<Kind, string> = {
-  sharepoint: "SharePoint / OneDrive",
-  confluence: "Confluence space or page tree",
-  web: "web site",
-  git: "git repository",
-  mcp: "MCP server's resources",
+const KIND: Record<Kind, MessageKey> = {
+  sharepoint: "partsA.knowledgeSources.kind.sharepoint",
+  confluence: "partsA.knowledgeSources.kind.confluence",
+  web: "partsA.knowledgeSources.kind.web",
+  git: "partsA.knowledgeSources.kind.git",
+  mcp: "partsA.knowledgeSources.kind.mcp",
 };
-const KIND_OPTION: Record<Kind, string> = {
-  sharepoint: "SharePoint / OneDrive",
-  confluence: "Confluence space or page tree",
-  web: "web site (https, same host)",
-  git: "git repository (https)",
-  mcp: "MCP server's resources (a data platform, a catalogue…)",
+const KIND_OPTION: Record<Kind, MessageKey> = {
+  sharepoint: "partsA.knowledgeSources.kind.sharepoint",
+  confluence: "partsA.knowledgeSources.kind.confluence",
+  web: "partsA.knowledgeSources.option.web",
+  git: "partsA.knowledgeSources.option.git",
+  mcp: "partsA.knowledgeSources.option.mcp",
 };
-const KIND_ICON: Record<Kind, LucideIcon> = { sharepoint: Cloud, confluence: BookOpen, web: Globe, git: GitBranch, mcp: Database };
+const KIND_ICON: Record<Kind, LucideIcon> = {
+  sharepoint: Cloud,
+  confluence: BookOpen,
+  web: Globe,
+  git: GitBranch,
+  mcp: Database,
+};
 /** How the "no connector yet" note names what an administrator must declare, and where. */
-const CONNECTOR_NEEDED: Partial<Record<Kind, { what: string; type: string }>> = {
-  sharepoint: { what: "SharePoint", type: "documents/sharepoint" },
-  confluence: { what: "Confluence", type: "documents/confluence" },
-  mcp: { what: "MCP", type: "mcp/mcp" },
-};
+const CONNECTOR_NEEDED: Partial<Record<Kind, { what: string; type: string }>> =
+  {
+    sharepoint: { what: "SharePoint", type: "documents/sharepoint" },
+    confluence: { what: "Confluence", type: "documents/confluence" },
+    mcp: { what: "MCP", type: "mcp/mcp" },
+  };
 /** Kinds that read anonymously, or through a connector holding a credential when the material is private. */
 const OPTIONALLY_CONNECTED: Kind[] = ["web", "git"];
-const EMPTY_FIELDS = { name: "", connector: "", site: "", folder: "", space: "", pageId: "", url: "", exclude: "", depth: "2", maxPages: "50", ref: "main", paths: "*.md", headers: "", uriPrefix: "", mimeTypes: "" };
+const EMPTY_FIELDS = {
+  name: "",
+  connector: "",
+  site: "",
+  folder: "",
+  space: "",
+  pageId: "",
+  url: "",
+  exclude: "",
+  depth: "2",
+  maxPages: "50",
+  ref: "main",
+  paths: "*.md",
+  headers: "",
+  uriPrefix: "",
+  mimeTypes: "",
+};
+
+/**
+ * A translated sentence whose `{name}` placeholders are elements (a `<code>`, a `<strong>`): `t` leaves a
+ * placeholder it was given no value for as it is, and this puts the element in its place.
+ */
+function withMarkup(
+  text: string,
+  parts: Record<string, ReactNode>,
+): ReactNode[] {
+  return text.split(/(\{\w+\})/).map((piece, index) => {
+    const name = /^\{(\w+)\}$/.exec(piece)?.[1];
+    return name !== undefined && name in parts ? (
+      <Fragment key={index}>{parts[name]}</Fragment>
+    ) : (
+      piece
+    );
+  });
+}
 
 /** A control with its name above it, for the fields a placeholder alone would leave unnamed once filled. */
-function Labelled({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
+function Labelled({
+  label,
+  className,
+  children,
+}: {
+  label: string;
+  className?: string;
+  children: ReactNode;
+}) {
   return (
     <label className={`flex flex-col gap-1 ${className ?? ""}`}>
       <span className={LEGENDE}>{label}</span>
@@ -79,8 +150,15 @@ function Labelled({ label, className, children }: { label: string; className?: s
  * Administration → Installed connectors. A member who cannot read the organisation's connectors still
  * sees its name; one that no longer exists says so; a source without one says what it reads instead.
  */
-function SourceConnector({ org, source }: { org: string; source: KnowledgeSource }) {
+function SourceConnector({
+  org,
+  source,
+}: {
+  org: string;
+  source: KnowledgeSource;
+}) {
   const name = source.connector;
+  const { t } = useMessages();
   // Found by name on the server (ADR 0206), never by looking through a partial list.
   const lookup = useQuery({
     queryKey: ["org-connectors", org, "named", name],
@@ -92,34 +170,55 @@ function SourceConnector({ org, source }: { org: string; source: KnowledgeSource
   const unreadable = lookup.isError;
   if (!name && source.config?.github_app === true) {
     return (
-      <span className="text-xs text-ink-muted" data-testid={`source-connector-${source.id}`}>
-        through the platform&apos;s GitHub App: private repositories too
+      <span
+        className="text-xs text-ink-muted"
+        data-testid={`source-connector-${source.id}`}
+      >
+        {t("partsA.knowledgeSources.githubApp")}
       </span>
     );
   }
   if (!name) {
-    const what = source.kind === "web" ? "the public web" : "a public repository";
+    const what =
+      source.kind === "web"
+        ? t("partsA.knowledgeSources.publicWeb")
+        : t("partsA.knowledgeSources.publicRepository");
     return (
-      <span className="text-xs text-ink-muted" data-testid={`source-connector-${source.id}`}>
-        no connector: {what}
+      <span
+        className="text-xs text-ink-muted"
+        data-testid={`source-connector-${source.id}`}
+      >
+        {t("partsA.knowledgeSources.noConnector", { what })}
       </span>
     );
   }
   const connector = known?.find((c) => c.name === name);
   return (
     <span className="text-xs" data-testid={`source-connector-${source.id}`}>
-      via connector{" "}
+      {t("partsA.knowledgeSources.viaConnector")}{" "}
       {unreadable ? (
-        <strong data-verbatim title="Only the organisation's members with access to its connectors can open it">
+        <strong
+          data-verbatim
+          title={t("partsA.knowledgeSources.connectorUnreadable")}
+        >
           {name}
         </strong>
       ) : (
-        <Link href={orgConnectorHref(name)} className="font-medium underline" data-verbatim>
+        <Link
+          href={orgConnectorHref(name)}
+          className="font-medium underline"
+          data-verbatim
+        >
           {name}
         </Link>
       )}
       {connector && <span className="text-ink-muted"> ({connector.type})</span>}
-      {known && !connector && <span className="text-danger"> (no longer declared)</span>}
+      {known && !connector && (
+        <span className="text-danger">
+          {" "}
+          {t("partsA.knowledgeSources.noLongerDeclared")}
+        </span>
+      )}
     </span>
   );
 }
@@ -163,8 +262,13 @@ export function KnowledgeSources({
   const [editApp, setEditApp] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const guard = useEgressGuard();
+  const { t } = useMessages();
   // A connected source picks one of the organisation's `documents/<kind>` connectors: never typed.
-  const me = useQuery({ queryKey: ["me"], queryFn: () => api.me(), retry: false });
+  const me = useQuery({
+    queryKey: ["me"],
+    queryFn: () => api.me(),
+    retry: false,
+  });
   // Only an organisation administrator may set the flag; the API stays the judge (403/409 are shown as they come).
   const admin = isOrgAdmin(me.data ?? null, org);
   // What can serve a source: the `documents` connectors and the `mcp` ones, each asked of the server by kind.
@@ -179,13 +283,21 @@ export function KnowledgeSources({
     select: (page) => page.items,
   });
   const connectors = {
-    data: documentConnectors.data && mcpServers.data ? [...documentConnectors.data, ...mcpServers.data] : undefined,
+    data:
+      documentConnectors.data && mcpServers.data
+        ? [...documentConnectors.data, ...mcpServers.data]
+        : undefined,
     isError: documentConnectors.isError || mcpServers.isError,
   };
   const kind: Kind = picked ?? firstUsableKind(connectors.data);
   const pickable = (connectors.data ?? []).filter((c) => servesSource(kind, c));
-  const usable = (k: Kind) => !CONNECTED.includes(k) || !connectors.data || connectors.data.some((c) => servesSource(k, c));
-  const set = (key: keyof typeof fields) => (e: { target: { value: string } }) => setFields({ ...fields, [key]: e.target.value });
+  const usable = (k: Kind) =>
+    !CONNECTED.includes(k) ||
+    !connectors.data ||
+    connectors.data.some((c) => servesSource(k, c));
+  const set =
+    (key: keyof typeof fields) => (e: { target: { value: string } }) =>
+      setFields({ ...fields, [key]: e.target.value });
   /** Runs a gesture; true when it went through. */
   async function act(gesture: () => Promise<unknown>): Promise<boolean> {
     setError(null);
@@ -193,7 +305,9 @@ export function KnowledgeSources({
     try {
       await gesture();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "refused");
+      setError(
+        cause instanceof Error ? cause.message : t("partsA.common.refused"),
+      );
       done = false;
     }
     onChange();
@@ -213,19 +327,27 @@ export function KnowledgeSources({
   }
   return (
     <Card
-      title="Sources"
+      title={t("partsA.knowledgeSources.title")}
       action={
         canEdit ? (
           <div className="flex flex-wrap justify-end gap-2">
             {sources.length > 0 && (
-              <button type="button" className={buttonClasses("secondary", "sm")} onClick={() => void act(() => api.syncKnowledgeBase(org, slug))}>
-                Sync all now
+              <button
+                type="button"
+                className={buttonClasses("secondary", "sm")}
+                onClick={() => void act(() => api.syncKnowledgeBase(org, slug))}
+              >
+                {t("partsA.knowledgeSources.syncAll")}
               </button>
             )}
             {!adding && (
-              <button type="button" className={buttonClasses("primary", "sm")} onClick={() => setAdding(true)}>
+              <button
+                type="button"
+                className={buttonClasses("primary", "sm")}
+                onClick={() => setAdding(true)}
+              >
                 <Plus aria-hidden className="size-3.5" strokeWidth={2} />
-                Add a source
+                {t("partsA.knowledgeSources.addSource")}
               </button>
             )}
           </div>
@@ -234,37 +356,71 @@ export function KnowledgeSources({
     >
       <div className="space-y-3 text-sm">
         {sources.length === 0 ? (
-          <p className="text-ink-muted">No source: the documents come from uploads only.</p>
+          <p className="text-ink-muted">{t("partsA.knowledgeSources.none")}</p>
         ) : (
-          <ul className="divide-y divide-line rounded-md border border-line" data-testid="knowledge-sources">
+          <ul
+            className="divide-y divide-line rounded-md border border-line"
+            data-testid="knowledge-sources"
+          >
             {sources.map((source) => {
               const state = sourceState(source);
               const Icon = KIND_ICON[source.kind as Kind] ?? Globe;
               return (
-                <li key={source.id} className="space-y-2 px-3 py-3" data-state={state.label}>
+                <li
+                  key={source.id}
+                  className="space-y-2 px-3 py-3"
+                  data-state={state.label}
+                >
                   <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
-                    <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-ink-muted" strokeWidth={1.75} />
+                    <Icon
+                      aria-hidden
+                      className="mt-0.5 size-4 shrink-0 text-ink-muted"
+                      strokeWidth={1.75}
+                    />
                     <div className="min-w-0 flex-1 space-y-1">
                       <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <strong>{source.name}</strong>
-                        <Badge tone={state.tone} data-testid={`source-state-${source.id}`}>
+                        <Badge
+                          tone={state.tone}
+                          data-testid={`source-state-${source.id}`}
+                        >
                           {state.label}
                         </Badge>
                       </p>
                       <p className="flex flex-wrap items-baseline gap-x-2 text-xs text-ink-muted">
-                        <span>{KIND[source.kind as Kind] ?? source.kind}</span>
+                        <span>
+                          {source.kind in KIND
+                            ? t(KIND[source.kind as Kind])
+                            : source.kind}
+                        </span>
                         <span aria-hidden>·</span>
                         <SourceConnector org={org} source={source} />
                       </p>
                       <p className="text-xs">
-                        {source.last_synced_at ? `Synced ${relative(source.last_synced_at)}` : "Not synced yet"} ·{" "}
-                        {syncSummary(source.last_summary)} · {source.document_count ?? 0} document(s) · {refreshLabel(source)} · {nextSyncLabel(source)}
+                        {source.last_synced_at
+                          ? t("partsA.knowledgeSources.synced", {
+                              when: relative(source.last_synced_at),
+                            })
+                          : t("partsA.knowledgeSources.notSynced")}{" "}
+                        · {syncSummary(source.last_summary)} ·{" "}
+                        {t("partsA.knowledgeSources.documents", {
+                          count: source.document_count ?? 0,
+                        })}{" "}
+                        · {refreshLabel(source)} · {nextSyncLabel(source)}
                       </p>
                     </div>
                     {canEdit && (
                       <div className="flex flex-wrap gap-2">
-                        <button type="button" className={buttonClasses("secondary", "sm")} onClick={() => void act(() => api.syncKnowledgeSource(org, slug, source.id))}>
-                          Sync now
+                        <button
+                          type="button"
+                          className={buttonClasses("secondary", "sm")}
+                          onClick={() =>
+                            void act(() =>
+                              api.syncKnowledgeSource(org, slug, source.id),
+                            )
+                          }
+                        >
+                          {t("partsA.knowledgeSources.syncNow")}
                         </button>
                         <button
                           type="button"
@@ -274,67 +430,122 @@ export function KnowledgeSources({
                             setDraft(draftOf(source));
                             setApplyAll(false);
                             setEditApp(source.config?.github_app === true);
-                            setEditing(editing === source.id ? null : source.id);
+                            setEditing(
+                              editing === source.id ? null : source.id,
+                            );
                           }}
                         >
-                          Edit refresh
+                          {t("partsA.knowledgeSources.editRefresh")}
                         </button>
                         <button
                           type="button"
                           className={buttonClasses("danger", "sm")}
-                          aria-label={`Remove ${source.name}`}
-                          onClick={() => void act(() => api.deleteKnowledgeSource(org, slug, source.id))}
+                          aria-label={t("partsA.knowledgeSources.removeNamed", {
+                            name: source.name,
+                          })}
+                          onClick={() =>
+                            void act(() =>
+                              api.deleteKnowledgeSource(org, slug, source.id),
+                            )
+                          }
                         >
-                          Remove
+                          {t("partsA.knowledgeSources.remove")}
                         </button>
                       </div>
                     )}
                   </div>
                   {source.last_error && (
-                    <p className="rounded border border-failed-line bg-failed-soft px-2 py-1 text-xs text-failed-ink" data-testid={`source-error-${source.id}`}>
+                    <p
+                      className="rounded border border-failed-line bg-failed-soft px-2 py-1 text-xs text-failed-ink"
+                      data-testid={`source-error-${source.id}`}
+                    >
                       {source.last_error}
                     </p>
                   )}
                   {truncationsOf(source.last_summary).length > 0 && (
-                    <ul className="text-xs text-waiting-ink" data-testid={`source-truncations-${source.id}`}>
+                    <ul
+                      className="text-xs text-waiting-ink"
+                      data-testid={`source-truncations-${source.id}`}
+                    >
                       {truncationsOf(source.last_summary).map((reason) => (
-                        <li key={reason}>Cut: {reason}</li>
+                        <li key={reason}>
+                          {t("partsA.knowledge.cut", { reason })}
+                        </li>
                       ))}
                     </ul>
                   )}
                   {editing === source.id && (
                     <form
                       className="grid w-full gap-2 rounded-md border border-line p-3 sm:grid-cols-3"
-                      aria-label="Edit refresh"
+                      aria-label={t("partsA.knowledgeSources.editRefresh")}
                       onSubmit={(event) => {
                         event.preventDefault();
                         const targets = applyAll ? sources : [source];
-                        const offered = githubAppOffered(source.kind, String(source.config?.url ?? ""), admin, source.connector);
-                        const appChanged = offered && editApp !== (source.config?.github_app === true);
+                        const offered = githubAppOffered(
+                          source.kind,
+                          String(source.config?.url ?? ""),
+                          admin,
+                          source.connector,
+                        );
+                        const appChanged =
+                          offered &&
+                          editApp !== (source.config?.github_app === true);
                         void act(async () => {
                           for (const target of targets) {
                             // The flag is the edited source's own: never copied to the others.
-                            const config = appChanged && target.id === source.id ? { config: { ...source.config, github_app: editApp } } : {};
-                            await api.updateKnowledgeSource(org, slug, target.id, { ...refreshBody(draft), ...config });
+                            const config =
+                              appChanged && target.id === source.id
+                                ? {
+                                    config: {
+                                      ...source.config,
+                                      github_app: editApp,
+                                    },
+                                  }
+                                : {};
+                            await api.updateKnowledgeSource(
+                              org,
+                              slug,
+                              target.id,
+                              { ...refreshBody(draft), ...config },
+                            );
                           }
                           setEditing(null);
                         });
                       }}
                     >
                       <RefreshFields value={draft} onChange={setDraft} />
-                      {githubAppOffered(source.kind, String(source.config?.url ?? ""), admin, source.connector) && (
-                        <GithubAppField checked={editApp} onChange={setEditApp} />
+                      {githubAppOffered(
+                        source.kind,
+                        String(source.config?.url ?? ""),
+                        admin,
+                        source.connector,
+                      ) && (
+                        <GithubAppField
+                          checked={editApp}
+                          onChange={setEditApp}
+                        />
                       )}
                       <label className="flex items-center gap-1 text-xs">
-                        <input type="checkbox" checked={applyAll} onChange={(e) => setApplyAll(e.target.checked)} />
-                        apply to all sources
+                        <input
+                          type="checkbox"
+                          checked={applyAll}
+                          onChange={(e) => setApplyAll(e.target.checked)}
+                        />
+                        {t("partsA.knowledgeSources.applyAll")}
                       </label>
                       <div className="flex gap-2">
-                        <button type="submit" className={buttonClasses("primary", "sm")}>
-                          Save refresh
+                        <button
+                          type="submit"
+                          className={buttonClasses("primary", "sm")}
+                        >
+                          {t("partsA.knowledgeSources.saveRefresh")}
                         </button>
-                        <button type="button" className={buttonClasses("ghost", "sm")} onClick={() => setEditing(null)}>
-                          Cancel
+                        <button
+                          type="button"
+                          className={buttonClasses("ghost", "sm")}
+                          onClick={() => setEditing(null)}
+                        >
+                          {t("partsA.common.cancel")}
                         </button>
                       </div>
                     </form>
@@ -345,207 +556,390 @@ export function KnowledgeSources({
           </ul>
         )}
         {canEdit && adding && (
-        <form
-          aria-label="Add a source"
-          className="grid gap-2 rounded-md border border-line p-3 sm:grid-cols-3"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void act(() =>
-              guard(
-                (allow) =>
-                  api.createKnowledgeSource(org, slug, {
-                    kind,
-                    name: fields.name || KIND[kind],
-                    connector: CONNECTED.includes(kind) ? fields.connector : OPTIONALLY_CONNECTED.includes(kind) ? fields.connector.trim() || null : null,
-                    config: sourceConfig(kind, { ...fields, attachments, pageOnly, documents, descendants: subPages, githubApp: githubAppOffered(kind, fields.url, admin, fields.connector) && githubApp }),
-                    ...refreshBody(refresh),
-                    ...egressFlag(allow),
-                  }),
-                {
-                  gesture: `Add the ${KIND[kind]} source ${fields.name || KIND[kind]}`,
-                  origin: `knowledge-source:${fields.name || KIND[kind]}`,
-                  reason: `the ${KIND[kind]} knowledge source ${fields.name || KIND[kind]}`,
-                },
-              ),
-            ).then((done) => {
-              if (done) close();
-            });
-          }}
-        >
-          <p className="text-sm font-medium sm:col-span-3">Add a source</p>
-          <Labelled label="Kind">
-            <Select
-              aria-label="source kind"
-              value={kind}
-              onChange={(e) => {
-                setPicked(e.target.value as Kind);
-                // A connector is of one kind: the one picked for another kind does not carry over.
-                setFields({ ...fields, connector: "" });
-                setChosen(true);
-              }}
-            >
-              {(Object.keys(KIND_OPTION) as Kind[]).map((k) => (
-                <option key={k} value={k}>
-                  {KIND_OPTION[k]}
-                  {usable(k) ? "" : " — no connector yet"}
-                </option>
-              ))}
-            </Select>
-          </Labelled>
-          <div className="flex flex-wrap items-end gap-2 sm:col-span-2" data-testid="source-procedures">
-            <ProcedurePanel target={sourceTarget(kind)} autoOpen={chosen} />
-            {CONNECTED.includes(kind) && (
-              <ProcedurePanel
-                target={kind === "mcp" ? connectorTarget("mcp", "mcp") : connectorTarget("documents", kind)}
-                label="Set up the connector"
-                autoOpen={false}
-              />
-            )}
-          </div>
-          <Labelled label="Name">
-            <Input aria-label="source name" placeholder={KIND[kind]} value={fields.name} onChange={set("name")} />
-          </Labelled>
-          {CONNECTED.includes(kind) && (
-            <>
-              {pickable.length > 0 || !connectors.data ? (
-                <Labelled label="Connector">
-                  <Select aria-label={`${connectorKindOf(kind)} connector`} value={fields.connector} onChange={set("connector")}>
-                    <option value="">{connectorKindOf(kind)} connector…</option>
-                    {pickable.map((c) => (
-                      <option key={c.name} value={c.name}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </Select>
-                </Labelled>
-              ) : (
-                <p
-                  className="rounded border border-waiting-line bg-waiting-soft px-2 py-1 text-xs text-waiting-ink sm:col-span-2"
-                  data-testid="no-documents-connector"
-                >
-                  This organisation has no {CONNECTOR_NEEDED[kind]?.what} connector yet: this kind cannot sync
-                  until an administrator{" "}
-                  <Link className="underline" href={`/admin/connectors?type=${CONNECTOR_NEEDED[kind]?.type}`}>
-                    declares {kind === "mcp" ? "an" : "a"} {CONNECTOR_NEEDED[kind]?.what} connector
-                  </Link>
-                  .
-                </p>
-              )}
-            </>
-          )}
-          {kind === "sharepoint" ? (
-            <>
-              <Input aria-label="site or drive id" placeholder="site id, or drive id (b!…)" value={fields.site} onChange={set("site")} />
-              <Input aria-label="folder" placeholder="folder (optional)" value={fields.folder} onChange={set("folder")} />
-              <Input aria-label="excluded paths" placeholder="excluded paths: /Archive/*, /*DO NOT USE*" value={fields.exclude} onChange={set("exclude")} />
-              <p className="text-xs text-ink-muted sm:col-span-3">
-                SharePoint reads the sites granted to its application (<code>Sites.Selected</code>), or what its connector&apos;s service account may read.
-              </p>
-            </>
-          ) : kind === "mcp" ? (
-            <>
-              <Labelled label="URI prefix (optional)">
-                <Input aria-label="uri prefix" placeholder="catalog://sales/" value={fields.uriPrefix} onChange={set("uriPrefix")} />
-              </Labelled>
-              <Labelled label="Media types (optional)">
-                <Input aria-label="media types" placeholder="text/markdown, application/pdf" value={fields.mimeTypes} onChange={set("mimeTypes")} />
-              </Labelled>
-              <p className="text-xs text-ink-muted sm:col-span-3">
-                Reads the resources the server lists, under the connector&apos;s own credential: everything it can read under the prefix
-                becomes readable by everyone this base is open to. A resource the server no longer lists leaves the base at the next sync.
-              </p>
-            </>
-          ) : kind === "confluence" ? (
-            <>
-              <Input aria-label="space key" placeholder="space key (ENG)" value={fields.space} onChange={set("space")} />
-              <Input aria-label="page ids" placeholder="page ids or page URLs, comma separated (optional, up to 50)" value={fields.pageId} onChange={set("pageId")} />
-              <label className="flex items-center gap-2 text-xs">
-                <input type="checkbox" checked={subPages} onChange={(e) => setSubPages(e.target.checked)} />
-                and its sub-pages
-              </label>
-              <label className="flex items-center gap-2 text-xs">
-                <input type="checkbox" checked={attachments} onChange={(e) => setAttachments(e.target.checked)} />
-                include attachments (pdf, docx, pptx, xlsx, md, txt)
-              </label>
-              <p className="text-xs text-ink-muted sm:col-span-3">
-                A Confluence source mirrors everything the connector&apos;s account can read in the space: it becomes readable by
-                everyone this base is open to. The page id is the number in the page&apos;s URL (<code>/pages/&lt;id&gt;/…</code>).
-              </p>
-            </>
-          ) : (
-            <Labelled label={kind === "web" ? "Start address" : "Repository address"} className="sm:col-span-2">
-              <Input aria-label="url" placeholder="https://…" value={fields.url} onChange={set("url")} />
-            </Labelled>
-          )}
-          {kind === "web" && (
-            <>
-              <label className="flex items-center gap-2 text-xs sm:col-span-3">
-                <input type="checkbox" checked={pageOnly} onChange={(e) => setPageOnly(e.target.checked)} />
-                This page only (no links followed)
-              </label>
-              {!pageOnly && (
-                <>
-                  <Labelled label="Link depth (0–5)">
-                    <Input aria-label="crawl depth" type="number" min={0} max={5} value={fields.depth} onChange={set("depth")} />
-                  </Labelled>
-                  <Labelled label="Pages at most (1–500)">
-                    <Input aria-label="max pages" type="number" min={1} max={500} value={fields.maxPages} onChange={set("maxPages")} />
-                  </Labelled>
-                </>
-              )}
-              <label className="flex items-center gap-2 text-xs sm:col-span-3">
-                <input type="checkbox" checked={documents} onChange={(e) => setDocuments(e.target.checked)} />
-                Include linked documents (PDF, Word, PowerPoint, Excel)
-              </label>
-              <Labelled label="Excluded paths" className="sm:col-span-2">
-                <Input aria-label="excluded paths" placeholder="/es/*, /pt/*" value={fields.exclude} onChange={set("exclude")} />
-              </Labelled>
-              <Disclosure
-                className="sm:col-span-3"
-                title="Advanced: authentication and HTTP headers"
-                summary={fields.connector ? `signed in through ${fields.connector}` : "anonymous"}
+          <form
+            aria-label={t("partsA.knowledgeSources.addSource")}
+            className="grid gap-2 rounded-md border border-line p-3 sm:grid-cols-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void act(() =>
+                guard(
+                  (allow) =>
+                    api.createKnowledgeSource(org, slug, {
+                      kind,
+                      name: fields.name || t(KIND[kind]),
+                      connector: CONNECTED.includes(kind)
+                        ? fields.connector
+                        : OPTIONALLY_CONNECTED.includes(kind)
+                          ? fields.connector.trim() || null
+                          : null,
+                      config: sourceConfig(kind, {
+                        ...fields,
+                        attachments,
+                        pageOnly,
+                        documents,
+                        descendants: subPages,
+                        githubApp:
+                          githubAppOffered(
+                            kind,
+                            fields.url,
+                            admin,
+                            fields.connector,
+                          ) && githubApp,
+                      }),
+                      ...refreshBody(refresh),
+                      ...egressFlag(allow),
+                    }),
+                  {
+                    gesture: t("partsA.knowledgeSources.gesture", {
+                      kind: t(KIND[kind]),
+                      name: fields.name || t(KIND[kind]),
+                    }),
+                    origin: `knowledge-source:${fields.name || t(KIND[kind])}`,
+                    reason: t("partsA.knowledgeSources.reason", {
+                      kind: t(KIND[kind]),
+                      name: fields.name || t(KIND[kind]),
+                    }),
+                  },
+                ),
+              ).then((done) => {
+                if (done) close();
+              });
+            }}
+          >
+            <p className="text-sm font-medium sm:col-span-3">
+              {t("partsA.knowledgeSources.addSource")}
+            </p>
+            <Labelled label={t("partsA.knowledgeSources.kindLabel")}>
+              <Select
+                aria-label={t("partsA.knowledgeSources.sourceKind")}
+                value={kind}
+                onChange={(e) => {
+                  setPicked(e.target.value as Kind);
+                  // A connector is of one kind: the one picked for another kind does not carry over.
+                  setFields({ ...fields, connector: "" });
+                  setChosen(true);
+                }}
               >
-                <WebAccess
-                  connectors={pickable}
-                  loaded={Boolean(connectors.data)}
-                  connector={fields.connector}
-                  onConnector={set("connector")}
-                  headers={fields.headers}
-                  onHeaders={set("headers")}
-                />
-              </Disclosure>
-            </>
-          )}
-          {kind === "git" && (
-            <>
-              <Input aria-label="ref" placeholder="branch or commit" value={fields.ref} onChange={set("ref")} />
-              <Input aria-label="paths" placeholder="docs/*.md, *.md" value={fields.paths} onChange={set("paths")} />
-              <Select aria-label="git connector" value={fields.connector} onChange={set("connector")} className="sm:col-span-2">
-                <option value="">public repository (no connector)</option>
-                {pickable.map((c) => (
-                  <option key={c.name} value={c.name}>
-                    {c.name}
+                {(Object.keys(KIND_OPTION) as Kind[]).map((k) => (
+                  <option key={k} value={k}>
+                    {t(KIND_OPTION[k])}
+                    {usable(k)
+                      ? ""
+                      : ` — ${t("partsA.knowledgeSources.noConnectorYet")}`}
                   </option>
                 ))}
               </Select>
-              {githubAppOffered(kind, fields.url, admin, fields.connector) && <GithubAppField checked={githubApp} onChange={setGithubApp} />}
-            </>
-          )}
-          <RefreshFields value={refresh} onChange={setRefresh} />
-          <div className="flex flex-wrap gap-2 sm:col-span-3">
-            <button
-              type="submit"
-              className={buttonClasses("primary", "sm")}
-              disabled={!usable(kind)}
-              title={usable(kind) ? undefined : "Declare a connector of this kind first"}
+            </Labelled>
+            <div
+              className="flex flex-wrap items-end gap-2 sm:col-span-2"
+              data-testid="source-procedures"
             >
-              Add source
-            </button>
-            <button type="button" className={buttonClasses("ghost", "sm")} onClick={close}>
-              Cancel
-            </button>
-          </div>
-        </form>
+              <ProcedurePanel target={sourceTarget(kind)} autoOpen={chosen} />
+              {CONNECTED.includes(kind) && (
+                <ProcedurePanel
+                  target={
+                    kind === "mcp"
+                      ? connectorTarget("mcp", "mcp")
+                      : connectorTarget("documents", kind)
+                  }
+                  label={t("partsA.knowledgeSources.setUpConnector")}
+                  autoOpen={false}
+                />
+              )}
+            </div>
+            <Labelled label={t("partsA.knowledgeSources.name")}>
+              <Input
+                aria-label={t("partsA.knowledgeSources.sourceName")}
+                placeholder={t(KIND[kind])}
+                value={fields.name}
+                onChange={set("name")}
+              />
+            </Labelled>
+            {CONNECTED.includes(kind) && (
+              <>
+                {pickable.length > 0 || !connectors.data ? (
+                  <Labelled label={t("partsA.knowledgeSources.connector")}>
+                    <Select
+                      aria-label={t("partsA.knowledgeSources.connectorOf", {
+                        kind: connectorKindOf(kind),
+                      })}
+                      value={fields.connector}
+                      onChange={set("connector")}
+                    >
+                      <option value="">
+                        {t("partsA.knowledgeSources.connectorPick", {
+                          kind: connectorKindOf(kind),
+                        })}
+                      </option>
+                      {pickable.map((c) => (
+                        <option key={c.name} value={c.name}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </Select>
+                  </Labelled>
+                ) : (
+                  <p
+                    className="rounded border border-waiting-line bg-waiting-soft px-2 py-1 text-xs text-waiting-ink sm:col-span-2"
+                    data-testid="no-documents-connector"
+                  >
+                    {t("partsA.knowledgeSources.noKindConnector", {
+                      what: CONNECTOR_NEEDED[kind]?.what ?? "",
+                    })}{" "}
+                    <Link
+                      className="underline"
+                      href={`/admin/connectors?type=${CONNECTOR_NEEDED[kind]?.type}`}
+                    >
+                      {t(
+                        kind === "mcp"
+                          ? "partsA.knowledgeSources.declareAn"
+                          : "partsA.knowledgeSources.declareA",
+                        { what: CONNECTOR_NEEDED[kind]?.what ?? "" },
+                      )}
+                    </Link>
+                    .
+                  </p>
+                )}
+              </>
+            )}
+            {kind === "sharepoint" ? (
+              <>
+                <Input
+                  aria-label={t("partsA.knowledgeSources.site")}
+                  placeholder={t("partsA.knowledgeSources.sitePlaceholder")}
+                  value={fields.site}
+                  onChange={set("site")}
+                />
+                <Input
+                  aria-label={t("partsA.knowledgeSources.folder")}
+                  placeholder={t("partsA.knowledgeSources.folderPlaceholder")}
+                  value={fields.folder}
+                  onChange={set("folder")}
+                />
+                <Input
+                  aria-label={t("partsA.knowledgeSources.excludedPathsLabel")}
+                  placeholder={t("partsA.knowledgeSources.excludedPlaceholder")}
+                  value={fields.exclude}
+                  onChange={set("exclude")}
+                />
+                <p className="text-xs text-ink-muted sm:col-span-3">
+                  {withMarkup(t("partsA.knowledgeSources.sharepointHelp"), {
+                    scope: <code>Sites.Selected</code>,
+                  })}
+                </p>
+              </>
+            ) : kind === "mcp" ? (
+              <>
+                <Labelled label={t("partsA.knowledgeSources.uriPrefix")}>
+                  <Input
+                    aria-label={t("partsA.knowledgeSources.uriPrefixLabel")}
+                    placeholder="catalog://sales/"
+                    value={fields.uriPrefix}
+                    onChange={set("uriPrefix")}
+                  />
+                </Labelled>
+                <Labelled label={t("partsA.knowledgeSources.mediaTypes")}>
+                  <Input
+                    aria-label={t("partsA.knowledgeSources.mediaTypesLabel")}
+                    placeholder="text/markdown, application/pdf"
+                    value={fields.mimeTypes}
+                    onChange={set("mimeTypes")}
+                  />
+                </Labelled>
+                <p className="text-xs text-ink-muted sm:col-span-3">
+                  {t("partsA.knowledgeSources.mcpHelp")}
+                </p>
+              </>
+            ) : kind === "confluence" ? (
+              <>
+                <Input
+                  aria-label={t("partsA.knowledgeSources.spaceKey")}
+                  placeholder={t("partsA.knowledgeSources.spaceKeyPlaceholder")}
+                  value={fields.space}
+                  onChange={set("space")}
+                />
+                <Input
+                  aria-label={t("partsA.knowledgeSources.pageIds")}
+                  placeholder={t("partsA.knowledgeSources.pageIdsPlaceholder")}
+                  value={fields.pageId}
+                  onChange={set("pageId")}
+                />
+                <label className="flex items-center gap-2 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={subPages}
+                    onChange={(e) => setSubPages(e.target.checked)}
+                  />
+                  {t("partsA.knowledgeSources.subPages")}
+                </label>
+                <label className="flex items-center gap-2 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={attachments}
+                    onChange={(e) => setAttachments(e.target.checked)}
+                  />
+                  {t("partsA.knowledgeSources.attachments")}
+                </label>
+                <p className="text-xs text-ink-muted sm:col-span-3">
+                  {withMarkup(t("partsA.knowledgeSources.confluenceHelp"), {
+                    path: <code>/pages/&lt;id&gt;/…</code>,
+                  })}
+                </p>
+              </>
+            ) : (
+              <Labelled
+                label={
+                  kind === "web"
+                    ? t("partsA.knowledgeSources.startAddress")
+                    : t("partsA.knowledgeSources.repositoryAddress")
+                }
+                className="sm:col-span-2"
+              >
+                <Input
+                  aria-label={t("partsA.knowledgeSources.url")}
+                  placeholder="https://…"
+                  value={fields.url}
+                  onChange={set("url")}
+                />
+              </Labelled>
+            )}
+            {kind === "web" && (
+              <>
+                <label className="flex items-center gap-2 text-xs sm:col-span-3">
+                  <input
+                    type="checkbox"
+                    checked={pageOnly}
+                    onChange={(e) => setPageOnly(e.target.checked)}
+                  />
+                  {t("partsA.knowledgeSources.pageOnly")}
+                </label>
+                {!pageOnly && (
+                  <>
+                    <Labelled label={t("partsA.knowledgeSources.depth")}>
+                      <Input
+                        aria-label={t("partsA.knowledgeSources.depthLabel")}
+                        type="number"
+                        min={0}
+                        max={5}
+                        value={fields.depth}
+                        onChange={set("depth")}
+                      />
+                    </Labelled>
+                    <Labelled label={t("partsA.knowledgeSources.maxPages")}>
+                      <Input
+                        aria-label={t("partsA.knowledgeSources.maxPagesLabel")}
+                        type="number"
+                        min={1}
+                        max={500}
+                        value={fields.maxPages}
+                        onChange={set("maxPages")}
+                      />
+                    </Labelled>
+                  </>
+                )}
+                <label className="flex items-center gap-2 text-xs sm:col-span-3">
+                  <input
+                    type="checkbox"
+                    checked={documents}
+                    onChange={(e) => setDocuments(e.target.checked)}
+                  />
+                  {t("partsA.knowledgeSources.linkedDocuments")}
+                </label>
+                <Labelled
+                  label={t("partsA.knowledgeSources.excludedPaths")}
+                  className="sm:col-span-2"
+                >
+                  <Input
+                    aria-label={t("partsA.knowledgeSources.excludedPathsLabel")}
+                    placeholder="/es/*, /pt/*"
+                    value={fields.exclude}
+                    onChange={set("exclude")}
+                  />
+                </Labelled>
+                <Disclosure
+                  className="sm:col-span-3"
+                  title={t("partsA.knowledgeSources.advanced")}
+                  summary={
+                    fields.connector
+                      ? t("partsA.knowledgeSources.signedInThrough", {
+                          connector: fields.connector,
+                        })
+                      : t("partsA.knowledgeSources.anonymous")
+                  }
+                >
+                  <WebAccess
+                    connectors={pickable}
+                    loaded={Boolean(connectors.data)}
+                    connector={fields.connector}
+                    onConnector={set("connector")}
+                    headers={fields.headers}
+                    onHeaders={set("headers")}
+                  />
+                </Disclosure>
+              </>
+            )}
+            {kind === "git" && (
+              <>
+                <Input
+                  aria-label={t("partsA.knowledgeSources.ref")}
+                  placeholder={t("partsA.knowledgeSources.refPlaceholder")}
+                  value={fields.ref}
+                  onChange={set("ref")}
+                />
+                <Input
+                  aria-label={t("partsA.knowledgeSources.paths")}
+                  placeholder="docs/*.md, *.md"
+                  value={fields.paths}
+                  onChange={set("paths")}
+                />
+                <Select
+                  aria-label={t("partsA.knowledgeSources.gitConnector")}
+                  value={fields.connector}
+                  onChange={set("connector")}
+                  className="sm:col-span-2"
+                >
+                  <option value="">
+                    {t("partsA.knowledgeSources.publicNoConnector")}
+                  </option>
+                  {pickable.map((c) => (
+                    <option key={c.name} value={c.name}>
+                      {c.name}
+                    </option>
+                  ))}
+                </Select>
+                {githubAppOffered(
+                  kind,
+                  fields.url,
+                  admin,
+                  fields.connector,
+                ) && (
+                  <GithubAppField checked={githubApp} onChange={setGithubApp} />
+                )}
+              </>
+            )}
+            <RefreshFields value={refresh} onChange={setRefresh} />
+            <div className="flex flex-wrap gap-2 sm:col-span-3">
+              <button
+                type="submit"
+                className={buttonClasses("primary", "sm")}
+                disabled={!usable(kind)}
+                title={
+                  usable(kind)
+                    ? undefined
+                    : t("partsA.knowledgeSources.declareFirst")
+                }
+              >
+                {t("partsA.knowledgeSources.add")}
+              </button>
+              <button
+                type="button"
+                className={buttonClasses("ghost", "sm")}
+                onClick={close}
+              >
+                {t("partsA.common.cancel")}
+              </button>
+            </div>
+          </form>
         )}
         {error && <ErrorNote>{error}</ErrorNote>}
       </div>
@@ -554,14 +948,24 @@ export function KnowledgeSources({
 }
 
 /** The GitHub App checkbox of a git source, with what it does. */
-function GithubAppField({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
+function GithubAppField({
+  checked,
+  onChange,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+}) {
   return (
     <div className="space-y-1 sm:col-span-3" data-testid="github-app-field">
       <label className="flex items-center gap-2 text-xs">
-        <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-        {GITHUB_APP_LABEL}
+        <input
+          type="checkbox"
+          checked={checked}
+          onChange={(e) => onChange(e.target.checked)}
+        />
+        {githubAppLabel()}
       </label>
-      <p className="text-xs text-ink-muted">{GITHUB_APP_HELP}</p>
+      <p className="text-xs text-ink-muted">{githubAppHelp()}</p>
     </div>
   );
 }
@@ -587,13 +991,25 @@ function WebAccess({
   headers: string;
   onHeaders: (e: { target: { value: string } }) => void;
 }) {
-  const secretLike = Object.keys(headersOf(headers)).filter((name) => CREDENTIAL_HEADER.test(name));
+  const secretLike = Object.keys(headersOf(headers)).filter((name) =>
+    CREDENTIAL_HEADER.test(name),
+  );
+  const { t } = useMessages();
   return (
     <div className="space-y-3 text-sm">
       <div className="flex flex-wrap items-end gap-2">
-        <Labelled label="Authentication" className="min-w-[16rem]">
-          <Select aria-label="web connector" value={connector} onChange={onConnector}>
-            <option value="">anonymous (public site)</option>
+        <Labelled
+          label={t("partsA.knowledgeSources.authentication")}
+          className="min-w-[16rem]"
+        >
+          <Select
+            aria-label={t("partsA.knowledgeSources.webConnector")}
+            value={connector}
+            onChange={onConnector}
+          >
+            <option value="">
+              {t("partsA.knowledgeSources.anonymousPublic")}
+            </option>
             {connectors.map((c) => (
               <option key={c.name} value={c.name}>
                 {c.name}
@@ -601,24 +1017,35 @@ function WebAccess({
             ))}
           </Select>
         </Labelled>
-        <ProcedurePanel target={connectorTarget("documents", "web")} label="Set up a login connector" autoOpen={false} />
+        <ProcedurePanel
+          target={connectorTarget("documents", "web")}
+          label={t("partsA.knowledgeSources.setUpLogin")}
+          autoOpen={false}
+        />
       </div>
       <p className="text-xs text-ink-muted">
-        A site behind a login is read with a <strong>bearer token</strong>, <strong>HTTP Basic</strong> or a{" "}
-        <strong>named header</strong> (an API key, a session cookie). An organisation administrator declares it once as a{" "}
-        <code>documents/web</code> connector, where it is a secret pinned to the site&apos;s host: it is never sent anywhere else.
+        {withMarkup(t("partsA.knowledgeSources.loginHelp"), {
+          bearer: <strong>{t("partsA.knowledgeSources.bearerToken")}</strong>,
+          basic: <strong>HTTP Basic</strong>,
+          header: <strong>{t("partsA.knowledgeSources.namedHeader")}</strong>,
+          type: <code>documents/web</code>,
+        })}
         {loaded && connectors.length === 0 && (
           <>
             {" "}
-            <Link className="underline" href="/admin/connectors?type=documents/web" data-testid="no-web-connector">
-              declare a login connector
+            <Link
+              className="underline"
+              href="/admin/connectors?type=documents/web"
+              data-testid="no-web-connector"
+            >
+              {t("partsA.knowledgeSources.declareLogin")}
             </Link>
           </>
         )}
       </p>
-      <Labelled label="Extra HTTP headers, one per line">
+      <Labelled label={t("partsA.knowledgeSources.headers")}>
         <Textarea
-          aria-label="http headers"
+          aria-label={t("partsA.knowledgeSources.headersLabel")}
           className="min-h-16 font-mono text-xs"
           placeholder={"Accept-Language: fr\nX-Requested-With: tranibor"}
           value={headers}
@@ -627,8 +1054,9 @@ function WebAccess({
       </Labelled>
       {secretLike.length > 0 && (
         <p className="text-xs text-danger" data-testid="secret-header">
-          {secretLike.join(", ")} looks like a credential: it would be stored in the clear, so the API refuses it here. Put it in a
-          login connector.
+          {t("partsA.knowledgeSources.secretHeader", {
+            names: secretLike.join(", "),
+          })}
         </p>
       )}
     </div>

@@ -2,8 +2,9 @@
 import { describe as describeBinding, effectiveBindings, labelOf, type Binding } from "@/lib/memories";
 import { toolsLabel , type ToolGrant } from "@/lib/mcp-tools";
 import type { AgentSpec } from "@/lib/types";
-import { WORKSPACE_LABELS, effectiveWorkspace, type Workspace } from "@/lib/workspace";
+import { effectiveWorkspace, workspaceLabel, type Workspace } from "@/lib/workspace";
 import { effectiveLanguage, languageLabel } from "@/lib/language";
+import { tl, type MessageKey } from "@/lib/i18n";
 
 /**
  * The difference between two specs, field by field (S40-12, ADR 0076). Pure: the console has both specs
@@ -32,6 +33,7 @@ export type SpecChange = {
 /** Over this many lines on a side, instructions are not compared line by line. */
 export const MAX_DIFF_LINES = 2000;
 
+/** Each group's name, in English: `groupLabel(group)` follows the locale. */
 export const GROUP_LABELS: Record<ChangeGroup, string> = {
   instructions: "Instructions",
   model: "Model and runtime",
@@ -40,6 +42,21 @@ export const GROUP_LABELS: Record<ChangeGroup, string> = {
   evals: "Eval suite",
   other: "Other fields",
 };
+/** The groups whose name differs in French ("Instructions" is the same word in both). */
+const GROUP_KEYS: Partial<Record<ChangeGroup, MessageKey>> = {
+  model: "lib.agentDiff.group.model",
+  capabilities: "lib.agentDiff.group.capabilities",
+  limits: "lib.agentDiff.group.limits",
+  evals: "lib.agentDiff.group.evals",
+  other: "lib.agentDiff.group.other",
+};
+
+/** `GROUP_LABELS[group]` in the rendered locale. */
+export function groupLabel(group: ChangeGroup): string {
+  const key = GROUP_KEYS[group];
+  return key ? tl(key) : GROUP_LABELS[group];
+}
+
 export const GROUP_ORDER: ChangeGroup[] = ["instructions", "model", "capabilities", "limits", "evals", "other"];
 
 const KNOWN = new Set(["instructions", "model", "backend", "limits", "budget", "skills", "mcp_servers", "knowledge", "memory", "memories", "evals", "workspace", "tools", "language"]);
@@ -185,16 +202,23 @@ export function diffSpecs(before: AgentSpec | null | undefined, after: AgentSpec
         : { lines: lineDiff(String(a.instructions), String(b.instructions)) }),
     });
   }
-  scalar(out, "instructions", "language", "Output language", a.language, b.language, "English", (v) => languageLabel(String(v)));
-  scalar(out, "model", "model", "Model", a.model, b.model, "the project's profile");
-  scalar(out, "model", "backend", "Backend", a.backend, b.backend, "the project's backend");
-  scalar(out, "capabilities", "workspace", "Workspace", a.workspace, b.workspace, "write", (v) => WORKSPACE_LABELS[v as Workspace]);
-  scalar(out, "limits", "limits.max_turns", "Max turns", a.limits.max_turns, b.limits.max_turns, "the role's default");
-  scalar(out, "limits", "limits.max_minutes", "Max minutes", a.limits.max_minutes, b.limits.max_minutes, "the role's default");
+  const none = tl("lib.agentDiff.none");
+  const roleDefault = tl("lib.agentDiff.roleDefault");
+  scalar(out, "instructions", "language", tl("lib.agentDiff.language"), a.language, b.language, tl("lib.agentDiff.english"), (v) =>
+    languageLabel(String(v)),
+  );
+  scalar(out, "model", "model", tl("lib.agentDiff.model"), a.model, b.model, tl("lib.agentDiff.projectProfile"));
+  // "Backend" is the same word in English and French.
+  scalar(out, "model", "backend", "Backend", a.backend, b.backend, tl("lib.agentDiff.projectBackend"));
+  scalar(out, "capabilities", "workspace", tl("lib.agentDiff.workspace"), a.workspace, b.workspace, "write", (v) =>
+    workspaceLabel(v as Workspace),
+  );
+  scalar(out, "limits", "limits.max_turns", tl("lib.agentDiff.maxTurns"), a.limits.max_turns, b.limits.max_turns, roleDefault);
+  scalar(out, "limits", "limits.max_minutes", tl("lib.agentDiff.maxMinutes"), a.limits.max_minutes, b.limits.max_minutes, roleDefault);
   const usd = (v: unknown) => `$${v}`;
-  scalar(out, "limits", "budget.run_usd", "Budget per run", a.budget.run_usd, b.budget.run_usd, "none", usd);
-  scalar(out, "limits", "budget.daily_usd", "Budget per day", a.budget.daily_usd, b.budget.daily_usd, "none", usd);
-  scalar(out, "limits", "budget.monthly_usd", "Budget per month", a.budget.monthly_usd, b.budget.monthly_usd, "none", usd);
+  scalar(out, "limits", "budget.run_usd", tl("lib.agentDiff.budgetRun"), a.budget.run_usd, b.budget.run_usd, none, usd);
+  scalar(out, "limits", "budget.daily_usd", tl("lib.agentDiff.budgetDay"), a.budget.daily_usd, b.budget.daily_usd, none, usd);
+  scalar(out, "limits", "budget.monthly_usd", tl("lib.agentDiff.budgetMonth"), a.budget.monthly_usd, b.budget.monthly_usd, none, usd);
   keyed<Binding>(
     out,
     "capabilities",
@@ -202,8 +226,8 @@ export function diffSpecs(before: AgentSpec | null | undefined, after: AgentSpec
     a.memories,
     b.memories,
     labelOf,
-    (m) => `Memory ${describeBinding(m)}`,
-    (m) => (m.mode === "write" ? "read and written" : "read"),
+    (m) => tl("lib.agentDiff.memory", { name: describeBinding(m) }),
+    (m) => tl(m.mode === "write" ? "lib.agentDiff.memoryWritten" : "lib.agentDiff.memoryRead"),
     (x, y) => (x.mode === y.mode ? null : {}),
   );
   const common = (bindings: Binding[], other: Binding[]) =>
@@ -212,11 +236,11 @@ export function diffSpecs(before: AgentSpec | null | undefined, after: AgentSpec
     out.push({
       group: "capabilities",
       field: "memories",
-      label: "Memory order",
+      label: tl("lib.agentDiff.memoryOrder"),
       kind: "changed",
       before: a.memories.map(labelOf).join(", "),
       after: b.memories.map(labelOf).join(", "),
-      detail: "the earlier memory wins a subject two share",
+      detail: tl("lib.agentDiff.memoryOrderDetail"),
     });
 
   type Skill = { slug: string; version?: number | null };
@@ -227,22 +251,24 @@ export function diffSpecs(before: AgentSpec | null | undefined, after: AgentSpec
     a.skills,
     b.skills,
     (s) => s.slug,
-    (s) => `Skill ${s.slug}`,
-    (s) => (s.version ? `version ${s.version}` : "latest version"),
+    (s) => tl("lib.agentDiff.skill", { slug: s.slug }),
+    // "version" is the same word in English and French.
+    (s) => (s.version ? `version ${s.version}` : tl("lib.agentDiff.latestVersion")),
     (x, y) => ((x.version ?? null) === (y.version ?? null) ? null : {}),
   );
-  const sources = (list: string[] | null) => (list === null ? "inherited from the project" : list.length === 0 ? "none (closed)" : list.join(", "));
+  const sources = (list: string[] | null) =>
+    list === null ? tl("lib.agentDiff.inherited") : list.length === 0 ? tl("lib.agentDiff.closed") : list.join(", ");
   for (const [key, label] of [
-    ["catalogue", "Catalogue tools"],
-    ["extensions", "Extension tools"],
-    ["web", "Web tools"],
+    ["catalogue", tl("lib.agentDiff.catalogueTools")],
+    ["extensions", tl("lib.agentDiff.extensionTools")],
+    ["web", tl("lib.agentDiff.webTools")],
   ] as const) {
     const was: string[] | null = a.tools[key];
     const now: string[] | null = b.tools[key];
     if (JSON.stringify(was) === JSON.stringify(now)) continue;
     out.push({ group: "capabilities", field: `tools.${key}`, label, kind: "changed", before: sources(was), after: sources(now) });
   }
-  scalar(out, "capabilities", "tools.scripts", "Tool scripts", a.tools.scripts, b.tools.scripts, "no default");
+  scalar(out, "capabilities", "tools.scripts", tl("lib.agentDiff.toolScripts"), a.tools.scripts, b.tools.scripts, tl("lib.agentDiff.noDefault"));
   type Server = { connector: string; tools?: string[] };
   keyed<Server>(
     out,
@@ -251,7 +277,7 @@ export function diffSpecs(before: AgentSpec | null | undefined, after: AgentSpec
     a.mcp_servers,
     b.mcp_servers,
     (s) => s.connector,
-    (s) => `Tools of ${s.connector}`,
+    (s) => tl("lib.agentDiff.toolsOf", { connector: s.connector }),
     (s) => toolsLabel(s.tools),
     (x, y) => {
       // A grant with bound arguments (ADR 0128) compares by its name and its bound, not by identity.
@@ -270,8 +296,8 @@ export function diffSpecs(before: AgentSpec | null | undefined, after: AgentSpec
     a.knowledge,
     b.knowledge,
     (k) => k.slug,
-    (k) => `Knowledge base ${k.slug}`,
-    () => "read at each run",
+    (k) => tl("lib.agentDiff.knowledgeBase", { slug: k.slug }),
+    () => tl("lib.agentDiff.readEachRun"),
     () => null,
   );
   type Case = { name: string };
@@ -282,9 +308,9 @@ export function diffSpecs(before: AgentSpec | null | undefined, after: AgentSpec
     a.evals,
     b.evals,
     (c) => c.name,
-    (c) => `Case ${c.name}`,
+    (c) => tl("lib.agentDiff.case", { name: c.name }),
     (c) => JSON.stringify(c),
-    (x, y) => (JSON.stringify(x) === JSON.stringify(y) ? null : { detail: "its input or its assertions" }),
+    (x, y) => (JSON.stringify(x) === JSON.stringify(y) ? null : { detail: tl("lib.agentDiff.caseDetail") }),
   );
   for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
     if (KNOWN.has(key)) continue;
@@ -294,10 +320,10 @@ export function diffSpecs(before: AgentSpec | null | undefined, after: AgentSpec
     out.push({
       group: "other",
       field: key,
-      label: `Field ${key}`,
+      label: tl("lib.agentDiff.field", { key }),
       kind: was === undefined ? "added" : now === undefined ? "removed" : "changed",
-      before: was === undefined ? undefined : show(JSON.parse(was), "none"),
-      after: now === undefined ? undefined : show(JSON.parse(now), "none"),
+      before: was === undefined ? undefined : show(JSON.parse(was), none),
+      after: now === undefined ? undefined : show(JSON.parse(now), none),
     });
   }
   return out;

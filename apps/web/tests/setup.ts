@@ -1,5 +1,9 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach } from "vitest";
+import { loadCatalogue } from "@/lib/i18n/core";
+
+// French is a chunk of its own in the browser (fetched on demand); the tests read it at once.
+await loadCatalogue("fr");
 
 // Each test is a fresh tab: a workflow draft kept by one test (S23-06) must not show up in the
 // next. Tests in the node environment have no window.

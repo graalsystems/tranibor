@@ -4,13 +4,21 @@
 import { Download } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui";
+import { useMessages } from "@/lib/i18n";
 
 /**
  * Download a memory as an Open Knowledge Format bundle (S72-04, ADR 0174 point 7): one markdown file per
  * active fact, `verified` where a person accepted it. The API refuses (409) a memory its backend cannot
  * list apart from the others (Ecphoria): the refusal is shown as it is said.
  */
-export function MemoryExport({ bundle, filename }: { bundle: () => Promise<Blob>; filename: string }) {
+export function MemoryExport({
+  bundle,
+  filename,
+}: {
+  bundle: () => Promise<Blob>;
+  filename: string;
+}) {
+  const { t } = useMessages();
   const [error, setError] = useState<string | null>(null);
   async function download() {
     setError(null);
@@ -22,14 +30,21 @@ export function MemoryExport({ bundle, filename }: { bundle: () => Promise<Blob>
       link.click();
       URL.revokeObjectURL(link.href);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Refused");
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : t("partsB.memoryExport.refused"),
+      );
     }
   }
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <Button onClick={() => void download()} title="The memory's active facts as an Open Knowledge Format bundle: one markdown file per fact">
+      <Button
+        onClick={() => void download()}
+        title={t("partsB.memoryExport.title")}
+      >
         <Download aria-hidden className="size-3.5" strokeWidth={2} />
-        Download (OKF)
+        {t("partsB.memoryExport.download")}
       </Button>
       {error && (
         <p role="alert" className="text-xs text-danger">
