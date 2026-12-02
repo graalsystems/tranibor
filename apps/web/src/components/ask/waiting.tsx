@@ -78,7 +78,7 @@ export function WaitingBadge({ org }: { org: string }) {
         <button
           type="button"
           aria-label={label}
-          className="inline-flex min-h-9 items-center gap-1.5 rounded px-2 text-xs text-ink hover:bg-surface-muted pointer-coarse:min-h-11"
+          className="inline-flex min-h-7 items-center gap-1.5 rounded px-2 text-xs text-ink hover:bg-surface-muted pointer-coarse:min-h-11"
         >
           <ClipboardCheck aria-hidden className="size-4" strokeWidth={1.75} />
           <span className="inline-flex min-w-5 items-center justify-center rounded-pill bg-accent px-1.5 font-mono text-[11px] tabular-nums text-accent-ink">

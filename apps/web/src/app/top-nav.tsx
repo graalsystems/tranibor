@@ -127,7 +127,6 @@ export function TopNav({ demo = false }: { demo?: boolean }) {
       <nav className="ml-auto flex items-center gap-2 xl:hidden" aria-label="Main navigation">
         {/* Help stays in the bar below 1280 px too: the documentation is one tab stop away on a phone. */}
         <AskField compact />
-        {me && <WaitingBadge org={org} />}
         <HelpEntry className="min-h-11" />
         <button
           ref={bouton}
@@ -153,6 +152,7 @@ export function TopNav({ demo = false }: { demo?: boolean }) {
             <NavigationList pathname={pathname} aDecider={scopedCount} variante="panneau" />
             <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-line pt-4 text-xs">
               {edition.data && <EditionBadge edition={edition.data.edition} publisher={edition.data.publisher} />}
+              {me && <WaitingBadge org={org} />}
               {orgChoice}
               {panelSession}
               {badgeDemo}
