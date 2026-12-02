@@ -272,7 +272,7 @@ describe("the report in the thread", () => {
       wrap(<AskThread id="c1" conversation={done as never} />);
       const card = screen.getByTestId("report-summary");
       expect(within(card).getByRole("link", { name: "Ouvrir le rapport complet" })).toBeInTheDocument();
-      expect(within(card).getByRole("button", { name: "Enregistrer sur le ticket" })).toBeInTheDocument();
+      expect(within(card).getByRole("button", { name: "Enregistrer sur le ticket" })).toBeInTheDocument(); // lang: fr-ok
     } finally {
       window.localStorage.removeItem(LOCALE_KEY);
     }
