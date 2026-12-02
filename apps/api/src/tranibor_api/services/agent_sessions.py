@@ -138,7 +138,9 @@ def set_model_transport(transport: httpx.AsyncBaseTransport | None) -> None:
         _OVERRIDES["transport"] = transport
 
 
-async def session_gateway(session: AsyncSession, org_id: str) -> GatewayAdapter:
+async def session_gateway(
+    session: AsyncSession, org_id: str, model: str | None = None, *, settling: bool = False
+) -> GatewayAdapter:
     if "gateway" in _OVERRIDES:
         found: GatewayAdapter = _OVERRIDES["gateway"]
         return found
@@ -147,6 +149,16 @@ async def session_gateway(session: AsyncSession, org_id: str) -> GatewayAdapter:
         from tranibor_adapters.fakes import FakeGateway
 
         return _OVERRIDES.setdefault("gateway", FakeGateway())  # type: ignore[no-any-return]
+    if model is not None:
+        # A model whose catalogue entry names a provider runs through it, and through no other (ADR 0258).
+        from .model_providers import build_gateway, open_key, provider_for_model
+
+        provider = await provider_for_model(session, org_id, model, settling=settling)
+        if provider is not None:
+            key = open_key(provider)
+            if key is None:
+                raise conflict(f"the provider `{provider.name}` has no key")
+            return build_gateway(provider, key)  # type: ignore[no-any-return]
     from .gateway import org_gateway
 
     return await org_gateway(session, org_id)
@@ -224,6 +236,7 @@ async def open_session(
     config = ProjectConfig.model_validate(project.config or {})
     gateway = await session_gateway(session, organisation.id)
     model = await _resolve_model(session, organisation.id, gateway, spec, config)
+    gateway = await session_gateway(session, organisation.id, model.litellm_model)
     # A voice session is measured by its relay (S41-15): its prices are settled before any key.
     terms = (
         await _voice_terms(session, organisation.id, gateway, model.litellm_model)
@@ -927,7 +940,7 @@ async def close_session(session: AsyncSession, record: AgentSessionRecord, *, re
     from .costs import record_cost
     from .model_catalogue import priced_spend
 
-    gateway = await session_gateway(session, record.org_id)
+    gateway = await session_gateway(session, record.org_id, record.model, settling=True)
     settings = get_settings()
     key_row = None
     priced: dict[str, Any] = {}
