@@ -1,121 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ThumbsDown, ThumbsUp } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useRef, useState } from "react";
 import { MemoryProposals } from "@/components/assistants/assistant-memory";
-import { MarkdownView } from "@/components/markdown-view";
-import { OrgPageHeader } from "@/components/org-page-header";
-import { Alert, Badge, Button, Card, ErrorNote, ReadState, Textarea, buttonClasses } from "@/components/ui";
-import { citationsOf, connectLinksOf, type ConnectLink } from "@/lib/assistants";
+import { AskThread } from "@/components/ask/ask-thread";
 import { ProposalCard, ProposalReceipt } from "@/components/ask/proposal-card";
+import { OrgPageHeader } from "@/components/org-page-header";
+import { Card, ReadState, buttonClasses } from "@/components/ui";
+import { assistantsApi } from "@/lib/assistants-api";
 import { useMessages } from "@/lib/i18n";
-import { assistantsApi, streamTurn, type ConversationAction } from "@/lib/assistants-api";
-import { useSession } from "@/lib/session";
-
-/** The links to connect an account that an answer asks for. */
-function ConnectLinks({ links }: { links: ConnectLink[] }) {
-  if (links.length === 0) return null;
-  return (
-    <div className="space-y-1">
-      {links.map((link) => (
-        <Alert key={link.href} tone="warn" title="An account is not connected">
-          <Link href={link.href} className={buttonClasses("secondary", "sm")}>
-            Connect your {link.connector} account
-          </Link>
-        </Alert>
-      ))}
-    </div>
-  );
-}
-
-/** One answer: rendered markdown, its citations, its connect links, and a thumb with a comment. */
-function Answer({ text, session, org, last }: { text: string; session: string; org: string; last: boolean }) {
-  const citations = citationsOf(text);
-  const [rating, setRating] = useState<"up" | "down" | null>(null);
-  const [comment, setComment] = useState("");
-  const [sent, setSent] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  async function send() {
-    if (!rating) return;
-    setError(null);
-    try {
-      await assistantsApi.feedback(org, session, { rating, comment: comment.trim() || null });
-      setSent(true);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Feedback refused");
-    }
-  }
-  return (
-    <div className="space-y-2">
-      <MarkdownView text={text} />
-      {citations.length > 0 && (
-        <ul className="flex flex-wrap gap-2" aria-label="Citations">
-          {citations.map((c) => (
-            <li key={`${c.title}@${c.version}`}>
-              <Badge tone="info">
-                {c.title} · v{c.version}
-              </Badge>
-            </li>
-          ))}
-        </ul>
-      )}
-      <ConnectLinks links={connectLinksOf(text)} />
-      {last && (
-        <div className="space-y-2">
-          {sent ? (
-            <p className="text-xs text-ink-muted">Thank you for your feedback.</p>
-          ) : (
-            <div className="flex items-center gap-1">
-              <Button size="sm" tone={rating === "up" ? "primary" : "default"} aria-label="Good answer" aria-pressed={rating === "up"} onClick={() => setRating("up")}>
-                <ThumbsUp size={14} />
-              </Button>
-              <Button size="sm" tone={rating === "down" ? "primary" : "default"} aria-label="Bad answer" aria-pressed={rating === "down"} onClick={() => setRating("down")}>
-                <ThumbsDown size={14} />
-              </Button>
-            </div>
-          )}
-          {rating && !sent && (
-            <div className="space-y-2">
-              <Textarea aria-label="Comment" placeholder="A comment (optional)" value={comment} onChange={(e) => setComment(e.target.value)} />
-              <Button size="sm" onClick={() => void send()}>
-                Send feedback
-              </Button>
-            </div>
-          )}
-          {error && <ErrorNote>{error}</ErrorNote>}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** A proposal of the assistant, in plain words: nothing is written before Confirm (ADR 0158, S63-63). */
-function ActionCard({ action, conversation, onDecided }: { action: ConversationAction; conversation: string; onDecided: () => void }) {
-  return (
-    <ProposalCard
-      action={action}
-      onConfirm={async (edits) => {
-        await assistantsApi.confirmAction(conversation, action.id, edits);
-        onDecided();
-      }}
-      onCancel={async (reason) => {
-        await assistantsApi.refuseAction(conversation, action.id, reason);
-        onDecided();
-      }}
-    />
-  );
-}
 
 /**
- * A conversation: what was said, the answer as it streams, cancel, thumbs, the writes waiting for me
+ * A conversation: the discussion (`AskThread`), the changes waiting for the person's decision
  * and what the assistant proposes to remember. `assistant` (`org/slug`) tells which memory to show.
  */
 export function ConversationView({ id, assistant }: { id: string; assistant?: string }) {
-  const { org: sessionOrg } = useSession();
-  const client = useQueryClient();
   const { t } = useMessages();
   const conversation = useQuery({ queryKey: ["conversation", id], queryFn: () => assistantsApi.conversation(id) });
   const actions = useQuery({ queryKey: ["conversation-actions", id], queryFn: () => assistantsApi.conversationActions(id) });
@@ -126,109 +26,34 @@ export function ConversationView({ id, assistant }: { id: string; assistant?: st
   const org = conversation.data?.org ?? hintOrg;
   const slug = conversation.data?.assistant ?? hintSlug;
   const known = (mine.data?.items ?? []).find((a) => a.org === org && a.slug === slug);
-  const [input, setInput] = useState("");
-  const [pending, setPending] = useState<string | null>(null);
-  const [streamed, setStreamed] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [missing, setMissing] = useState<ConnectLink[]>([]);
-  const abort = useRef<AbortController | null>(null);
-
-  async function send() {
-    const text = input.trim();
-    if (!text || busy) return;
-    setInput("");
-    setPending(text);
-    setStreamed("");
-    setError(null);
-    setMissing([]);
-    setBusy(true);
-    abort.current = new AbortController();
-    let acc = "";
-    try {
-      await streamTurn(
-        id,
-        text,
-        {
-          onDelta: (chunk) => {
-            acc += chunk;
-            setStreamed(acc);
-          },
-          onDone: (answer) => {
-            if (answer.status === "failed") setError("The assistant could not answer.");
-            setMissing(connectLinksOf(acc || answer.output_text || "", answer.missing_accounts ?? []));
-          },
-          onError: setError,
-        },
-        abort.current.signal,
-      );
-    } catch (cause) {
-      if (!(cause instanceof DOMException && cause.name === "AbortError")) {
-        setError(cause instanceof Error ? cause.message : "The turn failed");
-      }
-    } finally {
-      setBusy(false);
-      setPending(null);
-      setStreamed("");
-      await Promise.all([
-        client.invalidateQueries({ queryKey: ["conversation", id] }),
-        client.invalidateQueries({ queryKey: ["conversation-actions", id] }),
-        client.invalidateQueries({ queryKey: ["assistant-memory"] }),
-      ]);
-    }
-  }
-
-  async function cancel() {
-    abort.current?.abort();
-    try {
-      await assistantsApi.cancelTurn(id);
-    } catch {
-      // the turn may have ended already: nothing to cancel
-    }
-  }
-
-  const messages = conversation.data?.messages ?? [];
-  const lastAnswer = messages.map((m) => m.role).lastIndexOf("assistant");
   const waiting = (actions.data?.items ?? []).filter((a) => a.status === "proposed");
   const done = (actions.data?.items ?? []).filter((a) => a.status === "executed" && a.receipt);
   return (
     <div className="space-y-6">
       <OrgPageHeader
-        title={conversation.data?.title ?? "Conversation"}
-        eyebrow="Assistants"
-        description={conversation.data ? `${conversation.data.agent} · ${conversation.data.turns} turns` : undefined}
+        title={conversation.data?.title ?? t("ask.conversation")}
+        eyebrow={t("ask.title")}
         actions={
           <Link href="/conversations" className={buttonClasses("secondary")}>
-            All conversations
+            {t("ask.allConversations")}
           </Link>
         }
       />
-      <ReadState lecture={conversation} quoi="this conversation" />
-      <div className="space-y-4" aria-live="polite">
-        {messages.map((m, index) => (
-          <Card key={index} padding="sm" eyebrow={m.role === "user" ? "You" : "Assistant"}>
-            {m.role === "user" ? (
-              <p className="whitespace-pre-wrap text-sm">{m.content}</p>
-            ) : (
-              <Answer text={m.content} session={id} org={org || sessionOrg} last={index === lastAnswer && !busy} />
-            )}
-          </Card>
-        ))}
-        {pending && (
-          <Card padding="sm" eyebrow="You">
-            <p className="whitespace-pre-wrap text-sm">{pending}</p>
-          </Card>
-        )}
-        {busy && (
-          <Card padding="sm" eyebrow="Assistant">
-            {streamed ? <MarkdownView text={streamed} /> : <p className="text-sm text-ink-muted">Thinking…</p>}
-          </Card>
-        )}
-      </div>
-      <ConnectLinks links={missing} />
-      {error && <ErrorNote>{error}</ErrorNote>}
+      <ReadState lecture={conversation} quoi={t("ask.thisConversation")} />
+      <AskThread id={id} conversation={conversation.data} />
       {waiting.map((a) => (
-        <ActionCard key={a.id} action={a} conversation={id} onDecided={() => void actions.refetch()} />
+        <ProposalCard
+          key={a.id}
+          action={a}
+          onConfirm={async (edits) => {
+            await assistantsApi.confirmAction(id, a.id, edits);
+            await actions.refetch();
+          }}
+          onCancel={async (reason) => {
+            await assistantsApi.refuseAction(id, a.id, reason);
+            await actions.refetch();
+          }}
+        />
       ))}
       {done.length > 0 && (
         <Card padding="sm" title={t("proposal.doneHeading")}>
@@ -242,25 +67,6 @@ export function ConversationView({ id, assistant }: { id: string; assistant?: st
         </Card>
       )}
       {known && <MemoryProposals org={known.org} slug={known.slug} spaces={(known.memory_spaces ?? []).map((s) => s.name)} />}
-      <form
-        className="space-y-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void send();
-        }}
-      >
-        <Textarea aria-label="Message" placeholder="Ask something…" value={input} onChange={(e) => setInput(e.target.value)} disabled={busy} />
-        <div className="flex gap-2">
-          <Button type="submit" tone="primary" disabled={busy || !input.trim()}>
-            Send
-          </Button>
-          {busy && (
-            <Button type="button" tone="default" onClick={() => void cancel()}>
-              Cancel
-            </Button>
-          )}
-        </div>
-      </form>
     </div>
   );
 }

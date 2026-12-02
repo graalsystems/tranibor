@@ -6,6 +6,7 @@
  */
 import type {
   AgentProposal,
+  AgentReach,
   AgentSource,
   AgentStep,
   Assistant,
@@ -61,6 +62,9 @@ import type {
 import { API_BASE, ApiError, problemOf, request } from "./api";
 
 export type {
+  AgentReach,
+  AgentSource,
+  AgentStep,
   Assistant,
   AssistantBinding,
   AssistantLaunch,
@@ -108,7 +112,7 @@ const post = (body?: unknown): RequestInit => ({
 /** What the streamed turn tells its reader. */
 export interface TurnHandlers {
   onDelta: (text: string) => void;
-  onDone: (answer: { status: string; output_text?: string; missing_accounts?: MissingAccount[] }) => void;
+  onDone: (answer: { status: string; output_text?: string; missing_accounts?: MissingAccount[]; reach?: AgentReach }) => void;
   onError: (message: string) => void;
   /** Asking for these is the opt-in: the server sends `step`, `source` and `proposal` events only then. */
   onStep?: (step: AgentStep) => void;
@@ -183,14 +187,38 @@ export async function streamTurn(
   input: string,
   handlers: TurnHandlers,
   signal?: AbortSignal,
+  options: { replaceLast?: boolean } = {},
 ): Promise<void> {
   const response = await fetch(`${API_BASE}/me/conversations/${enc(conversationId)}/messages`, {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-    body: JSON.stringify({ input, stream: true, ...(eventsAsked(handlers).length ? { events: eventsAsked(handlers) } : {}) }),
+    body: JSON.stringify({
+      input,
+      stream: true,
+      ...(eventsAsked(handlers).length ? { events: eventsAsked(handlers) } : {}),
+      // Retry and Edit last (S63-54): the last exchange is replaced, not added to.
+      ...(options.replaceLast ? { replace_last: true } : {}),
+    }),
     signal,
   });
+  await readEvents(response, handlers);
+}
+
+/**
+ * Follows the turn of a conversation that this page did not start (`GET .../events`). A 409 means the turn
+ * runs on another replica and cannot be followed: the caller reads the conversation again instead.
+ */
+export async function followTurn(conversationId: string, handlers: TurnHandlers, signal?: AbortSignal): Promise<void> {
+  const response = await fetch(`${API_BASE}/me/conversations/${enc(conversationId)}/events`, {
+    credentials: "include",
+    headers: { Accept: "text/event-stream" },
+    signal,
+  });
+  await readEvents(response, handlers);
+}
+
+async function readEvents(response: Response, handlers: TurnHandlers): Promise<void> {
   if (!response.ok) {
     throw new ApiError(response.status, await problemOf(response));
   }
@@ -252,6 +280,9 @@ export const assistantsApi = {
     ),
   feedback: (org: string, session: string, body: ConversationFeedbackCreate) =>
     request<ConversationFeedback>(`/orgs/${enc(org)}/agent-sessions/${enc(session)}/feedback`, post(body)),
+  /** A thumb on one answer of a conversation (S63-54); `response` is `messages[].response`. */
+  conversationFeedback: (id: string, body: ConversationFeedbackCreate) =>
+    request<ConversationFeedback>(`/me/conversations/${enc(id)}/feedback`, post(body)),
   // Memory.
   memory: (org: string, slug: string, space: string, subject?: string) =>
     subject

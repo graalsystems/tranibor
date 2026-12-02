@@ -4626,6 +4626,21 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+  /me/conversations/{conversation_id}/feedback:
+    parameters:
+      - { name: conversation_id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [agents]
+      operationId: giveMyConversationFeedback
+      description: "S63-54: a thumb up or down, with an optional comment, on one answer of the caller's own conversation: the same thumb as `giveAgentSessionFeedback`, which answers 404 for a conversation. `response` is `messages[].response`; absent, the latest answer."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ConversationFeedbackCreate" } } }
+      responses:
+        "200": { description: Recorded, content: { application/json: { schema: { $ref: "#/components/schemas/ConversationFeedback" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /me/conversations/{conversation_id}/actions:
     parameters:
       - { name: conversation_id, in: path, required: true, schema: { type: string } }
@@ -9179,6 +9194,8 @@ components:
         content: { type: string }
         steps: { type: array, items: { $ref: "#/components/schemas/AgentStep" }, description: "S63-52: the labels of what the turn did, for the answer it gave." }
         sources: { type: array, items: { $ref: "#/components/schemas/AgentSource" }, description: "S63-52: what the answer read, numbered as its `[n]`." }
+        response: { type: [integer, "null"], description: "S63-54: the 1-based position of this answer among all the answers of the conversation, the `response` a thumb names (a replaced turn keeps its number)." }
+        reach: { oneOf: [{ $ref: "#/components/schemas/AgentReach" }, { type: "null" }], description: "S63-54: what that turn read, counted by the server, for the line `Searched: 3 projects, 5 bases`; null when unknown." }
     Conversation:
       description: "A conversation with what was said in it; the system message and the tool traffic are not shown."
       allOf:
@@ -9187,6 +9204,10 @@ components:
           properties:
             context: { type: [object, "null"], additionalProperties: true }
             messages: { type: array, items: { $ref: "#/components/schemas/ConversationMessage" } }
+            turn_lease_until:
+              type: [string, "null"]
+              format: date-time
+              description: "S63-54: set while a turn holds the conversation, to when its hold runs out; null otherwise. A client that cannot follow the turn (another replica runs it: `GET .../events` is 409) reads the conversation again until it is null."
     ConversationPage:
       type: object
       required: [items, meta]
@@ -9205,6 +9226,10 @@ components:
           type: [array, "null"]
           items: { type: string, enum: [steps, sources, proposals] }
           description: "S63-52: opt in to the `step`, `source` and `proposal` events of the stream. Absent: the stream carries none of them."
+        replace_last:
+          type: boolean
+          default: false
+          description: "S63-54: Retry and Edit last. The conversation is cut back to its last message of the person before the turn and `input` replaces it; the journal and the ledger keep the replaced turn. 409 while a turn runs, and when no message of the person is left to replace."
         detach:
           type: boolean
           default: false

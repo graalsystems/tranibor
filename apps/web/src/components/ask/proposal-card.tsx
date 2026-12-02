@@ -3,6 +3,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { ChangeList } from "@/components/ask/change-list";
 import { Alert, Badge, Button, Card, ErrorNote, Field, Input, Select, Textarea } from "@/components/ui";
 import { CATALOGUES, useMessages, type MessageKey } from "@/lib/i18n";
 import type { ActionFormField } from "@tranibor/contracts/api";
@@ -136,6 +137,16 @@ export function ProposalCard({
 
   return (
     <Card padding="sm" eyebrow={t("proposal.needsOk")} title={preview?.title ?? action.summary} data-testid="proposal-card">
+      {!preview && (
+        <>
+          <details className="mt-2 text-xs">
+            <summary className="cursor-pointer">{t("proposal.details")}</summary>
+            <ChangeList data={action.arguments} />
+          </details>
+          <ChangeList data={action.diff} label={t("ask.changeWhat")} testId="action-diff" />
+        </>
+      )}
+      <p className="mt-1 text-xs text-ink-muted">{t("proposal.safe")}</p>
       {preview && preview.lines.length > 0 && (
         <dl className="space-y-1 text-sm">
           {preview.lines.map((line, index) => (

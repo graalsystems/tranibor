@@ -31,16 +31,19 @@ from ..keyset import keyset_page
 from ..schemas.agent_sessions import (
     AgentResponse,
     Conversation,
+    ConversationFeedbackCreate,
+    ConversationFeedbackDto,
     ConversationMessageCreate,
     ConversationPage,
     ConversationSummary,
 )
 from ..services.assistant_conversations import require_audience
 from ..services.conversation_assistant import with_assistant
+from ..services.conversation_feedback import feedback_dto, give_feedback
 from ..services.conversation_scope import scope_filter
 from ..services.conversation_signals import with_signals
 from ..services.conversation_steps import attach_to_messages
-from ..services.conversation_turns import cancel_turn, refuse_if_not_allowed
+from ..services.conversation_turns import cancel_turn, refuse_if_not_allowed, replace_last_turn
 from ..services.conversations import (
     conversation_of,
     converse,
@@ -136,6 +139,10 @@ async def send_my_conversation_message(
             session, conversation_id, await own_ready_ids(session, conversation_id, body.files or [])
         ),
     )
+    if body.replace_last:
+        if is_running(conversation_id):
+            raise conflict(f"a turn of conversation {conversation_id} is already running")
+        await replace_last_turn(session, record)
     if not body.stream and not body.detach:
         return await with_signals(session, await converse(session, record, text))
     # What a turn refuses first is refused before anything starts (409, not an event).
@@ -241,3 +248,17 @@ async def cancel_my_conversation_turn(
         raise conflict(f"no turn of conversation {conversation_id} is running")
     await session.refresh(record)
     return (await with_assistant(session, principal, [record], [summary_of(record)]))[0]
+
+
+@router.post(
+    "/me/conversations/{conversation_id}/feedback",
+    response_model=ConversationFeedbackDto,
+    operation_id="giveMyConversationFeedback",
+)
+async def give_my_conversation_feedback(
+    conversation_id: str, body: ConversationFeedbackCreate, session: Db, principal: Me
+) -> ConversationFeedbackDto:
+    """A thumb up or down on one answer of the caller's own conversation (S63-54): the same thumb as
+    `POST /orgs/{org}/agent-sessions/{id}/feedback`, which answers 404 for a conversation. `response` is
+    `messages[].response` of `GET /me/conversations/{id}`; absent, the latest answer."""
+    return feedback_dto(await give_feedback(session, await mine(session, principal, conversation_id), body))

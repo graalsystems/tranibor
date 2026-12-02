@@ -103,6 +103,33 @@ def refuse_if_not_allowed(record: AgentSessionRecord, now: datetime | None = Non
         raise conflict(f"a turn of conversation {record.id} is already running")
 
 
+async def replace_last_turn(session: AsyncSession, record: AgentSessionRecord) -> None:
+    """Retry and Edit (S63-54): cuts the conversation back to its last user message, which the turn about to
+    start replaces. What the person reads loses that exchange; the journal, the ledger and `turns` keep it (it
+    happened and was paid for). Refused with 409 while a turn runs, and when no message of the person is
+    left to cut (a compressed one is archived, never rewritten)."""
+    row = (
+        await session.execute(
+            select(AgentSessionRecord)
+            .where(AgentSessionRecord.id == record.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one()
+    lease = aware(row.turn_lease_until)
+    if lease is not None and lease > utcnow():
+        raise conflict(f"a turn of conversation {row.id} is already running")
+    said = list(row.messages or [])
+    last = next(
+        (i for i in range(len(said) - 1, -1, -1) if said[i].get("role") == "user" and not is_quoted(said[i])),
+        None,
+    )
+    if last is None:
+        raise conflict(f"conversation {row.id} has no message of yours left to replace")
+    row.messages = said[:last]
+    await session.flush()
+
+
 async def claim_turn(session: AsyncSession, record: AgentSessionRecord) -> int:
     """Takes the conversation's row, refuses a second turn, and returns the number of this one. The
     caller commits at once (`release_connection`): the lease must be seen by the next turn."""
