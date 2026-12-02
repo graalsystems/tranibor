@@ -20,6 +20,8 @@ export type Placement = {
   width: number;
   height: number;
   columns: number;
+  /** The distance between two neighbouring nodes: a card is narrower than this, so two never touch. */
+  pitch: number;
   start: Point;
   end: Point;
   /** The steps' boxes, path and detours. */
@@ -36,14 +38,15 @@ const BELOW_BOX = 156;
 const OUTPUTS_LINE = 34;
 /** Above a row: the room for the loop-back arcs. */
 const ABOVE = 76;
-const DETOUR_DROP = 150;
+/** A detour hangs under the card of the step that sends there: the card is about 130 px tall. */
+const DETOUR_DROP = 200;
 
 export function place(model: JourneyModel, width: number, withOutputs = false): Placement {
   const belowBox = BELOW_BOX + (withOutputs ? OUTPUTS_LINE : 0);
   // On a phone, tighter margins and pitch: two columns fit in 340 px.
   const narrow = width < 600;
   const MARGIN_X = narrow ? 40 : 60;
-  const MIN_PITCH = narrow ? 118 : 128;
+  const MIN_PITCH = narrow ? 118 : 136;
   const items = ["start", ...model.steps.map((e) => e.id), "end"];
   const usable = Math.max(width, 2 * MIN_PITCH + 2 * MARGIN_X) - 2 * MARGIN_X;
   const columns = Math.max(2, Math.min(items.length, Math.floor(usable / MIN_PITCH)));
@@ -171,6 +174,7 @@ export function place(model: JourneyModel, width: number, withOutputs = false): 
     width: MARGIN_X * 2 + usable,
     height: boxesBottom + belowBox,
     columns,
+    pitch,
     start: positions[0]!,
     end: last,
     steps,
