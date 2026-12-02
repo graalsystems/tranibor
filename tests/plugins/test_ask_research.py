@@ -120,8 +120,8 @@ def test_the_web_is_closed_in_every_agent_but_one() -> None:
     assert _web(WEB_AGENT) == ["search", "fetch"]
     for slug in CLOSED_AGENTS:
         assert _web(slug) == [], f"{slug} must hold no web (ADR 0127)"
-    # The house assistant names `search` and `fetch` (S63-85, ADR 0238): offered in a discussion under the ceiling,
-    # and withdrawn after a restricted read. `fetch` only reads a page its own searches returned.
+    # The house assistant names `search` and `fetch` (S63-85, ADR 0238): offered in a discussion under the
+    # ceiling, withdrawn after a restricted read. `fetch` only reads a page its own searches returned.
     assert LOADED.agents["ask"]["agent"]["spec"]["tools"]["web"] == ["search", "fetch"]
 
 
