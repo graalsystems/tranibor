@@ -4,6 +4,7 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Pin, PinOff, Pencil } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ConfirmedGesture } from "@/components/confirmed-gesture";
 import { Badge, Button, Input, buttonClasses } from "@/components/ui";
@@ -113,6 +114,7 @@ export function DiscussionSidebar({ selected }: { selected?: string }) {
 
 function DiscussionRow({ row, active, onChanged }: { row: ConversationSummary; active: boolean; onChanged: () => void }) {
   const { t } = useMessages();
+  const router = useRouter();
   const [renaming, setRenaming] = useState(false);
   const [title, setTitle] = useState(row.title ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -200,7 +202,11 @@ function DiscussionRow({ row, active, onChanged }: { row: ConversationSummary; a
               question={t("ask.deleteQuestion")}
               confirmer={t("ask.delete")}
               action={() => assistantsApi.deleteConversation(row.id)}
-              onDone={onChanged}
+              onDone={() => {
+                onChanged();
+                // The open thread is gone with its discussion: leave it rather than poll a 404.
+                if (active) router.push("/ask");
+              }}
             >
               {t("ask.delete")}
             </ConfirmedGesture>

@@ -4,6 +4,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DiscussionSidebar, bucketOf, filterOf } from "@/components/ask/discussion-sidebar";
 import nextConfig from "../next.config.mjs";
 
+const nav = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/navigation")>()),
+  useRouter: () => ({ push: nav.push }),
+}));
+
 const mocks = vi.hoisted(() => ({
   myConversations: vi.fn(),
   updateConversation: vi.fn(),
@@ -117,6 +123,20 @@ describe("the discussions of Ask (S63-55)", () => {
     const confirmation = screen.getByTestId("confirmation");
     fireEvent.click(within(confirmation).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(mocks.deleteConversation).toHaveBeenCalledWith("a"));
+  });
+
+  it("leaves the thread when the open discussion is deleted, and only then", async () => {
+    mocks.deleteConversation.mockResolvedValue(undefined);
+    mocks.myConversations.mockResolvedValue({ items: [row("a"), row("b")], meta: { has_more: false } });
+    mount("a");
+    const rows = await screen.findAllByTestId("discussion-row");
+    fireEvent.click(within(rows[1]!).getByRole("button", { name: "Delete" }));
+    fireEvent.click(within(screen.getByTestId("confirmation")).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(mocks.deleteConversation).toHaveBeenCalledWith("b"));
+    expect(nav.push).not.toHaveBeenCalled();
+    fireEvent.click(within(rows[0]!).getByRole("button", { name: "Delete" }));
+    fireEvent.click(within(screen.getByTestId("confirmation")).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/ask"));
   });
 
   it("pages with the server's cursor", async () => {

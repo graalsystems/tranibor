@@ -16,7 +16,7 @@ from typing import Annotated, Any, Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Header, Query, Response, status
-from sqlalchemy import exists, func, select
+from sqlalchemy import case, exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 from sse_starlette.sse import EventSourceResponse
@@ -81,8 +81,8 @@ async def list_my_conversations(
         bool | None, Query(description="Only those with an action waiting for the person's Confirm or Cancel")
     ] = None,
 ) -> ConversationPage:
-    """The caller's conversations, newest first; `scope_kind` and `scope_ref` keep those about one thing
-    (a project's id or slug, a work item's id or key, looked up in the caller's
+    """The caller's conversations, the pinned ones first, then newest first; `scope_kind` and `scope_ref`
+    keep those about one thing (a project's id or slug, a work item's id or key, looked up in the caller's
     organisations; ADR 0230: this is the `about` filter); `q` searches, `pinned` and `needs_ok` filter
     (S63-55)."""
     wanted = [AgentSessionRecord.scope_kind == scope_kind] if scope_kind else []
@@ -99,6 +99,8 @@ async def list_my_conversations(
         )
         wanted.append(waiting if needs_ok else ~waiting)
     last_active = func.coalesce(AgentSessionRecord.last_activity_at, AgentSessionRecord.created_at)
+    # Pinned ones first on every page, then the newest activity: the cursor carries both (S63-55).
+    pinned_first = case((AgentSessionRecord.pinned.is_(True), 1), else_=0)
     window, meta = await keyset_page(
         session,
         (
@@ -117,7 +119,8 @@ async def list_my_conversations(
                 defer(AgentSessionRecord.search_text),
             )
         ),
-        sort=last_active,
+        sort=pinned_first,
+        then=[last_active],
         tiebreak=AgentSessionRecord.id,
         page=page,
         tiebreak_descending=False,

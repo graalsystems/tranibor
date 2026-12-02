@@ -262,3 +262,55 @@ async def test_only_the_owner_updates_a_discussion(
     assert (await client.patch(f"{ME}/{conversation}", json={"title": "x" * 201})).status_code == 422
     assert (await client.patch(f"{ME}/{conversation}", json={"unknown": 1})).status_code == 422
     assert (await _record(conversation)).title != " "
+
+
+async def test_retry_and_edit_stop_finding_the_exchange_they_replaced(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,
+) -> None:
+    conversation = await _talk(client, admin, upstream)
+    assert await _found(client, q="fourteen") == [conversation]
+    upstream.model.say("Exchanges take thirty days.")
+    edited = await client.post(
+        f"{ME}/{conversation}/messages", json={"input": "And an exchange, how long?", "replace_last": True}
+    )
+    assert edited.status_code == 200, edited.text
+    assert await _found(client, q="fourteen") == [], "the discarded answer is gone from the search"
+    # (The title, written from the first question, still says "refund": it is searched, not the text.)
+    assert "refund" not in (await _record(conversation)).search_text.lower(), "so is the discarded question"
+    assert await _found(client, q="thirty") == [conversation]
+    assert await _found(client, q="exchange") == [conversation]
+    stored = (await _record(conversation)).search_text
+    assert stored.lower().count("exchange") == 2, "the new question is indexed once, with its answer"
+    # A retry (same words again) does not index the question twice.
+    upstream.model.say("Exchanges take thirty days, still.")
+    retried = await client.post(
+        f"{ME}/{conversation}/messages", json={"input": "And an exchange, how long?", "replace_last": True}
+    )
+    assert retried.status_code == 200, retried.text
+    stored = (await _record(conversation)).search_text
+    assert stored.count("And an exchange, how long?") == 1 and "still" in stored and "days.\n" not in stored
+
+
+async def test_pinned_ones_come_first_across_pages(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,
+) -> None:
+    oldest = await _talk(client, admin, upstream)
+    installation = (await _record(oldest)).installation_id
+    others = [await _open("northwind", admin, installation_id=installation) for _ in range(4)]
+    assert (await client.patch(f"{ME}/{oldest}", json={"pinned": True})).status_code == 200
+    seen: list[str] = []
+    cursor: str | None = None
+    while True:
+        page = (await client.get(ME, params={"limit": 2, **({"cursor": cursor} if cursor else {})})).json()
+        seen += [c["id"] for c in page["items"]]
+        cursor = page["meta"]["next_cursor"]
+        if not page["meta"]["has_more"]:
+            break
+    assert seen[0] == oldest, "the pinned one leads the first page although it is the oldest"
+    assert sorted(seen) == sorted([oldest, *others]) and len(seen) == 5

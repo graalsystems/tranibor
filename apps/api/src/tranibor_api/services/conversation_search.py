@@ -52,6 +52,14 @@ def feed(record: AgentSessionRecord, said: str, answer: AgentResponse) -> None:
     record.search_text = text[-SEARCH_TEXT_CAP:]
 
 
+def rebuild(record: AgentSessionRecord, texts: list[str]) -> None:
+    """Replaces `search_text` by what is left to read (Retry and Edit cut an exchange: its words must stop
+    being found). `texts` are the person's messages and the assistants' final texts, in order; the
+    attachment note is dropped and the newest `SEARCH_TEXT_CAP` characters kept."""
+    kept = [t for t in (without_attachment_note(x).strip() for x in texts) if t]
+    record.search_text = "\n".join(kept)[-SEARCH_TEXT_CAP:] if kept else None
+
+
 def _vector() -> ColumnElement[str]:
     # Spelled `'simple'::regconfig`: a bound "simple" is a varchar, undefined for to_tsvector.
     config: ColumnElement[Any] = literal_column("'simple'::regconfig")
