@@ -56,8 +56,7 @@ async def waiting_for(session: AsyncSession, record: AgentSessionRecord) -> list
     person = await person_of(session, record)
     if person is None:
         return []
-    found = await own_requests(session, person, limit=50)
-    return [own for own in found if own.project.org_id == record.org_id]
+    return await own_requests(session, person, org_id=record.org_id, limit=50)
 
 
 async def offered(session: AsyncSession, record: AgentSessionRecord) -> dict[str, LoopTool]:

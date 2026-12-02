@@ -134,6 +134,7 @@ export const fr: Messages = {
   "ask.decision.take": "Reprendre le brouillon", // lang: fr-ok
   "ask.decision.discard": "Écarter", // lang: fr-ok
   "ask.decision.prepare": "Préparer ma réponse", // lang: fr-ok
+  "ask.decision.waiting": "En attente de votre décision", // lang: fr-ok
   "ask.decision.settled": "{key} n'attend plus votre décision.", // lang: fr-ok
   "item.pause": "Mettre en pause", // lang: fr-ok
   "item.resume": "Reprendre", // lang: fr-ok

@@ -130,6 +130,7 @@ export const en = {
   "ask.decision.take": "Take the draft",
   "ask.decision.discard": "Discard",
   "ask.decision.prepare": "Prepare my answer",
+  "ask.decision.waiting": "Waiting for your decision",
   "ask.decision.settled": "{key} no longer waits for you.",
   "item.pause": "Pause",
   "item.resume": "Resume",

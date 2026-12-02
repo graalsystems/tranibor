@@ -251,3 +251,49 @@ async def test_drafts_are_capped_like_the_doors_writes(
     await _draft(client, upstream, conversation, work_item=key, kind="reject", reason="changed my mind")
     assert "drafts a day is the limit" in _told(upstream)
     assert len(await _audit("workitem.decision.draft")) == 1
+
+
+async def test_another_organisations_backlog_does_not_crowd_the_discussions_organisation_out(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
+) -> None:
+    """S63-64 review: `own_requests` was read with its limit and filtered to the organisation afterwards, so a
+    person with 50 older waiting requests elsewhere was offered no tool here, and refused when they called it
+    (the discussion's principal is narrowed to its organisation, so this guards that narrowing)."""
+    from datetime import timedelta
+
+    from tranibor_api.db.models import HumanRequest, Membership, Organization, Project, User, WorkItem
+    from tranibor_api.db.session import session_scope
+    from tranibor_core import utcnow
+
+    await _ready(client, offline)
+    conversation = await _conversation()
+    async with session_scope(orgs="*") as session:
+        organisation = Organization(slug="contoso", name="Contoso")
+        session.add(organisation)
+        await session.flush()
+        other = Project(org_id=organisation.id, slug="billing-api", name="Contoso billing")
+        session.add(other)
+        await session.flush()
+        user = (await session.execute(select(User).where(User.email == ADMIN))).scalar_one()
+        session.add(Membership(user_id=user.id, org_id=organisation.id, role="admin"))
+        for number in range(55):
+            item = WorkItem(project_id=other.id, tracker_key=f"BIL-{number}", title=f"Old {number}")
+            session.add(item)
+            await session.flush()
+            session.add(
+                HumanRequest(
+                    work_item_id=item.id,
+                    project_id=other.id,
+                    kind="approval",
+                    payload={"question": "Ship?"},
+                    requested_at=utcnow() - timedelta(days=30),
+                    assignee={"user": ADMIN, "group": None},
+                )
+            )
+    _, key, _ = await _request(client, project["id"], "Ship 1.2", user=ADMIN)
+    upstream.model.call(DRAFT, {"work_item": key, "kind": "approve", "note": "Fine [1]."}).say("Drafted.")
+    assert (await _say(client, conversation, "Prepare my answer.")).status_code == 200
+    assert DRAFT in _offered(upstream), (
+        "the discussion's own request is offered despite the backlog elsewhere"
+    )
+    assert _told(upstream).startswith(f"Draft left on {key}"), _told(upstream)
