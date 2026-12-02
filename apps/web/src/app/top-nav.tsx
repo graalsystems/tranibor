@@ -15,6 +15,7 @@ import { AboutEntry, EditionBadge } from "@/components/edition";
 import { OrgSwitcher } from "@/components/org-switcher";
 import { useADecider, useInboxCount } from "@/lib/a-decider";
 import { api } from "@/lib/api";
+import { AskField } from "@/components/ask/ask-field";
 import { useSession } from "@/lib/session";
 
 /**
@@ -103,7 +104,11 @@ export function TopNav({ demo = false }: { demo?: boolean }) {
     <>
       {/* From 1280 px: the organisation on the left, the session on the right. */}
       <div className="hidden items-center text-xs xl:flex">{orgChoice}</div>
-      <div className="ml-auto hidden items-center gap-4 whitespace-nowrap text-xs xl:flex">
+      {/* Ask, on every page (S63-56): the field from 1280 px, a button below. Ctrl+K and "/" open the same panel. */}
+      <div className="ml-auto hidden w-64 xl:block">
+        <AskField />
+      </div>
+      <div className="hidden items-center gap-4 whitespace-nowrap text-xs xl:flex">
         {edition.data && <EditionBadge edition={edition.data.edition} publisher={edition.data.publisher} />}
         {badgeDemo}
         {me && <WaitingBadge org={org} />}
@@ -121,6 +126,7 @@ export function TopNav({ demo = false }: { demo?: boolean }) {
       </div>
       <nav className="ml-auto flex items-center gap-2 xl:hidden" aria-label="Main navigation">
         {/* Help stays in the bar below 1280 px too: the documentation is one tab stop away on a phone. */}
+        <AskField compact />
         {me && <WaitingBadge org={org} />}
         <HelpEntry className="min-h-11" />
         <button

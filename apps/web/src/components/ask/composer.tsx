@@ -3,10 +3,16 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Button, Textarea } from "@/components/ui";
+import { DISCUSSION_ACCEPT, type FileChip } from "@/lib/discussion-files";
 import { useMessages } from "@/lib/i18n";
+import { useComposerFiles, type TicketTarget } from "./use-composer-files";
 
 /** The tallest the box grows before it scrolls inside, in pixels. */
 export const COMPOSER_MAX_PX = 240;
+
+function carriesFiles(data: DataTransfer | null): boolean {
+  return !!data && Array.from(data.types ?? []).includes("Files");
+}
 
 /**
  * The box a person writes in. Enter sends, Shift+Enter starts a new line (and Enter while an input method is
@@ -16,6 +22,7 @@ export const COMPOSER_MAX_PX = 240;
  */
 export function Composer({
   onSend,
+  files,
   onStop,
   busy = false,
   initial = "",
@@ -26,7 +33,10 @@ export function Composer({
   sticky = false,
   placeholder,
 }: {
-  onSend: (text: string) => void;
+  /** `options.files`: the ids of the discussion's files the message is about (S63-70). */
+  onSend: (text: string, options?: { files: string[] }) => void;
+  /** Present: the box takes files (drop, paste, a button) for this discussion, and the ticket it may also copy them to. */
+  files?: { conversation: string; ticket: TicketTarget | null };
   onStop?: () => void;
   busy?: boolean;
   initial?: string;
@@ -40,6 +50,8 @@ export function Composer({
 }) {
   const { t } = useMessages();
   const [text, setText] = useState(initial);
+  const [dragging, setDragging] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
   const hintId = useId();
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -56,17 +68,49 @@ export function Composer({
     el.style.overflowY = wanted > COMPOSER_MAX_PX ? "auto" : "hidden";
   }, [text]);
 
+  const attached = useComposerFiles(files?.conversation ?? null, files?.ticket ?? null);
+  const ticket = files?.ticket ?? null;
+
   function submit() {
     const value = text.trim();
-    if (!value || busy) return;
+    if (!value || busy || attached.waiting) return;
     setText("");
-    onSend(value);
+    if (files) {
+      onSend(value, { files: attached.readyIds });
+      void attached.sent();
+    } else onSend(value);
+  }
+
+  function dropped(list: FileList | null) {
+    if (files && list && list.length > 0) attached.add(Array.from(list));
   }
 
   return (
+    // Dropping is a pointer shortcut; the "Attach files" button is the keyboard path.
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <form
-      className={sticky ? "sticky bottom-0 space-y-2 bg-surface pb-2 pt-2" : "space-y-2"}
+      className={`${sticky ? "sticky bottom-0 space-y-2 bg-surface pb-2 pt-2" : "space-y-2"}${dragging ? " rounded-control outline-dashed outline-2 outline-line" : ""}`}
       data-testid="composer"
+      onDragOver={
+        files
+          ? (event) => {
+              if (!carriesFiles(event.dataTransfer)) return;
+              event.preventDefault();
+              setDragging(true);
+            }
+          : undefined
+      }
+      onDragLeave={files ? () => setDragging(false) : undefined}
+      onDrop={
+        files
+          ? (event) => {
+              setDragging(false);
+              if (!carriesFiles(event.dataTransfer)) return;
+              event.preventDefault();
+              dropped(event.dataTransfer.files);
+            }
+          : undefined
+      }
       onSubmit={(event) => {
         event.preventDefault();
         submit();
@@ -79,6 +123,16 @@ export function Composer({
         value={text}
         ref={field}
         onChange={(event) => setText(event.target.value)}
+        onPaste={
+          files
+            ? (event) => {
+                if (event.clipboardData.files.length > 0 && !event.clipboardData.getData("text/plain")) {
+                  event.preventDefault();
+                  dropped(event.clipboardData.files);
+                }
+              }
+            : undefined
+        }
         onKeyDown={(event) => {
           if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
             event.preventDefault();
@@ -86,19 +140,60 @@ export function Composer({
           }
         }}
       />
+      {dragging && files && (
+        <p className="text-xs text-ink" role="status">
+          {t("ask.dropHere")}
+        </p>
+      )}
+      {files && <FileChips chips={attached.chips} onRemove={attached.remove} />}
+      {attached.notes.map((note) => (
+        <p key={note} className="text-xs text-danger" role="alert">
+          {note}
+        </p>
+      ))}
+      {files && ticket && attached.chips.length > 0 && (
+        <label className="flex items-start gap-2 text-xs">
+          <input type="checkbox" checked={attached.alsoAdd} onChange={(event) => attached.setAlsoAdd(event.target.checked)} />
+          <span>
+            {t("ask.alsoAdd", { ticket: ticket.label })}
+            <span className="block text-ink-muted">{t("ask.alsoAddNote")}</span>
+          </span>
+        </label>
+      )}
       {hint && (
         <p id={hintId} className="text-xs text-ink-muted">
           {t("ask.hint")}
+          {files ? ` ${t("ask.attachHint")}` : ""}
         </p>
       )}
       <div className="flex gap-2">
+        {files && (
+          <>
+            <input
+              ref={picker}
+              type="file"
+              multiple
+              hidden
+              accept={DISCUSSION_ACCEPT}
+              data-testid="composer-file-input"
+              onChange={(event) => {
+                const chosen = event.target.files;
+                dropped(chosen);
+                event.target.value = "";
+              }}
+            />
+            <Button type="button" onClick={() => picker.current?.click()}>
+              {t("ask.attach")}
+            </Button>
+          </>
+        )}
         {busy ? (
           <Button tone="default" onClick={onStop}>
             {t("ask.stop")}
           </Button>
         ) : (
-          <Button type="submit" tone="primary" disabled={!text.trim()}>
-            {sendLabel ?? t("ask.send")}
+          <Button type="submit" tone="primary" disabled={!text.trim() || attached.waiting}>
+            {attached.waiting ? t("ask.fileWait") : (sendLabel ?? t("ask.send"))}
           </Button>
         )}
         {onCancel && !busy && (
@@ -106,5 +201,40 @@ export function Composer({
         )}
       </div>
     </form>
+  );
+}
+
+const STATE_KEY = {
+  uploading: "ask.fileUploading",
+  reading: "ask.fileReading",
+  ready: "ask.fileReady",
+  failed: "ask.fileFailed",
+} as const;
+
+/** The files of the message being written, each with where it stands; a failed one says why. */
+function FileChips({ chips, onRemove }: { chips: FileChip[]; onRemove: (chip: FileChip) => void }) {
+  const { t } = useMessages();
+  if (chips.length === 0) return null;
+  return (
+    <ul className="flex flex-wrap gap-2" data-testid="composer-files">
+      {chips.map((chip) => (
+        <li key={chip.key} className="flex flex-wrap items-center gap-2 rounded-control border border-line px-2 py-1 text-xs" data-state={chip.state}>
+          <span className="break-all" data-verbatim>
+            {chip.file.name}
+          </span>
+          <span className={chip.state === "failed" ? "text-danger" : "text-ink-muted"}>
+            {t(STATE_KEY[chip.state])}
+          </span>
+          <button type="button" className="underline" aria-label={t("ask.fileRemove", { name: chip.file.name })} onClick={() => onRemove(chip)}>
+            ×
+          </button>
+          {chip.state === "failed" && chip.error && (
+            <span role="alert" className="basis-full text-danger" data-testid="composer-file-error">
+              {t(chip.error === "upload" ? "ask.fileFailedUpload" : "ask.fileFailedRead")}
+            </span>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
