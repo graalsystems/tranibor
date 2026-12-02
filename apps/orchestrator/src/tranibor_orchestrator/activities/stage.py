@@ -448,7 +448,11 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
         run.attempt = plan.attempt
         run.actor = plan.actor
         run.backend = backend
-        run.model = resolved.litellm_model if resolved is not None else f"a2a:{agent.agent.slug}"
+        run.model, run.effort = (
+            (resolved.litellm_model, resolved.effort.applied)
+            if resolved is not None
+            else (f"a2a:{agent.agent.slug}", None)
+        )
         run.status = "queued"
         run.stage_input = payload
         run.context_pack = context_pack.model_dump(mode="json", by_alias=True)
