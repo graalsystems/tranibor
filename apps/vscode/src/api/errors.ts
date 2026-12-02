@@ -43,7 +43,7 @@ function codeOf(errors: unknown): string | undefined {
 /** The error an answer carries: the problem's own words, or the status when the body says nothing readable. */
 export async function errorOf(response: Response): Promise<ApiError> {
   const fallback = response.statusText || `HTTP ${response.status}`;
-  let text = "";
+  let text: string;
   try {
     text = await response.text();
   } catch {

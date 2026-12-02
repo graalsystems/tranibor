@@ -65,6 +65,8 @@ import type { AdminSection } from "@/lib/types";
 // bears the name of the project's own entry, "Integrations", and sits in the Organisation group:
 // it is how the organisation's people plug in, not something agents use (S40-08).
 export const NAV: { href: string; label: string; icone: LucideIcon }[] = [
+  // Ask comes first: it is where a person starts (S63-55).
+  { href: "/ask", label: "Ask", icone: MessageSquareText },
   { href: "/", label: "Projects", icone: FolderKanban },
   { href: "/agents", label: "Agents", icone: Bot },
   { href: "/skills", label: "Skills", icone: BookOpen },
@@ -95,7 +97,7 @@ export const GROUP_HUES = { work: 1, define: 2, configure: 7 } as const satisfie
 
 /** The entries, grouped: the work, what agents use, the organisation (S40-08). */
 export const GROUPS: { titre: string; hue: Hue; entrees: string[] }[] = [
-  { titre: "Work", hue: GROUP_HUES.work, entrees: ["/", "/assistants", "/inbox", "/activity"] },
+  { titre: "Work", hue: GROUP_HUES.work, entrees: ["/ask", "/", "/assistants", "/inbox", "/activity"] },
   { titre: "Library", hue: GROUP_HUES.define, entrees: ["/agents", "/skills", "/knowledge", "/memories", "/library/mcp-servers", "/library/connectors", "/library/plugins"] },
   { titre: "Organisation", hue: GROUP_HUES.configure, entrees: ["/integrations", "/costs", "/admin"] },
 ];

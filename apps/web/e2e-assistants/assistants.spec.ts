@@ -19,7 +19,7 @@ test("from my assistants to a conversation: the streamed answer, the memory prop
   await page.getByRole("button", { name: "Converse" }).click();
 
   // The link carries no hint: the conversation says it is the assistant `acme/coach`'s.
-  await expect(page).toHaveURL(/\/conversations\/c1$/);
+  await expect(page).toHaveURL(/\/ask\/c1$/);
   await expect(page.getByText("Start with")).toBeVisible();
   await expect(page.getByLabel("Citations")).toContainText("Coaching guide · v2");
   await expect(page.getByTestId("memory-proposals")).toContainText("Prefers short meetings");
@@ -38,7 +38,7 @@ test("from my assistants to a conversation: the streamed answer, the memory prop
 });
 
 test("a write waiting for me shows what the source says it would change", async ({ page }) => {
-  await page.goto("/conversations/c1");
+  await page.goto("/ask/c1");
   await expect(page.getByText("Update Ada's phone")).toBeVisible();
   // in words, as label and value rows (S63-54), not as the raw JSON
   const diff = page.getByTestId("action-diff");
@@ -48,7 +48,7 @@ test("a write waiting for me shows what the source says it would change", async 
 });
 
 test("cancelling a proposal offers quick reasons, and the reason reaches the API (ADR 0154 §7, S63-63)", async ({ page, request }) => {
-  await page.goto("/conversations/c1");
+  await page.goto("/ask/c1");
   // Each proposal is its own card with its own Confirm, and nothing confirms several at once.
   await expect(page.getByTestId("proposal-card")).toHaveCount(2);
   await expect(page.getByTestId("proposal-card").getByRole("button", { name: "Confirm" })).toHaveCount(2);
@@ -84,6 +84,7 @@ test("the memory page exports everything and adds a fact of my own", async ({ pa
 
 test("a conversation opened from the list shows the same memory proposals", async ({ page }) => {
   await page.goto("/conversations");
+  await expect(page).toHaveURL(/\/ask$/);
   await page.getByRole("link", { name: "Preparing Ada" }).click();
   await expect(page.getByTestId("memory-proposals")).toContainText("Prefers short meetings");
 });

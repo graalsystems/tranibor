@@ -1,5 +1,8 @@
 # 0061 — Agent ownership scopes and forks
 
+> **Amended by [ADR 0252](0252-every-agent-has-a-responsible-person-kept-true-when-people-leave.md)**: the owner is the agent's responsible person, who must be able to manage it, and a
+> member's departure hands their agents over in the same transaction.
+
 > **Amended by [ADR 0071](0071-an-agent-version-reaches-production-through-channels.md)**: the matrix
 > has one more action, `release` (send a revision to testing or production, roll back), on the row of
 > publish, edit and life.

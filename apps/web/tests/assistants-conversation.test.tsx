@@ -2,7 +2,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AssistantsList } from "@/components/assistants/assistants-list";
-import { ConversationList } from "@/components/assistants/conversation-list";
 import { ConversationView } from "@/components/assistants/conversation-view";
 
 const push = vi.hoisted(() => vi.fn());
@@ -12,8 +11,6 @@ vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind", me: { m
 const mocks = vi.hoisted(() => ({
   myAssistants: vi.fn(),
   openConversation: vi.fn(),
-  myConversations: vi.fn(),
-  deleteConversation: vi.fn(),
   conversation: vi.fn(),
   conversationActions: vi.fn(),
   confirmAction: vi.fn(),
@@ -62,7 +59,7 @@ describe("the assistants of my audience", () => {
     wrap(<AssistantsList />);
     expect(await screen.findByText("Investment assistant")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Converse" }));
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/conversations/c9"));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/ask/c9"));
     expect(mocks.openConversation).toHaveBeenCalledWith("northwind", "invest");
     expect(screen.getByRole("link", { name: "Memory, accounts and tasks" })).toHaveAttribute("href", "/assistants/northwind/invest");
   });
@@ -82,23 +79,6 @@ describe("the assistants of my audience", () => {
     wrap(<AssistantsList />);
     fireEvent.click(await screen.findByRole("button", { name: "Converse" }));
     expect(await screen.findByText("not in the audience")).toBeInTheDocument();
-  });
-});
-
-describe("my conversations", () => {
-  it("lists and deletes", async () => {
-    mocks.myConversations.mockResolvedValue({ items: [summary], meta: { has_more: false } });
-    mocks.deleteConversation.mockResolvedValue(undefined);
-    wrap(<ConversationList />);
-    expect(await screen.findByRole("link", { name: "Rates" })).toHaveAttribute("href", "/conversations/c1");
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-    await waitFor(() => expect(mocks.deleteConversation).toHaveBeenCalledWith("c1"));
-  });
-
-  it("says when there is none", async () => {
-    mocks.myConversations.mockResolvedValue({ items: [], meta: { has_more: false } });
-    wrap(<ConversationList />);
-    expect(await screen.findByText("No conversation yet")).toBeInTheDocument();
   });
 });
 

@@ -14,11 +14,17 @@ import httpx
 import pytest
 from tranibor_adapters.errors import ConfigurationError, UpstreamError
 from tranibor_adapters.fakes.servicenow import FakeServiceNowInstance, sys_id_of
-from tranibor_adapters.tracker.servicenow import CLOSE_NOTES, STATUS_COMMENT_MARKER, ServiceNowTracker
+from tranibor_adapters.tracker.servicenow import (
+    ABANDONED_NOTE,
+    CLOSE_NOTES,
+    STATUS_COMMENT_MARKER,
+    ServiceNowTracker,
+)
 from tranibor_adapters.tracker.servicenow_api import ServiceNowClient, ServiceNowOAuth
 from tranibor_adapters.tracker.servicenow_events import ServiceNowEventError, parse_servicenow_event
 from tranibor_contracts import InboundEventType, ProjectConfig, wire
 from tranibor_core.domain import NewItem, TrackerStateMapping
+from tranibor_core.dsl import load_template
 
 BASE = "https://acme.service-now.com"
 SECRET = "hook-secret"
@@ -161,16 +167,68 @@ async def test_set_state_moves_by_label_case_blind_and_once() -> None:
     assert len([r for r in instance.requests if r.method == "PATCH"]) == writes, "a replay writes nothing"
 
 
-async def test_set_state_refuses_a_closing_state_and_an_unknown_one_naming_the_valid_ones() -> None:
+async def test_set_state_refuses_a_closing_state_by_its_label() -> None:
     instance = FakeServiceNowInstance()
     number = instance.seed("incident", "Laptop")
-    tracker = build(instance)
 
     with pytest.raises(ConfigurationError, match="closes"):
-        await tracker.set_state(number, TrackerStateMapping(status="Resolved"))
-    with pytest.raises(ConfigurationError, match=r"states: New, In Progress, On Hold"):
-        await tracker.set_state(number, TrackerStateMapping(status="Doing"))
+        await build(instance).set_state(number, TrackerStateMapping(status="Resolved"))
     assert instance.by_number(number)["state"] == "1"
+
+
+async def test_a_change_refuses_a_word_that_names_none_of_its_states() -> None:
+    instance = FakeServiceNowInstance()
+    number = instance.seed("change_request", "Patch the VPN", state="-5")
+    with pytest.raises(ConfigurationError, match=r"is not a state of change_request \(states: .*Assess"):
+        await build(instance).set_state(number, TrackerStateMapping(status="Todo"))
+    assert instance.by_number(number)["state"] == "-5"
+
+
+async def test_the_core_default_request_runs_its_board_on_an_incident() -> None:
+    """The prod defect of 2026-12-01: `default-request`, the default workflow of a project without a
+    repository, mirrored `Todo` on its first state and failed (`"Todo" is not a state of incident`); its
+    work item never started. Every board word it declares now lands, and `Done` resolves the incident."""
+    workflow = load_template("default-request")
+    instance = FakeServiceNowInstance()
+    number = instance.seed("incident", "Shared drive unreachable", impact="2", urgency="2", priority="3")
+    tracker = build(instance)
+    words = {name: state.tracker.status for name, state in workflow.states.items() if state.tracker}
+
+    for name in ("inbox", "refining", "awaiting_brief_approval", "ready", "awaiting_acceptance"):
+        await tracker.set_state(number, TrackerStateMapping(status=words[name]))
+        assert instance.by_number(number)["state"] == ("1" if name == "inbox" else "2"), name
+    await tracker.set_state(number, TrackerStateMapping(status=words["done"]))
+
+    record = instance.by_number(number)
+    assert record["state"] == "6" and record["close_code"] == "Solution provided"
+    assert record["priority"] == "3", "never written"
+    assert instance.journal(number, "comments") == []
+
+
+async def test_a_request_item_takes_the_board_words_on_the_states_of_task() -> None:
+    instance = FakeServiceNowInstance()
+    number = instance.seed("sc_req_item", "New laptop")
+    tracker = build(instance)
+
+    await tracker.set_state(number, TrackerStateMapping(status="Needs review"))
+    assert instance.by_number(number)["state"] == "2"
+    await tracker.set_state(number, TrackerStateMapping(status="Todo"))
+    assert instance.by_number(number)["state"] == "1"
+    await tracker.set_state(number, TrackerStateMapping(status="Done"))
+    assert instance.by_number(number)["state"] == "3"
+
+
+async def test_an_abandoned_item_stays_open_with_one_work_note() -> None:
+    instance = FakeServiceNowInstance()
+    number = instance.seed("incident", "Laptop", state="2")
+    tracker = build(instance)
+
+    await tracker.set_state(number, TrackerStateMapping(status="Cancelled"))
+    await tracker.set_state(number, TrackerStateMapping(status="Cancelled"))
+
+    assert instance.by_number(number)["state"] == "2", "nothing closes an abandoned item"
+    notes = instance.journal(number)
+    assert len(notes) == 1 and notes[0].startswith(ABANDONED_NOTE)
 
 
 async def test_a_request_item_takes_the_states_of_task() -> None:
@@ -230,6 +288,22 @@ async def test_upsert_status_writes_a_work_note_once_per_changed_text() -> None:
     assert instance.journal(number, "comments") == [], "never a customer-visible comment"
 
 
+async def test_the_status_note_the_orchestrator_renders_carries_the_plain_marker() -> None:
+    """Seen in production on 2026-12-01: the orchestrator's note starts with `<!-- tranibor:status -->`,
+    and the work note showed the HTML comment as it is. It is written `[tranibor:status]`, once per text."""
+    instance = FakeServiceNowInstance()
+    number = instance.seed("incident", "Laptop")
+    tracker = build(instance)
+    rendered = f"{wire.marker('status')}\n### Tranibor — progress\n**State** To triage"
+
+    await tracker.upsert_status_comment(number, rendered, wire.marker("status"))
+    await tracker.upsert_status_comment(number, rendered, wire.marker("status"))
+
+    assert instance.journal(number) == [
+        f"{STATUS_COMMENT_MARKER}\n### Tranibor — progress\n**State** To triage"
+    ]
+
+
 async def test_comment_is_an_idempotent_work_note() -> None:
     instance = FakeServiceNowInstance()
     number = instance.seed("incident", "Laptop")
@@ -241,6 +315,20 @@ async def test_comment_is_an_idempotent_work_note() -> None:
     assert first == again
     assert instance.journal(number) == [f"A question for the desk.\n\n{first}"]
     assert instance.journal(number, "comments") == []
+
+
+async def test_a_human_request_note_shows_no_html_comment() -> None:
+    """Seen in production on 2026-12-01: the approval request's note began with `<!-- tranibor:human -->`."""
+    instance = FakeServiceNowInstance()
+    number = instance.seed("incident", "Laptop")
+    tracker = build(instance)
+    rendered = f"{wire.marker('human')}\n### Tranibor — approval requested"
+
+    first = await tracker.comment(number, rendered)
+    again = await tracker.comment(number, rendered)
+
+    assert first == again
+    assert instance.journal(number) == [f"[tranibor:human]\n### Tranibor — approval requested\n\n{first}"]
 
 
 async def test_link_writes_a_work_note_naming_the_other_item() -> None:

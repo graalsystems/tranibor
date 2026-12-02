@@ -38,6 +38,7 @@ import type {
   ConversationFeedbackCreate,
   ConversationPage,
   ConversationSummary,
+  ConversationUpdate,
   Delegation,
   DelegationCreate,
   DelegationList,
@@ -249,6 +250,16 @@ async function readEvents(response: Response, handlers: TurnHandlers): Promise<v
   }
 }
 
+/** What narrows the list of discussions (S63-55). */
+export interface DiscussionFilter {
+  q?: string;
+  scope_kind?: "project" | "work_item";
+  pinned?: boolean;
+  needs_ok?: boolean;
+  cursor?: string | null;
+  limit?: number;
+}
+
 export const assistantsApi = {
   // A person's assistants.
   myAssistants: () => request<MyAssistantList>("/me/assistants"),
@@ -257,7 +268,21 @@ export const assistantsApi = {
   eraseMyData: (org: string, slug: string) =>
     request<UserErasure>(`/me/assistants/${enc(org)}/${enc(slug)}`, { method: "DELETE" }),
   // Conversations.
-  myConversations: () => request<ConversationPage>("/me/conversations"),
+  /** The person's discussions: `q` searches their words, the filters narrow, `cursor` pages (S63-55). */
+  myConversations: (filter: DiscussionFilter = {}) => {
+    const query = new URLSearchParams();
+    if (filter.q?.trim()) query.set("q", filter.q.trim());
+    if (filter.scope_kind) query.set("scope_kind", filter.scope_kind);
+    if (filter.pinned) query.set("pinned", "true");
+    if (filter.needs_ok) query.set("needs_ok", "true");
+    if (filter.cursor) query.set("cursor", filter.cursor);
+    if (filter.limit) query.set("limit", String(filter.limit));
+    const text = query.toString();
+    return request<ConversationPage>(`/me/conversations${text ? `?${text}` : ""}`);
+  },
+  /** Renames and/or pins one's own discussion (S63-55). */
+  updateConversation: (id: string, change: ConversationUpdate) =>
+    request<Conversation>(`/me/conversations/${enc(id)}`, { method: "PATCH", body: JSON.stringify(change) }),
   conversation: (id: string) => request<Conversation>(`/me/conversations/${enc(id)}`),
   deleteConversation: (id: string) => request<void>(`/me/conversations/${enc(id)}`, { method: "DELETE" }),
   cancelTurn: (id: string) => request<ConversationSummary>(`/me/conversations/${enc(id)}/cancel`, post()),

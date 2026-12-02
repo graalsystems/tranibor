@@ -13,6 +13,8 @@ Here the platform calls the instance itself, like Jira or Azure Boards. What it 
   and a replay finds it instead of filing another;
 * a state is designated by its **label** (`In Progress`), matched case-blind against the table's states
   (`sys_choice`); a closing state is refused there, since closing is `close_item`'s, with its close code;
+  on an incident or a request item, a generic board word (`Todo`, `Needs review`, `Done`) that names no
+  state places the item by the work it says, and `Done` closes it through `close_item`;
 * a change request moves only through the Change Management API, to a state its model reaches;
 * the poll's candidates are the open items of the configured **assignment groups**, newest first.
 """
@@ -62,6 +64,18 @@ _CLOSE: dict[str, tuple[str, str | None]] = {
     "sc_req_item": ("Closed Complete", None),
     "change_request": ("Closed", "successful"),
 }
+#: Where a workflow's board word puts an item when no state of its table bears that name. The core
+#: workflows speak a generic board (`Todo`, `Refining`, `Needs review`, `Done`, `Cancelled`); an incident
+#: has six states, none of which is one of those words. Not started: the table's opening state. Done:
+#: `close_item`, with its close code. Abandoned: nothing closes the item, a work note says so and the desk
+#: decides. Any other word: work under way. A change request keeps its model's states only.
+_NOT_STARTED = frozenset({"todo", "to do", "backlog"})
+_DONE = frozenset({"done"})
+_ABANDONED = frozenset({"cancelled", "canceled", "abandoned"})
+_OPENING = {"incident": "New", "sc_req_item": "Open"}
+_UNDER_WAY = {"incident": "In Progress", "sc_req_item": "Work in Progress"}
+#: The work note an abandoned work item leaves on its ServiceNow item, which stays open.
+ABANDONED_NOTE = "Abandoned in Tranibor: the work item stopped here. Tranibor does not close this record."
 #: The person who asked, per table.
 _REQUESTER = {"incident": "caller_id", "sc_req_item": "requested_for"}
 #: Shown to the agents as the item's answers, by their ServiceNow names.
@@ -81,6 +95,7 @@ _BOOKKEEPING = frozenset({COST, SIZE, RISK, RUN, *FORMER_NAMES.values()})
 _LINK_WORDS = {"origin": "Originates from", "duplicate": "Duplicate of", "blocks": "Blocks"}
 _DATE = "%Y-%m-%d %H:%M:%S"
 _HTML_MARKER = re.compile(r"^<!--\s*([a-z]+):([A-Za-z0-9._:-]{1,80})\s*-->$")
+_WIRE_HTML_MARKER = re.compile(rf"<!--\s*((?:{wire.NAME}|{wire.FORMER_NAME}):[A-Za-z0-9._:-]{{1,80}})\s*-->")
 _ANY_MARKER = re.compile(rf"\[(?:{wire.NAME}|{wire.FORMER_NAME}):[A-Za-z0-9._:-]{{1,80}}\]")
 _JOURNAL_HEADER = re.compile(
     r"^(?P<on>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) - (?P<by>[^\n]*?) "
@@ -243,7 +258,12 @@ class ServiceNowTracker:
 
     async def set_state(self, key: str, state_mapping: TrackerStateMapping) -> None:
         """The DSL state's `status` is a state label of the item's table. ServiceNow has no labels: the
-        mapping's `label` and `remove_labels` are said in the log, not written."""
+        mapping's `label` and `remove_labels` are said in the log, not written.
+
+        On an incident or a request item, a status that names none of the table's states is a board word
+        of a workflow written for any tracker (the core's `default-request` says `Todo`, `Needs review`,
+        `Done`): it places the item by the work it says (`_NOT_STARTED`, `_DONE`, `_ABANDONED`, else under
+        way). Without this, the first state of such a workflow failed and the work item never started."""
         if state_mapping.label or state_mapping.remove_labels:
             log.debug("servicenow.labels_skipped", key=key)
         status = (state_mapping.status or "").strip()
@@ -251,7 +271,19 @@ class ServiceNowTracker:
             return
         table, row = await self._item(key)
         choices = await self.client.choices(table)
-        value = {label.casefold(): v for v, label in choices.items()}.get(status.casefold())
+        by_label = {label.casefold(): v for v, label in choices.items()}
+        value = by_label.get(status.casefold())
+        if value is None and table in _UNDER_WAY:
+            word = status.casefold()
+            if word in _DONE:
+                await self.close_item(key)
+                return
+            if word in _ABANDONED:
+                await self.comment(key, ABANDONED_NOTE)
+                return
+            placed = _OPENING[table] if word in _NOT_STARTED else _UNDER_WAY[table]
+            value = by_label.get(placed.casefold())
+            log.info("servicenow.status_placed", key=key, status=status, state=placed)
         if value is None:
             states = ", ".join(choices.values()) or "none"
             raise ConfigurationError(f'"{status}" is not a state of {table} (states: {states})')
@@ -283,9 +315,13 @@ class ServiceNowTracker:
     async def upsert_status_comment(
         self, key: str, markdown: str, marker: str = STATUS_COMMENT_MARKER
     ) -> None:
-        """A journal is append-only: a new status work note is written only when its text changed."""
+        """A journal is append-only: a new status work note is written only when its text changed.
+
+        The orchestrator renders the note with the HTML marker in its first line (`<!-- tranibor:status -->`),
+        which a plain-text work note showed as it is: it is written as `[tranibor:status]`."""
         plain = plain_marker(marker)
-        body = markdown if plain in markdown or marker in markdown else f"{plain}\n{markdown}"
+        text = plain_text(markdown)
+        body = text if plain in text else f"{plain}\n{text}"
         table, row = await self._item(key)
         notes = await self._journal(table, str(row["sys_id"]), ("work_notes",))
         latest = next(
@@ -326,7 +362,7 @@ class ServiceNowTracker:
         marker = wire.marker(f"note:{_digest(table, sys_id, markdown)}", html=False)
         notes = await self._journal(table, sys_id, ("work_notes",))
         if not any(wire.carries_marker(n["value"], marker) for n in notes):
-            await self.client.update(table, sys_id, {"work_notes": f"{markdown}\n\n{marker}"})
+            await self.client.update(table, sys_id, {"work_notes": f"{plain_text(markdown)}\n\n{marker}"})
         return marker
 
     async def link(self, a: str, b: str, relation: Literal["origin", "duplicate", "blocks"]) -> None:
@@ -388,6 +424,12 @@ def plain_marker(marker: str) -> str:
     would show as written."""
     found = _HTML_MARKER.match(marker.strip())
     return f"[{found.group(1)}:{found.group(2)}]" if found else marker
+
+
+def plain_text(markdown: str) -> str:
+    """A text the orchestrator rendered, for a plain-text work note: each `<!-- tranibor:<kind> -->` marker it
+    carries (the status note's, a human request's `<!-- tranibor:human -->`) becomes `[tranibor:<kind>]`."""
+    return _WIRE_HTML_MARKER.sub(r"[\1]", markdown)
 
 
 def _refusal(status_code: int | None, table: str) -> str:
@@ -460,4 +502,12 @@ def _rendered(sys_id: str, element: str, text: str, offset: timedelta | None) ->
     return entries
 
 
-__all__ = ["CANDIDATES_BOUND", "CLOSE_NOTES", "STATUS_COMMENT_MARKER", "ServiceNowTracker", "plain_marker"]
+__all__ = [
+    "ABANDONED_NOTE",
+    "CANDIDATES_BOUND",
+    "CLOSE_NOTES",
+    "STATUS_COMMENT_MARKER",
+    "ServiceNowTracker",
+    "plain_marker",
+    "plain_text",
+]
