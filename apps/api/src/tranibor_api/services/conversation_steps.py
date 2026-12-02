@@ -35,6 +35,7 @@ from urllib.parse import quote, urlparse
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import utcnow
+from tranibor_core.redaction import redact
 
 from ..db.models import AgentSessionEvent
 from ..schemas.agent_sessions import (
@@ -168,6 +169,21 @@ def label_of(
     return Label(kind, (finished if done else doing).format(what=what), url)
 
 
+_QUERY_SHOWN = 80
+
+
+def _with_query(name: str, arguments: Mapping[str, Any], text: str) -> str:
+    """The live label of a web search carries its query (truncated); a query the redaction would change
+    is never echoed, and the journal row keeps the plain label (the query is a fingerprint there)."""
+    if name.removeprefix("platform_") != "web_search":
+        return text
+    query = " ".join(str(arguments.get("query") or "").split())
+    if not query or redact(query) != query:
+        return text
+    shown = query if len(query) <= _QUERY_SHOWN else query[: _QUERY_SHOWN - 1].rstrip() + "…"
+    return f"{text}: {shown}"
+
+
 # ───────────────────────────── the turn ─────────────────────────────
 
 
@@ -243,7 +259,13 @@ class TurnObserver:
         started = label_of(name, arguments, title=title, family=family, bases=self.bases)
         await self._send(
             STEP,
-            AgentStep(id=step_id, kind=started.kind, label=started.text, url=started.url, state="started"),
+            AgentStep(
+                id=step_id,
+                kind=started.kind,
+                label=_with_query(name, arguments, started.text),
+                url=started.url,
+                state="started",
+            ),
         )
         token = _CURRENT.set(self)
         self.named = None
@@ -256,7 +278,13 @@ class TurnObserver:
             )
             await self._send(
                 STEP,
-                AgentStep(id=step_id, kind=started.kind, label=started.text, url=started.url, state="failed"),
+                AgentStep(
+                    id=step_id,
+                    kind=started.kind,
+                    label=_with_query(name, arguments, started.text),
+                    url=started.url,
+                    state="failed",
+                ),
             )
             raise
         finally:
@@ -282,7 +310,7 @@ class TurnObserver:
         await self._flush()
         step = AgentStep(id=step_id, kind=done.kind, label=done.text, url=done.url, state="done")
         await self._journal_step(step)
-        await self._send(STEP, step)
+        await self._send(STEP, step.model_copy(update={"label": _with_query(name, arguments, step.label)}))
         return result
 
     async def _flush(self) -> None:

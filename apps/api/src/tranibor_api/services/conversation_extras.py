@@ -36,6 +36,9 @@ class ConversationExtras:
     #: The door's own title of each reader, for what a step says (S63-52).
     titles: dict[str, str] = field(default_factory=dict)
     focus: str | None = None
+    #: `web_search` (S63-72), when the version names it, the space's policy lets it through and the
+    #: discussion has read nothing restricted.
+    web: dict[str, LoopTool] = field(default_factory=dict)
 
     @property
     def loop_tools(self) -> list[LoopTool]:
@@ -49,6 +52,7 @@ class ConversationExtras:
             + list(self.launches.values())
             + list(self.platform.values())
             + list(self.reads.values())
+            + list(self.web.values())
         )
 
     def serves(self, name: str) -> bool:
@@ -62,6 +66,7 @@ class ConversationExtras:
             or name in self.launches
             or name in self.platform
             or name in self.reads
+            or name in self.web
         )
 
     async def call(self, session: AsyncSession, name: str, arguments: dict[str, Any]) -> str:
@@ -95,17 +100,10 @@ class ConversationExtras:
         cited: list[dict[str, str]] = []
         text = await serve(session, self.knowledge, name, arguments, cited, self.restrict)
         await note_citations(session, self.record, cited)
-        self._mark_restricted_read(cited)
+        from .conversation_web import taint_from_reads
+
+        taint_from_reads(self.record, self.knowledge, cited)
         return text
-
-    def _mark_restricted_read(self, cited: list[dict[str, str]]) -> None:
-        """A passage of a restricted base was read: the discussion carries the mark from now on (ADR 0114,
-        S63-71), for what withdraws the web and marks the proposals after it."""
-        from .conversation_knowledge import TAINTED_RESTRICTED
-
-        read = {c.get("base") for c in cited}
-        if any(b.restricted and b.slug in read for b in self.knowledge):
-            self.record.context = {**(self.record.context or {}), TAINTED_RESTRICTED: True}
 
 
 async def conversation_extras(
