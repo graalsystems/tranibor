@@ -6429,6 +6429,13 @@
     "type": "String(length=16)"
    },
    {
+    "default": "False",
+    "name": "indexed",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.elements.False_ object>",
+    "type": "Boolean()"
+   },
+   {
     "default": "'active'",
     "name": "status",
     "nullable": false,

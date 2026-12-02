@@ -111,6 +111,7 @@ import type {
   KnowledgeGrant,
   KnowledgeGrants,
   KnowledgeSearchResult,
+  KnowledgeHealth,
   KnowledgeSource,
   KnowledgeSourceCreate,
   KnowledgeSourcePatch,
@@ -1037,6 +1038,8 @@ export const api = {
     request<KnowledgeDistillEstimate>(
       `/orgs/${org}/knowledge/${slug}/distill/estimate${exclude.length ? `?${exclude.map((e) => `exclude=${encodeURIComponent(e)}`).join("&")}` : ""}`,
     ),
+  getKnowledgeHealth: (org: string, slug: string) =>
+    request<KnowledgeHealth>(`/orgs/${org}/knowledge/${slug}/health`),
   runKnowledgeEval: (org: string, slug: string) =>
     request<KnowledgeBase>(`/orgs/${org}/knowledge/${slug}/eval/run`, { method: "POST" }),
   createKnowledgeSource: (org: string, slug: string, body: KnowledgeSourceCreate) =>

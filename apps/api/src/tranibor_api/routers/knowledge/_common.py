@@ -33,7 +33,7 @@ from ...knowledge.access import (
     decide,
     role_of,
 )
-from ...knowledge.index import search_mode
+from ...knowledge.index import is_indexed, search_mode
 from ...schemas.knowledge import (
     KnowledgeBaseDto,
     KnowledgeBaseUser,
@@ -209,6 +209,7 @@ async def _dto(
         projects=list(base.projects or []),
         groups=list(base.groups or []),
         serving_mode=base.serving_mode,
+        indexed=is_indexed(base),
         status=base.status,
         document_count=sum(counts.values()),
         documents_by_status=counts,
@@ -216,7 +217,7 @@ async def _dto(
         created_at=base.created_at,
         updated_at=base.updated_at,
         documents=documents,
-        index=await _index_state(session, base) if base.serving_mode == "index" else None,
+        index=await _index_state(session, base) if is_indexed(base) else None,
         eval_set=list(base.eval_set or []),
         eval_result=base.eval_result,
         sources=[await _source_dto(session, source) for source in await _sources(session, base)]

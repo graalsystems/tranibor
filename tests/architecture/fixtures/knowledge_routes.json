@@ -187,5 +187,12 @@
       "GET"
     ],
     "operation_id": "getAskKnowledge"
+  },
+  {
+    "path": "/orgs/{org}/knowledge/{slug}/health",
+    "methods": [
+      "GET"
+    ],
+    "operation_id": "getKnowledgeHealth"
   }
 ]

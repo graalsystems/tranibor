@@ -8,12 +8,13 @@ from functools import partial
 from typing import Annotated
 
 from fastapi import Query, Response, status
-from sqlalchemy import or_, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import undefer
 
 from ...audit import record
 from ...db.models import (
     KnowledgeBase,
+    KnowledgeChunk,
     KnowledgeDocument,
     KnowledgeGrant,
 )
@@ -27,7 +28,7 @@ from ...knowledge.access import (
     visible_to,
 )
 from ...knowledge.conversion import conversions
-from ...knowledge.index import reindex_base
+from ...knowledge.index import is_indexed, reindex_base
 from ...knowledge.serving import files_of
 from ...rbac import Permission
 from ...schemas.knowledge import (
@@ -259,7 +260,7 @@ async def update_knowledge_base(
     if archives:
         _require(principal, org, base, KnowledgeAction.ARCHIVE)
     if not (widens or archives) or any(
-        changes.get(field) is not None for field in ("name", "description", "serving_mode")
+        changes.get(field) is not None for field in ("name", "description", "serving_mode", "indexed")
     ):
         _require(principal, org, base, KnowledgeAction.EDIT)
     scope = changes.get("scope", base.scope)
@@ -272,10 +273,23 @@ async def update_knowledge_base(
     await _known_projects(
         session, await organisation_by_slug(session, org), projects if scope == "projects" else []
     )
-    reindex = changes.get("serving_mode") == "index" and base.serving_mode != "index"
-    for field in ("name", "description", "serving_mode", "status", "restricted", "hidden_from_ask"):
+    was_indexed = is_indexed(base)
+    for field in (
+        "name",
+        "description",
+        "serving_mode",
+        "indexed",
+        "status",
+        "restricted",
+        "hidden_from_ask",
+    ):
         if field in changes and changes[field] is not None:
             setattr(base, field, changes[field])
+    # Indexing follows the flag and the mode (S88-07): chunks are built when a base becomes indexed, and a
+    # `files` base no longer indexed loses them. Serving never changes with `indexed`.
+    reindex = is_indexed(base) and not was_indexed
+    if was_indexed and not is_indexed(base):
+        await session.execute(delete(KnowledgeChunk).where(KnowledgeChunk.knowledge_base_id == base.id))
     base.scope = scope
     base.projects = sorted(set(projects)) if scope == "projects" else []
     base.groups = sorted(set(groups)) if scope == "groups" else []
@@ -293,9 +307,20 @@ async def update_knowledge_base(
         target_id=base.id,
         changes=sorted(changes),
     )
+    if was_indexed != is_indexed(base):
+        await record(
+            session,
+            principal,
+            "knowledge.index.toggle",
+            org_id=base.org_id,
+            target_type="knowledge_base",
+            target_id=base.id,
+            indexed=is_indexed(base),
+        )
     dto = await _dto(session, principal, org, base, with_documents=True)
     if reindex:
-        # Switched to `index`: its ready documents are cut and embedded in the background.
+        # Now indexed (switched to `index`, or a `files` base indexed): its ready documents are cut and
+        # embedded in the background.
         await session.commit()
         conversions.spawn("reindex", partial(reindex_base, org, base.id))
     return dto

@@ -6254,6 +6254,17 @@ paths:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/KnowledgeBase" } } } }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/knowledge/{slug}/health:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: slug, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [knowledge]
+      operationId: getKnowledgeHealth
+      description: What the platform can prove is wrong with a base, one line per defect naming what it counts (at most 50), read from its rows with no model call and no overall score (S88-03, ADR 0246 §1). Whoever reads the base reads it; a base the caller may not read is 404.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/KnowledgeHealth" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
   /orgs/{org}/knowledge/{slug}/sources:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -10522,6 +10533,46 @@ components:
         name: { type: string, minLength: 1, maxLength: 200 }
         description: { type: [string, "null"], maxLength: 2000 }
         serving_mode: { type: string, enum: [files, index], default: files }
+    KnowledgeHealthItem:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string, description: "a document's file name, or a source's name" }
+    KnowledgeHealthLine:
+      type: object
+      additionalProperties: false
+      required: [key, label, count]
+      properties:
+        key: { type: string, description: "failed, converting, warnings, no_outline, deprecated, draft, stale, sources_failing, sources_overdue, not_in_eval, …" }
+        label: { type: string }
+        count: { type: integer }
+        items: { type: array, items: { $ref: "#/components/schemas/KnowledgeHealthItem" }, maxItems: 50 }
+        note: { type: [string, "null"], description: "what the line does not see, when it is an approximation" }
+    KnowledgeHealthEval:
+      type: object
+      additionalProperties: false
+      required: [questions]
+      properties:
+        questions: { type: integer }
+        ran_at: { type: [string, "null"] }
+        recall: { type: [number, "null"] }
+        hit_at_1: { type: [number, "null"] }
+        section_recall: { type: [number, "null"] }
+        outdated: { type: [boolean, "null"], description: "the last run is older than the newest conversion: it measured another corpus" }
+    KnowledgeHealth:
+      type: object
+      additionalProperties: false
+      required: [computed_at, documents, ready, indexed, chunks, eval, lines]
+      properties:
+        computed_at: { type: string, format: date-time }
+        documents: { type: integer }
+        ready: { type: integer }
+        indexed: { type: boolean }
+        chunks: { type: integer }
+        eval: { $ref: "#/components/schemas/KnowledgeHealthEval" }
+        lines: { type: array, items: { $ref: "#/components/schemas/KnowledgeHealthLine" } }
     KnowledgeBasePatch:
       type: object
       additionalProperties: false
@@ -10532,6 +10583,7 @@ components:
         projects: { type: [array, "null"], items: { type: string }, maxItems: 200 }
         groups: { type: [array, "null"], items: { type: string }, maxItems: 200 }
         serving_mode: { type: [string, "null"], enum: [files, index, null] }
+        indexed: { type: [boolean, "null"], description: "A `files` base indexed anyway, for its eval and its audit, and still served as files (S88-07, ADR 0246 §3); an `index` base is always indexed" }
         status: { type: [string, "null"], enum: [active, archived, null] }
         restricted: { type: [boolean, "null"], description: "`agent:manage` only, like the rest of the reach (S42-11)" }
         hidden_from_ask: { type: [boolean, "null"], description: "`agent:manage` only: when true no Ask conversation is ever served the base (S63-71)" }
@@ -10706,6 +10758,7 @@ components:
         projects: { type: array, items: { type: string } }
         groups: { type: array, items: { type: string } }
         serving_mode: { type: string, enum: [files, index] }
+        indexed: { type: boolean, description: "Whether its documents are cut and embedded: always for `index`, by choice for `files` (S88-07)" }
         status: { type: string }
         document_count: { type: integer }
         documents_by_status: { type: object, additionalProperties: { type: integer } }

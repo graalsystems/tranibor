@@ -56,6 +56,8 @@ class KnowledgeBasePatch(Dto):
     projects: list[str] | None = Field(default=None, max_length=200)
     groups: list[str] | None = Field(default=None, max_length=200)
     serving_mode: ServingMode | None = None
+    #: a `files` base indexed anyway, for its eval and its audit; still served as files (S88-07)
+    indexed: bool | None = None
     status: Literal["active", "archived"] | None = None
     #: `agent:manage` only, like the rest of the reach (S42-11)
     restricted: bool | None = None
@@ -161,6 +163,8 @@ class KnowledgeBaseDto(Dto):
     projects: list[str] = Field(default_factory=list)
     groups: list[str] = Field(default_factory=list)
     serving_mode: ServingMode
+    #: whether its documents are cut and embedded: always for `index`, by choice for `files` (S88-07)
+    indexed: bool = False
     status: str
     document_count: int = 0
     #: documents by status: `{"ready": 3, "failed": 1}`
@@ -204,6 +208,46 @@ class KnowledgeBasePage(Dto):
 
     items: list[KnowledgeBaseDto]
     meta: PageMeta
+
+
+class KnowledgeHealthItem(Dto):
+    id: str
+    #: a document's file name, or a source's name
+    name: str
+
+
+class KnowledgeHealthLine(Dto):
+    """One defect the platform can prove, counted, with what it counts (S88-03, ADR 0246 §1)."""
+
+    key: str
+    label: str
+    count: int
+    #: at most 50; `count` is always whole
+    items: list[KnowledgeHealthItem] = Field(default_factory=list)
+    #: what the line does not see, when it is an approximation
+    note: str | None = None
+
+
+class KnowledgeHealthEval(Dto):
+    questions: int
+    ran_at: str | None = None
+    recall: float | None = None
+    hit_at_1: float | None = None
+    section_recall: float | None = None
+    #: the last run is older than the newest conversion: it measured another corpus
+    outdated: bool | None = None
+
+
+class KnowledgeHealth(Dto):
+    """A base's health, read from its rows with no model call. No overall score, by design."""
+
+    computed_at: datetime
+    documents: int
+    ready: int
+    indexed: bool
+    chunks: int
+    eval: KnowledgeHealthEval
+    lines: list[KnowledgeHealthLine]
 
 
 class KnowledgeEvalCase(Dto):

@@ -14,7 +14,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
   return {
     ...real,
-    api: { ...real.api, knowledgeBase: vi.fn(), knowledgeDocuments: vi.fn(), orgConnectors: vi.fn(), members: vi.fn(), projects: vi.fn(), exportKnowledgeBase: vi.fn() },
+    api: { ...real.api, knowledgeBase: vi.fn(), knowledgeDocuments: vi.fn(), getKnowledgeHealth: vi.fn(), orgConnectors: vi.fn(), members: vi.fn(), projects: vi.fn(), exportKnowledgeBase: vi.fn() },
   };
 });
 
@@ -83,6 +83,10 @@ beforeEach(() => {
   vi.mocked(api.orgConnectors).mockResolvedValue(pageOf([]));
   vi.mocked(api.members).mockResolvedValue({ items: [], meta: { has_more: false, next_cursor: null } });
   vi.mocked(api.projects).mockResolvedValue({ items: [] } as never);
+  vi.mocked(api.getKnowledgeHealth).mockResolvedValue({
+    computed_at: "2026-12-01T00:00:00Z", documents: 0, ready: 0, indexed: false, chunks: 0,
+    eval: { questions: 0 }, lines: [],
+  });
 });
 
 describe("whether the base can be used now", () => {

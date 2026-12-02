@@ -3279,6 +3279,42 @@ export type ProjectKnowledgeBaseCreate = {
   serving_mode?: "files" | "index";
 };
 
+export type KnowledgeHealthItem = {
+  id: string;
+  /** a document's file name, or a source's name */
+  name: string;
+};
+
+export type KnowledgeHealthLine = {
+  /** failed, converting, warnings, no_outline, deprecated, draft, stale, sources_failing, sources_overdue, not_in_eval, … */
+  key: string;
+  label: string;
+  count: number;
+  items?: Array<KnowledgeHealthItem>;
+  /** what the line does not see, when it is an approximation */
+  note?: string | null;
+};
+
+export type KnowledgeHealthEval = {
+  questions: number;
+  ran_at?: string | null;
+  recall?: number | null;
+  hit_at_1?: number | null;
+  section_recall?: number | null;
+  /** the last run is older than the newest conversion: it measured another corpus */
+  outdated?: boolean | null;
+};
+
+export type KnowledgeHealth = {
+  computed_at: string;
+  documents: number;
+  ready: number;
+  indexed: boolean;
+  chunks: number;
+  eval: KnowledgeHealthEval;
+  lines: Array<KnowledgeHealthLine>;
+};
+
 export type KnowledgeBasePatch = {
   name?: string | null;
   description?: string | null;
@@ -3286,6 +3322,8 @@ export type KnowledgeBasePatch = {
   projects?: Array<string> | null;
   groups?: Array<string> | null;
   serving_mode?: "files" | "index" | null;
+  /** A `files` base indexed anyway, for its eval and its audit, and still served as files (S88-07, ADR 0246 §3); an `index` base is always indexed */
+  indexed?: boolean | null;
   status?: "active" | "archived" | null;
   /** `agent:manage` only, like the rest of the reach (S42-11) */
   restricted?: boolean | null;
@@ -3467,6 +3505,8 @@ export type KnowledgeBase = {
   projects?: Array<string>;
   groups?: Array<string>;
   serving_mode: "files" | "index";
+  /** Whether its documents are cut and embedded: always for `index`, by choice for `files` (S88-07) */
+  indexed?: boolean;
   status: string;
   document_count?: number;
   documents_by_status?: {
@@ -7234,6 +7274,7 @@ export interface Operations {
   getIntegrations: { method: "GET"; path: "/integrations"; body: never; response: Integrations };
   getKnowledgeBase: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}"; body: never; response: KnowledgeBase };
   getKnowledgeDocument: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/documents/{document_id}"; body: never; response: KnowledgeDocument };
+  getKnowledgeHealth: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/health"; body: never; response: KnowledgeHealth };
   getMcpGateway: { method: "GET"; path: "/orgs/{org}/mcp-gateway"; body: never; response: McpGatewayState };
   getMcpGatewayJwks: { method: "GET"; path: "/orgs/{org}/mcp-gateway/jwks.json"; body: never; response: JsonWebKeySet };
   getMe: { method: "GET"; path: "/me"; body: never; response: Me };

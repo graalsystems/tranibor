@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { KnowledgeAccess } from "@/components/knowledge-access";
 import { KnowledgeDistill } from "@/components/knowledge-distill";
+import { KnowledgeHealthCard } from "@/components/knowledge-health";
 import { KnowledgeServing, KnowledgeStatusBanner, KnowledgeUsedBy } from "@/components/knowledge-overview";
 import { KnowledgeSources } from "@/components/knowledge-sources";
 import { Badge, Card, Dot, Empty, ErrorNote, Heading, Input, buttonClasses, type Tone } from "@/components/ui";
@@ -207,6 +208,14 @@ export function KnowledgeBaseView({
           </div>
         </KnowledgeServing>
       </div>
+      <KnowledgeHealthCard
+        org={org}
+        slug={slug}
+        base={base.data}
+        canEdit={can.edit}
+        why={why}
+        onIndexed={(indexed) => void act(() => api.updateKnowledgeBase(org, slug, { indexed }))}
+      />
       <Card
         title="Documents"
         icon={FileText}

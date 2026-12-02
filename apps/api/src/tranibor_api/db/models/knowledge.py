@@ -168,6 +168,9 @@ class KnowledgeBase(Base, PkMixin, TimestampMixin):
     groups: Mapped[list[str]] = mapped_column(Json, default=list)
     #: files (the converted corpus mounted in the workspace) | index (hybrid search)
     serving_mode: Mapped[str] = mapped_column(String(16), default="files")
+    #: a `files` base whose chunks are built anyway (S88-07, ADR 0246 §3): its eval set runs and its passages
+    #: can be audited, while runs are still served its files. An `index` base is always indexed.
+    indexed: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     #: active | archived
     status: Mapped[str] = mapped_column(String(16), default="active")
     created_by: Mapped[str | None] = mapped_column(String(200), nullable=True)

@@ -93,6 +93,13 @@ async def index_document(org: str, document_id: str, embedder: Embedder | None =
         return await index_in_session(session, document_id, embedder)
 
 
+def is_indexed(base: Any) -> bool:
+    """Whether a base has chunks: an `index` base always, a `files` base its curator chose to index (S88-07).
+
+    Indexing is not serving: `search` reads only `index` bases unless told otherwise (the eval, the audit)."""
+    return base.serving_mode == "index" or bool(getattr(base, "indexed", False))
+
+
 async def index_in_session(session: AsyncSession, document_id: str, embedder: Embedder | None = None) -> int:
     """`index_document` inside the caller's session, which keeps its scope: a PERSONAL base (ADR 0237) is
     visible to its owner's session only, so its documents are indexed from the request that owns them."""
@@ -107,7 +114,7 @@ async def index_in_session(session: AsyncSession, document_id: str, embedder: Em
         return 0
     base = await session.get(KnowledgeBase, document.knowledge_base_id)
     await session.execute(delete(KnowledgeChunk).where(KnowledgeChunk.document_id == document_id))
-    if base is None or base.serving_mode != "index" or document.status != "ready":
+    if base is None or not is_indexed(base) or document.status != "ready":
         return 0
     markdown = document.markdown or ""
     # A document that declares itself withdrawn is not searched; its OKF header is not text to
@@ -308,14 +315,20 @@ async def search(
     k: int = 5,
     embedder: Embedder | None = None,
     documents: list[str] | None = None,
+    served_only: bool = True,
 ) -> SearchResult:
     """The `k` best chunks of these bases for `query`, each with what a citation needs.
+
+    `served_only` (the default, every door an agent or a person searches through) reads `index` bases only;
+    the eval and the audit read any indexed base, a `files` base its curator indexed included (S88-07).
 
     `documents`, when given, limits the search to those documents (a discussion's files, ADR 0237):
     the restriction is in the candidate queries, so it cannot be a post-filter that starves the ranking."""
     embedder = embedder if embedder is not None else get_embedder()
     mode = await search_mode(session, embedder)
-    by_id = {base.id: base for base in bases if base.serving_mode == "index"}
+    by_id = {
+        base.id: base for base in bases if (base.serving_mode == "index" if served_only else is_indexed(base))
+    }
     if not by_id or not query.strip() or documents == []:
         return SearchResult(mode=mode)
     base_ids = sorted(by_id)
@@ -384,7 +397,7 @@ async def evaluate(session: AsyncSession, base: Any, *, k: int = 5) -> dict[str,
     expected_total = found_total = first_total = sectioned = section_total = 0
     mode = IN_PROCESS
     for case in base.eval_set or []:
-        result = await search(session, [base], str(case.get("question", "")), k=k)
+        result = await search(session, [base], str(case.get("question", "")), k=k, served_only=False)
         mode = result.mode
         returned = {name for hit in result.hits for name in (hit.filename, hit.document)}
         expected = [str(name) for name in case.get("expected", [])]
