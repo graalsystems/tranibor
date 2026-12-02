@@ -60,6 +60,8 @@ class ModelCatalogueRow(Base, PkMixin, TimestampMixin):
 
     org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
     model_name: Mapped[str] = mapped_column(String(200))
+    #: The declared provider that serves the model (ADR 0258 §5); null: the legacy single gateway.
+    provider_name: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
     display_name: Mapped[str] = mapped_column(String(200), default="")
     source: Mapped[str] = mapped_column(String(16), default="gateway")
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)

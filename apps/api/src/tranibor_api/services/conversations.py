@@ -272,7 +272,7 @@ async def _turn(
     # The number, the lease and `retention_until`, under the row's lock, committed before anything slow.
     number = await claim_turn(session, record)
     try:
-        gateway = await session_gateway(session, record.org_id)
+        gateway = await session_gateway(session, record.org_id, record.model)
         key = await mint_key(
             session,
             gateway,
@@ -449,6 +449,7 @@ def summary_of(record: AgentSessionRecord) -> ConversationSummary:
         turns=record.turns,
         cost_usd=record.cost_usd,
         max_usd=record.max_usd,
+        effort=record.effort,
         created_at=record.created_at,
         last_activity_at=last_activity(record),
         pinned=record.pinned,

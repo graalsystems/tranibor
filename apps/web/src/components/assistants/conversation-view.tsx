@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { MemoryProposals } from "@/components/assistants/assistant-memory";
 import { AskThread } from "@/components/ask/ask-thread";
-import { ProposalCard } from "@/components/ask/proposal-card";
+import { ProposalCard, ProposalReceipt } from "@/components/ask/proposal-card";
 import { OrgPageHeader } from "@/components/org-page-header";
 import { Card, ReadState, buttonClasses } from "@/components/ui";
 import { assistantsApi } from "@/lib/assistants-api";
@@ -27,7 +27,7 @@ export function ConversationView({ id, assistant }: { id: string; assistant?: st
   const slug = conversation.data?.assistant ?? hintSlug;
   const known = (mine.data?.items ?? []).find((a) => a.org === org && a.slug === slug);
   const waiting = (actions.data?.items ?? []).filter((a) => a.status === "proposed");
-  const started = (actions.data?.items ?? []).filter((a) => a.kind === "launch" && a.status === "executed" && a.result);
+  const done = (actions.data?.items ?? []).filter((a) => a.status === "executed" && a.receipt);
   return (
     <div className="space-y-6">
       <OrgPageHeader
@@ -42,22 +42,27 @@ export function ConversationView({ id, assistant }: { id: string; assistant?: st
       <ReadState lecture={conversation} quoi={t("ask.thisConversation")} />
       <AskThread id={id} conversation={conversation.data} />
       {waiting.map((a) => (
-        <ProposalCard key={a.id} action={a} conversation={id} onDecided={() => void actions.refetch()} />
+        <ProposalCard
+          key={a.id}
+          action={a}
+          onConfirm={async (edits) => {
+            await assistantsApi.confirmAction(id, a.id, edits);
+            await actions.refetch();
+          }}
+          onCancel={async (reason) => {
+            await assistantsApi.refuseAction(id, a.id, reason);
+            await actions.refetch();
+          }}
+        />
       ))}
-      {started.length > 0 && (
-        <Card padding="sm" title={t("ask.startedTitle")}>
+      {done.length > 0 && (
+        <Card padding="sm" title={t("proposal.doneHeading")}>
           <ul className="space-y-1 text-sm">
-            {started.map((a) => {
-              const result = a.result as { project?: string; work_item_id?: string; work_item_key?: string; workflow?: string };
-              return (
-                <li key={a.id}>
-                  <Link href={`/p/${result.project}/items/${result.work_item_id}`}>{result.work_item_key}</Link>{" "}
-                  <span className="text-ink-muted">
-                    {result.workflow} · {result.project}
-                  </span>
-                </li>
-              );
-            })}
+            {done.map((a) => (
+              <li key={a.id}>
+                <ProposalReceipt action={a} />
+              </li>
+            ))}
           </ul>
         </Card>
       )}

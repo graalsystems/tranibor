@@ -71,6 +71,7 @@ from ..services.memory_policy import (
 from ..services.network import project_effective_network
 from ..services.organisations import organisation_by_slug
 from ..services.routing import WorkItemBirth, route
+from ..services.step_models import resolve_agent_steps
 
 router = APIRouter(tags=["workflows"])
 
@@ -147,6 +148,8 @@ async def validate_for_project(
 
     source = body.yaml or yaml_lib.safe_dump(body.json_doc or {}, sort_keys=False, allow_unicode=True)
     workflow, _ = parse_workflow(source, strict=False)
+    # Each agent step says which model, provider and effort it resolves to (S91-16): the cards draw them.
+    await resolve_agent_steps(session, ctx.project.org_id, ctx.id, validation.process)
     known = await groups_known_in(session, ctx.project.org_id)
     validation.warnings += [
         WorkflowIssue(**issue) for issue in unknown_group_warnings(workflow, known, ctx.project.slug)
