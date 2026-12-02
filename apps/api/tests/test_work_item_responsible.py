@@ -148,26 +148,35 @@ def _names_initiated_by(node: ast.expr | None) -> bool:
     return isinstance(node, ast.Attribute) and node.attr == "initiated_by"
 
 
-def _a_run_s_copy(target: ast.expr) -> bool:
-    """`run.initiated_by = ...`: the run a stage starts copies its work item's initiator (ADR 0077 §2)."""
+def _a_run_s_copy(node: ast.AST) -> bool:
+    """`run.initiated_by = item.initiated_by`: the run a stage starts copies its work item's initiator (ADR
+    0077 §2), the one write of a run's initiator after its constructor: a plain assignment to `run` alone,
+    of a name's `initiated_by`. Any other value, an augmented or an annotated assignment, is a rewrite."""
+    if not (isinstance(node, ast.Assign) and len(node.targets) == 1):
+        return False
+    target, value = node.targets[0], node.value
     return (
-        isinstance(target, ast.Attribute) and isinstance(target.value, ast.Name) and target.value.id == "run"
+        isinstance(target, ast.Attribute)
+        and isinstance(target.value, ast.Name)
+        and target.value.id == "run"
+        and isinstance(value, ast.Attribute)
+        and value.attr == "initiated_by"
+        and isinstance(value.value, ast.Name)
     )
 
 
-def _initiated_by_writes(tree: ast.AST) -> list[int]:
-    """The lines of `tree` that write an `initiated_by` after birth: an assignment to the attribute (a run's
-    copy aside), a `setattr`, the column handed to `.values()` or `.update()` as a keyword, a dict or a dict
-    spread, and raw SQL that sets it. A model's constructor is a birth and is not one."""
+def _initiated_by_writes(tree: ast.AST, *, runs_copy: bool = False) -> list[int]:
+    """The lines of `tree` that write an `initiated_by` after birth: an assignment to the attribute, a
+    `setattr`, the column handed to `.values()` or `.update()` as a keyword, a dict or a dict spread, and raw
+    SQL that sets it. A model's constructor is a birth and is not one; with `runs_copy` (the orchestrator,
+    which starts the runs), neither is a run's copy of its work item's initiator (`_a_run_s_copy`)."""
     lines = []
     for node in ast.walk(tree):
         targets = node.targets if isinstance(node, ast.Assign) else []
         if isinstance(node, ast.AugAssign | ast.AnnAssign):
             targets = [node.target]
-        if any(
-            isinstance(t, ast.Attribute) and t.attr == "initiated_by" and not _a_run_s_copy(t)
-            for t in targets
-        ):
+        written = any(isinstance(t, ast.Attribute) and t.attr == "initiated_by" for t in targets)
+        if written and not (runs_copy and _a_run_s_copy(node)):
             lines.append(node.lineno)
         if (
             isinstance(node, ast.Constant)
@@ -201,6 +210,10 @@ INITIATED_BY_WRITES = {
     "a dict spread into `.values()`": 'update(WorkItem).values(**{"initiated_by": who})',
     "a dict given to `.update()`": 'session.query(WorkItem).update({"initiated_by": who})',
     "raw SQL": 'text("UPDATE work_items SET title = :t, initiated_by = :who WHERE id = :id")',
+    "a run's initiator rewritten": "run.initiated_by = who",
+    "a run's initiator rewritten from a call": "run.initiated_by = (await lookup(who)).initiated_by",
+    "a run's initiator augmented": "run.initiated_by += item.initiated_by",
+    "a run's initiator annotated": "run.initiated_by: str = who",
 }
 #: What writes no work item's initiator after birth: a birth, a read, a run's copy (ADR 0077 §2), prose.
 NOT_INITIATED_BY_WRITES = {
@@ -213,11 +226,24 @@ NOT_INITIATED_BY_WRITES = {
 
 def test_the_guard_sees_every_way_to_write_initiated_by() -> None:
     """`test_no_gesture_writes_initiated_by` reads the code: a `setattr`, a dict handed to `.values()` or
-    raw SQL would get past a guard that only looked for `x.initiated_by = ...`."""
-    missed = [way for way, code in INITIATED_BY_WRITES.items() if not _initiated_by_writes(ast.parse(code))]
-    assert not missed, f"the guard does not see: {missed}"
-    flagged = [way for way, code in NOT_INITIATED_BY_WRITES.items() if _initiated_by_writes(ast.parse(code))]
+    raw SQL would get past a guard that only looked for `x.initiated_by = ...`; and the orchestrator's scan,
+    which lets a run copy its work item's initiator, still sees a run's initiator rewritten. The API starts
+    no run by a copy, so its scan lets none through."""
+    for runs_copy in (False, True):
+        missed = [
+            way
+            for way, code in INITIATED_BY_WRITES.items()
+            if not _initiated_by_writes(ast.parse(code), runs_copy=runs_copy)
+        ]
+        assert not missed, f"the guard (runs_copy={runs_copy}) does not see: {missed}"
+    flagged = [
+        way
+        for way, code in NOT_INITIATED_BY_WRITES.items()
+        if _initiated_by_writes(ast.parse(code), runs_copy=True)
+    ]
     assert not flagged, f"the guard flags what writes nothing: {flagged}"
+    copy = ast.parse(NOT_INITIATED_BY_WRITES["a run's copy of its work item's initiator"])
+    assert _initiated_by_writes(copy), "the API's scan lets no run's copy through"
 
 
 def test_the_orchestrator_writes_no_initiator_after_birth() -> None:
@@ -225,7 +251,7 @@ def test_the_orchestrator_writes_no_initiator_after_birth() -> None:
     work item's initiator onto the run it starts, and writes no work item's."""
     writes = []
     for file in sorted((ROOT / "apps/orchestrator/src").rglob("*.py")):
-        lines = _initiated_by_writes(ast.parse(file.read_text(encoding="utf-8")))
+        lines = _initiated_by_writes(ast.parse(file.read_text(encoding="utf-8")), runs_copy=True)
         writes += [f"{file.relative_to(ROOT)}:{line}" for line in lines]
     assert not writes, f"`initiated_by` is written after birth: {writes}"
 
@@ -504,14 +530,33 @@ async def test_a_redacted_entry_names_nobody(
 
 
 #: Writes to `work_items` the database refuses (ADR 0247 §1): a holder named by halves, or a state or a
-#: source outside their lists. Each is laid over a whole offer.
+#: source outside their lists. Each is laid over a whole offer. Each part of `ck_work_items_responsible_named`
+#: is the only one that refuses two of them, a holder without it and it without a holder, so that none of
+#: the three can be removed with the suite green.
 HALF_HOLDERS: dict[str, dict[str, Any]] = {
     "a holder without a state, a date or a source": {
         "responsible_state": None,
         "responsible_since": None,
         "responsible_source": None,
     },
-    "a state without a holder": {"responsible_user_id": None},
+    "a holder without a state": {"responsible_state": None},
+    "a holder without a date": {"responsible_since": None},
+    "a holder without a source": {"responsible_source": None},
+    "a state without a holder": {
+        "responsible_user_id": None,
+        "responsible_since": None,
+        "responsible_source": None,
+    },
+    "a date without a holder": {
+        "responsible_user_id": None,
+        "responsible_state": None,
+        "responsible_source": None,
+    },
+    "a source without a holder": {
+        "responsible_user_id": None,
+        "responsible_state": None,
+        "responsible_since": None,
+    },
     "a state outside the list": {"responsible_state": "pending"},
     "a source outside the list": {"responsible_source": "rumour"},
 }
