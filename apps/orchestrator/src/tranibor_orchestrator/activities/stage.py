@@ -46,6 +46,7 @@ from tranibor_core import (
     telemetry,
     utcnow,
 )
+from tranibor_core.effort import BUDGET_FACTORS
 from tranibor_core.memory_bindings import merge_context_packs
 from tranibor_core.redaction import REDACTED
 from tranibor_core.workspace import write_paths_for
@@ -278,8 +279,8 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
         # other run needs the floor, and its budget becomes what is left.
         if remote_runtime is not None and reservation.usd < reserved_usd:
             return await _refuse_on_budget(session, bundle, item, run_id, plan, reservation)
-        if remote_runtime is None:
-            if reservation.below(settings.min_run_reservation_usd):
+        if remote_runtime is None and resolved is not None:
+            if reservation.below(_reservation_floor(settings.min_run_reservation_usd, resolved)):
                 return await _refuse_on_budget(session, bundle, item, run_id, plan, reservation)
             budget = Budget(usd=reservation.usd, max_turns=budget.max_turns, max_minutes=budget.max_minutes)
 
@@ -537,6 +538,12 @@ def _workspace_and_target(bundle: Any, item: Any, agent: Any) -> tuple[str, Any]
     return workspace, target_of(bundle, item) if workspace != "none" else target_or_none(bundle, item)
 
 
+def _reservation_floor(floor_usd: float, resolved: Any) -> float:
+    """ADR 0255 §5: a stage asked to think harder needs a larger floor, and is refused before it starts
+    rather than run at a lower effort without saying so."""
+    return floor_usd * BUDGET_FACTORS.get(resolved.effort.applied, 1.0)
+
+
 def _stage_budget(engine: Any, plan: StagePlan, item: Any, resolved: Any) -> Budget:
     """The stage's budget: the role's, tightened by what the actor says of turns and minutes."""
     budget: Budget = engine.budget_for(plan.role, item.size, turns_factor=resolved.turns_factor)
@@ -556,7 +563,12 @@ def _resolve_model(resolver: ModelResolver, plan: StagePlan, bundle: Any, item: 
     _require_llm_guard(bundle)
     try:
         return resolver.resolve(
-            plan.model_request, project=bundle.config, size=item.size, backend=backend, role=plan.role
+            plan.model_request,
+            project=bundle.config,
+            size=item.size,
+            backend=backend,
+            role=plan.role,
+            effort=plan.effort,
         )
     except ModelResolutionError as refusal:
         raise ApplicationError(str(refusal), type="ModelResolutionError", non_retryable=True) from refusal

@@ -29,7 +29,7 @@ from collections.abc import AsyncIterator, Iterable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 import yaml
 from tranibor_core.plugins import MANIFEST, Plugin, PluginError, opened
@@ -37,6 +37,9 @@ from tranibor_core.plugins.sources import Index, SourceError
 
 from ..config import Settings
 from ..logging import get_logger
+
+if TYPE_CHECKING:
+    from .plugin_sources import PluginGate
 
 log = get_logger(__name__)
 
@@ -232,6 +235,22 @@ class SourcesSupply:
     def obtain(self, source: str, name: str, version: str | None) -> AbstractAsyncContextManager[Plugin]:
         return self._obtain(source, name, version)
 
+    @asynccontextmanager
+    async def _obtain_gated(
+        self, source: str, name: str, version: str | None
+    ) -> AsyncIterator[tuple[Plugin, PluginGate]]:
+        from .plugin_sources import fetch_plugin
+
+        async with fetch_plugin(source, name, version or "*") as fetched:
+            yield fetched.plugin, fetched.gate
+
+    def obtain_gated(
+        self, source: str, name: str, version: str | None
+    ) -> AbstractAsyncContextManager[tuple[Plugin, PluginGate]]:
+        """`obtain`, with the gate the source's release earned (ADR 0231 option A may have waived the
+        server reasons of a listed, signed OCI release)."""
+        return self._obtain_gated(source, name, version)
+
     async def latest(self, source: str, name: str, *, wait: bool = True) -> str | None:
         from tranibor_core.plugins.sources import resolve
         from tranibor_core.plugins.versions import core_version
@@ -378,6 +397,24 @@ async def index_refresh_loop(settings: Settings, interval: float = _SHIPPING_TTL
         await asyncio.sleep(interval)
 
 
+@asynccontextmanager
+async def obtain_gated(
+    supply: PluginSupply, source: str, name: str, version: str | None
+) -> AsyncIterator[tuple[Plugin, PluginGate]]:
+    """The plugin and its gate. A supply that knows how a release was trusted (the deployment's sources)
+    answers its own gate, with ADR 0231's waiver where it applies; any other (the offline directory, a
+    test's) answers the plain gate, which waives nothing."""
+    gated = getattr(supply, "obtain_gated", None)
+    if gated is not None:
+        async with gated(source, name, version) as pair:
+            yield pair
+        return
+    from .plugin_sources import assess_plugin
+
+    async with supply.obtain(source, name, version) as plugin:
+        yield plugin, assess_plugin(plugin)
+
+
 def plugin_supply(settings: Settings) -> PluginSupply:
     if _override is not None:
         return _override
@@ -402,6 +439,7 @@ __all__ = [
     "SourcesSupply",
     "index_refresh_loop",
     "is_exact",
+    "obtain_gated",
     "plugin_supply",
     "semver_key",
     "use_plugin_supply",

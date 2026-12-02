@@ -1357,6 +1357,10 @@ the sources, the offline directory as the source `offline`, each with what its i
 whether this core is inside each version's `core` range. A source whose index cannot be read is listed
 with the reason.
 
+The house assistant `ask` is the one plugin that does not depend on your `offline` directory: the core ships it
+in the image (its plugin directory, `TRANIBOR_PLUGINS_BUNDLED` to point elsewhere) and installs it in every organisation from
+there when your directory does not carry it (your copy wins when it does). The same lock and digest checks apply.
+
 ### What a fetch checks
 
 A fetch (`tranibor_api.services.plugin_sources.fetch_plugin`, which install and upgrade call) refuses

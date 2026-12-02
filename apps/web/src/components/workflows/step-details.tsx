@@ -20,6 +20,7 @@ import {
   decisionOutputs,
   type WorkflowDecisionActor,
 } from "@/components/workflows/document";
+import { ModelMark } from "@/components/model-mark";
 import { writesWorkspace } from "@/lib/neutral-names";
 
 /** The actor kinds the process view returns, as `ActorIcon` names them. */
@@ -190,7 +191,8 @@ function StepDetailsCard({
           </>
         )}
         {step.actor_type === "agent" && (step.role || step.model) && (
-          <span className="text-ink-muted">
+          <span className="inline-flex items-center gap-1.5 text-ink-muted">
+            <ModelMark model={step.model} />
             {[step.role && `role ${step.role}`, step.model].filter(Boolean).join(" · ")}
           </span>
         )}
@@ -199,6 +201,7 @@ function StepDetailsCard({
         <>
           <dt className={LEGENDE}>Model</dt>
           <dd>
+            <ModelMark model={decision?.model ?? step.model ?? DEFAULT_DECISION_MODEL} className="mr-1.5 align-middle" />
             <code className="text-ink">{decision?.model ?? step.model ?? DEFAULT_DECISION_MODEL}</code>
             <span className="text-ink-muted">
               {" "}

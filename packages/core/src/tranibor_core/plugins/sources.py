@@ -18,6 +18,8 @@ sources:
       issuer: https://token.actions.githubusercontent.com
       # key: /etc/tranibor/plugins/tranibor.pub   # …or a public key cosign reads
     egress: [pkg-containers.githubusercontent.com]   # hosts beyond the index's own
+    approval:                    # ADR 0231 option A: plugins one administrator installs from this source
+      single: [dns-ovh, identity-keycloak@^1]   # names, optionally a range; no wildcard
 defaultPlugins:
   - {source: tranibor, name: servicenow, version: "^0.1"}
   - {source: tranibor, name: software-delivery, version: "^1.0", preapproved: true}
@@ -47,7 +49,7 @@ from tranibor_contracts import load_schema
 
 from ..errors import ChoregosError
 from . import MAX_BYTES, MAX_FILES, PluginError, opened
-from .versions import Range, Version, VersionError
+from .versions import Range, Version, VersionError, admits
 
 PLUGIN_MEDIA_TYPE = "application/vnd.choregos.plugin.v1.tar+gzip"
 #: The layer media type of an index published as an OCI artifact (`oci://…` sources).
@@ -120,12 +122,40 @@ class Trust:
 
 
 @dataclass(frozen=True, slots=True)
+class SingleApproval:
+    """A plugin the operator lets one administrator install from a source (ADR 0231 option A): its name,
+    and optionally the versions that holds for (`name@^1`)."""
+
+    name: str
+    versions: str | None = None
+
+    def covers(self, name: str, version: str) -> bool:
+        if name != self.name:
+            return False
+        if self.versions is None:
+            return True
+        try:
+            return admits(self.versions, version)
+        except VersionError:
+            return False
+
+    def __str__(self) -> str:
+        return self.name if self.versions is None else f"{self.name}@{self.versions}"
+
+
+@dataclass(frozen=True, slots=True)
 class SourceConfig:
     name: str
     index: str
     trust: Trust
     #: hosts the source's fetches may reach beyond the index's own (a registry's blob CDN, a mirror)
     egress: tuple[str, ...] = ()
+    #: the plugins of this source one administrator installs, whatever server they bring (ADR 0231 A)
+    approval_single: tuple[SingleApproval, ...] = ()
+
+    def lets_one_administrator_install(self, name: str, version: str) -> bool:
+        """Whether the operator listed `name` at `version` for this source."""
+        return any(entry.covers(name, version) for entry in self.approval_single)
 
     @property
     def offline(self) -> bool:
@@ -207,7 +237,57 @@ def _source(raw: Any) -> SourceConfig:
     egress = raw.get("egress") or []
     if not isinstance(egress, list) or not all(isinstance(h, str) and h for h in egress):
         raise SourceError("config", f"source `{name}`: `egress` is a list of hosts")
-    return SourceConfig(name, index, _trust(name, raw.get("trust")), tuple(h.lower() for h in egress))
+    trust = _trust(name, raw.get("trust"))
+    single = _approval(name, raw.get("approval"), trust)
+    return SourceConfig(name, index, trust, tuple(h.lower() for h in egress), single)
+
+
+#: A keyless identity or issuer that matches whatever a signer says (`.*`): with an `approval` list, anyone
+#: able to sign would install alone.
+_MATCHES_ANYTHING = {"", ".*", ".+", "(.*)", "(.+)", ".*?", ".+?"}
+
+
+def _approval(name: str, raw: Any, trust: Trust) -> tuple[SingleApproval, ...]:
+    """`approval: {single: [name, name@range]}` (ADR 0231 option A); empty when absent."""
+    if raw is None:
+        return ()
+    if not isinstance(raw, dict) or set(raw) - {"single"}:
+        raise SourceError("config", f"source `{name}`: `approval` holds `single`, a list of plugin names")
+    listed = raw.get("single") or []
+    if not isinstance(listed, list) or not all(isinstance(entry, str) for entry in listed):
+        raise SourceError("config", f"source `{name}`: `approval.single` is a list of `name` or `name@range`")
+    if not listed:
+        return ()
+    if trust.mode == "none":
+        raise SourceError(
+            "config", f"source `{name}`: `approval` needs a signature to rely on (trust is none)"
+        )
+    if trust.mode == "keyless":
+        for pattern in (trust.identity, trust.issuer):
+            if pattern.strip().removeprefix("^").removesuffix("$") in _MATCHES_ANYTHING:
+                raise SourceError(
+                    "config",
+                    f"source `{name}`: `approval` is refused while the keyless identity or issuer "
+                    f"(`{pattern}`) matches every signer",
+                )
+    out: list[SingleApproval] = []
+    for entry in listed:
+        plugin, _, versions = entry.partition("@")
+        if not NAME.match(plugin):
+            raise SourceError(
+                "config",
+                f"source `{name}`: `approval.single` names plugins one by one, `{entry}` is not a plugin "
+                "name (no wildcard)",
+            )
+        if "@" in entry:
+            try:
+                Range.parse(versions)
+            except VersionError as exc:
+                raise SourceError("config", f"source `{name}`: `approval.single` `{entry}`: {exc}") from exc
+        out.append(SingleApproval(plugin, versions or None))
+    if len({e.name for e in out}) != len(out):
+        raise SourceError("config", f"source `{name}`: `approval.single` names a plugin twice")
+    return tuple(out)
 
 
 def parse_config(doc: Any, offline: str | None = None) -> PluginsConfig:
@@ -512,6 +592,7 @@ __all__ = [
     "Index",
     "PluginsConfig",
     "Release",
+    "SingleApproval",
     "SourceConfig",
     "SourceError",
     "Trust",
