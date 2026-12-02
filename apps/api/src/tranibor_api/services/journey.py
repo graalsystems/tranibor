@@ -23,9 +23,10 @@ from tranibor_contracts import EventType, Workflow, wire
 from tranibor_contracts.workflow import AGENT_WILDCARD
 from tranibor_core import to_graph, to_process
 
-from ..db.models import Action, Event, HumanRequest, Release, Run, WorkItem
+from ..db.models import Action, Event, HumanRequest, Project, Release, Run, WorkItem
 from ..schemas import JourneyMove, JourneyStep, WorkItemJourney
 from .definitions import work_item_workflow, workflow_model
+from .step_models import resolve_agent_steps
 
 
 def move_edge(wf: Workflow, source: str | None, target: str, reason: str = "") -> tuple[str, str | None]:
@@ -295,6 +296,10 @@ async def journey(session: AsyncSession, item: WorkItem) -> WorkItemJourney:
             )
 
     steps.sort(key=lambda s: (s.started_at is None, s.started_at or item.created_at))
+    process = to_process(wf)
+    project = await session.get(Project, item.project_id)
+    if project is not None:
+        await resolve_agent_steps(session, project.org_id, item.project_id, process)
     return WorkItemJourney(
         work_item_id=item.id,
         tracker_key=item.tracker_key,
@@ -304,7 +309,7 @@ async def journey(session: AsyncSession, item: WorkItem) -> WorkItemJourney:
         state=item.state,
         closed=item.closed_at is not None,
         graph=to_graph(wf),
-        process=to_process(wf),
+        process=process,
         moves=moves,
         steps=steps,
     )

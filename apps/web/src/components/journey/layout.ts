@@ -30,8 +30,8 @@ export type Placement = {
 
 export const RADIUS = 13;
 const TOP = 92;
-/** Under a box: its title, its action, its detail, on two lines at most each. */
-const BELOW_BOX = 104;
+/** Under a node, its card: what it says of who acts and how, its title, its action, its detail. */
+const BELOW_BOX = 156;
 /** The workflow map adds one line under the action — what the step produces — of two lines at most. */
 const OUTPUTS_LINE = 34;
 /** Above a row: the room for the loop-back arcs. */

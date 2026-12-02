@@ -4,7 +4,9 @@
 import { type RefObject, useEffect, useId, useMemo, useRef, useState } from "react";
 import { buttonClasses, Disclosure } from "@/components/ui";
 import { KIND_COLOURS } from "@/components/workflows/map/layout";
+import { ModelMark } from "@/components/model-mark";
 import { cn } from "@/lib/cn";
+import { EFFORT_LABELS } from "@/lib/effort";
 import { toSentenceCase, relative, shortDate, usd } from "@/lib/format";
 import { evidenceValue } from "@/lib/neutral-names";
 import type { WorkItemJourney } from "@/lib/types";
@@ -820,13 +822,19 @@ function StepButton({
       title={step.sentence?.replaceAll("`", "") ?? undefined}
       onClick={onSelect}
       className={cn(
-        "group absolute flex flex-col items-center rounded text-center focus-visible:outline-2 focus-visible:outline-offset-2",
+        "group raised absolute flex flex-col items-center border border-t-[3px] border-line bg-surface px-1 pb-1 text-center focus-visible:outline-2 focus-visible:outline-offset-2",
+        chosen && "border-line-strong",
         flow === "produces" && "outline-2 outline-offset-2 outline-agent-line",
         flow === "reads" && "outline-2 outline-dashed outline-offset-2 outline-line-strong",
       )}
-      style={{ left: point.x - (width - 8) / 2, top: point.y - RADIUS - 4, width: width - 8 }}
+      style={{
+        left: point.x - (width - 8) / 2,
+        top: point.y + RADIUS + 6,
+        width: width - 8,
+        borderTopColor: KIND_STROKE[step.kind],
+      }}
     >
-      <span aria-hidden className="block" style={{ height: 2 * RADIUS + 8 }} />
+      <StepFacts step={step} />
       <span id={descriptionId} hidden>
         {description}
       </span>
@@ -879,6 +887,49 @@ function StepButton({
       )}
     </button>
   );
+}
+
+/**
+ * What a step's card says of who acts and how (S91-16, D8), the top of the card under its kind's colour: an
+ * agent with its model, the mark of the model's provider and its effort; a person with their group and delay;
+ * a decision with what it answers and its model; the platform and the train with their name. A fact the
+ * workflow does not give is left out, never guessed.
+ */
+function StepFacts({ step }: { step: Step }) {
+  const { facts } = step;
+  const kind = { agent: "Agent", human: "Person", platform: "Platform", train: "Release train", decision: "Decision" }[step.kind];
+  const who =
+    step.kind === "human"
+      ? [facts.user ?? facts.group, facts.slaHours ? `within ${facts.slaHours} h` : null].filter(Boolean).join(", ")
+      : step.kind === "decision" && facts.decides.length > 0
+        ? `decides ${facts.decides.join(", ")}`
+        : null;
+  return (
+    <span data-testid={`facts-${step.id}`} data-kind={step.kind} className="mb-1 flex w-full flex-col items-center gap-0.5 text-[11px] leading-4">
+      <span className="font-semibold tracking-wide uppercase" style={{ color: KIND_COLOURS[step.kind].text }}>
+        {kind}
+      </span>
+      {(step.kind === "agent" || step.kind === "decision") && facts.model && (
+        <span className="flex max-w-full items-center gap-1 text-ink" title={facts.model}>
+          <ModelMark model={facts.model} provider={facts.provider} size="sm" />
+          <span data-testid={`model-${step.id}`} className="min-w-0 truncate font-mono">
+            {shortModel(facts.model)}
+          </span>
+        </span>
+      )}
+      {step.kind === "agent" && facts.effort && facts.effort !== "auto" && (
+        <span data-testid={`effort-${step.id}`} className="rounded-pill border border-line px-1.5 text-ink-muted">
+          {EFFORT_LABELS[facts.effort]} effort
+        </span>
+      )}
+      {who && <span className="max-w-full truncate text-ink-muted">{who}</span>}
+    </span>
+  );
+}
+
+/** `anthropic/claude-sonnet-4-6` on a card: the part after the provider. */
+export function shortModel(model: string): string {
+  return model.includes("/") ? model.slice(model.indexOf("/") + 1) : model;
 }
 
 function Exceptions({ model, instant }: { model: JourneyModel; instant: Instant }) {
