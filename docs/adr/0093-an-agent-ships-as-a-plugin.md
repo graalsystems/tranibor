@@ -12,7 +12,8 @@
   [ADR 0065](0065-catalogues-of-mcp-servers-and-skills.md) and
   [ADR 0067](0067-a-procedure-per-connector-and-agent-type.md) (procedures come with their plugin);
   builds on [ADR 0050](0050-skill-supply-chain-gate.md) (the supply-chain gate) and
-  [ADR 0074](0074-catalogue-rights.md) (who installs)
+  [ADR 0074](0074-catalogue-rights.md) (who installs); an agent imported from a repository or an upload, not
+  installed from a source, is [ADR 0260](0260-an-agent-is-imported-from-a-repository-or-an-upload-pinned-previewed-and-gated-by-what-it-brings.md)
 
 ## Context
 

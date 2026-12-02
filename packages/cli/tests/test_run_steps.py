@@ -6,6 +6,9 @@
 recording: it is built from the ACP schema (`session/update` kinds) and the shapes `claude-agent-acp` sends
 (`_meta.claudeCode.toolName`, a `plan` from `TodoWrite`), because the repository holds no recorded claude-code
 journal. It stays honest about that here and in the story's "does not prove".
+
+`claude-code-recorded.json` (the core package's fixtures) IS a recording: a claude-code run on a dev instance,
+2026-12-02 (S67-03 finish).
 """
 
 from __future__ import annotations
@@ -18,6 +21,9 @@ from typing import Any
 from tranibor_cli.run_steps import RunSteps, clean
 
 FIXTURES = Path(__file__).parent / "fixtures"
+RECORDED = (
+    Path(__file__).parents[2] / "core" / "tests" / "fixtures" / "agent_tree" / "claude-code-recorded.json"
+)
 
 
 def _journal(name: str) -> list[dict[str, Any]]:
@@ -46,6 +52,29 @@ def test_a_claude_code_journal_reduces_to_its_plan_and_its_tool_calls() -> None:
     )
     assert reduced.steps["toolu_05E"].ended_at is None
     assert reduced.finished() == 4
+
+
+def test_a_claude_code_journal_recorded_from_a_live_run_reduces_to_its_steps() -> None:
+    data = json.loads(RECORDED.read_text(encoding="utf-8"))
+    assert data["source"].startswith("RECORDED"), data["source"][:60]
+    reduced = RunSteps.of(data["events"])
+    steps = list(reduced.steps.values())
+    assert [(s.kind, s.status, s.title) for s in steps if s.kind != "other"] == [
+        ("think", "completed", "Read README or list directory"),
+        (
+            "execute",
+            "completed",
+            "ls /workspace/README.md 2>/dev/null && head -c 3000 /workspace/README.md || ls -la /workspace",
+        ),
+        ("execute", "completed", "ls /workspace/.tranibor/ /workspace/.tranibor/knowledge 2>&1 | head -30"),
+        ("edit", "completed", "Write .tranibor/result.json"),
+    ]
+    # The platform's own MCP tool: a call of kind `other`, whose title names the server and the tool.
+    (mcp,) = [s for s in steps if s.kind == "other"]
+    assert mcp.title.startswith("mcp__") and mcp.title.endswith("__validate_result")
+    # The sub-agent's own call is a step like any other: the surface reads no `_meta` (ADR 0154 section 5).
+    assert reduced.unknown == 0 and reduced.finished() == 5
+    assert all(s.started_at and s.ended_at for s in reduced.steps.values())
 
 
 def test_an_unknown_update_kind_is_skipped_and_counted_but_a_known_non_step_is_not() -> None:

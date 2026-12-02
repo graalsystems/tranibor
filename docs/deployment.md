@@ -1030,7 +1030,9 @@ and the launcher's port. Tekton waits for a sidecar to be ready before the first
 after the last step; with Tekton's `enable-kubernetes-sidecar` feature flag (Kubernetes 1.29+) the sidecar
 is a native one. The executor renders the same Task for either: Tekton's controller makes the difference.
 Both were run on kind (runc) and on AKS (Kata) with Tekton Pipelines v1.6.0 (S87-06). Under gVisor
-every step of the agent stage fails, `failed to load /tekton/bin/entrypoint: permission denied` (#2361),
+every step of the agent stage fails, `failed to load /tekton/bin/entrypoint: permission denied` (#2361):
+Tekton copies its entrypoint with mode 0311 and gVisor starts a container's process only from a binary it
+may read (`tests/cluster/test_gvisor_tekton_entrypoint.py`, in the `hosted-cluster` job),
 so the pair is refused before any run: the chart does not render `global.runner.executor: tekton` with a
 gVisor `runtimeClass` (`gvisor`, `runsc`), the executor refuses a run whose pod would name one (a
 `sandbox.runtime: gvisor` policy on a deployment that names no class), `/readiness` lists `runtime-class`
@@ -1977,6 +1979,13 @@ source, a default plugin naming an undeclared source, an `offline` directory tha
 image, or two different offline directories (`offline` here and `TRANIBOR_PLUGINS_OFFLINE` in the
 image's environment; set one) stop the API with a message naming the setting, rather than a 500 at the
 first install.
+
+**The house assistant ships with the core** (ADR 0236, S63-86). The API installs `ask` in every organisation
+whatever the operator's `offline` directory holds: it takes the operator's copy when that directory carries
+`ask`, else the one in the image's own plugin directory (`TRANIBOR_PLUGINS_BUNDLED`),
+under the same checks (`plugins.lock`, content digest, `core` range). Only `ask` is read from there: no other
+bundled plugin becomes installable, and an `offline` directory built from your own plugin list needs no
+`ask` in it. `TRANIBOR_ASK_INSTALL_STOPPED=true` still installs it stopped.
 
 **Default plugins.** Once started, the API installs each `defaultPlugins` entry in every organisation,
 in the background (a slow registry never holds the readiness probe), and in each organisation created

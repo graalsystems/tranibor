@@ -111,6 +111,8 @@ createServer(async (req, res) => {
   if (path === "/orgs") return json(res, 200, { items: [{ slug: "northwind", name: "Northwind" }, { slug: "acme", name: "Acme" }], meta: { has_more: false, next_cursor: null } });
   if (path === "/me/assistants") return json(res, 200, { items: [coach] });
   if (path === "/me/assistants/acme/coach/conversations") return json(res, 201, conversation);
+  // The Ask panel (S63-56) opens "the latest open discussion about this page": reused, so 200 and not 201.
+  if (path === "/me/conversations" && req.method === "POST") return json(res, 200, conversation);
   if (path === "/me/conversations") return json(res, 200, { items: [conversation], meta: { has_more: false } });
   if (path === "/me/conversations/c1") return json(res, 200, conversation);
   if (path === "/me/conversations/c1/actions") return json(res, 200, { items: [action, refusable] });
@@ -170,4 +172,4 @@ createServer(async (req, res) => {
     return;
   }
   return json(res, 404, { title: "Not Found" });
-}).listen(4200, "127.0.0.1");
+}).listen(Number(process.env.ASSISTANTS_API_PORT ?? 4200), "127.0.0.1");

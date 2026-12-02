@@ -1499,6 +1499,20 @@
     "type": "DateTime(timezone=True)"
    },
    {
+    "default": "False",
+    "name": "pinned",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.elements.False_ object>",
+    "type": "Boolean()"
+   },
+   {
+    "default": null,
+    "name": "search_text",
+    "nullable": true,
+    "server_default": null,
+    "type": "Text()"
+   },
+   {
     "default": "<function uuid7>",
     "name": "id",
     "nullable": false,
