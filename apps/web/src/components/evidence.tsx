@@ -4,6 +4,7 @@
 import { Provenance } from "@/components/provenance";
 import { Card, Empty } from "@/components/ui";
 import { toSentenceCase } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { DELIVERY_FACTS, evidenceValue } from "@/lib/neutral-names";
 import { evidenceProvenance } from "@/lib/provenance";
 import type { Run } from "@/lib/types";
@@ -23,37 +24,62 @@ type Evidence = NonNullable<NonNullable<Run["result"]>["evidence"]>;
  * (`evidence.measured` lists `facts.<name>`), declared if it comes only from the agent's account.
  */
 export function EvidencePanel({ evidence }: { evidence?: Evidence }) {
+  const { t } = useMessages();
   // [label, value, contract field]: the field says, through `measured`, who established it.
-  const facts: [string, string | number | boolean, string][] = Object.entries(evidence?.facts ?? {})
+  const facts: [string, string | number | boolean, string][] = Object.entries(
+    evidence?.facts ?? {},
+  )
     .filter(([nom]) => !DELIVERY_FACTS.has(nom))
     .map(([nom, valeur]) => [nom, valeur, `facts.${nom}`]);
   // The proofs of software delivery, read as named facts (ADR 0181 C2).
-  const proof = (name: string) => evidenceValue(evidence as Record<string, unknown> | undefined, name);
+  const proof = (name: string) =>
+    evidenceValue(evidence as Record<string, unknown> | undefined, name);
   const software: [string, string, string][] = [];
   const testsRun = proof("tests_run");
   if (testsRun != null) {
-    software.push(["tests", `${proof("tests_passed") ? "✓" : "✗"} ${testsRun}`, "facts.tests_passed"]);
+    software.push([
+      "tests",
+      `${proof("tests_passed") ? "✓" : "✗"} ${testsRun}`,
+      "facts.tests_passed",
+    ]);
   }
   const lint = proof("lint");
   if (lint) software.push(["lint", String(lint), "facts.lint"]);
   const typecheck = proof("typecheck");
-  if (typecheck) software.push(["typing", String(typecheck), "facts.typecheck"]);
+  if (typecheck)
+    software.push([
+      t("partsA.evidence.typing"),
+      String(typecheck),
+      "facts.typecheck",
+    ]);
   const coverage = proof("coverage_delta");
   if (typeof coverage === "number") {
-    software.push(["coverage", `${coverage > 0 ? "+" : ""}${coverage}`, "facts.coverage_delta"]);
+    software.push([
+      t("partsA.evidence.coverage"),
+      `${coverage > 0 ? "+" : ""}${coverage}`,
+      "facts.coverage_delta",
+    ]);
   }
   const rows = [...facts, ...software];
 
   return (
-    <Card title="Evidence">
+    <Card title={t("partsA.evidence.title")}>
       {rows.length === 0 ? (
-        <Empty>No evidence recorded.</Empty>
+        <Empty>{t("partsA.evidence.empty")}</Empty>
       ) : (
         <ul className="space-y-1 text-sm">
           {rows.map(([nom, valeur, cle]) => (
             <li key={nom} className="flex items-baseline justify-between gap-2">
               <span>
-                {toSentenceCase(nom.replace(/_/g, " "))}: {typeof valeur === "boolean" ? (valeur ? "✓" : "✗") : String(valeur)}
+                {t("partsA.evidence.fact", {
+                  name: toSentenceCase(nom.replace(/_/g, " ")),
+                  value:
+                    typeof valeur === "boolean"
+                      ? valeur
+                        ? "✓"
+                        : "✗"
+                      : String(valeur),
+                })}
               </span>
               <Provenance de={evidenceProvenance(evidence, cle)} />
             </li>

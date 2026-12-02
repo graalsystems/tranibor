@@ -3,13 +3,21 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { MarkdownView } from "@/components/markdown-view";
 import { buttonClasses } from "@/components/ui";
 import { api } from "@/lib/api";
+import { useMessages } from "@/lib/i18n";
 import {
   allowedLinks,
-  AUDIENCE,
+  audienceLabel,
   labelOfValue,
   markSeen,
   wasSeen,
@@ -48,7 +56,7 @@ export function ProcedurePanel({
   cardHost,
   preset,
   procedure,
-  label = "How to set this up",
+  label,
   autoOpen = true,
   inline = false,
   fallback = null,
@@ -71,8 +79,11 @@ export function ProcedurePanel({
   /** What stands in its place while there is no procedure to open (none found, not loaded yet, refused). */
   fallback?: ReactNode;
 }) {
+  const { t } = useMessages();
   const key = useId();
-  const targets = (typeof target === "string" ? [target] : [...(target ?? [])]).filter(Boolean);
+  const targets = (
+    typeof target === "string" ? [target] : [...(target ?? [])]
+  ).filter(Boolean);
   const found = useQuery({
     queryKey: ["procedure-for", ...targets, cardHost ?? "", preset ?? ""],
     queryFn: () => firstProcedure(targets, cardHost, preset),
@@ -120,9 +131,15 @@ export function ProcedurePanel({
         onClick={() => setActive(open ? null : key)}
         className={buttonClasses("secondary", "sm")}
       >
-        {label}
+        {label ?? t("workflow.procedure.howTo")}
       </button>
-      {open && <Panel procedure={detail.data} onClose={() => setActive(null)} inline={inline} />}
+      {open && (
+        <Panel
+          procedure={detail.data}
+          onClose={() => setActive(null)}
+          inline={inline}
+        />
+      )}
     </>
   );
 }
@@ -137,7 +154,11 @@ async function firstProcedure(
   preset: string | undefined,
 ): Promise<{ id: string } | null> {
   for (const candidate of targets) {
-    const [found] = await api.listProcedures({ for: candidate, card_host: cardHost, preset });
+    const [found] = await api.listProcedures({
+      for: candidate,
+      card_host: cardHost,
+      preset,
+    });
     if (found) return found;
   }
   return null;
@@ -147,7 +168,16 @@ function setActiveIfMine(key: string) {
   if (activeKey === key) setActive(null);
 }
 
-function Panel({ procedure, onClose, inline }: { procedure: Procedure; onClose: () => void; inline: boolean }) {
+function Panel({
+  procedure,
+  onClose,
+  inline,
+}: {
+  procedure: Procedure;
+  onClose: () => void;
+  inline: boolean;
+}) {
+  const { t } = useMessages();
   const ref = useRef<HTMLElement>(null);
   const titleId = useId();
   useEffect(() => {
@@ -174,30 +204,47 @@ function Panel({ procedure, onClose, inline }: { procedure: Procedure; onClose: 
               {procedure.title}
             </h2>
             <p className="text-xs text-ink-muted">
-              {AUDIENCE[procedure.audience]} · version {procedure.version} · reviewed {procedure.reviewed}
+              {audienceLabel(procedure.audience)} ·{" "}
+              {t("workflow.procedure.versionReviewed", {
+                version: procedure.version,
+                reviewed: procedure.reviewed,
+              })}
             </p>
           </div>
-          <button type="button" onClick={onClose} data-testid="procedure-close" className={buttonClasses("ghost", "sm")}>
-            Close
+          <button
+            type="button"
+            onClick={onClose}
+            data-testid="procedure-close"
+            className={buttonClasses("ghost", "sm")}
+          >
+            {t("workflow.procedure.close")}
           </button>
         </div>
         {values.length > 0 && (
           <div className="space-y-2" data-testid="procedure-values">
-            <h3 className="font-semibold text-ink">Values for this platform</h3>
+            <h3 className="font-semibold text-ink">
+              {t("workflow.procedure.values")}
+            </h3>
             {values.map(([name, value]) => (
               <CopyBox key={name} name={name} value={value} />
             ))}
           </div>
         )}
         {procedure.sections.map((section) => (
-          <section key={section.key} data-testid={`procedure-section-${section.key}`} className="space-y-1">
+          <section
+            key={section.key}
+            data-testid={`procedure-section-${section.key}`}
+            className="space-y-1"
+          >
             <h3 className="font-semibold text-ink">{section.title}</h3>
             <MarkdownView text={section.markdown} links={links} />
           </section>
         ))}
         {fields.length > 0 && (
           <section data-testid="procedure-fields" className="space-y-1">
-            <h3 className="font-semibold text-ink">What goes in each field</h3>
+            <h3 className="font-semibold text-ink">
+              {t("workflow.procedure.fields")}
+            </h3>
             <dl className="space-y-1">
               {fields.map(([name, text]) => (
                 <div key={name}>
@@ -212,8 +259,12 @@ function Panel({ procedure, onClose, inline }: { procedure: Procedure; onClose: 
         )}
         {procedure.egress.length > 0 && (
           <section data-testid="procedure-egress" className="space-y-1">
-            <h3 className="font-semibold text-ink">Network access</h3>
-            <p className="text-ink-muted">The platform must be allowed to reach:</p>
+            <h3 className="font-semibold text-ink">
+              {t("workflow.procedure.network")}
+            </h3>
+            <p className="text-ink-muted">
+              {t("workflow.procedure.mustReach")}
+            </p>
             <ul className="list-disc pl-5">
               {procedure.egress.map((host) => (
                 <li key={host}>
@@ -226,17 +277,24 @@ function Panel({ procedure, onClose, inline }: { procedure: Procedure; onClose: 
         {procedure.link && (
           <p>
             <Link href={procedure.link} className="underline">
-              Open the full page
+              {t("workflow.procedure.fullPage")}
             </Link>
           </p>
         )}
         {procedure.vendor_docs.length > 0 && (
           <section data-testid="procedure-vendor-docs" className="space-y-1">
-            <h3 className="font-semibold text-ink">Vendor documentation</h3>
+            <h3 className="font-semibold text-ink">
+              {t("workflow.procedure.vendorDocs")}
+            </h3>
             <ul className="list-disc pl-5">
               {procedure.vendor_docs.map((doc) => (
                 <li key={doc.url}>
-                  <a href={doc.url} target="_blank" rel="noopener noreferrer" className="underline">
+                  <a
+                    href={doc.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline"
+                  >
                     {doc.title}
                   </a>
                 </li>
@@ -251,6 +309,7 @@ function Panel({ procedure, onClose, inline }: { procedure: Procedure; onClose: 
 
 /** A value to copy exactly: this platform's callback or webhook address, not a placeholder. */
 function CopyBox({ name, value }: { name: string; value: string }) {
+  const { t } = useMessages();
   const [copied, setCopied] = useState(false);
   async function copy() {
     try {
@@ -264,14 +323,20 @@ function CopyBox({ name, value }: { name: string; value: string }) {
     <div className="space-y-1" data-testid={`procedure-value-${name}`}>
       <p className="text-xs text-ink-muted">{labelOfValue(name)}</p>
       <div className="flex items-center gap-2">
-        <code className="min-w-0 flex-1 overflow-x-auto border border-line px-2 py-1 font-mono text-xs">{value}</code>
+        <code className="min-w-0 flex-1 overflow-x-auto border border-line px-2 py-1 font-mono text-xs">
+          {value}
+        </code>
         <button
           type="button"
           onClick={() => void copy()}
-          aria-label={`Copy ${labelOfValue(name)}`}
+          aria-label={t("workflow.procedure.copyLabel", {
+            what: labelOfValue(name),
+          })}
           className={buttonClasses("secondary", "sm")}
         >
-          {copied ? "Copied" : "Copy"}
+          {copied
+            ? t("workflow.procedure.copied")
+            : t("workflow.procedure.copy")}
         </button>
       </div>
     </div>

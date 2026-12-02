@@ -6,28 +6,31 @@ import { Connectors } from "@/components/connectors";
 import { ReceivedEvents } from "@/components/project-settings/received-events";
 import { SettingsSection } from "@/components/project-settings/section";
 import { Triggers } from "@/components/project-settings/triggers";
+import { rich } from "@/components/project/rich";
+import { useMessages } from "@/lib/i18n";
 
 /** What the project is connected to: a card per system, an icon, a state a person can read. */
 export function ConnectionsSection({ slug }: { slug: string }) {
+  const { t } = useMessages();
   return (
     <SettingsSection
       id="connections"
-      title="Connections"
-      lead={
-        <>
-          The outside systems this project&apos;s workflows need, and why. A secret is typed once and stored encrypted;
-          the console then only shows that it is set. Systems the whole organisation shares — a directory, MCP servers —
-          are declared in{" "}
+      title={t("project.connections.title")}
+      lead={rich(t("project.connections.lead"), {
+        admin: (
           <Link href="/admin/connectors" className="underline">
-            Admin › connectors
+            {t("project.connections.adminLink")}
           </Link>
-          . Every system a project can connect to is in{" "}
-          <Link href={`/library/connectors?project=${encodeURIComponent(slug)}`} className="underline">
-            the connector types
+        ),
+        types: (
+          <Link
+            href={`/library/connectors?project=${encodeURIComponent(slug)}`}
+            className="underline"
+          >
+            {t("project.connections.typesLink")}
           </Link>
-          .
-        </>
-      }
+        ),
+      })}
     >
       <Connectors slug={slug} />
       <div className="mt-4">

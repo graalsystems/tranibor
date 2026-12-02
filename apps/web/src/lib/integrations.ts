@@ -12,6 +12,7 @@
  */
 
 import type { Integrations } from "@tranibor/contracts/api";
+import { tl, type MessageKey } from "./i18n";
 
 export type ClientId =
   | "claude-code"
@@ -24,6 +25,10 @@ export type ClientId =
   | "cli"
   | "rest";
 
+/**
+ * A client of the page. `label`, `calls_from`, `auth` and `status` are English codes the page compares;
+ * `clientLabel`, `callsFromLabel`, `clientAuthLabel` and `clientStatusLabel` say them in the locale.
+ */
 export interface ClientInfo {
   id: ClientId;
   label: string;
@@ -69,6 +74,50 @@ export const PLACEHOLDER = "<token>";
 
 /** The Integrations entry for an application or another agent, over A2A (S62-11): a page of steps, not an MCP client. */
 export const A2A_ENTRY = { id: "a2a", label: "An application or another agent (A2A)" } as const;
+
+/** `A2A_ENTRY.label` in the rendered locale. */
+export function a2aEntryLabel(): string {
+  return tl("lib.integrations.a2aEntry");
+}
+
+/** A client's name: the product's own (Claude Code, Cursor…), or words for the generic ones, in the locale. */
+export function clientLabel(client: ClientId | typeof A2A_ENTRY.id): string {
+  if (client === "other") return tl("lib.integrations.client.other");
+  if (client === "rest") return tl("lib.integrations.client.rest");
+  if (client === A2A_ENTRY.id) return a2aEntryLabel();
+  return CLIENTS.find((c) => c.id === client)?.label ?? client;
+}
+
+const CALLS_FROM: Record<ClientInfo["calls_from"], MessageKey> = {
+  "your machine": "lib.integrations.callsFrom.machine",
+  "the vendor's cloud": "lib.integrations.callsFrom.vendor",
+};
+
+/** Where a client calls from, in the locale. */
+export function callsFromLabel(callsFrom: ClientInfo["calls_from"]): string {
+  return tl(CALLS_FROM[callsFrom]);
+}
+
+const AUTH: Record<Exclude<ClientInfo["auth"], "OAuth">, MessageKey> = {
+  "MCP token": "lib.integrations.auth.mcpToken",
+  "full-access token": "lib.integrations.auth.fullAccess",
+};
+
+/** How a client authenticates, in the locale (OAuth is a name, said as it is). */
+export function clientAuthLabel(auth: ClientInfo["auth"]): string {
+  return auth === "OAuth" ? auth : tl(AUTH[auth]);
+}
+
+const STATUS: Record<ClientInfo["status"], MessageKey> = {
+  ready: "lib.integrations.status.ready",
+  "needs a public HTTPS address and OAuth": "lib.integrations.status.needsHttpsAndOAuth",
+  "needs a public HTTPS address": "lib.integrations.status.needsHttps",
+};
+
+/** What a client needs to work here, in the locale. */
+export function clientStatusLabel(status: ClientInfo["status"]): string {
+  return tl(STATUS[status]);
+}
 
 export function estClient(value: string): value is ClientId {
   return CLIENTS.some((client) => client.id === value);
@@ -126,7 +175,7 @@ export function formatMiB(bytes: number): string {
 }
 
 export interface Extrait {
-  /** Where to paste it: a file, a terminal. */
+  /** Where to paste it: a file, a terminal, in the rendered locale. */
   where: string;
   language: "bash" | "json" | "text";
   code: string;
@@ -149,13 +198,13 @@ export function extrait(
       if (enregistre) {
         const port = enregistre.callback_port ? ` --callback-port ${enregistre.callback_port}` : "";
         return {
-          where: "a terminal — then /mcp in Claude Code, choose tranibor and Authenticate: your browser signs you in",
+          where: tl("lib.integrations.where.claudeCodeOAuth"),
           language: "bash",
           code: `claude mcp add --transport http --client-id ${enregistre.client_id}${port} tranibor ${url}`,
         };
       }
       return {
-        where: "a terminal",
+        where: tl("lib.integrations.where.terminal"),
         language: "bash",
         code: [
           `export TRANIBOR_TOKEN=${token}`,
@@ -182,7 +231,7 @@ export function extrait(
       };
     case "cursor":
       return {
-        where: "~/.cursor/mcp.json — then export TRANIBOR_TOKEN in your shell",
+        where: tl("lib.integrations.where.cursor"),
         language: "json",
         code: JSON.stringify(
           { mcpServers: { tranibor: { url, headers: { Authorization: "Bearer ${env:TRANIBOR_TOKEN}" } } } },
@@ -192,7 +241,7 @@ export function extrait(
       };
     case "vscode":
       return {
-        where: ".vscode/mcp.json — VS Code asks for the token once and keeps it in its secret store",
+        where: tl("lib.integrations.where.vscode"),
         language: "json",
         code: JSON.stringify(
           {
@@ -205,7 +254,7 @@ export function extrait(
       };
     case "other":
       return {
-        where: "your client's MCP settings",
+        where: tl("lib.integrations.where.other"),
         language: "text",
         code: [`URL:        ${url}`, "Transport:  Streamable HTTP", `Header:     Authorization: Bearer ${token}`].join(
           "\n",
@@ -213,13 +262,13 @@ export function extrait(
       };
     case "cli":
       return {
-        where: "a terminal — the CLI needs a full-access token, created in My account (Create an API token)",
+        where: tl("lib.integrations.where.cli"),
         language: "bash",
         code: `tranibor login --api-url ${origineDe(url)} --token <full-access token>`,
       };
     case "rest":
       return {
-        where: "a terminal — the REST API needs a full-access token, created in My account (Create an API token)",
+        where: tl("lib.integrations.where.rest"),
         language: "bash",
         code: `curl -H "Authorization: Bearer <full-access token>" ${origineDe(url)}/api/v1/me`,
       };
@@ -227,7 +276,7 @@ export function extrait(
       // claude.ai calls from Anthropic's network: without a public HTTPS address, there is nothing to paste.
       if (enregistre && !http) {
         return {
-          where: "claude.ai — Settings, Connectors, Add custom connector, then Advanced settings",
+          where: tl("lib.integrations.where.claudeAi"),
           language: "text",
           code: [
             "Name:                  Tranibor",

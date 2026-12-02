@@ -4,28 +4,40 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { GatewayKeysCard } from "@/components/admin/gateway-keys";
-import { Alert, Button, Card, Code, Empty, ReadState, Field, Input, StateBadge } from "@/components/ui";
+import { richMessage } from "@/components/admin/rich-message";
+import {
+  Alert,
+  Button,
+  Card,
+  Code,
+  Empty,
+  ReadState,
+  Field,
+  Input,
+  StateBadge,
+} from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
+import { useMessages, type MessageKey } from "@/lib/i18n";
 import { sourceFile } from "@/lib/publishing";
 import type { AgentBackendInfo, ExecutorInfo } from "@/lib/types";
 
 const DOCS = sourceFile("docs");
 
 /** What each executor kind is, in one line, and the procedure that sets it up (all five exist in docs/procedures). */
-const EXECUTORS: Record<ExecutorInfo["kind"], string> = {
-  agent_sandbox: "A disposable sandbox pod per stage, on the cluster (the default of a real deployment).",
-  k8s_job: "A Kubernetes Job per stage, in the runner namespace.",
-  tekton: "A Tekton PipelineRun per stage, where Tekton is installed.",
-  aca: "An Azure Container Apps job per stage.",
-  local_docker: "A container on the worker's own Docker, for the local install.",
+const EXECUTORS: Record<ExecutorInfo["kind"], MessageKey> = {
+  agent_sandbox: "admin.platform.executor.agentSandbox",
+  k8s_job: "admin.platform.executor.k8sJob",
+  tekton: "admin.platform.executor.tekton",
+  aca: "admin.platform.executor.aca",
+  local_docker: "admin.platform.executor.localDocker",
 };
 
 /** What an executor needs before a deployment can turn it on. */
-const NEEDS: Partial<Record<ExecutorInfo["kind"], string>> = {
-  agent_sandbox: "Needs the kubernetes-sigs/agent-sandbox operator on the cluster.",
-  tekton: "Needs Tekton Pipelines on the cluster.",
-  aca: "Needs an Azure Container Apps environment.",
-  local_docker: "Only for the local install (docker compose).",
+const NEEDS: Partial<Record<ExecutorInfo["kind"], MessageKey>> = {
+  agent_sandbox: "admin.platform.needs.agentSandbox",
+  tekton: "admin.platform.needs.tekton",
+  aca: "admin.platform.needs.aca",
+  local_docker: "admin.platform.needs.localDocker",
 };
 
 /**
@@ -33,59 +45,76 @@ const NEEDS: Partial<Record<ExecutorInfo["kind"], string>> = {
  * How people sign in to the instance is on the Identity page (S44-04), not here.
  */
 export default function PlatformPage() {
-  const backends = useQuery({ queryKey: ["backends"], queryFn: () => api.backends() });
-  const executors = useQuery({ queryKey: ["executors"], queryFn: () => api.executors() });
+  const { t } = useMessages();
+  const backends = useQuery({
+    queryKey: ["backends"],
+    queryFn: () => api.backends(),
+  });
+  const executors = useQuery({
+    queryKey: ["executors"],
+    queryFn: () => api.executors(),
+  });
   // What runs first, then what this deployment does not offer (S44-04): five rows of the same
   // weight read as if the first one, `agent_sandbox`, were the one in use.
-  const ordered = [...(executors.data ?? [])].sort((a, b) => Number(b.enabled !== false) - Number(a.enabled !== false));
+  const ordered = [...(executors.data ?? [])].sort(
+    (a, b) => Number(b.enabled !== false) - Number(a.enabled !== false),
+  );
   const running = ordered.filter((executor) => executor.enabled !== false);
   return (
     <div className="grid gap-4 lg:grid-cols-2">
-      <Card title="Coding agents (backends)">
+      <Card title={t("admin.platform.backendsTitle")}>
         <p className="mb-3 text-xs text-ink-muted">
-          A backend is the coding agent CLI that the runner image ships and that executes an agent stage (see{" "}
-          <a className="underline" href={`${DOCS}/concepts.md#actor`}>
-            Actor in the concepts
-          </a>
-          ).
+          {richMessage(t("admin.platform.backendsIntro"), {
+            link: (
+              <a className="underline" href={`${DOCS}/concepts.md#actor`}>
+                {t("admin.platform.actorLink")}
+              </a>
+            ),
+          })}
         </p>
         <p className="mb-3 text-xs text-ink-muted">
-          Enabled here = counted as usable by readiness. Which backends a project may use is set by the deployment
-          (<Code>TRANIBOR_ALLOWED_AGENT_BACKENDS</Code>, chart <Code>defaultBackend</Code>) and the project&apos;s
-          policy.
+          {richMessage(t("admin.platform.backendsNote"), {
+            env: <Code>TRANIBOR_ALLOWED_AGENT_BACKENDS</Code>,
+            chart: <Code>defaultBackend</Code>,
+          })}
         </p>
         <ul className="space-y-3 text-xs">
           {(backends.data ?? []).map((backend) => (
             <BackendRow key={backend.name} backend={backend} />
           ))}
         </ul>
-        <ReadState lecture={backends} quoi="the agent backends" />
-        {backends.data?.length === 0 && <Empty>No backend registered</Empty>}
+        <ReadState
+          lecture={backends}
+          quoi={t("admin.platform.readingBackends")}
+        />
+        {backends.data?.length === 0 && (
+          <Empty>{t("admin.platform.noBackend")}</Empty>
+        )}
       </Card>
-      <Card title="Executors (where agent stages run)">
+      <Card title={t("admin.platform.executorsTitle")}>
         <p className="mb-3 text-xs text-ink-muted">
-          An executor is the place where an agent stage runs. This list is read-only: it shows what this deployment
-          runs. Change it in the deployment: chart <Code>global.runner.allowedExecutors</Code> /{" "}
-          <Code>TRANIBOR_EXECUTOR_KIND</Code>.
+          {richMessage(t("admin.platform.executorsIntro"), {
+            chart: <Code>global.runner.allowedExecutors</Code>,
+            env: <Code>TRANIBOR_EXECUTOR_KIND</Code>,
+          })}
         </p>
         {executors.data && (
           <p className="mb-3 text-sm" data-testid="executors-running">
-            {running.length === 0 ? (
-              "No executor is turned on in this deployment."
-            ) : (
-              <>
-                Agent stages run on{" "}
-                {running.map((executor, index) => (
-                  <span key={executor.kind}>
-                    {index > 0 && (index === running.length - 1 ? " or " : ", ")}
-                    <span className="font-mono" data-verbatim>
-                      {executor.kind}
+            {running.length === 0
+              ? t("admin.platform.noneRunning")
+              : richMessage(t("admin.platform.running"), {
+                  executors: running.map((executor, index) => (
+                    <span key={executor.kind}>
+                      {index > 0 &&
+                        (index === running.length - 1
+                          ? t("admin.platform.or")
+                          : ", ")}
+                      <span className="font-mono" data-verbatim>
+                        {executor.kind}
+                      </span>
                     </span>
-                  </span>
-                ))}{" "}
-                in this deployment.
-              </>
-            )}
+                  )),
+                })}
           </p>
         )}
         <ul className="space-y-2 text-xs">
@@ -94,7 +123,11 @@ export default function PlatformPage() {
               <div className="flex items-center gap-2">
                 <StateBadge
                   state={executor.enabled === false ? "disabled" : "ok"}
-                  display={executor.enabled === false ? "Not turned on here" : "In use"}
+                  display={
+                    executor.enabled === false
+                      ? t("admin.platform.notOn")
+                      : t("admin.platform.inUse")
+                  }
                   kind={executor.enabled === false ? "blocked" : "terminal"}
                 />
                 <span className="font-mono" data-verbatim>
@@ -102,17 +135,27 @@ export default function PlatformPage() {
                 </span>
               </div>
               <p className="text-ink-muted">
-                {EXECUTORS[executor.kind]}{" "}
-                {executor.enabled === false && NEEDS[executor.kind] ? `${NEEDS[executor.kind]} ` : ""}
-                <a className="underline" href={`${DOCS}/procedures/connector.runtime.${executor.kind}.md`}>
-                  Set-up procedure
+                {t(EXECUTORS[executor.kind])}{" "}
+                {executor.enabled === false && NEEDS[executor.kind]
+                  ? `${t(NEEDS[executor.kind]!)} `
+                  : ""}
+                <a
+                  className="underline"
+                  href={`${DOCS}/procedures/connector.runtime.${executor.kind}.md`}
+                >
+                  {t("admin.platform.procedure")}
                 </a>
               </p>
             </li>
           ))}
         </ul>
-        <ReadState lecture={executors} quoi="the executors" />
-        {executors.data?.length === 0 && <Empty>No executor registered</Empty>}
+        <ReadState
+          lecture={executors}
+          quoi={t("admin.platform.readingExecutors")}
+        />
+        {executors.data?.length === 0 && (
+          <Empty>{t("admin.platform.noExecutor")}</Empty>
+        )}
       </Card>
       <div className="lg:col-span-2">
         <GatewayKeysCard />
@@ -123,6 +166,7 @@ export default function PlatformPage() {
 
 function BackendRow({ backend }: { backend: AgentBackendInfo }) {
   const client = useQueryClient();
+  const { t } = useMessages();
   const [asking, setAsking] = useState(false);
   const [reason, setReason] = useState("");
   const change = useMutation({
@@ -138,7 +182,8 @@ function BackendRow({ backend }: { backend: AgentBackendInfo }) {
       void client.invalidateQueries({ queryKey: ["backends"] });
     },
   });
-  const refused = change.error instanceof ApiError && change.error.status === 403;
+  const refused =
+    change.error instanceof ApiError && change.error.status === 403;
   const conformance = backend.conformance;
   const hasConformance = conformance?.total != null;
   return (
@@ -146,7 +191,11 @@ function BackendRow({ backend }: { backend: AgentBackendInfo }) {
       <div className="flex flex-wrap items-center gap-2">
         <StateBadge
           state={backend.enabled ? "ok" : "disabled"}
-          display={backend.enabled ? "Enabled" : "Disabled"}
+          display={
+            backend.enabled
+              ? t("admin.proxy.enabled")
+              : t("admin.platform.disabled")
+          }
           kind={backend.enabled ? "terminal" : "blocked"}
         />
         <span className="font-mono">{backend.name}</span>
@@ -154,34 +203,63 @@ function BackendRow({ backend }: { backend: AgentBackendInfo }) {
         {!asking && (
           <Button
             size="sm"
-            aria-label={`${backend.enabled ? "Disable" : "Enable"} ${backend.name}`}
-            onClick={() => (backend.enabled ? setAsking(true) : change.mutate(true))}
+            aria-label={t(
+              backend.enabled
+                ? "admin.platform.disableWho"
+                : "admin.platform.enableWho",
+              { name: backend.name },
+            )}
+            onClick={() =>
+              backend.enabled ? setAsking(true) : change.mutate(true)
+            }
             disabled={change.isPending}
           >
-            {backend.enabled ? "Disable" : "Enable"}
+            {backend.enabled
+              ? t("admin.platform.disable")
+              : t("admin.platform.enable")}
           </Button>
         )}
       </div>
       {backend.capabilities.length > 0 && (
-        <p className="text-ink-muted">Capabilities: {backend.capabilities.join(", ")}</p>
+        <p className="text-ink-muted">
+          {t("admin.platform.capabilities", {
+            list: backend.capabilities.join(", "),
+          })}
+        </p>
       )}
       {hasConformance && (
         <p className="text-ink-muted">
-          Conformance: {conformance.passed ?? 0}/{conformance.total} passed
-          {conformance.last_run_at ? `, last run ${conformance.last_run_at}` : ""}
+          {t("admin.platform.conformance", {
+            passed: conformance.passed ?? 0,
+            total: conformance.total ?? 0,
+          })}
+          {conformance.last_run_at
+            ? t("admin.platform.lastRun", { date: conformance.last_run_at })
+            : ""}
           {conformance.report_url && (
             <>
               {" "}
               <a className="underline" href={conformance.report_url}>
-                Report
+                {t("admin.platform.report")}
               </a>
             </>
           )}
-          {(conformance.failures?.length ?? 0) > 0 && <> Failures: {conformance.failures?.join(", ")}</>}
+          {(conformance.failures?.length ?? 0) > 0 && (
+            <>
+              {" "}
+              {t("admin.platform.failures", {
+                list: conformance.failures?.join(", ") ?? "",
+              })}
+            </>
+          )}
         </p>
       )}
       {!backend.enabled && backend.disabled_reason && (
-        <p className="text-ink-muted">Disabled because: {backend.disabled_reason}</p>
+        <p className="text-ink-muted">
+          {t("admin.platform.disabledBecause", {
+            reason: backend.disabled_reason,
+          })}
+        </p>
       )}
       {asking && (
         <form
@@ -191,20 +269,38 @@ function BackendRow({ backend }: { backend: AgentBackendInfo }) {
             if (reason.trim()) change.mutate(false);
           }}
         >
-          <Field label={`Why disable ${backend.name}?`} className="min-w-48 flex-1">
-            {(p) => <Input {...p} value={reason} onChange={(e) => setReason(e.target.value)} />}
+          <Field
+            label={t("admin.platform.whyDisable", { name: backend.name })}
+            className="min-w-48 flex-1"
+          >
+            {(p) => (
+              <Input
+                {...p}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+              />
+            )}
           </Field>
-          <Button type="submit" tone="primary" size="sm" disabled={!reason.trim() || change.isPending}>
-            Confirm disable
+          <Button
+            type="submit"
+            tone="primary"
+            size="sm"
+            disabled={!reason.trim() || change.isPending}
+          >
+            {t("admin.platform.confirmDisable")}
           </Button>
           <Button size="sm" onClick={() => setAsking(false)}>
-            Cancel
+            {t("admin.openTokens.cancel")}
           </Button>
         </form>
       )}
       {change.isError && (
         <Alert tone="danger">
-          {refused ? "Only a platform administrator can change this." : `Could not save: ${change.error.message}`}
+          {refused
+            ? t("admin.platform.onlyPlatformAdmin")
+            : t("admin.platform.couldNotSave", {
+                reason: change.error.message,
+              })}
         </Alert>
       )}
     </li>

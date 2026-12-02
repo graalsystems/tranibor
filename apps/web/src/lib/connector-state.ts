@@ -8,6 +8,7 @@
  * getting-started list and the readiness panel, so the three say the same thing.
  */
 import type { Tone } from "@/components/ui";
+import { tl } from "@/lib/i18n";
 import type { ConnectorDto, ProjectRequirement } from "@/lib/types";
 
 export interface ConnectorState {
@@ -30,10 +31,10 @@ export function isStandIn(type: string | undefined): boolean {
 export function relativeTime(timestamp: string | null | undefined, now: number = Date.now()): string {
   if (!timestamp) return "";
   const seconds = Math.max(0, Math.round((now - new Date(timestamp).getTime()) / 1000));
-  if (seconds < 60) return "just now";
-  if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`;
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)} h ago`;
-  return `${Math.floor(seconds / 86400)} d ago`;
+  if (seconds < 60) return tl("lib.connectorState.justNow");
+  if (seconds < 3600) return tl("lib.connectorState.minutesAgo", { n: Math.floor(seconds / 60) });
+  if (seconds < 86400) return tl("lib.connectorState.hoursAgo", { n: Math.floor(seconds / 3600) });
+  return tl("lib.connectorState.daysAgo", { n: Math.floor(seconds / 86400) });
 }
 
 const MAX_ERROR = 200;
@@ -50,28 +51,40 @@ export function connectorState({
   if (connector) {
     const standIn = isStandIn(connector.type);
     const error = (connector.last_error ?? "").slice(0, MAX_ERROR);
-    const note = standIn ? `simulates ${connector.kind}; nothing real is deployed` : "";
+    const note = standIn ? tl("lib.connectorState.simulates", { kind: connector.kind }) : "";
     switch (connector.status) {
       case "ok": {
         const when = relativeTime(connector.last_check_at);
         return {
-          label: "Connected",
+          label: tl("lib.connectorState.connected"),
           tone: "ok",
-          detail: [when ? `tested ${when}` : "", note].filter(Boolean).join(" · "),
+          detail: [when ? tl("lib.connectorState.tested", { when }) : "", note].filter(Boolean).join(" · "),
           standIn,
         };
       }
       case "error":
-        return { label: "Failing", tone: "danger", detail: error || "the last test failed", action: "test-again", standIn };
+        return {
+          label: tl("lib.connectorState.failing"),
+          tone: "danger",
+          detail: error || tl("lib.connectorState.lastTestFailed"),
+          action: "test-again",
+          standIn,
+        };
       case "degraded":
-        return { label: "Degraded", tone: "warn", detail: error || "the last test was degraded", action: "test-again", standIn };
+        return {
+          label: tl("lib.connectorState.degraded"),
+          tone: "warn",
+          detail: error || tl("lib.connectorState.lastTestDegraded"),
+          action: "test-again",
+          standIn,
+        };
       default:
-        return { label: "Not tested yet", tone: "warn", detail: note, action: "test", standIn };
+        return { label: tl("lib.connectorState.notTested"), tone: "warn", detail: note, action: "test", standIn };
     }
   }
   if (requirement?.default_type) {
     return {
-      label: "Provided by the platform",
+      label: tl("lib.connectorState.provided"),
       tone: "neutral",
       detail: requirement.default_type,
       standIn: false,
@@ -79,9 +92,9 @@ export function connectorState({
   }
   if (required) {
     return {
-      label: "Not connected",
+      label: tl("lib.connectorState.notConnected"),
       tone: "danger",
-      detail: requirement?.reasons[0] ?? "a workflow needs it",
+      detail: requirement?.reasons[0] ?? tl("lib.connectorState.workflowNeedsIt"),
       action: "connect",
       standIn: false,
     };
