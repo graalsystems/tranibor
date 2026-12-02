@@ -222,39 +222,128 @@ describe("a conversation", () => {
     expect(await screen.findByText("not in the audience any more")).toBeInTheDocument();
   });
 
-  it("shows a write as a card to confirm, and another to refuse", async () => {
+  const action = (id: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    conversation_id: "c1",
+    need: "orders",
+    operation: "place_order",
+    arguments: { isin: "FR001" },
+    summary: `Buy ${id}`,
+    status: "proposed",
+    created_at: "2026-11-10T08:00:00Z",
+    ...extra,
+  });
+  const preview = (title: string, extra: Record<string, unknown> = {}) => ({
+    title,
+    lines: [{ label: "Where", value: "Orders" }],
+    form: null,
+    warnings: [],
+    restricted: false,
+    ...extra,
+  });
+
+  it("shows each proposal as its own card with one Confirm, and no batch control", async () => {
     mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
-    const action = (id: string) => ({ id, conversation_id: "c1", need: "orders", operation: "place_order", arguments: { isin: "FR001" }, summary: `Buy ${id}`, status: "proposed", created_at: "2026-11-10T08:00:00Z" });
-    mocks.conversationActions.mockResolvedValue({ items: [action("a1"), action("a2"), { ...action("a3"), status: "executed" }] });
+    mocks.conversationActions.mockResolvedValue({
+      items: [action("a1", { preview: preview("Buy one") }), action("a2", { preview: preview("Buy two") }), action("a3", { status: "executed" })],
+    });
     mocks.confirmAction.mockResolvedValue({});
+    wrap(<ConversationView id="c1" />);
+    expect(await screen.findByText("Buy one")).toBeInTheDocument();
+    const cards = screen.getAllByTestId("proposal-card");
+    expect(cards).toHaveLength(2);
+    for (const card of cards) expect(within(card).getAllByRole("button", { name: "Confirm" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Confirm" })).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: /all|batch|every/i })).not.toBeInTheDocument();
+    expect(screen.queryByText("Buy a3")).not.toBeInTheDocument();
+    fireEvent.click(within(cards[0]!).getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(mocks.confirmAction).toHaveBeenCalledWith("c1", "a1", undefined));
+    expect(mocks.confirmAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("says a proposal in plain words: the server's preview, never the tool name nor JSON", async () => {
+    mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
+    mocks.conversationActions.mockResolvedValue({
+      items: [action("a1", { preview: preview("Create a work item", { warnings: ["Restricted knowledge"], restricted: true }) }), action("a2")],
+    });
+    wrap(<ConversationView id="c1" />);
+    await screen.findByText("Create a work item");
+    const text = screen.getAllByTestId("proposal-card").map((c) => c.textContent ?? "").join(" ");
+    expect(text).toContain("Restricted knowledge");
+    // A card without a preview falls back to the assistant's summary, still without JSON.
+    expect(text).toContain("Buy a2");
+    for (const banned of ["place_order", "orders ·", "FR001", "{", "}", "create_work_item", "item_action", "save_to_ticket", "propose_work_item"]) {
+      expect(text).not.toContain(banned);
+    }
+    expect(screen.queryByTestId("action-diff")).not.toBeInTheDocument();
+  });
+
+  it("cancels with a quick reason in English, or with a typed one that is required", async () => {
+    mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
+    mocks.conversationActions.mockResolvedValue({ items: [action("a1", { preview: preview("Buy one") }), action("a2", { preview: preview("Buy two") })] });
+    mocks.refuseAction.mockResolvedValue({});
+    wrap(<ConversationView id="c1" />);
+    await screen.findByText("Buy one");
+    const [first, second] = screen.getAllByTestId("proposal-card");
+    fireEvent.click(within(first!).getByRole("button", { name: "Cancel" }));
+    fireEvent.click(within(first!).getByRole("button", { name: "Wrong project" }));
+    await waitFor(() => expect(mocks.refuseAction).toHaveBeenCalledWith("c1", "a1", "Wrong project"));
+    fireEvent.click(within(second!).getByRole("button", { name: "Cancel" }));
+    for (const quick of ["Not now", "Wrong project", "Wrong details"]) expect(within(second!).getByRole("button", { name: quick })).toBeInTheDocument();
+    fireEvent.click(within(second!).getByRole("button", { name: "Other…" }));
+    const send = within(second!).getByRole("button", { name: "Cancel with this reason" });
+    expect(send).toBeDisabled();
+    fireEvent.change(within(second!).getByLabelText("Your reason"), { target: { value: "  budget is frozen " } });
+    fireEvent.click(send);
+    await waitFor(() => expect(mocks.refuseAction).toHaveBeenCalledWith("c1", "a2", "budget is frozen"));
+  });
+
+  it("shows a refused cancellation's error on the card", async () => {
+    mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
+    mocks.conversationActions.mockResolvedValue({ items: [action("a1", { preview: preview("Buy one") })] });
     mocks.refuseAction.mockRejectedValue(new Error("already decided"));
     wrap(<ConversationView id="c1" />);
-    expect(await screen.findByText("Buy a1")).toBeInTheDocument();
-    expect(screen.queryByText("Buy a3")).not.toBeInTheDocument();
-    fireEvent.click(screen.getAllByRole("button", { name: "Confirm" })[0]!);
-    await waitFor(() => expect(mocks.confirmAction).toHaveBeenCalledWith("c1", "a1"));
-    fireEvent.click(screen.getAllByRole("button", { name: "Refuse" })[1]!);
-    // A refusal says why: the button that runs it is dead until a reason is typed (ADR 0154 §7).
-    const confirmation = within(screen.getByTestId("confirmation"));
-    const run = confirmation.getByRole("button", { name: "Refuse" });
-    expect(run).toBeDisabled();
-    fireEvent.click(run);
-    expect(mocks.refuseAction).not.toHaveBeenCalled();
-    fireEvent.change(screen.getByLabelText(/Why you refuse it/), { target: { value: "  wrong supplier " } });
-    fireEvent.click(confirmation.getByRole("button", { name: "Refuse" }));
-    await waitFor(() => expect(mocks.refuseAction).toHaveBeenCalledWith("c1", "a2", "wrong supplier"));
+    await screen.findByText("Buy one");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
     expect(await screen.findByText("already decided")).toBeInTheDocument();
   });
 
-  it("shows the diff the source previewed on a write's card, and none when there is none", async () => {
+  it("sends the edits of the form with Confirm, and blocks Confirm while a required field is empty", async () => {
     mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
-    const action = (id: string, diff: unknown) => ({ id, conversation_id: "c1", need: "orders", operation: "place_order", arguments: {}, summary: `Buy ${id}`, status: "proposed", diff, created_at: "2026-11-10T08:00:00Z" });
-    mocks.conversationActions.mockResolvedValue({ items: [action("a1", { cash: { before: 100, after: 40 } }), action("a2", null)] });
+    const form = {
+      title: "Renew the lease",
+      title_max: 200,
+      fields: [
+        { name: "amount", label: "Amount", type: "number", required: true, value: 12 },
+        { name: "note", label: "Note", type: "string", required: false, value: "first" },
+      ],
+    };
+    mocks.conversationActions.mockResolvedValue({ items: [action("a1", { preview: preview("Create a work item", { form }) })] });
+    mocks.confirmAction.mockResolvedValue({});
     wrap(<ConversationView id="c1" />);
-    await screen.findByText("Buy a1");
-    const diffs = screen.getAllByTestId("action-diff");
-    expect(diffs).toHaveLength(1);
-    expect(diffs[0]).toHaveTextContent('"after": 40');
+    await screen.findByText("Create a work item");
+    fireEvent.change(screen.getByLabelText("Amount *"), { target: { value: "" } });
+    expect(screen.getByRole("button", { name: "Confirm" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Amount *"), { target: { value: "30" } });
+    fireEvent.change(screen.getByLabelText("Title *"), { target: { value: "Renew it" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() =>
+      expect(mocks.confirmAction).toHaveBeenCalledWith("c1", "a1", { title: "Renew it", fields: { amount: 30, note: "first" } }),
+    );
+  });
+
+  it("shows a receipt with a link once it is done", async () => {
+    mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
+    mocks.conversationActions.mockResolvedValue({
+      items: [action("a1", { status: "executed", receipt: { text: "Created LEG-88", href: "/p/legal/items/w1" } }), action("a2", { status: "executed" })],
+    });
+    wrap(<ConversationView id="c1" />);
+    const receipt = await screen.findByTestId("proposal-receipt");
+    expect(receipt).toHaveTextContent("Created LEG-88 · Open");
+    expect(within(receipt).getByRole("link", { name: "Open" })).toHaveAttribute("href", "/p/legal/items/w1");
+    expect(screen.getByText("Done from this conversation")).toBeInTheDocument();
+    expect(screen.getAllByTestId("proposal-receipt")).toHaveLength(1);
   });
 
   it("shows what the assistant proposes to remember, and decides it", async () => {

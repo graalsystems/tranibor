@@ -52,6 +52,7 @@ from ..rbac import Principal
 from ..schemas import AgentSpec
 from ..schemas.conversation_actions import ConversationAction as ConversationActionDto
 from ..schemas.conversation_actions import ConversationActionConfirmation
+from .action_preview import preview_of, receipt_of
 from .agent_sessions import journal, tool_parameters
 from .broker import (
     ArgumentsOutsideGrant,
@@ -333,6 +334,8 @@ def to_dto(action: ConversationAction) -> ConversationActionDto:
         confirmed_at=action.confirmed_at,
         executed_at=action.executed_at,
         refusal_reason=action.refusal_reason,
+        preview=preview_of(action),
+        receipt=receipt_of(action),
         created_at=action.created_at,
     )
 

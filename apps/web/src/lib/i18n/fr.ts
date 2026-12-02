@@ -145,4 +145,21 @@ export const fr: Messages = {
   "askReach.adminOnly":
     "Seul un administrateur de l'organisation voit ce que Ask peut lire.", // lang: fr-ok
   "askReach.saveFailed": "Le changement a été refusé : {reason}", // lang: fr-ok
+  "proposal.needsOk": "Votre accord est nécessaire", // lang: fr-ok
+  "proposal.confirm": "Confirmer", // lang: fr-ok
+  "proposal.cancel": "Annuler", // lang: fr-ok
+  "proposal.cancelWhy": "Pourquoi annulez-vous ?", // lang: fr-ok
+  "proposal.reasonNotNow": "Pas maintenant", // lang: fr-ok
+  "proposal.reasonWrongProject": "Mauvais projet", // lang: fr-ok
+  "proposal.reasonWrongDetails": "Détails incorrects", // lang: fr-ok
+  "proposal.reasonOther": "Autre…", // lang: fr-ok
+  "proposal.otherLabel": "Votre raison", // lang: fr-ok
+  "proposal.otherSend": "Annuler avec cette raison", // lang: fr-ok
+  "proposal.back": "La garder", // lang: fr-ok
+  "proposal.formLegend": "Vérifiez ou modifiez avant de confirmer", // lang: fr-ok
+  "proposal.titleField": "Titre", // lang: fr-ok
+  "proposal.restricted": "Restreint", // lang: fr-ok
+  "proposal.refused": "Refusé", // lang: fr-ok
+  "proposal.doneHeading": "Fait depuis cette conversation", // lang: fr-ok
+  "proposal.open": "Ouvrir", // lang: fr-ok
 };

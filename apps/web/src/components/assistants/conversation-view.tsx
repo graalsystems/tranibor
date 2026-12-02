@@ -9,10 +9,9 @@ import { MemoryProposals } from "@/components/assistants/assistant-memory";
 import { MarkdownView } from "@/components/markdown-view";
 import { OrgPageHeader } from "@/components/org-page-header";
 import { Alert, Badge, Button, Card, ErrorNote, ReadState, Textarea, buttonClasses } from "@/components/ui";
-import { REASON_MAX } from "@/lib/activity";
 import { citationsOf, connectLinksOf, type ConnectLink } from "@/lib/assistants";
-import { ConfirmedGesture } from "@/components/confirmed-gesture";
-import { ActionDiff } from "@/components/assistants/action-diff";
+import { ProposalCard, ProposalReceipt } from "@/components/ask/proposal-card";
+import { useMessages } from "@/lib/i18n";
 import { assistantsApi, streamTurn, type ConversationAction } from "@/lib/assistants-api";
 import { useSession } from "@/lib/session";
 
@@ -93,51 +92,20 @@ function Answer({ text, session, org, last }: { text: string; session: string; o
   );
 }
 
-/** A write the assistant proposes: confirm or refuse it, nothing is written before. */
+/** A proposal of the assistant, in plain words: nothing is written before Confirm (ADR 0158, S63-63). */
 function ActionCard({ action, conversation, onDecided }: { action: ConversationAction; conversation: string; onDecided: () => void }) {
-  const [error, setError] = useState<string | null>(null);
-  async function confirm() {
-    setError(null);
-    try {
-      await assistantsApi.confirmAction(conversation, action.id);
-      onDecided();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Refused");
-    }
-  }
-  // ADR 0158: a launch starts a project's workflow, in the person's name, once they confirm.
-  const launch = action.kind === "launch";
-  const target = (action.target ?? {}) as { project?: string; workflow?: string };
   return (
-    <Card
-      padding="sm"
-      title={launch ? "The assistant proposes to start a workflow" : "The assistant wants to act"}
-      eyebrow={launch ? `${target.workflow ?? ""} · ${target.project ?? ""}` : `${action.need} · ${action.operation}`}
-    >
-      <p className="text-sm">{action.summary}</p>
-      {launch && (
-        <p className="mt-1 text-xs text-ink-muted">Confirming files the work item in your name, if you may create work items in this project.</p>
-      )}
-      <pre className="mt-2 overflow-x-auto rounded bg-surface-muted p-2 text-xs">{JSON.stringify(action.arguments, null, 2)}</pre>
-      <ActionDiff diff={action.diff} />
-      {error && <ErrorNote>{error}</ErrorNote>}
-      <div className="mt-3 flex flex-wrap gap-2">
-        <Button size="sm" tone="primary" onClick={() => void confirm()}>
-          Confirm
-        </Button>
-        {/* A refusal says why, like every other rejection (ADR 0154 §7): nothing is sent without it. */}
-        <ConfirmedGesture
-          question={launch ? "Refuse this launch? Nothing is started." : "Refuse this write? Nothing reaches the source."}
-          confirmer="Refuse"
-          ton="default"
-          reason={{ label: "Why you refuse it", required: true, maxLength: REASON_MAX }}
-          action={(reason) => assistantsApi.refuseAction(conversation, action.id, reason)}
-          onDone={onDecided}
-        >
-          Refuse
-        </ConfirmedGesture>
-      </div>
-    </Card>
+    <ProposalCard
+      action={action}
+      onConfirm={async (edits) => {
+        await assistantsApi.confirmAction(conversation, action.id, edits);
+        onDecided();
+      }}
+      onCancel={async (reason) => {
+        await assistantsApi.refuseAction(conversation, action.id, reason);
+        onDecided();
+      }}
+    />
   );
 }
 
@@ -148,6 +116,7 @@ function ActionCard({ action, conversation, onDecided }: { action: ConversationA
 export function ConversationView({ id, assistant }: { id: string; assistant?: string }) {
   const { org: sessionOrg } = useSession();
   const client = useQueryClient();
+  const { t } = useMessages();
   const conversation = useQuery({ queryKey: ["conversation", id], queryFn: () => assistantsApi.conversation(id) });
   const actions = useQuery({ queryKey: ["conversation-actions", id], queryFn: () => assistantsApi.conversationActions(id) });
   const mine = useQuery({ queryKey: ["my-assistants"], queryFn: assistantsApi.myAssistants });
@@ -221,7 +190,7 @@ export function ConversationView({ id, assistant }: { id: string; assistant?: st
   const messages = conversation.data?.messages ?? [];
   const lastAnswer = messages.map((m) => m.role).lastIndexOf("assistant");
   const waiting = (actions.data?.items ?? []).filter((a) => a.status === "proposed");
-  const started = (actions.data?.items ?? []).filter((a) => a.kind === "launch" && a.status === "executed" && a.result);
+  const done = (actions.data?.items ?? []).filter((a) => a.status === "executed" && a.receipt);
   return (
     <div className="space-y-6">
       <OrgPageHeader
@@ -261,20 +230,14 @@ export function ConversationView({ id, assistant }: { id: string; assistant?: st
       {waiting.map((a) => (
         <ActionCard key={a.id} action={a} conversation={id} onDecided={() => void actions.refetch()} />
       ))}
-      {started.length > 0 && (
-        <Card padding="sm" title="Started from this conversation">
+      {done.length > 0 && (
+        <Card padding="sm" title={t("proposal.doneHeading")}>
           <ul className="space-y-1 text-sm">
-            {started.map((a) => {
-              const result = a.result as { project?: string; work_item_id?: string; work_item_key?: string; workflow?: string };
-              return (
-                <li key={a.id}>
-                  <Link href={`/p/${result.project}/items/${result.work_item_id}`}>{result.work_item_key}</Link>{" "}
-                  <span className="text-ink-muted">
-                    {result.workflow} · {result.project}
-                  </span>
-                </li>
-              );
-            })}
+            {done.map((a) => (
+              <li key={a.id}>
+                <ProposalReceipt action={a} />
+              </li>
+            ))}
           </ul>
         </Card>
       )}

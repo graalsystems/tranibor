@@ -25,6 +25,7 @@ import type {
   ConversationAction,
   ConversationActionList,
   ConversationFileList,
+  ConversationActionConfirmation,
   ConversationActionRefusal,
   ConversationCandidate,
   ConversationCandidatePage,
@@ -240,8 +241,9 @@ export const assistantsApi = {
   },
   deleteConversationFile: (id: string, file: string) =>
     request<void>(`/me/conversations/${enc(id)}/files/${enc(file)}`, { method: "DELETE" }),
-  confirmAction: (id: string, action: string) =>
-    request<ConversationAction>(`/me/conversations/${enc(id)}/actions/${enc(action)}/confirm`, post()),
+  /** `edits` is what the person changed on the proposal's form; the server validates it again (S63-61/63). */
+  confirmAction: (id: string, action: string, edits?: ConversationActionConfirmation) =>
+    request<ConversationAction>(`/me/conversations/${enc(id)}/actions/${enc(action)}/confirm`, post(edits)),
   /** A refusal says why (ADR 0154 §7): the reason is kept on the action and in the audit log. */
   refuseAction: (id: string, action: string, reason: string) =>
     request<ConversationAction>(

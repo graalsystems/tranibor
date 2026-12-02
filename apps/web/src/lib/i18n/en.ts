@@ -139,6 +139,23 @@ export const en = {
   "askReach.adminOnly":
     "Only an organisation administrator sees what Ask can read.",
   "askReach.saveFailed": "The change was refused: {reason}",
+  "proposal.needsOk": "Needs your OK",
+  "proposal.confirm": "Confirm",
+  "proposal.cancel": "Cancel",
+  "proposal.cancelWhy": "Why are you cancelling?",
+  "proposal.reasonNotNow": "Not now",
+  "proposal.reasonWrongProject": "Wrong project",
+  "proposal.reasonWrongDetails": "Wrong details",
+  "proposal.reasonOther": "Other…",
+  "proposal.otherLabel": "Your reason",
+  "proposal.otherSend": "Cancel with this reason",
+  "proposal.back": "Keep it",
+  "proposal.formLegend": "Check or edit before you confirm",
+  "proposal.titleField": "Title",
+  "proposal.restricted": "Restricted",
+  "proposal.refused": "It was refused",
+  "proposal.doneHeading": "Done from this conversation",
+  "proposal.open": "Open",
 } as const;
 
 export type MessageKey = keyof typeof en;

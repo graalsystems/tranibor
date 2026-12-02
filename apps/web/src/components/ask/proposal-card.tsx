@@ -1,0 +1,213 @@
+// SPDX-License-Identifier: Apache-2.0
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { Alert, Badge, Button, Card, ErrorNote, Field, Input, Select, Textarea } from "@/components/ui";
+import { CATALOGUES, useMessages, type MessageKey } from "@/lib/i18n";
+import type { ActionFormField } from "@tranibor/contracts/api";
+import type { ConversationAction } from "@/lib/assistants-api";
+
+/** What the person changed on the form, as the confirm route takes it (`ConversationActionConfirmation`). */
+export interface ProposalEdits {
+  title: string;
+  fields: Record<string, unknown>;
+}
+
+/**
+ * The quick reasons of a cancellation. The reason KEPT on the action is the English text, whatever the
+ * language of the screen, so that what is stored does not depend on who clicked.
+ */
+const QUICK_REASONS: readonly MessageKey[] = ["proposal.reasonNotNow", "proposal.reasonWrongProject", "proposal.reasonWrongDetails"];
+
+const REASON_MAX = 500;
+
+function isEmpty(value: unknown): boolean {
+  return value === undefined || value === null || value === "";
+}
+
+function FormControl({ field, value, onChange }: { field: ActionFormField; value: unknown; onChange: (next: unknown) => void }) {
+  return (
+    <Field label={`${field.label}${field.required ? " *" : ""}`} hint={field.description ?? undefined}>
+      {(props) => {
+        if (field.options && field.options.length > 0) {
+          return (
+            <Select {...props} value={isEmpty(value) ? "" : String(value)} onChange={(e) => onChange(optionOf(field, e.target.value))}>
+              {!field.required && <option value="" />}
+              {field.options.map((option) => (
+                <option key={String(option)} value={String(option)}>
+                  {String(option)}
+                </option>
+              ))}
+            </Select>
+          );
+        }
+        if (field.type === "boolean") {
+          return <input {...props} type="checkbox" checked={value === true} onChange={(e) => onChange(e.target.checked)} />;
+        }
+        if (field.type === "integer" || field.type === "number") {
+          return (
+            <Input
+              {...props}
+              type="number"
+              value={isEmpty(value) ? "" : String(value)}
+              onChange={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))}
+            />
+          );
+        }
+        if (field.format === "date") {
+          return <Input {...props} type="date" value={isEmpty(value) ? "" : String(value)} onChange={(e) => onChange(e.target.value)} />;
+        }
+        return <Textarea {...props} className="min-h-10" rows={2} value={isEmpty(value) ? "" : String(value)} onChange={(e) => onChange(e.target.value)} />;
+      }}
+    </Field>
+  );
+}
+
+function optionOf(field: ActionFormField, text: string): unknown {
+  if (text === "") return undefined;
+  return field.options?.find((option) => String(option) === text) ?? text;
+}
+
+/** The receipt of an executed action: "Created LEG-88 · Open". */
+export function ProposalReceipt({ action }: { action: ConversationAction }) {
+  const { t } = useMessages();
+  if (!action.receipt) return null;
+  return (
+    <span data-testid="proposal-receipt">
+      {action.receipt.text}
+      {action.receipt.href && (
+        <>
+          {" · "}
+          <Link href={action.receipt.href}>{t("proposal.open")}</Link>
+        </>
+      )}
+    </span>
+  );
+}
+
+/**
+ * A proposal of the assistant, in plain words: the preview the SERVER built (never a tool name nor JSON), the
+ * form when the proposal has one, ONE Confirm and a Cancel that offers quick reasons. Nothing is done until
+ * Confirm; there is no batch control: three proposals are three cards (ADR 0158, amended, S63-63).
+ */
+export function ProposalCard({
+  action,
+  onConfirm,
+  onCancel,
+}: {
+  action: ConversationAction;
+  /** Confirms; `edits` is sent when the card has a form (the server validates it again). */
+  onConfirm: (edits?: ProposalEdits) => Promise<unknown>;
+  /** Cancels with a reason (kept on the action). */
+  onCancel: (reason: string) => Promise<unknown>;
+}) {
+  const { t } = useMessages();
+  const preview = action.preview;
+  const form = preview?.form ?? null;
+  const [title, setTitle] = useState(form?.title ?? "");
+  const [values, setValues] = useState<Record<string, unknown>>(() => Object.fromEntries((form?.fields ?? []).map((f) => [f.name, f.value])));
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [other, setOther] = useState(false);
+  const [text, setText] = useState("");
+
+  const complete = !form || (title.trim() !== "" && form.fields.every((f) => !f.required || !isEmpty(values[f.name])));
+
+  async function run(step: () => Promise<unknown>) {
+    setBusy(true);
+    setError(null);
+    try {
+      await step();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("proposal.refused"));
+      setBusy(false);
+    }
+  }
+
+  const confirm = () =>
+    run(() =>
+      onConfirm(
+        form ? { title: title.trim(), fields: Object.fromEntries(Object.entries(values).filter(([, v]) => !isEmpty(v))) } : undefined,
+      ),
+    );
+  const cancel = (reason: string) => run(() => onCancel(reason));
+
+  return (
+    <Card padding="sm" eyebrow={t("proposal.needsOk")} title={preview?.title ?? action.summary} data-testid="proposal-card">
+      {preview && preview.lines.length > 0 && (
+        <dl className="space-y-1 text-sm">
+          {preview.lines.map((line, index) => (
+            <div key={`${line.label}-${index}`} className="flex flex-wrap gap-x-2">
+              <dt className="text-ink-muted">{line.label}</dt>
+              <dd className="whitespace-pre-wrap">{line.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {form && (
+        <fieldset className="mt-3 space-y-2" disabled={busy}>
+          <legend className="text-xs text-ink-muted">{t("proposal.formLegend")}</legend>
+          <Field label={`${t("proposal.titleField")} *`}>
+            {(props) => <Input {...props} value={title} maxLength={form.title_max} onChange={(e) => setTitle(e.target.value)} />}
+          </Field>
+          {form.fields.map((field) => (
+            <FormControl key={field.name} field={field} value={values[field.name]} onChange={(next) => setValues((all) => ({ ...all, [field.name]: next }))} />
+          ))}
+        </fieldset>
+      )}
+      {preview?.restricted && (
+        <p className="mt-2">
+          <Badge tone="warn">{t("proposal.restricted")}</Badge>
+        </p>
+      )}
+      {preview?.warnings.map((warning) => (
+        <Alert key={warning} tone="warn" className="mt-2">
+          {warning}
+        </Alert>
+      ))}
+      {error && <ErrorNote>{error}</ErrorNote>}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Button size="sm" tone="primary" disabled={busy || !complete} onClick={() => void confirm()}>
+          {t("proposal.confirm")}
+        </Button>
+        {!asking && (
+          <Button size="sm" tone="default" disabled={busy} onClick={() => setAsking(true)}>
+            {t("proposal.cancel")}
+          </Button>
+        )}
+      </div>
+      {asking && (
+        <div role="group" aria-label={t("proposal.cancelWhy")} className="mt-2 space-y-2 rounded border border-line p-2" data-testid="cancel-reasons">
+          <p className="text-xs text-ink-muted">{t("proposal.cancelWhy")}</p>
+          <div className="flex flex-wrap gap-2">
+            {QUICK_REASONS.map((key) => (
+              <Button key={key} size="sm" tone="default" disabled={busy} onClick={() => void cancel(CATALOGUES.en[key])}>
+                {t(key)}
+              </Button>
+            ))}
+            {!other && (
+              <Button size="sm" tone="default" disabled={busy} onClick={() => setOther(true)}>
+                {t("proposal.reasonOther")}
+              </Button>
+            )}
+            <Button size="sm" tone="default" disabled={busy} onClick={() => { setAsking(false); setOther(false); }}>
+              {t("proposal.back")}
+            </Button>
+          </div>
+          {other && (
+            <div className="space-y-2">
+              <Field label={t("proposal.otherLabel")}>
+                {(props) => <Textarea {...props} className="min-h-16" maxLength={REASON_MAX} value={text} onChange={(e) => setText(e.target.value)} />}
+              </Field>
+              <Button size="sm" tone="default" disabled={busy || text.trim() === ""} onClick={() => void cancel(text.trim())}>
+                {t("proposal.otherSend")}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+    </Card>
+  );
+}
