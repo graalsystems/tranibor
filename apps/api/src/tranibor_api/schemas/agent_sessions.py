@@ -276,6 +276,13 @@ class ConversationMessageCreate(Dto):
     effort: Effort | None = None
 
 
+class ConversationUpdate(Dto):
+    """What a person changes in a conversation of theirs (S91-15, ADR 0255): its reasoning effort, from the
+    next turn on. `null` goes back to the agent version's."""
+
+    effort: Effort | None = None
+
+
 class ConversationFile(Dto):
     """One file of a discussion (S63-69, ADR 0237): `state` is `ready`, or `failed` with `error`."""
 

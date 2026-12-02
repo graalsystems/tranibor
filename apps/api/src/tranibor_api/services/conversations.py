@@ -445,6 +445,7 @@ def summary_of(record: AgentSessionRecord) -> ConversationSummary:
         turns=record.turns,
         cost_usd=record.cost_usd,
         max_usd=record.max_usd,
+        effort=record.effort,
         created_at=record.created_at,
         last_activity_at=last_activity(record),
     )

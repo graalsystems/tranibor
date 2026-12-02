@@ -28,6 +28,8 @@ export const fr: Messages = {
   "ask.title": "Demander", // lang: fr-ok
   "ask.placeholder": "Demandez…", // lang: fr-ok
   "ask.send": "Envoyer", // lang: fr-ok
+  "ask.effort": "Effort de raisonnement", // lang: fr-ok
+  "ask.effortAgents": "Par défaut", // lang: fr-ok
   "ask.newDiscussion": "Nouvelle discussion", // lang: fr-ok
   "ask.thinking": "Réflexion en cours…", // lang: fr-ok
   "ask.empty":

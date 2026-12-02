@@ -1868,6 +1868,11 @@ export type ConversationPage = {
   meta: PageMeta;
 };
 
+export type ConversationUpdate = {
+  /** ADR 0255: the conversation's reasoning effort, from the next turn on; null: the agent version's */
+  effort?: Effort | null;
+};
+
 /** One turn of a conversation: what the person says. */
 export type ConversationMessageCreate = {
   input: string;
@@ -7742,6 +7747,7 @@ export interface Operations {
   updateModelCatalogueEntry: { method: "PATCH"; path: "/orgs/{org}/models/{entry_id}"; body: ModelCataloguePatch; response: ModelCatalogueEntry };
   updateMyAssistantMemory: { method: "PATCH"; path: "/me/assistants/{org}/{slug}/memory/{space}"; body: MemoryAction; response: MemorySpace };
   updateMyAssistantSubjectMemory: { method: "PATCH"; path: "/me/assistants/{org}/{slug}/memory/{space}/{subject}"; body: MemoryAction; response: MemorySpace };
+  updateMyConversation: { method: "PATCH"; path: "/me/conversations/{conversation_id}"; body: ConversationUpdate; response: ConversationSummary };
   updateOrg: { method: "PATCH"; path: "/orgs/{org}"; body: OrgUpdate; response: Org };
   updateOrgConnector: { method: "PATCH"; path: "/orgs/{org}/connectors/{name}"; body: OrgConnectorUpdate; response: OrgConnector };
   updateOrgGroup: { method: "PATCH"; path: "/orgs/{org}/groups/{slug}"; body: OrgGroupUpdate; response: OrgGroup };

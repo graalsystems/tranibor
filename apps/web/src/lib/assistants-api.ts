@@ -37,6 +37,7 @@ import type {
   ConversationFeedbackCreate,
   ConversationPage,
   ConversationSummary,
+  ConversationUpdate,
   Delegation,
   DelegationCreate,
   DelegationList,
@@ -259,6 +260,9 @@ export const assistantsApi = {
   myConversations: () => request<ConversationPage>("/me/conversations"),
   conversation: (id: string) => request<Conversation>(`/me/conversations/${enc(id)}`),
   deleteConversation: (id: string) => request<void>(`/me/conversations/${enc(id)}`, { method: "DELETE" }),
+  /** The conversation's reasoning effort (ADR 0255), kept for its next turns; null: the agent version's. */
+  updateConversation: (id: string, body: ConversationUpdate) =>
+    request<ConversationSummary>(`/me/conversations/${enc(id)}`, { method: "PATCH", body: JSON.stringify(body) }),
   cancelTurn: (id: string) => request<ConversationSummary>(`/me/conversations/${enc(id)}/cancel`, post()),
   conversationActions: (id: string) => request<ConversationActionList>(`/me/conversations/${enc(id)}/actions`),
   /** The files of a discussion (S63-69, ADR 0237): the owner's alone, kept in their private base. */

@@ -4468,6 +4468,18 @@ paths:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Conversation" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [agents]
+      operationId: updateMyConversation
+      description: "Sets the conversation's reasoning effort (ADR 0255) from its next turn on; null goes back to the agent version's. Only its opener may."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ConversationUpdate" } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ConversationSummary" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
     delete:
       tags: [agents]
       operationId: deleteMyConversation
@@ -9262,6 +9274,11 @@ components:
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/ConversationSummary" } }
         meta: { $ref: "#/components/schemas/PageMeta" }
+    ConversationUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        effort: { oneOf: [{ $ref: "#/components/schemas/Effort" }, { type: "null" }], description: "ADR 0255: the conversation's reasoning effort, from the next turn on; null: the agent version's" }
     ConversationMessageCreate:
       type: object
       description: "One turn of a conversation: what the person says."

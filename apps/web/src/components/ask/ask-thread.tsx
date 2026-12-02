@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { EffortSelect } from "@/components/effort-select";
 import { MarkdownView } from "@/components/markdown-view";
 import { Badge, Card, ErrorNote } from "@/components/ui";
 import { citationsOf, connectLinksOf, connectLinksOfSteps } from "@/lib/assistants";
-import type { Conversation, ConversationMessage } from "@/lib/assistants-api";
+import { assistantsApi, type Conversation, type ConversationMessage } from "@/lib/assistants-api";
+import { effortOf } from "@/lib/effort";
 import { useMessages } from "@/lib/i18n";
 import { Composer } from "./composer";
 import { PrepareAnswer } from "./prepare-answer";
@@ -79,7 +82,19 @@ function Answer({
 export function AskThread({ id, conversation }: { id: string; conversation: Conversation | undefined }) {
   const { t } = useMessages();
   const turn = useTurn(id);
+  const client = useQueryClient();
   const [editing, setEditing] = useState(false);
+  const [effortError, setEffortError] = useState<string | null>(null);
+  // The choice is kept on the conversation (ADR 0255): every turn after reads it, from any tab.
+  async function chooseEffort(effort: ReturnType<typeof effortOf>) {
+    setEffortError(null);
+    try {
+      await assistantsApi.updateConversation(id, { effort });
+      await client.invalidateQueries({ queryKey: ["conversation", id] });
+    } catch (cause) {
+      setEffortError(cause instanceof Error ? cause.message : t("ask.turnFailed"));
+    }
+  }
   const messages = conversation?.messages ?? [];
   const lastUser = messages.map((m) => m.role).lastIndexOf("user");
   const lastAnswer = messages.map((m) => m.role).lastIndexOf("assistant");
@@ -179,6 +194,19 @@ export function AskThread({ id, conversation }: { id: string; conversation: Conv
       {turn.error && <ErrorNote>{turn.error}</ErrorNote>}
       <div ref={end} />
       {idle && <PrepareAnswer onPrepare={prepare} />}
+      <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+        <span>{t("ask.effort")}</span>
+        <div className="w-44">
+          <EffortSelect
+            label={t("ask.effort")}
+            value={effortOf(conversation?.effort)}
+            inherit={t("ask.effortAgents")}
+            disabled={!idle}
+            onChange={(effort) => void chooseEffort(effort)}
+          />
+        </div>
+        {effortError && <span className="text-danger">{effortError}</span>}
+      </div>
       <Composer
         sticky
         busy={turn.busy || turn.following}

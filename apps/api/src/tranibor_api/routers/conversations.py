@@ -36,6 +36,7 @@ from ..schemas.agent_sessions import (
     ConversationMessageCreate,
     ConversationPage,
     ConversationSummary,
+    ConversationUpdate,
 )
 from ..services.assistant_conversations import require_audience
 from ..services.conversation_assistant import with_assistant
@@ -110,6 +111,22 @@ async def get_my_conversation(conversation_id: str, session: Db, principal: Me) 
     return (await with_assistant(session, principal, [record], [conversation]))[0]
 
 
+@router.patch(
+    "/me/conversations/{conversation_id}",
+    response_model=ConversationSummary,
+    operation_id="updateMyConversation",
+)
+async def update_my_conversation(
+    conversation_id: str, body: ConversationUpdate, session: Db, principal: Me
+) -> ConversationSummary:
+    """The conversation's reasoning effort (ADR 0255): kept on the conversation, read by every turn after."""
+    record = await mine(session, principal, conversation_id)
+    record.effort = body.effort
+    await session.commit()
+    await session.refresh(record)
+    return (await with_assistant(session, principal, [record], [summary_of(record)]))[0]
+
+
 @router.delete(
     "/me/conversations/{conversation_id}",
     status_code=status.HTTP_204_NO_CONTENT,
@@ -132,6 +149,9 @@ async def send_my_conversation_message(
     record = await mine(session, principal, conversation_id)
     # The audience is read again at every turn (S63-15): leaving the group cuts the next one.
     await require_audience(session, principal, record)
+    if body.effort is not None:  # ADR 0255: from this turn on, and kept
+        record.effort = body.effort
+        await session.commit()
     # S63-69: the turn is told the attached files' names, titles and outlines, never their bytes.
     text = with_attachments(
         body.input,
