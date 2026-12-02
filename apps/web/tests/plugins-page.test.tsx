@@ -90,6 +90,7 @@ const SOURCES: PluginSource[] = [
       { name: "triage", description: null, versions: [{ version: "1.2.0", core: ">=0.20.0", admissible: true }] },
     ],
     error: null,
+    approval: { single: [] },
   },
   {
     name: "partner",
@@ -97,6 +98,7 @@ const SOURCES: PluginSource[] = [
     trust: { mode: "key", key_fingerprint: "sha256:9c2e" },
     plugins: [],
     error: "fetch: plugins.partner.example did not answer",
+    approval: { single: [] },
   },
 ];
 

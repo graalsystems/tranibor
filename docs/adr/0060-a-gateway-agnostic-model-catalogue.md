@@ -94,3 +94,5 @@ as "the model name the gateway routes". Renaming it would be a breaking change f
   through Envoy Gateway policies), Cloudflare AI Gateway, Azure API Management AI gateway.
 - How hard a catalogue model reasons is chosen per agent, step and conversation, and translated per
   provider by the gateway: [ADR 0255](0255-an-agent-a-step-and-a-conversation-carry-a-reasoning-effort.md).
+- The OpenRouter adapter and several providers per level, declared in the console:
+  [ADR 0258](0258-model-providers-are-declared-in-the-console-several-of-them.md).

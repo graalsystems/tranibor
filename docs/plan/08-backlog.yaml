@@ -5107,6 +5107,14 @@ stories:
     size: S
     depends_on: [S63-73]
     notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); S63-81 of the same name was already the later hand-over story, so this one is S63-85."
+  - id: S63-86
+    title: "fix(api): the house assistant is installed even where the operator sets an offline plugin directory"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S63-51]
+    notes: "ADR 0236: ask_install looked for ask only in plugins_offline; a deployment with its own offline directory never got Ask. The image's bundled directory is the fallback for ask alone."
   - id: S64-00
     title: "docs(adr): ADRs 0141 and 0142, the S64 plan, the backlog stories"
     stream: S64
