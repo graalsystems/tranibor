@@ -26,8 +26,8 @@ describe("one Connectors space (2026-12-02)", () => {
     setLocale("fr");
     where.path = "/connectors/installed";
     render(<ConnectorsLayout>page</ConnectorsLayout>);
-    const tabs = screen.getByRole("navigation", { name: "Connecteurs" });
-    expect(within(tabs).getByRole("link", { name: "Installés" })).toHaveAttribute("aria-current", "page");
-    expect(within(tabs).getByRole("link", { name: "Serveurs MCP" })).toBeInTheDocument();
+    const tabs = screen.getByRole("navigation", { name: "Connecteurs" }); // lang: fr-ok
+    expect(within(tabs).getByRole("link", { name: "Installés" })).toHaveAttribute("aria-current", "page"); // lang: fr-ok
+    expect(within(tabs).getByRole("link", { name: "Serveurs MCP" })).toBeInTheDocument(); // lang: fr-ok
   });
 });
