@@ -79,7 +79,7 @@ const IDLE: TurnView = {
  * is read every 2 s while it says a turn holds it, and its steps are rebuilt from `messages[].steps`.
  */
 export function useTurn(id: string): TurnView & {
-  send: (text: string, options?: { replaceLast?: boolean }) => Promise<void>;
+  send: (text: string, options?: { replaceLast?: boolean; files?: string[] }) => Promise<void>;
   stop: () => Promise<void>;
   follow: () => Promise<void>;
 } {
@@ -122,7 +122,7 @@ export function useTurn(id: string): TurnView & {
   );
 
   const send = useCallback(
-    async (text: string, options: { replaceLast?: boolean } = {}) => {
+    async (text: string, options: { replaceLast?: boolean; files?: string[] } = {}) => {
       if (running.current) return;
       running.current = true;
       const controller = new AbortController();

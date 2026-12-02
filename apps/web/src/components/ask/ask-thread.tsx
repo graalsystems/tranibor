@@ -9,6 +9,7 @@ import { citationsOf, connectLinksOf, type ConnectLink } from "@/lib/assistants"
 import type { Conversation, ConversationMessage } from "@/lib/assistants-api";
 import { useMessages } from "@/lib/i18n";
 import { Composer } from "./composer";
+import { useFocusTicket } from "./use-focus-ticket";
 import { CopyButton, EditButton, Feedback, RetryButton } from "./message-actions";
 import { ReachLine, SourceList } from "./source-list";
 import { StepList } from "./step-list";
@@ -82,6 +83,7 @@ function Answer({
 export function AskThread({ id, conversation }: { id: string; conversation: Conversation | undefined }) {
   const { t } = useMessages();
   const turn = useTurn(id);
+  const ticket = useFocusTicket(conversation);
   const [editing, setEditing] = useState(false);
   const messages = conversation?.messages ?? [];
   const lastUser = messages.map((m) => m.role).lastIndexOf("user");
@@ -174,11 +176,12 @@ export function AskThread({ id, conversation }: { id: string; conversation: Conv
       <div ref={end} />
       <Composer
         sticky
+        files={{ conversation: id, ticket }}
         busy={turn.busy || turn.following}
         onStop={() => void turn.stop()}
-        onSend={(text) => {
+        onSend={(text, options) => {
           pin();
-          void turn.send(text);
+          void turn.send(text, options?.files.length ? options : undefined);
         }}
       />
     </div>

@@ -2169,7 +2169,7 @@ async def test_the_palette_lists_every_kind_with_the_key_that_also_reaches_it(pl
             if entry.kind == "tab":
                 assert entry.reach.removeprefix("key ") in bound, entry
             elif entry.kind == "command" and entry.reach.startswith("/"):
-                assert entry.reach == "/attach"  # a typed command of the composer (S85-19)
+                assert entry.reach == "/attach --ticket"  # a typed command of the composer (S85-19)
             elif entry.kind == "command" and entry.reach not in tree_keys:
                 assert entry.reach.lower().replace("esc", "escape").replace("-", "+") in bound, entry
             elif entry.kind == "assistant":
@@ -2707,7 +2707,7 @@ async def test_attach_in_the_composer_hands_the_file_to_the_last_confirmed_launc
     app = make_app(conversation=CID)
     async with app.run_test(size=(160, 40)) as pilot:
         await ready(pilot)
-        await _type_in_composer(pilot, f"/attach {offer}")
+        await _type_in_composer(pilot, f"/attach --ticket {offer}")
         await until(pilot, lambda: sent.called, "the files route")
         await until(pilot, lambda: "handed to FIN-77" in app.outcome, "the outcome")
     body = sent.calls.last.request.content
@@ -2724,9 +2724,9 @@ async def test_attach_with_nothing_in_focus_says_so_and_sends_nothing(
     app = make_app(conversation=CID)
     async with app.run_test(size=(160, 40)) as pilot:
         await ready(pilot)
-        await _type_in_composer(pilot, f"/attach {offer}")
+        await _type_in_composer(pilot, f"/attach --ticket {offer}")
         await until(pilot, lambda: "no work item in focus" in app.outcome, "the refusal")
-        assert "not to conversations" in app.outcome
+        assert "without it they go to the discussion" in app.outcome
     assert not sent.called
 
 
@@ -2766,10 +2766,10 @@ async def test_a_refused_attach_shows_the_apis_words_and_a_missing_file_sends_no
     app = make_app(conversation=CID)
     async with app.run_test(size=(160, 40)) as pilot:
         await ready(pilot)
-        await _type_in_composer(pilot, f"/attach {tmp_path}/absent.csv")
+        await _type_in_composer(pilot, f"/attach --ticket {tmp_path}/absent.csv")
         await until(pilot, lambda: "absent.csv: no such file" in app.outcome, "the local refusal")
         assert not sent.called
-        await _type_in_composer(pilot, f"/attach {offer}")
+        await _type_in_composer(pilot, f"/attach --ticket {offer}")
         await until(pilot, lambda: "takes no file from a person" in app.outcome, "the API's refusal")
         assert app.outcome.startswith("422")
 
@@ -2782,6 +2782,99 @@ async def test_attach_quotes_let_a_path_hold_spaces(platform: Platform, tmp_path
     app = make_app(conversation=CID)
     async with app.run_test(size=(160, 40)) as pilot:
         await ready(pilot)
-        await _type_in_composer(pilot, f'/attach "{offer}"')
+        await _type_in_composer(pilot, f'/attach --ticket "{offer}"')
         await until(pilot, lambda: sent.called, "the files route")
     assert b'filename="my offer.csv"' in sent.calls.last.request.content
+
+
+# ───────────────── /attach: the discussion by default, --ticket for the work item (S63-70) ─────────────────
+
+
+def _discussion_files(platform: Platform, held: list[str] | None = None) -> tuple[respx.Route, respx.Route]:
+    """`GET` and `POST /me/conversations/{id}/files`: the list held, then the list after an upload."""
+
+    def one(file_id: str, name: str) -> dict[str, Any]:
+        return {
+            "id": file_id,
+            "filename": name,
+            "size": 4,
+            "created_at": "2026-12-02T09:00:00Z",
+            "state": "ready",
+            "title": name,
+        }
+
+    before = [one(f, f"{f}.md") for f in held or []]
+    listing = platform.router.get(f"{V1}/me/conversations/{CID}/files").mock(
+        return_value=Response(200, json=platform.contract("ConversationFileList", {"items": before}))
+    )
+    after = platform.contract("ConversationFileList", {"items": [*before, one("file-new", "notes.md")]})
+    sent = platform.router.post(f"{V1}/me/conversations/{CID}/files").mock(
+        return_value=Response(201, json=after)
+    )
+    return listing, sent
+
+
+async def test_attach_goes_to_the_discussion_by_default_and_its_id_rides_the_next_message(
+    platform: Platform, tmp_path: Path
+) -> None:
+    listing, sent = _discussion_files(platform)
+    ticket = _handed_route(platform, "wi-77")
+    platform.proposals = [_launched("wi-77", "FIN-77", "2026-11-12T09:30:00Z")]
+    notes = tmp_path / "notes.md"
+    notes.write_bytes(b"# a\n")
+    app = make_app(conversation=CID)
+    async with app.run_test(size=(160, 40)) as pilot:
+        await ready(pilot)
+        await _type_in_composer(pilot, f"/attach {notes}")
+        await until(pilot, lambda: "added to the discussion" in app.outcome, "the outcome")
+        assert not platform.sent_turns, "the file alone sends no message"
+        await _type_in_composer(pilot, "what is in it?")
+        await until(pilot, lambda: bool(platform.sent_turns), "the turn")
+        await _type_in_composer(pilot, "and again?")
+        await until(pilot, lambda: len(platform.sent_turns) == 2, "the second turn")
+    body = sent.calls.last.request.content
+    assert b'name="file"; filename="notes.md"' in body and b"# a\n" in body
+    assert listing.called and not ticket.called
+    assert platform.sent_turns[0] == {
+        "input": "what is in it?",
+        "stream": True,
+        "events": ["steps", "sources"],
+        "files": ["file-new"],
+    }
+    assert "files" not in platform.sent_turns[1], "a file rides one message only"
+
+
+async def test_attach_refuses_at_the_drop_a_type_a_size_and_a_twenty_first_file(
+    platform: Platform, tmp_path: Path
+) -> None:
+    _, sent = _discussion_files(platform, held=[f"f{n}" for n in range(18)])
+    image = tmp_path / "logo.png"
+    image.write_bytes(b"x")
+    big = tmp_path / "big.pdf"
+    big.write_bytes(b"x" * (10 * 1024 * 1024 + 1))
+    fine = tmp_path / "fine.md"
+    fine.write_bytes(b"x")
+    app = make_app(conversation=CID)
+    async with app.run_test(size=(160, 40)) as pilot:
+        await ready(pilot)
+        await _type_in_composer(pilot, f"/attach {image}")
+        await until(pilot, lambda: "logo.png: a discussion reads" in app.outcome, "the type refusal")
+        await _type_in_composer(pilot, f"/attach {big}")
+        await until(pilot, lambda: "a discussion takes" in app.outcome, "the size refusal")
+        await _type_in_composer(pilot, f"/attach {fine} {fine} {fine}")
+        await until(pilot, lambda: "holds 20 files at most" in app.outcome, "the count refusal")
+    assert not sent.called, "nothing is uploaded when the drop is refused"
+
+
+async def test_attach_before_any_message_opens_the_discussion_and_adds_the_file(
+    platform: Platform, tmp_path: Path
+) -> None:
+    _, sent = _discussion_files(platform)
+    notes = tmp_path / "notes.md"
+    notes.write_bytes(b"x")
+    app = make_app()
+    async with app.run_test(size=(160, 40)) as pilot:
+        await ready(pilot)
+        await _type_in_composer(pilot, f"/attach {notes}")
+        await until(pilot, lambda: "added to the discussion" in app.outcome, "the outcome")
+    assert platform.resolved.call_count == 1 and sent.called

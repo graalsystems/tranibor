@@ -635,6 +635,8 @@ class Workspace(App[None]):
         self._tree_keys: list[Key] = []
         self._by_key: dict[Key, TreeNode[dict[str, Any]]] = {}
         self._turn_running = False
+        #: Ids of the discussion's files given with `/attach`, sent with the next message (S63-70).
+        self.discussion_files: list[str] = []
         #: The runs whose node the person has expanded, by run id: they are read while they are open.
         self._open_runs: set[str] = set()
         #: At most `RUN_READERS` rounds of reads are in flight, whatever the number of open runs.
@@ -1950,6 +1952,14 @@ class Workspace(App[None]):
         self._fresh = False
         return dict(found)
 
+    async def ensure_discussion(self) -> None:
+        """Open the discussion (or reuse the latest open one) when none is on screen yet."""
+        opened = await self.open_discussion()
+        self.conversation_id, self.conversation = str(opened["id"]), opened
+        if opened.get("turns"):  # the latest open discussion, reused: its history first
+            await self.open_conversation(self.conversation_id)
+        self.draw_header()
+
     async def converse(self, text: str) -> None:
         """One turn. Cancelling this worker ends the stream, and the platform cancels the turn."""
         self._turn_running = True
@@ -1968,17 +1978,19 @@ class Workspace(App[None]):
 
         try:
             if not self.conversation_id:
-                opened = await self.open_discussion()
-                self.conversation_id, self.conversation = str(opened["id"]), opened
-                if opened.get("turns"):  # the latest open discussion, reused: its history first
-                    await self.open_conversation(self.conversation_id)
-                self.draw_header()
+                await self.ensure_discussion()
+            sent, self.discussion_files = self.discussion_files, []
             self.say("user", text)
             view = self.say("assistant", "")
             async for event, data in self.api.stream_events(
                 "POST",
                 f"/me/conversations/{self.conversation_id}/messages",
-                json={"input": text, "stream": True, "events": ["steps", "sources"]},
+                json={
+                    "input": text,
+                    "stream": True,
+                    "events": ["steps", "sources"],
+                    **({"files": sent} if sent else {}),
+                },
             ):
                 if event == "response.output_text.delta":
                     answer += str(data.get("delta") or "")
@@ -2142,20 +2154,66 @@ class Workspace(App[None]):
 
     NO_FOCUS = (
         "no work item in focus: select one in the Projects tab, or confirm the launch of one in the "
-        "conversation (files are handed to work items, not to conversations)"
+        "conversation (--ticket hands files to a work item; without it they go to the discussion)"
     )
 
     async def attach_typed(self, argument: str) -> None:
-        """`/attach <path>...` typed in the composer."""
+        """`/attach [--ticket] <path>...` typed in the composer: the discussion by default (S63-70)."""
         try:
             words = shlex.split(argument)
         except ValueError as exc:
             self.notify(f"/attach: {exc}", severity="error")
             return
+        ticket = "--ticket" in words
+        words = [w for w in words if w != "--ticket"]
         if not words:
-            self.notify("usage: /attach <path> [<path>...]", severity="warning")
+            self.notify("usage: /attach [--ticket] <path> [<path>...]", severity="warning")
             return
-        await self.attach_to_focus([Path(w) for w in words])
+        paths = [Path(w) for w in words]
+        if ticket:
+            await self.attach_to_focus(paths)
+        else:
+            await self.attach_to_discussion(paths)
+
+    async def attach_to_discussion(self, paths: list[Path]) -> None:
+        """Hand files to the discussion; their ids go with the next message (refused before any upload)."""
+        try:
+            attachments.check_for_discussion(paths)  # type and size: before anything is opened
+            if not self.conversation_id:
+                await self.ensure_discussion()
+            path = attachments.discussion_files_path(str(self.conversation_id))
+            listed = await self.api.get(path)
+            held = {f["id"] for f in (listed or {}).get("items", [])}
+            uploads = await asyncio.to_thread(attachments.read_discussion_uploads, paths, len(held))
+            added: list[dict[str, Any]] = []
+            for upload in uploads:
+                listed = await self.api.post(path, files=[upload.part("file")])
+                fresh = [f for f in (listed or {}).get("items", []) if f["id"] not in held]
+                held |= {f["id"] for f in fresh}
+                added += fresh
+        except attachments.AttachError as exc:
+            self.outcome = str(exc)
+            self.notify(self.outcome, title="nothing attached", severity="error", timeout=15)
+            return
+        except ApiError as exc:
+            self.outcome = attachments.explain(exc)
+            self.notify(self.outcome, title="files refused", severity="error", timeout=20)
+            return
+        except httpx.TransportError as exc:
+            self.outcome = str(exc) or type(exc).__name__
+            self.notify(self.outcome, title="files not sent", severity="error", timeout=20)
+            return
+        ready = [f for f in added if f.get("state") == "ready"]
+        failed = [f for f in added if f.get("state") != "ready"]
+        self.discussion_files += [str(f["id"]) for f in ready]
+        self.outcome = f"{len(ready)} file(s) added to the discussion; they go with your next message"
+        if failed:
+            self.outcome += "; not read: " + ", ".join(
+                f"{f['filename']} ({f.get('error') or 'failed'})" for f in failed
+            )
+        self.notify(
+            ("✓ " if not failed else "") + self.outcome, severity="warning" if failed else "information"
+        )
 
     async def attach_to_focus(self, paths: list[Path]) -> None:
         focus = await self.work_item_in_focus()
@@ -2195,7 +2253,7 @@ class Workspace(App[None]):
 
         def chosen(line: str | None) -> None:
             if line:
-                self.run_worker(self.attach_typed(line), exit_on_error=False)
+                self.run_worker(self.attach_typed("--ticket " + line), exit_on_error=False)
 
         self.push_screen(
             TextScreen(
@@ -2227,7 +2285,12 @@ class Workspace(App[None]):
             Entry("command", "Decide what waits for me", "F2", self.action_decide),
             Entry("command", "Stop the selected run or item", "x", self._stop_from_palette),
             Entry("command", "Relaunch the selected failed run or item", "r", self._relaunch_from_palette),
-            Entry("command", "Attach a file to the work item in focus", "/attach", self.action_attach),
+            Entry(
+                "command",
+                "Attach a file to the work item in focus (/attach --ticket)",
+                "/attach --ticket",
+                self.action_attach,
+            ),
             Entry("command", "New conversation", "Ctrl-N", self.action_new_conversation),
             Entry("command", "Open a conversation", "Ctrl-O", self.action_conversations),
             Entry("command", "Choose the assistant", "Ctrl-A", self.action_assistants),

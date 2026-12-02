@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: Apache-2.0
+"use client";
+
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useState } from "react";
+import { api } from "@/lib/api";
+import { assistantsApi } from "@/lib/assistants-api";
+import { fileRefusal, type AttachmentRule } from "@/lib/attachments";
+import { refusalAtDrop, type FileChip } from "@/lib/discussion-files";
+import { useMessages } from "@/lib/i18n";
+
+/** The ticket a discussion is about, when its workflow takes files from a person and it is still open (ADR 0201). */
+export interface TicketTarget {
+  id: string;
+  label: string;
+  rule: AttachmentRule;
+}
+
+let counter = 0;
+
+/**
+ * The files of the message being written: refused at the drop before any upload, uploaded one by one with a
+ * state each (uploading, reading, ready, failed), taken back by removing the chip, and optionally copied to the
+ * ticket the discussion is about once the message is sent (ADR 0237 §7: an explicit option, never a side effect).
+ */
+export function useComposerFiles(conversation: string | null, ticket: TicketTarget | null) {
+  const { t } = useMessages();
+  const client = useQueryClient();
+  const [chips, setChips] = useState<FileChip[]>([]);
+  const [notes, setNotes] = useState<string[]>([]);
+  const [alsoAdd, setAlsoAdd] = useState(false);
+  const held = useQuery({ queryKey: ["conversation-files", conversation], queryFn: () => assistantsApi.conversationFiles(conversation ?? ""), enabled: conversation !== null });
+  // What the discussion holds: what the server already has, and what is on its way.
+  const count = (held.data?.items.length ?? 0) + chips.filter((c) => !c.id).length;
+
+  const patch = useCallback((key: string, change: Partial<FileChip>) => setChips((all) => all.map((c) => (c.key === key ? { ...c, ...change } : c))), []);
+
+  const add = useCallback(
+    (given: File[]) => {
+      if (conversation === null) return;
+      const refused: string[] = [];
+      const accepted: FileChip[] = [];
+      for (const file of given) {
+        const why = refusalAtDrop(file, count + accepted.length);
+        if (why) refused.push(t(why.key, why.values));
+        else accepted.push({ key: `f${++counter}`, file, state: "uploading" });
+      }
+      setNotes(refused);
+      if (accepted.length === 0) return;
+      setChips((all) => [...all, ...accepted]);
+      for (const chip of accepted) {
+        assistantsApi
+          .uploadConversationFile(conversation, chip.file, () => patch(chip.key, { state: "reading" }))
+          .then((stored) => patch(chip.key, { state: stored.state, id: stored.id, error: stored.error ?? undefined }))
+          .catch((cause) => patch(chip.key, { state: "failed", error: cause instanceof Error ? cause.message : t("ask.fileFailed") }))
+          .finally(() => void client.invalidateQueries({ queryKey: ["conversation-files", conversation] }));
+      }
+    },
+    [client, conversation, count, patch, t],
+  );
+
+  const remove = useCallback(
+    (chip: FileChip) => {
+      setChips((all) => all.filter((c) => c.key !== chip.key));
+      if (chip.id && conversation !== null) {
+        void assistantsApi
+          .deleteConversationFile(conversation, chip.id)
+          .catch(() => undefined)
+          .finally(() => void client.invalidateQueries({ queryKey: ["conversation-files", conversation] }));
+      }
+    },
+    [client, conversation],
+  );
+
+  /** The message went with the ready files: copy them to the ticket if asked, then empty the chips. */
+  const sent = useCallback(async () => {
+    const ready = chips.filter((c) => c.state === "ready");
+    setChips((all) => all.filter((c) => c.state === "uploading" || c.state === "reading"));
+    if (!alsoAdd || !ticket || ready.length === 0) return;
+    const skipped: string[] = [];
+    const fits = ready.filter((c) => {
+      const why = fileRefusal(c.file.name, c.file.size, ticket.rule);
+      if (why) skipped.push(t("ask.ticketSkipped", { name: c.file.name, ticket: ticket.label }));
+      return !why;
+    });
+    const result = [...skipped];
+    if (fits.length > 0) {
+      try {
+        await api.attachWorkItemFiles(ticket.id, fits.map((c) => c.file));
+        result.push(t("ask.ticketAdded", { n: fits.length, ticket: ticket.label }));
+        void client.invalidateQueries({ queryKey: ["artifacts", ticket.id] });
+      } catch (cause) {
+        result.push(t("ask.ticketRefused", { ticket: ticket.label, why: cause instanceof Error ? cause.message : "" }));
+      }
+    }
+    setNotes(result);
+  }, [alsoAdd, chips, client, t, ticket]);
+
+  return {
+    chips,
+    notes,
+    alsoAdd: alsoAdd && ticket !== null,
+    setAlsoAdd,
+    add,
+    remove,
+    sent,
+    /** Ids of the files the message is about. */
+    readyIds: chips.filter((c) => c.state === "ready" && c.id).map((c) => c.id as string),
+    /** True while a file is still on its way: the message waits for it. */
+    waiting: chips.some((c) => c.state === "uploading" || c.state === "reading"),
+  };
+}

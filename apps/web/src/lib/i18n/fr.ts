@@ -78,6 +78,23 @@ export const fr: Messages = {
   "ask.allConversations": "Toutes les conversations", // lang: fr-ok
   "ask.thisConversation": "cette conversation", // lang: fr-ok
   "ask.citations": "Citations", // lang: fr-ok
+  "ask.attach": "Joindre des fichiers", // lang: fr-ok
+  "ask.attachHint": "Déposez, collez ou joignez des fichiers : 10 Mo au plus chacun, 20 par discussion.", // lang: fr-ok
+  "ask.dropHere": "Déposez les fichiers pour les joindre", // lang: fr-ok
+  "ask.fileUploading": "Envoi…", // lang: fr-ok
+  "ask.fileReading": "Lecture…", // lang: fr-ok
+  "ask.fileReady": "Prêt", // lang: fr-ok
+  "ask.fileFailed": "Lecture impossible", // lang: fr-ok
+  "ask.fileRemove": "Retirer {name}", // lang: fr-ok
+  "ask.fileWait": "En attente des fichiers…", // lang: fr-ok
+  "ask.refuseType": "{name} : ce type de fichier ne peut pas être lu ici. Acceptés : {types} et d'autres.", // lang: fr-ok
+  "ask.refuseSize": "{name} : plus de {max} Mo.", // lang: fr-ok
+  "ask.refuseCount": "{name} : une discussion contient {max} fichiers au plus.", // lang: fr-ok
+  "ask.alsoAdd": "Ajouter aussi à {ticket}", // lang: fr-ok
+  "ask.alsoAddNote": "Une copie va au ticket, où son workflow la lit.", // lang: fr-ok
+  "ask.ticketAdded": "{n} ajouté(s) à {ticket}.", // lang: fr-ok
+  "ask.ticketSkipped": "{name} : non ajouté à {ticket}, son workflow n'accepte pas ce type de fichier.", // lang: fr-ok
+  "ask.ticketRefused": "Rien n'a été ajouté à {ticket}. {why}", // lang: fr-ok
   "next.dead.title": "Arrêté par une erreur", // lang: fr-ok
   "next.dead.detail": "Il ne bougera plus tant qu'il n'est pas relancé.", // lang: fr-ok
   "next.dead.detailIn":
