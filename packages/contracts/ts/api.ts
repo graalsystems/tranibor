@@ -1911,6 +1911,8 @@ export type ConversationSummary = {
 export type ConversationUpdate = {
   title?: string;
   pinned?: boolean;
+  /** ADR 0255: the conversation's reasoning effort, from the next turn on; null: the agent version's; left out: unchanged */
+  effort?: Effort | null;
 };
 
 export type ConversationMessage = {
