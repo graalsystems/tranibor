@@ -308,7 +308,9 @@ only ([Deployment](deployment.md#outposts-adrs-0147-0149)).
   orchestrator withdraws it and closes the run `queue_timeout`, as any queued run, and an offer that expired
   first closes it the same way. The interpreter gives the wait of a run queued at its start (a retried
   start says so too) the queue bound on top of its budget (the `await-run-covers-its-queue` marker), and a
-  retried wait goes on counting from its last heartbeat. A work item whose history predates the marker keeps its shorter wait: its budget plus
+  retried wait goes on counting from its last heartbeat, which also says whether the run had left the queue:
+  a run that had, found `pending` again by a retry, is not counted back into the queue. A work item whose
+  history predates the marker keeps its shorter wait: its budget plus
   90 minutes, after which the interpreter fails and the run is closed `cancelled`.
 - **Where it runs.** In phase A the executor is a deployment's own (the personal installation's, ADR 0242)
   or a project's runtime connector. No build path puts it behind a `RoutingExecutor` beside the platform's

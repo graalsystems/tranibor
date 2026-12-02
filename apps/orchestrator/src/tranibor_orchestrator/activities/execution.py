@@ -11,7 +11,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 from datetime import timedelta
-from typing import Any
+from typing import Any, NamedTuple
 from urllib.parse import urlsplit
 
 import structlog
@@ -506,24 +506,37 @@ async def await_run(payload: dict[str, Any]) -> dict[str, Any]:
 QUEUED_DETAIL = "in_queue_s"
 #: The same, as an attempt of an earlier release heartbeated it.
 _QUEUED_DETAIL_BEFORE = "en_file_s"  # lang: fr-ok - a heartbeat of an attempt in flight at the upgrade
+#: What `await_run` heartbeats once the run has left the queue, read back by its next attempt.
+RAN_DETAIL = "has_run"
 
 
-def _queued_before() -> float:
-    """The seconds the previous attempt of this wait counted in the queue (its last heartbeat), 0 for a first
-    attempt or outside an activity. Without it every retry (a worker restarted, a heartbeat missed) started
-    the queue's bound over, and an offer to a sleeping laptop was never withdrawn at its bound
-    (ADR 0240 §6)."""
+class _Resumed(NamedTuple):
+    """Where the previous attempt of a wait stood at its last heartbeat."""
+
+    in_queue_s: float
+    has_run: bool
+
+
+def _resumed_wait() -> _Resumed:
+    """Where the previous attempt of this wait left it (its last heartbeat): the seconds it counted in the
+    queue, and whether the run had left the queue. A first attempt, or one outside an activity, starts from
+    nothing. Without the queue count every retry (a worker restarted, a heartbeat missed) started the queue's
+    bound over, and an offer to a sleeping laptop was never withdrawn at its bound (ADR 0240 §6). Without
+    `has_run` a retry forgot that the run had been admitted: a Job re-queued after it ran, found `pending`,
+    was counted back into a queue near its bound and abandoned as never admitted. A heartbeat of an attempt
+    before `RAN_DETAIL` says the run ran by a budget already counted (`waited_s`)."""
     try:
         details = activity.info().heartbeat_details
     except RuntimeError:
-        return 0.0
+        return _Resumed(0.0, False)
     last = details[-1] if details else None
     if not isinstance(last, dict):
-        return 0.0
+        return _Resumed(0.0, False)
     counted = last.get(QUEUED_DETAIL, last.get(_QUEUED_DETAIL_BEFORE))
-    if not isinstance(counted, int | float):
-        return 0.0
-    return max(0.0, float(counted))
+    in_queue = max(0.0, float(counted)) if isinstance(counted, int | float) else 0.0
+    waited = last.get("waited_s")
+    ran = last.get(RAN_DETAIL) is True or (isinstance(waited, int | float) and waited > 0)
+    return _Resumed(in_queue, ran)
 
 
 async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
@@ -539,10 +552,10 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
         minutes=float(payload.get("queue_timeout_minutes", QUEUE_MAX_MINUTES))
     ).total_seconds()
     waited = 0.0
-    # A retried attempt goes on from what the last one counted in the queue: the bound is the run's.
-    in_queue = _queued_before()
+    # A retried attempt goes on from where the last one stood: the queue's bound is the run's, and a run
+    # that left the queue never goes back into it.
+    in_queue, has_run = _resumed_wait()
     interval = float(payload.get("poll_seconds", settings.heartbeat_seconds))
-    has_run = False
     lost = 0
     while waited <= deadline:
         async with db() as session:
@@ -656,7 +669,12 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
         if lost >= LOST_POLLS:
             return await _lost_run(payload["project_id"], run_id, ref, status)
         with contextlib.suppress(RuntimeError):  # outside an activity (unit tests)
-            activity.heartbeat({"run_id": run_id, "waited_s": waited, QUEUED_DETAIL: in_queue})
+            # This poll's own answer counts: the run that is out of the queue now is out of it for a retry
+            # that starts during the sleep below, before any of its budget is counted.
+            left = has_run or status.state != "pending"
+            activity.heartbeat(
+                {"run_id": run_id, "waited_s": waited, QUEUED_DETAIL: in_queue, RAN_DETAIL: left}
+            )
         await asyncio.sleep(interval)
         if status.state == "pending" and not has_run:
             in_queue += interval

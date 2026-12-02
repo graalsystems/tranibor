@@ -317,6 +317,100 @@ async def test_a_retried_wait_keeps_what_it_waited_in_the_queue(
     assert (await _offer(run_id)).state == "cancelled", "withdrawn at the bound"
 
 
+async def _a_queueing_run_reported(
+    setup: Fixture, monkeypatch: pytest.MonkeyPatch, states: list[str]
+) -> tuple[str, Any]:
+    """A run started on a queueing platform executor (a Job a cluster may re-queue), whose `status` answers
+    `states` in turn, then the run's own end. Returns the run's id and the executor."""
+    from tranibor_adapters.fakes.executor import FakeExecutor
+    from tranibor_core import ExecRef, ExecStatus
+    from tranibor_core.agent_isolation import SEPARATE_AGENT
+    from tranibor_orchestrator.activities import stage as activities
+
+    executor = FakeExecutor(capabilities=frozenset({SEPARATE_AGENT, "queue"}))
+    setup.adapters.executor = executor
+    plan = await _prepared(setup)
+    run_id = str(plan["run_id"])
+    await activities.start_run(
+        {
+            "project_id": setup.project_id,
+            "work_item_id": setup.work_item_id,
+            "run_id": run_id,
+            "stage_input": plan["stage_input"],
+        }
+    )
+    ended = executor.status
+    told = iter(states)
+
+    async def status(ref: ExecRef) -> ExecStatus:
+        state = next(told, None)
+        if state is None:
+            return await ended(ref)
+        return ExecStatus(state=state, message="re-queued" if state == "pending" else "")
+
+    monkeypatch.setattr(executor, "status", status)
+    return run_id, executor
+
+
+async def _awaited_after(setup: Fixture, run_id: str, heartbeat: dict[str, Any]) -> dict[str, Any]:
+    """`await_run`, retried after an attempt whose last heartbeat was `heartbeat`."""
+    from temporalio.testing import ActivityEnvironment
+    from tranibor_orchestrator.activities import stage as activities
+
+    environment = ActivityEnvironment()
+    environment.info = replace(environment.info, attempt=2, heartbeat_details=[heartbeat])
+    payload = {"project_id": setup.project_id, "run_id": run_id, "timeout_minutes": 30, "poll_seconds": 0.01}
+    return await asyncio.wait_for(environment.run(activities.await_run, payload), timeout=20)
+
+
+@pytest.mark.parametrize(
+    "ran",
+    [
+        pytest.param({"has_run": True}, id="the-attempt-said-the-run-had-left-the-queue"),
+        pytest.param({"waited_s": 600.0}, id="an-attempt-that-counted-the-run-s-budget"),
+    ],
+)
+async def test_a_retried_wait_never_counts_a_run_that_ran_back_into_the_queue(
+    setup: Fixture, monkeypatch: pytest.MonkeyPatch, ran: dict[str, Any]
+) -> None:
+    """The retry resumes the whole wait, not only its queue count: a run that waited close to its queue bound,
+    then ran, has left the queue. A retried `await_run` that finds it `pending` again (a Job re-queued or
+    re-scheduled) counts that time against its budget, as the attempt before it would have, and never
+    abandons a run that was admitted as 'never admitted'."""
+    from tranibor_orchestrator.activities import execution
+
+    run_id, executor = await _a_queueing_run_reported(setup, monkeypatch, ["pending"] * 5)
+    near_the_bound = execution.QUEUE_MAX_MINUTES * 60 - 0.01
+    heartbeat = {"run_id": run_id, "waited_s": 0.0, execution.QUEUED_DETAIL: near_the_bound, **ran}
+
+    awaited = await _awaited_after(setup, run_id, heartbeat)
+
+    assert awaited["status"] == "finished", awaited
+    assert executor.cancelled == [], "a run that had been admitted was cancelled as never admitted"
+
+
+async def test_the_wait_heartbeats_that_the_run_left_the_queue_from_its_first_poll_out_of_it(
+    setup: Fixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The heartbeat of the poll that first sees the run out of the queue already says so, before any of its
+    budget is counted (`waited_s` is still 0): a worker lost during that poll's sleep leaves a retry that
+    knows the run was admitted."""
+    from temporalio.testing import ActivityEnvironment
+    from tranibor_orchestrator.activities import execution
+    from tranibor_orchestrator.activities import stage as activities
+
+    run_id, _ = await _a_queueing_run_reported(setup, monkeypatch, ["pending", "running"])
+    heartbeats: list[dict[str, Any]] = []
+    environment = ActivityEnvironment()
+    environment.on_heartbeat = lambda *details: heartbeats.extend(details)
+    payload = {"project_id": setup.project_id, "run_id": run_id, "timeout_minutes": 30, "poll_seconds": 0.01}
+
+    assert (await environment.run(activities.await_run, payload))["status"] == "finished"
+
+    assert [beat.get("has_run") for beat in heartbeats[:2]] == [False, True], heartbeats
+    assert heartbeats[1]["waited_s"] == 0.0 and heartbeats[1][execution.QUEUED_DETAIL] > 0, heartbeats
+
+
 async def test_the_offer_is_written_with_no_connection_of_start_run_held(
     setup: Fixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
