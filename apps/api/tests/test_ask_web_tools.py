@@ -19,8 +19,7 @@ import pytest
 from httpx import AsyncClient
 
 from .kits.conversations import _record
-from .test_agent_sessions import Upstream, upstream  # noqa: F401
-from .test_web_in_conversation import (
+from .kits.web_in_conversation import (  # noqa: F401
     PAGE_HOST,
     THIRTY,
     ZERO,
@@ -29,9 +28,10 @@ from .test_web_in_conversation import (
     _offered,
     _search_connector,
     _turn,
-    backend,  # noqa: F401
-    pages,  # noqa: F401
+    backend,
+    pages,
 )
+from .test_agent_sessions import Upstream, upstream  # noqa: F401
 
 ASK = Path(__file__).resolve().parents[3] / "plugins" / "ask"
 OPEN = "/api/v1/me/conversations"
