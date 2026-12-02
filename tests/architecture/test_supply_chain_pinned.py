@@ -38,7 +38,7 @@ from __future__ import annotations
 import os
 import re
 import shlex
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -64,7 +64,9 @@ ARGUMENT_BASES: dict[str, str] = {
     ),
 }
 
-#: Exceptions to the rules, as (file, reference): reason. Empty, and meant to stay so.
+#: Exceptions to the rules, as (file, reference): reason. Empty, and meant to stay so: a release image of the
+#: personal bundle is pinned by the digest variable its file declares in `x-release-env`
+#: (`_pinned_by_its_release`), not by an exception (`test_no_reference_is_excepted`).
 ALLOWED: dict[tuple[str, str], str] = {}
 
 DIGEST = re.compile(r"@sha256:[0-9a-f]{64}$")
@@ -267,11 +269,12 @@ def latest_references(text: str) -> list[str]:
 # --- the repository ---
 
 
-def _offences() -> dict[str, list[str]]:
+def _offences(allowed: Mapping[tuple[str, str], str] = ALLOWED) -> dict[str, list[str]]:
+    """Every reference that moves, by file, but the `allowed` ones (`{}`: every one)."""
     offences: dict[str, list[str]] = {}
 
     def add(path: Path, refs: list[str]) -> None:
-        refs = [r for r in refs if (_rel(path), r) not in ALLOWED]
+        refs = [r for r in refs if (_rel(path), r) not in allowed]
         if refs:
             offences.setdefault(_rel(path), []).extend(refs)
 
@@ -316,10 +319,31 @@ def test_every_action_image_and_tool_is_pinned() -> None:
     )
 
 
+def stale_exceptions(
+    allowed: Mapping[tuple[str, str], str], offences: Mapping[str, list[str]]
+) -> list[tuple[str, str]]:
+    """The exceptions whose file no longer has their reference, given every file's unfiltered `offences`:
+    a dead exception would let that reference back in unnoticed."""
+    return [(path, ref) for path, ref in allowed if ref not in offences.get(path, [])]
+
+
+def test_no_reference_is_excepted() -> None:
+    """`ALLOWED` is empty and stays so: an image of this repository's release is pinned by the required digest
+    variable its compose file declares in `x-release-env` (`_pinned_by_its_release`), a tag-only one is not
+    pinned at all, and a copy of the personal bundle (the CLI's) is held to the same rule."""
+    assert ALLOWED == {}, (
+        "an exception to the pins: pin the image to its digest, or, for this repository's own release "
+        "image in a compose file, to `:${TRANIBOR_VERSION:?…}@${TRANIBOR_<COMPONENT>_DIGEST:?…}` declared "
+        f"in `x-release-env`; got {sorted(ALLOWED)}"
+    )
+
+
 def test_every_argument_base_and_exception_says_why_and_still_exists() -> None:
     for path, reason in [*ARGUMENT_BASES.items(), *((p, r) for (p, _), r in ALLOWED.items())]:
         assert reason.strip(), f"{path}: an exception without a reason"
         assert (ROOT / path).is_file(), f"{path}: a stale exception"
+    stale = stale_exceptions(ALLOWED, _offences({}))
+    assert not stale, f"stale exceptions, their file no longer has their reference: {stale}"
     for path in ARGUMENT_BASES:
         assert re.search(r"^FROM \$\{?\w+", (ROOT / path).read_text(encoding="utf-8"), re.M), (
             f"{path} no longer starts from an argument: remove it from ARGUMENT_BASES"
@@ -440,6 +464,20 @@ def test_a_release_image_is_pinned_by_the_required_digest_its_file_declares_and_
     assert unpinned_compose_images(document) == list(loose.values())
     # The same reference in a file that does not declare its variable moves.
     assert unpinned_compose_images({"services": {"pinned": {"image": pinned}}}) == [pinned]
+
+
+def test_an_exception_whose_reference_is_gone_is_stale() -> None:
+    """The four tag-only entries the personal bundle once needed would be dead now that it is pinned: kept,
+    they would let a tag-only release image back in."""
+    own = PUBLISHING.image_name("api")
+    tag_only = f"{own}:${{TRANIBOR_VERSION:?the release to run}}"
+    pinned = f"{tag_only}@${{TRANIBOR_API_DIGEST:?its digest}}"
+    allowed = {("deploy/personal/compose.yaml", tag_only): "the bundle is written before its release"}
+    assert stale_exceptions(allowed, {"deploy/personal/compose.yaml": [pinned]}) == [
+        ("deploy/personal/compose.yaml", tag_only)
+    ]
+    assert stale_exceptions(allowed, {"deploy/personal/compose.yaml": [tag_only]}) == []
+    assert stale_exceptions(allowed, {}) == [("deploy/personal/compose.yaml", tag_only)]
 
 
 def test_latest_is_caught_and_a_runner_label_or_a_comment_is_not() -> None:
