@@ -194,7 +194,14 @@ def render_egress_proxy(
                 "kind": "NetworkPolicy",
                 "metadata": {"name": f"{EGRESS_NAME}-out", "namespace": namespace},
                 "spec": {
-                    "podSelector": {"matchLabels": {"app.kubernetes.io/name": EGRESS_NAME}},
+                    # The proxy's pods under either value of their name, as the runners' policy reaches
+                    # them: they carry the former one for ADR 0226's window, and selecting only the new one
+                    # left the namespace's `default-deny-egress` on the proxy (no web, no DNS).
+                    "podSelector": {
+                        "matchExpressions": [
+                            {"key": "app.kubernetes.io/name", "operator": "In", "values": list(EGRESS_PODS)}
+                        ]
+                    },
                     "policyTypes": ["Egress"],
                     "egress": [
                         {

@@ -1,6 +1,6 @@
 # 0250 — An operation's approval may depend on its arguments (`approval_when`)
 
-- **Status**: proposed, 2026-11-29, by the product owner's request of that day (plan
+- **Status**: accepted, 2026-12-01 (merged in #2537), proposed 2026-11-29 by the product owner's request of that day (plan
   [PLAN-2026-11-29-agent-definition-and-approvals](../plan/PLAN-2026-11-29-agent-definition-and-approvals.md),
   stream S90)
 - **Concerns**: `connector_operations` and `project_operation_policies` (a new `approval_when` column each),
@@ -123,7 +123,7 @@ code; ours must stay data, checked when it is written (ADR 0101).
   audit say which condition fired.
 - A tool can now be announced as callable and still answer `202 pending_approval`; the agent learns the
   outcome of what it proposed only once S90-11 is delivered (the outcome of a proposed call returns to the
-  run, under the ADR S90-02 writes), which is a prerequisite: without it, a conditional approval is a
+  run, under [ADR 0251](0251-an-agent-learns-what-became-of-what-it-proposed-and-an-approver-may-answer-it.md)), which is a prerequisite: without it, a conditional approval is a
   silent loss of work for the agent.
 
 ## Alternatives rejected
