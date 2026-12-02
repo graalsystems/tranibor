@@ -1,8 +1,9 @@
 """`web_search` and `web_fetch` in a discussion, and the per-call taint that withdraws them (S63-72, S63-73,
 ADR 0238, synthesis 5.7).
 
-The tool is offered to a turn only when the version names `tools.web: [search]` and the personal space's
-search is served under the organisation's ceiling (born closed, bounded by data handling). A query that
+The tool is offered to a turn only when the version names `tools.web: [search]` (and `fetch` for the page
+reader) and the personal space's search is served under the organisation's ceiling (born closed, bounded by
+data handling). A query that
 holds a secret is refused with its 422 and the model reads why. One call is one ledger line, carrying the
 session, with the query's fingerprint and never its text. The first read of restricted content (a restricted
 passage, a marked work item, a discussion file) withdraws the web for the rest of the discussion, at the
@@ -34,7 +35,8 @@ ZERO = {"query_retention_days": 0, "query_reuse": False, "terms_ref": "contract 
 THIRTY = {"query_retention_days": 30, "query_reuse": False, "terms_ref": "contract BRAVE-2026-07, §4"}
 QUERY = "python asyncio taskgroup cancellation"
 SECRET_QUERY = "why does AKIAIOSFODNN7EXAMPLE fail with password=hunter2hunter2"
-WEB = {"web": ["search"]}
+WEB = {"web": ["search", "fetch"]}
+SEARCH_ONLY = {"web": ["search"]}
 AUDIENCE = "coaches"
 POLICY = "# Refund policy\n\n## Delay\n\nA customer is refunded within 14 days of the return.\n"
 
@@ -639,6 +641,17 @@ async def test_a_page_is_cut_to_the_platforms_bound(
         "[truncated by the platform" in told
         and len(told.encode()) < get_settings().broker_result_ceiling_bytes + 2_000
     )
+
+
+async def test_a_version_that_names_the_search_alone_is_not_offered_the_page_reader(
+    client: AsyncClient, admin: str, project: dict[str, Any], upstream: Upstream, backend: Any, pages: Any
+) -> None:
+    """S63-81: `tools.web: [search]` is a closed set that does not hold `fetch` (ADR 0127)."""
+    conversation = await _with_results(client, admin, backend, tools=SEARCH_ONLY)
+    upstream.model.say("Done.")
+    await _turn(client, conversation)
+    offered = await _offered(upstream)
+    assert "web_search" in offered and "web_fetch" not in offered
 
 
 async def test_the_page_reader_is_not_offered_when_the_network_allows_no_host(
