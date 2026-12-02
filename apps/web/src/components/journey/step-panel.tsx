@@ -17,6 +17,7 @@ import { agentPlan } from "@/lib/agent-plan";
 import { DELIVERY_FACTS, evidenceValue } from "@/lib/neutral-names";
 import { evidenceProvenance } from "@/lib/provenance";
 import { useEventStream } from "@/lib/sse";
+import { ModelMark } from "@/components/model-mark";
 import type { JourneyStep, ProcessStep, RunEventDto } from "@/lib/types";
 import { type Step, type StepState, outputsOf } from "./model";
 
@@ -172,7 +173,10 @@ function Facts({ attempt }: { attempt: JourneyStep }) {
       {attempt.model && (
         <>
           <dt className="text-ink-muted">Model</dt>
-          <dd className="font-mono">{attempt.model}</dd>
+          <dd className="flex items-center gap-1.5 font-mono">
+            <ModelMark model={attempt.model} />
+            {attempt.model}
+          </dd>
         </>
       )}
       {attempt.kind === "agent" && (

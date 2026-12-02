@@ -324,7 +324,7 @@ async def test_a_voice_models_function_output_says_the_flag_the_failure_and_the_
     output has no flag for, said first."""
     from .test_agent_sessions import FLAG, INJECTION, _policy, _refuses, _supplier
 
-    await _policy(client, project, budgets={"tool_calls_per_run": 2})
+    await _policy(client, project, budgets={"tool_calls_per_run": 2}, sandbox={"prompt_injection": "warn"})
     supplier.answers["suivi_commande"] = INJECTION
     supplier.gestures["stock"] = _refuses
     await _supplier(client)

@@ -1584,6 +1584,7 @@ export type StageInput = {
     litellm_model: string;
     base_url: string;
     api_format: "openai" | "anthropic" | "gemini";
+    /** Call parameters. `effort` (ADR 0255) carries the run's resolved reasoning effort, a value of the platform's scale (`auto`, `low`, `medium`, `high`, `max`), never a provider's parameter; absent means `auto`. */
     params?: {
       [key: string]: unknown;
     };
@@ -2039,6 +2040,8 @@ export type WorkflowAgentActor = {
   role: string;
   /** profile:<name>, profile:by_size, or a direct LiteLLM identifier. */
   model?: string;
+  /** How hard the model thinks (ADR 0255), on the platform's scale; wins over the agent version's. Absent means the version's, else `auto`. */
+  effort?: "auto" | "low" | "medium" | "high" | "max";
   /** The ACP backend to use (otherwise the project's default). */
   backend?: string;
   fresh_context?: boolean;
@@ -2220,6 +2223,8 @@ export type WorkflowDecisionActor = {
   role: string;
   /** A model catalogue entry with the `decide` usage (ADR 0060), routed by the project's gateway. */
   model?: string;
+  /** How hard the model thinks (ADR 0255), on the platform's scale; absent means `auto`. */
+  effort?: "auto" | "low" | "medium" | "high" | "max";
   /** What is sent to the model, and nothing else: the work item's title, description, labels and type, its fields (`fields.<name>`) and the last stage's outputs (`outputs.<name>`). */
   state: Array<string>;
   /** Output name → question. The name is the output that carries the answer; `<name>_confidence` carries its probability. */

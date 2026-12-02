@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
+from typing import Literal, get_args
 
 
 class Size(StrEnum):
@@ -166,6 +167,12 @@ class ExecutorKind(StrEnum):
     #: kubernetes-sigs/agent-sandbox: warm pool, suspend across a human question (ADR 0016).
     AGENT_SANDBOX = "agent_sandbox"
     FAKE = "fake"
+
+
+#: How hard a model thinks before it answers (ADR 0255): the platform's scale, never a provider's
+#: parameter. `auto` (what an absent value means) sends nothing and leaves the choice to the model.
+Effort = Literal["auto", "low", "medium", "high", "max"]
+EFFORTS: tuple[str, ...] = get_args(Effort)
 
 
 class ApiFormat(StrEnum):

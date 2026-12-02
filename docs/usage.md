@@ -2791,7 +2791,7 @@ scope:
   deny_paths: [".tranibor/**", ".choregos/**", ".github/workflows/**", "charts/**"]   # never written, whatever the scope
 sandbox:
   unknown_requests: reject      # refuse what the runner cannot classify (default: allow + journal)
-  prompt_injection: block       # warn (default) journals; block stops the stage before any run
+  prompt_injection: block       # block (the default) stops the stage before any run; warn journals
   llm_security_analyzer: true   # the gateway masks secrets in what goes to the model (ADR 0084)
   suspend_max_hours: 24         # agent_sandbox only: how long a sandbox waits for an answer; 0 = never
 delivery:                       # the software-delivery plugin's section (ADR 0181 C2)

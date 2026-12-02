@@ -87,17 +87,20 @@ class SandboxPolicy(Strict):
         default_factory=lambda: ["kubectl", "terraform apply", "git push --force", "curl | sh", "sudo"]
     )
     network: NetworkPolicy = Field(default_factory=NetworkPolicy)
-    llm_security_analyzer: bool = False
+    #: The gateway masks secrets in what a run's key sends the provider and in the answer (ADR 0084).
+    #: On by default (S91-07); a gateway without the guard degrades to unmasked, with a warning,
+    #: unless the policy wrote the key itself, in which case the run is refused.
+    llm_security_analyzer: bool = True
     #: What the runner does with a permission request whose nature it does NOT recognise
     #: (no `kind`, no known verb, no path, no command, no URL): `allow` lets it through,
     #: logging it (the default: the guardrails are a safety net), `reject` refuses it with
     #: the message that names the legitimate tools (closed by default, preset `regulated`).
     unknown_requests: Literal["allow", "reject"] = "allow"
     #: What the orchestrator does when it spots a prompt injection in what the agent is about
-    #: to read (ticket, documents, memory): `warn` logs a security event (the default), `block`
-    #: stops the stage before any run (the ticket is marked dead with the reason, a human
-    #: reviews), `ignore` does not look.
-    prompt_injection: Literal["ignore", "warn", "block"] = "warn"
+    #: to read (ticket, documents, memory): `block` stops the stage before any run (the ticket is
+    #: marked dead with the reason, a human reviews; the default since S91-07), `warn` logs a
+    #: security event, `ignore` does not look.
+    prompt_injection: Literal["ignore", "warn", "block"] = "block"
     #: How long a sandbox may stay suspended while a person answers its agent's question, with an
     #: executor that announces `suspend` and `resume` (ADR 0016). Beyond it the sandbox is
     #: destroyed and the stage replays from scratch, as with every other executor. 0: never.
