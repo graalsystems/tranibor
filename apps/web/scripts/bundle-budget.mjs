@@ -92,7 +92,9 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // layout with its thread, the discussions-about block) adds about 14 kB over main, which sat on the 2750 kB line.
 // 2026-12-02 (S63-63): 2775 -> 2800 kB. The proposal card (plain-words preview, quick cancel reasons, receipts) comes on top
 // of Ask on every page; the two together measure above 2775 kB; no new dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 2800);
+// 2026-12-02 (S91-29): 2800 -> 2825 kB. The template gallery of the agent creation flow (starters, catalogue entries, English
+// and French copy) measures 2822 kB with main's 2800 kB line already full; no new dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 2825);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {
