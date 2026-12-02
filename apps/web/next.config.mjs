@@ -25,7 +25,10 @@ const nextConfig = {
     // to nine times — 160 kB of copies, measured on 2026-10-13. Small modules now stay in chunks of
     // their own, shared by the routes: a page loads a few more files, of the same total size, and
     // the build ships about 145 kB less (bundle budget, `scripts/bundle-budget.mjs`).
-    turbopackChunking: { maxMergeChunkSize: 5_000, minChunkSize: 5_000 },
+    // 2026-12-02: 5 kB -> 1 kB. Main measured 2819 kB, 19 kB over the budget, with modules of 1 to 5 kB
+    // still copied into several chunks; at 1 kB the same code measures 2657 kB (2643 at 1 byte, 3432 at
+    // 50 kB / 20 kB), for about 25 more small files. The budget stays at 2800 kB.
+    turbopackChunking: { maxMergeChunkSize: 1_000, minChunkSize: 1_000 },
   },
   // A live build does not ship the demo fixtures: the bundler emits the chunk of every `import()`
   // it sees, even behind `IS_MOCK` — 80 kB of fake data in every live console. The demo build
