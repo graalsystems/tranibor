@@ -185,7 +185,10 @@ def build_gateway(row: ModelProviderRow, key: str) -> Any:
     """The adapter a test calls (the seam the tests replace). `openrouter` has its own adapter (S91-22)."""
     from tranibor_adapters.gateway.litellm import LiteLlmGateway
     from tranibor_adapters.gateway.openai_compatible import OpenAiCompatibleGateway
+    from tranibor_adapters.gateway.openrouter import OpenRouterGateway
 
+    if row.kind == "openrouter":  # the host is fixed by the kind: no base URL to type
+        return OpenRouterGateway(key)
     assert row.base_url is not None
     if row.kind == "litellm":
         return LiteLlmGateway(row.base_url, key)
@@ -199,10 +202,6 @@ async def run_test(row: ModelProviderRow) -> ModelProviderTest:
     result: ModelProviderTest
     if key is None:
         result = ModelProviderTest(ok=False, capabilities=[], error="no key is set")
-    elif row.kind == "openrouter":
-        result = ModelProviderTest(
-            ok=False, capabilities=[], error="the OpenRouter adapter is not available in this version"
-        )
     else:
         gateway = build_gateway(row, key)
         started = time.monotonic()
