@@ -8,6 +8,6 @@ import { ConnectAccountRedirect } from "@/components/assistants/connected-accoun
 /** What `account_not_connected` points to: starts the consent of the person at one source (S63-18). */
 export default function ConnectAccountPage({ params }: { params: Promise<{ connector: string }> }) {
   const { connector } = use(params);
-  const org = useSearchParams().get("org") ?? "";
-  return <ConnectAccountRedirect connector={connector} org={org} />;
+  const search = useSearchParams();
+  return <ConnectAccountRedirect connector={connector} org={search.get("org") ?? ""} returnTo={search.get("return")} />;
 }

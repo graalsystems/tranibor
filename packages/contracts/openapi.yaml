@@ -9080,6 +9080,8 @@ components:
         label: { type: string }
         url: { type: [string, "null"] }
         state: { type: string, enum: [started, done, failed] }
+        connector: { type: [string, "null"], description: "S63-67: on a failed step, the connector whose source was not read because the person has not connected her own account there." }
+        connect_url: { type: [string, "null"], description: "S63-67: with `connector`, the console page that starts the connection." }
     AgentSource:
       type: object
       description: "S63-52: the `source` event, and an element of `sources`: a result the turn read, numbered within the turn."
