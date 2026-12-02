@@ -460,7 +460,11 @@ your plan resets, at the time Claude Code gave when it gave one).
 `personal logout claude` forgets the token, wherever it was kept, and on a runner whose policy runs runs in
 Docker removes the containers of the runs that ended while no daemon watched them and still hold it. A run
 still running keeps its copy until it ends, when the daemon removes its container; the command says how
-many there are.
+many there are. A run that ended while the daemon runs is that daemon's: it reads the run's exit code, then
+removes its container, at its next look (every two seconds), so the command leaves it and says so. Removed
+before, the run would be lost and its end never reported. The command knows which runs the daemon holds
+from its journal, whose lock tells it whether a daemon runs; when none does, it keeps that lock while it
+removes the containers, and a daemon started in that moment refuses to start until it is done.
 
 ### A person's own runner: its runs
 

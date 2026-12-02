@@ -28,14 +28,15 @@ already exists is not started again. What this module adds:
   and a stop that returns the exit code;
 - `forget_subscription_copies`, for `personal logout`: the ended runs whose runner's container still holds a
   subscription token (one that ended while no daemon watched it) are removed, and those still running are
-  named: they hold it until they end.
+  named: they hold it until they end. An ended run a running daemon still holds is left to it: that daemon
+  reads its exit code and removes it at its next look, and removed before, the run would be lost.
 """
 
 from __future__ import annotations
 
 import contextlib
 import json
-from collections.abc import Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Final
 
@@ -250,13 +251,22 @@ class Copies:
     removed: list[str] = field(default_factory=list)
     #: Still running: they hold it until they end, and the daemon removes each one as it ends.
     running: list[str] = field(default_factory=list)
+    #: Ended, and held by the running daemon, which has yet to read their exit code: it removes each one as
+    #: it reads it.
+    left: list[str] = field(default_factory=list)
 
 
-async def forget_subscription_copies(*, docker: str = "docker") -> Copies:
+async def forget_subscription_copies(
+    *, docker: str = "docker", held: Callable[[], Collection[str]] | None = None
+) -> Copies:
     """Removes every ended run's container that still holds a subscription token, and names those still
     running. Only a run's runner container is looked at (`RUN_LABEL`), and only one whose configuration names
     a token variable: no other container of the machine is touched. `HostUnavailableError` when Docker cannot
-    say."""
+    say.
+
+    `held` gives the runs a running daemon holds (`journal.held_run_ids`): an ended one among them is left to
+    that daemon, which reads its exit code before it removes it. It is asked once the containers are listed:
+    a run that ended by then was taken in the journal before it started, so before it was listed."""
     executor = _Executor(network=DEFAULT_RUNS_NETWORK, docker=docker)
     names_only = "{{.Names}}"
     code, stdout, stderr = await _command(
@@ -273,14 +283,18 @@ async def forget_subscription_copies(*, docker: str = "docker") -> Copies:
         described: list[dict[str, Any]] = json.loads(stdout) if stdout.strip() else []
     except ValueError as error:
         raise HostUnavailableError("docker inspect answered something that is not a container") from error
+    daemons: Collection[str] = held() if held is not None else ()
     copies = Copies()
     for container in described:
-        variables = (container.get("Config") or {}).get("Env") or []
+        configuration = container.get("Config") or {}
+        variables = configuration.get("Env") or []
         if not any(str(entry).split("=", 1)[0] in ALL_TOKEN_VARIABLES for entry in variables):
             continue
         name = str(container.get("Name", "")).lstrip("/")
         if _lives(container.get("State") or {}):
             copies.running.append(name)
+        elif (configuration.get("Labels") or {}).get(RUN_LABEL) in daemons:
+            copies.left.append(name)
         else:
             await _remove(executor, name)
             copies.removed.append(name)

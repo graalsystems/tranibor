@@ -22,7 +22,10 @@ Where it lives, under the journal directory (`<state dir>/journal`):
   again before its deadline is answered from here. Only the platform can open it. It is deleted
   once the call's deadline has passed: the door takes no answer after it;
 - `lock`: held by the daemon while it runs. Two daemons on one journal would each rewrite what the
-  other recorded, so the second one does not start.
+  other recorded, so the second one does not start. `personal logout` takes it too, without waiting
+  (`take_lock`): while a daemon holds it, the ended runs the journal holds are that daemon's to read and
+  remove (`held_run_ids`); when none does, it is kept while their containers are removed, so that no daemon
+  starts meanwhile and asks after a run whose container is going.
 
 How it is bounded. An entry stands until its call's deadline, or 300 seconds after it was received
 when its envelope was never opened; past that it is dropped, and the file is rewritten without it.
@@ -213,6 +216,35 @@ def _fold(entries: dict[str, Entry], record: dict[str, Any]) -> None:
         raise ValueError(f"unknown operation `{operation}`")
 
 
+def take_lock(directory: Path) -> int | None:
+    """The journal's lock, taken without waiting: its descriptor, which the caller closes to let go of it, or
+    None while another process holds it (a running daemon). `OSError` when the lock cannot be opened."""
+    descriptor = os.open(directory / LOCK, os.O_WRONLY | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(descriptor)
+        return None
+    except OSError:
+        os.close(descriptor)
+        raise
+    return descriptor
+
+
+def held_run_ids(directory: Path) -> frozenset[str]:
+    """The offers the journal holds, taken or started and not ended, read without its lock: what the daemon
+    that holds it still has to ask its host about. Its runs' file is only appended to, or replaced whole, so a
+    reader sees whole lines but perhaps the last: a last line without its newline was not acted on yet (the
+    daemon acts once a line is written), and is left out. `JournalError` when it cannot be read."""
+    runs: dict[str, RunEntry] = {}
+    path = directory / RUNS_FILE
+    try:
+        Journal._replay(path, lambda record: _fold_run(runs, record))
+    except OSError as error:
+        raise JournalError(f"{path}: {error.strerror or error}") from error
+    return frozenset(entry.id for entry in runs.values() if entry.held)
+
+
 class Journal:
     def __init__(self, directory: Path) -> None:
         self.directory = directory
@@ -230,15 +262,13 @@ class Journal:
     # ───────────────────────── reading ─────────────────────────
 
     def _take_lock(self) -> None:
-        descriptor = os.open(self.directory / LOCK, os.O_WRONLY | os.O_CREAT, 0o600)
-        try:
-            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError as error:
-            os.close(descriptor)
+        descriptor = take_lock(self.directory)
+        if descriptor is None:
             raise JournalError(
-                f"{self.directory} is held by another daemon: one instance, one journal. Stop the other "
-                "one, or give this one a state directory and an identity of its own."
-            ) from error
+                f"{self.directory} is held by another daemon, or for a moment by `personal logout`: one "
+                "instance, one journal. Stop the other one, or give this one a state directory and an "
+                "identity of its own."
+            )
         self._held = descriptor
 
     def close(self) -> None:

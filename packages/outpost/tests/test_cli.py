@@ -12,6 +12,7 @@ import json
 import os
 import re
 import stat
+import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -27,6 +28,7 @@ from tranibor_outpost import secrets as vendor_secrets
 from tranibor_outpost.cli import app
 from tranibor_outpost.daemon import Daemon
 from tranibor_outpost.fakes import FakeDoor
+from tranibor_outpost.journal import Journal
 from tranibor_outpost.runhost_docker import DockerRunHost
 from tranibor_outpost.settings import Settings
 from typer.testing import CliRunner
@@ -354,7 +356,18 @@ def test_run_does_not_serve_a_runner_it_cannot_keep_in(
     monkeypatch.setattr(runhost_docker, "__version__", "0.0.0+local")
     own = identities.create(machine.state / "identity")
     settings = Settings(machine.policy, machine.state)
-    code = asyncio.run(cli._serve(settings, policies.load(machine.policy), own, "instance-1", 1.0))
+
+    async def refused() -> int | None:
+        """What `run` exits with, None when it is still serving: a daemon that serves never returns, and a
+        test of its refusal fails on the bound, not on the CI job's own timeout."""
+        try:
+            async with asyncio.timeout(10):
+                return await cli._serve(settings, policies.load(machine.policy), own, "instance-1", 1.0)
+        except TimeoutError:
+            return None
+
+    code = asyncio.run(refused())
+    assert code is not None, f"{case}: it served on a network it cannot keep the agent in"
     assert code == cli.CANNOT_START
     assert said in capsys.readouterr().err
     assert not any(verb == "poll" for verb, _, _ in machine.door.received), "it never polled"
@@ -382,3 +395,95 @@ def test_signing_out_on_a_runner_removes_the_ended_runs_that_hold_the_token(
     assert set(docker.containers()) == {live, f"{live}-agent"}, (
         "the run still running, and its agent, are kept"
     )
+
+
+def _ended_runs(
+    machine: Machine, monkeypatch: pytest.MonkeyPatch, *run_ids: str
+) -> tuple[Docker, DockerRunHost]:
+    """A runner signed in to Claude whose Docker holds these runs' containers, each one ended."""
+    _runner(machine)
+    docker = _docker_on_path(machine, monkeypatch)
+    monkeypatch.setattr(vendor_secrets, "system_keychain", lambda: None)
+    kept = vendor_secrets.VendorSecrets(machine.state, None)
+    kept.store(SubscriptionProvider.ANTHROPIC, CLAUDE_TOKEN)
+    host = DockerRunHost(image="registry.example/runner:1", network=RUNS_NETWORK)
+    for run_id in run_ids:
+        run = OutpostRun.model_validate(FakeDoor(personal=True).run_plaintext(run_id))
+        asyncio.run(host.start(run, vendor_secrets.child_environment(run, outpost="i-1", secrets=kept)))
+        docker.set(host._executor.container(run_id), Status="exited", Running=False, ExitCode=3)
+    return docker, host
+
+
+def _journal_that_started(machine: Machine, run_id: str) -> Journal:
+    """The journal of a daemon that started `run_id` and has not read its end yet, still held, as a running
+    daemon holds it: the caller closes it."""
+    journal = Journal(Settings(machine.policy, machine.state).journal_dir)
+
+    async def started() -> None:
+        await journal.open(time.time())
+        await journal.take_run(run_id, keep_until=time.time() + 3600)
+        await journal.start_run(run_id)
+
+    asyncio.run(started())
+    return journal
+
+
+def test_signing_out_leaves_a_running_daemon_the_ended_runs_it_has_yet_to_read(
+    machine: Machine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    docker, host = _ended_runs(machine, monkeypatch, "run-ended", "run-other")
+    journal = _journal_that_started(machine, "run-ended")
+    try:
+        result = machine.run("personal", "logout", "claude")
+    finally:
+        journal.close()
+    assert result.exit_code == 0, result.output
+    ended, other = host._executor.container("run-ended"), host._executor.container("run-other")
+    assert ended in docker.containers(), (
+        "a run the running daemon holds and has not read the end of is left to it: removed here, it would be "
+        "lost, and the platform would never receive its exit code"
+    )
+    assert other not in docker.containers(), "a run the journal does not hold is removed"
+    assert "Removed 1 ended run(s)" in result.output
+    assert "1 ended run(s) the running daemon has yet to read" in result.output
+    read = asyncio.run(host.state("run-ended"))
+    assert read.exit_code == 3, "the daemon reads its exit code, then removes it"
+    assert ended not in docker.containers()
+
+
+def test_signing_out_with_no_daemon_running_removes_the_ended_runs_its_journal_holds(
+    machine: Machine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    docker, host = _ended_runs(machine, monkeypatch, "run-ended")
+    _journal_that_started(machine, "run-ended").close()  # the daemon stopped: nobody reads its end now
+    lock = Settings(machine.policy, machine.state).journal_dir / "lock"
+    monkeypatch.setenv("FAKE_DOCKER_PROBE_LOCK", str(lock))
+    result = machine.run("personal", "logout", "claude")
+    assert result.exit_code == 0, result.output
+    assert host._executor.container("run-ended") not in docker.containers()
+    assert docker.holding_a_secret() == []
+    assert "Removed 1 ended run(s)" in result.output
+    removals = [call for call in docker.calls() if call["argv"][0] == "rm"]
+    assert removals and all(call["lock_free"] is False for call in removals), (
+        "the journal's lock is kept while the containers go: a daemon that started meanwhile would ask after "
+        "a run whose container is going, and lose it"
+    )
+
+
+def test_signing_out_removes_nothing_while_it_cannot_read_what_the_running_daemon_holds(
+    machine: Machine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    docker, host = _ended_runs(machine, monkeypatch, "run-ended")
+    journal = _journal_that_started(machine, "run-ended")
+    with journal.runs_path.open("a", encoding="utf-8") as runs_file:
+        runs_file.write("not a record\n")
+    try:
+        result = machine.run("personal", "logout", "claude")
+    finally:
+        journal.close()
+    assert result.exit_code == 0, result.output
+    assert "Signed out of claude." in result.output
+    assert host._executor.container("run-ended") in docker.containers(), (
+        "which ended runs the daemon still has to read is unknown: none is removed"
+    )
+    assert "no container was removed" in result.output

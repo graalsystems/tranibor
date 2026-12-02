@@ -8,7 +8,8 @@
 - `doctor` checks what stands between this machine and a working outpost, one line per check.
 - `personal login claude` keeps the token `claude setup-token` printed, read from standard input only, for
   the person's own subscription runs; `personal logout claude` forgets it, and removes the ended runs
-  whose container still holds it (`secrets.py`, `runhost_docker.py`, ADR 0241 §4).
+  whose container still holds it, but those a running daemon has yet to read the end of: that daemon removes
+  them as it reads it (`secrets.py`, `runhost_docker.py`, `journal.take_lock`, ADR 0241 §4).
 - `personal enrol --url <platform> --org <org>` enrols this machine as the person's own runner on a hosted
   deployment, through the device flow: the person approves it on the console's `/device` page, and no
   session token is kept (`personal.py`, ADR 0248 §10).
@@ -23,11 +24,14 @@ exits 2 on an address it will not send a sign-in to, and 1 when the enrolment st
 from __future__ import annotations
 
 import asyncio
+import functools
+import os
 import platform
 import signal
 import socket
 import sys
 import time
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
@@ -42,7 +46,8 @@ from . import personal as runner_enrolment
 from . import secrets as vendor_secrets
 from .audit import AuditLog, AuditWriteError
 from .daemon import Daemon, Exit
-from .journal import Journal, JournalError
+from .journal import Journal, JournalError, held_run_ids
+from .journal import take_lock as journal_lock
 from .runhost_docker import DockerRunHost, forget_subscription_copies
 from .settings import DEFAULT_POLICY, DEFAULT_STATE_DIR, Settings, SettingsError
 from .toolhost import ToolHost
@@ -421,7 +426,13 @@ def personal_logout(
 def _forget_copies(settings: Settings) -> None:
     """On a runner whose policy runs runs in Docker: each run's container holds the token in its configuration
     while it runs, and the daemon removes it as the run ends. One that ended while no daemon watched it is
-    removed here; one still running keeps it until it ends."""
+    removed here; one still running keeps it until it ends.
+
+    One that ended while the daemon runs is that daemon's: it reads the run's exit code, then removes its
+    container, at its next look. Removed here before, the run would be lost and its end never reported. So
+    the journal's lock is taken without waiting: held by a daemon, the ended runs its journal holds are left
+    to it; taken, it is kept while the containers are removed, so that no daemon starts meanwhile and asks
+    after one that is going."""
     try:
         loaded = policy.load(settings.policy)
     except policy.PolicyError:
@@ -429,8 +440,24 @@ def _forget_copies(settings: Settings) -> None:
     asked = runs.runs_on(loaded)
     if asked is None or asked.mode != "docker":
         return
+    directory = settings.journal_dir
+    lock: int | None = None
+    held: Callable[[], frozenset[str]] | None = None
+    if directory.is_dir():  # no daemon ever ran here otherwise
+        try:
+            lock = journal_lock(directory)
+        except OSError as error:
+            typer.echo(
+                f"tranibor-outpost: {directory}: {error.strerror or error}: whether a daemon still has to "
+                "read an ended run is unknown, so no container was removed. Sign out again once it can be "
+                "read.",
+                err=True,
+            )
+            return
+        if lock is None:
+            held = functools.partial(held_run_ids, directory)
     try:
-        copies = asyncio.run(forget_subscription_copies())
+        copies = asyncio.run(forget_subscription_copies(held=held))
     except runs.HostUnavailableError as error:
         typer.echo(
             f"tranibor-outpost: Docker does not answer ({error}): the containers of ended runs were not "
@@ -438,8 +465,23 @@ def _forget_copies(settings: Settings) -> None:
             err=True,
         )
         return
+    except JournalError as error:
+        typer.echo(
+            f"tranibor-outpost: {error}: which ended runs the running daemon still has to read is unknown, "
+            "so no container was removed. Sign out again once it can be read.",
+            err=True,
+        )
+        return
+    finally:
+        if lock is not None:
+            os.close(lock)
     if copies.removed:
         _say(f"Removed {len(copies.removed)} ended run(s) whose container still held the token.")
+    if copies.left:
+        _say(
+            f"{len(copies.left)} ended run(s) the running daemon has yet to read hold the token until it "
+            "reads their exit code, at its next look; it removes each one then."
+        )
     if copies.running:
         _say(
             f"{len(copies.running)} run(s) still running hold the token until they end; the daemon removes "

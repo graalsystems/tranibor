@@ -27,8 +27,18 @@ import json, os, sys, time
 LOG, STATE = {log!r}, {state!r}
 args = sys.argv[1:]
 seen = {{n: os.environ.get(n) for n in {watched!r}}}
+lock_free = None
+if args[:1] == ["rm"] and os.environ.get("FAKE_DOCKER_PROBE_LOCK"):
+    import fcntl  # whether a daemon starting now could take the journal's lock
+    probe = os.open(os.environ["FAKE_DOCKER_PROBE_LOCK"], os.O_WRONLY | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        lock_free = True
+    except BlockingIOError:
+        lock_free = False
+    os.close(probe)
 with open(LOG, "a", encoding="utf-8") as f:
-    f.write(json.dumps({{"argv": args, "pid": os.getpid(), "env": seen}}) + "\\n")
+    f.write(json.dumps({{"argv": args, "pid": os.getpid(), "env": seen, "lock_free": lock_free}}) + "\\n")
 verb = args[0] if args else ""
 if verb == "run" and os.environ.get("FAKE_DOCKER_RUN_SLEEP"):
     time.sleep(float(os.environ["FAKE_DOCKER_RUN_SLEEP"]))  # a first pull, longer than it is given
