@@ -192,3 +192,38 @@ async def test_only_an_administrator_declares(client: AsyncClient, admin: str) -
     await login(client, "dev@northwind.dev")
     assert (await client.post(ORG, json=_litellm("nope"))).status_code == 403
     assert (await client.post(PLATFORM, json=_litellm("nope"))).status_code == 403
+
+
+async def test_an_openrouter_provider_is_tested_through_its_own_adapter(
+    client: AsyncClient, admin: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The adapter is replayed by the unit tests in packages/adapters; here, that the route builds it."""
+    from tranibor_api.services import model_providers
+
+    built: list[str] = []
+
+    class Gateway:
+        capabilities = frozenset({"list_models", "virtual_keys", "pricing"})
+
+        async def test(self) -> dict[str, object]:
+            return {"ok": True, "models": 2, "can_mint": True}
+
+    def build(row: object, key: str) -> Gateway:
+        built.append(getattr(row, "kind", ""))
+        return Gateway()
+
+    monkeypatch.setattr(model_providers, "build_gateway", build)
+    await _declare(client, ORG, {"name": "openrouter", "kind": "openrouter"})
+    await client.put(f"{ORG}/openrouter/key", json={"value": KEY_1})
+    result = (await client.post(f"{ORG}/openrouter/test")).json()
+    assert built == ["openrouter"] and result["ok"] is True
+    assert result["capabilities"] == ["list_models", "pricing", "virtual_keys"]
+
+
+def test_the_openrouter_kind_builds_the_openrouter_adapter() -> None:
+    from tranibor_adapters.gateway.openrouter import OpenRouterGateway
+    from tranibor_api.db.models import ModelProviderRow
+    from tranibor_api.services import model_providers
+
+    row = ModelProviderRow(name="or", kind="openrouter", base_url=None)
+    assert isinstance(model_providers.build_gateway(row, KEY_1), OpenRouterGateway)

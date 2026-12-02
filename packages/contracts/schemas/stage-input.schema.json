@@ -261,6 +261,13 @@
           ],
           "description": "The declared model provider the run's key comes from (ADR 0258); null when the run reaches the deployment's gateway or a project's own."
         },
+        "provider_name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The declared model provider the run's key comes from (ADR 0258); null when the run reaches the deployment's gateway or a project's own."
+        },
         "provider_model": {
           "type": [
             "string",
