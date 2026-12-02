@@ -5263,7 +5263,52 @@ export type ConversationAction = {
   executed_at?: string | null;
   /** Why the person refused the action; null when it was not refused, or refused without a reason (before ADR 0154 §7). */
   refusal_reason?: string | null;
+  /** The proposal in plain words, built by the server from the stored proposal (S63-63): never a tool name nor JSON. */
+  preview?: ActionPreview | null;
+  /** What was done, once the action is executed (S63-63). */
+  receipt?: ActionReceipt | null;
   created_at: string;
+};
+
+/** A proposal in plain words (S63-63). */
+export type ActionPreview = {
+  title: string;
+  lines: Array<ActionLine>;
+  /** The editable part, when the proposal has one; what the person changes is sent with the confirmation. */
+  form?: ActionForm | null;
+  warnings: Array<string>;
+  /** The proposal inherits the mark of a restricted knowledge base the discussion read. */
+  restricted?: boolean;
+};
+
+export type ActionLine = {
+  label: string;
+  value: string;
+};
+
+export type ActionForm = {
+  title: string;
+  title_max: number;
+  fields: Array<ActionFormField>;
+};
+
+export type ActionFormField = {
+  name: string;
+  label: string;
+  type?: string;
+  required?: boolean;
+  /** What the model filled, else the workflow's default. */
+  value?: unknown;
+  description?: string | null;
+  options?: Array<unknown> | null;
+  format?: string | null;
+};
+
+export type ActionReceipt = {
+  /** What was done, for example `Created LEG-88`. */
+  text: string;
+  /** A console path where to open it. */
+  href?: string | null;
 };
 
 /** What the person changed on a proposal's form before confirming it (S63-61). */
