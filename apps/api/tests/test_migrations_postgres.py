@@ -30,7 +30,10 @@ DIALECT_NOISE = ("modify_type", "modify_default", "modify_nullable", "modify_com
 
 #: What the knowledge index migration adds on PostgreSQL only and the ORM does not describe, on
 #: purpose (`KnowledgeChunk`, ADR 0051): the generated `search_tsv`, its GIN index, `embedding_vec`.
-POSTGRES_ONLY = {"search_tsv", "ix_knowledge_chunks_search_tsv", "embedding_vec"}
+#: Likewise the GIN index of the conversation search (S63-55): a function index the ORM cannot spell
+#: on SQLite, checked present below.
+SEARCH_INDEX = "ix_agent_sessions_search_text"
+POSTGRES_ONLY = {"search_tsv", "ix_knowledge_chunks_search_tsv", "embedding_vec", SEARCH_INDEX}
 
 
 def _postgres_only(difference: Any) -> bool:
@@ -99,7 +102,7 @@ async def _postgres_only_missing() -> set[str]:
             "SELECT column_name FROM information_schema.columns WHERE table_name = 'knowledge_chunks'"
         )
         indexes = await connection.fetch(
-            "SELECT indexname FROM pg_indexes WHERE tablename = 'knowledge_chunks'"
+            "SELECT indexname FROM pg_indexes WHERE tablename IN ('knowledge_chunks', 'agent_sessions')"
         )
         vector = await connection.fetchval("SELECT count(*) FROM pg_extension WHERE extname = 'vector'")
     finally:
