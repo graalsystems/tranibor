@@ -244,7 +244,29 @@
         "params": {
           "type": "object",
           "additionalProperties": true,
-          "default": {}
+          "default": {},
+          "description": "Call parameters. `effort` (ADR 0255) carries the run's resolved reasoning effort, a value of the platform's scale (`auto`, `low`, `medium`, `high`, `max`), never a provider's parameter; absent means `auto`."
+        },
+        "provider_name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The declared model provider the run's key comes from (ADR 0258); null when the run reaches the deployment's gateway or a project's own."
+        },
+        "provider_name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The declared model provider the run's key comes from (ADR 0258); null when the run reaches the deployment's gateway or a project's own."
+        },
+        "provider_name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The declared model provider the run's key comes from (ADR 0258); null when the run reaches the deployment's gateway or a project's own."
         },
         "provider_model": {
           "type": [

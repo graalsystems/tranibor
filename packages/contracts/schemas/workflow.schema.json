@@ -261,6 +261,11 @@
           "description": "profile:<name>, profile:by_size, or a direct LiteLLM identifier.",
           "default": "profile:by_size"
         },
+        "effort": {
+          "type": "string",
+          "enum": ["auto", "low", "medium", "high", "max"],
+          "description": "How hard the model thinks (ADR 0255), on the platform's scale; wins over the agent version's. Absent means the version's, else `auto`."
+        },
         "backend": {
           "type": "string",
           "description": "The ACP backend to use (otherwise the project's default)."
@@ -1083,6 +1088,11 @@
           "maxLength": 200,
           "default": "platform/decide",
           "description": "A model catalogue entry with the `decide` usage (ADR 0060), routed by the project's gateway."
+        },
+        "effort": {
+          "type": "string",
+          "enum": ["auto", "low", "medium", "high", "max"],
+          "description": "How hard the model thinks (ADR 0255), on the platform's scale; absent means `auto`."
         },
         "state": {
           "type": "array",

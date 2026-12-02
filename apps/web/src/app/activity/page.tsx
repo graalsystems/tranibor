@@ -8,6 +8,7 @@ import { ActivityView } from "@/components/activity/activity-view";
 import { OrgPageHeader } from "@/components/org-page-header";
 import { Empty, Select } from "@/components/ui";
 import { api } from "@/lib/api";
+import { useMessages } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 
 /**
@@ -17,27 +18,37 @@ import { useSession } from "@/lib/session";
  */
 function Activity() {
   const { org } = useSession();
+  const { t } = useMessages();
   const router = useRouter();
   const params = useSearchParams();
   const project = params.get("project");
   const assistant = params.get("assistant");
-  const projects = useQuery({ queryKey: ["projects", org], queryFn: () => api.projects(org) });
+  const projects = useQuery({
+    queryKey: ["projects", org],
+    queryFn: () => api.projects(org),
+  });
   return (
     <div className="space-y-6">
       <OrgPageHeader
-        title="Activity"
-        eyebrow="What is running"
-        description="Runs, agent sessions and conversation turns in flight, then those that ended in the last hour, with what each has spent so far. A run can be stopped here, with a reason."
+        title={t("shell.activityPage.title")}
+        eyebrow={t("shell.activityPage.eyebrow")}
+        description={t("shell.activityPage.description")}
       />
       <label className="block space-y-1 text-xs text-ink-muted">
-        <span>Scope</span>
+        <span>{t("shell.scope.label")}</span>
         <Select
-          aria-label="Scope"
+          aria-label={t("shell.scope.label")}
           className="w-auto"
           value={project ?? ""}
-          onChange={(e) => router.replace(e.target.value ? `/activity?project=${encodeURIComponent(e.target.value)}` : "/activity")}
+          onChange={(e) =>
+            router.replace(
+              e.target.value
+                ? `/activity?project=${encodeURIComponent(e.target.value)}`
+                : "/activity",
+            )
+          }
         >
-          <option value="">Whole organisation</option>
+          <option value="">{t("shell.scope.wholeOrg")}</option>
           {(projects.data?.items ?? []).map((p) => (
             <option key={p.slug} value={p.slug}>
               {p.slug}
@@ -45,14 +56,20 @@ function Activity() {
           ))}
         </Select>
       </label>
-      <ActivityView key={`${project ?? ""}|${assistant ?? ""}`} org={org} project={project} assistant={assistant} />
+      <ActivityView
+        key={`${project ?? ""}|${assistant ?? ""}`}
+        org={org}
+        project={project}
+        assistant={assistant}
+      />
     </div>
   );
 }
 
 export default function ActivityPage() {
+  const { t } = useMessages();
   return (
-    <Suspense fallback={<Empty>Reading what is running…</Empty>}>
+    <Suspense fallback={<Empty>{t("shell.activityPage.reading")}</Empty>}>
       <Activity />
     </Suspense>
   );

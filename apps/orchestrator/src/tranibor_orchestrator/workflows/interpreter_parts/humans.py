@@ -10,7 +10,7 @@ from typing import Any
 
 from temporalio import workflow
 
-from ...request_wording import approval_summary, task_summary
+from ...request_wording import approval_payload, task_summary
 from ..scheduling import execute_on_its_queue
 
 with workflow.unsafe.imports_passed_through():
@@ -73,7 +73,7 @@ class HumansMixin(InterpreterBase):
                 },
             )
         else:
-            kind, payload = "approval", {"summary": approval_summary(engine.wf, transition)}
+            kind, payload = "approval", approval_payload(engine.wf, transition)
         request = await self._create_request(
             params,
             transition,

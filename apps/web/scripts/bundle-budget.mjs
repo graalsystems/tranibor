@@ -90,7 +90,13 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // bases with their audience, the Hidden-from-Ask toggle, English and French copy) adds to it; no new dependency.
 // 2026-12-02 (S63-56): 2750 -> 2775 kB. Ask on every page (the top-bar field, the panel mounted once in the
 // layout with its thread, the discussions-about block) adds about 14 kB over main, which sat on the 2750 kB line.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 2775);
+// 2026-12-02 (S63-63): 2775 -> 2800 kB. The proposal card (plain-words preview, quick cancel reasons, receipts) comes on top
+// of Ask on every page; the two together measure above 2775 kB; no new dependency.
+// 2026-12-02 (S85-30, ADR 0241): 2800 -> 3650 kB. The whole console's message catalogue: the English one
+// (about 376 kB: each sentence now sits under its key, and the key is written again where it is used) ships
+// with every page; the French one (about 413 kB) is a chunk of its own, fetched only by a person reading in
+// French (`loadCatalogue`), but this total counts every chunk served. Main measured about 2800 kB (S63-63); with it, 3613.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 3650);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {

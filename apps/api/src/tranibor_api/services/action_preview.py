@@ -1,0 +1,256 @@
+# SPDX-License-Identifier: Apache-2.0
+"""A proposal in plain words (S63-63, ADR 0158 amended, ADR 0235): the preview and the receipt of a
+`ConversationAction`, built here from what the proposal stored, never by the model.
+
+The card the person confirms shows `preview`: a title, lines (label and value), the form when the proposal has
+one (the fields of the workflow's `metadata.inputs`), warnings and whether the proposal inherits a restricted
+mark. It never shows a tool name, an operation name or JSON: a technical name is humanised ("create_issue"
+becomes "Create issue") and a nested value becomes a sentence. Once the action is executed, `receipt` says
+what was done and where to open it ("Created LEG-88" and a console path).
+
+Pure functions of the stored row: no query, no write. The kinds are the five the console proposes:
+
+- `launch` of a bound start (`need` is the launch's name, `operation` `start`);
+- `launch` of `propose_work_item` (reserved need `tranibor`, operation `create_work_item`, with a form);
+- `write` of `propose_item_action` (operation `item_action`) and of `save_to_ticket` (`save_to_ticket`);
+- `write` of a connector's operation, with the source's own preview when it serves one (`diff`).
+"""
+
+from __future__ import annotations
+
+from typing import Any, Final
+
+from ..db.models import ConversationAction
+from ..schemas.conversation_actions import (
+    ActionForm,
+    ActionFormField,
+    ActionLine,
+    ActionPreview,
+    ActionReceipt,
+)
+
+PLATFORM_NEED: Final = "tranibor"
+WORK_ITEM: Final = "create_work_item"
+ITEM_ACTION: Final = "item_action"
+SAVE: Final = "save_to_ticket"
+VALUE_MAX = 500
+LINES_MAX = 20
+TEXT_SHOWN = 300
+
+_DOES = {"pause": "Pause", "resume": "Resume", "rerun_stage": "Run the step again"}
+_DID = {"pause": "Paused", "resume": "Resumed", "rerun_stage": "Ran the step again on"}
+
+
+def humanise(name: str) -> str:
+    """`due_date` -> `Due date`, `createIssue` -> `Create issue`."""
+    spaced = "".join(f" {c.lower()}" if c.isupper() and i else c for i, c in enumerate(name))
+    words = spaced.replace("_", " ").replace("-", " ").replace(".", " ").split()
+    text = " ".join(words)
+    return text[:1].upper() + text[1:]
+
+
+def _clip(text: str, limit: int = VALUE_MAX) -> str:
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def say(value: Any) -> str:
+    """A value as a person reads it: no braces, no quotes around a string, a list as a list of words."""
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return "Yes" if value else "No"
+    if isinstance(value, str):
+        return _clip(value.strip())
+    if isinstance(value, int | float):
+        return str(value)
+    if isinstance(value, list | tuple):
+        return _clip(", ".join(t for t in (say(v) for v in value) if t))
+    if isinstance(value, dict):
+        return _clip("; ".join(f"{humanise(str(k))}: {t}" for k, v in value.items() if (t := say(v))))
+    return _clip(str(value))
+
+
+def _lines(pairs: dict[str, Any], *, limit: int = LINES_MAX) -> list[ActionLine]:
+    found = [ActionLine(label=humanise(str(k)), value=t) for k, v in pairs.items() if (t := say(v))]
+    return found[:limit]
+
+
+def _target(action: ConversationAction) -> dict[str, Any]:
+    return dict(action.target or {})
+
+
+def _where(target: dict[str, Any]) -> str:
+    project = str(target.get("project_name") or target.get("project") or "")
+    workflow = str(target.get("workflow") or "")
+    return f"{project} › {workflow}" if project and workflow else project or workflow
+
+
+def _form(action: ConversationAction, target: dict[str, Any]) -> ActionForm | None:
+    form = target.get("form")
+    if not isinstance(form, dict):
+        return None
+    fields: list[ActionFormField] = []
+    for entry in form.get("fields") or []:
+        if not isinstance(entry, dict) or not entry.get("name"):
+            continue
+        name = str(entry["name"])
+        fields.append(
+            ActionFormField(
+                name=name,
+                label=str(entry.get("title") or humanise(name)),
+                type=str(entry.get("type") or "string"),
+                required=bool(entry.get("required")),
+                value=entry.get("value"),
+                description=str(entry["description"]) if entry.get("description") else None,
+                options=list(entry["enum"]) if isinstance(entry.get("enum"), list) else None,
+                format=str(entry["format"]) if entry.get("format") else None,
+            )
+        )
+    return ActionForm(
+        title=str((action.arguments or {}).get("title") or ""),
+        title_max=int(form.get("title_max") or 500),
+        fields=fields,
+    )
+
+
+def _restricted(target: dict[str, Any]) -> tuple[bool, list[str]]:
+    marks = [str(m) for m in target.get("restricted_knowledge") or []]
+    if not marks:
+        return False, []
+    names = [str(n) for n in target.get("restricted_names") or []] or marks
+    shown = ", ".join(f"“{n}”" for n in names)
+    return True, [f"May contain content from {shown}. The new ticket will be marked restricted."]
+
+
+def _work_item(action: ConversationAction) -> ActionPreview:
+    target = _target(action)
+    where = _where(target)
+    restricted, warnings = _restricted(target)
+    return ActionPreview(
+        title=f"Create a request in {where}" if where else "Create a request",
+        lines=[
+            ActionLine(label="Where", value=where),
+            ActionLine(label="Requester", value="You"),
+            ActionLine(
+                label="What happens",
+                value=(
+                    f"A ticket is created in {where or 'the project'} and its first step starts. "
+                    "You are the requester."
+                ),
+            ),
+        ],
+        form=_form(action, target),
+        warnings=warnings,
+        restricted=restricted,
+    )
+
+
+def _item_action(action: ConversationAction) -> ActionPreview:
+    target, arguments = _target(action), dict(action.arguments or {})
+    key = str(target.get("work_item_key") or arguments.get("work_item") or "the ticket")
+    kind = str(arguments.get("action") or "")
+    step = str(arguments.get("stage") or target.get("state") or "")
+    return ActionPreview(
+        title=action.summary,
+        lines=[
+            ActionLine(label="Ticket", value=key),
+            ActionLine(label="What", value=_DOES.get(kind, humanise(kind))),
+            *([ActionLine(label="Step", value=step)] if step else []),
+        ],
+        warnings=[],
+    )
+
+
+def _save(action: ConversationAction) -> ActionPreview:
+    target, arguments = _target(action), dict(action.arguments or {})
+    key = str(target.get("work_item_key") or arguments.get("work_item") or "the ticket")
+    how = "A file its workflow can read" if target.get("path") == "handed_file" else "A note on the ticket"
+    return ActionPreview(
+        title=action.summary,
+        lines=[
+            ActionLine(label="Ticket", value=key),
+            ActionLine(label="Title", value=say(arguments.get("title"))),
+            ActionLine(label="Saved as", value=how),
+            ActionLine(label="Text", value=_clip(str(arguments.get("markdown") or "").strip(), TEXT_SHOWN)),
+        ],
+        warnings=[],
+    )
+
+
+def _bound_launch(action: ConversationAction) -> ActionPreview:
+    target, arguments = _target(action), dict(action.arguments or {})
+    where = _where(target)
+    inputs = arguments.get("inputs")
+    return ActionPreview(
+        title=f"Start {target.get('workflow') or 'a workflow'} in {target.get('project') or 'a project'}",
+        lines=[
+            ActionLine(label="Title", value=say(arguments.get("title"))),
+            *([ActionLine(label="Where", value=where)] if where else []),
+            *(_lines(inputs) if isinstance(inputs, dict) else []),
+            ActionLine(
+                label="What happens", value="A ticket is created in your name and its first step starts."
+            ),
+        ],
+        warnings=[],
+    )
+
+
+def _write(action: ConversationAction) -> ActionPreview:
+    """A connector's write: the arguments as lines, then what the source says it would change."""
+    diff = dict(action.diff or {})
+    shown: list[ActionLine] = [ActionLine(label="Where", value=humanise(action.need))]
+    shown += _lines(dict(action.arguments or {}), limit=LINES_MAX)
+    if isinstance(diff.get("text"), str) and diff["text"].strip():
+        shown.append(ActionLine(label="What would change", value=_clip(diff["text"].strip())))
+    else:
+        shown += [
+            ActionLine(label=f"Would change: {line.label.lower()}", value=line.value)
+            for line in _lines(diff, limit=LINES_MAX)
+        ]
+    warnings = (
+        ["A person with the right approves it in the console before it runs."]
+        if action.status == "governed"
+        else []
+    )
+    return ActionPreview(title=humanise(action.operation), lines=shown[:LINES_MAX], warnings=warnings)
+
+
+def preview_of(action: ConversationAction) -> ActionPreview:
+    if action.need == PLATFORM_NEED and action.operation == WORK_ITEM:
+        return _work_item(action)
+    if action.need == PLATFORM_NEED and action.operation == ITEM_ACTION:
+        return _item_action(action)
+    if action.need == PLATFORM_NEED and action.operation == SAVE:
+        return _save(action)
+    if action.kind == "launch":
+        return _bound_launch(action)
+    return _write(action)
+
+
+def _item_path(target: dict[str, Any], result: dict[str, Any]) -> str | None:
+    project = result.get("project") or target.get("project")
+    item = result.get("work_item_id") or target.get("work_item_id")
+    return f"/p/{project}/items/{item}" if project and item else None
+
+
+def receipt_of(action: ConversationAction) -> ActionReceipt | None:
+    """What was done, for an executed action; `None` before."""
+    if action.status != "executed":
+        return None
+    target, result = _target(action), dict(action.result or {})
+    if action.need == PLATFORM_NEED and action.operation == WORK_ITEM:
+        key = result.get("work_item_key")
+        return ActionReceipt(text=f"Created {key}" if key else "Created", href=_item_path(target, result))
+    if action.need == PLATFORM_NEED and action.operation == ITEM_ACTION:
+        did = _DID.get(str(result.get("action") or ""), "Done on")
+        return ActionReceipt(
+            text=f"{did} {result.get('work_item') or ''}".strip(), href=_item_path(target, {})
+        )
+    if action.need == PLATFORM_NEED and action.operation == SAVE:
+        return ActionReceipt(
+            text=f"Saved to {result.get('work_item') or 'the ticket'}", href=_item_path(target, {})
+        )
+    if action.kind == "launch":
+        key = result.get("work_item_key")
+        return ActionReceipt(text=f"Created {key}" if key else "Started", href=_item_path(target, result))
+    return ActionReceipt(text=f"Done: {humanise(action.operation)}")

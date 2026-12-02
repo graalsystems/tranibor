@@ -8,39 +8,51 @@
 
 import { Badge, Empty, LEGENDE } from "@/components/ui";
 import { shortDate } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import type { RunLogs } from "@/lib/types";
 
 export function PodLogs({ logs }: { logs: RunLogs | undefined }) {
-  if (!logs) return <Empty>loading…</Empty>;
+  const { t } = useMessages();
+  if (!logs) return <Empty>{t("partsB.podLogs.loading")}</Empty>;
   if (logs.source === "none") {
-    return (
-      <Empty>
-        no pod log captured yet — the tail appears once the pod runs, and is archived when the run ends
-      </Empty>
-    );
+    return <Empty>{t("partsB.podLogs.none")}</Empty>;
   }
   const lines = logs.lines ?? [];
   const ended = logs.source === "archive";
   return (
     <div className="space-y-3" data-testid="pod-logs" data-source={logs.source}>
       <div className="flex flex-wrap items-center gap-2 text-xs">
-        <Badge tone={ended ? "neutral" : "running"} data-testid="pod-logs-source">
-          {ended ? "archived" : "live"}
+        <Badge
+          tone={ended ? "neutral" : "running"}
+          data-testid="pod-logs-source"
+        >
+          {ended ? t("partsB.podLogs.archived") : t("partsB.podLogs.live")}
         </Badge>
-        <span className="font-mono text-ink-muted">state {logs.state}</span>
+        <span className="font-mono text-ink-muted">
+          {t("partsB.podLogs.state", { state: logs.state })}
+        </span>
         {logs.exit_code !== null && logs.exit_code !== undefined && (
-          <span className="font-mono text-ink-muted" data-testid="pod-exit-code">
-            exit {logs.exit_code}
+          <span
+            className="font-mono text-ink-muted"
+            data-testid="pod-exit-code"
+          >
+            {t("partsB.podLogs.exit", { code: logs.exit_code })}
           </span>
         )}
         {logs.reason && (
-          <Badge tone={logs.state === "failed" ? "danger" : "neutral"} data-testid="pod-reason">
+          <Badge
+            tone={logs.state === "failed" ? "danger" : "neutral"}
+            data-testid="pod-reason"
+          >
             {logs.reason}
           </Badge>
         )}
         {logs.captured_at && (
           <span className="text-ink-muted">
-            {ended ? "archived" : "captured"} {shortDate(logs.captured_at)}
+            {t(
+              ended ? "partsB.podLogs.archivedAt" : "partsB.podLogs.capturedAt",
+              { when: shortDate(logs.captured_at) },
+            )}
           </span>
         )}
       </div>
@@ -51,12 +63,19 @@ export function PodLogs({ logs }: { logs: RunLogs | undefined }) {
         </p>
       )}
       {lines.length === 0 ? (
-        <Empty>the pod wrote nothing</Empty>
+        <Empty>{t("partsB.podLogs.nothing")}</Empty>
       ) : (
         <div>
           <p className={LEGENDE}>
-            {logs.truncated ? `last ${lines.length} lines` : `${lines.length} line${lines.length > 1 ? "s" : ""}`} · secrets
-            masked
+            {logs.truncated
+              ? t("partsB.podLogs.lastLines", { n: lines.length })
+              : t(
+                  lines.length > 1
+                    ? "partsB.podLogs.lines"
+                    : "partsB.podLogs.line",
+                  { n: lines.length },
+                )}{" "}
+            · {t("partsB.podLogs.masked")}
           </p>
           <pre
             className="raised mt-1 max-h-[480px] overflow-auto border border-line p-3 font-mono text-xs whitespace-pre-wrap break-all"

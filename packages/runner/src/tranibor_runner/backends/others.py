@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 from tranibor_contracts import ModelRef, StageInput
+from tranibor_core.effort import openai_level
 
 from .base import Backend, LaunchPlan
 
@@ -20,11 +21,18 @@ class CodexBackend(Backend):
     name: ClassVar[str] = "codex"
     skills_dir: ClassVar[str | None] = ".agents/skills"
     capabilities: ClassVar[frozenset[str]] = frozenset({"acp", "mcp", "agents_md"})
+    native_effort: ClassVar[bool] = True
 
     def launch_plan(self, stage_input: StageInput, workspace: Path) -> LaunchPlan:
         command = list(stage_input.agent.launch.command) or ["codex-acp"]
+        effort = self.effort_of(stage_input.model)
+        level = openai_level(
+            effort or "high", stage_input.model.provider_model or stage_input.model.litellm_model
+        )
         config = "\n".join(
             [
+                # ADR 0255: a top-level key, so before the first table.
+                *([f'model_reasoning_effort = "{level}"', ""] if effort else []),
                 "[model]",
                 f'name = "{stage_input.model.litellm_model}"',
                 f'base_url = "{stage_input.model.base_url}"',
@@ -185,6 +193,7 @@ class OpenCodeBackend(Backend):
     name: ClassVar[str] = "opencode"
     skills_dir: ClassVar[str | None] = ".opencode/skills"
     capabilities: ClassVar[frozenset[str]] = frozenset({"acp", "mcp"})
+    native_effort: ClassVar[bool] = True
 
     def launch_plan(self, stage_input: StageInput, workspace: Path) -> LaunchPlan:
         # `opencode acp` serves its sessions from an HTTP server of its own, on loopback, and connects to
@@ -212,7 +221,7 @@ class OpenCodeBackend(Backend):
                         # returns `pong` with it, on the same model and the same gateway.
                         "apiKey": "{env:OPENAI_API_KEY}",
                     },
-                    "models": {stage_input.model.litellm_model: {"name": stage_input.model.litellm_model}},
+                    "models": {stage_input.model.litellm_model: self._model_entry(stage_input.model)},
                 }
             },
             "model": f"choregos/{stage_input.model.litellm_model}",
@@ -232,6 +241,15 @@ class OpenCodeBackend(Backend):
             mcp_servers=self.mcp_servers(stage_input),
             local_ports=() if custom else (OPENCODE_SERVER_PORT,),
         )
+
+    def _model_entry(self, model: ModelRef) -> dict[str, Any]:
+        entry: dict[str, Any] = {"name": model.litellm_model}
+        if effort := self.effort_of(model):
+            # ADR 0255: opencode's per-model option for the OpenAI-compatible provider.
+            entry["options"] = {
+                "reasoningEffort": openai_level(effort, model.provider_model or model.litellm_model)
+            }
+        return entry
 
     @staticmethod
     def _bash_deny(stage_input: StageInput) -> dict[str, str]:

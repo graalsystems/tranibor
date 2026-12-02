@@ -43,6 +43,9 @@ import type {
   AgentCatalogueConnection,
   AgentCatalogueEntry,
   AgentCreate,
+  AgentImportApply,
+  AgentImportPreview,
+  AgentImportSource,
   AgentDraft,
   AgentDraftRequest,
   AgentFork,
@@ -223,6 +226,10 @@ import type {
   ModelMatrix,
   PolicyDef,
   PolicyCeilingState,
+  TryAnswer,
+  CapabilitiesAsked,
+  CapabilityProposal,
+  TryRequest,
   McpGatewayAssertion,
   McpGatewayPut,
   McpGatewayState,
@@ -230,6 +237,11 @@ import type {
   McpGatewayTestRequest,
   OutboundProxyPut,
   OutboundProxyState,
+  ModelProvider,
+  ModelProviderCreate,
+  ModelProviderPage,
+  ModelProviderTest,
+  ModelProviderUpdate,
   OutboundProxyTest,
   OrgGroup,
   OrgGroupCreate,
@@ -788,6 +800,12 @@ export const api = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  /** What the runs of the agent asked for, once per capability (S91-24, ADR 0256 §7). */
+  agentCapabilityRequests: (org: string, slug: string) =>
+    request<CapabilitiesAsked>(`/orgs/${org}/agents/${slug}/capability-requests`),
+  /** Add it to the agent: the latest version plus a granted capability, saved and not released (ADR 0256 §5). */
+  proposeAgentCapability: (org: string, slug: string, body: CapabilityProposal) =>
+    request<AgentVersion>(`/orgs/${org}/agents/${slug}/capability-requests/propose`, { method: "POST", body: JSON.stringify(body) }),
   /** Copy version N as the next version; nothing is rewritten (S40-12). */
   restoreAgentVersion: (org: string, slug: string, version: number, body: AgentVersionRestore) =>
     request<AgentVersion>(`/orgs/${org}/agents/${slug}/versions/${version}/restore`, { method: "POST", body: JSON.stringify(body) }),
@@ -1006,6 +1024,11 @@ export const api = {
   convertKnowledgeDocument: (org: string, slug: string, id: string) =>
     request<KnowledgeDocument>(`/orgs/${org}/knowledge/${slug}/documents/${id}/convert`, { method: "POST" }),
   /** From a repository at a pinned commit (ADR 0050): the preview resolves the branch, the import pins the SHA. */
+  /** An agent from a repository or a file (ADR 0260): the preview pins a commit and writes nothing; the apply names it and the digest. */
+  previewAgentImport: (org: string, body: AgentImportSource) =>
+    request<AgentImportPreview>(`/orgs/${org}/agent-imports/preview`, { method: "POST", body: JSON.stringify(body) }),
+  applyAgentImport: (org: string, body: AgentImportApply) =>
+    request<Agent>(`/orgs/${org}/agent-imports/apply`, { method: "POST", body: JSON.stringify(body) }),
   previewSkillsFromGit: (org: string, body: SkillGitPreviewRequest) =>
     request<SkillGitPreview>(`/orgs/${org}/skills/import-git/preview`, { method: "POST", body: JSON.stringify(body) }),
   importSkillsFromGit: (org: string, body: SkillGitImport) =>
@@ -1130,6 +1153,9 @@ export const api = {
   models: (id: string) => request<ProjectModels>(`/projects/${qualify(id)}/models`),
   putModels: (id: string, body: ProjectModels) =>
     request<ProjectModels>(`/projects/${qualify(id)}/models`, { method: "PUT", body: JSON.stringify(body) }),
+  /** What the permission rules say of one call (ADR 0257 §9): the API's decision function, nothing executed. */
+  tryPermissionCall: (org: string, body: TryRequest) =>
+    request<TryAnswer>(`/orgs/${org}/permissions/try`, { method: "POST", body: JSON.stringify(body) }),
   putPolicy: (id: string, yaml: string) =>
     request<PolicyDef>(`/projects/${qualify(id)}/policy`, { method: "PUT", body: JSON.stringify({ yaml }) }),
   createWorkItem: (id: string, body: WorkItemCreate) =>
@@ -1514,6 +1540,32 @@ export const api = {
   deleteOutboundProxy: (org: string) => request<void>(`/orgs/${org}/outbound-proxy`, { method: "DELETE" }),
   /** Fetches the fixed echo endpoint through the stored proxy; a failing proxy is a 200 with `ok: false`. */
   testOutboundProxy: (org: string) => request<OutboundProxyTest>(`/orgs/${org}/outbound-proxy/test`, { method: "POST" }),
+
+  /** The model providers an organisation sees: its own and the platform's (ADR 0258). */
+  orgProviders: (org: string) => request<ModelProviderPage>(`/orgs/${org}/providers`),
+  /** A 409 `egress_required` says the provider's host is not open yet: it is opened in Network first. */
+  createOrgProvider: (org: string, body: ModelProviderCreate) =>
+    request<ModelProvider>(`/orgs/${org}/providers`, { method: "POST", body: JSON.stringify(body) }),
+  updateOrgProvider: (org: string, name: string, body: ModelProviderUpdate) =>
+    request<ModelProvider>(`/orgs/${org}/providers/${name}`, { method: "PATCH", body: JSON.stringify(body) }),
+  /** A 409 `provider_in_use` names the catalogue entries that still use it. */
+  deleteOrgProvider: (org: string, name: string) => request<void>(`/orgs/${org}/providers/${name}`, { method: "DELETE" }),
+  /** The key is write-only (ADR 0058): typed once, never returned. */
+  setOrgProviderKey: (org: string, name: string, value: string) =>
+    request<ModelProvider>(`/orgs/${org}/providers/${name}/key`, { method: "PUT", body: JSON.stringify({ value }) }),
+  clearOrgProviderKey: (org: string, name: string) => request<ModelProvider>(`/orgs/${org}/providers/${name}/key`, { method: "DELETE" }),
+  testOrgProvider: (org: string, name: string) => request<ModelProviderTest>(`/orgs/${org}/providers/${name}/test`, { method: "POST" }),
+  /** The platform's providers, for a platform administrator (403 for the others). */
+  platformProviders: () => request<ModelProviderPage>("/platform/providers"),
+  createPlatformProvider: (body: ModelProviderCreate) =>
+    request<ModelProvider>("/platform/providers", { method: "POST", body: JSON.stringify(body) }),
+  updatePlatformProvider: (name: string, body: ModelProviderUpdate) =>
+    request<ModelProvider>(`/platform/providers/${name}`, { method: "PATCH", body: JSON.stringify(body) }),
+  deletePlatformProvider: (name: string) => request<void>(`/platform/providers/${name}`, { method: "DELETE" }),
+  setPlatformProviderKey: (name: string, value: string) =>
+    request<ModelProvider>(`/platform/providers/${name}/key`, { method: "PUT", body: JSON.stringify({ value }) }),
+  clearPlatformProviderKey: (name: string) => request<ModelProvider>(`/platform/providers/${name}/key`, { method: "DELETE" }),
+  testPlatformProvider: (name: string) => request<ModelProviderTest>(`/platform/providers/${name}/test`, { method: "POST" }),
 
   /** The organisation's MCP gateway (ADR 0105): the secret is write-only, only `secret_set` comes back; a PUT can answer 409 `egress_required`. */
   mcpGateway: (org: string) => request<McpGatewayState>(`/orgs/${org}/mcp-gateway`),

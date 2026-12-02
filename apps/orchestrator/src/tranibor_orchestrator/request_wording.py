@@ -27,6 +27,25 @@ def approval_summary(wf: Workflow, transition: Transition) -> str:
     return f"Approve the move to {state_name(wf, transition.to)}?"
 
 
+def gives_up(wf: Workflow, state: str) -> bool:
+    """Whether reaching `state` ends the work item without its result: a terminal state whose outcome
+    is not `success` (`declined`, `cancelled`), or the state `needs_human` abandons to."""
+    found = wf.states.get(state)
+    if found is None or not found.terminal:
+        return False
+    abandon = wf.defaults.needs_human.on_abandon if wf.defaults and wf.defaults.needs_human else None
+    return found.outcome.value != "success" or state == abandon
+
+
+def approval_payload(wf: Workflow, transition: Transition) -> dict[str, object]:
+    """The payload of an approval request: its summary, and `gives_up` when Approve abandons the work
+    item (#2401), so a screen puts that gesture behind the others instead of first."""
+    payload: dict[str, object] = {"summary": approval_summary(wf, transition)}
+    if gives_up(wf, transition.to):
+        payload["gives_up"] = True
+    return payload
+
+
 def task_summary(wf: Workflow, transition: Transition) -> str:
     """The summary of a task with no title: the state it leads to, by its `display` name."""
     return f"Task before {state_name(wf, transition.to)}"

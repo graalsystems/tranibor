@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { chooseTheme } from "./choose-theme";
 
 /**
  * The console's theme (ADR 0043): dark by default, light or the system's at will, and the choice
@@ -21,8 +22,7 @@ test("the chosen light theme survives a reload, and applies without the applicat
   page,
 }) => {
   await page.goto("/");
-  await page.getByRole("radio", { name: "Light" }).check({ force: true });
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await chooseTheme(page, "Light", "light");
   expect(await background(page)).toBe("rgb(252, 252, 253)");
 
   await page.reload();
@@ -38,8 +38,7 @@ test("the chosen light theme survives a reload, and applies without the applicat
 test("\"system\" follows the system's mode", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/");
-  await page.getByRole("radio", { name: "System" }).check({ force: true });
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await chooseTheme(page, "System", "dark");
   await page.emulateMedia({ colorScheme: "light" });
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await page.reload();

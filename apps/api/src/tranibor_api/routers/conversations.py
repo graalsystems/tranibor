@@ -157,6 +157,8 @@ async def update_my_conversation(
         record.title = title
     if body.pinned is not None:
         record.pinned = body.pinned
+    if "effort" in body.model_fields_set:
+        record.effort = body.effort
     await session.flush()
     conversation = conversation_of(record)
     await attach_to_messages(session, conversation)
@@ -185,6 +187,9 @@ async def send_my_conversation_message(
     record = await mine(session, principal, conversation_id)
     # The audience is read again at every turn (S63-15): leaving the group cuts the next one.
     await require_audience(session, principal, record)
+    if body.effort is not None:  # ADR 0255: from this turn on, and kept
+        record.effort = body.effort
+        await session.commit()
     # S63-69: the turn is told the attached files' names, titles and outlines, never their bytes.
     text = with_attachments(
         body.input,

@@ -21,6 +21,8 @@ class StagePlan:
     attempt: int
     backend: str | None = None
     model_request: str = "profile:by_size"
+    #: The step's reasoning effort (ADR 0255); wins over the agent version's, absent means `auto`.
+    effort: str | None = None
     fresh_context: bool = False
     max_turns: int | None = None
     max_minutes: int | None = None

@@ -37,6 +37,7 @@ from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 from tranibor_contracts import StageInput
 from tranibor_core.context_breakdown import ContextMeter, Hints, prompt_tokens_of
+from tranibor_core.effort import Wire, apply_to_body
 from tranibor_core.hosted import IDENTITY_HEADER, IDENTITY_PATH, LOOPBACK_KEY
 
 from ..budget import gateway_budget_refusal
@@ -58,6 +59,8 @@ _CONVERSATIONS = re.compile(r"^conversations(/[A-Za-z0-9_-]+(/items(/[A-Za-z0-9_
 _TOKEN_LIFETIME_S = 3600
 #: The request headers that reach the gateway; the container's own credentials never do.
 _FORWARDED = ("content-type", "accept", "anthropic-version", "anthropic-beta", "openai-beta")
+#: The shape of each model call, for the effort's parameter (ADR 0255).
+_WIRE: dict[str, Wire] = {"chat/completions": "chat", "responses": "responses", "messages": "messages"}
 #: The calls whose context is measured: the three shapes of a model call.
 _MEASURED = frozenset({"chat/completions", "responses", "messages"})
 #: The most of a JSON answer read for its usage; past it, the call is not measured.
@@ -86,6 +89,8 @@ class ModelProxy:
         self.http = httpx.AsyncClient(transport=transport, timeout=httpx.Timeout(600, connect=10))
         self.turns = 0
         self.refused_turns = 0
+        #: What the last call carried of the run's effort, as the provider's parameter (ADR 0255 §6).
+        self.effort_sent: str | None = None
         #: A gateway budget refusal, word for word (S27-01).
         self.budget_refusal: str | None = None
         #: The container built the request: what the runner did not write is `backend`.
@@ -129,6 +134,7 @@ class ModelProxy:
         if not isinstance(body, dict):
             return _error(400, "invalid_request", "the body is not a JSON object")
         body["model"] = self.stage_input.model.litellm_model
+        self.effort_sent = self._apply_effort(body, _WIRE.get(path)) or self.effort_sent
         if path in _UNCOUNTED:
             return await self._forward(request, path, body)
         limit = self.stage_input.budget.max_turns
@@ -139,6 +145,18 @@ class ModelProxy:
             return _error(400, "max_turns", f"the step has used its {limit} model calls (max_turns)")
         self.turns += 1
         return await self._forward(request, path, body)
+
+    def _apply_effort(self, body: dict[str, Any], wire: Wire | None) -> str | None:
+        """The run's effort as the provider's parameter, in the container's own request (ADR 0255 §3):
+        the container asked for what it asked, the run's effort is the platform's decision."""
+        effort = self.stage_input.model.params.get("effort")
+        if wire is None or not isinstance(effort, str):
+            return None
+        return apply_to_body(body, effort, self._real_model(), wire)
+
+    def _real_model(self) -> str:
+        model = self.stage_input.model
+        return model.provider_model or model.litellm_model
 
     async def _gemini(self, request: Request, action: str) -> Response:
         """A Gemini API call (`gemini-cli`): forwarded to the gateway's `v1beta/models/<run's model>:<action>`
@@ -160,9 +178,23 @@ class ModelProxy:
                 return _error(400, "max_turns", f"the step has used its {limit} model calls (max_turns)")
             self.turns += 1
         model = quote(self.stage_input.model.litellm_model, safe="/-._~")
+        content = self._gemini_with_effort(content, action)
         return await self._forward(
             request, f"v1beta/models/{model}:{action}", None, content=content, drop_query=("key",)
         )
+
+    def _gemini_with_effort(self, content: bytes, action: str) -> bytes:
+        effort = self.stage_input.model.params.get("effort")
+        if action == "countTokens" or not isinstance(effort, str):
+            return content
+        try:
+            body = json.loads(content or b"{}")
+        except ValueError:
+            return content
+        if not isinstance(body, dict):
+            return content
+        self.effort_sent = apply_to_body(body, effort, self._real_model(), "gemini") or self.effort_sent
+        return json.dumps(body).encode()
 
     async def _identity(self, request: Request) -> Response:
         """App Service's managed identity protocol, which `ManagedIdentityCredential` speaks when
@@ -225,7 +257,13 @@ class ModelProxy:
             )
             return _error(502, "gateway_unreachable", "the platform's model gateway did not answer")
         await self.record(
-            "hosted.model_call", {"turn": self.turns, "path": path, "status": answer.status_code}
+            "hosted.model_call",
+            {
+                "turn": self.turns,
+                "path": path,
+                "status": answer.status_code,
+                **({"effort": self.effort_sent} if self.effort_sent else {}),
+            },
         )
         kept = {k: v for k, v in answer.headers.items() if k.lower() in ("content-type", "cache-control")}
         if answer.status_code >= 400:

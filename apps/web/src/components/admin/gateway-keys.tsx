@@ -20,6 +20,7 @@ import {
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { shortDate, usd } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 
 const PAGE_SIZE = 50;
 type StateFilter = "" | "active" | "revoked";
@@ -33,6 +34,7 @@ type StateFilter = "" | "active" | "revoked";
  * for the next page by its cursor. Nothing is filtered in the browser.
  */
 export function GatewayKeysCard() {
+  const { t } = useMessages();
   const [text, setText] = useState("");
   const [filters, setFilters] = useState<{ q: string; state: StateFilter }>({
     q: "",
@@ -55,7 +57,7 @@ export function GatewayKeysCard() {
   const filtered = filters.q !== "" || filters.state !== "";
 
   return (
-    <Card title="Gateway keys">
+    <Card title={t("admin.gatewayKeys.title")}>
       <form
         className="mb-3 flex flex-wrap items-center gap-2"
         onSubmit={(event) => {
@@ -65,14 +67,14 @@ export function GatewayKeysCard() {
       >
         <Input
           type="search"
-          aria-label="Filter keys"
-          placeholder="Key, run or project"
+          aria-label={t("admin.gatewayKeys.filterKeys")}
+          placeholder={t("admin.gatewayKeys.placeholder")}
           value={text}
           onChange={(event) => setText(event.target.value)}
           className="max-w-xs"
         />
         <Select
-          aria-label="Filter by state"
+          aria-label={t("admin.gatewayKeys.filterState")}
           value={filters.state}
           onChange={(event) =>
             setFilters({
@@ -81,35 +83,41 @@ export function GatewayKeysCard() {
             })
           }
         >
-          <option value="">All states</option>
-          <option value="active">Active</option>
-          <option value="revoked">Revoked</option>
+          <option value="">{t("admin.gatewayKeys.allStates")}</option>
+          <option value="active">{t("admin.gatewayKeys.active")}</option>
+          <option value="revoked">{t("admin.gatewayKeys.revoked")}</option>
         </Select>
         <Button size="sm" type="submit">
-          Filter
+          {t("admin.gatewayKeys.filter")}
         </Button>
       </form>
       {keys.isError ? (
         <ErrorNote>
-          {keys.error instanceof Error ? keys.error.message : "Refused"}
+          {keys.error instanceof Error
+            ? keys.error.message
+            : t("admin.ask.refused")}
         </ErrorNote>
       ) : !keys.data ? (
-        <p className="text-sm text-ink-muted">Reading the keys…</p>
+        <p className="text-sm text-ink-muted">
+          {t("admin.gatewayKeys.reading")}
+        </p>
       ) : rows.length === 0 ? (
         <Empty>
-          {filtered ? "No key matches this filter" : "No gateway key"}
+          {filtered
+            ? t("admin.gatewayKeys.noMatch")
+            : t("admin.gatewayKeys.none")}
         </Empty>
       ) : (
-        <Table aria-label="Gateway keys">
+        <Table aria-label={t("admin.gatewayKeys.title")}>
           <THead>
             <TR>
-              <TH>Key</TH>
-              <TH>Run</TH>
-              <TH>Project</TH>
-              <TH>Spent / budget</TH>
-              <TH>Expires</TH>
-              <TH>State</TH>
-              <TH>Created</TH>
+              <TH>{t("admin.gatewayKeys.key")}</TH>
+              <TH>{t("admin.gatewayKeys.run")}</TH>
+              <TH>{t("admin.gatewayKeys.project")}</TH>
+              <TH>{t("admin.gatewayKeys.spent")}</TH>
+              <TH>{t("admin.openTokens.expires")}</TH>
+              <TH>{t("admin.calls.state")}</TH>
+              <TH>{t("admin.gatewayKeys.created")}</TH>
             </TR>
           </THead>
           <TBody>
@@ -120,14 +128,18 @@ export function GatewayKeysCard() {
                 <TD>{key.project_slug ?? "—"}</TD>
                 <TD>
                   {usd(key.spend_usd ?? 0)} /{" "}
-                  {key.budget_usd == null ? "no budget" : usd(key.budget_usd)}
+                  {key.budget_usd == null
+                    ? t("admin.gatewayKeys.noBudget")
+                    : usd(key.budget_usd)}
                 </TD>
                 <TD>{shortDate(key.expires_at)}</TD>
                 <TD>
                   {key.revoked ? (
-                    <Badge tone="danger">Revoked</Badge>
+                    <Badge tone="danger">
+                      {t("admin.gatewayKeys.revoked")}
+                    </Badge>
                   ) : (
-                    <Badge tone="ok">Active</Badge>
+                    <Badge tone="ok">{t("admin.gatewayKeys.active")}</Badge>
                   )}
                 </TD>
                 <TD>{shortDate(key.created_at)}</TD>
@@ -143,7 +155,7 @@ export function GatewayKeysCard() {
             onClick={() => void keys.fetchNextPage()}
             disabled={keys.isFetchingNextPage}
           >
-            More
+            {t("admin.accounts.more")}
           </Button>
         </div>
       )}
