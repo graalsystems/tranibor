@@ -1451,6 +1451,37 @@ class AgentAccessItem(Dto):
     reason: str | None = None
 
 
+class AgentGuardrailRule(Dto):
+    """One permission rule in force for the version, with the level it is written at (ADR 0257 §9)."""
+
+    effect: Literal["deny", "ask", "allow"]
+    #: The rule as written, in the grammar of ADR 0257.
+    rule: str
+    level: Literal["ceiling", "project", "agent"]
+    #: `legacy`: compiled from a list the policy already had (`scope.deny_paths`, `sandbox.deny_commands`).
+    source: Literal["rule", "legacy"] = "rule"
+    #: Written by the organisation: neither the project nor the agent can change it.
+    locked: bool = False
+
+
+class AgentGuardrailSetting(Dto):
+    """A content check, a `default` or a limit, with where it comes from."""
+
+    name: str
+    value: str
+    level: Literal["ceiling", "project", "agent", "platform"]
+    locked: bool = False
+
+
+class AgentGuardrails(Dto):
+    """The guardrails a version runs under in one project: the answer to "what guardrails does it have"."""
+
+    rules: list[AgentGuardrailRule] = Field(default_factory=list)
+    defaults: list[AgentGuardrailSetting] = Field(default_factory=list)
+    content: list[AgentGuardrailSetting] = Field(default_factory=list)
+    limits: list[AgentGuardrailSetting] = Field(default_factory=list)
+
+
 class AgentAccess(Dto):
     """What one version reaches in one project, with the origin of each thing (ADR 0127)."""
 
@@ -1463,6 +1494,7 @@ class AgentAccess(Dto):
     tools: list[AgentAccessTool]
     knowledge: list[AgentAccessItem]
     memories: list[AgentAccessItem]
+    guardrails: AgentGuardrails = Field(default_factory=AgentGuardrails)
 
 
 class AgentMetrics(Dto):

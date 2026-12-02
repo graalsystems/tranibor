@@ -226,6 +226,8 @@ import type {
   ModelMatrix,
   PolicyDef,
   PolicyCeilingState,
+  TryAnswer,
+  TryRequest,
   McpGatewayAssertion,
   McpGatewayPut,
   McpGatewayState,
@@ -1143,6 +1145,9 @@ export const api = {
   models: (id: string) => request<ProjectModels>(`/projects/${qualify(id)}/models`),
   putModels: (id: string, body: ProjectModels) =>
     request<ProjectModels>(`/projects/${qualify(id)}/models`, { method: "PUT", body: JSON.stringify(body) }),
+  /** What the permission rules say of one call (ADR 0257 §9): the API's decision function, nothing executed. */
+  tryPermissionCall: (org: string, body: TryRequest) =>
+    request<TryAnswer>(`/orgs/${org}/permissions/try`, { method: "POST", body: JSON.stringify(body) }),
   putPolicy: (id: string, yaml: string) =>
     request<PolicyDef>(`/projects/${qualify(id)}/policy`, { method: "PUT", body: JSON.stringify({ yaml }) }),
   createWorkItem: (id: string, body: WorkItemCreate) =>

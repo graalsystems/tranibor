@@ -2917,6 +2917,66 @@ export type AgentAccess = {
   tools: Array<AgentAccessTool>;
   knowledge: Array<AgentAccessItem>;
   memories: Array<AgentAccessItem>;
+  guardrails?: AgentGuardrails;
+};
+
+/** The guardrails a version runs under in one project, each with where it comes from (ADR 0257 §9): the rules of the three levels, the `default`s that are not `allow`, the content checks and the limits. */
+export type AgentGuardrails = {
+  rules?: Array<AgentGuardrailRule>;
+  defaults?: Array<AgentGuardrailSetting>;
+  content?: Array<AgentGuardrailSetting>;
+  limits?: Array<AgentGuardrailSetting>;
+};
+
+export type AgentGuardrailRule = {
+  effect: "deny" | "ask" | "allow";
+  /** the rule as written, in the grammar of ADR 0257 */
+  rule: string;
+  level: "ceiling" | "project" | "agent";
+  /** `legacy`: compiled from a list the policy already had */
+  source?: "rule" | "legacy";
+  /** written by the organisation: the project and the agent cannot change it */
+  locked?: boolean;
+};
+
+export type AgentGuardrailSetting = {
+  name: string;
+  value: string;
+  level: "ceiling" | "project" | "agent" | "platform";
+  locked?: boolean;
+};
+
+export type TriedCall = {
+  kind: "mcp" | "connector" | "shell" | "read" | "write" | "egress" | "model";
+  target?: string;
+  name?: string;
+  arguments?: {
+    [key: string]: unknown;
+  } | null;
+};
+
+export type TryRequest = {
+  project: string;
+  /** the agent whose own rules are the third level */
+  agent?: string | null;
+  version?: number | null;
+  call: TriedCall;
+};
+
+export type LevelVerdict = {
+  level: "ceiling" | "project" | "agent";
+  effect: "allow" | "ask" | "deny";
+  /** the rule that decided at this level; null when its `default` did */
+  rule?: string | null;
+};
+
+export type TryAnswer = {
+  effect: "allow" | "ask" | "deny";
+  rule?: string | null;
+  level?: "ceiling" | "project" | "agent" | null;
+  source: "rule" | "default" | "legacy";
+  trail: Array<LevelVerdict>;
+  sentence: string;
 };
 
 export type AgentComponent = "instructions" | "model" | "tools" | "knowledge" | "memory";
@@ -7996,6 +8056,7 @@ export interface Operations {
   triggerWebhook: { method: "POST"; path: "/webhooks/triggers/{org}/{project}/{name}"; body: {
   [key: string]: unknown;
 }; response: TriggerAck };
+  tryPermissionCall: { method: "POST"; path: "/orgs/{org}/permissions/try"; body: TryRequest; response: TryAnswer };
   unfreezeTrain: { method: "POST"; path: "/projects/{id}/trains/{env}/unfreeze"; body: never; response: void };
   uninstallAssistant: { method: "DELETE"; path: "/orgs/{org}/assistants/{slug}"; body: never; response: void };
   uninstallPlugin: { method: "DELETE"; path: "/orgs/{org}/plugins/{name}"; body: never; response: PluginUninstallResult };
