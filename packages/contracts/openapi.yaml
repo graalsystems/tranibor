@@ -4626,6 +4626,21 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+  /me/conversations/{conversation_id}/feedback:
+    parameters:
+      - { name: conversation_id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [agents]
+      operationId: giveMyConversationFeedback
+      description: "S63-54: a thumb up or down, with an optional comment, on one answer of the caller's own conversation: the same thumb as `giveAgentSessionFeedback`, which answers 404 for a conversation. `response` is `messages[].response`; absent, the latest answer."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ConversationFeedbackCreate" } } }
+      responses:
+        "200": { description: Recorded, content: { application/json: { schema: { $ref: "#/components/schemas/ConversationFeedback" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /me/conversations/{conversation_id}/actions:
     parameters:
       - { name: conversation_id, in: path, required: true, schema: { type: string } }
@@ -4740,6 +4755,38 @@ paths:
       description: Erases one file of the discussion with its chunks; one audit row. Only the conversation's owner (404 otherwise).
       responses:
         "204": { description: Erased }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /me/conversations/{conversation_id}/jobs:
+    parameters:
+      - { name: conversation_id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [agents]
+      operationId: startMyConversationJob
+      description: >-
+        The Research switch (S63-77, ADR 0239): starts the house assistant's research task for the discussion, in
+        the person's personal space and charged to it, with no delegation. The run is handed the question, the
+        focus card captured now and the references of the discussion's ready files; a discussion that holds files
+        marks the run restricted, so that the workflow keeps the web away from them. It needs the person's own
+        session: an API token is refused (403, code decision_requires_session). Stop is `POST
+        /work-items/{id}/actions` with `stop`. The report's summary, link and sources are posted into the
+        discussion when the run ends. Only the conversation's owner (404 otherwise).
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ConversationJobCreate" } } }
+      responses:
+        "201": { description: The job that started, content: { application/json: { schema: { $ref: "#/components/schemas/ConversationJob" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    get:
+      tags: [agents]
+      operationId: listMyConversationJobs
+      description: The discussion's jobs, newest first, with their state, current step label, counts taken from the run's events and elapsed time. No model call.
+      responses:
+        "200": { description: The jobs, content: { application/json: { schema: { $ref: "#/components/schemas/ConversationJobList" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
   /orgs/{org}/agents/{slug}/metrics:
@@ -9065,6 +9112,8 @@ components:
         label: { type: string }
         url: { type: [string, "null"] }
         state: { type: string, enum: [started, done, failed] }
+        connector: { type: [string, "null"], description: "S63-67: on a failed step, the connector whose source was not read because the person has not connected her own account there." }
+        connect_url: { type: [string, "null"], description: "S63-67: with `connector`, the console page that starts the connection." }
     AgentSource:
       type: object
       description: "S63-52: the `source` event, and an element of `sources`: a result the turn read, numbered within the turn."
@@ -9179,6 +9228,16 @@ components:
         content: { type: string }
         steps: { type: array, items: { $ref: "#/components/schemas/AgentStep" }, description: "S63-52: the labels of what the turn did, for the answer it gave." }
         sources: { type: array, items: { $ref: "#/components/schemas/AgentSource" }, description: "S63-52: what the answer read, numbered as its `[n]`." }
+        response: { type: [integer, "null"], description: "S63-54: the 1-based position of this answer among all the answers of the conversation, the `response` a thumb names (a replaced turn keeps its number)." }
+        reach: { oneOf: [{ $ref: "#/components/schemas/AgentReach" }, { type: "null" }], description: "S63-54: what that turn read, counted by the server, for the line `Searched: 3 projects, 5 bases`; null when unknown." }
+        decisions: { type: array, items: { $ref: "#/components/schemas/AgentDecision" }, description: "S63-64: the requests this answer left a draft for; the console shows each under the decision bar." }
+    AgentDecision:
+      type: object
+      required: [work_item, request]
+      description: "A request the assistant left a draft for in a turn (S63-64): ids only."
+      properties:
+        work_item: { type: string }
+        request: { type: string }
     Conversation:
       description: "A conversation with what was said in it; the system message and the tool traffic are not shown."
       allOf:
@@ -9187,6 +9246,10 @@ components:
           properties:
             context: { type: [object, "null"], additionalProperties: true }
             messages: { type: array, items: { $ref: "#/components/schemas/ConversationMessage" } }
+            turn_lease_until:
+              type: [string, "null"]
+              format: date-time
+              description: "S63-54: set while a turn holds the conversation, to when its hold runs out; null otherwise. A client that cannot follow the turn (another replica runs it: `GET .../events` is 409) reads the conversation again until it is null."
     ConversationPage:
       type: object
       required: [items, meta]
@@ -9205,6 +9268,10 @@ components:
           type: [array, "null"]
           items: { type: string, enum: [steps, sources, proposals] }
           description: "S63-52: opt in to the `step`, `source` and `proposal` events of the stream. Absent: the stream carries none of them."
+        replace_last:
+          type: boolean
+          default: false
+          description: "S63-54: Retry and Edit last. The conversation is cut back to its last message of the person before the turn and `input` replaces it; the journal and the ledger keep the replaced turn. 409 while a turn runs, and when no message of the person is left to replace."
         detach:
           type: boolean
           default: false
@@ -12233,6 +12300,42 @@ components:
       required: [items]
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/ConversationFile" } }
+    ConversationJobCreate:
+      type: object
+      description: "The Research switch (S63-77, ADR 0239)."
+      required: [question]
+      properties:
+        task: { type: string, enum: [research], default: research }
+        question: { type: string, minLength: 1, maxLength: 2000 }
+        check_plan: { type: boolean, default: false }
+    ConversationJobCounts:
+      type: object
+      required: [steps, sources_read, searches]
+      properties:
+        steps: { type: integer }
+        sources_read: { type: integer }
+        searches: { type: integer }
+    ConversationJob:
+      type: object
+      description: "One background job of a discussion (S63-77): the work item's state and step, counts from the run's events, elapsed time."
+      required: [id, key, task, state, status, step, counts, started_at, elapsed_seconds]
+      properties:
+        id: { type: string }
+        key: { type: string }
+        task: { type: string }
+        state: { type: string }
+        status: { type: string, enum: [running, paused, ended] }
+        step: { type: string }
+        counts: { $ref: "#/components/schemas/ConversationJobCounts" }
+        started_at: { type: string, format: date-time }
+        ended_at: { type: [string, "null"], format: date-time }
+        elapsed_seconds: { type: integer }
+        budget_usd: { type: [number, "null"] }
+    ConversationJobList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ConversationJob" } }
     ConversationActionList:
       type: object
       required: [items]
@@ -13331,7 +13434,7 @@ components:
       required: [door]
       description: Through what the draft came (ADR 0163 point 4).
       properties:
-        door: { type: string, enum: [mcp] }
+        door: { type: string, enum: [mcp, ask], description: "`ask`: a discussion's assistant (S63-64); `mcp`: a client of the door." }
         client:
           type: [string, "null"]
           description: The client — the name of the token it used, or its OAuth client id.

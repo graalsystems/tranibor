@@ -131,8 +131,10 @@ async def test_the_conversation_returns_the_steps_and_sources_of_each_answer(
     answer = next(m for m in read["messages"] if m["role"] == "assistant")
     assert [s["state"] for s in answer["steps"]] == ["done"]
     assert [s["n"] for s in answer["sources"]] == [1]
+    # S63-54: the reach of the turn comes back on the answer, so a settled answer says what it searched.
+    assert answer["reach"]["bases"] == 1
     asking = next(m for m in read["messages"] if m["role"] == "user")
-    assert asking["steps"] == [] and asking["sources"] == []
+    assert asking["steps"] == [] and asking["sources"] == [] and asking["reach"] is None
 
 
 async def test_a_proposal_is_announced_when_asked_for() -> None:

@@ -32,12 +32,14 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote, urlparse
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import utcnow
+from tranibor_core.redaction import redact
 
 from ..db.models import AgentSessionEvent
 from ..schemas.agent_sessions import (
+    AgentDecision,
     AgentReach,
     AgentSource,
     AgentStep,
@@ -54,6 +56,8 @@ if TYPE_CHECKING:
 STEP, SOURCE, PROPOSAL = "step", "source", "proposal"
 #: The journal's rows (labels and numbers only).
 JOURNAL_STEP, JOURNAL_SOURCE, JOURNAL_REACH = "turn.step", "turn.source", "turn.reach"
+#: A draft left for the person (S63-64, `conversation_decision_drafts`): ids only.
+JOURNAL_DRAFT = "turn.draft"
 #: The `events` a client may ask for, by the event each one switches on.
 OPT_IN = {"steps": STEP, "sources": SOURCE, "proposals": PROPOSAL}
 
@@ -87,6 +91,7 @@ _KNOWN: dict[str, tuple[StepKind, str, str]] = {
     "summarize_run": ("read", "Reading the run", "Read the run"),
     "list_pending_decisions": ("read", "Looking at the decisions waiting", "Looked at the decisions waiting"),
     "get_pending_decision": ("read", "Reading the decision", "Read the decision"),
+    "draft_decision": ("propose", "Preparing your answer", "Prepared your answer"),
     "run_task": ("research", "Starting the task", "Started the task"),
     "launch_status": ("read", "Checking what was started", "Checked what was started"),
 }
@@ -168,6 +173,21 @@ def label_of(
     return Label(kind, (finished if done else doing).format(what=what), url)
 
 
+_QUERY_SHOWN = 80
+
+
+def _with_query(name: str, arguments: Mapping[str, Any], text: str) -> str:
+    """The live label of a web search carries its query (truncated); a query the redaction would change
+    is never echoed, and the journal row keeps the plain label (the query is a fingerprint there)."""
+    if name.removeprefix("platform_") != "web_search":
+        return text
+    query = " ".join(str(arguments.get("query") or "").split())
+    if not query or redact(query) != query:
+        return text
+    shown = query if len(query) <= _QUERY_SHOWN else query[: _QUERY_SHOWN - 1].rstrip() + "…"
+    return f"{text}: {shown}"
+
+
 # ───────────────────────────── the turn ─────────────────────────────
 
 
@@ -192,6 +212,8 @@ class TurnObserver:
     _steps: int = 0
     #: What the call being made was about (set by a tool that numbers its result), for its "done" label.
     named: str | None = None
+    #: `(connector, connect_url)` when the call being made answered `account_not_connected` (S63-67).
+    unconnected: tuple[str, str] | None = None
 
     def name_it(self, what: str) -> None:
         self.named = what
@@ -241,10 +263,17 @@ class TurnObserver:
         started = label_of(name, arguments, title=title, family=family, bases=self.bases)
         await self._send(
             STEP,
-            AgentStep(id=step_id, kind=started.kind, label=started.text, url=started.url, state="started"),
+            AgentStep(
+                id=step_id,
+                kind=started.kind,
+                label=_with_query(name, arguments, started.text),
+                url=started.url,
+                state="started",
+            ),
         )
         token = _CURRENT.set(self)
         self.named = None
+        self.unconnected = None
         try:
             result = await call()
         except BaseException:
@@ -253,18 +282,39 @@ class TurnObserver:
             )
             await self._send(
                 STEP,
-                AgentStep(id=step_id, kind=started.kind, label=started.text, url=started.url, state="failed"),
+                AgentStep(
+                    id=step_id,
+                    kind=started.kind,
+                    label=_with_query(name, arguments, started.text),
+                    url=started.url,
+                    state="failed",
+                ),
             )
             raise
         finally:
             _CURRENT.reset(token)
+        if self.unconnected is not None:
+            # The source was not read: the step says so, with where the person connects her account.
+            connector, connect_url = self.unconnected
+            await self._flush()
+            step = AgentStep(
+                id=step_id,
+                kind=started.kind,
+                label=f"Could not read {service_name(connector)}: your account is not connected",
+                state="failed",
+                connector=connector,
+                connect_url=connect_url,
+            )
+            await self._journal_step(step)
+            await self._send(STEP, step)
+            return result
         done = label_of(
             name, arguments, result, title=title, family=family, bases=self.bases, named=self.named
         )
         await self._flush()
         step = AgentStep(id=step_id, kind=done.kind, label=done.text, url=done.url, state="done")
         await self._journal_step(step)
-        await self._send(STEP, step)
+        await self._send(STEP, step.model_copy(update={"label": _with_query(name, arguments, step.label)}))
         return result
 
     async def _flush(self) -> None:
@@ -305,6 +355,18 @@ _CURRENT: contextvars.ContextVar[TurnObserver | None] = contextvars.ContextVar("
 def current() -> TurnObserver | None:
     """The observer of the call being made, for a tool that has something to number or to say."""
     return _CURRENT.get()
+
+
+def service_name(connector: str) -> str:
+    """A connector's name in words: `microsoft-365` is `Microsoft 365`."""
+    return re.sub(r"[-_.]+", " ", connector).strip().title() or connector
+
+
+def note_unconnected(connector: str, connect_url: str) -> None:
+    """The call being made answered `account_not_connected`: its step will fail, plainly (S63-67)."""
+    observer = current()
+    if observer is not None:
+        observer.unconnected = (connector, connect_url)
 
 
 def note_proposal(action_id: str, summary: str) -> None:
@@ -395,15 +457,19 @@ async def sources_of(session: AsyncSession, conversation_id: str) -> tuple[list[
 
 
 async def attach_to_messages(session: AsyncSession, conversation: Conversation) -> Conversation:
-    """`messages[].steps[]` and `messages[].sources[]`: each completed turn's steps and sources go to the
-    answer that turn gave (matched by its text, which the turn's `response.completed` row keeps)."""
+    """`messages[].steps[]`, `messages[].sources[]` and `messages[].response`: each completed turn's steps,
+    sources and answer number go to the answer that turn gave (matched by its text, which the turn's
+    `response.completed` row keeps). `response` is the number `POST …/feedback` takes."""
     rows = (
         await session.execute(
             select(AgentSessionEvent.type, AgentSessionEvent.payload)
             .where(
                 AgentSessionEvent.session_id == conversation.id,
-                AgentSessionEvent.type.in_(
-                    ["turn.started", JOURNAL_STEP, JOURNAL_SOURCE, "response.completed"]
+                or_(
+                    AgentSessionEvent.type.in_(
+                        ["turn.started", JOURNAL_STEP, JOURNAL_SOURCE, JOURNAL_REACH, JOURNAL_DRAFT]
+                    ),
+                    AgentSessionEvent.type.like("response.%"),
                 ),
             )
             .order_by(AgentSessionEvent.seq)
@@ -411,25 +477,49 @@ async def attach_to_messages(session: AsyncSession, conversation: Conversation) 
     ).all()
     turns: list[dict[str, Any]] = []
     current_turn: dict[str, Any] | None = None
+    responses = 0
     for type_, payload in rows:
         if type_ == "turn.started":
-            current_turn = {"steps": [], "sources": [], "text": None}
+            current_turn = {
+                "steps": [],
+                "sources": [],
+                "reach": None,
+                "decisions": [],
+                "text": None,
+                "response": None,
+            }
             turns.append(current_turn)
-        elif current_turn is None:
-            continue
-        elif type_ == JOURNAL_STEP:
+        elif type_ == JOURNAL_STEP and current_turn is not None:
             current_turn["steps"].append(AgentStep.model_validate(payload))
-        elif type_ == JOURNAL_SOURCE:
+        elif type_ == JOURNAL_SOURCE and current_turn is not None:
             current_turn["sources"].append(AgentSource.model_validate(payload))
-        else:
-            current_turn["text"] = str((payload or {}).get("text", ""))
-    answered = [t for t in turns if t["text"] is not None and (t["steps"] or t["sources"])]
+        elif type_ == JOURNAL_DRAFT and current_turn is not None:
+            current_turn["decisions"].append(AgentDecision.model_validate(payload))
+        elif type_ == JOURNAL_REACH and current_turn is not None:
+            current_turn["reach"] = AgentReach.model_validate(payload)
+        elif type_.startswith("response."):
+            responses += 1
+            if type_ == "response.completed" and current_turn is not None:
+                current_turn["text"] = str((payload or {}).get("text", ""))
+                current_turn["response"] = responses
+    answered = [t for t in turns if t["text"] is not None]
     position = 0
     for message in conversation.messages:
-        if message.role != "assistant" or position >= len(answered):
+        if message.role != "assistant":
             continue
-        turn = answered[position]
-        if message.content[:2000] == turn["text"]:
-            message.steps, message.sources = turn["steps"], turn["sources"]
-            position += 1
+        # A turn the person replaced (Retry, Edit last: S63-54) stays in the journal with no answer on screen:
+        # look forward for the turn whose text this is rather than stopping at the one that was cut.
+        found = next(
+            (i for i in range(position, len(answered)) if message.content[:2000] == answered[i]["text"]), None
+        )
+        if found is not None:
+            turn = answered[found]
+            message.steps, message.sources, message.response = (
+                turn["steps"],
+                turn["sources"],
+                turn["response"],
+            )
+            message.reach = turn["reach"]
+            message.decisions = turn["decisions"]
+            position = found + 1
     return conversation

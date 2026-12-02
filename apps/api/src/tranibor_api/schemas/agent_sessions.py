@@ -95,6 +95,10 @@ class AgentStep(Dto):
     label: str
     url: str | None = None
     state: Literal["started", "done", "failed"] = "done"
+    #: A step that could not read a source because the person has not connected her own account there
+    #: (S63-67): the connector, and the console page that starts the connection. Absent otherwise.
+    connector: str | None = None
+    connect_url: str | None = None
 
 
 class AgentSource(Dto):
@@ -106,6 +110,14 @@ class AgentSource(Dto):
     version: str | None = None
     url: str
     read_at: datetime
+
+
+class AgentDecision(Dto):
+    """A request the assistant left a draft for in this turn (S63-64, ADR 0163 amended): the console reads the
+    work item and shows the draft, labelled to review, under the decision bar. Ids only."""
+
+    work_item: str
+    request: str
 
 
 class AgentReach(Dto):
@@ -214,6 +226,14 @@ class ConversationMessage(Dto):
     #: What the assistant did to answer, and the sources it numbered (S63-52): on an answer only.
     steps: list[AgentStep] = Field(default_factory=list)
     sources: list[AgentSource] = Field(default_factory=list)
+    #: The answer's number for `POST …/feedback` (S63-54): its 1-based position among the conversation's
+    #: responses, which a replaced turn (Retry, Edit last) keeps counting. Null when it cannot be told.
+    response: int | None = None
+    #: What that turn read, counted by the server, for the line `Searched: 3 projects, 5 bases` (S63-54):
+    #: from the turn's `turn.reach` row, on an answer only; null when the turn read nothing or is unknown.
+    reach: AgentReach | None = None
+    #: The requests this answer left a draft for (S63-64): the console shows each under the decision bar.
+    decisions: list[AgentDecision] = Field(default_factory=list)
 
 
 class Conversation(ConversationSummary):
@@ -221,6 +241,9 @@ class Conversation(ConversationSummary):
 
     context: dict[str, Any] | None = None
     messages: list[ConversationMessage] = Field(default_factory=list)
+    #: Set while a turn holds the conversation, to the time its hold runs out (S63-54): a client that cannot
+    #: follow the turn here (another replica runs it) reads this conversation again until it is past.
+    turn_lease_until: datetime | None = None
 
 
 class ConversationPage(Dto):
@@ -238,6 +261,10 @@ class ConversationMessageCreate(Dto):
     #: Extra events a streamed turn sends (S63-52, ADR 0235): `step`, `source` and `proposal`. Without it the
     #: stream is what it always was.
     events: list[StreamedEvent] | None = None
+    #: Retry and Edit last (S63-54): the conversation is cut back to its last message of the person before the
+    #: turn, and `input` replaces it. The journal and the ledger keep the old turn. Refused with 409 while a
+    #: turn runs.
+    replace_last: bool = False
     #: Files of this discussion (`POST …/files`) the person attaches to the message: the turn is told each
     #: one's name, title and outline, never its bytes (S63-69, ADR 0237). Additive and optional.
     files: list[str] | None = Field(default=None, max_length=20)
@@ -257,6 +284,44 @@ class ConversationFile(Dto):
 
 class ConversationFileList(Dto):
     items: list[ConversationFile]
+
+
+class ConversationJobCreate(Dto):
+    """The Research switch (S63-77, ADR 0239): `task` is the house assistant's research task."""
+
+    task: Literal["research"] = "research"
+    question: str = Field(min_length=1, max_length=2000)
+    #: Ask the person to check the plan before anything is gathered (off by default).
+    check_plan: bool = False
+
+
+class ConversationJobCounts(Dto):
+    """Counts taken from the run's journal, no model call."""
+
+    steps: int
+    sources_read: int
+    searches: int
+
+
+class ConversationJob(Dto):
+    """One background job of a discussion: its work item's state and step, counts and elapsed time. Stop is
+    `POST /work-items/{id}/actions` `{stop}`, the person's own."""
+
+    id: str
+    key: str
+    task: str
+    state: str
+    status: Literal["running", "paused", "ended"]
+    step: str
+    counts: ConversationJobCounts
+    started_at: datetime
+    ended_at: datetime | None = None
+    elapsed_seconds: int
+    budget_usd: float | None = None
+
+
+class ConversationJobList(Dto):
+    items: list[ConversationJob]
 
 
 class ConversationFeedbackCreate(Dto):

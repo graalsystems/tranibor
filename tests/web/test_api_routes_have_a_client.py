@@ -117,8 +117,6 @@ NOT_CALLED_BY_A_CLIENT: dict[str, str] = {
 
 #: Paths whose console screen is a story still to come: that story removes its entries.
 NO_CLIENT_YET: dict[str, str] = {
-    "/me/conversations/{conversation_id}/events": "followed from another surface (ADR 0154 §4, G2): "
-    "`tranibor chat` (S67-09) and the editor extension (S68) are its clients; S67-08 serves it",
     "/orgs/{org}/security": "the organisation's re-authentication setting (ADR 0170, D5) is "
     "API-only in the core; the enterprise edition's console section writes it today",
     "/orgs/{org}/members/{email}/sessions/revocation": "ending a member's sessions (ADR 0170, D5) "

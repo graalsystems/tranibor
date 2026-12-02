@@ -458,7 +458,13 @@ def conversation_of(record: AgentSessionRecord) -> Conversation:
         for m in [*(record.archived_messages or []), *(record.messages or [])]
         if m.get("role") in ("user", "assistant") and m.get("content") and not is_quoted(m)
     ]
-    return Conversation(**summary_of(record).model_dump(), context=record.context, messages=said)
+    lease = aware(record.turn_lease_until)
+    return Conversation(
+        **summary_of(record).model_dump(),
+        context=record.context,
+        messages=said,
+        turn_lease_until=lease if lease is not None and lease > utcnow() else None,
+    )
 
 
 async def response_events(answer: AgentResponse) -> AsyncIterator[dict[str, str]]:
