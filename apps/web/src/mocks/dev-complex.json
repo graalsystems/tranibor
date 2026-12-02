@@ -1647,6 +1647,7 @@
    "agent": "triager",
    "role": "triage",
    "model": "profile:cheap",
+   "effort": null,
    "group": null,
    "user": null,
    "sla_hours": null,
@@ -1654,7 +1655,6 @@
    "image": null,
    "inputs": [],
    "output_types": {},
-   "writes_workspace": false,
    "writes_workspace": false
   },
   {
@@ -1680,6 +1680,7 @@
    "agent": "spec-writer",
    "role": "refine",
    "model": "profile:standard",
+   "effort": null,
    "group": null,
    "user": null,
    "sla_hours": null,
@@ -1689,7 +1690,6 @@
     "human_feedback"
    ],
    "output_types": {},
-   "writes_workspace": false,
    "writes_workspace": false
   },
   {
@@ -1712,6 +1712,7 @@
    "agent": null,
    "role": null,
    "model": null,
+   "effort": null,
    "group": "product-owners",
    "user": null,
    "sla_hours": 24,
@@ -1719,7 +1720,6 @@
    "image": null,
    "inputs": [],
    "output_types": {},
-   "writes_workspace": false,
    "writes_workspace": false
   },
   {
@@ -1744,6 +1744,7 @@
    "agent": "planner",
    "role": "plan",
    "model": "profile:standard",
+   "effort": null,
    "group": null,
    "user": null,
    "sla_hours": null,
@@ -1751,7 +1752,6 @@
    "image": null,
    "inputs": [],
    "output_types": {},
-   "writes_workspace": false,
    "writes_workspace": false
   },
   {
@@ -1793,6 +1793,7 @@
    "agent": "developer",
    "role": "implement",
    "model": "profile:standard",
+   "effort": null,
    "group": null,
    "user": null,
    "sla_hours": null,
@@ -1803,7 +1804,6 @@
     "human_feedback"
    ],
    "output_types": {},
-   "writes_workspace": true,
    "writes_workspace": true
   },
   {
@@ -1835,6 +1835,7 @@
    "agent": "tester",
    "role": "verify",
    "model": "profile:standard",
+   "effort": null,
    "group": null,
    "user": null,
    "sla_hours": null,
@@ -1842,7 +1843,6 @@
    "image": null,
    "inputs": [],
    "output_types": {},
-   "writes_workspace": false,
    "writes_workspace": false
   },
   {
@@ -1886,6 +1886,7 @@
    "agent": "docs-writer",
    "role": "document",
    "model": "profile:standard",
+   "effort": null,
    "group": null,
    "user": null,
    "sla_hours": null,
@@ -1895,7 +1896,6 @@
     "human_feedback"
    ],
    "output_types": {},
-   "writes_workspace": true,
    "writes_workspace": true
   },
   {
@@ -1928,6 +1928,7 @@
    "agent": "reviewer",
    "role": "review",
    "model": "profile:standard",
+   "effort": null,
    "group": null,
    "user": null,
    "sla_hours": null,
@@ -1935,7 +1936,6 @@
    "image": null,
    "inputs": [],
    "output_types": {},
-   "writes_workspace": false,
    "writes_workspace": false
   },
   {
@@ -1968,6 +1968,7 @@
    "agent": "security-reviewer",
    "role": "review",
    "model": "profile:standard",
+   "effort": null,
    "group": null,
    "user": null,
    "sla_hours": null,
@@ -1975,7 +1976,6 @@
    "image": null,
    "inputs": [],
    "output_types": {},
-   "writes_workspace": false,
    "writes_workspace": false
   },
   {
@@ -2013,6 +2013,7 @@
    "agent": "review-responder",
    "role": "address_review",
    "model": "profile:standard",
+   "effort": null,
    "group": null,
    "user": null,
    "sla_hours": null,
@@ -2024,7 +2025,6 @@
     "human_feedback"
    ],
    "output_types": {},
-   "writes_workspace": true,
    "writes_workspace": true
   },
   {
@@ -2049,6 +2049,7 @@
    "agent": "release-notes-writer",
    "role": "release_notes",
    "model": "profile:cheap",
+   "effort": null,
    "group": null,
    "user": null,
    "sla_hours": null,
@@ -2058,7 +2059,6 @@
     "docs_report"
    ],
    "output_types": {},
-   "writes_workspace": false,
    "writes_workspace": false
   },
   {
@@ -2081,6 +2081,7 @@
    "agent": null,
    "role": null,
    "model": null,
+   "effort": null,
    "group": null,
    "user": null,
    "sla_hours": null,
@@ -2088,7 +2089,6 @@
    "image": null,
    "inputs": [],
    "output_types": {},
-   "writes_workspace": false,
    "writes_workspace": false
   },
   {
@@ -2111,6 +2111,7 @@
    "agent": null,
    "role": null,
    "model": null,
+   "effort": null,
    "group": "maintainers",
    "user": null,
    "sla_hours": 24,
@@ -2118,7 +2119,6 @@
    "image": null,
    "inputs": [],
    "output_types": {},
-   "writes_workspace": false,
    "writes_workspace": false
   },
   {
@@ -2172,6 +2172,7 @@
    "agent": null,
    "role": null,
    "model": null,
+   "effort": null,
    "group": null,
    "user": null,
    "sla_hours": null,
@@ -2179,7 +2180,6 @@
    "image": null,
    "inputs": [],
    "output_types": {},
-   "writes_workspace": false,
    "writes_workspace": false
   },
   {
@@ -2215,6 +2215,7 @@
    "agent": "ci-fixer",
    "role": "fix_ci",
    "model": "profile:standard",
+   "effort": null,
    "group": null,
    "user": null,
    "sla_hours": null,
@@ -2222,7 +2223,6 @@
    "image": null,
    "inputs": [],
    "output_types": {},
-   "writes_workspace": true,
    "writes_workspace": true
   },
   {
@@ -2245,6 +2245,7 @@
    "agent": null,
    "role": null,
    "model": null,
+   "effort": null,
    "group": null,
    "user": null,
    "sla_hours": null,
@@ -2252,7 +2253,6 @@
    "image": null,
    "inputs": [],
    "output_types": {},
-   "writes_workspace": false,
    "writes_workspace": false
   },
   {
@@ -2275,6 +2275,7 @@
    "agent": null,
    "role": null,
    "model": null,
+   "effort": null,
    "group": null,
    "user": null,
    "sla_hours": null,
@@ -2282,7 +2283,6 @@
    "image": null,
    "inputs": [],
    "output_types": {},
-   "writes_workspace": false,
    "writes_workspace": false
   },
   {
@@ -2320,6 +2320,7 @@
    "agent": "prod-verifier",
    "role": "verify_prod",
    "model": "profile:standard",
+   "effort": null,
    "group": null,
    "user": null,
    "sla_hours": null,
@@ -2327,7 +2328,6 @@
    "image": null,
    "inputs": [],
    "output_types": {},
-   "writes_workspace": false,
    "writes_workspace": false
   },
   {
@@ -2350,6 +2350,7 @@
    "agent": null,
    "role": null,
    "model": null,
+   "effort": null,
    "group": "maintainers",
    "user": null,
    "sla_hours": 24,
@@ -2357,7 +2358,6 @@
    "image": null,
    "inputs": [],
    "output_types": {},
-   "writes_workspace": false,
    "writes_workspace": false
   }
  ]
