@@ -72,8 +72,10 @@ export const fr: Messages = {
   "ask.proposalReason": "Pourquoi vous refusez", // lang: fr-ok
   "ask.proposalRefused": "Refusé", // lang: fr-ok
   "ask.startedTitle": "Lancé depuis cette conversation", // lang: fr-ok
-  "ask.accountMissing": "Un compte n'est pas connecté", // lang: fr-ok
-  "ask.connectAccount": "Connectez votre compte {name}", // lang: fr-ok
+  "ask.connectTitle": "Connectez votre compte {name}", // lang: fr-ok
+  "ask.connectBody": "{name} n'a pas été lu pour cette réponse : votre propre compte n'y est pas connecté, et rien n'est lu sous une autre identité.", // lang: fr-ok
+  "ask.connectAction": "Connecter {name}", // lang: fr-ok
+  "ask.stepNotConnected": "Lecture de {name} impossible : votre compte n'est pas connecté", // lang: fr-ok
   "ask.conversation": "Conversation", // lang: fr-ok
   "ask.allConversations": "Toutes les conversations", // lang: fr-ok
   "ask.thisConversation": "cette conversation", // lang: fr-ok

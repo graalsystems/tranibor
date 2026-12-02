@@ -196,6 +196,8 @@ class TurnObserver:
     _steps: int = 0
     #: What the call being made was about (set by a tool that numbers its result), for its "done" label.
     named: str | None = None
+    #: `(connector, connect_url)` when the call being made answered `account_not_connected` (S63-67).
+    unconnected: tuple[str, str] | None = None
 
     def name_it(self, what: str) -> None:
         self.named = what
@@ -249,6 +251,7 @@ class TurnObserver:
         )
         token = _CURRENT.set(self)
         self.named = None
+        self.unconnected = None
         try:
             result = await call()
         except BaseException:
@@ -262,6 +265,21 @@ class TurnObserver:
             raise
         finally:
             _CURRENT.reset(token)
+        if self.unconnected is not None:
+            # The source was not read: the step says so, with where the person connects her account.
+            connector, connect_url = self.unconnected
+            await self._flush()
+            step = AgentStep(
+                id=step_id,
+                kind=started.kind,
+                label=f"Could not read {service_name(connector)}: your account is not connected",
+                state="failed",
+                connector=connector,
+                connect_url=connect_url,
+            )
+            await self._journal_step(step)
+            await self._send(STEP, step)
+            return result
         done = label_of(
             name, arguments, result, title=title, family=family, bases=self.bases, named=self.named
         )
@@ -309,6 +327,18 @@ _CURRENT: contextvars.ContextVar[TurnObserver | None] = contextvars.ContextVar("
 def current() -> TurnObserver | None:
     """The observer of the call being made, for a tool that has something to number or to say."""
     return _CURRENT.get()
+
+
+def service_name(connector: str) -> str:
+    """A connector's name in words: `microsoft-365` is `Microsoft 365`."""
+    return re.sub(r"[-_.]+", " ", connector).strip().title() or connector
+
+
+def note_unconnected(connector: str, connect_url: str) -> None:
+    """The call being made answered `account_not_connected`: its step will fail, plainly (S63-67)."""
+    observer = current()
+    if observer is not None:
+        observer.unconnected = (connector, connect_url)
 
 
 def note_proposal(action_id: str, summary: str) -> None:
