@@ -102,7 +102,7 @@ export default function McpCataloguePage() {
             {" "}
             {rich(t("assistants.mcp.governed"), {
               link: (
-                <Link href="/admin/connectors" className="underline">
+                <Link href="/connectors/installed" className="underline">
                   {t("assistants.mcp.governedLink")}
                 </Link>
               ),
@@ -456,7 +456,7 @@ function InstallForm({
     }
     onDone();
     router.push(
-      `/admin/connectors?name=${encodeURIComponent(created)}&discovery=${encodeURIComponent(summary)}`,
+      `/connectors/installed?name=${encodeURIComponent(created)}&discovery=${encodeURIComponent(summary)}`,
     );
   }
   return (

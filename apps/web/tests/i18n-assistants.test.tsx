@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import ConnectorCataloguePage from "@/app/library/connectors/page";
+import ConnectorCataloguePage from "@/app/connectors/types/page";
 import { AssistantWorkspace } from "@/components/assistants/assistant-workspace";
 import { InstallationStop } from "@/components/assistants/installation-stop";
 import { LOCALE_KEY, translate } from "@/lib/i18n";
@@ -17,7 +17,7 @@ import { connectorCatalogue } from "@/mocks/data";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
-  usePathname: () => "/library/connectors",
+  usePathname: () => "/connectors/types",
   useSearchParams: () => new URLSearchParams(""),
 }));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme" }) }));

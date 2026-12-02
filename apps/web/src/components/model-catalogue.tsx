@@ -194,7 +194,7 @@ export function ModelCataloguePanel() {
                 </span>{" "}
                 (<span className="font-mono">{data.gateway.type}</span>)
                 {t("partsB.modelCatalogue.ownGatewayAfter")}{" "}
-                <Link href="/admin/connectors">
+                <Link href="/connectors/installed">
                   {t("partsB.modelCatalogue.manageIt")}
                 </Link>
                 .
@@ -229,7 +229,7 @@ export function ModelCataloguePanel() {
               {own || data.gateway.source === "organisation" ? (
                 <>
                   {t("partsB.modelCatalogue.setInOrg")}{" "}
-                  <Link href="/admin/connectors">
+                  <Link href="/connectors/installed">
                     {t("partsB.modelCatalogue.installedConnectors")}
                   </Link>
                 </>
@@ -245,7 +245,7 @@ export function ModelCataloguePanel() {
           </dl>
           {!own && canEdit && (
             <p className="text-xs text-ink-muted">
-              <Link href="/admin/connectors?type=gateway/litellm#declare">
+              <Link href="/connectors/installed?type=gateway/litellm#declare">
                 {t("partsB.modelCatalogue.connectOwn")}
               </Link>{" "}
               {t("partsB.modelCatalogue.connectOwnDetail")}{" "}

@@ -1707,7 +1707,7 @@ function McpSection({
       {connectors.length === 0 && (
         <p className="text-xs text-ink-muted">
           {t("agents.builder.noConnector")}{" "}
-          <Link href="/library/mcp-servers" className="underline">
+          <Link href="/connectors/mcp-servers" className="underline">
             {t("agents.builder.theLibrary")}
           </Link>
           .

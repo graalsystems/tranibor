@@ -340,7 +340,7 @@ def item_mcp_gateway(f: Facts) -> list[ReadinessItem]:
     if f.mcp_gateway_mode is None:
         return []
     title = "MCP gateway"
-    fix = ReadinessFix(href="/admin/connectors", by="org_admin")
+    fix = ReadinessFix(href="/connectors/installed", by="org_admin")
     if f.mcp_gateway_mode == "required" and f.direct_mcp_connectors:
         names = ", ".join(f.direct_mcp_connectors)
         detail = (

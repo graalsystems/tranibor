@@ -24,13 +24,13 @@ shows where each kind is set, how to tell that it works, and what to do when it 
 - The address of the system, and a credential for it: a token, an App, a service account. Tranibor
   never needs a broad personal token.
 
-## Two levels, three pages
+## Two levels, one Connectors space
 
 | Page | What is there | Who |
 | :-- | :-- | :-- |
 | **Settings › Connections**, in a project | The project's delivery tools: the work tracker, the source code, CI pipelines, the deployment (CD), the agent runtime, the model gateway, memory; and **Notifications** | Project owner |
-| **Admin › Installed connectors** | The organisation's business systems and MCP servers: a directory, a device fleet, a document store, a web search, any MCP server, and which projects may use each | Organisation admin |
-| **Connector types**, in the library | The catalogue: every kind of system Tranibor can connect to, and what each one can do | Everyone |
+| **Connectors › Installed** | The organisation's business systems and MCP servers: a directory, a device fleet, a document store, a web search, any MCP server, and which projects may use each | Organisation admin |
+| **Connectors › Connector types** and **Connectors › MCP servers** | The catalogue: every kind of system Tranibor can connect to, and what each one can do | Everyone |
 
 A project needs only what its workflows use. A workflow that opens pull requests needs a source code
 connector; a release train needs a deployment connector; an HR workflow with no repository needs
@@ -87,7 +87,7 @@ notifies: a question waiting, a release departing, a finding of high severity.
 
 ## Declare an organisation connector
 
-1. Open **Admin › Installed connectors**.
+1. Open **Connectors › Installed**.
 2. Pick a type in **Add from the library**, or fill in **Declare a connector**: its **Name**, its
    **Type**, its **Secrets and settings**.
 3. Under **Available to**, choose **Every project** or **Selected projects**.

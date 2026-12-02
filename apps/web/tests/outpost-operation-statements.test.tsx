@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import OrgConnectorsPage from "@/app/admin/connectors/page";
+import OrgConnectorsPage from "@/app/connectors/installed/page";
 import { api, ApiError } from "@/lib/api";
 import { deliveryPatch, isOutpostWrite, statementRefusals } from "@/lib/outposts";
 import type { ConnectorOperation, OrgConnector } from "@/lib/types";
@@ -16,7 +16,7 @@ import { pageOf } from "./page";
  * for nothing else, sends them alone or with the policy that opens the write, and shows the API's refusals
  * as it gives them: its sentence, and its words on each statement it names.
  */
-vi.mock("next/navigation", () => ({ usePathname: () => "/admin/connectors", useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/connectors/installed", useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme" }) }));
 
 vi.mock("@/lib/api", async (importOriginal) => {

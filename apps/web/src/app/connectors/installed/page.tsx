@@ -16,6 +16,7 @@ import {
   useEgressGuard,
 } from "@/components/egress/egress-provider";
 import { Glossary } from "@/components/glossary";
+import { OrgPageHeader } from "@/components/org-page-header";
 import { OutpostConnectorFields } from "@/components/outposts/connector-fields";
 import {
   OperationStatements,
@@ -141,7 +142,7 @@ export default function OrgConnectorsPage() {
   ) : null;
   return (
     <div className="space-y-6">
-      <h1 className="text-xl font-semibold">{t("admin.connectors.title")}</h1>
+      <OrgPageHeader title={t("admin.connectors.title")} />
       <p className="max-w-3xl text-sm text-ink-muted">
         {t("admin.connectors.intro")}
       </p>
@@ -152,11 +153,11 @@ export default function OrgConnectorsPage() {
       >
         <strong>{t("admin.connectors.addFromLibrary")}</strong>
         <span className="text-ink-muted"> — </span>
-        <Link href="/library/mcp-servers" className="underline">
+        <Link href="/connectors/mcp-servers" className="underline">
           {t("admin.connectors.browseMcp")}
         </Link>
         <span className="text-ink-muted"> · </span>
-        <Link href="/library/connectors" className="underline">
+        <Link href="/connectors/types" className="underline">
           {t("admin.connectors.browseTypes")}
         </Link>
       </aside>
@@ -252,7 +253,7 @@ export default function OrgConnectorsPage() {
             <Empty
               title={t("admin.connectors.noMcpTitle")}
               action={
-                <Link href="/library/mcp-servers" className="text-sm underline">
+                <Link href="/connectors/mcp-servers" className="text-sm underline">
                   {t("admin.connectors.browseMcpLibrary")}
                 </Link>
               }
