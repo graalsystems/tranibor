@@ -1,34 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { MarkdownView } from "@/components/markdown-view";
-import { Alert, Badge, Card, ErrorNote, buttonClasses } from "@/components/ui";
-import { citationsOf, connectLinksOf, type ConnectLink } from "@/lib/assistants";
+import { Badge, Card, ErrorNote } from "@/components/ui";
+import { citationsOf, connectLinksOf, connectLinksOfSteps } from "@/lib/assistants";
 import type { Conversation, ConversationMessage } from "@/lib/assistants-api";
 import { useMessages } from "@/lib/i18n";
 import { Composer } from "./composer";
+import { ConnectCards, withoutLinks } from "./connect-card";
 import { CopyButton, EditButton, Feedback, RetryButton } from "./message-actions";
 import { ReachLine, SourceList } from "./source-list";
 import { StepList } from "./step-list";
 import { useAutoScroll } from "./use-auto-scroll";
 import { isHeld, useTurn } from "./use-turn";
 
-function ConnectLinks({ links }: { links: ConnectLink[] }) {
-  const { t } = useMessages();
-  if (links.length === 0) return null;
-  return (
-    <div className="space-y-1">
-      {links.map((link) => (
-        <Alert key={link.href} tone="warn" title={t("ask.accountMissing")}>
-          <Link href={link.href} className={buttonClasses("secondary", "sm")}>
-            {t("ask.connectAccount", { name: link.connector })}
-          </Link>
-        </Alert>
-      ))}
-    </div>
-  );
+/** The accounts an answer says it could not use: the steps that failed for it, then any link in its text. */
+function answerLinks(message: ConversationMessage) {
+  const fromSteps = connectLinksOfSteps(message.steps ?? []);
+  return [...fromSteps, ...withoutLinks(connectLinksOf(message.content), fromSteps)];
 }
 
 /** One answer: its steps, its text with numbered sources, the sources, its citations and its actions. */
@@ -64,7 +54,7 @@ function Answer({
           ))}
         </ul>
       )}
-      <ConnectLinks links={connectLinksOf(message.content)} />
+      <ConnectCards links={answerLinks(message)} />
       <div className="flex flex-wrap items-center gap-1">
         <CopyButton text={message.content} />
         {retry && <RetryButton onRetry={retry} />}
@@ -158,6 +148,7 @@ export function AskThread({ id, conversation }: { id: string; conversation: Conv
           <Card padding="sm" eyebrow={t("ask.assistant")}>
             <div className="space-y-2">
               <StepList steps={turn.steps} />
+              <ConnectCards links={connectLinksOfSteps(turn.steps)} />
               {turn.text ? (
                 <MarkdownView text={turn.text} sources={turn.sources} idPrefix="live-" sourceLabel={(n) => t("ask.sourceN", { n })} links="safe" />
               ) : (
@@ -169,7 +160,9 @@ export function AskThread({ id, conversation }: { id: string; conversation: Conv
           </Card>
         )}
       </div>
-      <ConnectLinks links={turn.missing} />
+      <ConnectCards
+        links={withoutLinks(turn.missing, lastAnswer >= 0 && !turn.replacing ? answerLinks(messages[lastAnswer]!) : [])}
+      />
       {turn.error && <ErrorNote>{turn.error}</ErrorNote>}
       <div ref={end} />
       <Composer
