@@ -32,10 +32,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
 import yaml
+from tranibor_core.agent_catalogue import IMAGE_OFFLINE
 from tranibor_core.plugins import MANIFEST, Plugin, PluginError, opened
-from tranibor_core.plugins.sources import Index, SourceError
+from tranibor_core.plugins.sources import Index, PluginsConfig, SourceError
 
-from ..config import Settings
+from ..config import Settings, get_settings
 from ..logging import get_logger
 
 if TYPE_CHECKING:
@@ -44,6 +45,9 @@ if TYPE_CHECKING:
 log = get_logger(__name__)
 
 OFFLINE = "offline"
+#: The plugins the image's bundled directory serves when the operator's `offline` source does not carry them
+#: (S63-86, S63-87): the house assistant, nothing else.
+BUNDLED_FALLBACK = frozenset({"ask"})
 _SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$")
 
 
@@ -88,6 +92,15 @@ class PluginSupply(Protocol):
         rather than when its kept copy expires, so that `latest` answers what it offers today. Never
         raises: a source that cannot be read is remembered as such, as `latest` would."""
         ...
+
+
+def bundled_config(settings: Settings | None = None) -> PluginsConfig | None:
+    """The image's plugin directory (`Settings.plugins_bundled`, else `IMAGE_OFFLINE`) as an offline source,
+    or `None` when the image has none. Read like any offline source: `plugins.lock`, digest and core range
+    apply."""
+    settings = settings or get_settings()
+    bundled = Path(settings.plugins_bundled) if settings.plugins_bundled else IMAGE_OFFLINE
+    return PluginsConfig(offline=bundled) if bundled.is_dir() else None
 
 
 def semver_key(version: str) -> tuple[int, int, int, int, str]:
@@ -225,12 +238,27 @@ class SourcesSupply:
     """The deployment's sources (`TRANIBOR_PLUGINS_CONFIG`, `TRANIBOR_PLUGINS_OFFLINE`) through
     `fetch_plugin`: a refusal is a `SourceError` naming the check."""
 
+    async def _bundled(self, source: str, name: str) -> PluginsConfig | None:
+        """The image's directory, when `name` is one it serves (`BUNDLED_FALLBACK`) and the operator's
+        `offline` source does not carry it (S63-87): an `ask` installed from the image records the source
+        `offline`, and its upgrades must find it where it was found. The operator's copy wins whenever it
+        exists."""
+        from .plugin_sources import plugins_config, read_index
+
+        if source != OFFLINE or name not in BUNDLED_FALLBACK:
+            return None
+        try:
+            config = plugins_config()
+            if name in (await read_index(config.source(source), config)).releases:
+                return None
+        except SourceError:
+            pass  # no offline source on this deployment, or none that can be read: the image's one serves
+        return bundled_config()
+
     @asynccontextmanager
     async def _obtain(self, source: str, name: str, version: str | None) -> AsyncIterator[Plugin]:
-        from .plugin_sources import fetch_plugin
-
-        async with fetch_plugin(source, name, version or "*") as fetched:
-            yield fetched.plugin
+        async with self._obtain_gated(source, name, version) as (plugin, _gate):
+            yield plugin
 
     def obtain(self, source: str, name: str, version: str | None) -> AbstractAsyncContextManager[Plugin]:
         return self._obtain(source, name, version)
@@ -241,7 +269,9 @@ class SourcesSupply:
     ) -> AsyncIterator[tuple[Plugin, PluginGate]]:
         from .plugin_sources import fetch_plugin
 
-        async with fetch_plugin(source, name, version or "*") as fetched:
+        async with fetch_plugin(
+            source, name, version or "*", config=await self._bundled(source, name)
+        ) as fetched:
             yield fetched.plugin, fetched.gate
 
     def obtain_gated(
@@ -258,7 +288,7 @@ class SourcesSupply:
         from .plugin_sources import plugins_config, read_index
 
         try:
-            config = plugins_config()
+            config = await self._bundled(source, name) or plugins_config()
             declared = config.source(source)
             if declared.offline:
                 index: Index | None = await read_index(declared, config)
@@ -430,6 +460,7 @@ def use_plugin_supply(supply: PluginSupply | None) -> None:
 
 
 __all__ = [
+    "BUNDLED_FALLBACK",
     "OFFLINE",
     "OfflineDirectory",
     "PluginNotFoundError",
@@ -437,6 +468,7 @@ __all__ = [
     "PluginVersionUnsupportedError",
     "SourceError",
     "SourcesSupply",
+    "bundled_config",
     "index_refresh_loop",
     "is_exact",
     "obtain_gated",

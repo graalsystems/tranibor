@@ -6,11 +6,20 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import StringConstraints
+from pydantic import Field, StringConstraints
 
 from .base import Dto
 
 ActionStatus = Literal["proposed", "confirmed", "executed", "refused", "expired", "governed"]
+
+
+class Phrase(Dto):
+    """A sentence the server wrote, as a stable key and its parameters (S63-87): the web renders it through
+    its own catalogue in the person's language; the English text next to it stays for the callers that read
+    only that. The parameters are names and values taken from the proposal, never translated."""
+
+    key: str
+    params: dict[str, str] = Field(default_factory=dict)
 
 
 class ActionLine(Dto):
@@ -18,6 +27,11 @@ class ActionLine(Dto):
 
     label: str
     value: str
+    #: The key of a label the server fixed ("Where"); `None` for a label made from a field's name.
+    label_key: str | None = None
+    #: The value as a phrase, when the server wrote it ("You", "A ticket is created in …"); `None` when the
+    #: value is the person's or the model's own words.
+    value_phrase: Phrase | None = None
 
 
 class ActionFormField(Dto):
@@ -52,6 +66,10 @@ class ActionPreview(Dto):
     lines: list[ActionLine]
     form: ActionForm | None = None
     warnings: list[str]
+    #: `title` and `warnings` as phrases (S63-87); `warning_phrases[i]` is `warnings[i]`. `title_phrase` is
+    #: `None` when the title is the proposal's own summary.
+    title_phrase: Phrase | None = None
+    warning_phrases: list[Phrase] = Field(default_factory=list)
     #: The proposal inherits the mark of a restricted knowledge base the discussion read.
     restricted: bool = False
 
@@ -61,6 +79,8 @@ class ActionReceipt(Dto):
 
     text: str
     href: str | None = None
+    #: `text` as a phrase (S63-87).
+    phrase: Phrase | None = None
 
 
 class ConversationAction(Dto):
@@ -69,6 +89,8 @@ class ConversationAction(Dto):
     need: str
     operation: str
     arguments: dict[str, Any]
+    #: What is proposed, in plain words. After a restricted read it ends with an English mark, which is what
+    #: an approver reads; `tainted_restricted` says it so the web can show the mark in the person's language.
     summary: str
     status: ActionStatus
     #: `write` (a write need's operation) or `launch` (the start of a project's workflow, ADR 0158).
@@ -88,6 +110,9 @@ class ConversationAction(Dto):
     #: Set once the action is executed.
     receipt: ActionReceipt | None = None
     created_at: datetime
+    #: Proposed after the discussion read restricted content (ADR 0238, S63-72): the web says so in the
+    #: person's language. `summary` keeps the English mark for the journal and for an approver.
+    tainted_restricted: bool = False
 
 
 class ConversationActionRefusal(Dto):

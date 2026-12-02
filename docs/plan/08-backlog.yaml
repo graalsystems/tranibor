@@ -5107,6 +5107,14 @@ stories:
     size: S
     depends_on: [S63-51]
     notes: "ADR 0236: ask_install looked for ask only in plugins_offline; a deployment with its own offline directory never got Ask. The image's bundled directory is the fallback for ask alone."
+  - id: S63-87
+    title: "fix(api): the Ask follow-ups found in review, server side"
+    stream: S63
+    sprint: 9
+    priority: 1
+    size: M
+    depends_on: [S63-47, S63-57, S63-65, S63-78, S63-85, S63-86]
+    notes: "Retry/Edit cuts the old exchange only once the new turn is admitted; the conversation's jobs are filtered in SQL; a work-item focus accepts org:KEY; the server-built texts carry stable keys and params (additive); an ask installed from the image is upgraded from the image. Web side: S63-88."
   - id: S64-00
     title: "docs(adr): ADRs 0141 and 0142, the S64 plan, the backlog stories"
     stream: S64

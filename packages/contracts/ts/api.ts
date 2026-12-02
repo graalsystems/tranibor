@@ -5302,6 +5302,16 @@ export type ConversationAction = {
   /** What was done, once the action is executed (S63-63). */
   receipt?: ActionReceipt | null;
   created_at: string;
+  /** Proposed after the discussion read restricted content (ADR 0238, S63-72): show the mark in the person's language. `summary` keeps its English mark. */
+  tainted_restricted?: boolean;
+};
+
+/** A sentence the server wrote, as a stable key and its parameters (S63-87): render it through the web's own catalogue; the English text next to it stays for callers that read only that. The parameters are names and values from the proposal, never translated. */
+export type Phrase = {
+  key: string;
+  params?: {
+    [key: string]: string;
+  };
 };
 
 /** A proposal in plain words (S63-63). */
@@ -5311,6 +5321,10 @@ export type ActionPreview = {
   /** The editable part, when the proposal has one; what the person changes is sent with the confirmation. */
   form?: ActionForm | null;
   warnings: Array<string>;
+  /** `title` as a phrase; null when the title is the proposal's own summary (S63-87). */
+  title_phrase?: Phrase | null;
+  /** `warnings` as phrases; `warning_phrases[i]` is `warnings[i]` (S63-87). */
+  warning_phrases?: Array<Phrase>;
   /** The proposal inherits the mark of a restricted knowledge base the discussion read. */
   restricted?: boolean;
 };
@@ -5318,6 +5332,10 @@ export type ActionPreview = {
 export type ActionLine = {
   label: string;
   value: string;
+  /** The key of a label the server fixed; null for a label made from a field's name (S63-87). */
+  label_key?: string | null;
+  /** The value as a phrase when the server wrote it; null when it is the person's or the model's own words (S63-87). */
+  value_phrase?: Phrase | null;
 };
 
 export type ActionForm = {
@@ -5343,6 +5361,8 @@ export type ActionReceipt = {
   text: string;
   /** A console path where to open it. */
   href?: string | null;
+  /** `text` as a phrase (S63-87). */
+  phrase?: Phrase | null;
 };
 
 /** What the person changed on a proposal's form before confirming it (S63-61). */

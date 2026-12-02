@@ -7,10 +7,13 @@ organisation that exists, and when an organisation is created. It is idempotent 
 (one PostgreSQL advisory lock per organisation):
 
 - the plugin comes from the operator's offline directory (`TRANIBOR_PLUGINS_OFFLINE`) when it carries `ask`,
-  else from the plugin directory baked in the image (`IMAGE_OFFLINE`, `Settings.plugins_bundled`), where
+  else from the plugin directory baked in the image (`bundled_config`: `IMAGE_OFFLINE`,
+  `Settings.plugins_bundled`), where
   the core ships it (S63-86: a deployment whose offline directory is its own, built from its own plugin list,
   still gets the house assistant). Either way under the same gate as any install, `plugins.lock` included;
-  no other bundled plugin is reachable through this path. An organisation that already has it (from the
+  no other bundled plugin is reachable through this path. The same fallback serves the supply's `latest` and
+  `obtain` for `ask` (`plugin_supply.SourcesSupply`, S63-87), so an upgrade of an `ask` that was installed
+  from the image (its source is `offline`) finds it there too. An organisation that already has it (from the
   chart's default plugins) keeps its copy;
 - the assistant is installed with the audience `["@members"]` (every person holding a role in the
   organisation, administrators included) and no owner group, and STARTED; when the deployment is regulated
@@ -28,16 +31,14 @@ from __future__ import annotations
 import hashlib
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 from tranibor_core import utcnow
-from tranibor_core.agent_catalogue import IMAGE_OFFLINE
 from tranibor_core.plugins import Plugin, PluginError
-from tranibor_core.plugins.sources import PluginsConfig, SourceError
+from tranibor_core.plugins.sources import SourceError
 
 from ..audit import record
 from ..config import Settings, get_settings
@@ -50,7 +51,13 @@ from . import assistants
 from . import plugin_installer as installer
 from .assistant_access import MEMBERS
 from .plugin_sources import assess_plugin, fetch_plugin
-from .plugin_supply import OFFLINE, PluginNotFoundError, PluginVersionUnsupportedError, plugin_supply
+from .plugin_supply import (
+    OFFLINE,
+    PluginNotFoundError,
+    PluginVersionUnsupportedError,
+    bundled_config,
+    plugin_supply,
+)
 
 log = get_logger(__name__)
 
@@ -79,11 +86,11 @@ async def _obtain(settings: Settings) -> AsyncIterator[Plugin | None]:
         async with supply.obtain(OFFLINE, PLUGIN, version) as plugin:
             yield plugin
         return
-    bundled = Path(settings.plugins_bundled) if settings.plugins_bundled else IMAGE_OFFLINE
-    if not bundled.is_dir():
+    bundled = bundled_config(settings)
+    if bundled is None:
         yield None
         return
-    async with fetch_plugin(OFFLINE, PLUGIN, "*", config=PluginsConfig(offline=bundled)) as fetched:
+    async with fetch_plugin(OFFLINE, PLUGIN, "*", config=bundled) as fetched:
         yield fetched.plugin
 
 

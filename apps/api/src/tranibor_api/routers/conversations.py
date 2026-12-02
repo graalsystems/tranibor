@@ -45,7 +45,7 @@ from ..services.conversation_scope import scope_filter
 from ..services.conversation_search import matching
 from ..services.conversation_signals import with_signals
 from ..services.conversation_steps import attach_to_messages
-from ..services.conversation_turns import cancel_turn, refuse_if_not_allowed, replace_last_turn
+from ..services.conversation_turns import cancel_turn, refuse_if_not_allowed, refuse_if_nothing_to_replace
 from ..services.conversations import (
     conversation_of,
     converse,
@@ -200,15 +200,17 @@ async def send_my_conversation_message(
     if body.replace_last:
         if is_running(conversation_id):
             raise conflict(f"a turn of conversation {conversation_id} is already running")
-        await replace_last_turn(session, record)
+        refuse_if_nothing_to_replace(record)  # the cut itself is made by the turn, once it is admitted
     if not body.stream and not body.detach:
-        return await with_signals(session, await converse(session, record, text))
+        return await with_signals(
+            session, await converse(session, record, text, replace_last=body.replace_last)
+        )
     # What a turn refuses first is refused before anything starts (409, not an event).
     refuse_if_not_allowed(record)
     if is_running(conversation_id):
         raise conflict(f"a turn of conversation {conversation_id} is already running")
     await release_connection(session)  # the turn reads the conversation from a session of its own
-    run = start_turn(principal, conversation_id, text, body.events)
+    run = start_turn(principal, conversation_id, text, body.events, replace_last=body.replace_last)
     if body.stream:
         return EventSourceResponse(_sent(run, detach=body.detach))
     return await _answered(run)
