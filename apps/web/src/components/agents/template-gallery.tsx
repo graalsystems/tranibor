@@ -54,7 +54,7 @@ function Group({ title, templates, onPick }: { title: string; templates: AgentTe
               <p className="text-xs text-ink-muted">{t.description}</p>
             </div>
             <div>
-              <Button size="sm" onClick={() => onPick(t)} aria-label={`Use the template ${t.display_name}`}>
+              <Button size="sm" onClick={() => onPick(t)} aria-label={`Use this template: ${t.display_name}`}>
                 Use this template
               </Button>
             </div>

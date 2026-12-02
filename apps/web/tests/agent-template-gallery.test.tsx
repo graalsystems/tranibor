@@ -31,7 +31,7 @@ function show(onPick = vi.fn()) {
 describe("template gallery", () => {
   it("a starter hands over its instructions", () => {
     const onPick = show();
-    fireEvent.click(screen.getByRole("button", { name: "Use the template Release notes writer" }));
+    fireEvent.click(screen.getByRole("button", { name: "Use this template: Release notes writer" }));
     const picked = onPick.mock.calls[0]?.[0];
     expect(picked.kind).toBe("starter");
     expect(picked.display_name).toBe("Release notes writer");
@@ -40,7 +40,7 @@ describe("template gallery", () => {
 
   it("a catalogue entry hands over its name and what it does, and installs nothing", async () => {
     const onPick = show();
-    fireEvent.click(await screen.findByRole("button", { name: "Use the template HR reviewer" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Use this template: HR reviewer" }));
     const picked = onPick.mock.calls[0]?.[0];
     expect(picked).toMatchObject({ kind: "catalogue", id: "reviewer-hr", description: "Reviews an offer letter." });
     await waitFor(() => expect(vi.mocked(api.agentCataloguePage)).toHaveBeenCalled());
