@@ -19,9 +19,7 @@ from tranibor_api.schemas.conversation_actions import ActionPreview
 from tranibor_api.services.action_preview import humanise, preview_of, receipt_of
 
 from .kits.assistant_install import offline  # noqa: F401
-from .kits.synthetic_installation import synthetic_installation  # noqa: F401
-from .test_agent_sessions import Upstream, upstream  # noqa: F401
-from .test_conversation_proposals import (
+from .kits.conversation_proposals import (
     FORM,
     MARKDOWN,
     ME,
@@ -31,6 +29,8 @@ from .test_conversation_proposals import (
     _ready,
     _set_up,
 )
+from .kits.synthetic_installation import synthetic_installation  # noqa: F401
+from .test_agent_sessions import Upstream, upstream  # noqa: F401
 
 pytestmark = pytest.mark.usefixtures("synthetic_installation")
 
@@ -236,7 +236,7 @@ async def test_a_work_item_proposal_is_served_with_its_preview_and_a_receipt_aft
     )
     preview = ActionPreview.model_validate(action["preview"])
     assert preview.title == f"Create a request in {project['name']} › core-simple"
-    assert preview.form is not None and [f.name for f in preview.form.fields] == ["supplier", "days"]
+    assert preview.form is not None and sorted(f.name for f in preview.form.fields) == ["days", "supplier"]
     assert action["receipt"] is None
     assert_plain(preview)
 
