@@ -2407,8 +2407,9 @@ An upload (Word, PowerPoint, Excel, PDF, HTML, markdown, text, and structured te
 background**, in a child process that sees none of the API's secrets and is stopped after
 `TRANIBOR_KNOWLEDGE_CONVERSION_TIMEOUT_S` (120 s). Headings, slide titles and tables are kept; a PDF
 gives its text without headings, and a scanned PDF fails (no OCR). A workbook gives one `## <sheet>`
-table per sheet (hidden sheets marked), with empty cells empty, numbers as the sheet shows them
-(percentages, thousands, dates), the cached value of each formula, and at most
+table per sheet (hidden sheets marked) and is titled by its core properties' title, else by its file's
+name (`tva-2025.xlsx` is `tva-2025`, never its first sheet's `Sheet1`), with empty cells empty,
+numbers as the sheet shows them (percentages, thousands, dates), the cached value of each formula, and at most
 `TRANIBOR_KNOWLEDGE_XLSX_ROWS_PER_SHEET` rows per sheet (2000), the rest counted (`… N more rows not
 shown`) and a document cut that way carries `warnings` (one sentence per cut sheet), shown in
 the console's document list and page, and counted in a source's last sync (`truncated`,
@@ -2486,9 +2487,11 @@ the selector) or on a global memory's page saves its active facts, one file per 
 `memory.export`). It works on the lexical memory only: Ecphoria cannot list one memory apart from the
 others, and the download is refused there (ADR 0174 point 7).
 
-A base served as an **index** is cut into contextual chunks (each prefixed by its document's title
-and heading path) and embedded through the gateway (`default_model_profiles["embed"]`, else
-`TRANIBOR_KNOWLEDGE_EMBEDDING_MODEL`, `platform/embed`; a deterministic fake under
+A base served as an **index** is cut into contextual chunks (each prefixed by its document's file
+name, title and heading path: `tva-2025.xlsx: tva-2025 > Sheet`; a table longer than a chunk is cut by
+rows, and every piece repeats its header row and separator line; chunks indexed before keep their old
+text, and their old embeddings, until the document is converted or the base reindexed) and embedded
+through the gateway (`default_model_profiles["embed"]`, else `TRANIBOR_KNOWLEDGE_EMBEDDING_MODEL`, `platform/embed`; a deterministic fake under
 `TRANIBOR_FAKES`). Agents search it with the sidecar's `knowledge_search` tool, which answers
 numbered citations — document, section, excerpt, document id — from the bases their run names, while
 those are served to its project. When an excerpt is not enough, `knowledge_read(knowledge_base,

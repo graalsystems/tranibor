@@ -18,6 +18,7 @@ from __future__ import annotations
 import math
 from collections import Counter
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any
 
 import httpx
@@ -122,8 +123,9 @@ async def index_in_session(session: AsyncSession, document_id: str, embedder: Em
     if okf.deprecated(markdown):
         return 0
     _, body = okf.split(markdown)
-    # Cutting a long document is CPU-bound: a worker process, not the API's event loop (S39-26).
-    chunks = await offload.run(chunk, body, document.title)
+    # Cutting a long document is CPU-bound: a worker process, not the API's event loop (S39-26). Each
+    # chunk's prefix names the document's file as well as its title (S88-17).
+    chunks = await offload.run(partial(chunk, filename=document.filename), body, document.title)
     if not chunks:
         return 0
     embedder = embedder if embedder is not None else get_embedder()
