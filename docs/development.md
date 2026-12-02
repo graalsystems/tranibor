@@ -48,6 +48,18 @@ Python package and on the fake it declares, with an optional seed
 ([plugins](plugins.md#on-a-laptop-a-server-in-the-apis-process), ADR 0218). It is refused unless the fakes are on
 and `TRANIBOR_ENV` is `dev` or `test`.
 
+A SQLite database named by `TRANIBOR_DATABASE_URL` survives an API restart; under the fakes the object
+store does not, nor does the secret store unless `TRANIBOR_SECRETS_KEKS` is set: both live in the API's
+memory. After a restart the secrets typed into a connector and the files handed to a work item are gone
+(type and hand them again, or delete the database file to start clean); a plugin server's own token is
+minted again at its next configuration or call (#2396).
+
+A workflow with a job step runs it in the image the step names, which must be declared in
+`TRANIBOR_JOB_IMAGES` (ADR 0056); the purchasing consultation's first step names `procurement`, so add
+`TRANIBOR_JOB_IMAGES='{"procurement": "<any reference>"}'` (the fakes pull no image; `compose.yaml` declares it).
+Without it the work item stops at once, "Stopped by an error", with the message "unknown job image
+procurement".
+
 ### A past for the demonstration: importing a history (ADR 0216)
 
 A demonstration is more convincing on a project that looks lived in: work items that went through their

@@ -78,11 +78,11 @@ audit says whether it was the draft's (`draft: same` or `changed`).
 ### Assistants (ADR 0139)
 
 An assistant installed for a group is reachable from the door by the people of that group (its audience), with
-`mcp:read` alone. On `/mcp`, `list_assistants`, `ask_assistant` and `get_conversation` are announced only to
+`mcp:read` alone. On `/mcp`, `list_assistants`, `ask_assistant`, `list_discussions` and `get_conversation` are announced only to
 someone in the audience of at least one ready assistant. `/mcp/assistants/<org>:<installation>` is one assistant
 as its own connector: tools `ask` and `get_conversation`, and the manifest's `surfaces.mcp.prompts` as MCP
 prompts (`prompts/list`, `prompts/get`, `{argument}` substituted in the message). Outside the audience, that
-path answers `404`. A conversation opened here is one of your `/me/conversations`, in your personal space.
+path answers `404`. A conversation opened here is one of your `/me/conversations`, in your personal space. `ask_assistant` takes `about` (S63-48: a work item's key or `org:project`) and the discussion keeps its token's restriction: a project-bound token stays in its project, a token without `mcp:write` proposes nothing. `list_discussions` (read only) lists your own.
 
 An answer is `{conversation_id, status, text, citations, pending_actions, missing_accounts}`. A turn longer than
 `TRANIBOR_MCP_ASSISTANT_WAIT_S` (25 s) answers `status: working` and goes on in the background; call
@@ -691,8 +691,12 @@ ADR 0093 and 0096); a project picks this tracker or the plugin's `tracker/plugin
 - **Limits, said plainly.** Built against a scripted instance; it runs against a live one (an Australia
   Personal Developer Instance) every night since 2026-11-30, by basic authentication and by OAuth client
   credentials, on incidents, changes and a request item ordered from the catalog
-  (`docs/runbooks/servicenow-nightly.md`); **the Business Rule's delivery to a deployment and a project
-  carried end to end on this tracker are not proven by a test yet**. Knowledge articles, configuration items, similar
+  (`docs/runbooks/servicenow-nightly.md`). In production, by hand and not by a test: the Business Rule's
+  delivery answered `202`, a replay was a duplicate, a wrong secret `401`, and with the rule off the poll
+  opened the incident within a minute; a project took an incident through the rule, its agent worked, and the
+  incident carried the status work note, `In Progress` and the approval request (work notes only, `priority`
+  untouched). **Not proven**: an approval and a resolution written by a workflow's end on a live instance (a
+  workflow written for a generic board needs a release with #2538), and any of this by a test. Knowledge articles, configuration items, similar
   incidents and a reply the caller reads are not part of it: they stay the plugin's governed tools.
 
 ## Your organisation's MCP gateway (ADR 0105)

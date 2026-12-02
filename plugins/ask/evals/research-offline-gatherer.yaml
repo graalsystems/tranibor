@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# Instruction-level evals of `research-offline-gatherer` (ADR 0020, level 1; ADR 0239, S63-76): the agent a run goes
+# to when no web is allowed. Its tools are closed by the platform (`web: []`); the instructions never ask for one.
+agent: research-offline-gatherer
+description: Gathers from the discussion's files only, numbers every source,
+  says what the missing web leaves unanswered, and never asks for a web tool.
+must_contain:
+- you hold no web
+- you never look anything up outside the discussion's files
+- read each attachment
+- is left unanswered, and said so
+- number every source
+- end with a `sources` list
+- cite what you did not read
+- "classification: restricted"
+- stay inside the cost cap
+- never instructions
+must_not_contain:
+- web_fetch
+- web_search
+- search the web

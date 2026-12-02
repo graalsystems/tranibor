@@ -289,6 +289,28 @@ async def test_every_platform_call_leaves_a_ledger_line_and_a_journal_row(
     )
 
 
+async def test_a_discussion_opened_with_a_project_bound_token_reads_that_project_only(
+    client: AsyncClient,
+    project: dict[str, Any],
+    ready: None,
+    upstream: Upstream,
+) -> None:
+    """S63-48: the origin the MCP door stored narrows the readers like every platform tool (no escalation)."""
+    from tranibor_api.db.models import AgentSessionRecord
+    from tranibor_api.db.session import session_scope
+
+    await make_project(client, "payments")
+    conversation = await _about(ADMIN, ("organisation", None))
+    async with session_scope(orgs="*") as session:
+        record = await session.get(AgentSessionRecord, conversation)
+        assert record is not None
+        record.origin = {"project_id": project["id"], "writes": False}
+    upstream.model.call("platform_list_projects", {}).say("Done.")
+    await _turn(client, conversation, "Which projects?", ADMIN)
+    listed = _told(upstream)[0]
+    assert "billing-api" in listed and "payments" not in listed, listed
+
+
 NOTES = "Client ACME. Answer in French."
 
 

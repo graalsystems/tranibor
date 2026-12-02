@@ -24,6 +24,40 @@ from ..schemas.assistants import ConversationScope
 ORGANISATION = "organisation"
 
 
+def scope_from_about(about: str) -> ConversationScope:
+    """`ConversationScope` of an `about` as a person writes it (the CLI's `--about`, the MCP door's `about`):
+    `org:project` (or `org/project`) names a project, anything else a work item by its key or its id."""
+    text = about.strip()
+    if not text:
+        raise unprocessable("`about` is empty: a work item's key (REC-12) or `org:project`")
+    org, sep, project = text.replace("/", ":", 1).partition(":")
+    if sep:
+        if not org or not project:
+            raise unprocessable(f"`about` `{text}`: a project is `org:project`")
+        return ConversationScope(kind="project", ref=f"{org}:{project}")
+    return ConversationScope(kind="work_item", ref=text)
+
+
+async def within_project(session: AsyncSession, kind: str, ref: str | None, project_id: str) -> bool:
+    """Whether a resolved scope (`resolve_scope`'s result) lies in the project: the project itself, or one of
+    its work items. What a project-bound token may open a discussion about."""
+    if kind == "project":
+        return ref == project_id
+    if kind == "work_item":
+        item = await session.get(WorkItem, ref) if ref else None
+        return item is not None and item.project_id == project_id
+    return False
+
+
+def in_project(project_id: str) -> ColumnElement[bool]:
+    """The condition on a discussion's scope for the ones about `project_id` or one of its work items."""
+    return or_(
+        (AgentSessionRecord.scope_kind == "project") & (AgentSessionRecord.scope_ref == project_id),
+        (AgentSessionRecord.scope_kind == "work_item")
+        & AgentSessionRecord.scope_ref.in_(select(WorkItem.id).where(WorkItem.project_id == project_id)),
+    )
+
+
 async def resolve_scope(
     session: AsyncSession, principal: Principal, organisation: Organization, scope: ConversationScope | None
 ) -> tuple[str, str | None]:

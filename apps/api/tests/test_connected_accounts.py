@@ -268,6 +268,50 @@ async def test_the_rest_turn_names_the_account_to_connect_when_a_tool_answers_no
     assert _calls(source) == [], "nothing reached the source"
 
 
+async def test_a_tool_of_an_account_not_connected_shows_a_failed_step_with_where_to_connect(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,
+    source: Any,
+    provider: FakeOAuthProvider,
+) -> None:
+    """S63-67: the step of a source that was not read is `failed`, in plain words, and carries the connector
+    and the connect URL, on the stream and again on `GET /me/conversations/{id}` after the turn."""
+    from tranibor_api.config import get_settings
+
+    from .kits.conversation_steps import events_of
+    from .kits.conversations import ME as CONVERSATIONS
+    from .kits.conversations import _open
+
+    await _declare(client)
+    await _agent(
+        client,
+        mcp_servers=[{"connector": "fournisseur", "tools": ["suivi_*"], "identity": "user_consent"}],
+    )
+    conversation = await _open("northwind", admin)
+    url = f"{get_settings().public_url.rstrip('/')}/me/connected-accounts/fournisseur/connect?org=northwind"
+
+    upstream.model.call("fournisseur__suivi_commande", {"numero": "42"}).say("I could not read it.")
+    streamed = await client.post(
+        f"{CONVERSATIONS}/{conversation}/messages",
+        json={"input": "Where is order 42?", "stream": True, "events": ["steps"]},
+    )
+    steps = [e[2] for e in events_of(streamed.text) if e[1] == "step"]
+    assert [s["state"] for s in steps] == ["started", "failed"]
+    failed = steps[1]
+    assert failed["label"] == "Could not read Fournisseur: your account is not connected"
+    assert failed["connector"] == "fournisseur" and failed["connect_url"] == url
+    assert steps[0].get("connect_url") is None, "only the failed step names where to connect"
+
+    kept = (await client.get(f"{CONVERSATIONS}/{conversation}")).json()
+    answered = [m for m in kept["messages"] if m["role"] == "assistant"][-1]
+    assert [(s["state"], s["connector"], s["connect_url"]) for s in answered["steps"]] == [
+        ("failed", "fournisseur", url)
+    ]
+    assert _calls(source) == [], "nothing reached the source"
+
+
 async def test_a_refresh_token_the_source_rotates_is_sealed_again(
     client: AsyncClient,
     project: dict[str, Any],

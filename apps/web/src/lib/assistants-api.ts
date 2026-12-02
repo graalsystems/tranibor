@@ -6,10 +6,12 @@
  */
 import type {
   AgentProposal,
+  AgentReach,
   AgentSource,
   AgentStep,
   Assistant,
   AssistantBind,
+  AssistantDefaults,
   AssistantKnowledgeBind,
   AssistantInstall,
   AssistantLaunchBind,
@@ -24,6 +26,9 @@ import type {
   ConversationAction,
   ConversationActionList,
   ConversationFileList,
+  ConversationJob,
+  ConversationJobCreate,
+  ConversationJobList,
   ConversationActionRefusal,
   ConversationCandidate,
   ConversationCandidatePage,
@@ -59,6 +64,9 @@ import type {
 import { API_BASE, ApiError, problemOf, request } from "./api";
 
 export type {
+  AgentReach,
+  AgentSource,
+  AgentStep,
   Assistant,
   AssistantBinding,
   AssistantLaunch,
@@ -82,6 +90,7 @@ export type {
   MemoryProfileVersion,
   MemorySpace,
   MyAssistant,
+  AssistantDefaults,
   PluginAssistant,
   SubjectErasure,
   TaskEventLine,
@@ -105,7 +114,7 @@ const post = (body?: unknown): RequestInit => ({
 /** What the streamed turn tells its reader. */
 export interface TurnHandlers {
   onDelta: (text: string) => void;
-  onDone: (answer: { status: string; output_text?: string; missing_accounts?: MissingAccount[] }) => void;
+  onDone: (answer: { status: string; output_text?: string; missing_accounts?: MissingAccount[]; reach?: AgentReach }) => void;
   onError: (message: string) => void;
   /** Asking for these is the opt-in: the server sends `step`, `source` and `proposal` events only then. */
   onStep?: (step: AgentStep) => void;
@@ -180,14 +189,38 @@ export async function streamTurn(
   input: string,
   handlers: TurnHandlers,
   signal?: AbortSignal,
+  options: { replaceLast?: boolean } = {},
 ): Promise<void> {
   const response = await fetch(`${API_BASE}/me/conversations/${enc(conversationId)}/messages`, {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-    body: JSON.stringify({ input, stream: true, ...(eventsAsked(handlers).length ? { events: eventsAsked(handlers) } : {}) }),
+    body: JSON.stringify({
+      input,
+      stream: true,
+      ...(eventsAsked(handlers).length ? { events: eventsAsked(handlers) } : {}),
+      // Retry and Edit last (S63-54): the last exchange is replaced, not added to.
+      ...(options.replaceLast ? { replace_last: true } : {}),
+    }),
     signal,
   });
+  await readEvents(response, handlers);
+}
+
+/**
+ * Follows the turn of a conversation that this page did not start (`GET .../events`). A 409 means the turn
+ * runs on another replica and cannot be followed: the caller reads the conversation again instead.
+ */
+export async function followTurn(conversationId: string, handlers: TurnHandlers, signal?: AbortSignal): Promise<void> {
+  const response = await fetch(`${API_BASE}/me/conversations/${enc(conversationId)}/events`, {
+    credentials: "include",
+    headers: { Accept: "text/event-stream" },
+    signal,
+  });
+  await readEvents(response, handlers);
+}
+
+async function readEvents(response: Response, handlers: TurnHandlers): Promise<void> {
   if (!response.ok) {
     throw new ApiError(response.status, await problemOf(response));
   }
@@ -238,6 +271,11 @@ export const assistantsApi = {
   },
   deleteConversationFile: (id: string, file: string) =>
     request<void>(`/me/conversations/${enc(id)}/files/${enc(file)}`, { method: "DELETE" }),
+  /** The Research switch (S63-77, ADR 0239): starts the research run, the person's own session only. */
+  startConversationJob: (id: string, body: ConversationJobCreate) =>
+    request<ConversationJob>(`/me/conversations/${enc(id)}/jobs`, post(body)),
+  /** The discussion's jobs: state, step label, counts from the run's events, elapsed time (no model call). */
+  conversationJobs: (id: string) => request<ConversationJobList>(`/me/conversations/${enc(id)}/jobs`),
   confirmAction: (id: string, action: string) =>
     request<ConversationAction>(`/me/conversations/${enc(id)}/actions/${enc(action)}/confirm`, post()),
   /** A refusal says why (ADR 0154 §7): the reason is kept on the action and in the audit log. */
@@ -248,6 +286,9 @@ export const assistantsApi = {
     ),
   feedback: (org: string, session: string, body: ConversationFeedbackCreate) =>
     request<ConversationFeedback>(`/orgs/${enc(org)}/agent-sessions/${enc(session)}/feedback`, post(body)),
+  /** A thumb on one answer of a conversation (S63-54); `response` is `messages[].response`. */
+  conversationFeedback: (id: string, body: ConversationFeedbackCreate) =>
+    request<ConversationFeedback>(`/me/conversations/${enc(id)}/feedback`, post(body)),
   // Memory.
   memory: (org: string, slug: string, space: string, subject?: string) =>
     subject
@@ -309,6 +350,10 @@ export const assistantsApi = {
   // The owners.
   pluginAssistants: (org: string, plugin: string) =>
     request<PluginAssistantList>(`/orgs/${enc(org)}/plugins/${enc(plugin)}/assistants`),
+  // Which assistant answers a discussion about everything, a project or a work item (ADR 0230).
+  defaults: (org: string) => request<AssistantDefaults>(`/orgs/${enc(org)}/assistant-defaults`),
+  setDefaults: (org: string, body: AssistantDefaults) =>
+    request<AssistantDefaults>(`/orgs/${enc(org)}/assistant-defaults`, { method: "PUT", body: JSON.stringify(body) }),
   installations: (org: string) => request<AssistantList>(`/orgs/${enc(org)}/assistants`),
   installation: (org: string, slug: string) => request<Assistant>(`/orgs/${enc(org)}/assistants/${enc(slug)}`),
   install: (org: string, body: AssistantInstall) =>
