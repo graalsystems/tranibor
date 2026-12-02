@@ -10,6 +10,10 @@ import { useComposerFiles, type TicketTarget } from "./use-composer-files";
 /** The tallest the box grows before it scrolls inside, in pixels. */
 export const COMPOSER_MAX_PX = 240;
 
+function carriesFiles(data: DataTransfer | null): boolean {
+  return !!data && Array.from(data.types ?? []).includes("Files");
+}
+
 /**
  * The box a person writes in. Enter sends, Shift+Enter starts a new line (and Enter while an input method is
  * composing, or on an empty box, does nothing). The box grows with what is written, up to `COMPOSER_MAX_PX`,
@@ -84,13 +88,22 @@ export function Composer({
     <form
       className={`${sticky ? "sticky bottom-0 space-y-2 bg-surface pb-2 pt-2" : "space-y-2"}${dragging ? " rounded-control outline-dashed outline-2 outline-line" : ""}`}
       data-testid="composer"
-      onDragOver={files ? (event) => { event.preventDefault(); setDragging(true); } : undefined}
+      onDragOver={
+        files
+          ? (event) => {
+              if (!carriesFiles(event.dataTransfer)) return;
+              event.preventDefault();
+              setDragging(true);
+            }
+          : undefined
+      }
       onDragLeave={files ? () => setDragging(false) : undefined}
       onDrop={
         files
           ? (event) => {
-              event.preventDefault();
               setDragging(false);
+              if (!carriesFiles(event.dataTransfer)) return;
+              event.preventDefault();
               dropped(event.dataTransfer.files);
             }
           : undefined
@@ -110,7 +123,7 @@ export function Composer({
         onPaste={
           files
             ? (event) => {
-                if (event.clipboardData.files.length > 0) {
+                if (event.clipboardData.files.length > 0 && !event.clipboardData.getData("text/plain")) {
                   event.preventDefault();
                   dropped(event.clipboardData.files);
                 }

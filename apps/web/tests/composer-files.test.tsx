@@ -41,7 +41,7 @@ const stored = (id: string, name: string) => ({ id, filename: name, size: 10, cr
 function wrap(ui: React.ReactNode) {
   return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
 }
-const drop = (...files: File[]) => fireEvent.drop(screen.getByTestId("composer"), { dataTransfer: { files } });
+const drop = (...files: File[]) => fireEvent.drop(screen.getByTestId("composer"), { dataTransfer: { files, types: ["Files"] } });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -134,11 +134,29 @@ describe("file chips", () => {
   it("accept a paste and the attach button", async () => {
     mocks.uploadConversationFile.mockImplementation(async (_id: string, f: File) => stored(`id-${f.name}`, f.name));
     wrap(<Composer onSend={vi.fn()} files={{ conversation: "c1", ticket: null }} />);
-    fireEvent.paste(screen.getByLabelText("Message"), { clipboardData: { files: [file("notes.md")] } });
+    fireEvent.paste(screen.getByLabelText("Message"), { clipboardData: { files: [file("notes.md")], getData: () => "" } });
     expect(await screen.findByText("notes.md")).toBeInTheDocument();
     fireEvent.change(screen.getByTestId("composer-file-input"), { target: { files: [file("plan.docx")] } });
     expect(await screen.findByText("plan.docx")).toBeInTheDocument();
     expect(mocks.uploadConversationFile).toHaveBeenCalledTimes(2);
+  });
+
+  it("leave a paste of text plus an image to the text (spreadsheet cells, rich text)", () => {
+    wrap(<Composer onSend={vi.fn()} files={{ conversation: "c1", ticket: null }} />);
+    const clipboardData = { files: [file("cells.png")], types: ["text/plain", "Files"], getData: () => "a\tb" };
+    const notCancelled = fireEvent.paste(screen.getByLabelText("Message"), { clipboardData });
+    expect(notCancelled).toBe(true);
+    expect(mocks.uploadConversationFile).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("leave a drop of selected text to the browser", () => {
+    wrap(<Composer onSend={vi.fn()} files={{ conversation: "c1", ticket: null }} />);
+    const form = screen.getByTestId("composer");
+    const data = { files: [], types: ["text/plain"], getData: () => "hello" };
+    expect(fireEvent.dragOver(form, { dataTransfer: data })).toBe(true);
+    expect(fireEvent.drop(form, { dataTransfer: data })).toBe(true);
+    expect(mocks.uploadConversationFile).not.toHaveBeenCalled();
   });
 
   it("are not offered by a box that has no discussion (editing the last question)", () => {
