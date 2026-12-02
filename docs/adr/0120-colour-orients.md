@@ -4,7 +4,9 @@
   as with ours; the product is already complex, the console must make it simple")
 - **Concerns**: `apps/web/src/styles/theme.css`, `apps/web/src/app/globals.css`, `components/ui.tsx`,
   `lib/workflow-hue.ts`; amends [ADR 0043](0043-the-console-s-look.md) §2 and
-  [ADR 0048](0048-the-console-owns-its-primitives.md) §2; keeps the contrast budget of ADR 0043 §3
+  [ADR 0048](0048-the-console-owns-its-primitives.md) §2; keeps the contrast budget of ADR 0043 §3;
+  **amended by [ADR 0259](0259-the-console-s-navigation-is-tiles-with-one-accent-and-providers-show-their-marks.md)**:
+  a section of the navigation no longer has a hue (the palette stays for content)
 
 ## Context
 
