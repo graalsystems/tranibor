@@ -5,6 +5,8 @@ import { GeistSans } from "geist/font/sans";
 import { headers } from "next/headers";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { AskPanelProvider } from "@/components/ask/ask-panel";
+import { AskPanelHost } from "@/components/ask/ask-panel-host";
 import { OrganisationTheme, ServedThemeProvider, THEME_STYLE_ID } from "@/components/served-theme";
 import { Container, Wordmark } from "@/components/ui";
 import { EditionFooterLine, FooterText } from "@/components/edition";
@@ -64,7 +66,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
                 {children}
               </main>
             ) : (
-              <>
+              <AskPanelProvider>
             {/* Nine tab stops separated the top of the page from its content (S23-05, WCAG 2.4.1). */}
             <a
               href="#content"
@@ -76,7 +78,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
                 rail) and the page on the right; below that, a single column. */}
             <div className="min-h-screen xl:grid xl:grid-cols-[240px_minmax(0,1fr)] xl:rail:grid-cols-[52px_minmax(0,1fr)]">
               <Sidebar />
-              <div className="flex min-h-screen min-w-0 flex-col">
+              {/* The Ask panel (S63-56) publishes its width; the page makes room for it instead of sitting under it. */}
+              <div className="tranibor-pad-for-panel flex min-h-screen min-w-0 flex-col">
                 {/* 48 px, border included: its rule continues the brand's, in the sidebar. */}
                 <header data-top-bar className="sticky top-0 z-20 h-12 border-b border-line bg-surface/95 backdrop-blur-sm">
                   <Container size="wide" className="flex h-full items-center gap-4 sm:gap-8">
@@ -106,7 +109,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
                 </footer>
               </div>
             </div>
-              </>
+            {/* Mounted once, here: it keeps its discussion while the person moves from page to page. */}
+            <AskPanelHost />
+              </AskPanelProvider>
             )}
           </Providers>
         </ServedThemeProvider>
