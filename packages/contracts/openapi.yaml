@@ -7183,6 +7183,18 @@ paths:
         content: { application/json: { schema: { type: object, required: [paths, justification], properties: { paths: { type: array, items: { type: string } }, justification: { type: string } } } } }
       responses:
         "200": { description: Decision, content: { application/json: { schema: { $ref: "#/components/schemas/ScopeChangeDecision" } } } }
+  /internal/runs/{id}/capability:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [internal]
+      security: [{ runToken: [] }]
+      operationId: postRunCapability
+      description: An agent asks for a capability it lacks (ADR 0256). Granted for the run, pending (a person decides) or refused; a path is a scope change.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CapabilityRequest" } } }
+      responses:
+        "200": { description: Decision, content: { application/json: { schema: { $ref: "#/components/schemas/CapabilityDecision" } } } }
   /internal/runs/{id}/question:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     post:
