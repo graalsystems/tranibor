@@ -171,7 +171,8 @@ RUN set -eux; \
     tar xjf goose.tar.bz2 -C /usr/local/bin ./goose; \
     rm goose.tar.bz2; \
     chmod 0755 /usr/local/bin/goose; \
-    test "$(HOME=/tmp goose --version </dev/null)" = "$(version goose)"
+    # `goose --version` prints the version after a blank (` 1.9.0`): compare its last word only.
+    test "$(HOME=/tmp goose --version </dev/null | awk '{print $NF}')" = "$(version goose)"
 
 # opencode installs `@opencode-ai/plugin` from npm into each of its config directories at start, and
 # the per-run egress proxy refuses `registry.npmjs.org` (S40-25b). It skips the install when the
