@@ -4,6 +4,8 @@
  * `tranibor_core.network.validate_pattern`, so a typo is flagged before the request; the server stays
  * the judge), the organisation's ceiling section, and the sentences that say what an agent may reach.
  */
+import { counted } from "./counted";
+import { tl, type MessageKey } from "./i18n";
 import type { AgentNetwork } from "./types";
 
 /** The organisation's `network` ceiling section (the ceiling itself is an open object in the contract). */
@@ -22,19 +24,26 @@ const LABEL = /^[a-z0-9_-]+$/;
 /** The normalised pattern, or why it is refused. */
 export function validatePattern(raw: string): { ok: true; value: string } | { ok: false; reason: string } {
   const value = raw.trim().toLowerCase().replace(/\.$/, "");
-  if (!value) return { ok: false, reason: "a host pattern cannot be empty" };
+  if (!value) return { ok: false, reason: tl("lib.network.empty") };
   if (value === "*") return { ok: true, value };
-  for (const [bad, why] of [["://", "a scheme"], ["/", "a path"], ["@", "user-info"], [":", "a port"], [" ", "a space"]] as const) {
-    if (value.includes(bad)) return { ok: false, reason: `\`${raw}\` is not a host pattern: it carries ${why}` };
+  const carried: [string, MessageKey][] = [
+    ["://", "lib.network.carries.scheme"],
+    ["/", "lib.network.carries.path"],
+    ["@", "lib.network.carries.userInfo"],
+    [":", "lib.network.carries.port"],
+    [" ", "lib.network.carries.space"],
+  ];
+  for (const [bad, why] of carried) {
+    if (value.includes(bad)) return { ok: false, reason: tl("lib.network.notAPattern", { raw, why: tl(why) }) };
   }
-  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(value) || value.includes("[")) return { ok: false, reason: `\`${raw}\` is an IP address: write the host name` };
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(value) || value.includes("[")) return { ok: false, reason: tl("lib.network.ipAddress", { raw }) };
   const body = value.startsWith("*.") ? value.slice(2) : value;
-  if (body.includes("*")) return { ok: false, reason: `\`${raw}\`: \`*\` is only allowed alone or as a leading \`*.\`` };
+  if (body.includes("*")) return { ok: false, reason: tl("lib.network.star", { raw }) };
   const labels = body.split(".");
-  if (value.startsWith("*.") && labels.length < 2) return { ok: false, reason: `\`${raw}\`: \`*.\` needs a domain with at least two labels after it` };
+  if (value.startsWith("*.") && labels.length < 2) return { ok: false, reason: tl("lib.network.twoLabels", { raw }) };
   for (const label of labels) {
-    if (!label) return { ok: false, reason: `\`${raw}\` has an empty label` };
-    if (!LABEL.test(label)) return { ok: false, reason: `\`${raw}\` has a character a host name cannot carry` };
+    if (!label) return { ok: false, reason: tl("lib.network.emptyLabel", { raw }) };
+    if (!LABEL.test(label)) return { ok: false, reason: tl("lib.network.badCharacter", { raw }) };
   }
   return { ok: true, value };
 }
@@ -78,9 +87,9 @@ export function flaggedByCeiling(domains: string[], ceiling: CeilingNetwork | nu
     const checked = validatePattern(host);
     if (!checked.ok) continue;
     const denied = (ceiling.deny_domains ?? []).find((d) => patternWithin(checked.value, d) || hostMatches(checked.value.replace(/^\*\./, ""), d));
-    if (denied) out.push({ host, reason: `denied by the organisation (${denied})` });
+    if (denied) out.push({ host, reason: tl("lib.network.denied", { pattern: denied }) });
     else if (ceiling.allow_domains != null && !ceiling.allow_domains.some((a) => patternWithin(checked.value, a)))
-      out.push({ host, reason: "outside the organisation's allowed hosts" });
+      out.push({ host, reason: tl("lib.network.outsideAllowed") });
   }
   return out;
 }
@@ -101,10 +110,15 @@ export function isDefaultNetwork(network: AgentNetwork | undefined): boolean {
 /** One line: what the agent may reach. */
 export function networkSummary(network: AgentNetwork | undefined): string {
   const mode = networkMode(network);
-  const hosts = mode === "project" ? "the project's hosts" : mode === "none" ? "no internet" : `${network!.domains!.length} host${network!.domains!.length === 1 ? "" : "s"}`;
+  const hosts =
+    mode === "project"
+      ? tl("lib.network.projectHosts")
+      : mode === "none"
+        ? tl("lib.network.noInternet")
+        : counted(network!.domains!.length, "lib.network.hosts.one", "lib.network.hosts.many");
   const extra = [
-    network?.per_host_per_minute != null ? `${network.per_host_per_minute}/min per host` : null,
-    network?.builtin_web_tools === false ? "built-in web tools off" : null,
+    network?.per_host_per_minute != null ? tl("lib.network.perHost", { n: network.per_host_per_minute }) : null,
+    network?.builtin_web_tools === false ? tl("lib.network.builtinOff") : null,
   ].filter((part): part is string => part !== null);
   return [hosts, ...extra].join(" · ");
 }

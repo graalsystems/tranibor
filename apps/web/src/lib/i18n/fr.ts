@@ -4,11 +4,21 @@
 // lang: fr-ok-file
 /** The French message catalogue (S63-53): exactly the keys of `en.ts`, checked by a test. */
 import type { Messages } from "./en";
+import { project } from "./messages/project.fr";
+import { workflow } from "./messages/workflow.fr";
+import { agents } from "./messages/agents.fr";
+import { admin } from "./messages/admin.fr";
+import { assistants } from "./messages/assistants.fr";
+import { partsA } from "./messages/partsA.fr";
+import { partsB } from "./messages/partsB.fr";
+import { shell } from "./messages/shell.fr";
+import { lib } from "./messages/lib.fr";
 
 export const fr: Messages = {
   "common.close": "Fermer", // lang: fr-ok
   "common.dismiss": "Ignorer", // lang: fr-ok
   "common.resize": "Redimensionner le panneau", // lang: fr-ok
+  "common.skipToContent": "Aller au contenu", // lang: fr-ok
   "common.notifications": "Notifications", // lang: fr-ok
   "ask.stepsRead": "Consulté {n} éléments", // lang: fr-ok
   "ask.stepsReadOne": "Consulté 1 élément", // lang: fr-ok
@@ -81,9 +91,11 @@ export const fr: Messages = {
   "ask.turnFailed": "La réponse n'a pas pu aboutir.", // lang: fr-ok
   "ask.following": "Une réponse arrive…", // lang: fr-ok
   "ask.connectTitle": "Connectez votre compte {name}", // lang: fr-ok
-  "ask.connectBody": "{name} n'a pas été lu pour cette réponse : votre propre compte n'y est pas connecté, et rien n'est lu sous une autre identité.", // lang: fr-ok
+  "ask.connectBody":
+    "{name} n'a pas été lu pour cette réponse : votre propre compte n'y est pas connecté, et rien n'est lu sous une autre identité.", // lang: fr-ok
   "ask.connectAction": "Connecter {name}", // lang: fr-ok
-  "ask.stepNotConnected": "Lecture de {name} impossible : votre compte n'est pas connecté", // lang: fr-ok
+  "ask.stepNotConnected":
+    "Lecture de {name} impossible : votre compte n'est pas connecté", // lang: fr-ok
   "ask.conversation": "Conversation", // lang: fr-ok
   "ask.discussions": "Vos discussions", // lang: fr-ok
   "ask.search": "Chercher dans vos discussions", // lang: fr-ok
@@ -179,6 +191,8 @@ export const fr: Messages = {
   "decision.approve": "Approuver", // lang: fr-ok
   "decision.sendBackReason": "Motif du renvoi", // lang: fr-ok
   "decision.sendBackPlaceholder": "Motif (en cas de renvoi)", // lang: fr-ok
+  "decision.giveUp": "Approuver, et abandonner le dossier", // lang: fr-ok
+  "decision.giveUpQuestion": "Abandonner ce dossier ? Il se termine sans son résultat et ne pourra pas reprendre.", // lang: fr-ok
   "decision.sendBack": "Renvoyer", // lang: fr-ok
   "decision.attest": "J'atteste : {text}", // lang: fr-ok
   "decision.done": "Fait", // lang: fr-ok
@@ -291,4 +305,181 @@ export const fr: Messages = {
   "proposal.refused": "Refusé", // lang: fr-ok
   "proposal.doneHeading": "Fait depuis cette conversation", // lang: fr-ok
   "proposal.open": "Ouvrir", // lang: fr-ok
+  ...project,
+  ...workflow,
+  ...agents,
+  ...admin,
+  ...assistants,
+  ...partsA,
+  ...partsB,
+  ...shell,
+  ...lib,
 };
+
+/**
+ * Keys whose French is, on purpose, the same as the English (a product name, a code, a unit): the catalogue
+ * test refuses any other key left in English.
+ */
+export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
+  "admin.accounts.forge",
+  "admin.accounts.instance",
+  "admin.audit.action",
+  "admin.calls.arguments",
+  "admin.ceilingForm.budgets",
+  "admin.ceilingForm.unit.min",
+  "admin.connectors.plugins",
+  "admin.connectors.type",
+  "admin.egress.mode",
+  "admin.egress.ports",
+  "admin.gateway.audience",
+  "admin.gateway.secret",
+  "admin.gatewayKeys.active",
+  "admin.groups.description",
+  "admin.layout.title",
+  "admin.openTokens.actions",
+  "admin.organisation.title",
+  "admin.outposts.instances",
+  "admin.refusal.alias",
+  "admin.refusal.code",
+  "agents.builder.minutes",
+  "agents.builder.runtime.code",
+  "agents.builtin.prompt",
+  "agents.catalogue.agent",
+  "agents.common.actions",
+  "agents.common.description",
+  "agents.composition.budget",
+  "agents.composition.documentsMany",
+  "agents.composition.documentsOne",
+  "agents.composition.missing.extensions",
+  "agents.composition.organisation",
+  "agents.credentials.type",
+  "agents.definition.backend",
+  "agents.definition.version",
+  "agents.history.message",
+  "agents.page.title",
+  "agents.runtimeForm.image",
+  "agents.runtimeForm.port",
+  "agents.runtimeForm.source",
+  "agents.runtimeForm.zip",
+  "agents.scope.org",
+  "agents.skills.archive",
+  "agents.toolSource.catalogue",
+  "agents.toolSource.extensions",
+  "agents.toolSource.web",
+  "askNotes.counter",
+  "askReach.base",
+  "lib.format.hours",
+  "lib.format.minutes",
+  "lib.format.seconds",
+  "assistants.a2a.workflow",
+  "assistants.catalogue.count",
+  "assistants.common.assistants",
+  "assistants.connectors.actions",
+  "assistants.connectors.organisation",
+  "assistants.connectors.scopeOrg",
+  "assistants.connectors.secretsMany",
+  "assistants.connectors.secretsOne",
+  "assistants.conversations.title",
+  "assistants.detail.agent",
+  "assistants.detail.assertions",
+  "assistants.detail.candidateEyebrow",
+  "assistants.detail.eyebrow",
+  "assistants.detail.updateEyebrow",
+  "assistants.embed.conversation",
+  "assistants.embed.message",
+  "assistants.events.url",
+  "assistants.events.version",
+  "assistants.install.assistant",
+  "assistants.install.plugin",
+  "assistants.install.stable",
+  "assistants.mcp.licence",
+  "assistants.panel.agents",
+  "assistants.panel.client",
+  "assistants.panel.clients",
+  "assistants.plugins.index",
+  "assistants.plugins.instance",
+  "assistants.plugins.instancesMany",
+  "assistants.plugins.instancesOne",
+  "assistants.plugins.source",
+  "assistants.plugins.sources",
+  "assistants.plugins.title",
+  "assistants.plugins.version",
+  "assistants.tasks.cron",
+  "assistants.workspace.tabSources",
+  "partsA.artifacts.sarif.message",
+  "partsA.common.agent",
+  "partsA.contextReduction.compression",
+  "partsA.edition.documentation",
+  "partsA.edition.licence",
+  "partsA.edition.version",
+  "partsA.evalMatrix.backend",
+  "partsA.githubRepo.public",
+  "partsA.glossary.agent.term",
+  "partsA.glossary.client.term",
+  "partsA.knowledgeBase.document",
+  "partsA.knowledgeBase.documents",
+  "partsA.knowledgeIndex.title",
+  "partsA.knowledgeSources.documents",
+  "partsA.knowledgeSources.kind.sharepoint",
+  "partsA.knowledgeSources.title",
+  "partsB.markdownView.source",
+  "partsB.memberProfile.administration",
+  "partsB.memberProfile.col.action",
+  "partsB.modelCatalogue.refusedAgent",
+  "partsB.modelCatalogue.via",
+  "partsB.modelCatalogue.vision",
+  "partsB.orgSwitcher.organisation",
+  "partsB.runScripts.script",
+  "partsB.runScripts.scriptWord",
+  "partsB.runScripts.scriptsMany",
+  "partsB.runScripts.scriptsOne",
+  "project.groups.a2a",
+  "project.groups.agents",
+  "project.groups.notifications",
+  "project.home.total",
+  "project.notifications.title",
+  "project.workflow.yaml",
+  "project.yaml.validation",
+  "shell.accountPage.organisations",
+  "shell.activity.agent",
+  "shell.activity.assistant",
+  "shell.common.organisation",
+  "shell.common.sessions",
+  "shell.common.workflow",
+  "shell.device.code",
+  "shell.home.eyebrow",
+  "shell.knowledge.base",
+  "shell.knowledge.descIndex",
+  "shell.knowledge.documents",
+  "shell.memories.descriptionLabel",
+  "shell.nav.actions",
+  "shell.nav.agents",
+  "shell.nav.ask",
+  "shell.nav.assistants",
+  "shell.nav.groupAdministration",
+  "shell.nav.groupOrganisation",
+  "shell.nav.workflows",
+  "shell.spend.doorScript",
+  "shell.title.action",
+  "shell.topNav.menu",
+  "workflow.activity.hours",
+  "workflow.activity.minutes",
+  "workflow.actors.agent",
+  "workflow.artifacts.type",
+  "workflow.fields.typeDate",
+  "workflow.inDoubt.arguments",
+  "workflow.journeyMap.legendAgent",
+  "workflow.journeyMap.pause",
+  "workflow.map.kindAgent",
+  "workflow.newItem.description",
+  "workflow.newItem.workflow",
+  "workflow.panels.actorAgent",
+  "workflow.panels.transition",
+  "workflow.panels.transitionId",
+  "workflow.settings.description",
+  "workflow.settings.title",
+  "workflow.stepPanel.kindAgent",
+  "workflow.stepPanel.tests",
+  "workflow.stepPanel.transition",
+  "workflow.transition.justification",
+]);

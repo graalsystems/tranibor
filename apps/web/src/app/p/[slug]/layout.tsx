@@ -13,6 +13,7 @@ import {
 } from "@/components/ui";
 import { api, qualify } from "@/lib/api";
 import { keyNames, useLiveRefresh } from "@/lib/live";
+import { useMessages } from "@/lib/i18n";
 
 export default function ProjectLayout({
   children,
@@ -23,6 +24,7 @@ export default function ProjectLayout({
 }) {
   const { slug } = use(params);
   const pathname = usePathname();
+  const { t } = useMessages();
   // The title is the project's NAME ("Billing API"), as on its card in the list (S23-04). Same key
   // as the overview and the sidebar: a single read.
   const project = useQuery({
@@ -34,13 +36,13 @@ export default function ProjectLayout({
   const name = project.data?.name ?? slug;
   // No tab row any more (S30-03): the sidebar lists the project's sections, the trail says where one is.
   const base: BreadcrumbStep[] = [
-    { href: "/", label: "Projects" },
+    { href: "/", label: t("project.layout.projects") },
     { href: `/p/${slug}`, label: <span data-verbatim>{name}</span> },
   ];
-  const trail = projectTrail(slug, pathname);
+  const trail = projectTrail(slug, pathname, t);
   // The header names the section one is in, in its family's colour, under the project's name (S55-02):
   // "FON · Board", not "FON" over every page. The overview is the project itself.
-  const section = projectSection(slug, pathname);
+  const section = projectSection(slug, pathname, t);
   const overview =
     !section || section.entry.href === `/p/${encodeURIComponent(slug)}`;
   return (

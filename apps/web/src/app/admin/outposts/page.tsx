@@ -3,6 +3,7 @@
 
 import { OutpostsList } from "@/components/outposts/outposts-list";
 import { Empty } from "@/components/ui";
+import { useMessages } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 
 /**
@@ -11,6 +12,7 @@ import { useSession } from "@/lib/session";
  */
 export default function OutpostsPage() {
   const { org } = useSession();
-  if (!org) return <Empty>Reading your session…</Empty>;
+  const { t } = useMessages();
+  if (!org) return <Empty>{t("admin.common.readingSession")}</Empty>;
   return <OutpostsList org={org} />;
 }

@@ -13,7 +13,13 @@ from typing import Any
 
 import pytest
 from tranibor_contracts import StageResult, StageStatus, Workflow
-from tranibor_orchestrator.request_wording import approval_summary, state_name, task_summary
+from tranibor_orchestrator.request_wording import (
+    approval_payload,
+    approval_summary,
+    gives_up,
+    state_name,
+    task_summary,
+)
 from tranibor_testkit.interpreter import scripted, start
 from tranibor_testkit.interpreter import wait_state as _wait_state
 from tranibor_testkit.workflows import CORE_SIMPLE, use_workflow
@@ -68,6 +74,8 @@ async def test_the_interpreter_asks_to_approve_the_move_by_its_display_name(
     summary = requests[0].payload["summary"]
     assert summary == "Approve the move to Abandoned?"
     assert "`" not in summary and "abandoned" not in summary
+    # Approve abandons the work item: the request says so, and a screen puts that gesture last.
+    assert requests[0].payload["gives_up"] is True
 
 
 async def test_the_local_mode_words_the_request_the_same_way(setup: Fixture) -> None:
@@ -79,7 +87,7 @@ async def test_the_local_mode_words_the_request_the_same_way(setup: Fixture) -> 
     assert trace.final_state == "abandoned", trace
 
     requests = await _abandon_requests(setup)
-    assert [r.payload["summary"] for r in requests] == ["Approve the move to Abandoned?"]
+    assert [r.payload for r in requests] == [{"summary": "Approve the move to Abandoned?", "gives_up": True}]
 
 
 async def test_a_state_is_named_by_its_display_and_by_its_id_only_when_undeclared() -> None:
@@ -90,3 +98,23 @@ async def test_a_state_is_named_by_its_display_and_by_its_id_only_when_undeclare
     assert state_name(wf, "awaiting_spec_approval") == "Spec to approve"
     # A name the workflow does not declare (a wildcard, an older version): its id, marked as one.
     assert state_name(wf, "archived") == "`archived`"
+
+
+async def test_an_approval_says_when_it_gives_up_the_work_item() -> None:
+    """`gives_up`: the state `needs_human` abandons to, or a terminal state that is not a success (#2401)."""
+    wf = _core_simple()
+    abandon = next(t for t in wf.transitions if t.id == "t-abandon")
+    assert approval_payload(wf, abandon) == {"summary": "Approve the move to Abandoned?", "gives_up": True}
+    assert gives_up(wf, "abandoned")
+    assert not gives_up(wf, "done"), "a terminal success is the work item's result"
+    assert not gives_up(wf, "awaiting_spec_approval"), "a state the work item leaves again"
+    assert not gives_up(wf, "archived"), "an undeclared state claims nothing"
+    to_spec = next(t for t in wf.transitions if t.to == "awaiting_spec_approval")
+    assert "gives_up" not in approval_payload(wf, to_spec)
+
+    import yaml
+
+    declined = yaml.safe_load(CORE_SIMPLE)
+    declined["states"]["done"]["outcome"] = "declined"
+    turned_down = Workflow.model_validate(declined)
+    assert gives_up(turned_down, "done"), "a request turned down ends without its result"

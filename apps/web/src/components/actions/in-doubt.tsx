@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
+"use client";
+
 import { Alert, Code } from "@/components/ui";
+import { withNodes } from "@/components/workflows/decision-calibration";
 import { shortDate } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import type { Action } from "@/lib/types";
 
 /** One delivery of a write that was sent and never answered, as the effect's journal keeps it. */
@@ -15,11 +19,17 @@ interface Sent {
 
 /** What an action in doubt sent and never saw answered: its own summary, else its journal's. */
 export function sentInDoubt(action: Action): Sent[] {
-  const summary = (action.result as { in_doubt?: { sent?: Sent[] } } | null | undefined)?.in_doubt?.sent;
+  const summary = (
+    action.result as { in_doubt?: { sent?: Sent[] } } | null | undefined
+  )?.in_doubt?.sent;
   if (summary?.length) return summary;
   return (action.journal ?? [])
     .filter((effect) => effect.status === "in_doubt")
-    .flatMap((effect) => (effect.result as { in_doubt?: Sent[] } | null | undefined)?.in_doubt ?? []);
+    .flatMap(
+      (effect) =>
+        (effect.result as { in_doubt?: Sent[] } | null | undefined)?.in_doubt ??
+        [],
+    );
 }
 
 /**
@@ -28,30 +38,44 @@ export function sentInDoubt(action: Action): Sent[] {
  * note says what was sent and what a person does next: settle it (`SettleInDoubt`, S65-26).
  */
 export function InDoubt({ action }: { action: Action }) {
+  const { t } = useMessages();
   if (action.status !== "in_doubt") return null;
   const sent = sentInDoubt(action);
   return (
-    <Alert tone="warn" title="In doubt: this write was sent, and nobody knows whether it was made">
+    <Alert tone="warn" title={t("workflow.inDoubt.title")}>
       <div className="space-y-2" data-testid="in-doubt">
-        <p>
-          An instance of the outpost took the write and its answer never came back. Tranibor does not send it again
-          and has undone nothing: the effects already done stay done, the ones after it did not run.
-        </p>
+        <p>{t("workflow.inDoubt.explain")}</p>
         {sent.length > 0 && (
           <ul className="space-y-1 text-xs" data-testid="in-doubt-sent">
             {sent.map((delivery, index) => (
-              <li key={index} className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <li
+                key={index}
+                className="flex flex-wrap items-center gap-x-2 gap-y-0.5"
+              >
                 <Code>{delivery.operation ?? "—"}</Code>
                 <span>
-                  at the outpost <Code>{delivery.outpost ?? "—"}</Code>, endpoint <Code>{delivery.endpoint ?? "—"}</Code>
+                  {withNodes(t("workflow.inDoubt.where"), {
+                    outpost: <Code>{delivery.outpost ?? "—"}</Code>,
+                    endpoint: <Code>{delivery.endpoint ?? "—"}</Code>,
+                  })}
                 </span>
                 <span>
-                  taken {delivery.claimed_at ? shortDate(delivery.claimed_at) : "at an unknown time"} by the instance{" "}
-                  <Code>{delivery.instance_id ?? "—"}</Code>
+                  {withNodes(
+                    t("workflow.inDoubt.taken", {
+                      when: delivery.claimed_at
+                        ? shortDate(delivery.claimed_at)
+                        : t("workflow.inDoubt.unknownTime"),
+                    }),
+                    { instance: <Code>{delivery.instance_id ?? "—"}</Code> },
+                  )}
                 </span>
                 {delivery.arguments_sha256 && (
                   <span title={delivery.arguments_sha256}>
-                    arguments <Code>{delivery.arguments_sha256.slice(0, 12)}</Code>
+                    {withNodes(t("workflow.inDoubt.arguments"), {
+                      sha: (
+                        <Code>{delivery.arguments_sha256.slice(0, 12)}</Code>
+                      ),
+                    })}
                   </span>
                 )}
               </li>
@@ -59,9 +83,8 @@ export function InDoubt({ action }: { action: Action }) {
           </ul>
         )}
         <p>
-          <strong>What to do.</strong> Check the system behind the outpost to see whether the write was made, then
-          record what you found below. Made, the action resumes after it; not made, it fails and undoes what it had done
-          before. Until then it stays in doubt, and a work item that waits for it waits.
+          <strong>{t("workflow.inDoubt.whatToDo")}</strong>{" "}
+          {t("workflow.inDoubt.next")}
         </p>
       </div>
     </Alert>

@@ -6,6 +6,7 @@ import { useId, useState } from "react";
 import { api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n";
 import type { DecisionDraft, HumanRequest } from "@/lib/types";
+import { ConfirmedGesture } from "./confirmed-gesture";
 import { missingFields, SchemaForm, type JsonSchema } from "./schema-form";
 import { Button, ErrorNote, Input } from "./ui";
 
@@ -32,15 +33,23 @@ export function DecisionBar({
   const [error, setError] = useState<string | null>(null);
   const [answer, setAnswer] = useState(taken?.answer ?? taken?.reason ?? "");
 
+  // Approve ends the work item without its result (#2401: "Approve the move to Abandoned?"): that
+  // gesture comes last, in the danger tone, and is confirmed; sending back comes first.
+  const givesUp = kind === "approval" && request?.payload?.gives_up === true;
+
+  function decide(decision: "approve" | "reject" | "answer") {
+    return api.decide(itemId, {
+      kind: decision,
+      ...(decision === "answer" ? { answer } : {}),
+      ...(decision === "reject" ? { reason: answer || "sent back" } : {}),
+    });
+  }
+
   async function send(decision: "approve" | "reject" | "answer") {
     setBusy(true);
     setError(null);
     try {
-      await api.decide(itemId, {
-        kind: decision,
-        ...(decision === "answer" ? { answer } : {}),
-        ...(decision === "reject" ? { reason: answer || "sent back" } : {}),
-      });
+      await decide(decision);
       onDone?.();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "decision refused");
@@ -83,6 +92,36 @@ export function DecisionBar({
           >
             {t("decision.answer")}
           </Button>
+        </>
+      ) : givesUp ? (
+        <>
+          <label className="flex min-w-0 flex-col gap-1">
+            <span className="text-xs text-ink-muted">
+              {t("decision.sendBackReason")}
+            </span>
+            <Input
+              value={answer}
+              onChange={(event) => setAnswer(event.target.value)}
+              placeholder={t("decision.sendBackPlaceholder")}
+              className="w-auto min-w-48"
+            />
+          </label>
+          <Button tone="primary" disabled={busy} onClick={() => send("reject")}>
+            {t("decision.sendBack")}
+          </Button>
+          <span data-testid="approve-gives-up">
+            <ConfirmedGesture
+              tonDuBouton="danger"
+              ton="danger"
+              disabled={busy}
+              question={t("decision.giveUpQuestion")}
+              confirmer={t("decision.giveUp")}
+              action={() => decide("approve")}
+              onDone={onDone}
+            >
+              {t("decision.giveUp")}
+            </ConfirmedGesture>
+          </span>
         </>
       ) : (
         <>

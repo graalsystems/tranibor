@@ -1,22 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
-import { Button, Card, Empty, ErrorNote, Input, Select, buttonClasses } from "@/components/ui";
+import {
+  Button,
+  Card,
+  Empty,
+  ErrorNote,
+  Input,
+  Select,
+  buttonClasses,
+} from "@/components/ui";
 import { OrgPageHeader } from "@/components/org-page-header";
 import { api } from "@/lib/api";
+import { useMessages, type MessageKey } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { statusSummary, usedByLabel } from "@/lib/knowledge";
 import type { KnowledgeBaseCreate } from "@/lib/types";
 
 const FILTERS = [
-  { id: "all", label: "All" },
-  { id: "org", label: "Organisation-wide" },
-  { id: "projects", label: "Project" },
-  { id: "groups", label: "Group" },
-] as const;
+  { id: "all", label: "shell.knowledge.filterAll" },
+  { id: "org", label: "shell.knowledge.filterOrg" },
+  { id: "projects", label: "shell.knowledge.filterProject" },
+  { id: "groups", label: "shell.knowledge.filterGroup" },
+] as const satisfies readonly { id: string; label: MessageKey }[];
 type Filter = (typeof FILTERS)[number]["id"];
 
 /** The `?scope=` of the address, when it names a filter. */
@@ -33,6 +47,7 @@ function filterFromUrl(): Filter {
  */
 export default function KnowledgePage() {
   const { org } = useSession();
+  const { t } = useMessages();
   const client = useQueryClient();
   const [filter, setFilter] = useState<Filter>(filterFromUrl);
   // The scope goes to the server, which pages by slug (ADR 0206): "More" asks for the next page.
@@ -106,36 +121,46 @@ export default function KnowledgePage() {
       });
       await client.invalidateQueries({ queryKey: ["knowledge", org] });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Creation refused");
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : t("shell.knowledge.creationRefused"),
+      );
     }
   }
   return (
     <div className="space-y-6">
       <div className="space-y-2">
-        <OrgPageHeader title="Knowledge"
-          eyebrow="What agents read"
+        <OrgPageHeader
+          title={t("shell.knowledge.title")}
+          eyebrow={t("shell.knowledge.eyebrow")}
           description={
             <>
-              Documents you choose, converted to markdown. Agents read them, never write them: mounted as{" "}
-              <em>files</em>, or searched in an <em>index</em> with citations.
+              {t("shell.knowledge.descBefore")}{" "}
+              <em>{t("shell.knowledge.descFiles")}</em>
+              {t("shell.knowledge.descMiddle")}{" "}
+              <em>{t("shell.knowledge.descIndex")}</em>{" "}
+              {t("shell.knowledge.descAfter")}
             </>
           }
         />
       </div>
-      <Card title="Knowledge bases">
+      <Card title={t("shell.knowledge.bases")}>
         {bases.error ? (
           <ErrorNote>{String(bases.error)}</ErrorNote>
         ) : !bases.data ? (
-          <p className="text-sm text-ink-muted">reading the knowledge bases…</p>
+          <p className="text-sm text-ink-muted">
+            {t("shell.knowledge.reading")}
+          </p>
         ) : shown.length === 0 && filter === "all" ? (
-          <Empty title="No knowledge base yet">
-            Create one below, then upload its documents.
+          <Empty title={t("shell.knowledge.none")}>
+            {t("shell.knowledge.noneBody")}
           </Empty>
         ) : (
           <div className="space-y-3">
             <div
               role="group"
-              aria-label="Filter by scope"
+              aria-label={t("shell.knowledge.filterLabel")}
               className="flex flex-wrap gap-2"
             >
               {FILTERS.map((f) => (
@@ -149,23 +174,31 @@ export default function KnowledgePage() {
                     "sm",
                   )}
                 >
-                  {f.label}
+                  {t(f.label)}
                 </button>
               ))}
             </div>
             {shown.length === 0 && (
               <p className="text-sm text-ink-muted">
-                No knowledge base with this scope.
+                {t("shell.knowledge.noneInScope")}
               </p>
             )}
             <div className="overflow-x-auto">
               <table className="w-full text-sm" data-testid="knowledge-bases">
                 <thead className="text-left text-xs text-ink-muted">
                   <tr>
-                    <th className="py-1 font-normal">Base</th>
-                    <th className="py-1 font-normal">Used by</th>
-                    <th className="py-1 font-normal">Served as</th>
-                    <th className="py-1 font-normal">Documents</th>
+                    <th className="py-1 font-normal">
+                      {t("shell.knowledge.base")}
+                    </th>
+                    <th className="py-1 font-normal">
+                      {t("shell.knowledge.usedBy")}
+                    </th>
+                    <th className="py-1 font-normal">
+                      {t("shell.knowledge.servedAs")}
+                    </th>
+                    <th className="py-1 font-normal">
+                      {t("shell.knowledge.documents")}
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -209,13 +242,13 @@ export default function KnowledgePage() {
                 onClick={() => void bases.fetchNextPage()}
                 disabled={bases.isFetchingNextPage}
               >
-                More
+                {t("shell.common.more")}
               </Button>
             )}
           </div>
         )}
       </Card>
-      <Card title="Create a knowledge base">
+      <Card title={t("shell.knowledge.create")}>
         <form
           className="grid gap-3 text-sm sm:grid-cols-2"
           onSubmit={(event) => {
@@ -224,7 +257,9 @@ export default function KnowledgePage() {
           }}
         >
           <label className="space-y-1">
-            <span className="text-xs text-ink-muted">Slug</span>
+            <span className="text-xs text-ink-muted">
+              {t("shell.knowledge.slug")}
+            </span>
             <Input
               required
               pattern="^[a-z][a-z0-9-]{1,62}$"
@@ -234,32 +269,36 @@ export default function KnowledgePage() {
             />
           </label>
           <label className="space-y-1">
-            <span className="text-xs text-ink-muted">Name</span>
+            <span className="text-xs text-ink-muted">
+              {t("shell.knowledge.name")}
+            </span>
             <Input
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
-              placeholder="Architecture framework"
+              placeholder={t("shell.knowledge.namePlaceholder")}
             />
           </label>
           <label className="space-y-1">
-            <span className="text-xs text-ink-muted">Scope</span>
+            <span className="text-xs text-ink-muted">
+              {t("shell.knowledge.scope")}
+            </span>
             <Select
               value={form.scope}
               onChange={(e) =>
                 setForm({ ...form, scope: e.target.value as typeof form.scope })
               }
             >
-              <option value="org">Whole organisation</option>
-              <option value="projects">Some projects</option>
-              <option value="groups">
-                Some groups (people only, never a run)
+              <option value="org">{t("shell.knowledge.scopeOrg")}</option>
+              <option value="projects">
+                {t("shell.knowledge.scopeProjects")}
               </option>
+              <option value="groups">{t("shell.knowledge.scopeGroups")}</option>
             </Select>
           </label>
           {form.scope === "projects" && (
             <fieldset className="space-y-1">
               <legend className="text-xs text-ink-muted">
-                Projects served
+                {t("shell.knowledge.projectsServed")}
               </legend>
               {(projects.data?.items ?? []).map((p) => (
                 <label key={p.slug} className="flex items-center gap-2">
@@ -288,7 +327,7 @@ export default function KnowledgePage() {
           {form.scope === "groups" && (
             <label className="space-y-1">
               <span className="text-xs text-ink-muted">
-                IdP groups, comma-separated
+                {t("shell.knowledge.idpGroups")}
               </span>
               <Input
                 required
@@ -298,7 +337,9 @@ export default function KnowledgePage() {
             </label>
           )}
           <label className="space-y-1">
-            <span className="text-xs text-ink-muted">Served as</span>
+            <span className="text-xs text-ink-muted">
+              {t("shell.knowledge.servedAs")}
+            </span>
             <Select
               value={form.serving_mode}
               onChange={(e) =>
@@ -308,13 +349,12 @@ export default function KnowledgePage() {
                 })
               }
             >
-              <option value="files">Files — mounted in the workspace</option>
-              <option value="index">Index — searched, with citations</option>
+              <option value="files">{t("shell.knowledge.servedFiles")}</option>
+              <option value="index">{t("shell.knowledge.servedIndex")}</option>
             </Select>
           </label>
           <p className="text-xs text-ink-muted sm:col-span-2">
-            To give one project its own knowledge, create it from the
-            project&apos;s Knowledge page.
+            {t("shell.knowledge.projectOwn")}
           </p>
           <div className="flex items-end">
             <button
@@ -322,7 +362,7 @@ export default function KnowledgePage() {
               disabled={form.scope === "projects" && form.chosen.length === 0}
               className={buttonClasses("primary")}
             >
-              Create
+              {t("shell.knowledge.createButton")}
             </button>
           </div>
           {error && (
@@ -340,19 +380,32 @@ export default function KnowledgePage() {
  * The projects a base serves, as links, three at most: past that the first two and how many more,
  * linking to the base's page where they are all named. A row never grows with the organisation.
  */
-function UsedByProjects({ base, projects, names }: { base: string; projects: string[]; names: Record<string, string> }) {
+function UsedByProjects({
+  base,
+  projects,
+  names,
+}: {
+  base: string;
+  projects: string[];
+  names: Record<string, string>;
+}) {
   const shown = projects.length <= 3 ? projects : projects.slice(0, 2);
   const more = projects.length - shown.length;
+  const { t } = useMessages();
   return (
     <span className="flex flex-wrap gap-x-2" data-testid={`used-by-${base}`}>
       {shown.map((p) => (
-        <Link key={p} href={`/p/${encodeURIComponent(p)}/knowledge`} className="underline">
+        <Link
+          key={p}
+          href={`/p/${encodeURIComponent(p)}/knowledge`}
+          className="underline"
+        >
           {names[p] ?? p}
         </Link>
       ))}
       {more > 0 && (
         <Link href={`/knowledge/${base}`} className="text-ink-muted underline">
-          and {more} more
+          {t("shell.knowledge.andMore", { count: more })}
         </Link>
       )}
     </span>

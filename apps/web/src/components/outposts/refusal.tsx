@@ -2,7 +2,14 @@
 "use client";
 
 import { Alert, EngineSentence, ErrorNote } from "@/components/ui";
-import { deploymentRefusal, GESTURE_REFUSAL, retryIn, routeRefusal, type OutpostRefusal } from "@/lib/outposts";
+import { useMessages } from "@/lib/i18n";
+import {
+  deploymentRefusal,
+  gestureRefusal,
+  retryIn,
+  routeRefusal,
+  type OutpostRefusal,
+} from "@/lib/outposts";
 
 /**
  * What the API said when it refused a gesture on an outpost, in its own words. A refusal that is
@@ -13,16 +20,18 @@ import { deploymentRefusal, GESTURE_REFUSAL, retryIn, routeRefusal, type Outpost
  * it names, the outpost's own code, and when to ask again.
  */
 export function RefusalNote({ refusal }: { refusal: OutpostRefusal }) {
+  const { t } = useMessages();
   const deployment = deploymentRefusal(refusal);
   const route = routeRefusal(refusal);
-  const gesture = refusal.code ? GESTURE_REFUSAL[refusal.code] : undefined;
+  const gesture = gestureRefusal(refusal.code);
   const words = (
     <>
       <EngineSentence text={refusal.detail} />
       {refusal.connectors.length > 0 && (
         <>
           {" "}
-          Connectors: <span data-verbatim>{refusal.connectors.join(", ")}</span>.
+          {t("admin.refusal.connectors")}{" "}
+          <span data-verbatim>{refusal.connectors.join(", ")}</span>.
         </>
       )}
     </>
@@ -54,22 +63,26 @@ export function RefusalNote({ refusal }: { refusal: OutpostRefusal }) {
           <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
             {refusal.code && (
               <span>
-                Code <code data-testid="refusal-code">{refusal.code}</code>
+                {t("admin.refusal.code")}{" "}
+                <code data-testid="refusal-code">{refusal.code}</code>
               </span>
             )}
             {refusal.outpost && (
               <span>
-                Outpost <code data-verbatim>{refusal.outpost}</code>
+                {t("admin.refusal.outpost")}{" "}
+                <code data-verbatim>{refusal.outpost}</code>
               </span>
             )}
             {refusal.endpoint && (
               <span>
-                Alias <code data-verbatim>{refusal.endpoint}</code>
+                {t("admin.refusal.alias")}{" "}
+                <code data-verbatim>{refusal.endpoint}</code>
               </span>
             )}
             {refusal.refusal && (
               <span>
-                The outpost&apos;s code <code data-testid="outpost-own-code">{refusal.refusal}</code>
+                {t("admin.refusal.outpostCode")}{" "}
+                <code data-testid="outpost-own-code">{refusal.refusal}</code>
               </span>
             )}
           </p>

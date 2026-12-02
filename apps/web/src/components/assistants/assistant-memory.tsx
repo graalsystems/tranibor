@@ -5,9 +5,22 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { AddToMemory, Decide } from "@/components/assistants/memory-add";
 import { ConfirmedGesture } from "@/components/confirmed-gesture";
-import { Badge, Button, Card, Empty, ErrorNote, ReadState } from "@/components/ui";
-import { assistantsApi, type MemoryFactView, type MemorySpace } from "@/lib/assistants-api";
+import {
+  Badge,
+  Button,
+  Card,
+  Empty,
+  ErrorNote,
+  ReadState,
+} from "@/components/ui";
+import {
+  assistantsApi,
+  type MemoryFactView,
+  type MemorySpace,
+} from "@/lib/assistants-api";
 import { isProposed } from "@/lib/assistants";
+import { useMessages } from "@/lib/i18n";
+import type { Translate } from "@/lib/next-step";
 
 type Ref = { org: string; slug: string };
 type SubjectOf = MemorySpace["subjects"][number];
@@ -17,36 +30,80 @@ function subjectKey(s: SubjectOf): string | undefined {
   return subject?.key;
 }
 
-function subjectLabel(s: SubjectOf): string {
-  const subject = s.subject as { type?: string; key?: string } | null | undefined;
-  return subject?.key ? `${subject.type ?? "subject"}: ${subject.key}` : "About you";
+function subjectLabel(s: SubjectOf, t: Translate): string {
+  const subject = s.subject as
+    | { type?: string; key?: string }
+    | null
+    | undefined;
+  return subject?.key
+    ? t("assistants.memory.subjectLabel", {
+        type: subject.type ?? t("assistants.memory.subject"),
+        key: subject.key,
+      })
+    : t("assistants.memory.aboutYou");
 }
 
 /** One space's decisions, shared by the memory page and the cards of a conversation. */
 function useMemoryActions({ org, slug }: Ref, space: string) {
+  const { t } = useMessages();
   const client = useQueryClient();
   const [error, setError] = useState<string | null>(null);
-  const refresh = () => client.invalidateQueries({ queryKey: ["assistant-memory", org, slug] });
+  const refresh = () =>
+    client.invalidateQueries({ queryKey: ["assistant-memory", org, slug] });
   const guard = (run: () => Promise<unknown>) => async () => {
     setError(null);
     try {
       await run();
       await refresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Refused");
+      setError(
+        cause instanceof Error ? cause.message : t("assistants.common.refused"),
+      );
     }
   };
   return {
     error,
-    fact: (subject: string | undefined, fact: MemoryFactView, action: "confirm" | "reject" | "pin" | "unpin") =>
-      guard(() => assistantsApi.memoryAction(org, slug, space, { action, fact_id: fact.id }, subject)),
-    profile: (subject: string | undefined, version: number, action: "confirm" | "reject") =>
-      guard(() => assistantsApi.memoryAction(org, slug, space, { action, version }, subject)),
+    fact: (
+      subject: string | undefined,
+      fact: MemoryFactView,
+      action: "confirm" | "reject" | "pin" | "unpin",
+    ) =>
+      guard(() =>
+        assistantsApi.memoryAction(
+          org,
+          slug,
+          space,
+          { action, fact_id: fact.id },
+          subject,
+        ),
+      ),
+    profile: (
+      subject: string | undefined,
+      version: number,
+      action: "confirm" | "reject",
+    ) =>
+      guard(() =>
+        assistantsApi.memoryAction(
+          org,
+          slug,
+          space,
+          { action, version },
+          subject,
+        ),
+      ),
     forget: (subject: string | undefined, fact: MemoryFactView) =>
-      guard(() => assistantsApi.deleteMemory(org, slug, space, fact.id, subject)),
-    forgetAll: (subject: string | undefined) => guard(() => assistantsApi.deleteMemory(org, slug, space, undefined, subject)),
+      guard(() =>
+        assistantsApi.deleteMemory(org, slug, space, fact.id, subject),
+      ),
+    forgetAll: (subject: string | undefined) =>
+      guard(() =>
+        assistantsApi.deleteMemory(org, slug, space, undefined, subject),
+      ),
     /** What the person writes themselves (`add`): active at once. */
-    add: async (body: Parameters<typeof assistantsApi.memoryAction>[3], subject?: string) => {
+    add: async (
+      body: Parameters<typeof assistantsApi.memoryAction>[3],
+      subject?: string,
+    ) => {
       await assistantsApi.memoryAction(org, slug, space, body, subject);
       await refresh();
     },
@@ -54,7 +111,9 @@ function useMemoryActions({ org, slug }: Ref, space: string) {
 }
 
 function download(value: unknown, name: string) {
-  const blob = new Blob([JSON.stringify(value, null, 2)], { type: "application/json" });
+  const blob = new Blob([JSON.stringify(value, null, 2)], {
+    type: "application/json",
+  });
   const link = document.createElement("a");
   link.href = URL.createObjectURL(blob);
   link.download = name;
@@ -62,10 +121,12 @@ function download(value: unknown, name: string) {
   URL.revokeObjectURL(link.href);
 }
 
-const exportSpace = (space: MemorySpace) => download(space, `${space.space}.json`);
+const exportSpace = (space: MemorySpace) =>
+  download(space, `${space.space}.json`);
 
 /** Everything the assistant remembers of the person, in every space, to keep or carry elsewhere. */
 function ExportEverything({ org, slug }: Ref) {
+  const { t } = useMessages();
   const [error, setError] = useState<string | null>(null);
   return (
     <div className="space-y-2">
@@ -75,13 +136,20 @@ function ExportEverything({ org, slug }: Ref) {
         onClick={async () => {
           setError(null);
           try {
-            download(await assistantsApi.exportMemory(org, slug), `${slug}-memory.json`);
+            download(
+              await assistantsApi.exportMemory(org, slug),
+              `${slug}-memory.json`,
+            );
           } catch (cause) {
-            setError(cause instanceof Error ? cause.message : "Export refused");
+            setError(
+              cause instanceof Error
+                ? cause.message
+                : t("assistants.memory.exportRefused"),
+            );
           }
         }}
       >
-        Export everything
+        {t("assistants.memory.exportAll")}
       </Button>
       {error && <ErrorNote>{error}</ErrorNote>}
     </div>
@@ -90,7 +158,11 @@ function ExportEverything({ org, slug }: Ref) {
 
 /** What the assistant remembers of me in one space: confirm, reject, pin, delete, export. */
 export function MemorySpaceCard({ org, slug, space }: Ref & { space: string }) {
-  const memory = useQuery({ queryKey: ["assistant-memory", org, slug, space], queryFn: () => assistantsApi.memory(org, slug, space) });
+  const { t } = useMessages();
+  const memory = useQuery({
+    queryKey: ["assistant-memory", org, slug, space],
+    queryFn: () => assistantsApi.memory(org, slug, space),
+  });
   const act = useMemoryActions({ org, slug }, space);
   const data = memory.data;
   return (
@@ -100,48 +172,84 @@ export function MemorySpaceCard({ org, slug, space }: Ref & { space: string }) {
         data && (
           <div className="flex gap-2">
             <Button size="sm" tone="default" onClick={() => exportSpace(data)}>
-              Export
+              {t("assistants.common.export")}
             </Button>
             <ConfirmedGesture
-              question="Forget everything the assistant remembers in this space? This cannot be undone."
-              confirmer="Forget all"
+              question={t("assistants.memory.forgetQuestion")}
+              confirmer={t("assistants.memory.forgetAll")}
               action={act.forgetAll(undefined)}
             >
-              Forget all
+              {t("assistants.memory.forgetAll")}
             </ConfirmedGesture>
           </div>
         )
       }
     >
-      <ReadState lecture={memory} quoi="this memory" />
+      <ReadState lecture={memory} quoi={t("assistants.common.thisMemory")} />
       {act.error && <ErrorNote>{act.error}</ErrorNote>}
       {data && (
         <div className="space-y-4">
           <p className="text-xs text-ink-muted">
-            {data.scope === "user_subject" ? "One list per subject" : "About you"} · writes: {data.writes}
+            {data.scope === "user_subject"
+              ? t("assistants.memory.perSubject")
+              : t("assistants.memory.aboutYou")}{" "}
+            · {t("assistants.common.writes", { writes: data.writes })}
           </p>
-          {data.subjects.length === 0 && <Empty>Nothing remembered here yet.</Empty>}
+          {data.subjects.length === 0 && (
+            <Empty>{t("assistants.memory.empty")}</Empty>
+          )}
           {data.subjects.map((s) => {
             const key = subjectKey(s);
             return (
               <div key={key ?? "self"} className="space-y-2">
-                {data.scope === "user_subject" && <h3 className="text-sm font-medium">{subjectLabel(s)}</h3>}
+                {data.scope === "user_subject" && (
+                  <h3 className="text-sm font-medium">{subjectLabel(s, t)}</h3>
+                )}
                 <ul className="space-y-2">
                   {(s.facts ?? []).map((fact) => (
-                    <li key={fact.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                    <li
+                      key={fact.id}
+                      className="flex flex-wrap items-center justify-between gap-2 text-sm"
+                    >
                       <span>
-                        {fact.content} {fact.pinned && <Badge tone="info">pinned</Badge>}{" "}
-                        {isProposed(fact.status) && <Badge tone="waiting">proposed</Badge>}
+                        {fact.content}{" "}
+                        {fact.pinned && (
+                          <Badge tone="info">
+                            {t("assistants.memory.pinned")}
+                          </Badge>
+                        )}{" "}
+                        {isProposed(fact.status) && (
+                          <Badge tone="waiting">
+                            {t("assistants.common.proposed")}
+                          </Badge>
+                        )}
                       </span>
                       <span className="flex gap-1">
                         {isProposed(fact.status) && (
-                          <Decide onConfirm={act.fact(key, fact, "confirm")} onReject={act.fact(key, fact, "reject")} />
+                          <Decide
+                            onConfirm={act.fact(key, fact, "confirm")}
+                            onReject={act.fact(key, fact, "reject")}
+                          />
                         )}
-                        <Button size="sm" tone="default" onClick={act.fact(key, fact, fact.pinned ? "unpin" : "pin")}>
-                          {fact.pinned ? "Unpin" : "Pin"}
+                        <Button
+                          size="sm"
+                          tone="default"
+                          onClick={act.fact(
+                            key,
+                            fact,
+                            fact.pinned ? "unpin" : "pin",
+                          )}
+                        >
+                          {fact.pinned
+                            ? t("assistants.memory.unpin")
+                            : t("assistants.memory.pin")}
                         </Button>
-                        <Button size="sm" tone="danger" onClick={act.forget(key, fact)}>
-                          Delete
+                        <Button
+                          size="sm"
+                          tone="danger"
+                          onClick={act.forget(key, fact)}
+                        >
+                          {t("assistants.common.delete")}
                         </Button>
                       </span>
                     </li>
@@ -150,10 +258,20 @@ export function MemorySpaceCard({ org, slug, space }: Ref & { space: string }) {
                     <li key={p.version} className="space-y-1 text-sm">
                       <div className="flex items-center justify-between gap-2">
                         <span>
-                          Profile v{p.version} <Badge tone={isProposed(p.status) ? "waiting" : "neutral"}>{p.status}</Badge>
+                          {t("assistants.common.profileVersion", {
+                            version: p.version,
+                          })}{" "}
+                          <Badge
+                            tone={isProposed(p.status) ? "waiting" : "neutral"}
+                          >
+                            {p.status}
+                          </Badge>
                         </span>
                         {isProposed(p.status) && (
-                          <Decide onConfirm={act.profile(key, p.version, "confirm")} onReject={act.profile(key, p.version, "reject")} />
+                          <Decide
+                            onConfirm={act.profile(key, p.version, "confirm")}
+                            onReject={act.profile(key, p.version, "reject")}
+                          />
                         )}
                       </div>
                       <pre className="overflow-x-auto rounded bg-surface-muted p-2 text-xs">
@@ -165,7 +283,11 @@ export function MemorySpaceCard({ org, slug, space }: Ref & { space: string }) {
               </div>
             );
           })}
-          <AddToMemory kind={data.kind} askSubject={data.scope === "user_subject"} onAdd={act.add} />
+          <AddToMemory
+            kind={data.kind}
+            askSubject={data.scope === "user_subject"}
+            onAdd={act.add}
+          />
         </div>
       )}
     </Card>
@@ -173,11 +295,21 @@ export function MemorySpaceCard({ org, slug, space }: Ref & { space: string }) {
 }
 
 /** The memory page of an assistant: every space it declares. */
-export function AssistantMemory({ org, slug, spaces }: Ref & { spaces: string[] }) {
-  if (spaces.length === 0) return <Empty title="No memory">This assistant keeps nothing about you.</Empty>;
+export function AssistantMemory({
+  org,
+  slug,
+  spaces,
+}: Ref & { spaces: string[] }) {
+  const { t } = useMessages();
+  if (spaces.length === 0)
+    return (
+      <Empty title={t("assistants.memory.noMemoryTitle")}>
+        {t("assistants.memory.noMemory")}
+      </Empty>
+    );
   return (
     <div className="space-y-4">
-      <p className="text-sm text-ink-muted">What the assistant remembers about you. You decide what stays.</p>
+      <p className="text-sm text-ink-muted">{t("assistants.memory.intro")}</p>
       <ExportEverything org={org} slug={slug} />
       {spaces.map((space) => (
         <MemorySpaceCard key={space} org={org} slug={slug} space={space} />
@@ -187,7 +319,11 @@ export function AssistantMemory({ org, slug, spaces }: Ref & { spaces: string[] 
 }
 
 /** What the assistant proposes to remember, as cards to confirm or reject (a conversation's side). */
-export function MemoryProposals({ org, slug, spaces }: Ref & { spaces: string[] }) {
+export function MemoryProposals({
+  org,
+  slug,
+  spaces,
+}: Ref & { spaces: string[] }) {
   return (
     <div className="space-y-2" data-testid="memory-proposals">
       {spaces.map((space) => (
@@ -204,14 +340,27 @@ function SpaceProposals({ org, slug, space }: Ref & { space: string }) {
   });
   const cards: Proposal[] = [];
   for (const s of memory.data?.subjects ?? []) {
-    for (const fact of s.facts ?? []) if (isProposed(fact.status)) cards.push({ space, subject: subjectKey(s), fact });
+    for (const fact of s.facts ?? [])
+      if (isProposed(fact.status))
+        cards.push({ space, subject: subjectKey(s), fact });
     for (const p of s.profiles ?? [])
-      if (isProposed(p.status)) cards.push({ space, subject: subjectKey(s), version: p.version, document: p.document });
+      if (isProposed(p.status))
+        cards.push({
+          space,
+          subject: subjectKey(s),
+          version: p.version,
+          document: p.document,
+        });
   }
   return (
     <>
       {cards.map((card) => (
-        <ProposalCard key={`${card.subject}/${card.fact?.id ?? card.version}`} org={org} slug={slug} {...card} />
+        <ProposalCard
+          key={`${card.subject}/${card.fact?.id ?? card.version}`}
+          org={org}
+          slug={slug}
+          {...card}
+        />
       ))}
     </>
   );
@@ -225,11 +374,26 @@ interface Proposal {
   document?: unknown;
 }
 
-function ProposalCard({ org, slug, space, subject, fact, version, document }: Ref & Proposal) {
+function ProposalCard({
+  org,
+  slug,
+  space,
+  subject,
+  fact,
+  version,
+  document,
+}: Ref & Proposal) {
+  const { t } = useMessages();
   const act = useMemoryActions({ org, slug }, space);
   return (
-    <Card padding="sm" title="The assistant proposes to remember" eyebrow={space.replaceAll("_", " ")}>
-      <p className="text-sm">{fact ? fact.content : <code>{JSON.stringify(document)}</code>}</p>
+    <Card
+      padding="sm"
+      title={t("assistants.memory.proposes")}
+      eyebrow={space.replaceAll("_", " ")}
+    >
+      <p className="text-sm">
+        {fact ? fact.content : <code>{JSON.stringify(document)}</code>}
+      </p>
       {act.error && <ErrorNote>{act.error}</ErrorNote>}
       <div className="mt-3 flex gap-2">
         {(["confirm", "reject"] as const).map((action) => (
@@ -237,9 +401,15 @@ function ProposalCard({ org, slug, space, subject, fact, version, document }: Re
             key={action}
             size="sm"
             tone={action === "confirm" ? "primary" : "default"}
-            onClick={fact ? act.fact(subject, fact, action) : act.profile(subject, version ?? 0, action)}
+            onClick={
+              fact
+                ? act.fact(subject, fact, action)
+                : act.profile(subject, version ?? 0, action)
+            }
           >
-            {action === "confirm" ? "Confirm" : "Reject"}
+            {action === "confirm"
+              ? t("assistants.common.confirm")
+              : t("assistants.common.reject")}
           </Button>
         ))}
       </div>

@@ -7,14 +7,19 @@ import { AddToMemory, Decide } from "@/components/assistants/memory-add";
 import { Badge, Card, Empty, ErrorNote, ReadState } from "@/components/ui";
 import { isProposed } from "@/lib/assistants";
 import { assistantsApi, type MemoryFactView } from "@/lib/assistants-api";
+import { useMessages } from "@/lib/i18n";
 
 type Ref = { org: string; slug: string };
 type Body = Parameters<typeof assistantsApi.installationMemoryAction>[3];
 
 function InstallationSpace({ org, slug, space }: Ref & { space: string }) {
+  const { t } = useMessages();
   const client = useQueryClient();
   const key = ["installation-memory", org, slug, space];
-  const memory = useQuery({ queryKey: key, queryFn: () => assistantsApi.installationMemory(org, slug, space) });
+  const memory = useQuery({
+    queryKey: key,
+    queryFn: () => assistantsApi.installationMemory(org, slug, space),
+  });
   const [error, setError] = useState<string | null>(null);
   const send = async (body: Body) => {
     await assistantsApi.installationMemoryAction(org, slug, space, body);
@@ -25,27 +30,52 @@ function InstallationSpace({ org, slug, space }: Ref & { space: string }) {
     try {
       await send(body);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Refused");
+      setError(
+        cause instanceof Error ? cause.message : t("assistants.common.refused"),
+      );
     }
   };
   const data = memory.data;
-  const facts: MemoryFactView[] = (data?.subjects ?? []).flatMap((s) => s.facts ?? []);
+  const facts: MemoryFactView[] = (data?.subjects ?? []).flatMap(
+    (s) => s.facts ?? [],
+  );
   const profiles = (data?.subjects ?? []).flatMap((s) => s.profiles ?? []);
   return (
-    <Card padding="sm" title={space.replaceAll("_", " ")} eyebrow={data ? `writes: ${data.writes}` : undefined}>
-      <ReadState lecture={memory} quoi="this memory" />
+    <Card
+      padding="sm"
+      title={space.replaceAll("_", " ")}
+      eyebrow={
+        data
+          ? t("assistants.common.writes", { writes: data.writes })
+          : undefined
+      }
+    >
+      <ReadState lecture={memory} quoi={t("assistants.common.thisMemory")} />
       {error && <ErrorNote>{error}</ErrorNote>}
       {data && (
         <div className="space-y-3">
-          {facts.length === 0 && profiles.length === 0 && <Empty>Nothing in this space yet.</Empty>}
+          {facts.length === 0 && profiles.length === 0 && (
+            <Empty>{t("assistants.installationMemory.empty")}</Empty>
+          )}
           <ul className="space-y-2">
             {facts.map((fact) => (
-              <li key={fact.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <li
+                key={fact.id}
+                className="flex flex-wrap items-center justify-between gap-2 text-sm"
+              >
                 <span>
-                  {fact.content} {isProposed(fact.status) && <Badge tone="waiting">proposed</Badge>}
+                  {fact.content}{" "}
+                  {isProposed(fact.status) && (
+                    <Badge tone="waiting">
+                      {t("assistants.common.proposed")}
+                    </Badge>
+                  )}
                 </span>
                 {isProposed(fact.status) && (
-                  <Decide onConfirm={act({ action: "confirm", fact_id: fact.id })} onReject={act({ action: "reject", fact_id: fact.id })} />
+                  <Decide
+                    onConfirm={act({ action: "confirm", fact_id: fact.id })}
+                    onReject={act({ action: "reject", fact_id: fact.id })}
+                  />
                 )}
               </li>
             ))}
@@ -53,13 +83,23 @@ function InstallationSpace({ org, slug, space }: Ref & { space: string }) {
               <li key={p.version} className="space-y-1 text-sm">
                 <div className="flex items-center justify-between gap-2">
                   <span>
-                    Profile v{p.version} <Badge tone={isProposed(p.status) ? "waiting" : "neutral"}>{p.status}</Badge>
+                    {t("assistants.common.profileVersion", {
+                      version: p.version,
+                    })}{" "}
+                    <Badge tone={isProposed(p.status) ? "waiting" : "neutral"}>
+                      {p.status}
+                    </Badge>
                   </span>
                   {isProposed(p.status) && (
-                    <Decide onConfirm={act({ action: "confirm", version: p.version })} onReject={act({ action: "reject", version: p.version })} />
+                    <Decide
+                      onConfirm={act({ action: "confirm", version: p.version })}
+                      onReject={act({ action: "reject", version: p.version })}
+                    />
                   )}
                 </div>
-                <pre className="overflow-x-auto rounded bg-surface-muted p-2 text-xs">{JSON.stringify(p.document, null, 2)}</pre>
+                <pre className="overflow-x-auto rounded bg-surface-muted p-2 text-xs">
+                  {JSON.stringify(p.document, null, 2)}
+                </pre>
               </li>
             ))}
           </ul>
@@ -71,10 +111,18 @@ function InstallationSpace({ org, slug, space }: Ref & { space: string }) {
 }
 
 /** The installation's own memory (what every user of the assistant shares), for its owners. */
-export function InstallationMemory({ org, slug, spaces }: Ref & { spaces: string[] }) {
+export function InstallationMemory({
+  org,
+  slug,
+  spaces,
+}: Ref & { spaces: string[] }) {
+  const { t } = useMessages();
   if (spaces.length === 0) return null;
   return (
-    <Card title="Installation memory" eyebrow="Shared by everyone it serves: you decide what stays">
+    <Card
+      title={t("assistants.installationMemory.title")}
+      eyebrow={t("assistants.installationMemory.eyebrow")}
+    >
       <div className="space-y-3">
         {spaces.map((space) => (
           <InstallationSpace key={space} org={org} slug={slug} space={space} />
