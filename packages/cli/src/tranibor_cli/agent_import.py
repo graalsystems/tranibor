@@ -21,7 +21,7 @@ console = Console()
 
 
 def _show(preview: dict[str, Any]) -> None:
-    where = f"{preview['repo']} at {preview['sha'][:12]}" if preview.get("repo") else "the uploaded file"
+    where = f"{preview['url']} at {preview['sha'][:12]}" if preview.get("url") else "the uploaded file"
     console.print(f"{where}  {preview['digest'][:19]}", markup=False, highlight=False)
     for item in preview["items"]:
         mark = "+" if item["applicable"] else ("!" if item.get("problem") else "-")
@@ -63,16 +63,14 @@ def import_agent(
     if file.is_file():
         origin: dict[str, Any] = {"document": file.read_text(encoding="utf-8")}
     elif source.startswith("https://"):
-        origin = {"repo_url": source, "path": path}
+        origin = {"url": source, "path": path}
     else:
         _fail(f"`{source}` is neither a file nor an https repository URL")
         return
     api = _client()
     base = f"/orgs/{_org(org)}/agent-imports"
     try:
-        preview = api.post(
-            f"{base}/preview", json={**origin, **({"ref": ref} if "repo_url" in origin else {})}
-        )
+        preview = api.post(f"{base}/preview", json={**origin, **({"ref": ref} if "url" in origin else {})})
         _show(preview)
         creatable = [i["path"] for i in preview["items"] if i["applicable"]]
         if dry_run:
