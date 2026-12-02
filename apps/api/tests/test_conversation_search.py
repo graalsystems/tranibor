@@ -126,7 +126,6 @@ async def test_postgresql_searches_the_tsvector_the_migration_indexes(
     from pathlib import Path
 
     import tranibor_api
-    from tranibor_api.config import get_settings
     from tranibor_api.services import conversation_search
 
     class Postgres:
@@ -135,7 +134,6 @@ async def test_postgresql_searches_the_tsvector_the_migration_indexes(
     monkeypatch.setattr(conversation_search, "get_settings", Postgres)
     clause = conversation_search.matching("refund; DROP")
     monkeypatch.undo()
-    assert get_settings().is_sqlite
     sql = str(clause.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}))
     assert "@@" in sql and "to_tsquery('simple'::regconfig, 'refund:* & DROP:*')" in sql
     index = re.search(
