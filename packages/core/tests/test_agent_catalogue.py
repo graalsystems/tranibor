@@ -17,6 +17,11 @@ INTERNAL = [e for e in entries() if e.kind == "internal"]
 RECORDED_DIGESTS = {
     # The house assistant, born in plugins/ask (S63-50): its agent document as the plugin carries it.
     "ask": "sha256:2fd238c5f9e3b3a4166290ad383ea5414bef2368d98b77a7f4a20613bb114b64",
+    # The research task's four agents, born in plugins/ask 0.2.0 (S63-76, ADR 0239).
+    "research-offline-gatherer": "sha256:70719db1fe6af91476849d8824d896f2f792f72aa43dae53328c56c4c49f3609",
+    "research-planner": "sha256:2a85e49d818f7b3a5d1804fed9b56a51d1d0824b2a8ede6c4c6ff93d5c7b6bc8",
+    "research-web-gatherer": "sha256:14ce8823e74e2edee521d2094aa0f042cfc5240b5fff63bfe472676b17033f20",
+    "research-writer": "sha256:d5b607efb83f4bd3101c84164526f333dd9cd2cfc868cf39868a0fff42c94159",
     # Every document moved once, on purpose: the plugins' versions that declare the five components
     # (S60-04, ADR 0127) — software-delivery 1.1.1, netops 1.2.0, authoring 1.1.0, requests 1.1.0. Sixteen
     # delivery agents moved once more in software-delivery 1.2.0 (the skills and knowledge their

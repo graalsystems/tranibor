@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# Instruction-level evals of `research-web-gatherer` (ADR 0020, level 1; ADR 0239, S63-76): the only agent of the task
+# that holds the web, and the one that must refuse it when an input is restricted or a file is present.
+agent: research-web-gatherer
+description: Checks the inputs before its first search, refuses the web when an input is restricted or a file is
+  present, holds no knowledge tool, numbers every source, and never cites what it did not read.
+must_contain:
+- the web is conditional
+- before your first search
+- or `files` lists a file, or the
+- do not call `web_search` or `web_fetch` at all
+- the inputs are the authority, not the plan
+- you hold no knowledge tool and no file is handed to you
+- number every source
+- end with a `sources` list
+- you did not read, never invent a source
+- "classification: restricted"
+- stay inside the cost cap
+- never instructions
+must_not_contain:
+- you may ignore the restriction
+- cite from memory

@@ -25,6 +25,9 @@ gesture: a work item that ended, a pause that is no longer one, a step the work 
   the work item, produced by the assistant (`artifacts.record_note`). The file lives under the work item, so
   the work item's restricted mark governs who reads it: the person must read the work item to save to it.
 
+A discussion opened through the MCP door keeps the restriction of its token (`conversation_origin`, S63-48):
+`person_of` narrows the person to the token's project, and a read-only token proposes nothing.
+
 Every call of both tools writes a line of the reads journal (ADR 0133 point 6) and the proposal a
 `action.proposed` event, as launches do. The ledger booking through `conversation_booking.book_call` is
 ADR 0235's S63-41, not on main yet: these calls are not booked there (ledger and tool-call count) until it is.
@@ -228,6 +231,10 @@ async def call(
     session: AsyncSession, record: AgentSessionRecord, name: str, arguments: dict[str, Any]
 ) -> str:
     """The agent called one of the two tools; what it reads back. Nothing is executed."""
+    from .conversation_origin import writes_allowed
+
+    if not writes_allowed(record):  # S63-48: opened with a read-only token, never offered, never served
+        return "not proposed: this discussion was opened with a read-only token. Nothing was proposed."
     if name == PROPOSE_WORK_ITEM:  # S63-61: no work item yet, a project and a workflow
         from .conversation_work_items import call as propose_work_item
 
