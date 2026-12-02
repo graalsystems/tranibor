@@ -1,4 +1,4 @@
-"""The house assistant is found in the image's bundled plugin directory (S63-85, ADR 0236).
+"""The house assistant is found in the image's bundled plugin directory (S63-86, ADR 0236).
 
 A deployment whose operator sets `plugins.offline` to a directory of their own (built from their own plugin
 list) did not carry `ask`, so the reconcile logged `unavailable` for every organisation and nobody got the

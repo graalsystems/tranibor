@@ -8,7 +8,7 @@ organisation that exists, and when an organisation is created. It is idempotent 
 
 - the plugin comes from the operator's offline directory (`TRANIBOR_PLUGINS_OFFLINE`) when it carries `ask`,
   else from the plugin directory baked in the image (`IMAGE_OFFLINE`, `Settings.plugins_bundled`), where
-  the core ships it (S63-85: a deployment whose offline directory is its own, built from its own plugin list,
+  the core ships it (S63-86: a deployment whose offline directory is its own, built from its own plugin list,
   still gets the house assistant). Either way under the same gate as any install, `plugins.lock` included;
   no other bundled plugin is reachable through this path. An organisation that already has it (from the
   chart's default plugins) keeps its copy;
