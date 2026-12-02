@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TopNav } from "@/app/top-nav";
+import { NAV } from "@/components/shell/navigation";
 import { Sidebar } from "@/components/shell/sidebar";
 import { SIDEBAR_KEY } from "@/lib/preferences";
 import { ThemeProvider } from "@/lib/theme";
@@ -140,5 +141,57 @@ describe("the sidebar (S24-03, ADR 0043)", () => {
     const ids = [...document.querySelectorAll("[id]")].map((element) => element.id);
     expect(ids.filter((id, rang) => ids.indexOf(id) !== rang)).toEqual([]);
     expect(screen.getAllByRole("list", { name: "Work" })).toHaveLength(2);
+  });
+});
+
+describe("the sidebar as tiles with one accent (S91-09, ADR 0259)", () => {
+  beforeEach(() => {
+    document.body.innerHTML = "";
+    document.documentElement.removeAttribute("data-sidebar");
+  });
+
+  it("is a rounded panel, and every row carries a 26 px tile", () => {
+    const barre = mount("/");
+    const panel = barre.querySelector("[data-sidebar-panel]");
+    expect(panel).not.toBeNull();
+    expect(panel!.className).toContain("rounded-[14px]");
+    const rows = barre.querySelectorAll("[data-nav-row]");
+    // One row per entry of the navigation: an entry added on main must not break the shape test.
+    expect(rows).toHaveLength(NAV.length);
+    for (const row of rows) {
+      const tile = row.querySelector("[data-nav-tile]");
+      expect(tile?.className).toContain("size-[26px]");
+      expect(tile?.querySelector("svg")).not.toBeNull();
+    }
+  });
+
+  it("only the current row's tile is filled with the accent, and no row carries a group hue", () => {
+    const barre = mount("/inbox");
+    const filled = [...barre.querySelectorAll("[data-nav-tile]")].filter((t) => t.className.includes("bg-accent"));
+    expect(filled).toHaveLength(1);
+    const current = within(barre).getByRole("link", { name: /^Inbox/ });
+    expect(current.querySelector("[data-nav-tile]")).toBe(filled[0]);
+    expect(filled[0]!.className).toContain("text-accent-ink");
+    expect(current.className).toContain("font-semibold");
+    // ADR 0120's hues left the navigation: no icon is tinted by its group.
+    expect(barre.innerHTML).not.toMatch(/cat-\d|text-cat|HUE/);
+  });
+
+  it("the count is an accent pill", async () => {
+    const barre = mount("/");
+    const inbox = within(barre).getByRole("link", { name: /^Inbox/ });
+    await within(inbox).findByText(", 3 waiting");
+    const pill = inbox.querySelector(".bg-accent.text-accent-ink");
+    expect(pill?.textContent).toContain("3");
+  });
+
+  it("folded, the rail keeps the tiles and the active one stays filled", () => {
+    const barre = mount("/skills");
+    fireEvent.click(within(barre).getByRole("button", { name: /Collapse sidebar/ }));
+    expect(document.documentElement.dataset.sidebar).toBe("rail");
+    expect(barre.querySelectorAll("[data-nav-tile]")).toHaveLength(NAV.length);
+    const skills = within(barre).getByRole("link", { name: "Skills" });
+    expect(skills).toHaveAttribute("title", "Skills");
+    expect(skills.querySelector("[data-nav-tile]")!.className).toContain("bg-accent");
   });
 });

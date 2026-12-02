@@ -43,6 +43,9 @@ import type {
   AgentCatalogueConnection,
   AgentCatalogueEntry,
   AgentCreate,
+  AgentImportApply,
+  AgentImportPreview,
+  AgentImportSource,
   AgentDraft,
   AgentDraftRequest,
   AgentFork,
@@ -1006,6 +1009,11 @@ export const api = {
   convertKnowledgeDocument: (org: string, slug: string, id: string) =>
     request<KnowledgeDocument>(`/orgs/${org}/knowledge/${slug}/documents/${id}/convert`, { method: "POST" }),
   /** From a repository at a pinned commit (ADR 0050): the preview resolves the branch, the import pins the SHA. */
+  /** An agent from a repository or a file (ADR 0260): the preview pins a commit and writes nothing; the apply names it and the digest. */
+  previewAgentImport: (org: string, body: AgentImportSource) =>
+    request<AgentImportPreview>(`/orgs/${org}/agent-imports/preview`, { method: "POST", body: JSON.stringify(body) }),
+  applyAgentImport: (org: string, body: AgentImportApply) =>
+    request<Agent>(`/orgs/${org}/agent-imports/apply`, { method: "POST", body: JSON.stringify(body) }),
   previewSkillsFromGit: (org: string, body: SkillGitPreviewRequest) =>
     request<SkillGitPreview>(`/orgs/${org}/skills/import-git/preview`, { method: "POST", body: JSON.stringify(body) }),
   importSkillsFromGit: (org: string, body: SkillGitImport) =>

@@ -57,7 +57,9 @@ dev = [
   "types-jsonschema>=4.26.0.20260518",
   "mcp>=1.20",
   "python-docx>=1.1",
-  "pytest-textual-snapshot>=1.0.0",
+  # 1.1.0 writes stable class names in its SVG snapshots; 1.0.0 hashes them, and the CLI's snapshots
+  # then fail (#2589). 1.1.0 pins syrupy 4.8.0, which needs pytest < 9: pytest 9 waits for it.
+  "pytest-textual-snapshot>=1.1.0",
   # The test kit of the core's suites, shared with the first-party plugins' tests (ADR 0181, round D).
   "tranibor-testkit",
 ]

@@ -10,8 +10,34 @@ PREFIX = "/api/v1"
 
 # Contract-first (ADR 0001): operations the contract declares before the API serves them. Each entry
 # names the story that implements it; an entry the API does serve must be removed from here.
-CONTRACT_ONLY: dict[str, str] = {}
-CONTRACT_ONLY_PATHS: set[str] = set()
+CONTRACT_ONLY: dict[str, str] = {
+    "listOrgModelProviders": "S91-17",
+    "createOrgModelProvider": "S91-17",
+    "getOrgModelProvider": "S91-17",
+    "updateOrgModelProvider": "S91-17",
+    "deleteOrgModelProvider": "S91-17",
+    "setOrgModelProviderKey": "S91-17",
+    "clearOrgModelProviderKey": "S91-17",
+    "testOrgModelProvider": "S91-17",
+    "listPlatformModelProviders": "S91-17",
+    "createPlatformModelProvider": "S91-17",
+    "getPlatformModelProvider": "S91-17",
+    "updatePlatformModelProvider": "S91-17",
+    "deletePlatformModelProvider": "S91-17",
+    "setPlatformModelProviderKey": "S91-17",
+    "clearPlatformModelProviderKey": "S91-17",
+    "testPlatformModelProvider": "S91-17",
+}
+CONTRACT_ONLY_PATHS: set[str] = {
+    "/orgs/{org}/providers",
+    "/orgs/{org}/providers/{name}",
+    "/orgs/{org}/providers/{name}/key",
+    "/orgs/{org}/providers/{name}/test",
+    "/platform/providers",
+    "/platform/providers/{name}",
+    "/platform/providers/{name}/key",
+    "/platform/providers/{name}/test",
+}
 VERBS = {"get", "post", "put", "patch", "delete"}
 
 
