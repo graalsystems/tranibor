@@ -196,6 +196,11 @@ async def _prepare_postgres() -> None:
     # `postgres:16-alpine` has no pgvector, and that is a case under test too.
     with contextlib.suppress(Exception):
         await _administer(PG_URL, "CREATE EXTENSION IF NOT EXISTS vector")
+    # `unaccent` is trusted: the owner of the database creates it from the migration, as a deployment's
+    # application role does (it owns its database). This test database belongs to the superuser, so
+    # the superuser creates it, when the image carries it (S88-15).
+    with contextlib.suppress(Exception):
+        await _administer(PG_URL, "CREATE EXTENSION IF NOT EXISTS unaccent")
 
 
 async def _migrate() -> None:

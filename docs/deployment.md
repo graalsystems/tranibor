@@ -2525,6 +2525,16 @@ it nothing breaks: the index serves full-text only and the knowledge page says s
 database: `CREATE EXTENSION vector;` as a superuser, then `ALTER TABLE knowledge_chunks ADD COLUMN
 embedding_vec vector;` as the owner of the schema, then **reindex** each index base.
 
+**unaccent, for the knowledge full text** (S88-15). The full text folds a passage and a question with
+one function, `tranibor_search_text`: lower case, no accents, no plural `s`, so `securite` finds
+`sécurité` and `politiques` finds `politique`. The accents are removed by the `unaccent` extension,
+which the migration creates itself: it is a trusted extension, and the application role owns its
+database (the embedded chart and `infra/bootstrap/data.yaml` both make it the owner). A role that may
+not create it gets a fold of the Latin letters by `translate` instead, and the migration logs
+`unaccent unavailable`. That fold answers alike for the letters of the European languages (a test
+compares the two); only other scripts' diacritics are left to `unaccent`. Either way the question asks
+its content words only, never `de`, `la` or `the`, so they never drive the rank.
+
 **Checking the sign-in configuration from the console.** *Admin → Identity* shows a read-only card,
 "How people sign in to this instance", for the platform administrator: the OIDC issuer, client id and
 discovery URL, whether the client secret is set (never its value), the redirect URI to register at the

@@ -2502,7 +2502,9 @@ document_id, section?)` reads the cited section whole (by its number in the docu
 heading path the hit printed), under the same reach; a text past 20 000 characters ends with its
 outline, so the agent reads on section by section. The ranking fuses PostgreSQL full-text and pgvector by reciprocal rank
 (`mode: hybrid`); without pgvector, or without a gateway key, it is full-text only and says so
-(`mode: full-text`). `POST …/search` gives the same answer in the console; `POST …/reindex`
+(`mode: full-text`). The full text folds the passage and the question alike (lower case, no accents,
+no plural `s`: `securite` finds `sécurité`, `politiques` finds `politique`) and asks the question's
+content words only, never its English or French stop words. `POST …/search` gives the same answer in the console; `POST …/reindex`
 rebuilds the chunks. Each base keeps an **eval set** (`PUT …/eval`: questions, the documents,
 by file name or title, expected to answer them, and optionally the `section` expected to answer, by
 its headings: `Encryption > In transit`); `POST …/eval/run` measures **recall@5**, the share of

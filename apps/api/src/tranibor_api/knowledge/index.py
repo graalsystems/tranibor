@@ -4,7 +4,9 @@
 Three ways to rank, chosen by what the database offers — and the answer always says which (`mode`):
 
 - `hybrid`: PostgreSQL full-text rank (`ts_rank_cd` over `search_tsv`) and pgvector cosine distance
-  (`embedding_vec <=>`), fused by reciprocal rank;
+  (`embedding_vec <=>`), fused by reciprocal rank. The passage and the question are folded by one
+  function (`tranibor_search_text`: lower case, no accents, no plural `s`), and the question asks its
+  content words only, never its stop words (`terms.py`, S88-15);
 - `full-text`: PostgreSQL without pgvector, or no embedder (no gateway key): the full-text rank alone;
 - `in-process`: SQLite (development, tests): a BM25 rank and cosine over the JSON embeddings, fused
   the same way, computed in the process.
@@ -35,6 +37,7 @@ from ..logging import get_logger
 from . import offload, okf
 from .chunking import chunk
 from .embeddings import Embedder, check_model_usage, cosine, embedding_model, get_embedder, words
+from .terms import full_text_query
 
 logger = get_logger("choregos.knowledge.index")
 
@@ -226,16 +229,19 @@ def bm25(query: str, documents: dict[str, str], *, k1: float = 1.2, b: float = 0
 async def _full_text(
     session: AsyncSession, base_ids: list[str], query: str, documents: list[str] | None = None
 ) -> list[str]:
-    terms = sorted(set(words(query)))
-    if not terms:
+    """The full-text ranking: the question's content words (`terms.py`), folded by the function that folds
+    the index (`tranibor_search_text`), any of them matching; a question of stop words alone ranks nothing."""
+    asked = full_text_query(query)
+    if not asked:
         return []
     only = " AND document_id IN :docs" if documents is not None else ""
     statement = text(
-        "SELECT id FROM knowledge_chunks, to_tsquery('simple', :q) AS q "  # noqa: S608 - `only` is a constant
+        "SELECT id FROM knowledge_chunks, "  # noqa: S608 - `only` is a constant
+        "websearch_to_tsquery('simple', tranibor_search_text(:q)) AS q "
         f"WHERE knowledge_base_id IN :bases{only} AND search_tsv @@ q "
         "ORDER BY ts_rank_cd(search_tsv, q) DESC, id LIMIT :n"
     ).bindparams(bindparam("bases", expanding=True))
-    arguments: dict[str, Any] = {"q": " | ".join(terms), "bases": base_ids, "n": CANDIDATES}
+    arguments: dict[str, Any] = {"q": asked, "bases": base_ids, "n": CANDIDATES}
     if documents is not None:
         statement = statement.bindparams(bindparam("docs", expanding=True))
         arguments["docs"] = documents

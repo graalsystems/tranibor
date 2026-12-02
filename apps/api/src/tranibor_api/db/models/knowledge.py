@@ -375,7 +375,8 @@ class KnowledgeChunk(Base, PkMixin, TimestampMixin):
     """A contextual chunk of a document of an `index` knowledge base (S33-03, ADR 0051).
 
     `text` is what is ranked: the document title and heading path, then the chunk. On PostgreSQL the
-    migration adds what the ORM does not describe: a generated `search_tsv` (full-text, GIN) and,
+    migrations add what the ORM does not describe: a generated `search_tsv` (full-text, GIN, over
+    `tranibor_search_text(text)`, the fold the question goes through too, S88-15) and,
     when pgvector is installed, `embedding_vec`. `embedding` (JSON) holds the vector only where
     there is no pgvector column to hold it (SQLite, development and tests).
     """
