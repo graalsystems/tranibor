@@ -2589,6 +2589,40 @@ export type AgentPatch = {
   tags?: AgentTags | null;
 };
 
+export type CapabilityAsked = {
+  kind: "tool" | "operation" | "host" | "scope";
+  name: string;
+  arguments?: {
+    [key: string]: unknown;
+  } | null;
+  status: "granted" | "pending" | "refused";
+  /** how many runs asked for it */
+  runs: number;
+  /** what the latest asker said it needed it for: text a model wrote, show it escaped */
+  reason?: string | null;
+  refused_reason?: string | null;
+  decided_by?: string | null;
+  first_asked: string;
+  last_asked: string;
+  /** the human request to answer while `status` is `pending` */
+  pending_request_id?: string | null;
+  /** the version proposed for it, once a person added it to the agent */
+  proposed_version?: number | null;
+  /** whether *Add it to the agent* applies: granted, no version carries it yet, not a scope */
+  can_propose?: boolean;
+};
+
+export type CapabilitiesAsked = {
+  items: Array<CapabilityAsked>;
+};
+
+export type CapabilityProposal = {
+  kind: "tool" | "operation" | "host" | "scope";
+  name: string;
+  /** the version the person read; 409 `stale_base` when the latest moved */
+  base_version?: number | null;
+};
+
 export type AgentVersion = {
   version: number;
   spec: AgentSpec;
@@ -7791,6 +7825,7 @@ export interface Operations {
 }; response: WebhookAck };
   listActions: { method: "GET"; path: "/projects/{id}/actions"; body: never; response: ActionPage };
   listAdminSections: { method: "GET"; path: "/ui/admin-sections"; body: never; response: Array<S.UiManifest> };
+  listAgentCapabilityRequests: { method: "GET"; path: "/orgs/{org}/agents/{slug}/capability-requests"; body: never; response: CapabilitiesAsked };
   listAgentCatalogue: { method: "GET"; path: "/orgs/{org}/agent-catalogue"; body: never; response: AgentCatalogueEntryPage };
   listAgentCredentials: { method: "GET"; path: "/orgs/{org}/agents/{slug}/credentials"; body: never; response: AgentCredentialPage };
   listAgentEvaluations: { method: "GET"; path: "/orgs/{org}/agents/{slug}/versions/{version}/evaluations"; body: never; response: AgentEvaluationPage };
@@ -7931,6 +7966,7 @@ export interface Operations {
   previewSkillsFromGit: { method: "POST"; path: "/orgs/{org}/skills/import-git/preview"; body: SkillGitPreviewRequest; response: SkillGitPreview };
   previewWorkflowRouting: { method: "POST"; path: "/projects/{id}/workflow-routing/preview"; body: RoutingPreviewRequest; response: RoutingPreview };
   proposeAction: { method: "POST"; path: "/projects/{id}/actions"; body: ActionCreate; response: Action };
+  proposeAgentCapability: { method: "POST"; path: "/orgs/{org}/agents/{slug}/capability-requests/propose"; body: CapabilityProposal; response: AgentVersion };
   provisionProject: { method: "POST"; path: "/projects/{id}/provision"; body: ProvisionRequest; response: ProvisionStatus };
   publishAgentVersion: { method: "POST"; path: "/orgs/{org}/agents/{slug}/versions"; body: AgentSpec; response: AgentVersion };
   publishAgentVersionWithMessage: { method: "POST"; path: "/orgs/{org}/agents/{slug}/versions/publish"; body: AgentVersionPublish; response: AgentVersion };
