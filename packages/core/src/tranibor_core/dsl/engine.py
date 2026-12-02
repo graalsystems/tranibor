@@ -221,6 +221,7 @@ class WorkflowEngine:
                 "role": str(agent.role),
                 "backend": agent.backend,
                 "model_request": agent.model,
+                "effort": agent.effort,
                 "fresh_context": agent.fresh_context,
                 "max_turns": agent.max_turns,
                 "max_minutes": agent.max_minutes,

@@ -107,6 +107,11 @@ once. Checked on `main` at `44f9fc12b`:
    back to the `openai-compatible` behaviour and says so on the page. Which of OpenRouter's endpoints and
    fields the adapter relies on is checked against the service's current documentation and a live call
    (S91-22), not assumed here.
+   S91-22 checked them against the documentation of 2026-12-02 (no live key yet): keys are `POST/GET/DELETE
+   /api/v1/keys[/{hash}]` with a management key, `limit` in USD and `expires_at`; the secret is returned once;
+   a key's read-back gives its USD `usage` and **no tokens**, a key has **no model allowlist** and no metadata
+   (the run is named in its `name`); prices are per-token strings on `GET /api/v1/models`, `-1` meaning a
+   dynamic router. The adapter's `spend` therefore carries the cost alone.
 
 7. **Existing gateways are not lost.** An organisation connector of kind `gateway` keeps working and appears
    in Models > Providers as a provider of the same kind, named after the connector, read through to its
