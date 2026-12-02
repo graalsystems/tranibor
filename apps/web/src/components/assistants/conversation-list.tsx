@@ -7,10 +7,12 @@ import { OrgPageHeader } from "@/components/org-page-header";
 import { Badge, Button, Card, Empty, ReadState, buttonClasses } from "@/components/ui";
 import { assistantsApi } from "@/lib/assistants-api";
 import { relative, usd } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 
 /** My conversations with assistants, the latest first. */
 export function ConversationList() {
   const client = useQueryClient();
+  const { t } = useMessages();
   const conversations = useQuery({ queryKey: ["my-conversations"], queryFn: assistantsApi.myConversations });
   const remove = useMutation({
     mutationFn: (id: string) => assistantsApi.deleteConversation(id),
@@ -45,6 +47,8 @@ export function ConversationList() {
                 </p>
               </div>
               <div className="flex items-center gap-2">
+                {(c.followed_waiting ?? 0) > 0 && <Badge tone="warn">{t("ask.followed.waiting")}</Badge>}
+                {(c.followed_changed ?? 0) > 0 && <Badge tone="info">{t("ask.followed.changed")}</Badge>}
                 <Badge tone={c.status === "failed" ? "failed" : "neutral"}>{c.status}</Badge>
                 <Button tone="danger" size="sm" onClick={() => remove.mutate(c.id)} disabled={remove.isPending}>
                   Delete

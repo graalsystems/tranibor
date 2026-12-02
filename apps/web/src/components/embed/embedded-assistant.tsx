@@ -150,7 +150,8 @@ export function EmbeddedAssistant({
         conversation ??= await api.openAssistantConversation(org, installation, context);
         if (cancelled) return;
         remember(key, conversation.id);
-        setTurns((conversation.messages ?? []).map((m) => ({ role: m.role, content: m.content })));
+        // The platform's notes (what a started work item did) are for the console, not the embedded frame.
+        setTurns((conversation.messages ?? []).flatMap((m) => (m.role === "note" ? [] : [{ role: m.role, content: m.content }])));
         setActions((await api.conversationActions(conversation.id)).items);
         setPhase({ kind: "ready", conversation });
         emitRef.current("conversation.started", { conversation_id: conversation.id, resumed });

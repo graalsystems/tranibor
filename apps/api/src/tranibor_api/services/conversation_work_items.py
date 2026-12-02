@@ -51,6 +51,7 @@ from ..rbac import Permission, Principal
 from ..schemas.tickets import WorkItemCreate
 from ..tenant_host import org_base_url_of_id
 from .agent_sessions import journal
+from .conversation_follow import start_following
 from .conversation_launches import person_of
 from .conversation_web import carry_mark
 from .definitions import active_workflow_named, workflow_model
@@ -357,6 +358,7 @@ async def confirm(
         restricted_knowledge=marks,
     )
     now = utcnow()
+    await start_following(session, record, item)
     action.arguments = {"title": chosen, "fields": values}
     action.confirmed_by, action.confirmed_at = principal.user_id, now
     action.status, action.executed_at = "executed", now

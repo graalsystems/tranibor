@@ -40,6 +40,7 @@ from ..schemas.agent_sessions import (
 from ..services.assistant_conversations import require_audience
 from ..services.conversation_assistant import with_assistant
 from ..services.conversation_feedback import feedback_dto, give_feedback
+from ..services.conversation_follow import append_notes
 from ..services.conversation_scope import scope_filter
 from ..services.conversation_signals import with_signals
 from ..services.conversation_steps import attach_to_messages
@@ -105,6 +106,7 @@ async def list_my_conversations(
 )
 async def get_my_conversation(conversation_id: str, session: Db, principal: Me) -> Conversation:
     record = await mine(session, principal, conversation_id)
+    await append_notes(session, principal, record)
     conversation = conversation_of(record)
     await attach_to_messages(session, conversation)
     return (await with_assistant(session, principal, [record], [conversation]))[0]

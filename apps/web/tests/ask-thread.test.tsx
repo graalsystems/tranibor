@@ -483,3 +483,33 @@ describe("a draft left in the discussion (S63-64)", () => {
     pending.mockRestore();
   });
 });
+
+describe("what the discussion follows (S63-65)", () => {
+  it("shows a note the platform wrote apart from the exchange, with no actions on it", () => {
+    const conversation = { ...said, messages: [...said.messages, { role: "note", content: "LEG-88 moved to Waiting for Legal approval [Open]" }] };
+    wrap(<AskThread id="c1" conversation={conversation as never} />);
+    const note = screen.getByRole("note");
+    expect(note).toHaveTextContent("LEG-88 moved to Waiting for Legal approval [Open]");
+    expect(screen.getAllByText("Assistant")).toHaveLength(1);
+    expect(within(note).queryByRole("button")).toBeNull();
+  });
+
+  it("badges a discussion row that waits for a decision or has news, in English and in French", async () => {
+    const { ConversationList } = await import("@/components/assistants/conversation-list");
+    const row = { ...summary, followed_waiting: 1, followed_changed: 1 };
+    const quiet = { ...summary, id: "c2", title: "Quiet", followed_waiting: 0, followed_changed: 0 };
+    const mine = vi.spyOn((await import("@/lib/assistants-api")).assistantsApi, "myConversations").mockResolvedValue({ items: [row, quiet], meta: {} } as never);
+    const view = wrap(<ConversationList />);
+    expect(await screen.findAllByText("Waiting for a decision")).toHaveLength(1);
+    expect(screen.getAllByText("News on what it started")).toHaveLength(1);
+    view.unmount();
+    window.localStorage.setItem(LOCALE_KEY, "fr");
+    try {
+      wrap(<ConversationList />);
+      expect(await screen.findByText("En attente d'une décision")).toBeInTheDocument();
+    } finally {
+      window.localStorage.removeItem(LOCALE_KEY);
+      mine.mockRestore();
+    }
+  });
+});

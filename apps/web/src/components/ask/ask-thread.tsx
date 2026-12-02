@@ -117,6 +117,13 @@ export function AskThread({ id, conversation }: { id: string; conversation: Conv
         {shown.map((m, index) => {
           const isLastUser = index === lastUser;
           const lastExchangeEnds = isLastUser && lastAnswer < lastUser;
+          if (m.role === "note") {
+            return (
+              <p key={index} role="note" aria-label={t("ask.note")} className="rounded-md border border-line bg-surface-muted px-3 py-2 text-xs text-ink-muted">
+                {m.content}
+              </p>
+            );
+          }
           return (
             <Card key={index} padding="sm" eyebrow={m.role === "user" ? t("ask.you") : t("ask.assistant")}>
               {m.role === "user" ? (

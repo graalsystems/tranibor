@@ -1812,6 +1812,10 @@ export type ConversationSummary = {
   scope_name?: string | null;
   /** actions this conversation proposed that wait for the person's Confirm or Cancel */
   pending_proposals?: number;
+  /** S63-65: work items this discussion started that wait for a person's decision now (only those the caller reads) */
+  followed_waiting?: number;
+  /** S63-65: work items this discussion started that are not as it last saw them; reading the discussion turns each into a note */
+  followed_changed?: number;
   /** the slug of the organisation the conversation belongs to */
   org?: string | null;
   /** the slug of the assistant's installation in that organisation, when it is one */
@@ -1826,7 +1830,8 @@ export type ConversationSummary = {
 };
 
 export type ConversationMessage = {
-  role: "user" | "assistant";
+  /** `note`: a line the platform wrote, e.g. `LEG-88 moved to Waiting for Legal approval [Open]` when a work item the discussion started moved (S63-65); shown apart, no model call */
+  role: "user" | "assistant" | "note";
   content: string;
   /** S63-52: the labels of what the turn did, for the answer it gave. */
   steps?: Array<AgentStep>;
