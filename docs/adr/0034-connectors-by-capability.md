@@ -1,5 +1,9 @@
 # 0034 — Connectors by capability, a policy per operation; a discovered MCP tool is born closed
 
+> **Amended by [ADR 0253](0253-an-operation-s-access-and-effects-are-the-organisation-s-to-classify-a-server-only-suggests.md)** (an operation's access and effects are the organisation's to classify; a server's
+> annotations only suggest) **and by [ADR 0254](0254-a-tool-s-definition-is-pinned-whole-and-its-drift-is-looked-for-on-a-schedule.md)** (a tool's whole definition is pinned, its drift held for a
+> person and looked for on a schedule).
+
 - **Status**: accepted, 2026-10-05; amended 2026-10-06 (§7, a write is always a governed action); amended by [ADR 0074](0074-catalogue-rights.md) (availability per project)
 - **Concerns**: the connector registry (`register`), the `connectors` table, `GET /connectors/types`,
   project settings, a new `connector_operations` table, the internal tool broker, the tool

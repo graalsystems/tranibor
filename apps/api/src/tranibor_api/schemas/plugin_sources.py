@@ -29,12 +29,17 @@ class PluginSourceEntryDto(Dto):
     versions: list[PluginSourceVersionDto]
 
 
+class PluginApprovalPolicyDto(Dto):
+    single: list[str] = Field(default_factory=list)
+
+
 class PluginSourceDto(Dto):
     name: str
     index: str
     trust: PluginTrustDto
     plugins: list[PluginSourceEntryDto] = Field(default_factory=list)
     error: str | None
+    approval: PluginApprovalPolicyDto = Field(default_factory=PluginApprovalPolicyDto)
 
 
 class PluginSourcesDto(Dto):

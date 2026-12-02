@@ -109,6 +109,7 @@ export const pluginSources: PluginSource[] = [
       },
     ],
     error: null,
+    approval: { single: [] },
   },
   {
     name: "offline",
@@ -122,6 +123,7 @@ export const pluginSources: PluginSource[] = [
       },
     ],
     error: null,
+    approval: { single: [] },
   },
   {
     name: "partner",
@@ -129,6 +131,7 @@ export const pluginSources: PluginSource[] = [
     trust: { mode: "key", identity: null, issuer: null, key_fingerprint: "sha256:9c2e71d0aa41" },
     plugins: [],
     error: "fetch: plugins.partner.example did not answer",
+    approval: { single: [] },
   },
 ];
 

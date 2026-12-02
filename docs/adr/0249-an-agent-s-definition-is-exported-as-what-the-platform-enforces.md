@@ -1,6 +1,6 @@
 # 0249 — An agent's definition is exported as what the platform enforces: a document, a sheet, a computed autonomy level
 
-- **Status**: proposed, 2026-11-29, by the product owner's request of that day (plan
+- **Status**: accepted, 2026-12-01 (merged in #2537), proposed 2026-11-29 by the product owner's request of that day (plan
   [PLAN-2026-11-29-agent-definition-and-approvals](../plan/PLAN-2026-11-29-agent-definition-and-approvals.md),
   stream S90)
 - **Concerns**: a new route `GET /orgs/{org}/agents/{slug}/export`, a new contract
@@ -49,7 +49,7 @@ declarations, which ADR 0101 refuses.
 2. **What it holds**, each item with its **origin** (`agent`, `project`, `organisation`, `plugin`,
    `frame`, as ADR 0127 names them):
    - **identity**: slug, display name, version, the version's digest, scope (ADR 0061), its **responsible
-     person** and who may **stop** it (S90-13, under the ADR S90-03 writes), provenance
+     person** and who may **stop** it (S90-13, under [ADR 0252](0252-every-agent-has-a-responsible-person-kept-true-when-people-leave.md)), provenance
      (`plugin:<plugin>/<slug>@<v>` with the plugin's content digest and source, ADR 0093; or a fork's
      upstream), the export's own time and the platform's version;
    - **purpose**: the description, and the **instructions in full** (a person cannot judge an agent whose

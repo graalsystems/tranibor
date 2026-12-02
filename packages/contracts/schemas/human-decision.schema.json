@@ -8,7 +8,7 @@
   "additionalProperties": false,
   "properties": {
     "request_id": { "type": ["string", "null"] },
-    "kind": { "type": "string", "enum": ["approval", "question", "scope_change", "task"] },
+    "kind": { "type": "string", "enum": ["approval", "question", "scope_change", "task", "capability"] },
     "approved": { "type": ["boolean", "null"] },
     "answer": { "type": ["string", "null"] },
     "granted_paths": { "type": "array", "items": { "type": "string" }, "default": [] },

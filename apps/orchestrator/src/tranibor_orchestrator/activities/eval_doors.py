@@ -358,7 +358,7 @@ class EvalApi:
         withholds it."""
         from tranibor_core.injection import suspicions as find_suspicions
 
-        mode = str((self.case.get("policy") or {}).get("prompt_injection", "warn"))
+        mode = str((self.case.get("policy") or {}).get("prompt_injection", "block"))
         suspected = [] if mode == "ignore" else find_suspicions(_readable(result), source=f"tool.{tool.name}")
         if not suspected:
             return code, result, []

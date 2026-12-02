@@ -19,7 +19,7 @@ export function AssistantsList() {
   const open = useMutation({
     mutationFn: (a: MyAssistant) => assistantsApi.openConversation(a.org, a.slug),
     onSuccess: (conversation) =>
-      router.push(`/conversations/${encodeURIComponent(conversation.id)}`),
+      router.push(`/ask/${encodeURIComponent(conversation.id)}`),
     onError: (cause) => setError(cause instanceof Error ? cause.message : "Could not open the conversation"),
   });
   const items = assistants.data?.items ?? [];
@@ -31,7 +31,7 @@ export function AssistantsList() {
         description="The assistants your organisation has made available to you."
         actions={
           <>
-            <Link href="/conversations" className={buttonClasses("secondary")}>
+            <Link href="/ask" className={buttonClasses("secondary")}>
               My conversations
             </Link>
             <Link href="/assistants/manage" className={buttonClasses("ghost")}>

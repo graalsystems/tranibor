@@ -216,7 +216,7 @@ async def test_a_case_whose_spec_or_policy_changed_is_brought_up_to_date(
     original = evals.load_agent_case(E4)
     assert original is not None
     changed = copy.deepcopy(original)
-    changed["policy"] = {"writes": "allowed", "prompt_injection": "block"}
+    changed["policy"] = {"writes": "allowed", "prompt_injection": "warn"}
     changed["agent_spec"]["instructions"] += "\nAnswer in English."
     monkeypatch.setattr(evals, "load_agent_case", lambda name: changed if name == E4 else None)
     seeded = await evals.seed_eval_ticket(_cell())
@@ -228,7 +228,7 @@ async def test_a_case_whose_spec_or_policy_changed_is_brought_up_to_date(
     policies = await _rows(PolicyDef, project_id=project_id)
     [active] = [p for p in policies if p.is_active]
     assert len(policies) == 2 and active.version == 2
-    assert active.json_doc["sandbox"]["prompt_injection"] == "block"
+    assert active.json_doc["sandbox"]["prompt_injection"] == "warn"
     [agent] = await _rows(Agent, slug="identity-operator")
     versions = await _rows(AgentVersion, agent_id=agent.id)
     assert sorted(v.version for v in versions) == [1, 2] and agent.stable_version == 2

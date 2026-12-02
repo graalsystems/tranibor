@@ -67,7 +67,8 @@ def test_only_the_proxy_goes_out_to_the_internet() -> None:
     namespaces = [to.get("namespaceSelector", {}).get("matchLabels", {}).get(KUBE_NS) for to in destinations]
     assert "choregos-egress" not in namespaces, "the phantom namespace is no longer promised"
     outbound = next(d for d in _docs(files["egress.yaml"]) if d["kind"] == "NetworkPolicy")
-    assert outbound["spec"]["podSelector"] == {"matchLabels": {"app.kubernetes.io/name": EGRESS_NAME}}
+    # The same selector as the runners' destination: the proxy's pods carry the former name for the window.
+    assert outbound["spec"]["podSelector"] == {"matchExpressions": [proxy]}
     block = outbound["spec"]["egress"][0]["to"][0]["ipBlock"]
     assert block["cidr"] == "0.0.0.0/0" and "10.0.0.0/8" in block["except"]
 
