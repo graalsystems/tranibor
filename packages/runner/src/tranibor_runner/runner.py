@@ -49,7 +49,7 @@ from tranibor_core.hosted import CONNECT_PORT, MCP_PORT, MODEL_PORT
 from tranibor_core.production import ENVIRONMENT_VARIABLE, is_production
 from tranibor_core.recap import build_recap, parse_journal
 from tranibor_core.redaction import REDACTED, redact
-from tranibor_core.subscription_stop import SUBSCRIPTION_STOPS
+from tranibor_core.subscription_stop import SUBSCRIPTION_STOPS, THEN_ITS_AGENTS_WORDS
 
 from . import compression, confine, run_dir, safe_files, tool_scripts
 from .acp import AcpClient, AgentDidNotStartError, AgentExitedError, AgentProtocolError, AgentUnreachableError
@@ -2066,12 +2066,13 @@ def _for_its_person(final: StageResult, refused: _Refusal | None) -> tuple[Exit,
     runner measured. The agent wrote `done` before its subscription stopped it, signed out or at its limit,
     and the measured checks fail it: no DoD round could run on that stop, and a retry would meet it again, so
     `final` takes the stop's reason and the run ends for its person (ADR 0241 §8), as it would have without
-    the agent's result. The stop's words come first: the request reads the reset time in the first words that
-    give one, and they are the CLI's, not the agent's. Any other run ends as its result says."""
+    the agent's result. The stop's words come first, then `THEN_ITS_AGENTS_WORDS` and the agent's: the request
+    reads the reset time in the stop's words only, the CLI's, never in the agent's, even when the CLI's give
+    none. Any other run ends as its result says."""
     if refused is None or refused.reason not in SUBSCRIPTION_STOPS or final.status is not StageStatus.FAILED:
         return Exit.OK, ""
     final.reason = refused.reason
-    final.summary = f"{refused.detail} — {final.summary}"[:4000]
+    final.summary = f"{refused.detail}{THEN_ITS_AGENTS_WORDS}{final.summary}"[:4000]
     return refused.exit_code, refused.detail
 
 

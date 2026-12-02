@@ -1297,7 +1297,8 @@ personal outpost's daemon started with `TRANIBOR_RUN_CREDENTIAL=subscription`, t
   `claude setup-token` and `tranibor-outpost personal login claude`, or replay the stage once the plan
   resets, at the time the CLI's words give when they give one in the pinned CLI's own shape, `3pm
   (Europe/Paris)` or `Jan 7, 2027, 1:30am (America/New_York)`; any other words, a link among them, are not
-  repeated). A history recorded before the marker replays unchanged
+  repeated, nor is a time in the agent's own summary, which follows the CLI's words after a limit met past a
+  `done`, even when the CLI's give none). A history recorded before the marker replays unchanged
   (`tests/replay/histories/wi-subscription-limit-before-the-marker-S89-23.json`).
 
 Not covered: a copy of the token that is split, encoded or compressed passes both the exact value and the

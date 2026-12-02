@@ -226,16 +226,26 @@ async def test_a_subscription_run_that_mentions_a_limit_goes_on(
     assert result.diagnostics.agent_exit != "limit"
 
 
+#: What the CLI says at the limit, with and without when the plan resets (`Wcn()` leaves " · resets …" out
+#: when it has no `resetsAt`), and the reset time the request gives, or `None`, for none.
+CLI_AT_ITS_LIMIT: dict[str, tuple[str, str | None]] = {
+    "with-a-reset-time": (LIMIT, "3pm (Europe/Paris)"),
+    "without-a-reset-time": ("You're out of extra usage", None),
+}
+
+
 @pytest.mark.asyncio
+@pytest.mark.parametrize("case", sorted(CLI_AT_ITS_LIMIT))
 async def test_a_limit_after_a_done_result_still_stops_for_its_person(
-    stage_input: StageInput, runner_settings: Any, tmp_path: Path
+    stage_input: StageInput, runner_settings: Any, tmp_path: Path, case: str
 ) -> None:
     """The agent wrote `done`, then the turn failed at the limit, and the measured tests fail: no DoD round
     could run on that limit, so the run ends `subscription_limit` for its person, not `tests`, which the
     interpreter would retry on the same limit. The request's reset time is the CLI's, never a time the
-    agent's own summary gives."""
-    from tranibor_core.subscription_stop import resets_at
+    agent's own summary gives: not when the CLI gives one, nor when its words give none."""
+    from tranibor_core.subscription_stop import resets_at, subscription_question
 
+    said, when = CLI_AT_ITS_LIMIT[case]
     prompts = tmp_path / "prompts.json"
     stage = _claude_code(stage_input, prompts)
     stage.allowed_paths.append("BROKEN")
@@ -245,7 +255,7 @@ async def test_a_limit_after_a_done_result_still_stops_for_its_person(
             {
                 "writes": [{"path": "BROKEN", "content": "x"}],
                 "result": valid_result("All is well; the nightly export resets 9am."),
-                "error": INTERNAL_ERROR + LIMIT,
+                "error": INTERNAL_ERROR + said,
             }
         ]
     }
@@ -256,8 +266,14 @@ async def test_a_limit_after_a_done_result_still_stops_for_its_person(
     assert result.evidence.value("tests_passed") is False
     assert (result.status, result.reason) == (StageStatus.FAILED, "subscription_limit"), result.summary
     assert outcome.exit_code.name == "SUBSCRIPTION_LIMIT", outcome.detail
-    assert LIMIT in result.summary and "nightly export" in result.summary
-    assert resets_at(result.summary) == "3pm (Europe/Paris)", result.summary
+    assert said in result.summary and "nightly export" in result.summary
+    assert resets_at(result.summary) == when, result.summary
+    question = subscription_question(result)
+    assert "9am" not in question, question
+    if when is None:
+        assert "Replay the stage once your plan allows it." in question, question
+    else:
+        assert f"It resets {when}: replay the stage then." in question, question
     assert len(_prompts(prompts)) == 1, "never asked again"
 
 

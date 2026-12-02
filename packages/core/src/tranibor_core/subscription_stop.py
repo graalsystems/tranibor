@@ -32,9 +32,13 @@ SIGN_IN: Mapping[SubscriptionProvider, str] = MappingProxyType(
     {SubscriptionProvider.ANTHROPIC: "`claude setup-token`, then `tranibor-outpost personal login claude`"}
 )
 
+#: What ends a subscription stop's own words in its result's summary: the runner writes them first, then this,
+#: then the summary its agent wrote before the stop, when it wrote one (`tranibor_runner.runner`). A reset
+#: time is read in the stop's words only: the agent's are a model's, or text in the repository it read.
+THEN_ITS_AGENTS_WORDS = " — "
 #: When the plan resets, in the CLI's words ("You've hit your session limit · resets 3pm (Europe/Paris)"):
-#: what follows "reset(s)", up to the next separator (the CLI's "·", or the dash the runner joins its words
-#: with), the end of a sentence or the end.
+#: what follows "reset(s)", up to the next separator (the CLI's "·", or a dash), the end of a sentence or the
+#: end.
 _RESETS = re.compile(r"\bresets?\s+(?:at\s+)?(?P<when>.+?)\s*(?:[·—\n;]|\.(?:\s|$)|$)", re.IGNORECASE)
 #: What a reset time may be, and nothing else: it is written into a request in the platform's voice, and the
 #: words before it are the CLI's, or a model's, or text in the repository the model read. The pinned CLI's
@@ -68,8 +72,11 @@ def disowned(result: StageResult) -> StageResult:
 
 def resets_at(text: str) -> str | None:
     """When the plan resets, when the CLI's words say so as a time (`_WHEN`); `None` otherwise: nothing is
-    guessed, and no other words reach the request."""
-    if (found := _RESETS.search(text)) is None:
+    guessed, and no other words reach the request. Only the stop's own words are read, what precedes
+    `THEN_ITS_AGENTS_WORDS`: when the CLI's give no time, a time in the agent's summary after them is not
+    the plan's."""
+    its_words = text.split(THEN_ITS_AGENTS_WORDS, 1)[0]
+    if (found := _RESETS.search(its_words)) is None:
         return None
     when = found.group("when").strip()
     return when if _WHEN.fullmatch(when) else None

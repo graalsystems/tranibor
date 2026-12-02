@@ -444,5 +444,13 @@ async def test_the_request_names_when_the_plan_resets_only_when_the_cli_says_so(
         assert "Replay the stage once your plan allows it." in question, question
     without = subscription_question(ended("subscription_limit", "You're out of extra usage"))
     assert "usage limit" in without and "resets" not in without and "replay the stage" in without.lower()
+    # After the stop's words, the runner writes " — " and the agent's own summary when the agent wrote one
+    # before the stop: a time there is the agent's, never the plan's, whether the CLI's words give one or not.
+    agents = " — All is well; the nightly export resets 9am. — the repository's tests fail"
+    for said, when in [("You're out of extra usage", None), (LIMIT, "3pm (Europe/Paris)")]:
+        stop = f"your subscription is at its usage limit: {said}{agents}"
+        assert resets_at(stop) == when, stop
+        question = subscription_question(ended("subscription_limit", stop))
+        assert "9am" not in question, question
     with_time = subscription_question(ended("subscription_limit", LIMIT))
     assert "resets 3pm (Europe/Paris)" in with_time
