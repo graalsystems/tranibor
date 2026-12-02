@@ -2040,7 +2040,7 @@ How people sign in to the instance is on **Administration → Identity** (below)
   this project allows"), checked before the platform switch; an empty list restricts nothing. The
   deployment's list (`TRANIBOR_ALLOWED_AGENT_BACKENDS`, chart `global.agents.defaultBackend` and
   `allowedBackends`) only seeds new projects and the readiness check: it does not restrict existing ones. A runtime that fixes its own backend (`code`,
-  `prompt`, `hosted`, remote `a2a`) is not concerned. The runner image installs `claude-code`, `gemini-cli` and `opencode`.
+  `prompt`, `hosted`, remote `a2a`) is not concerned. The runner image installs `claude-code`, `codex`, `gemini-cli`, `goose` and `opencode` (not `copilot-cli`).
   Two of them are held to a model family, a hard constraint no `allow_unvalidated` lifts: `claude-code`
   takes Claude models only, `gemini-cli` Gemini models only. A stage that pairs one with another family is
   refused when its model is resolved ("the backend `gemini-cli` only accepts gemini models (got …)", with the
