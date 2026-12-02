@@ -356,6 +356,82 @@ async def test_the_eval_measures_the_first_hit_and_the_section_that_answers(
     assert result["cases"][0]["first"] == "encryption.docx"
 
 
+async def test_an_eval_set_naming_a_shared_title_or_no_document_is_refused(
+    client: AsyncClient, admin: str
+) -> None:
+    """S88-21: an expected name designates one document, by its file name or by a title only it bears."""
+    from tranibor_api.knowledge.conversion import conversions
+
+    created = await client.post(BASE, json={"slug": "twins", "name": "Twins", "serving_mode": "index"})
+    assert created.status_code == 201, created.text
+    for name, rule in (
+        ("a.md", "Passwords rotate every 90 days."),
+        ("b.md", "Badges are worn at all times."),
+    ):
+        data = f"# Security policy\n\n{rule}\n".encode()
+        assert (await client.post(f"{BASE}/twins/documents", files={"file": (name, data)})).status_code == 202
+    await conversions.drain()
+    titles = {d["title"] for d in (await client.get(f"{BASE}/twins/documents")).json()["items"]}
+    assert titles == {"Security policy"}, titles
+
+    shared = await client.put(
+        f"{BASE}/twins/eval", json={"cases": [{"question": "How often?", "expected": ["Security policy"]}]}
+    )
+    assert shared.status_code == 422, shared.text
+    assert "`Security policy` is the title of 2 documents" in shared.text
+    unknown = await client.put(
+        f"{BASE}/twins/eval", json={"cases": [{"question": "How often?", "expected": ["c.md", "a.md"]}]}
+    )
+    assert unknown.status_code == 422 and "`c.md` names no document" in unknown.text, unknown.text
+    assert (await client.get(f"{BASE}/twins")).json()["eval_set"] == [], "a refused set is not saved"
+    by_file = await client.put(
+        f"{BASE}/twins/eval", json={"cases": [{"question": "How often?", "expected": ["a.md"]}]}
+    )
+    assert by_file.status_code == 200, by_file.text
+
+
+async def test_the_eval_counts_documents_by_id_not_names(monkeypatch: pytest.MonkeyPatch) -> None:
+    """S88-21: one document named by its file name and its title counts once; a hit on another document
+    that shares the expected title is neither found nor a right first hit."""
+    from types import SimpleNamespace
+
+    from tranibor_api.knowledge import index
+    from tranibor_api.knowledge.index import Hit, SearchResult
+
+    documents = [
+        ("d1", "a.md", "Security policy"),
+        ("d2", "b.md", "Security policy"),
+        ("d3", "c.md", "Runbook"),
+    ]
+    hits = [
+        Hit("kb", "d2", "Security policy", "b.md", ["Security policy"], "", 1.0),
+        Hit("kb", "d3", "Runbook", "c.md", ["Runbook", "Renewal"], "", 0.5),
+    ]
+
+    async def named_documents(session: Any, base_id: str) -> list[tuple[str, str, str]]:
+        return documents
+
+    async def search(session: Any, bases: Any, query: str, k: int = 5, **_: Any) -> SearchResult:
+        return SearchResult(mode="in-process", hits=hits)
+
+    monkeypatch.setattr(index, "named_documents", named_documents)
+    monkeypatch.setattr(index, "search", search)
+    base = SimpleNamespace(
+        id="kb",
+        eval_set=[
+            {"question": "Passwords?", "expected": ["Security policy"], "section": "Security policy"},
+            {"question": "Certificates?", "expected": ["c.md", "Runbook", "a.md"]},
+        ],
+    )
+    result = await index.evaluate(None, base)  # type: ignore[arg-type]
+    shared, twice = result["cases"]
+    assert shared["unresolved"] == ["Security policy"] and shared["found"] == []
+    assert shared["section_found"] is False, "a hit on the other document of that title is not the section"
+    assert twice["found"] == ["c.md", "Runbook"] and twice["unresolved"] == []
+    assert result["recall"] == round(1 / 3, 4), "c.md once, a.md missing, the shared title missing"
+    assert result["hit_at_1"] == 0.0, "the first hit is b.md, not the document the title was meant for"
+
+
 def test_a_hit_is_in_a_section_when_its_headings_run_through_it() -> None:
     from tranibor_api.knowledge.index import in_section
 

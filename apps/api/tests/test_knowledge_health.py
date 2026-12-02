@@ -105,7 +105,7 @@ async def test_each_defect_is_its_own_line_naming_its_documents(client: AsyncCli
 async def test_a_healthy_base_has_every_line_at_zero(client: AsyncClient, admin: str) -> None:
     base_id = await _create(client)
     await _documents(base_id, {"filename": "a.md"}, {"filename": "b.md"})
-    await client.put(f"{BASE}/ops/eval", json={"cases": [{"question": "q", "expected": ["a.md", "B1"]}]})
+    await client.put(f"{BASE}/ops/eval", json={"cases": [{"question": "q", "expected": ["a.md"]}]})
     health = await _health(client)
     assert {line["key"]: line["count"] for line in health["lines"]} == {
         "failed": 0,

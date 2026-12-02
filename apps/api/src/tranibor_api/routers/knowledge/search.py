@@ -17,7 +17,7 @@ from ...knowledge.access import (
     KnowledgeAction,
 )
 from ...knowledge.conversion import conversions
-from ...knowledge.index import evaluate, is_indexed, reindex_base, search
+from ...knowledge.index import evaluate, is_indexed, named_documents, reindex_base, search, unresolved_names
 from ...schemas.knowledge import (
     KnowledgeBaseDto,
     KnowledgeEvalSet,
@@ -76,9 +76,15 @@ async def reindex_knowledge_base(org: str, slug: Slug, session: Db, principal: M
 async def put_knowledge_eval_set(
     org: str, slug: Slug, body: KnowledgeEvalSet, session: Db, principal: Me
 ) -> KnowledgeBaseDto:
-    """The base's eval set: questions, and the documents expected to answer each."""
+    """The base's eval set: questions, and the documents expected to answer each. Each expected name must
+    designate exactly one document of the base, by its file name or by a title no other document bears
+    (S88-21): an unknown or ambiguous name is refused, named, and nothing is saved."""
     base = await _base(session, principal, org, slug)
     _require(principal, org, base, KnowledgeAction.EDIT)
+    names = [name for case in body.cases for name in case.expected]
+    problems = unresolved_names(names, await named_documents(session, base.id))
+    if problems:
+        raise unprocessable(f"the eval set names documents it cannot resolve: {'; '.join(problems)}")
     base.eval_set = [case.model_dump() for case in body.cases]
     base.eval_result = None
     await session.flush()

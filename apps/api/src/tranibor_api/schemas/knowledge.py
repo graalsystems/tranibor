@@ -252,7 +252,7 @@ class KnowledgeHealth(Dto):
 
 class KnowledgeEvalCase(Dto):
     question: str = Field(min_length=1, max_length=2000)
-    #: the documents expected among the first results, by file name or title
+    #: the documents expected among the first results, by file name or by a title only one document bears
     expected: list[str] = Field(min_length=1, max_length=20)
     #: the section expected to answer, by its headings (`Encryption > In transit`, or only `In transit`)
     section: str | None = Field(default=None, max_length=500)

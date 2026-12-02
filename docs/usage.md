@@ -2713,7 +2713,9 @@ tokens, documents, parts, model calls, the model and its price (`GET …/distill
 when the model has no price in `/admin/models`), and the biggest documents, each with a toggle to leave
 it out (`exclude`, globs on the file name such as `*.xlsx`). Confirming starts the run with a cap of the
 estimate plus 25 %. The corpus is cut into parts of at most `TRANIBOR_KNOWLEDGE_DISTILL_PART_CHARS`
-(300 000 characters, whole documents in file-name order, a bigger document cut on its headings); each
+(300 000 characters, whole documents in file-name order, a bigger document cut on its headings, never
+inside a fenced code block, each of its pieces after the first opening with the headings above its first
+line so that a principle read there cites `Security > Encryption`, not a section without a name); each
 part is distilled once, the candidates are merged (duplicates joined, sources united, none invented),
 and the result is published. The page shows the phase and the spend ("map 3/8 - $0.92 spent"). A call
 is made only if the spend so far plus its estimate stays under the budget

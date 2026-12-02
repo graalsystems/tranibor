@@ -11,7 +11,8 @@ tier: machine-written guidance reaches no agent before a person approved it (S32
 A base too large for one prompt is read in **passes** (S42-10c):
 
 1. `plan` cuts the corpus into parts of at most `knowledge_distill_part_chars` characters — whole
-   documents packed in filename order, a bigger document cut on its headings — each headed
+   documents packed in filename order, a bigger document cut on its headings (never inside a fenced
+   block), each of its pieces after the first opening with the headings above its first line — each headed
    `=== DOCUMENT: <filename> | <title> (part i/n) ===` so a citation maps back to a file;
 2. `distill_part` (map) asks the model for the principles of one part and keeps those that cite the
    part's documents;
@@ -52,6 +53,7 @@ from tranibor_adapters.batch import (
 )
 from tranibor_adapters.fakes.batch import FakeBatches
 from tranibor_core import utcnow
+from tranibor_core.outline import outline
 from tranibor_core.prompt_cache import with_prompt_cache
 
 from ..config import Settings, get_settings
@@ -68,7 +70,7 @@ from ..db.session import session_scope
 from ..logging import get_logger
 from ..services.model_catalogue import Price, price_of
 from . import okf
-from .chunking import _HEADING, _pack, _paragraphs, chunk
+from .chunking import _pack, _paragraphs, chunk
 from .grounding import GROUNDING_VERSION, ground, reported
 
 logger = get_logger("choregos.knowledge.distill")
@@ -572,28 +574,64 @@ class Part:
         return list(dict.fromkeys(s.filename for s in self.sources))
 
 
-def _sections(markdown: str) -> list[str]:
-    sections: list[list[str]] = [[]]
-    for line in markdown.splitlines():
-        if _HEADING.match(line) and sections[-1]:
-            sections.append([])
-        sections[-1].append(line)
-    return ["\n".join(lines) for lines in sections if any(x.strip() for x in lines)]
+#: A heading of a document: its level and its title.
+Heading = tuple[int, str]
+
+
+def _sections(markdown: str) -> list[tuple[tuple[Heading, ...], str]]:
+    """The document cut at every heading, each piece with the headings from the top down to its own (the
+    text before the first heading has none). Headings are found by the outline's scanner: a `# comment`
+    in a fenced block or in a YAML header is not one, so a code block is never cut in two."""
+    found = outline(markdown)
+    by_number = {section.number: section for section in found}
+    chains: list[tuple[Heading, ...]] = [()]
+    for section in found:
+        numbers = section.number.split(".")
+        above = [by_number[".".join(numbers[:depth])] for depth in range(1, len(numbers) + 1)]
+        chains.append(tuple((heading.level, heading.title) for heading in above))
+    starts = [0, *(section.start for section in found), len(markdown)]
+    sections: list[tuple[tuple[Heading, ...], str]] = []
+    for chain, start, end in zip(chains, starts, starts[1:], strict=False):
+        lines = markdown[start:end].splitlines()
+        if any(line.strip() for line in lines):
+            sections.append((chain, "\n".join(lines)))
+    return sections
+
+
+def _heading_lines(chain: tuple[Heading, ...], room: int) -> str:
+    """The headings of a path as markdown; the deepest ones are kept when the whole path exceeds `room`."""
+    lines = [f"{'#' * level} {title}" for level, title in chain]
+    while lines and len("\n".join(lines)) > room:
+        if len(lines) == 1:
+            return lines[0][:room]
+        lines.pop(0)
+    return "\n".join(lines)
 
 
 def cut_document(source: Source, limit: int) -> list[Source]:
     """A document bigger than a part, cut on its headings (a section bigger than a part, on its
-    paragraphs): every section lands in exactly one piece."""
+    paragraphs): every section lands in exactly one piece. A piece after the first opens with the
+    headings above its first line (S88-20): the second piece of `Security > Encryption` starts with
+    `# Security` and `## Encryption`, so the model can cite the section it reads. The repeated headings
+    count in the limit."""
     pieces: list[str] = []
     current = ""
-    for section in _sections(source.markdown):
-        blocks = [section] if len(section) <= limit else _pack(_paragraphs(section.splitlines()), limit)
-        for block in blocks:
-            if current and len(current) + 1 + len(block) > limit:
+    room = limit // 4
+    for chain, section in _sections(source.markdown):
+        above = _heading_lines(chain[:-1], room)
+        if len(section) + len(above) + 1 <= limit:
+            blocks = [(above, section)]
+        else:
+            path = _heading_lines(chain, room)
+            packed = _pack(_paragraphs(section.splitlines()), limit - max(len(path), len(above)) - 1)
+            blocks = [(above if n == 0 else path, block) for n, block in enumerate(packed)]
+        for context, block in blocks:
+            if current and len(current) + 1 + len(block) <= limit:
+                current = f"{current}\n{block}"
+                continue
+            if current:
                 pieces.append(current)
-                current = block
-            else:
-                current = f"{current}\n{block}" if current else block
+            current = f"{context}\n{block}" if context and pieces else block
     if current:
         pieces.append(current)
     return [
