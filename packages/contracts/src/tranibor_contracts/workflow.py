@@ -17,7 +17,7 @@ from pydantic import (
     model_validator,
 )
 
-from .enums import ActorType, Severity, StateKind, StateOutcome
+from .enums import ActorType, Effort, Severity, StateKind, StateOutcome
 from .open_lists import CONNECTOR_KIND_PATTERN, FINDING_TYPE_PATTERN, STORED, OpenList
 from .recorded import FORMER_APPROVER_ROLES
 
@@ -138,6 +138,10 @@ class AgentActor(Strict):
     type: Literal[ActorType.AGENT] = ActorType.AGENT
     role: Role
     model: str = "profile:by_size"
+    #: How hard the model thinks on this step (ADR 0255); wins over the agent version's. Absent means
+    #: the version's, else `auto`; left out of the stored spec when not written, so a workflow
+    #: published before keeps its digest.
+    effort: Effort | None = None
     backend: str | None = None
     fresh_context: bool = False
     max_turns: int | None = Field(default=None, ge=1, le=1000)
@@ -301,6 +305,8 @@ class DecisionActor(Strict):
     role: Role
     #: A catalogue entry with the `decide` usage (ADR 0060), routed by the project's gateway.
     model: str = Field(default="platform/decide", min_length=1, max_length=200)
+    #: How hard the decision model thinks (ADR 0255); absent means `auto`.
+    effort: Effort | None = None
     state: list[DecisionState] = Field(min_length=1, max_length=32)
     questions: dict[DecisionName, DecisionQuestion] = Field(min_length=1, max_length=16)
     timeout_seconds: int = Field(default=15, ge=1, le=120)

@@ -125,3 +125,15 @@ def test_a_job_needs_a_runtime_and_no_gateway() -> None:
     assert any("job engine" in reason for reason in needs["runtime"])
     assert "gateway" not in needs
     assert workflow.states["needs_human"].kind == StateKind.WAIT
+
+
+def test_the_engine_hands_the_steps_effort_to_the_stage_plan() -> None:
+    """ADR 0255: an agent step's `effort` is part of what `prepare_stage` is asked, and absent stays None."""
+    text = WORKFLOW.format(extra="").replace("role: strategize", "role: strategize, effort: high", 1)
+    engine = WorkflowEngine(parse_workflow(text, strict=False)[0])
+    assert engine.run_request(engine.select_transition("inbox"))["effort"] == "high"
+    assert _engine_plain().run_request(_engine_plain().select_transition("inbox"))["effort"] is None
+
+
+def _engine_plain() -> WorkflowEngine:
+    return WorkflowEngine(_workflow())

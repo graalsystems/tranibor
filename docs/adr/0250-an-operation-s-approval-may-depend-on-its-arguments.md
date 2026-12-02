@@ -1,5 +1,7 @@
 # 0250 — An operation's approval may depend on its arguments (`approval_when`)
 
+> **See also [ADR 0257](0257-permissions-are-rules-a-person-can-read.md)** (2026-12-02): `approval_when` is the way an operation's author writes what a permission rule writes with `ask` and a condition; both compile into one decision function.
+
 - **Status**: accepted, 2026-12-01 (merged in #2537), proposed 2026-11-29 by the product owner's request of that day (plan
   [PLAN-2026-11-29-agent-definition-and-approvals](../plan/PLAN-2026-11-29-agent-definition-and-approvals.md),
   stream S90)
