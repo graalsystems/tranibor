@@ -317,6 +317,10 @@ class Settings(BaseSettings):
     plugins_config: str = ""
     #: The offline plugin directory baked into the image; wins over the file's `offline`.
     plugins_offline: str = ""
+    #: The plugin directory the image ships (`COPY plugins/offline`). The house assistant
+    #: `ask` is looked up here when the operator's offline directory lacks it (S63-85, ADR 0236):
+    #: no other plugin is installable from it. Empty: the image's own directory (`IMAGE_OFFLINE`).
+    plugins_bundled: str = ""
     #: Install the house assistant `ask` STOPPED instead of started (ADR 0236 point 3, S63-51): a deployment
     #: that is regulated (`TRANIBOR_ASK_INSTALL_STOPPED=true`) lets an administrator start it. Read when an
     #: organisation is first reconciled; an organisation already decided is never touched again.

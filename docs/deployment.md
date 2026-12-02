@@ -1978,6 +1978,13 @@ image, or two different offline directories (`offline` here and `TRANIBOR_PLUGIN
 image's environment; set one) stop the API with a message naming the setting, rather than a 500 at the
 first install.
 
+**The house assistant ships with the core** (ADR 0236, S63-85). The API installs `ask` in every organisation
+whatever the operator's `offline` directory holds: it takes the operator's copy when that directory carries
+`ask`, else the one in the image's own plugin directory (`TRANIBOR_PLUGINS_BUNDLED`),
+under the same checks (`plugins.lock`, content digest, `core` range). Only `ask` is read from there: no other
+bundled plugin becomes installable, and an `offline` directory built from your own plugin list needs no
+`ask` in it. `TRANIBOR_ASK_INSTALL_STOPPED=true` still installs it stopped.
+
 **Default plugins.** Once started, the API installs each `defaultPlugins` entry in every organisation,
 in the background (a slow registry never holds the readiness probe), and in each organisation created
 later, at its creation:
