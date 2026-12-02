@@ -487,3 +487,22 @@ def test_signing_out_removes_nothing_while_it_cannot_read_what_the_running_daemo
         "which ended runs the daemon still has to read is unknown: none is removed"
     )
     assert "no container was removed" in result.output
+
+
+def test_signing_out_removes_nothing_while_it_cannot_take_the_journal_s_lock(
+    machine: Machine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Whether a daemon holds the journal is unknown when its lock cannot even be opened (a permission fault,
+    a `lock` that is not a file): the ended runs are left, and the command says so instead of a traceback."""
+    docker, host = _ended_runs(machine, monkeypatch, "run-ended")
+    journal_dir = Settings(machine.policy, machine.state).journal_dir
+    journal_dir.mkdir(parents=True, exist_ok=True)
+    (journal_dir / "lock").mkdir()  # `os.open(…, O_WRONLY)` fails: EISDIR, even for root
+    result = machine.run("personal", "logout", "claude")
+    assert result.exit_code == 0, result.output
+    assert "Signed out of claude." in result.output
+    assert "no container was removed" in result.output
+    assert host._executor.container("run-ended") in docker.containers(), (
+        "whether a daemon still has to read the run is unknown: its container is not removed"
+    )
+    assert not [call for call in docker.calls() if call["argv"][0] == "rm"], "nothing is removed"
