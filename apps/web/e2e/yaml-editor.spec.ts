@@ -57,7 +57,7 @@ test("at lg width, the validation sits beside the editor, not below it", async (
 test("a project policy editor renders too, under the same CSP", async ({ page }) => {
   const report = await surveiller(page);
   await page.goto("/p/billing-api/settings/security");
-  await page.locator("#policy summary").click(); // the policy sits behind a disclosure (S40-03b)
+  await page.locator("#policy > summary").click(); // the policy sits behind a disclosure (S40-03b); the permissions panel inside has its own (S91-25)
   await expect(page.getByLabel("Policy YAML")).toBeVisible();
   await expect(page.getByLabel("Policy YAML")).toContainText("per_ticket_usd");
   expect(await report()).toEqual({ violations: [], dehors: [] });

@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button, ErrorNote, Input } from "@/components/ui";
 import { api } from "@/lib/api";
+import { useMessages } from "@/lib/i18n";
 import type { Action } from "@/lib/types";
 
 /**
@@ -12,7 +13,14 @@ import type { Action } from "@/lib/types";
  * `step_up_required` beyond that, and the console goes through the IdP again then comes back here. Rejecting says
  * why: the button stays closed until there is a reason.
  */
-export function DecisionDAction({ projet, action }: { projet: string; action: Action }) {
+export function DecisionDAction({
+  projet,
+  action,
+}: {
+  projet: string;
+  action: Action;
+}) {
+  const { t } = useMessages();
   const client = useQueryClient();
   const [raison, setRaison] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
@@ -22,12 +30,19 @@ export function DecisionDAction({ projet, action }: { projet: string; action: Ac
     setErreur(null);
     setOccupe(true);
     try {
-      await api.decideAction(projet, action.id, { decision, ...(decision === "reject" ? { reason: raison } : {}) });
-      await client.invalidateQueries({ queryKey: ["action", projet, action.id] });
+      await api.decideAction(projet, action.id, {
+        decision,
+        ...(decision === "reject" ? { reason: raison } : {}),
+      });
+      await client.invalidateQueries({
+        queryKey: ["action", projet, action.id],
+      });
       await client.invalidateQueries({ queryKey: ["actions", projet] });
       await client.invalidateQueries({ queryKey: ["org-actions"] });
     } catch (cause) {
-      setErreur(cause instanceof Error ? cause.message : "refused");
+      setErreur(
+        cause instanceof Error ? cause.message : t("workflow.action.refused"),
+      );
     } finally {
       setOccupe(false);
     }
@@ -35,28 +50,38 @@ export function DecisionDAction({ projet, action }: { projet: string; action: Ac
   return (
     <div className="space-y-2" data-testid="decision">
       <div className="flex flex-wrap items-end gap-2">
-        <Button tone="primary" onClick={() => void decider("approve")} disabled={occupe}>
-          Approve
+        <Button
+          tone="primary"
+          onClick={() => void decider("approve")}
+          disabled={occupe}
+        >
+          {t("workflow.action.approve")}
         </Button>
         <label className="flex-1 space-y-1">
-          <span className="text-xs text-ink-muted">Reason to reject</span>
+          <span className="text-xs text-ink-muted">
+            {t("workflow.action.reasonToReject")}
+          </span>
           <Input
             className="w-full"
             value={raison}
             onChange={(event) => setRaison(event.target.value)}
           />
         </label>
-        <Button tone="danger" onClick={() => void decider("reject")} disabled={occupe || !raison.trim()}>
-          Reject
+        <Button
+          tone="danger"
+          onClick={() => void decider("reject")}
+          disabled={occupe || !raison.trim()}
+        >
+          {t("workflow.action.reject")}
         </Button>
       </div>
       <p className="text-xs text-ink-muted" data-testid="decision-rules">
         {/* Without `step_up_minutes`, the rule does not require a recent authentication (S20-08): do not
                 promise a detour through the IdP that will not happen. */}
         {action.approval?.step_up_minutes != null
-          ? `Approving needs a recent sign-in (within ${String(action.approval.step_up_minutes)} min). `
+          ? `${t("workflow.action.stepUp", { minutes: String(action.approval.step_up_minutes) })} `
           : ""}
-        Whoever proposed it, or owns the agent that did, cannot decide.
+        {t("workflow.action.cannotDecide")}
       </p>
       {erreur && <ErrorNote>{erreur}</ErrorNote>}
     </div>

@@ -15,7 +15,9 @@ import { useSession } from "@/lib/session";
  */
 export default function AdminPage() {
   const { me, org } = useSession();
-  const orgAdmin = (me?.memberships ?? []).some((m) => m.org === org && !m.project_slug && m.role === "org_admin");
+  const orgAdmin = (me?.memberships ?? []).some(
+    (m) => m.org === org && !m.project_slug && m.role === "org_admin",
+  );
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <OrganisationCard org={org} canEdit={orgAdmin} />

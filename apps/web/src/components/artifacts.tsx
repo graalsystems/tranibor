@@ -2,7 +2,17 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Braces, File, FileText, GitCompare, Image as ImageIcon, type LucideIcon, Presentation, ShieldAlert, Table2 } from "lucide-react";
+import {
+  Braces,
+  File,
+  FileText,
+  GitCompare,
+  Image as ImageIcon,
+  type LucideIcon,
+  Presentation,
+  ShieldAlert,
+  Table2,
+} from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -10,7 +20,12 @@ import { courte } from "@/components/passages";
 import { ArtifactValue } from "@/components/artifact-value";
 import { DiffView } from "@/components/diff-view";
 import { MarkdownView } from "@/components/markdown-view";
-import { CsvTable, JsonTree, KeyValueViewer, ValueViewer } from "@/components/typed-viewers";
+import {
+  CsvTable,
+  JsonTree,
+  KeyValueViewer,
+  ValueViewer,
+} from "@/components/typed-viewers";
 import { Badge, Empty, ErrorNote, Select } from "@/components/ui";
 import { api } from "@/lib/api";
 import {
@@ -25,6 +40,7 @@ import {
   viewerOf,
 } from "@/lib/artifacts";
 import { shortDate } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { sarifRows } from "@/lib/sarif";
 import type { Artifact, HandOff } from "@/lib/types";
 
@@ -48,17 +64,25 @@ export function Artifacts({
   /** The tab to open first, when a fact of the ticket asked for it. */
   opened?: string | null;
 }) {
+  const { t } = useMessages();
   const groups = useMemo(() => groupArtifacts(artifacts), [artifacts]);
   const { values, tabs } = useMemo(() => shelve(groups), [groups]);
   const [selected, setSelected] = useState<string | null>(opened);
   const current = tabs.find((g) => g.name === selected) ?? firstToOpen(tabs);
-  if (groups.length === 0) return <Empty>no artifact yet: the steps have not produced any output.</Empty>;
+  if (groups.length === 0) return <Empty>{t("partsA.artifacts.none")}</Empty>;
   return (
     <div className="space-y-3" data-testid="artifacts">
       {values.length > 0 && (
-        <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm" data-testid="artifact-values">
+        <dl
+          className="flex flex-wrap gap-x-6 gap-y-2 text-sm"
+          data-testid="artifact-values"
+        >
           {values.map((group) => (
-            <div key={group.name} className="flex items-center gap-2" data-testid={`artifact-value-row-${group.name}`}>
+            <div
+              key={group.name}
+              className="flex items-center gap-2"
+              data-testid={`artifact-value-row-${group.name}`}
+            >
               <dt className="text-xs text-ink-muted" data-verbatim>
                 {titleOf(group)}
               </dt>
@@ -71,7 +95,11 @@ export function Artifacts({
       )}
       {current && (
         <>
-          <div role="tablist" aria-label="artifacts" className="flex flex-wrap gap-1 border-b border-line">
+          <div
+            role="tablist"
+            aria-label={t("partsA.artifacts.tabs")}
+            className="flex flex-wrap gap-1 border-b border-line"
+          >
             {tabs.map((group) => {
               const Icon = iconOf(group.latest);
               return (
@@ -87,16 +115,28 @@ export function Artifacts({
                   onClick={() => setSelected(group.name)}
                   className={
                     "inline-flex min-h-11 items-center gap-1.5 px-3 font-mono text-xs " +
-                    (group.name === current.name ? "border-b-2 border-accent text-ink" : "text-ink-muted hover:text-ink")
+                    (group.name === current.name
+                      ? "border-b-2 border-accent text-ink"
+                      : "text-ink-muted hover:text-ink")
                   }
                 >
-                  <Icon aria-hidden className="size-3.5 shrink-0" strokeWidth={1.75} />
+                  <Icon
+                    aria-hidden
+                    className="size-3.5 shrink-0"
+                    strokeWidth={1.75}
+                  />
                   {group.name}
                 </button>
               );
             })}
           </div>
-          <ArtifactPanel key={current.name} group={current} itemId={itemId} slug={slug} handOffs={handOffs} />
+          <ArtifactPanel
+            key={current.name}
+            group={current}
+            itemId={itemId}
+            slug={slug}
+            handOffs={handOffs}
+          />
         </>
       )}
     </div>
@@ -139,8 +179,10 @@ function ArtifactPanel({
   slug: string;
   handOffs: HandOff[];
 }) {
+  const { t } = useMessages();
   const [version, setVersion] = useState(group.latest.version);
-  const artifact = group.revisions.find((r) => r.version === version) ?? group.latest;
+  const artifact =
+    group.revisions.find((r) => r.version === version) ?? group.latest;
   const ref = `${artifact.name}@${artifact.version}`;
   const content = useQuery({
     queryKey: ["artifact-content", itemId, ref],
@@ -161,14 +203,18 @@ function ArtifactPanel({
         <Badge tone="neutral">{artifact.type}</Badge>
         <span>{artifact.media_type}</span>
         <span>{humanSize(artifact.size)}</span>
-        <code className="font-mono" title={artifact.digest} data-testid="artifact-digest">
+        <code
+          className="font-mono"
+          title={artifact.digest}
+          data-testid="artifact-digest"
+        >
           {courte(artifact.digest)}
         </code>
         {group.revisions.length > 1 ? (
           <label className="flex items-center gap-1">
-            revision
+            {t("partsA.artifacts.revision")}
             <Select
-              aria-label="revision"
+              aria-label={t("partsA.artifacts.revision")}
               value={artifact.version}
               onChange={(event) => setVersion(Number(event.target.value))}
               className="w-20"
@@ -184,27 +230,39 @@ function ArtifactPanel({
           <span>v{artifact.version}</span>
         )}
         {url && (
-          <a href={url} download={filenameOf(artifact)} className="text-accent-strong" data-testid="artifact-download">
-            download {filenameOf(artifact)}
+          <a
+            href={url}
+            download={filenameOf(artifact)}
+            className="text-accent-strong"
+            data-testid="artifact-download"
+          >
+            {t("partsA.artifacts.download", { filename: filenameOf(artifact) })}
           </a>
         )}
       </div>
       <p className="text-xs text-ink-muted" data-testid="artifact-producer">
-        Produced by{" "}
+        {t("partsA.artifacts.producedBy")}{" "}
         <Link href={`/p/${slug}/runs/${artifact.produced_by.run_id}`}>
-          {artifact.produced_by.stage ?? "a step"}
-          {artifact.produced_by.attempt ? ` · attempt ${artifact.produced_by.attempt}` : ""}
+          {artifact.produced_by.stage ?? t("partsA.artifacts.aStep")}
+          {artifact.produced_by.attempt
+            ? ` · ${t("partsA.common.attempt", { attempt: artifact.produced_by.attempt })}`
+            : ""}
         </Link>
-        {artifact.produced_by.agent ? ` · agent ${artifact.produced_by.agent}@${artifact.produced_by.agent_version}` : ""}
+        {artifact.produced_by.agent
+          ? ` · ${t("partsA.common.agent", { agent: `${artifact.produced_by.agent}@${artifact.produced_by.agent_version}` })}`
+          : ""}
         {artifact.created_at ? ` · ${shortDate(artifact.created_at)}` : ""}
         {readers.length > 0 && (
           <>
             {" "}
-            · read by{" "}
+            · {t("partsA.artifacts.readBy")}{" "}
             {readers.map((reader, index) => (
               <span key={reader.run_id}>
                 {index > 0 ? ", " : ""}
-                <Link href={`/p/${slug}/runs/${reader.run_id}`} data-testid="artifact-reader">
+                <Link
+                  href={`/p/${slug}/runs/${reader.run_id}`}
+                  data-testid="artifact-reader"
+                >
                   {reader.stage ?? reader.run_id}
                 </Link>
               </span>
@@ -214,10 +272,14 @@ function ArtifactPanel({
       </p>
       {content.error ? (
         <ErrorNote>
-          <span data-testid="artifact-refused">this revision is not shown: {(content.error as Error).message}</span>
+          <span data-testid="artifact-refused">
+            {t("partsA.artifacts.refused", {
+              reason: (content.error as Error).message,
+            })}
+          </span>
         </ErrorNote>
       ) : !content.data ? (
-        <Empty>loading the content…</Empty>
+        <Empty>{t("partsA.artifacts.loading")}</Empty>
       ) : (
         <Viewer artifact={artifact} blob={content.data} url={url} />
       )}
@@ -249,39 +311,77 @@ function useText(blob: Blob): string | null {
   return text;
 }
 
-/** Read only when one is opened: the console does not carry it on every page. */
-const OfficeView = dynamic(() => import("@/components/office-view"), { ssr: false, loading: () => <Empty>Reading the file…</Empty> });
+/** What the office viewer shows while its code loads. */
+function ReadingFile() {
+  const { t } = useMessages();
+  return <Empty>{t("partsA.artifacts.readingFile")}</Empty>;
+}
 
-function Viewer({ artifact, blob, url }: { artifact: Artifact; blob: Blob; url: string | null }) {
+/** Read only when one is opened: the console does not carry it on every page. */
+const OfficeView = dynamic(() => import("@/components/office-view"), {
+  ssr: false,
+  loading: () => <ReadingFile />,
+});
+
+function Viewer({
+  artifact,
+  blob,
+  url,
+}: {
+  artifact: Artifact;
+  blob: Blob;
+  url: string | null;
+}) {
+  const { t } = useMessages();
   const kind = viewerOf(artifact);
   if (kind === "image") {
     return url ? (
       // eslint-disable-next-line @next/next/no-img-element -- an object URL, not an optimisable asset
-      <img src={url} alt={artifact.name} className="max-h-[32rem] max-w-full border border-line" data-testid="artifact-image" />
+      <img
+        src={url}
+        alt={artifact.name}
+        className="max-h-[32rem] max-w-full border border-line"
+        data-testid="artifact-image"
+      />
     ) : null;
   }
   if (kind === "pdf") {
     // The browser's own PDF viewer, on bytes typed `application/pdf`: never rendered as a page.
     return url ? (
-      <iframe src={url} title={`${artifact.name} (PDF)`} className="h-[36rem] w-full border border-line" data-testid="artifact-pdf" />
+      <iframe
+        src={url}
+        title={`${artifact.name} (PDF)`}
+        className="h-[36rem] w-full border border-line"
+        data-testid="artifact-pdf"
+      />
     ) : null;
   }
   if (kind === "video") {
     return url ? (
-      <video controls preload="metadata" className="max-h-[32rem] max-w-full border border-line" data-testid="artifact-video">
+      <video
+        controls
+        preload="metadata"
+        className="max-h-[32rem] max-w-full border border-line"
+        data-testid="artifact-video"
+      >
         <source src={url} type={artifact.media_type} />
         <track kind="captions" />
-        Your browser cannot play {artifact.media_type}: download the file.
+        {t("partsA.artifacts.cannotPlay", { mediaType: artifact.media_type })}
       </video>
     ) : null;
   }
   const downloadOnly = (
     <Empty title={filenameOf(artifact)}>
-      <span data-testid="artifact-download-only">The console does not open this file; download it to read it.</span>
+      <span data-testid="artifact-download-only">
+        {t("partsA.artifacts.downloadOnly")}
+      </span>
     </Empty>
   );
   if (kind === "download") return downloadOnly;
-  if (kind === "office") return <OfficeView type={artifact.type} blob={blob} fallback={downloadOnly} />;
+  if (kind === "office")
+    return (
+      <OfficeView type={artifact.type} blob={blob} fallback={downloadOnly} />
+    );
   if (kind === "diff") return <Diff artifact={artifact} blob={blob} />;
   if (kind === "value") return <ValueViewer artifact={artifact} />;
   return <TextViewer kind={kind} blob={blob} />;
@@ -289,43 +389,56 @@ function Viewer({ artifact, blob, url }: { artifact: Artifact; blob: Blob; url: 
 
 function Diff({ artifact, blob }: { artifact: Artifact; blob: Blob }) {
   const text = useText(blob);
-  if (text === null) return <Empty>reading…</Empty>;
+  const { t } = useMessages();
+  if (text === null) return <Empty>{t("partsA.artifacts.reading")}</Empty>;
   return <DiffView text={text} stat={artifact.display?.diff} />;
 }
 
-function TextViewer({ kind, blob }: { kind: "markdown" | "sarif" | "json" | "text" | "csv" | "keyvalue"; blob: Blob }) {
+function TextViewer({
+  kind,
+  blob,
+}: {
+  kind: "markdown" | "sarif" | "json" | "text" | "csv" | "keyvalue";
+  blob: Blob;
+}) {
   const text = useText(blob);
-  if (text === null) return <Empty>reading…</Empty>;
+  const { t } = useMessages();
+  if (text === null) return <Empty>{t("partsA.artifacts.reading")}</Empty>;
   if (kind === "markdown") return <MarkdownView text={text} />;
   if (kind === "sarif") return <SarifTable text={text} />;
   if (kind === "csv") return <CsvTable text={text} />;
   if (kind === "keyvalue") return <KeyValueViewer text={text} />;
   if (kind === "json") return <JsonTree text={text} />;
   return (
-    <pre className="max-h-[32rem] overflow-auto border border-line p-2 font-mono text-xs" data-testid="artifact-text">
+    <pre
+      className="max-h-[32rem] overflow-auto border border-line p-2 font-mono text-xs"
+      data-testid="artifact-text"
+    >
       {text}
     </pre>
   );
 }
 
 function SarifTable({ text }: { text: string }) {
+  const { t } = useMessages();
   let rows;
   try {
     rows = sarifRows(text);
   } catch {
-    return <ErrorNote>this SARIF report is not valid JSON.</ErrorNote>;
+    return <ErrorNote>{t("partsA.artifacts.sarifInvalid")}</ErrorNote>;
   }
-  if (rows.length === 0) return <Empty>the report has no result.</Empty>;
+  if (rows.length === 0)
+    return <Empty>{t("partsA.artifacts.sarifEmpty")}</Empty>;
   return (
     <div className="overflow-x-auto">
-      <table aria-label="sarif results">
+      <table aria-label={t("partsA.artifacts.sarifResults")}>
         <thead>
           <tr>
-            <th>level</th>
-            <th>rule</th>
-            <th>message</th>
-            <th>location</th>
-            <th>tool</th>
+            <th>{t("partsA.artifacts.sarif.level")}</th>
+            <th>{t("partsA.artifacts.sarif.rule")}</th>
+            <th>{t("partsA.artifacts.sarif.message")}</th>
+            <th>{t("partsA.artifacts.sarif.location")}</th>
+            <th>{t("partsA.artifacts.sarif.tool")}</th>
           </tr>
         </thead>
         <tbody>

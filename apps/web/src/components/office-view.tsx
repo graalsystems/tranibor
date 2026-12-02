@@ -4,12 +4,17 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Empty } from "@/components/ui";
 import { cn } from "@/lib/cn";
+import { useMessages } from "@/lib/i18n";
 import type { WordDocument, WordParagraph, WordRun } from "@/lib/office/docx";
 import { readOffice, type OfficeDocument } from "@/lib/office";
-import type { Presentation, SlideParagraph, SlideShape } from "@/lib/office/pptx";
+import type {
+  Presentation,
+  SlideParagraph,
+  SlideShape,
+} from "@/lib/office/pptx";
 import { MAX_ROWS, type Workbook } from "@/lib/office/xlsx";
 
-type State = { document: OfficeDocument } | { error: string } | null;
+type State = { document: OfficeDocument } | { error: string | null } | null;
 
 const EMU_PER_POINT = 12700;
 
@@ -18,7 +23,15 @@ function fontSize(deck: Presentation, points: number): string {
   return `${((points * EMU_PER_POINT) / deck.width) * 100}cqw`;
 }
 
-function SlideText({ deck, paragraph, noWrap = false }: { deck: Presentation; paragraph: SlideParagraph; noWrap?: boolean }) {
+function SlideText({
+  deck,
+  paragraph,
+  noWrap = false,
+}: {
+  deck: Presentation;
+  paragraph: SlideParagraph;
+  noWrap?: boolean;
+}) {
   const first = paragraph.runs[0];
   return (
     <p
@@ -51,13 +64,17 @@ function SlideText({ deck, paragraph, noWrap = false }: { deck: Presentation; pa
   );
 }
 
-const JUSTIFY: Record<NonNullable<SlideShape["anchor"]>, CSSProperties["justifyContent"]> = {
+const JUSTIFY: Record<
+  NonNullable<SlideShape["anchor"]>,
+  CSSProperties["justifyContent"]
+> = {
   top: "flex-start",
   middle: "center",
   bottom: "flex-end",
 };
 
 function Shape({ deck, shape }: { deck: Presentation; shape: SlideShape }) {
+  const { t } = useMessages();
   const style: CSSProperties = {
     position: "absolute",
     left: `${(shape.x / deck.width) * 100}%`,
@@ -67,7 +84,12 @@ function Shape({ deck, shape }: { deck: Presentation; shape: SlideShape }) {
     transform: shape.rotation ? `rotate(${shape.rotation}deg)` : undefined,
     backgroundColor: shape.fill,
     border: shape.line ? `1px solid ${shape.line}` : undefined,
-    borderRadius: shape.corners === "ellipse" ? "50%" : shape.corners === "round" ? "8%" : undefined,
+    borderRadius:
+      shape.corners === "ellipse"
+        ? "50%"
+        : shape.corners === "round"
+          ? "8%"
+          : undefined,
     display: "flex",
     flexDirection: "column",
     justifyContent: JUSTIFY[shape.anchor ?? "top"],
@@ -76,29 +98,56 @@ function Shape({ deck, shape }: { deck: Presentation; shape: SlideShape }) {
     whiteSpace: shape.noWrap ? "nowrap" : undefined,
     padding:
       shape.paragraphs.length > 0 && shape.insets
-        ? [1, 2, 3, 0].map((side) => `${(shape.insets![side]! / deck.width) * 100}cqw`).join(" ")
+        ? [1, 2, 3, 0]
+            .map((side) => `${(shape.insets![side]! / deck.width) * 100}cqw`)
+            .join(" ")
         : undefined,
   };
   if (shape.image) {
-    // eslint-disable-next-line @next/next/no-img-element -- an object URL of raster bytes from the file
-    return <img src={shape.image} alt="" style={{ ...style, objectFit: "fill", padding: 0 }} />;
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- an object URL of raster bytes from the file
+      <img
+        src={shape.image}
+        alt=""
+        style={{ ...style, objectFit: "fill", padding: 0 }}
+      />
+    );
   }
   if (shape.chart) {
     return (
-      <div style={{ ...style, border: "1px dashed #999", alignItems: "center", justifyContent: "center", color: "#666", fontSize: "1.2cqw" }} data-testid="office-chart">
-        Chart or diagram: open the file to see it
+      <div
+        style={{
+          ...style,
+          border: "1px dashed #999",
+          alignItems: "center",
+          justifyContent: "center",
+          color: "#666",
+          fontSize: "1.2cqw",
+        }}
+        data-testid="office-chart"
+      >
+        {t("partsB.officeView.chart")}
       </div>
     );
   }
   if (shape.table) {
     return (
       <div style={style}>
-        <table style={{ width: "100%", borderCollapse: "collapse", color: "#000" }}>
+        <table
+          style={{ width: "100%", borderCollapse: "collapse", color: "#000" }}
+        >
           <tbody>
             {shape.table.map((row, r) => (
               <tr key={r}>
                 {row.map((cell, c) => (
-                  <td key={c} style={{ border: "1px solid #bbb", padding: "0.3cqw 0.5cqw", verticalAlign: "top" }}>
+                  <td
+                    key={c}
+                    style={{
+                      border: "1px solid #bbb",
+                      padding: "0.3cqw 0.5cqw",
+                      verticalAlign: "top",
+                    }}
+                  >
                     {cell.map((paragraph, p) => (
                       <SlideText key={p} deck={deck} paragraph={paragraph} />
                     ))}
@@ -114,15 +163,24 @@ function Shape({ deck, shape }: { deck: Presentation; shape: SlideShape }) {
   return (
     <div style={style}>
       {shape.paragraphs.map((paragraph, index) => (
-        <SlideText key={index} deck={deck} paragraph={paragraph} noWrap={shape.noWrap} />
+        <SlideText
+          key={index}
+          deck={deck}
+          paragraph={paragraph}
+          noWrap={shape.noWrap}
+        />
       ))}
     </div>
   );
 }
 
 function Deck({ deck }: { deck: Presentation }) {
+  const { t } = useMessages();
   return (
-    <div className="max-h-[42rem] space-y-3 overflow-y-auto pr-1" data-testid="office-pptx">
+    <div
+      className="max-h-[42rem] space-y-3 overflow-y-auto pr-1"
+      data-testid="office-pptx"
+    >
       {deck.slides.map((slide, index) => (
         <figure key={index} className="space-y-1" data-testid="office-slide">
           <div
@@ -131,7 +189,9 @@ function Deck({ deck }: { deck: Presentation }) {
               aspectRatio: `${deck.width} / ${deck.height}`,
               containerType: "inline-size",
               backgroundColor: slide.background ?? "#ffffff",
-              backgroundImage: slide.backgroundImage ? `url("${slide.backgroundImage}")` : undefined,
+              backgroundImage: slide.backgroundImage
+                ? `url("${slide.backgroundImage}")`
+                : undefined,
               backgroundSize: "cover",
               color: "#000000",
             }}
@@ -141,7 +201,10 @@ function Deck({ deck }: { deck: Presentation }) {
             ))}
           </div>
           <figcaption className="text-xs text-ink-muted">
-            Slide {index + 1} of {deck.slides.length}
+            {t("partsB.officeView.slide", {
+              n: index + 1,
+              total: deck.slides.length,
+            })}
           </figcaption>
         </figure>
       ))}
@@ -160,43 +223,78 @@ function wordStyle(run: WordRun): CSSProperties {
   };
 }
 
-const HEADING_SIZE: Record<number, string> = { 1: "text-2xl", 2: "text-xl", 3: "text-lg" };
+const HEADING_SIZE: Record<number, string> = {
+  1: "text-2xl",
+  2: "text-xl",
+  3: "text-lg",
+};
 
 function WordLine({ paragraph }: { paragraph: WordParagraph }) {
   const content: ReactNode[] = paragraph.runs.map((run, index) =>
     run.image ? (
       // eslint-disable-next-line @next/next/no-img-element -- an object URL of raster bytes from the file
-      <img key={index} src={run.image.url} alt="" width={run.image.width} height={run.image.height} className="inline-block max-w-full" />
+      <img
+        key={index}
+        src={run.image.url}
+        alt=""
+        width={run.image.width}
+        height={run.image.height}
+        className="inline-block max-w-full"
+      />
     ) : (
       <span key={index} style={wordStyle(run)}>
         {run.text}
       </span>
     ),
   );
-  const style: CSSProperties = { textAlign: paragraph.align, marginLeft: paragraph.marker ? `${(paragraph.level + 1) * 1.25}rem` : undefined };
+  const style: CSSProperties = {
+    textAlign: paragraph.align,
+    marginLeft: paragraph.marker
+      ? `${(paragraph.level + 1) * 1.25}rem`
+      : undefined,
+  };
   if (paragraph.heading) {
     return (
-      <p role="heading" aria-level={paragraph.heading} className={cn("mt-3 font-semibold", HEADING_SIZE[paragraph.heading] ?? "text-base")} style={style}>
+      <p
+        role="heading"
+        aria-level={paragraph.heading}
+        className={cn(
+          "mt-3 font-semibold",
+          HEADING_SIZE[paragraph.heading] ?? "text-base",
+        )}
+        style={style}
+      >
         {content}
       </p>
     );
   }
   return (
     <p style={style} className="min-h-4">
-      {paragraph.marker ? <span className="mr-2 text-[#555]">{paragraph.marker}</span> : null}
+      {paragraph.marker ? (
+        <span className="mr-2 text-[#555]">{paragraph.marker}</span>
+      ) : null}
       {content}
     </p>
   );
 }
 
 function Word({ document }: { document: WordDocument }) {
+  const { t } = useMessages();
   return (
-    <div className="max-h-[42rem] space-y-2 overflow-y-auto border border-line bg-white p-6 text-sm text-black" data-testid="office-docx" data-verbatim>
+    <div
+      className="max-h-[42rem] space-y-2 overflow-y-auto border border-line bg-white p-6 text-sm text-black"
+      data-testid="office-docx"
+      data-verbatim
+    >
       {document.blocks.map((block, index) =>
         block.type === "paragraph" ? (
           <WordLine key={index} paragraph={block} />
         ) : (
-          <table key={index} className="w-full border-collapse" aria-label="table of the document">
+          <table
+            key={index}
+            className="w-full border-collapse"
+            aria-label={t("partsB.officeView.documentTable")}
+          >
             <tbody>
               {block.rows.map((row, r) => (
                 <tr key={r}>
@@ -218,12 +316,17 @@ function Word({ document }: { document: WordDocument }) {
 }
 
 function Sheets({ workbook }: { workbook: Workbook }) {
+  const { t } = useMessages();
   const [active, setActive] = useState(0);
   const sheet = workbook.sheets[active];
   return (
     <div className="space-y-2" data-testid="office-xlsx">
       {workbook.sheets.length > 1 && (
-        <div role="tablist" aria-label="sheets" className="flex flex-wrap gap-1">
+        <div
+          role="tablist"
+          aria-label={t("partsB.officeView.sheets")}
+          className="flex flex-wrap gap-1"
+        >
           {workbook.sheets.map((item, index) => (
             <button
               key={index}
@@ -231,7 +334,12 @@ function Sheets({ workbook }: { workbook: Workbook }) {
               role="tab"
               aria-selected={index === active}
               onClick={() => setActive(index)}
-              className={cn("min-h-8 border border-line px-2 text-xs", index === active ? "bg-accent-soft text-accent-strong" : "text-ink-muted")}
+              className={cn(
+                "min-h-8 border border-line px-2 text-xs",
+                index === active
+                  ? "bg-accent-soft text-accent-strong"
+                  : "text-ink-muted",
+              )}
               data-verbatim
             >
               {item.name}
@@ -241,12 +349,18 @@ function Sheets({ workbook }: { workbook: Workbook }) {
       )}
       {sheet && sheet.rows.length > 0 ? (
         <div className="max-h-[36rem] overflow-auto">
-          <table aria-label={`sheet ${sheet.name}`}>
+          <table
+            aria-label={t("partsB.officeView.sheet", { name: sheet.name })}
+          >
             <tbody>
               {sheet.rows.map((row, r) => (
                 <tr key={r}>
                   {row.map((cell, c) => (
-                    <td key={c} className="whitespace-nowrap font-mono text-xs" data-verbatim>
+                    <td
+                      key={c}
+                      className="whitespace-nowrap font-mono text-xs"
+                      data-verbatim
+                    >
                       {cell}
                     </td>
                   ))}
@@ -256,11 +370,14 @@ function Sheets({ workbook }: { workbook: Workbook }) {
           </table>
         </div>
       ) : (
-        <Empty>This sheet is empty.</Empty>
+        <Empty>{t("partsB.officeView.emptySheet")}</Empty>
       )}
       {sheet?.truncated && (
-        <p className="text-xs text-ink-muted" data-testid="office-xlsx-truncated">
-          Only the first {MAX_ROWS} rows are shown: download the file for the rest.
+        <p
+          className="text-xs text-ink-muted"
+          data-testid="office-xlsx-truncated"
+        >
+          {t("partsB.officeView.truncated", { n: MAX_ROWS })}
         </p>
       )}
     </div>
@@ -271,7 +388,16 @@ function Sheets({ workbook }: { workbook: Workbook }) {
  * A docx, pptx or xlsx drawn in the page (ADR 0129). The file is read in the browser into plain data, and
  * every element here is built from it: no markup, script, macro or external link of the file is used.
  */
-export default function OfficeView({ type, blob, fallback }: { type: string; blob: Blob; fallback: ReactNode }) {
+export default function OfficeView({
+  type,
+  blob,
+  fallback,
+}: {
+  type: string;
+  blob: Blob;
+  fallback: ReactNode;
+}) {
+  const { t } = useMessages();
   const [state, setState] = useState<State>(null);
   useEffect(() => {
     let alive = true;
@@ -282,7 +408,8 @@ export default function OfficeView({ type, blob, fallback }: { type: string; blo
       if (alive) setState({ document });
       else urls.forEach((url) => URL.revokeObjectURL(url));
     })().catch((cause: unknown) => {
-      if (alive) setState({ error: cause instanceof Error ? cause.message : "this file cannot be read" });
+      if (alive)
+        setState({ error: cause instanceof Error ? cause.message : null });
     });
     return () => {
       alive = false;
@@ -290,12 +417,14 @@ export default function OfficeView({ type, blob, fallback }: { type: string; blo
     };
   }, [type, blob]);
 
-  if (state === null) return <Empty>Reading the file…</Empty>;
+  if (state === null) return <Empty>{t("partsB.officeView.reading")}</Empty>;
   if ("error" in state) {
     return (
       <div className="space-y-2">
         <p className="text-xs text-ink-muted" data-testid="office-refused">
-          This file cannot be shown in the page: {state.error}.
+          {t("partsB.officeView.refused", {
+            reason: state.error ?? t("partsB.officeView.unreadable"),
+          })}
         </p>
         {fallback}
       </div>
@@ -305,7 +434,7 @@ export default function OfficeView({ type, blob, fallback }: { type: string; blo
   return (
     <div className="space-y-2" data-testid="office-view">
       <p className="text-xs text-ink-muted" data-testid="office-note">
-        A preview: fonts, charts and effects can differ. Download the file for the exact result.
+        {t("partsB.officeView.note")}
       </p>
       {document.kind === "pptx" && <Deck deck={document} />}
       {document.kind === "docx" && <Word document={document} />}

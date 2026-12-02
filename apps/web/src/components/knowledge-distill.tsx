@@ -4,18 +4,21 @@
 import { useState } from "react";
 import { Card, ErrorNote, buttonClasses } from "@/components/ui";
 import { api } from "@/lib/api";
+import { intlLocale } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { distillationProgress, runLabel } from "@/lib/knowledge";
 import type { KnowledgeDistillEstimate } from "@/lib/types";
 
 /** What the person confirms is the estimate plus this margin: a run that costs more is stopped. */
 export const CAP_MARGIN = 1.25;
 
-function money(value: number | null | undefined): string {
-  return value == null ? "not priced" : `$${value.toFixed(2)}`;
+function money(value: number | null | undefined, notPriced: string): string {
+  return value == null ? notPriced : `$${value.toFixed(2)}`;
 }
 
 function cost(estimate: KnowledgeDistillEstimate): number | null {
-  if (estimate.input_cost_usd == null || estimate.output_cost_usd == null) return null;
+  if (estimate.input_cost_usd == null || estimate.output_cost_usd == null)
+    return null;
   return estimate.input_cost_usd + estimate.output_cost_usd;
 }
 
@@ -42,10 +45,15 @@ export function KnowledgeDistill({
   /** The base's `distillation` record: what is running now, and the runs before it. */
   distillation?: Record<string, unknown> | null;
 }) {
-  const [estimate, setEstimate] = useState<KnowledgeDistillEstimate | null>(null);
+  const [estimate, setEstimate] = useState<KnowledgeDistillEstimate | null>(
+    null,
+  );
   const [excluded, setExcluded] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { t } = useMessages();
+  const priced = (value: number | null | undefined) =>
+    money(value, t("partsA.knowledgeDistill.notPriced"));
 
   async function ask(next: string[]) {
     setBusy(true);
@@ -54,7 +62,9 @@ export function KnowledgeDistill({
       setEstimate(await api.estimateKnowledgeDistillation(org, slug, next));
       setExcluded(next);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Refused");
+      setError(
+        cause instanceof Error ? cause.message : t("partsA.common.Refused"),
+      );
     } finally {
       setBusy(false);
     }
@@ -74,7 +84,9 @@ export function KnowledgeDistill({
       setExcluded([]);
       await onStarted();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Refused");
+      setError(
+        cause instanceof Error ? cause.message : t("partsA.common.Refused"),
+      );
     } finally {
       setBusy(false);
     }
@@ -88,32 +100,47 @@ export function KnowledgeDistill({
       await call();
       await onStarted();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Refused");
+      setError(
+        cause instanceof Error ? cause.message : t("partsA.common.Refused"),
+      );
     } finally {
       setBusy(false);
     }
   }
 
   const status = distillation?.status ? String(distillation.status) : null;
-  const history = Array.isArray(distillation?.history) ? (distillation.history as Record<string, unknown>[]) : [];
+  const history = Array.isArray(distillation?.history)
+    ? (distillation.history as Record<string, unknown>[])
+    : [];
 
   function toggle(filename: string) {
-    void ask(excluded.includes(filename) ? excluded.filter((e) => e !== filename) : [...excluded, filename]);
+    void ask(
+      excluded.includes(filename)
+        ? excluded.filter((e) => e !== filename)
+        : [...excluded, filename],
+    );
   }
 
   return (
     <>
-      <button type="button" className={buttonClasses("secondary", "sm")} disabled={busy} onClick={() => void ask([])}>
-        Distill
+      <button
+        type="button"
+        className={buttonClasses("secondary", "sm")}
+        disabled={busy}
+        onClick={() => void ask([])}
+      >
+        {t("partsA.knowledge.distill")}
       </button>
       {status === "running" && (
         <button
           type="button"
           className={buttonClasses("danger", "sm")}
           disabled={busy}
-          onClick={() => void act(() => api.stopKnowledgeDistillation(org, slug))}
+          onClick={() =>
+            void act(() => api.stopKnowledgeDistillation(org, slug))
+          }
         >
-          Stop
+          {t("partsA.knowledgeDistill.stop")}
         </button>
       )}
       {status && status !== "running" && status !== "approved" && (
@@ -121,52 +148,96 @@ export function KnowledgeDistill({
           type="button"
           className={buttonClasses("secondary", "sm")}
           disabled={busy}
-          onClick={() => void act(() => api.relaunchKnowledgeDistillation(org, slug))}
+          onClick={() =>
+            void act(() => api.relaunchKnowledgeDistillation(org, slug))
+          }
         >
-          Relaunch
+          {t("partsA.knowledgeDistill.relaunch")}
         </button>
       )}
       {error && <ErrorNote>{error}</ErrorNote>}
       {distillation && status && (
-        <Card title="Distillation run">
+        <Card title={t("partsA.knowledgeDistill.run")}>
           <p className="text-sm" data-testid="run-now">
             {status === "running" ? distillationProgress(distillation) : status}
-            {distillation.requested_by ? ` \u00b7 started by ${String(distillation.requested_by)}` : ""}
-            {distillation.stopped_by ? ` \u00b7 stopped by ${String(distillation.stopped_by)}` : ""}
+            {distillation.requested_by
+              ? ` \u00b7 ${t("partsA.knowledgeDistill.startedBy", { who: String(distillation.requested_by) })}`
+              : ""}
+            {distillation.stopped_by
+              ? ` \u00b7 ${t("partsA.knowledgeDistill.stoppedBy", { who: String(distillation.stopped_by) })}`
+              : ""}
           </p>
           {history.length > 0 && (
-            <ul className="mt-2 space-y-1 text-xs text-ink-muted" data-testid="run-history">
+            <ul
+              className="mt-2 space-y-1 text-xs text-ink-muted"
+              data-testid="run-history"
+            >
               {history.map((run, n) => (
-                <li key={`${String(run.started_at ?? n)}-${n}`}>{runLabel(run)}</li>
+                <li key={`${String(run.started_at ?? n)}-${n}`}>
+                  {runLabel(run)}
+                </li>
               ))}
             </ul>
           )}
         </Card>
       )}
       {estimate && (
-        <Card title="Distillation estimate">
+        <Card title={t("partsA.knowledgeDistill.estimate")}>
           <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-3">
-            <dt className="text-ink-muted">Reads</dt>
+            <dt className="text-ink-muted">
+              {t("partsA.knowledgeDistill.reads")}
+            </dt>
             <dd data-testid="estimate-reads">
-              {estimate.characters.toLocaleString("en-US")} characters (≈ {estimate.tokens_estimate.toLocaleString("en-US")} tokens)
+              {t("partsA.knowledgeDistill.readsValue", {
+                characters: estimate.characters.toLocaleString(intlLocale()),
+                tokens: estimate.tokens_estimate.toLocaleString(intlLocale()),
+              })}
             </dd>
-            <dt className="text-ink-muted">Documents</dt>
+            <dt className="text-ink-muted">
+              {t("partsA.knowledgeBase.documents")}
+            </dt>
             <dd>{estimate.documents}</dd>
-            <dt className="text-ink-muted">Parts and calls</dt>
+            <dt className="text-ink-muted">
+              {t("partsA.knowledgeDistill.partsAndCalls")}
+            </dt>
             <dd data-testid="estimate-calls">
-              {estimate.parts} {estimate.parts === 1 ? "part" : "parts"}, {estimate.calls} model {estimate.calls === 1 ? "call" : "calls"}
+              {t(
+                estimate.parts === 1
+                  ? "partsA.knowledgeDistill.parts.one"
+                  : "partsA.knowledgeDistill.parts.many",
+                { count: estimate.parts },
+              )}
+              ,{" "}
+              {t(
+                estimate.calls === 1
+                  ? "partsA.knowledgeDistill.calls.one"
+                  : "partsA.knowledgeDistill.calls.many",
+                { count: estimate.calls },
+              )}
             </dd>
-            <dt className="text-ink-muted">Model</dt>
+            <dt className="text-ink-muted">
+              {t("partsA.knowledgeDistill.model")}
+            </dt>
             <dd className="font-mono">{estimate.model}</dd>
-            <dt className="text-ink-muted">Estimated cost</dt>
-            <dd data-testid="estimate-cost">{money(cost(estimate))}</dd>
+            <dt className="text-ink-muted">
+              {t("partsA.knowledgeDistill.cost")}
+            </dt>
+            <dd data-testid="estimate-cost">{priced(cost(estimate))}</dd>
           </dl>
           <p className="mt-2 text-xs text-ink-muted">
-            The run stops, and publishes nothing, if it would spend more than{" "}
-            {capFor(estimate) === undefined ? `the platform budget of ${money(estimate.budget_usd)}` : money(capFor(estimate))}.
+            {capFor(estimate) === undefined
+              ? t("partsA.knowledgeDistill.stopsAboveBudget", {
+                  amount: priced(estimate.budget_usd),
+                })
+              : t("partsA.knowledgeDistill.stopsAboveCap", {
+                  amount: priced(capFor(estimate)),
+                })}
           </p>
           {estimate.biggest.length > 0 && (
-            <ul className="mt-3 space-y-1 text-sm" data-testid="estimate-biggest">
+            <ul
+              className="mt-3 space-y-1 text-sm"
+              data-testid="estimate-biggest"
+            >
               {estimate.biggest.map((one) => (
                 <li key={one.filename} className="flex items-center gap-2">
                   <label className="flex items-center gap-2">
@@ -177,16 +248,25 @@ export function KnowledgeDistill({
                       onChange={() => toggle(one.filename)}
                     />
                     <span>
-                      Leave out <span className="font-mono">{one.filename}</span>
+                      {t("partsA.knowledgeDistill.leaveOut")}{" "}
+                      <span className="font-mono">{one.filename}</span>
                     </span>
                   </label>
-                  <span className="text-xs text-ink-muted">{one.characters.toLocaleString("en-US")} characters</span>
+                  <span className="text-xs text-ink-muted">
+                    {t("partsA.knowledgeDistill.characters", {
+                      count: one.characters.toLocaleString(intlLocale()),
+                    })}
+                  </span>
                 </li>
               ))}
             </ul>
           )}
           {estimate.refused_reason && (
-            <p role="alert" className="mt-3 text-sm text-danger" data-testid="estimate-refused">
+            <p
+              role="alert"
+              className="mt-3 text-sm text-danger"
+              data-testid="estimate-refused"
+            >
               {estimate.refused_reason}
             </p>
           )}
@@ -197,10 +277,14 @@ export function KnowledgeDistill({
               disabled={busy || !!estimate.refused_reason}
               onClick={() => void confirm()}
             >
-              Start distillation
+              {t("partsA.knowledgeDistill.start")}
             </button>
-            <button type="button" className={buttonClasses("secondary")} onClick={() => setEstimate(null)}>
-              Cancel
+            <button
+              type="button"
+              className={buttonClasses("secondary")}
+              onClick={() => setEstimate(null)}
+            >
+              {t("partsA.common.cancel")}
             </button>
           </div>
         </Card>
