@@ -104,7 +104,7 @@
             "builtin_web_tools": { "type": "string", "enum": ["allow", "deny"], "default": "allow" }
           }
         },
-        "llm_security_analyzer": { "type": "boolean", "default": false },
+        "llm_security_analyzer": { "type": "boolean", "default": true },
         "unknown_requests": {
           "type": "string",
           "enum": ["allow", "reject"],
@@ -114,7 +114,7 @@
         "prompt_injection": {
           "type": "string",
           "enum": ["ignore", "warn", "block"],
-          "default": "warn",
+          "default": "block",
           "description": "A prompt injection spotted in what the agent will read: log it (warn), stop the step (block), do not look (ignore)"
         },
         "suspend_max_hours": {
