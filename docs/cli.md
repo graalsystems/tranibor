@@ -428,6 +428,9 @@ Options:
                             otherwise
   -c, --conversation <str>  continue this conversation (its id)
   --continue                continue the assistant's most recent conversation
+  --about <str>             what the discussion is about: a work item's key
+                            (REC-12) or a project (`org:project`); reuses the
+                            most recent open discussion about it, or opens one
   --json                    print one JSON object once the turn ended, nothing
                             while it runs
   --org <str>               the organisation; the profile's otherwise

@@ -398,3 +398,77 @@ def test_an_unreachable_api_during_the_turn_is_a_red_line(platform: Platform) ->
     result = _run("hi", "--conversation", CID)
     assert result.exit_code == 1
     assert f"cannot reach {API}: refused" in " ".join(result.output.split())
+
+
+# -- --about (S63-48, ADR 0235) -----------------------------------------------------------------------
+
+
+def _page(contract: Any, *items: dict[str, Any]) -> Response:
+    return Response(
+        200, json=contract("ConversationPage", {"items": list(items), "meta": {"has_more": False}})
+    )
+
+
+def test_about_a_work_item_opens_a_discussion_with_that_scope(platform: Platform, contract: Any) -> None:
+    listed = platform.router.get(f"{V1}/me/conversations").mock(return_value=_page(contract))
+    result = _run("what is blocking it?", "--about", "REC-12")
+    assert result.exit_code == 0, result.output
+    assert dict(listed.calls.last.request.url.params) == {
+        "limit": "50",
+        "scope_kind": "work_item",
+        "scope_ref": "REC-12",
+    }
+    assert json.loads(platform.opened.calls.last.request.content) == {
+        "scope": {"kind": "work_item", "ref": "REC-12"}
+    }
+    assert platform.sent.called
+
+
+def test_about_a_project_names_its_organisation(platform: Platform, contract: Any) -> None:
+    platform.router.get(f"{V1}/me/conversations").mock(return_value=_page(contract))
+    result = _run("status?", "--about", "acme:billing")
+    assert result.exit_code == 0, result.output
+    assert json.loads(platform.opened.calls.last.request.content) == {
+        "scope": {"kind": "project", "ref": "acme:billing"}
+    }
+
+
+def test_about_reuses_the_open_discussion_with_that_scope(platform: Platform, contract: Any) -> None:
+    platform.router.get(f"{V1}/me/conversations").mock(
+        return_value=_page(
+            contract,
+            _summary(id="conv-closed", status="closed"),
+            _summary(id="conv-legal", assistant="legal"),
+            _summary(id=CID, status="idle", scope_kind="work_item", scope_ref="wi-1"),
+        )
+    )
+    result = _run("and now?", "--about", "REC-12")
+    assert result.exit_code == 0, result.output
+    assert not platform.opened.called, "an open discussion about REC-12 exists: nothing is opened"
+    assert platform.sent.called
+
+
+def test_about_in_another_organisation_than_org_is_refused(platform: Platform) -> None:
+    result = _run("x", "--about", "other:billing", "--org", "acme")
+    assert result.exit_code == 1
+    assert "two organisations" in " ".join(result.output.split())
+    assert not platform.opened.called
+
+
+def test_about_that_the_person_cannot_read_is_the_platform_s_404(platform: Platform) -> None:
+    platform.router.get(f"{V1}/me/conversations").mock(
+        return_value=Response(404, json={"title": "Not Found", "detail": "Work item `SEC-1` not found"})
+    )
+    result = _run("x", "--about", "SEC-1")
+    assert result.exit_code == 1
+    assert "SEC-1" in result.output
+    assert not platform.sent.called
+
+
+@pytest.mark.parametrize("other", [("--conversation", CID), ("--continue",)])
+def test_about_does_not_combine_with_another_way_to_choose(
+    platform: Platform, other: tuple[str, ...]
+) -> None:
+    result = _run("x", "--about", "REC-12", *other)
+    assert result.exit_code == 1
+    assert not platform.opened.called and not platform.sent.called

@@ -124,7 +124,8 @@ async def offered(session: AsyncSession, record: AgentSessionRecord) -> dict[str
 
 async def person_of(session: AsyncSession, record: AgentSessionRecord) -> Principal | None:
     """The conversation's owner with their roles in the organisation and its projects, as a request of theirs
-    would carry them; `None` once they are no longer a member."""
+    would carry them, narrowed by the door that opened the discussion (`conversation_origin`); `None` once
+    they are no longer a member."""
     user = await session.get(User, record.user_id) if record.user_id else None
     organisation = await session.get(Organization, record.org_id)
     if user is None or organisation is None:
@@ -143,7 +144,7 @@ async def person_of(session: AsyncSession, record: AgentSessionRecord) -> Princi
             org_roles[organisation.slug] = Role(role)
     if not org_roles and not project_roles:
         return None
-    return Principal(
+    person = Principal(
         user_id=user.id,
         email=user.email,
         display_name=user.display_name or "",
@@ -151,6 +152,10 @@ async def person_of(session: AsyncSession, record: AgentSessionRecord) -> Princi
         project_roles=project_roles,
         groups=[str(g) for g in (user.groups or [])],
     )
+    # S63-48: a discussion opened through a project-bound token stays within that project (never wider).
+    from .conversation_origin import narrowed
+
+    return await narrowed(session, person, record)
 
 
 def _journal_line(
