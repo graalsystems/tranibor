@@ -28,8 +28,7 @@ from .kits.assistant_tasks import (  # noqa: F401
     as_admin,
     markets,
 )
-from .test_agent_sessions import Upstream, upstream  # noqa: F401
-from .test_task_inputs import (
+from .kits.task_inputs import (
     PERSON,
     REPORT,
     SUMMARY,
@@ -39,6 +38,7 @@ from .test_task_inputs import (
     _report_data,
     _setup,
 )
+from .test_agent_sessions import Upstream, upstream  # noqa: F401
 
 WORKFLOW = """apiVersion: tranibor/v1
 kind: Workflow
