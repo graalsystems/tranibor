@@ -63,9 +63,9 @@ async def _read(
         except SourceRefused as refusal:
             raise unprocessable(str(refusal)) from refusal
         return AgentImportPreview(digest=digest, items=[_item(i) for i in items]), items
-    assert body.repo_url is not None
+    assert body.url is not None
     try:
-        source, base = parse_repo_url(body.repo_url), folder(body.path)
+        source, base = parse_repo_url(body.url), folder(body.path)
     except SourceRefused as refusal:
         raise unprocessable(str(refusal)) from refusal
     sources, _ = await skill_sources(session, organisation)
@@ -98,7 +98,7 @@ async def _read(
     except SourceUnavailable as outage:
         raise source_unavailable(source, outage) from outage
     preview = AgentImportPreview(
-        repo=source.url, ref=body.ref, sha=sha, path=base, digest=digest, items=[_item(i) for i in items]
+        url=source.url, ref=body.ref, sha=sha, path=base, digest=digest, items=[_item(i) for i in items]
     )
     return preview, items
 
@@ -151,7 +151,7 @@ async def apply_agent_import(
             "spec": declared["spec"],
             "scope": body.scope,
             "project": body.project,
-            "message": f"Imported from {preview.repo or 'an upload'}"
+            "message": f"Imported from {preview.url or 'an upload'}"
             + (f" at {preview.sha[:12]}" if preview.sha else ""),
         }
     )
@@ -159,7 +159,7 @@ async def apply_agent_import(
     organisation = await organisation_by_slug(session, org)
     await record(
         session, principal, "agent.import", org_id=organisation.id,
-        agent=create.slug, repo=preview.repo, sha=preview.sha, path=chosen.path,
+        agent=create.slug, repo=preview.url, sha=preview.sha, path=chosen.path,
         digest=preview.digest, ignored=chosen.ignored,
     )  # fmt: skip
     return created

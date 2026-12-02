@@ -3214,10 +3214,10 @@ export type SkillSources = {
   default?: boolean;
 };
 
-/** A repository (`repo_url` with `ref` to preview, `sha` to apply) or an uploaded `document`; exactly one of the two */
+/** A repository (`url` with `ref` to preview, `sha` to apply) or an uploaded `document`; exactly one of the two */
 export type AgentImportSource = {
-  /** https://github.com/<owner>/<repo> or a gitlab.com project */
-  repo_url?: string | null;
+  /** https://github.com/<owner>/<project> or a gitlab.com project */
+  url?: string | null;
   path?: string;
   /** a branch, a tag or a commit; preview only */
   ref?: string | null;
@@ -3246,7 +3246,7 @@ export type AgentImportItem = {
 };
 
 export type AgentImportPreview = {
-  repo?: string | null;
+  url?: string | null;
   ref?: string | null;
   sha?: string | null;
   path?: string;

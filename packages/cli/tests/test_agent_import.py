@@ -20,7 +20,7 @@ ITEM = {
 PLUGIN = {**ITEM, "shape": "plugin", "path": "plugin.yaml", "gate": "second_person", "applicable": False}
 DIGEST = "sha256:" + "d" * 64
 PREVIEW = {
-    "repo": "https://github.com/acme/agents", "ref": "main", "sha": SHA, "path": "",
+    "url": "https://github.com/acme/agents", "ref": "main", "sha": SHA, "path": "",
     "digest": DIGEST, "items": [ITEM, PLUGIN],
 }  # fmt: skip
 
@@ -73,7 +73,7 @@ def test_a_moved_source_is_reported_and_nothing_is_created() -> None:
 def test_a_file_is_uploaded_as_a_document(tmp_path: Path) -> None:
     file = tmp_path / "a.yaml"
     file.write_text("kind: AgentExport\n")
-    respx.post(f"{BASE}/preview").respond(200, json={**PREVIEW, "repo": None, "sha": None, "items": [ITEM]})
+    respx.post(f"{BASE}/preview").respond(200, json={**PREVIEW, "url": None, "sha": None, "items": [ITEM]})
     applied = respx.post(f"{BASE}/apply").respond(201, json={"slug": "triage"})
     code, out = _run(str(file), "--slug", "triage-2")
     assert code == 0, out

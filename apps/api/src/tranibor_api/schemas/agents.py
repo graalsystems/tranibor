@@ -1694,8 +1694,10 @@ class AgentOwnerChange(Dto):
 class AgentImportSource(Dto):
     """Where an import reads: a repository at a reference (or, to apply, a commit), or an upload."""
 
-    repo_url: str | None = Field(
-        default=None, max_length=500, description="https://github.com/<owner>/<repo> or a gitlab.com project"
+    url: str | None = Field(
+        default=None,
+        max_length=500,
+        description="https://github.com/<owner>/<project> or a gitlab.com project",  # noqa: E501
     )
     path: str = Field(default="", max_length=500)
     ref: str | None = Field(
@@ -1714,8 +1716,8 @@ class AgentImportSource(Dto):
 
     @model_validator(mode="after")
     def _one_source(self) -> AgentImportSource:
-        if (self.repo_url is None) == (self.document is None):
-            raise ValueError("give `repo_url` or `document`, not both and not neither")
+        if (self.url is None) == (self.document is None):
+            raise ValueError("give `url` or `document`, not both and not neither")
         return self
 
 
@@ -1737,7 +1739,7 @@ class AgentImportItem(Dto):
 
 
 class AgentImportPreview(Dto):
-    repo: str | None = None
+    url: str | None = None
     ref: str | None = None
     sha: str | None = None
     path: str = ""
