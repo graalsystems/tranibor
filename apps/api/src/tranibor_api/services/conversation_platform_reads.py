@@ -163,6 +163,7 @@ async def call(
     except (ToolRefused, ApiError) as refused:
         return f"error: {refused}"
     text = _without_restricted(text, structured)
+    await _taint_if_marked(session, record, structured)
     if len(text) > RESULT_MAX:
         text = text[:RESULT_MAX]
         if text.count("<project_notes>") > text.count("</project_notes>"):
@@ -171,6 +172,19 @@ async def call(
     wrapped = f'<platform_result source="platform:{tool.name}">\n{DATA_LINE}\n{text}\n</platform_result>'
     n = _numbered(tool.name, structured)
     return numbered(n, wrapped) if n is not None else wrapped
+
+
+async def _taint_if_marked(session: AsyncSession, record: AgentSessionRecord, structured: Any) -> None:
+    """A read that served a work item marked by a restricted base (ADR 0114, S63-71) taints the discussion:
+    the web is withdrawn from it from now on (ADR 0238, S63-72)."""
+    work_item = structured.get("work_item") if isinstance(structured, dict) else None
+    if not isinstance(work_item, str) or not work_item:
+        return
+    item = await session.get(WorkItem, work_item)
+    if item is not None and item.restricted_knowledge:
+        from .conversation_web import taint
+
+        taint(record, "marked_work_item")
 
 
 def _numbered(tool: str, structured: Any) -> int | None:
@@ -186,6 +200,12 @@ def _numbered(tool: str, structured: Any) -> int | None:
         turn.name_it(str(structured["key"]))
         title = f"{structured['key']} — {structured.get('title') or ''}".strip(" —")
         return turn.number("work_item", str(structured["work_item"]), title, _path(structured))
+    if tool == "get_pending_decision" and structured.get("request_id"):
+        # The request a draft rests on is evidence too: the draft's note cites it as [n] (S63-64).
+        turn.reached("work_item", str(structured["work_item"]))
+        title = f"{structured['key']} — {structured.get('title') or ''}".strip(" —")
+        link = str(structured.get("decision_url") or "")
+        return turn.number("work_item", str(structured["work_item"]), title, link)
     if tool == "read_artifact" and structured.get("name"):
         turn.reached("work_item", str(structured.get("work_item")))
         version = f"v{structured['version']}" if structured.get("version") is not None else None

@@ -69,6 +69,6 @@ agent:
     limits: { max_turns: 25, max_minutes: 15 }
     budget: { run_usd: 1.0 }
     model: profile:standard
-    tools: { catalogue: [], extensions: [], web: [] }
+    tools: { catalogue: [], extensions: [], web: [search] }
     memories: []
     skills: []

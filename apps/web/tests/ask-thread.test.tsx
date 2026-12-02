@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AskThread } from "@/components/ask/ask-thread";
 import { Composer } from "@/components/ask/composer";
 import { ConversationView } from "@/components/assistants/conversation-view";
-import { ApiError } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => "/conversations/c1" }));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind", me: { memberships: [] } }) }));
@@ -425,5 +425,60 @@ describe("a proposal in plain words", () => {
     expect(screen.queryByText(/slug/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/project slug/i)).not.toBeInTheDocument();
     expect(diff.closest("pre")).toBeNull();
+  });
+});
+
+describe("a draft left in the discussion (S63-64)", () => {
+  it("shows the request an answer drafted for under the answer, labelled to review", async () => {
+    const waiting = {
+      id: "w1",
+      tracker_key: "REC-12",
+      pending_request: {
+        id: "r1",
+        kind: "approval",
+        requested_at: "2026-11-10T08:00:00Z",
+        draft: { kind: "approve", summary: "Approve: all green", note: "Green [1].", by: "lea@acme.dev", via: { door: "ask" }, at: "2026-11-10T08:02:00Z" },
+      },
+    };
+    const item = vi.spyOn(api, "workItem").mockResolvedValue(waiting as never);
+    const conversation = { ...said, messages: [said.messages[0]!, { ...said.messages[1]!, decisions: [{ work_item: "w1", request: "r1" }] }] };
+    wrap(<AskThread id="c1" conversation={conversation as never} />);
+    expect(await screen.findByTestId("decision-inline-label")).toHaveTextContent("To review");
+    expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument();
+    item.mockRestore();
+  });
+
+  it("shows no decision bar for an answer that drafted nothing", () => {
+    wrap(<AskThread id="c1" conversation={said as never} />);
+    expect(screen.queryByTestId("decision-inline")).toBeNull();
+  });
+
+  it("offers Prepare my answer for a waiting request and sends it through the discussion's own path", async () => {
+    const pending = vi.spyOn(api, "myPending").mockResolvedValue({
+      items: [
+        {
+          kind: "human_step",
+          id: "r1",
+          what: "Ship 1.2?",
+          where: { work_item_id: "w1", work_item_key: "REC-12" },
+          since: "2026-11-10T08:00:00Z",
+          decision: { method: "POST", path: "/work-items/w1/decisions", url: "/tickets/REC-12" },
+        },
+      ],
+    } as never);
+    mocks.streamTurn.mockResolvedValue(undefined);
+    wrap(<AskThread id="c1" conversation={said as never} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Prepare my answer" }));
+    await waitFor(() => expect(mocks.streamTurn).toHaveBeenCalledTimes(1));
+    expect(mocks.streamTurn).toHaveBeenCalledWith("c1", "Prepare my answer for REC-12", expect.anything(), expect.anything(), expect.anything());
+    pending.mockRestore();
+  });
+
+  it("offers nothing when no request waits for the person", async () => {
+    const pending = vi.spyOn(api, "myPending").mockResolvedValue({ items: [] } as never);
+    wrap(<AskThread id="c1" conversation={said as never} />);
+    await waitFor(() => expect(pending).toHaveBeenCalled());
+    expect(screen.queryByTestId("prepare-answer")).toBeNull();
+    pending.mockRestore();
   });
 });

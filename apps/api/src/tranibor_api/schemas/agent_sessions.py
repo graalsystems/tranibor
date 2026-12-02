@@ -112,6 +112,14 @@ class AgentSource(Dto):
     read_at: datetime
 
 
+class AgentDecision(Dto):
+    """A request the assistant left a draft for in this turn (S63-64, ADR 0163 amended): the console reads the
+    work item and shows the draft, labelled to review, under the decision bar. Ids only."""
+
+    work_item: str
+    request: str
+
+
 class AgentReach(Dto):
     """What the turn actually read, counted by the server (not by the model): `Searched: 3 projects,
     5 bases`. Every count is of distinct things read."""
@@ -224,6 +232,8 @@ class ConversationMessage(Dto):
     #: What that turn read, counted by the server, for the line `Searched: 3 projects, 5 bases` (S63-54):
     #: from the turn's `turn.reach` row, on an answer only; null when the turn read nothing or is unknown.
     reach: AgentReach | None = None
+    #: The requests this answer left a draft for (S63-64): the console shows each under the decision bar.
+    decisions: list[AgentDecision] = Field(default_factory=list)
 
 
 class Conversation(ConversationSummary):
@@ -274,6 +284,44 @@ class ConversationFile(Dto):
 
 class ConversationFileList(Dto):
     items: list[ConversationFile]
+
+
+class ConversationJobCreate(Dto):
+    """The Research switch (S63-77, ADR 0239): `task` is the house assistant's research task."""
+
+    task: Literal["research"] = "research"
+    question: str = Field(min_length=1, max_length=2000)
+    #: Ask the person to check the plan before anything is gathered (off by default).
+    check_plan: bool = False
+
+
+class ConversationJobCounts(Dto):
+    """Counts taken from the run's journal, no model call."""
+
+    steps: int
+    sources_read: int
+    searches: int
+
+
+class ConversationJob(Dto):
+    """One background job of a discussion: its work item's state and step, counts and elapsed time. Stop is
+    `POST /work-items/{id}/actions` `{stop}`, the person's own."""
+
+    id: str
+    key: str
+    task: str
+    state: str
+    status: Literal["running", "paused", "ended"]
+    step: str
+    counts: ConversationJobCounts
+    started_at: datetime
+    ended_at: datetime | None = None
+    elapsed_seconds: int
+    budget_usd: float | None = None
+
+
+class ConversationJobList(Dto):
+    items: list[ConversationJob]
 
 
 class ConversationFeedbackCreate(Dto):

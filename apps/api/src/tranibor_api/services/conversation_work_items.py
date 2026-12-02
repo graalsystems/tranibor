@@ -52,6 +52,7 @@ from ..schemas.tickets import WorkItemCreate
 from ..tenant_host import org_base_url_of_id
 from .agent_sessions import journal
 from .conversation_launches import person_of
+from .conversation_web import carry_mark
 from .definitions import active_workflow_named, workflow_model
 from .routing import refuse_reserved_fields, validate_fields
 from .start_workflows import can_propose_generic, start_workflows_of_org
@@ -278,13 +279,14 @@ async def call(session: AsyncSession, record: AgentSessionRecord, arguments: dic
             "restricted_names": [served[slug] for slug in sorted(served)],
         },
     )
+    marked = carry_mark(record, action)
     session.add(action)
     await session.flush()
     await journal(
         session,
         record,
         "action.proposed",
-        {"action_id": action.id, "need": NEED, "operation": OPERATION, "summary": action.summary},
+        {"action_id": action.id, "need": NEED, "operation": OPERATION, "summary": action.summary, **marked},
     )
     return (
         f"Action `{action.id}` is proposed and awaits the person's confirmation: {action.summary}. NOTHING "

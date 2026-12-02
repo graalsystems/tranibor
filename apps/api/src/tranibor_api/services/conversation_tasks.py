@@ -36,6 +36,7 @@ from ..errors import ApiError
 from ..rbac import Principal
 from . import assistant_tasks, assistants
 from .agent_sessions import journal
+from .conversation_web import carry_mark
 from .org_groups import groups_of
 
 TOOL = "run_task"
@@ -170,13 +171,14 @@ async def _propose(
         summary=f"run the task `{task}` of `{row.slug}`",
         target={"task": task, "installation": row.slug},
     )
+    marked = carry_mark(record, action)
     session.add(action)
     await session.flush()
     await journal(
         session,
         record,
         "action.proposed",
-        {"action_id": action.id, "need": task, "operation": "start", "summary": action.summary},
+        {"action_id": action.id, "need": task, "operation": "start", "summary": action.summary, **marked},
     )
     return (
         f"Action `{action.id}` is proposed and awaits the person's confirmation: {action.summary}. NOTHING "

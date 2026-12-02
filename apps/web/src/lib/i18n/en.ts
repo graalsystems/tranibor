@@ -115,6 +115,14 @@ export const en = {
   "decision.toFill": "To fill: {fields}",
   "decision.draftTaken":
     "Filled from the draft ({kind}). Check it, then decide: nothing is sent until you press a button.",
+  "ask.decision.toReview": "To review",
+  "ask.decision.nothingDecided":
+    "Nothing is decided yet: take the draft into the form below and decide there, or discard it.",
+  "ask.decision.take": "Take the draft",
+  "ask.decision.discard": "Discard",
+  "ask.decision.prepare": "Prepare my answer",
+  "ask.decision.waiting": "Waiting for your decision",
+  "ask.decision.settled": "{key} no longer waits for you.",
   "item.pause": "Pause",
   "item.resume": "Resume",
   "item.start": "Start",

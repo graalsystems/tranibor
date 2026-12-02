@@ -27,6 +27,9 @@ import type {
   ConversationActionList,
   ConversationFileList,
   ConversationActionConfirmation,
+  ConversationJob,
+  ConversationJobCreate,
+  ConversationJobList,
   ConversationActionRefusal,
   ConversationCandidate,
   ConversationCandidatePage,
@@ -269,6 +272,11 @@ export const assistantsApi = {
   },
   deleteConversationFile: (id: string, file: string) =>
     request<void>(`/me/conversations/${enc(id)}/files/${enc(file)}`, { method: "DELETE" }),
+  /** The Research switch (S63-77, ADR 0239): starts the research run, the person's own session only. */
+  startConversationJob: (id: string, body: ConversationJobCreate) =>
+    request<ConversationJob>(`/me/conversations/${enc(id)}/jobs`, post(body)),
+  /** The discussion's jobs: state, step label, counts from the run's events, elapsed time (no model call). */
+  conversationJobs: (id: string) => request<ConversationJobList>(`/me/conversations/${enc(id)}/jobs`),
   /** `edits` is what the person changed on the proposal's form; the server validates it again (S63-61/63). */
   confirmAction: (id: string, action: string, edits?: ConversationActionConfirmation) =>
     request<ConversationAction>(`/me/conversations/${enc(id)}/actions/${enc(action)}/confirm`, post(edits)),

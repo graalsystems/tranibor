@@ -53,3 +53,31 @@ async def _events(conversation_id: str) -> list[str]:
 
 async def _say(client: AsyncClient, conversation_id: str, text: str) -> Any:
     return await client.post(f"{ME}/{conversation_id}/messages", json={"input": text})
+
+
+async def taint(conversation_id: str, reason: str = "restricted_passage") -> None:
+    """The discussion has read restricted content (ADR 0238): what it proposes afterwards carries the mark."""
+    from tranibor_api.db.models import AgentSessionRecord
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.conversation_web import taint as mark
+
+    async with session_scope(orgs="*") as session:
+        record = await session.get(AgentSessionRecord, conversation_id)
+        assert record is not None
+        assert mark(record, reason) is True
+
+
+async def proposed_events(conversation_id: str) -> list[dict[str, Any]]:
+    """The payloads of the `action.proposed` journal rows, in order."""
+    from tranibor_api.db.models import AgentSessionEvent
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        rows = await session.execute(
+            select(AgentSessionEvent.payload)
+            .where(
+                AgentSessionEvent.session_id == conversation_id, AgentSessionEvent.type == "action.proposed"
+            )
+            .order_by(AgentSessionEvent.seq)
+        )
+        return [dict(p) for p in rows.scalars()]

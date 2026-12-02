@@ -1836,6 +1836,14 @@ export type ConversationMessage = {
   response?: number | null;
   /** S63-54: what that turn read, counted by the server, for the line `Searched: 3 projects, 5 bases`; null when unknown. */
   reach?: AgentReach | null;
+  /** S63-64: the requests this answer left a draft for; the console shows each under the decision bar. */
+  decisions?: Array<AgentDecision>;
+};
+
+/** A request the assistant left a draft for in a turn (S63-64): ids only. */
+export type AgentDecision = {
+  work_item: string;
+  request: string;
 };
 
 /** A conversation with what was said in it; the system message and the tool traffic are not shown. */
@@ -4872,6 +4880,38 @@ export type ConversationFileList = {
   items: Array<ConversationFile>;
 };
 
+/** The Research switch (S63-77, ADR 0239). */
+export type ConversationJobCreate = {
+  task?: "research";
+  question: string;
+  check_plan?: boolean;
+};
+
+export type ConversationJobCounts = {
+  steps: number;
+  sources_read: number;
+  searches: number;
+};
+
+/** One background job of a discussion (S63-77): the work item's state and step, counts from the run's events, elapsed time. */
+export type ConversationJob = {
+  id: string;
+  key: string;
+  task: string;
+  state: string;
+  status: "running" | "paused" | "ended";
+  step: string;
+  counts: ConversationJobCounts;
+  started_at: string;
+  ended_at?: string | null;
+  elapsed_seconds: number;
+  budget_usd?: number | null;
+};
+
+export type ConversationJobList = {
+  items: Array<ConversationJob>;
+};
+
 export type ConversationActionList = {
   items: Array<ConversationAction>;
 };
@@ -5957,7 +5997,8 @@ export type DecisionDraft = {
 
 /** Through what the draft came (ADR 0163 point 4). */
 export type DecisionDraftVia = {
-  door: "mcp";
+  /** `ask`: a discussion's assistant (S63-64); `mcp`: a client of the door. */
+  door: "mcp" | "ask";
   /** The client — the name of the token it used, or its OAuth client id. */
   client?: string | null;
   /** The external agent the client embodies, when it is attached to one (ADR 0033). */
@@ -7504,6 +7545,7 @@ export interface Operations {
   listMyConnectedAccounts: { method: "GET"; path: "/me/connected-accounts"; body: never; response: ConnectedAccountList };
   listMyConversationActions: { method: "GET"; path: "/me/conversations/{conversation_id}/actions"; body: never; response: ConversationActionList };
   listMyConversationFiles: { method: "GET"; path: "/me/conversations/{conversation_id}/files"; body: never; response: ConversationFileList };
+  listMyConversationJobs: { method: "GET"; path: "/me/conversations/{conversation_id}/jobs"; body: never; response: ConversationJobList };
   listMyConversations: { method: "GET"; path: "/me/conversations"; body: never; response: ConversationPage };
   listMyDelegations: { method: "GET"; path: "/me/delegations"; body: never; response: DelegationList };
   listMyInbox: { method: "GET"; path: "/me/inbox"; body: never; response: InboxList };
@@ -7693,6 +7735,7 @@ export interface Operations {
   startAgentTrial: { method: "POST"; path: "/orgs/{org}/agent-trials"; body: AgentTrialCreate; response: AgentTrial };
   startDeviceSignIn: { method: "POST"; path: "/auth/device"; body: DeviceAuthorizationRequest; response: DeviceAuthorization };
   startGitHubAppManifest: { method: "POST"; path: "/platform/github-app/manifest"; body: GitHubAppManifestRequest; response: GitHubAppManifestStart };
+  startMyConversationJob: { method: "POST"; path: "/me/conversations/{conversation_id}/jobs"; body: ConversationJobCreate; response: ConversationJob };
   startMyLinkedAccount: { method: "POST"; path: "/me/linked-accounts/{provider}/start"; body: never; response: LinkedAccountStart };
   stopAgent: { method: "POST"; path: "/orgs/{org}/agents/{slug}/stop"; body: StopRequest; response: AgentStopResult };
   stopAssistant: { method: "POST"; path: "/orgs/{org}/assistants/{slug}/stop"; body: StopRequest; response: AssistantStopResult };

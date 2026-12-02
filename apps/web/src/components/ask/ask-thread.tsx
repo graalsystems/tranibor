@@ -8,6 +8,8 @@ import { citationsOf, connectLinksOf, connectLinksOfSteps } from "@/lib/assistan
 import type { Conversation, ConversationMessage } from "@/lib/assistants-api";
 import { useMessages } from "@/lib/i18n";
 import { Composer } from "./composer";
+import { PrepareAnswer } from "./prepare-answer";
+import { DecisionInline } from "./decision-inline";
 import { ConnectCards, withoutLinks } from "./connect-card";
 import { CopyButton, EditButton, Feedback, RetryButton } from "./message-actions";
 import { ReachLine, SourceList } from "./source-list";
@@ -27,11 +29,13 @@ function Answer({
   index,
   conversation,
   retry,
+  prepare,
 }: {
   message: ConversationMessage;
   index: number;
   conversation: string;
   retry?: () => void;
+  prepare?: (key: string) => void;
 }) {
   const { t } = useMessages();
   const sources = message.sources ?? [];
@@ -43,6 +47,9 @@ function Answer({
       <MarkdownView text={message.content} sources={sources} idPrefix={prefix} sourceLabel={(n) => t("ask.sourceN", { n })} links="safe" />
       <SourceList sources={sources} idPrefix={prefix} />
       <ReachLine reach={message.reach} />
+      {(message.decisions ?? []).map((d) => (
+        <DecisionInline key={d.request} itemId={d.work_item} requestId={d.request} onPrepare={prepare} />
+      ))}
       {citations.length > 0 && (
         <ul className="flex flex-wrap gap-2" aria-label={t("ask.citations")}>
           {citations.map((c) => (
@@ -93,6 +100,11 @@ export function AskThread({ id, conversation }: { id: string; conversation: Conv
   const end = useRef<HTMLDivElement>(null);
   const { follow: pin } = useAutoScroll(end, `${shown.length}|${turn.pending ?? ""}|${turn.text.length}|${turn.steps.map((s) => s.state).join()}|${turn.sources.length}`);
 
+  function prepare(key: string) {
+    pin();
+    void turn.send(`Prepare my answer for ${key}`);
+  }
+
   function retry(text: string) {
     pin();
     setEditing(false);
@@ -133,6 +145,7 @@ export function AskThread({ id, conversation }: { id: string; conversation: Conv
                   message={m}
                   index={index}
                   conversation={id}
+                  prepare={idle ? prepare : undefined}
                   retry={index === lastAnswer && lastUser === lastAnswer - 1 && idle ? () => retry(messages[lastUser]!.content) : undefined}
                 />
               )}
@@ -165,6 +178,7 @@ export function AskThread({ id, conversation }: { id: string; conversation: Conv
       />
       {turn.error && <ErrorNote>{turn.error}</ErrorNote>}
       <div ref={end} />
+      {idle && <PrepareAnswer onPrepare={prepare} />}
       <Composer
         sticky
         busy={turn.busy || turn.following}

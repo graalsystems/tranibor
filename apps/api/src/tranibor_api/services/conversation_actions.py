@@ -64,6 +64,7 @@ from .broker import (
     tool_action,
 )
 from .conversation_needs import need_identities, previews, write_tools
+from .conversation_web import MARKED_SUMMARY, carry_mark, is_tainted
 from .events import persist_event
 from .identity_exchange import SERVICE, USER_CONSENT, USER_EXCHANGE, Acting
 from .mcp_gateway import RouteRefusal, route_of
@@ -242,7 +243,10 @@ async def _propose_governed(
         arguments,
         action_id=call_id(record.id, entry.tool.name, arguments),
         proposed_by={"kind": "agent", "id": f"agent:{record.agent_slug}", "conversation_id": record.id},
-        justification=f"proposed by the assistant {record.agent_slug} in conversation {record.id}",
+        justification=(
+            f"proposed by the assistant {record.agent_slug} in conversation {record.id}"
+            f"{MARKED_SUMMARY if is_tainted(record) else ''}"  # the approver sees the mark too
+        ),
     )
     row = ConversationAction(
         org_id=record.org_id,
@@ -280,12 +284,19 @@ async def propose(
             return proposed
         action = proposed
         action.diff = diff
+        marked = carry_mark(record, action)
         await session.flush()
         await journal(
             session,
             record,
             "action.proposed",
-            {"action_id": action.id, "need": entry.need, "operation": operation, "summary": action.summary},
+            {
+                "action_id": action.id,
+                "need": entry.need,
+                "operation": operation,
+                "summary": action.summary,
+                **marked,
+            },
         )
         return (
             f"Action `{action.id}` is proposed as a governed action and awaits an approval in the console: "
@@ -302,13 +313,20 @@ async def propose(
         summary=summary_of(entry.need, operation, arguments),
         diff=diff,
     )
+    marked = carry_mark(record, action)
     session.add(action)
     await session.flush()
     await journal(
         session,
         record,
         "action.proposed",
-        {"action_id": action.id, "need": entry.need, "operation": operation, "summary": action.summary},
+        {
+            "action_id": action.id,
+            "need": entry.need,
+            "operation": operation,
+            "summary": action.summary,
+            **marked,
+        },
     )
     return (
         f"Action `{action.id}` is proposed and awaits the person's confirmation: {action.summary}. "
