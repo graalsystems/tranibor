@@ -20,7 +20,7 @@ from typing import Any
 
 import structlog
 from sqlalchemy import select
-from tranibor_adapters.base import llm_guard_refusal
+from tranibor_adapters.base import llm_guard_plan
 from tranibor_adapters.errors import ConfigurationError
 from tranibor_api.db.models import GatewayKeyRow, Run
 from tranibor_contracts import Budget, StageInput
@@ -81,12 +81,16 @@ async def mint_key(
     (S27-10): the reservation is the platform's read of it, the team is the hard stop. A resumed
     run's key joins it too, so the continuation counts against the project's day like any run.
     """
-    if getattr(bundle.policy.sandbox, "llm_security_analyzer", False):
+    mask, refusal = llm_guard_plan(bundle.policy.sandbox, bundle.adapters.gateway)
+    if mask:
         # The gateway's guard masks secrets for this key only (ADR 0084). Key metadata is the
         # platform's: the agent holds the key, never the right to rewrite it.
-        if (refusal := llm_guard_refusal(bundle.adapters.gateway)) is not None:
+        if refusal is not None:
             raise ConfigurationError(refusal)
         metadata = {**metadata, GUARD_METADATA_KEY: GUARD_REDACT}
+    elif refusal is not None:
+        # Masking is on by default and this gateway cannot do it: the run goes on unmasked (S91-07).
+        logger.warning("llm_guard_unavailable", project=bundle.slug, reason=refusal)
     team_id = None
     if (daily := bundle.engine.daily_budget()) is not None:
         from .provisioning import project_team_id

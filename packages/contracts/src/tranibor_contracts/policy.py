@@ -11,6 +11,7 @@ from . import delivery as _delivery
 from .approval import ApprovalRule
 from .delivery import PolicyDelivery
 from .enums import Risk, Severity, Size
+from .permissions import ContentPolicy, Permissions
 from .stage import (
     MAX_CONCURRENT_TOOL_CALLS,
     Compression,
@@ -86,17 +87,20 @@ class SandboxPolicy(Strict):
         default_factory=lambda: ["kubectl", "terraform apply", "git push --force", "curl | sh", "sudo"]
     )
     network: NetworkPolicy = Field(default_factory=NetworkPolicy)
-    llm_security_analyzer: bool = False
+    #: The gateway masks secrets in what a run's key sends the provider and in the answer (ADR 0084).
+    #: On by default (S91-07); a gateway without the guard degrades to unmasked, with a warning,
+    #: unless the policy wrote the key itself, in which case the run is refused.
+    llm_security_analyzer: bool = True
     #: What the runner does with a permission request whose nature it does NOT recognise
     #: (no `kind`, no known verb, no path, no command, no URL): `allow` lets it through,
     #: logging it (the default: the guardrails are a safety net), `reject` refuses it with
     #: the message that names the legitimate tools (closed by default, preset `regulated`).
     unknown_requests: Literal["allow", "reject"] = "allow"
     #: What the orchestrator does when it spots a prompt injection in what the agent is about
-    #: to read (ticket, documents, memory): `warn` logs a security event (the default), `block`
-    #: stops the stage before any run (the ticket is marked dead with the reason, a human
-    #: reviews), `ignore` does not look.
-    prompt_injection: Literal["ignore", "warn", "block"] = "warn"
+    #: to read (ticket, documents, memory): `block` stops the stage before any run (the ticket is
+    #: marked dead with the reason, a human reviews; the default since S91-07), `warn` logs a
+    #: security event, `ignore` does not look.
+    prompt_injection: Literal["ignore", "warn", "block"] = "block"
     #: How long a sandbox may stay suspended while a person answers its agent's question, with an
     #: executor that announces `suspend` and `resume` (ADR 0016). Beyond it the sandbox is
     #: destroyed and the stage replays from scratch, as with every other executor. 0: never.
@@ -247,6 +251,35 @@ class Policy(Strict):
     #: The `software-delivery` plugin's section (ADR 0181 C2): the bounds on a diff, the approval of a
     #: merge and the release trains.
     delivery: PolicyDelivery = Field(default_factory=PolicyDelivery)
+    #: Rules a person can read (ADR 0257): `deny`, `ask`, `allow` patterns the project adds to its
+    #: organisation's and its agents'. `None`: the project writes none, and none is stored.
+    permissions: Permissions | None = None
+    #: Content guardrails the project raises above its organisation's floor (ADR 0257 §7). `None`: none
+    #: written.
+    content: ContentPolicy | None = None
+
+    @model_validator(mode="after")
+    def _one_name_per_guardrail(self) -> Policy:
+        """`content.injection` and `content.secrets` are the readable names of two `sandbox` fields: a policy
+        that writes both differently says two things (ADR 0257 §7)."""
+        if self.content is None:
+            return self
+        written = self.sandbox.model_fields_set
+        differ = "are one setting and differ: write one"
+        injection, secrets = self.content.injection, self.content.secrets
+        if (
+            injection is not None
+            and "prompt_injection" in written
+            and injection != self.sandbox.prompt_injection
+        ):
+            raise ValueError(f"`content.injection` and `sandbox.prompt_injection` {differ}")
+        if (
+            secrets is not None
+            and "llm_security_analyzer" in written
+            and (secrets == "mask") != self.sandbox.llm_security_analyzer
+        ):
+            raise ValueError(f"`content.secrets` and `sandbox.llm_security_analyzer` {differ}")
+        return self
 
     @model_validator(mode="before")
     @classmethod
