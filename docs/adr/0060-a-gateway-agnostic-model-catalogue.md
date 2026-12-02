@@ -92,3 +92,5 @@ as "the model name the gateway routes". Renaming it would be a breaking change f
   conformance suite: Portkey (virtual keys with budget limits), OpenRouter (provisioned keys with a
   credit limit), Kong AI Gateway (consumers and token rate limits), Envoy AI Gateway (token rate limits
   through Envoy Gateway policies), Cloudflare AI Gateway, Azure API Management AI gateway.
+- The OpenRouter adapter and several providers per level, declared in the console:
+  [ADR 0258](0258-model-providers-are-declared-in-the-console-several-of-them.md).
