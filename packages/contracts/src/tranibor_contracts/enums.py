@@ -145,6 +145,8 @@ class HumanRequestKind(StrEnum):
     #: A gesture a person DOES (handing over a badge, unpacking a workstation), with its values and
     #: what they attest (S20-06).
     TASK = "task"
+    #: An agent asks for a capability it lacks: a tool, an operation, a host or a scope (ADR 0256).
+    CAPABILITY = "capability"
 
 
 class MemoryKind(StrEnum):
