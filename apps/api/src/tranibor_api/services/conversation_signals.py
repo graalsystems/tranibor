@@ -43,6 +43,9 @@ async def note_missing_account(
     from .agent_sessions import journal
 
     await journal(session, record, ACCOUNT_MISSING, {"need": need, "connect_url": connect_url})
+    from .conversation_steps import note_unconnected
+
+    note_unconnected(need, connect_url)
 
 
 async def signals_of(

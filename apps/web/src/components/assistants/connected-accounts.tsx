@@ -6,24 +6,47 @@ import { useEffect, useState } from "react";
 import { ConfirmedGesture } from "@/components/confirmed-gesture";
 import { Badge, Button, Card, Empty, ErrorNote, Input, ReadState } from "@/components/ui";
 import { assistantsApi } from "@/lib/assistants-api";
+import { rememberReturn, takeReturn } from "@/lib/connect-return";
 import { relative } from "@/lib/format";
 
-/** Hands the browser to the source's consent page for `connector` (what a connect link opens). */
-export function startConnection(connector: string, org: string): Promise<void> {
+/**
+ * Hands the browser to the source's consent page for `connector` (what a connect link opens). `returnTo` is
+ * the discussion the person comes from: the landing page takes her back to it (S63-67).
+ */
+export function startConnection(connector: string, org: string, returnTo?: string | null): Promise<void> {
   return assistantsApi.connectAccount(connector, org).then((started) => {
+    rememberReturn(returnTo);
     window.location.assign(started.authorization_url);
   });
 }
 
+/** The page the consent lands on: goes back to the discussion that asked for the connection, if one did. */
+export function ReturnAfterConnection({ onReturn }: { onReturn: (path: string) => void }) {
+  useEffect(() => {
+    const path = takeReturn();
+    if (path) onReturn(path);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return null;
+}
+
 /** Where a connect link lands: asks the API for the authorization URL and goes there. */
-export function ConnectAccountRedirect({ connector, org }: { connector: string; org: string }) {
+export function ConnectAccountRedirect({
+  connector,
+  org,
+  returnTo,
+}: {
+  connector: string;
+  org: string;
+  returnTo?: string | null;
+}) {
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     if (!org) return;
-    startConnection(connector, org).catch((cause) =>
+    startConnection(connector, org, returnTo).catch((cause) =>
       setError(cause instanceof Error ? cause.message : "Could not start the connection"),
     );
-  }, [connector, org]);
+  }, [connector, org, returnTo]);
   if (!org) return <ErrorNote>The link names no organisation.</ErrorNote>;
   if (error) return <ErrorNote>{error}</ErrorNote>;
   return <p className="text-sm text-ink-muted">Taking you to {connector} to ask for your consent…</p>;
