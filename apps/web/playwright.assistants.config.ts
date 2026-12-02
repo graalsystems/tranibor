@@ -6,6 +6,8 @@ import { defineConfig, devices } from "@playwright/test";
  * Run: `pnpm e2e:assistants`.
  */
 const console_ = process.env.ASSISTANTS_CONSOLE_PORT ?? "3400";
+// The fake API's port: 4200 unless another run of this suite already holds it.
+const api_ = process.env.ASSISTANTS_API_PORT ?? "4200";
 
 export default defineConfig({
   testDir: "./e2e-assistants",
@@ -14,9 +16,9 @@ export default defineConfig({
   use: { baseURL: `http://127.0.0.1:${console_}`, trace: "on-first-retry" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: [
-    { command: "node e2e-assistants/fake-api.mjs", url: "http://127.0.0.1:4200/api/v1/me", reuseExistingServer: !process.env.CI },
+    { command: `ASSISTANTS_API_PORT=${api_} node e2e-assistants/fake-api.mjs`, url: `http://127.0.0.1:${api_}/api/v1/me`, reuseExistingServer: !process.env.CI },
     {
-      command: `TRANIBOR_API_URL=http://127.0.0.1:4200 pnpm build && TRANIBOR_API_URL=http://127.0.0.1:4200 pnpm start -p ${console_}`,
+      command: `TRANIBOR_API_URL=http://127.0.0.1:${api_} pnpm build && TRANIBOR_API_URL=http://127.0.0.1:${api_} pnpm start -p ${console_}`,
       url: `http://127.0.0.1:${console_}/login`,
       reuseExistingServer: !process.env.CI,
       timeout: 240_000,

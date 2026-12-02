@@ -7611,3 +7611,283 @@ stories:
     acceptance:
       - "tranibor agent export writes a file that validates; docs/cli.md equals the CLI (make docs-cli)"
       - "docs/security.md and docs/integrations.md describe per-call approval, the outpost's rule, drift and classifying a discovered tool"
+  - id: S91-00
+    title: "docs(plan): agents at work, stream S91 and its backlog stories"
+    stream: S91
+    sprint: 0
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "every ### S91-NN · heading is a backlog story, the backlog holds no S91 story this page lacks, every dependency comes before its story (wave, then priority); the test is red when one of these breaks."
+    notes: "PLAN-2026-12-02-agents-at-work. sprint is the plan's wave."
+  - id: S91-01
+    title: "docs(adr): 0255, an agent, a step and a conversation carry a reasoning effort"
+    stream: S91
+    sprint: 0
+    priority: 2
+    size: S
+    depends_on: []
+    acceptance:
+      - "indexed proposed; ADR 0060 links to it."
+  - id: S91-02
+    title: "docs(adr): 0256, an agent asks for what it lacks; a grant is for the run, then for the agent"
+    stream: S91
+    sprint: 0
+    priority: 3
+    size: S
+    depends_on: []
+    acceptance:
+      - "indexed proposed; ADR 0127 and ADR 0035 link to it."
+  - id: S91-03
+    title: "docs(adr): 0257, permissions are rules a person can read"
+    stream: S91
+    sprint: 0
+    priority: 4
+    size: S
+    depends_on: []
+    acceptance:
+      - "indexed proposed; ADR 0084, ADR 0128 and ADR 0250 link to it."
+  - id: S91-04
+    title: "docs(adr): 0258, model providers are declared in the console, several of them"
+    stream: S91
+    sprint: 0
+    priority: 5
+    size: S
+    depends_on: []
+    acceptance:
+      - "indexed proposed; ADR 0109 and ADR 0060 link to it."
+  - id: S91-05
+    title: "docs(adr): 0259, the console's navigation is tiles with one accent, and providers show their marks"
+    stream: S91
+    sprint: 0
+    priority: 6
+    size: S
+    depends_on: []
+    acceptance:
+      - "indexed proposed; ADR 0120 links to it."
+  - id: S91-06
+    title: "docs(adr): 0260, an agent is imported from a repository; ADR 0231 accepted"
+    stream: S91
+    sprint: 0
+    priority: 7
+    size: S
+    depends_on: []
+    acceptance:
+      - "both indexed with their status; ADR 0093 and ADR 0231 link to 0260."
+  - id: S91-07
+    title: "contract(policy): the injection check blocks and secret masking is on by default"
+    stream: S91
+    sprint: 1
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "a test reads the defaults; a project without the keys gets block and masking; the replay suite holds; red with the old defaults."
+  - id: S91-08
+    title: "feat(web): the providers' marks, everywhere a model appears"
+    stream: S91
+    sprint: 1
+    priority: 2
+    size: M
+    depends_on: [S91-05]
+    acceptance:
+      - "make web-ci green; a component test per place, red without the mark; no outside URL in the bundle (the content-policy test)."
+  - id: S91-09
+    title: "feat(web): the navigation as tiles with one accent"
+    stream: S91
+    sprint: 1
+    priority: 3
+    size: M
+    depends_on: [S91-05]
+    acceptance:
+      - "make web-ci green; component tests of the active and folded states; screenshots dark and light in the PR."
+  - id: S91-10
+    title: "contract(schemas): effort on an agent version, a workflow step and a conversation"
+    stream: S91
+    sprint: 1
+    priority: 4
+    size: S
+    depends_on: [S91-01]
+    acceptance:
+      - "make contracts-check green; a workflow with effort: high validates, effort: huge is refused with its path."
+  - id: S91-11
+    title: "contract(schemas): several model providers per level"
+    stream: S91
+    sprint: 1
+    priority: 5
+    size: S
+    depends_on: [S91-04]
+    acceptance:
+      - "make contracts-check green; schema tests for each provider kind."
+  - id: S91-12
+    title: "contract(schemas): capability requests and permission rules"
+    stream: S91
+    sprint: 1
+    priority: 6
+    size: M
+    depends_on: [S91-02, S91-03]
+    acceptance:
+      - "make contracts-check green; the validator refuses a malformed rule with its position."
+  - id: S91-13
+    title: "feat(api): ADR 0231 option A — a trusted source's listed plugins install on one administrator's word"
+    stream: S91
+    sprint: 1
+    priority: 7
+    size: M
+    depends_on: [S91-06]
+    acceptance:
+      - "the tests ADR 0231 lists, each red without the change."
+  - id: S91-14
+    title: "feat(gateway,runner): the effort reaches the provider and the run records it"
+    stream: S91
+    sprint: 2
+    priority: 1
+    size: L
+    depends_on: [S91-10]
+    acceptance:
+      - "fake-gateway tests per provider family; a runner backend test per CLI; red without the change."
+  - id: S91-15
+    title: "feat(web): choosing the effort — the builder, the step panel, the conversation"
+    stream: S91
+    sprint: 2
+    priority: 2
+    size: M
+    depends_on: [S91-10]
+    acceptance:
+      - "make web-ci green; component tests, red without the control."
+  - id: S91-16
+    title: "feat(web,api): a workflow step is a card that says who acts and how"
+    stream: S91
+    sprint: 2
+    priority: 3
+    size: L
+    depends_on: [S91-08]
+    acceptance:
+      - "make web-ci green; a component test per kind; an API test of the resolved model; screenshots."
+  - id: S91-17
+    title: "feat(api): providers declared at the platform and organisation levels"
+    stream: S91
+    sprint: 2
+    priority: 4
+    size: L
+    depends_on: [S91-11]
+    acceptance:
+      - "API tests (two providers in one organisation, a platform provider seen by every organisation, the key never returned); red without the change."
+  - id: S91-18
+    title: "feat(api,runner): request_capability — granted for the run, asked of a person, audited"
+    stream: S91
+    sprint: 2
+    priority: 5
+    size: L
+    depends_on: [S91-12]
+    acceptance:
+      - "tests for each kind (tool, operation, host, scope): granted, refused, above the ceiling; the grant ends with the run; red without the change."
+  - id: S91-19
+    title: "feat(api,orchestrator): permission rules compiled and enforced"
+    stream: S91
+    sprint: 2
+    priority: 6
+    size: L
+    depends_on: [S91-12]
+    acceptance:
+      - "table-driven tests (rule × call → allow, ask, deny, with the rule that decided); red without the change."
+  - id: S91-20
+    title: "feat(api): import an agent from a repository URL"
+    stream: S91
+    sprint: 2
+    priority: 7
+    size: L
+    depends_on: [S91-06]
+    acceptance:
+      - "tests over a fixture repository per shape (plugin, agent YAML, A2A card, hosted sources); a moved ref is refused at apply; red without the change."
+  - id: S91-21
+    title: "feat(web): the effort on the workflow cards and in the run view"
+    stream: S91
+    sprint: 3
+    priority: 1
+    size: S
+    depends_on: [S91-15, S91-16]
+    acceptance:
+      - "make web-ci green; component tests."
+  - id: S91-22
+    title: "feat(adapters): an OpenRouter provider"
+    stream: S91
+    sprint: 3
+    priority: 2
+    size: M
+    depends_on: [S91-17]
+    acceptance:
+      - "adapter tests against the fake; a live test behind make test-live; red without the adapter."
+  - id: S91-23
+    title: "feat(web): Models › Providers — add, test, remove a provider"
+    stream: S91
+    sprint: 3
+    priority: 3
+    size: M
+    depends_on: [S91-17, S91-08]
+    acceptance:
+      - "make web-ci green; component tests; the key field never pre-filled."
+  - id: S91-24
+    title: "feat(web,api): what the agent asked for, and \"add it to the agent\""
+    stream: S91
+    sprint: 3
+    priority: 4
+    size: M
+    depends_on: [S91-18]
+    acceptance:
+      - "component and API tests; the History entry names the request it came from."
+  - id: S91-25
+    title: "feat(web): permissions in plain words, and a call to try"
+    stream: S91
+    sprint: 3
+    priority: 5
+    size: L
+    depends_on: [S91-19]
+    acceptance:
+      - "make web-ci green; a test per sentence form; the simulator's answer equals the API's decision function on a table of cases."
+  - id: S91-26
+    title: "feat(gateway,api): content guardrails — personal data, moderation, denied topics, grounding"
+    stream: S91
+    sprint: 3
+    priority: 6
+    size: L
+    depends_on: [S91-19]
+    acceptance:
+      - "fake-model tests per guardrail and mode; red without the change."
+  - id: S91-27
+    title: "feat(web,cli): import from a repository — the console and tranibor agent import"
+    stream: S91
+    sprint: 3
+    priority: 7
+    size: M
+    depends_on: [S91-20]
+    acceptance:
+      - "make web-ci green; the CLI test against the fake API; docs/cli.md equal to the CLI."
+  - id: S91-28
+    title: "feat(web,api): a multi-turn trial of a draft"
+    stream: S91
+    sprint: 4
+    priority: 1
+    size: M
+    depends_on: []
+    acceptance:
+      - "component and API tests; the cap holds across turns."
+  - id: S91-29
+    title: "feat(web): start from a template"
+    stream: S91
+    sprint: 4
+    priority: 2
+    size: M
+    depends_on: []
+    acceptance:
+      - "make web-ci green; a component test per entry kind."
+  - id: S91-30
+    title: "docs: agents at work, end to end"
+    stream: S91
+    sprint: 4
+    priority: 3
+    size: S
+    depends_on: [S91-21, S91-22, S91-23, S91-24, S91-25, S91-26, S91-27]
+    acceptance:
+      - "tests/docs/ green; every route and command named exists."
