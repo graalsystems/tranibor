@@ -31,7 +31,7 @@ reached.
   **Knowledge distillations**.
 - On a work item: its cost next to its title, and **Cost per stage**.
 - On a run: its **Cost**, measured by the platform from the model gateway.
-- The **Inbox** lists the **Budgets crossed**: those that reached their alert threshold today.
+- The **Inbox** lists the budgets crossed, under its **To acknowledge** filter: those that reached their alert threshold today.
 
 Model calls and catalogue tool calls land in the same ledger, with their project, work item, stage and
 model.

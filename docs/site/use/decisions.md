@@ -27,15 +27,21 @@ find what waits for you and how to answer each kind of request.
 
 ## Find what waits for you
 
-Open **Inbox** in the sidebar. Its count is the number of things waiting for a person. It has four
-parts:
+Open **Inbox** in the sidebar. Its count is the number of things waiting for a person. Everything is
+in one list, overdue first, then the nearest deadline; choose an entry and it is shown whole on the
+right, where you decide it. Each entry says what it expects of you, and a filter keeps one kind:
 
-| Card | What waits |
+| Filter | What waits |
 | :-- | :-- |
-| **Tickets** | Work items stopped on a person: an approval, a question, a change of scope, a task. Overdue first, then the nearest deadline |
-| **Actions to approve** | Governed actions: writes into other systems, waiting for their approvers |
-| **Network access** | Requests to open a host for agents, waiting for an organisation admin |
-| **Budgets crossed** | Budgets that reached their alert threshold today |
+| **To fix** | A stage that cannot start or finish because of its configuration. Approving does not unblock it: fix the configuration, then replay the stage from the work item |
+| **To decide** | An approval or a change of scope on a work item, a governed action (a write into another system), a request to open a host for agents |
+| **To answer** | A question an agent asked |
+| **To do** | A task: its form is in the detail |
+| **To acknowledge** | A budget that reached its alert threshold today |
+
+The search finds an entry by its title, its ticket or its project. With the list focused, **J** and **K**
+(or the arrow keys) move to the next and the previous entry. **Addressed to others** lists what waits
+for someone else, without a decision.
 
 Inside a project, its own **Inbox** shows the same for that project only. You can decide a work item
 from the inbox, or open it and use its **Decision awaited** card.
@@ -93,8 +99,8 @@ A write into a system that is not Tranibor (create an account, order a laptop, d
 **governed action**. An agent or a workflow proposes it; the people its approval rule names decide; then
 the platform runs it, step by step, and undoes what it did if a step fails.
 
-1. Open **Inbox**, then the action under **Actions to approve**. Its page lists what it will do, effect
-   by effect, and with which parameters.
+1. Open **Inbox**, choose the action (filter **To decide**), then **Review and decide**. Its page lists
+   what it will do, effect by effect, and with which parameters.
 2. Press **Approve**, or write a **Reason to reject** and press **Reject**.
 
 Three rules apply:

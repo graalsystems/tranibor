@@ -2,23 +2,28 @@
 "use client";
 
 import { ImportedBadge } from "@/components/imported-badge";
-import { CircleCheck } from "lucide-react";
+import { CircleCheck, ExternalLink } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Status, propose } from "@/components/actions/status";
 import { orgConnectorHref } from "@/lib/connector-link";
 import { WatchedAgentsCard } from "@/components/agents/social";
 import { DecisionBar } from "@/components/decision-bar";
 import {
+  Alert,
   Badge,
   Button,
-  Card,
+  Disclosure,
+  Dot,
   Empty,
   ErrorNote,
   Eyebrow,
   Heading,
+  Input,
+  buttonClasses,
   tabClasses,
+  type Tone,
 } from "@/components/ui";
 import {
   requestLabel,
@@ -26,59 +31,156 @@ import {
   requestSummary,
   useADecider,
   addressedTo,
-  type Waiting,
 } from "@/lib/a-decider";
+import {
+  NEEDS,
+  countByNeed,
+  filterEntries,
+  inboxEntries,
+  selectedEntry,
+  type InboxEntry,
+  type Need,
+} from "@/lib/inbox-entries";
 import { api } from "@/lib/api";
+import { cn } from "@/lib/cn";
 import { relative } from "@/lib/format";
 import { FAMILY_LABEL } from "@/lib/egress";
 import { useMessages } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 
+/** The hue of each need: a blocked stage stands out, a budget warns, the rest stays calm. */
+const NEED_TONE: Record<Need, Tone> = {
+  fix: "danger",
+  decide: "info",
+  answer: "info",
+  do: "neutral",
+  acknowledge: "warn",
+};
+
 /**
- * The inbox of what waits for a person (S23-02): the tickets stopped on a human request,
- * decided here as on the board, then the governed actions awaiting their approval
- * (ADR 0035). The tickets are those addressed to the person — their groups, or them by
- * name — as `GET /me/pending` lists them, which is the decision route's own rule (#2399); what
- * waits for someone else is behind an explicit "Addressed to others" filter that offers no
- * decision, since the API would refuse it.
+ * The inbox of what waits for a person (S23-02), as one list and one detail (the redesign of 2026-12-02):
+ * every ticket stopped on a human request, governed action (ADR 0035), host to open (S39-22) and budget
+ * crossed (S29-04) is one entry, classed by what is expected of the person — fix, decide, answer, do,
+ * acknowledge — filtered by that and by a search, and shown in full on the right, where it is decided.
+ * The tickets are those addressed to the person, as `GET /me/pending` lists them, which is the decision
+ * route's own rule (#2399); what waits for someone else is behind an explicit "Addressed to others" tab
+ * that offers no decision, since the API would refuse it.
  */
 export function InboxView({
   project,
   heading = "h1",
+  projectControl,
 }: {
   project?: string;
   heading?: "h1" | "h2";
+  /** The organisation's inbox puts its project picker in the header. */
+  projectControl?: ReactNode;
 }) {
   const { org } = useSession();
   const queryClient = useQueryClient();
   const inbox = useADecider(org, project);
+  const { t } = useMessages();
   // A developer sees the alert but is not offered the gesture (`can_acknowledge`); should the role
   // change between the read and the click, the API's refusal is shown, not swallowed.
   const [refus, setRefus] = useState<string | null>(null);
   const [audience, setAudience] = useState<"mine" | "others">("mine");
-  const { t } = useMessages();
-  const ticketsReady = inbox.pret && inbox.ticketsReady;
-  const shown = audience === "mine" ? inbox.tickets : inbox.othersTickets;
+  const [need, setNeed] = useState<Need | "all">("all");
+  const [search, setSearch] = useState("");
+  const [chosen, setChosen] = useState<{ key: string; index: number } | null>(
+    null,
+  );
+  const list = useRef<HTMLUListElement>(null);
+
+  // The tickets are split by addressee only once `GET /me/pending` is read (or could not be): until then
+  // none is listed, rather than every one as someone else's; the rest does not wait for them.
+  const ticketsRead = inbox.ticketsReady;
+  // A host waits for an administrator: it is the caller's only when they may decide it, as the count says.
+  const mine = inboxEntries({
+    tickets: ticketsRead ? inbox.tickets : [],
+    actions: inbox.actions,
+    egress: inbox.canDecideEgress ? inbox.egressRequests : [],
+    budgets: inbox.budgets,
+  });
+  const others = inboxEntries({
+    tickets: ticketsRead ? inbox.othersTickets : [],
+    egress: inbox.canDecideEgress ? [] : inbox.egressRequests,
+  });
+  const pool = audience === "mine" ? mine : others;
+  const counts = countByNeed(pool);
+  const shown = filterEntries(pool, need, search);
+  const selected = selectedEntry(shown, chosen);
+  const overdue = mine.filter((entry) => entry.overdue).length;
+
+  const choose = (entry: InboxEntry, index: number, focus = false) => {
+    setChosen({ key: entry.key, index });
+    if (focus)
+      list.current
+        ?.querySelectorAll<HTMLButtonElement>("button[data-entry]")
+        [index]?.focus();
+  };
+  // J and K (or the arrows) move through the list while it has the focus; nothing is bound page-wide,
+  // so the Ask field's Ctrl+K and "/" keep theirs.
+  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (event.ctrlKey || event.metaKey || event.altKey || shown.length === 0)
+      return;
+    const step = { ArrowDown: 1, j: 1, ArrowUp: -1, k: -1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const at = selected ? shown.indexOf(selected) : 0;
+    const next = Math.max(0, Math.min(shown.length - 1, at + step));
+    const target = shown[next];
+    if (target) choose(target, next, true);
+  };
+  const refresh = (entry: InboxEntry) => {
+    if (entry.kind === "ticket")
+      return queryClient.invalidateQueries({
+        queryKey: ["items", entry.waiting.item.project_slug],
+      });
+    if (entry.kind === "egress")
+      return queryClient.invalidateQueries({ queryKey: ["egress", org] });
+    if (entry.kind === "budget")
+      return queryClient.invalidateQueries({
+        queryKey: ["budget-alerts", org],
+      });
+    return queryClient.invalidateQueries({ queryKey: ["org-actions", org] });
+  };
+  const resetFilters = () => {
+    setNeed("all");
+    setSearch("");
+  };
+
   return (
-    <div className="space-y-6">
-      <div className="space-y-2">
-        <Eyebrow>{t("inbox.eyebrow")}</Eyebrow>
-        <Heading as={heading} size="xl">
-          {t("inbox.title")}
-        </Heading>
-        <p className="max-w-3xl text-sm text-ink-muted">
-          {project ? (
-            <>
-              {t("inbox.projectIntro", { project })} {t("inbox.addressedNote")}{" "}
-              <Link href="/inbox">{t("inbox.wholeOrg")}</Link>
-            </>
-          ) : (
-            <>
-              {t("inbox.orgIntro", { org })} {t("inbox.addressedNote")}
-            </>
-          )}
-        </p>
-      </div>
+    <div className="space-y-5">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1">
+          <Eyebrow>{t("inbox.eyebrow")}</Eyebrow>
+          <Heading as={heading} size="xl">
+            {t("inbox.title")}
+          </Heading>
+          <p className="text-sm text-ink-muted" data-testid="inbox-summary">
+            {t("inbox.waitingForYou", {
+              // More waits on the server than is read: the count is a lower bound.
+              count: `${mine.length}${inbox.moreActions || inbox.budgetsHaveMore ? "+" : ""}`,
+            })}
+            {overdue > 0 && (
+              <>
+                {" · "}
+                <span className="font-medium text-danger">
+                  {t("inbox.overdue", { count: overdue })}
+                </span>
+              </>
+            )}
+            {project && (
+              <>
+                {" · "}
+                <Link href="/inbox">{t("inbox.wholeOrg")}</Link>
+              </>
+            )}
+          </p>
+        </div>
+        {projectControl}
+      </header>
+
       {inbox.erreur && <ErrorNote>{String(inbox.erreur)}</ErrorNote>}
       {inbox.projetsIllisibles.length > 0 && (
         <ErrorNote>
@@ -86,27 +188,24 @@ export function InboxView({
           what waits there is not listed.
         </ErrorNote>
       )}
+      {inbox.mineError && (
+        <ErrorNote>
+          What is addressed to you could not be read, so no ticket is offered to
+          decide here: {String(inbox.mineError)}
+        </ErrorNote>
+      )}
+      {refus && <ErrorNote>{refus}</ErrorNote>}
 
-      <Card
-        title={t("inbox.tickets")}
-        action={
-          <span className="text-xs text-ink-muted">
-            {t("inbox.waitingForYou", { count: inbox.tickets.length })}
-          </span>
-        }
-      >
+      <div className="space-y-3">
         <div
           role="tablist"
           aria-label={t("inbox.tabsLabel")}
-          className="mb-3 flex gap-6 border-b border-line"
+          className="flex gap-6 border-b border-line"
         >
           {(
             [
-              ["mine", t("inbox.tabMine", { count: inbox.tickets.length })],
-              [
-                "others",
-                t("inbox.tabOthers", { count: inbox.othersTickets.length }),
-              ],
+              ["mine", t("inbox.tabMine", { count: mine.length })],
+              ["others", t("inbox.tabOthers", { count: others.length })],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -115,392 +214,593 @@ export function InboxView({
               role="tab"
               id={`inbox-tab-${id}`}
               aria-selected={audience === id}
-              aria-controls="inbox-tickets"
+              aria-controls="inbox-entries"
               className={tabClasses(audience === id)}
-              onClick={() => setAudience(id)}
+              onClick={() => {
+                setAudience(id);
+                setChosen(null);
+              }}
             >
               {label}
             </button>
           ))}
         </div>
-        <div
-          role="tabpanel"
-          id="inbox-tickets"
-          aria-labelledby={`inbox-tab-${audience}`}
-          className="space-y-3"
-        >
-          {inbox.mineError && (
-            <ErrorNote>
-              What is addressed to you could not be read, so no ticket is
-              offered to decide here: {String(inbox.mineError)}
-            </ErrorNote>
-          )}
-          {inbox.minePartial && (
-            <p className="text-xs text-ink-muted" data-testid="mine-partial">
-              More waits for you than the inbox reads at once: a ticket of yours
-              may be listed under “Addressed to others” until the newer ones are
-              decided.
-            </p>
-          )}
-          {audience === "others" && (
-            <p
-              className="max-w-3xl text-sm text-ink-muted"
-              data-testid="others-note"
-            >
-              {t("inbox.othersNote")}
-            </p>
-          )}
-          {!ticketsReady ? (
-            <p className="text-sm text-ink-muted">{t("inbox.reading")}</p>
-          ) : shown.length === 0 ? (
-            audience === "mine" ? (
-              <Empty
-                title={t("inbox.emptyMineTitle")}
-                icon={CircleCheck}
-                hue={6}
-              >
-                {t("inbox.emptyMine")}
-              </Empty>
-            ) : (
-              <Empty
-                title={t("inbox.emptyOthersTitle")}
-                icon={CircleCheck}
-                hue={6}
-              >
-                {t("inbox.emptyOthers")}
-              </Empty>
-            )
-          ) : (
-            <ul
-              className="divide-y divide-line"
-              data-testid={
-                audience === "mine" ? "waiting-tickets" : "others-tickets"
-              }
-            >
-              {shown.map((entry) => (
-                <TicketRow
-                  key={entry.item.id}
-                  entry={entry}
-                  project={project}
-                  decide={audience === "mine"}
-                  onDone={() =>
-                    queryClient.invalidateQueries({
-                      queryKey: ["items", entry.item.project_slug],
-                    })
-                  }
-                />
-              ))}
-            </ul>
-          )}
-        </div>
-      </Card>
-
-      <Card
-        title="Actions to approve"
-        action={
-          <span className="text-xs text-ink-muted">
-            {inbox.actions.length}
-            {inbox.moreActions ? "+" : ""} waiting
-          </span>
-        }
-      >
-        <p className="mb-3 max-w-3xl text-sm text-ink-muted">
-          Writes into systems that are not ours — an account, a laptop order, a
-          badge — run only once a person approves them, with a recent sign-in.
-          The platform runs them afterwards, effect by effect, and undoes what
-          it did if a later effect is refused.
-        </p>
-        {!inbox.pret ? (
-          <p className="text-sm text-ink-muted">Reading…</p>
-        ) : inbox.actions.length === 0 ? (
-          <Empty title="Nothing waits" icon={CircleCheck} hue={6}>
-            No action needs a decision.
-          </Empty>
-        ) : (
-          <ul className="space-y-2" data-testid="inbox">
-            {inbox.actions.map((action) => (
-              <li
-                key={action.id}
-                className="flex flex-wrap items-center gap-3 border-t border-line pt-2 text-sm"
-              >
-                <Link
-                  href={`/p/${action.project_slug ?? ""}/actions/${action.id}`}
-                  className="font-medium hover:underline"
-                >
-                  {action.title}
-                </Link>
-                <Status statut={action.status} />
-                <ImportedBadge imported={action.imported} />
-                <span className="text-xs text-ink-muted">
-                  {!project && (
-                    <>
-                      <span data-verbatim>{action.project_slug}</span> ·{" "}
-                    </>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div
+            role="group"
+            aria-label={t("inbox.needsLabel")}
+            className="flex flex-wrap gap-2"
+          >
+            {(["all", ...NEEDS] as const).map((id) => {
+              const count = id === "all" ? pool.length : counts[id];
+              // A need with nothing waiting is no filter, unless it is the one chosen.
+              if (id !== "all" && count === 0 && need !== id) return null;
+              const on = need === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={on}
+                  data-testid={`need-${id}`}
+                  onClick={() => {
+                    setNeed(id);
+                    setChosen(null);
+                  }}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-pill border px-3 py-1 text-[13px] transition-colors duration-200 pointer-coarse:min-h-11",
+                    on
+                      ? "border-inverse bg-inverse text-inverse-ink"
+                      : "border-line-strong bg-surface text-ink hover:bg-surface-muted",
                   )}
-                  proposed by {propose(action.proposed_by)}
-                  {action.created_at ? ` · ${relative(action.created_at)}` : ""}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
+                >
+                  {t(`inbox.need.${id}`)}
+                  <span className={on ? undefined : "text-ink-muted"}>
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <label className="min-w-0 flex-1 basis-56 sm:ml-auto sm:max-w-xs">
+            <span className="sr-only">{t("inbox.search")}</span>
+            <Input
+              type="search"
+              value={search}
+              placeholder={t("inbox.searchPlaceholder")}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setChosen(null);
+              }}
+            />
+          </label>
+        </div>
+      </div>
 
-      {!project && (
-        <Card
-          title="Network access"
-          action={
-            <span className="text-xs text-ink-muted">
-              {inbox.egressRequests.length} waiting
-            </span>
-          }
-        >
-          <p className="mb-3 max-w-3xl text-sm text-ink-muted">
-            A host somebody needs Tranibor to call for the organisation — an MCP
-            server, a git repository, a web site. An administrator allows it, or
-            refuses it; the person asked retries once it is approved.
+      <div
+        id="inbox-entries"
+        role="tabpanel"
+        aria-labelledby={`inbox-tab-${audience}`}
+      >
+        {inbox.minePartial && audience === "mine" && (
+          <p className="mb-3 text-xs text-ink-muted" data-testid="mine-partial">
+            More waits for you than the inbox reads at once: a ticket of yours
+            may be listed under “Addressed to others” until the newer ones are
+            decided.
           </p>
-          {!inbox.pret ? (
-            <p className="text-sm text-ink-muted">Reading…</p>
-          ) : inbox.egressRequests.length === 0 ? (
-            <Empty title="No request waits" icon={CircleCheck} hue={6}>
-              Nobody is waiting for a host to be opened.
+        )}
+        {inbox.pret && !ticketsRead && pool.length > 0 && (
+          <p
+            className="mb-3 text-xs text-ink-muted"
+            data-testid="tickets-reading"
+          >
+            {t("inbox.readingTickets")}
+          </p>
+        )}
+        {audience === "others" && (
+          <p
+            className="mb-3 max-w-3xl text-sm text-ink-muted"
+            data-testid="others-note"
+          >
+            {t("inbox.othersNote")}
+          </p>
+        )}
+        {!inbox.pret || (!ticketsRead && pool.length === 0) ? (
+          <p className="text-sm text-ink-muted">{t("inbox.reading")}</p>
+        ) : pool.length === 0 ? (
+          audience === "mine" ? (
+            <Empty title={t("inbox.emptyMineTitle")} icon={CircleCheck} hue={6}>
+              {t("inbox.emptyMine")}
             </Empty>
           ) : (
-            <ul className="space-y-2" data-testid="egress-requests">
-              {inbox.egressRequests.map((rule) => (
-                <li
-                  key={rule.id}
-                  className="flex flex-wrap items-center gap-3 border-t border-line pt-2 text-sm"
-                  data-testid={`egress-${rule.id}`}
-                >
-                  <span className="font-medium" data-verbatim>
-                    {rule.host}
-                  </span>
-                  <Badge tone="neutral">
-                    {rule.used_by.map((f) => FAMILY_LABEL[f]).join(", ")}
-                  </Badge>
-                  <span className="text-xs text-ink-muted">
-                    {rule.reason ? `${rule.reason} · ` : ""}
-                    {rule.origin ? <OriginLink origin={rule.origin} /> : null} ·
-                    asked by {rule.requested_by ?? "someone"}
-                    {rule.requested_at ? ` ${relative(rule.requested_at)}` : ""}
-                  </span>
-                  {inbox.canDecideEgress ? (
-                    <span className="flex gap-2">
-                      <Button
-                        size="sm"
-                        tone="primary"
-                        onClick={async () => {
-                          await api.approveOrgEgressRequest(org, rule.id);
-                          await queryClient.invalidateQueries({
-                            queryKey: ["egress", org],
-                          });
-                        }}
-                      >
-                        Approve
-                      </Button>
-                      <Button
-                        size="sm"
-                        onClick={async () => {
-                          await api.refuseOrgEgressRequest(org, rule.id);
-                          await queryClient.invalidateQueries({
-                            queryKey: ["egress", org],
-                          });
-                        }}
-                      >
-                        Refuse
-                      </Button>
-                    </span>
-                  ) : (
-                    <span className="text-xs text-ink-muted">
-                      an administrator decides
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-      )}
-
-      {!project && <WatchedAgentsCard org={org} />}
-
-      <Card
-        title="Budgets crossed"
-        action={
-          <span className="text-xs text-ink-muted">
-            {inbox.budgets.length}
-            {inbox.budgetsHaveMore ? "+" : ""} open
-          </span>
-        }
-      >
-        <p className="mb-3 max-w-3xl text-sm text-ink-muted">
-          A project&apos;s or an agent&apos;s daily budget that reached the
-          policy&apos;s alert share (80 % by default) or the whole budget. One
-          item per budget, threshold and day. Acknowledging one takes it out of
-          everyone&apos;s inbox, so it needs the project owner role or above.
-        </p>
-        {refus && <ErrorNote>{refus}</ErrorNote>}
-        {!inbox.pret ? (
-          <p className="text-sm text-ink-muted">Reading…</p>
-        ) : inbox.budgets.length === 0 ? (
-          <Empty title="No budget crossed">
-            Nothing has reached its alert threshold today.
-          </Empty>
-        ) : (
-          <ul className="space-y-2" data-testid="budgets-exceeded">
-            {inbox.budgets.map((alerte) => (
-              <li
-                key={alerte.id}
-                className="flex flex-wrap items-center gap-3 border-t border-line pt-2 text-sm"
-              >
-                <Badge tone={alerte.threshold >= 100 ? "danger" : "warn"}>
-                  {alerte.threshold} %
-                </Badge>
-                <span>{phraseDeBudget(alerte)}</span>
-                <Link
-                  href={
-                    alerte.scope === "agent"
-                      ? `/agents/${alerte.subject}`
-                      : `/costs?project=${alerte.subject}`
-                  }
-                  className="text-xs"
-                >
-                  {alerte.scope === "agent" ? "The agent" : "Its spend"}
-                </Link>
-                {alerte.can_acknowledge ? (
-                  <Button
-                    size="sm"
-                    onClick={async () => {
-                      setRefus(null);
-                      try {
-                        await api.acknowledgeBudgetAlert(org, alerte.id);
-                      } catch (erreur) {
-                        setRefus(
-                          erreur instanceof Error
-                            ? erreur.message
-                            : String(erreur),
-                        );
-                        return;
-                      }
-                      await queryClient.invalidateQueries({
-                        queryKey: ["budget-alerts", org],
-                      });
-                    }}
-                  >
-                    Acknowledge
-                  </Button>
-                ) : (
-                  <span
-                    className="text-xs text-ink-muted"
-                    data-testid={`budget-owner-${alerte.id}`}
-                  >
-                    {alerte.scope === "agent"
-                      ? "An organisation owner or administrator acknowledges it."
-                      : "A project owner acknowledges it."}
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-        {inbox.budgetsHaveMore && (
-          <div className="mt-3">
-            <Button
-              size="sm"
-              disabled={inbox.loadingMoreBudgets}
-              onClick={inbox.loadMoreBudgets}
+            <Empty
+              title={t("inbox.emptyOthersTitle")}
+              icon={CircleCheck}
+              hue={6}
             >
-              {inbox.loadingMoreBudgets ? "Reading…" : "More"}
-            </Button>
+              {t("inbox.emptyOthers")}
+            </Empty>
+          )
+        ) : (
+          <div
+            data-testid="inbox"
+            className="flex flex-wrap overflow-hidden rounded-md border border-line bg-surface"
+          >
+            <div className="flex min-w-0 flex-[1_1_18rem] flex-col border-line max-md:border-b md:max-w-md md:border-r">
+              {shown.length === 0 ? (
+                <div className="space-y-3 p-6 text-center text-sm text-ink-muted">
+                  <p className="font-medium text-ink">
+                    {t("inbox.noMatchTitle")}
+                  </p>
+                  <p>{t("inbox.noMatch")}</p>
+                  <Button size="sm" onClick={resetFilters}>
+                    {t("inbox.showAll")}
+                  </Button>
+                </div>
+              ) : (
+                <ul
+                  ref={list}
+                  aria-label={t("inbox.listLabel")}
+                  data-testid="inbox-list"
+                  className="divide-y divide-line md:max-h-[70vh] md:overflow-y-auto"
+                >
+                  {shown.map((entry, index) => (
+                    <EntryRow
+                      key={entry.key}
+                      entry={entry}
+                      project={project}
+                      current={entry === selected}
+                      onChoose={() => choose(entry, index)}
+                      onKeyDown={onKeyDown}
+                    />
+                  ))}
+                </ul>
+              )}
+              {inbox.budgetsHaveMore &&
+                audience === "mine" &&
+                (need === "all" || need === "acknowledge") && (
+                  <div className="border-t border-line p-3">
+                    <Button
+                      size="sm"
+                      disabled={inbox.loadingMoreBudgets}
+                      onClick={inbox.loadMoreBudgets}
+                    >
+                      {inbox.loadingMoreBudgets
+                        ? t("inbox.reading")
+                        : t("inbox.moreBudgets")}
+                    </Button>
+                  </div>
+                )}
+              {shown.length > 1 && (
+                <p className="mt-auto border-t border-line px-4 py-2 text-xs text-ink-muted max-md:hidden">
+                  {t("inbox.keys")}
+                </p>
+              )}
+            </div>
+            <section
+              aria-label={t("inbox.detailLabel")}
+              data-testid="inbox-detail"
+              className="min-w-0 flex-[999_1_28rem] p-5 md:p-6"
+            >
+              {selected && (
+                <EntryDetail
+                  key={selected.key}
+                  entry={selected}
+                  project={project}
+                  heading={heading === "h1" ? "h2" : "h3"}
+                  decide={audience === "mine"}
+                  canDecideEgress={inbox.canDecideEgress}
+                  onDone={() => refresh(selected)}
+                  onRefused={setRefus}
+                />
+              )}
+            </section>
           </div>
         )}
-      </Card>
+      </div>
+
+      <Disclosure title={t("inbox.about")}>
+        <p className="max-w-3xl text-sm text-ink-muted">
+          {project
+            ? t("inbox.projectIntro", { project })
+            : t("inbox.orgIntro", { org })}{" "}
+          {t("inbox.addressedNote")}
+        </p>
+      </Disclosure>
+
+      {!project && <WatchedAgentsCard org={org} />}
     </div>
   );
 }
 
-/** What the inbox's description says of whom it lists (#2399). */
+/** What an entry is, in a word or two, after what it expects. */
+function kindLabel(entry: InboxEntry): string {
+  if (entry.kind === "ticket") return requestLabel(entry.waiting.request.kind);
+  if (entry.kind === "action") return "action";
+  if (entry.kind === "egress") return "network access";
+  return "budget";
+}
 
-/** One waiting ticket; `decide` is false for one addressed to someone else, which offers no gesture. */
-function TicketRow({
-  entry: { item, request, overdue },
+/** An entry's row in the list: what it expects, its title, where it is, and when it is due. */
+function EntryRow({
+  entry,
   project,
-  decide,
-  onDone,
+  current,
+  onChoose,
+  onKeyDown,
 }: {
-  entry: Waiting;
+  entry: InboxEntry;
   project?: string;
-  decide: boolean;
-  onDone: () => void;
+  current: boolean;
+  onChoose: () => void;
+  onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void;
 }) {
   const { t } = useMessages();
+  const where = (slug?: string | null) =>
+    !project && slug ? `${slug} · ` : "";
+  let title: string;
+  let meta: string;
+  let when = "";
+  switch (entry.kind) {
+    case "ticket": {
+      const { item, request } = entry.waiting;
+      title = item.title;
+      meta = `${where(item.project_slug)}${item.tracker_key}`;
+      when = request.due_at
+        ? `${entry.overdue ? "overdue" : "due"} ${relative(request.due_at)}`
+        : `asked ${relative(request.requested_at)}`;
+      break;
+    }
+    case "action":
+      title = entry.action.title;
+      meta = `${where(entry.action.project_slug)}proposed by ${propose(entry.action.proposed_by)}`;
+      when = entry.action.created_at ? relative(entry.action.created_at) : "";
+      break;
+    case "egress":
+      title = entry.rule.host;
+      meta = `asked by ${entry.rule.requested_by ?? "someone"}`;
+      when = entry.rule.requested_at ? relative(entry.rule.requested_at) : "";
+      break;
+    case "budget":
+      title = `${entry.alert.scope === "agent" ? "Agent" : "Project"} ${entry.alert.subject}: ${entry.alert.threshold} % of its daily budget`;
+      meta = `$${entry.alert.spent_usd.toFixed(2)} of $${entry.alert.budget_usd.toFixed(2)} today`;
+      break;
+  }
   return (
-    <li
-      className="space-y-2 py-4 first:pt-0"
-      data-testid={`waiting-${item.id}`}
-    >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Badge tone={request.kind === "approval" ? "ink" : "neutral"}>
-          {requestLabel(request.kind)}
-        </Badge>
-        <Link
-          href={`/p/${item.project_slug}/items/${item.id}`}
-          className="font-medium hover:underline"
-        >
-          {item.title}
-        </Link>
-        <ImportedBadge imported={item.imported} />
-      </div>
-      {decide && item.imported && (
-        <p
-          className="text-xs text-ink-muted"
-          data-testid={`imported-decision-${item.id}`}
-        >
-          {t("inbox.imported")}
-        </p>
-      )}
-      <p className="text-sm">{requestSummary(request)}</p>
-      <p className="text-xs text-ink-muted">
-        {!project && (
-          <>
-            <span data-verbatim>{item.project_slug}</span> ·{" "}
-          </>
+    <li>
+      <button
+        type="button"
+        data-entry
+        data-testid={`entry-${entry.key}`}
+        aria-current={current ? "true" : undefined}
+        onClick={onChoose}
+        onKeyDown={onKeyDown}
+        className={cn(
+          "flex w-full flex-col gap-1 px-4 py-3 text-left transition-colors duration-200 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus",
+          current
+            ? "bg-surface-muted shadow-[inset_3px_0_0_var(--color-ink)]"
+            : "hover:bg-surface-muted",
         )}
-        {item.tracker_key} · {item.state_display ?? item.state} · asked{" "}
-        {relative(request.requested_at)}
-        {request.due_at && (
-          <span className={overdue ? "font-medium text-danger" : undefined}>
-            {" "}
-            · {overdue ? "overdue" : "due"} {relative(request.due_at)}
+      >
+        <span className="flex items-center gap-2 text-xs text-ink-muted">
+          <Dot tone={NEED_TONE[entry.need]} />
+          <span>
+            {t(`inbox.need.${entry.need}`)} · {kindLabel(entry)}
           </span>
-        )}
-      </p>
-      {!decide ? (
-        <p
-          className="text-xs text-ink-muted"
-          data-testid={`addressed-${item.id}`}
-        >
-          Addressed to {addressedTo(request)}.
-        </p>
-      ) : request.kind === "task" ? (
-        // A form and an attestation do not fit in a row: the ticket's page.
-        <Link
-          href={`/p/${item.project_slug}/items/${item.id}`}
-          className="text-sm"
-        >
-          Do the task
-        </Link>
-      ) : (
-        <DecisionBar
-          itemId={item.id}
-          kind={request.kind}
-          request={request}
-          onDone={onDone}
-        />
-      )}
+          {when && (
+            <span
+              className={cn(
+                "ml-auto whitespace-nowrap",
+                entry.overdue && "font-medium text-danger",
+              )}
+            >
+              {when}
+            </span>
+          )}
+        </span>
+        <span className="line-clamp-2 text-sm text-ink">{title}</span>
+        <span className="truncate text-xs text-ink-muted" data-verbatim>
+          {meta}
+        </span>
+      </button>
     </li>
+  );
+}
+
+/** A label and its value, in the detail's facts. */
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="min-w-0 border-t border-line pt-2">
+      <dt className="text-xs text-ink-muted">{label}</dt>
+      <dd className="mt-0.5 text-sm break-words text-ink">{children}</dd>
+    </div>
+  );
+}
+
+/** Where a person decides: a tinted band under the facts. */
+function DecisionZone({ children }: { children: ReactNode }) {
+  return (
+    <div className="space-y-3 rounded-md bg-surface-muted p-4">{children}</div>
+  );
+}
+
+/** The selected entry, whole: what is asked, why, of whom, until when, and the gesture that answers it. */
+function EntryDetail({
+  entry,
+  project,
+  heading,
+  decide,
+  canDecideEgress,
+  onDone,
+  onRefused,
+}: {
+  entry: InboxEntry;
+  project?: string;
+  heading: "h2" | "h3";
+  /** False for what is addressed to someone else: no gesture is offered, the API would refuse it. */
+  decide: boolean;
+  canDecideEgress: boolean;
+  onDone: () => void;
+  onRefused: (message: string | null) => void;
+}) {
+  const { t } = useMessages();
+  const { org } = useSession();
+  const tags = (
+    <div className="flex flex-wrap items-center gap-2">
+      <Badge tone={NEED_TONE[entry.need]}>
+        {t(`inbox.need.${entry.need}`)}
+      </Badge>
+      <Badge tone="neutral" dot={false}>
+        {kindLabel(entry)}
+      </Badge>
+      {entry.kind === "ticket" &&
+        entry.overdue &&
+        entry.waiting.request.due_at && (
+          <Badge tone="danger" dot={false}>
+            overdue {relative(entry.waiting.request.due_at)}
+          </Badge>
+        )}
+    </div>
+  );
+
+  if (entry.kind === "ticket") {
+    const { item, request } = entry.waiting;
+    const href = `/p/${item.project_slug}/items/${item.id}`;
+    return (
+      <article className="space-y-5" data-testid={`waiting-${item.id}`}>
+        <div className="space-y-2">
+          {tags}
+          <Heading as={heading} size="lg">
+            <Link href={href} className="no-underline hover:underline">
+              {item.title}
+            </Link>{" "}
+            <ImportedBadge imported={item.imported} />
+          </Heading>
+        </div>
+        {entry.need === "fix" ? (
+          <Alert tone="warn" title={t("inbox.fixTitle")}>
+            {requestSummary(request)}
+          </Alert>
+        ) : (
+          <p className="text-sm text-ink">{requestSummary(request)}</p>
+        )}
+        <dl className="grid grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2">
+          {!project && (
+            <Fact label={t("inbox.fact.project")}>
+              <span data-verbatim>{item.project_slug}</span>
+            </Fact>
+          )}
+          <Fact label={t("inbox.fact.ticket")}>
+            <span data-verbatim>{item.tracker_key}</span> ·{" "}
+            {item.state_display ?? item.state}
+          </Fact>
+          <Fact label={t("inbox.fact.asked")}>
+            {relative(request.requested_at)}
+          </Fact>
+          <Fact label={t("inbox.fact.due")}>
+            {request.due_at ? (
+              <span
+                className={
+                  entry.overdue ? "font-medium text-danger" : undefined
+                }
+              >
+                {entry.overdue ? "overdue" : "due"} {relative(request.due_at)}
+              </span>
+            ) : (
+              "—"
+            )}
+          </Fact>
+          <Fact label={t("inbox.fact.addressedTo")}>
+            {addressedTo(request)}
+          </Fact>
+        </dl>
+        {decide && item.imported && (
+          <p
+            className="text-xs text-ink-muted"
+            data-testid={`imported-decision-${item.id}`}
+          >
+            {t("inbox.imported")}
+          </p>
+        )}
+        <DecisionZone>
+          {decide ? (
+            <DecisionBar
+              itemId={item.id}
+              kind={request.kind}
+              request={request}
+              onDone={onDone}
+            />
+          ) : (
+            <p
+              className="text-sm text-ink-muted"
+              data-testid={`addressed-${item.id}`}
+            >
+              Addressed to {addressedTo(request)}.
+            </p>
+          )}
+          <Link href={href} className="inline-flex items-center gap-1 text-sm">
+            {t("inbox.openTicket")}{" "}
+            <ExternalLink aria-hidden className="size-3.5" />
+          </Link>
+        </DecisionZone>
+      </article>
+    );
+  }
+
+  if (entry.kind === "action") {
+    const { action } = entry;
+    const href = `/p/${action.project_slug ?? ""}/actions/${action.id}`;
+    return (
+      <article className="space-y-5" data-testid={`action-${action.id}`}>
+        <div className="space-y-2">
+          {tags}
+          <Heading as={heading} size="lg">
+            <Link href={href} className="no-underline hover:underline">
+              {action.title}
+            </Link>{" "}
+            <ImportedBadge imported={action.imported} />
+          </Heading>
+        </div>
+        <p className="max-w-3xl text-sm text-ink-muted">
+          A write into a system that is not ours — an account, a laptop order, a
+          badge — runs only once a person approves it, with a recent sign-in.
+          The platform runs it afterwards, effect by effect, and undoes what it
+          did if a later effect is refused.
+        </p>
+        <dl className="grid grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2">
+          {!project && (
+            <Fact label={t("inbox.fact.project")}>
+              <span data-verbatim>{action.project_slug}</span>
+            </Fact>
+          )}
+          <Fact label="Status">
+            <Status statut={action.status} />
+          </Fact>
+          <Fact label="Proposed by">{propose(action.proposed_by)}</Fact>
+          <Fact label="Proposed">{relative(action.created_at)}</Fact>
+        </dl>
+        <DecisionZone>
+          <Link
+            href={href}
+            className={buttonClasses("primary", "md", "no-underline")}
+          >
+            Review and decide
+          </Link>
+        </DecisionZone>
+      </article>
+    );
+  }
+
+  if (entry.kind === "egress") {
+    const { rule } = entry;
+    const decideEgress = async (verdict: "approve" | "refuse") => {
+      if (verdict === "approve")
+        await api.approveOrgEgressRequest(org, rule.id);
+      else await api.refuseOrgEgressRequest(org, rule.id);
+      onDone();
+    };
+    return (
+      <article className="space-y-5" data-testid={`egress-${rule.id}`}>
+        <div className="space-y-2">
+          {tags}
+          <Heading as={heading} size="lg">
+            <span data-verbatim>{rule.host}</span>
+          </Heading>
+        </div>
+        <p className="max-w-3xl text-sm text-ink-muted">
+          A host somebody needs Tranibor to call for the organisation — an MCP
+          server, a git repository, a web site. An administrator allows it, or
+          refuses it; the person who asked retries once it is approved.
+        </p>
+        <dl className="grid grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2">
+          <Fact label="Called by">
+            <Badge tone="neutral">
+              {rule.used_by.map((f) => FAMILY_LABEL[f]).join(", ")}
+            </Badge>
+          </Fact>
+          <Fact label="Why">{rule.reason ?? "—"}</Fact>
+          <Fact label="Origin">
+            {rule.origin ? <OriginLink origin={rule.origin} /> : "—"}
+          </Fact>
+          <Fact label={t("inbox.fact.asked")}>
+            asked by {rule.requested_by ?? "someone"}
+            {rule.requested_at ? ` ${relative(rule.requested_at)}` : ""}
+          </Fact>
+        </dl>
+        <DecisionZone>
+          {canDecideEgress ? (
+            <div className="flex flex-wrap gap-2">
+              <Button tone="primary" onClick={() => decideEgress("approve")}>
+                Approve
+              </Button>
+              <Button onClick={() => decideEgress("refuse")}>Refuse</Button>
+            </div>
+          ) : (
+            <p className="text-sm text-ink-muted">An administrator decides.</p>
+          )}
+        </DecisionZone>
+      </article>
+    );
+  }
+
+  const { alert } = entry;
+  const acknowledge = async () => {
+    onRefused(null);
+    try {
+      await api.acknowledgeBudgetAlert(org, alert.id);
+    } catch (erreur) {
+      onRefused(erreur instanceof Error ? erreur.message : String(erreur));
+      return;
+    }
+    onDone();
+  };
+  return (
+    <article className="space-y-5" data-testid={`budget-${alert.id}`}>
+      <div className="space-y-2">
+        {tags}
+        <Heading as={heading} size="lg">
+          <Badge tone={alert.threshold >= 100 ? "danger" : "warn"}>
+            {alert.threshold} %
+          </Badge>{" "}
+          {alert.scope === "agent" ? "Agent" : "Project"}{" "}
+          <span data-verbatim>{alert.subject}</span>
+        </Heading>
+      </div>
+      <p className="text-sm text-ink">{phraseDeBudget(alert)}</p>
+      <p className="max-w-3xl text-sm text-ink-muted">
+        A project&apos;s or an agent&apos;s daily budget that reached the
+        policy&apos;s alert share (80 % by default) or the whole budget. One
+        item per budget, threshold and day. Acknowledging one takes it out of
+        everyone&apos;s inbox, so it needs the project owner role or above.
+      </p>
+      <DecisionZone>
+        <div className="flex flex-wrap items-center gap-3">
+          {alert.can_acknowledge ? (
+            <Button tone="primary" onClick={acknowledge}>
+              Acknowledge
+            </Button>
+          ) : (
+            <span
+              className="text-sm text-ink-muted"
+              data-testid={`budget-owner-${alert.id}`}
+            >
+              {alert.scope === "agent"
+                ? "An organisation owner or administrator acknowledges it."
+                : "A project owner acknowledges it."}
+            </span>
+          )}
+          <Link
+            href={
+              alert.scope === "agent"
+                ? `/agents/${alert.subject}`
+                : `/costs?project=${alert.subject}`
+            }
+            className="text-sm"
+          >
+            {alert.scope === "agent" ? "The agent" : "Its spend"}
+          </Link>
+        </div>
+      </DecisionZone>
+    </article>
   );
 }
 
