@@ -52,7 +52,10 @@ def test_the_image_installs_goose_checked_against_its_digests_and_calls_it() -> 
     assert runtime.index("sha256sum -c -") < runtime.index("tar xjf goose.tar.bz2")
     assert "goose-${arch}-unknown-linux-gnu.tar.bz2" in runtime
     assert re.search(r"^\s*timeout 30 goose acp --help\b", runtime, re.M)
-    assert re.search(r'goose --version </dev/null\)" = "\$\(version goose\)"', runtime)
+    # `goose --version` prints the version with blanks around it (" 1.9.0"): compare it trimmed, or the build
+    # fails on the right version (main's `images` job, 2026-12-02).
+    trimmed = 'goose --version </dev/null | tr -d \'[:space:]\')" = "$(version goose)"'
+    assert trimmed in runtime
     # The tarball is bzip2 and the binary links libxcb: both come from the image's packages.
     apt = runtime[runtime.index("apt-get install") :]
     assert re.search(r"\bbzip2\b", apt) and re.search(r"\blibxcb1\b", apt)
