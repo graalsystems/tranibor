@@ -771,3 +771,21 @@ async def test_a_platform_proposal_made_after_a_restricted_read_carries_the_mark
     assert action["summary"].endswith(MARKED_SUMMARY), action["summary"]
     (event,) = await proposed_events(conversation)
     assert event["tainted_restricted"] is True and event["summary"].endswith(MARKED_SUMMARY)
+
+
+async def test_a_work_item_proposed_after_a_restricted_read_carries_the_mark(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
+) -> None:
+    from tranibor_api.services.conversation_web import MARKED_SUMMARY
+
+    from .kits.conversations import proposed_events, taint
+
+    await _set_up(client, project, offline)
+    conversation = await _conversation()
+    await taint(conversation)
+    (action,) = await _propose(
+        client, upstream, conversation, "propose_work_item", FORM | {"fields": {"supplier": "Acme"}}
+    )
+    assert action["summary"].endswith(MARKED_SUMMARY), action["summary"]
+    (event,) = await proposed_events(conversation)
+    assert event["tainted_restricted"] is True and event["summary"].endswith(MARKED_SUMMARY)
