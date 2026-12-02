@@ -46,6 +46,7 @@ async def with_assistant[T: ConversationSummary](
             update={
                 "scope_name": names.get(record.id),
                 "pending_proposals": pending.get(record.id, 0),
+                "needs_ok": pending.get(record.id, 0) > 0,
                 "org": orgs.get(record.org_id),
                 "assistant": slugs.get(record.installation_id) if record.installation_id else None,
             }

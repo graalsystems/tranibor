@@ -206,6 +206,21 @@ class ConversationSummary(Dto):
     max_usd: float | None = None
     created_at: datetime
     last_activity_at: datetime
+    #: Kept at the top of the person's list (S63-55).
+    pinned: bool = False
+    #: An action this conversation proposed waits for the person's Confirm or Cancel (`pending_proposals`).
+    needs_ok: bool = False
+    #: Whole days before the retention loop erases the discussion, counted from its last turn; null before it
+    #: has a date. `retention_days` is the policy it was counted with.
+    retention_days_left: int | None = None
+    retention_days: int | None = None
+
+
+class ConversationUpdate(Dto):
+    """What a person changes of their own discussion (S63-55): its title and whether it is pinned."""
+
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    pinned: bool | None = None
 
 
 class ConversationMessage(Dto):
