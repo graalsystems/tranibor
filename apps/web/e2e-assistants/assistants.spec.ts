@@ -51,7 +51,7 @@ test("cancelling a proposal offers quick reasons, and the reason reaches the API
   await page.goto("/conversations/c1");
   // Each proposal is its own card with its own Confirm, and nothing confirms several at once.
   await expect(page.getByTestId("proposal-card")).toHaveCount(2);
-  await expect(page.getByRole("button", { name: "Confirm" })).toHaveCount(2);
+  await expect(page.getByTestId("proposal-card").getByRole("button", { name: "Confirm" })).toHaveCount(2);
   // A card is a <section>: a <div> filter would climb to the list holding both waiting writes.
   const card = page.getByTestId("proposal-card").filter({ hasText: "Cancel order O-9" });
   await card.getByRole("button", { name: "Cancel" }).click();
