@@ -47,8 +47,7 @@ import logging
 import re
 from collections.abc import AsyncIterator, Callable, Iterable
 from contextvars import ContextVar
-from dataclasses import dataclass
-from typing import Any
+from typing import Any, NamedTuple
 
 #: The key metadata entry the guard reads, and the one value that turns it on.
 GUARD_METADATA_KEY = "choregos_llm_guard"
@@ -125,9 +124,9 @@ def _fr_id_ok(text: str) -> bool:
     return 97 - value % 97 == int(key)
 
 
-# No slots: litellm loads this file without registering it in sys.modules, which breaks slotted dataclasses.
-@dataclass(frozen=True)
-class PiiFinding:
+# A NamedTuple, not a dataclass: litellm execs this file without registering it in sys.modules,
+# which `dataclasses` cannot survive under `from __future__ import annotations`.
+class PiiFinding(NamedTuple):
     type: str
     start: int
     end: int
