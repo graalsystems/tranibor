@@ -68,7 +68,7 @@ describe("the journey's animated map (S22-02)", () => {
     expect(status("t-address-review")).toBe("done");
     const testeur = screen.getByTestId("step-t-test");
     expect(testeur).toHaveAccessibleName(/^Tester\s*runs the checks\s*Passed in round 3\s*✓ 420 tests pass$/);
-    expect(testeur).toHaveAccessibleDescription("agent — done — 3 attempts");
+    expect(testeur).toHaveAccessibleDescription("agent — model anthropic/claude-haiku-4-5 — done — 3 attempts");
     expect(screen.getByTestId("tour-t-review")).toHaveTextContent("Approved in round 2");
     expect(screen.getByTestId("step-t-approve-spec")).toHaveAccessibleName(/^Product owners/);
     expect(screen.getByTestId("step-t-approve-spec")).toHaveAccessibleDescription(/^person —/);
@@ -229,14 +229,16 @@ describe("a step is a card that says who acts and how (S91-16)", () => {
     expect(facts).toHaveAttribute("data-kind", "agent");
     expect(within(facts).getByTestId("model-t-implement")).toHaveTextContent("claude-sonnet-4-6");
     expect(screen.getByTestId("effort-t-implement")).toHaveTextContent("High effort");
+    expect(screen.getByTestId("effort-t-implement")).toHaveAttribute("data-effort", "high");
+    expect(screen.getByTestId("effort-t-implement-bars").querySelectorAll("[data-on=true]")).toHaveLength(3);
     expect(screen.getByTestId("step-t-implement")).toHaveAccessibleDescription(/model anthropic\/claude-sonnet-4-6 — high effort/);
   });
 
   it("an agent step with no known model shows no model and no effort, nothing guessed", () => {
     renderMap(withFacts());
-    const facts = screen.getByTestId("facts-t-test");
-    expect(within(facts).queryByTestId("model-t-test")).toBeNull();
-    expect(screen.queryByTestId("effort-t-test")).toBeNull();
+    const facts = screen.getByTestId("facts-t-document");
+    expect(within(facts).queryByTestId("model-t-document")).toBeNull();
+    expect(screen.queryByTestId("effort-t-document")).toBeNull();
   });
 
   it("a person step: the group and the delay", () => {

@@ -6286,6 +6286,8 @@ export type Run = RunSummary & {
   agent_version?: number | null;
   /** The work item's initiator, copied at stage start (ADR 0077). */
   initiated_by?: string | null;
+  /** The effort the agent version is configured with (S91-21). The step's own effort is not kept on the run, so this is not always what ran. */
+  configured_effort?: "auto" | "low" | "medium" | "high" | "max" | null;
   /** The organisation connectors this run's agent may call through the broker, and the account each one calls with (ADR 0107): resolved by the API, so a member who cannot read the organisation's connectors still sees them. */
   tool_connectors?: Array<ToolConnector>;
 };
