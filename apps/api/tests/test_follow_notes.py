@@ -21,9 +21,9 @@ from .agent_scopes_kit import add_member, as_user
 from .kits.assistant_install import offline  # noqa: F401
 from .kits.assistant_launches import AUDIENCE, install, installation_id, set_groups
 from .kits.conversations import _open, _record
+from .kits.published_workflow import publish_simple_workflow
 from .kits.synthetic_installation import synthetic_installation  # noqa: F401
 from .test_agent_sessions import Upstream, _agent, upstream  # noqa: F401
-from .test_conversation_proposals import _workflow
 
 pytestmark = pytest.mark.usefixtures("synthetic_installation")
 
@@ -35,7 +35,7 @@ READER = "reader@northwind.dev"
 async def _item(client: AsyncClient, project: dict[str, Any], offline: Path) -> dict[str, Any]:
     await install(client, offline)
     await _agent(client)
-    await _workflow(client, project, None)
+    await publish_simple_workflow(client, project)
     created = await client.post(
         f"/api/v1/projects/{project['id']}/work-items", json={"title": "Late supplier"}
     )
