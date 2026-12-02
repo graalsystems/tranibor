@@ -83,6 +83,7 @@ export type {
   ConversationFile,
   ConversationJob,
   ConversationMessage,
+  ConversationReport,
   ConversationSummary,
   Delegation,
   InboxItem,

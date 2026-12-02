@@ -12,9 +12,9 @@ import { useEffect, useRef, useState } from "react";
 import { MarkdownView, safeHref } from "@/components/markdown-view";
 import { Button, Card, ErrorNote } from "@/components/ui";
 import { api } from "@/lib/api";
-import { assistantsApi, type ConversationAction, type ConversationJob } from "@/lib/assistants-api";
+import { assistantsApi, type ConversationAction, type ConversationJob, type ConversationReport } from "@/lib/assistants-api";
 import { useMessages } from "@/lib/i18n";
-import { elapsedLabel, parseReport } from "@/lib/research";
+import { elapsedLabel, reportLinkOf } from "@/lib/research";
 import { SourceList } from "./source-list";
 
 /** How often a running job is looked at again. */
@@ -160,27 +160,23 @@ export function SuggestedResearch({
  * is the agent's, from what it read: shown as data, linked only to safe addresses.
  */
 export function ReportSummary({
-  data,
-  readAt,
-  report,
+  report: view,
   onSave,
   index,
 }: {
-  data: string;
-  readAt: string;
-  report: { id: string; href: string } | null;
+  report: ConversationReport;
   onSave?: (workItem: string) => void;
   index: number;
 }) {
   const { t } = useMessages();
-  const view = parseReport(data, readAt);
   const prefix = `r${index}-`;
+  const report = reportLinkOf(view.link);
   const href = report ? safeHref(report.href) : null;
   return (
     <Card padding="sm" title={t("ask.research.reportTitle")} data-testid="report-summary">
-      <MarkdownView text={view.summary} sources={view.sources} idPrefix={prefix} sourceLabel={(n) => t("ask.sourceN", { n })} links="safe" />
+      <MarkdownView text={view.summary} sources={view.sources ?? []} idPrefix={prefix} sourceLabel={(n) => t("ask.sourceN", { n })} links="safe" />
       <div className="mt-2">
-        <SourceList sources={view.sources} idPrefix={prefix} />
+        <SourceList sources={view.sources ?? []} idPrefix={prefix} />
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
         {href && (

@@ -1838,6 +1838,16 @@ export type ConversationMessage = {
   reach?: AgentReach | null;
   /** S63-64: the requests this answer left a draft for; the console shows each under the decision bar. */
   decisions?: Array<AgentDecision>;
+  /** S63-78: on the notice a finished task posted, its report (summary, numbered sources, link), read from the quoted message the transcript leaves out; null elsewhere. */
+  report?: ConversationReport | null;
+};
+
+/** S63-78: what a finished research left in the discussion. The text is untrusted data written by the run's agent from what it read: a client shows it as data, with links only to safe addresses. */
+export type ConversationReport = {
+  summary: string;
+  sources?: Array<AgentSource>;
+  /** The report artifact's content link. */
+  link: string;
 };
 
 /** A request the assistant left a draft for in a turn (S63-64): ids only. */

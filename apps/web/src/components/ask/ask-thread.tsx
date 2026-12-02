@@ -8,7 +8,7 @@ import { Badge, Card, ErrorNote } from "@/components/ui";
 import { citationsOf, connectLinksOf, connectLinksOfSteps } from "@/lib/assistants";
 import { assistantsApi, type Conversation, type ConversationMessage } from "@/lib/assistants-api";
 import { useMessages } from "@/lib/i18n";
-import { isReportData, isReportNotice, reportLinkOf } from "@/lib/research";
+import { hasReport } from "@/lib/research";
 import { Composer } from "./composer";
 import { PrepareAnswer } from "./prepare-answer";
 import { DecisionInline } from "./decision-inline";
@@ -87,11 +87,12 @@ export function AskThread({ id, conversation }: { id: string; conversation: Conv
   const [research, setResearch] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   const messages = conversation?.messages ?? [];
-  // What a finished research left (its quoted report and the notice with the link) is not a question or an answer.
-  const kinds = messages.map((m) => (isReportData(m) ? "report" : isReportNotice(m) ? "notice" : m.role));
+  // The notice a finished research posted carries its report (the API reads the quoted text onto it): it is
+  // neither a question nor an answer.
+  const kinds = messages.map((m) => (hasReport(m) ? "report" : m.role));
   const lastUser = kinds.lastIndexOf("user");
   const lastAnswer = kinds.lastIndexOf("assistant");
-  const reportAfter = kinds.slice(Math.max(lastUser, lastAnswer) + 1).some((k) => k === "report" || k === "notice");
+  const reportAfter = kinds.slice(Math.max(lastUser, lastAnswer) + 1).some((k) => k === "report");
   const shown = turn.replacing && lastUser >= 0 ? messages.slice(0, lastUser) : messages;
   const idle = !turn.busy && !turn.following;
 
@@ -141,19 +142,8 @@ export function AskThread({ id, conversation }: { id: string; conversation: Conv
     <div className="space-y-4">
       <div className="space-y-4" aria-live="polite">
         {shown.map((m, index) => {
-          if (kinds[index] === "notice") return null;
-          if (kinds[index] === "report") {
-            const link = kinds[index + 1] === "notice" ? reportLinkOf(messages[index + 1]!.content) : null;
-            return (
-              <ReportSummary
-                key={index}
-                index={index}
-                data={m.content}
-                readAt={conversation?.last_activity_at ?? ""}
-                report={link}
-                onSave={idle ? save : undefined}
-              />
-            );
+          if (hasReport(m)) {
+            return <ReportSummary key={index} index={index} report={m.report} onSave={idle ? save : undefined} />;
           }
           const isLastUser = index === lastUser;
           const lastExchangeEnds = isLastUser && lastAnswer < lastUser;

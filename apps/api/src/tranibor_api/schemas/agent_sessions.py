@@ -220,6 +220,16 @@ class ConversationSummary(Dto):
     last_activity_at: datetime
 
 
+class ConversationReport(Dto):
+    """What a finished research left in the discussion (S63-78): the Summary and the numbered Sources the
+    run's agent wrote, and the link to the full report. The text is untrusted data (it may come from pages the
+    run read): a client shows it as data, with links only to safe addresses. Never the person's own words."""
+
+    summary: str
+    sources: list[AgentSource] = Field(default_factory=list)
+    link: str
+
+
 class ConversationMessage(Dto):
     role: Literal["user", "assistant"]
     content: str
@@ -234,6 +244,9 @@ class ConversationMessage(Dto):
     reach: AgentReach | None = None
     #: The requests this answer left a draft for (S63-64): the console shows each under the decision bar.
     decisions: list[AgentDecision] = Field(default_factory=list)
+    #: On the notice a finished task posted (S63-78): its report, read from the quoted message the transcript
+    #: itself leaves out. Null on every other message.
+    report: ConversationReport | None = None
 
 
 class Conversation(ConversationSummary):
