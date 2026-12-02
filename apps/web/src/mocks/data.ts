@@ -107,6 +107,7 @@ import type {
   WorkflowAdopt,
   WorkflowCatalogueEntry,
 } from "@/lib/types";
+import { parseRule, type PermissionsIn, ruleText } from "@/lib/permission-rules";
 import { readSandboxNetwork } from "@/lib/policy-network";
 import { journeyInProgress, journeyFinished, journeyOf } from "./journey";
 import { egressApi } from "./egress";
@@ -3194,8 +3195,66 @@ const mockForgeInstances = [
 ] as const;
 
 let mockCeiling: { ceiling: Record<string, unknown> | null; updated_by?: string; updated_at?: string } = {
-  ceiling: { budgets: { ticket_usd: { M: 20 } }, network: { allow_domains: null, deny_domains: [], per_host_per_minute: 60 } },
+  ceiling: {
+    budgets: { ticket_usd: { M: 20 } },
+    network: { allow_domains: null, deny_domains: [], per_host_per_minute: 60 },
+    permissions: { deny: ["egress(*.evil.example)", "mcp:*/delete_*"] },
+    content: { secrets: "mask" },
+  },
 };
+
+/** What the project's mock policy writes under `permissions:` (S91-25). */
+const MOCK_PROJECT_PERMISSIONS: PermissionsIn = {
+  deny: ["shell(terraform apply*)", "read(secrets/**)"],
+  ask: ["connector:argocd.sync(application=*-prod)", "mcp:github/create_*"],
+  allow: ["mcp:github/get_*"],
+};
+
+function globRegExp(glob: string): RegExp {
+  return new RegExp(`^${glob.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*+/g, ".*")}$`);
+}
+
+/** The demo's decision function: the same grammar and precedence as the API's, enough to try a call. */
+function mockTryCall(call: { kind: string; target?: string; name?: string; arguments?: Record<string, unknown> | null }) {
+  const levels: Array<["ceiling" | "project", PermissionsIn]> = [
+    ["ceiling", mockCeiling.ceiling?.permissions as PermissionsIn],
+    ["project", MOCK_PROJECT_PERMISSIONS],
+  ];
+  const matches = (rule: string): boolean => {
+    const r = parseRule(rule);
+    if (!r || r.kind !== call.kind) return false;
+    if (r.kind === "mcp") return globRegExp(r.target).test(call.target ?? "") && globRegExp(r.name).test(call.name ?? "");
+    if (r.kind === "connector") {
+      return (
+        globRegExp(r.target).test(call.target ?? "") &&
+        globRegExp(r.name).test(call.name ?? "") &&
+        r.conditions.every((c) => globRegExp(c.pattern).test(String(call.arguments?.[c.argument] ?? "")) !== c.negated)
+      );
+    }
+    return globRegExp(r.target).test(call.target ?? "");
+  };
+  const trail: Array<{ level: "ceiling" | "project"; effect: "allow" | "ask" | "deny"; rule: string | null }> = [];
+  for (const [level, block] of levels) {
+    let verdict: { effect: "allow" | "ask" | "deny"; rule: string | null } = { effect: block?.default ?? "allow", rule: null };
+    for (const effect of ["deny", "ask", "allow"] as const) {
+      const hit = (block?.[effect] ?? []).map(ruleText).find(matches);
+      if (hit) {
+        verdict = { effect, rule: hit };
+        break;
+      }
+    }
+    trail.push({ level, ...verdict });
+  }
+  const order = { deny: 0, ask: 1, allow: 2 };
+  const decided = trail.reduce((a, b) => (order[b.effect] < order[a.effect] ? b : a));
+  const sentence =
+    decided.effect === "allow"
+      ? decided.rule
+        ? `Allowed by ${decided.rule} (${decided.level}).`
+        : "Allowed: no rule says otherwise."
+      : `${decided.effect === "deny" ? "Refused" : "A person must approve it"}${decided.rule ? ` by ${decided.rule}` : " by a default"} (${decided.level}).`;
+  return { effect: decided.effect, rule: decided.rule, level: decided.rule ? decided.level : null, source: decided.rule ? "rule" : "default", trail, sentence };
+}
 
 /** The organisation's outbound proxy (ADR 0087), kept for the time of the page; the password is never stored here, as in the API. */
 let mockOutboundProxy: OutboundProxyState = { proxy: null, updated_by: null, updated_at: null };
@@ -3333,6 +3392,15 @@ let mockPolicyYaml = [
   "      - registry.npmjs.org",
   "    deny_domains: []",
   "    builtin_web_tools: allow",
+  "permissions:",
+  "  deny:",
+  '    - "shell(terraform apply*)"',
+  '    - "read(secrets/**)"',
+  "  ask:",
+  '    - "connector:argocd.sync(application=*-prod)"',
+  '    - "mcp:github/create_*"',
+  "  allow:",
+  '    - "mcp:github/get_*"',
   "",
 ].join("\n");
 
@@ -3496,6 +3564,26 @@ const mockTriggerAck = {
 /** A version that closes its catalogue and web, and leaves its model, extensions and memories to the project. */
 function agentAccessFixture(agent: string, project: string): AgentAccess {
   return {
+    guardrails: {
+      rules: [
+        { effect: "deny", rule: "egress(*.evil.example)", level: "ceiling", source: "rule", locked: true },
+        { effect: "deny", rule: "mcp:*/delete_*", level: "ceiling", source: "rule", locked: true },
+        { effect: "deny", rule: "shell(terraform apply*)", level: "project", source: "rule", locked: false },
+        { effect: "ask", rule: "connector:argocd.sync(application=*-prod)", level: "project", source: "rule", locked: false },
+        { effect: "ask", rule: "mcp:*/search_company", level: "agent", source: "rule", locked: false },
+        { effect: "allow", rule: "mcp:github/get_*", level: "project", source: "rule", locked: false },
+        { effect: "deny", rule: "write(secrets/**)", level: "project", source: "legacy", locked: false },
+      ],
+      defaults: [],
+      content: [
+        { name: "prompt injection", value: "warn", level: "platform", locked: false },
+        { name: "secrets", value: "mask", level: "ceiling", locked: true },
+      ],
+      limits: [
+        { name: "tool calls per run", value: "200", level: "platform" },
+        { name: "budget per ticket (size M)", value: "$20", level: "ceiling", locked: true },
+      ],
+    },
     agent,
     version: 1,
     project,
@@ -3703,6 +3791,9 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
       mockCeiling = { ceiling: (body as { ceiling: Record<string, unknown> | null }).ceiling, updated_by: me.email, updated_at: new Date().toISOString() };
     }
     return structuredClone(mockCeiling) as T;
+  }
+  if (method === "POST" && /^\/orgs\/[^/]+\/permissions\/try$/.test(bare)) {
+    return mockTryCall((body as { call: Parameters<typeof mockTryCall>[0] }).call) as T;
   }
   if (method === "GET" && /^\/projects\/[^/]+\/network$/.test(bare)) return mockProjectNetwork() as T;
   if (method === "PUT" && /^\/projects\/[^/]+\/policy$/.test(bare)) mockPolicyYaml = (body as { yaml: string }).yaml;
@@ -4795,6 +4886,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
           metadata: { name: "solo", version: 1 },
           budgets: { per_ticket_usd: 25 },
           delivery: { release_train: { prod: { mode: "train" }, staging: { mode: "train" } } },
+          permissions: MOCK_PROJECT_PERMISSIONS,
         },
         is_active: true,
       },

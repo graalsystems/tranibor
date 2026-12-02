@@ -4,10 +4,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
+import { LevelBadge, RuleSentences, type ShownRule, TryCall } from "@/components/permissions-panel";
 import { Alert, Badge, Card, Empty, ErrorNote, Field, LEGENDE, ReadState, Select } from "@/components/ui";
 import { api } from "@/lib/api";
 import { reachability } from "@/lib/outposts";
-import type { AgentAccess, AgentAccessItem, AgentAccessOrigin, AgentAccessOutpost, AgentAccessTool, AgentComponent } from "@/lib/types";
+import type { AgentAccess, AgentGuardrails, AgentAccessItem, AgentAccessOrigin, AgentAccessOutpost, AgentAccessTool, AgentComponent } from "@/lib/types";
 
 /**
  * What an agent reaches in one project, in the five components of its definition (ADR 0127, S60-03):
@@ -114,8 +115,57 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+/**
+ * The guardrails this version runs under in this project (ADR 0257 §9, S91-25): the rules as sentences, the
+ * content checks and the limits, each with the level it comes from and whether the organisation locks it.
+ */
+function GuardrailsCard({ guardrails, access, org }: { guardrails: AgentGuardrails; access: AgentAccess; org?: string }) {
+  const rules: ShownRule[] = (guardrails.rules ?? []).map((r) => ({
+    effect: r.effect,
+    rule: r.rule,
+    level: r.level,
+    locked: r.locked,
+    legacy: r.source === "legacy",
+  }));
+  const defaults = (guardrails.defaults ?? [])
+    .filter((d) => d.level !== "platform")
+    .map((d) => ({ level: d.level as "ceiling" | "project" | "agent", value: d.value as "deny" | "ask" | "allow" }));
+  return (
+    <Group title="Guardrails">
+      <div className="space-y-4" data-testid="access-guardrails">
+        <RuleSentences rules={rules} defaults={defaults} />
+        {[
+          { title: "Content checks", rows: guardrails.content ?? [], testid: "guardrails-content" },
+          { title: "Limits", rows: guardrails.limits ?? [], testid: "guardrails-limits" },
+        ].map(({ title, rows, testid }) =>
+          rows.length === 0 ? null : (
+            <div key={title} data-testid={testid}>
+              <h4 className="text-sm font-semibold">{title}</h4>
+              <ul className="mt-1 space-y-1 text-sm">
+                {rows.map((row) => (
+                  <li key={row.name} className="flex flex-wrap items-baseline gap-x-2">
+                    <span>{row.name}</span>
+                    <span className="font-mono text-xs">{row.value}</span>
+                    <LevelBadge level={row.level} locked={row.locked} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ),
+        )}
+        {org && (
+          <div>
+            <h4 className="mb-2 text-sm font-semibold">Try a call</h4>
+            <TryCall org={org} project={access.project} agent={access.agent} version={access.version} />
+          </div>
+        )}
+      </div>
+    </Group>
+  );
+}
+
 /** The five components of one resolved access. */
-export function AccessBody({ access }: { access: AgentAccess }) {
+export function AccessBody({ access, org }: { access: AgentAccess; org?: string }) {
   const byToolSource = (source: AgentAccessTool["source"]) => access.tools.filter((t) => t.source === source);
   const model = access.model;
   return (
@@ -168,6 +218,7 @@ export function AccessBody({ access }: { access: AgentAccess }) {
       <Group title="Memory">
         <ItemList items={access.memories} empty="No memory: it reads and writes nothing." testid="access-memories" />
       </Group>
+      {access.guardrails && <GuardrailsCard guardrails={access.guardrails} access={access} org={org} />}
     </div>
   );
 }
@@ -215,7 +266,7 @@ export function AgentAccessCard({ org, slug, project, version }: { org: string; 
         ) : (
           <>
             <ReadState lecture={access} quoi="what it reaches" />
-            {access.data && <AccessBody access={access.data} />}
+            {access.data && <AccessBody access={access.data} org={org} />}
           </>
         )}
       </div>
