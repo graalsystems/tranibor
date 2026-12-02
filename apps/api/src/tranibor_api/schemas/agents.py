@@ -16,7 +16,8 @@ from pydantic import (
     model_serializer,
     model_validator,
 )
-from tranibor_contracts import OutpostStatus
+from tranibor_contracts import Effort, OutpostStatus
+from tranibor_contracts.permissions import ContentPolicy, Permissions
 from tranibor_contracts.policy import ToolScriptsMode
 from tranibor_core.argument_grants import constraint_error
 from tranibor_core.memory_bindings import Binding, binding_problems, effective_bindings
@@ -531,6 +532,9 @@ class AgentSpec(Dto):
 
     instructions: str = Field(default="", max_length=65_536)
     model: str | None = None
+    #: How hard the model thinks (ADR 0255): `auto`, `low`, `medium`, `high` or `max`. A workflow step's
+    #: own `effort` wins over it; absent means `auto`, and is left out of the stored spec.
+    effort: Effort | None = None
     backend: str | None = None
     #: How the version runs (ADR 0063); absent means `acp` with `backend`.
     runtime: AgentRuntime | None = None
@@ -564,6 +568,13 @@ class AgentSpec(Dto):
     #: Absent: English, the frame unchanged. The result's keys, identifiers and enum values stay English.
     language: str | None = Field(default=None, pattern=LANGUAGE_TAG)
 
+    #: Rules a person can read (ADR 0257): what this version may never do, must ask for, or is allowed.
+    #: A level only tightens the organisation's and the project's. Absent: none written.
+    permissions: Permissions | None = None
+
+    #: Content floors this version raises above its project's (ADR 0257 §7). Absent: none written.
+    content: ContentPolicy | None = None
+
     @model_validator(mode="after")
     def _memories_are_coherent(self) -> AgentSpec:
         if self.memories is None:
@@ -576,10 +587,11 @@ class AgentSpec(Dto):
 
     @model_serializer(mode="wrap")
     def _leave_out_absent_fields(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
-        """`memories`, `workspace`, `tools` and `language` are left out while unset: a version published
-        before the fields existed keeps its stored spec, its digest and its response byte for byte."""
+        """`memories`, `workspace`, `tools`, `language`, `effort`, `permissions` and `content` are left out
+        while unset: a version published before the fields existed keeps its stored spec, its digest and its
+        response byte for byte."""
         data: dict[str, object] = handler(self)
-        for name in ("memories", "workspace", "tools", "language"):
+        for name in ("memories", "workspace", "tools", "language", "effort", "permissions", "content"):
             if data.get(name) is None:
                 data.pop(name, None)
         return data
@@ -1689,3 +1701,71 @@ class AgentOwnerChange(Dto):
     """The new owner, a member of the organisation; the agent keeps its credentials."""
 
     email: str = Field(min_length=3, max_length=320)
+
+
+class AgentImportSource(Dto):
+    """Where an import reads: a repository at a reference (or, to apply, a commit), or an upload."""
+
+    url: str | None = Field(
+        default=None,
+        max_length=500,
+        description="https://github.com/<owner>/<project> or a gitlab.com project",
+    )
+    path: str = Field(default="", max_length=500)
+    ref: str | None = Field(
+        default=None, min_length=1, max_length=200, description="a branch, a tag or a commit; preview only"
+    )
+    sha: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=200,
+        description="the full commit the preview pinned; apply only",
+    )
+    document: str | None = Field(
+        default=None, max_length=262_144, description="an uploaded agent definition (YAML or JSON text)"
+    )
+    allow_egress: bool = False
+
+    @model_validator(mode="after")
+    def _one_source(self) -> AgentImportSource:
+        if (self.url is None) == (self.document is None):
+            raise ValueError("give `url` or `document`, not both and not neither")
+        return self
+
+
+class AgentImportItem(Dto):
+    shape: Literal["declarative_agent", "plugin", "a2a_card", "hosted_sources", "skill"]
+    path: str
+    name: str | None = None
+    #: `one_administrator`: an administrator applies it here. `second_person`: it keeps the second person.
+    gate: Literal["one_administrator", "second_person"]
+    why: str
+    notes: list[str] = Field(default_factory=list)
+    problem: str | None = None
+    #: What an `AgentExport` carried that the import computes itself and so dropped.
+    ignored: list[str] = Field(default_factory=list)
+    risk: str | None = None
+    content: str
+    #: Whether `apply` can create it on this route.
+    applicable: bool
+
+
+class AgentImportPreview(Dto):
+    url: str | None = None
+    ref: str | None = None
+    sha: str | None = None
+    path: str = ""
+    digest: str
+    items: list[AgentImportItem]
+
+
+class AgentImportApply(AgentImportSource):
+    #: The digest the preview returned; a different one means the source moved (409).
+    digest: str = Field(min_length=1, max_length=100)
+    #: The item to create, by its `path` in the preview.
+    item: str = Field(min_length=1, max_length=500)
+    scope: CreatableScope = "org"
+    project: str | None = Field(default=None, min_length=1)
+    slug: str | None = Field(
+        default=None, pattern=SLUG, description="overrides the slug the definition declares"
+    )
