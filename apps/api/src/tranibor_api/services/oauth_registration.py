@@ -3,7 +3,7 @@
 authorization server that offers it.
 
 Two callers: a remote agent's credential (ADR 0062), at the endpoint its card advertises, and an MCP
-server a person signs in to (ADR 0255), at the endpoint its authorization server's metadata names. The
+server a person signs in to (ADR 0261), at the endpoint its authorization server's metadata names. The
 client is public (`token_endpoint_auth_method: none`, PKCE carries the proof); a server that issues a
 secret anyway gets it back to the caller, who seals it and never returns it.
 """

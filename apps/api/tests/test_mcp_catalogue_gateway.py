@@ -58,7 +58,7 @@ def _first(entries: dict[str, dict[str, Any]], install: str, n: int = 1) -> list
 async def test_without_a_gateway_routes_are_today_s(client: AsyncClient, admin: str) -> None:
     entries = await _entries(client)
     for entry in entries.values():
-        # An OAuth entry installs directly for each person's own sign-in (ADR 0255).
+        # An OAuth entry installs directly for each person's own sign-in (ADR 0261).
         expected = ["direct"] if entry["install"] in ("installable", "needs_oauth") else []
         assert entry["install_routes"] == expected
     hosted = entries[_first(entries, "needs_hosting")[0]]

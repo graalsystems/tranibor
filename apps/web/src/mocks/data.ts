@@ -37,6 +37,7 @@ import type {
   McpCatalogue,
   McpCatalogueEntry,
   McpCatalogueInstall,
+  McpServerProbe,
   OperationPatch,
   OrgConnector,
   SkillCatalogue,
@@ -2733,9 +2734,65 @@ export function connectorCatalogue(): ConnectorCatalogue {
 /** How the organisation can install an entry, by the API's rule (ADR 0105): the gateway carries any entry once it is on. */
 function mockInstallRoutes(entry: McpCatalogueEntry): Array<"direct" | "gateway"> {
   const mode = mockMcpGateway.gateway?.mode ?? "off";
-  const direct = entry.install === "installable" && mode !== "required";
+  // An OAuth server installs directly too: each person signs in with their own account (ADR 0261).
+  const direct = (entry.install === "installable" || entry.install === "needs_oauth") && mode !== "required";
   const gateway = mode !== "off";
   return [...(direct ? (["direct"] as const) : []), ...(gateway ? (["gateway"] as const) : [])];
+}
+
+/** What the demo's servers answer a probe (ADR 0261): a catalogue OAuth entry leads to its sign-in, any other address
+ * answers without a credential with two tools. */
+export function mockProbe(url: string): McpServerProbe {
+  const host = (() => {
+    try {
+      return new URL(url).hostname;
+    } catch {
+      return url;
+    }
+  })();
+  const entry = (mcpCatalogueFile as unknown as McpCatalogue).entries.find((e) => e.remote?.url === url);
+  const base = {
+    url,
+    host,
+    suggested_name: entry?.id ?? host.split(".")[0] ?? "mcp-server",
+    egress: "unknown" as const,
+    per_person_sign_in: true,
+  };
+  if (entry?.auth === "oauth") {
+    const issuer = `https://${host.replace(/^mcp\./, "auth.")}`;
+    return {
+      ...base,
+      auth: "oauth",
+      server: null,
+      tools: null,
+      tool_count: null,
+      oauth: {
+        resource: url,
+        authorization_server: issuer,
+        authorization_endpoint: `${issuer}/authorize`,
+        token_endpoint: `${issuer}/token`,
+        registration_endpoint: `${issuer}/register`,
+        revocation_endpoint: null,
+        resource_metadata_url: `https://${host}/.well-known/oauth-protected-resource`,
+        scopes: ["read", "offline_access"],
+        pkce: true,
+        dynamic_registration: true,
+        redirect_uri: "http://localhost:8000/api/v1/me/connected-accounts/callback",
+        problem: null,
+      },
+    };
+  }
+  return {
+    ...base,
+    auth: "none",
+    server: { name: entry?.title ?? host, title: entry?.title ?? null, icons: [] },
+    tools: [
+      { name: "search", title: "Search", description: "Search the server's content", read_only: true },
+      { name: "create_item", title: null, description: "Create an item", read_only: false },
+    ],
+    tool_count: 2,
+    oauth: null,
+  };
 }
 
 export function mcpCatalogue(): McpCatalogue {
@@ -4520,6 +4577,24 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     catalogueSkills.set(entry.id, { skill, version });
     return skill as T;
   }
+  if (method === "POST" && /^\/orgs\/[^/]+\/mcp-servers\/probe$/.test(chemin ?? "")) {
+    const { url } = JSON.parse(String(init.body ?? "{}")) as { url: string };
+    return mockProbe(url) as T;
+  }
+  if (method === "POST" && /^\/orgs\/[^/]+\/mcp-servers\/oauth-client$/.test(chemin ?? "")) {
+    const { url } = JSON.parse(String(init.body ?? "{}")) as { url: string };
+    const oauth = mockProbe(url).oauth;
+    if (!oauth) throw new ApiError(422, { title: "Unprocessable", detail: "there is no authorization server to register at" });
+    return {
+      authorization_endpoint: oauth.authorization_endpoint,
+      token_endpoint: oauth.token_endpoint,
+      client_id: "tranibor-demo-client",
+      client_secret: null,
+      scopes: oauth.scopes,
+      revocation_endpoint: oauth.revocation_endpoint,
+      resource: oauth.resource,
+    } as T;
+  }
   const catalogueInstall = /^\/orgs\/[^/]+\/mcp-catalogue\/([^/]+)\/install$/.exec(chemin ?? "");
   if (method === "POST" && catalogueInstall) {
     // As the API does: a connector declared with the entry's URL, no operation until a discovery.
@@ -4551,7 +4626,9 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
       name: reqBody.name || entry.id,
       kind: "mcp",
       type: "mcp",
-      config: { url: entry.remote?.url },
+      config: reqBody.user_consent
+        ? { url: entry.remote?.url, identity_modes: ["user_consent"], user_consent: { ...reqBody.user_consent, client_secret: undefined } }
+        : { url: entry.remote?.url },
       secret_refs: reqBody.secret_refs ?? {},
       status: "unknown",
       created_by: me.email,

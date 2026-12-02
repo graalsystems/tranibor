@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Probing a remote MCP server before it is declared, and discovering how a person signs in to it (ADR 0255).
+"""Probing a remote MCP server before it is declared, and discovering how a person signs in to it (ADR 0261).
 
 `probe(url)` asks the server, unauthenticated, what it is (`initialize`: its `serverInfo`, SEP-973's title,
 icons and website included) and lists its tools when it needs no credential. A server that refuses with a

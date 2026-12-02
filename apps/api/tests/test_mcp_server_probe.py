@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """A remote MCP server is probed before it is declared, and a person's sign-in to it is discovered and
-registered (ADR 0255): `POST /orgs/{org}/mcp-servers/probe` and `POST /orgs/{org}/mcp-servers/oauth-client`.
+registered (ADR 0261): `POST /orgs/{org}/mcp-servers/probe` and `POST /orgs/{org}/mcp-servers/oauth-client`.
 
 The server is the fake MCP server, refusing with a 401 whose challenge names its protected-resource
 metadata; the authorization server is the fake OAuth provider, serving its metadata and a registration
@@ -336,7 +336,7 @@ async def test_an_authorization_server_the_organisation_has_not_opened_is_named(
 async def test_an_oauth_entry_installs_in_one_journey_and_a_person_connects_their_account(
     client: AsyncClient, admin: str, monkeypatch: pytest.MonkeyPatch, provider: FakeOAuthProvider
 ) -> None:
-    _protected(monkeypatch, provider)
+    server = _protected(monkeypatch, provider)
     notion = next(
         e for e in (await client.get(f"{ORG}/mcp-catalogue")).json()["entries"] if e["id"] == "notion"
     )
@@ -356,6 +356,10 @@ async def test_an_oauth_entry_installs_in_one_journey_and_a_person_connects_thei
     assert installed.status_code == 201, installed.text
     config = installed.json()["config"]
     assert config["identity_modes"] == ["user_consent"] and config["user_consent"]["resource"] == URL
+    early = await client.post(f"{ORG}/connectors/notion/discover")
+    assert early.status_code == 422 and "/me/connected-accounts/notion/connect" in early.text, (
+        "no account of the administrator's yet: the server answers a person only"
+    )
 
     started = await client.post("/api/v1/me/connected-accounts/notion/connect", params={"org": "northwind"})
     assert started.status_code == 200, started.text
@@ -370,6 +374,12 @@ async def test_an_oauth_entry_installs_in_one_journey_and_a_person_connects_thei
     assert code_grant["resource"] == URL
     accounts = (await client.get("/api/v1/me/connected-accounts")).json()["items"]
     assert [(a["connector"], a["status"]) for a in accounts] == [("notion", "connected")]
+
+    discovered = await client.post(f"{ORG}/connectors/notion/discover")
+    assert discovered.status_code == 200, discovered.text
+    assert sorted(discovered.json()["added"]) == ["create_page", "search"], "discovered as the administrator"
+    (_, headers, _) = next(r for r in server.received if r[0] == "tools/list")
+    assert headers["authorization"].startswith("Bearer access-of-person-at-notion-")
 
 
 # ───────────────────────── what is read, and what the deployment can carry ─────────────────────────

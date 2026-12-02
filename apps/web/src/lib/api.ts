@@ -19,6 +19,10 @@ import type {
   McpCatalogue,
   ConnectorCatalogue,
   McpCatalogueInstall,
+  McpCatalogueUserConsent,
+  McpOAuthClientRequest,
+  McpServerProbe,
+  McpServerProbeRequest,
   ProjectOrgConnector,
   SkillCatalogue,
   OrgConnector,
@@ -1352,6 +1356,15 @@ export const api = {
   mcpCatalogue: (org: string) => request<McpCatalogue>(`/orgs/${org}/mcp-catalogue`),
   installMcpCatalogueEntry: (org: string, id: string, body: McpCatalogueInstall) =>
     request<OrgConnector>(`/orgs/${org}/mcp-catalogue/${encodeURIComponent(id)}/install`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  /** What a remote MCP server is and how a person signs in to it, asked before anything is declared (ADR 0261). */
+  probeMcpServer: (org: string, body: McpServerProbeRequest) =>
+    request<McpServerProbe>(`/orgs/${org}/mcp-servers/probe`, { method: "POST", body: JSON.stringify(body) }),
+  /** Registers the platform at the server's authorization server: the `user_consent` an install takes (ADR 0261). */
+  registerMcpOAuthClient: (org: string, body: McpOAuthClientRequest) =>
+    request<McpCatalogueUserConsent>(`/orgs/${org}/mcp-servers/oauth-client`, {
       method: "POST",
       body: JSON.stringify(body),
     }),

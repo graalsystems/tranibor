@@ -105,7 +105,7 @@ def install_routes(
     entry: catalogue.McpEntry, gateway_mode: str | None, settings: Settings | None = None
 ) -> list[str]:
     """How this organisation can install the entry, `direct` first. An `oauth` entry installs directly
-    when the deployment can carry each person's own sign-in (ADR 0135 point 6, ADR 0255)."""
+    when the deployment can carry each person's own sign-in (ADR 0135 point 6, ADR 0261)."""
     routes: list[str] = []
     direct = entry.install == "installable" or (
         entry.install == "needs_oauth" and per_person_sign_in_refusal(settings or get_settings()) is None
@@ -388,7 +388,7 @@ async def install_mcp_catalogue_entry(
     return declared
 
 
-# ──────────── any remote MCP server: probe it, register at its authorization server (ADR 0255) ────────────
+# ──────────── any remote MCP server: probe it, register at its authorization server (ADR 0261) ────────────
 
 
 def _server_url(url: str, settings: Settings) -> str:
@@ -511,7 +511,7 @@ def _probe_dto(found: mcp_probe.Probe, settings: Settings) -> McpServerProbeDto:
 async def probe_mcp_server(
     org: str, body: McpServerProbeRequest, session: Db, principal: Me, settings: Config
 ) -> McpServerProbeDto:
-    """Asks a remote MCP server what it is, unauthenticated, before anything is declared (ADR 0255): its
+    """Asks a remote MCP server what it is, unauthenticated, before anything is declared (ADR 0261): its
     name, title and icons, its tools when it needs no credential, and how a person signs in to it when it
     refuses. Declares nothing; the organisation's administrator only."""
     require_connector_admin(principal, org)
@@ -533,7 +533,7 @@ async def register_mcp_oauth_client(
     org: str, body: McpOAuthClientRequest, session: Db, principal: Me, settings: Config
 ) -> McpCatalogueUserConsent:
     """Registers the platform as an OAuth client at the authorization server the MCP server names
-    (RFC 7591), and returns the `user_consent` an install takes (ADR 0255). A secret the server issues
+    (RFC 7591), and returns the `user_consent` an install takes (ADR 0261). A secret the server issues
     anyway is returned this once, for the install to seal it. The organisation's administrator only."""
     require_connector_admin(principal, org)
     refusal = per_person_sign_in_refusal(settings)

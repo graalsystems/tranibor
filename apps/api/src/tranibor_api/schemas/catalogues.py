@@ -101,12 +101,12 @@ class McpCatalogueUserConsent(Dto):
     scopes: list[str] = Field(default_factory=list)
     revocation_endpoint: str | None = Field(default=None, max_length=500)
     #: The resource the person's token is for (RFC 8707), sent with the authorization and token requests:
-    #: the MCP server's URL as its protected-resource metadata names it (ADR 0255).
+    #: the MCP server's URL as its protected-resource metadata names it (ADR 0261).
     resource: str | None = Field(default=None, max_length=500)
 
 
 class McpServerProbeRequest(Dto):
-    """A remote MCP server to ask what it is, before it is declared (ADR 0255)."""
+    """A remote MCP server to ask what it is, before it is declared (ADR 0261)."""
 
     url: str = Field(min_length=1, max_length=500)
     #: Open the hosts the probe reaches (the server, its authorization server) in the organisation's egress
@@ -141,7 +141,7 @@ class McpServerToolDto(Dto):
 
 
 class McpOAuthDiscoveryDto(Dto):
-    """How a person signs in to the server, discovered from its 401 (MCP authorization, ADR 0255)."""
+    """How a person signs in to the server, discovered from its 401 (MCP authorization, ADR 0261)."""
 
     resource: str
     authorization_server: str
@@ -183,7 +183,7 @@ class McpServerProbeDto(Dto):
 
 
 class McpOAuthClientRequest(Dto):
-    """The server whose authorization server the platform registers itself at (RFC 7591, ADR 0255)."""
+    """The server whose authorization server the platform registers itself at (RFC 7591, ADR 0261)."""
 
     url: str = Field(min_length=1, max_length=500)
     allow_egress: bool = False
