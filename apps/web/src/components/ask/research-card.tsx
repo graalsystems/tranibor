@@ -140,7 +140,7 @@ export function SuggestedResearch({
     <Card padding="sm" title={t("ask.research.suggestTitle")} data-testid="research-suggestion">
       {asked && <p className="text-sm italic">{asked}</p>}
       <p className="mt-1 text-sm">{t("ask.research.suggestBody")}</p>
-      <p className="mt-1 text-xs text-ink-muted">{t("ask.proposalSafe")}</p>
+      <p className="mt-1 text-xs text-ink-muted">{t("proposal.safe")}</p>
       {error && <ErrorNote>{error}</ErrorNote>}
       <div className="mt-3 flex flex-wrap gap-2">
         <Button size="sm" tone="primary" disabled={busy} onClick={() => void decide(true)}>

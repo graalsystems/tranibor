@@ -226,6 +226,10 @@ import type {
   ModelMatrix,
   PolicyDef,
   PolicyCeilingState,
+  TryAnswer,
+  CapabilitiesAsked,
+  CapabilityProposal,
+  TryRequest,
   McpGatewayAssertion,
   McpGatewayPut,
   McpGatewayState,
@@ -796,6 +800,12 @@ export const api = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  /** What the runs of the agent asked for, once per capability (S91-24, ADR 0256 §7). */
+  agentCapabilityRequests: (org: string, slug: string) =>
+    request<CapabilitiesAsked>(`/orgs/${org}/agents/${slug}/capability-requests`),
+  /** Add it to the agent: the latest version plus a granted capability, saved and not released (ADR 0256 §5). */
+  proposeAgentCapability: (org: string, slug: string, body: CapabilityProposal) =>
+    request<AgentVersion>(`/orgs/${org}/agents/${slug}/capability-requests/propose`, { method: "POST", body: JSON.stringify(body) }),
   /** Copy version N as the next version; nothing is rewritten (S40-12). */
   restoreAgentVersion: (org: string, slug: string, version: number, body: AgentVersionRestore) =>
     request<AgentVersion>(`/orgs/${org}/agents/${slug}/versions/${version}/restore`, { method: "POST", body: JSON.stringify(body) }),
@@ -1143,6 +1153,9 @@ export const api = {
   models: (id: string) => request<ProjectModels>(`/projects/${qualify(id)}/models`),
   putModels: (id: string, body: ProjectModels) =>
     request<ProjectModels>(`/projects/${qualify(id)}/models`, { method: "PUT", body: JSON.stringify(body) }),
+  /** What the permission rules say of one call (ADR 0257 §9): the API's decision function, nothing executed. */
+  tryPermissionCall: (org: string, body: TryRequest) =>
+    request<TryAnswer>(`/orgs/${org}/permissions/try`, { method: "POST", body: JSON.stringify(body) }),
   putPolicy: (id: string, yaml: string) =>
     request<PolicyDef>(`/projects/${qualify(id)}/policy`, { method: "PUT", body: JSON.stringify({ yaml }) }),
   createWorkItem: (id: string, body: WorkItemCreate) =>

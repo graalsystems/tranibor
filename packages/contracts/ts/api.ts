@@ -2599,6 +2599,40 @@ export type AgentPatch = {
   tags?: AgentTags | null;
 };
 
+export type CapabilityAsked = {
+  kind: "tool" | "operation" | "host" | "scope";
+  name: string;
+  arguments?: {
+    [key: string]: unknown;
+  } | null;
+  status: "granted" | "pending" | "refused";
+  /** how many runs asked for it */
+  runs: number;
+  /** what the latest asker said it needed it for: text a model wrote, show it escaped */
+  reason?: string | null;
+  refused_reason?: string | null;
+  decided_by?: string | null;
+  first_asked: string;
+  last_asked: string;
+  /** the human request to answer while `status` is `pending` */
+  pending_request_id?: string | null;
+  /** the version proposed for it, once a person added it to the agent */
+  proposed_version?: number | null;
+  /** whether *Add it to the agent* applies: granted, no version carries it yet, not a scope */
+  can_propose?: boolean;
+};
+
+export type CapabilitiesAsked = {
+  items: Array<CapabilityAsked>;
+};
+
+export type CapabilityProposal = {
+  kind: "tool" | "operation" | "host" | "scope";
+  name: string;
+  /** the version the person read; 409 `stale_base` when the latest moved */
+  base_version?: number | null;
+};
+
 export type AgentVersion = {
   version: number;
   spec: AgentSpec;
@@ -2927,6 +2961,66 @@ export type AgentAccess = {
   tools: Array<AgentAccessTool>;
   knowledge: Array<AgentAccessItem>;
   memories: Array<AgentAccessItem>;
+  guardrails?: AgentGuardrails;
+};
+
+/** The guardrails a version runs under in one project, each with where it comes from (ADR 0257 §9): the rules of the three levels, the `default`s that are not `allow`, the content checks and the limits. */
+export type AgentGuardrails = {
+  rules?: Array<AgentGuardrailRule>;
+  defaults?: Array<AgentGuardrailSetting>;
+  content?: Array<AgentGuardrailSetting>;
+  limits?: Array<AgentGuardrailSetting>;
+};
+
+export type AgentGuardrailRule = {
+  effect: "deny" | "ask" | "allow";
+  /** the rule as written, in the grammar of ADR 0257 */
+  rule: string;
+  level: "ceiling" | "project" | "agent";
+  /** `legacy`: compiled from a list the policy already had */
+  source?: "rule" | "legacy";
+  /** written by the organisation: the project and the agent cannot change it */
+  locked?: boolean;
+};
+
+export type AgentGuardrailSetting = {
+  name: string;
+  value: string;
+  level: "ceiling" | "project" | "agent" | "platform";
+  locked?: boolean;
+};
+
+export type TriedCall = {
+  kind: "mcp" | "connector" | "shell" | "read" | "write" | "egress" | "model";
+  target?: string;
+  name?: string;
+  arguments?: {
+    [key: string]: unknown;
+  } | null;
+};
+
+export type TryRequest = {
+  project: string;
+  /** the agent whose own rules are the third level */
+  agent?: string | null;
+  version?: number | null;
+  call: TriedCall;
+};
+
+export type LevelVerdict = {
+  level: "ceiling" | "project" | "agent";
+  effect: "allow" | "ask" | "deny";
+  /** the rule that decided at this level; null when its `default` did */
+  rule?: string | null;
+};
+
+export type TryAnswer = {
+  effect: "allow" | "ask" | "deny";
+  rule?: string | null;
+  level?: "ceiling" | "project" | "agent" | null;
+  source: "rule" | "default" | "legacy";
+  trail: Array<LevelVerdict>;
+  sentence: string;
 };
 
 export type AgentComponent = "instructions" | "model" | "tools" | "knowledge" | "memory";
@@ -5213,7 +5307,52 @@ export type ConversationAction = {
   executed_at?: string | null;
   /** Why the person refused the action; null when it was not refused, or refused without a reason (before ADR 0154 §7). */
   refusal_reason?: string | null;
+  /** The proposal in plain words, built by the server from the stored proposal (S63-63): never a tool name nor JSON. */
+  preview?: ActionPreview | null;
+  /** What was done, once the action is executed (S63-63). */
+  receipt?: ActionReceipt | null;
   created_at: string;
+};
+
+/** A proposal in plain words (S63-63). */
+export type ActionPreview = {
+  title: string;
+  lines: Array<ActionLine>;
+  /** The editable part, when the proposal has one; what the person changes is sent with the confirmation. */
+  form?: ActionForm | null;
+  warnings: Array<string>;
+  /** The proposal inherits the mark of a restricted knowledge base the discussion read. */
+  restricted?: boolean;
+};
+
+export type ActionLine = {
+  label: string;
+  value: string;
+};
+
+export type ActionForm = {
+  title: string;
+  title_max: number;
+  fields: Array<ActionFormField>;
+};
+
+export type ActionFormField = {
+  name: string;
+  label: string;
+  type?: string;
+  required?: boolean;
+  /** What the model filled, else the workflow's default. */
+  value?: unknown;
+  description?: string | null;
+  options?: Array<unknown> | null;
+  format?: string | null;
+};
+
+export type ActionReceipt = {
+  /** What was done, for example `Created LEG-88`. */
+  text: string;
+  /** A console path where to open it. */
+  href?: string | null;
 };
 
 /** What the person changed on a proposal's form before confirming it (S63-61). */
@@ -6296,6 +6435,8 @@ export type Run = RunSummary & {
   agent_version?: number | null;
   /** The work item's initiator, copied at stage start (ADR 0077). */
   initiated_by?: string | null;
+  /** The effort the run was applied with (S91-24); null for a run that began before it was recorded. */
+  effort?: "auto" | "low" | "medium" | "high" | "max" | null;
   /** The effort the agent version is configured with (S91-21). The step's own effort is not kept on the run, so this is not always what ran. */
   configured_effort?: "auto" | "low" | "medium" | "high" | "max" | null;
   /** The organisation connectors this run's agent may call through the broker, and the account each one calls with (ADR 0107): resolved by the API, so a member who cannot read the organisation's connectors still sees them. */
@@ -7739,6 +7880,7 @@ export interface Operations {
 }; response: WebhookAck };
   listActions: { method: "GET"; path: "/projects/{id}/actions"; body: never; response: ActionPage };
   listAdminSections: { method: "GET"; path: "/ui/admin-sections"; body: never; response: Array<S.UiManifest> };
+  listAgentCapabilityRequests: { method: "GET"; path: "/orgs/{org}/agents/{slug}/capability-requests"; body: never; response: CapabilitiesAsked };
   listAgentCatalogue: { method: "GET"; path: "/orgs/{org}/agent-catalogue"; body: never; response: AgentCatalogueEntryPage };
   listAgentCredentials: { method: "GET"; path: "/orgs/{org}/agents/{slug}/credentials"; body: never; response: AgentCredentialPage };
   listAgentEvaluations: { method: "GET"; path: "/orgs/{org}/agents/{slug}/versions/{version}/evaluations"; body: never; response: AgentEvaluationPage };
@@ -7879,6 +8021,7 @@ export interface Operations {
   previewSkillsFromGit: { method: "POST"; path: "/orgs/{org}/skills/import-git/preview"; body: SkillGitPreviewRequest; response: SkillGitPreview };
   previewWorkflowRouting: { method: "POST"; path: "/projects/{id}/workflow-routing/preview"; body: RoutingPreviewRequest; response: RoutingPreview };
   proposeAction: { method: "POST"; path: "/projects/{id}/actions"; body: ActionCreate; response: Action };
+  proposeAgentCapability: { method: "POST"; path: "/orgs/{org}/agents/{slug}/capability-requests/propose"; body: CapabilityProposal; response: AgentVersion };
   provisionProject: { method: "POST"; path: "/projects/{id}/provision"; body: ProvisionRequest; response: ProvisionStatus };
   publishAgentVersion: { method: "POST"; path: "/orgs/{org}/agents/{slug}/versions"; body: AgentSpec; response: AgentVersion };
   publishAgentVersionWithMessage: { method: "POST"; path: "/orgs/{org}/agents/{slug}/versions/publish"; body: AgentVersionPublish; response: AgentVersion };
@@ -8004,6 +8147,7 @@ export interface Operations {
   triggerWebhook: { method: "POST"; path: "/webhooks/triggers/{org}/{project}/{name}"; body: {
   [key: string]: unknown;
 }; response: TriggerAck };
+  tryPermissionCall: { method: "POST"; path: "/orgs/{org}/permissions/try"; body: TryRequest; response: TryAnswer };
   unfreezeTrain: { method: "POST"; path: "/projects/{id}/trains/{env}/unfreeze"; body: never; response: void };
   uninstallAssistant: { method: "DELETE"; path: "/orgs/{org}/assistants/{slug}"; body: never; response: void };
   uninstallPlugin: { method: "DELETE"; path: "/orgs/{org}/plugins/{name}"; body: never; response: PluginUninstallResult };

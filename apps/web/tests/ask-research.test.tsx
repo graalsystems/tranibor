@@ -244,7 +244,7 @@ describe("the suggested research", () => {
     mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
     mocks.conversationActions.mockResolvedValue({ items: [{ ...proposal, target: { workflow: "w", project: "p" } }] });
     wrap(<ConversationView id="c1" />);
-    expect(await screen.findByText("I would like to start a piece of work")).toBeInTheDocument();
+    expect(await screen.findByTestId("proposal-card")).toBeInTheDocument();
     expect(screen.queryByTestId("research-suggestion")).not.toBeInTheDocument();
   });
 });

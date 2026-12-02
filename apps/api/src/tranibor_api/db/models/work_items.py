@@ -106,6 +106,8 @@ class Run(Base, PkMixin, TimestampMixin):
     actor: Mapped[str | None] = mapped_column(String(64), nullable=True)
     backend: Mapped[str | None] = mapped_column(String(64), nullable=True)
     model: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    #: The effort the model resolution applied to this run (ADR 0255, S91-24); null when none was recorded.
+    effort: Mapped[str | None] = mapped_column(String(8), nullable=True)
     executor_kind: Mapped[str | None] = mapped_column(String(32), nullable=True)
     #: The registry agent that made this run, and its version (ADR 0033); empty for a playbook.
     agent_slug: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)

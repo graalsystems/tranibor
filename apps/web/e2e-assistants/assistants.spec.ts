@@ -47,25 +47,23 @@ test("a write waiting for me shows what the source says it would change", async 
   await expect(diff).not.toContainText('"to"');
 });
 
-test("refusing a proposed write asks why, and the reason reaches the API (ADR 0154 §7)", async ({ page, request }) => {
+test("cancelling a proposal offers quick reasons, and the reason reaches the API (ADR 0154 §7, S63-63)", async ({ page, request }) => {
   await page.goto("/ask/c1");
+  // Each proposal is its own card with its own Confirm, and nothing confirms several at once.
+  await expect(page.getByTestId("proposal-card")).toHaveCount(2);
+  await expect(page.getByTestId("proposal-card").getByRole("button", { name: "Confirm" })).toHaveCount(2);
   // A card is a <section>: a <div> filter would climb to the list holding both waiting writes.
-  const card = page.locator("section").filter({ hasText: "Cancel order O-9" });
-  await card.getByRole("button", { name: "Refuse" }).click();
+  const card = page.getByTestId("proposal-card").filter({ hasText: "Cancel order O-9" });
+  await card.getByRole("button", { name: "Cancel" }).click();
+  await expect(card.getByRole("button", { name: "Not now" })).toBeVisible();
+  await card.getByRole("button", { name: "Wrong details" }).click();
 
-  // Nothing can be refused without a reason: the button that runs it is dead until one is typed.
-  const confirmation = page.getByTestId("confirmation");
-  const run = confirmation.getByRole("button", { name: "Refuse" });
-  await expect(run).toBeDisabled();
-  await confirmation.getByLabel(/Why you refuse it/).fill("  wrong order ");
-  await run.click();
-
-  // The card leaves the waiting writes, and the reason went to the API trimmed, in the body.
+  // The card leaves the waiting writes, and the reason went to the API, in the body, in English.
   await expect(page.getByText("Cancel order O-9")).toHaveCount(0);
   await expect(page.getByText("Update Ada's phone")).toBeVisible();
   const sent = (await calls(request)).filter((c) => c.method === "POST" && c.path === "/me/conversations/c1/actions/a2/refuse");
   expect(sent).toHaveLength(1);
-  expect(sent[0]?.body).toEqual({ reason: "wrong order" });
+  expect(sent[0]?.body).toEqual({ reason: "Wrong details" });
 });
 
 test("the memory page exports everything and adds a fact of my own", async ({ page, request }) => {

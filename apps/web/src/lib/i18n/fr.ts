@@ -80,17 +80,6 @@ export const fr: Messages = {
   "ask.failed": "L'assistant n'a pas pu répondre.", // lang: fr-ok
   "ask.turnFailed": "La réponse n'a pas pu aboutir.", // lang: fr-ok
   "ask.following": "Une réponse arrive…", // lang: fr-ok
-  "ask.proposalWrite": "Je voudrais faire une modification", // lang: fr-ok
-  "ask.proposalStart": "Je voudrais lancer un travail", // lang: fr-ok
-  "ask.proposalSafe": "Rien ne change avant votre décision.", // lang: fr-ok
-  "ask.proposalStartNote": "Si vous confirmez, la tâche est créée en votre nom, à condition que vous puissiez en créer dans ce projet.", // lang: fr-ok
-  "ask.proposalDetails": "Détails", // lang: fr-ok
-  "ask.proposalConfirm": "Confirmer", // lang: fr-ok
-  "ask.proposalRefuse": "Refuser", // lang: fr-ok
-  "ask.proposalRefuseQuestion": "Refuser ? Rien n'est modifié.", // lang: fr-ok
-  "ask.proposalReason": "Pourquoi vous refusez", // lang: fr-ok
-  "ask.proposalRefused": "Refusé", // lang: fr-ok
-  "ask.startedTitle": "Lancé depuis cette conversation", // lang: fr-ok
   "ask.connectTitle": "Connectez votre compte {name}", // lang: fr-ok
   "ask.connectBody": "{name} n'a pas été lu pour cette réponse : votre propre compte n'y est pas connecté, et rien n'est lu sous une autre identité.", // lang: fr-ok
   "ask.connectAction": "Connecter {name}", // lang: fr-ok
@@ -306,4 +295,23 @@ export const fr: Messages = {
   "askReach.adminOnly":
     "Seul un administrateur de l'organisation voit ce que Ask peut lire.", // lang: fr-ok
   "askReach.saveFailed": "Le changement a été refusé : {reason}", // lang: fr-ok
+  "proposal.safe": "Rien ne change avant votre confirmation.", // lang: fr-ok
+  "proposal.details": "Détails", // lang: fr-ok
+  "proposal.needsOk": "Votre accord est nécessaire", // lang: fr-ok
+  "proposal.confirm": "Confirmer", // lang: fr-ok
+  "proposal.cancel": "Annuler", // lang: fr-ok
+  "proposal.cancelWhy": "Pourquoi annulez-vous ?", // lang: fr-ok
+  "proposal.reasonNotNow": "Pas maintenant", // lang: fr-ok
+  "proposal.reasonWrongProject": "Mauvais projet", // lang: fr-ok
+  "proposal.reasonWrongDetails": "Détails incorrects", // lang: fr-ok
+  "proposal.reasonOther": "Autre…", // lang: fr-ok
+  "proposal.otherLabel": "Votre raison", // lang: fr-ok
+  "proposal.otherSend": "Annuler avec cette raison", // lang: fr-ok
+  "proposal.back": "La garder", // lang: fr-ok
+  "proposal.formLegend": "Vérifiez ou modifiez avant de confirmer", // lang: fr-ok
+  "proposal.titleField": "Titre", // lang: fr-ok
+  "proposal.restricted": "Restreint", // lang: fr-ok
+  "proposal.refused": "Refusé", // lang: fr-ok
+  "proposal.doneHeading": "Fait depuis cette conversation", // lang: fr-ok
+  "proposal.open": "Ouvrir", // lang: fr-ok
 };

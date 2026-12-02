@@ -215,14 +215,21 @@ describe("a run's page says the effort its agent is configured with (S91-21)", (
   }
 
   it("shows the gauge, labelled configured, not applied", async () => {
-    await open({ configured_effort: "high" });
+    await open({ configured_effort: "high", effort: null });
     const gauge = await screen.findByTestId("run-effort");
     expect(gauge).toHaveTextContent("High configured effort");
     expect(screen.getByTestId("run-effort-bars").querySelectorAll("[data-on=true]")).toHaveLength(3);
   });
 
+  it("says effort, not configured, once the run kept the effort it applied", async () => {
+    await open({ configured_effort: "high", effort: "low" });
+    const gauge = await screen.findByTestId("run-effort");
+    expect(gauge).toHaveTextContent(/^Low effort$/);
+    expect(screen.getByTestId("run-effort-bars").querySelectorAll("[data-on=true]")).toHaveLength(1);
+  });
+
   it("shows nothing when the version sets none", async () => {
-    await open({ configured_effort: null });
+    await open({ configured_effort: null, effort: null });
     await screen.findByRole("heading", { level: 1 });
     expect(screen.queryByTestId("run-effort")).toBeNull();
   });
