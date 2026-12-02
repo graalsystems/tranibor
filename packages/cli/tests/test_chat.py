@@ -2844,6 +2844,45 @@ async def test_attach_goes_to_the_discussion_by_default_and_its_id_rides_the_nex
     assert "files" not in platform.sent_turns[1], "a file rides one message only"
 
 
+async def test_a_file_that_fails_after_another_went_up_still_queues_the_first_and_says_it_went_up(
+    platform: Platform, tmp_path: Path
+) -> None:
+    listing, sent = _discussion_files(platform)
+    first = platform.contract(
+        "ConversationFileList",
+        {
+            "items": [
+                {
+                    "id": "file-1",
+                    "filename": "one.md",
+                    "size": 4,
+                    "created_at": "2026-12-02T09:00:00Z",
+                    "state": "ready",
+                    "title": "one.md",
+                }
+            ]
+        },
+    )
+    sent.mock(side_effect=[Response(201, json=first), Response(503, json={"detail": "converter down"})])
+    platform.turn(_sse(_delta("Done."), ("response.completed", COMPLETED)))
+    paths = []
+    for name in ("one.md", "two.md", "three.md"):
+        path = tmp_path / name
+        path.write_bytes(b"x")
+        paths.append(str(path))
+    app = make_app(conversation=CID)
+    async with app.run_test(size=(160, 40)) as pilot:
+        await ready(pilot)
+        await _type_in_composer(pilot, "/attach " + " ".join(paths))
+        await until(pilot, lambda: "went up before it" in app.outcome, "the outcome")
+        assert "one.md" in app.outcome and "go with your next message" in app.outcome
+        assert app.discussion_files == ["file-1"], "the file that went up is queued"
+        await _type_in_composer(pilot, "what is in it?")
+        await until(pilot, lambda: bool(platform.sent_turns), "the turn")
+    assert listing.called and sent.call_count == 2, "the third file is not tried after the second failed"
+    assert platform.sent_turns[0]["files"] == ["file-1"]
+
+
 async def test_attach_refuses_at_the_drop_a_type_a_size_and_a_twenty_first_file(
     platform: Platform, tmp_path: Path
 ) -> None:

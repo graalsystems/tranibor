@@ -100,6 +100,8 @@ export function useTurn(
       client.invalidateQueries({ queryKey: ["conversation", id] }),
       client.invalidateQueries({ queryKey: ["conversation-actions", id] }),
       client.invalidateQueries({ queryKey: ["assistant-memory"] }),
+      // "Your discussions about this" lists this discussion (its title, its last activity) once a turn has run.
+      client.invalidateQueries({ queryKey: ["discussions-about"] }),
     ]);
   }, [client, id]);
 

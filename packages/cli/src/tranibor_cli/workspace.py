@@ -2179,7 +2179,23 @@ class Workspace(App[None]):
             await self.attach_to_discussion(paths)
 
     async def attach_to_discussion(self, paths: list[Path]) -> None:
-        """Hand files to the discussion; their ids go with the next message (refused before any upload)."""
+        """Hand files to the discussion; their ids go with the next message (refused before any upload).
+
+        The files go up one at a time. When one fails after others went up, those are stored on the discussion
+        already: their ids are queued before the error is shown, and the error says what went up.
+        """
+        added: list[dict[str, Any]] = []
+
+        def failed_after(reason: str) -> str:
+            ready = [f for f in added if f.get("state") == "ready"]
+            self.discussion_files += [str(f["id"]) for f in ready]
+            if not added:
+                return reason
+            names = ", ".join(str(f.get("filename")) for f in added)
+            queued = "; they go with your next message" if ready else ""
+            went = f"{len(added)} file(s) went up before it and stay on the discussion: {names}"
+            return f"{reason} ({went}{queued})"
+
         try:
             attachments.check_for_discussion(paths)  # type and size: before anything is opened
             if not self.conversation_id:
@@ -2188,22 +2204,21 @@ class Workspace(App[None]):
             listed = await self.api.get(path)
             held = {f["id"] for f in (listed or {}).get("items", [])}
             uploads = await asyncio.to_thread(attachments.read_discussion_uploads, paths, len(held))
-            added: list[dict[str, Any]] = []
             for upload in uploads:
                 listed = await self.api.post(path, files=[upload.part("file")])
                 fresh = [f for f in (listed or {}).get("items", []) if f["id"] not in held]
                 held |= {f["id"] for f in fresh}
                 added += fresh
         except attachments.AttachError as exc:
-            self.outcome = str(exc)
+            self.outcome = failed_after(str(exc))
             self.notify(self.outcome, title="nothing attached", severity="error", timeout=15)
             return
         except ApiError as exc:
-            self.outcome = attachments.explain(exc)
+            self.outcome = failed_after(attachments.explain(exc))
             self.notify(self.outcome, title="files refused", severity="error", timeout=20)
             return
         except httpx.TransportError as exc:
-            self.outcome = str(exc) or type(exc).__name__
+            self.outcome = failed_after(str(exc) or type(exc).__name__)
             self.notify(self.outcome, title="files not sent", severity="error", timeout=20)
             return
         ready = [f for f in added if f.get("state") == "ready"]

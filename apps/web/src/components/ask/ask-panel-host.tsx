@@ -59,6 +59,7 @@ export function AskPanelHost() {
         const opened = await openDiscussion(focus, { org: org || undefined, reuse: options.reuse });
         if (token !== startToken.current) return;
         client.setQueryData(["conversation", opened.id], opened);
+        void client.invalidateQueries({ queryKey: ["discussions-about"] });
         const messages = opened.messages?.length ?? 0;
         setDiscussion({
           id: opened.id,
@@ -91,6 +92,19 @@ export function AskPanelHost() {
     }
     wasOpen.current = open;
   }, [open, discussion, conversation.data, setDiscussion]);
+
+  // Reopened on another page: a discussion the person did not choose is about the page it was opened on, so the
+  // new page's discussion is opened (the latest open one about it, `reuse`), not the previous one shown again.
+  const reopened = useRef(open);
+  useEffect(() => {
+    const justOpened = open && !reopened.current;
+    reopened.current = open;
+    if (!justOpened || !discussion || discussion.chosen || !conversation.data) return;
+    if (isAbout(conversation.data, route.focus, route.aliases)) return;
+    startToken.current++;
+    setDiscussion(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   // The cursor goes into the box when the panel opens, and whenever a shortcut asks for it.
   const ready = !!conversation.data;

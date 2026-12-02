@@ -134,7 +134,7 @@ export const en = {
   "ask.alsoAddNote": "A copy goes to the ticket, where its workflow reads it.",
   "ask.ticketAdded": "{n} added to {ticket}.",
   "ask.ticketSkipped": "{name}: not added to {ticket}, its workflow does not take this kind of file.",
-  "ask.ticketRefused": "Nothing was added to {ticket}. {why}",
+  "ask.ticketRefused": "Nothing was added to {ticket}: it did not accept the files. They are still in this discussion.",
   "next.dead.title": "Stopped by an error",
   "next.dead.detail": "It will not move again until it is restarted.",
   "next.dead.detailIn":

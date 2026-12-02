@@ -172,6 +172,34 @@ describe("the panel", () => {
     expect(screen.getByRole("complementary", { name: "Ask" })).toBeTruthy();
   });
 
+  it("opens the new page's discussion when it is reopened on another page", async () => {
+    mocks.openDiscussion.mockResolvedValueOnce(earlier);
+    const view = render(app());
+    press("/");
+    expect(await screen.findByText(/Continuing/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("complementary")).toBeNull());
+    nav.pathname = "/p/rec";
+    view.rerender(app());
+    mocks.openDiscussion.mockResolvedValueOnce(projectConv);
+    press("/");
+    await waitFor(() => expect(mocks.openDiscussion).toHaveBeenLastCalledWith({ kind: "project", ref: "rec" }, { org: "northwind", reuse: true }));
+    expect(mocks.openDiscussion).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect((screen.getByTestId("ask-focus") as HTMLSelectElement).value).toBe("project"));
+  });
+
+  it("reopens on the same page without opening another discussion", async () => {
+    mocks.openDiscussion.mockResolvedValueOnce(earlier);
+    render(app());
+    press("/");
+    await screen.findByText(/Continuing/);
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("complementary")).toBeNull());
+    press("/");
+    await screen.findByText(/Continuing/);
+    expect(mocks.openDiscussion).toHaveBeenCalledTimes(1);
+  });
+
   it("is not drawn on the full Ask pages", async () => {
     nav.pathname = "/ask/c1";
     render(app());
@@ -217,6 +245,30 @@ describe("your discussions about this", () => {
     expect(await screen.findByRole("complementary", { name: "Ask" })).toBeTruthy();
     await waitFor(() => expect(mocks.conversation).toHaveBeenCalledWith("c-old"));
     expect(mocks.openDiscussion).not.toHaveBeenCalled();
+  });
+
+  it("reads the list again after a turn and after a new discussion in the panel", async () => {
+    mocks.discussionsAbout.mockResolvedValue({ items: [] });
+    mocks.openDiscussion.mockResolvedValue(earlier);
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <AskPanelProvider>
+          <DiscussionsAbout focus={{ kind: "work_item", ref: "w1" }} />
+          <AskPanelHost />
+        </AskPanelProvider>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(mocks.discussionsAbout).toHaveBeenCalledTimes(1));
+    press("/");
+    await screen.findByText(/Continuing/);
+    // opening a discussion counts: the list is read again
+    await waitFor(() => expect(mocks.discussionsAbout).toHaveBeenCalledTimes(2));
+    const box = screen.getByLabelText("Message");
+    fireEvent.change(box, { target: { value: "hello" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(mocks.streamTurn).toHaveBeenCalledTimes(1));
+    // a turn that ended counts too
+    await waitFor(() => expect(mocks.discussionsAbout).toHaveBeenCalledTimes(3));
   });
 
   it("says when there is none", async () => {

@@ -448,6 +448,29 @@ describe("a draft left in the discussion (S63-64)", () => {
     item.mockRestore();
   });
 
+  it("shows one decision bar for a request several answers name, under the latest answer", async () => {
+    const waiting = { id: "w1", tracker_key: "REC-12", pending_request: { id: "r1", kind: "approval", requested_at: "2026-11-10T08:00:00Z" } };
+    const item = vi.spyOn(api, "workItem").mockResolvedValue(waiting as never);
+    const again = { request: "r1", work_item: "w1" };
+    const conversation = {
+      ...said,
+      messages: [
+        said.messages[0]!,
+        { ...said.messages[1]!, decisions: [again] },
+        { role: "user", content: "Still waiting?" },
+        { role: "assistant", content: "Yes, it still waits.", decisions: [again] },
+      ],
+    };
+    wrap(<AskThread id="c1" conversation={conversation as never} />);
+    expect(await screen.findAllByTestId("decision-inline")).toHaveLength(1);
+    const answers = screen.getAllByText(/./, { selector: "p" });
+    expect(answers.length).toBeGreaterThan(0);
+    // the bar sits in the card of the LAST answer
+    const cards = screen.getAllByTestId("decision-inline")[0]!.closest("[class*='space-y-2']")!.parentElement!;
+    expect(cards.textContent).toContain("Yes, it still waits.");
+    item.mockRestore();
+  });
+
   it("shows no decision bar for an answer that drafted nothing", () => {
     wrap(<AskThread id="c1" conversation={said as never} />);
     expect(screen.queryByTestId("decision-inline")).toBeNull();
