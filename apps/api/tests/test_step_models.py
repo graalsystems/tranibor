@@ -100,3 +100,25 @@ async def test_a_step_that_is_not_an_agents_carries_none_of_them(
     process = (await client.post(url, json={"yaml": template_yaml("default-request")})).json()["process"]
     humans = [s for s in process if s["actor_type"] != "agent"]
     assert humans and all("resolved_model" not in s for s in humans)
+
+
+async def test_a_run_shows_the_effort_its_agent_version_is_configured_with(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    """S91-21: the run view's gauge; a version that sets none, or no agent, gives None."""
+    from types import SimpleNamespace
+
+    from tranibor_api.db.models import Organization
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.step_models import configured_effort_of
+
+    await _agent(client, "gauge-agent", model="anthropic/claude-sonnet-4-6", effort="high")
+    await _agent(client, "plain-agent", model="anthropic/claude-sonnet-4-6")
+    async with session_scope() as session:
+        org = (
+            await session.execute(select(Organization).where(Organization.slug == "northwind"))
+        ).scalar_one()
+        ran = lambda slug, version: SimpleNamespace(agent_slug=slug, agent_version=version)  # noqa: E731
+        assert await configured_effort_of(session, ran("gauge-agent", 1), org.id) == "high"  # type: ignore[arg-type]
+        assert await configured_effort_of(session, ran("plain-agent", 1), org.id) is None  # type: ignore[arg-type]
+        assert await configured_effort_of(session, ran(None, None), org.id) is None  # type: ignore[arg-type]

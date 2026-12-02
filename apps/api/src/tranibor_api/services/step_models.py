@@ -9,12 +9,13 @@ workflow wrote and says nothing more: no mark is better than a wrong one.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_contracts import Effort
 
-from ..db.models import ModelCatalogueRow
+from ..db.models import Agent, AgentVersion, ModelCatalogueRow, Run
 from .agents import AgentUnavailable, resolve_agent
 
 
@@ -64,3 +65,26 @@ async def resolve_agent_steps(
         step["resolved_model"] = model
         step["provider"] = await provider_of(session, org_id, model) if model else None
         step["resolved_effort"] = step.get("effort") or (resolved.spec.effort if resolved else None)
+
+
+async def configured_effort_of(session: AsyncSession, run: Run, org_id: str) -> Effort | None:
+    """The effort the run's agent version is configured with (S91-21), or None when it sets none.
+
+    The step's own effort is not kept on the run row: this is the version's, so a step that overrides it
+    ran at something else. The console says "configured", not "applied".
+    """
+    if not run.agent_slug or run.agent_version is None:
+        return None
+    spec = (
+        await session.execute(
+            select(AgentVersion.spec)
+            .join(Agent, Agent.id == AgentVersion.agent_id)
+            .where(
+                Agent.org_id == org_id,
+                Agent.slug == run.agent_slug,
+                AgentVersion.version == run.agent_version,
+            )
+        )
+    ).scalar_one_or_none()
+    value = (spec or {}).get("effort")
+    return cast("Effort", value) if value in {"auto", "low", "medium", "high", "max"} else None

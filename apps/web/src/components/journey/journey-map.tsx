@@ -4,9 +4,9 @@
 import { type RefObject, useEffect, useId, useMemo, useRef, useState } from "react";
 import { buttonClasses, Disclosure, LEGENDE } from "@/components/ui";
 import { KIND_COLOURS } from "@/components/workflows/map/layout";
-import { ModelMark } from "@/components/model-mark";
+import { EffortGauge } from "@/components/effort-gauge";
+import { ProviderLogo, providerMark } from "@/components/provider-logo";
 import { cn } from "@/lib/cn";
-import { EFFORT_LABELS } from "@/lib/effort";
 import { toSentenceCase, relative, shortDate, usd } from "@/lib/format";
 import { evidenceValue } from "@/lib/neutral-names";
 import type { WorkItemJourney } from "@/lib/types";
@@ -576,7 +576,7 @@ function Diagram({
               step={step}
               state={state}
               point={point}
-              width={placement.width / placement.columns}
+              width={placement.pitch}
               chosen={selected === step.id}
               onSelect={() => onSelect(step.id)}
               structural={structural}
@@ -771,6 +771,9 @@ export function roundOf(step: Step, state: StepState): string | null {
   return `round ${state.rounds}${sur}`;
 }
 
+/** The space kept between two neighbouring cards. */
+const CARD_GAP = 10;
+
 function StepButton({
   step,
   state,
@@ -830,9 +833,9 @@ function StepButton({
         flow === "reads" && "outline-2 outline-dashed outline-offset-2 outline-line-strong",
       )}
       style={{
-        left: point.x - (width - 8) / 2,
+        left: point.x - (width - CARD_GAP) / 2,
         top: point.y + RADIUS + 6,
-        width: width - 8,
+        width: width - CARD_GAP,
         borderTopColor: KIND_STROKE[step.kind],
       }}
     >
@@ -913,20 +916,28 @@ function StepFacts({ step }: { step: Step }) {
       </span>
       {(step.kind === "agent" || step.kind === "decision") && facts.model && (
         <span className="flex max-w-full items-center gap-1 text-ink" title={facts.model}>
-          <ModelMark model={facts.model} provider={facts.provider} size="sm" />
-          <span data-testid={`model-${step.id}`} className="min-w-0 truncate font-mono">
+          <StepMark model={facts.model} provider={facts.provider} />
+          <span data-testid={`model-${step.id}`} className="min-w-0 truncate">
             {shortModel(facts.model)}
           </span>
         </span>
       )}
-      {step.kind === "agent" && facts.effort && facts.effort !== "auto" && (
-        <span data-testid={`effort-${step.id}`} className="rounded-pill border border-line px-1.5 text-ink-muted">
-          {EFFORT_LABELS[facts.effort]} effort
-        </span>
+      {step.kind === "agent" && facts.effort && (
+        <EffortGauge effort={facts.effort} label="effort" testId={`effort-${step.id}`} />
       )}
       {who && <span className="max-w-full truncate text-ink-muted">{who}</span>}
     </span>
   );
+}
+
+/**
+ * The provider's mark on a card. The API resolved the provider with the step, so no catalogue read is made
+ * here (a map drawn in a test, a share page or a replay holds no session); a model whose provider is not
+ * known and whose name says nothing gets no mark.
+ */
+function StepMark({ model, provider }: { model: string; provider: string | null }) {
+  const named = provider ?? (model.includes("/") ? model.split("/", 1)[0]! : null);
+  return named && providerMark(named)?.mark ? <ProviderLogo provider={named} size="sm" /> : null;
 }
 
 /** `anthropic/claude-sonnet-4-6` on a card: the part after the provider. */

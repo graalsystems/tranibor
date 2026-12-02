@@ -15,7 +15,7 @@ describe("a workflow's snake map (S22-05)", () => {
     expect(screen.queryByRole("toolbar", { name: "Replay the journey" })).not.toBeInTheDocument();
     // The visible text names the box, in its order (axe `label-content-name-mismatch`); the rest describes it.
     expect(screen.getByTestId("step-t-implement")).toHaveAccessibleName(/^Developer\s*writes the change\s*→ branch$/);
-    expect(screen.getByTestId("step-t-implement")).toHaveAccessibleDescription("agent — 0 attempts");
+    expect(screen.getByTestId("step-t-implement")).toHaveAccessibleDescription("agent — model anthropic/claude-sonnet-5 — high effort — 0 attempts");
     const forme = (id: string) => diagram.querySelector(`[data-step="${id}"] .journey-shape`)!.getAttribute("stroke");
     // Plum for the agent, blue for the person, slate for the platform, green for the train (S24-04): the colours
     // of the list-view map, so that a workflow's two views say the same thing.

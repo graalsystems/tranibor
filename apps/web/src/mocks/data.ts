@@ -586,6 +586,8 @@ function run(id: string, role: string, status: string, cost: number, summary: st
     allowed_paths: ["src/orders/**", "tests/orders/**"],
     // Who it runs as and what it may call (ADR 0107): resolved by the API, never a secret.
     agent_slug: "developer",
+    configured_effort: "high",
+    effort: "high",
     agent_version: 3,
     initiated_by: "person:augustin@northwind.dev",
     tool_connectors: [{ name: "atlassian", type: "mcp", auth_scheme: "basic", account: "svc-tranibor@northwind.dev" }],
