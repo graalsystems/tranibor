@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { Button, ErrorNote, Select } from "@/components/ui";
 import { api } from "@/lib/api";
+import { useMessages } from "@/lib/i18n";
 import { canControlItems } from "@/lib/memberships";
 import { primaryName, repositoryNames } from "@/lib/repositories";
 import type { WorkItemDto } from "@/lib/types";
@@ -25,9 +26,17 @@ export function TargetRepository({
   item: Pick<WorkItemDto, "id" | "workspace" | "workspace_fixed" | "closed_at">;
   onDone: () => unknown;
 }) {
+  const { t } = useMessages();
   const id = useId();
-  const project = useQuery({ queryKey: ["project", slug], queryFn: () => api.project(slug) });
-  const me = useQuery({ queryKey: ["me"], queryFn: () => api.me(), retry: false });
+  const project = useQuery({
+    queryKey: ["project", slug],
+    queryFn: () => api.project(slug),
+  });
+  const me = useQuery({
+    queryKey: ["me"],
+    queryFn: () => api.me(),
+    retry: false,
+  });
   const [chosen, setChosen] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,7 +53,11 @@ export function TargetRepository({
     names.length > 1 &&
     project.data !== undefined &&
     me.data !== undefined &&
-    canControlItems(me.data.memberships ?? [], project.data.org, project.data.slug);
+    canControlItems(
+      me.data.memberships ?? [],
+      project.data.org,
+      project.data.slug,
+    );
   const target = chosen ?? current;
 
   async function save() {
@@ -55,7 +68,11 @@ export function TargetRepository({
       setChosen(null);
       await onDone();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "refused");
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : t("workflow.repository.refused"),
+      );
     } finally {
       setBusy(false);
     }
@@ -63,12 +80,12 @@ export function TargetRepository({
 
   return (
     <>
-      <dt className="text-ink-muted">Repository</dt>
+      <dt className="text-ink-muted">{t("workflow.repository.label")}</dt>
       <dd className="min-w-0" data-testid="ticket-repository">
         {settable ? (
           <span className="flex flex-wrap items-center gap-2">
             <label htmlFor={`${id}-repository`} className="sr-only">
-              Repository
+              {t("workflow.repository.label")}
             </label>
             <Select
               id={`${id}-repository`}
@@ -78,22 +95,30 @@ export function TargetRepository({
             >
               {names.map((name) => (
                 <option key={name} value={name}>
-                  {name === primary ? `${name} (primary)` : name}
+                  {name === primary
+                    ? t("workflow.repository.primaryName", { name })
+                    : name}
                 </option>
               ))}
             </Select>
             {target !== current && (
               <Button size="sm" onClick={() => void save()} disabled={busy}>
-                Set the repository
+                {t("workflow.repository.set")}
               </Button>
             )}
           </span>
         ) : (
           <span>
             <span className="font-mono">{current}</span>
-            {current === primary && names.length > 1 && <span className="text-ink-muted"> (primary)</span>}
+            {current === primary && names.length > 1 && (
+              <span className="text-ink-muted">
+                {t("workflow.repository.primary")}
+              </span>
+            )}
             {fixed && names.length > 1 && (
-              <span className="block text-xs text-ink-muted">Fixed: a step already worked on it.</span>
+              <span className="block text-xs text-ink-muted">
+                {t("workflow.repository.fixed")}
+              </span>
             )}
           </span>
         )}

@@ -31,6 +31,9 @@ import type { DocSlug } from "@/lib/docs";
 import { a2aCardUrl, a2aFileLimit, formatMiB } from "@/lib/integrations";
 import { canManageMembers } from "@/lib/memberships";
 import type { ApiTokenCreated, MachineAccount, ProjectDto } from "@/lib/types";
+import { useMessages } from "@/lib/i18n";
+import type { MessageKey } from "@/lib/i18n";
+import { rich } from "@/components/assistants/rich";
 import { Extrait } from "./panel";
 
 type Served = Extract<Exposure, { exposed: true }>;
@@ -50,6 +53,7 @@ export function A2aIntegration({
   org: string;
   projet?: string;
 }) {
+  const { t } = useMessages();
   const infos = useQuery({
     queryKey: ["integrations"],
     queryFn: () => api.integrations(),
@@ -133,36 +137,34 @@ export function A2aIntegration({
 
   return (
     <div className="space-y-6" data-testid="a2a-integration">
-      <Card title="An application or another agent (A2A)">
+      <Card title={t("assistants.a2a.title")}>
         <div className="space-y-2 text-sm">
           <p className="text-ink-muted">
-            An application, a script or another agent starts a workflow and
-            hands it its data, without anyone opening the console, then follows
-            it to its result. The door speaks A2A 0.3.0 and 1.0, JSON-RPC over
-            HTTP, at one URL. It never decides: when a step waits for a person,
-            that person decides here.{" "}
+            {t("assistants.a2a.intro")}{" "}
             <DocsLink slug="integrate/a2a" testId="a2a-guide">
-              The guide, step by step
+              {t("assistants.a2a.guide")}
             </DocsLink>
           </p>
           <p className="break-all">
-            Agent card <Code data-testid="a2a-card-url">{card}</Code>
+            {rich(t("assistants.a2a.card"), {
+              url: <Code data-testid="a2a-card-url">{card}</Code>,
+            })}
           </p>
           <p className="break-all">
-            JSON-RPC endpoint <Code data-testid="a2a-endpoint">{endpoint}</Code>
+            {rich(t("assistants.a2a.endpoint"), {
+              url: <Code data-testid="a2a-endpoint">{endpoint}</Code>,
+            })}
           </p>
         </div>
       </Card>
 
-      <Step n={1} title="Open a workflow to the door" docs={["integrate/a2a"]}>
+      <Step n={1} title={t("assistants.a2a.step1")} docs={["integrate/a2a"]}>
         <p className="text-sm text-ink-muted">
-          Nothing is served by default: a workflow is a skill once its
-          definition carries <Code>a2a:</Code>. A caller sees the skills of the
-          projects it may read.
+          {rich(t("assistants.a2a.step1Intro"), { key: <Code>a2a:</Code> })}
         </p>
         {listed.error && <ErrorNote>{String(listed.error)}</ErrorNote>}
         {listed.data && projects.length === 0 && (
-          <p className="text-sm">No project to serve yet.</p>
+          <p className="text-sm">{t("assistants.a2a.noProject")}</p>
         )}
         {projects.map((p) => (
           <ProjectWorkflows
@@ -174,12 +176,14 @@ export function A2aIntegration({
         ))}
       </Step>
 
-      <Step n={2} title="Decide who calls" docs={["integrate/a2a"]}>
+      <Step n={2} title={t("assistants.a2a.step2")} docs={["integrate/a2a"]}>
         {!projet && projects.length > 1 && (
           <label className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="text-ink-muted">The project it calls</span>
+            <span className="text-ink-muted">
+              {t("assistants.a2a.projectCalled")}
+            </span>
             <Select
-              aria-label="The project it calls"
+              aria-label={t("assistants.a2a.projectCalled")}
               value={project?.slug ?? ""}
               onChange={(event) => {
                 setChosenProject(event.target.value);
@@ -197,23 +201,26 @@ export function A2aIntegration({
           </label>
         )}
         <p className="text-sm text-ink-muted">
-          <strong className="text-ink">An application</strong> gets an account
-          of its own, on one project: it acts under its own name, keeps working
-          when you leave, never decides, and has its own daily budget. Its token
-          is shown once.
+          {rich(t("assistants.a2a.application"), {
+            who: (
+              <strong className="text-ink">
+                {t("assistants.a2a.anApplication")}
+              </strong>
+            ),
+          })}
         </p>
         {project &&
           (me.data && !mayManage ? (
             <Alert
               tone="warn"
-              title="You cannot create an application here"
+              title={t("assistants.a2a.cannotTitle")}
               className="text-sm"
             >
               <span data-testid="a2a-cannot-manage">
-                Creating an application and issuing its token takes the right to
-                manage the members of <Code>{qualified}</Code> (
-                <Code>member:manage</Code>: a project owner or an organisation
-                administrator). Ask one of them, or try the door yourself below.
+                {rich(t("assistants.a2a.cannot"), {
+                  project: <Code>{qualified}</Code>,
+                  right: <Code>member:manage</Code>,
+                })}
               </span>
             </Alert>
           ) : (
@@ -231,7 +238,7 @@ export function A2aIntegration({
         {qualified && (
           <details className="text-sm">
             <summary className="cursor-pointer text-ink-muted">
-              The same from a terminal
+              {t("assistants.a2a.terminal")}
             </summary>
             <Extrait
               code={machineCommands(qualified)}
@@ -244,18 +251,22 @@ export function A2aIntegration({
             project={qualified}
             onIssued={(issued) => {
               setApplication(null);
-              setToken({ value: issued.token, who: "you" });
+              setToken({ value: issued.token, who: t("assistants.a2a.you") });
             }}
           />
         )}
       </Step>
 
-      <Step n={3} title="Call it" docs={["integrate/a2a", "cli/install"]}>
+      <Step
+        n={3}
+        title={t("assistants.a2a.step3")}
+        docs={["integrate/a2a", "cli/install"]}
+      >
         {skills.length > 1 && (
           <label className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="text-ink-muted">Skill</span>
+            <span className="text-ink-muted">{t("assistants.a2a.skill")}</span>
             <Select
-              aria-label="Skill"
+              aria-label={t("assistants.a2a.skill")}
               value={skill?.skillId ?? ""}
               onChange={(event) => setChosenSkill(event.target.value)}
               className="w-auto font-mono"
@@ -270,22 +281,24 @@ export function A2aIntegration({
         )}
         {loaded && !skill && (
           <p className="text-sm text-ink-muted" data-testid="a2a-no-skill">
-            No workflow of {project ? <Code>{qualified}</Code> : "this project"}{" "}
-            is served yet: the examples name a placeholder skill until one is
-            (step 1).
+            {rich(t("assistants.a2a.noSkill"), {
+              project: project ? (
+                <Code>{qualified}</Code>
+              ) : (
+                t("assistants.a2a.thisProject")
+              ),
+            })}
           </p>
         )}
         <p className="text-sm text-ink-muted">
           {token ? (
             <span data-testid="a2a-token-in-snippets">
-              The token just issued for {token.who} is in the examples: copy
-              them now, it is not shown again.
+              {t("assistants.a2a.tokenIn", { who: token.who })}
             </span>
           ) : (
-            <>
-              The token is a placeholder: issue one at step 2, or paste yours
-              where <Code>{"<token>"}</Code> stands.
-            </>
+            rich(t("assistants.a2a.placeholder"), {
+              token: <Code>{"<token>"}</Code>,
+            })
           )}
         </p>
         {infos.data && (
@@ -300,7 +313,7 @@ export function A2aIntegration({
 
       <Step
         n={4}
-        title="Follow the work, and revoke"
+        title={t("assistants.a2a.step4")}
         docs={["integrate/a2a", "use/work-items"]}
       >
         <ul
@@ -308,57 +321,64 @@ export function A2aIntegration({
           data-testid="a2a-follow-up"
         >
           <li>
-            Each task is a work item of the project, on its{" "}
-            {project ? (
-              <Link href={`/p/${project.slug}/board`}>board</Link>
-            ) : (
-              "board"
-            )}
-            , opened through the same path as the console: the workflow&apos;s
-            gates, budget and journal apply. Its page says who started it:{" "}
-            {application ? (
-              <>
-                <Code>machine:{application.address}</Code> for{" "}
-                {application.display_name}
-              </>
-            ) : (
-              <>
-                <Code>machine:&lt;address&gt;</Code> for an application, the
-                person for a personal token
-              </>
-            )}
-            .
+            {rich(t("assistants.a2a.followTask"), {
+              board: project ? (
+                <Link href={`/p/${project.slug}/board`}>
+                  {t("assistants.a2a.board")}
+                </Link>
+              ) : (
+                t("assistants.a2a.board")
+              ),
+              who: application
+                ? rich(
+                    t("assistants.a2a.whoApp", {
+                      name: application.display_name,
+                    }),
+                    {
+                      address: <Code>machine:{application.address}</Code>,
+                    },
+                  )
+                : rich(t("assistants.a2a.whoAny"), {
+                    address: <Code>machine:&lt;address&gt;</Code>,
+                  }),
+            })}
           </li>
           <li>
-            When a step waits for a person, the task says{" "}
-            <Code>input-required</Code> and gives its <Code>decision_url</Code>:
-            the decision is taken in the{" "}
-            {project ? (
-              <Link href={`/p/${project.slug}/inbox`}>inbox</Link>
-            ) : (
-              "inbox"
-            )}
-            , never over A2A.
+            {rich(t("assistants.a2a.followInput"), {
+              state: <Code>input-required</Code>,
+              url: <Code>decision_url</Code>,
+              inbox: project ? (
+                <Link href={`/p/${project.slug}/inbox`}>
+                  {t("assistants.a2a.inbox")}
+                </Link>
+              ) : (
+                t("assistants.a2a.inbox")
+              ),
+            })}
           </li>
           <li>
-            Revoke an application&apos;s token in{" "}
-            {project ? (
-              <Link href={`/p/${project.slug}/settings/people`}>
-                Settings › People › Applications
-              </Link>
-            ) : (
-              "Settings › People › Applications"
-            )}{" "}
-            (or{" "}
-            <Code>
-              {revokeCommand(
-                qualified ?? "<org>:<project>",
-                application?.slug ?? "<application>",
-              )}
-            </Code>
-            ); removing the application stops all its tokens at once. A personal
-            token is revoked in{" "}
-            <Link href="/account#tokens">My account › Access tokens</Link>.
+            {rich(t("assistants.a2a.followRevoke"), {
+              settings: project ? (
+                <Link href={`/p/${project.slug}/settings/people`}>
+                  {t("assistants.a2a.settingsPath")}
+                </Link>
+              ) : (
+                t("assistants.a2a.settingsPath")
+              ),
+              command: (
+                <Code>
+                  {revokeCommand(
+                    qualified ?? "<org>:<project>",
+                    application?.slug ?? "<application>",
+                  )}
+                </Code>
+              ),
+              tokens: (
+                <Link href="/account#tokens">
+                  {t("assistants.panel.myTokens")}
+                </Link>
+              ),
+            })}
           </li>
         </ul>
       </Step>
@@ -367,9 +387,9 @@ export function A2aIntegration({
 }
 
 /** What a step's documentation link says, when a step has more than one: two "Learn more" would be ambiguous. */
-const STEP_DOCS_LABELS: Partial<Record<DocSlug, string>> = {
-  "cli/install": "Install the CLI",
-  "use/work-items": "Work items",
+const STEP_DOCS_LABELS: Partial<Record<DocSlug, MessageKey>> = {
+  "cli/install": "assistants.a2a.docsCli",
+  "use/work-items": "assistants.a2a.docsWorkItems",
 };
 
 /** One step: its number, its title, and the documentation pages that say more. */
@@ -384,6 +404,7 @@ function Step({
   docs: DocSlug[];
   children: ReactNode;
 }) {
+  const { t } = useMessages();
   return (
     <section aria-labelledby={`a2a-step-${n}`} data-testid={`a2a-step-${n}`}>
       <Card>
@@ -395,7 +416,7 @@ function Step({
           <span className="flex flex-wrap gap-3">
             {docs.map((slug) => (
               <DocsLink key={slug} slug={slug} testId={`a2a-step-${n}-docs`}>
-                {STEP_DOCS_LABELS[slug] ?? "Learn more"}
+                {t(STEP_DOCS_LABELS[slug] ?? "assistants.a2a.learnMore")}
               </DocsLink>
             ))}
           </span>
@@ -416,24 +437,31 @@ function ProjectWorkflows({
   exposures: Exposure[] | undefined;
   showName: boolean;
 }) {
+  const { t } = useMessages();
   return (
     <div className="space-y-2" data-testid={`a2a-project-${project.slug}`}>
       {showName && <h3 className="text-sm font-medium">{project.name}</h3>}
       {!exposures ? (
-        <p className="text-xs text-ink-muted">Reading its workflows…</p>
+        <p className="text-xs text-ink-muted">
+          {t("assistants.a2a.readingWorkflows")}
+        </p>
       ) : exposures.length === 0 ? (
         <p className="text-xs text-ink-muted">
-          No workflow in this project yet.
+          {t("assistants.a2a.noWorkflow")}
         </p>
       ) : (
         <div className="overflow-x-auto">
-          <table aria-label={`Workflows of ${project.name}`}>
+          <table
+            aria-label={t("assistants.a2a.workflowsOf", {
+              project: project.name,
+            })}
+          >
             <thead>
               <tr>
-                <th>Workflow</th>
-                <th>Skill</th>
-                <th>Takes</th>
-                <th>Required fields</th>
+                <th>{t("assistants.a2a.workflow")}</th>
+                <th>{t("assistants.a2a.skill")}</th>
+                <th>{t("assistants.a2a.takes")}</th>
+                <th>{t("assistants.a2a.requiredFields")}</th>
               </tr>
             </thead>
             <tbody>
@@ -452,10 +480,11 @@ function ProjectWorkflows({
         className="text-xs text-ink-muted"
         data-testid={`a2a-file-limit-${project.slug}`}
       >
-        Files a message may carry, each and all together: up to{" "}
-        {formatMiB(a2aFileLimit(project.config))}.{" "}
+        {t("assistants.a2a.fileLimit", {
+          limit: formatMiB(a2aFileLimit(project.config)),
+        })}{" "}
         <Link href={`/p/${project.slug}/settings/agents#a2a`}>
-          Change it in its settings
+          {t("assistants.a2a.changeIt")}
         </Link>
       </p>
     </div>
@@ -469,6 +498,7 @@ function WorkflowRow({
   project: string;
   exposure: Exposure;
 }) {
+  const { t } = useMessages();
   const yaml = `/p/${project}/workflows/${encodeURIComponent(exposure.workflow)}/yaml`;
   if (exposure.exposed) {
     const required = exposure.fields
@@ -482,7 +512,7 @@ function WorkflowRow({
         </td>
         <td className="text-xs">{exposure.inputModes.join(", ")}</td>
         <td className="text-xs">
-          {required.length > 0 ? required.join(", ") : "none"}
+          {required.length > 0 ? required.join(", ") : t("assistants.a2a.none")}
         </td>
       </tr>
     );
@@ -493,7 +523,7 @@ function WorkflowRow({
       <td colSpan={3} className="text-xs">
         <details>
           <summary className="cursor-pointer text-ink-muted">
-            Not served — add this block to serve it
+            {t("assistants.a2a.notServed")}
           </summary>
           <div className="mt-2 space-y-2">
             <Extrait
@@ -501,7 +531,7 @@ function WorkflowRow({
               testId={`a2a-block-${exposure.workflow}`}
             />
             <Link href={yaml} data-testid={`a2a-yaml-${exposure.workflow}`}>
-              Open its YAML
+              {t("assistants.a2a.openYaml")}
             </Link>
           </div>
         </details>
@@ -518,6 +548,7 @@ function PersonalToken({
   project: string | null;
   onIssued: (token: ApiTokenCreated) => void;
 }) {
+  const { t } = useMessages();
   const [issued, setIssued] = useState<ApiTokenCreated | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -533,7 +564,11 @@ function PersonalToken({
       setIssued(token);
       onIssued(token);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "token refused");
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : t("assistants.panel.tokenRefused"),
+      );
     }
   }
 
@@ -543,25 +578,36 @@ function PersonalToken({
       data-testid="a2a-personal"
     >
       <p className="text-ink-muted">
-        <strong className="text-ink">To try it yourself</strong>, a token that
-        acts as you: scope <Code>a2a</Code>, 30 days
-        {project ? (
-          <>
-            , bound to <Code>{project}</Code>
-          </>
-        ) : null}
-        . It opens the A2A door only; the REST API and the MCP door refuse it.
+        {rich(t("assistants.a2a.personal"), {
+          lead: (
+            <strong className="text-ink">
+              {t("assistants.a2a.tryYourself")}
+            </strong>
+          ),
+          scope: <Code>a2a</Code>,
+          bound: project
+            ? rich(t("assistants.a2a.boundTo"), {
+                project: <Code>{project}</Code>,
+              })
+            : null,
+        })}
       </p>
       {error && <ErrorNote>{error}</ErrorNote>}
       {issued ? (
         <p className="break-all">
-          Token, shown once: <Code data-testid="a2a-token">{issued.token}</Code>
+          {rich(t("assistants.a2a.tokenOnce"), {
+            token: <Code data-testid="a2a-token">{issued.token}</Code>,
+          })}
         </p>
       ) : (
-        <Button onClick={() => void issue()}>Create an A2A token for me</Button>
+        <Button onClick={() => void issue()}>
+          {t("assistants.a2a.createToken")}
+        </Button>
       )}
       <p className="text-xs text-ink-muted">
-        Or <Code>{personalTokenCommand(project)}</Code>
+        {rich(t("assistants.a2a.or"), {
+          command: <Code>{personalTokenCommand(project)}</Code>,
+        })}
       </p>
     </div>
   );
@@ -579,6 +625,7 @@ function SnippetTabs({
   skill: Served | null;
   token: string | null;
 }) {
+  const { t } = useMessages();
   const snippets = a2aSnippets({ origin, org, skill, token });
   const [active, setActive] = useState<SnippetId>("cli");
   const shown =
@@ -587,7 +634,7 @@ function SnippetTabs({
     <div className="space-y-2">
       <div
         role="tablist"
-        aria-label="Ways to call"
+        aria-label={t("assistants.a2a.ways")}
         className="flex gap-6 overflow-x-auto border-b border-line pb-px"
       >
         {snippets.map((snippet) => (
@@ -610,7 +657,9 @@ function SnippetTabs({
         aria-label={shown.label}
         className="space-y-2"
       >
-        <p className="text-xs text-ink-muted">Paste into {shown.where}</p>
+        <p className="text-xs text-ink-muted">
+          {t("assistants.panel.pasteInto", { where: shown.where })}
+        </p>
         <Extrait code={shown.code} testId="a2a-snippet" />
       </div>
     </div>

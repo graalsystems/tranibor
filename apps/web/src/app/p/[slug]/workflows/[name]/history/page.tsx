@@ -3,21 +3,41 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { use, useMemo, useState } from "react";
-import { Badge, Button, Card, Empty, ErrorNote, Field, Select, Table, TBody, TD, TH, THead, TR } from "@/components/ui";
+import {
+  Badge,
+  Button,
+  Card,
+  Empty,
+  ErrorNote,
+  Field,
+  Select,
+  Table,
+  TBody,
+  TD,
+  TH,
+  THead,
+  TR,
+} from "@/components/ui";
 import { api } from "@/lib/api";
 import { diffLines, hunks } from "@/lib/diff";
 import { shortDate } from "@/lib/format";
 import type { WorkflowDef } from "@/lib/types";
+import { useMessages } from "@/lib/i18n";
 
 /**
  * The published versions of a workflow (S16-13): none is overwritten, a ticket ends on its own.
  * Two versions are compared line by line; a past version is **restored** by republishing it
  * as the next one: the history grows, it is never rewritten.
  */
-export default function HistoryPage({ params }: { params: Promise<{ slug: string; name: string }> }) {
+export default function HistoryPage({
+  params,
+}: {
+  params: Promise<{ slug: string; name: string }>;
+}) {
   const { slug, name: brut } = use(params);
   const name = decodeURIComponent(brut);
   const client = useQueryClient();
+  const { t } = useMessages();
   const versions = useQuery({
     queryKey: ["workflow-versions", slug, name],
     queryFn: () => api.workflowVersions(slug, name),
@@ -30,9 +50,14 @@ export default function HistoryPage({ params }: { params: Promise<{ slug: string
   const [message, setMessage] = useState<string | null>(null);
 
   // By default: the version before the active one, against the active one.
-  const versionAfter = apres ?? active?.version ?? versionList[0]?.version ?? null;
+  const versionAfter =
+    apres ?? active?.version ?? versionList[0]?.version ?? null;
   const versionAvant =
-    avant ?? versionList.find((version) => versionAfter !== null && version.version < versionAfter)?.version ?? null;
+    avant ??
+    versionList.find(
+      (version) => versionAfter !== null && version.version < versionAfter,
+    )?.version ??
+    null;
 
   async function restaurer(version: number) {
     setMessage(null);
@@ -40,33 +65,40 @@ export default function HistoryPage({ params }: { params: Promise<{ slug: string
       const publiee = await api.restoreWorkflowVersion(slug, name, version);
       setMessage(
         publiee?.version
-          ? `v${version} republished as v${publiee.version}: new items are born in it, running ones finish on theirs`
-          : `v${version} republished`,
+          ? t("project.history.republishedAs", {
+              version,
+              published: publiee.version,
+            })
+          : t("project.history.republished", { version }),
       );
-      await client.invalidateQueries({ queryKey: ["workflow-versions", slug, name] });
+      await client.invalidateQueries({
+        queryKey: ["workflow-versions", slug, name],
+      });
       await client.invalidateQueries({ queryKey: ["workflow", slug, name] });
       await client.invalidateQueries({ queryKey: ["workflows", slug] });
     } catch (cause) {
-      setMessage(cause instanceof Error ? cause.message : "restoration refused");
+      setMessage(
+        cause instanceof Error ? cause.message : t("project.history.refused"),
+      );
     } finally {
       setAConfirmer(null);
     }
   }
 
   if (versions.error) return <ErrorNote>{String(versions.error)}</ErrorNote>;
-  if (!versions.data) return <Empty>Reading the history…</Empty>;
+  if (!versions.data) return <Empty>{t("project.history.reading")}</Empty>;
   return (
     <div className="space-y-4">
-      <Table aria-label={`Versions of ${name}`}>
+      <Table aria-label={t("project.history.versionsOf", { name })}>
         <THead>
           <TR>
-            <TH>Version</TH>
-            <TH>Status</TH>
-            <TH>Published by</TH>
-            <TH>When</TH>
-            <TH>Checksum</TH>
+            <TH>{t("project.history.version")}</TH>
+            <TH>{t("project.history.status")}</TH>
+            <TH>{t("project.history.publishedBy")}</TH>
+            <TH>{t("project.history.when")}</TH>
+            <TH>{t("project.history.checksum")}</TH>
             <TH>
-              <span className="sr-only">Actions</span>
+              <span className="sr-only">{t("project.history.actions")}</span>
             </TH>
           </TR>
         </THead>
@@ -75,27 +107,48 @@ export default function HistoryPage({ params }: { params: Promise<{ slug: string
             <TR key={version.version}>
               <TD>v{version.version}</TD>
               <TD>
-                {version.is_active ? <Badge tone="accent">Active</Badge> : <span className="text-ink-muted">Superseded</span>}
+                {version.is_active ? (
+                  <Badge tone="accent">{t("project.history.active")}</Badge>
+                ) : (
+                  <span className="text-ink-muted">
+                    {t("project.history.superseded")}
+                  </span>
+                )}
               </TD>
               <TD>{version.created_by ?? "—"}</TD>
-              <TD>{version.created_at ? shortDate(version.created_at) : "—"}</TD>
               <TD>
-                <code className="text-xs text-ink-muted">{version.checksum.replace("sha256:", "").slice(0, 12)}</code>
+                {version.created_at ? shortDate(version.created_at) : "—"}
+              </TD>
+              <TD>
+                <code className="text-xs text-ink-muted">
+                  {version.checksum.replace("sha256:", "").slice(0, 12)}
+                </code>
               </TD>
               <TD>
                 {!version.is_active &&
                   (aConfirmer === version.version ? (
                     <span className="inline-flex items-center gap-2">
-                      <Button size="sm" tone="accent" onClick={() => restaurer(version.version)}>
-                        Republish v{version.version}
+                      <Button
+                        size="sm"
+                        tone="accent"
+                        onClick={() => restaurer(version.version)}
+                      >
+                        {t("project.history.republish", {
+                          version: version.version,
+                        })}
                       </Button>
                       <Button size="sm" onClick={() => setAConfirmer(null)}>
-                        Cancel
+                        {t("project.history.cancel")}
                       </Button>
                     </span>
                   ) : (
-                    <Button size="sm" onClick={() => setAConfirmer(version.version)}>
-                      Restore v{version.version}
+                    <Button
+                      size="sm"
+                      onClick={() => setAConfirmer(version.version)}
+                    >
+                      {t("project.history.restore", {
+                        version: version.version,
+                      })}
                     </Button>
                   ))}
               </TD>
@@ -110,11 +163,15 @@ export default function HistoryPage({ params }: { params: Promise<{ slug: string
       )}
 
       {versionList.length > 1 && (
-        <Card title="Compare">
+        <Card title={t("project.history.compare")}>
           <div className="flex flex-wrap gap-4">
-            <Field label="From">
+            <Field label={t("project.history.from")}>
               {(props) => (
-                <Select {...props} value={versionAvant ?? ""} onChange={(event) => setAvant(Number(event.target.value))}>
+                <Select
+                  {...props}
+                  value={versionAvant ?? ""}
+                  onChange={(event) => setAvant(Number(event.target.value))}
+                >
                   {versionList.map((version) => (
                     <option key={version.version} value={version.version}>
                       v{version.version}
@@ -123,9 +180,13 @@ export default function HistoryPage({ params }: { params: Promise<{ slug: string
                 </Select>
               )}
             </Field>
-            <Field label="To">
+            <Field label={t("project.history.to")}>
               {(props) => (
-                <Select {...props} value={versionAfter ?? ""} onChange={(event) => setApres(Number(event.target.value))}>
+                <Select
+                  {...props}
+                  value={versionAfter ?? ""}
+                  onChange={(event) => setApres(Number(event.target.value))}
+                >
                   {versionList.map((version) => (
                     <option key={version.version} value={version.version}>
                       v{version.version}
@@ -136,8 +197,12 @@ export default function HistoryPage({ params }: { params: Promise<{ slug: string
             </Field>
           </div>
           <Diff
-            avant={versionList.find((version) => version.version === versionAvant)}
-            apres={versionList.find((version) => version.version === versionAfter)}
+            avant={versionList.find(
+              (version) => version.version === versionAvant,
+            )}
+            apres={versionList.find(
+              (version) => version.version === versionAfter,
+            )}
           />
         </Card>
       )}
@@ -147,16 +212,35 @@ export default function HistoryPage({ params }: { params: Promise<{ slug: string
 
 /** The lines that change between two versions, with two lines of context around them. */
 function Diff({ avant, apres }: { avant?: WorkflowDef; apres?: WorkflowDef }) {
+  const { t } = useMessages();
   const morceaux = useMemo(
     () => (avant && apres ? hunks(diffLines(avant.yaml, apres.yaml)) : []),
     [avant, apres],
   );
   if (!avant || !apres) return null;
-  if (morceaux.length === 0) return <p className="mt-3 text-sm text-ink-muted">v{avant.version} and v{apres.version} are identical.</p>;
+  if (morceaux.length === 0)
+    return (
+      <p className="mt-3 text-sm text-ink-muted">
+        {t("project.history.identical", {
+          before: avant.version,
+          after: apres.version,
+        })}
+      </p>
+    );
   return (
-    <div className="mt-3 space-y-3" data-testid="workflow-diff" aria-label={`Changes from v${avant.version} to v${apres.version}`}>
+    <div
+      className="mt-3 space-y-3"
+      data-testid="workflow-diff"
+      aria-label={t("project.history.changes", {
+        before: avant.version,
+        after: apres.version,
+      })}
+    >
       {morceaux.map((morceau, index) => (
-        <pre key={index} className="overflow-hidden whitespace-pre-wrap break-all rounded border border-line bg-surface p-2 text-xs">
+        <pre
+          key={index}
+          className="overflow-hidden whitespace-pre-wrap break-all rounded border border-line bg-surface p-2 text-xs"
+        >
           {morceau.map((row, rang) => (
             <div
               key={rang}
@@ -170,8 +254,16 @@ function Diff({ avant, apres }: { avant?: WorkflowDef; apres?: WorkflowDef }) {
                     : "pl-1.5 text-ink-muted"
               }
             >
-              <span aria-hidden>{row.kind === "add" ? "+ " : row.kind === "del" ? "- " : "  "}</span>
-              <span className="sr-only">{row.kind === "add" ? "added: " : row.kind === "del" ? "removed: " : ""}</span>
+              <span aria-hidden>
+                {row.kind === "add" ? "+ " : row.kind === "del" ? "- " : "  "}
+              </span>
+              <span className="sr-only">
+                {row.kind === "add"
+                  ? t("project.history.added")
+                  : row.kind === "del"
+                    ? t("project.history.removed")
+                    : ""}
+              </span>
               {row.text}
             </div>
           ))}

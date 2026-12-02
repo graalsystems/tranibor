@@ -8,7 +8,11 @@
  * Pure functions: the layout only depends on the graph the API returns (`dsl/graph.py`).
  */
 
+import { translate, type MessageKey } from "@/lib/i18n";
+import type { Translate } from "@/lib/next-step";
 import type { Hue } from "@/lib/workflow-hue";
+
+const english: Translate = (key, values) => translate("en", key, values);
 
 export type GraphNode = {
   id: string;
@@ -38,7 +42,14 @@ export type GraphEdge = {
 export type Graph = { nodes: unknown[]; edges: unknown[] };
 
 /** Who moves the work item on from a state: its box's colour, and what it says in so many words. */
-export type ActorKind = "agent" | "human" | "platform" | "train" | "decision" | "waiting" | "end";
+export type ActorKind =
+  | "agent"
+  | "human"
+  | "platform"
+  | "train"
+  | "decision"
+  | "waiting"
+  | "end";
 
 const KINDS: Record<string, ActorKind> = {
   agent: "agent",
@@ -54,16 +65,21 @@ export function actorKind(lane: string | undefined): ActorKind {
   return KINDS[lane ?? ""] ?? "platform";
 }
 
-/** The label written on the box: colour never carries the meaning alone. */
-export const KIND_LABEL: Record<ActorKind, string> = {
-  agent: "agent",
-  human: "human",
-  platform: "platform",
-  train: "release train",
-  decision: "decision",
-  waiting: "waiting",
-  end: "end",
+/** The message key of the label written on the box: colour never carries the meaning alone (ADR 0241). */
+export const KIND_LABEL_KEY: Record<ActorKind, MessageKey> = {
+  agent: "workflow.map.kindAgent",
+  human: "workflow.map.kindHuman",
+  platform: "workflow.map.kindPlatform",
+  train: "workflow.map.kindTrain",
+  decision: "workflow.map.kindDecision",
+  waiting: "workflow.map.kindWaiting",
+  end: "workflow.map.kindEnd",
 };
+
+/** The label written on the box, in English; a translated page reads `KIND_LABEL_KEY` with its `t`. */
+export const KIND_LABEL = Object.fromEntries(
+  Object.entries(KIND_LABEL_KEY).map(([kind, key]) => [kind, english(key)]),
+) as Record<ActorKind, string>;
 
 /** The categorical hue of a decision step (ADR 0120): teal, which no other kind of actor wears. */
 export const DECISION_HUE: Hue = 2;
@@ -75,20 +91,52 @@ export const DECISION_HUE: Hue = 2;
  * dot; light and dark follow. `tests/map-layout.test.ts` measures them: a border at 3:1 at least,
  * a text at 4.5:1, on the page as on a card, in both themes.
  */
-export const KIND_COLOURS: Record<ActorKind, { border: string; fill: string; text: string }> = {
-  agent: { border: "var(--tranibor-agent-ink)", fill: "var(--tranibor-agent-soft)", text: "var(--tranibor-agent-ink)" },
-  human: { border: "var(--tranibor-running-ink)", fill: "var(--tranibor-running-soft)", text: "var(--tranibor-running-ink)" },
-  platform: { border: "var(--tranibor-neutral-ink)", fill: "var(--tranibor-neutral-soft)", text: "var(--tranibor-neutral-ink)" },
-  train: { border: "var(--tranibor-succeeded-ink)", fill: "var(--tranibor-succeeded-soft)", text: "var(--tranibor-succeeded-ink)" },
+export const KIND_COLOURS: Record<
+  ActorKind,
+  { border: string; fill: string; text: string }
+> = {
+  agent: {
+    border: "var(--tranibor-agent-ink)",
+    fill: "var(--tranibor-agent-soft)",
+    text: "var(--tranibor-agent-ink)",
+  },
+  human: {
+    border: "var(--tranibor-running-ink)",
+    fill: "var(--tranibor-running-soft)",
+    text: "var(--tranibor-running-ink)",
+  },
+  platform: {
+    border: "var(--tranibor-neutral-ink)",
+    fill: "var(--tranibor-neutral-soft)",
+    text: "var(--tranibor-neutral-ink)",
+  },
+  train: {
+    border: "var(--tranibor-succeeded-ink)",
+    fill: "var(--tranibor-succeeded-soft)",
+    text: "var(--tranibor-succeeded-ink)",
+  },
   // A decision step (ADR 0121) wears the categorical teal (ADR 0120, `DECISION_HUE`): a kind of actor is an identity.
-  decision: { border: "var(--tranibor-cat-2-ink)", fill: "var(--tranibor-cat-2-soft)", text: "var(--tranibor-cat-2-ink)" },
-  waiting: { border: "var(--tranibor-waiting-ink)", fill: "var(--tranibor-waiting-soft)", text: "var(--tranibor-waiting-ink)" },
-  end: { border: "var(--tranibor-neutral-solid)", fill: "var(--tranibor-surface-sunken)", text: "var(--tranibor-neutral-ink)" },
+  decision: {
+    border: "var(--tranibor-cat-2-ink)",
+    fill: "var(--tranibor-cat-2-soft)",
+    text: "var(--tranibor-cat-2-ink)",
+  },
+  waiting: {
+    border: "var(--tranibor-waiting-ink)",
+    fill: "var(--tranibor-waiting-soft)",
+    text: "var(--tranibor-waiting-ink)",
+  },
+  end: {
+    border: "var(--tranibor-neutral-solid)",
+    fill: "var(--tranibor-surface-sunken)",
+    text: "var(--tranibor-neutral-ink)",
+  },
 };
 
 const nodesOf = (graph: Graph) => graph.nodes as GraphNode[];
 const edgesOf = (graph: Graph) => graph.edges as GraphEdge[];
-export const isNominal = (edge: GraphEdge) => !edge.kind || edge.kind === "nominal";
+export const isNominal = (edge: GraphEdge) =>
+  !edge.kind || edge.kind === "nominal";
 const isDefault = (edge: GraphEdge) => edge.kind === "default";
 
 /** The identifier of a transition "from any agent state": the API suffixes it with the state it leaves. */
@@ -176,18 +224,20 @@ export type MapLayout = {
 };
 
 /** How an edge leads to a side state, in plain words. */
-export function howReached(edge: GraphEdge): string {
+export function howReached(edge: GraphEdge, t: Translate = english): string {
   switch (edge.kind) {
     case "reject":
-      return "if rejected";
+      return t("workflow.map.ifRejected");
     case "retry":
-      return secondaryLabel(edge);
+      return secondaryLabel(edge, t);
     case "escalate":
-      return secondaryLabel(edge);
+      return secondaryLabel(edge, t);
     case "default":
-      return `on ${secondaryLabel(edge)}`;
+      return t("workflow.map.on", { label: secondaryLabel(edge, t) });
     default:
-      return edge.actor ? `by ${edge.actor}` : "next";
+      return edge.actor
+        ? t("workflow.map.by", { actor: edge.actor })
+        : t("workflow.map.next");
   }
 }
 
@@ -196,14 +246,24 @@ export function howReached(edge: GraphEdge): string {
  * `packages/core/tests/test_graph_labels.py` holds it there), so a label is passed through as it
  * comes: only the retry bound is rephrased.
  */
-export function secondaryLabel(edge: GraphEdge): string {
+export function secondaryLabel(
+  edge: GraphEdge,
+  t: Translate = english,
+): string {
   const raw = (edge.label ?? "").trim();
   const bound = /\(\s*≤\s*(\d+)\s*\)/.exec(raw)?.[1];
-  if (/^on failure/.test(raw)) return bound ? `on failure (up to ${bound} retries)` : "on failure";
+  if (/^on failure/.test(raw))
+    return bound
+      ? t("workflow.map.onFailureUpTo", { bound })
+      : t("workflow.map.onFailure");
   return raw || edge.kind || "";
 }
 
-export function layoutMap(graph: Graph, initial?: string | null): MapLayout {
+export function layoutMap(
+  graph: Graph,
+  initial?: string | null,
+  t: Translate = english,
+): MapLayout {
   const nodes = nodesOf(graph);
   const edges = edgesOf(graph);
   const path = nominalPath(graph, initial);
@@ -220,20 +280,27 @@ export function layoutMap(graph: Graph, initial?: string | null): MapLayout {
         .filter((a) => onPath.has(a.from))
         .sort(
           (a, b) =>
-            Number(isDefault(a)) - Number(isDefault(b)) || (position.get(a.from) ?? 0) - (position.get(b.from) ?? 0),
+            Number(isDefault(a)) - Number(isDefault(b)) ||
+            (position.get(a.from) ?? 0) - (position.get(b.from) ?? 0),
         )
-        .map((a) => ({ id: a.from, how: howReached(a) }));
+        .map((a) => ({ id: a.from, how: howReached(a, t) }));
       // Reached only from another side state (the abandon from the human intervention): it is said too.
       const viaOther = incoming
         .filter((a) => !onPath.has(a.from))
-        .map((a) => ({ id: a.from, how: howReached(a) }));
+        .map((a) => ({ id: a.from, how: howReached(a, t) }));
       const seen = new Set<string>();
-      const unique = [...reachedFrom, ...viaOther].filter((d) => (seen.has(`${d.id}|${d.how}`) ? false : seen.add(`${d.id}|${d.how}`)));
+      const unique = [...reachedFrom, ...viaOther].filter((d) =>
+        seen.has(`${d.id}|${d.how}`) ? false : seen.add(`${d.id}|${d.how}`),
+      );
       return { id: n.id, reachedFrom: unique };
     })
     // Lined up with the first path state one falls into them from; those reached through another
     // side state come after it; then the YAML order.
-    .sort((a, b) => anchorOf(a) - anchorOf(b) || (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0));
+    .sort(
+      (a, b) =>
+        anchorOf(a) - anchorOf(b) ||
+        (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0),
+    );
 
   function anchorOf(side: SideState): number {
     const pathEntry = side.reachedFrom.find((d) => onPath.has(d.id));
@@ -241,26 +308,43 @@ export function layoutMap(graph: Graph, initial?: string | null): MapLayout {
     const viaSide = side.reachedFrom[0];
     if (viaSide) {
       const source = nodes.find((n) => n.id === viaSide.id);
-      const parent = source ? edges.find((a) => a.to === source.id && onPath.has(a.from)) : undefined;
-      return (parent ? (position.get(parent.from) ?? path.length) : path.length) + 0.5;
+      const parent = source
+        ? edges.find((a) => a.to === source.id && onPath.has(a.from))
+        : undefined;
+      return (
+        (parent ? (position.get(parent.from) ?? path.length) : path.length) +
+        0.5
+      );
     }
     return path.length + 1;
   }
 
-  const wildcards = new Map<string, { key: string; to: string; actor?: string | null }>();
+  const wildcards = new Map<
+    string,
+    { key: string; to: string; actor?: string | null }
+  >();
   for (const a of edges) {
     if (!a.wildcard) continue;
     const key = transitionKey(a);
-    if (key && !wildcards.has(key)) wildcards.set(key, { key, to: a.to, actor: a.actor });
+    if (key && !wildcards.has(key))
+      wildcards.set(key, { key, to: a.to, actor: a.actor });
   }
-  return { path, sides, order: [...path, ...sides.map((c) => c.id)], wildcards: [...wildcards.values()] };
+  return {
+    path,
+    sides,
+    order: [...path, ...sides.map((c) => c.id)],
+    wildcards: [...wildcards.values()],
+  };
 }
 
 /** The transitions a box carries: the nominal one towards the next state of the path, and the others. */
 export function exitsOf(graph: Graph, id: string, next?: string) {
-  const edges = edgesOf(graph).filter((a) => a.from === id && !isDefault(a) && !a.wildcard);
+  const edges = edgesOf(graph).filter(
+    (a) => a.from === id && !isDefault(a) && !a.wildcard,
+  );
   const nominal = edges.filter(isNominal);
-  const main = nominal.find((a) => a.to === next) ?? (next ? undefined : nominal[0]);
+  const main =
+    nominal.find((a) => a.to === next) ?? (next ? undefined : nominal[0]);
   return {
     main,
     others: nominal.filter((a) => a !== main),
@@ -278,13 +362,23 @@ export function mapEdge(graph: Graph, id: string): GraphEdge | undefined {
 }
 
 /** What happens from any agent state, said once: `on question → Needs a human`. */
-export function defaults(graph: Graph): Array<{ label: string; to: string; from: string[] }> {
+export function defaults(
+  graph: Graph,
+  t: Translate = english,
+): Array<{ label: string; to: string; from: string[] }> {
   const byId = new Map(nodesOf(graph).map((n) => [n.id, n]));
-  const groups = new Map<string, { label: string; to: string; from: string[] }>();
+  const groups = new Map<
+    string,
+    { label: string; to: string; from: string[] }
+  >();
   for (const a of edgesOf(graph).filter(isDefault)) {
-    const label = secondaryLabel(a) || "default";
+    const label = secondaryLabel(a, t) || t("workflow.map.default");
     const key = `${label}->${a.to}`;
-    const entry = groups.get(key) ?? { label, to: byId.get(a.to)?.display ?? a.to, from: [] };
+    const entry = groups.get(key) ?? {
+      label,
+      to: byId.get(a.to)?.display ?? a.to,
+      from: [],
+    };
     entry.from.push(byId.get(a.from)?.display ?? a.from);
     groups.set(key, entry);
   }
@@ -292,19 +386,28 @@ export function defaults(graph: Graph): Array<{ label: string; to: string; from:
 }
 
 /** The keyboard walk: where each key leads from a state, and how to describe it. */
-export function navigation(graph: Graph, initial?: string | null) {
-  const { order, path } = layoutMap(graph, initial);
+export function navigation(
+  graph: Graph,
+  initial?: string | null,
+  t: Translate = english,
+) {
+  const { order, path } = layoutMap(graph, initial, t);
   const byId = new Map(nodesOf(graph).map((n) => [n.id, n]));
   const edges = edgesOf(graph).filter((a) => !isDefault(a));
 
   // → follows the nominal transition (the path's first); ← goes back up. Deterministic, like the map.
-  function follow(reachedFrom: string, direction: "down" | "up"): string | null {
+  function follow(
+    reachedFrom: string,
+    direction: "down" | "up",
+  ): string | null {
     const i = path.indexOf(reachedFrom);
     if (i >= 0) {
       const neighbour = direction === "down" ? path[i + 1] : path[i - 1];
       if (neighbour) return neighbour;
     }
-    const candidates = edges.filter((a) => (direction === "down" ? a.from : a.to) === reachedFrom);
+    const candidates = edges.filter(
+      (a) => (direction === "down" ? a.from : a.to) === reachedFrom,
+    );
     const choice = candidates.find(isNominal) ?? candidates[0];
     if (!choice) return null;
     return direction === "down" ? choice.to : choice.from;
@@ -334,19 +437,28 @@ export function navigation(graph: Graph, initial?: string | null) {
   function describe(id: string): string {
     const node = byId.get(id);
     if (!node) return "";
-    const kind = KIND_LABEL[actorKind(node.lane)];
-    const head = `${node.display} (${kind}${node.terminal ? ", terminal" : ""})`;
+    const kind = t(KIND_LABEL_KEY[actorKind(node.lane)]);
+    const head = `${node.display} (${node.terminal ? t("workflow.map.terminal", { kind }) : kind})`;
     const outgoing = edges.filter((a) => a.from === id && !a.wildcard);
-    if (outgoing.length === 0) return `${head}: no outgoing transition.`;
+    if (outgoing.length === 0) return t("workflow.map.noOutgoing", { head });
     const targets = outgoing.map((a) => {
       const target = byId.get(a.to)?.display ?? a.to;
-      if (!isNominal(a)) return `${target} ${howReached(a)}`;
-      const via = [a.actor ? `by ${a.actor}` : a.via ? `by the ${a.via.replace("_", " ")}` : null, a.gates?.length ? `gates ${a.gates.join(", ")}` : null]
+      if (!isNominal(a)) return `${target} ${howReached(a, t)}`;
+      const via = [
+        a.actor
+          ? t("workflow.map.by", { actor: a.actor })
+          : a.via
+            ? t("workflow.map.byThe", { via: a.via.replace("_", " ") })
+            : null,
+        a.gates?.length
+          ? t("workflow.map.gates", { gates: a.gates.join(", ") })
+          : null,
+      ]
         .filter(Boolean)
         .join(", ");
       return via ? `${target} (${via})` : target;
     });
-    return `${head}: → ${targets.join("; → ")}.`;
+    return t("workflow.map.describe", { head, targets: targets.join("; → ") });
   }
 
   return { order, move, describe };

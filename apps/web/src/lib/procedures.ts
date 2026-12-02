@@ -5,6 +5,7 @@
  * this deployment's URLs filled in; nothing here is a vendor fact.
  */
 
+import { tl, type MessageKey } from "@/lib/i18n";
 import { storedName } from "@/lib/stored-names";
 import type { Procedure } from "@/lib/types";
 
@@ -82,22 +83,35 @@ export function allowedLinks(procedure: Procedure): string[] {
   return procedure.vendor_docs.map((doc) => doc.url);
 }
 
-const VALUE_LABELS: Record<string, string> = {
-  api_url: "This platform's API address",
-  public_url: "This platform's console address",
-  org: "Your organisation",
-  "oauth_callback:remote": "OAuth callback URL to register at the vendor",
+const VALUE_LABELS: Record<string, MessageKey> = {
+  api_url: "lib.procedures.value.apiUrl",
+  public_url: "lib.procedures.value.publicUrl",
+  org: "lib.procedures.value.org",
+  "oauth_callback:remote": "lib.procedures.value.oauthCallback",
 };
 
 /** What a copy box is called: `webhook_url:jira` becomes "Webhook URL for jira". */
 export function labelOfValue(key: string): string {
-  const known = VALUE_LABELS[key];
-  if (known) return known;
+  const known = Object.hasOwn(VALUE_LABELS, key) ? VALUE_LABELS[key] : undefined;
+  if (known) return tl(known);
   const [name, argument] = key.split(":");
-  if (name === "webhook_url" && argument) return `Webhook URL for ${argument}`;
+  if (name === "webhook_url" && argument) return tl("lib.procedures.value.webhook", { argument });
   return key;
 }
 
+const AUDIENCE_KEYS: Record<Procedure["audience"], MessageKey> = {
+  org_admin: "lib.procedures.audience.orgAdmin",
+  project_owner: "lib.procedures.audience.projectOwner",
+  operator: "lib.procedures.audience.operator",
+  everyone: "lib.procedures.audience.everyone",
+};
+
+/** Who a procedure is for (`AUDIENCE`), in the rendered locale. */
+export function audienceLabel(audience: Procedure["audience"]): string {
+  return tl(AUDIENCE_KEYS[audience]);
+}
+
+/** Who a procedure is for, in English: `audienceLabel(audience)` follows the locale. */
 export const AUDIENCE: Record<Procedure["audience"], string> = {
   org_admin: "An organisation administrator",
   project_owner: "A project owner",

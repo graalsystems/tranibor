@@ -4,6 +4,7 @@
 import { GroupsList } from "@/components/groups/groups-list";
 import { Empty } from "@/components/ui";
 import { canManageGroups } from "@/lib/memberships";
+import { useMessages } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 
 /**
@@ -12,6 +13,12 @@ import { useSession } from "@/lib/session";
  */
 export default function GroupsPage() {
   const { me, org } = useSession();
-  if (!org) return <Empty>Reading your session…</Empty>;
-  return <GroupsList org={org} canManage={canManageGroups(me?.memberships ?? [], org)} />;
+  const { t } = useMessages();
+  if (!org) return <Empty>{t("admin.common.readingSession")}</Empty>;
+  return (
+    <GroupsList
+      org={org}
+      canManage={canManageGroups(me?.memberships ?? [], org)}
+    />
+  );
 }

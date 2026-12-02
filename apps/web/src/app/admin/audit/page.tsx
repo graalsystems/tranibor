@@ -3,34 +3,62 @@
 
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Button, Card, Empty, ErrorNote, Input, StateBadge, Table, TBody, TD, TH, THead, TR } from "@/components/ui";
+import {
+  Button,
+  Card,
+  Empty,
+  ErrorNote,
+  Input,
+  StateBadge,
+  Table,
+  TBody,
+  TD,
+  TH,
+  THead,
+  TR,
+} from "@/components/ui";
 import { api } from "@/lib/api";
 import { versCsv } from "@/lib/csv";
 import { shortDate } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 
 /**
  * The audit log: filtered by actor and by kind of target, page after page, exportable. The API
  * returns only the organisations where one REALLY has the right to read it (`audit:read`).
  */
 export default function AuditPage() {
+  const { t } = useMessages();
   const [acteur, setActeur] = useState("");
   const [cible, setCible] = useState("");
   const [filtres, setFiltres] = useState({ actor: "", target_type: "" });
   const pages = useInfiniteQuery({
     queryKey: ["audit", filtres],
-    queryFn: ({ pageParam }) => api.audit({ ...filtres, cursor: pageParam, limit: 50 }),
+    queryFn: ({ pageParam }) =>
+      api.audit({ ...filtres, cursor: pageParam, limit: 50 }),
     initialPageParam: undefined as string | undefined,
-    getNextPageParam: (lastPage) => (lastPage.meta.has_more ? (lastPage.meta.next_cursor ?? undefined) : undefined),
+    getNextPageParam: (lastPage) =>
+      lastPage.meta.has_more
+        ? (lastPage.meta.next_cursor ?? undefined)
+        : undefined,
   });
   const rows = pages.data?.pages.flatMap((page) => page.items) ?? [];
 
   function exporter() {
     const csv = versCsv(
       ["when", "actor_kind", "actor", "action", "target_type", "target_id"],
-      rows.map((e) => [e.ts, e.actor_kind, e.actor_id, e.action, e.target_type, e.target_id]),
+      rows.map((e) => [
+        e.ts,
+        e.actor_kind,
+        e.actor_id,
+        e.action,
+        e.target_type,
+        e.target_id,
+      ]),
     );
     const lien = document.createElement("a");
-    lien.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    lien.href = URL.createObjectURL(
+      new Blob([csv], { type: "text/csv;charset=utf-8" }),
+    );
     lien.download = "audit.csv";
     lien.click();
     URL.revokeObjectURL(lien.href);
@@ -38,10 +66,10 @@ export default function AuditPage() {
 
   return (
     <Card
-      title="Audit log"
+      title={t("admin.audit.title")}
       action={
         <Button size="sm" onClick={exporter} disabled={rows.length === 0}>
-          Export the {rows.length} rows (CSV)
+          {t("admin.audit.export", { count: rows.length })}
         </Button>
       }
     >
@@ -53,38 +81,42 @@ export default function AuditPage() {
         }}
       >
         <label className="flex min-w-0 flex-col gap-1">
-          <span className="text-xs text-ink-muted">Actor</span>
+          <span className="text-xs text-ink-muted">
+            {t("admin.audit.actor")}
+          </span>
           <Input
             value={acteur}
             onChange={(event) => setActeur(event.target.value)}
-            placeholder="Actor (e-mail, agent)"
+            placeholder={t("admin.audit.actorPlaceholder")}
             className="w-auto"
           />
         </label>
         <label className="flex min-w-0 flex-col gap-1">
-          <span className="text-xs text-ink-muted">Target type</span>
+          <span className="text-xs text-ink-muted">
+            {t("admin.audit.targetType")}
+          </span>
           <Input
             value={cible}
             onChange={(event) => setCible(event.target.value)}
-            placeholder="Target type (work_item, user…)"
+            placeholder={t("admin.audit.targetPlaceholder")}
             className="w-auto"
           />
         </label>
         <Button size="sm" type="submit">
-          Filter
+          {t("admin.gatewayKeys.filter")}
         </Button>
       </form>
       {pages.error && <ErrorNote>{String(pages.error)}</ErrorNote>}
       {rows.length === 0 && !pages.isLoading ? (
-        <Empty>No audit entry</Empty>
+        <Empty>{t("admin.audit.none")}</Empty>
       ) : (
-        <Table aria-label="Audit entries">
+        <Table aria-label={t("admin.audit.entries")}>
           <THead>
             <TR>
-              <TH>When</TH>
-              <TH>Actor</TH>
-              <TH>Action</TH>
-              <TH>Target</TH>
+              <TH>{t("admin.calls.when")}</TH>
+              <TH>{t("admin.audit.actor")}</TH>
+              <TH>{t("admin.audit.action")}</TH>
+              <TH>{t("admin.audit.target")}</TH>
             </TR>
           </THead>
           <TBody>
@@ -92,7 +124,12 @@ export default function AuditPage() {
               <TR key={entry.id}>
                 <TD>{shortDate(entry.ts)}</TD>
                 <TD>
-                  <StateBadge state={entry.actor_kind} display={entry.actor_kind} kind="work" /> {entry.actor_id ?? "—"}
+                  <StateBadge
+                    state={entry.actor_kind}
+                    display={entry.actor_kind}
+                    kind="work"
+                  />{" "}
+                  {entry.actor_id ?? "—"}
                 </TD>
                 <TD>
                   <code className="text-xs">{entry.action}</code>
@@ -108,8 +145,12 @@ export default function AuditPage() {
       )}
       {pages.hasNextPage && (
         <div className="mt-3">
-          <Button size="sm" onClick={() => void pages.fetchNextPage()} disabled={pages.isFetchingNextPage}>
-            More
+          <Button
+            size="sm"
+            onClick={() => void pages.fetchNextPage()}
+            disabled={pages.isFetchingNextPage}
+          >
+            {t("admin.accounts.more")}
           </Button>
         </div>
       )}

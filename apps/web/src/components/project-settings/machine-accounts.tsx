@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
 import { ConfirmedGesture } from "@/components/confirmed-gesture";
@@ -9,9 +13,13 @@ import { DocsLink } from "@/components/docs-link";
 import { Button, Card, Code, ErrorNote, Field, Input } from "@/components/ui";
 import { api } from "@/lib/api";
 import type { ApiToken, ApiTokenCreated, MachineAccount } from "@/lib/types";
+import { useMessages } from "@/lib/i18n";
 
 /** Told when a token is issued, with its secret: the Integrations page puts it in its snippets (S62-11). */
-export type OnIssued = (account: MachineAccount, token: ApiTokenCreated) => void;
+export type OnIssued = (
+  account: MachineAccount,
+  token: ApiTokenCreated,
+) => void;
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
 
@@ -19,14 +27,23 @@ const SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
  * The applications that call the A2A door under their own name (ADR 0131): one account per project,
  * `a2a` tokens that expire, each shown once. An account never decides and survives whoever created it.
  */
-export function MachineAccounts({ slug, onIssued }: { slug: string; onIssued?: OnIssued }) {
+export function MachineAccounts({
+  slug,
+  onIssued,
+}: {
+  slug: string;
+  onIssued?: OnIssued;
+}) {
   const client = useQueryClient();
+  const { t } = useMessages();
   // The server pages the list (ADR 0206): "More" asks for the next page by its cursor.
   const listed = useInfiniteQuery({
     queryKey: ["machine-accounts", slug],
-    queryFn: ({ pageParam }) => api.machineAccounts(slug, { cursor: pageParam, limit: 50 }),
+    queryFn: ({ pageParam }) =>
+      api.machineAccounts(slug, { cursor: pageParam, limit: 50 }),
     initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => (last.meta.has_more ? (last.meta.next_cursor ?? undefined) : undefined),
+    getNextPageParam: (last) =>
+      last.meta.has_more ? (last.meta.next_cursor ?? undefined) : undefined,
   });
   const accounts = listed.data?.pages.flatMap((page) => page.items ?? []) ?? [];
   const [name, setName] = useState("");
@@ -41,14 +58,15 @@ export function MachineAccounts({ slug, onIssued }: { slug: string; onIssued?: O
   });
   const valid = SLUG.test(name);
   return (
-    <Card title="Applications" data-testid="machine-accounts">
+    <Card title={t("project.machine.title")} data-testid="machine-accounts">
       <p className="mb-3 text-sm text-ink-muted">
-        An application starts this project&apos;s workflows over the A2A door
-        under its own name, not a person&apos;s. It never takes a decision, and
-        it keeps working when whoever created it leaves.{" "}
+        {t("project.machine.intro")}{" "}
         {!onIssued && (
-          <Link href={`/p/${slug}/integrations/a2a`} data-testid="machine-accounts-steps">
-            Connect one, step by step
+          <Link
+            href={`/p/${slug}/integrations/a2a`}
+            data-testid="machine-accounts-steps"
+          >
+            {t("project.machine.steps")}
           </Link>
         )}{" "}
         <DocsLink slug="integrate/a2a" />
@@ -60,7 +78,9 @@ export function MachineAccounts({ slug, onIssued }: { slug: string; onIssued?: O
           className="text-sm text-ink-muted"
           data-testid="machine-accounts-none"
         >
-          {listed.data ? "No application yet." : "Reading…"}
+          {listed.data
+            ? t("project.machine.none")
+            : t("project.machine.reading")}
         </p>
       ) : (
         <ul className="space-y-4 text-sm">
@@ -82,14 +102,16 @@ export function MachineAccounts({ slug, onIssued }: { slug: string; onIssued?: O
             disabled={listed.isFetchingNextPage}
             onClick={() => void listed.fetchNextPage()}
           >
-            {listed.isFetchingNextPage ? "Reading…" : "More"}
+            {listed.isFetchingNextPage
+              ? t("project.machine.reading")
+              : t("project.machine.more")}
           </Button>
         </div>
       )}
       <div className="mt-4 flex items-end gap-2">
         <Field
-          label="New application"
-          hint="Lower case letters, digits and hyphens."
+          label={t("project.machine.new")}
+          hint={t("project.machine.newHint")}
           className="min-w-0 flex-1"
         >
           {(props) => (
@@ -104,7 +126,7 @@ export function MachineAccounts({ slug, onIssued }: { slug: string; onIssued?: O
           onClick={() => create.mutate()}
           disabled={!valid || create.isPending}
         >
-          Create
+          {t("project.machine.create")}
         </Button>
       </div>
       {create.error && <ErrorNote>{String(create.error)}</ErrorNote>}
@@ -123,6 +145,7 @@ function AccountLine({
   onChange: () => unknown;
   onIssued?: OnIssued;
 }) {
+  const { t } = useMessages();
   const [issued, setIssued] = useState<string | null>(null);
   const issue = useMutation({
     mutationFn: () =>
@@ -141,27 +164,31 @@ function AccountLine({
         <span>
           <strong>{account.display_name}</strong>{" "}
           <span className="text-xs text-ink-muted">
-            {account.writes_per_day} writes a day
+            {t("project.machine.writesPerDay", {
+              count: account.writes_per_day,
+            })}
           </span>
         </span>
         <span className="flex items-center gap-2">
           <Button onClick={() => issue.mutate()} disabled={issue.isPending}>
-            Issue a token
+            {t("project.machine.issue")}
           </Button>
           <ConfirmedGesture
-            confirmer="Remove the application"
-            question={`Remove ${account.display_name}? Its tokens stop working at once, and its name cannot be used again.`}
+            confirmer={t("project.machine.removeConfirm")}
+            question={t("project.machine.removeQuestion", {
+              name: account.display_name,
+            })}
             action={() => api.removeMachineAccount(slug, account.slug)}
             onDone={() => void onChange()}
           >
-            Remove
+            {t("project.machine.remove")}
           </ConfirmedGesture>
         </span>
       </div>
       {issue.error && <ErrorNote>{String(issue.error)}</ErrorNote>}
       {issued && (
         <p className="mt-1 break-all">
-          Token, shown once:{" "}
+          {t("project.machine.shownOnce")}{" "}
           <Code data-testid={`machine-token-${account.slug}`}>{issued}</Code>
         </p>
       )}
@@ -193,19 +220,23 @@ function TokenLine({
   token: ApiToken;
   onChange: () => unknown;
 }) {
+  const { t } = useMessages();
   return (
     <li className="flex flex-wrap items-center justify-between gap-2">
       <span>
-        {token.name} · expires {token.expires_at?.slice(0, 10) ?? "never"} ·
-        last used {token.last_used_at?.slice(0, 10) ?? "never"}
+        {t("project.machine.tokenLine", {
+          name: token.name,
+          expires: token.expires_at?.slice(0, 10) ?? t("project.machine.never"),
+          used: token.last_used_at?.slice(0, 10) ?? t("project.machine.never"),
+        })}
       </span>
       <ConfirmedGesture
-        confirmer="Revoke the token"
-        question={`Revoke ${token.name}? An application still using it is refused at once.`}
+        confirmer={t("project.machine.revokeConfirm")}
+        question={t("project.machine.revokeQuestion", { name: token.name })}
         action={() => api.revokeMachineToken(slug, account, token.id)}
         onDone={() => void onChange()}
       >
-        Revoke
+        {t("project.machine.revoke")}
       </ConfirmedGesture>
     </li>
   );
