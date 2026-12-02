@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { EffortGauge } from "@/components/effort-gauge";
 import { ImportedBadge } from "@/components/imported-badge";
 import { useQuery } from "@tanstack/react-query";
 import { use, useState } from "react";
@@ -114,6 +115,14 @@ export default function RunPage({ params }: { params: Promise<{ slug: string; id
           <p className="font-mono text-xs text-ink-muted" data-verbatim>
             {run.data.backend} · {run.data.model} · executor {run.data.executor_kind ?? "—"}
           </p>
+          {run.data.configured_effort && (
+            <EffortGauge
+              effort={run.data.configured_effort}
+              label="configured effort"
+              testId="run-effort"
+              className="mt-1 text-xs"
+            />
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <ImportedBadge imported={run.data.imported} />

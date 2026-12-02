@@ -78,7 +78,7 @@ async def guard_against_injection(
     reads it. `ignore`: nothing. It is lexical (`tranibor_core.injection`), and says so: a net for
     the crude cases, not an understanding.
     """
-    if getattr(bundle.policy.sandbox, "prompt_injection", "warn") == "ignore":
+    if getattr(bundle.policy.sandbox, "prompt_injection", "block") == "ignore":
         return
     documents = item.documents or {}
     sources: dict[str, str] = {
@@ -101,7 +101,7 @@ async def guard_sources(bundle: Any, item: Any, run_id: str, stage: str, sources
     from tranibor_core.injection import analyser
     from tranibor_core.injection_classifier import to_suspicions
 
-    mode = getattr(bundle.policy.sandbox, "prompt_injection", "warn")
+    mode = getattr(bundle.policy.sandbox, "prompt_injection", "block")
     if mode == "ignore":
         return
     suspected = analyser(sources)

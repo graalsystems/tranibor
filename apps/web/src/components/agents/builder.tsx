@@ -32,6 +32,8 @@ import { MemoryBindingsEditor } from "./memory-bindings";
 import { describe, effectiveBindings, writesTo, labelOf, type Binding } from "@/lib/memories";
 import { EvalSuiteEditor, TrialBench } from "./trial";
 import { usableModels } from "@/lib/usable-models";
+import { EffortSelect } from "@/components/effort-select";
+import { ModelMark } from "@/components/model-mark";
 import { someOf, usd } from "@/lib/format";
 import { NO_TOOL_LABEL, grantNames, keepBounds, type ToolGrant } from "@/lib/mcp-tools";
 import { WORKSPACE_LABELS, type Workspace } from "@/lib/workspace";
@@ -106,7 +108,7 @@ export function runtimeKind(spec: AgentSpec): RuntimeKind {
 
 /** The spec as the API takes it: empty fields left out, so the project's defaults apply. */
 export function cleanSpec(spec: AgentSpec): AgentSpec {
-  const { runtime: drafted, ...rest } = spec;
+  const { runtime: drafted, effort, ...rest } = spec;
   // A code agent runs as the `code` backend: the API refuses a `backend` beside it.
   const code = drafted?.kind === "code";
   return {
@@ -122,6 +124,8 @@ export function cleanSpec(spec: AgentSpec): AgentSpec {
         }
       : {}),
     instructions: spec.instructions ?? "",
+    // `auto` is what an unset effort means: it stays out of the version, so no digest moves for it.
+    ...(effort && effort !== "auto" ? { effort } : {}),
     model: spec.model || null,
     backend: code ? null : spec.backend || null,
     limits: { max_turns: spec.limits?.max_turns ?? null, max_minutes: spec.limits?.max_minutes ?? null },
@@ -460,6 +464,13 @@ export function AgentBuilder({
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Model" hint="A profile follows the project's mapping; a model is fixed.">
               {(id) => (
+                <div className="flex items-center gap-2" data-testid="builder-model">
+                  {/* A native <option> cannot hold a mark: the chosen model's provider shows beside the select (ADR 0259). */}
+                  <ModelMark
+                    model={spec.model}
+                    provider={(models.data ?? []).find((m) => m.model_name === spec.model)?.provider}
+                    size="md"
+                  />
                 <Select id={id} value={spec.model ?? ""} onChange={(e) => set({ model: e.target.value || null })}>
                   <option value="">The project&apos;s profile</option>
                   <optgroup label="Profiles">
@@ -482,7 +493,11 @@ export function AgentBuilder({
                     <option value={spec.model}>{spec.model} (disabled by the organisation)</option>
                   )}
                 </Select>
+                </div>
               )}
+            </Field>
+            <Field label="Reasoning effort" hint="How hard the model thinks: more is slower and dearer. A workflow step can ask for its own.">
+              {(id) => <EffortSelect id={id} value={spec.effort ?? "auto"} onChange={(effort) => set({ effort: effort === "auto" ? null : effort })} />}
             </Field>
             <Field label="Runtime" hint="A coding agent of the runner, or an agent you wrote in code, shipped as an image your operator named.">
               {(id) => (

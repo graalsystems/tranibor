@@ -38,6 +38,7 @@ class ClaudeCodeBackend(Backend):
     shell_filters: ClassVar[frozenset[str]] = frozenset({"rtk"})
     capabilities: ClassVar[frozenset[str]] = frozenset({"acp", "mcp", "agents_md", "structured_output"})
     model_constraint: ClassVar[tuple[str, ...]] = ("claude", "anthropic")
+    native_effort: ClassVar[bool] = True
 
     def launch_plan(self, stage_input: StageInput, workspace: Path) -> LaunchPlan:
         # `@agentclientprotocol/claude-agent-acp` installs the `claude-agent-acp` binary (#436). The
@@ -115,10 +116,13 @@ class ClaudeCodeBackend(Backend):
             ),
             model.litellm_model,
         )
+        effort = self.effort_of(model)
         return {
             **pinned,
             **self.anthropic_env(model, key),
             "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "16000",
+            # ADR 0255: the run's effort, on the scale Claude Code itself takes (`low` to `max`).
+            **({"CLAUDE_CODE_EFFORT_LEVEL": effort} if effort else {}),
             **CLAUDE_CODE_QUIET_ENV,
         }
 

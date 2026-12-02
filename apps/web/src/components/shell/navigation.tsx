@@ -18,6 +18,7 @@ import {
   Bot,
   Brain,
   Cpu,
+  PlugZap,
   ChevronsUpDown,
   FolderKanban,
   Inbox,
@@ -54,7 +55,7 @@ import { api } from "@/lib/api";
 import { canManageOutposts } from "@/lib/memberships";
 import { hasReleaseTrain } from "@/lib/release-train";
 import { cn } from "@/lib/cn";
-import { HUE_CLASSES, type Hue } from "@/lib/workflow-hue";
+import type { Hue } from "@/lib/workflow-hue";
 import type { BreadcrumbStep } from "@/components/ui";
 import { useSession } from "@/lib/session";
 import type { AdminSection } from "@/lib/types";
@@ -90,8 +91,8 @@ export function isActiveEntry(href: string, pathname: string): boolean {
 
 /**
  * The hue of each family of sections (ADR 0120): what one works in, what one defines, what one
- * configures. It tints the icons of the navigation and the header of every page in the family, so the
- * colour says where one stands before the label does.
+ * configures. It tints the header of every page in the family. It no longer tints the navigation
+ * itself: the tiles carry one accent (ADR 0259).
  */
 export const GROUP_HUES = { work: 1, define: 2, configure: 7 } as const satisfies Record<string, Hue>;
 
@@ -301,6 +302,7 @@ export function adminGroups(
         page("/admin/ask", "What Ask can read", MessageSquareText),
         page("/admin/connectors", "Installed connectors", Plug),
         page("/admin/models", "Models", Cpu),
+        page("/admin/models/providers", "Providers", PlugZap),
         page("/admin/remote-agents", "Remote agents", Bot),
         page("/admin/egress", "Network", Globe),
         ...(can.outposts ? [pages("/admin/outposts", "Outposts", RadioTower)] : []),
@@ -546,10 +548,16 @@ export function NavigationList({
         return (
           <div key={group.title} className={barre ? "mb-3" : "mt-4"}>
             {/* A caption, not a heading: the page carries its only h1 and its sections. */}
-            <p id={titleId} className={cn("px-2 pb-1 text-xs font-medium text-ink-muted", barre && "rail:sr-only")}>
+            <p
+              id={titleId}
+              className={cn(
+                "px-2 pb-1.5 text-[11px] font-medium uppercase tracking-wider text-ink-muted",
+                barre && "rail:sr-only",
+              )}
+            >
               {group.title}
             </p>
-            <ul aria-labelledby={titleId}>
+            <ul aria-labelledby={titleId} className="space-y-0.5">
               {group.entries.map((entry) => {
                 const Icone = entry.icon;
                 const active = entry.active(pathname);
@@ -559,26 +567,34 @@ export function NavigationList({
                       href={entry.href}
                       aria-current={active ? "page" : undefined}
                       title={barre && rail ? entry.label : undefined}
+                      data-nav-row
                       className={cn(
-                        "relative flex items-center rounded no-underline",
+                        "relative flex items-center rounded-[9px] no-underline",
                         barre
-                          ? "h-7 gap-2.5 px-2 text-[13px] pointer-coarse:min-h-11 rail:justify-center rail:px-0"
-                          : "min-h-11 gap-3 px-3 text-sm",
-                        active ? "bg-accent-soft font-medium text-ink" : "text-ink-muted hover:bg-surface-muted hover:text-ink",
+                          ? "h-9 gap-2.5 px-1.5 text-[13.5px] pointer-coarse:min-h-11 rail:justify-center rail:px-0"
+                          : "min-h-11 gap-3 px-2 text-sm",
+                        active
+                          ? "bg-surface-muted font-semibold text-ink"
+                          : "text-ink-muted hover:bg-surface-muted/60 hover:text-ink",
                       )}
                     >
-                      <Icone
-                        aria-hidden
-                        className={cn("size-4 shrink-0", group.hue && HUE_CLASSES[group.hue].ink)}
-                        strokeWidth={1.75}
-                      />
+                      {/* The tile (ADR 0259): neutral, and filled with the accent when the row is the current one. */}
+                      <span
+                        data-nav-tile
+                        className={cn(
+                          "grid size-[26px] shrink-0 place-items-center rounded-[7px] border",
+                          active ? "border-accent bg-accent text-accent-ink" : "border-line bg-surface-muted text-ink-muted",
+                        )}
+                      >
+                        <Icone aria-hidden className="size-[15px]" strokeWidth={1.75} />
+                      </span>
                       <span className={cn(barre && "rail:sr-only")}>{entry.label}</span>
                       {entry.counts && aDecider > 0 && (
                         <Count
                           n={aDecider}
                           className={cn(
                             "ml-auto",
-                            barre && "rail:absolute rail:top-0 rail:right-0.5 rail:min-w-4 rail:px-1 rail:text-[10px]",
+                            barre && "rail:absolute rail:-top-0.5 rail:right-0 rail:ml-0 rail:min-w-4 rail:px-1 rail:text-[10px]",
                           )}
                         />
                       )}

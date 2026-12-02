@@ -287,7 +287,7 @@ export const assistantsApi = {
     const text = query.toString();
     return request<ConversationPage>(`/me/conversations${text ? `?${text}` : ""}`);
   },
-  /** Renames and/or pins one's own discussion (S63-55). */
+  /** Renames, pins and/or sets the reasoning effort of one's own discussion (S63-55, ADR 0255; effort null: the agent version's). */
   updateConversation: (id: string, change: ConversationUpdate) =>
     request<Conversation>(`/me/conversations/${enc(id)}`, { method: "PATCH", body: JSON.stringify(change) }),
   conversation: (id: string) => request<Conversation>(`/me/conversations/${enc(id)}`),

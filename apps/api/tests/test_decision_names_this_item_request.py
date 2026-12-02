@@ -27,6 +27,7 @@ EXPECTED_RUN_WRITES: set[tuple[str, str]] = {
     ("POST", "/runs/{id}/knowledge/search"),
     ("POST", "/runs/{id}/memory/search"),
     ("POST", "/runs/{id}/network/decisions"),
+    ("POST", "/runs/{id}/capability"),
     ("POST", "/runs/{id}/question"),
     ("POST", "/runs/{id}/result"),
     ("POST", "/runs/{id}/scope-change"),

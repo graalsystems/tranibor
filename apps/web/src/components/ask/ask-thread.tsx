@@ -3,10 +3,12 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { EffortSelect } from "@/components/effort-select";
 import { MarkdownView } from "@/components/markdown-view";
 import { Badge, Card, ErrorNote } from "@/components/ui";
 import { citationsOf, connectLinksOf, connectLinksOfSteps } from "@/lib/assistants";
 import { assistantsApi, type Conversation, type ConversationMessage } from "@/lib/assistants-api";
+import { effortOf } from "@/lib/effort";
 import { useMessages } from "@/lib/i18n";
 import { hasReport, isResearchProposal } from "@/lib/research";
 import { Composer } from "./composer";
@@ -92,15 +94,26 @@ export function AskThread({
 }) {
   const { t } = useMessages();
   const turn = useTurn(id, { detach });
+  const client = useQueryClient();
   const ticket = useFocusTicket(conversation);
   const [editing, setEditing] = useState(false);
-  const client = useQueryClient();
   const [research, setResearch] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   // Shared with ConversationView (same key): the research the model proposes is offered here, so the side
   // panel shows the one-click card too.
   const actions = useQuery({ queryKey: ["conversation-actions", id], queryFn: () => assistantsApi.conversationActions(id) });
   const suggested = (actions.data?.items ?? []).filter((a) => a.status === "proposed" && isResearchProposal(a));
+  const [effortError, setEffortError] = useState<string | null>(null);
+  // The choice is kept on the conversation (ADR 0255): every turn after reads it, from any tab.
+  async function chooseEffort(effort: ReturnType<typeof effortOf>) {
+    setEffortError(null);
+    try {
+      await assistantsApi.updateConversation(id, { effort });
+      await client.invalidateQueries({ queryKey: ["conversation", id] });
+    } catch (cause) {
+      setEffortError(cause instanceof Error ? cause.message : t("ask.turnFailed"));
+    }
+  }
   const messages = conversation?.messages ?? [];
   // The notice a finished research posted carries its report (the API reads the quoted text onto it): it is
   // neither a question nor an answer.
@@ -231,6 +244,19 @@ export function AskThread({
       {startError && <ErrorNote>{startError}</ErrorNote>}
       <div ref={end} />
       {idle && <PrepareAnswer onPrepare={prepare} />}
+      <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+        <span>{t("ask.effort")}</span>
+        <div className="w-44">
+          <EffortSelect
+            label={t("ask.effort")}
+            value={effortOf(conversation?.effort)}
+            inherit={t("ask.effortAgents")}
+            disabled={!idle}
+            onChange={(effort) => void chooseEffort(effort)}
+          />
+        </div>
+        {effortError && <span className="text-danger">{effortError}</span>}
+      </div>
       <Composer
         sticky
         files={{ conversation: id, ticket }}
