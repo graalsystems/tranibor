@@ -41,6 +41,28 @@ def test_claude_code_sub_agents_are_nodes_with_their_own_calls() -> None:
     assert (second.status, second.ended_at, second.tool_calls) == ("running", None, 0)
 
 
+def test_claude_code_rule_on_a_journal_recorded_from_a_live_run() -> None:
+    """S67-12 finish: the claude-code rule, read from a RECORDED run that delegated once (the adapter's own
+    shapes, not our reading of its source): the `Agent` call is a sub-agent, its own Bash call carries the
+    parent id and hangs under it, and the run's three calls of its own stay the root's."""
+    events = _events("claude-code-recorded.json", recorded=True)
+    updates = [e["payload"]["update"] for e in events if e["type"] == "session/update"]
+    delegating = next(
+        u
+        for u in updates
+        if u["sessionUpdate"] == "tool_call" and u["_meta"]["claudeCode"]["toolName"] == "Agent"
+    )
+    own = [u for u in updates if u.get("_meta", {}).get("claudeCode", {}).get("parentToolUseId")]
+    # What the rule is read from: the real adapter stamps the parent id on the sub-agent's own updates.
+    assert own and {u["_meta"]["claudeCode"]["parentToolUseId"] for u in own} == {delegating["toolCallId"]}
+    nodes = agent_nodes("claude-code", events, root_id="run-1")
+    assert [(n.id, n.parent_id, n.kind, n.tool, n.status, n.tool_calls) for n in nodes] == [
+        ("run-1", None, "agent", None, "running", 3),
+        (delegating["toolCallId"], "run-1", "subagent", "Agent", "completed", 1),
+    ]
+    assert nodes[1].started_at and nodes[1].ended_at
+
+
 def test_opencode_gives_a_flat_list_and_no_sub_agent() -> None:
     """On a journal RECORDED from a live opencode run that delegated (S67-12 finish): the `task` call is
     there, the sub-agent's own calls are not, and the platform's `/runs/{id}/agents` said 6 calls."""

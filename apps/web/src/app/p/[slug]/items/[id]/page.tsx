@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { DiscussionsAbout } from "@/components/ask/discussions-about";
 import { ImportedBadge } from "@/components/imported-badge";
 import {
   useInfiniteQuery,
@@ -647,6 +648,8 @@ export default function WorkItemPage({
           />
         </Card>
       )}
+
+      <DiscussionsAbout focus={{ kind: "work_item", ref: id }} />
 
       <Card
         id="artifacts"
