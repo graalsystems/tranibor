@@ -153,7 +153,7 @@ and what was spent today (`—` when the platform cannot say, never a false zero
 
 | Tab | Shows |
 | --- | --- |
-| 1 Conversation | The conversation, and the composer (`›`, the cost of the turn at its right) |
+| 1 Conversation | The discussion about what you opened in Projects (a project, a work item, else everything): the platform picks the assistant, and the latest open discussion about the same thing is reused. What the assistant did is dim lines above its answer, the sources it numbered `[1]` below it. The composer (`›`) shows the cost of the turn at its right |
 | 2 Activity | The live tree: projects, work items, runs; what ended in the last hour |
 | 3 Projects | Every project you can read, including those with no activity: running, waiting for you, spend this month. Enter opens a project's work items, Enter again an item's runs, Enter again a run's plan and steps; Backspace or Esc goes back up. Amounts are in the organisation's currency. |
 | 4 Decisions | What waits for you, grouped by project, with its count in the tab |
@@ -178,7 +178,7 @@ activity` prints the same words.
 | `x`, in the tree | Stops the run or work item under the cursor, **after asking why** |
 | `r`, in the tree | Relaunches the failed, cancelled or timed-out run (or the work item whose last run ended so) under the cursor: replays its stage, **after asking why** |
 | Esc | Cancels the turn being answered; the platform books what it spent |
-| Ctrl-O, Ctrl-N, Ctrl-A | Switches conversation, starts a new one, switches assistant |
+| Ctrl-O, Ctrl-N, Ctrl-A | Opens the list of your discussions (Enter opens one whole, `q` or Esc closes the list), starts a new one, names the assistant (optional) |
 | F2, or Enter or `d` on a decision | Opens a decision (see [Decide](#decide)) |
 | Ctrl-K | Opens the [palette](#the-palette) |
 | Ctrl-Q | Quits |
