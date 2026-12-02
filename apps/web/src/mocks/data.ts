@@ -29,6 +29,7 @@ import type {
   AgentEvalCase,
   AgentEvalResult,
   AgentAccess,
+  CapabilityAsked,
   AgentSpec,
   AgentTrialCreate,
   ConnectorType,
@@ -107,9 +108,11 @@ import type {
   WorkflowAdopt,
   WorkflowCatalogueEntry,
 } from "@/lib/types";
+import { parseRule, type PermissionsIn, ruleText } from "@/lib/permission-rules";
 import { readSandboxNetwork } from "@/lib/policy-network";
 import { journeyInProgress, journeyFinished, journeyOf } from "./journey";
 import { egressApi } from "./egress";
+import { providersApi } from "./providers";
 import { MOCK_INSTALLATIONS, activityApi } from "./activity";
 import { peopleOps, peopleOpsApi, peopleOpsFixtures } from "./joiners-leavers";
 import mcpCatalogueFile from "./mcp-catalogue.json";
@@ -584,6 +587,8 @@ function run(id: string, role: string, status: string, cost: number, summary: st
     allowed_paths: ["src/orders/**", "tests/orders/**"],
     // Who it runs as and what it may call (ADR 0107): resolved by the API, never a secret.
     agent_slug: "developer",
+    configured_effort: "high",
+    effort: "high",
     agent_version: 3,
     initiated_by: "person:augustin@northwind.dev",
     tool_connectors: [{ name: "atlassian", type: "mcp", auth_scheme: "basic", account: "svc-tranibor@northwind.dev" }],
@@ -3193,8 +3198,66 @@ const mockForgeInstances = [
 ] as const;
 
 let mockCeiling: { ceiling: Record<string, unknown> | null; updated_by?: string; updated_at?: string } = {
-  ceiling: { budgets: { ticket_usd: { M: 20 } }, network: { allow_domains: null, deny_domains: [], per_host_per_minute: 60 } },
+  ceiling: {
+    budgets: { ticket_usd: { M: 20 } },
+    network: { allow_domains: null, deny_domains: [], per_host_per_minute: 60 },
+    permissions: { deny: ["egress(*.evil.example)", "mcp:*/delete_*"] },
+    content: { secrets: "mask" },
+  },
 };
+
+/** What the project's mock policy writes under `permissions:` (S91-25). */
+const MOCK_PROJECT_PERMISSIONS: PermissionsIn = {
+  deny: ["shell(terraform apply*)", "read(secrets/**)"],
+  ask: ["connector:argocd.sync(application=*-prod)", "mcp:github/create_*"],
+  allow: ["mcp:github/get_*"],
+};
+
+function globRegExp(glob: string): RegExp {
+  return new RegExp(`^${glob.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*+/g, ".*")}$`);
+}
+
+/** The demo's decision function: the same grammar and precedence as the API's, enough to try a call. */
+function mockTryCall(call: { kind: string; target?: string; name?: string; arguments?: Record<string, unknown> | null }) {
+  const levels: Array<["ceiling" | "project", PermissionsIn]> = [
+    ["ceiling", mockCeiling.ceiling?.permissions as PermissionsIn],
+    ["project", MOCK_PROJECT_PERMISSIONS],
+  ];
+  const matches = (rule: string): boolean => {
+    const r = parseRule(rule);
+    if (!r || r.kind !== call.kind) return false;
+    if (r.kind === "mcp") return globRegExp(r.target).test(call.target ?? "") && globRegExp(r.name).test(call.name ?? "");
+    if (r.kind === "connector") {
+      return (
+        globRegExp(r.target).test(call.target ?? "") &&
+        globRegExp(r.name).test(call.name ?? "") &&
+        r.conditions.every((c) => globRegExp(c.pattern).test(String(call.arguments?.[c.argument] ?? "")) !== c.negated)
+      );
+    }
+    return globRegExp(r.target).test(call.target ?? "");
+  };
+  const trail: Array<{ level: "ceiling" | "project"; effect: "allow" | "ask" | "deny"; rule: string | null }> = [];
+  for (const [level, block] of levels) {
+    let verdict: { effect: "allow" | "ask" | "deny"; rule: string | null } = { effect: block?.default ?? "allow", rule: null };
+    for (const effect of ["deny", "ask", "allow"] as const) {
+      const hit = (block?.[effect] ?? []).map(ruleText).find(matches);
+      if (hit) {
+        verdict = { effect, rule: hit };
+        break;
+      }
+    }
+    trail.push({ level, ...verdict });
+  }
+  const order = { deny: 0, ask: 1, allow: 2 };
+  const decided = trail.reduce((a, b) => (order[b.effect] < order[a.effect] ? b : a));
+  const sentence =
+    decided.effect === "allow"
+      ? decided.rule
+        ? `Allowed by ${decided.rule} (${decided.level}).`
+        : "Allowed: no rule says otherwise."
+      : `${decided.effect === "deny" ? "Refused" : "A person must approve it"}${decided.rule ? ` by ${decided.rule}` : " by a default"} (${decided.level}).`;
+  return { effect: decided.effect, rule: decided.rule, level: decided.rule ? decided.level : null, source: decided.rule ? "rule" : "default", trail, sentence };
+}
 
 /** The organisation's outbound proxy (ADR 0087), kept for the time of the page; the password is never stored here, as in the API. */
 let mockOutboundProxy: OutboundProxyState = { proxy: null, updated_by: null, updated_at: null };
@@ -3314,6 +3377,25 @@ const mockOrg: { slug: string; name: string; role: string; currency: string } = 
 };
 
 /** The demo project's policy, kept for the time of the page: the network card and the Policy editor write it (S41-22). */
+/** What the demo agent asked for (S91-24): one granted, one refused, one waiting, one text that must stay text. */
+const mockAsked: CapabilityAsked[] = [
+  {
+    kind: "host", name: "api.stripe.com", status: "granted", runs: 3, can_propose: true, proposed_version: null,
+    reason: "Reconcile the refund the customer asked about.", refused_reason: null, decided_by: "marie@northwind.test",
+    first_asked: iso(6 * 1440), last_asked: iso(1440), pending_request_id: null,
+  },
+  {
+    kind: "tool", name: "jira_comment", status: "refused", runs: 1, can_propose: false, proposed_version: null,
+    reason: "I would like to comment <b>on the ticket</b> directly.", refused_reason: "Comments go through the reviewer.", decided_by: "marie@northwind.test",
+    first_asked: iso(3 * 1440), last_asked: iso(3 * 1440), pending_request_id: null,
+  },
+  {
+    kind: "operation", name: "connector:entra.disable_account", status: "pending", runs: 1, can_propose: false, proposed_version: null,
+    reason: "The leaver's account must be closed today.", refused_reason: null, decided_by: null,
+    first_asked: iso(60), last_asked: iso(60), pending_request_id: "req-92",
+  },
+];
+
 let mockPolicyYaml = [
   "budgets:",
   "  per_ticket_usd: 25",
@@ -3332,6 +3414,15 @@ let mockPolicyYaml = [
   "      - registry.npmjs.org",
   "    deny_domains: []",
   "    builtin_web_tools: allow",
+  "permissions:",
+  "  deny:",
+  '    - "shell(terraform apply*)"',
+  '    - "read(secrets/**)"',
+  "  ask:",
+  '    - "connector:argocd.sync(application=*-prod)"',
+  '    - "mcp:github/create_*"',
+  "  allow:",
+  '    - "mcp:github/get_*"',
   "",
 ].join("\n");
 
@@ -3495,6 +3586,26 @@ const mockTriggerAck = {
 /** A version that closes its catalogue and web, and leaves its model, extensions and memories to the project. */
 function agentAccessFixture(agent: string, project: string): AgentAccess {
   return {
+    guardrails: {
+      rules: [
+        { effect: "deny", rule: "egress(*.evil.example)", level: "ceiling", source: "rule", locked: true },
+        { effect: "deny", rule: "mcp:*/delete_*", level: "ceiling", source: "rule", locked: true },
+        { effect: "deny", rule: "shell(terraform apply*)", level: "project", source: "rule", locked: false },
+        { effect: "ask", rule: "connector:argocd.sync(application=*-prod)", level: "project", source: "rule", locked: false },
+        { effect: "ask", rule: "mcp:*/search_company", level: "agent", source: "rule", locked: false },
+        { effect: "allow", rule: "mcp:github/get_*", level: "project", source: "rule", locked: false },
+        { effect: "deny", rule: "write(secrets/**)", level: "project", source: "legacy", locked: false },
+      ],
+      defaults: [],
+      content: [
+        { name: "prompt injection", value: "warn", level: "platform", locked: false },
+        { name: "secrets", value: "mask", level: "ceiling", locked: true },
+      ],
+      limits: [
+        { name: "tool calls per run", value: "200", level: "platform" },
+        { name: "budget per ticket (size M)", value: "$20", level: "ceiling", locked: true },
+      ],
+    },
     agent,
     version: 1,
     project,
@@ -3703,6 +3814,9 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     }
     return structuredClone(mockCeiling) as T;
   }
+  if (method === "POST" && /^\/orgs\/[^/]+\/permissions\/try$/.test(bare)) {
+    return mockTryCall((body as { call: Parameters<typeof mockTryCall>[0] }).call) as T;
+  }
   if (method === "GET" && /^\/projects\/[^/]+\/network$/.test(bare)) return mockProjectNetwork() as T;
   if (method === "PUT" && /^\/projects\/[^/]+\/policy$/.test(bare)) mockPolicyYaml = (body as { yaml: string }).yaml;
   if (method === "GET" && /^\/orgs\/[^/]+\/network-activity$/.test(bare)) return structuredClone(mockNetworkActivity) as T;
@@ -3714,6 +3828,9 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   if (social !== undefined) return structuredClone(social) as T;
   const network = egressApi(method, path.split("?")[0] ?? path, body);
   if (network !== undefined) return network as T;
+  // The model providers of the organisation and of the platform (S91-23, ADR 0258).
+  const providers = providersApi(method, path.split("?")[0] ?? path, body);
+  if (providers !== undefined) return providers as T;
   // What is running, and stopping it (S64-06): the list, a run's cancel, an agent's stop.
   const activity = activityApi(method, path, body);
   if (activity !== undefined) return activity as T;
@@ -4135,6 +4252,34 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
       token: { id: "tok-catalogue", name: foundEntry.display_name, created_at: iso(0), scopes: [lecture ? "mcp:read" : "mcp:write"], token: "chg_demo_shown_once" },
       oauth_client_id: null,
     } as T;
+  }
+  // What the agent asked for through `request_capability`, and "Add it to the agent" (S91-24, ADR 0256).
+  const askedRoute = /^\/orgs\/[^/]+\/agents\/([^/]+)\/capability-requests(\/propose)?$/.exec(chemin ?? "");
+  if (askedRoute) {
+    const agent = agents.find((a) => a.slug === askedRoute[1]) ?? agents[0]!;
+    if (method === "GET") return { items: structuredClone(mockAsked) } as T;
+    const body = JSON.parse(String(init.body ?? "{}")) as { kind: string; name: string };
+    const target = mockAsked.find((c) => c.kind === body.kind && c.name === body.name);
+    if (!target || target.status !== "granted") throw new ApiError(422, { detail: "no run of this agent was granted this capability: there is nothing to add" });
+    if (target.proposed_version != null) throw new ApiError(409, { detail: "this capability is already proposed for the agent", code: "already_proposed" });
+    const latest = agent.versions?.find((v) => v.version === agent.latest_version);
+    const spec = structuredClone(latest?.spec ?? {}) as AgentSpec;
+    if (body.kind === "host") spec.network = { ...(spec.network ?? {}), domains: [...(spec.network?.domains ?? []), body.name] };
+    touchAgent(agent);
+    const version = {
+      version: agent.latest_version + 1,
+      spec,
+      checksum: `sha256:${agent.latest_version + 1}`.padEnd(40, "0"),
+      created_by: me.email,
+      created_at: iso(0),
+      message: `proposed by run run-7f3a on request req-91: ${target.reason ?? ""}`,
+      restored_from: null,
+    };
+    agent.latest_version = version.version;
+    agent.versions = [version, ...(agent.versions ?? [])];
+    target.proposed_version = version.version;
+    target.can_propose = false;
+    return { ...structuredClone(version), channels: [] } as T;
   }
   // Publish with a message, from a base; restore as a new version (S40-12). The same refusals as the API.
   const versionsEcrit = /^\/orgs\/[^/]+\/agents\/([^/]+)\/versions\/(?:publish|(\d+)\/restore)$/.exec(chemin ?? "");
@@ -4791,6 +4936,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
           metadata: { name: "solo", version: 1 },
           budgets: { per_ticket_usd: 25 },
           delivery: { release_train: { prod: { mode: "train" }, staging: { mode: "train" } } },
+          permissions: MOCK_PROJECT_PERMISSIONS,
         },
         is_active: true,
       },

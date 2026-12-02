@@ -66,6 +66,7 @@ from ..services.artifacts import (
     revision,
     to_contract,
 )
+from ..services.capabilities import GRANTED, REFUSED, grant
 from ..services.decision_drafts import compared, may_answer
 from ..services.handed_files import (
     ENVELOPE,
@@ -466,6 +467,9 @@ async def post_decision(
     )
 
     is_task = request_row.kind == HumanRequestKind.TASK.value
+    is_capability = request_row.kind == HumanRequestKind.CAPABILITY.value
+    if is_capability and body.kind not in {"approve", "reject"}:
+        raise unprocessable("a capability request is approved or rejected (`approve`, `reject`)")
     if body.kind == "complete" and not is_task:
         raise unprocessable("only a task is completed (`complete`); here: approve, reject or answer")
     if is_task and body.kind not in {"complete", "reject"}:
@@ -485,7 +489,7 @@ async def post_decision(
     }
     decision = HumanDecision(
         request_id=request_row.id,
-        kind=HumanRequestKind.TASK if is_task else kind_map[body.kind],
+        kind=_decided_kind(request_row, is_task, kind_map[body.kind]),
         approved=body.kind in {"approve", "scope_change", "complete"} if body.kind != "reject" else False,
         answer=body.answer,
         granted_paths=body.granted_paths,
@@ -503,7 +507,10 @@ async def post_decision(
     # and audited, and passed to nothing — no interpreter is signalled, so no agent runs and nothing is
     # written outside the platform. The column is the import's alone to set; a payload is not trusted.
     imported = {"imported": True} if item.imported else {}
-    if not item.imported:
+    if is_capability:
+        # No stage waits on it: the run went on, told `pending`. The approval is a grant for that run.
+        await _decide_capability(session, principal, project, request_row, decision)
+    elif not item.imported:
         try:
             await deliver_decision(project.slug, item.tracker_key, decision)
         except InterpreterNotRunningError as gone:
@@ -837,3 +844,34 @@ async def post_action(id: str, body: WorkItemAction, session: Db, principal: Me)
         reason=body.reason,
     )
     return {"status": "accepted", "action": body.action}
+
+
+def _decided_kind(request_row: HumanRequest, is_task: bool, mapped: HumanRequestKind) -> HumanRequestKind:
+    if is_task:
+        return HumanRequestKind.TASK
+    return HumanRequestKind.CAPABILITY if request_row.kind == HumanRequestKind.CAPABILITY.value else mapped
+
+
+async def _decide_capability(
+    session: Any,
+    principal: Any,
+    project: Project,
+    request_row: HumanRequest,
+    decision: HumanDecision,
+) -> None:
+    """A person's answer to a capability request: a grant for the run, or a refusal; audited either way."""
+    payload = request_row.payload or {}
+    if decision.approved:
+        await grant(session, request_row, project, principal.email)
+    await record(
+        session,
+        principal,
+        GRANTED if decision.approved else REFUSED,
+        org_id=project.org_id,
+        target_type="run",
+        target_id=payload.get("run_id"),
+        kind=payload.get("kind"),
+        name=payload.get("name"),
+        request_id=request_row.id,
+        **({"reason": decision.reason} if decision.reason else {}),
+    )

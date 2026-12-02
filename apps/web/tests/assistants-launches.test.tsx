@@ -119,26 +119,38 @@ describe("a launch in a conversation", () => {
     mocks.conversation.mockResolvedValue({ id: "c1", title: "Reviews", agent: "analyst", turns: 1, messages: [] });
   });
 
-  it("is a card to confirm, which says the work is filed in the person's name", async () => {
-    mocks.conversationActions.mockResolvedValue({ items: [proposed] });
+  it("is a card to confirm, in plain words from the server's preview, with no tool name", async () => {
+    const withPreview = {
+      ...proposed,
+      preview: {
+        title: "Start Review in Reviews",
+        lines: [{ label: "Title", value: "Review of growth" }],
+        form: null,
+        warnings: [],
+        restricted: false,
+      },
+    };
+    mocks.conversationActions.mockResolvedValue({ items: [withPreview] });
     mocks.confirmAction.mockResolvedValue({});
     wrap(<ConversationView id="c1" />);
-    expect(await screen.findByText("I would like to start a piece of work")).toBeInTheDocument();
-    expect(screen.getByText("review · reviews")).toBeInTheDocument();
-    expect(screen.getByText(/the work item is filed in your name/)).toBeInTheDocument();
+    expect(await screen.findByText("Start Review in Reviews")).toBeInTheDocument();
+    expect(screen.getByText("Review of growth")).toBeInTheDocument();
+    expect(screen.queryByText(/portfolio_review/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
-    await waitFor(() => expect(mocks.confirmAction).toHaveBeenCalledWith("c1", "a1"));
+    await waitFor(() => expect(mocks.confirmAction).toHaveBeenCalledWith("c1", "a1", undefined));
   });
 
-  it("links the work item once it is started", async () => {
+  it("shows the receipt with a link once it is started", async () => {
     const executed = {
       ...proposed,
       status: "executed",
       result: { project: "reviews", workflow: "review", work_item_id: "w1", work_item_key: "REV-7" },
+      receipt: { text: "Created REV-7", href: "/p/reviews/items/w1" },
     };
     mocks.conversationActions.mockResolvedValue({ items: [executed] });
     wrap(<ConversationView id="c1" />);
-    expect(await screen.findByRole("link", { name: "REV-7" })).toHaveAttribute("href", "/p/reviews/items/w1");
-    expect(screen.queryByText("I would like to start a piece of work")).not.toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Open" })).toHaveAttribute("href", "/p/reviews/items/w1");
+    expect(screen.getByText(/Created REV-7/)).toBeInTheDocument();
+    expect(screen.queryByTestId("proposal-card")).not.toBeInTheDocument();
   });
 });

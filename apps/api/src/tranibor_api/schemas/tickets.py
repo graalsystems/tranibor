@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import ConfigDict, Field
-from tranibor_contracts import Artifact, StageResult
+from tranibor_contracts import Artifact, Effort, StageResult
 
 from .base import Dto, PageMeta
 
@@ -453,6 +453,12 @@ class RunDto(RunSummary):
     agent_slug: str | None = None
     agent_version: int | None = None
     initiated_by: str | None = None
+    #: The effort the agent version is configured with (ADR 0255, S91-21), read when the run is shown.
+    #: The step's own effort is not kept on the run, so this is the version's, not always what ran.
+    configured_effort: Effort | None = None
+    #: The effort the run was applied with (S91-24): what the model resolution decided, `auto` for a model
+    #: that cannot reason. Null for a run that began before it was recorded.
+    effort: Effort | None = None
     tool_connectors: list[ToolConnector] = Field(default_factory=list)
 
 

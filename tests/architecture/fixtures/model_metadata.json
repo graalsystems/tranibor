@@ -1380,6 +1380,13 @@
     "type": "String(length=36)"
    },
    {
+    "name": "effort",
+    "type": "String(length=8)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
     "default": null,
     "name": "title",
     "nullable": true,
@@ -8859,6 +8866,13 @@
     "type": "String(length=200)"
    },
    {
+    "name": "provider_name",
+    "type": "String(length=40)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
     "default": "''",
     "name": "display_name",
     "nullable": false,
@@ -9010,6 +9024,13 @@
     "ix_model_catalogue_org_id",
     [
      "model_catalogue.org_id"
+    ],
+    false
+   ],
+   [
+    "ix_model_catalogue_provider_name",
+    [
+     "model_catalogue.provider_name"
     ],
     false
    ]
@@ -11919,6 +11940,13 @@
     "nullable": true,
     "server_default": null,
     "type": "String(length=200)"
+   },
+   {
+    "name": "effort",
+    "type": "String(length=8)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
    },
    {
     "default": null,
@@ -15718,6 +15746,334 @@
     "ix_temporal_data_keys_org_id",
     [
      "temporal_data_keys.org_id"
+    ],
+    false
+   ]
+  ]
+ },
+ "model_providers": {
+  "columns": [
+   {
+    "name": "org_id",
+    "type": "String(length=36)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "name",
+    "type": "String(length=40)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "kind",
+    "type": "String(length=32)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "display_name",
+    "type": "String(length=80)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "base_url",
+    "type": "String(length=2048)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "enabled",
+    "type": "Boolean()",
+    "nullable": false,
+    "default": "True",
+    "server_default": null
+   },
+   {
+    "name": "egress_host",
+    "type": "String(length=255)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "capabilities",
+    "type": "Json()",
+    "nullable": false,
+    "default": "<function list>",
+    "server_default": null
+   },
+   {
+    "name": "test_status",
+    "type": "String(length=16)",
+    "nullable": false,
+    "default": "'untested'",
+    "server_default": null
+   },
+   {
+    "name": "last_error",
+    "type": "Text()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "last_tested_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "ciphertext",
+    "type": "LargeBinary()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "nonce",
+    "type": "LargeBinary()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "wrapped_dek",
+    "type": "LargeBinary()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "dek_nonce",
+    "type": "LargeBinary()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "kek_id",
+    "type": "String(length=32)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "key_version",
+    "type": "Integer()",
+    "nullable": false,
+    "default": "0",
+    "server_default": null
+   },
+   {
+    "name": "key_set_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "key_set_by",
+    "type": "String(length=200)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "created_by",
+    "type": "String(length=200)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": "<function uuid7>",
+    "server_default": null
+   },
+   {
+    "name": "created_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   },
+   {
+    "name": "updated_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   }
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "foreign_keys": [
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_model_providers_org_id_organizations"
+   ]
+  ],
+  "uniques": [
+   [
+    "uq_model_providers_org_name",
+    [
+     "org_id",
+     "name"
+    ]
+   ]
+  ],
+  "checks": [],
+  "indexes": [
+   [
+    "ix_model_providers_org_id",
+    [
+     "model_providers.org_id"
+    ],
+    false
+   ],
+   [
+    "uq_model_providers_platform_name",
+    [
+     "model_providers.name"
+    ],
+    true
+   ]
+  ]
+ },
+ "run_capability_grants": {
+  "columns": [
+   {
+    "name": "run_id",
+    "type": "String(length=128)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "project_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "kind",
+    "type": "String(length=16)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "name",
+    "type": "String(length=300)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "arguments",
+    "type": "Json()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "request_id",
+    "type": "String(length=36)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "granted_by",
+    "type": "String(length=200)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "granted_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": null
+   },
+   {
+    "name": "id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": "<function uuid7>",
+    "server_default": null
+   }
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "foreign_keys": [
+   [
+    [
+     "project_id"
+    ],
+    [
+     "projects.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_run_capability_grants_project_id_projects"
+   ],
+   [
+    [
+     "run_id"
+    ],
+    [
+     "runs.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_run_capability_grants_run_id_runs"
+   ]
+  ],
+  "uniques": [
+   [
+    "uq_run_capability_grants_run_capability",
+    [
+     "run_id",
+     "kind",
+     "name"
+    ]
+   ]
+  ],
+  "checks": [],
+  "indexes": [
+   [
+    "ix_run_capability_grants_project_id",
+    [
+     "run_capability_grants.project_id"
+    ],
+    false
+   ],
+   [
+    "ix_run_capability_grants_run_id",
+    [
+     "run_capability_grants.run_id"
     ],
     false
    ]

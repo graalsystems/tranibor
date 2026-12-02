@@ -227,3 +227,69 @@ def test_the_openrouter_kind_builds_the_openrouter_adapter() -> None:
 
     row = ModelProviderRow(name="or", kind="openrouter", base_url=None)
     assert isinstance(model_providers.build_gateway(row, KEY_1), OpenRouterGateway)
+
+
+CATALOGUE = "/api/v1/orgs/northwind/models"
+
+
+async def _serve(client: AsyncClient, model: str, provider: str) -> None:
+    added = await client.post(CATALOGUE, json={"model_name": model, "provider_name": provider})
+    assert added.status_code == 201, added.text
+    assert added.json()["provider_name"] == provider
+
+
+async def test_a_provider_that_serves_models_cannot_be_deleted(client: AsyncClient, admin: str) -> None:
+    await _declare(client, ORG, _litellm("gateway-eu"))
+    assert (await client.get(f"{ORG}/gateway-eu")).json()["model_count"] == 0
+    await _serve(client, "gpt-x", "gateway-eu")
+    await _serve(client, "claude-y", "gateway-eu")
+    assert (await client.get(f"{ORG}/gateway-eu")).json()["model_count"] == 2
+    assert [p["model_count"] for p in (await client.get(ORG)).json()["items"]] == [2]
+    refused = await client.delete(f"{ORG}/gateway-eu")
+    assert refused.status_code == 409
+    body = refused.json()
+    assert body["code"] == "provider_in_use" and body["entries"] == ["claude-y", "gpt-x"]
+    assert (await client.get(f"{ORG}/gateway-eu")).status_code == 200
+
+
+async def test_a_catalogue_entry_cannot_name_an_unknown_provider(client: AsyncClient, admin: str) -> None:
+    refused = await client.post(CATALOGUE, json={"model_name": "m1", "provider_name": "nowhere"})
+    assert refused.status_code == 422
+
+
+async def test_a_model_runs_through_its_provider_and_never_falls_to_another(
+    client: AsyncClient, admin: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sqlalchemy import select
+    from tranibor_api.db.models import ModelCatalogueRow, ModelProviderRow
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.errors import ApiError
+    from tranibor_api.services import agent_sessions, model_providers
+
+    await _declare(client, ORG, _litellm("gateway-eu"))
+    await _declare(client, ORG, {"name": "openrouter", "kind": "openrouter"})
+    await _serve(client, "gpt-x", "gateway-eu")
+    await _serve(client, "plain", "openrouter")
+    await client.post(CATALOGUE, json={"model_name": "legacy"})
+    await client.put(f"{ORG}/openrouter/key", json={"value": KEY_1})
+    keys: list[str] = []
+    monkeypatch.setattr(model_providers, "build_gateway", lambda row, key: keys.append(key) or object())
+    agent_sessions._OVERRIDES.pop("gateway", None)
+    monkeypatch.setattr(agent_sessions, "fakes_enabled", lambda: False)
+    async with session_scope(orgs="*") as db:
+        org_id = (await db.execute(select(ModelCatalogueRow.org_id))).scalars().first()
+        assert org_id is not None
+        await agent_sessions.session_gateway(db, org_id, "plain")
+        assert keys == [KEY_1]
+        with pytest.raises(ApiError) as refused:
+            await agent_sessions.session_gateway(db, org_id, "gpt-x")
+        assert "has no key" in refused.value.detail
+        row = (
+            await db.execute(select(ModelProviderRow).where(ModelProviderRow.name == "openrouter"))
+        ).scalar_one()
+        row.enabled = False
+        with pytest.raises(ApiError) as refused:
+            await agent_sessions.session_gateway(db, org_id, "plain")
+        assert "is disabled" in refused.value.detail
+        # A closing key is revoked where it was minted, even when the provider is off.
+        await agent_sessions.session_gateway(db, org_id, "plain", settling=True)
