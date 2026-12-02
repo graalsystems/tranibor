@@ -202,6 +202,10 @@ async def run_test(row: ModelProviderRow) -> ModelProviderTest:
     result: ModelProviderTest
     if key is None:
         result = ModelProviderTest(ok=False, capabilities=[], error="no key is set")
+    elif row.kind == "openrouter":
+        result = ModelProviderTest(
+            ok=False, capabilities=[], error="the OpenRouter adapter is not available in this version"
+        )
     else:
         gateway = build_gateway(row, key)
         started = time.monotonic()
