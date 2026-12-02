@@ -5,7 +5,7 @@
 `medium`, `high` or `max`, set by the person for this conversation only and read by every turn after.
 
 Revision ID: 8a4f2c6d1e97
-Revises: 5a9c2e7d4b18
+Revises: 7c1d3e5f9a24
 Create Date: 2026-12-02 16:00:00+00:00
 """
 
@@ -17,7 +17,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "8a4f2c6d1e97"
-down_revision: str | None = "5a9c2e7d4b18"
+down_revision: str | None = "7c1d3e5f9a24"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

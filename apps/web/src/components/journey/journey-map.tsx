@@ -2,7 +2,7 @@
 "use client";
 
 import { type RefObject, useEffect, useId, useMemo, useRef, useState } from "react";
-import { buttonClasses, Disclosure } from "@/components/ui";
+import { buttonClasses, Disclosure, LEGENDE } from "@/components/ui";
 import { KIND_COLOURS } from "@/components/workflows/map/layout";
 import { ModelMark } from "@/components/model-mark";
 import { cn } from "@/lib/cn";
@@ -804,6 +804,8 @@ function StepButton({
   // what the box only shows by its colour, or not at all, goes in a hidden description.
   const description = [
     kind,
+    step.facts.model ? `model ${step.facts.model}` : null,
+    step.kind === "agent" && step.facts.effort && step.facts.effort !== "auto" ? `${step.facts.effort} effort` : null,
     structural ? null : STATUS_LABEL[state.status],
     `${state.attempts.length} attempt${state.attempts.length === 1 ? "" : "s"}`,
   ]
@@ -905,8 +907,8 @@ function StepFacts({ step }: { step: Step }) {
         ? `decides ${facts.decides.join(", ")}`
         : null;
   return (
-    <span data-testid={`facts-${step.id}`} data-kind={step.kind} className="mb-1 flex w-full flex-col items-center gap-0.5 text-[11px] leading-4">
-      <span className="font-semibold tracking-wide uppercase" style={{ color: KIND_COLOURS[step.kind].text }}>
+    <span aria-hidden data-testid={`facts-${step.id}`} data-kind={step.kind} className="mb-1 flex w-full flex-col items-center gap-0.5 text-[11px] leading-4">
+      <span className={cn(LEGENDE, "font-semibold")} style={{ color: KIND_COLOURS[step.kind].text }}>
         {kind}
       </span>
       {(step.kind === "agent" || step.kind === "decision") && facts.model && (

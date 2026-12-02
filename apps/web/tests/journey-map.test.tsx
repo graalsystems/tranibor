@@ -213,3 +213,57 @@ describe("the replay player is folded until asked for (S55-14)", () => {
     expect(status("t-implement")).toBe("running");
   });
 });
+
+describe("a step is a card that says who acts and how (S91-16)", () => {
+  function withFacts() {
+    const journey = structuredClone(journeyInProgress(NOW));
+    const by = (id: string) => (journey.process as Record<string, unknown>[]).find((p) => p.id === id)!;
+    Object.assign(by("t-implement"), { resolved_model: "anthropic/claude-sonnet-4-6", provider: "anthropic", resolved_effort: "high" });
+    Object.assign(by("t-approve-spec"), { user: null, group: "product-owners", sla_hours: 24 });
+    return journey as WorkItemJourney;
+  }
+
+  it("an agent step: the provider's mark, the short model name, its effort", () => {
+    renderMap(withFacts());
+    const facts = screen.getByTestId("facts-t-implement");
+    expect(facts).toHaveAttribute("data-kind", "agent");
+    expect(within(facts).getByTestId("model-t-implement")).toHaveTextContent("claude-sonnet-4-6");
+    expect(screen.getByTestId("effort-t-implement")).toHaveTextContent("High effort");
+    expect(screen.getByTestId("step-t-implement")).toHaveAccessibleDescription(/model anthropic\/claude-sonnet-4-6 — high effort/);
+  });
+
+  it("an agent step with no known model shows no model and no effort, nothing guessed", () => {
+    renderMap(withFacts());
+    const facts = screen.getByTestId("facts-t-test");
+    expect(within(facts).queryByTestId("model-t-test")).toBeNull();
+    expect(screen.queryByTestId("effort-t-test")).toBeNull();
+  });
+
+  it("a person step: the group and the delay", () => {
+    renderMap(withFacts());
+    const facts = screen.getByTestId("facts-t-approve-spec");
+    expect(facts).toHaveAttribute("data-kind", "human");
+    expect(facts).toHaveTextContent("Person");
+    expect(facts).toHaveTextContent(/product-owners, within 24 h/);
+  });
+
+  it("a platform step: its kind, no model", () => {
+    renderMap(withFacts());
+    const facts = screen.getByTestId("facts-t-open-pr");
+    expect(facts).toHaveTextContent("Platform");
+    expect(within(facts).queryByTestId("model-t-open-pr")).toBeNull();
+  });
+
+  it("a decision step: what it answers and its model", () => {
+    const journey = withFacts();
+    const step = (journey.process as Record<string, unknown>[]).find((p) => p.id === "t-triage")!;
+    const edge = (journey.graph!.edges as Record<string, unknown>[]).find((e) => e.id === "t-triage")!;
+    edge.actor_type = "decision";
+    Object.assign(step, { actor_type: "decision", resolved_model: "openai/gpt-5-mini", outputs: ["route", "route_confidence"] });
+    renderMap(journey);
+    const facts = screen.getByTestId("facts-t-triage");
+    expect(facts).toHaveAttribute("data-kind", "decision");
+    expect(facts).toHaveTextContent("decides route");
+    expect(within(facts).getByTestId("model-t-triage")).toHaveTextContent("gpt-5-mini");
+  });
+});

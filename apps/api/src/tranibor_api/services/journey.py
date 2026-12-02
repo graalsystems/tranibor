@@ -26,7 +26,6 @@ from tranibor_core import to_graph, to_process
 from ..db.models import Action, Event, HumanRequest, Project, Release, Run, WorkItem
 from ..schemas import JourneyMove, JourneyStep, WorkItemJourney
 from .definitions import work_item_workflow, workflow_model
-from .step_models import resolve_agent_steps
 
 
 def move_edge(wf: Workflow, source: str | None, target: str, reason: str = "") -> tuple[str, str | None]:
@@ -299,6 +298,8 @@ async def journey(session: AsyncSession, item: WorkItem) -> WorkItemJourney:
     process = to_process(wf)
     project = await session.get(Project, item.project_id)
     if project is not None:
+        from .step_models import resolve_agent_steps  # late: it reaches deps, which reaches this module
+
         await resolve_agent_steps(session, project.org_id, item.project_id, process)
     return WorkItemJourney(
         work_item_id=item.id,
