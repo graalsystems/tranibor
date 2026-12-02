@@ -9,6 +9,7 @@ sidebar_position: 1
 The pages to look things up in, once you know what you want to do.
 
 - [Workflow YAML](workflow-yaml.md): every key of a workflow, its gates, and two complete examples.
+- [Agent features](agents-at-work.md): effort, permission rules, capability requests, model providers, import.
 - [Error codes](errors.md): what the A2A door, the MCP door, triggers and the REST API answer when
   they refuse.
 - [API overview](api.md): the REST API's conventions and resources, and its OpenAPI document.

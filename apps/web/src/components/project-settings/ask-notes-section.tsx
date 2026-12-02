@@ -21,20 +21,45 @@ export const ASK_NOTES_MAX = 4000;
 export function AskNotesSection({ slug }: { slug: string }) {
   const { t } = useMessages();
   const { org, me } = useSession();
-  const project = useQuery({ queryKey: ["project", slug], queryFn: () => api.project(slug) });
+  const project = useQuery({
+    queryKey: ["project", slug],
+    queryFn: () => api.project(slug),
+  });
   // An organisation administrator, or this project's owner: they hold `project:write` here.
   const canWrite = (me?.memberships ?? []).some(
-    (m) => m.org === org && ((!m.project_slug && m.role === "org_admin") || (m.project_slug === slug && m.role === "project_owner")),
+    (m) =>
+      m.org === org &&
+      ((!m.project_slug && m.role === "org_admin") ||
+        (m.project_slug === slug && m.role === "project_owner")),
   );
   return (
-    <SettingsSection id="ask-notes" title={t("askNotes.title")} lead={t("askNotes.lead")}>
+    <SettingsSection
+      id="ask-notes"
+      title={t("askNotes.title")}
+      lead={t("askNotes.lead")}
+    >
       {project.error && <ErrorNote>{String(project.error)}</ErrorNote>}
-      {project.data && <NotesForm key={project.data.id} slug={slug} project={project.data} canWrite={canWrite} />}
+      {project.data && (
+        <NotesForm
+          key={project.data.id}
+          slug={slug}
+          project={project.data}
+          canWrite={canWrite}
+        />
+      )}
     </SettingsSection>
   );
 }
 
-function NotesForm({ slug, project, canWrite }: { slug: string; project: ProjectDto; canWrite: boolean }) {
+function NotesForm({
+  slug,
+  project,
+  canWrite,
+}: {
+  slug: string;
+  project: ProjectDto;
+  canWrite: boolean;
+}) {
   const { t } = useMessages();
   const client = useQueryClient();
   const [text, setText] = useState(project.assistant_notes ?? "");
@@ -47,12 +72,16 @@ function NotesForm({ slug, project, canWrite }: { slug: string; project: Project
     setError(null);
     setSaved(false);
     try {
-      const written = await api.updateProject(slug, { assistant_notes: text.trim() });
+      const written = await api.updateProject(slug, {
+        assistant_notes: text.trim(),
+      });
       setText(written.assistant_notes ?? "");
       setSaved(true);
       await client.invalidateQueries({ queryKey: ["project", slug] });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "refused");
+      setError(
+        cause instanceof Error ? cause.message : t("project.askNotes.refused"),
+      );
     } finally {
       setPending(false);
     }
@@ -67,8 +96,19 @@ function NotesForm({ slug, project, canWrite }: { slug: string; project: Project
       <Card title={t("askNotes.title")}>
         <Field
           label={t("askNotes.label")}
-          hint={canWrite ? t("askNotes.hint", { max: ASK_NOTES_MAX }) : t("askNotes.ownersOnly")}
-          error={tooLong ? t("askNotes.counter", { count: text.length, max: ASK_NOTES_MAX }) : undefined}
+          hint={
+            canWrite
+              ? t("askNotes.hint", { max: ASK_NOTES_MAX })
+              : t("askNotes.ownersOnly")
+          }
+          error={
+            tooLong
+              ? t("askNotes.counter", {
+                  count: text.length,
+                  max: ASK_NOTES_MAX,
+                })
+              : undefined
+          }
         >
           {(p) => (
             <Textarea
@@ -86,7 +126,12 @@ function NotesForm({ slug, project, canWrite }: { slug: string; project: Project
         </Field>
         {canWrite && (
           <div className="mt-3 flex flex-wrap items-center justify-end gap-3">
-            <span className="text-xs text-ink-muted">{t("askNotes.counter", { count: text.length, max: ASK_NOTES_MAX })}</span>
+            <span className="text-xs text-ink-muted">
+              {t("askNotes.counter", {
+                count: text.length,
+                max: ASK_NOTES_MAX,
+              })}
+            </span>
             {saved && (
               <p className="text-sm text-ok" role="status">
                 {t("askNotes.saved")}

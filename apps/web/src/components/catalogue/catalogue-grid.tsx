@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { ReactNode } from "react";
 import { Empty } from "@/components/ui";
+import { useMessages } from "@/lib/i18n";
 
 /** The grid of a catalogue's cards, and what it says when a filter leaves none (ADR 0065). */
 export function CatalogueGrid<T>({
@@ -14,9 +15,16 @@ export function CatalogueGrid<T>({
   keyOf: (item: T) => string;
   empty: string;
 }) {
-  if (items.length === 0) return <Empty title="Nothing matches">{empty}</Empty>;
+  const { t } = useMessages();
+  if (items.length === 0)
+    return (
+      <Empty title={t("assistants.catalogue.nothingMatches")}>{empty}</Empty>
+    );
   return (
-    <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3" data-testid="catalogue-grid">
+    <ul
+      className="grid gap-3 md:grid-cols-2 xl:grid-cols-3"
+      data-testid="catalogue-grid"
+    >
       {items.map((item) => (
         <li key={keyOf(item)} className="flex">
           {render(item)}
@@ -62,7 +70,11 @@ export function CatalogueCard({
       aria-labelledby={`entry-title-${id}`}
     >
       <header className="space-y-1">
-        <Title id={`entry-title-${id}`} className="flex items-center gap-2 text-sm font-semibold text-ink" data-verbatim>
+        <Title
+          id={`entry-title-${id}`}
+          className="flex items-center gap-2 text-sm font-semibold text-ink"
+          data-verbatim
+        >
           {icon}
           {title}
         </Title>

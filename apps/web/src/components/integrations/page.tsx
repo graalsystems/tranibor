@@ -8,6 +8,7 @@ import { Glossary } from "@/components/glossary";
 import { Button, Empty } from "@/components/ui";
 import { OrgPageHeader } from "@/components/org-page-header";
 import { api } from "@/lib/api";
+import { useMessages } from "@/lib/i18n";
 import { A2A_ENTRY, estClient } from "@/lib/integrations";
 import { useSession } from "@/lib/session";
 import { useTokens } from "@/lib/use-tokens";
@@ -21,14 +22,24 @@ import { ClientTabs, IntegrationsPanel } from "./panel";
  * 2026-10-05. The answer fits on this page: a tab per client, a token minted for it,
  * the snippet to paste, and the finding that it connected.
  */
-export function IntegrationsPage({ client, projet }: { client: string; projet?: string }) {
+export function IntegrationsPage({
+  client,
+  projet,
+}: {
+  client: string;
+  projet?: string;
+}) {
+  const { t } = useMessages();
   const base = projet ? `/p/${projet}/integrations` : "/integrations";
   const { org } = useSession();
   return (
     <div className="space-y-6">
       {!projet && (
         <div className="space-y-2">
-          <OrgPageHeader title="Integrations" description="Plug Claude, any MCP client, an application or another agent into Tranibor. Your agent lists your projects, opens and follows work items, and tells you what waits for your decision — with your rights, never more. It never decides: you do, in the console." />
+          <OrgPageHeader
+            title={t("assistants.integrations.title")}
+            description={t("assistants.integrations.description")}
+          />
           <Glossary ici="clients" />
         </div>
       )}
@@ -41,7 +52,9 @@ export function IntegrationsPage({ client, projet }: { client: string; projet?: 
       ) : estClient(client) ? (
         <IntegrationsPanel client={client} projet={projet} base={base} />
       ) : (
-        <Empty title="Unknown client">No client called {client}</Empty>
+        <Empty title={t("assistants.integrations.unknownTitle")}>
+          {t("assistants.integrations.unknown", { client })}
+        </Empty>
       )}
       {!projet && client !== A2A_ENTRY.id && <OrganisationClients />}
     </div>
@@ -54,15 +67,23 @@ export function IntegrationsPage({ client, projet }: { client: string; projet?: 
  * the registry only.
  */
 function OrganisationClients() {
+  const { t } = useMessages();
   const { org } = useSession();
-  const agents = useQuery({ queryKey: ["agents", org], queryFn: () => api.agents(org) });
+  const agents = useQuery({
+    queryKey: ["agents", org],
+    queryFn: () => api.agents(org),
+  });
   const tokens = useTokens({ kind: "mcp" });
   return (
     <>
       <McpClients org={org} clients={tokens.rows} agents={agents.data ?? []} />
       {tokens.hasNextPage && (
-        <Button size="sm" onClick={() => void tokens.fetchNextPage()} disabled={tokens.isFetchingNextPage}>
-          More MCP clients
+        <Button
+          size="sm"
+          onClick={() => void tokens.fetchNextPage()}
+          disabled={tokens.isFetchingNextPage}
+        >
+          {t("assistants.integrations.moreClients")}
         </Button>
       )}
       <AiClientCatalogue org={org} />

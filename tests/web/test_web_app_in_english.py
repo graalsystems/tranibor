@@ -96,7 +96,6 @@ def test_the_renamed_files_have_english_paths() -> None:
         "connectors.tsx",
         "shell/sidebar.tsx",
         "shell/navigation.tsx",
-        "discovery.ts",
         "guarantees.tsx",
         "confirmed-gesture.tsx",
         "cost-graph.tsx",
@@ -106,6 +105,8 @@ def test_the_renamed_files_have_english_paths() -> None:
         "skills/tabs.tsx",
     ):
         assert (components / name).is_file(), name
+    # `discovery.ts` moved to `lib/` when its sentences went through the catalogue (ADR 0241).
+    assert (WEB / "src" / "lib" / "discovery.ts").is_file()
     assert (WEB / "src" / "app" / "document-title.tsx").is_file()
     for spec in E2E_SPECS:
         assert (WEB / "e2e" / spec).is_file(), spec

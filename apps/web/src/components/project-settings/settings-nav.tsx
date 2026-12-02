@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { SETTINGS_GROUPS } from "@/components/project-settings/groups";
 import { cn } from "@/lib/cn";
+import { useMessages } from "@/lib/i18n";
 import { HUE_CLASSES } from "@/lib/workflow-hue";
 
 /**
@@ -15,20 +16,33 @@ import { HUE_CLASSES } from "@/lib/workflow-hue";
  */
 export function SettingsNav({ slug }: { slug: string }) {
   const pathname = usePathname();
+  const { t } = useMessages();
   const base = `/p/${encodeURIComponent(slug)}/settings`;
   const links = [
-    { href: base, label: "Overview", icon: LayoutGrid, tint: "border-line bg-surface-muted text-ink-muted" },
+    {
+      href: base,
+      label: t("project.settings.overview"),
+      icon: LayoutGrid,
+      tint: "border-line bg-surface-muted text-ink-muted",
+    },
     ...SETTINGS_GROUPS.map((group) => ({
       href: `${base}/${group.id}`,
-      label: group.label,
+      label: t(group.label),
       icon: group.icon,
       tint: group.hue
-        ? cn(HUE_CLASSES[group.hue].soft, HUE_CLASSES[group.hue].line, HUE_CLASSES[group.hue].ink)
+        ? cn(
+            HUE_CLASSES[group.hue].soft,
+            HUE_CLASSES[group.hue].line,
+            HUE_CLASSES[group.hue].ink,
+          )
         : "border-failed-line bg-failed-soft text-failed-ink",
     })),
   ];
   return (
-    <nav aria-label="Settings groups" className="lg:sticky lg:top-4 lg:self-start">
+    <nav
+      aria-label={t("project.settings.groupsNav")}
+      className="lg:sticky lg:top-4 lg:self-start"
+    >
       <ul className="flex gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
         {links.map(({ href, label, icon: Icon, tint }) => {
           const active = pathname === href;
@@ -39,10 +53,18 @@ export function SettingsNav({ slug }: { slug: string }) {
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   "flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm no-underline pointer-coarse:min-h-11",
-                  active ? "bg-accent-soft font-medium text-ink" : "text-ink-muted hover:bg-surface-muted hover:text-ink",
+                  active
+                    ? "bg-accent-soft font-medium text-ink"
+                    : "text-ink-muted hover:bg-surface-muted hover:text-ink",
                 )}
               >
-                <span aria-hidden className={cn("flex size-7 shrink-0 items-center justify-center rounded border", tint)}>
+                <span
+                  aria-hidden
+                  className={cn(
+                    "flex size-7 shrink-0 items-center justify-center rounded border",
+                    tint,
+                  )}
+                >
                   <Icon className="size-4" strokeWidth={1.75} />
                 </span>
                 {label}

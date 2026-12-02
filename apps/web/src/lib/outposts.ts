@@ -9,7 +9,9 @@
  * that lives at an outpost (ADR 0149 §10). The screens live in `components/outposts/`.
  */
 import { ApiError } from "./api";
+import { counted } from "./counted";
 import { libelleDeCode, relative, toSentenceCase } from "./format";
+import { tl, type MessageKey } from "./i18n";
 import type {
   AgentAccessOutpost,
   ConnectorOperation,
@@ -53,15 +55,29 @@ export function enrolCommand(token: string): string {
 
 /** Online, or when it was last seen: an outpost and an instance say it the same way. */
 export function presence(subject: { online: boolean; last_seen_at?: string | null }): { online: boolean; label: string } {
-  if (subject.online) return { online: true, label: "Online" };
-  return { online: false, label: subject.last_seen_at ? `Last seen ${relative(subject.last_seen_at)}` : "Never seen" };
+  if (subject.online) return { online: true, label: tl("lib.outposts.online") };
+  return {
+    online: false,
+    label: subject.last_seen_at ? tl("lib.outposts.lastSeen", { when: relative(subject.last_seen_at) }) : tl("lib.outposts.neverSeen"),
+  };
 }
 
 type BadgeTone = "ok" | "warn" | "danger" | "neutral" | "running";
 
 export const OUTPOST_TONE: Record<OutpostStatus, BadgeTone> = { active: "ok", paused: "warn", revoked: "danger" };
-/** An approved instance is `active` for the API; a person approved it, and the console says so. */
+/** An approved instance is `active` for the API; a person approved it, and the console says so. English: `instanceLabel(status)` follows the locale. */
 export const INSTANCE_LABEL: Record<OutpostInstanceStatus, string> = { pending: "Pending", active: "Approved", revoked: "Revoked" };
+
+const INSTANCE_KEYS: Record<OutpostInstanceStatus, MessageKey> = {
+  pending: "lib.outposts.instance.pending",
+  active: "lib.outposts.instance.active",
+  revoked: "lib.outposts.instance.revoked",
+};
+
+/** `INSTANCE_LABEL[status]` in the rendered locale. */
+export function instanceLabel(status: OutpostInstanceStatus): string {
+  return tl(INSTANCE_KEYS[status]);
+}
 export const INSTANCE_TONE: Record<OutpostInstanceStatus, BadgeTone> = { pending: "warn", active: "ok", revoked: "neutral" };
 
 /** The states of a call, in the order a call goes through them: the filter of the recent calls. */
@@ -76,14 +92,28 @@ export const CALL_TONE: Record<OutpostCallState, BadgeTone> = {
   in_doubt: "danger",
 };
 
-/** A state in words: `timed_out` reads "Timed out". */
+const STATE_KEYS: Record<string, MessageKey> = {
+  active: "lib.outposts.state.active",
+  paused: "lib.outposts.state.paused",
+  revoked: "lib.outposts.state.revoked",
+  pending: "lib.outposts.state.pending",
+  claimed: "lib.outposts.state.claimed",
+  answered: "lib.outposts.state.answered",
+  refused: "lib.outposts.state.refused",
+  expired: "lib.outposts.state.expired",
+  timed_out: "lib.outposts.state.timed_out",
+  in_doubt: "lib.outposts.state.in_doubt",
+};
+
+/** A state in words: `timed_out` reads "Timed out"; a state the console does not know is said from its code. */
 export function stateLabel(state: string): string {
-  return toSentenceCase(libelleDeCode(state));
+  const key = Object.hasOwn(STATE_KEYS, state) ? STATE_KEYS[state] : undefined;
+  return key ? tl(key) : toSentenceCase(libelleDeCode(state));
 }
 
 /** What a call was, in a few words: the tool it called, or a listing of the endpoint's tools. */
 export function callSubject(call: Pick<OutpostCallRecord, "kind" | "tool">): string {
-  return call.kind === "list_tools" || !call.tool ? "Tool listing" : call.tool;
+  return call.kind === "list_tools" || !call.tool ? tl("lib.outposts.toolListing") : call.tool;
 }
 
 /**
@@ -114,7 +144,7 @@ function configFields(errors: unknown[] | undefined): Record<string, string> | u
   for (const error of errors ?? []) {
     const { loc, msg } = (error ?? {}) as { loc?: unknown; msg?: unknown };
     if (!Array.isArray(loc) || loc[0] !== "body" || loc[1] !== "config" || typeof loc[2] !== "string") continue;
-    named[loc[2]] = typeof msg === "string" ? msg : "refused";
+    named[loc[2]] = typeof msg === "string" ? msg : tl("lib.outposts.refused");
   }
   return Object.keys(named).length > 0 ? named : undefined;
 }
@@ -134,7 +164,7 @@ export function refusalOf(cause: unknown): OutpostRefusal {
       fields: cause.status === 422 ? configFields(problem.errors) : undefined,
     };
   }
-  return { status: 0, code: null, detail: cause instanceof Error ? cause.message : "refused", connectors: [] };
+  return { status: 0, code: null, detail: cause instanceof Error ? cause.message : tl("lib.outposts.refused"), connectors: [] };
 }
 
 /**
@@ -142,8 +172,8 @@ export function refusalOf(cause: unknown): OutpostRefusal {
  * words above the API's own sentence. `null` for any other refusal.
  */
 export function deploymentRefusal(refusal: OutpostRefusal): string | null {
-  if (refusal.code === "outposts_disabled") return "Outposts are switched off on this deployment";
-  if (refusal.code === "door_key_missing") return "The outposts' door has no signing key on this deployment";
+  if (refusal.code === "outposts_disabled") return tl("lib.outposts.disabled");
+  if (refusal.code === "door_key_missing") return tl("lib.outposts.doorKeyMissing");
   return null;
 }
 
@@ -158,12 +188,8 @@ export function deploymentReadiness(list: Pick<OutpostList, "enabled" | "door_si
   enrol: string | null;
 } {
   if (!list) return { create: null, enrol: null };
-  const off = list.enabled
-    ? null
-    : "Outposts are switched off on this deployment (TRANIBOR_OUTPOSTS): nothing is created and no token issued until its operator turns them on. What exists can still be read, revoked and deleted.";
-  const keyless = list.door_signing_key
-    ? null
-    : "The outposts' door has no signing key on this deployment: there is no key to pin, so no enrolment token is issued until its operator sets one.";
+  const off = list.enabled ? null : tl("lib.outposts.readiness.disabled");
+  const keyless = list.door_signing_key ? null : tl("lib.outposts.readiness.doorKeyMissing");
   return { create: off, enrol: off ?? keyless };
 }
 
@@ -176,6 +202,17 @@ export const GESTURE_REFUSAL: Record<string, string> = {
   enrolment_used: "This token already enrolled an instance",
 };
 
+const GESTURE_KEYS: Record<string, MessageKey> = {
+  approval_requires_session: "lib.outposts.gesture.approvalRequiresSession",
+  enrolment_used: "lib.outposts.gesture.enrolmentUsed",
+};
+
+/** `GESTURE_REFUSAL[code]` in the rendered locale; `undefined` for any other code. */
+export function gestureRefusal(code: string | null | undefined): string | undefined {
+  const key = code && Object.hasOwn(GESTURE_KEYS, code) ? GESTURE_KEYS[code] : undefined;
+  return key ? tl(key) : undefined;
+}
+
 /**
  * The refusals a connector reached through an outpost meets where it is declared, edited or discovered
  * (ADR 0149 §7): what each says, in a few words, above the outpost's own.
@@ -187,21 +224,31 @@ export const ROUTE_REFUSAL: Record<string, string> = {
   outpost_timeout: "The outpost did not answer in time",
 };
 
+const ROUTE_KEYS: Record<string, MessageKey> = {
+  outpost_paused: "lib.outposts.route.paused",
+  outpost_offline: "lib.outposts.route.offline",
+  outpost_refused: "lib.outposts.route.refused",
+  outpost_timeout: "lib.outposts.route.timeout",
+};
+
 /**
  * The title of a refusal that is about the route to an outpost: one of the four codes of its 409, or the
  * 429 of its quotas. `null` for any other refusal, which is shown as the API wrote it and nothing more.
  */
 export function routeRefusal(refusal: OutpostRefusal): string | null {
-  if (refusal.code && refusal.code in ROUTE_REFUSAL) return ROUTE_REFUSAL[refusal.code] ?? null;
-  if (refusal.status === 429) return "Too many calls to the outpost";
+  if (refusal.code && refusal.code in ROUTE_REFUSAL) {
+    const key = Object.hasOwn(ROUTE_KEYS, refusal.code) ? ROUTE_KEYS[refusal.code] : undefined;
+    return key ? tl(key) : (ROUTE_REFUSAL[refusal.code] ?? null);
+  }
+  if (refusal.status === 429) return tl("lib.outposts.tooManyCalls");
   return null;
 }
 
 /** When to ask again after a 429, in words. */
 export function retryIn(seconds: number): string {
-  if (seconds < 60) return `Try again in ${seconds} second${seconds === 1 ? "" : "s"}.`;
+  if (seconds < 60) return counted(seconds, "lib.outposts.retrySeconds.one", "lib.outposts.retrySeconds.many");
   const minutes = Math.ceil(seconds / 60);
-  return `Try again in ${minutes} minute${minutes === 1 ? "" : "s"}.`;
+  return counted(minutes, "lib.outposts.retryMinutes.one", "lib.outposts.retryMinutes.many");
 }
 
 // ─── a connector at an outpost (ADR 0149) ───
@@ -229,12 +276,14 @@ export function outpostConfigProblems(config: Record<string, unknown>, schema: u
   const problems: Record<string, string> = {};
   const endpoint = config.endpoint;
   if (typeof endpoint === "string" && endpoint !== "" && !ENDPOINT_ALIAS.test(endpoint)) {
-    problems.endpoint = "An alias, never an address: a lowercase letter, then lowercase letters, digits or hyphens (63 at most).";
+    problems.endpoint = tl("lib.outposts.aliasProblem");
   }
   const timeout = config.timeout_s;
   const { min, max } = timeoutBounds(schema);
   if (timeout !== undefined && (typeof timeout !== "number" || Number.isNaN(timeout) || (min !== undefined && timeout < min) || (max !== undefined && timeout > max))) {
-    problems.timeout_s = `A number of seconds${min !== undefined && max !== undefined ? ` between ${min} and ${max}` : ""}.`;
+    problems.timeout_s = tl("lib.outposts.timeoutProblem", {
+      between: min !== undefined && max !== undefined ? tl("lib.outposts.timeoutBetween", { min, max }) : "",
+    });
   }
   return problems;
 }
@@ -302,7 +351,7 @@ export function statementRefusals(cause: unknown): Partial<Record<DeliveryStatem
     const { loc, msg } = (error ?? {}) as { loc?: unknown; msg?: unknown };
     if (!Array.isArray(loc) || loc[0] !== "body") continue;
     const field = DELIVERY_STATEMENTS.find((name) => name === loc[1]);
-    if (field) named[field] = typeof msg === "string" ? msg : "refused";
+    if (field) named[field] = typeof msg === "string" ? msg : tl("lib.outposts.refused");
   }
   return named;
 }
@@ -313,7 +362,9 @@ export function statementRefusals(cause: unknown): Partial<Record<DeliveryStatem
  * handed nothing (`Paused`, `Revoked`). The console only says it.
  */
 export function reachability(outpost: AgentAccessOutpost): Array<{ label: string; tone: BadgeTone }> {
-  const said: Array<{ label: string; tone: BadgeTone }> = [outpost.online ? { label: "Online", tone: "ok" } : { label: "Offline", tone: "warn" }];
+  const said: Array<{ label: string; tone: BadgeTone }> = [
+    outpost.online ? { label: tl("lib.outposts.online"), tone: "ok" } : { label: tl("lib.outposts.offline"), tone: "warn" },
+  ];
   if (outpost.status && outpost.status !== "active") said.push({ label: stateLabel(outpost.status), tone: OUTPOST_TONE[outpost.status] });
   return said;
 }

@@ -137,10 +137,15 @@ export default function WorkItemPage({
   const workflow = useWorkflowDefinition(slug, item.data?.workflow_name);
 
   if (item.error) return <ErrorNote>{(item.error as Error).message}</ErrorNote>;
-  if (!item.data) return <Empty>Loading…</Empty>;
+  if (!item.data) return <Empty>{t("project.item.loading")}</Empty>;
   const data = item.data;
   const changeRequest = changeRequestOf(data);
   const next = nextStep(data, journey.data, t);
+  // The decision waiting would abandon the work item (#2401): the banner offers the replay first, and
+  // the decision, abandon last and confirmed, stays in its card below.
+  const givesUp =
+    data.pending_request?.kind === "approval" &&
+    data.pending_request.payload?.gives_up === true;
 
   async function control(action: string) {
     await api.action(id, action);
@@ -151,7 +156,7 @@ export default function WorkItemPage({
     <div className="space-y-4">
       <Breadcrumbs
         steps={[
-          { href: `/p/${slug}/board`, label: "Board" },
+          { href: `/p/${slug}/board`, label: t("project.item.board") },
           { label: data.tracker_key },
         ]}
       />
@@ -190,7 +195,9 @@ export default function WorkItemPage({
               void control(data.paused ? "resume" : "pause").catch(
                 (cause: unknown) =>
                   setErreurDeControle(
-                    cause instanceof Error ? cause.message : "refused",
+                    cause instanceof Error
+                      ? cause.message
+                      : t("project.item.refused"),
                   ),
               )
             }
@@ -199,8 +206,8 @@ export default function WorkItemPage({
           </Button>
           {/* The stop asks why (ADR 0142 §3, §5): the reason is audited and cancels the run in flight with it. */}
           <StopWithReason
-            question="Stop this ticket? Its run is cancelled and it leaves the workflow — it does not resume, it has to be filed again."
-            confirm="Stop the ticket"
+            question={t("project.item.stopQuestion")}
+            confirm={t("project.item.stopConfirm")}
             action={async (reason) => {
               await api.stopWorkItem(id, reason);
               await queryClient.invalidateQueries({ queryKey: ["item", id] });
@@ -229,7 +236,7 @@ export default function WorkItemPage({
       <NextStepBanner
         step={next}
         action={
-          next.action?.kind === "decide" ? (
+          next.action?.kind === "decide" && !givesUp ? (
             <a href="#decision" className={buttonClasses("accent", "sm")}>
               {next.action.label}
             </a>
@@ -242,7 +249,9 @@ export default function WorkItemPage({
             >
               {t("item.start")}
             </ConfirmedGesture>
-          ) : next.action?.kind === "replay" || parked(journey.data) ? (
+          ) : next.action?.kind === "replay" ||
+            parked(journey.data) ||
+            givesUp ? (
             <ConfirmedGesture
               ton="accent"
               question={t("item.replayQuestion")}
@@ -262,12 +271,15 @@ export default function WorkItemPage({
             data.workflow_status,
           ))) && (
         <ErrorNote>
-          <strong>This ticket is dead.</strong> Its interpreter stopped
-          {data.workflow_status
-            ? ` (${libelleDeCode(data.workflow_status)})`
-            : ""}
-          {data.failure?.activity ? ` in ${data.failure.activity}` : ""}: it
-          will not move again until it is restarted.
+          <strong>{t("project.item.deadTitle")}</strong>{" "}
+          {t("project.item.deadBody", {
+            status: data.workflow_status
+              ? ` (${libelleDeCode(data.workflow_status)})`
+              : "",
+            activity: data.failure?.activity
+              ? t("project.item.deadIn", { activity: data.failure.activity })
+              : "",
+          })}
           {data.failure?.message && (
             <span className="mt-2 block font-mono text-xs">
               {data.failure.message}
@@ -285,7 +297,7 @@ export default function WorkItemPage({
         <div className="min-w-0 space-y-4 lg:col-span-2">
           {data.pending_request && (
             <Card
-              title="Decision awaited"
+              title={t("project.item.decisionAwaited")}
               id="decision"
               className="scroll-mt-16 border-l-4 border-l-waiting"
             >
@@ -294,9 +306,7 @@ export default function WorkItemPage({
                   className="mb-2 text-xs text-ink-muted"
                   data-testid="imported-decision"
                 >
-                  This request was imported for a demonstration: deciding it
-                  records the decision, audited; no workflow runs this ticket,
-                  so no agent runs and nothing is written outside Tranibor.
+                  {t("project.item.importedDecision")}
                 </p>
               )}
               {typeof data.pending_request.payload?.title === "string" && (
@@ -369,7 +379,7 @@ export default function WorkItemPage({
           />
         </div>
         <Card
-          title="About this ticket"
+          title={t("project.item.about")}
           data-testid="ticket-facts"
           className="self-start"
         >
@@ -377,7 +387,7 @@ export default function WorkItemPage({
             {/* The work item's own columns (ADR 0129 §6): shown whatever its workflow declares. */}
             {data.size && (
               <>
-                <dt className="text-ink-muted">Size</dt>
+                <dt className="text-ink-muted">{t("project.item.size")}</dt>
                 <dd>
                   <LevelBadge
                     value={data.size}
@@ -389,7 +399,7 @@ export default function WorkItemPage({
             )}
             {data.risk && (
               <>
-                <dt className="text-ink-muted">Risk</dt>
+                <dt className="text-ink-muted">{t("project.item.risk")}</dt>
                 <dd>
                   <LevelBadge
                     value={data.risk}
@@ -410,31 +420,33 @@ export default function WorkItemPage({
                 document.getElementById("artifacts")?.scrollIntoView();
               }}
             />
-            <dt className="text-ink-muted">Filed</dt>
+            <dt className="text-ink-muted">{t("project.item.filed")}</dt>
             <dd title={shortDate(data.created_at)}>
               {relative(data.created_at)}
             </dd>
             {data.closed_at && (
               <>
-                <dt className="text-ink-muted">Closed</dt>
+                <dt className="text-ink-muted">{t("project.item.closed")}</dt>
                 <dd title={shortDate(data.closed_at)}>
                   {relative(data.closed_at)}
                 </dd>
               </>
             )}
-            <dt className="text-ink-muted">Spent</dt>
+            <dt className="text-ink-muted">{t("project.item.spent")}</dt>
             <dd>
               {usd(data.totals?.cost_usd)}
               {data.estimate?.median_usd ? (
                 <span className="text-ink-muted">
                   {" "}
-                  of about {usd(data.estimate.median_usd)}
+                  {t("project.item.ofAbout", {
+                    amount: usd(data.estimate.median_usd),
+                  })}
                 </span>
               ) : null}
             </dd>
             {data.url && (
               <>
-                <dt className="text-ink-muted">Issue</dt>
+                <dt className="text-ink-muted">{t("project.item.issue")}</dt>
                 <dd className="min-w-0 truncate">
                   <a href={data.url} target="_blank" rel="noreferrer">
                     {data.tracker_key}
@@ -451,7 +463,9 @@ export default function WorkItemPage({
             />
             {changeRequest && (
               <>
-                <dt className="text-ink-muted">Pull request</dt>
+                <dt className="text-ink-muted">
+                  {t("project.item.pullRequest")}
+                </dt>
                 <dd className="min-w-0 truncate">
                   <a href={changeRequest} target="_blank" rel="noreferrer">
                     {changeRequest.replace(/^https?:\/\//, "")}
@@ -463,7 +477,7 @@ export default function WorkItemPage({
         </Card>
       </div>
 
-      <Card title="Journey">
+      <Card title={t("project.item.journey")}>
         {journey.data ? (
           <JourneyMap
             journey={journey.data}
@@ -477,19 +491,21 @@ export default function WorkItemPage({
           />
         ) : journey.error ? (
           <p className="text-sm text-ink-muted">
-            The journey cannot be read: {(journey.error as Error).message}
+            {t("project.item.journeyUnreadable", {
+              message: (journey.error as Error).message,
+            })}
           </p>
         ) : (
-          <Empty>Loading the journey…</Empty>
+          <Empty>{t("project.item.journeyLoading")}</Empty>
         )}
       </Card>
 
       <Heading as="h3" size="md" className="pt-2">
-        History and outputs
+        {t("project.item.history")}
       </Heading>
       <div className="grid gap-4 lg:grid-cols-3">
         <Card
-          title="Cost per stage"
+          title={t("project.item.costPerStage")}
           className="lg:col-span-2"
           action={<Provenance de="observed" />}
         >
@@ -497,19 +513,17 @@ export default function WorkItemPage({
             className="mb-3 text-xs text-ink-muted"
             data-testid="cost-explained"
           >
-            One row per run. A run that did not finish is run again — by the
-            workflow up to its limit, or after a person answers — and each run
-            reads the ticket and the repository again, so its cost adds up.
+            {t("project.item.costExplained")}
           </p>
           <div className="overflow-x-auto">
             <table>
               <thead>
                 <tr>
-                  <th>Stage</th>
-                  <th>Backend · model</th>
-                  <th className="text-right">Tokens</th>
-                  <th className="text-right">Cost</th>
-                  <th>Result</th>
+                  <th>{t("project.item.stage")}</th>
+                  <th>{t("project.item.backendModel")}</th>
+                  <th className="text-right">{t("project.item.tokens")}</th>
+                  <th className="text-right">{t("project.item.cost")}</th>
+                  <th>{t("project.item.result")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -549,22 +563,24 @@ export default function WorkItemPage({
               </tbody>
             </table>
           </div>
-          {runs.data?.length === 0 && <Empty>No run yet</Empty>}
+          {runs.data?.length === 0 && <Empty>{t("project.item.noRun")}</Empty>}
           <p className="mt-3 text-sm">
-            Total {usd(data.totals?.cost_usd)}
+            {t("project.item.total", { amount: usd(data.totals?.cost_usd) })}
             {data.estimate?.median_usd ? (
               <span className="text-ink-muted">
                 {" "}
-                · estimated {usd(data.estimate.median_usd)} (p80{" "}
-                {usd(data.estimate.p80_usd)})
-                {data.estimate.over_p80 ? " ⚠ over" : ""}{" "}
+                {t("project.item.estimated", {
+                  median: usd(data.estimate.median_usd),
+                  p80: usd(data.estimate.p80_usd),
+                })}
+                {data.estimate.over_p80 ? ` ${t("project.item.over")}` : ""}{" "}
                 <Provenance de="inferred" />
               </span>
             ) : null}
           </p>
         </Card>
 
-        <Card title="Timeline">
+        <Card title={t("project.item.timeline")}>
           {/* A rail, and on it a dot per moment, in the colour of whoever acted (S24-04). */}
           <ol className="relative space-y-3 before:absolute before:top-2 before:bottom-2 before:left-[3.5px] before:w-px before:bg-line">
             {(timelineEntries ?? []).map((entry, index) => (
@@ -605,7 +621,9 @@ export default function WorkItemPage({
               </li>
             ))}
           </ol>
-          {timelineEntries?.length === 0 && <Empty>Nothing to show</Empty>}
+          {timelineEntries?.length === 0 && (
+            <Empty>{t("project.item.nothing")}</Empty>
+          )}
           {timeline.hasNextPage && (
             <div className="mt-3">
               <Button
@@ -613,7 +631,7 @@ export default function WorkItemPage({
                 onClick={() => void timeline.fetchNextPage()}
                 disabled={timeline.isFetchingNextPage}
               >
-                More
+                {t("project.item.more")}
               </Button>
             </div>
           )}
@@ -634,7 +652,7 @@ export default function WorkItemPage({
       {/* The files a person (or an application) handed to the work item (ADR 0201 §11). */}
       {(attachmentRule(workflow.data?.json?.metadata) !== null ||
         handedFiles(artifacts.data ?? []).length > 0) && (
-        <Card id="files" title="Files">
+        <Card id="files" title={t("project.item.files")}>
           <FilesCard
             itemId={id}
             artifacts={artifacts.data ?? []}
@@ -653,12 +671,14 @@ export default function WorkItemPage({
 
       <Card
         id="artifacts"
-        title="Artifacts"
+        title={t("project.item.artifacts")}
         action={<Provenance de="observed" />}
       >
         {artifacts.error ? (
           <p className="text-sm text-ink-muted">
-            the artifacts cannot be read: {(artifacts.error as Error).message}
+            {t("project.item.artifactsUnreadable", {
+              message: (artifacts.error as Error).message,
+            })}
           </p>
         ) : artifacts.data ? (
           <Artifacts
@@ -670,12 +690,15 @@ export default function WorkItemPage({
             opened={artifactAsked?.name ?? null}
           />
         ) : (
-          <Empty>loading the artifacts…</Empty>
+          <Empty>{t("project.item.artifactsLoading")}</Empty>
         )}
       </Card>
 
       {(passages.data ?? []).length > 0 && (
-        <Card title="Hand-offs" action={<Provenance de="observed" />}>
+        <Card
+          title={t("project.item.handOffs")}
+          action={<Provenance de="observed" />}
+        >
           <Passages passages={passages.data ?? []} />
         </Card>
       )}
@@ -685,7 +708,8 @@ export default function WorkItemPage({
 
 /** A run's outcome as a chip: done, or why it did not finish (S59-07). */
 function RunOutcomeChip({ run }: { run: Parameters<typeof runOutcome>[0] }) {
-  const { tone, label } = runOutcome(run);
+  const { t } = useMessages();
+  const { tone, label } = runOutcome(run, t);
   const colour =
     tone === "ok"
       ? "border-ok text-ok"
