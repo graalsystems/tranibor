@@ -309,6 +309,7 @@ SCHEMA_FILES = (
     "outpost-enrolment-request.schema.json",
     "outpost-enrolment-answer.schema.json",
     "demo-history.schema.json",
+    "agent-export.schema.json",
 )
 
 
