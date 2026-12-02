@@ -1,16 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { use, useState } from "react";
-import { Badge, Button, Card, Empty, ErrorNote, ReadState, Field, Heading, Input, Select } from "@/components/ui";
+import {
+  Badge,
+  Button,
+  Card,
+  Empty,
+  ErrorNote,
+  ReadState,
+  Field,
+  Heading,
+  Input,
+  Select,
+} from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { workflowHueClasses } from "@/lib/workflow-hue";
 import {
   readinessPreview,
-  RESOLUTION_TEXT,
+  RESOLUTION_KEY,
   sourceLabel,
   unresolved,
   type RepositoryFilter,
@@ -19,6 +34,14 @@ import { ApiError, api } from "@/lib/api";
 import type { ConnectorDto, WorkflowCatalogueEntry } from "@/lib/types";
 import { workflowNameError } from "@/lib/workflow-name";
 import { needsWorkspace } from "@/lib/neutral-names";
+import { useMessages, type MessageKey } from "@/lib/i18n";
+
+const PREVIEW_STATE: Record<"configured" | "provided" | "missing", MessageKey> =
+  {
+    configured: "project.library.state.configured",
+    provided: "project.library.state.provided",
+    missing: "project.library.state.missing",
+  };
 
 /**
  * The workflow library (ADR 0111; "catalogue" until S55-04, a word read as French): what this project can adopt — the platform's workflows, the
@@ -26,16 +49,28 @@ import { needsWorkspace } from "@/lib/neutral-names";
  * where its agents come from. Adopting copies the workflow into the project and installs the agents the
  * platform's catalogue provides; it never installs a plugin.
  */
-export default function WorkflowCataloguePage({ params }: { params: Promise<{ slug: string }> }) {
+export default function WorkflowCataloguePage({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}) {
   const { slug } = use(params);
-  const project = useQuery({ queryKey: ["project", slug], queryFn: () => api.project(slug) });
+  const { t } = useMessages();
+  const project = useQuery({
+    queryKey: ["project", slug],
+    queryFn: () => api.project(slug),
+  });
   const org = project.data?.org;
-  const connectors = useQuery({ queryKey: ["connectors", slug], queryFn: () => api.connectors(slug) });
+  const connectors = useQuery({
+    queryKey: ["connectors", slug],
+    queryFn: () => api.connectors(slug),
+  });
   const hasRepository = !!project.data?.config?.delivery?.repo?.url;
   const [query, setQuery] = useState("");
   const [repository, setRepository] = useState<RepositoryFilter | null>(null);
   // Without a repository, the catalogue opens on what such a project can run (ADR 0110).
-  const filter: RepositoryFilter = repository ?? (project.data && !hasRepository ? "without" : "any");
+  const filter: RepositoryFilter =
+    repository ?? (project.data && !hasRepository ? "without" : "any");
   // The server searches and filters (ADR 0206): the text and the repository filter go to the query, "More" asks
   // for the next page. Nothing is filtered in the browser over a partial list.
   const search = query.trim();
@@ -49,7 +84,8 @@ export default function WorkflowCataloguePage({ params }: { params: Promise<{ sl
         limit: 50,
       }),
     initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => (last.meta.has_more ? (last.meta.next_cursor ?? undefined) : undefined),
+    getNextPageParam: (last) =>
+      last.meta.has_more ? (last.meta.next_cursor ?? undefined) : undefined,
     enabled: !!org && (!!repository || !!project.data),
   });
   const shown = catalogue.data?.pages.flatMap((page) => page.items) ?? [];
@@ -59,47 +95,78 @@ export default function WorkflowCataloguePage({ params }: { params: Promise<{ sl
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
           <Heading as="h2" size="lg">
-            Workflow library
+            {t("project.library.title")}
           </Heading>
           <p className="max-w-2xl text-sm text-ink-muted">
-          Workflows this project can adopt. Adopting copies one into the project — later changes to the library are
-          offered, never applied — and installs the agents the platform provides. A plugin is never installed from here.
+            {t("project.library.lead")}
           </p>
         </div>
         <Link href={`/p/${slug}/workflows`} className="text-sm underline">
-          Back to the project&apos;s workflows
+          {t("project.library.back")}
         </Link>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Search">{(p) => <Input {...p} value={query} onChange={(e) => setQuery(e.target.value)} />}</Field>
-        <Field label="Repository">
+        <Field label={t("project.library.search")}>
           {(p) => (
-            <Select {...p} value={filter} onChange={(e) => setRepository(e.target.value as RepositoryFilter)}>
-              <option value="any">Any workflow</option>
-              <option value="without">Needs no repository</option>
-              <option value="with">Delivers code from a repository</option>
+            <Input
+              {...p}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          )}
+        </Field>
+        <Field label={t("project.library.repository")}>
+          {(p) => (
+            <Select
+              {...p}
+              value={filter}
+              onChange={(e) =>
+                setRepository(e.target.value as RepositoryFilter)
+              }
+            >
+              <option value="any">{t("project.library.any")}</option>
+              <option value="without">{t("project.library.without")}</option>
+              <option value="with">{t("project.library.with")}</option>
             </Select>
           )}
         </Field>
       </div>
       {!catalogue.data &&
         (catalogue.error ? (
-          <ReadState lecture={catalogue} quoi="the workflow library" />
+          <ReadState lecture={catalogue} quoi={t("project.library.read")} />
         ) : (
           <LibrarySkeleton />
         ))}
-      {catalogue.data && shown.length === 0 && <Empty title="No workflow">Nothing in the library matches.</Empty>}
-      <ul className="grid gap-4 md:grid-cols-2" aria-label="Workflow library">
+      {catalogue.data && shown.length === 0 && (
+        <Empty title={t("project.library.noneTitle")}>
+          {t("project.library.none")}
+        </Empty>
+      )}
+      <ul
+        className="grid gap-4 md:grid-cols-2"
+        aria-label={t("project.library.title")}
+      >
         {shown.map((entry) => (
           <li key={`${entry.source}/${entry.name}`}>
-            <CatalogueCard slug={slug} entry={entry} connectors={connectors.data ?? []} hasRepository={hasRepository} />
+            <CatalogueCard
+              slug={slug}
+              entry={entry}
+              connectors={connectors.data ?? []}
+              hasRepository={hasRepository}
+            />
           </li>
         ))}
       </ul>
       {catalogue.hasNextPage && (
         <div className="mt-3">
-          <Button size="sm" disabled={catalogue.isFetchingNextPage} onClick={() => void catalogue.fetchNextPage()}>
-            {catalogue.isFetchingNextPage ? "Reading…" : "More"}
+          <Button
+            size="sm"
+            disabled={catalogue.isFetchingNextPage}
+            onClick={() => void catalogue.fetchNextPage()}
+          >
+            {catalogue.isFetchingNextPage
+              ? t("project.library.reading")
+              : t("project.library.more")}
           </Button>
         </div>
       )}
@@ -118,6 +185,7 @@ function CatalogueCard({
   connectors: ConnectorDto[];
   hasRepository: boolean;
 }) {
+  const { t } = useMessages();
   const [open, setOpen] = useState(false);
   const missing = unresolved(entry);
   const hue = workflowHueClasses(entry.name);
@@ -125,18 +193,23 @@ function CatalogueCard({
     <Card
       title={
         <span className="inline-flex items-center gap-2">
-          <span aria-hidden className={cn("size-2.5 shrink-0 rounded-full", hue.solid)} />
+          <span
+            aria-hidden
+            className={cn("size-2.5 shrink-0 rounded-full", hue.solid)}
+          />
           {entry.title}
         </span>
       }
-      eyebrow={sourceLabel(entry.source)}
+      eyebrow={sourceLabel(entry.source, t)}
       className={cn("border-t-4", hue.stripe)}
     >
       <div className="space-y-3 text-sm">
         {entry.summary && <p>{entry.summary}</p>}
         <div className="flex flex-wrap gap-2">
           <Badge tone={needsWorkspace(entry) ? "neutral" : "ok"}>
-            {needsWorkspace(entry) ? "Needs a repository" : "Needs no repository"}
+            {needsWorkspace(entry)
+              ? t("project.library.needsRepo")
+              : t("project.library.without")}
           </Badge>
           {entry.tags.map((tag) => (
             <Badge key={tag} dot={false}>
@@ -145,31 +218,50 @@ function CatalogueCard({
           ))}
         </div>
         {entry.agents.length > 0 && (
-          <ul className="space-y-1" aria-label={`Agents of ${entry.name}`}>
+          <ul
+            className="space-y-1"
+            aria-label={t("project.library.agentsOf", { name: entry.name })}
+          >
             {entry.agents.map((agent) => (
-              <li key={agent.actor} className={agent.resolution === "unresolved" ? "text-danger" : undefined}>
-                <code>{agent.slug}</code> — {RESOLUTION_TEXT[agent.resolution]}
+              <li
+                key={agent.actor}
+                className={
+                  agent.resolution === "unresolved" ? "text-danger" : undefined
+                }
+              >
+                <code>{agent.slug}</code> —{" "}
+                {t(RESOLUTION_KEY[agent.resolution])}
                 {agent.plugin ? ` (${agent.plugin})` : ""}
               </li>
             ))}
           </ul>
         )}
         {entry.groups.length > 0 && (
-          <p className="text-ink-muted">People: {entry.groups.map((g) => `@${g}`).join(", ")}</p>
+          <p className="text-ink-muted">
+            {t("project.library.people", {
+              groups: entry.groups.map((g) => `@${g}`).join(", "),
+            })}
+          </p>
         )}
         {needsWorkspace(entry) && !hasRepository && (
-          <p className="text-warn">This project names no repository: this workflow could not run here.</p>
+          <p className="text-warn">{t("project.library.noRepoHere")}</p>
         )}
         {missing.length > 0 ? (
           <p className="text-ink-muted">
-            Cannot be adopted until an organisation administrator installs the plugin that ships{" "}
-            {missing.map((a) => a.slug).join(", ")}.
+            {t("project.library.cannotAdopt", {
+              agents: missing.map((a) => a.slug).join(", "),
+            })}
           </p>
         ) : open ? (
-          <AdoptForm slug={slug} entry={entry} connectors={connectors} onCancel={() => setOpen(false)} />
+          <AdoptForm
+            slug={slug}
+            entry={entry}
+            connectors={connectors}
+            onCancel={() => setOpen(false)}
+          />
         ) : (
           <Button tone="accent" onClick={() => setOpen(true)}>
-            Adopt {entry.name}
+            {t("project.library.adopt", { name: entry.name })}
           </Button>
         )}
       </div>
@@ -190,6 +282,7 @@ function AdoptForm({
 }) {
   const router = useRouter();
   const client = useQueryClient();
+  const { t } = useMessages();
   const [name, setName] = useState(entry.name);
   const [makeDefault, setMakeDefault] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -210,42 +303,74 @@ function AdoptForm({
         make_default: makeDefault,
       });
       await Promise.all(
-        [["workflows", slug], ["workflow-routing", slug], ["readiness", slug]].map((queryKey) =>
-          client.invalidateQueries({ queryKey }),
-        ),
+        [
+          ["workflows", slug],
+          ["workflow-routing", slug],
+          ["readiness", slug],
+        ].map((queryKey) => client.invalidateQueries({ queryKey })),
       );
       router.push(`/p/${slug}/workflows/${encodeURIComponent(name)}?view=list`);
     } catch (cause) {
-      setError(cause instanceof ApiError || cause instanceof Error ? cause.message : "adoption refused");
+      setError(
+        cause instanceof ApiError || cause instanceof Error
+          ? cause.message
+          : t("project.library.refused"),
+      );
       setBusy(false);
     }
   }
 
   return (
     <div className="space-y-3 border-t border-line pt-3">
-      <ul className="space-y-1" aria-label={`What ${entry.name} needs here`}>
+      <ul
+        className="space-y-1"
+        aria-label={t("project.library.needsHere", { name: entry.name })}
+      >
         {preview.map((line) => (
-          <li key={line.capability} className="flex flex-wrap items-baseline gap-2">
-            <Badge tone={line.state === "missing" ? "warn" : "ok"} variant="plain">
-              {line.capability}: {line.state}
+          <li
+            key={line.capability}
+            className="flex flex-wrap items-baseline gap-2"
+          >
+            <Badge
+              tone={line.state === "missing" ? "warn" : "ok"}
+              variant="plain"
+            >
+              {line.capability}: {t(PREVIEW_STATE[line.state])}
             </Badge>
             <span className="text-xs text-ink-muted">{line.reason}</span>
           </li>
         ))}
       </ul>
-      <Field label="Name in this project" error={name ? nameError : undefined}>
-        {(p) => <Input {...p} value={name} onChange={(e) => setName(e.target.value)} />}
+      <Field
+        label={t("project.library.nameHere")}
+        error={name ? nameError : undefined}
+      >
+        {(p) => (
+          <Input
+            {...p}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        )}
       </Field>
       <label className="flex items-center gap-2">
-        <input type="checkbox" checked={makeDefault} onChange={(e) => setMakeDefault(e.target.checked)} />
-        Make it the project&apos;s default workflow
+        <input
+          type="checkbox"
+          checked={makeDefault}
+          onChange={(e) => setMakeDefault(e.target.checked)}
+        />
+        {t("project.library.makeDefault")}
       </label>
       {error && <ErrorNote>{error}</ErrorNote>}
       <div className="flex gap-2">
-        <Button tone="accent" onClick={() => void adopt()} disabled={!valid || busy}>
-          Adopt as {name || "…"}
+        <Button
+          tone="accent"
+          onClick={() => void adopt()}
+          disabled={!valid || busy}
+        >
+          {t("project.library.adoptAs", { name: name || "…" })}
         </Button>
-        <Button onClick={onCancel}>Cancel</Button>
+        <Button onClick={onCancel}>{t("project.library.cancel")}</Button>
       </div>
     </div>
   );
@@ -253,10 +378,18 @@ function AdoptForm({
 
 /** The shape of the library while it is read: cards, not a sentence (S55-04). */
 function LibrarySkeleton() {
+  const { t } = useMessages();
   return (
-    <ul className="grid gap-4 md:grid-cols-2" aria-busy="true" aria-label="Reading the workflow library">
+    <ul
+      className="grid gap-4 md:grid-cols-2"
+      aria-busy="true"
+      aria-label={t("project.library.readingLabel")}
+    >
       {[0, 1, 2, 3].map((n) => (
-        <li key={n} className="raised space-y-3 rounded-md border border-line p-4 motion-safe:animate-pulse">
+        <li
+          key={n}
+          className="raised space-y-3 rounded-md border border-line p-4 motion-safe:animate-pulse"
+        >
           <div className="h-3 w-24 rounded bg-surface-muted" />
           <div className="h-5 w-2/3 rounded bg-surface-muted" />
           <div className="h-3 w-full rounded bg-surface-muted" />

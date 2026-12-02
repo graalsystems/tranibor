@@ -3,15 +3,27 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Button, Card, ErrorNote, Field, Input, Select, Textarea } from "@/components/ui";
+import {
+  Button,
+  Card,
+  ErrorNote,
+  Field,
+  Input,
+  Select,
+  Textarea,
+} from "@/components/ui";
 import { api } from "@/lib/api";
+import { useMessages } from "@/lib/i18n";
 import { type CeilingNetwork, parseHosts } from "@/lib/network";
+import { richMessage } from "./rich-message";
 
 type AllowMode = "nocap" | "any" | "listed";
 
 function modeOf(network: CeilingNetwork): AllowMode {
   if (network.allow_domains == null) return "nocap";
-  return network.allow_domains.length === 1 && network.allow_domains[0] === "*" ? "any" : "listed";
+  return network.allow_domains.length === 1 && network.allow_domains[0] === "*"
+    ? "any"
+    : "listed";
 }
 
 const toText = (hosts: string[] | null | undefined) => (hosts ?? []).join("\n");
@@ -26,10 +38,22 @@ const toNumber = (text: string): number | null => {
  * `network` section of the policy ceiling: saving reads the whole ceiling again and replaces only that
  * section, so this card and the JSON card never erase each other.
  */
-export function NetworkCeilingCard({ org, canEdit }: { org: string; canEdit: boolean }) {
+export function NetworkCeilingCard({
+  org,
+  canEdit,
+}: {
+  org: string;
+  canEdit: boolean;
+}) {
   const client = useQueryClient();
-  const ceiling = useQuery({ queryKey: ["policy-ceiling", org], queryFn: () => api.policyCeiling(org) });
-  const stored = ((ceiling.data?.ceiling ?? {}) as { network?: CeilingNetwork }).network ?? {};
+  const { t } = useMessages();
+  const ceiling = useQuery({
+    queryKey: ["policy-ceiling", org],
+    queryFn: () => api.policyCeiling(org),
+  });
+  const stored =
+    ((ceiling.data?.ceiling ?? {}) as { network?: CeilingNetwork }).network ??
+    {};
   const [mode, setMode] = useState<AllowMode | null>(null);
   const [allow, setAllow] = useState<string | null>(null);
   const [deny, setDeny] = useState<string | null>(null);
@@ -41,7 +65,8 @@ export function NetworkCeilingCard({ org, canEdit }: { org: string; canEdit: boo
   const [saved, setSaved] = useState(false);
 
   const shownMode = mode ?? modeOf(stored);
-  const shownAllow = allow ?? (shownMode === "listed" ? toText(stored.allow_domains) : "");
+  const shownAllow =
+    allow ?? (shownMode === "listed" ? toText(stored.allow_domains) : "");
   const shownDeny = deny ?? toText(stored.deny_domains);
   const shownPerHost = perHost ?? String(stored.per_host_per_minute ?? "");
   const shownPerRun = perRun ?? String(stored.per_run_per_minute ?? "");
@@ -51,18 +76,27 @@ export function NetworkCeilingCard({ org, canEdit }: { org: string; canEdit: boo
   async function save() {
     setError(null);
     setSaved(false);
-    const allowed = shownMode === "listed" ? parseHosts(shownAllow) : { hosts: [], problems: [] };
+    const allowed =
+      shownMode === "listed"
+        ? parseHosts(shownAllow)
+        : { hosts: [], problems: [] };
     const denied = parseHosts(shownDeny);
     const problems = [...allowed.problems, ...denied.problems];
     if (problems.length) return setError(problems.join(" "));
     if (shownMode === "listed" && allowed.hosts.length === 0)
-      return setError("Name at least one allowed host, or choose “No cap” or “Any public host”.");
+      return setError(t("admin.networkCeiling.nameOne"));
     const network: CeilingNetwork = {
-      allow_domains: shownMode === "nocap" ? null : shownMode === "any" ? ["*"] : allowed.hosts,
+      allow_domains:
+        shownMode === "nocap"
+          ? null
+          : shownMode === "any"
+            ? ["*"]
+            : allowed.hosts,
       deny_domains: denied.hosts,
       per_host_per_minute: toNumber(shownPerHost),
       per_run_per_minute: toNumber(shownPerRun),
-      builtin_web_tools: shownTools === "allow" || shownTools === "deny" ? shownTools : null,
+      builtin_web_tools:
+        shownTools === "allow" || shownTools === "deny" ? shownTools : null,
       user_agent_contact: shownContact.trim() || null,
     };
     try {
@@ -79,67 +113,160 @@ export function NetworkCeilingCard({ org, canEdit }: { org: string; canEdit: boo
       setSaved(true);
       await client.invalidateQueries({ queryKey: ["policy-ceiling", org] });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "refused");
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : t("admin.policyCeiling.refused"),
+      );
     }
   }
 
   const readOnly = !canEdit;
   return (
-    <Card title="What agents may reach">
+    <Card title={t("admin.networkCeiling.title")}>
       <div className="space-y-3 text-sm">
         <p className="text-ink-muted">
-          What the agents of {org} may reach on the internet. A project and an agent can only narrow it. A host name covers its
-          subdomains; <code>*.example.com</code> covers the subdomains only.
+          {richMessage(t("admin.networkCeiling.intro", { org }), {
+            wildcard: <code>*.example.com</code>,
+          })}
         </p>
         <fieldset className="space-y-1.5" disabled={readOnly}>
-          <legend className="text-xs font-medium text-ink-muted">Allowed hosts</legend>
+          <legend className="text-xs font-medium text-ink-muted">
+            {t("admin.networkCeiling.allowed")}
+          </legend>
           {(
             [
-              ["nocap", "No cap", "Projects choose their own hosts."],
-              ["any", "Any public host", "Every public host name; the denied hosts below still apply."],
-              ["listed", "Only these hosts", "Projects and agents stay inside this list."],
+              [
+                "nocap",
+                "admin.networkCeiling.noCap",
+                "admin.networkCeiling.noCapHint",
+              ],
+              [
+                "any",
+                "admin.networkCeiling.any",
+                "admin.networkCeiling.anyHint",
+              ],
+              [
+                "listed",
+                "admin.networkCeiling.listed",
+                "admin.networkCeiling.listedHint",
+              ],
             ] as const
           ).map(([value, label, hint]) => (
             <label key={value} className="flex items-start gap-2">
-              <input type="radio" name="network-allow" className="mt-1" checked={shownMode === value} onChange={() => setMode(value)} />
+              <input
+                type="radio"
+                name="network-allow"
+                className="mt-1"
+                checked={shownMode === value}
+                onChange={() => setMode(value)}
+              />
               <span>
-                {label} <span className="text-xs text-ink-muted">— {hint}</span>
+                {t(label)}{" "}
+                <span className="text-xs text-ink-muted">— {t(hint)}</span>
               </span>
             </label>
           ))}
         </fieldset>
         {shownMode === "listed" && (
-          <Field label="Allowed hosts" hint="One per line.">
-            {(props) => <Textarea {...props} rows={4} value={shownAllow} readOnly={readOnly} onChange={(e) => setAllow(e.target.value)} />}
+          <Field
+            label={t("admin.networkCeiling.allowed")}
+            hint={t("admin.networkCeiling.onePerLine")}
+          >
+            {(props) => (
+              <Textarea
+                {...props}
+                rows={4}
+                value={shownAllow}
+                readOnly={readOnly}
+                onChange={(e) => setAllow(e.target.value)}
+              />
+            )}
           </Field>
         )}
-        <Field label="Denied hosts" hint="One per line. No run reaches them, whatever a project or an agent says.">
-          {(props) => <Textarea {...props} rows={3} value={shownDeny} readOnly={readOnly} onChange={(e) => setDeny(e.target.value)} />}
+        <Field
+          label={t("admin.networkCeiling.denied")}
+          hint={t("admin.networkCeiling.deniedHint")}
+        >
+          {(props) => (
+            <Textarea
+              {...props}
+              rows={3}
+              value={shownDeny}
+              readOnly={readOnly}
+              onChange={(e) => setDeny(e.target.value)}
+            />
+          )}
         </Field>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Requests per minute, per host" hint="Counted across the organisation. Empty: no cap.">
-            {(props) => <Input {...props} inputMode="numeric" value={shownPerHost} readOnly={readOnly} onChange={(e) => setPerHost(e.target.value)} />}
-          </Field>
-          <Field label="Requests per minute, per run" hint="Empty: no cap.">
-            {(props) => <Input {...props} inputMode="numeric" value={shownPerRun} readOnly={readOnly} onChange={(e) => setPerRun(e.target.value)} />}
-          </Field>
-          <Field label="Built-in web tools" hint="The agent CLI's own WebFetch and WebSearch.">
+          <Field
+            label={t("admin.networkCeiling.perHost")}
+            hint={t("admin.networkCeiling.perHostHint")}
+          >
             {(props) => (
-              <Select {...props} value={shownTools} disabled={readOnly} onChange={(e) => setWebTools(e.target.value)}>
-                <option value="">Inherit (projects decide)</option>
-                <option value="allow">Allow</option>
-                <option value="deny">Deny</option>
+              <Input
+                {...props}
+                inputMode="numeric"
+                value={shownPerHost}
+                readOnly={readOnly}
+                onChange={(e) => setPerHost(e.target.value)}
+              />
+            )}
+          </Field>
+          <Field
+            label={t("admin.networkCeiling.perRun")}
+            hint={t("admin.networkCeiling.perRunHint")}
+          >
+            {(props) => (
+              <Input
+                {...props}
+                inputMode="numeric"
+                value={shownPerRun}
+                readOnly={readOnly}
+                onChange={(e) => setPerRun(e.target.value)}
+              />
+            )}
+          </Field>
+          <Field
+            label={t("admin.networkCeiling.webTools")}
+            hint={t("admin.networkCeiling.webToolsHint")}
+          >
+            {(props) => (
+              <Select
+                {...props}
+                value={shownTools}
+                disabled={readOnly}
+                onChange={(e) => setWebTools(e.target.value)}
+              >
+                <option value="">{t("admin.networkCeiling.inherit")}</option>
+                <option value="allow">{t("admin.networkCeiling.allow")}</option>
+                <option value="deny">{t("admin.networkCeiling.deny")}</option>
               </Select>
             )}
           </Field>
-          <Field label="Contact in the User-Agent" hint="An address or a page the operators of a site can reach you at.">
-            {(props) => <Input {...props} value={shownContact} readOnly={readOnly} onChange={(e) => setContact(e.target.value)} placeholder="security@example.com" />}
+          <Field
+            label={t("admin.networkCeiling.contact")}
+            hint={t("admin.networkCeiling.contactHint")}
+          >
+            {(props) => (
+              <Input
+                {...props}
+                value={shownContact}
+                readOnly={readOnly}
+                onChange={(e) => setContact(e.target.value)}
+                placeholder="security@example.com"
+              />
+            )}
           </Field>
         </div>
         {canEdit && (
-          <Button onClick={() => void save()}>Save network access</Button>
+          <Button onClick={() => void save()}>
+            {t("admin.networkCeiling.save")}
+          </Button>
         )}
-        {saved && <p className="text-sm text-ok">Network access saved</p>}
+        {saved && (
+          <p className="text-sm text-ok">{t("admin.networkCeiling.saved")}</p>
+        )}
         {error && <ErrorNote>{error}</ErrorNote>}
       </div>
     </Card>

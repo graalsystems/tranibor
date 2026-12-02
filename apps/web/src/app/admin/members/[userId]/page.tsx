@@ -5,13 +5,19 @@ import { use } from "react";
 import { MemberProfileView } from "@/components/member-profile";
 import { Empty } from "@/components/ui";
 import { canManageGroups } from "@/lib/memberships";
+import { useMessages } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 
 /** One member's profile (S66-42, ADR 0162): reached from the members list, and from My account for oneself. */
-export default function MemberProfilePage({ params }: { params: Promise<{ userId: string }> }) {
+export default function MemberProfilePage({
+  params,
+}: {
+  params: Promise<{ userId: string }>;
+}) {
   const { userId } = use(params);
   const { me, org } = useSession();
-  if (!org) return <Empty>Reading your session…</Empty>;
+  const { t } = useMessages();
+  if (!org) return <Empty>{t("admin.common.readingSession")}</Empty>;
   const id = decodeURIComponent(userId);
   return (
     <MemberProfileView

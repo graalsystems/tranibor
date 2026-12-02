@@ -3,9 +3,19 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ConfirmedGesture } from "@/components/confirmed-gesture";
-import { Card, ErrorNote, Table, TBody, TD, TH, THead, TR } from "@/components/ui";
+import {
+  Card,
+  ErrorNote,
+  Table,
+  TBody,
+  TD,
+  TH,
+  THead,
+  TR,
+} from "@/components/ui";
 import { api } from "@/lib/api";
 import { relative, shortDate } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { refusalOf } from "@/lib/outposts";
 
 /**
@@ -16,32 +26,37 @@ import { refusalOf } from "@/lib/outposts";
  */
 export function OpenTokens({ org, slug }: { org: string; slug: string }) {
   const client = useQueryClient();
+  const { t } = useMessages();
   const tokens = useQuery({
     queryKey: ["outpost-enrolments", org, slug],
     queryFn: () => api.outpostEnrolments(org, slug),
   });
   if (tokens.error) {
     return (
-      <Card title="Open enrolment tokens">
-        <ErrorNote>{tokens.error instanceof Error ? tokens.error.message : String(tokens.error)}</ErrorNote>
+      <Card title={t("admin.openTokens.title")}>
+        <ErrorNote>
+          {tokens.error instanceof Error
+            ? tokens.error.message
+            : String(tokens.error)}
+        </ErrorNote>
       </Card>
     );
   }
   const items = tokens.data?.items ?? [];
   if (items.length === 0) return null;
   return (
-    <Card title="Open enrolment tokens" data-testid="outpost-open-tokens">
+    <Card title={t("admin.openTokens.title")} data-testid="outpost-open-tokens">
       <p className="mb-3 text-sm text-ink-muted">
-        These tokens can still enrol an instance. Each works once and expires on its own; cancel one that should not be used.
+        {t("admin.openTokens.intro")}
       </p>
       <Table>
         <THead>
           <TR>
-            <TH>Token</TH>
-            <TH>Issued</TH>
-            <TH>Expires</TH>
+            <TH>{t("admin.openTokens.token")}</TH>
+            <TH>{t("admin.openTokens.issued")}</TH>
+            <TH>{t("admin.openTokens.expires")}</TH>
             <TH>
-              <span className="sr-only">Actions</span>
+              <span className="sr-only">{t("admin.openTokens.actions")}</span>
             </TH>
           </TR>
         </THead>
@@ -56,7 +71,8 @@ export function OpenTokens({ org, slug }: { org: string; slug: string }) {
                 {token.created_by && (
                   <>
                     {" "}
-                    by <span data-verbatim>{token.created_by}</span>
+                    {t("admin.openTokens.by")}{" "}
+                    <span data-verbatim>{token.created_by}</span>
                   </>
                 )}
               </TD>
@@ -66,18 +82,20 @@ export function OpenTokens({ org, slug }: { org: string; slug: string }) {
               <TD>
                 <ConfirmedGesture
                   tonDuBouton="danger"
-                  question="Cancel this token? It enrols nothing from now on."
-                  confirmer="Yes, cancel the token"
+                  question={t("admin.openTokens.cancelQuestion")}
+                  confirmer={t("admin.openTokens.cancelConfirm")}
                   action={async () => {
                     try {
                       await api.cancelOutpostEnrolment(org, slug, token.id);
                     } catch (cause) {
                       throw new Error(refusalOf(cause).detail);
                     }
-                    await client.invalidateQueries({ queryKey: ["outpost-enrolments", org, slug] });
+                    await client.invalidateQueries({
+                      queryKey: ["outpost-enrolments", org, slug],
+                    });
                   }}
                 >
-                  Cancel
+                  {t("admin.openTokens.cancel")}
                 </ConfirmedGesture>
               </TD>
             </TR>
