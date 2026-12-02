@@ -66,6 +66,9 @@ class AgentSessionRecord(Base, PkMixin, TimestampMixin):
     #: The installation an assistant's conversation belongs to. No foreign key until the installations
     #: table (S63-02) and this one are both on the branch: the key is added then.
     installation_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    #: The conversation's reasoning effort (ADR 0255, S91-15), over the agent version's, for this conversation
+    #: only; null: the version's.
+    effort: Mapped[str | None] = mapped_column(String(8), nullable=True)
     #: Generated from the first exchange; null until then.
     title: Mapped[str | None] = mapped_column(String(200), nullable=True)
     #: What the surface that opened the conversation told the agent: a hint, never a resolved subject.

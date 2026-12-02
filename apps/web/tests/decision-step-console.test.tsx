@@ -163,17 +163,17 @@ describe("a decision step is told apart from the platform (ADR 0121)", () => {
   });
 
   it("is a teal diamond on the diagram, named in the legend only where the workflow has one", () => {
-    const { unmount } = render(<SnakeMap graph={GRAPH} process={[STEP]} initial="inbox" />);
+    const { unmount } = render(<QueryClientProvider client={new QueryClient()}><SnakeMap graph={GRAPH} process={[STEP]} initial="inbox" /></QueryClientProvider>);
     const diagram = screen.getByTestId("serpentine-map");
     const shape = diagram.querySelector('[data-step="t-route"] .journey-shape')!;
     expect(shape.tagName.toLowerCase()).toBe("polygon");
     expect(shape.getAttribute("stroke")).toBe(KIND_COLOURS.decision.border);
     expect(screen.getByTestId("step-t-route")).toHaveAccessibleName(/^Router\s*decides: route ticket/);
-    expect(screen.getByTestId("step-t-route")).toHaveAccessibleDescription("decision — 0 attempts");
+    expect(screen.getByTestId("step-t-route")).toHaveAccessibleDescription("decision — model platform/decide — 0 attempts");
     expect(screen.getByRole("list", { name: "Who carries each step" })).toHaveTextContent("Decision");
     unmount();
     const { graph, process, initial } = journeyInProgress(Date.parse("2026-10-08T12:00:00Z"));
-    render(<SnakeMap graph={graph} process={process} initial={initial} />);
+    render(<QueryClientProvider client={new QueryClient()}><SnakeMap graph={graph} process={process} initial={initial} /></QueryClientProvider>);
     expect(screen.getByRole("list", { name: "Who carries each step" })).not.toHaveTextContent("Decision");
   });
 });

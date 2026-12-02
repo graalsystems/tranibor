@@ -357,3 +357,97 @@ async def test_the_access_of_an_explicit_version_and_its_refusals(
     assert (await client.get(f"{AGENTS}/legacy/access", params={"project": "nowhere"})).status_code == 404
     assert (await client.get(f"{AGENTS}/ghost/access", params={"project": "billing-api"})).status_code == 404
     assert (await client.get(f"{AGENTS}/legacy/access")).status_code == 422, "the project is required"
+
+
+# ───────────────────────── permission rules (S91-19, ADR 0257) ─────────────────────────
+
+
+async def _policy(client: AsyncClient, project: dict[str, Any], permissions: str) -> None:
+    document = (
+        "apiVersion: tranibor/v1\nkind: Policy\nmetadata: { name: rules, version: 1 }\n"
+        f"permissions:\n{permissions}\n"
+    )
+    saved = await client.put(f"/api/v1/projects/{project['id']}/policy", json={"yaml": document})
+    assert saved.status_code == 200, saved.text
+
+
+async def test_a_denied_tool_is_not_listed_and_its_call_names_the_rule(
+    extension_tools: None, client: AsyncClient, catalogue: dict[str, Any], web_everywhere: None
+) -> None:
+    await _agent(client, "denied", model="m")
+    await _policy(client, catalogue, '  deny: ["mcp:*/lookup"]')
+    listed = await _listed(client, catalogue, "denied")
+    assert "lookup" not in listed and "search_company" in listed
+    run_id, headers = await _run(catalogue, "denied")
+    called = await client.post(f"/api/v1/internal/runs/{run_id}/tools/lookup", headers=headers, json={})
+    assert called.status_code == 403 and "mcp:*/lookup" in called.text
+
+
+async def test_an_ask_tool_without_a_grant_says_how_to_ask(
+    extension_tools: None, client: AsyncClient, catalogue: dict[str, Any], web_everywhere: None
+) -> None:
+    await _agent(client, "asking", model="m")
+    await _policy(client, catalogue, '  ask: ["mcp:*/search_company"]')
+    run_id, headers = await _run(catalogue, "asking")
+    called = await client.post(
+        f"/api/v1/internal/runs/{run_id}/tools/search_company", headers=headers, json={}
+    )
+    assert called.status_code == 403 and "request_capability" in called.text
+
+
+async def test_the_proxy_reads_the_closed_and_the_granted_hosts(
+    extension_tools: None, client: AsyncClient, catalogue: dict[str, Any], web_everywhere: None
+) -> None:
+    from tranibor_api.db.models import RunCapabilityGrant
+    from tranibor_api.db.session import session_scope
+
+    await _agent(client, "proxied", model="m")
+    await _policy(client, catalogue, '  deny: ["egress(*.evil.example)"]')
+    run_id, headers = await _run(catalogue, "proxied")
+    async with session_scope() as session:
+        session.add(
+            RunCapabilityGrant(
+                run_id=run_id,
+                project_id=catalogue["id"],
+                kind="host",
+                name="api.granted.example",
+                arguments=None,
+                request_id=None,
+                granted_by="person",
+            )
+        )
+    network = (await client.get(f"/api/v1/internal/runs/{run_id}/network", headers=headers)).json()
+    assert "*.evil.example" in network["deny"] and "api.granted.example" in network["allow"]
+
+
+async def test_the_access_carries_the_guardrails_with_where_each_comes_from(
+    extension_tools: None, client: AsyncClient, catalogue: dict[str, Any], web_everywhere: None
+) -> None:
+    await _agent(client, "guarded", model="m")
+    document = (
+        "apiVersion: tranibor/v1\nkind: Policy\nmetadata: { name: g, version: 1 }\n"
+        'scope:\n  deny_paths: ["secrets/**"]\n'
+        'permissions:\n  deny: ["mcp:*/lookup"]\n  ask: ["mcp:*/search_company"]\n'
+    )
+    assert (
+        await client.put(f"/api/v1/projects/{catalogue['id']}/policy", json={"yaml": document})
+    ).status_code == 200
+    ceiling = {
+        "permissions": {"deny": ["egress(*.evil.example)"]},
+        "guardrails": {"prompt_injection": "warn", "secret_masking": "required"},
+    }
+    assert (
+        await client.put("/api/v1/orgs/northwind/policy-ceiling", json={"ceiling": ceiling})
+    ).status_code == 200
+    access = (await client.get(f"{AGENTS}/guarded/access", params={"project": "billing-api"})).json()
+    rules = {
+        (r["effect"], r["rule"], r["level"], r["source"], r["locked"]) for r in access["guardrails"]["rules"]
+    }
+    assert ("deny", "egress(*.evil.example)", "ceiling", "rule", True) in rules
+    assert ("deny", "mcp:*/lookup", "project", "rule", False) in rules
+    assert ("ask", "mcp:*/search_company", "project", "rule", False) in rules
+    assert ("deny", "write(secrets/**)", "project", "legacy", False) in rules
+    content = {c["name"]: c for c in access["guardrails"]["content"]}
+    assert content["injection"]["locked"] is True and content["injection"]["level"] == "ceiling"
+    assert content["secrets"]["locked"] is True
+    assert {limit["name"] for limit in access["guardrails"]["limits"]} >= {"tool calls per run"}

@@ -233,10 +233,13 @@ class ConversationSummary(Dto):
 
 
 class ConversationUpdate(Dto):
-    """What a person changes of their own discussion (S63-55): its title and whether it is pinned."""
+    """What a person changes of their own discussion (S63-55): its title and whether it is pinned; and its
+    reasoning effort (S91-15, ADR 0255), from the next turn on. An effort sent as `null` goes back to the
+    agent version's; one left out is untouched."""
 
     title: str | None = Field(default=None, min_length=1, max_length=200)
     pinned: bool | None = None
+    effort: Effort | None = None
 
 
 class ConversationMessage(Dto):

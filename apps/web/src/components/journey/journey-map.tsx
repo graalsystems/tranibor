@@ -2,8 +2,10 @@
 "use client";
 
 import { type RefObject, useEffect, useId, useMemo, useRef, useState } from "react";
-import { buttonClasses, Disclosure } from "@/components/ui";
+import { buttonClasses, Disclosure, LEGENDE } from "@/components/ui";
 import { KIND_COLOURS } from "@/components/workflows/map/layout";
+import { EffortGauge } from "@/components/effort-gauge";
+import { ProviderLogo, providerMark } from "@/components/provider-logo";
 import { cn } from "@/lib/cn";
 import { toSentenceCase, relative, shortDate, usd } from "@/lib/format";
 import { evidenceValue } from "@/lib/neutral-names";
@@ -574,7 +576,7 @@ function Diagram({
               step={step}
               state={state}
               point={point}
-              width={placement.width / placement.columns}
+              width={placement.pitch}
               chosen={selected === step.id}
               onSelect={() => onSelect(step.id)}
               structural={structural}
@@ -769,6 +771,9 @@ export function roundOf(step: Step, state: StepState): string | null {
   return `round ${state.rounds}${sur}`;
 }
 
+/** The space kept between two neighbouring cards. */
+const CARD_GAP = 10;
+
 function StepButton({
   step,
   state,
@@ -802,6 +807,8 @@ function StepButton({
   // what the box only shows by its colour, or not at all, goes in a hidden description.
   const description = [
     kind,
+    step.facts.model ? `model ${step.facts.model}` : null,
+    step.kind === "agent" && step.facts.effort && step.facts.effort !== "auto" ? `${step.facts.effort} effort` : null,
     structural ? null : STATUS_LABEL[state.status],
     `${state.attempts.length} attempt${state.attempts.length === 1 ? "" : "s"}`,
   ]
@@ -820,13 +827,19 @@ function StepButton({
       title={step.sentence?.replaceAll("`", "") ?? undefined}
       onClick={onSelect}
       className={cn(
-        "group absolute flex flex-col items-center rounded text-center focus-visible:outline-2 focus-visible:outline-offset-2",
+        "group raised absolute flex flex-col items-center border border-t-[3px] border-line bg-surface px-1 pb-1 text-center focus-visible:outline-2 focus-visible:outline-offset-2",
+        chosen && "border-line-strong",
         flow === "produces" && "outline-2 outline-offset-2 outline-agent-line",
         flow === "reads" && "outline-2 outline-dashed outline-offset-2 outline-line-strong",
       )}
-      style={{ left: point.x - (width - 8) / 2, top: point.y - RADIUS - 4, width: width - 8 }}
+      style={{
+        left: point.x - (width - CARD_GAP) / 2,
+        top: point.y + RADIUS + 6,
+        width: width - CARD_GAP,
+        borderTopColor: KIND_STROKE[step.kind],
+      }}
     >
-      <span aria-hidden className="block" style={{ height: 2 * RADIUS + 8 }} />
+      <StepFacts step={step} />
       <span id={descriptionId} hidden>
         {description}
       </span>
@@ -879,6 +892,57 @@ function StepButton({
       )}
     </button>
   );
+}
+
+/**
+ * What a step's card says of who acts and how (S91-16, D8), the top of the card under its kind's colour: an
+ * agent with its model, the mark of the model's provider and its effort; a person with their group and delay;
+ * a decision with what it answers and its model; the platform and the train with their name. A fact the
+ * workflow does not give is left out, never guessed.
+ */
+function StepFacts({ step }: { step: Step }) {
+  const { facts } = step;
+  const kind = { agent: "Agent", human: "Person", platform: "Platform", train: "Release train", decision: "Decision" }[step.kind];
+  const who =
+    step.kind === "human"
+      ? [facts.user ?? facts.group, facts.slaHours ? `within ${facts.slaHours} h` : null].filter(Boolean).join(", ")
+      : step.kind === "decision" && facts.decides.length > 0
+        ? `decides ${facts.decides.join(", ")}`
+        : null;
+  return (
+    <span aria-hidden data-testid={`facts-${step.id}`} data-kind={step.kind} className="mb-1 flex w-full flex-col items-center gap-0.5 text-[11px] leading-4">
+      <span className={cn(LEGENDE, "font-semibold")} style={{ color: KIND_COLOURS[step.kind].text }}>
+        {kind}
+      </span>
+      {(step.kind === "agent" || step.kind === "decision") && facts.model && (
+        <span className="flex max-w-full items-center gap-1 text-ink" title={facts.model}>
+          <StepMark model={facts.model} provider={facts.provider} />
+          <span data-testid={`model-${step.id}`} className="min-w-0 truncate">
+            {shortModel(facts.model)}
+          </span>
+        </span>
+      )}
+      {step.kind === "agent" && facts.effort && (
+        <EffortGauge effort={facts.effort} label="effort" testId={`effort-${step.id}`} />
+      )}
+      {who && <span className="max-w-full truncate text-ink-muted">{who}</span>}
+    </span>
+  );
+}
+
+/**
+ * The provider's mark on a card. The API resolved the provider with the step, so no catalogue read is made
+ * here (a map drawn in a test, a share page or a replay holds no session); a model whose provider is not
+ * known and whose name says nothing gets no mark.
+ */
+function StepMark({ model, provider }: { model: string; provider: string | null }) {
+  const named = provider ?? (model.includes("/") ? model.split("/", 1)[0]! : null);
+  return named && providerMark(named)?.mark ? <ProviderLogo provider={named} size="sm" /> : null;
+}
+
+/** `anthropic/claude-sonnet-4-6` on a card: the part after the provider. */
+export function shortModel(model: string): string {
+  return model.includes("/") ? model.slice(model.indexOf("/") + 1) : model;
 }
 
 function Exceptions({ model, instant }: { model: JourneyModel; instant: Instant }) {

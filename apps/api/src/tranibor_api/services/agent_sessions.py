@@ -138,7 +138,9 @@ def set_model_transport(transport: httpx.AsyncBaseTransport | None) -> None:
         _OVERRIDES["transport"] = transport
 
 
-async def session_gateway(session: AsyncSession, org_id: str) -> GatewayAdapter:
+async def session_gateway(
+    session: AsyncSession, org_id: str, model: str | None = None, *, settling: bool = False
+) -> GatewayAdapter:
     if "gateway" in _OVERRIDES:
         found: GatewayAdapter = _OVERRIDES["gateway"]
         return found
@@ -147,6 +149,16 @@ async def session_gateway(session: AsyncSession, org_id: str) -> GatewayAdapter:
         from tranibor_adapters.fakes import FakeGateway
 
         return _OVERRIDES.setdefault("gateway", FakeGateway())  # type: ignore[no-any-return]
+    if model is not None:
+        # A model whose catalogue entry names a provider runs through it, and through no other (ADR 0258).
+        from .model_providers import build_gateway, open_key, provider_for_model
+
+        provider = await provider_for_model(session, org_id, model, settling=settling)
+        if provider is not None:
+            key = open_key(provider)
+            if key is None:
+                raise conflict(f"the provider `{provider.name}` has no key")
+            return build_gateway(provider, key)  # type: ignore[no-any-return]
     from .gateway import org_gateway
 
     return await org_gateway(session, org_id)
@@ -224,6 +236,7 @@ async def open_session(
     config = ProjectConfig.model_validate(project.config or {})
     gateway = await session_gateway(session, organisation.id)
     model = await _resolve_model(session, organisation.id, gateway, spec, config)
+    gateway = await session_gateway(session, organisation.id, model.litellm_model)
     # A voice session is measured by its relay (S41-15): its prices are settled before any key.
     terms = (
         await _voice_terms(session, organisation.id, gateway, model.litellm_model)
@@ -480,6 +493,32 @@ async def reserve_budget(
 # ───────────────────────────── responding ─────────────────────────────
 
 
+async def _effort_writer(
+    session: AsyncSession, record: AgentSessionRecord, spec: AgentSpec, project: Project
+) -> Callable[[dict[str, Any]], None]:
+    """ADR 0255: the version's effort, or the conversation's over it, reaches the model as the provider's own
+    parameter. A model that does not reason runs at `auto` (the resolver says so) and nothing is sent."""
+    if not spec.effort or spec.effort == "auto":
+        return lambda body: None
+    from tranibor_core.effort import apply_to_body
+
+    ref = (
+        await _resolve_model(
+            session,
+            record.org_id,
+            await session_gateway(session, record.org_id),
+            spec,
+            ProjectConfig.model_validate(project.config or {}),
+        )
+    ).to_ref()
+    applied, model = str(ref.params.get("effort")), ref.provider_model or ref.litellm_model
+
+    def write(body: dict[str, Any]) -> None:
+        apply_to_body(body, applied, model, "chat")
+
+    return write
+
+
 async def respond(
     session: AsyncSession,
     record: AgentSessionRecord,
@@ -514,6 +553,8 @@ async def respond(
         session, record.org_id, project.id, f"{record.agent_slug}@{record.agent_version}"
     )
     spec: AgentSpec = resolved.spec
+    if record.effort:  # the conversation's own choice wins over the version's (ADR 0255)
+        spec = spec.model_copy(update={"effort": record.effort})
     runtime = spec.runtime
     if runtime is not None and runtime.kind == "hosted":
         from .agent_hosted_sessions import respond_hosted
@@ -547,6 +588,7 @@ async def respond(
     gateway_url = await org_gateway_url(session, record.org_id) or get_settings().gateway_url
     #: What the response asked for, said when its booking fails after the calls were made.
     made = {"model_calls": 0, "tool_calls": 0}
+    sends_effort = await _effort_writer(session, record, spec, project)
 
     from .conversation_turns import cancel_if_requested
 
@@ -558,6 +600,7 @@ async def respond(
             body, extras.focus, bool(extras.reads)
         )  # S63-45: the focus card is the last message of every call
         # Up to 300 s: the request's transaction does not wait for it on a pooled connection.
+        sends_effort(body)
         async with (
             outside_the_transaction(session),
             httpx.AsyncClient(transport=_OVERRIDES.get("transport"), timeout=300) as http,
@@ -927,7 +970,7 @@ async def close_session(session: AsyncSession, record: AgentSessionRecord, *, re
     from .costs import record_cost
     from .model_catalogue import priced_spend
 
-    gateway = await session_gateway(session, record.org_id)
+    gateway = await session_gateway(session, record.org_id, record.model, settling=True)
     settings = get_settings()
     key_row = None
     priced: dict[str, Any] = {}

@@ -13,6 +13,56 @@ from .base import Dto
 ActionStatus = Literal["proposed", "confirmed", "executed", "refused", "expired", "governed"]
 
 
+class ActionLine(Dto):
+    """One line of a proposal's preview: a label and its value, in plain words."""
+
+    label: str
+    value: str
+
+
+class ActionFormField(Dto):
+    """A field of the form a proposal offers (from the workflow's `metadata.inputs`)."""
+
+    name: str
+    label: str
+    type: str = "string"
+    required: bool = False
+    #: What the model filled, else the workflow's default; the person edits it.
+    value: Any = None
+    description: str | None = None
+    #: The values a field may take, when the workflow lists them.
+    options: list[Any] | None = None
+    format: str | None = None
+
+
+class ActionForm(Dto):
+    """The editable part of a proposal: the work item's title and its fields. What the person changes is
+    sent with the confirmation, which validates it again."""
+
+    title: str
+    title_max: int
+    fields: list[ActionFormField]
+
+
+class ActionPreview(Dto):
+    """What a proposal does, built by the server in plain words: never a tool name nor JSON (ADR 0158,
+    amended, S63-63)."""
+
+    title: str
+    lines: list[ActionLine]
+    form: ActionForm | None = None
+    warnings: list[str]
+    #: The proposal inherits the mark of a restricted knowledge base the discussion read.
+    restricted: bool = False
+
+
+class ActionReceipt(Dto):
+    """What was done, once it is: `text` ("Created LEG-88") and where to open it (a console path)."""
+
+    text: str
+    href: str | None = None
+
+
 class ConversationAction(Dto):
     id: str
     conversation_id: str
@@ -33,6 +83,10 @@ class ConversationAction(Dto):
     executed_at: datetime | None = None
     #: Why the person refused it (ADR 0154 §7); null when it was not refused, or refused without a reason.
     refusal_reason: str | None = None
+    #: The proposal in plain words, built from the stored proposal (S63-63).
+    preview: ActionPreview | None = None
+    #: Set once the action is executed.
+    receipt: ActionReceipt | None = None
     created_at: datetime
 
 
