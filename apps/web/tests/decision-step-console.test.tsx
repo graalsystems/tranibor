@@ -16,6 +16,10 @@ import { api } from "@/lib/api";
 import type { Agent, AgentCatalogueEntry, ProcessStep, QuestionCalibration, StepCalibration, WorkflowEditResult, WorkflowGraph } from "@/lib/types";
 import { journeyInProgress } from "@/mocks/journey";
 
+vi.mock("@/lib/session", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/session")>()),
+  useSession: () => ({ org: "acme" }),
+}));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
   return {
@@ -159,24 +163,24 @@ describe("a decision step is told apart from the platform (ADR 0121)", () => {
   });
 
   it("is a teal diamond on the diagram, named in the legend only where the workflow has one", () => {
-    const { unmount } = render(<SnakeMap graph={GRAPH} process={[STEP]} initial="inbox" />);
+    const { unmount } = render(<QueryClientProvider client={new QueryClient()}><SnakeMap graph={GRAPH} process={[STEP]} initial="inbox" /></QueryClientProvider>);
     const diagram = screen.getByTestId("serpentine-map");
     const shape = diagram.querySelector('[data-step="t-route"] .journey-shape')!;
     expect(shape.tagName.toLowerCase()).toBe("polygon");
     expect(shape.getAttribute("stroke")).toBe(KIND_COLOURS.decision.border);
     expect(screen.getByTestId("step-t-route")).toHaveAccessibleName(/^Router\s*decides: route ticket/);
-    expect(screen.getByTestId("step-t-route")).toHaveAccessibleDescription("decision — 0 attempts");
+    expect(screen.getByTestId("step-t-route")).toHaveAccessibleDescription("decision — model platform/decide — 0 attempts");
     expect(screen.getByRole("list", { name: "Who carries each step" })).toHaveTextContent("Decision");
     unmount();
     const { graph, process, initial } = journeyInProgress(Date.parse("2026-10-08T12:00:00Z"));
-    render(<SnakeMap graph={graph} process={process} initial={initial} />);
+    render(<QueryClientProvider client={new QueryClient()}><SnakeMap graph={graph} process={process} initial={initial} /></QueryClientProvider>);
     expect(screen.getByRole("list", { name: "Who carries each step" })).not.toHaveTextContent("Decision");
   });
 });
 
 describe("the step card of a decision (ADR 0121)", () => {
   it("shows its model and timeout, what it sends, its questions, and the outputs a `when` compares", () => {
-    render(<StepDetails step={STEP} stepsById={new Map([[STEP.id, STEP]])} decision={ROUTER} />);
+    withQueries(<StepDetails step={STEP} stepsById={new Map([[STEP.id, STEP]])} decision={ROUTER} />);
     expect(screen.getByText("Decision")).toBeInTheDocument();
     expect(screen.getByText("role route_ticket")).toBeInTheDocument();
     expect(screen.getByText("Model").nextElementSibling).toHaveTextContent(
@@ -206,7 +210,7 @@ describe("the step card of a decision (ADR 0121)", () => {
       timeout_seconds: 30,
       questions: { severity: { type: "score", instructions: "How bad?", levels: ["low", "high"] } },
     };
-    render(<StepDetails step={{ ...STEP, outputs: [] }} stepsById={new Map()} decision={scored} />);
+    withQueries(<StepDetails step={{ ...STEP, outputs: [] }} stepsById={new Map()} decision={scored} />);
     expect(screen.getByText("Model").nextElementSibling).toHaveTextContent("answers within 30 s");
     const produces = screen.getByText("Produces").nextElementSibling as HTMLElement;
     expect(within(produces).getAllByRole("listitem").map((li) => li.textContent)).toEqual([

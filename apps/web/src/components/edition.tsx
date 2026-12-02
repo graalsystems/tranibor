@@ -8,6 +8,7 @@ import { useDocsUrl } from "@/components/docs-link";
 import { useServedTheme } from "@/components/served-theme";
 import { buttonClasses, Card, Drawer, ReadState } from "@/components/ui";
 import { api } from "@/lib/api";
+import { translate, useMessages, type MessageKey } from "@/lib/i18n";
 import { SOURCE_REPOSITORY as PUBLISHED_SOURCE } from "@/lib/publishing";
 import type { Edition } from "@/lib/types";
 
@@ -18,25 +19,34 @@ import type { Edition } from "@/lib/types";
  * is shown as it is rather than disappearing. In the community edition, the same list says what
  * the enterprise edition would bring, with no fake screen or button that would lead nowhere.
  */
-export const ENTERPRISE_FEATURES: ReadonlyArray<readonly [string, string]> = [
-  ["multi_org", "several organisations on one installation"],
-  ["saml", "SAML sign-in, per organisation"],
-  ["scim", "SCIM provisioning of users and groups"],
-  ["revocation_de_session", "server-side session revocation"],
-  ["authentification_fraiche", "a fresh-authentication policy per organisation"],
-  ["plafonds", "monthly spend and concurrency caps per organisation"],
-  ["quota", "a Kubernetes quota per project namespace"],
-  ["suspension", "suspending an organisation"],
-  ["export", "exporting an organisation"],
-  ["suppression", "deleting an organisation"],
-  ["admins_plateforme", "platform administrators"],
-  ["theme", "a custom look per instance and organisation"],
-];
+export const ENTERPRISE_FEATURES: ReadonlyArray<readonly [string, MessageKey]> =
+  [
+    ["multi_org", "partsA.edition.feature.multiOrg"],
+    ["saml", "partsA.edition.feature.saml"],
+    ["scim", "partsA.edition.feature.scim"],
+    ["revocation_de_session", "partsA.edition.feature.sessionRevocation"],
+    ["authentification_fraiche", "partsA.edition.feature.freshAuthentication"],
+    ["plafonds", "partsA.edition.feature.caps"],
+    ["quota", "partsA.edition.feature.quota"],
+    ["suspension", "partsA.edition.feature.suspension"],
+    ["export", "partsA.edition.feature.export"],
+    ["suppression", "partsA.edition.feature.deletion"],
+    ["admins_plateforme", "partsA.edition.feature.platformAdmins"],
+    ["theme", "partsA.edition.feature.theme"],
+  ];
 
 const LIBELLES = new Map(ENTERPRISE_FEATURES);
 
-export function functionLabel(key: string): string {
-  return LIBELLES.get(key) ?? key;
+/** A translator, `useMessages().t` in a component (ADR 0241); English when none is given. */
+type Translate = (
+  key: MessageKey,
+  values?: Record<string, string | number>,
+) => string;
+const english: Translate = (key, values) => translate("en", key, values);
+
+export function functionLabel(key: string, t: Translate = english): string {
+  const label = LIBELLES.get(key);
+  return label ? t(label) : key;
 }
 
 /** The top bar's badge: which edition the platform runs. */
@@ -47,56 +57,70 @@ export function EditionBadge({
   edition: Edition["edition"];
   publisher?: string | null;
 }) {
+  const { t } = useMessages();
   return (
     <span
       className="rounded-pill border border-line px-2 py-0.5 text-[11px] text-ink-muted"
       title={
         edition === "enterprise" && publisher
-          ? `Enterprise edition, published by ${publisher}`
-          : "Community edition: the open-source platform"
+          ? t("partsA.edition.publishedByTitle", { publisher })
+          : t("partsA.edition.communityTitle")
       }
       data-testid="edition-badge"
     >
-      {edition === "enterprise" ? "Enterprise edition" : "Community edition"}
+      {edition === "enterprise"
+        ? t("partsA.edition.enterprise")
+        : t("partsA.edition.community")}
     </span>
   );
 }
 
 /** The administration card: the edition, its version, and what it allows itself. */
 export function EditionCard({ edition }: { edition: Edition | undefined }) {
+  const { t } = useMessages();
   if (!edition) return null;
   const isEnterprise = edition.edition === "enterprise";
   return (
-    <Card title="Edition">
+    <Card title={t("partsA.edition.edition")}>
       <p className="text-sm">
-        {isEnterprise ? "Enterprise edition" : "Community edition"}{" "}
+        {isEnterprise
+          ? t("partsA.edition.enterprise")
+          : t("partsA.edition.community")}{" "}
         <span className="text-xs text-ink-muted">
           {isEnterprise && edition.edition_version ? (
             <>
               <span className="font-mono">{edition.edition_version}</span>
-              {edition.publisher ? ` · published by ${edition.publisher}` : null}
-              {" · core "}
+              {edition.publisher
+                ? ` · ${t("partsA.edition.publishedBy", { publisher: edition.publisher })}`
+                : null}
+              {` · ${t("partsA.edition.core")} `}
             </>
           ) : (
-            "version "
+            `${t("partsA.edition.version")} `
           )}
           <span className="font-mono">{edition.version}</span>
         </span>
       </p>
       {isEnterprise ? (
-        <ul className="mt-2 space-y-1 text-xs" aria-label="Enterprise features">
+        <ul
+          className="mt-2 space-y-1 text-xs"
+          aria-label={t("partsA.edition.enterpriseFeatures")}
+        >
           {edition.features.map((key) => (
-            <li key={key}>{functionLabel(key)}</li>
+            <li key={key}>{functionLabel(key, t)}</li>
           ))}
         </ul>
       ) : (
         <>
           <p className="mt-2 text-xs text-ink-muted">
-            This installation runs the community core: one organisation. The enterprise edition adds:
+            {t("partsA.edition.communityCore")}
           </p>
-          <ul className="mt-1 space-y-1 text-xs" aria-label="What the enterprise edition adds">
+          <ul
+            className="mt-1 space-y-1 text-xs"
+            aria-label={t("partsA.edition.whatItAdds")}
+          >
             {ENTERPRISE_FEATURES.map(([key, libelle]) => (
-              <li key={key}>{libelle}</li>
+              <li key={key}>{t(libelle)}</li>
             ))}
           </ul>
         </>
@@ -114,8 +138,14 @@ export function EditionFooterLine({ productName }: { productName?: string }) {
   // The name follows the theme the client holds, the organisation's once it is swapped in (S42-13).
   const served = useServedTheme().product_name;
   productName = productName ?? served;
-  const edition = useQuery({ queryKey: ["edition"], queryFn: () => api.edition(), staleTime: Infinity, retry: false });
-  const publisher = edition.data?.edition === "enterprise" ? edition.data.publisher : null;
+  const edition = useQuery({
+    queryKey: ["edition"],
+    queryFn: () => api.edition(),
+    staleTime: Infinity,
+    retry: false,
+  });
+  const publisher =
+    edition.data?.edition === "enterprise" ? edition.data.publisher : null;
   // The publisher is named here, and only here (ADR 0048). A theme cannot remove this line; a renamed
   // instance says what it is built on (ADR 0064), an enterprise edition who publishes it (ADR 0024).
   const product = productName === "Tranibor" ? "" : `${productName} · `;
@@ -129,10 +159,20 @@ export function EditionFooterLine({ productName }: { productName?: string }) {
 }
 
 /** The footer's own sentence: the theme's, which follows the organisation once it is swapped in (S42-13). */
-export const DEFAULT_FOOTER_TEXT = "A ticket goes in, a controlled production release comes out.";
+export const DEFAULT_FOOTER_TEXT =
+  "A ticket goes in, a controlled production release comes out.";
 
 export function FooterText() {
-  return <span data-testid="footer-text">{useServedTheme().footer?.text ?? DEFAULT_FOOTER_TEXT}</span>;
+  const { t } = useMessages();
+  const text = useServedTheme().footer?.text;
+  // The default sentence is the console's, so it follows the person's language; a theme's own is shown as written.
+  return (
+    <span data-testid="footer-text">
+      {text === undefined || text === DEFAULT_FOOTER_TEXT
+        ? t("partsA.edition.footerText")
+        : text}
+    </span>
+  );
 }
 
 /**
@@ -143,13 +183,18 @@ export function FooterText() {
 export const SOURCE_REPOSITORY = PUBLISHED_SOURCE;
 
 /** The plain text "Copy for support" puts on the clipboard: what a support request needs, nothing more. */
-export function aboutSupportText(productName: string, edition: Edition): string {
+export function aboutSupportText(
+  productName: string,
+  edition: Edition,
+): string {
   const enterprise = edition.edition === "enterprise";
   return [
     `Product: ${productName}`,
     `Core version: ${edition.version}`,
     `Edition: ${enterprise ? "enterprise" : "community"}`,
-    ...(enterprise && edition.edition_version ? [`Edition version: ${edition.edition_version}`] : []),
+    ...(enterprise && edition.edition_version
+      ? [`Edition version: ${edition.edition_version}`]
+      : []),
     `Revision: ${edition.build?.revision ?? "unknown"}`,
   ].join("\n");
 }
@@ -170,11 +215,23 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
  */
 export function AboutPanel() {
   const productName = useServedTheme().product_name;
-  const edition = useQuery({ queryKey: ["edition"], queryFn: () => api.edition(), staleTime: Infinity, retry: false });
+  const edition = useQuery({
+    queryKey: ["edition"],
+    queryFn: () => api.edition(),
+    staleTime: Infinity,
+    retry: false,
+  });
   const [copied, setCopied] = useState<"yes" | "no" | null>(null);
   const documentation = useDocsUrl("");
+  const { t } = useMessages();
   const data = edition.data;
-  if (!data) return <ReadState lecture={edition} quoi="the version information" />;
+  if (!data)
+    return (
+      <ReadState
+        lecture={edition}
+        quoi={t("partsA.edition.versionInformation")}
+      />
+    );
   const enterprise = data.edition === "enterprise";
 
   async function copy(text: string) {
@@ -188,38 +245,66 @@ export function AboutPanel() {
 
   return (
     <div className="space-y-4">
-      <dl className="divide-y divide-line" aria-label="Deployed version">
-        <Row label="Product">{productName}</Row>
-        <Row label="Core">
+      <dl
+        className="divide-y divide-line"
+        aria-label={t("partsA.edition.deployedVersion")}
+      >
+        <Row label={t("partsA.edition.product")}>{productName}</Row>
+        <Row label={t("partsA.edition.coreRow")}>
           Tranibor <span className="font-mono">{data.version}</span>
           {" · "}
-          <span data-testid="about-core-licence">{data.licence ?? "Apache-2.0"}</span> licence
+          <span data-testid="about-core-licence">
+            {data.licence ?? "Apache-2.0"}
+          </span>{" "}
+          {t("partsA.edition.licence")}
         </Row>
-        <Row label="Edition">{enterprise ? "Enterprise edition" : "Community edition"}</Row>
+        <Row label={t("partsA.edition.edition")}>
+          {enterprise
+            ? t("partsA.edition.enterprise")
+            : t("partsA.edition.community")}
+        </Row>
         {enterprise && data.edition_version ? (
-          <Row label="Edition version">
+          <Row label={t("partsA.edition.editionVersion")}>
             <span className="font-mono">{data.edition_version}</span>
           </Row>
         ) : null}
-        {enterprise && data.publisher ? <Row label="Publisher">{data.publisher}</Row> : null}
-        {enterprise && data.edition_licence ? <Row label="Edition licence">{data.edition_licence}</Row> : null}
-        <Row label="Build revision">
+        {enterprise && data.publisher ? (
+          <Row label={t("partsA.edition.publisher")}>{data.publisher}</Row>
+        ) : null}
+        {enterprise && data.edition_licence ? (
+          <Row label={t("partsA.edition.editionLicence")}>
+            {data.edition_licence}
+          </Row>
+        ) : null}
+        <Row label={t("partsA.edition.buildRevision")}>
           {data.build?.revision ? (
             <span className="font-mono">{data.build.revision}</span>
           ) : (
-            <span className="text-ink-muted">not recorded</span>
+            <span className="text-ink-muted">
+              {t("partsA.edition.notRecorded")}
+            </span>
           )}
         </Row>
       </dl>
-      <ul className="space-y-1 text-sm" aria-label="Links">
+      <ul className="space-y-1 text-sm" aria-label={t("partsA.edition.links")}>
         <li>
-          <a href={SOURCE_REPOSITORY} target="_blank" rel="noreferrer" className="underline">
-            Source repository
+          <a
+            href={SOURCE_REPOSITORY}
+            target="_blank"
+            rel="noreferrer"
+            className="underline"
+          >
+            {t("partsA.edition.sourceRepository")}
           </a>
         </li>
         <li>
-          <a href={documentation} target="_blank" rel="noreferrer" className="underline">
-            Documentation
+          <a
+            href={documentation}
+            target="_blank"
+            rel="noreferrer"
+            className="underline"
+          >
+            {t("partsA.edition.documentation")}
           </a>
         </li>
       </ul>
@@ -229,10 +314,14 @@ export function AboutPanel() {
           onClick={() => void copy(aboutSupportText(productName, data))}
           className={buttonClasses("secondary", "sm")}
         >
-          Copy for support
+          {t("partsA.edition.copyForSupport")}
         </button>
         <span role="status" className="text-xs text-ink-muted">
-          {copied === "yes" ? "Copied." : copied === "no" ? "Could not copy: select the values above instead." : ""}
+          {copied === "yes"
+            ? t("partsA.edition.copied")
+            : copied === "no"
+              ? t("partsA.edition.copyFailed")
+              : ""}
         </span>
       </div>
     </div>
@@ -243,24 +332,37 @@ export function AboutPanel() {
  * The "About" entry of the sidebar and of the mobile menu: a button that opens the panel in a drawer.
  * `rail` folds the sidebar variant to its icon (the label stays for a screen reader and a tooltip).
  */
-export function AboutEntry({ className = "", rail = false }: { className?: string; rail?: boolean }) {
+export function AboutEntry({
+  className = "",
+  rail = false,
+}: {
+  className?: string;
+  rail?: boolean;
+}) {
   const [open, setOpen] = useState(false);
+  const { t } = useMessages();
   return (
     <>
       <button
         type="button"
-        aria-label="About"
+        aria-label={t("partsA.edition.about")}
         aria-haspopup="dialog"
-        title="About"
+        title={t("partsA.edition.about")}
         onClick={() => {
           setOpen(true);
         }}
         className={className}
       >
         <Info aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
-        <span className={rail ? "rail:hidden" : undefined}>About</span>
+        <span className={rail ? "rail:hidden" : undefined}>
+          {t("partsA.edition.about")}
+        </span>
       </button>
-      <Drawer open={open} onClose={() => setOpen(false)} title="About">
+      <Drawer
+        open={open}
+        onClose={() => setOpen(false)}
+        title={t("partsA.edition.about")}
+      >
         <AboutPanel />
       </Drawer>
     </>

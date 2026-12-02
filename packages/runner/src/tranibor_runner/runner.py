@@ -43,6 +43,7 @@ from tranibor_core.agent_isolation import (
     unisolated_agent_refusal,
 )
 from tranibor_core.context_breakdown import PARTS_EVENT, Hints, register
+from tranibor_core.effort import NOTE_NO_BACKEND
 from tranibor_core.egress_gate import REPORT_EVENT as EGRESS_GATE_EVENT
 from tranibor_core.hosted import CONNECT_PORT, MCP_PORT, MODEL_PORT
 from tranibor_core.production import ENVIRONMENT_VARIABLE, is_production
@@ -364,6 +365,31 @@ class Runner:
             await stop_tools(self.tools)
             await self.agent_listeners.aclose()
 
+    async def _journal_effort(self, journal: EventJournal, stage_input: StageInput) -> None:
+        """What the run asked of the model's reasoning and what carries it (ADR 0255 §6). Nothing for `auto`.
+        The provider's parameter itself is on each model call (`hosted.model_call`, `prompt.started`)."""
+        params = stage_input.model.params
+        requested = params.get("effort_requested") or params.get("effort")
+        if not isinstance(requested, str) or requested == "auto":
+            return
+        applied = str(params.get("effort", "auto"))
+        note = params.get("effort_note")
+        backend = stage_input.agent.backend
+        via: str | None = None
+        if applied != "auto":
+            if backend in ("prompt", "hosted") or self.launcher is not None:
+                via = "loopback" if backend != "prompt" else "runner"
+            elif _native_effort(backend):
+                via = "backend"
+            else:
+                note = NOTE_NO_BACKEND
+        event: dict[str, Any] = {"requested": requested, "applied": applied if via else "auto"}
+        if via:
+            event["via"] = via
+        if note:
+            event["note"] = note
+        await journal.record("run.effort", event)
+
     async def _execute(
         self, stage_input: StageInput, client: InternalClient, workspace: Workspace, journal: EventJournal
     ) -> RunOutcome:
@@ -371,6 +397,7 @@ class Runner:
             "run.started", {"run_id": stage_input.run_id, "role": stage_input.transition.role}
         )
         await self._journal_isolation(journal)
+        await self._journal_effort(journal, stage_input)
 
         self.tools = await self._start_tools(client, journal, stage_input)
 
@@ -1937,3 +1964,11 @@ def egress_gate_report(path: Path) -> dict[str, Any]:
         return {"error": "report is not an object"}
     report.pop("event", None)
     return report
+
+
+def _native_effort(name: str) -> bool:
+    """Whether the backend's own configuration carries the run's effort (ADR 0255)."""
+    try:
+        return get_backend(name).native_effort
+    except KeyError:
+        return False

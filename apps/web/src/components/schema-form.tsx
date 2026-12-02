@@ -6,6 +6,8 @@ import { DataHandlingField } from "@/components/data-handling-field";
 import { GitHubRepoField } from "@/components/github-repo-field";
 import { Button, Input, Select, Textarea } from "@/components/ui";
 import { api } from "@/lib/api";
+import { translate, useMessages } from "@/lib/i18n";
+import type { Translate } from "@/lib/next-step";
 import { safeAsset } from "@/lib/served-theme";
 
 /**
@@ -48,10 +50,18 @@ export type JsonSchema = {
 };
 
 /** The documentation link a field's `x-link` names, only when it is a plain `https:` URL (a schema is a plugin's). */
-export function docLink(raw: JsonSchema["x-link"]): { href: string; label: string } | undefined {
+export function docLink(
+  raw: JsonSchema["x-link"],
+): { href: string; label: string } | undefined {
   const href = typeof raw === "string" ? raw : raw?.href;
-  if (typeof href !== "string" || !/^https:\/\/[^\s"'<>]+$/.test(href)) return undefined;
-  const label = typeof raw === "object" && typeof raw.label === "string" && raw.label.trim() !== "" ? raw.label : "Documentation";
+  if (typeof href !== "string" || !/^https:\/\/[^\s"'<>]+$/.test(href))
+    return undefined;
+  const label =
+    typeof raw === "object" &&
+    typeof raw.label === "string" &&
+    raw.label.trim() !== ""
+      ? raw.label
+      : "Documentation";
   return { href, label };
 }
 
@@ -64,6 +74,8 @@ type Drawn = JsonSchema & {
 };
 
 const MAX_DEPTH = 8;
+
+const english: Translate = (key, values) => translate("en", key, values);
 
 function lookup(ref: string, root: JsonSchema): JsonSchema | undefined {
   const match = /^#\/(\$defs|definitions)\/([^/]+)$/.exec(ref);
@@ -89,13 +101,16 @@ const SIMPLE = new Set(["string", "integer", "number"]);
 /** What the form draws for a node: `$ref` followed, a constants `oneOf`/`anyOf` as choices, simple types merged. */
 export function drawn(node: JsonSchema, root: JsonSchema): Drawn {
   const resolved = resolveRef(node, root);
-  const branches = (resolved.oneOf ?? resolved.anyOf ?? []).map((b) => resolveRef(b, root));
+  const branches = (resolved.oneOf ?? resolved.anyOf ?? []).map((b) =>
+    resolveRef(b, root),
+  );
   if (branches.length === 0) return resolved;
   const rest: JsonSchema = { ...resolved };
   delete rest.oneOf;
   delete rest.anyOf;
   const live = branches.filter((b) => b.type !== "null");
-  const constant = (b: JsonSchema) => b.const !== undefined || (b.enum?.length === 1 && !b.type);
+  const constant = (b: JsonSchema) =>
+    b.const !== undefined || (b.enum?.length === 1 && !b.type);
   if (live.length > 0 && live.every(constant)) {
     const choices = live.map((b) => {
       const value = b.const !== undefined ? b.const : b.enum?.[0];
@@ -118,7 +133,12 @@ export function drawn(node: JsonSchema, root: JsonSchema): Drawn {
 /** The value a typed text stands for in a field that takes several simple types. */
 export function mixedValue(raw: string, types: string[]): unknown {
   const numeric = types.includes("integer") || types.includes("number");
-  if (numeric && raw.trim() !== "" && Number.isFinite(Number(raw)) && String(Number(raw)) === raw.trim()) {
+  if (
+    numeric &&
+    raw.trim() !== "" &&
+    Number.isFinite(Number(raw)) &&
+    String(Number(raw)) === raw.trim()
+  ) {
     return Number(raw);
   }
   return raw;
@@ -231,19 +251,29 @@ function Field({
   nestedObjects?: boolean;
   onChange: (value: unknown) => void;
 }) {
+  const { t } = useMessages();
   const propriete = drawn(raw, root);
   const libelle = propriete.title ?? name.replaceAll("_", " ");
-  const help = typeof propriete["x-help"] === "string" && propriete["x-help"].trim() !== "" ? propriete["x-help"] : undefined;
+  const help =
+    typeof propriete["x-help"] === "string" && propriete["x-help"].trim() !== ""
+      ? propriete["x-help"]
+      : undefined;
   const link = docLink(propriete["x-link"]);
   const aide =
-    [propriete.description ? `${id}-aide` : "", help ? `${id}-help` : "", link ? `${id}-link` : ""]
+    [
+      propriete.description ? `${id}-aide` : "",
+      help ? `${id}-help` : "",
+      link ? `${id}-link` : "",
+    ]
       .filter(Boolean)
       .join(" ") || undefined;
   const label = (
     <label htmlFor={id} className="text-xs text-ink-muted">
       {libelle}
       {requis && <span aria-hidden> *</span>}
-      {requis && <span className="sr-only"> (required)</span>}
+      {requis && (
+        <span className="sr-only"> {t("partsB.schemaForm.required")}</span>
+      )}
     </label>
   );
   const indication = (
@@ -254,7 +284,11 @@ function Field({
         </p>
       )}
       {help && (
-        <p id={`${id}-help`} className="text-xs text-ink-muted" data-testid={`${id}-help`}>
+        <p
+          id={`${id}-help`}
+          className="text-xs text-ink-muted"
+          data-testid={`${id}-help`}
+        >
           {help}
         </p>
       )}
@@ -298,7 +332,13 @@ function Field({
         value={at < 0 ? "" : String(at)}
         disabled={disabled}
         aria-describedby={aide}
-        onChange={(event) => onChange(event.target.value === "" ? undefined : choices[Number(event.target.value)]?.value)}
+        onChange={(event) =>
+          onChange(
+            event.target.value === ""
+              ? undefined
+              : choices[Number(event.target.value)]?.value,
+          )
+        }
       >
         <option value="">—</option>
         {choices.map((choice, index) => (
@@ -315,7 +355,9 @@ function Field({
         value={value === undefined ? "" : String(value)}
         disabled={disabled}
         aria-describedby={aide}
-        onChange={(event) => onChange(event.target.value === "" ? undefined : event.target.value)}
+        onChange={(event) =>
+          onChange(event.target.value === "" ? undefined : event.target.value)
+        }
       >
         <option value="">—</option>
         {propriete.enum.map((choice) => (
@@ -348,26 +390,59 @@ function Field({
         onChange={onChange}
       />
     );
-  } else if (name === "data_handling" && connectorType && propriete.properties?.terms_ref) {
-    control = <DataHandlingField id={id} type={connectorType} value={value} disabled={disabled} onChange={onChange} />;
-  } else if (nestedObjects && propriete.type === "object" && propriete.properties) {
+  } else if (
+    name === "data_handling" &&
+    connectorType &&
+    propriete.properties?.terms_ref
+  ) {
+    control = (
+      <DataHandlingField
+        id={id}
+        type={connectorType}
+        value={value}
+        disabled={disabled}
+        onChange={onChange}
+      />
+    );
+  } else if (
+    nestedObjects &&
+    propriete.type === "object" &&
+    propriete.properties
+  ) {
     // A fixed object (named properties): its own fields, not a `key = value` mapping.
     control = (
-      <fieldset className="space-y-2 rounded-control border border-line p-2" aria-describedby={aide}>
+      <fieldset
+        className="space-y-2 rounded-control border border-line p-2"
+        aria-describedby={aide}
+      >
         <SchemaForm
           schema={propriete}
-          value={value && typeof value === "object" && !Array.isArray(value) ? (value as Values) : {}}
+          value={
+            value && typeof value === "object" && !Array.isArray(value)
+              ? (value as Values)
+              : {}
+          }
           disabled={disabled}
           org={org}
           nestedObjects
           root={root}
           depth={depth + 1}
-          onChange={(next) => onChange(Object.keys(next).length > 0 ? next : undefined)}
+          onChange={(next) =>
+            onChange(Object.keys(next).length > 0 ? next : undefined)
+          }
         />
       </fieldset>
     );
   } else if (propriete.type === "object") {
-    control = <Correspondance id={id} value={value} disabled={disabled} aide={aide} onChange={onChange} />;
+    control = (
+      <Correspondance
+        id={id}
+        value={value}
+        disabled={disabled}
+        aide={aide}
+        onChange={onChange}
+      />
+    );
   } else if (propriete.format === "multiline") {
     control = (
       <Textarea
@@ -378,14 +453,31 @@ function Field({
         required={requis}
         disabled={disabled}
         aria-describedby={aide}
-        onChange={(event) => onChange(event.target.value === "" ? undefined : event.target.value)}
+        onChange={(event) =>
+          onChange(event.target.value === "" ? undefined : event.target.value)
+        }
       />
     );
-  } else if (propriete.type === "array" && propriete.items && itemsOf(propriete.items, root).enum) {
+  } else if (
+    propriete.type === "array" &&
+    propriete.items &&
+    itemsOf(propriete.items, root).enum
+  ) {
     control = (
-      <ChoiceList id={id} choices={itemsOf(propriete.items, root).enum ?? []} value={value} disabled={disabled} onChange={onChange} />
+      <ChoiceList
+        id={id}
+        choices={itemsOf(propriete.items, root).enum ?? []}
+        value={value}
+        disabled={disabled}
+        onChange={onChange}
+      />
     );
-  } else if (nestedObjects && propriete.type === "array" && propriete.items && itemsOf(propriete.items, root).properties) {
+  } else if (
+    nestedObjects &&
+    propriete.type === "array" &&
+    propriete.items &&
+    itemsOf(propriete.items, root).properties
+  ) {
     // A list of fixed objects: one fieldset per item, with its own fields.
     control = (
       <ObjectList
@@ -401,10 +493,18 @@ function Field({
     );
   } else if (propriete.type === "array") {
     control = (
-      <ListField id={id} items={propriete.items && itemsOf(propriete.items, root)} value={value} disabled={disabled} aide={aide} onChange={onChange} />
+      <ListField
+        id={id}
+        items={propriete.items && itemsOf(propriete.items, root)}
+        value={value}
+        disabled={disabled}
+        aide={aide}
+        onChange={onChange}
+      />
     );
   } else {
-    const isNumber = propriete.type === "integer" || propriete.type === "number";
+    const isNumber =
+      propriete.type === "integer" || propriete.type === "number";
     control = (
       <Input
         id={id}
@@ -416,16 +516,24 @@ function Field({
         onChange={(event) => {
           const raw = event.target.value;
           if (raw === "") return onChange(undefined);
-          if (propriete.type === "integer") return onChange(Number.parseInt(raw, 10));
+          if (propriete.type === "integer")
+            return onChange(Number.parseInt(raw, 10));
           if (propriete.type === "number") return onChange(Number(raw));
-          if (propriete.mixed) return onChange(mixedValue(raw, propriete.mixed));
+          if (propriete.mixed)
+            return onChange(mixedValue(raw, propriete.mixed));
           return onChange(raw);
         }}
       />
     );
   }
   return (
-    <div className={name === "data_handling" && connectorType ? "space-y-1 md:col-span-2" : "space-y-1"}>
+    <div
+      className={
+        name === "data_handling" && connectorType
+          ? "space-y-1 md:col-span-2"
+          : "space-y-1"
+      }
+    >
       {label}
       {control}
       {indication}
@@ -460,12 +568,17 @@ function ObjectList({
   depth: number;
   onChange: (value: unknown) => void;
 }) {
+  const { t } = useMessages();
   const list = Array.isArray(value) ? (value as Values[]) : [];
-  const commit = (next: Values[]) => onChange(next.length > 0 ? next : undefined);
+  const commit = (next: Values[]) =>
+    onChange(next.length > 0 ? next : undefined);
   return (
     <div id={id} role="group" className="space-y-2">
       {list.map((entry, index) => (
-        <fieldset key={index} className="space-y-2 rounded-control border border-line p-2">
+        <fieldset
+          key={index}
+          className="space-y-2 rounded-control border border-line p-2"
+        >
           <SchemaForm
             schema={items}
             value={entry && typeof entry === "object" ? entry : {}}
@@ -474,15 +587,29 @@ function ObjectList({
             nestedObjects
             root={root}
             depth={depth}
-            onChange={(next) => commit(list.map((e, i) => (i === index ? next : e)))}
+            onChange={(next) =>
+              commit(list.map((e, i) => (i === index ? next : e)))
+            }
           />
-          <Button size="sm" tone="default" type="button" disabled={disabled} onClick={() => commit(list.filter((_, i) => i !== index))}>
-            Remove item {index + 1}
+          <Button
+            size="sm"
+            tone="default"
+            type="button"
+            disabled={disabled}
+            onClick={() => commit(list.filter((_, i) => i !== index))}
+          >
+            {t("partsB.schemaForm.removeItem", { n: index + 1 })}
           </Button>
         </fieldset>
       ))}
-      <Button size="sm" tone="default" type="button" disabled={disabled} onClick={() => commit([...list, {}])}>
-        Add an item
+      <Button
+        size="sm"
+        tone="default"
+        type="button"
+        disabled={disabled}
+        onClick={() => commit([...list, {}])}
+      >
+        {t("partsB.schemaForm.addItem")}
       </Button>
     </div>
   );
@@ -490,7 +617,12 @@ function ObjectList({
 
 function inputType(propriete: JsonSchema, isNumber: boolean): string {
   if (isNumber) return "number";
-  const byFormat: Record<string, string> = { date: "date", password: "password", uri: "url", email: "email" };
+  const byFormat: Record<string, string> = {
+    date: "date",
+    password: "password",
+    uri: "url",
+    email: "email",
+  };
   return byFormat[propriete.format ?? ""] ?? "text";
 }
 
@@ -520,6 +652,7 @@ function ListField({
   aide?: string;
   onChange: (value: unknown) => void;
 }) {
+  const { t } = useMessages();
   const written = Array.isArray(value) ? value.join(", ") : "";
   const [text, setText] = useState(written);
   const [seen, setSeen] = useState(written);
@@ -537,7 +670,7 @@ function ListField({
       id={id}
       type={items?.format === "uri" ? "url" : "text"}
       value={text}
-      placeholder="Comma separated"
+      placeholder={t("partsB.schemaForm.commaSeparated")}
       disabled={disabled}
       aria-describedby={aide}
       onChange={(event) => {
@@ -592,7 +725,10 @@ function ChoiceList({
 }
 
 /** `key = value`, one per line: what is read, and what is typed. */
-export function parseMapping(text: string): { values: Record<string, string>; unreadable: number[] } {
+export function parseMapping(text: string): {
+  values: Record<string, string>;
+  unreadable: number[];
+} {
   const parsed: Record<string, string> = {};
   const unreadable: number[] = [];
   text.split("\n").forEach((line, index) => {
@@ -633,13 +769,15 @@ function Correspondance({
   aide?: string;
   onChange: (value: unknown) => void;
 }) {
+  const { t } = useMessages();
   const [text, setTexte] = useState(() => writeMapping(value));
   const [recue, setRecue] = useState(value);
   if (value !== recue) {
     // A value that came from elsewhere (the read) replaces the text; one that was just typed does not.
     setRecue(value);
     const tapee = parseMapping(text).values;
-    if (JSON.stringify(tapee) !== JSON.stringify(value ?? {})) setTexte(writeMapping(value));
+    if (JSON.stringify(tapee) !== JSON.stringify(value ?? {}))
+      setTexte(writeMapping(value));
   }
   const { unreadable } = parseMapping(text);
   return (
@@ -649,7 +787,7 @@ function Correspondance({
         className="w-full font-mono"
         rows={4}
         value={text}
-        placeholder="key = value"
+        placeholder={t("partsB.schemaForm.keyValue")}
         disabled={disabled}
         aria-describedby={aide}
         onChange={(event) => {
@@ -660,7 +798,14 @@ function Correspondance({
       />
       {unreadable.length > 0 && (
         <p className="text-xs text-danger" role="alert">
-          Line{unreadable.length > 1 ? "s" : ""} {unreadable.join(", ")}: key = value expected
+          {t(
+            unreadable.length > 1
+              ? "partsB.schemaForm.unreadableMany"
+              : "partsB.schemaForm.unreadableOne",
+            {
+              lines: unreadable.join(", "),
+            },
+          )}
         </p>
       )}
     </>
@@ -668,7 +813,10 @@ function Correspondance({
 }
 
 /** The path an asset field uploads to, `{org}` filled in; null when it cannot be (no org, or another placeholder). */
-export function uploadPath(template: string | undefined, org: string | undefined): string | null {
+export function uploadPath(
+  template: string | undefined,
+  org: string | undefined,
+): string | null {
   if (!template) return null;
   if (template.includes("{org}")) {
     if (!org) return null;
@@ -678,14 +826,23 @@ export function uploadPath(template: string | undefined, org: string | undefined
 }
 
 /** Why a file cannot be offered, from the schema's limits, or null. A courtesy: the upload route is the judge. */
-export function fileRefusal(file: { type: string; size: number }, propriete: JsonSchema): string | null {
+export function fileRefusal(
+  file: { type: string; size: number },
+  propriete: JsonSchema,
+  t: Translate = english,
+): string | null {
   const accepte = propriete["x-accept"];
   if (accepte && accepte.length > 0 && !accepte.includes(file.type)) {
-    return `This file type is not accepted (${accepte.join(", ")})`;
+    return t("partsB.schemaForm.typeRefused", { types: accepte.join(", ") });
   }
   const max = propriete["x-max-bytes"];
   if (max !== undefined && file.size > max) {
-    return `This file is larger than ${max >= 1024 ? `${Math.round(max / 1024)} KiB` : `${max} bytes`}`;
+    return t("partsB.schemaForm.tooLarge", {
+      size:
+        max >= 1024
+          ? t("partsB.schemaForm.kib", { n: Math.round(max / 1024) })
+          : t("partsB.schemaForm.bytes", { n: max }),
+    });
   }
   return null;
 }
@@ -713,6 +870,7 @@ function AssetField({
   org?: string;
   onChange: (value: unknown) => void;
 }) {
+  const { t } = useMessages();
   const [envoi, setEnvoi] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
   const path = uploadPath(propriete["x-upload"], org);
@@ -723,14 +881,18 @@ function AssetField({
   async function choose(file: File | undefined) {
     setErreur(null);
     if (!file || !path) return;
-    const refusal = fileRefusal(file, propriete);
+    const refusal = fileRefusal(file, propriete, t);
     if (refusal) return setErreur(refusal);
     setEnvoi(true);
     try {
       const { ref } = await api.sectionUpload(path, file);
       onChange(ref);
     } catch (cause) {
-      setErreur(cause instanceof Error ? cause.message : "upload refused");
+      setErreur(
+        cause instanceof Error
+          ? cause.message
+          : t("partsB.schemaForm.uploadRefused"),
+      );
     } finally {
       setEnvoi(false);
     }
@@ -742,7 +904,11 @@ function AssetField({
         (image ? (
           // A served file: `next/image` would add an optimiser in front of a same-origin asset.
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={image} alt="Current file" className="h-10 w-auto max-w-40 rounded-control border border-line bg-surface-muted p-1" />
+          <img
+            src={image}
+            alt={t("partsB.schemaForm.currentFile")}
+            className="h-10 w-auto max-w-40 rounded-control border border-line bg-surface-muted p-1"
+          />
         ) : (
           <p className="break-all font-mono text-xs text-ink-muted">{actuel}</p>
         ))}
@@ -762,11 +928,21 @@ function AssetField({
           }}
         />
         {actuel && (
-          <Button size="sm" tone="default" type="button" disabled={disabled || envoi} onClick={() => onChange(null)}>
-            Remove
+          <Button
+            size="sm"
+            tone="default"
+            type="button"
+            disabled={disabled || envoi}
+            onClick={() => onChange(null)}
+          >
+            {t("partsB.schemaForm.remove")}
           </Button>
         )}
-        {envoi && <span className="text-xs text-ink-muted">Uploading…</span>}
+        {envoi && (
+          <span className="text-xs text-ink-muted">
+            {t("partsB.schemaForm.uploading")}
+          </span>
+        )}
       </div>
       {erreur && (
         <p className="text-xs text-danger" role="alert">

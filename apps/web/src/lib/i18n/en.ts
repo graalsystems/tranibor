@@ -3,10 +3,21 @@
  * The English message catalogue (S63-53): the reference. `fr.ts` must hold exactly the same keys
  * (`tests/i18n-catalogue.test.ts` fails on a missing or an extra one). Keys are `area.name`.
  */
+import { project } from "./messages/project.en";
+import { workflow } from "./messages/workflow.en";
+import { agents } from "./messages/agents.en";
+import { admin } from "./messages/admin.en";
+import { assistants } from "./messages/assistants.en";
+import { partsA } from "./messages/partsA.en";
+import { partsB } from "./messages/partsB.en";
+import { shell } from "./messages/shell.en";
+import { lib } from "./messages/lib.en";
+
 export const en = {
   "common.close": "Close",
   "common.dismiss": "Dismiss",
   "common.resize": "Resize panel",
+  "common.skipToContent": "Skip to content",
   "common.notifications": "Notifications",
   "ask.stepsRead": "Read {n} things",
   "ask.stepsReadOne": "Read 1 thing",
@@ -26,6 +37,8 @@ export const en = {
   "ask.title": "Ask",
   "ask.placeholder": "Ask anything…",
   "ask.send": "Send",
+  "ask.effort": "Reasoning effort",
+  "ask.effortAgents": "Default",
   "ask.newDiscussion": "New discussion",
   "ask.thinking": "Thinking…",
   "ask.empty":
@@ -76,21 +89,12 @@ export const en = {
   "ask.failed": "The assistant could not answer.",
   "ask.turnFailed": "The answer could not be completed.",
   "ask.following": "An answer is on its way…",
-  "ask.proposalWrite": "I would like to make a change",
-  "ask.proposalStart": "I would like to start a piece of work",
-  "ask.proposalSafe": "Nothing changes until you decide.",
-  "ask.proposalStartNote": "If you confirm, the work item is filed in your name, provided you may create work items in this project.",
-  "ask.proposalDetails": "Details",
-  "ask.proposalConfirm": "Confirm",
-  "ask.proposalRefuse": "Refuse",
-  "ask.proposalRefuseQuestion": "Refuse this? Nothing is changed.",
-  "ask.proposalReason": "Why you refuse it",
-  "ask.proposalRefused": "Refused",
-  "ask.startedTitle": "Started from this conversation",
   "ask.connectTitle": "Connect your {name} account",
-  "ask.connectBody": "{name} was not read for this answer: your own account is not connected there, and nothing is read under another identity.",
+  "ask.connectBody":
+    "{name} was not read for this answer: your own account is not connected there, and nothing is read under another identity.",
   "ask.connectAction": "Connect {name}",
-  "ask.stepNotConnected": "Could not read {name}: your account is not connected",
+  "ask.stepNotConnected":
+    "Could not read {name}: your account is not connected",
   "ask.conversation": "Conversation",
   "ask.discussions": "Your discussions",
   "ask.search": "Search your discussions",
@@ -184,6 +188,8 @@ export const en = {
   "decision.approve": "Approve",
   "decision.sendBackReason": "Reason for sending back",
   "decision.sendBackPlaceholder": "Reason (if sent back)",
+  "decision.giveUp": "Approve, and give up the work item",
+  "decision.giveUpQuestion": "Give up this work item? It ends without its result, and cannot be resumed.",
   "decision.sendBack": "Send back",
   "decision.attest": "I attest: {text}",
   "decision.done": "Done",
@@ -278,6 +284,34 @@ export const en = {
   "askReach.adminOnly":
     "Only an organisation administrator sees what Ask can read.",
   "askReach.saveFailed": "The change was refused: {reason}",
+  "proposal.safe": "Nothing changes until you confirm.",
+  "proposal.details": "Details",
+  "proposal.needsOk": "Needs your OK",
+  "proposal.confirm": "Confirm",
+  "proposal.cancel": "Cancel",
+  "proposal.cancelWhy": "Why are you cancelling?",
+  "proposal.reasonNotNow": "Not now",
+  "proposal.reasonWrongProject": "Wrong project",
+  "proposal.reasonWrongDetails": "Wrong details",
+  "proposal.reasonOther": "Other…",
+  "proposal.otherLabel": "Your reason",
+  "proposal.otherSend": "Cancel with this reason",
+  "proposal.back": "Keep it",
+  "proposal.formLegend": "Check or edit before you confirm",
+  "proposal.titleField": "Title",
+  "proposal.restricted": "Restricted",
+  "proposal.refused": "It was refused",
+  "proposal.doneHeading": "Done from this conversation",
+  "proposal.open": "Open",
+  ...project,
+  ...workflow,
+  ...agents,
+  ...admin,
+  ...assistants,
+  ...partsA,
+  ...partsB,
+  ...shell,
+  ...lib,
 } as const;
 
 export type MessageKey = keyof typeof en;
