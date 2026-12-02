@@ -4021,6 +4021,8 @@ export type PolicyDef = {
   is_active: boolean;
   /** what the organisation's ceiling brings down in this policy; the policy that runs is the clamped one */
   clamps?: Array<string>;
+  /** what the policy writes that decides nothing (a rule a `deny` of the same level covers); said on a write, never refused (ADR 0257) */
+  warnings?: Array<string>;
 };
 
 /** Caps a project policy may only tighten (S27-05). A per-role table's `default` caps every role it does not name; a cap left out leaves the project free. */
@@ -7743,6 +7745,9 @@ export interface Operations {
   getPlatformModelProvider: { method: "GET"; path: "/platform/providers/{name}"; body: never; response: ModelProvider };
   getPolicy: { method: "GET"; path: "/projects/{id}/policy"; body: never; response: PolicyDef };
   getPolicyCeiling: { method: "GET"; path: "/orgs/{org}/policy-ceiling"; body: never; response: PolicyCeilingState };
+  getPolicyCeilingPreset: { method: "GET"; path: "/orgs/{org}/policy-ceiling/presets/{name}"; body: never; response: {
+  [key: string]: unknown;
+} };
   getProcedure: { method: "GET"; path: "/procedures/{procedure_id}"; body: never; response: Procedure };
   getProject: { method: "GET"; path: "/projects/{id}"; body: never; response: Project };
   getProjectAgentChannel: { method: "GET"; path: "/projects/{id}/agent-channel"; body: never; response: ProjectAgentChannel };
