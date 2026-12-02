@@ -8,15 +8,27 @@ import { dispatchEvent, type TurnHandlers } from "@/lib/assistants-api";
 import { en } from "@/lib/i18n/en";
 import { fr } from "@/lib/i18n/fr";
 
-const ASK_DIR = path.resolve(__dirname, "../src/components/ask");
-const files = readdirSync(ASK_DIR).filter((name) => name.endsWith(".tsx") || name.endsWith(".ts"));
+const SRC = path.resolve(__dirname, "../src");
+// Every Ask screen: the components, the /ask pages and the conversation view (home box, strip, cards).
+const SCREEN_DIRS = ["components/ask", "app/ask", "app/ask/[id]"];
+const SCREEN_FILES = ["components/assistants/conversation-view.tsx"];
+const files = [
+  ...SCREEN_DIRS.flatMap((dir) =>
+    readdirSync(path.join(SRC, dir))
+      .filter((name) => name.endsWith(".tsx") || name.endsWith(".ts"))
+      .map((name) => `${dir}/${name}`),
+  ),
+  ...SCREEN_FILES,
+];
 
 /** Source with comments and imports removed, so that only what a person could read is left. */
 function code(name: string): string {
-  return readFileSync(path.join(ASK_DIR, name), "utf8")
+  return readFileSync(path.join(SRC, name), "utf8")
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/^\s*\/\/.*$/gm, "")
-    .replace(/^import .*$/gm, "");
+    .replace(/^import .*$/gm, "")
+    // Type arguments (`Promise<unknown>`) are not text.
+    .replace(/\b[A-Z]\w*<[^<>()]*>/g, "T");
 }
 
 describe("the Ask screens are in the catalogues (S63-47)", () => {

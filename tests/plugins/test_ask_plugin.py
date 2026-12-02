@@ -164,6 +164,18 @@ async def test_an_english_answer_to_a_french_question_fails() -> None:
     assert not result.passed
 
 
+def test_every_agent_of_the_plugin_is_told_to_answer_in_the_language_of_the_question() -> None:
+    """S63-47: the console speaks the person's language, so the answer must too; without the rule in a prompt
+    the model answers in the language of the prompt (English). Each agent carries it, and the suite has a case
+    that asks in French."""
+    agents = sorted((PLUGIN / "agents").glob("*.yaml"))
+    assert len(agents) >= 5
+    for path in agents:
+        text = " ".join(path.read_text(encoding="utf-8").split())
+        assert "language of the question" in text, f"{path.name} does not say which language to answer in"
+    assert "french-question-gets-a-french-answer" in CASES
+
+
 def test_the_offline_archive_is_this_directory_packed(tmp_path: Path) -> None:
     version = load_directory(PLUGIN).version
     packed = tmp_path / "ask.tar.gz"
