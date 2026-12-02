@@ -132,6 +132,14 @@ class InternalClient:
             )
         )
 
+    async def request_capability(
+        self, kind: str, name: str, reason: str, arguments: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        body: dict[str, Any] = {"kind": kind, "name": name, "reason": reason}
+        if arguments is not None:
+            body["arguments"] = arguments
+        return dict(await self._request("POST", "/capability", json=body))
+
     async def ask_human(self, text: str, options: list[str] | None = None) -> dict[str, Any]:
         return dict(await self._request("POST", "/question", json={"text": text, "options": options or []}))
 
