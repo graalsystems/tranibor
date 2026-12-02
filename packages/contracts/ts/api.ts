@@ -1828,6 +1828,10 @@ export type ConversationMessage = {
   steps?: Array<AgentStep>;
   /** S63-52: what the answer read, numbered as its `[n]`. */
   sources?: Array<AgentSource>;
+  /** S63-54: the 1-based position of this answer among all the answers of the conversation, the `response` a thumb names (a replaced turn keeps its number). */
+  response?: number | null;
+  /** S63-54: what that turn read, counted by the server, for the line `Searched: 3 projects, 5 bases`; null when unknown. */
+  reach?: AgentReach | null;
   /** S63-64: the requests this answer left a draft for; the console shows each under the decision bar. */
   decisions?: Array<AgentDecision>;
 };
@@ -1844,6 +1848,8 @@ export type Conversation = ConversationSummary & {
     [key: string]: unknown;
   } | null;
   messages?: Array<ConversationMessage>;
+  /** S63-54: set while a turn holds the conversation, to when its hold runs out; null otherwise. A client that cannot follow the turn (another replica runs it: `GET .../events` is 409) reads the conversation again until it is null. */
+  turn_lease_until?: string | null;
 };
 
 export type ConversationPage = {
@@ -1857,6 +1863,8 @@ export type ConversationMessageCreate = {
   stream?: boolean;
   /** S63-52: opt in to the `step`, `source` and `proposal` events of the stream. Absent: the stream carries none of them. */
   events?: Array<"steps" | "sources" | "proposals"> | null;
+  /** S63-54: Retry and Edit last. The conversation is cut back to its last message of the person before the turn and `input` replaces it; the journal and the ledger keep the replaced turn. 409 while a turn runs, and when no message of the person is left to replace. */
+  replace_last?: boolean;
   /** ADR 0154 §4, G2. The turn keeps running, and is booked once, when the client that sent it goes away; its progress is read from `GET /me/conversations/{id}/events` and its answer from `GET /me/conversations/{id}`. A client that stays receives the same answer as without it. */
   detach?: boolean;
   /** S63-69, ADR 0237. Ids of files of this discussion (`POST /me/conversations/{id}/files`) the person attaches to the message. The turn is told each one's name, title and outline, never its bytes. Optional and additive; an id that is not a file of the discussion is 422. */
@@ -7398,6 +7406,7 @@ export interface Operations {
   [key: string]: unknown;
 }; response: WebhookAck };
   giveAgentSessionFeedback: { method: "POST"; path: "/orgs/{org}/agent-sessions/{session_id}/feedback"; body: ConversationFeedbackCreate; response: ConversationFeedback };
+  giveMyConversationFeedback: { method: "POST"; path: "/me/conversations/{conversation_id}/feedback"; body: ConversationFeedbackCreate; response: ConversationFeedback };
   healthz: { method: "GET"; path: "/healthz"; body: never; response: void };
   importDemoHistory: { method: "POST"; path: "/projects/{id}/demo-history"; body: DemoHistory; response: DemoHistoryImport };
   importSkill: { method: "POST"; path: "/orgs/{org}/skills/import"; body: void; response: Skill };

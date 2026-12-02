@@ -60,6 +60,8 @@ async def test_a_turn_streams_one_delta_per_chunk_the_model_sent(
         "content": "Order 42 shipped.",
         "steps": [],
         "sources": [],
+        "response": 1,
+        "reach": None,
         "decisions": [],
     }
     assert len(upstream.gateway.revoked) == 1 and upstream.gateway.keys == {}, "the turn's key ended"

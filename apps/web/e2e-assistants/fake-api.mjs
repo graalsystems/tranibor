@@ -46,7 +46,7 @@ const conversation = {
   last_activity_at: "2026-11-10T10:00:00Z",
   messages: [
     { role: "user", content: "How do I open the meeting?" },
-    { role: "assistant", content: "Start with **a question** [Coaching guide, 2]." },
+    { role: "assistant", content: "Start with **a question** [Coaching guide, 2].", response: 1 },
   ],
 };
 const memory = {
@@ -125,7 +125,7 @@ createServer(async (req, res) => {
     return json(res, 200, { installation: "coach", organisation: "acme", exported_at: "2026-11-11T08:00:00Z", spaces: [memory] });
   }
   if (path === "/me/assistants/acme/coach/memory/preferred_sources") return json(res, 200, memory);
-  if (path === "/orgs/acme/agent-sessions/c1/feedback") return json(res, 201, { id: "fb1", rating: payload?.rating });
+  if (path === "/me/conversations/c1/feedback") return json(res, 201, { id: "fb1", rating: payload?.rating, response: payload?.response });
   // The installation page of `acme/coach` (S63-26): its event door, its journal, its Teams channel.
   if (path === "/orgs/acme/assistants/coach") {
     return json(res, 200, { ...coach, plugin: "coaching", plugin_version: "1.0.0", assistant_name: "one-on-one-coach", config: {}, owner_groups: [], audience_groups: [], channel: "stable", policy_overrides: {}, bindings: [], created_at: "2026-11-10T08:00:00Z" });
@@ -161,7 +161,7 @@ createServer(async (req, res) => {
   if (path === "/me/conversations/c1/messages") {
     // As the API does, the turn stays in the conversation: the page reads it back once the stream ends.
     conversation.messages.push({ role: "user", content: String(payload?.input ?? "") });
-    conversation.messages.push({ role: "assistant", content: "Ask what went well." });
+    conversation.messages.push({ role: "assistant", content: "Ask what went well.", response: 2 });
     conversation.turns += 1;
     res.writeHead(200, { "Content-Type": "text/event-stream" });
     res.write('event: response.output_text.delta\ndata: {"delta":"Ask what "}\n\n');

@@ -1,0 +1,456 @@
+// SPDX-License-Identifier: Apache-2.0
+import { LOCALE_KEY } from "@/lib/i18n";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AskThread } from "@/components/ask/ask-thread";
+import { Composer } from "@/components/ask/composer";
+import { ConversationView } from "@/components/assistants/conversation-view";
+import { api, ApiError } from "@/lib/api";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => "/conversations/c1" }));
+vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind", me: { memberships: [] } }) }));
+
+const mocks = vi.hoisted(() => ({
+  conversation: vi.fn(),
+  conversationActions: vi.fn(),
+  myAssistants: vi.fn(),
+  cancelTurn: vi.fn(),
+  conversationFeedback: vi.fn(),
+  confirmAction: vi.fn(),
+  refuseAction: vi.fn(),
+  memory: vi.fn(),
+  streamTurn: vi.fn(),
+  followTurn: vi.fn(),
+}));
+vi.mock("@/lib/assistants-api", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/assistants-api")>();
+  return { ...real, assistantsApi: { ...real.assistantsApi, ...mocks }, streamTurn: mocks.streamTurn, followTurn: mocks.followTurn };
+});
+
+const summary = { id: "c1", title: "Rates", agent: "analyst", agent_version: 1, status: "open", turns: 2, cost_usd: 0, created_at: "2026-11-10T08:00:00Z", last_activity_at: "2026-11-10T08:05:00Z" };
+const source = { n: 1, kind: "document", title: "Rate policy", version: "3", url: "https://docs.example.com/rate-policy", read_at: "2026-11-10T08:01:00Z" };
+const said = {
+  ...summary,
+  messages: [
+    { role: "user", content: "Why did rates move?" },
+    { role: "assistant", content: "Rates rose [1].", steps: [{ id: "s1", kind: "knowledge", label: "Searched the rate policy", state: "done" }], sources: [source], response: 1 },
+  ],
+};
+
+function wrap(ui: React.ReactNode) {
+  return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.conversationActions.mockResolvedValue({ items: [] });
+  mocks.myAssistants.mockResolvedValue({ items: [] });
+  mocks.memory.mockResolvedValue({ space: "s", scope: "user", kind: "facts", writes: "agent_proposes", subjects: [] });
+});
+
+afterEach(() => vi.useRealTimers());
+
+describe("the Composer", () => {
+  it("sends on Enter, keeps Shift+Enter for a new line, and sends nothing empty", () => {
+    const onSend = vi.fn();
+    render(<Composer onSend={onSend} />);
+    const box = screen.getByLabelText("Message");
+    fireEvent.change(box, { target: { value: "hello" } });
+    fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
+    expect(onSend).not.toHaveBeenCalled();
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(onSend).toHaveBeenCalledExactlyOnceWith("hello");
+    expect(box).toHaveValue("");
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(onSend).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows Stop instead of Send while a turn runs, and ignores Enter then", () => {
+    const onSend = vi.fn();
+    const onStop = vi.fn();
+    render(<Composer onSend={onSend} onStop={onStop} busy />);
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "next" } });
+    fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter" });
+    expect(onSend).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Send" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    expect(onStop).toHaveBeenCalledOnce();
+  });
+});
+
+describe("the thread", () => {
+  it("names the [n] source link in French when the locale is French", () => {
+    window.localStorage.setItem(LOCALE_KEY, "fr");
+    try {
+      wrap(<AskThread id="c1" conversation={said as never} />);
+      expect(screen.getByRole("link", { name: "Source n° 1" })).toHaveAttribute("href", "#m1-source-1");
+      expect(screen.queryByRole("link", { name: "Source 1" })).not.toBeInTheDocument();
+    } finally {
+      window.localStorage.removeItem(LOCALE_KEY);
+    }
+  });
+
+  it("shows the steps and the numbered sources of an answer, with [n] pointing at its source", () => {
+    wrap(<AskThread id="c1" conversation={said as never} />);
+    expect(screen.getByLabelText("What I did")).toHaveTextContent("Searched the rate policy");
+    expect(screen.getByRole("link", { name: "Source 1" })).toHaveAttribute("href", "#m1-source-1");
+    const list = screen.getByLabelText("Sources");
+    expect(within(list).getByRole("link", { name: "Rate policy" })).toHaveAttribute("href", "https://docs.example.com/rate-policy");
+    expect(list.querySelector("#m1-source-1")).not.toBeNull();
+  });
+
+  it("does not link a source whose address is not safe", () => {
+    const unsafe = { ...said, messages: [said.messages[0], { ...said.messages[1], sources: [{ ...source, url: "javascript:alert(1)" }] }] };
+    wrap(<AskThread id="c1" conversation={unsafe as never} />);
+    expect(within(screen.getByLabelText("Sources")).queryByRole("link")).not.toBeInTheDocument();
+    expect(screen.getByText("Rate policy")).toBeInTheDocument();
+  });
+
+  it("links an https address in the answer that is not a source, and only a safe one", () => {
+    const body = "See [the docs](https://elsewhere.example/p) and [bad](javascript:alert(1)) and [http](http://x.example)";
+    const linked = { ...said, messages: [said.messages[0], { ...said.messages[1], content: body }] };
+    wrap(<AskThread id="c1" conversation={linked as never} />);
+    expect(screen.getByRole("link", { name: "the docs" })).toHaveAttribute("href", "https://elsewhere.example/p");
+    expect(screen.getByRole("link", { name: "the docs" })).toHaveAttribute("rel", "noopener noreferrer");
+    expect(screen.queryByRole("link", { name: "bad" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "http" })).toBeNull();
+  });
+
+  it("shows the steps and sources as they stream, then the stored ones", async () => {
+    let finish: () => void = () => undefined;
+    mocks.streamTurn.mockImplementation(async (_id: string, _text: string, h: Record<string, (x: unknown) => void>) => {
+      h.onStep!({ id: "s1", kind: "search", label: "Searching your projects", state: "started" });
+      h.onStep!({ id: "s1", kind: "search", label: "Searching your projects", state: "done" });
+      h.onSource!(source);
+      h.onDelta!("Rates rose [1]");
+      await new Promise<void>((resolve) => (finish = resolve));
+      h.onDone!({ status: "completed" });
+    });
+    wrap(<AskThread id="c1" conversation={{ ...summary, messages: [] } as never} />);
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "why?" } });
+    fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter" });
+    expect(await screen.findByText("Searching your projects")).toBeInTheDocument();
+    expect(screen.getAllByLabelText("done")).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "Source 1" })).toHaveAttribute("href", "#live-source-1");
+    expect(mocks.streamTurn.mock.calls[0]![0]).toBe("c1");
+    await act(async () => finish());
+  });
+
+  it("puts a thumb on every answer, naming each by its number", async () => {
+    const two = { ...said, messages: [...said.messages, { role: "user", content: "And then?" }, { role: "assistant", content: "Flat.", response: 2 }] };
+    mocks.conversationFeedback.mockResolvedValue({});
+    wrap(<AskThread id="c1" conversation={two as never} />);
+    expect(screen.getAllByRole("button", { name: "Good answer" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Bad answer" })).toHaveLength(2);
+    fireEvent.click(screen.getAllByRole("button", { name: "Good answer" })[0]!);
+    fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
+    await waitFor(() => expect(mocks.conversationFeedback).toHaveBeenCalledWith("c1", { rating: "up", comment: null, response: 1 }));
+    expect(await screen.findByText("Thank you for your feedback.")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Good answer" })).toHaveLength(1);
+  });
+
+  it("copies an answer", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    wrap(<AskThread id="c1" conversation={said as never} />);
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    expect(writeText).toHaveBeenCalledWith("Rates rose [1].");
+    expect(await screen.findByRole("button", { name: "Copied" })).toBeInTheDocument();
+  });
+
+  it("retries the last answer by replacing the last exchange, and hides the replaced one meanwhile", async () => {
+    let finish: () => void = () => undefined;
+    mocks.streamTurn.mockImplementation(async () => {
+      await new Promise<void>((resolve) => (finish = resolve));
+    });
+    wrap(<AskThread id="c1" conversation={said as never} />);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(mocks.streamTurn).toHaveBeenCalledTimes(1));
+    expect(mocks.streamTurn).toHaveBeenCalledWith("c1", "Why did rates move?", expect.anything(), expect.anything(), { replaceLast: true });
+    expect(screen.queryByText("Rates rose", { exact: false })).not.toBeInTheDocument();
+    expect(screen.getAllByText("Why did rates move?")).toHaveLength(1);
+    await act(async () => finish());
+  });
+
+  it("edits only the last message of the person, and sends the edit as a replacement", async () => {
+    const two = { ...said, messages: [...said.messages, { role: "user", content: "And then?" }, { role: "assistant", content: "Flat.", response: 2 }] };
+    mocks.streamTurn.mockResolvedValue(undefined);
+    wrap(<AskThread id="c1" conversation={two as never} />);
+    expect(screen.getAllByRole("button", { name: "Edit" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const box = screen.getAllByLabelText("Message")[0]!;
+    expect(box).toHaveValue("And then?");
+    fireEvent.change(box, { target: { value: "And after that?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send again" }));
+    await waitFor(() => expect(mocks.streamTurn).toHaveBeenCalled());
+    expect(mocks.streamTurn).toHaveBeenCalledWith("c1", "And after that?", expect.anything(), expect.anything(), { replaceLast: true });
+  });
+
+  it("stops a running turn: aborts the stream and cancels it on the server, with no error shown", async () => {
+    mocks.cancelTurn.mockResolvedValue(summary);
+    mocks.streamTurn.mockImplementation(
+      (_i: string, _t: string, _h: unknown, signal: AbortSignal) =>
+        new Promise((_ok, reject) => signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")))),
+    );
+    wrap(<AskThread id="c1" conversation={{ ...summary, messages: [] } as never} />);
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "hi" } });
+    fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("button", { name: "Stop" }));
+    await waitFor(() => expect(mocks.cancelTurn).toHaveBeenCalledWith("c1"));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Stop" })).not.toBeInTheDocument());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
+describe("a turn this page did not start", () => {
+  it("is followed when the server lets us", async () => {
+    mocks.conversation.mockResolvedValue({ ...said, turn_lease_until: new Date(Date.now() + 60_000).toISOString() });
+    mocks.followTurn.mockResolvedValue(undefined);
+    wrap(<ConversationView id="c1" />);
+    await waitFor(() => expect(mocks.followTurn).toHaveBeenCalledTimes(1));
+    expect(mocks.followTurn.mock.calls[0]![0]).toBe("c1");
+  });
+
+  it("is read again every 2 s while the conversation says it is held, when /events answers 409, and its steps come from the messages", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const until = new Date(Date.now() + 60_000).toISOString();
+    const held = { ...summary, turn_lease_until: until, messages: [{ role: "user", content: "Why?" }] };
+    const settled = { ...said, turn_lease_until: null };
+    mocks.followTurn.mockRejectedValue(new ApiError(409, { title: "Conflict", detail: "runs on another replica" }));
+    // the first read opens the page; the polls follow
+    mocks.conversation.mockResolvedValueOnce(held).mockResolvedValueOnce(held).mockResolvedValueOnce(held).mockResolvedValue(settled);
+    wrap(<ConversationView id="c1" />);
+    await waitFor(() => expect(mocks.followTurn).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mocks.conversation).toHaveBeenCalledTimes(2));
+    expect(screen.getByText("An answer is on its way…")).toBeInTheDocument();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1900);
+    });
+    expect(mocks.conversation).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    expect(mocks.conversation).toHaveBeenCalledTimes(3);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(await screen.findByLabelText("What I did")).toHaveTextContent("Searched the rate policy");
+    expect(screen.queryByText("An answer is on its way…")).not.toBeInTheDocument();
+    const calls = mocks.conversation.mock.calls.length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(mocks.conversation.mock.calls.length, "the polling stopped once the hold was over").toBe(calls);
+  });
+});
+
+describe("what the person reads", () => {
+  it("says a proposal in plain words, with the exact request one click away", async () => {
+    mocks.conversation.mockResolvedValue({ ...said, org: "northwind" });
+    mocks.conversationActions.mockResolvedValue({
+      items: [{ id: "a1", conversation_id: "c1", kind: "write", need: "orders", operation: "place_order", arguments: { isin: "FR001" }, summary: "Buy 10 units of FR001", status: "proposed", created_at: "2026-11-10T08:00:00Z" }],
+    });
+    wrap(<ConversationView id="c1" />);
+    expect(await screen.findByText("Buy 10 units of FR001")).toBeInTheDocument();
+    expect(screen.getByText("I would like to make a change")).toBeInTheDocument();
+    expect(screen.getByText("Nothing changes until you decide.")).toBeInTheDocument();
+    expect(screen.getByText("Details")).toBeInTheDocument();
+  });
+});
+
+describe("the Composer grows and sticks", () => {
+  function sized(height: number) {
+    Object.defineProperty(HTMLTextAreaElement.prototype, "scrollHeight", { configurable: true, get: () => height });
+  }
+  afterEach(() => {
+    delete (HTMLTextAreaElement.prototype as unknown as Record<string, unknown>).scrollHeight;
+  });
+
+  it("grows to what is written, up to its maximum, then scrolls inside", () => {
+    sized(130);
+    render(<Composer onSend={vi.fn()} />);
+    const box = screen.getByLabelText("Message");
+    fireEvent.change(box, { target: { value: "a\nb\nc" } });
+    expect(box.style.height).toBe("130px");
+    expect(box.style.overflowY).toBe("hidden");
+    sized(900);
+    fireEvent.change(box, { target: { value: "x".repeat(2000) } });
+    expect(box.style.height).toBe("240px");
+    expect(box.style.overflowY).toBe("auto");
+  });
+
+  it("is sticky at the bottom in the thread, and not when editing", () => {
+    wrap(<AskThread id="c1" conversation={said as never} />);
+    expect(screen.getAllByTestId("composer")[0]!.className).toContain("sticky");
+    render(<Composer onSend={vi.fn()} />);
+    expect(screen.getAllByTestId("composer").at(-1)!.className).not.toContain("sticky");
+  });
+});
+
+describe("the end of the thread", () => {
+  function scrolling() {
+    const box = document.createElement("div");
+    box.style.overflowY = "auto";
+    document.body.appendChild(box);
+    let top = 0;
+    Object.defineProperty(box, "scrollHeight", { configurable: true, value: 1000 });
+    Object.defineProperty(box, "clientHeight", { configurable: true, value: 400 });
+    Object.defineProperty(box, "scrollTop", { configurable: true, get: () => top, set: (v: number) => (top = v) });
+    return { box, top: () => top, set: (v: number) => (top = v) };
+  }
+  const streaming = () => {
+    let push: (chunk: string) => void = () => undefined;
+    let finish: () => void = () => undefined;
+    mocks.streamTurn.mockImplementation(async (_id: string, _text: string, h: Record<string, (x: unknown) => void>) => {
+      push = h.onDelta!;
+      await new Promise<void>((resolve) => (finish = resolve));
+      h.onDone!({ status: "completed" });
+    });
+    return { push: (c: string) => act(async () => push(c)), finish: () => act(async () => finish()) };
+  };
+
+  it("follows the text while the person is at the end, and stops once they scroll up", async () => {
+    const view = scrolling();
+    const stream = streaming();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AskThread id="c1" conversation={{ ...summary, messages: [] } as never} />
+      </QueryClientProvider>,
+      { container: view.box },
+    );
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "why?" } });
+    fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter" });
+    await stream.push("Rates");
+    expect(view.top(), "scrolled to the end").toBe(1000);
+    // the person scrolls up to read: nothing moves under them
+    view.set(100);
+    fireEvent.scroll(view.box);
+    await stream.push(" rose and rose");
+    expect(view.top()).toBe(100);
+    // back near the end: following again
+    view.set(560);
+    fireEvent.scroll(view.box);
+    await stream.push(" again");
+    expect(view.top()).toBe(1000);
+    await stream.finish();
+  });
+});
+
+describe("what a settled answer says of its work", () => {
+  const three = [
+    { id: "a", kind: "search", label: "Searched your projects", state: "done" },
+    { id: "b", kind: "knowledge", label: "Read the rate policy", state: "done" },
+    { id: "c", kind: "knowledge", label: "Read the pricing note", state: "done" },
+  ];
+
+  it("folds the steps into one line after the answer, and opens on the list", () => {
+    const folded = { ...said, messages: [said.messages[0], { ...said.messages[1], steps: three }] };
+    wrap(<AskThread id="c1" conversation={folded as never} />);
+    const summary = screen.getByText("Read 3 things");
+    const details = summary.closest("details")!;
+    expect(details).not.toHaveAttribute("open");
+    expect(within(details).getByLabelText("What I did")).toHaveTextContent("Read the pricing note");
+    fireEvent.click(summary);
+    expect(details).toHaveAttribute("open");
+  });
+
+  it("says one thing in the singular", () => {
+    wrap(<AskThread id="c1" conversation={said as never} />);
+    expect(screen.getByText("Read 1 thing")).toBeInTheDocument();
+  });
+
+  it("keeps the whole list open while the turn runs", async () => {
+    let finish: () => void = () => undefined;
+    mocks.streamTurn.mockImplementation(async (_id: string, _text: string, h: Record<string, (x: unknown) => void>) => {
+      h.onStep!(three[0]);
+      await new Promise<void>((resolve) => (finish = resolve));
+      h.onDone!({ status: "completed" });
+    });
+    wrap(<AskThread id="c1" conversation={{ ...summary, messages: [] } as never} />);
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "why?" } });
+    fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter" });
+    expect(await screen.findByText("Searched your projects")).toBeInTheDocument();
+    expect(screen.queryByTestId("steps-summary")).not.toBeInTheDocument();
+    await act(async () => finish());
+  });
+
+  it("says what was searched, from the reach the server counted, live and from the history", async () => {
+    const reach = { projects: 3, work_items: 1, bases: 5, web_pages: 0 };
+    wrap(<AskThread id="c1" conversation={{ ...said, messages: [said.messages[0], { ...said.messages[1], reach }] } as never} />);
+    expect(screen.getByTestId("reach-line")).toHaveTextContent("Searched: 3 projects, 1 work item, 5 knowledge bases");
+
+    mocks.streamTurn.mockImplementation(async (_id: string, _text: string, h: Record<string, (x: unknown) => void>) => {
+      h.onDelta!("Done");
+      h.onDone!({ status: "completed", reach: { projects: 1, work_items: 0, bases: 0, web_pages: 2 } });
+      await new Promise<void>(() => undefined);
+    });
+    wrap(<AskThread id="c2" conversation={{ ...summary, messages: [] } as never} />);
+    const box = screen.getAllByLabelText("Message").at(-1)!;
+    fireEvent.change(box, { target: { value: "why?" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(screen.getAllByTestId("reach-line").at(-1)).toHaveTextContent("Searched: 1 project, 2 web pages"));
+  });
+
+  it("shows no coverage line when nothing was read", () => {
+    wrap(<AskThread id="c1" conversation={{ ...said, messages: [said.messages[0], { ...said.messages[1], reach: { projects: 0, work_items: 0, bases: 0, web_pages: 0 } }] } as never} />);
+    expect(screen.queryByTestId("reach-line")).not.toBeInTheDocument();
+  });
+});
+
+describe("a proposal in plain words", () => {
+  it("shows what would change as label and value rows, never as JSON", async () => {
+    mocks.conversation.mockResolvedValue({ ...said, org: "northwind" });
+    mocks.conversationActions.mockResolvedValue({
+      items: [
+        {
+          id: "a1", conversation_id: "c1", kind: "write", need: "orders", operation: "place_order",
+          arguments: { project_slug: "alpha", unit_price: 12 },
+          diff: { status: { from: "open", to: "closed" }, notify: true, labels: ["a", "b"], owner: null },
+          summary: "Close the order", status: "proposed", created_at: "2026-11-10T08:00:00Z",
+        },
+      ],
+    });
+    wrap(<ConversationView id="c1" />);
+    const diff = await screen.findByTestId("action-diff");
+    expect(diff).toHaveAttribute("aria-label", "What would change");
+    expect(diff.tagName).toBe("DL");
+    expect(diff).toHaveTextContent("Status from");
+    expect(diff).toHaveTextContent("open");
+    expect(diff).toHaveTextContent("Notify");
+    expect(diff).toHaveTextContent("yes");
+    expect(diff).toHaveTextContent("a, b");
+    expect(diff).toHaveTextContent("Owner");
+    expect(diff.textContent).not.toMatch(/[{}"[\]]/);
+    expect(screen.getByText("Project")).toBeInTheDocument();
+    expect(screen.queryByText(/slug/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/project slug/i)).not.toBeInTheDocument();
+    expect(diff.closest("pre")).toBeNull();
+  });
+});
+
+describe("a draft left in the discussion (S63-64)", () => {
+  it("shows the request an answer drafted for under the answer, labelled to review", async () => {
+    const waiting = {
+      id: "w1",
+      tracker_key: "REC-12",
+      pending_request: {
+        id: "r1",
+        kind: "approval",
+        requested_at: "2026-11-10T08:00:00Z",
+        draft: { kind: "approve", summary: "Approve: all green", note: "Green [1].", by: "lea@acme.dev", via: { door: "ask" }, at: "2026-11-10T08:02:00Z" },
+      },
+    };
+    const item = vi.spyOn(api, "workItem").mockResolvedValue(waiting as never);
+    const conversation = { ...said, messages: [said.messages[0]!, { ...said.messages[1]!, decisions: [{ work_item: "w1", request: "r1" }] }] };
+    wrap(<AskThread id="c1" conversation={conversation as never} />);
+    expect(await screen.findByTestId("decision-inline-label")).toHaveTextContent("To review");
+    expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument();
+    item.mockRestore();
+  });
+
+  it("shows no decision bar for an answer that drafted nothing", () => {
+    wrap(<AskThread id="c1" conversation={said as never} />);
+    expect(screen.queryByTestId("decision-inline")).toBeNull();
+  });
+});

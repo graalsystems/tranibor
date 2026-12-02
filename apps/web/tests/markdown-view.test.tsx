@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { MarkdownView } from "@/components/markdown-view";
+import { MarkdownView, safeHref } from "@/components/markdown-view";
 
 const DOC = "https://learn.example.com/doc";
 
@@ -67,5 +67,57 @@ describe("links", () => {
     render(<MarkdownView text={`[the docs](${DOC})`} />);
     expect(screen.queryByRole("link")).toBeNull();
     expect(screen.getByTestId("markdown-view")).toHaveTextContent(`[the docs](${DOC})`);
+  });
+});
+
+describe("tables and numbered sources (S63-54)", () => {
+  const table = "Before\n\n| Name | Rate |\n| --- | ---: |\n| Fund A | **3.1** |\n| Fund B | 2.4 |\n\nAfter";
+
+  it("renders a table, with the cell text formatted and the text around it kept", () => {
+    render(<MarkdownView text={table} />);
+    const rows = screen.getAllByRole("row");
+    expect(rows).toHaveLength(3);
+    expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Name", "Rate"]);
+    expect(screen.getByText("3.1", { selector: "strong" })).toBeInTheDocument();
+    expect(screen.getByText("Before")).toBeInTheDocument();
+    expect(screen.getByText("After")).toBeInTheDocument();
+  });
+
+  it("does not take a line with a bar for a table without its divider row", () => {
+    render(<MarkdownView text={"a | b\nc | d"} />);
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
+  it("turns [n] into a link to its source only when the answer has that source", () => {
+    render(<MarkdownView text="Rates rose [1] and fell [2]." sources={[{ n: 1 }]} idPrefix="m1-" />);
+    expect(screen.getByRole("link", { name: "Source 1" })).toHaveAttribute("href", "#m1-source-1");
+    expect(screen.queryByRole("link", { name: "Source 2" })).not.toBeInTheDocument();
+    expect(screen.getByTestId("markdown-view")).toHaveTextContent("Rates rose [1] and fell [2].");
+  });
+
+  it("never links an address that is not https or a path of the console", () => {
+    expect(safeHref("https://example.com/a")).toBe("https://example.com/a");
+    expect(safeHref("/p/x/items/1")).toBe("/p/x/items/1");
+    for (const bad of ["javascript:alert(1)", "data:text/html,x", "//evil.example", "http://example.com", "/\\evil", "not a url"]) {
+      expect(safeHref(bad), bad).toBeNull();
+    }
+    render(<MarkdownView text="[go](javascript:void)" links={["javascript:void"]} />);
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    expect(screen.getByText("go")).toBeInTheDocument();
+  });
+
+  it('with links="safe", links any https url and console path, and keeps scripts, http and //host as text', () => {
+    render(
+      <MarkdownView
+        text="[ok](https://other.example/x) [here](/conversations/1) [js](javascript:alert(1)) [plain](http://a.example) [proto](//evil.example)"
+        links="safe"
+      />,
+    );
+    const ok = screen.getByRole("link", { name: "ok" });
+    expect(ok).toHaveAttribute("href", "https://other.example/x");
+    expect(ok).toHaveAttribute("rel", "noopener noreferrer");
+    expect(screen.getByRole("link", { name: "here" })).toHaveAttribute("href", "/conversations/1");
+    expect(screen.getAllByRole("link")).toHaveLength(2);
+    for (const word of ["js", "plain", "proto"]) expect(screen.getByTestId("markdown-view")).toHaveTextContent(word);
   });
 });

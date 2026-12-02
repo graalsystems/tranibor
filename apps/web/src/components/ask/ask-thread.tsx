@@ -1,0 +1,190 @@
+// SPDX-License-Identifier: Apache-2.0
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import { MarkdownView } from "@/components/markdown-view";
+import { Alert, Badge, Card, ErrorNote, buttonClasses } from "@/components/ui";
+import { citationsOf, connectLinksOf, type ConnectLink } from "@/lib/assistants";
+import type { Conversation, ConversationMessage } from "@/lib/assistants-api";
+import { useMessages } from "@/lib/i18n";
+import { Composer } from "./composer";
+import { DecisionInline } from "./decision-inline";
+import { CopyButton, EditButton, Feedback, RetryButton } from "./message-actions";
+import { ReachLine, SourceList } from "./source-list";
+import { StepList } from "./step-list";
+import { useAutoScroll } from "./use-auto-scroll";
+import { isHeld, useTurn } from "./use-turn";
+
+function ConnectLinks({ links }: { links: ConnectLink[] }) {
+  const { t } = useMessages();
+  if (links.length === 0) return null;
+  return (
+    <div className="space-y-1">
+      {links.map((link) => (
+        <Alert key={link.href} tone="warn" title={t("ask.accountMissing")}>
+          <Link href={link.href} className={buttonClasses("secondary", "sm")}>
+            {t("ask.connectAccount", { name: link.connector })}
+          </Link>
+        </Alert>
+      ))}
+    </div>
+  );
+}
+
+/** One answer: its steps, its text with numbered sources, the sources, its citations and its actions. */
+function Answer({
+  message,
+  index,
+  conversation,
+  retry,
+}: {
+  message: ConversationMessage;
+  index: number;
+  conversation: string;
+  retry?: () => void;
+}) {
+  const { t } = useMessages();
+  const sources = message.sources ?? [];
+  const citations = citationsOf(message.content);
+  const prefix = `m${index}-`;
+  return (
+    <div className="space-y-2">
+      <StepList steps={message.steps ?? []} settled />
+      <MarkdownView text={message.content} sources={sources} idPrefix={prefix} sourceLabel={(n) => t("ask.sourceN", { n })} links="safe" />
+      <SourceList sources={sources} idPrefix={prefix} />
+      <ReachLine reach={message.reach} />
+      {(message.decisions ?? []).map((d) => (
+        <DecisionInline key={d.request} itemId={d.work_item} requestId={d.request} />
+      ))}
+      {citations.length > 0 && (
+        <ul className="flex flex-wrap gap-2" aria-label={t("ask.citations")}>
+          {citations.map((c) => (
+            <li key={`${c.title}@${c.version}`}>
+              <Badge tone="info">
+                {c.title} · v{c.version}
+              </Badge>
+            </li>
+          ))}
+        </ul>
+      )}
+      <ConnectLinks links={connectLinksOf(message.content)} />
+      <div className="flex flex-wrap items-center gap-1">
+        <CopyButton text={message.content} />
+        {retry && <RetryButton onRetry={retry} />}
+      </div>
+      <Feedback conversation={conversation} response={message.response} />
+    </div>
+  );
+}
+
+/**
+ * The discussion: what was said, the answer as it streams with what the assistant is doing, numbered sources,
+ * copy, retry, edit the last question, stop, a thumb on every answer, and the box to write in. A turn that
+ * another tab or replica runs is followed, or read again every 2 s while the conversation says it is held.
+ */
+export function AskThread({ id, conversation }: { id: string; conversation: Conversation | undefined }) {
+  const { t } = useMessages();
+  const turn = useTurn(id);
+  const [editing, setEditing] = useState(false);
+  const messages = conversation?.messages ?? [];
+  const lastUser = messages.map((m) => m.role).lastIndexOf("user");
+  const lastAnswer = messages.map((m) => m.role).lastIndexOf("assistant");
+  const shown = turn.replacing && lastUser >= 0 ? messages.slice(0, lastUser) : messages;
+  const idle = !turn.busy && !turn.following;
+
+  // A turn this page did not start: follow it once per hold.
+  const followed = useRef<string | null>(null);
+  const lease = conversation?.turn_lease_until ?? null;
+  useEffect(() => {
+    if (!lease || !isHeld(conversation) || !idle || followed.current === lease) return;
+    followed.current = lease;
+    void turn.follow();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lease, idle]);
+
+  // The end of the thread stays in view while it grows, unless the person scrolled up to read.
+  const end = useRef<HTMLDivElement>(null);
+  const { follow: pin } = useAutoScroll(end, `${shown.length}|${turn.pending ?? ""}|${turn.text.length}|${turn.steps.map((s) => s.state).join()}|${turn.sources.length}`);
+
+  function retry(text: string) {
+    pin();
+    setEditing(false);
+    void turn.send(text, { replaceLast: true });
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="space-y-4" aria-live="polite">
+        {shown.map((m, index) => {
+          const isLastUser = index === lastUser;
+          const lastExchangeEnds = isLastUser && lastAnswer < lastUser;
+          return (
+            <Card key={index} padding="sm" eyebrow={m.role === "user" ? t("ask.you") : t("ask.assistant")}>
+              {m.role === "user" ? (
+                editing && isLastUser ? (
+                  <Composer
+                    initial={m.content}
+                    focusOnMount
+                    hint={false}
+                    sendLabel={t("ask.editSend")}
+                    onCancel={() => setEditing(false)}
+                    onSend={retry}
+                  />
+                ) : (
+                  <div className="space-y-2">
+                    <p className="whitespace-pre-wrap text-sm">{m.content}</p>
+                    {isLastUser && idle && (
+                      <div className="flex gap-1">
+                        <EditButton onEdit={() => setEditing(true)} />
+                        {lastExchangeEnds && <RetryButton onRetry={() => retry(m.content)} />}
+                      </div>
+                    )}
+                  </div>
+                )
+              ) : (
+                <Answer
+                  message={m}
+                  index={index}
+                  conversation={id}
+                  retry={index === lastAnswer && lastUser === lastAnswer - 1 && idle ? () => retry(messages[lastUser]!.content) : undefined}
+                />
+              )}
+            </Card>
+          );
+        })}
+        {turn.pending && (
+          <Card padding="sm" eyebrow={t("ask.you")}>
+            <p className="whitespace-pre-wrap text-sm">{turn.pending}</p>
+          </Card>
+        )}
+        {(turn.busy || turn.following) && (
+          <Card padding="sm" eyebrow={t("ask.assistant")}>
+            <div className="space-y-2">
+              <StepList steps={turn.steps} />
+              {turn.text ? (
+                <MarkdownView text={turn.text} sources={turn.sources} idPrefix="live-" sourceLabel={(n) => t("ask.sourceN", { n })} links="safe" />
+              ) : (
+                <p className="text-sm text-ink-muted">{turn.following ? t("ask.following") : t("ask.thinking")}</p>
+              )}
+              <SourceList sources={turn.sources} idPrefix="live-" />
+              <ReachLine reach={turn.reach} />
+            </div>
+          </Card>
+        )}
+      </div>
+      <ConnectLinks links={turn.missing} />
+      {turn.error && <ErrorNote>{turn.error}</ErrorNote>}
+      <div ref={end} />
+      <Composer
+        sticky
+        busy={turn.busy || turn.following}
+        onStop={() => void turn.stop()}
+        onSend={(text) => {
+          pin();
+          void turn.send(text);
+        }}
+      />
+    </div>
+  );
+}
