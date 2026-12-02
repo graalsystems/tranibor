@@ -687,3 +687,37 @@ async def test_a_proposal_made_after_a_restricted_read_carries_the_mark_in_the_s
     assert action["summary"].endswith(MARKED_SUMMARY), action["summary"]
     (event,) = await proposed_events(conversation)
     assert event["tainted_restricted"] is True and event["summary"].endswith(MARKED_SUMMARY)
+
+
+async def test_a_governed_proposal_after_a_restricted_read_is_marked_for_the_console_approver_too(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,  # noqa: F811
+    source: Any,  # noqa: F811
+    idp: FakeIdentityProvider,  # noqa: F811
+) -> None:
+    from tranibor_api.db.models import Action, AssistantToolBinding
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.conversation_web import MARKED_SUMMARY
+
+    from .kits.conversations import proposed_events, taint
+
+    ids = await _ready(client, approval="console")
+    async with session_scope(orgs="*") as session:
+        binding = (await session.execute(select(AssistantToolBinding))).scalar_one()
+        binding.identity = "service"
+    await _agent(client, mcp_servers=NEEDS)
+    upstream.model.call(WRITE, ARGUMENTS).say("Proposed; it needs an approval.")
+    conversation = await _open("northwind", admin, installation_id=ids["installation"])
+    await taint(conversation)
+    assert (await _say(client, conversation, "Order two laptops.")).status_code == 200
+    (row,) = (await client.get(f"{ME}/{conversation}/actions")).json()["items"]
+    assert row["status"] == "governed" and row["summary"].endswith(MARKED_SUMMARY), row
+    (event,) = await proposed_events(conversation)
+    assert event["tainted_restricted"] is True
+    async with session_scope(orgs="*") as session:
+        action = await session.get(Action, row["result"]["action"])
+        assert action is not None and (action.justification or "").endswith(MARKED_SUMMARY), (
+            "the approver, who never sees the conversation card, is told too"
+        )
