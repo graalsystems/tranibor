@@ -47,6 +47,9 @@ describe("the result cap of an operation (S40-17b)", () => {
       </QueryClientProvider>,
     );
     const table = await screen.findByTestId("operations-logs");
+    for (const name of ["read_logs", "lookup"]) {
+      fireEvent.click(within(table).getByRole("button", { name: `Settings of ${name}` }));
+    }
     const stored = within(table).getByLabelText("Result cap of read_logs") as HTMLInputElement;
     expect(stored.value).toBe("262144");
     expect(submitOf(stored)).toBeDisabled();
@@ -76,6 +79,7 @@ describe("the result cap of an operation (S40-17b)", () => {
       </QueryClientProvider>,
     );
     const table = await screen.findByTestId("operations-logs");
+    fireEvent.click(within(table).getByRole("button", { name: "Settings of lookup" }));
     const field = within(table).getByLabelText("Result cap of lookup");
     for (const bad of ["512", "2048.5", "64k"]) {
       fireEvent.change(field, { target: { value: bad } });
