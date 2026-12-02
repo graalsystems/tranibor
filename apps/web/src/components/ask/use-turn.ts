@@ -83,7 +83,7 @@ export function useTurn(
   id: string,
   settings: { detach?: boolean } = {},
 ): TurnView & {
-  send: (text: string, options?: { replaceLast?: boolean }) => Promise<void>;
+  send: (text: string, options?: { replaceLast?: boolean; files?: string[] }) => Promise<void>;
   stop: () => Promise<void>;
   follow: () => Promise<void>;
 } {
@@ -126,7 +126,7 @@ export function useTurn(
   );
 
   const send = useCallback(
-    async (text: string, options: { replaceLast?: boolean } = {}) => {
+    async (text: string, options: { replaceLast?: boolean; files?: string[] } = {}) => {
       if (running.current) return;
       running.current = true;
       const controller = new AbortController();
