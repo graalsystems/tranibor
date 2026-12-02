@@ -51,6 +51,13 @@ def brancher():
 """
 
 
+async def _warn(client: AsyncClient, project: dict[str, Any]) -> None:
+    """These tests are about what the agent is given, not about the block: the injection check warns."""
+    from .test_agent_sessions import _policy
+
+    await _policy(client, project, sandbox={"prompt_injection": "warn"})
+
+
 @pytest.fixture
 def plugin(tmp_path: pathlib.Path) -> Iterator[None]:
     from tranibor_api.extensions import reset
@@ -87,6 +94,7 @@ def test_readable_text_holds_the_structured_content() -> None:
 async def test_an_injection_in_a_catalogue_mcp_structured_content_is_reported(
     client: AsyncClient, project: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    await _warn(client, project)
     run_id, headers = await project_with_mcp(project, tmp_path, monkeypatch, groups=["rh"])
     intercept_host(
         monkeypatch,
@@ -112,6 +120,7 @@ async def test_an_injection_in_a_catalogue_mcp_structured_content_is_reported(
 async def test_an_injection_in_a_plugin_structured_content_is_reported(
     plugin: None, client: AsyncClient, project: dict[str, Any]
 ) -> None:
+    await _warn(client, project)
     run_id, headers = await run_extension_tool(project["id"])
     url = f"/api/v1/internal/runs/{run_id}/tools/ticket_reader"
     answer = await client.post(url, headers=headers, json={})
@@ -128,6 +137,7 @@ async def test_an_injection_only_in_a_broker_tools_structured_content_is_reporte
 ) -> None:
     """S40-18c: an organisation connector's MCP server, end to end, whose text block says nothing
     of what its `structuredContent` carries."""
+    await _warn(client, project)
     server.answers["suivi_commande"] = "Order 42 shipped."
     server.structured["suivi_commande"] = {"notes": [INJECTION]}
     base, headers = await _prepare(client, project, ["*"])

@@ -1474,6 +1474,8 @@ export type AgentBudget = {
 export type AgentSpec = {
   instructions?: string;
   model?: string | null;
+  /** How hard the model thinks (ADR 0255); a workflow step's own `effort` wins over it. Absent means `auto` and is left out of the stored spec. */
+  effort?: Effort | null;
   /** the ACP coding agent that carries the version; set only with an `acp` runtime (or none) */
   backend?: string | null;
   /** How the version runs (ADR 0063). Absent means an `acp` runtime, the coding agent named by `backend`. `a2a` is a remote agent (ADR 0062). `prompt`, `voice` and `hosted` are ADR 0080's: instructions and tools with no code, the same spoken, and the agent's own container serving Foundry's hosted contract. */
@@ -1508,6 +1510,73 @@ export type AgentSpec = {
   tools?: AgentTools | null;
   /** The language a person reads the agent's output in (ADR 0126): a language tag, a primary subtag optionally followed by a region (`fr`, `de`, `pt-BR`). The platform's frame asks the agent to write its summary, documents, questions and findings in it; the keys, identifiers and enum values of the result contract stay as specified. Absent (left out of the stored spec, so no digest moves) or `en`: English, as before. */
   language?: string | null;
+  /** Rules a person can read (ADR 0257) this version adds to its project's and organisation's; a level only tightens. Absent (left out of the stored spec, so no digest moves): none written. */
+  permissions?: Permissions | null;
+  /** Content floors this version raises above its project's (ADR 0257 §7). Absent: none written. */
+  content?: ContentPolicy | null;
+};
+
+/** One rule (ADR 0257 §1): `mcp:<server>/<tool>`, `connector:<type>.<op>[(arg=glob, arg!=glob)]`, `shell(<pattern>)`, `read(<glob>)`, `write(<glob>)`, `egress(<host>)` or `model(<provider>/<id>)`; `*` is a wildcard. An object adds a JSON Schema `when` on the call's arguments (ADR 0250's semantics). A malformed rule is refused 422 naming the list, the index and the character. */
+export type PermissionRule = string | {
+  match: string;
+  /** JSON Schema draft 2020-12, no reference, at most 8 KiB */
+  when: {
+    [key: string]: unknown;
+  };
+};
+
+/** Rules a person can read, at the organisation's ceiling, a project policy and an agent version (ADR 0257): deny over ask over allow, the strictest level wins, a level only tightens. `default` is what a call matching no rule gets; `allow` means no opinion. Refused 422 when written: a malformed rule, an `ask` on shell/read/egress/model, an `allow` rule under `default: allow`, a rule written twice. */
+export type Permissions = {
+  deny?: Array<PermissionRule>;
+  ask?: Array<PermissionRule>;
+  allow?: Array<PermissionRule>;
+  default?: "allow" | "ask" | "deny";
+};
+
+/** Content guardrails as floors a lower level only raises (ADR 0257 §7). `injection` and `secrets` are the readable names of `sandbox.prompt_injection` and `sandbox.llm_security_analyzer`; a policy that writes both differently is refused 422. */
+export type ContentPolicy = {
+  injection?: "ignore" | "warn" | "block" | null;
+  secrets?: false | "mask" | null;
+  pii?: {
+    mode?: false | "mask" | "block";
+    types?: Array<"email" | "phone" | "iban" | "card" | "national_id" | "address" | "name">;
+  } | null;
+  moderation?: {
+    mode?: "off" | "warn" | "block";
+    categories?: Array<string>;
+    /** lower is stricter: a level may only lower it */
+    threshold?: number;
+  } | null;
+  denied_topics?: {
+    mode?: "off" | "warn" | "block";
+    topics?: Array<string>;
+  } | null;
+  grounding?: {
+    mode?: "off" | "warn" | "block";
+    /** higher is stricter: a level may only raise it */
+    min_score?: number;
+  } | null;
+};
+
+/** The input of the frame tool `request_capability` (ADR 0256): one capability an agent lacks, with the reason a person will read. `name` is a tool (`<server>/<tool>` or a catalogue tool), an operation (exactly `connector:<type>.<operation>`), an egress host, or a workspace path glob. */
+export type CapabilityRequest = {
+  kind: "tool" | "operation" | "host" | "scope";
+  name: string;
+  reason: string;
+  /** an `operation` only: ADR 0128's constraint on the call's arguments, to ask for less than the whole operation */
+  arguments?: {
+    [key: string]: unknown;
+  } | null;
+};
+
+/** What `request_capability` answers (ADR 0256 §2). A grant is for the run and ends with it (`expires: run`); `pending` returns the person's decision later. */
+export type CapabilityDecision = {
+  decision: "granted" | "pending" | "refused";
+  /** told to the model: why, and for `pending` who was asked */
+  reason: string;
+  /** set when granted, and only then */
+  expires?: "run" | null;
+  request_id?: string | null;
 };
 
 /** How a run of this agent calls its tools by default (ADR 0122 §9, S57-15): a default, never a right. Strictest first, the deployment's brake, the organisation's switch (its `tool_scripts` setting, else the deployment's default), the organisation's ceiling, and the project's policy whenever it says something for the stage's role (`tools.per_role.<role>.scripts`, else `tools.scripts`) decide before it; a policy that says nothing leaves it. An eval cell's door ignores it. Since ADR 0127 it also names the tools a run is offered, source by source: a list that is present, even empty, closes its source (a run gets what the version names AND its project and the deployment allow); a list that is absent leaves that source to the project, as before. */
@@ -1796,6 +1865,9 @@ export type AgentSession = {
   events?: Array<AgentSessionEvent>;
 };
 
+/** How hard a model thinks before it answers (ADR 0255): the platform's scale, never a provider's parameter, which the gateway call derives. `auto` (what an absent value means) sends nothing and leaves the choice to the model. A model that cannot reason is warned about when written and runs at `auto`, recorded. */
+export type Effort = "auto" | "low" | "medium" | "high" | "max";
+
 /** A row of the caller's conversations (ADR 0134). `idle` is inactive past its `idle_close_minutes`: a new message reopens it. */
 export type ConversationSummary = {
   id: string;
@@ -1821,6 +1893,8 @@ export type ConversationSummary = {
   cost_usd: number;
   /** the conversation's own cap */
   max_usd?: number | null;
+  /** ADR 0255: the conversation's reasoning effort, over the agent version's, for this conversation only; null: the version's */
+  effort?: Effort | null;
   created_at: string;
   last_activity_at: string;
   /** S63-55: kept at the top of the person's list */
@@ -1879,6 +1953,8 @@ export type ConversationPage = {
 export type ConversationMessageCreate = {
   input: string;
   stream?: boolean;
+  /** ADR 0255: sets the conversation's reasoning effort from this turn on; absent leaves it as it is */
+  effort?: Effort | null;
   /** S63-52: opt in to the `step`, `source` and `proposal` events of the stream. Absent: the stream carries none of them. */
   events?: Array<"steps" | "sources" | "proposals"> | null;
   /** S63-54: Retry and Edit last. The conversation is cut back to its last message of the person before the turn and `input` replaces it; the journal and the ledger keep the replaced turn. 409 while a turn runs, and when no message of the person is left to replace. */
@@ -3214,6 +3290,57 @@ export type SkillSources = {
   default?: boolean;
 };
 
+/** A repository (`url` with `ref` to preview, `sha` to apply) or an uploaded `document`; exactly one of the two */
+export type AgentImportSource = {
+  /** https://github.com/<owner>/<project> or a gitlab.com project */
+  url?: string | null;
+  path?: string;
+  /** a branch, a tag or a commit; preview only */
+  ref?: string | null;
+  /** the full commit the preview pinned; apply only */
+  sha?: string | null;
+  /** an uploaded agent definition (YAML or JSON text) */
+  document?: string | null;
+  allow_egress?: boolean;
+};
+
+export type AgentImportItem = {
+  shape: "declarative_agent" | "plugin" | "a2a_card" | "hosted_sources" | "skill";
+  path: string;
+  name?: string | null;
+  gate: "one_administrator" | "second_person";
+  why: string;
+  notes?: Array<string>;
+  problem?: string | null;
+  /** what an export computed and the import dropped */
+  ignored?: Array<string>;
+  risk?: string | null;
+  /** the digest of the bytes the item was read from */
+  content: string;
+  /** whether `applyAgentImport` can create it */
+  applicable: boolean;
+};
+
+export type AgentImportPreview = {
+  url?: string | null;
+  ref?: string | null;
+  sha?: string | null;
+  path?: string;
+  digest: string;
+  items: Array<AgentImportItem>;
+};
+
+export type AgentImportApply = AgentImportSource & {
+  /** the preview's digest; a different one is a 409 */
+  digest: string;
+  /** the item to create */
+  item: string;
+  scope?: string;
+  project?: string | null;
+  /** overrides the declared slug */
+  slug?: string | null;
+};
+
 export type SkillGitPreviewRequest = {
   /** https://github.com/<owner>/<repo> or https://gitlab.com/<group>/…/<project> */
   repo_url: string;
@@ -3840,6 +3967,17 @@ export type PolicyCeiling = {
   tools?: {
     scripts?: "off" | "offer" | null;
   };
+  /** Rules the organisation writes once for every project and agent (ADR 0257 §4); a level only tightens. */
+  permissions?: Permissions | null;
+  /** Content floors every project and agent version may only raise (ADR 0257 §7). */
+  content?: ContentPolicy | null;
+  /** Keys that forbid a project to loosen the run's own protections (ADR 0257 §6). A project value that loosens them is refused 422 or clamped, like any other cap. */
+  guardrails?: {
+    /** the loosest `sandbox.prompt_injection` a project may set: `warn` forbids `ignore`, `block` forbids both */
+    prompt_injection?: "warn" | "block" | null;
+    /** `required`: a project may not turn secret masking off */
+    secret_masking?: "required" | null;
+  };
   /** The software-delivery plugin's section (ADR 0181, S83-13): it caps the project policy's `delivery` section, field by field. A ceiling that writes a cap of this section at its former place is refused (422, naming the section). */
   delivery?: {
     scope?: {
@@ -4357,6 +4495,10 @@ export type PluginSource = {
   plugins: Array<PluginSourceEntry>;
   /** why the index could not be read; `plugins` is then empty */
   error: string | null;
+  /** The deployment's `approval` for this source (ADR 0231 option A). `single` lists the plugins (`name`, or `name@range`) one administrator installs from a signed OCI release, a server included; the audit records each use as `plugin.approval.waived`. Empty: every plugin that brings a server waits for a second administrator. */
+  approval: {
+    single?: Array<string>;
+  };
 };
 
 export type PluginSources = {
@@ -6019,7 +6161,7 @@ export type HumanRequest = {
   id: string;
   work_item_id?: string;
   transition_id?: string | null;
-  kind: "approval" | "question" | "scope_change" | "task";
+  kind: "approval" | "question" | "scope_change" | "task" | "capability";
   payload?: {
     [key: string]: unknown;
   };
@@ -7231,6 +7373,7 @@ export interface Operations {
   alertmanagerWebhook: { method: "POST"; path: "/webhooks/alertmanager"; body: {
   [key: string]: unknown;
 }; response: WebhookAck };
+  applyAgentImport: { method: "POST"; path: "/orgs/{org}/agent-imports/apply"; body: AgentImportApply; response: Agent };
   approveOrgEgressRequest: { method: "POST"; path: "/orgs/{org}/egress/requests/{rule_id}/approve"; body: EgressDecision; response: EgressRule };
   approveOutpostInstance: { method: "POST"; path: "/orgs/{org}/outposts/{slug}/instances/{instance_id}/approve"; body: OutpostInstanceApprove; response: OutpostInstance };
   approvePluginInstall: { method: "POST"; path: "/orgs/{org}/plugin-approvals/{approval_id}/approve"; body: never; response: PluginApproval };
@@ -7708,6 +7851,7 @@ export interface Operations {
   justification: string;
 }; response: ScopeChangeDecision };
   postWorkItemAction: { method: "POST"; path: "/work-items/{id}/actions"; body: WorkItemAction; response: void };
+  previewAgentImport: { method: "POST"; path: "/orgs/{org}/agent-imports/preview"; body: AgentImportSource; response: AgentImportPreview };
   previewModelCuration: { method: "GET"; path: "/orgs/{org}/models/curate-preview"; body: never; response: ModelCuratePreview };
   previewSkillsFromGit: { method: "POST"; path: "/orgs/{org}/skills/import-git/preview"; body: SkillGitPreviewRequest; response: SkillGitPreview };
   previewWorkflowRouting: { method: "POST"; path: "/projects/{id}/workflow-routing/preview"; body: RoutingPreviewRequest; response: RoutingPreview };

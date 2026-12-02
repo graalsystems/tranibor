@@ -15,7 +15,7 @@ first.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,6 +28,13 @@ from ..errors import conflict, forbidden, not_found
 from ..rbac import SYSTEM, Principal
 from ..schemas.plugins import PluginApprovalDto
 from .second_person import is_sole_admin
+
+if TYPE_CHECKING:
+    from .plugin_sources import PluginGate
+
+#: What `plugin.install` and `plugin.upgrade` carry when the operator's `approval.single` stood for the second
+#: person (ADR 0231 option A).
+SOURCE_POLICY = "source_policy"
 
 INSTALL = "install"
 UPGRADE = "upgrade"
@@ -146,6 +153,27 @@ async def mark_approved(
                  target_id=row.name, request=row.action, version=row.version, digest=row.digest,
                  requested_by=row.requested_by, default=row.is_default,
                  **({"sole_admin": True} if sole_admin else {}))  # fmt: skip
+
+
+async def record_waiver(
+    session: AsyncSession,
+    principal: Principal | None,
+    org_id: str,
+    plugin: Plugin,
+    gate: PluginGate,
+    *,
+    action: str,
+) -> None:
+    """The second person was waived by the deployment's `approval.single` (ADR 0231): written in the
+    install's transaction, before `plugin.install` or `plugin.upgrade`, with what was waived and who
+    signed the release. Nothing is waived silently."""
+    assert gate.waived_for is not None
+    source, signer = gate.waived_for
+    await record(session, principal or SYSTEM, "plugin.approval.waived", org_id=org_id, target_type="plugin",
+                 target_id=plugin.name, request=action, version=plugin.version, digest=plugin.digest,
+                 source=source, signer=signer, reasons=list(gate.waived),
+                 waived_by="deployment configuration",
+                 requested_by=principal.email if principal is not None else None)  # fmt: skip
 
 
 async def forget(session: AsyncSession, org_id: str, name: str) -> None:

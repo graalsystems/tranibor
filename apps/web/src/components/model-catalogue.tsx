@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Confirmation } from "@/components/confirmed-gesture";
 import { Alert, Badge, Button, Card, ErrorNote, ReadState, Input, Select, Table, TBody, TD, TH, THead, TR } from "@/components/ui";
+import { ProviderLogo } from "@/components/provider-logo";
 import { api } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import type { ModelCatalogue, ModelCatalogueEntry, ModelCuratePreview, ModelTiers, UsableModel } from "@/lib/types";
@@ -335,7 +336,8 @@ function ListedByTheGateway({
             </p>
             <ul className="space-y-1" data-testid="gateway-listed">
               {listed.map((m) => (
-                <li key={m.model_name} className="flex flex-wrap items-baseline gap-2">
+                <li key={m.model_name} className="flex flex-wrap items-center gap-2">
+                  <ProviderLogo provider={m.provider} size="sm" />
                   <span className="font-mono text-xs" data-verbatim>
                     {m.model_name}
                   </span>
@@ -388,7 +390,10 @@ function EntryRow({
         />
       </TD>
       <TD>
-        <span className="font-medium">{entry.display_name || entry.model_name}</span>
+        <span className="flex items-center gap-2">
+          <ProviderLogo provider={entry.gateway?.provider} size="sm" />
+          <span className="font-medium">{entry.display_name || entry.model_name}</span>
+        </span>
         <span className="block font-mono text-xs text-ink-muted">
           {entry.model_name}
         </span>

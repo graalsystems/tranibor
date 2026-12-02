@@ -23,6 +23,7 @@ from tranibor_core import (
     backend_enabled,
 )
 from tranibor_core.cross_review import reviewer_candidates
+from tranibor_core.effort import inherit as inherit_effort
 
 from .plan import StagePlan
 from .remote import A2A_BACKEND
@@ -319,6 +320,7 @@ def _agent_plan(plan: StagePlan, spec: Any) -> StagePlan:
     return replace(
         plan,
         model_request=spec.model or plan.model_request,
+        effort=inherit_effort(plan.effort, getattr(spec, "effort", None)),
         backend=plan.backend or backend,
         max_turns=stricter(plan.max_turns, spec.limits.max_turns),
         max_minutes=stricter(plan.max_minutes, spec.limits.max_minutes),

@@ -5536,6 +5536,36 @@ paths:
         "200": { description: Written, content: { application/json: { schema: { $ref: "#/components/schemas/SkillSources" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/agent-imports/preview:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    post:
+      tags: [agents]
+      operationId: previewAgentImport
+      description: Reads a repository at a reference (resolved to its commit) or an uploaded YAML/JSON definition and lists what it holds by shape, each item with its gate and the digest of what was read; nothing is written (ADR 0260). `agent:manage`, or `skill:import` for an allowlisted repository.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AgentImportSource" } } }
+      responses:
+        "200": { description: The pinned source and its items, content: { application/json: { schema: { $ref: "#/components/schemas/AgentImportPreview" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/EgressRequired" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "502": { description: "The repository's host did not answer, or not usefully" }
+  /orgs/{org}/agent-imports/apply:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    post:
+      tags: [agents]
+      operationId: applyAgentImport
+      description: Creates the declarative agent a preview listed. Names the commit (a full SHA) or the document and the preview's digest; the source is read again and a different digest is a 409. A plugin, hosted sources, a script skill or a broken file is not created here. Every tool the definition names stays closed until the organisation offers and grants it.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AgentImportApply" } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/Agent" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { description: "The source changed since the preview, or the agent already exists" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "502": { description: "The repository's host did not answer, or not usefully" }
   /orgs/{org}/skills/import-git/preview:
     parameters: [{ $ref: "#/components/parameters/Org" }]
     post:
@@ -5613,7 +5643,10 @@ paths:
         content's digest must equal the index's, the signature must verify against the source's trust policy, and every
         file is validated; any failure is a 422 naming the check, and nothing is written. `version` is an exact version
         or a range; the newest matching version whose `core` range admits this core is chosen. A plugin that brings a
-        server needs a second person's approval: the answer is then a 202 and nothing is installed until it is given.
+        server needs a second person's approval: the answer is then a 202 and nothing is installed until it is given,
+        except a signed OCI release the operator listed in its source's `approval.single` (ADR 0231), which a person's
+        session installs at once (201), the audit recording `plugin.approval.waived` then `plugin.install` with
+        `approval: source_policy`; an API token, a high-risk skill and any other plugin keep the 202.
         Rights per ADR 0074; audited as `plugin.install`.
       requestBody:
         required: true
@@ -5635,8 +5668,10 @@ paths:
       description: >-
         Moves an installed plugin to another version of its source, through the same gate as an install. The catalogue
         rules of ADR 0040 hold: an agent the organisation changed is offered the new version, never overwritten
-        (`offered`), and project pins do not move. Without `version`, the newest admissible one. Audited as
-        `plugin.upgrade`.
+        (`offered`), and project pins do not move. Without `version`, the newest admissible one. A listed, signed OCI
+        release (`approval.single`, ADR 0231) is upgraded on a person's session without a second approval, whatever
+        server it brings; a new reason (a high-risk skill, a version outside the listed range) still answers 202.
+        Audited as `plugin.upgrade`, preceded by `plugin.approval.waived` when the waiver stood.
       requestBody:
         required: false
         content: { application/json: { schema: { $ref: "#/components/schemas/PluginUpgrade" } } }
@@ -9097,6 +9132,7 @@ components:
       properties:
         instructions: { type: string, maxLength: 65536 }
         model: { type: [string, "null"] }
+        effort: { oneOf: [{ $ref: "#/components/schemas/Effort" }, { type: "null" }], description: "How hard the model thinks (ADR 0255); a workflow step's own `effort` wins over it. Absent means `auto` and is left out of the stored spec." }
         backend: { type: [string, "null"], description: "the ACP coding agent that carries the version; set only with an `acp` runtime (or none)" }
         runtime:
           description: "How the version runs (ADR 0063). Absent means an `acp` runtime, the coding agent named by `backend`. `a2a` is a remote agent (ADR 0062). `prompt`, `voice` and `hosted` are ADR 0080's: instructions and tools with no code, the same spoken, and the agent's own container serving Foundry's hosted contract."
@@ -9138,6 +9174,87 @@ components:
             - { type: string, pattern: "^[a-z]{2,3}(-[A-Z]{2})?$" }
             - { type: "null" }
           description: "The language a person reads the agent's output in (ADR 0126): a language tag, a primary subtag optionally followed by a region (`fr`, `de`, `pt-BR`). The platform's frame asks the agent to write its summary, documents, questions and findings in it; the keys, identifiers and enum values of the result contract stay as specified. Absent (left out of the stored spec, so no digest moves) or `en`: English, as before."
+        permissions:
+          oneOf:
+            - { $ref: "#/components/schemas/Permissions" }
+            - { type: "null" }
+          description: "Rules a person can read (ADR 0257) this version adds to its project's and organisation's; a level only tightens. Absent (left out of the stored spec, so no digest moves): none written."
+        content:
+          oneOf:
+            - { $ref: "#/components/schemas/ContentPolicy" }
+            - { type: "null" }
+          description: "Content floors this version raises above its project's (ADR 0257 §7). Absent: none written."
+    PermissionRule:
+      description: "One rule (ADR 0257 §1): `mcp:<server>/<tool>`, `connector:<type>.<op>[(arg=glob, arg!=glob)]`, `shell(<pattern>)`, `read(<glob>)`, `write(<glob>)`, `egress(<host>)` or `model(<provider>/<id>)`; `*` is a wildcard. An object adds a JSON Schema `when` on the call's arguments (ADR 0250's semantics). A malformed rule is refused 422 naming the list, the index and the character."
+      oneOf:
+        - { type: string, minLength: 1, maxLength: 400 }
+        - type: object
+          required: [match, when]
+          additionalProperties: false
+          properties:
+            match: { type: string, minLength: 1, maxLength: 400 }
+            when: { type: object, description: "JSON Schema draft 2020-12, no reference, at most 8 KiB" }
+    Permissions:
+      type: object
+      additionalProperties: false
+      description: "Rules a person can read, at the organisation's ceiling, a project policy and an agent version (ADR 0257): deny over ask over allow, the strictest level wins, a level only tightens. `default` is what a call matching no rule gets; `allow` means no opinion. Refused 422 when written: a malformed rule, an `ask` on shell/read/egress/model, an `allow` rule under `default: allow`, a rule written twice."
+      properties:
+        deny: { type: array, maxItems: 500, items: { $ref: "#/components/schemas/PermissionRule" } }
+        ask: { type: array, maxItems: 500, items: { $ref: "#/components/schemas/PermissionRule" } }
+        allow: { type: array, maxItems: 500, items: { $ref: "#/components/schemas/PermissionRule" } }
+        default: { type: string, enum: [allow, ask, deny], default: allow }
+    ContentPolicy:
+      type: object
+      additionalProperties: false
+      description: "Content guardrails as floors a lower level only raises (ADR 0257 §7). `injection` and `secrets` are the readable names of `sandbox.prompt_injection` and `sandbox.llm_security_analyzer`; a policy that writes both differently is refused 422."
+      properties:
+        injection: { type: [string, "null"], enum: [ignore, warn, block, null] }
+        secrets: { type: [string, "null"], enum: [off, mask, null] }
+        pii:
+          type: [object, "null"]
+          additionalProperties: false
+          properties:
+            mode: { type: string, enum: [off, mask, block], default: "off" }
+            types: { type: array, items: { type: string, enum: [email, phone, iban, card, national_id, address, name] } }
+        moderation:
+          type: [object, "null"]
+          additionalProperties: false
+          properties:
+            mode: { type: string, enum: ["off", warn, block], default: "off" }
+            categories: { type: array, maxItems: 32, items: { type: string, minLength: 1, maxLength: 64 } }
+            threshold: { type: number, minimum: 0, maximum: 1, default: 0.5, description: "lower is stricter: a level may only lower it" }
+        denied_topics:
+          type: [object, "null"]
+          additionalProperties: false
+          properties:
+            mode: { type: string, enum: ["off", warn, block], default: "off" }
+            topics: { type: array, maxItems: 50, items: { type: string, minLength: 1, maxLength: 200 } }
+        grounding:
+          type: [object, "null"]
+          additionalProperties: false
+          properties:
+            mode: { type: string, enum: ["off", warn, block], default: "off" }
+            min_score: { type: number, minimum: 0, maximum: 1, default: 0.5, description: "higher is stricter: a level may only raise it" }
+    CapabilityRequest:
+      type: object
+      additionalProperties: false
+      required: [kind, name, reason]
+      description: "The input of the frame tool `request_capability` (ADR 0256): one capability an agent lacks, with the reason a person will read. `name` is a tool (`<server>/<tool>` or a catalogue tool), an operation (exactly `connector:<type>.<operation>`), an egress host, or a workspace path glob."
+      properties:
+        kind: { type: string, enum: [tool, operation, host, scope] }
+        name: { type: string, minLength: 1, maxLength: 300 }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+        arguments: { type: [object, "null"], description: "an `operation` only: ADR 0128's constraint on the call's arguments, to ask for less than the whole operation" }
+    CapabilityDecision:
+      type: object
+      additionalProperties: false
+      required: [decision, reason]
+      description: "What `request_capability` answers (ADR 0256 §2). A grant is for the run and ends with it (`expires: run`); `pending` returns the person's decision later."
+      properties:
+        decision: { type: string, enum: [granted, pending, refused] }
+        reason: { type: string, description: "told to the model: why, and for `pending` who was asked" }
+        expires: { type: [string, "null"], enum: [run, null], description: "set when granted, and only then" }
+        request_id: { type: [string, "null"] }
     AgentTools:
       type: object
       description: >-
@@ -9438,6 +9555,10 @@ components:
         expires_at: { type: string, format: date-time }
         closed_at: { type: [string, "null"], format: date-time }
         events: { type: array, items: { $ref: "#/components/schemas/AgentSessionEvent" } }
+    Effort:
+      type: string
+      enum: [auto, low, medium, high, max]
+      description: "How hard a model thinks before it answers (ADR 0255): the platform's scale, never a provider's parameter, which the gateway call derives. `auto` (what an absent value means) sends nothing and leaves the choice to the model. A model that cannot reason is warned about when written and runs at `auto`, recorded."
     ConversationSummary:
       type: object
       description: "A row of the caller's conversations (ADR 0134). `idle` is inactive past its `idle_close_minutes`: a new message reopens it."
@@ -9458,6 +9579,7 @@ components:
         turns: { type: integer }
         cost_usd: { type: number }
         max_usd: { type: [number, "null"], description: "the conversation's own cap" }
+        effort: { oneOf: [{ $ref: "#/components/schemas/Effort" }, { type: "null" }], description: "ADR 0255: the conversation's reasoning effort, over the agent version's, for this conversation only; null: the version's" }
         created_at: { type: string, format: date-time }
         last_activity_at: { type: string, format: date-time }
         pinned: { type: boolean, description: "S63-55: kept at the top of the person's list" }
@@ -9515,6 +9637,7 @@ components:
       properties:
         input: { type: string, minLength: 1, maxLength: 65536 }
         stream: { type: boolean, default: false }
+        effort: { oneOf: [{ $ref: "#/components/schemas/Effort" }, { type: "null" }], description: "ADR 0255: sets the conversation's reasoning effort from this turn on; absent leaves it as it is" }
         events:
           type: [array, "null"]
           items: { type: string, enum: [steps, sources, proposals] }
@@ -10791,6 +10914,52 @@ components:
       properties:
         sources: { type: array, items: { type: string }, maxItems: 100 }
         default: { type: boolean, description: true when the organisation has not written its own list }
+    AgentImportSource:
+      type: object
+      description: "A repository (`url` with `ref` to preview, `sha` to apply) or an uploaded `document`; exactly one of the two"
+      properties:
+        url: { type: [string, "null"], description: "https://github.com/<owner>/<project> or a gitlab.com project" }
+        path: { type: string, default: "" }
+        ref: { type: [string, "null"], description: "a branch, a tag or a commit; preview only" }
+        sha: { type: [string, "null"], description: "the full commit the preview pinned; apply only" }
+        document: { type: [string, "null"], description: an uploaded agent definition (YAML or JSON text) }
+        allow_egress: { type: boolean, default: false }
+    AgentImportItem:
+      type: object
+      required: [shape, path, gate, why, content, applicable]
+      properties:
+        shape: { type: string, enum: [declarative_agent, plugin, a2a_card, hosted_sources, skill] }
+        path: { type: string }
+        name: { type: [string, "null"] }
+        gate: { type: string, enum: [one_administrator, second_person] }
+        why: { type: string }
+        notes: { type: array, items: { type: string } }
+        problem: { type: [string, "null"] }
+        ignored: { type: array, items: { type: string }, description: what an export computed and the import dropped }
+        risk: { type: [string, "null"] }
+        content: { type: string, description: the digest of the bytes the item was read from }
+        applicable: { type: boolean, description: whether `applyAgentImport` can create it }
+    AgentImportPreview:
+      type: object
+      required: [digest, items]
+      properties:
+        url: { type: [string, "null"] }
+        ref: { type: [string, "null"] }
+        sha: { type: [string, "null"] }
+        path: { type: string }
+        digest: { type: string }
+        items: { type: array, items: { $ref: "#/components/schemas/AgentImportItem" } }
+    AgentImportApply:
+      allOf:
+        - $ref: "#/components/schemas/AgentImportSource"
+        - type: object
+          required: [digest, item]
+          properties:
+            digest: { type: string, description: the preview's digest; a different one is a 409 }
+            item: { type: string, description: the item to create, by its preview path }
+            scope: { type: string, default: org }
+            project: { type: [string, "null"] }
+            slug: { type: [string, "null"], description: overrides the declared slug }
     SkillGitPreviewRequest:
       type: object
       required: [repo_url, ref]
@@ -11409,6 +11578,23 @@ components:
           description: "Tool scripts (ADR 0122 §6): the ceiling can only forbid them. `off` refuses a project policy that offers them, for any role (422 at PUT, clamped to `off` for a policy saved earlier); `offer` or null leaves each project to choose."
           properties:
             scripts: { type: [string, "null"], enum: ["off", "offer", null] }
+        permissions:
+          anyOf:
+            - { $ref: "#/components/schemas/Permissions" }
+            - { type: "null" }
+          description: "Rules the organisation writes once for every project and agent (ADR 0257 §4); a level only tightens."
+        content:
+          anyOf:
+            - { $ref: "#/components/schemas/ContentPolicy" }
+            - { type: "null" }
+          description: "Content floors every project and agent version may only raise (ADR 0257 §7)."
+        guardrails:
+          type: object
+          additionalProperties: false
+          description: "Keys that forbid a project to loosen the run's own protections (ADR 0257 §6). A project value that loosens them is refused 422 or clamped, like any other cap."
+          properties:
+            prompt_injection: { type: [string, "null"], enum: [warn, block, null], description: "the loosest `sandbox.prompt_injection` a project may set: `warn` forbids `ignore`, `block` forbids both" }
+            secret_masking: { type: [string, "null"], enum: [required, null], description: "`required`: a project may not turn secret masking off" }
         delivery:
           x-plugin: software-delivery
           type: object
@@ -11965,13 +12151,23 @@ components:
     PluginSource:
       type: object
       additionalProperties: false
-      required: [name, index, trust, plugins, error]
+      required: [name, index, trust, plugins, error, approval]
       properties:
         name: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,62}$" }
         index: { type: string, description: "`oci://…`, `https://…` or the offline directory's path" }
         trust: { $ref: "#/components/schemas/PluginTrust" }
         plugins: { type: array, items: { $ref: "#/components/schemas/PluginSourceEntry" } }
         error: { type: [string, "null"], description: "why the index could not be read; `plugins` is then empty" }
+        approval:
+          type: object
+          additionalProperties: false
+          description: >-
+            The deployment's `approval` for this source (ADR 0231 option A). `single` lists the plugins (`name`, or
+            `name@range`) one administrator installs from a signed OCI release, a server included; the audit
+            records each use as `plugin.approval.waived`. Empty: every plugin that brings a server waits for a
+            second administrator.
+          properties:
+            single: { type: array, items: { type: string } }
     PluginSources:
       type: object
       additionalProperties: false
@@ -13715,7 +13911,7 @@ components:
         id: { type: string }
         work_item_id: { type: string }
         transition_id: { type: [string, "null"] }
-        kind: { type: string, enum: [approval, question, scope_change, task] }
+        kind: { type: string, enum: [approval, question, scope_change, task, capability] }
         payload: { type: object, additionalProperties: true }
         requested_at: { type: string, format: date-time }
         due_at: { type: [string, "null"], format: date-time }
