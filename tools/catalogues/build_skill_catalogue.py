@@ -420,8 +420,8 @@ PROVIDER_MARKS_NOTICE = [
     "## Providers' marks in the console",
     "",
     "The console draws the mark of each model provider beside the provider's name",
-    "([ADR 0259](docs/adr/0259-the-console-s-navigation-is-tiles-with-one-accent-and-providers-show-their-marks.md)).",
-    "The marks are bundled as inline SVG path data in `apps/web/src/components/provider-marks.ts`; nothing is",
+    "([ADR 0259](docs/adr/0259-the-console-s-navigation-is-tiles-with-one-accent-and-providers-show-their-marks.md)).",  # noqa: E501
+    "The marks are bundled as inline SVG path data in `apps/web/src/components/provider-marks.ts`; nothing is",  # noqa: E501
     "fetched at run time.",
     "",
     "### @lobehub/icons-static-svg",
