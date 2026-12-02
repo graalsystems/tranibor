@@ -6265,6 +6265,38 @@ paths:
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/KnowledgeHealth" } } } }
         "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/knowledge/{slug}/conflicts:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: slug, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [knowledge]
+      operationId: listKnowledgeConflicts
+      description: The base's conflict register (S88-08, ADR 0246 §7), open ones first, with the count per state and the precision people see once 20 are closed. Whoever reads the base reads it; a base the caller may not read is 404.
+      parameters:
+        - { name: state, in: query, required: false, schema: { type: string, enum: [open, dismissed, accepted, resolved] } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/KnowledgeConflictPage" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/knowledge/{slug}/conflicts/{conflict_id}/decision:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: slug, in: path, required: true, schema: { type: string } }
+      - { name: conflict_id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [knowledge]
+      operationId: decideKnowledgeConflict
+      description: Dismiss (the judge was wrong) or accept (both stand) an open conflict, with a reason; audited `knowledge.conflict.decide`. Those who curate the base.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/KnowledgeConflictDecision" } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/KnowledgeConflict" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /orgs/{org}/knowledge/{slug}/sources:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -10533,6 +10565,48 @@ components:
         name: { type: string, minLength: 1, maxLength: 200 }
         description: { type: [string, "null"], maxLength: 2000 }
         serving_mode: { type: string, enum: [files, index], default: files }
+    KnowledgeConflictSide:
+      type: object
+      additionalProperties: false
+      required: [filename, quote]
+      properties:
+        document_id: { type: [string, "null"], description: "none once the document left the base" }
+        filename: { type: string }
+        section: { type: string }
+        quote: { type: string, description: "the side's exact sentence, as it occurs in its document" }
+    KnowledgeConflict:
+      type: object
+      additionalProperties: false
+      required: [id, verdict, state, a, b, first_seen, last_seen]
+      properties:
+        id: { type: string }
+        verdict: { type: string, enum: [contradiction, outdated] }
+        subject: { type: string }
+        reason: { type: string }
+        model: { type: string, description: "the judge's model, or `rule:<name>` for one a mechanism found" }
+        state: { type: string, enum: [open, dismissed, accepted, resolved] }
+        a: { $ref: "#/components/schemas/KnowledgeConflictSide" }
+        b: { $ref: "#/components/schemas/KnowledgeConflictSide" }
+        first_seen: { type: string, format: date-time }
+        last_seen: { type: string, format: date-time }
+        decided_by: { type: [string, "null"] }
+        decided_at: { type: [string, "null"], format: date-time }
+        decision_reason: { type: [string, "null"] }
+    KnowledgeConflictPage:
+      type: object
+      additionalProperties: false
+      required: [items, counts]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/KnowledgeConflict" } }
+        counts: { type: object, additionalProperties: { type: integer } }
+        precision: { type: [number, "null"], description: "among closed conflicts, the share not dismissed; none before 20 are closed" }
+    KnowledgeConflictDecision:
+      type: object
+      additionalProperties: false
+      required: [state, reason]
+      properties:
+        state: { type: string, enum: [dismissed, accepted] }
+        reason: { type: string, minLength: 3, maxLength: 2000 }
     KnowledgeHealthItem:
       type: object
       additionalProperties: false

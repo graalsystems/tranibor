@@ -48,6 +48,7 @@ from ..services.platform_network import (
     host_of,
     user_agent,
 )
+from .conflicts import resolve_gone
 from .conversion import PENDING, convert_document
 from .formats import FORMATS, Accepted, DocumentRefusedError, accept
 
@@ -622,6 +623,9 @@ async def sync_source(
                 summary["deleted"] = len(gone)
             # After the deletions: a document deleted at the source no longer holds the bytes an item wants.
             to_convert += await _settle(run)
+            # A conflict quoting a document this pass deleted or replaced is resolved (S88-08).
+            await session.flush()
+            await resolve_gone(session, base.id, utcnow())
             summary["retry_pending"] = min(len(run.retry), RETRY_LIMIT)
             if len(run.retry) > RETRY_LIMIT:
                 logger.warning(

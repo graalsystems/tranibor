@@ -112,6 +112,9 @@ import type {
   KnowledgeGrants,
   KnowledgeSearchResult,
   KnowledgeHealth,
+  KnowledgeConflict,
+  KnowledgeConflictPage,
+  KnowledgeConflictDecision,
   KnowledgeSource,
   KnowledgeSourceCreate,
   KnowledgeSourcePatch,
@@ -1038,6 +1041,13 @@ export const api = {
     request<KnowledgeDistillEstimate>(
       `/orgs/${org}/knowledge/${slug}/distill/estimate${exclude.length ? `?${exclude.map((e) => `exclude=${encodeURIComponent(e)}`).join("&")}` : ""}`,
     ),
+  listKnowledgeConflicts: (org: string, slug: string, state?: KnowledgeConflict["state"]) =>
+    request<KnowledgeConflictPage>(`/orgs/${org}/knowledge/${slug}/conflicts${state ? `?state=${state}` : ""}`),
+  decideKnowledgeConflict: (org: string, slug: string, id: string, body: KnowledgeConflictDecision) =>
+    request<KnowledgeConflict>(`/orgs/${org}/knowledge/${slug}/conflicts/${id}/decision`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   getKnowledgeHealth: (org: string, slug: string) =>
     request<KnowledgeHealth>(`/orgs/${org}/knowledge/${slug}/health`),
   runKnowledgeEval: (org: string, slug: string) =>

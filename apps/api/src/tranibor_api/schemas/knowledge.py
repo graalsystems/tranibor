@@ -250,6 +250,48 @@ class KnowledgeHealth(Dto):
     lines: list[KnowledgeHealthLine]
 
 
+class KnowledgeConflictSide(Dto):
+    #: none once the document left the base
+    document_id: str | None = None
+    filename: str
+    section: str = ""
+    #: the side's exact sentence, as it occurs in its document
+    quote: str
+
+
+class KnowledgeConflictDto(Dto):
+    """Two passages of one base that cannot both hold (S88-08, ADR 0246 §7)."""
+
+    id: str
+    verdict: Literal["contradiction", "outdated"]
+    subject: str = ""
+    reason: str = ""
+    #: the judge's model, or `rule:<name>` for one a mechanism found
+    model: str = ""
+    state: Literal["open", "dismissed", "accepted", "resolved"]
+    a: KnowledgeConflictSide
+    b: KnowledgeConflictSide
+    first_seen: datetime
+    last_seen: datetime
+    decided_by: str | None = None
+    decided_at: datetime | None = None
+    decision_reason: str | None = None
+
+
+class KnowledgeConflictPage(Dto):
+    items: list[KnowledgeConflictDto]
+    #: per state: open, dismissed, accepted, resolved
+    counts: dict[str, int]
+    #: among closed conflicts, the share not dismissed; none before 20 are closed (S88-12)
+    precision: float | None = None
+
+
+class KnowledgeConflictDecision(Dto):
+    state: Literal["dismissed", "accepted"]
+    #: why: a dismissal says what the judge got wrong, an acceptance why both stand
+    reason: str = Field(min_length=3, max_length=2000)
+
+
 class KnowledgeEvalCase(Dto):
     question: str = Field(min_length=1, max_length=2000)
     #: the documents expected among the first results, by file name or by a title only one document bears

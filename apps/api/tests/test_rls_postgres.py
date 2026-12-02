@@ -1057,3 +1057,36 @@ async def test_org_egress_rules_are_isolated(two_organisations: dict[str, str]) 
             session.add(OrgEgressRule(org_id=ids["b"], host="stolen.example.test", status="allowed"))
     async with session_scope() as session:
         assert (await session.execute(select(OrgEgressRule))).scalars().all() == [], "no scope, nothing"
+
+
+async def test_knowledge_conflicts_stay_in_their_organisation(two_organisations: dict[str, str]) -> None:
+    """The conflict register of a base (S88-08, ADR 0246 §7) does not exist for the other organisation."""
+    from datetime import UTC, datetime
+
+    from sqlalchemy import select
+    from tranibor_api.db.models import KnowledgeBase, KnowledgeConflict, KnowledgeDocument, Organization
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.knowledge.conflicts import Finding, Side, record
+
+    async with session_scope(orgs="*") as session:
+        org = (await session.execute(select(Organization).where(Organization.slug == "a"))).scalar_one()
+        base = KnowledgeBase(org_id=org.id, slug="kb", name="KB", scope="org", projects=[], groups=[])
+        session.add(base)
+        await session.flush()
+        ids = []
+        for name in ("x.md", "y.md"):
+            document = KnowledgeDocument(
+                org_id=org.id, knowledge_base_id=base.id, filename=name, title=name, mime="text/markdown",
+                size_bytes=1, digest=f"sha256:{name}", markdown="# T\n\nText.\n", status="ready",
+            )  # fmt: skip
+            session.add(document)
+            await session.flush()
+            ids.append(document.id)
+        await record(
+            session, base, Side(ids[0], "x.md", "", "Text."), Side(ids[1], "y.md", "", "Text."),
+            Finding("contradiction", "s", "r", "m"), datetime.now(UTC),
+        )  # fmt: skip
+    async with session_scope(orgs=["b"]) as session:
+        assert list((await session.execute(select(KnowledgeConflict))).scalars()) == []
+    async with session_scope(orgs=["a"]) as session:
+        assert len(list((await session.execute(select(KnowledgeConflict))).scalars())) == 1

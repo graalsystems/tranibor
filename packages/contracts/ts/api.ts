@@ -3279,6 +3279,46 @@ export type ProjectKnowledgeBaseCreate = {
   serving_mode?: "files" | "index";
 };
 
+export type KnowledgeConflictSide = {
+  /** none once the document left the base */
+  document_id?: string | null;
+  filename: string;
+  section?: string;
+  /** the side's exact sentence, as it occurs in its document */
+  quote: string;
+};
+
+export type KnowledgeConflict = {
+  id: string;
+  verdict: "contradiction" | "outdated";
+  subject?: string;
+  reason?: string;
+  /** the judge's model, or `rule:<name>` for one a mechanism found */
+  model?: string;
+  state: "open" | "dismissed" | "accepted" | "resolved";
+  a: KnowledgeConflictSide;
+  b: KnowledgeConflictSide;
+  first_seen: string;
+  last_seen: string;
+  decided_by?: string | null;
+  decided_at?: string | null;
+  decision_reason?: string | null;
+};
+
+export type KnowledgeConflictPage = {
+  items: Array<KnowledgeConflict>;
+  counts: {
+    [key: string]: number;
+  };
+  /** among closed conflicts, the share not dismissed; none before 20 are closed */
+  precision?: number | null;
+};
+
+export type KnowledgeConflictDecision = {
+  state: "dismissed" | "accepted";
+  reason: string;
+};
+
 export type KnowledgeHealthItem = {
   id: string;
   /** a document's file name, or a source's name */
@@ -7179,6 +7219,7 @@ export interface Operations {
   decideAssistantKnowledgeUpdate: { method: "POST"; path: "/orgs/{org}/assistants/{slug}/knowledge/updates/{update_id}"; body: KnowledgeUpdateDecision; response: KnowledgeUpdate };
   decideDeviceRequest: { method: "POST"; path: "/auth/device/requests/{user_code}/decision"; body: DeviceDecision; response: void };
   decideGlobalPendingMemory: { method: "POST"; path: "/orgs/{org}/memories/{slug}/pending"; body: MemoryDecision; response: void };
+  decideKnowledgeConflict: { method: "POST"; path: "/orgs/{org}/knowledge/{slug}/conflicts/{conflict_id}/decision"; body: KnowledgeConflictDecision; response: KnowledgeConflict };
   decidePendingMemory: { method: "POST"; path: "/projects/{id}/memory/pending"; body: MemoryDecision; response: void };
   declareMemberLinkedAccount: { method: "POST"; path: "/orgs/{org}/members/{user_id}/linked-accounts"; body: LinkedAccountDeclare; response: LinkedAccount };
   deleteAgent: { method: "DELETE"; path: "/orgs/{org}/agents/{slug}"; body: never; response: void };
@@ -7460,6 +7501,7 @@ export interface Operations {
   listGroupMembers: { method: "GET"; path: "/projects/{id}/groups/{group}/members"; body: never; response: GroupMembers };
   listImplicitAgents: { method: "GET"; path: "/projects/{id}/implicit-agents"; body: never; response: ImplicitAgentPage };
   listKnowledgeBases: { method: "GET"; path: "/orgs/{org}/knowledge"; body: never; response: KnowledgeBasePage };
+  listKnowledgeConflicts: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/conflicts"; body: never; response: KnowledgeConflictPage };
   listKnowledgeDocuments: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/documents"; body: never; response: KnowledgeDocumentPage };
   listKnowledgeGrants: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/grants"; body: never; response: KnowledgeGrants };
   listMachineAccounts: { method: "GET"; path: "/projects/{id}/machine-accounts"; body: never; response: MachineAccountPage };

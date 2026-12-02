@@ -18,7 +18,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..db.models import KnowledgeBase, KnowledgeChunk, KnowledgeDocument, KnowledgeSource
-from . import okf
+from . import conflicts, okf
 from .index import is_indexed
 from .minhash import THRESHOLD, near_duplicates
 
@@ -189,7 +189,25 @@ async def report(session: AsyncSession, base: KnowledgeBase, now: datetime) -> d
             unasked.add(doc_id, filename)
 
     twins, unsigned = await _near_duplicates(session, base)
-    lines = [failed, waiting, warned, flat, deprecated, draft, stale, twins, unsigned, failing, late, unasked]
+    disputed = Line("conflicts_open", "Open conflicts between passages (see the conflicts register)")
+    for conflict in await conflicts.listed(session, base.id, "open", limit=NAMED):
+        disputed.items.append({"id": conflict.id, "name": f"{conflict.filename_a} ≠ {conflict.filename_b}"})
+    disputed.count = (await conflicts.counts(session, base.id))["open"]
+    lines = [
+        failed,
+        waiting,
+        warned,
+        flat,
+        deprecated,
+        draft,
+        stale,
+        twins,
+        unsigned,
+        disputed,
+        failing,
+        late,
+        unasked,
+    ]
     result = base.eval_result or {}
     chunks = (
         await session.execute(

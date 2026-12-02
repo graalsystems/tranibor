@@ -146,6 +146,20 @@ async def _signature(markdown: str, document_id: str) -> list[int] | None:
         return None
 
 
+async def _resolve_conflicts(org: str, document_id: str) -> None:
+    """A document converted again may no longer hold a sentence an open conflict quotes (S88-08)."""
+    from .conflicts import resolve_gone
+
+    async with session_scope(orgs=[org]) as session:
+        base_id = (
+            await session.execute(
+                select(KnowledgeDocument.knowledge_base_id).where(KnowledgeDocument.id == document_id)
+            )
+        ).scalar_one_or_none()
+        if base_id is not None:
+            await resolve_gone(session, base_id, utcnow())
+
+
 async def fill_signatures(org: str, base_id: str) -> int:
     """Signs the ready documents of a base converted before signatures existed; returns how many."""
     async with session_scope(orgs=[org]) as session:
@@ -236,6 +250,7 @@ async def convert_document(org: str, document_id: str) -> str:
             .values(status=status, updated_at=utcnow(), **values)
         )
     logger.info("knowledge.document.converted", org=org, document=document_id, status=status)
+    await _resolve_conflicts(org, document_id)
     if status == READY:
         # An `index` base cuts and embeds the document now; a failure leaves it unindexed, which
         # the base's page shows (indexed documents against ready ones), and a reindex repairs.
