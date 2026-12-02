@@ -1,5 +1,7 @@
 # 0128 — A tool grant may bind its arguments
 
+> **See also [ADR 0257](0257-permissions-are-rules-a-person-can-read.md)** (2026-12-02): an argument condition is also a `connector:type.op(arg-cond)` permission rule, compiled into one decision function.
+
 - **Status**: proposed, 2026-11-09, by the product owner's request of that day — contract S60-06.
   Amends [ADR 0034](0034-connectors-by-capability.md) (the broker checked the operation's schema only) and
   [ADR 0127](0127-an-agent-is-a-closed-set.md) (what an agent reaches)

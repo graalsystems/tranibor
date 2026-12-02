@@ -201,6 +201,27 @@ def llm_guard_refusal(gateway: Any) -> str | None:
     )
 
 
+def llm_guard_plan(sandbox: Any, gateway: Any) -> tuple[bool, str | None]:
+    """What a run does about the LLM guard: `(mask, refusal)`.
+
+    Masking is on by default (S91-07), so a gateway without the guard (`direct`,
+    `openai-compatible`) must not refuse every run of a project that never asked for it:
+    - the policy turned masking off: `(False, None)`;
+    - the gateway holds the guard: `(True, None)`;
+    - no guard, and the policy WROTE `llm_security_analyzer: true`: `(True, refusal)`, the run is refused;
+    - no guard, and the value is the default: `(False, reason)`, the run goes on unmasked and the
+      caller logs the reason as a warning.
+    """
+    if not getattr(sandbox, "llm_security_analyzer", False):
+        return False, None
+    refusal = llm_guard_refusal(gateway)
+    if refusal is None:
+        return True, None
+    if "llm_security_analyzer" in getattr(sandbox, "model_fields_set", ()):
+        return True, refusal
+    return False, refusal
+
+
 def decision_route_refusal(gateway: Any) -> str | None:
     """Why `gateway` cannot serve a decision step (ADR 0121), or None when it can.
 

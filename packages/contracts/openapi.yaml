@@ -8877,6 +8877,7 @@ components:
       properties:
         instructions: { type: string, maxLength: 65536 }
         model: { type: [string, "null"] }
+        effort: { oneOf: [{ $ref: "#/components/schemas/Effort" }, { type: "null" }], description: "How hard the model thinks (ADR 0255); a workflow step's own `effort` wins over it. Absent means `auto` and is left out of the stored spec." }
         backend: { type: [string, "null"], description: "the ACP coding agent that carries the version; set only with an `acp` runtime (or none)" }
         runtime:
           description: "How the version runs (ADR 0063). Absent means an `acp` runtime, the coding agent named by `backend`. `a2a` is a remote agent (ADR 0062). `prompt`, `voice` and `hosted` are ADR 0080's: instructions and tools with no code, the same spoken, and the agent's own container serving Foundry's hosted contract."
@@ -8918,6 +8919,87 @@ components:
             - { type: string, pattern: "^[a-z]{2,3}(-[A-Z]{2})?$" }
             - { type: "null" }
           description: "The language a person reads the agent's output in (ADR 0126): a language tag, a primary subtag optionally followed by a region (`fr`, `de`, `pt-BR`). The platform's frame asks the agent to write its summary, documents, questions and findings in it; the keys, identifiers and enum values of the result contract stay as specified. Absent (left out of the stored spec, so no digest moves) or `en`: English, as before."
+        permissions:
+          oneOf:
+            - { $ref: "#/components/schemas/Permissions" }
+            - { type: "null" }
+          description: "Rules a person can read (ADR 0257) this version adds to its project's and organisation's; a level only tightens. Absent (left out of the stored spec, so no digest moves): none written."
+        content:
+          oneOf:
+            - { $ref: "#/components/schemas/ContentPolicy" }
+            - { type: "null" }
+          description: "Content floors this version raises above its project's (ADR 0257 §7). Absent: none written."
+    PermissionRule:
+      description: "One rule (ADR 0257 §1): `mcp:<server>/<tool>`, `connector:<type>.<op>[(arg=glob, arg!=glob)]`, `shell(<pattern>)`, `read(<glob>)`, `write(<glob>)`, `egress(<host>)` or `model(<provider>/<id>)`; `*` is a wildcard. An object adds a JSON Schema `when` on the call's arguments (ADR 0250's semantics). A malformed rule is refused 422 naming the list, the index and the character."
+      oneOf:
+        - { type: string, minLength: 1, maxLength: 400 }
+        - type: object
+          required: [match, when]
+          additionalProperties: false
+          properties:
+            match: { type: string, minLength: 1, maxLength: 400 }
+            when: { type: object, description: "JSON Schema draft 2020-12, no reference, at most 8 KiB" }
+    Permissions:
+      type: object
+      additionalProperties: false
+      description: "Rules a person can read, at the organisation's ceiling, a project policy and an agent version (ADR 0257): deny over ask over allow, the strictest level wins, a level only tightens. `default` is what a call matching no rule gets; `allow` means no opinion. Refused 422 when written: a malformed rule, an `ask` on shell/read/egress/model, an `allow` rule under `default: allow`, a rule written twice."
+      properties:
+        deny: { type: array, maxItems: 500, items: { $ref: "#/components/schemas/PermissionRule" } }
+        ask: { type: array, maxItems: 500, items: { $ref: "#/components/schemas/PermissionRule" } }
+        allow: { type: array, maxItems: 500, items: { $ref: "#/components/schemas/PermissionRule" } }
+        default: { type: string, enum: [allow, ask, deny], default: allow }
+    ContentPolicy:
+      type: object
+      additionalProperties: false
+      description: "Content guardrails as floors a lower level only raises (ADR 0257 §7). `injection` and `secrets` are the readable names of `sandbox.prompt_injection` and `sandbox.llm_security_analyzer`; a policy that writes both differently is refused 422."
+      properties:
+        injection: { type: [string, "null"], enum: [ignore, warn, block, null] }
+        secrets: { type: [string, "null"], enum: [off, mask, null] }
+        pii:
+          type: [object, "null"]
+          additionalProperties: false
+          properties:
+            mode: { type: string, enum: [off, mask, block], default: "off" }
+            types: { type: array, items: { type: string, enum: [email, phone, iban, card, national_id, address, name] } }
+        moderation:
+          type: [object, "null"]
+          additionalProperties: false
+          properties:
+            mode: { type: string, enum: ["off", warn, block], default: "off" }
+            categories: { type: array, maxItems: 32, items: { type: string, minLength: 1, maxLength: 64 } }
+            threshold: { type: number, minimum: 0, maximum: 1, default: 0.5, description: "lower is stricter: a level may only lower it" }
+        denied_topics:
+          type: [object, "null"]
+          additionalProperties: false
+          properties:
+            mode: { type: string, enum: ["off", warn, block], default: "off" }
+            topics: { type: array, maxItems: 50, items: { type: string, minLength: 1, maxLength: 200 } }
+        grounding:
+          type: [object, "null"]
+          additionalProperties: false
+          properties:
+            mode: { type: string, enum: ["off", warn, block], default: "off" }
+            min_score: { type: number, minimum: 0, maximum: 1, default: 0.5, description: "higher is stricter: a level may only raise it" }
+    CapabilityRequest:
+      type: object
+      additionalProperties: false
+      required: [kind, name, reason]
+      description: "The input of the frame tool `request_capability` (ADR 0256): one capability an agent lacks, with the reason a person will read. `name` is a tool (`<server>/<tool>` or a catalogue tool), an operation (exactly `connector:<type>.<operation>`), an egress host, or a workspace path glob."
+      properties:
+        kind: { type: string, enum: [tool, operation, host, scope] }
+        name: { type: string, minLength: 1, maxLength: 300 }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+        arguments: { type: [object, "null"], description: "an `operation` only: ADR 0128's constraint on the call's arguments, to ask for less than the whole operation" }
+    CapabilityDecision:
+      type: object
+      additionalProperties: false
+      required: [decision, reason]
+      description: "What `request_capability` answers (ADR 0256 §2). A grant is for the run and ends with it (`expires: run`); `pending` returns the person's decision later."
+      properties:
+        decision: { type: string, enum: [granted, pending, refused] }
+        reason: { type: string, description: "told to the model: why, and for `pending` who was asked" }
+        expires: { type: [string, "null"], enum: [run, null], description: "set when granted, and only then" }
+        request_id: { type: [string, "null"] }
     AgentTools:
       type: object
       description: >-
@@ -9218,6 +9300,10 @@ components:
         expires_at: { type: string, format: date-time }
         closed_at: { type: [string, "null"], format: date-time }
         events: { type: array, items: { $ref: "#/components/schemas/AgentSessionEvent" } }
+    Effort:
+      type: string
+      enum: [auto, low, medium, high, max]
+      description: "How hard a model thinks before it answers (ADR 0255): the platform's scale, never a provider's parameter, which the gateway call derives. `auto` (what an absent value means) sends nothing and leaves the choice to the model. A model that cannot reason is warned about when written and runs at `auto`, recorded."
     ConversationSummary:
       type: object
       description: "A row of the caller's conversations (ADR 0134). `idle` is inactive past its `idle_close_minutes`: a new message reopens it."
@@ -9238,6 +9324,7 @@ components:
         turns: { type: integer }
         cost_usd: { type: number }
         max_usd: { type: [number, "null"], description: "the conversation's own cap" }
+        effort: { oneOf: [{ $ref: "#/components/schemas/Effort" }, { type: "null" }], description: "ADR 0255: the conversation's reasoning effort, over the agent version's, for this conversation only; null: the version's" }
         created_at: { type: string, format: date-time }
         last_activity_at: { type: string, format: date-time }
         pinned: { type: boolean, description: "S63-55: kept at the top of the person's list" }
@@ -9295,6 +9382,7 @@ components:
       properties:
         input: { type: string, minLength: 1, maxLength: 65536 }
         stream: { type: boolean, default: false }
+        effort: { oneOf: [{ $ref: "#/components/schemas/Effort" }, { type: "null" }], description: "ADR 0255: sets the conversation's reasoning effort from this turn on; absent leaves it as it is" }
         events:
           type: [array, "null"]
           items: { type: string, enum: [steps, sources, proposals] }
@@ -11189,6 +11277,23 @@ components:
           description: "Tool scripts (ADR 0122 §6): the ceiling can only forbid them. `off` refuses a project policy that offers them, for any role (422 at PUT, clamped to `off` for a policy saved earlier); `offer` or null leaves each project to choose."
           properties:
             scripts: { type: [string, "null"], enum: ["off", "offer", null] }
+        permissions:
+          anyOf:
+            - { $ref: "#/components/schemas/Permissions" }
+            - { type: "null" }
+          description: "Rules the organisation writes once for every project and agent (ADR 0257 §4); a level only tightens."
+        content:
+          anyOf:
+            - { $ref: "#/components/schemas/ContentPolicy" }
+            - { type: "null" }
+          description: "Content floors every project and agent version may only raise (ADR 0257 §7)."
+        guardrails:
+          type: object
+          additionalProperties: false
+          description: "Keys that forbid a project to loosen the run's own protections (ADR 0257 §6). A project value that loosens them is refused 422 or clamped, like any other cap."
+          properties:
+            prompt_injection: { type: [string, "null"], enum: [warn, block, null], description: "the loosest `sandbox.prompt_injection` a project may set: `warn` forbids `ignore`, `block` forbids both" }
+            secret_masking: { type: [string, "null"], enum: [required, null], description: "`required`: a project may not turn secret masking off" }
         delivery:
           x-plugin: software-delivery
           type: object
@@ -13419,7 +13524,7 @@ components:
         id: { type: string }
         work_item_id: { type: string }
         transition_id: { type: [string, "null"] }
-        kind: { type: string, enum: [approval, question, scope_change, task] }
+        kind: { type: string, enum: [approval, question, scope_change, task, capability] }
         payload: { type: object, additionalProperties: true }
         requested_at: { type: string, format: date-time }
         due_at: { type: [string, "null"], format: date-time }

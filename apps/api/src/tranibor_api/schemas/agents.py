@@ -16,7 +16,8 @@ from pydantic import (
     model_serializer,
     model_validator,
 )
-from tranibor_contracts import OutpostStatus
+from tranibor_contracts import Effort, OutpostStatus
+from tranibor_contracts.permissions import ContentPolicy, Permissions
 from tranibor_contracts.policy import ToolScriptsMode
 from tranibor_core.argument_grants import constraint_error
 from tranibor_core.memory_bindings import Binding, binding_problems, effective_bindings
@@ -531,6 +532,9 @@ class AgentSpec(Dto):
 
     instructions: str = Field(default="", max_length=65_536)
     model: str | None = None
+    #: How hard the model thinks (ADR 0255): `auto`, `low`, `medium`, `high` or `max`. A workflow step's
+    #: own `effort` wins over it; absent means `auto`, and is left out of the stored spec.
+    effort: Effort | None = None
     backend: str | None = None
     #: How the version runs (ADR 0063); absent means `acp` with `backend`.
     runtime: AgentRuntime | None = None
@@ -564,6 +568,13 @@ class AgentSpec(Dto):
     #: Absent: English, the frame unchanged. The result's keys, identifiers and enum values stay English.
     language: str | None = Field(default=None, pattern=LANGUAGE_TAG)
 
+    #: Rules a person can read (ADR 0257): what this version may never do, must ask for, or is allowed.
+    #: A level only tightens the organisation's and the project's. Absent: none written.
+    permissions: Permissions | None = None
+
+    #: Content floors this version raises above its project's (ADR 0257 §7). Absent: none written.
+    content: ContentPolicy | None = None
+
     @model_validator(mode="after")
     def _memories_are_coherent(self) -> AgentSpec:
         if self.memories is None:
@@ -576,10 +587,11 @@ class AgentSpec(Dto):
 
     @model_serializer(mode="wrap")
     def _leave_out_absent_fields(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
-        """`memories`, `workspace`, `tools` and `language` are left out while unset: a version published
-        before the fields existed keeps its stored spec, its digest and its response byte for byte."""
+        """`memories`, `workspace`, `tools`, `language`, `effort`, `permissions` and `content` are left out
+        while unset: a version published before the fields existed keeps its stored spec, its digest and its
+        response byte for byte."""
         data: dict[str, object] = handler(self)
-        for name in ("memories", "workspace", "tools", "language"):
+        for name in ("memories", "workspace", "tools", "language", "effort", "permissions", "content"):
             if data.get(name) is None:
                 data.pop(name, None)
         return data
