@@ -79,11 +79,11 @@ export function Sidebar() {
           </Link>
           <Link
             href="/agents/new"
-            aria-label="Create an agent"
-            title="Create an agent"
             className="grid size-7 shrink-0 place-items-center rounded-lg border border-line bg-surface-muted text-ink-muted no-underline hover:text-ink rail:hidden"
           >
             <Plus aria-hidden className="size-4" strokeWidth={1.75} />
+            {/* The name comes from the text, not from an aria-label that a label query would also match. */}
+            <span className="sr-only">Create an agent</span>
           </Link>
         </div>
         <nav aria-label="Main navigation" className="flex-1 overflow-y-auto px-2 pb-3">
