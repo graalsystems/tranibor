@@ -10,6 +10,7 @@ import { assistantsApi, type Conversation, type ConversationMessage } from "@/li
 import { useMessages } from "@/lib/i18n";
 import { hasReport } from "@/lib/research";
 import { Composer } from "./composer";
+import { useFocusTicket } from "./use-focus-ticket";
 import { PrepareAnswer } from "./prepare-answer";
 import { DecisionInline } from "./decision-inline";
 import { ConnectCards, withoutLinks } from "./connect-card";
@@ -82,6 +83,7 @@ function Answer({
 export function AskThread({ id, conversation }: { id: string; conversation: Conversation | undefined }) {
   const { t } = useMessages();
   const turn = useTurn(id);
+  const ticket = useFocusTicket(conversation);
   const [editing, setEditing] = useState(false);
   const client = useQueryClient();
   const [research, setResearch] = useState(false);
@@ -213,13 +215,14 @@ export function AskThread({ id, conversation }: { id: string; conversation: Conv
       {idle && <PrepareAnswer onPrepare={prepare} />}
       <Composer
         sticky
+        files={{ conversation: id, ticket }}
         busy={turn.busy || turn.following}
         onStop={() => void turn.stop()}
         research={{ on: research, onChange: setResearch }}
-        onSend={(text) => {
+        onSend={(text, options) => {
           pin();
           if (research) void startResearch(text);
-          else void turn.send(text);
+          else void turn.send(text, options?.files.length ? options : undefined);
         }}
       />
     </div>

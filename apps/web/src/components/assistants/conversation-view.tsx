@@ -38,7 +38,7 @@ export function ConversationView({ id, assistant }: { id: string; assistant?: st
         title={conversation.data?.title ?? t("ask.conversation")}
         eyebrow={t("ask.title")}
         actions={
-          <Link href="/conversations" className={buttonClasses("secondary")}>
+          <Link href="/ask" className={buttonClasses("secondary")}>
             {t("ask.allConversations")}
           </Link>
         }

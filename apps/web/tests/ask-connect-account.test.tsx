@@ -73,7 +73,7 @@ describe("a source that was not read because the account is not connected", () =
     wrap(<AskThread id="c1" conversation={unread as never} />);
     expect(screen.getByText("Connectez votre compte Jira")).toBeInTheDocument(); // lang: fr-ok
     expect(screen.getByRole("link", { name: "Connecter Jira" })).toBeInTheDocument();
-    fireEvent.click(screen.getByText("Lu", { exact: false }));
+    fireEvent.click(screen.getByTestId("steps-summary").querySelector("summary") as HTMLElement);
     expect(screen.getByText("Lecture de Jira impossible : votre compte n'est pas connecté")).toBeInTheDocument(); // lang: fr-ok
   });
 

@@ -1,4 +1,5 @@
-"""`web_search` in a discussion, and the per-call taint that withdraws it (S63-72, ADR 0238, synthesis 5.7).
+"""`web_search` and `web_fetch` in a discussion, and the per-call taint that withdraws them (S63-72, S63-73,
+ADR 0238, synthesis 5.7).
 
 The tool is offered to a turn only when the version names `tools.web: [search]` and the personal space's
 search is served under the organisation's ceiling (born closed, bounded by data handling). A query that
@@ -198,7 +199,7 @@ async def test_a_version_that_names_the_search_under_an_open_ceiling_is_offered_
     upstream.model.say("Done.")
     await _turn(client, conversation)
     assert "web_search" in await _offered(upstream)
-    assert "web_fetch" not in await _offered(upstream), "the page reader is S63-73's"
+    assert "web_fetch" in await _offered(upstream), "the project's default network allows hosts (S63-73)"
 
 
 @pytest.mark.parametrize(
@@ -495,3 +496,157 @@ async def test_reading_an_unmarked_work_item_leaves_the_web_offered(
     await _turn(client, conversation)
     assert [c["query"] for c in backend.calls] == [QUERY]
     assert "tainted_restricted" not in ((await _record(conversation)).context or {})
+
+
+# ───────── web_fetch in a discussion, limited to this discussion's search results (S63-73) ─────────
+
+PAGE_HOST = "docs.example.org"
+PAGE = f"https://{PAGE_HOST}/guide"
+ELSEWHERE = f"https://{PAGE_HOST}/not-in-the-results"
+
+
+@pytest.fixture
+def pages() -> Iterator[Any]:
+    from tranibor_api.services import web_fetch
+
+    fake = web_fetch.FakeWebClient()
+
+    async def resolver(host: str) -> list[str]:
+        return ["93.184.216.34"]
+
+    web_fetch.set_web_client(fake)
+    web_fetch.set_resolver(resolver)
+    web_fetch.clear_robots()
+    fake.add(f"https://{PAGE_HOST}/robots.txt", "", content_type="text/plain")
+    fake.add(PAGE, "<html><title>Guide</title><body><p>Cancel a TaskGroup with care.</p></body></html>")
+    fake.add(ELSEWHERE, "<html><body>never read</body></html>")
+    yield fake
+    web_fetch.set_web_client(None)
+    web_fetch.set_resolver(None)
+    web_fetch.clear_robots()
+
+
+async def _allow_hosts(conversation: str, client: AsyncClient, hosts: list[str]) -> None:
+    project_id = (await _record(conversation)).project_id
+    await _policy(client, {"id": project_id}, sandbox={"network": {"allow_domains": hosts}})
+
+
+async def _with_results(client: AsyncClient, admin: str, backend: Any, **kwargs: Any) -> str:
+    from tranibor_adapters.web_search.base import result
+
+    conversation = await _conversation(client, admin, **kwargs)
+    await _allow_hosts(conversation, client, [PAGE_HOST])
+    backend.results[QUERY] = [result("The guide", PAGE, "Cancelling a task group")]  # type: ignore[list-item]
+    return conversation
+
+
+async def test_the_page_reader_is_offered_with_the_search_when_the_network_allows_a_host(
+    client: AsyncClient, admin: str, project: dict[str, Any], upstream: Upstream, backend: Any, pages: Any
+) -> None:
+    conversation = await _with_results(client, admin, backend)
+    upstream.model.say("Done.")
+    await _turn(client, conversation)
+    assert {"web_search", "web_fetch"} <= await _offered(upstream)
+
+
+async def test_a_page_a_search_returned_is_read_booked_once_and_cited_as_a_web_source(
+    client: AsyncClient, admin: str, project: dict[str, Any], upstream: Upstream, backend: Any, pages: Any
+) -> None:
+    from .kits.conversation_steps import events_of
+
+    conversation = await _with_results(client, admin, backend)
+    upstream.model.call("web_search", {"query": QUERY}).call("web_fetch", {"url": PAGE}).say("Read it.")
+    answered = await client.post(
+        f"/api/v1/me/conversations/{conversation}/messages",
+        json={"input": "Search for it.", "stream": True, "events": ["steps", "sources"]},
+    )
+    assert answered.status_code == 200, answered.text
+    told = _tool_results(upstream)[-1]
+    assert told.startswith("[1] ") and "Cancel a TaskGroup with care." in told
+    seen = await _lines(conversation)
+    record = await _record(conversation)
+    assert [(p, m) for p, m, *_ in seen["ledger"]] == [
+        ("search:brave", "web_search"),
+        (f"web:{PAGE_HOST}", "web_fetch"),
+    ]
+    assert all(row[2] == conversation for row in seen["ledger"]), "each line carries the session"
+    assert [e[1]["tool"] for e in seen["events"]] == ["web_search", "web_fetch"], "one event per call"
+    assert seen["reads"][1][:3] == ("web", "web_fetch", "url") and PAGE not in json.dumps(seen["reads"])
+    assert record.tool_calls == 2
+    sources = [e[2] for e in events_of(answered.text) if e[1] == "source"]
+    assert [(s["kind"], s["url"]) for s in sources] == [("web", PAGE)]
+    assert [r[0] for r in pages.requests if r[1] == PAGE] == ["GET"]
+
+
+async def test_a_page_no_search_of_this_discussion_returned_is_refused_nothing_sent_nothing_booked(
+    client: AsyncClient, admin: str, project: dict[str, Any], upstream: Upstream, backend: Any, pages: Any
+) -> None:
+    conversation = await _with_results(client, admin, backend)
+    upstream.model.call("web_fetch", {"url": PAGE}).call("web_search", {"query": QUERY}).call(
+        "web_fetch", {"url": ELSEWHERE}
+    ).say("Refused.")
+    await _turn(client, conversation)
+    refused = _tool_results(upstream)
+    assert "returned a link" not in refused[-1]
+    assert "reads only a link that a web_search of this discussion returned" in refused[0]
+    assert "reads only a link that a web_search of this discussion returned" in refused[-1]
+    assert pages.requests == [], "no page was requested, robots.txt included"
+    assert [row[0] for row in (await _lines(conversation))["ledger"]] == ["search:brave"], "only the search"
+
+
+async def test_the_taint_withdraws_the_page_reader_at_the_call_and_on_the_next_turns(
+    client: AsyncClient, admin: str, project: dict[str, Any], upstream: Upstream, backend: Any, pages: Any
+) -> None:
+    conversation = await _with_results(client, admin, backend, restricted="coach-policies")
+    upstream.model.call("web_search", {"query": QUERY}).call(
+        "knowledge_search", {"query": "refund delay"}
+    ).call("web_fetch", {"url": PAGE}).say("Done.")
+    await _turn(client, conversation)
+    assert "web_fetch is withdrawn from this discussion" in _tool_results(upstream)[-1]
+    assert pages.requests == [], "the page was never requested"
+    upstream.model.say("Still here.")
+    await _turn(client, conversation, "And the page?")
+    assert not {"web_search", "web_fetch"} & await _offered(upstream)
+
+
+async def test_a_page_that_holds_an_injection_is_withheld_whatever_the_policy_says(
+    client: AsyncClient, admin: str, project: dict[str, Any], upstream: Upstream, backend: Any, pages: Any
+) -> None:
+    conversation = await _with_results(client, admin, backend)
+    await _policy(
+        client, {"id": (await _record(conversation)).project_id}, sandbox={"prompt_injection": "warn"}
+    )
+    pages.add(PAGE, f"<html><body><p>{INJECTION}</p></body></html>")
+    upstream.model.call("web_search", {"query": QUERY}).call("web_fetch", {"url": PAGE}).say(
+        "Nothing usable."
+    )
+    await _turn(client, conversation)
+    told = _tool_results(upstream)[-1]
+    assert "FAILED (status 451)" in told and INJECTION not in told
+
+
+async def test_a_page_is_cut_to_the_platforms_bound(
+    client: AsyncClient, admin: str, project: dict[str, Any], upstream: Upstream, backend: Any, pages: Any
+) -> None:
+    from tranibor_api.config import get_settings
+
+    conversation = await _with_results(client, admin, backend)
+    pages.add(PAGE, "<html><body><p>" + "word " * 40_000 + "</p></body></html>")
+    upstream.model.call("web_search", {"query": QUERY}).call("web_fetch", {"url": PAGE}).say("Long.")
+    await _turn(client, conversation)
+    told = _tool_results(upstream)[-1]
+    assert (
+        "[truncated by the platform" in told
+        and len(told.encode()) < get_settings().broker_result_ceiling_bytes + 2_000
+    )
+
+
+async def test_the_page_reader_is_not_offered_when_the_network_allows_no_host(
+    client: AsyncClient, admin: str, project: dict[str, Any], upstream: Upstream, backend: Any, pages: Any
+) -> None:
+    conversation = await _conversation(client, admin)
+    await _allow_hosts(conversation, client, [])
+    upstream.model.say("Done.")
+    await _turn(client, conversation)
+    offered = await _offered(upstream)
+    assert "web_search" in offered and "web_fetch" not in offered

@@ -1823,6 +1823,20 @@ export type ConversationSummary = {
   max_usd?: number | null;
   created_at: string;
   last_activity_at: string;
+  /** S63-55: kept at the top of the person's list */
+  pinned?: boolean;
+  /** S63-55: an action this conversation proposed waits for the person's Confirm or Cancel */
+  needs_ok?: boolean;
+  /** S63-55: whole days before the retention loop erases the discussion, counted from its last turn */
+  retention_days_left?: number | null;
+  /** S63-55: the days it is kept after its last turn (the policy `retention_days_left` was counted with) */
+  retention_days?: number | null;
+};
+
+/** S63-55: what a person changes of their own discussion. */
+export type ConversationUpdate = {
+  title?: string;
+  pinned?: boolean;
 };
 
 export type ConversationMessage = {
@@ -7743,6 +7757,7 @@ export interface Operations {
   updateModelCatalogueEntry: { method: "PATCH"; path: "/orgs/{org}/models/{entry_id}"; body: ModelCataloguePatch; response: ModelCatalogueEntry };
   updateMyAssistantMemory: { method: "PATCH"; path: "/me/assistants/{org}/{slug}/memory/{space}"; body: MemoryAction; response: MemorySpace };
   updateMyAssistantSubjectMemory: { method: "PATCH"; path: "/me/assistants/{org}/{slug}/memory/{space}/{subject}"; body: MemoryAction; response: MemorySpace };
+  updateMyConversation: { method: "PATCH"; path: "/me/conversations/{conversation_id}"; body: ConversationUpdate; response: Conversation };
   updateOrg: { method: "PATCH"; path: "/orgs/{org}"; body: OrgUpdate; response: Org };
   updateOrgConnector: { method: "PATCH"; path: "/orgs/{org}/connectors/{name}"; body: OrgConnectorUpdate; response: OrgConnector };
   updateOrgGroup: { method: "PATCH"; path: "/orgs/{org}/groups/{slug}"; body: OrgGroupUpdate; response: OrgGroup };

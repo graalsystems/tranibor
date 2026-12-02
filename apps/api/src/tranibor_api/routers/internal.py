@@ -119,6 +119,7 @@ from ..services.receipts import PRODUCED, PROMPT_DOCUMENTS, READ, record, record
 from ..services.run_cancel import without_a_result
 from ..services.tickets import outputs_to_store
 from ..services.tool_call_cap import take_tool_call_slot
+from ..services.web_caller import WebCaller
 from ..temporal import get_temporal, interpreter_id
 
 router = APIRouter(tags=["internal"], prefix="/internal")
@@ -1452,7 +1453,9 @@ async def _web_fetch(
             "Arguments refused",
             f"argument refused by the schema of web_fetch at {where}: {exc.message}",
         ) from exc
-    return await web_fetch.fetch(session, run, project, arguments, fakes=get_settings().fakes)
+    return await web_fetch.fetch(
+        session, WebCaller.for_run(run, project), arguments, fakes=get_settings().fakes
+    )
 
 
 async def _web_search(
@@ -1474,7 +1477,7 @@ async def _web_search(
         ) from exc
     query = str(arguments["query"])
     about = {"query_sha256": web_search.fingerprint(query), "query_length": len(query)}
-    code, result_body, backend = await web_search.search(session, run, project, arguments)
+    code, result_body, backend = await web_search.search(session, WebCaller.for_run(run, project), arguments)
     if backend is None:
         raise not_found("Tool", web_search.TOOL_NAME)
     price = web_search.price_usd(backend) if code == 200 else 0.0

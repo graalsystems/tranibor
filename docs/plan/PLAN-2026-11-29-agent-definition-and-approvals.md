@@ -122,15 +122,15 @@ Paths are under `apps/api/src/tranibor_api/` unless they start elsewhere.
 
 | # | Decision | Where | Owner's call |
 |:--|:--|:--|:--|
-| D1 | The export is a document computed by the function `/access` uses, in JSON, YAML and a Markdown sheet; "what it cannot do" and the autonomy level are computed, never declared; converters to other specifications are later, one ADR each | ADR 0249 | by merging S90-01 |
-| D2 | `approval_when`: a JSON Schema that **adds** an approval to the calls it matches, at the plugin/type, organisation, project and agent levels; union, failing toward a person; data, refused when written | ADR 0250 | by merging S90-01 |
-| D3 | The outcome of a proposed call reaches the run while it lives (a frame tool and the repeated call's answer) and the next stage's context once it has ended; a rejection's reason is the agent's to read | ADR to write (S90-02) | recommended |
-| D4 | An approver may reject with a message, and may **approve with changed arguments** only where another approver confirms the changed call (`min` ≥ 2 or separation of duties already asks a second person); "approve always" is **not** added: a class of calls that should be free is written as `approval_when` | ADR to write (S90-02) | to decide: the approve-with-changes rule |
-| D5 | Every agent outside the platform scope has a responsible person who is a member able to manage it; a member's removal hands their agents to the project's owners (a project agent) or the organisation's administrators (an organisation agent), audited, and marks a personal agent orphaned; who may stop an agent is computed from the roles and shown | ADR to write (S90-03) | to decide: hand-over target |
-| D6 | An operation's access and effects (`destructive`, `idempotent`, `open_world`, `exports_data`) are the organisation's to set for a discovered tool; a server's annotations are kept as a suggestion the console shows and never decide; a plugin declares them as a floor | ADR to write (S90-04) | recommended |
-| D7 | A tool's definition is pinned whole (input schema, description, title, annotations); a change is held until a person reopens the operation and is shown the difference; discovery runs on a schedule and a drift notifies the organisation's administrators; the outpost decides a write from what the platform pinned and lets the server's listing only tighten it | ADR to write (S90-05), amends ADR 0147 §6 | recommended |
+| D1 | The export is a document computed by the function `/access` uses, in JSON, YAML and a Markdown sheet; "what it cannot do" and the autonomy level are computed, never declared; converters to other specifications are later, one ADR each | ADR 0249 | accepted (#2537) |
+| D2 | `approval_when`: a JSON Schema that **adds** an approval to the calls it matches, at the plugin/type, organisation, project and agent levels; union, failing toward a person; data, refused when written | ADR 0250 | accepted (#2537) |
+| D3 | The outcome of a proposed call reaches the run while it lives (a frame tool and the repeated call's answer) and the next stage's context once it has ended; a rejection's reason is the agent's to read | ADR 0251 (S90-02) | recommended, taken 2026-12-02 |
+| D4 | An approver may reject with a message, and may **approve with changed arguments** only where another approver confirms the changed call (`min` ≥ 2 or separation of duties already asks a second person); "approve always" is **not** added: a class of calls that should be free is written as `approval_when` | ADR 0251 (S90-02) | recommendation taken 2026-12-02 |
+| D5 | Every agent outside the platform scope has a responsible person who is a member able to manage it; a member's removal hands their agents to the project's owners (a project agent) or the organisation's administrators (an organisation agent), audited, and marks a personal agent orphaned; who may stop an agent is computed from the roles and shown | ADR 0252 (S90-03) | recommendation taken 2026-12-02 |
+| D6 | An operation's access and effects (`destructive`, `external`, `exports_data`; `idempotent` dropped, nothing reads it) are the organisation's to set for a discovered tool; a server's annotations are kept as a suggestion the console shows and never decide; a plugin declares them as a floor | ADR 0253 (S90-04) | recommended, taken 2026-12-02 |
+| D7 | A tool's definition is pinned whole (input schema, description, title, annotations); a change is held until a person reopens the operation and is shown the difference; discovery runs on a schedule and a drift notifies the organisation's administrators; the outpost decides a write from what the platform pinned and lets the server's listing only tighten it | ADR 0254 (S90-05), amends ADR 0147 §6 | recommended, taken 2026-12-02 |
 
-Recommendations for the open calls:
+Recommendations for the open calls (the owner took both on 2026-12-02, "go with your recommendations"):
 
 - **D4, approve with changes.** The person who changes the arguments becomes the author of a new call; under
   separation of duties they must not also be its only approver. Recommended: allowed when the action needs
@@ -196,8 +196,8 @@ fails in its absence.
 
 ### S90-04 · docs(adr): 0253, an operation's effects are the organisation's to classify; a server's annotations only suggest
 
-- **What**: D6. The effects vocabulary (`destructive`, `idempotent`, `open_world`, `exports_data`) beside
-  `access`; who sets what (plugin floor, type, organisation); the server's hints stored as `suggested`; the
+- **What**: D6. The effects vocabulary (`destructive`, `external`, `exports_data`, each with a reader) beside
+  `access`; who sets what (plugin floor, type, organisation); the server's hints stored as `hinted_*`; the
   default policy an effect proposes (a `destructive` write suggests `approval`); what the export and the
   autonomy level read. Amends ADR 0034 and ADR 0096.
 - **Accept**: indexed; ADR 0034 links to it.
@@ -215,8 +215,8 @@ fails in its absence.
 - **Finding**: [#2535](https://github.com/graalsystems/tranibor/issues/2535).
 
 - **What**: `propose_call` answers by status: `pending_approval` as today; `rejected` with the decision's
-  reason; `succeeded` with the effect's result (as an allowed write's answer has it); `failed` and
-  `compensated` with the error. `tool_answer.unfinished` renders each in its own words (a status code that
+  reason; `succeeded` with the effect's result (as an allowed write's answer has it); `failed` with
+  the error and what was compensated. `tool_answer.unfinished` renders each in its own words (a status code that
   is not `202` once the action is settled). A bug, no ADR: the answer already carries the status and lies
   about it.
 - **Accept**: a test per status in `apps/api/tests/` (proposed, rejected with its reason, approved and run)
@@ -227,9 +227,10 @@ fails in its absence.
 
 - **Finding**: [#2536](https://github.com/graalsystems/tranibor/issues/2536).
 
-- **What**: the outpost daemon decides a write from the access the platform sent with the call (the pinned
-  operation's), and reads its server's listing only to make a read a write, never the reverse. Under
-  ADR 0254 (S90-05).
+- **What**: the outpost daemon records, per endpoint and tool, the classification it first read; a later
+  listing that says a write now reads is ignored until the outpost's owner accepts it locally, and a read
+  that now writes is a write at once (ADR 0254 §6). The call carrying the platform's pinned access, which
+  may only tighten, needs a contract change and follows in its own PR. Under ADR 0254 (S90-05).
 - **Accept**: `packages/outpost/tests/`: a server that lists a pinned write as `readOnlyHint: true` is still
   refused by an endpoint set to `writes: deny`; red against `main`.
 
@@ -252,7 +253,7 @@ fails in its absence.
 ### S90-10 · contract(schemas): an operation's effects, and the access the organisation sets
 
 - **What**: `plugin-server.schema.json` gains `effects` per operation; `OperationPatch` gains `access` and
-  `effects`; the operation DTO carries `suggested` (the server's hints). Under ADR 0253 (S90-04).
+  `effects`; the operation DTO carries `hinted_access` and `hinted_effects` (the server's hints). Under ADR 0253 (S90-04).
 - **Accept**: `make contracts-check` green; a plugin operation declaring `effects` on a read with
   `destructive` is refused by the schema.
 
@@ -286,7 +287,7 @@ fails in its absence.
 ### S90-14 · feat(api): the organisation classifies an operation's access and effects; the server only suggests
 
 - **What**: D6. `PATCH …/operations/{operation}` sets `access` and `effects` for a discovered tool (audited,
-  closing nothing), keeps the server's hints as `suggested`, and never lets a later discovery overwrite what
+  closing nothing), keeps the server's hints as `hinted_access` and `hinted_effects`, and never lets a later discovery overwrite what
   a person set; a drift is judged on the server's hint against its stored hint, not against the person's
   choice. A plugin's declared access and effects stay floors. Under ADR 0253 (S90-04).
 - **Accept**: a server hinting `readOnlyHint: true` on a tool the administrator set to `write` stays a write

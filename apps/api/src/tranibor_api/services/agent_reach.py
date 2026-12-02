@@ -58,6 +58,7 @@ from .broker import (
 )
 from .extension_tools import extension_access, extension_tools
 from .mcp_gateway import OUTPOST_TYPE
+from .web_caller import WebCaller
 
 ExtensionTools = Callable[
     [AsyncSession, Run, Project, set[str]], Awaitable[dict[str, tuple[str, dict[str, Any]]]]
@@ -189,7 +190,11 @@ async def tool_reach(
     for kind, module in (("fetch", web_fetch), ("search", web_search)):
         if kind not in web_named:
             continue
-        ok = await (module.offered(session, run) if kind == "fetch" else module.offered(session, project))
+        ok = await (
+            module.offered(session, WebCaller.for_run(run, project))
+            if kind == "fetch"
+            else module.offered(session, project)
+        )
         if kind == "fetch":
             reach.fetch = ok
         else:
