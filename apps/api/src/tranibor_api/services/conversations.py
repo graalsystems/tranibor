@@ -272,7 +272,7 @@ async def _turn(
     # The number, the lease and `retention_until`, under the row's lock, committed before anything slow.
     number = await claim_turn(session, record)
     try:
-        gateway = await session_gateway(session, record.org_id)
+        gateway = await session_gateway(session, record.org_id, record.model)
         key = await mint_key(
             session,
             gateway,
