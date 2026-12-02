@@ -301,6 +301,10 @@ class KnowledgeCitation(Dto):
     heading_path: list[str] = Field(default_factory=list)
     excerpt: str
     score: float
+    #: the lifecycle its document's OKF header declares (ADR 0174); `stable` without one
+    status: Literal["draft", "stable", "deprecated"] = "stable"
+    #: computed when searched: now is past the document's `stale_after`
+    stale: bool = False
 
 
 class KnowledgeSearchResult(Dto):

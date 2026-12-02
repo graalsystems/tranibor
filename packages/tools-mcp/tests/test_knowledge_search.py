@@ -59,6 +59,18 @@ async def test_a_search_answers_numbered_citations() -> None:
     assert client.asked == [("TLS", 3, None)]
 
 
+async def test_a_hit_says_its_document_is_a_draft_or_out_of_date() -> None:
+    """S88-18: an agent that reads only hits is told a hit cites a draft, or a page past its date."""
+    current = {**HIT, "status": "stable", "stale": False}
+    draft = {**HIT, "document_id": "d2", "status": "draft", "stale": False}
+    stale = {**HIT, "document_id": "d3", "status": "stable", "stale": True}
+    answer = await McpServer(Client([current, draft, stale])).call("knowledge_search", {"query": "TLS"})  # type: ignore[arg-type]
+    first, second, third = answer["content"][0]["text"].split("\n\n")[:3]
+    assert "draft" not in first and "out of date" not in first, "a stable, current hit says nothing more"
+    assert "— Encryption standard > In transit · **draft**\n" in second and "out of date" not in second
+    assert "· **out of date** (past its `stale_after`)\n" in third and "draft" not in third
+
+
 async def test_nothing_found_is_said() -> None:
     answer = await McpServer(Client([])).call("knowledge_search", {"query": "x"})  # type: ignore[arg-type]
     assert "no passage" in answer["content"][0]["text"]

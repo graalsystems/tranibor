@@ -2494,7 +2494,10 @@ text, and their old embeddings, until the document is converted or the base rein
 through the gateway (`default_model_profiles["embed"]`, else `TRANIBOR_KNOWLEDGE_EMBEDDING_MODEL`, `platform/embed`; a deterministic fake under
 `TRANIBOR_FAKES`). Agents search it with the sidecar's `knowledge_search` tool, which answers
 numbered citations — document, section, excerpt, document id — from the bases their run names, while
-those are served to its project. When an excerpt is not enough, `knowledge_read(knowledge_base,
+those are served to its project. A hit also carries what its document's OKF header declares of its
+lifecycle: `status` (`draft` or `stable`) and `stale` (past its `stale_after`; a date alone, such as
+`2025-01-01`, lasts that whole day, UTC, and is past from the next), and the tool's text, a
+conversation's passage and the console say so for a draft or an out-of-date hit. When an excerpt is not enough, `knowledge_read(knowledge_base,
 document_id, section?)` reads the cited section whole (by its number in the document's outline or the
 heading path the hit printed), under the same reach; a text past 20 000 characters ends with its
 outline, so the agent reads on section by section. The ranking fuses PostgreSQL full-text and pgvector by reciprocal rank

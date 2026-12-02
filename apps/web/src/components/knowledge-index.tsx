@@ -87,6 +87,12 @@ export function KnowledgeIndex({
                     <span className="text-xs text-ink-muted">
                       {hit.filename} — {hit.heading_path.join(" > ") || "top of the document"}
                     </span>
+                    {(hit.status === "draft" || hit.stale) && (
+                      <span className="text-xs text-warn">
+                        {" "}
+                        · {[hit.status === "draft" && "draft", hit.stale && "out of date"].filter(Boolean).join(" · ")}
+                      </span>
+                    )}
                   </p>
                   <p className="whitespace-pre-wrap text-xs">{hit.excerpt}</p>
                 </li>

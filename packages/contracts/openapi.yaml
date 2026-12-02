@@ -10938,7 +10938,7 @@ components:
         knowledge_base: { type: [string, "null"], description: "internal search: one base of the run; absent, all of them" }
     KnowledgeCitation:
       type: object
-      required: [knowledge_base, document_id, document, filename, heading_path, excerpt, score]
+      required: [knowledge_base, document_id, document, filename, heading_path, excerpt, score, status, stale]
       properties:
         knowledge_base: { type: string }
         document_id: { type: string }
@@ -10947,6 +10947,8 @@ components:
         heading_path: { type: array, items: { type: string } }
         excerpt: { type: string }
         score: { type: number, description: reciprocal rank fusion score }
+        status: { type: string, enum: [draft, stable, deprecated], description: "the lifecycle its document's OKF header declares (ADR 0174); `stable` without one" }
+        stale: { type: boolean, description: "now is past the document's `stale_after` (a date alone lasts its whole day, UTC)" }
     KnowledgeSearchResult:
       type: object
       required: [mode, hits]

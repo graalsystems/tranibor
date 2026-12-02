@@ -16,15 +16,17 @@ the caller (`access.py`): the console by the human's scope, the internal API by 
 from __future__ import annotations
 
 import math
+import re
 from collections import Counter
 from dataclasses import dataclass, field
 from functools import partial
 from typing import Any
 
 import httpx
-from sqlalchemy import bindparam, delete, select, text
+from sqlalchemy import bindparam, delete, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import undefer
+from tranibor_core import utcnow
 
 from ..config import get_settings
 from ..db.models import KnowledgeBase, KnowledgeChunk, KnowledgeDocument
@@ -53,6 +55,11 @@ class Hit:
     heading_path: list[str]
     excerpt: str
     score: float
+    #: the lifecycle its document's OKF header declares (ADR 0174): `draft` or `stable` (a `deprecated`
+    #: document is not indexed); `stale` when now is past its `stale_after`. An agent that reads only
+    #: hits must know it is citing a draft, or a page its owner said would be out of date by now.
+    status: str = "stable"
+    stale: bool = False
 
 
 @dataclass
@@ -354,9 +361,11 @@ async def search(
             )
         ).tuples()
     }
+    lifecycles = await _lifecycles(session, sorted({document.id for _, document in chunks.values()}))
     hits = []
     for key, score in best:
         row, document = chunks[key]
+        status, stale = lifecycles.get(document.id, ("stable", False))
         hits.append(
             Hit(
                 knowledge_base=by_id[row.knowledge_base_id].slug,
@@ -364,11 +373,67 @@ async def search(
                 document=document.title,
                 filename=document.filename,
                 heading_path=list(row.heading_path or []),
-                excerpt=row.body[:EXCERPT],
+                excerpt=excerpt_of(row.body, query),
                 score=round(score, 6),
+                status=status,
+                stale=stale,
             )
         )
     return SearchResult(mode=mode, hits=hits)
+
+
+#: Words too short to say what a question is about (articles, prepositions, in any language).
+_SHORT = 3
+
+
+def excerpt_of(body: str, query: str, limit: int = EXCERPT) -> str:
+    """The part of a chunk a hit shows (S88-19): `limit` characters around the sentence that shares the most
+    of the question's words (accents and case aside), not the chunk's first characters, which left out an
+    answer sitting in its second half. A chunk that fits is shown whole; with no shared word, its start.
+    A cut is marked with an ellipsis at that end."""
+    if len(body) <= limit:
+        return body
+    wanted = {w for w in words(query) if len(w) > _SHORT}
+    best, best_score = 0, 0
+    start = 0
+    for line in re.split(r"(?<=[.!?;:])\s+|\n", body):
+        found = body.find(line, start) if line else -1
+        if found < 0:
+            continue
+        start = found + len(line)
+        score = len(wanted & set(words(line)))
+        if score > best_score:
+            best, best_score = found, score
+    if best_score == 0:
+        return body[: limit - 1].rstrip() + "…"
+    # Centre the sentence, then keep the window inside the chunk.
+    sentence_end = body.find("\n", best)
+    sentence_end = len(body) if sentence_end < 0 else sentence_end
+    middle = (best + min(sentence_end, best + limit)) // 2
+    left = max(0, min(middle - limit // 2, len(body) - limit))
+    right = left + limit
+    shown = body[left:right]
+    return ("…" if left > 0 else "") + shown.strip() + ("…" if right < len(body) else "")
+
+
+async def _lifecycles(session: AsyncSession, document_ids: list[str]) -> dict[str, tuple[str, bool]]:
+    """Each document's `(status, stale)` from its OKF header. Only the head of each markdown is read
+    (`okf.HEAD_CHARS`, as a listing does), once per document however many of its chunks were hit."""
+    if not document_ids:
+        return {}
+    now = utcnow()
+    found: dict[str, tuple[str, bool]] = {}
+    for document_id, head in (
+        await session.execute(
+            select(KnowledgeDocument.id, func.substr(KnowledgeDocument.markdown, 1, okf.HEAD_CHARS)).where(
+                KnowledgeDocument.id.in_(document_ids)
+            )
+        )
+    ).tuples():
+        lifecycle = okf.lifecycle(head, now) if head else None
+        if lifecycle is not None:
+            found[str(document_id)] = (str(lifecycle["status"]), bool(lifecycle["stale"]))
+    return found
 
 
 def _headings(text: str) -> list[str]:
@@ -393,8 +458,6 @@ async def evaluate(session: AsyncSession, base: Any, *, k: int = 5) -> dict[str,
     a top-`k` hit of an expected document / questions that name one: whether the right part of the right
     document is found, not only the document. A document is named by its file name or its title.
     """
-    from tranibor_core import utcnow
-
     cases: list[dict[str, Any]] = []
     expected_total = found_total = first_total = sectioned = section_total = 0
     mode = IN_PROCESS

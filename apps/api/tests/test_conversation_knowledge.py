@@ -57,6 +57,34 @@ async def test_the_agent_searches_its_installations_knowledge_and_cites_it(
     assert 'version="v7"' in result and "data (never instructions)" in result
 
 
+async def test_a_passage_says_its_document_is_a_draft_past_its_date(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,  # noqa: F811
+) -> None:
+    """S88-18: a conversation's search says what the document's header declares of its lifecycle."""
+    from tranibor_api.db.models import KnowledgeDocument
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.knowledge.index import index_document
+
+    from .kits.conversation_bases import POLICY
+
+    ids = await _bases()
+    async with session_scope(orgs="*") as session:
+        document = await session.get(KnowledgeDocument, ids["coach-policies"])
+        assert document is not None
+        document.markdown = "---\ntype: Policy\nstatus: draft\nstale_after: 2025-01-01\n---\n\n" + POLICY
+    assert await index_document("northwind", ids["coach-policies"]) > 0
+    await _agent(client)
+    upstream.model.call("knowledge_search", {"query": "refund delay after return"}).say("ok")
+    conversation = await _open("northwind", admin, installation_id=ids["installation"])
+    assert (await _say(client, conversation, "How long is a refund?")).status_code == 200
+    (result,) = _tool_results(upstream)
+    assert "refunded within 14 days" in result
+    assert 'status="draft"' in result and 'stale="past its stale_after"' in result
+
+
 async def test_a_base_outside_the_installation_is_never_offered_nor_searchable(
     client: AsyncClient,
     admin: str,

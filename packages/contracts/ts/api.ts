@@ -3717,6 +3717,10 @@ export type KnowledgeCitation = {
   excerpt: string;
   /** reciprocal rank fusion score */
   score: number;
+  /** the lifecycle its document's OKF header declares (ADR 0174); `stable` without one */
+  status: "draft" | "stable" | "deprecated";
+  /** now is past the document's `stale_after` (a date alone lasts its whole day, UTC) */
+  stale: boolean;
 };
 
 export type KnowledgeSearchResult = {

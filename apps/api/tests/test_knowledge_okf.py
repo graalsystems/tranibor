@@ -197,6 +197,35 @@ async def test_a_withdrawn_document_is_not_searched_and_a_header_is_not_a_passag
     assert not any("human:someone" in hit["excerpt"] for hit in claim["hits"])
 
 
+async def test_a_hit_says_its_document_is_a_draft_or_out_of_date(client: AsyncClient, admin: str) -> None:
+    """S88-18: an agent in `index` mode reads only hits, whose text has no header: each hit carries its
+    document's `status` and whether it is `stale`, a date alone being past from the day after."""
+    from tranibor_api.knowledge.conversion import conversions
+
+    body = "\n\n# Refunds\n\nA customer is refunded within {} days of the return.\n"
+    documents = {
+        "draft.md": "---\ntype: Policy\nstatus: draft\n---" + body.format(30),
+        "stale.md": "---\ntype: Policy\nstale_after: 2025-01-01\n---" + body.format(60),
+        "current.md": "---\ntype: Policy\nstale_after: 2999-01-01\n---" + body.format(90),
+        "plain.md": body.format(120).lstrip(),
+    }
+    created = await client.post(BASE, json={"slug": "policies", "name": "Policies", "serving_mode": "index"})
+    assert created.status_code == 201, created.text
+    for name, data in documents.items():
+        sent = await client.post(f"{BASE}/policies/documents", files={"file": (name, data.encode())})
+        assert sent.status_code == 202, sent.text
+    await conversions.drain()
+    found = await client.post(f"{BASE}/policies/search", json={"query": "customer refunded return", "k": 10})
+    assert found.status_code == 200, found.text
+    by_name = {hit["filename"]: (hit["status"], hit["stale"]) for hit in found.json()["hits"]}
+    assert by_name == {
+        "draft.md": ("draft", False),
+        "stale.md": ("stable", True),
+        "current.md": ("stable", False),
+        "plain.md": ("stable", False),
+    }
+
+
 # ───────────────────────────── export and the console's field (S72-03) ─────────────────────────────
 
 
@@ -213,13 +242,32 @@ def test_a_lifecycle_says_status_and_staleness() -> None:
     }
     assert okf.lifecycle(IMPORTED, datetime(2027, 1, 1, tzinfo=UTC))["stale"] is True  # type: ignore[index]
     assert okf.lifecycle(WITHDRAWN, now)["status"] == "deprecated"  # type: ignore[index]
-    odd = "---\ntype: x\nstatus: retired\nstale_after: 2020-01-01\n---\n"
+    odd = "---\ntype: x\nstatus: retired\nstale_after: 2020-01-01T10:00:00\n---\n"
     assert okf.lifecycle(odd, now) == {
         "type": "x",
         "status": "stable",
-        "stale_after": "2020-01-01",
+        "stale_after": "2020-01-01T10:00:00",
         "stale": False,
-    }, "an unknown status is stable; an instant without an offset is never past"
+    }, "an unknown status is stable; a time without an offset is never past"
+
+
+def test_a_date_alone_is_stale_from_the_day_after_utc() -> None:
+    """S88-18: `stale_after: 2025-01-01`, the form people write, lasts that whole day, UTC."""
+    from tranibor_api.knowledge import okf
+
+    def stale(header: str, now: datetime) -> bool:
+        found = okf.lifecycle(f"---\ntype: Policy\nstale_after: {header}\n---\n\n# Policy\n", now)
+        assert found is not None
+        return bool(found["stale"])
+
+    assert stale("2025-01-01", datetime(2025, 1, 1, tzinfo=UTC)) is False
+    last = datetime(2025, 1, 1, 23, 59, 59, 999999, tzinfo=UTC)
+    assert stale("2025-01-01", last) is False, "the day itself"
+    assert stale("2025-01-01", datetime(2025, 1, 2, tzinfo=UTC)) is True, "the day after"
+    assert stale("2025-01-01", datetime(2026, 11, 30, tzinfo=UTC)) is True
+    assert stale("'2025-01-01'", datetime(2025, 1, 2, tzinfo=UTC)) is True, "quoted, the same date"
+    for odd in ("2025-02-30", "9999-12-31", "2025-1-1"):
+        assert stale(odd, datetime(2026, 1, 1, tzinfo=UTC)) is False, odd
 
 
 async def test_a_listing_shows_each_document_s_okf_lifecycle(client: AsyncClient, admin: str) -> None:

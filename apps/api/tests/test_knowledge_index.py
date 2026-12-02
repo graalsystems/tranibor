@@ -610,3 +610,35 @@ async def test_the_eval_says_documents_are_still_being_indexed(client: AsyncClie
             )
     waiting = (await client.post(f"{BASE}/framework/eval/run")).json()["eval_result"]
     assert waiting["indexing"] == {"in_progress": True, "pending": 1, "converting": 1}
+
+
+# ───────────────────────────── S88-19: the excerpt that answers ─────────────────────────────
+
+
+def test_an_excerpt_holds_the_answer_in_the_second_half_of_its_chunk() -> None:
+    from tranibor_api.knowledge.index import EXCERPT, excerpt_of
+
+    filler = " ".join(f"Rule {n} of the operations handbook applies to every team." for n in range(12))
+    body = f"{filler}\n\nBackups are encrypted with AES-256 before they leave the site.\n\n{filler}"
+    assert len(body) > 2 * EXCERPT and body.index("AES-256") > EXCERPT
+    shown = excerpt_of(body, "How are the backups encrypted?")
+    assert "Backups are encrypted with AES-256" in shown
+    assert len(shown) <= EXCERPT + 2, "the same length budget, give or take the ellipses"
+    assert shown.startswith("…") and shown.endswith("…")
+
+
+def test_an_excerpt_of_a_short_chunk_is_the_chunk_and_with_no_shared_word_its_start() -> None:
+    from tranibor_api.knowledge.index import EXCERPT, excerpt_of
+
+    assert excerpt_of("TLS 1.3 everywhere.", "anything") == "TLS 1.3 everywhere."
+    body = "x" * (EXCERPT * 2)
+    assert excerpt_of(body, "backups") == "x" * (EXCERPT - 1) + "…"
+
+
+def test_accents_and_case_do_not_hide_the_answer() -> None:
+    from tranibor_api.knowledge.index import EXCERPT, excerpt_of
+
+    filler = "Texte sans rapport avec la question posée. " * 30  # lang: fr-ok
+    body = f"{filler}Les sauvegardes sont CHIFFRÉES en AES-256.\n{filler}"  # lang: fr-ok
+    assert "AES-256" in excerpt_of(body, "sauvegardes chiffrees")  # lang: fr-ok
+    assert len(body) > EXCERPT

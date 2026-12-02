@@ -19,7 +19,7 @@ made: an agent or a consumer would derive a trust tier from it (OKF §6). It is 
 from __future__ import annotations
 
 import re
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 import yaml
@@ -36,6 +36,8 @@ MAX_HEADER_BYTES = 64 * 1024
 
 _HEADER = re.compile(r"\A﻿?---[ \t]*\r?\n(?P<yaml>.*?)^---[ \t]*\r?$\n?", re.DOTALL | re.MULTILINE)
 _TIMESTAMP = "tag:yaml.org,2002:timestamp"
+#: A `stale_after` written as a date alone.
+_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
 class _Loader(yaml.SafeLoader):
@@ -141,12 +143,20 @@ def lifecycle(markdown: str, now: datetime) -> dict[str, Any] | None:
 
 
 def _past(instant: str | None, now: datetime) -> bool:
-    """Whether `now` is at or after `instant`; an instant that does not parse, or has no offset (OKF
-    §5 requires one), is never past."""
+    """Whether `now` is at or after `instant`. A date alone (`2025-01-01`, the form people write) lasts
+    its whole day: it is past from the start of the next day, UTC. A time without an offset (OKF §5
+    requires one), or a value that does not parse, is never past."""
     if not instant:
         return False
+    text = instant.strip()
+    if _DATE.fullmatch(text):
+        try:
+            moment = datetime.combine(date.fromisoformat(text), time(), tzinfo=UTC) + timedelta(days=1)
+        except (ValueError, OverflowError):
+            return False
+        return now >= moment
     try:
-        moment = datetime.fromisoformat(instant.replace("Z", "+00:00"))
+        moment = datetime.fromisoformat(text.replace("Z", "+00:00"))
     except ValueError:
         return False
     if moment.tzinfo is None:
