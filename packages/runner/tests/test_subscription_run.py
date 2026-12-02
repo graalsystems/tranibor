@@ -42,11 +42,14 @@ from tranibor_runner.exits import Exit
 from tranibor_runner.runner import Runner
 from tranibor_runner.workspace import git_dir_for
 
-from .conftest import FakeInternalClient, loopback_ports, port_of, scenario_in_the_command, valid_result
+from .conftest import FakeInternalClient, loopback_ports, port_of, scenario_in_the_adapter, valid_result
 from .conftest import agent_script as _agent_script
 from .test_agent_holds_no_run_token import _read_probe
 from .test_agent_isolation import _settings, serving  # noqa: F401  (a fixture)
 from .test_hosted_step import CRM, CRM_SECRET, _hosted, _run
+
+#: The fake ACP agent stands in for the backend's adapter on the runner's `PATH` (`scenario_in_the_adapter`).
+pytestmark = pytest.mark.usefixtures("adapter_on_the_path")
 
 #: The person's token as the runner's environment holds it. It matches no shape (see the module's docstring).
 CANARY = "-".join(["canary", "subscription", "5e1f" * 8])
@@ -73,10 +76,10 @@ MEMORY_KEY = "-".join(["mem", "key", "41d7" * 4])
 
 
 def agent_script(script: dict[str, Any], stage_input: StageInput, workspace: Path) -> None:
-    """The fake agent's scenario, through its command: a subscription run's agent gets nothing of the step's
-    launch environment (ADR 0241 §4-5, `scenario_in_the_command`)."""
+    """The fake agent's scenario, in the backend's adapter on the runner's `PATH`: a subscription run's agent
+    is that adapter and gets nothing of the step's launch (ADR 0241 §4-5, `scenario_in_the_adapter`)."""
     _agent_script(script, stage_input, workspace)
-    scenario_in_the_command(stage_input)
+    scenario_in_the_adapter(stage_input)
 
 
 def _subscription(settings: Any, place: str = "outpost:op-1", **overrides: Any) -> Any:

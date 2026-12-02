@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import shutil
 import socket
 import subprocess
@@ -252,6 +253,47 @@ def scenario_in_the_command(stage_input: StageInput) -> StageInput:
             name, value = command.pop(0).split("=", 1)
             moved.setdefault(name, value)
     launch.command = [env, *(f"{name}={value}" for name, value in moved.items()), *command]
+    return stage_input
+
+
+#: The variable `adapter_on_the_path` names its directory in, for `scenario_in_the_adapter` to write to.
+ADAPTER_DIRECTORY_VARIABLE = "FAKE_ADAPTER_DIRECTORY"
+
+
+@pytest.fixture
+def adapter_on_the_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A directory first on the runner's `PATH`, where `scenario_in_the_adapter` writes the fake agent under
+    the name of the backend's own adapter (`claude-agent-acp` for Claude Code): the vendor's CLI of a
+    subscription run keeps the runner's `PATH` (`vendor_cli_base`) and nothing of the step's launch."""
+    directory = tmp_path / "adapter"
+    directory.mkdir()
+    monkeypatch.setenv("PATH", f"{directory}{os.pathsep}{os.environ.get('PATH', '')}")
+    monkeypatch.setenv(ADAPTER_DIRECTORY_VARIABLE, str(directory))
+    return directory
+
+
+def adapter_of(stage_input: StageInput) -> list[str]:
+    """The command the step's backend starts when the step names none: its own adapter."""
+    from tranibor_runner.backends import get_backend
+
+    held_back = stage_input.model_copy(deep=True)
+    held_back.agent.launch = LaunchSpec()
+    return list(get_backend(stage_input.agent.backend).launch_plan(held_back, Path("/nonexistent")).command)
+
+
+def scenario_in_the_adapter(stage_input: StageInput) -> StageInput:
+    """The fake agent stands in for the backend's own adapter: its command (`scenario_in_the_command`: the
+    scenario's variables, then `python fake_agent.py`) is written as an executable named after the adapter,
+    in the directory of `adapter_on_the_path`, and the step names no command. A subscription run's agent gets
+    nothing of the step's launch, and a command other than its backend's adapter stops the run (ADR 0241
+    §4-5): the runner's `PATH` is then how the test's agent is found. Called once per step."""
+    scenario_in_the_command(stage_input)
+    launch = stage_input.agent.launch
+    directory = Path(os.environ[ADAPTER_DIRECTORY_VARIABLE])
+    shim = directory / adapter_of(stage_input)[0]
+    shim.write_text(f"#!/bin/sh\nexec {shlex.join(launch.command)}\n", encoding="utf-8")
+    shim.chmod(0o755)
+    launch.command = []
     return stage_input
 
 

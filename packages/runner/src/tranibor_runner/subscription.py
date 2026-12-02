@@ -19,6 +19,10 @@ The daemon of a personal outpost starts the runner for a run it claimed with
   never from the rest of the runner's environment nor from the step's launch environment, whose names the run
   journals (`agent.environment_dropped`): `NODE_OPTIONS`, a certificate or a proxy elsewhere would steer the
   process that holds the token;
+- nor are the step's launch files written, whose paths the run journals (`agent.files_dropped`): a
+  `.claude/settings.json`'s `env`, hooks or `apiKeyHelper`, a `.mcp.json`'s servers or the scope hook
+  replaced would steer that CLI or run beside it; and a step whose launch command is not its backend's own
+  adapter stops the run before any agent starts (`FOREIGN_COMMAND_REASON`);
 - its CLI signed out (ACP `auth_required`, "Please run /login") ends it `subscription_login_required`, before
   its first prompt or after the turn that said so, and its person is told how to sign in again (`SIGN_IN`);
   its plan at its usage limit (the SDK's synthetic message) ends it `subscription_limit`, in the CLI's words,
@@ -106,6 +110,12 @@ MIN_EXACT_VALUE = 16
 #: The journal's event that names the variables of the step's launch environment a subscription run's agent
 #: did not get (`vendor_cli_base`): `{"from_the_step": [names]}`, never a value.
 ENVIRONMENT_DROPPED_EVENT = "agent.environment_dropped"
+#: The journal's event that names the step's launch files a subscription run did not write, beside or over its
+#: backend's own: `{"from_the_step": [paths]}`, never what they held.
+FILES_DROPPED_EVENT = "agent.files_dropped"
+#: The reason of `run.failed` when the step of a subscription run names a launch command other than its
+#: backend's own adapter, the one that runs the vendor's published CLI (ADR 0241 §5): no agent starts.
+FOREIGN_COMMAND_REASON = "subscription_foreign_command"
 #: The locale's variables besides `LANG`.
 LOCALE_PREFIX = "LC_"
 #: A locale's name (`C.UTF-8`, `en_US.UTF-8`, `sr_RS@latin`): no path, nothing to expand.

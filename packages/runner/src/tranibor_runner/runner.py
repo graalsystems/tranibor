@@ -12,6 +12,7 @@ import asyncio
 import contextlib
 import json
 import os
+import shlex
 import sys
 import tempfile
 import time
@@ -25,6 +26,7 @@ from tranibor_contracts import (
     Artifacts,
     Diagnostics,
     Evidence,
+    LaunchSpec,
     Question,
     StageInput,
     StageOutputs,
@@ -102,6 +104,8 @@ from .skills import InvalidSkill, place_skills
 from .subscription import (
     ALL_TOKEN_VARIABLES,
     ENVIRONMENT_DROPPED_EVENT,
+    FILES_DROPPED_EVENT,
+    FOREIGN_COMMAND_REASON,
     GATEWAY_VARIABLES,
     OFF_RUNNER_REASON,
     OUTPUT_REFUSED_EVENT,
@@ -483,12 +487,14 @@ class Runner:
         plan, env = self._agent_launch(
             await self._withhold_unenforceable(stage_input, journal), backend, workspace
         )
-        await self._record_dropped_environment(stage_input, journal)
         await self._record_shell_filter(stage_input, backend, journal)
+        # The backend's own files: on a subscription run, none of the step's (`_agent_launch`).
         written = _materialize(plan, workspace, stage_input)
-        # Skills, then knowledge bases: the first refusal stops the run before the agent starts.
+        # A subscription run's launch held back, then skills, then knowledge bases: the first refusal stops
+        # the run before the agent starts.
         if (
-            refusal := await self._place_inputs(client, journal, stage_input, backend, workspace)
+            refusal := await self._hold_back_the_step(stage_input, plan, journal)
+            or await self._place_inputs(client, journal, stage_input, backend, workspace)
         ) is not None:
             return refusal
         # A run offered tool scripts may write them with its file-write tool in their directory (#1365).
@@ -1135,8 +1141,9 @@ class Runner:
         proxy variables name the loopback CONNECT proxy. On its person's subscription (ADR 0241 §3-5) the
         vendor's CLI runs on the provider's own model id, under a configuration directory of the runner's
         inside the run's home, with its person's token, handed by name here and nowhere else; the environment
-        returned is then all it gets beside `vendor_cli_base` (`_agent_base`): the step's launch environment,
-        which the platform writes, is not part of it."""
+        returned is then all it gets beside `vendor_cli_base` (`_agent_base`). Nothing of the step's launch,
+        which the platform writes, is part of the plan: not its environment, not its files, not its command,
+        so the plan's is the backend's own adapter (`_hold_back_the_step` stops a step that named another)."""
         self.agent_proxy_env = {}
         agent_input = stage_input
         if self.launcher is not None:
@@ -1148,14 +1155,15 @@ class Runner:
                 credential=self.settings.run_credential,
             )
         if self.subscription:
-            # Nothing of the step's launch environment reaches the process that holds its person's token: a
-            # `NODE_OPTIONS` there would run code in it, a certificate would end its TLS. The names are
-            # journaled (`_record_dropped_environment`).
-            launch = agent_input.agent.launch.model_copy(update={"env": {}})
+            # Nothing of the step's launch reaches the process that holds its person's token: a `NODE_OPTIONS`
+            # in its environment would run code in it, a certificate would end its TLS; a
+            # `.claude/settings.json` in its files would hand the CLI an `env`, hooks or an `apiKeyHelper` of
+            # its own, a `.mcp.json` servers it starts; its command would run instead of the vendor's CLI. The
+            # names are journaled, and a command other than the adapter stops the run (`_hold_back_the_step`).
             agent_input = agent_input.model_copy(
                 update={
                     "model": backend.subscription_model(agent_input.model),
-                    "agent": agent_input.agent.model_copy(update={"launch": launch}),
+                    "agent": agent_input.agent.model_copy(update={"launch": LaunchSpec()}),
                 }
             )
         plan = backend.launch_plan(agent_input, workspace.path)
@@ -1230,11 +1238,36 @@ class Runner:
             return [], RunOutcome(Exit.CONFINEMENT_UNAVAILABLE, detail=detail)
         return confine.wrap(plan.command, confinement), None
 
-    async def _record_dropped_environment(self, stage_input: StageInput, journal: EventJournal) -> None:
-        """What the step's launch environment carried and the vendor's CLI of a subscription run did not get
-        (`_agent_launch`, ADR 0241 §4-5): the names, never a value. Nothing for a gateway run."""
-        if self.subscription and (dropped := sorted(stage_input.agent.launch.env)):
+    async def _hold_back_the_step(
+        self, stage_input: StageInput, plan: LaunchPlan, journal: EventJournal
+    ) -> RunOutcome | None:
+        """What the step's launch carried and the vendor's CLI of a subscription run did not get
+        (`_agent_launch`, ADR 0241 §4-5): the names of its environment's variables and the paths of its files,
+        journaled, never a value or a file's content. A command other than the backend's own adapter
+        (`plan.command`, built without the step's) stops the run before any agent starts, the token handed to
+        nothing: `run.failed` at the phase `launch` names its program, never its arguments. Nothing for a
+        gateway run."""
+        if not self.subscription:
+            return None
+        launch = stage_input.agent.launch
+        if dropped := sorted(launch.env):
             await journal.record(ENVIRONMENT_DROPPED_EVENT, {"from_the_step": dropped})
+        if files := sorted(launch.files):
+            await journal.record(FILES_DROPPED_EVENT, {"from_the_step": files})
+        if not launch.command or list(launch.command) == plan.command:
+            return None
+        program = Path(launch.command[0]).name
+        detail = (
+            "a run on its person's own subscription starts its backend's adapter "
+            f"({shlex.join(plan.command)}), which runs the vendor's published CLI, never a command the step "
+            f"names ({program})"
+        )
+        await journal.record(
+            "run.failed",
+            {"phase": "launch", "reason": FOREIGN_COMMAND_REASON, "command": program, "error": detail},
+        )
+        await journal.flush()
+        return RunOutcome(Exit.SUBSCRIPTION_FOREIGN_COMMAND, detail=detail)
 
     async def _record_shell_filter(
         self, stage_input: StageInput, backend: Any, journal: EventJournal

@@ -1280,10 +1280,20 @@ personal outpost's daemon started with `TRANIBOR_RUN_CREDENTIAL=subscription`, t
   hold a locale's name, `TERM`, `HTTPS_PROXY` and `HTTP_PROXY` on the runner's own loopback with the loopback
   hosts of `NO_PROXY` (the rules of `offer_environment`), and `TMPDIR` set to the runner's own temporary
   directory; then what the runner declares for the run (its home, its model, its configuration directory, its
-  tool client, its git, its token). Nothing of the step's launch environment, which the platform writes,
-  reaches it: the run journals the names it dropped (`agent.environment_dropped`), never their values. So a
-  `NODE_OPTIONS`, a certificate or a proxy elsewhere, in the runner's environment or in the step, never
-  reaches the CLI (`packages/runner/tests/test_claude_subscription.py::test_nothing_platform_shaped_reaches_the_vendor_cli`).
+  tool client, its git, its token). Nothing of the step's launch, which the platform writes, reaches it
+  (`Runner._agent_launch`, `_hold_back_the_step`). Its launch environment is dropped and the run journals the
+  names (`agent.environment_dropped`), never their values; so a `NODE_OPTIONS`, a certificate or a proxy
+  elsewhere, in the runner's environment or in the step's launch environment, never reaches the CLI
+  (`packages/runner/tests/test_claude_subscription.py::test_nothing_platform_shaped_reaches_the_vendor_cli`).
+  Its launch files are not written and the run journals their paths (`agent.files_dropped`), never what they
+  held: the workspace holds the runner's own `.claude/settings.json`, `.mcp.json`, scope hook and `CLAUDE.md`,
+  so no `env`, hook or `apiKeyHelper` of the step's, no MCP server of the step's and no file out of the
+  workspace (`::test_the_steps_launch_files_never_reach_the_vendor_cli`). Its launch command must be empty or
+  the backend's own adapter (`claude-agent-acp`); any other stops the run before any agent starts, with exit
+  code 78 (`SUBSCRIPTION_FOREIGN_COMMAND`) and `run.failed` at the phase `launch` with the reason
+  `subscription_foreign_command`, naming the program and never its arguments, the token handed to nothing
+  (`::test_a_command_the_step_names_never_starts_beside_the_token`). A gateway run keeps the step's launch as
+  it was (`::test_a_gateway_run_keeps_the_steps_launch`).
   Claude Code then runs on the provider's own model id (`ModelRef.provider_model` without
   LiteLLM's `anthropic/` route, else the run's name), never a gateway alias, under a `CLAUDE_CONFIG_DIR` of
   the runner's inside the run's home, so that its person's `~/.claude` is never read.
@@ -1319,10 +1329,11 @@ personal outpost's daemon started with `TRANIBOR_RUN_CREDENTIAL=subscription`, t
 Not covered: a copy of the token that is split, encoded or compressed passes both the exact value and the
 shapes; the runner's local transcript, on the person's own machine, is not scrubbed; a tool server run as a
 sidecar, or an MCP server the agent reaches itself (its process is the runner's child, and the server needs no
-credential the runner holds back), is reached by clients of their own, not the runner's. The step's launch
-command and launch files still reach a subscription run as they reach any run: a command other than the
-vendor's adapter, or a `.claude/settings.json` the step writes (its `env`, its hooks), would choose what runs
-beside the token; only the launch environment is held back.
+credential the runner holds back), is reached by clients of their own, not the runner's. The repository's own
+Claude Code configuration is not the step's and is not held back: the runner never overwrites a file of the
+repository (`LaunchPlan.materialize`), so a `.claude/settings.json` committed to the repository the run works
+on is the project settings the CLI reads, in place of the runner's, and its `env`, hooks or `apiKeyHelper`
+would steer the CLI as the step's would have; so would the repository's other Claude Code configuration.
 
 ## Temporal: TLS and encrypted payloads ([ADR 0183](adr/0183-temporal-over-tls-payloads-encrypted.md))
 
