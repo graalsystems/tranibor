@@ -288,6 +288,22 @@ async def test_upsert_status_writes_a_work_note_once_per_changed_text() -> None:
     assert instance.journal(number, "comments") == [], "never a customer-visible comment"
 
 
+async def test_the_status_note_the_orchestrator_renders_carries_the_plain_marker() -> None:
+    """Seen in production on 2026-12-01: the orchestrator's note starts with `<!-- tranibor:status -->`,
+    and the work note showed the HTML comment as it is. It is written `[tranibor:status]`, once per text."""
+    instance = FakeServiceNowInstance()
+    number = instance.seed("incident", "Laptop")
+    tracker = build(instance)
+    rendered = f"{wire.marker('status')}\n### Tranibor — progress\n**State** To triage"
+
+    await tracker.upsert_status_comment(number, rendered, wire.marker("status"))
+    await tracker.upsert_status_comment(number, rendered, wire.marker("status"))
+
+    assert instance.journal(number) == [
+        f"{STATUS_COMMENT_MARKER}\n### Tranibor — progress\n**State** To triage"
+    ]
+
+
 async def test_comment_is_an_idempotent_work_note() -> None:
     instance = FakeServiceNowInstance()
     number = instance.seed("incident", "Laptop")
@@ -299,6 +315,20 @@ async def test_comment_is_an_idempotent_work_note() -> None:
     assert first == again
     assert instance.journal(number) == [f"A question for the desk.\n\n{first}"]
     assert instance.journal(number, "comments") == []
+
+
+async def test_a_human_request_note_shows_no_html_comment() -> None:
+    """Seen in production on 2026-12-01: the approval request's note began with `<!-- tranibor:human -->`."""
+    instance = FakeServiceNowInstance()
+    number = instance.seed("incident", "Laptop")
+    tracker = build(instance)
+    rendered = f"{wire.marker('human')}\n### Tranibor — approval requested"
+
+    first = await tracker.comment(number, rendered)
+    again = await tracker.comment(number, rendered)
+
+    assert first == again
+    assert instance.journal(number) == [f"[tranibor:human]\n### Tranibor — approval requested\n\n{first}"]
 
 
 async def test_link_writes_a_work_note_naming_the_other_item() -> None:
