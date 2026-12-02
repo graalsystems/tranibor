@@ -123,9 +123,9 @@ describe("a launch in a conversation", () => {
     mocks.conversationActions.mockResolvedValue({ items: [proposed] });
     mocks.confirmAction.mockResolvedValue({});
     wrap(<ConversationView id="c1" />);
-    expect(await screen.findByText("The assistant proposes to start a workflow")).toBeInTheDocument();
+    expect(await screen.findByText("I would like to start a piece of work")).toBeInTheDocument();
     expect(screen.getByText("review · reviews")).toBeInTheDocument();
-    expect(screen.getByText(/files the work item in your name/)).toBeInTheDocument();
+    expect(screen.getByText(/the work item is filed in your name/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
     await waitFor(() => expect(mocks.confirmAction).toHaveBeenCalledWith("c1", "a1"));
   });
@@ -139,6 +139,6 @@ describe("a launch in a conversation", () => {
     mocks.conversationActions.mockResolvedValue({ items: [executed] });
     wrap(<ConversationView id="c1" />);
     expect(await screen.findByRole("link", { name: "REV-7" })).toHaveAttribute("href", "/p/reviews/items/w1");
-    expect(screen.queryByText("The assistant proposes to start a workflow")).not.toBeInTheDocument();
+    expect(screen.queryByText("I would like to start a piece of work")).not.toBeInTheDocument();
   });
 });

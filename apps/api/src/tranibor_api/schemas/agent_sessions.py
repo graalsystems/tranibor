@@ -218,6 +218,12 @@ class ConversationMessage(Dto):
     #: What the assistant did to answer, and the sources it numbered (S63-52): on an answer only.
     steps: list[AgentStep] = Field(default_factory=list)
     sources: list[AgentSource] = Field(default_factory=list)
+    #: The answer's number for `POST …/feedback` (S63-54): its 1-based position among the conversation's
+    #: responses, which a replaced turn (Retry, Edit last) keeps counting. Null when it cannot be told.
+    response: int | None = None
+    #: What that turn read, counted by the server, for the line `Searched: 3 projects, 5 bases` (S63-54):
+    #: from the turn's `turn.reach` row, on an answer only; null when the turn read nothing or is unknown.
+    reach: AgentReach | None = None
 
 
 class Conversation(ConversationSummary):
@@ -225,6 +231,9 @@ class Conversation(ConversationSummary):
 
     context: dict[str, Any] | None = None
     messages: list[ConversationMessage] = Field(default_factory=list)
+    #: Set while a turn holds the conversation, to the time its hold runs out (S63-54): a client that cannot
+    #: follow the turn here (another replica runs it) reads this conversation again until it is past.
+    turn_lease_until: datetime | None = None
 
 
 class ConversationPage(Dto):
@@ -242,6 +251,10 @@ class ConversationMessageCreate(Dto):
     #: Extra events a streamed turn sends (S63-52, ADR 0235): `step`, `source` and `proposal`. Without it the
     #: stream is what it always was.
     events: list[StreamedEvent] | None = None
+    #: Retry and Edit last (S63-54): the conversation is cut back to its last message of the person before the
+    #: turn, and `input` replaces it. The journal and the ledger keep the old turn. Refused with 409 while a
+    #: turn runs.
+    replace_last: bool = False
     #: Files of this discussion (`POST …/files`) the person attaches to the message: the turn is told each
     #: one's name, title and outline, never its bytes (S63-69, ADR 0237). Additive and optional.
     files: list[str] | None = Field(default=None, max_length=20)
