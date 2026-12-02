@@ -29,6 +29,7 @@ import type {
   AgentEvalCase,
   AgentEvalResult,
   AgentAccess,
+  CapabilityAsked,
   AgentSpec,
   AgentTrialCreate,
   ConnectorType,
@@ -3376,6 +3377,25 @@ const mockOrg: { slug: string; name: string; role: string; currency: string } = 
 };
 
 /** The demo project's policy, kept for the time of the page: the network card and the Policy editor write it (S41-22). */
+/** What the demo agent asked for (S91-24): one granted, one refused, one waiting, one text that must stay text. */
+const mockAsked: CapabilityAsked[] = [
+  {
+    kind: "host", name: "api.stripe.com", status: "granted", runs: 3, can_propose: true, proposed_version: null,
+    reason: "Reconcile the refund the customer asked about.", refused_reason: null, decided_by: "marie@northwind.test",
+    first_asked: iso(6 * 1440), last_asked: iso(1440), pending_request_id: null,
+  },
+  {
+    kind: "tool", name: "jira_comment", status: "refused", runs: 1, can_propose: false, proposed_version: null,
+    reason: "I would like to comment <b>on the ticket</b> directly.", refused_reason: "Comments go through the reviewer.", decided_by: "marie@northwind.test",
+    first_asked: iso(3 * 1440), last_asked: iso(3 * 1440), pending_request_id: null,
+  },
+  {
+    kind: "operation", name: "connector:entra.disable_account", status: "pending", runs: 1, can_propose: false, proposed_version: null,
+    reason: "The leaver's account must be closed today.", refused_reason: null, decided_by: null,
+    first_asked: iso(60), last_asked: iso(60), pending_request_id: "req-92",
+  },
+];
+
 let mockPolicyYaml = [
   "budgets:",
   "  per_ticket_usd: 25",
@@ -4232,6 +4252,34 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
       token: { id: "tok-catalogue", name: foundEntry.display_name, created_at: iso(0), scopes: [lecture ? "mcp:read" : "mcp:write"], token: "chg_demo_shown_once" },
       oauth_client_id: null,
     } as T;
+  }
+  // What the agent asked for through `request_capability`, and "Add it to the agent" (S91-24, ADR 0256).
+  const askedRoute = /^\/orgs\/[^/]+\/agents\/([^/]+)\/capability-requests(\/propose)?$/.exec(chemin ?? "");
+  if (askedRoute) {
+    const agent = agents.find((a) => a.slug === askedRoute[1]) ?? agents[0]!;
+    if (method === "GET") return { items: structuredClone(mockAsked) } as T;
+    const body = JSON.parse(String(init.body ?? "{}")) as { kind: string; name: string };
+    const target = mockAsked.find((c) => c.kind === body.kind && c.name === body.name);
+    if (!target || target.status !== "granted") throw new ApiError(422, { detail: "no run of this agent was granted this capability: there is nothing to add" });
+    if (target.proposed_version != null) throw new ApiError(409, { detail: "this capability is already proposed for the agent", code: "already_proposed" });
+    const latest = agent.versions?.find((v) => v.version === agent.latest_version);
+    const spec = structuredClone(latest?.spec ?? {}) as AgentSpec;
+    if (body.kind === "host") spec.network = { ...(spec.network ?? {}), domains: [...(spec.network?.domains ?? []), body.name] };
+    touchAgent(agent);
+    const version = {
+      version: agent.latest_version + 1,
+      spec,
+      checksum: `sha256:${agent.latest_version + 1}`.padEnd(40, "0"),
+      created_by: me.email,
+      created_at: iso(0),
+      message: `proposed by run run-7f3a on request req-91: ${target.reason ?? ""}`,
+      restored_from: null,
+    };
+    agent.latest_version = version.version;
+    agent.versions = [version, ...(agent.versions ?? [])];
+    target.proposed_version = version.version;
+    target.can_propose = false;
+    return { ...structuredClone(version), channels: [] } as T;
   }
   // Publish with a message, from a base; restore as a new version (S40-12). The same refusals as the API.
   const versionsEcrit = /^\/orgs\/[^/]+\/agents\/([^/]+)\/versions\/(?:publish|(\d+)\/restore)$/.exec(chemin ?? "");

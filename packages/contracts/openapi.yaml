@@ -5265,6 +5265,34 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { description: "`code` is `stale_base`, `no_change`, `eval_failed` or, for a remote agent whose card host is not yet allowed, `egress_required`", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/agents/{slug}/capability-requests:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: slug, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [agents]
+      operationId: listAgentCapabilityRequests
+      description: "What the runs of the agent asked for through `request_capability`, once per capability (S91-24, ADR 0256 §7): how many runs asked, the answer, who gave it, why it was refused and the version proposed for it. The reasons are text a model wrote: show them escaped."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/CapabilitiesAsked" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/agents/{slug}/capability-requests/propose:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: slug, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [agents]
+      operationId: proposeAgentCapability
+      description: "Add it to the agent (S91-24, ADR 0256 §5): the latest version plus a capability a person or a threshold granted to one of its runs, saved as the next version and not released. Nothing else in the version changes. Same rights and checks as a publication; audited (`agent.version.proposed`, then `agent.publish`). 422 when no run was granted it, or when it is not a line of the version (a scope, or a source the version leaves to its project); 409 `already_proposed` or `stale_base`."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CapabilityProposal" } } }
+      responses:
+        "201": { description: The proposed version, content: { application/json: { schema: { $ref: "#/components/schemas/AgentVersion" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `already_proposed`, `stale_base`, `no_change` or `eval_failed`", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /orgs/{org}/agents/{slug}/versions/{version}/restore:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -10267,6 +10295,35 @@ components:
         status: { type: [string, "null"], enum: [active, suspended, revoked, null] }
         expires_at: { type: [string, "null"], format: date-time }
         tags: { oneOf: [{ $ref: "#/components/schemas/AgentTags" }, { type: "null" }], description: "replaces the agent's tags; absent or null leaves them as they are (S40-10)" }
+    CapabilityAsked:
+      type: object
+      required: [kind, name, status, runs, first_asked, last_asked]
+      properties:
+        kind: { type: string, enum: [tool, operation, host, scope] }
+        name: { type: string }
+        arguments: { type: [object, "null"], additionalProperties: true }
+        status: { type: string, enum: [granted, pending, refused] }
+        runs: { type: integer, description: "how many runs asked for it" }
+        reason: { type: [string, "null"], description: "what the latest asker said it needed it for: text a model wrote, show it escaped" }
+        refused_reason: { type: [string, "null"] }
+        decided_by: { type: [string, "null"] }
+        first_asked: { type: string }
+        last_asked: { type: string }
+        pending_request_id: { type: [string, "null"], description: "the human request to answer while `status` is `pending`" }
+        proposed_version: { type: [integer, "null"], description: "the version proposed for it, once a person added it to the agent" }
+        can_propose: { type: boolean, description: "whether *Add it to the agent* applies: granted, no version carries it yet, not a scope" }
+    CapabilitiesAsked:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/CapabilityAsked" } }
+    CapabilityProposal:
+      type: object
+      required: [kind, name]
+      properties:
+        kind: { type: string, enum: [tool, operation, host, scope] }
+        name: { type: string, minLength: 1, maxLength: 300 }
+        base_version: { type: [integer, "null"], minimum: 1, description: "the version the person read; 409 `stale_base` when the latest moved" }
     AgentVersion:
       type: object
       required: [version, spec, checksum]

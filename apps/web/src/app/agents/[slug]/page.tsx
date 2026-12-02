@@ -20,6 +20,7 @@ import {
 } from "@/components/agents/governance";
 import { ForksPanel, SocialBar } from "@/components/agents/social";
 import { AgentAccessCard } from "@/components/agents/access-view";
+import { AskedForCard } from "@/components/agents/asked-for";
 import { AgentComposition } from "@/components/agents/composition";
 import { DefinitionView } from "@/components/agents/definition-view";
 import { AgentDetailsCard } from "@/components/agents/details";
@@ -185,6 +186,7 @@ export default function AgentPage({ params }: { params: Promise<{ slug: string }
             project={search.get("project")}
             version={search.get("version") ? Number(search.get("version")) : undefined}
           />
+          <AskedForCard org={org} slug={slug} canPropose={canEdit(a)} />
           {a.kind === "external" && <Clients org={org} slug={slug} />}
         </>
       )}
