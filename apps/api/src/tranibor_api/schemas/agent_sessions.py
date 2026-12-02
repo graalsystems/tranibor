@@ -95,6 +95,10 @@ class AgentStep(Dto):
     label: str
     url: str | None = None
     state: Literal["started", "done", "failed"] = "done"
+    #: A step that could not read a source because the person has not connected her own account there
+    #: (S63-67): the connector, and the console page that starts the connection. Absent otherwise.
+    connector: str | None = None
+    connect_url: str | None = None
 
 
 class AgentSource(Dto):
