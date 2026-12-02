@@ -105,7 +105,9 @@ describe("AgentComposition", () => {
     expect(standard).toHaveTextContent("Size S, M");
     expect(standard).toHaveTextContent("GPT-5 mini");
     expect(standard).toHaveTextContent("openai/gpt-5-mini");
-    expect(within(standard).getByRole("img", { name: "OpenAI" })).toHaveTextContent("O");
+    const mark = within(standard).getByRole("img", { name: "OpenAI" });
+    expect(mark).toHaveAttribute("data-mark", "openai");
+    expect(mark.querySelector("svg path")).not.toBeNull(); // the bundled mark, not a letter (ADR 0259)
     expect(standard).not.toHaveTextContent("reasoning"); // the gateway never said: nothing is claimed
     const strong = screen.getByTestId("composition-model-platform/deep");
     expect(strong).toHaveTextContent("Size L, XL");
@@ -211,12 +213,12 @@ describe("resolveModel", () => {
 
 describe("providerMark", () => {
   it("gives the usual providers a monogram, keeps an unknown one's own name, and says nothing without a provider", () => {
-    expect(providerMark("openai")).toEqual({ label: "OpenAI", monogram: "O" });
+    expect(providerMark("openai")).toEqual({ label: "OpenAI", monogram: "O", mark: "openai" });
     expect(providerMark("azure")?.label).toBe("Azure OpenAI");
     expect(providerMark("vertex_ai")?.label).toBe("Google");
     expect(providerMark("ollama")?.label).toBe("Ollama");
     expect(providerMark("mistral")?.label).toBe("Mistral AI");
-    expect(providerMark("cohere")).toEqual({ label: "cohere", monogram: "C" });
+    expect(providerMark("cohere")).toEqual({ label: "cohere", monogram: "C", mark: null });
     expect(providerMark("")).toBeNull();
     expect(providerMark(null)).toBeNull();
   });

@@ -310,6 +310,34 @@ Options:
   --help           Show this message and exit.
 ```
 
+## `tranibor agent`
+
+Agents: import one from a repository or a file (ADR 0260)
+
+### `tranibor agent import`
+
+```text
+Usage: tranibor agent import [OPTIONS] {source}
+
+  Preview what a repository or a file holds, then create its declarative
+  agent. A plugin, hosted sources or a script skill keeps its own gate and is
+  listed, not created.
+
+Arguments:
+  source <str>  A github.com or gitlab.com repository URL, or a YAML/JSON
+                file.  [required]
+
+Options:
+  --ref <str>   A branch, a tag or a commit (repository only).  [default:
+                HEAD]
+  --path <str>  A folder of the repository.
+  --item <str>  The item to create, when several can be.
+  --slug <str>  Override the declared slug.
+  --org <str>   The organisation (default: the profile's).
+  --dry-run     Preview only, create nothing.
+  --help        Show this message and exit.
+```
+
 ## `tranibor artifacts`
 
 A work item's artefacts, your inbox and a run's diff: list, download, open, compare.

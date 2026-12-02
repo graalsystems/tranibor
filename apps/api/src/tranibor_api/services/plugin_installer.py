@@ -680,7 +680,7 @@ async def check(
     await _prepare(session, org_id, plugin, settings, replacing=replacing)
 
 
-async def install(
+async def install(  # noqa: PLR0913
     session: AsyncSession,
     org_id: str,
     plugin: Plugin,
@@ -690,6 +690,7 @@ async def install(
     *,
     default: bool = False,
     installed_by: str | _Same | None = _SAME,
+    approval: str | None = None,
 ) -> tuple[OrgPlugin, bool]:
     """Installs `plugin`; `(row, False)` without writing anything when the same content is already
     installed (the start-up reconcile replays it), 409 when another version is. `installed_by` is the
@@ -727,7 +728,8 @@ async def install(
     await plugin_servers.provision(session, org_id, plugin, who, settings)
     await record(session, who, "plugin.install", org_id=org_id, target_type="plugin", target_id=plugin.name,
                  version=plugin.version, source=source, digest=plugin.digest, publisher=meta.get("publisher"),
-                 skipped=details["skipped"], servers=contents.servers)  # fmt: skip
+                 skipped=details["skipped"], servers=contents.servers,
+                 **({"approval": approval} if approval else {}))  # fmt: skip
     return row, True
 
 
@@ -761,6 +763,8 @@ async def upgrade(
     plugin: Plugin,
     settings: Settings,
     principal: Principal,
+    *,
+    approval: str | None = None,
 ) -> tuple[str, list[str]]:
     """Moves `row` to `plugin`; returns the previous version and the agents offered the update."""
     previous = row.version
@@ -846,7 +850,8 @@ async def upgrade(
     await record(session, principal, "plugin.upgrade", org_id=org_id, target_type="plugin",
                  target_id=row.name, previous_version=previous, version=plugin.version,
                  digest=plugin.digest, offered=offered, kept=kept,
-                 servers=contents.servers, knowledge=knowledge)  # fmt: skip
+                 servers=contents.servers, knowledge=knowledge,
+                 **({"approval": approval} if approval else {}))  # fmt: skip
     return previous, offered
 
 

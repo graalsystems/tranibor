@@ -25,6 +25,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from tranibor_contracts import Policy
 from tranibor_contracts.delivery import CeilingDelivery, refuse_former_ceiling
+from tranibor_contracts.permissions import ContentPolicy, Permissions
 from tranibor_contracts.policy import ToolScriptsMode
 
 from .network import covered, outside, validate_pattern
@@ -103,6 +104,15 @@ class CeilingTools(_Strict):
     scripts: ToolScriptsMode | None = None
 
 
+class CeilingGuardrails(_Strict):
+    """What a project may not loosen of the run's own protections (ADR 0257 §6)."""
+
+    #: The loosest `sandbox.prompt_injection` a project may set: `warn` forbids `ignore`, `block` both.
+    prompt_injection: Literal["warn", "block"] | None = None
+    #: `required`: a project may not turn secret masking off.
+    secret_masking: Literal["required"] | None = None
+
+
 class PolicyCeiling(_Strict):
     """The caps an organisation sets on every project policy."""
 
@@ -116,6 +126,12 @@ class PolicyCeiling(_Strict):
     #: The software-delivery plugin's section (ADR 0181, S83-13), marked `x-plugin` in the REST contract:
     #: it caps the policy's `delivery` section, field by field (`_section_excesses`).
     delivery: CeilingDelivery = Field(default_factory=CeilingDelivery)
+    #: Rules the organisation writes once for every project and agent (ADR 0257 §4): a level only tightens.
+    permissions: Permissions | None = None
+    #: Content floors every project and agent version may only raise (ADR 0257 §7).
+    content: ContentPolicy | None = None
+    #: Keys that forbid a project to loosen the injection block and secret masking (ADR 0257 §6).
+    guardrails: CeilingGuardrails = Field(default_factory=CeilingGuardrails)
 
     @model_validator(mode="before")
     @classmethod
@@ -393,7 +409,49 @@ def _tools_excesses(policy: Policy, ceiling: PolicyCeiling) -> Iterator[Excess]:
             yield Excess(f"tools.per_role.{role}.scripts", "offer", "off", _scripts_off(role), refused)
 
 
+_INJECTION_STRICTNESS = {"ignore": 0, "warn": 1, "block": 2}
+
+
+def _set_sandbox(name: str, value: bool | str) -> Callable[[Policy], None]:
+    def lower(p: Policy) -> None:
+        setattr(p.sandbox, name, value)
+
+    return lower
+
+
+def _guardrail_excesses(policy: Policy, ceiling: PolicyCeiling) -> Iterator[Excess]:
+    """A project may not loosen the injection block or turn secret masking off, under the keys that say so
+    (ADR 0257 §6). The injection mode is compared as applied (its default is `warn`); masking is compared as
+    written, because its default is off: a policy that says nothing is brought to `required` where it runs."""
+    floor = ceiling.guardrails.prompt_injection
+    if (
+        floor is not None
+        and _INJECTION_STRICTNESS[policy.sandbox.prompt_injection] < _INJECTION_STRICTNESS[floor]
+    ):
+        yield Excess(
+            "sandbox.prompt_injection",
+            policy.sandbox.prompt_injection,
+            floor,
+            _set_sandbox("prompt_injection", floor),
+            f"`{policy.sandbox.prompt_injection}` is refused, the organisation's floor is `{floor}`",
+        )
+    masking_required = ceiling.guardrails.secret_masking is not None
+    written_off = (
+        "llm_security_analyzer" in policy.sandbox.model_fields_set
+        and not policy.sandbox.llm_security_analyzer
+    )
+    if masking_required and written_off:
+        yield Excess(
+            "sandbox.llm_security_analyzer",
+            "false",
+            "true",
+            _set_sandbox("llm_security_analyzer", True),
+            "`false` is refused, the organisation requires secret masking",
+        )
+
+
 def _excesses(policy: Policy, ceiling: PolicyCeiling) -> Iterator[Excess]:
+    yield from _guardrail_excesses(policy, ceiling)
     yield from _budget_excesses(policy, ceiling)
     yield from _other_excesses(policy, ceiling)
     yield from _network_excesses(policy, ceiling)
