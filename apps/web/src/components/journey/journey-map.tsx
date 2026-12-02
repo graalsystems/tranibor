@@ -576,7 +576,7 @@ function Diagram({
               step={step}
               state={state}
               point={point}
-              width={placement.width / placement.columns}
+              width={placement.pitch}
               chosen={selected === step.id}
               onSelect={() => onSelect(step.id)}
               structural={structural}
@@ -771,6 +771,9 @@ export function roundOf(step: Step, state: StepState): string | null {
   return `round ${state.rounds}${sur}`;
 }
 
+/** The space kept between two neighbouring cards. */
+const CARD_GAP = 10;
+
 function StepButton({
   step,
   state,
@@ -830,9 +833,9 @@ function StepButton({
         flow === "reads" && "outline-2 outline-dashed outline-offset-2 outline-line-strong",
       )}
       style={{
-        left: point.x - (width - 8) / 2,
+        left: point.x - (width - CARD_GAP) / 2,
         top: point.y + RADIUS + 6,
-        width: width - 8,
+        width: width - CARD_GAP,
         borderTopColor: KIND_STROKE[step.kind],
       }}
     >
@@ -914,7 +917,7 @@ function StepFacts({ step }: { step: Step }) {
       {(step.kind === "agent" || step.kind === "decision") && facts.model && (
         <span className="flex max-w-full items-center gap-1 text-ink" title={facts.model}>
           <StepMark model={facts.model} provider={facts.provider} />
-          <span data-testid={`model-${step.id}`} className="min-w-0 truncate font-mono">
+          <span data-testid={`model-${step.id}`} className="min-w-0 truncate">
             {shortModel(facts.model)}
           </span>
         </span>

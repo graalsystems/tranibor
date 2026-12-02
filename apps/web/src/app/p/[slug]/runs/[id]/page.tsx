@@ -115,10 +115,10 @@ export default function RunPage({ params }: { params: Promise<{ slug: string; id
           <p className="font-mono text-xs text-ink-muted" data-verbatim>
             {run.data.backend} · {run.data.model} · executor {run.data.executor_kind ?? "—"}
           </p>
-          {run.data.configured_effort && (
+          {(run.data.effort ?? run.data.configured_effort) && (
             <EffortGauge
-              effort={run.data.configured_effort}
-              label="configured effort"
+              effort={(run.data.effort ?? run.data.configured_effort)!}
+              label={run.data.effort ? "effort" : "configured effort"}
               testId="run-effort"
               className="mt-1 text-xs"
             />
