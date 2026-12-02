@@ -6,6 +6,7 @@
  * Salvaged from `scopeOfPath` of #2456.
  */
 import type { ConversationScope, ConversationSummary } from "@tranibor/contracts/api";
+import { qualify } from "./api";
 
 export type Focus =
   | { kind: "organisation" }
@@ -43,12 +44,20 @@ export function focusKey(focus: Focus): string {
 
 /** The body of `POST /me/conversations` for this focus. */
 export function aboutOf(focus: Focus): ConversationScope {
-  return focus.kind === "organisation" ? { kind: "organisation" } : { kind: focus.kind, ref: focus.ref };
+  return focus.kind === "organisation" ? { kind: "organisation" } : { kind: focus.kind, ref: refOf(focus) };
+}
+
+/**
+ * A project is named to the API as `org:slug`: a bare slug present in two of the person's organisations
+ * is refused as ambiguous (404). A ticket key is already unique within its project's route.
+ */
+function refOf(focus: Exclude<Focus, { kind: "organisation" }>): string {
+  return focus.kind === "project" ? qualify(focus.ref) : focus.ref;
 }
 
 /** The query of `GET /me/conversations` for the discussions about this focus. */
 export function listFilterOf(focus: Focus): { scope_kind: "project" | "work_item"; scope_ref: string } | null {
-  return focus.kind === "organisation" ? null : { scope_kind: focus.kind, scope_ref: focus.ref };
+  return focus.kind === "organisation" ? null : { scope_kind: focus.kind, scope_ref: refOf(focus) };
 }
 
 /** What a discussion says it is about, in the console's terms (its ref is an id, never a name). */

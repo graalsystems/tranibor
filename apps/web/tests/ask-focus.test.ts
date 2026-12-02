@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from "vitest";
+import { setCurrentOrg } from "@/lib/api";
 import { aboutOf, EVERYTHING, focusKey, focusOfConversation, focusOfPath, isAbout, listFilterOf, projectOfTicketPath } from "@/lib/ask-focus";
 
 describe("the focus of a page", () => {
@@ -21,7 +22,6 @@ describe("the focus of a page", () => {
 
   it("builds the body and the query the API takes", () => {
     expect(aboutOf(EVERYTHING)).toEqual({ kind: "organisation" });
-    expect(aboutOf({ kind: "project", ref: "rec" })).toEqual({ kind: "project", ref: "rec" });
     expect(listFilterOf(EVERYTHING)).toBeNull();
     expect(listFilterOf({ kind: "work_item", ref: "w1" })).toEqual({ scope_kind: "work_item", scope_ref: "w1" });
     expect(focusKey({ kind: "project", ref: "rec" })).toBe("project:rec");
@@ -44,5 +44,15 @@ describe("what a discussion is about", () => {
     expect(focusOfConversation({ scope_kind: "work_item", scope_ref: "w1" })).toEqual({ kind: "work_item", ref: "w1" });
     expect(focusOfConversation({ scope_kind: "organisation" })).toEqual(EVERYTHING);
     expect(focusOfConversation(undefined)).toEqual(EVERYTHING);
+  });
+});
+
+describe("a project is named to the API with its organisation", () => {
+  it("sends org:slug in both the POST body and the GET query, a bare slug being ambiguous across organisations", () => {
+    setCurrentOrg("northwind");
+    expect(aboutOf({ kind: "project", ref: "rec" })).toEqual({ kind: "project", ref: "northwind:rec" });
+    expect(listFilterOf({ kind: "project", ref: "rec" })).toEqual({ scope_kind: "project", scope_ref: "northwind:rec" });
+    expect(aboutOf({ kind: "project", ref: "other:rec" })).toEqual({ kind: "project", ref: "other:rec" });
+    expect(aboutOf({ kind: "work_item", ref: "REC-12" })).toEqual({ kind: "work_item", ref: "REC-12" });
   });
 });
