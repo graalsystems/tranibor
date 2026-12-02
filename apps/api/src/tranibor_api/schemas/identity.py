@@ -156,6 +156,10 @@ class BrowserSessionPage(Dto):
     meta: PageMeta
 
 
+#: The languages the console's catalogue holds (ADR 0241).
+ConsoleLanguage = Literal["en", "fr"]
+
+
 class OrgDto(Dto):
     slug: str
     name: str
@@ -179,6 +183,9 @@ class OrgDto(Dto):
     #: Who a discussion may propose to start a workflow for (S63-60, ADR 0158 amended): `person` (the
     #: default) lets it propose any workflow its person may start; `bound` only through a bound need.
     start_workflows: StartWorkflows = "person"
+    #: The language its console speaks to a person who chose none (ADR 0241): `en` or `fr`; `None`
+    #: follows each person's browser. A person's own choice always wins.
+    language: ConsoleLanguage | None = None
 
 
 class OrgPage(Dto):
@@ -209,6 +216,9 @@ class OrgUpdate(Dto):
     #: Absent: unchanged. `person` or `bound`: the organisation's choice. `null`: back to the default
     #: (`person`), like `tool_scripts`.
     start_workflows: StartWorkflows | None = None
+    #: Absent: unchanged. `en` or `fr`: the console's language for a person who chose none (ADR 0241).
+    #: `null`: back to each person's browser, like `tool_scripts`.
+    language: ConsoleLanguage | None = None
 
 
 class OAuthClientDto(Dto):

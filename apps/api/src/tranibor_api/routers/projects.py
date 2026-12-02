@@ -158,6 +158,10 @@ async def create_org(body: OrgCreate, session: Db, principal: Me) -> OrgDto:
     return OrgDto(slug=org.slug, name=org.name, role=Role.ORG_ADMIN, **_display_fields(org))
 
 
+#: Where an organisation keeps its console's language (ADR 0241), in `organizations.settings`.
+LANGUAGE_SETTING = "language"
+
+
 def moneta(organisation: Organization) -> str:
     """The organisation's currency (S29-03, ADR 0214): its `currency` setting, EUR when it has none."""
     return read_display_currency(organisation.settings).code
@@ -166,7 +170,13 @@ def moneta(organisation: Organization) -> str:
 def _display_fields(organisation: Organization) -> dict[str, Any]:
     """The organisation's display currency and, for a non-ledger one, the rate it declared (ADR 0214)."""
     display = read_display_currency(organisation.settings)
-    return {"currency": display.code, "fx_rate": display.rate, "fx_rate_set_on": display.set_on}
+    language = (organisation.settings or {}).get(LANGUAGE_SETTING)
+    return {
+        "currency": display.code,
+        "fx_rate": display.rate,
+        "fx_rate_set_on": display.set_on,
+        "language": language if language in ("en", "fr") else None,
+    }
 
 
 def _display_currency_change(settings: dict[str, Any] | None, body: OrgUpdate) -> dict[str, Any]:
@@ -207,6 +217,7 @@ def _audited(organisation: Organization) -> dict[str, Any]:
         "tool_scripts": org_tool_scripts(organisation.settings),
         "complete_agents": "required" if org_requires_complete(organisation.settings) else None,
         "start_workflows": start_workflows_of(organisation.settings),
+        "language": (organisation.settings or {}).get(LANGUAGE_SETTING),
     }
 
 
@@ -301,6 +312,7 @@ async def update_org(org: str, body: OrgUpdate, session: Db, principal: Me) -> O
         ("tool_scripts", TOOL_SCRIPTS_SETTING),
         ("complete_agents", COMPLETE_AGENTS_SETTING),
         ("start_workflows", START_WORKFLOWS_SETTING),
+        ("language", LANGUAGE_SETTING),
     ):
         if field in body.model_fields_set:
             settings = {k: v for k, v in (organisation.settings or {}).items() if k != key}
