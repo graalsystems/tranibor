@@ -71,10 +71,10 @@ describe("a source that was not read because the account is not connected", () =
   it("says it in French, step and card, when the locale is French", () => {
     window.localStorage.setItem(LOCALE_KEY, "fr");
     wrap(<AskThread id="c1" conversation={unread as never} />);
-    expect(screen.getByText("Connectez votre compte Jira")).toBeInTheDocument();
+    expect(screen.getByText("Connectez votre compte Jira")).toBeInTheDocument(); // lang: fr-ok
     expect(screen.getByRole("link", { name: "Connecter Jira" })).toBeInTheDocument();
     fireEvent.click(screen.getByText("Lu", { exact: false }));
-    expect(screen.getByText("Lecture de Jira impossible : votre compte n'est pas connecté")).toBeInTheDocument();
+    expect(screen.getByText("Lecture de Jira impossible : votre compte n'est pas connecté")).toBeInTheDocument(); // lang: fr-ok
   });
 
   it("shows no card for an answer whose steps all worked", () => {
