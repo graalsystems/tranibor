@@ -79,8 +79,8 @@ export function Sidebar() {
           </Link>
           <Link
             href="/agents/new"
-            aria-label="New agent"
-            title="New agent"
+            aria-label="Create an agent"
+            title="Create an agent"
             className="grid size-7 shrink-0 place-items-center rounded-lg border border-line bg-surface-muted text-ink-muted no-underline hover:text-ink rail:hidden"
           >
             <Plus aria-hidden className="size-4" strokeWidth={1.75} />
