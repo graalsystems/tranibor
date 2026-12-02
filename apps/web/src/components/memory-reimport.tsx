@@ -5,6 +5,7 @@ import { useState } from "react";
 import { ConfirmedGesture } from "@/components/confirmed-gesture";
 import { api } from "@/lib/api";
 import { shortDate } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 
 /**
  * Re-import the project memory (S47-17): the project's memory ingestion reads its sources again now,
@@ -13,21 +14,24 @@ import { shortDate } from "@/lib/format";
  * ingestion runs. The page shows it only to those who may write the project's memory.
  */
 export function MemoryReimport({ slug }: { slug: string }) {
+  const { t } = useMessages();
   const [scheduledAt, setScheduledAt] = useState<string | null>(null);
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <ConfirmedGesture
-        question="Re-import the project memory? Its ingestion reads the project's sources again now rather than at its next cycle; what it learns arrives in the memory as it runs."
-        confirmer="Re-import"
+        question={t("partsB.memoryReimport.question")}
+        confirmer={t("partsB.memoryReimport.confirm")}
         ton="accent"
         action={() => api.reimportMemory(slug)}
         onDone={() => setScheduledAt(new Date().toISOString())}
       >
-        Re-import the project memory
+        {t("partsB.memoryReimport.gesture")}
       </ConfirmedGesture>
       {scheduledAt && (
         <p role="status" className="text-xs text-ink-muted">
-          Re-import scheduled {shortDate(scheduledAt)}. New facts appear in the search as the ingestion reads them.
+          {t("partsB.memoryReimport.scheduled", {
+            when: shortDate(scheduledAt),
+          })}
         </p>
       )}
     </div>

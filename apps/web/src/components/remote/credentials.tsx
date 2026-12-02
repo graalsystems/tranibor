@@ -1,33 +1,73 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useState } from "react";
 import { ConfirmedGesture } from "@/components/confirmed-gesture";
-import { Alert, Badge, Button, Card, Empty, ErrorNote, ReadState, Field, Input, Select, Table, TBody, TD, TH, THead, TR } from "@/components/ui";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Empty,
+  ErrorNote,
+  ReadState,
+  Field,
+  Input,
+  Select,
+  Table,
+  TBody,
+  TD,
+  TH,
+  THead,
+  TR,
+} from "@/components/ui";
 import { api } from "@/lib/api";
 import { relative } from "@/lib/format";
+import { useMessages, type MessageKey } from "@/lib/i18n";
+import { english, type Translate } from "@/components/agents/registry";
 import type { RemoteCredential, RemoteCredentialCreate } from "@/lib/types";
 
-export const CREDENTIAL_TYPES: Record<RemoteCredential["type"], string> = {
-  oauth2_authorization_code: "OAuth (a person authorises)",
-  bearer: "Bearer token",
-  none: "None",
+/** The name of each kind of credential, a key of the catalogue (ADR 0241): translated where it is shown. */
+export const CREDENTIAL_TYPES: Record<RemoteCredential["type"], MessageKey> = {
+  oauth2_authorization_code: "agents.credentials.type.oauth",
+  bearer: "agents.credentials.type.bearer",
+  none: "agents.credentials.type.none",
 };
 
-const STATUS_TONE = { connected: "ok", pending: "waiting", error: "danger", revoked: "neutral" } as const;
+const STATUS_TONE = {
+  connected: "ok",
+  pending: "waiting",
+  error: "danger",
+  revoked: "neutral",
+} as const;
+const STATUS_WORD: Record<RemoteCredential["status"], MessageKey> = {
+  connected: "agents.credentials.status.connected",
+  pending: "agents.credentials.status.pending",
+  error: "agents.credentials.status.error",
+  revoked: "agents.credentials.status.revoked",
+};
 
 /** What a person reads of a status; `pending` is the one that asks for a gesture. */
-export function statusLine(credential: RemoteCredential): string {
+export function statusLine(
+  credential: RemoteCredential,
+  t: Translate = english,
+): string {
   switch (credential.status) {
     case "pending":
-      return "Registered, not yet authorised";
+      return t("agents.credentials.pending");
     case "connected":
-      return credential.authorised_as ? `Acts as ${credential.authorised_as}` : "Connected";
+      return credential.authorised_as
+        ? t("agents.mcpClients.actsAs", { name: credential.authorised_as })
+        : t("agents.catalogue.connected");
     case "error":
-      return credential.last_error ?? "The last refresh failed";
+      return credential.last_error ?? t("agents.credentials.refreshFailed");
     default:
-      return "Revoked";
+      return t("agents.credentials.revoked");
   }
 }
 
@@ -46,51 +86,66 @@ export function RemoteCredentials({
   connected?: string | null;
   navigate?: (url: string) => void;
 }) {
+  const { t } = useMessages();
   const client = useQueryClient();
   const credentials = useInfiniteQuery({
     queryKey: ["remote-credentials", org],
-    queryFn: ({ pageParam }) => api.remoteCredentials(org, { cursor: pageParam, limit: 50 }),
+    queryFn: ({ pageParam }) =>
+      api.remoteCredentials(org, { cursor: pageParam, limit: 50 }),
     initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => (last.meta.has_more ? (last.meta.next_cursor ?? undefined) : undefined),
+    getNextPageParam: (last) =>
+      last.meta.has_more ? (last.meta.next_cursor ?? undefined) : undefined,
   });
   const rows = credentials.data?.pages.flatMap((page) => page.items) ?? [];
   const [error, setError] = useState<string | null>(null);
-  const refresh = () => client.invalidateQueries({ queryKey: ["remote-credentials", org] });
+  const refresh = () =>
+    client.invalidateQueries({ queryKey: ["remote-credentials", org] });
 
   const authorize = useMutation({
     mutationFn: (name: string) => api.authorizeRemoteCredential(org, name),
     onSuccess: (authorization) => navigate(authorization.redirect_url),
-    onError: (cause) => setError(cause instanceof Error ? cause.message : "refused"),
+    onError: (cause) =>
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : t("agents.common.refusedLower"),
+      ),
   });
 
   return (
     <div className="space-y-4">
       {connected && (
         <div data-testid="connected-note">
-          <Alert tone="ok" title="Connected">
-            The credential <span className="font-mono">{connected}</span> is authorised. Its refresh token is sealed and is not shown.
+          <Alert tone="ok" title={t("agents.catalogue.connected")}>
+            {t("agents.credentials.theCredential")}{" "}
+            <span className="font-mono">{connected}</span>{" "}
+            {t("agents.credentials.isAuthorised")}
           </Alert>
         </div>
       )}
-      <Card title="Remote agent credentials">
+      <Card title={t("agents.credentials.title")}>
         <p className="mb-3 max-w-3xl text-xs text-ink-muted">
-          A remote agent runs elsewhere and acts with the rights of whoever authorised its credential. Use a dedicated account with only the
-          access the agent should have.
+          {t("agents.credentials.intro")}
         </p>
         <ReadState lecture={credentials} quoi="the remote credentials" />
         {credentials.data && rows.length === 0 && (
-          <Empty title="No credential yet">Add one below, then register the agent from Agents, New, Remote agent.</Empty>
+          <Empty title={t("agents.credentials.none")}>
+            {t("agents.credentials.noneBody")}
+          </Empty>
         )}
         {rows.length > 0 && (
-          <Table aria-label="Remote credentials" data-testid="remote-credentials">
+          <Table
+            aria-label={t("agents.credentials.tableLabel")}
+            data-testid="remote-credentials"
+          >
             <THead>
               <TR>
-                <TH>Name</TH>
-                <TH>Type</TH>
-                <TH>Status</TH>
-                <TH>Host</TH>
-                <TH>Refreshed</TH>
-                <TH align="right">Actions</TH>
+                <TH>{t("agents.common.name")}</TH>
+                <TH>{t("agents.credentials.type")}</TH>
+                <TH>{t("agents.page.status")}</TH>
+                <TH>{t("agents.credentials.host")}</TH>
+                <TH>{t("agents.credentials.refreshed")}</TH>
+                <TH align="right">{t("agents.common.actions")}</TH>
               </TR>
             </THead>
             <TBody>
@@ -99,39 +154,63 @@ export function RemoteCredentials({
                   <TD className="font-mono text-xs" data-verbatim>
                     {credential.name}
                   </TD>
-                  <TD className="text-xs">{CREDENTIAL_TYPES[credential.type]}</TD>
+                  <TD className="text-xs">
+                    {t(CREDENTIAL_TYPES[credential.type])}
+                  </TD>
                   <TD>
-                    <Badge tone={STATUS_TONE[credential.status]}>{credential.status}</Badge>
-                    <p className="mt-1 text-xs text-ink-muted" data-testid={`status-${credential.name}`}>
-                      {statusLine(credential)}
+                    <Badge tone={STATUS_TONE[credential.status]}>
+                      {t(STATUS_WORD[credential.status])}
+                    </Badge>
+                    <p
+                      className="mt-1 text-xs text-ink-muted"
+                      data-testid={`status-${credential.name}`}
+                    >
+                      {statusLine(credential, t)}
                     </p>
                   </TD>
-                  <TD className="font-mono text-xs">{credential.host ?? "—"}</TD>
-                  <TD className="text-xs">{credential.last_refresh_at ? relative(credential.last_refresh_at) : "never"}</TD>
+                  <TD className="font-mono text-xs">
+                    {credential.host ?? "—"}
+                  </TD>
+                  <TD className="text-xs">
+                    {credential.last_refresh_at
+                      ? relative(credential.last_refresh_at)
+                      : t("agents.credentials.never")}
+                  </TD>
                   <TD align="right">
                     <span className="inline-flex flex-wrap items-start justify-end gap-2">
-                      {credential.type === "oauth2_authorization_code" && credential.status !== "revoked" && (
-                        <Button
-                          size="sm"
-                          tone={credential.status === "connected" ? "default" : "primary"}
-                          disabled={authorize.isPending}
-                          onClick={() => {
-                            setError(null);
-                            authorize.mutate(credential.name);
-                          }}
-                        >
-                          {credential.status === "connected" ? "Reconnect" : "Connect"}
-                        </Button>
-                      )}
+                      {credential.type === "oauth2_authorization_code" &&
+                        credential.status !== "revoked" && (
+                          <Button
+                            size="sm"
+                            tone={
+                              credential.status === "connected"
+                                ? "default"
+                                : "primary"
+                            }
+                            disabled={authorize.isPending}
+                            onClick={() => {
+                              setError(null);
+                              authorize.mutate(credential.name);
+                            }}
+                          >
+                            {credential.status === "connected"
+                              ? t("agents.credentials.reconnect")
+                              : t("agents.catalogue.connect")}
+                          </Button>
+                        )}
                       {credential.status !== "revoked" && (
                         <ConfirmedGesture
                           ton="danger"
-                          question={`Revoke ${credential.name}? Its sealed secrets are deleted and no run can use it again. Agents that name it stop until another credential is set.`}
-                          confirmer="Revoke the credential"
-                          action={() => api.revokeRemoteCredential(org, credential.name)}
+                          question={t("agents.credentials.revokeQuestion", {
+                            name: credential.name,
+                          })}
+                          confirmer={t("agents.credentials.revokeConfirm")}
+                          action={() =>
+                            api.revokeRemoteCredential(org, credential.name)
+                          }
                           onDone={() => void refresh()}
                         >
-                          Revoke
+                          {t("agents.credentials.revoke")}
                         </ConfirmedGesture>
                       )}
                     </span>
@@ -143,8 +222,12 @@ export function RemoteCredentials({
         )}
         {credentials.hasNextPage && (
           <div className="mt-3">
-            <Button size="sm" onClick={() => void credentials.fetchNextPage()} disabled={credentials.isFetchingNextPage}>
-              More
+            <Button
+              size="sm"
+              onClick={() => void credentials.fetchNextPage()}
+              disabled={credentials.isFetchingNextPage}
+            >
+              {t("agents.common.more")}
             </Button>
           </div>
         )}
@@ -156,13 +239,17 @@ export function RemoteCredentials({
 }
 
 function AddCredential({ org, onAdded }: { org: string; onAdded: () => void }) {
+  const { t } = useMessages();
   const [name, setName] = useState("");
-  const [type, setType] = useState<RemoteCredential["type"]>("oauth2_authorization_code");
+  const [type, setType] = useState<RemoteCredential["type"]>(
+    "oauth2_authorization_code",
+  );
   const [cardUrl, setCardUrl] = useState("");
   const [token, setToken] = useState("");
   const [error, setError] = useState<string | null>(null);
   const create = useMutation({
-    mutationFn: (body: RemoteCredentialCreate) => api.createRemoteCredential(org, body),
+    mutationFn: (body: RemoteCredentialCreate) =>
+      api.createRemoteCredential(org, body),
     onSuccess: () => {
       setName("");
       setCardUrl("");
@@ -170,13 +257,22 @@ function AddCredential({ org, onAdded }: { org: string; onAdded: () => void }) {
       setError(null);
       onAdded();
     },
-    onError: (cause) => setError(cause instanceof Error ? cause.message : "refused"),
+    onError: (cause) =>
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : t("agents.common.refusedLower"),
+      ),
   });
   const valid =
     /^[a-z][a-z0-9-]{1,62}$/.test(name) &&
-    (type === "oauth2_authorization_code" ? /^https:\/\//.test(cardUrl) : type === "bearer" ? token.length > 0 : true);
+    (type === "oauth2_authorization_code"
+      ? /^https:\/\//.test(cardUrl)
+      : type === "bearer"
+        ? token.length > 0
+        : true);
   return (
-    <Card title="Add a credential">
+    <Card title={t("agents.credentials.add")}>
       <form
         className="grid max-w-3xl gap-3"
         onSubmit={(event) => {
@@ -190,15 +286,31 @@ function AddCredential({ org, onAdded }: { org: string; onAdded: () => void }) {
           });
         }}
       >
-        <Field label="Name" hint="Lowercase letters, digits and dashes, e.g. atlassian-rovo">
-          {(props) => <Input {...props} value={name} onChange={(e) => setName(e.target.value)} placeholder="atlassian-rovo" />}
-        </Field>
-        <Field label="Type">
+        <Field
+          label={t("agents.common.name")}
+          hint={t("agents.credentials.nameHint")}
+        >
           {(props) => (
-            <Select {...props} value={type} onChange={(e) => setType(e.target.value as RemoteCredential["type"])}>
+            <Input
+              {...props}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="atlassian-rovo"
+            />
+          )}
+        </Field>
+        <Field label={t("agents.credentials.type")}>
+          {(props) => (
+            <Select
+              {...props}
+              value={type}
+              onChange={(e) =>
+                setType(e.target.value as RemoteCredential["type"])
+              }
+            >
               {Object.entries(CREDENTIAL_TYPES).map(([value, label]) => (
                 <option key={value} value={value}>
-                  {label}
+                  {t(label)}
                 </option>
               ))}
             </Select>
@@ -206,8 +318,8 @@ function AddCredential({ org, onAdded }: { org: string; onAdded: () => void }) {
         </Field>
         {type === "oauth2_authorization_code" && (
           <Field
-            label="Agent card URL"
-            hint="Tranibor registers itself at the registration endpoint the card advertises, then you connect it."
+            label={t("agents.credentials.cardUrl")}
+            hint={t("agents.credentials.cardUrlHint")}
           >
             {(props) => (
               <Input
@@ -220,15 +332,30 @@ function AddCredential({ org, onAdded }: { org: string; onAdded: () => void }) {
           </Field>
         )}
         {type === "bearer" && (
-          <Field label="Token" hint="Typed once, sealed in the secret store, never shown again.">
+          <Field
+            label={t("agents.credentials.token")}
+            hint={t("agents.credentials.tokenHint")}
+          >
             {(props) => (
-              <Input {...props} type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} />
+              <Input
+                {...props}
+                type="password"
+                autoComplete="off"
+                value={token}
+                onChange={(e) => setToken(e.target.value)}
+              />
             )}
           </Field>
         )}
         <div className="flex items-center gap-3">
-          <Button type="submit" tone="primary" disabled={!valid || create.isPending}>
-            {create.isPending ? "Adding…" : "Add the credential"}
+          <Button
+            type="submit"
+            tone="primary"
+            disabled={!valid || create.isPending}
+          >
+            {create.isPending
+              ? t("agents.credentials.adding")
+              : t("agents.credentials.addIt")}
           </Button>
           {error && <ErrorNote>{error}</ErrorNote>}
         </div>

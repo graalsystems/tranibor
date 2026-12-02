@@ -3,7 +3,14 @@
 
 import { useParams } from "next/navigation";
 import { useState } from "react";
-import { Button, Card, Empty, ErrorNote, EngineSentence, StateBadge } from "@/components/ui";
+import {
+  Button,
+  Card,
+  Empty,
+  ErrorNote,
+  EngineSentence,
+  StateBadge,
+} from "@/components/ui";
 import { useDraft } from "@/components/workflows/draft";
 import { StepForm, TransitionPanel } from "@/components/workflows/panels";
 import { StepDetails } from "@/components/workflows/step-details";
@@ -12,6 +19,7 @@ import { workflowThresholds } from "@/components/workflows/decision-calibration"
 import { UnreadableText } from "@/components/workflows/unreadable-text";
 import { useAgentResolution } from "@/components/workflows/use-agent-resolution";
 import { timingOfStep } from "@/components/workflows/timing";
+import { useMessages } from "@/lib/i18n";
 
 /**
  * The steps of a workflow (S16-08; the default view until S55-06, now one tab after the graph): each
@@ -20,6 +28,7 @@ import { timingOfStep } from "@/components/workflows/timing";
  */
 export default function StepsPage() {
   const draft = useDraft();
+  const { t } = useMessages();
   const { slug, name } = useParams<{ slug: string; name: string }>();
   const resolutions = useAgentResolution(slug, draft.process);
   const [opened, setOpened] = useState<string | null>(null);
@@ -29,14 +38,23 @@ export default function StepsPage() {
   const steps = draft.process;
   const actorNames = Object.keys(draft.definition.data?.json?.actors ?? {});
   const definitions = draft.definition.data?.json?.actors as
-    | Record<string, { type?: string; group?: string; role?: string; agent?: string }>
+    | Record<
+        string,
+        { type?: string; group?: string; role?: string; agent?: string }
+      >
     | undefined;
   const byId = new Map((steps ?? []).map((e) => [e.id, e]));
-  if (!steps) return <Empty>Reading the workflow…</Empty>;
+  if (!steps) return <Empty>{t("project.steps.reading")}</Empty>;
   const addStep = (
-    <Card title="Add a step">
+    <Card title={t("project.steps.add")}>
       <StepForm
-        states={(draft.graph?.nodes ?? []) as { id: string; display: string; terminal?: boolean }[]}
+        states={
+          (draft.graph?.nodes ?? []) as {
+            id: string;
+            display: string;
+            terminal?: boolean;
+          }[]
+        }
         actors={actorNames}
       />
     </Card>
@@ -44,37 +62,60 @@ export default function StepsPage() {
   if (steps.length === 0)
     return (
       <div className="space-y-3">
-        <Empty title="No transition">This workflow has no step yet.</Empty>
+        <Empty title={t("project.steps.noTransition")}>
+          {t("project.steps.noStep")}
+        </Empty>
         {addStep}
       </div>
     );
   return (
     <div className="space-y-3">
       {draft.graphStale && <UnreadableText />}
-      <ol className={draft.graphStale ? "space-y-3 opacity-60" : "space-y-3"} aria-label="Steps of the process">
+      <ol
+        className={draft.graphStale ? "space-y-3 opacity-60" : "space-y-3"}
+        aria-label={t("project.steps.label")}
+      >
         {steps.map((step, index) => (
           <li key={step.id}>
             <Card>
-              <div className="space-y-3" data-testid={`process-step-${step.id}`}>
+              <div
+                className="space-y-3"
+                data-testid={`process-step-${step.id}`}
+              >
                 <div className="flex items-start gap-2">
                   <p className="min-w-0 flex-1 break-words text-sm">
                     <span className="mr-2 text-ink-muted">{index + 1}.</span>
                     <EngineSentence text={step.sentence} />
                   </p>
-                  <Button size="sm" onClick={() => setOpened(opened === step.id ? null : step.id)}>
-                    {opened === step.id ? "Close" : `Edit ${step.id}`}
+                  <Button
+                    size="sm"
+                    onClick={() =>
+                      setOpened(opened === step.id ? null : step.id)
+                    }
+                  >
+                    {opened === step.id
+                      ? t("project.steps.close")
+                      : t("project.steps.edit", { id: step.id })}
                   </Button>
                 </div>
                 <StepDetails
                   step={step}
-                  resolution={step.agent ? resolutions.get(step.agent) : undefined}
+                  resolution={
+                    step.agent ? resolutions.get(step.agent) : undefined
+                  }
                   flow={draft.graph?.artifacts}
                   stepsById={byId}
                   decision={decisionActorOf(draft.document, step.actor)}
-                  calibration={{ project: slug, workflow: name, thresholds: workflowThresholds(draft.document, step.to) }}
+                  calibration={{
+                    project: slug,
+                    workflow: name,
+                    thresholds: workflowThresholds(draft.document, step.to),
+                  }}
                 />
                 <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-xs">
-                  <dt className="text-ink-muted">From → to</dt>
+                  <dt className="text-ink-muted">
+                    {t("project.steps.fromTo")}
+                  </dt>
                   <dd className="flex flex-wrap items-center gap-2">
                     <StateBadge state={step.from} display={step.from_display} />
                     <span aria-hidden>→</span>
@@ -82,7 +123,9 @@ export default function StepsPage() {
                   </dd>
                   {step.gates && step.gates.length > 0 && (
                     <>
-                      <dt className="text-ink-muted">Only if</dt>
+                      <dt className="text-ink-muted">
+                        {t("project.steps.onlyIf")}
+                      </dt>
                       <dd>
                         <ul className="space-y-0.5">
                           {step.gates.map((gate) => (
@@ -97,19 +140,25 @@ export default function StepsPage() {
                   )}
                   {step.on_fail && (
                     <>
-                      <dt className="text-ink-muted">On failure</dt>
+                      <dt className="text-ink-muted">
+                        {t("project.steps.onFailure")}
+                      </dt>
                       <dd>{step.on_fail}</dd>
                     </>
                   )}
                   {step.on_reject && (
                     <>
-                      <dt className="text-ink-muted">On rejection</dt>
+                      <dt className="text-ink-muted">
+                        {t("project.steps.onRejection")}
+                      </dt>
                       <dd>{step.on_reject}</dd>
                     </>
                   )}
                   {step.timeout_hours && (
                     <>
-                      <dt className="text-ink-muted">At most</dt>
+                      <dt className="text-ink-muted">
+                        {t("project.steps.atMost")}
+                      </dt>
                       <dd>{step.timeout_hours} h</dd>
                     </>
                   )}
@@ -122,18 +171,27 @@ export default function StepsPage() {
                       to: step.to,
                       kind: "nominal",
                       actor: step.actor,
-                      gates: (step.gates ?? []).map((g) => g.name ?? "").filter(Boolean),
+                      gates: (step.gates ?? [])
+                        .map((g) => g.name ?? "")
+                        .filter(Boolean),
                       timeout_hours: step.timeout_hours,
                     }}
                     actors={actorNames}
                     definitions={definitions}
                     gates={step.gates}
-                    timing={timingOfStep(step, {
-                      timeoutHours: step.timeout_hours,
-                      graph: draft.graph,
-                      onTimeout: (draft.definition.data?.json as { defaults?: { on_timeout?: string } } | undefined)
-                        ?.defaults?.on_timeout,
-                    })}
+                    timing={timingOfStep(
+                      step,
+                      {
+                        timeoutHours: step.timeout_hours,
+                        graph: draft.graph,
+                        onTimeout: (
+                          draft.definition.data?.json as
+                            | { defaults?: { on_timeout?: string } }
+                            | undefined
+                        )?.defaults?.on_timeout,
+                      },
+                      t,
+                    )}
                   />
                 )}
               </div>

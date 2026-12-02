@@ -5,15 +5,17 @@
  * be opened, and `catalogue` redirects to the library (S55-04). The API refuses those names too
  * (`services/definitions.py`, `RESERVED_WORKFLOW_NAMES`); the forms say so before it is asked.
  */
+import { tl } from "./i18n";
+
 export const WORKFLOW_NAME_PATTERN = /^[a-z][a-z0-9-]{0,62}$/;
 
 export const RESERVED_WORKFLOW_NAMES: readonly string[] = ["library", "new", "catalogue"];
 
 /** Why a name cannot be given to a new workflow, or `undefined` when it can. */
 export function workflowNameError(name: string): string | undefined {
-  if (!WORKFLOW_NAME_PATTERN.test(name)) return "Lowercase letters, digits and dashes only";
+  if (!WORKFLOW_NAME_PATTERN.test(name)) return tl("lib.workflowName.pattern");
   if (RESERVED_WORKFLOW_NAMES.includes(name)) {
-    return `${name} is reserved: the console has a page at that address — choose another name`;
+    return tl("lib.workflowName.reserved", { name });
   }
   return undefined;
 }

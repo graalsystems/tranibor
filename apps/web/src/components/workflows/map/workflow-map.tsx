@@ -6,6 +6,7 @@ import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { LEGENDE } from "@/components/ui";
 import { toSentenceCase } from "@/lib/format";
 import { cn } from "@/lib/cn";
+import { useMessages } from "@/lib/i18n";
 import type { ProcessStep } from "@/lib/types";
 import {
   type GraphEdge,
@@ -15,13 +16,17 @@ import {
   layoutMap,
   actorKind,
   type Graph,
-  KIND_LABEL,
+  KIND_LABEL_KEY,
   navigation,
   type GraphNode,
   exitsOf,
 } from "./layout";
 
-type Actors = Record<string, { type?: string; group?: string; sla_hours?: number; role?: string } | undefined>;
+type Actors = Record<
+  string,
+  | { type?: string; group?: string; sla_hours?: number; role?: string }
+  | undefined
+>;
 type OnSelect = (kind: "node" | "edge", id: string) => void;
 
 /** Beyond this, a box names the number of gates, not each one: the box stays readable. */
@@ -57,10 +62,20 @@ export function WorkflowMap({
   /** Dropping a state on another (ADR 0112 §4): the caller opens the add-transition form, nothing is written. */
   onDraw?: (from: string, to: string) => void;
 }) {
-  const layout = useMemo(() => layoutMap(graph, initial), [graph, initial]);
-  const nav = useMemo(() => navigation(graph, initial), [graph, initial]);
-  const byId = useMemo(() => new Map((graph.nodes as GraphNode[]).map((n) => [n.id, n])), [graph]);
-  const processSteps = useMemo(() => new Map((process ?? []).map((e) => [e.id, e])), [process]);
+  const { t } = useMessages();
+  const layout = useMemo(
+    () => layoutMap(graph, initial, t),
+    [graph, initial, t],
+  );
+  const nav = useMemo(() => navigation(graph, initial, t), [graph, initial, t]);
+  const byId = useMemo(
+    () => new Map((graph.nodes as GraphNode[]).map((n) => [n.id, n])),
+    [graph],
+  );
+  const processSteps = useMemo(
+    () => new Map((process ?? []).map((e) => [e.id, e])),
+    [process],
+  );
   const [focus, setFocus] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
   const [all, setAll] = useState(false);
@@ -74,11 +89,15 @@ export function WorkflowMap({
   );
 
   function focusState(id: string) {
-    container.current?.querySelector<HTMLElement>(`[data-testid="state-${CSS.escape(id)}"]`)?.focus();
+    container.current
+      ?.querySelector<HTMLElement>(`[data-testid="state-${CSS.escape(id)}"]`)
+      ?.focus();
   }
 
   function onKeyboard(event: KeyboardEvent<HTMLButtonElement>) {
-    const current = (event.target as HTMLElement).closest<HTMLElement>("[data-state-id]")?.dataset.stateId;
+    const current = (event.target as HTMLElement).closest<HTMLElement>(
+      "[data-state-id]",
+    )?.dataset.stateId;
     if (!current) return;
     const target = nav.move(current, event.key);
     if (target === undefined) return;
@@ -86,10 +105,16 @@ export function WorkflowMap({
     if (target) focusState(target);
   }
 
-  const secondaryCount = (graph.edges as GraphEdge[]).filter((a) => a.kind && a.kind !== "nominal" && a.kind !== "default").length;
+  const secondaryCount = (graph.edges as GraphEdge[]).filter(
+    (a) => a.kind && a.kind !== "nominal" && a.kind !== "default",
+  ).length;
   const name = (id: string) => byId.get(id)?.display ?? id;
 
-  const card = (id: string, next?: string, side?: { how: string; id: string }[]) => {
+  const card = (
+    id: string,
+    next?: string,
+    side?: { how: string; id: string }[],
+  ) => {
     const node = byId.get(id);
     if (!node) return null;
     const kind = actorKind(node.lane);
@@ -104,7 +129,10 @@ export function WorkflowMap({
       // Hovering is only a shortcut: the focus of the box's button shows the same exits, with the keyboard.
       // eslint-disable-next-line jsx-a11y/no-static-element-interactions
       <div
-        className={cn("raised border border-l-[3px] border-line px-3 py-2 text-sm", side && "border-dashed")}
+        className={cn(
+          "raised border border-l-[3px] border-line px-3 py-2 text-sm",
+          side && "border-dashed",
+        )}
         data-kind={kind}
         style={{
           borderLeftColor: colour.border,
@@ -119,7 +147,9 @@ export function WorkflowMap({
           data-testid={`state-${id}`}
           data-state-id={id}
           className="block w-full text-left focus-visible:outline-2"
-          aria-describedby={node.terminal ? `${descriptionsId}-state-${id}` : undefined}
+          aria-describedby={
+            node.terminal ? `${descriptionsId}-state-${id}` : undefined
+          }
           onFocus={() => setFocus(id)}
           onKeyDown={onKeyboard}
           onBlur={() => setFocus(null)}
@@ -127,7 +157,8 @@ export function WorkflowMap({
           draggable={!!onDraw && !node.terminal}
           onDragStart={(event) => event.dataTransfer.setData(DRAG_TYPE, id)}
           onDragOver={(event) => {
-            if (onDraw && event.dataTransfer.types.includes(DRAG_TYPE)) event.preventDefault();
+            if (onDraw && event.dataTransfer.types.includes(DRAG_TYPE))
+              event.preventDefault();
           }}
           onDrop={(event) => {
             const from = event.dataTransfer.getData(DRAG_TYPE);
@@ -138,39 +169,83 @@ export function WorkflowMap({
           }}
         >
           <span className="flex items-baseline justify-between gap-2 text-xs">
-            <span className={cn(LEGENDE, "inline-flex items-center gap-1 font-medium")} style={{ color: colour.text }}>
-              {kind === "decision" && <Diamond aria-hidden className="size-3" strokeWidth={2} data-testid={`decision-${id}`} />}
-              {toSentenceCase(KIND_LABEL[kind])}
+            <span
+              className={cn(
+                LEGENDE,
+                "inline-flex items-center gap-1 font-medium",
+              )}
+              style={{ color: colour.text }}
+            >
+              {kind === "decision" && (
+                <Diamond
+                  aria-hidden
+                  className="size-3"
+                  strokeWidth={2}
+                  data-testid={`decision-${id}`}
+                />
+              )}
+              {toSentenceCase(t(KIND_LABEL_KEY[kind]))}
               {main?.actor ? ` · ${main.actor}` : ""}
             </span>
-            {actor?.type === "decision" && actor.role && <span className="text-ink-muted">{actor.role}</span>}
+            {actor?.type === "decision" && actor.role && (
+              <span className="text-ink-muted">{actor.role}</span>
+            )}
             {actor?.group && (
               <span className="text-ink-muted">
                 {actor.group}
-                {actor.sla_hours ? `, within ${actor.sla_hours} h` : ""}
+                {actor.sla_hours
+                  ? t("workflow.mapView.within", { hours: actor.sla_hours })
+                  : ""}
               </span>
             )}
           </span>
-          <span data-title className="mt-0.5 block text-[15px] font-semibold text-ink">
+          <span
+            data-title
+            className="mt-0.5 block text-[15px] font-semibold text-ink"
+          >
             {node.display}
           </span>
           <span className="block font-mono text-xs text-ink-muted">{id}</span>
           {node.terminal && (
             <span id={`${descriptionsId}-state-${id}`} hidden>
-              Terminal state
+              {t("workflow.mapView.terminal")}
             </span>
           )}
         </button>
-        {(processStep?.outputs?.length || gates.length || main?.timeout_hours || rejection) && (
+        {(processStep?.outputs?.length ||
+          gates.length ||
+          main?.timeout_hours ||
+          rejection) && (
           <ul className="mt-1.5 space-y-0.5 text-xs text-ink-muted">
-            {processStep?.outputs && processStep.outputs.length > 0 && <li>Produces {processStep.outputs.join(", ")}</li>}
-            {gates.length > 0 && (
-              <li title={gates.join(", ")}>
-                Only if {gates.length > NAMED_GATES_MAX ? `${gates.length} gates hold` : gates.join(", ")}
+            {processStep?.outputs && processStep.outputs.length > 0 && (
+              <li>
+                {t("workflow.mapView.produces", {
+                  outputs: processStep.outputs.join(", "),
+                })}
               </li>
             )}
-            {main?.timeout_hours ? <li>Times out after {main.timeout_hours} h</li> : null}
-            {rejection && <li>If rejected → {name(rejection.to)}</li>}
+            {gates.length > 0 && (
+              <li title={gates.join(", ")}>
+                {t("workflow.mapView.onlyIf", {
+                  gates:
+                    gates.length > NAMED_GATES_MAX
+                      ? t("workflow.mapView.gatesHold", { count: gates.length })
+                      : gates.join(", "),
+                })}
+              </li>
+            )}
+            {main?.timeout_hours ? (
+              <li>
+                {t("workflow.mapView.timesOut", { hours: main.timeout_hours })}
+              </li>
+            ) : null}
+            {rejection && (
+              <li>
+                {t("workflow.mapView.ifRejected", {
+                  state: name(rejection.to),
+                })}
+              </li>
+            )}
           </ul>
         )}
         {others.length > 0 && (
@@ -183,24 +258,31 @@ export function WorkflowMap({
                 className="border border-line bg-surface px-1.5 py-0.5 font-mono text-[11px] hover:border-line-strong pointer-coarse:min-h-11"
                 onClick={() => a.id && onSelect?.("edge", a.id)}
               >
-                Also → {name(a.to)}
-                {a.actor ? ` (by ${a.actor})` : ""}
+                {t("workflow.mapView.also", { state: name(a.to) })}
+                {a.actor
+                  ? t("workflow.mapView.byActor", { actor: a.actor })
+                  : ""}
               </button>
             ))}
           </div>
         )}
         {exits.length > 0 && showExits && (
-          <ul className="mt-1.5 space-y-0.5 border-t border-line pt-1.5 text-xs text-retrying-ink" data-testid={`secondary-${id}`}>
+          <ul
+            className="mt-1.5 space-y-0.5 border-t border-line pt-1.5 text-xs text-retrying-ink"
+            data-testid={`secondary-${id}`}
+          >
             {exits.map((a) => (
               <li key={a.id ?? `${a.to}-${a.kind}`}>
-                {toSentenceCase(howReached(a))} → {name(a.to)}
+                {toSentenceCase(howReached(a, t))} → {name(a.to)}
               </li>
             ))}
           </ul>
         )}
         {side && side.length > 0 && (
           <p className="mt-1.5 text-xs text-ink-muted">
-            Reached from {side.map((d) => `${name(d.id)} (${d.how})`).join("; ")}
+            {t("workflow.mapView.reachedFrom", {
+              from: side.map((d) => `${name(d.id)} (${d.how})`).join("; "),
+            })}
           </p>
         )}
       </div>
@@ -210,12 +292,25 @@ export function WorkflowMap({
   const arrow = (from: string, to: string) => {
     const { main } = exitsOf(graph, from, to);
     if (!main) return null;
-    const who = main.actor ? `by ${main.actor}` : main.via ? "by the release train" : "";
-    const gates = main.gates?.length ? `${main.gates.length} gate${main.gates.length > 1 ? "s" : ""}` : "";
-    const effect = processSteps.get(main.id ?? "")?.who.includes("opens the pull request")
-      ? "opens the PR"
+    const who = main.actor
+      ? t("workflow.map.by", { actor: main.actor })
+      : main.via
+        ? t("workflow.mapView.byTrain")
+        : "";
+    const gates = main.gates?.length
+      ? t(
+          main.gates.length > 1
+            ? "workflow.mapView.gatesMany"
+            : "workflow.mapView.gatesOne",
+          { count: main.gates.length },
+        )
+      : "";
+    const effect = processSteps
+      .get(main.id ?? "")
+      ?.who.includes("opens the pull request")
+      ? t("workflow.mapView.opensPr")
       : processSteps.get(main.id ?? "")?.who.includes("merges the pull request")
-        ? "merges the PR"
+        ? t("workflow.mapView.mergesPr")
         : "";
     return (
       <button
@@ -226,10 +321,20 @@ export function WorkflowMap({
         onClick={() => main.id && onSelect?.("edge", main.id)}
       >
         <span id={`${descriptionsId}-transition-${main.id}`} hidden>
-          Transition {main.id}: {name(from)} to {name(to)}
+          {t("workflow.mapView.transition", {
+            id: main.id ?? "",
+            from: name(from),
+            to: name(to),
+          })}
         </span>
-        <span aria-hidden className="h-3 w-px bg-line-strong group-hover:bg-ink" />
-        <span className="px-1.5 font-mono text-[11px]">{toSentenceCase([who, gates, effect].filter(Boolean).join(" · ")) || main.id}</span>
+        <span
+          aria-hidden
+          className="h-3 w-px bg-line-strong group-hover:bg-ink"
+        />
+        <span className="px-1.5 font-mono text-[11px]">
+          {toSentenceCase([who, gates, effect].filter(Boolean).join(" · ")) ||
+            main.id}
+        </span>
         <span aria-hidden className="leading-none">
           ▼
         </span>
@@ -237,19 +342,32 @@ export function WorkflowMap({
     );
   };
 
-  const description = focus ? nav.describe(focus) : "Tab reaches the states and the arrows; arrows move along the workflow; Enter opens one.";
+  const description = focus
+    ? nav.describe(focus)
+    : t("workflow.mapView.keyboard");
 
   return (
     <div className="space-y-4" data-testid="workflow-graph">
-      <MapLegend graph={graph} all={all} onAll={setAll} secondaryCount={secondaryCount} wildcards={layout.wildcards} name={name} onSelect={onSelect} />
+      <MapLegend
+        graph={graph}
+        all={all}
+        onAll={setAll}
+        secondaryCount={secondaryCount}
+        wildcards={layout.wildcards}
+        name={name}
+        onSelect={onSelect}
+      />
       {/* The keyboard arrows are read on every box (`onKeyboard`); Tab stays free. */}
       <div
         ref={container}
         role="group"
-        aria-label="Workflow map"
+        aria-label={t("workflow.mapView.label")}
         className="grid gap-x-6 gap-y-3 md:grid-cols-[minmax(0,1fr)_17rem]"
       >
-        <ol aria-label="Nominal path" className="space-y-0">
+        <ol
+          aria-label={t("workflow.mapView.nominalPath")}
+          className="space-y-0"
+        >
           {layout.path.map((id, i) => (
             <li key={id}>
               {card(id, layout.path[i + 1])}
@@ -258,15 +376,23 @@ export function WorkflowMap({
           ))}
         </ol>
         <div className="space-y-2">
-          {layout.sides.length > 0 && <p className={LEGENDE}>Off the main path</p>}
-          <ul aria-label="Off the main path" className="space-y-2">
+          {layout.sides.length > 0 && (
+            <p className={LEGENDE}>{t("workflow.mapView.offPath")}</p>
+          )}
+          <ul aria-label={t("workflow.mapView.offPath")} className="space-y-2">
             {layout.sides.map((cote) => (
-              <li key={cote.id}>{card(cote.id, undefined, cote.reachedFrom)}</li>
+              <li key={cote.id}>
+                {card(cote.id, undefined, cote.reachedFrom)}
+              </li>
             ))}
           </ul>
         </div>
       </div>
-      <p className="text-xs text-ink-muted" aria-live="polite" data-testid="workflow-graph-focus">
+      <p
+        className="text-xs text-ink-muted"
+        aria-live="polite"
+        data-testid="workflow-graph-focus"
+      >
         {description}
       </p>
     </div>
@@ -290,33 +416,48 @@ function MapLegend({
   name: (id: string) => string;
   onSelect?: OnSelect;
 }) {
+  const { t } = useMessages();
   const nodes = graph.nodes as GraphNode[];
   const counts = new Map<string, number>();
   for (const n of nodes) {
     const kind = actorKind(n.lane);
     counts.set(kind, (counts.get(kind) ?? 0) + 1);
   }
-  const fallbacks = defaults(graph);
+  const fallbacks = defaults(graph, t);
   return (
-    <div className="space-y-2 text-xs text-ink-muted" data-testid="workflow-legend">
-      <ul className="flex flex-wrap gap-x-4 gap-y-1" aria-label="Who moves the work item">
+    <div
+      className="space-y-2 text-xs text-ink-muted"
+      data-testid="workflow-legend"
+    >
+      <ul
+        className="flex flex-wrap gap-x-4 gap-y-1"
+        aria-label={t("workflow.mapView.whoMoves")}
+      >
         {(Object.keys(KIND_COLOURS) as (keyof typeof KIND_COLOURS)[])
           .filter((kind) => counts.has(kind))
           .map((kind) => (
             <li key={kind} className="inline-flex items-center gap-1.5">
-              <span aria-hidden className="inline-block h-3 w-[3px]" style={{ background: KIND_COLOURS[kind].border }} />
-              {toSentenceCase(KIND_LABEL[kind])} · {counts.get(kind)}
+              <span
+                aria-hidden
+                className="inline-block h-3 w-[3px]"
+                style={{ background: KIND_COLOURS[kind].border }}
+              />
+              {toSentenceCase(t(KIND_LABEL_KEY[kind]))} · {counts.get(kind)}
             </li>
           ))}
       </ul>
       {fallbacks.length > 0 && (
         <div>
-          <p className="text-ink">From any agent state</p>
+          <p className="text-ink">{t("workflow.mapView.fromAnyState")}</p>
           <ul className="mt-1 space-y-0.5" data-testid="workflow-defaults">
             {fallbacks.map((repli) => (
               <li key={`${repli.label}->${repli.to}`}>
                 {repli.label} → {repli.to}
-                <span className="sr-only"> (from {repli.from.join(", ")})</span>
+                <span className="sr-only">
+                  {t("workflow.mapView.fromStates", {
+                    states: repli.from.join(", "),
+                  })}
+                </span>
               </li>
             ))}
           </ul>
@@ -332,16 +473,22 @@ function MapLegend({
               className="border border-line bg-surface px-1.5 py-0.5 font-mono text-[11px] hover:border-line-strong pointer-coarse:min-h-11"
               onClick={() => onSelect?.("edge", wildcard.key)}
             >
-              From any agent step → {name(wildcard.to)}
-              {wildcard.actor ? ` (by ${wildcard.actor})` : ""}
+              {t("workflow.mapView.fromAnyStep", { state: name(wildcard.to) })}
+              {wildcard.actor
+                ? t("workflow.mapView.byActor", { actor: wildcard.actor })
+                : ""}
             </button>
           ))}
         </div>
       )}
       {secondaryCount > 0 && (
         <label className="inline-flex items-center gap-2">
-          <input type="checkbox" checked={all} onChange={(event) => onAll(event.target.checked)} />
-          Show every retry, rejection and escalation ({secondaryCount}) — or hover a state for its own
+          <input
+            type="checkbox"
+            checked={all}
+            onChange={(event) => onAll(event.target.checked)}
+          />
+          {t("workflow.mapView.showAll", { count: secondaryCount })}
         </label>
       )}
     </div>

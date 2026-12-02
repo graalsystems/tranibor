@@ -1,20 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import { DeliveryTools, groupConnectors } from "@/components/org-connectors";
-import { discoverySummary } from "@/components/discovery";
-import { egressFlag, useEgressGuard } from "@/components/egress/egress-provider";
+import { discoverySummary } from "@/lib/discovery";
+import {
+  egressFlag,
+  useEgressGuard,
+} from "@/components/egress/egress-provider";
 import { Glossary } from "@/components/glossary";
 import { OutpostConnectorFields } from "@/components/outposts/connector-fields";
-import { OperationStatements, type StatementRefusal } from "@/components/outposts/operation-statements";
+import {
+  OperationStatements,
+  type StatementRefusal,
+} from "@/components/outposts/operation-statements";
 import { RefusalNote } from "@/components/outposts/refusal";
 import { ProcedurePanel } from "@/components/procedures/procedure-panel";
 import { dataHandlingProblems } from "@/lib/data-handling";
-import { SchemaForm, missingFields, type JsonSchema } from "@/components/schema-form";
+import {
+  SchemaForm,
+  missingFields,
+  type JsonSchema,
+} from "@/components/schema-form";
 import {
   AddKey,
   EMPTY_DRAFT,
@@ -24,7 +38,15 @@ import {
   problemOfDraft,
   type SecretDraft,
 } from "@/components/secret-field";
-import { Badge, Button, Card, Empty, ErrorNote, Input, Select } from "@/components/ui";
+import {
+  Badge,
+  Button,
+  Card,
+  Empty,
+  ErrorNote,
+  Input,
+  Select,
+} from "@/components/ui";
 import { api } from "@/lib/api";
 import {
   OUTPOST_CONNECTOR_TYPE,
@@ -38,22 +60,33 @@ import {
   type DeliveryDraft,
   type OutpostRefusal,
 } from "@/lib/outposts";
-import { connectorTarget, connectorTargets, presetOfMcpUrl } from "@/lib/procedures";
+import {
+  connectorTarget,
+  connectorTargets,
+  presetOfMcpUrl,
+} from "@/lib/procedures";
 import { someOf } from "@/lib/format";
+import { useMessages, type MessageKey } from "@/lib/i18n";
+import { richMessage } from "@/components/admin/rich-message";
 import { useSession } from "@/lib/session";
 import { kindLabel, isOrgDeclarable } from "@/lib/connector-kinds";
-import type { ConnectorOperation, ConnectorSecretState, OperationPatch, OrgConnector } from "@/lib/types";
+import type {
+  ConnectorOperation,
+  ConnectorSecretState,
+  OperationPatch,
+  OrgConnector,
+} from "@/lib/types";
 import { Confirmation } from "@/components/confirmed-gesture";
 
 const POLITIQUES = ["allowed", "approval", "forbidden"] as const;
 const TON = { allowed: "ok", approval: "warn", forbidden: "danger" } as const;
 /** From the loosest to the strictest: moving to a lower rank loosens, and is confirmed (S23-07). */
 const RIGUEUR = { allowed: 0, approval: 1, forbidden: 2 } as const;
-const WHAT_IT_ALLOWS = {
-  allowed: "agents run it without asking anyone",
-  approval: "agents run it once a person approves",
-  forbidden: "nobody runs it",
-} as const;
+const WHAT_IT_ALLOWS: Record<(typeof POLITIQUES)[number], MessageKey> = {
+  allowed: "admin.connectors.allows.allowed",
+  approval: "admin.connectors.allows.approval",
+  forbidden: "admin.connectors.allows.forbidden",
+};
 
 /**
  * The connectors (ADR 0034), sorted by what they ARE (review of 7 Oct: "it mixes agents,
@@ -64,14 +97,21 @@ const WHAT_IT_ALLOWS = {
  */
 export default function OrgConnectorsPage() {
   const { org } = useSession();
+  const { t } = useMessages();
   // The server pages and filters (ADR 0206): the search goes to the query, "More" asks for the next page.
   const [typed, setTyped] = useState("");
   const [search, setSearch] = useState("");
   const instances = useInfiniteQuery({
     queryKey: ["org-connectors", org, "table", search],
-    queryFn: ({ pageParam }) => api.orgConnectors(org, { q: search || undefined, cursor: pageParam, limit: 50 }),
+    queryFn: ({ pageParam }) =>
+      api.orgConnectors(org, {
+        q: search || undefined,
+        cursor: pageParam,
+        limit: 50,
+      }),
     initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => (last.meta.has_more ? (last.meta.next_cursor ?? undefined) : undefined),
+    getNextPageParam: (last) =>
+      last.meta.has_more ? (last.meta.next_cursor ?? undefined) : undefined,
   });
   const loaded = instances.data?.pages.flatMap((page) => page.items);
   // Landing from the catalogue (ADR 0065): the connector just installed is marked, with what its
@@ -84,48 +124,60 @@ export default function OrgConnectorsPage() {
   // A link that names a connector (`?connector=`) must find it: read on until it shows.
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = instances;
   useEffect(() => {
-    if (focus && loaded && !loaded.some((c) => c.name === focus) && hasNextPage && !isFetchingNextPage) {
+    if (
+      focus &&
+      loaded &&
+      !loaded.some((c) => c.name === focus) &&
+      hasNextPage &&
+      !isFetchingNextPage
+    ) {
       void fetchNextPage();
     }
   }, [focus, loaded, hasNextPage, isFetchingNextPage, fetchNextPage]);
   const lecture = instances.error ? (
     <ErrorNote>{String(instances.error)}</ErrorNote>
   ) : !loaded ? (
-    <p className="text-sm text-ink-muted">Reading…</p>
+    <p className="text-sm text-ink-muted">{t("admin.common.reading")}</p>
   ) : null;
   return (
     <div className="space-y-6">
-      <h1 className="text-xl font-semibold">Installed connectors</h1>
+      <h1 className="text-xl font-semibold">{t("admin.connectors.title")}</h1>
       <p className="max-w-3xl text-sm text-ink-muted">
-        Connectors this organisation has installed. Projects enable them; project delivery tools (tracker, scm, ci, cd,
-        notify) are configured in each project.
+        {t("admin.connectors.intro")}
       </p>
       <aside
         className="max-w-3xl rounded border border-line bg-surface px-3 py-2 text-sm"
-        aria-label="Add from the library"
+        aria-label={t("admin.connectors.addFromLibrary")}
         data-testid="add-from-catalogues"
       >
-        <strong>Add from the library</strong>
+        <strong>{t("admin.connectors.addFromLibrary")}</strong>
         <span className="text-ink-muted"> — </span>
         <Link href="/library/mcp-servers" className="underline">
-          Browse MCP servers
+          {t("admin.connectors.browseMcp")}
         </Link>
         <span className="text-ink-muted"> · </span>
         <Link href="/library/connectors" className="underline">
-          Browse connector types
+          {t("admin.connectors.browseTypes")}
         </Link>
       </aside>
       {arrival && (
-        <p className="max-w-3xl text-sm" role="status" data-testid="installed-from-catalogue">
-          Installed <strong data-verbatim>{arrival.name}</strong> from the library.
-          {arrival.discovery ? ` Tools: ${arrival.discovery}.` : ""} Open the tools your agents need below.
+        <p
+          className="max-w-3xl text-sm"
+          role="status"
+          data-testid="installed-from-catalogue"
+        >
+          {richMessage(t("admin.connectors.installed"), {
+            name: <strong data-verbatim>{arrival.name}</strong>,
+          })}
+          {arrival.discovery
+            ? ` ${t("admin.connectors.tools", { list: arrival.discovery })}`
+            : ""}{" "}
+          {t("admin.connectors.openTools")}
         </p>
       )}
       <div className="space-y-3">
         <p className="max-w-3xl text-sm text-ink-muted">
-          Each operation of an installed connector is allowed, needs an approval (a governed action), or is forbidden
-          — and opens to the project groups you name (none: every project). A project can tighten an operation, never
-          widen it.
+          {t("admin.connectors.operationsIntro")}
         </p>
         <Glossary ici="connectors" ouvert />
       </div>
@@ -138,57 +190,74 @@ export default function OrgConnectorsPage() {
         }}
       >
         <Input
-          aria-label="Search connectors by name"
-          placeholder="Search by name"
+          aria-label={t("admin.connectors.searchLabel")}
+          placeholder={t("admin.connectors.searchPlaceholder")}
           value={typed}
           onChange={(event) => setTyped(event.target.value)}
         />
         <Button type="submit" size="sm">
-          Search
+          {t("admin.connectors.search")}
         </Button>
       </form>
-      <section className="space-y-3" aria-labelledby="business" data-testid="business-section">
+      <section
+        className="space-y-3"
+        aria-labelledby="business"
+        data-testid="business-section"
+      >
         <h2 id="business" className="text-lg font-semibold">
-          Business systems (API) ({metier.length}{more})
+          {t("admin.connectors.businessCount", {
+            count: `${metier.length}${more}`,
+          })}
         </h2>
         <p className="max-w-3xl text-sm text-ink-muted">
-          Systems your agents act on through the operations their type declares — a directory, a device fleet, a
-          carrier.
+          {t("admin.connectors.businessIntro")}
         </p>
         {lecture ??
           (metier.length === 0 ? (
-            <Empty title="No business system yet">Declare one below.</Empty>
+            <Empty title={t("admin.connectors.noBusinessTitle")}>
+              {t("admin.connectors.noBusiness")}
+            </Empty>
           ) : (
             metier.map((instance) => (
               // A source's link (`?connector=`) marks a business system too, without opening its settings.
-              <Instance key={instance.name} org={org} instance={instance} highlighted={instance.name === focus} />
+              <Instance
+                key={instance.name}
+                org={org}
+                instance={instance}
+                highlighted={instance.name === focus}
+              />
             ))
           ))}
       </section>
-      <section className="space-y-3" aria-labelledby="mcp" data-testid="section-mcp">
+      <section
+        className="space-y-3"
+        aria-labelledby="mcp"
+        data-testid="section-mcp"
+      >
         <h2 id="mcp" className="text-lg font-semibold">
-          MCP servers ({mcp.length}{more})
+          {t("admin.connectors.mcpCount", { count: `${mcp.length}${more}` })}
         </h2>
         <p className="max-w-3xl text-sm text-ink-muted">
-          Tool servers Tranibor calls over MCP: discover lists their tools, and each new tool is born closed. A
-          supplier&apos;s agent served over MCP is declared here — to Tranibor it is a tool server. To let <em>your</em>{" "}
-          assistant call Tranibor, see{" "}
-          <Link href="/integrations" className="underline">
-            Integrations
-          </Link>
-          .
+          {richMessage(t("admin.connectors.mcpIntro"), {
+            your: <em>{t("admin.connectors.your")}</em>,
+            link: (
+              <Link href="/integrations" className="underline">
+                {t("admin.connectors.integrations")}
+              </Link>
+            ),
+          })}
         </p>
         {lecture ??
           (mcp.length === 0 ? (
             <Empty
-              title="No MCP server yet"
+              title={t("admin.connectors.noMcpTitle")}
               action={
                 <Link href="/library/mcp-servers" className="text-sm underline">
-                  Browse MCP servers in the library
+                  {t("admin.connectors.browseMcpLibrary")}
                 </Link>
               }
             >
-              Pick one from the library, or declare one below, type “MCP server”.
+              {t("admin.connectors.noMcp")}
             </Empty>
           ) : (
             mcp.map((instance) => (
@@ -196,7 +265,9 @@ export default function OrgConnectorsPage() {
                 key={instance.name}
                 org={org}
                 instance={instance}
-                highlighted={instance.name === arrival?.name || instance.name === focus}
+                highlighted={
+                  instance.name === arrival?.name || instance.name === focus
+                }
                 open={instance.name === focus}
               />
             ))
@@ -204,8 +275,12 @@ export default function OrgConnectorsPage() {
       </section>
       {instances.hasNextPage && (
         <div className="flex justify-center">
-          <Button size="sm" onClick={() => void instances.fetchNextPage()} disabled={instances.isFetchingNextPage}>
-            More
+          <Button
+            size="sm"
+            onClick={() => void instances.fetchNextPage()}
+            disabled={instances.isFetchingNextPage}
+          >
+            {t("admin.accounts.more")}
           </Button>
         </div>
       )}
@@ -218,7 +293,8 @@ export default function OrgConnectorsPage() {
 }
 
 /** The backend type of a `web_search` connector, which gives its `data_handling` a structured editor (S40-01j). */
-const webSearchType = (kind: string, type: string) => (kind === "web_search" ? type : undefined);
+const webSearchType = (kind: string, type: string) =>
+  kind === "web_search" ? type : undefined;
 
 const NO_SEARCH = () => "";
 const subscribeToLocation = (notify: () => void) => {
@@ -228,13 +304,21 @@ const subscribeToLocation = (notify: () => void) => {
 
 /** The connector a link asks to show (`?connector=`), its settings open: a plugin's server to configure. */
 function useFocus(): string | null {
-  const search = useSyncExternalStore(subscribeToLocation, () => window.location.search, NO_SEARCH);
+  const search = useSyncExternalStore(
+    subscribeToLocation,
+    () => window.location.search,
+    NO_SEARCH,
+  );
   return new URLSearchParams(search).get("connector");
 }
 
 /** The connector the catalogue just installed, and what its first discovery found (empty on the server). */
 function useArrival(): { name: string; discovery: string } | null {
-  const search = useSyncExternalStore(subscribeToLocation, () => window.location.search, NO_SEARCH);
+  const search = useSyncExternalStore(
+    subscribeToLocation,
+    () => window.location.search,
+    NO_SEARCH,
+  );
   const params = new URLSearchParams(search);
   const name = params.get("name");
   return name ? { name, discovery: params.get("discovery") ?? "" } : null;
@@ -252,12 +336,19 @@ function Instance({
   open?: boolean;
 }) {
   const client = useQueryClient();
-  const types = useQuery({ queryKey: ["connector-types"], queryFn: () => api.connectorTypes() });
-  const type = (types.data ?? []).find((t) => t.kind === instance.kind && t.type === instance.type);
+  const { t } = useMessages();
+  const types = useQuery({
+    queryKey: ["connector-types"],
+    queryFn: () => api.connectorTypes(),
+  });
+  const type = (types.data ?? []).find(
+    (ct) => ct.kind === instance.kind && ct.type === instance.type,
+  );
   const anchor = `connector-card-${instance.name}`;
   // The card a link points to is brought into view: the page lists every connector of the organisation.
   useEffect(() => {
-    if (highlighted) document.getElementById(anchor)?.scrollIntoView?.({ block: "start" });
+    if (highlighted)
+      document.getElementById(anchor)?.scrollIntoView?.({ block: "start" });
   }, [highlighted, anchor]);
   const [diff, setDiff] = useState<string | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -269,12 +360,21 @@ function Instance({
     setRefused(null);
     setDiff(null);
     try {
-      setDiff(discoverySummary(await api.discoverConnectorOperations(org, instance.name)));
+      setDiff(
+        discoverySummary(
+          await api.discoverConnectorOperations(org, instance.name),
+        ),
+      );
       await client.invalidateQueries({ queryKey: ["org-connectors", org] });
     } catch (cause) {
       const refusal = refusalOf(cause);
       if (atOutpost && routeRefusal(refusal)) setRefused(refusal);
-      else setErreur(cause instanceof Error ? cause.message : "discovery failed");
+      else
+        setErreur(
+          cause instanceof Error
+            ? cause.message
+            : t("admin.connectors.discoveryFailed"),
+        );
     }
   }
   const action = (
@@ -283,17 +383,24 @@ function Instance({
       <Badge tone="neutral">{kindLabel(instance.kind)}</Badge>
       {instance.type === "mcp-gateway" && (
         <Badge tone="accent" data-testid={`route-${instance.name}`}>
-          via gateway{typeof instance.config?.server === "string" ? `: ${instance.config.server}` : ""}
+          {typeof instance.config?.server === "string"
+            ? t("admin.connectors.viaGatewayServer", {
+                server: instance.config.server,
+              })
+            : t("admin.connectors.viaGateway")}
         </Badge>
       )}
       {atOutpost && (
         <Badge tone="accent" data-testid={`route-${instance.name}`}>
-          at outpost: {String(instance.config?.outpost ?? "?")}/{String(instance.config?.endpoint ?? "?")}
+          {t("admin.connectors.atOutpost", {
+            outpost: String(instance.config?.outpost ?? "?"),
+            endpoint: String(instance.config?.endpoint ?? "?"),
+          })}
         </Badge>
       )}
       {instance.kind === "mcp" && (
         <Button size="sm" onClick={() => void decouvrir()}>
-          Discover
+          {t("admin.connectors.discover")}
         </Button>
       )}
     </span>
@@ -317,11 +424,20 @@ function Instance({
       {erreur && <ErrorNote>{erreur}</ErrorNote>}
       {refused && <RefusalNote refusal={refused} />}
       {instance.server && (
-        <p className="mb-2 text-sm text-ink-muted" data-testid={`plugin-server-${instance.name}`}>
-          The server of the plugin <strong data-verbatim>{instance.server.plugin}</strong> {instance.server.version}, run by
-          the platform. Its settings are the server&apos;s own; until they are complete it has no replica.{" "}
+        <p
+          className="mb-2 text-sm text-ink-muted"
+          data-testid={`plugin-server-${instance.name}`}
+        >
+          {richMessage(
+            t("admin.connectors.pluginServer", {
+              version: instance.server.version,
+            }),
+            {
+              plugin: <strong data-verbatim>{instance.server.plugin}</strong>,
+            },
+          )}{" "}
           <Link href="/library/plugins" className="underline">
-            Plugins
+            {t("admin.connectors.plugins")}
           </Link>
         </p>
       )}
@@ -337,20 +453,35 @@ function Instance({
       {(instance.operations ?? []).length === 0 ? (
         <p className="text-sm text-ink-muted">
           {instance.kind === "mcp"
-            ? "No tool known yet: discover asks the server; each new tool is born closed."
-            : "This type declares no operation an agent can call."}
+            ? t("admin.connectors.noTool")
+            : t("admin.connectors.noOperation")}
         </p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-sm" data-testid={`operations-${instance.name}`}>
+          <table
+            className="w-full text-sm"
+            data-testid={`operations-${instance.name}`}
+          >
             <thead className="text-left text-xs text-ink-muted">
               <tr>
-                <th className="py-1 font-normal">Operation</th>
-                <th className="py-1 font-normal">Access</th>
-                <th className="py-1 font-normal">Policy</th>
-                <th className="py-1 font-normal">Project groups</th>
-                <th className="py-1 font-normal">Approver group</th>
-                <th className="py-1 font-normal">Result cap</th>
+                <th className="py-1 font-normal">
+                  {t("admin.connectors.col.operation")}
+                </th>
+                <th className="py-1 font-normal">
+                  {t("admin.connectors.col.access")}
+                </th>
+                <th className="py-1 font-normal">
+                  {t("admin.connectors.col.policy")}
+                </th>
+                <th className="py-1 font-normal">
+                  {t("admin.connectors.col.projectGroups")}
+                </th>
+                <th className="py-1 font-normal">
+                  {t("admin.connectors.col.approverGroup")}
+                </th>
+                <th className="py-1 font-normal">
+                  {t("admin.connectors.col.resultCap")}
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -392,12 +523,15 @@ function Secrets({
   open?: boolean;
 }) {
   const client = useQueryClient();
+  const { t } = useMessages();
   const guard = useEgressGuard();
   // `null` follows `open` (the link's `?connector=`, which can arrive after the first render of a client
   // navigation); a click takes over.
   const [toggled, setEditing] = useState<boolean | null>(null);
   const editing = toggled ?? open;
-  const [config, setConfig] = useState<Record<string, unknown>>(instance.config ?? {});
+  const [config, setConfig] = useState<Record<string, unknown>>(
+    instance.config ?? {},
+  );
   const [erreur, setErreur] = useState<string | null>(null);
   // An edit is judged as a declaration (ADR 0149 §1): its refusals are shown as the API gives them.
   const atOutpost = instance.type === OUTPOST_CONNECTOR_TYPE;
@@ -405,39 +539,72 @@ function Secrets({
   // Slots being added (`api_key.2`, ADR 0089): shown as "not set" until their first value is typed.
   const [adding, setAdding] = useState<string[]>([]);
   // A field starting with `_` is the platform's (a plugin server's `_server_token`): no route sets it.
-  const names = inSlotOrder([...fields, ...(instance.secrets ?? []).map((s) => s.field), ...adding]).filter(
-    (f) => !f.startsWith("_"),
-  );
-  const refresh = () => client.invalidateQueries({ queryKey: ["org-connectors", org] });
-  const jsonSchema = (schema ?? { type: "object", properties: {} }) as JsonSchema;
-  if (names.length === 0 && Object.keys(jsonSchema.properties ?? {}).length === 0) return null;
+  const names = inSlotOrder([
+    ...fields,
+    ...(instance.secrets ?? []).map((s) => s.field),
+    ...adding,
+  ]).filter((f) => !f.startsWith("_"));
+  const refresh = () =>
+    client.invalidateQueries({ queryKey: ["org-connectors", org] });
+  const jsonSchema = (schema ?? {
+    type: "object",
+    properties: {},
+  }) as JsonSchema;
+  if (
+    names.length === 0 &&
+    Object.keys(jsonSchema.properties ?? {}).length === 0
+  )
+    return null;
   async function saveConfig() {
     setErreur(null);
     setRefused(null);
     try {
-      await guard((allow) => api.updateOrgConnector(org, instance.name, { config, ...egressFlag(allow) }), {
-        gesture: `Change the settings of ${instance.name}`,
-        origin: `org-connector:${instance.name}`,
-        reason: `the ${instance.type} connector ${instance.name}`,
-      });
+      await guard(
+        (allow) =>
+          api.updateOrgConnector(org, instance.name, {
+            config,
+            ...egressFlag(allow),
+          }),
+        {
+          gesture: t("admin.connectors.changeSettingsGesture", {
+            name: instance.name,
+          }),
+          origin: `org-connector:${instance.name}`,
+          reason: `the ${instance.type} connector ${instance.name}`,
+        },
+      );
       setEditing(false);
       await refresh();
     } catch (cause) {
       if (atOutpost) setRefused(refusalOf(cause));
-      else setErreur(cause instanceof Error ? cause.message : "refused");
+      else
+        setErreur(
+          cause instanceof Error
+            ? cause.message
+            : t("admin.policyCeiling.refused"),
+        );
     }
   }
   return (
-    <div className="mb-3 space-y-2 border-b border-line pb-3" data-testid={`secrets-${instance.name}`}>
+    <div
+      className="mb-3 space-y-2 border-b border-line pb-3"
+      data-testid={`secrets-${instance.name}`}
+    >
       <div className="flex items-center gap-2">
-        <h3 className="text-sm font-medium">Secrets and settings</h3>
+        <h3 className="text-sm font-medium">
+          {t("admin.connectors.secretsTitle")}
+        </h3>
         <Button size="sm" onClick={() => setEditing(!editing)}>
-          {editing ? "Close settings" : "Edit settings"}
+          {editing
+            ? t("admin.connectors.closeSettings")
+            : t("admin.connectors.editSettings")}
         </Button>
         {/* A plugin's server shows its plugin's procedure, the generic MCP one when it ships none (ADR 0215). */}
         <ProcedurePanel
           target={connectorTargets(instance)}
-          preset={instance.kind === "mcp" ? presetOfMcpUrl(config.url) : undefined}
+          preset={
+            instance.kind === "mcp" ? presetOfMcpUrl(config.url) : undefined
+          }
           autoOpen={false}
         />
       </div>
@@ -474,11 +641,14 @@ function Secrets({
             type="submit"
             disabled={
               missingFields(jsonSchema, config).length > 0 ||
-              dataHandlingProblems(instance.type, config.data_handling).length > 0 ||
-              (atOutpost && Object.keys(outpostConfigProblems(config, jsonSchema)).length > 0)
+              dataHandlingProblems(instance.type, config.data_handling).length >
+                0 ||
+              (atOutpost &&
+                Object.keys(outpostConfigProblems(config, jsonSchema)).length >
+                  0)
             }
           >
-            Save settings
+            {t("admin.connectors.saveSettings")}
           </Button>
           {erreur && <ErrorNote>{erreur}</ErrorNote>}
           {refused && !refused.fields && <RefusalNote refusal={refused} />}
@@ -487,11 +657,23 @@ function Secrets({
       {names.map((field) => {
         const state = (instance.secrets ?? []).find((s) => s.field === field);
         return (
-          <ExistingOrNew key={field} org={org} instance={instance} field={field} state={state} onDone={refresh} />
+          <ExistingOrNew
+            key={field}
+            org={org}
+            instance={instance}
+            field={field}
+            state={state}
+            onDone={refresh}
+          />
         );
       })}
       {pooled.map((field) => (
-        <AddKey key={`add-${field}`} field={field} taken={names} onAdd={(slot) => setAdding([...adding, slot])} />
+        <AddKey
+          key={`add-${field}`}
+          field={field}
+          taken={names}
+          onAdd={(slot) => setAdding([...adding, slot])}
+        />
       ))}
     </div>
   );
@@ -512,15 +694,21 @@ function ExistingOrNew({
   onDone: () => Promise<unknown>;
 }) {
   const save = async (draft: SecretDraft) => {
-    if (draft.mode === "value") await api.setOrgConnectorSecret(org, instance.name, field, draft.text);
-    else await api.updateOrgConnector(org, instance.name, { secret_refs: { [field]: draft.text } });
+    if (draft.mode === "value")
+      await api.setOrgConnectorSecret(org, instance.name, field, draft.text);
+    else
+      await api.updateOrgConnector(org, instance.name, {
+        secret_refs: { [field]: draft.text },
+      });
     await onDone();
   };
   const clear = async () => {
     await api.clearOrgConnectorSecret(org, instance.name, field);
     await onDone();
   };
-  return <SecretField field={field} state={state} onSave={save} onClear={clear} />;
+  return (
+    <SecretField field={field} state={state} onSave={save} onClear={clear} />
+  );
 }
 
 /**
@@ -541,10 +729,15 @@ function Operation({
   atOutpost?: boolean;
 }) {
   const client = useQueryClient();
+  const { t } = useMessages();
   const [groupes, setGroupes] = useState((operation.groups ?? []).join(", "));
-  const [approbateurs, setApprobateurs] = useState(operation.approver_group ?? "");
+  const [approbateurs, setApprobateurs] = useState(
+    operation.approver_group ?? "",
+  );
   const [erreur, setErreur] = useState<string | null>(null);
-  const [assouplir, setAssouplir] = useState<OperationPatch["policy"] | null>(null);
+  const [assouplir, setAssouplir] = useState<OperationPatch["policy"] | null>(
+    null,
+  );
   const [cap, setCap] = useState(operation.result_max_bytes?.toString() ?? "");
   const stored = deliveryOf(operation);
   const [draft, setDraft] = useState<DeliveryDraft>(stored);
@@ -555,7 +748,10 @@ function Operation({
   function heard(cause: unknown, withDetail: boolean): boolean {
     const fields = atOutpost ? statementRefusals(cause) : {};
     if (Object.keys(fields).length === 0) return false;
-    setRefused({ detail: withDetail && cause instanceof Error ? cause.message : null, fields });
+    setRefused({
+      detail: withDetail && cause instanceof Error ? cause.message : null,
+      fields,
+    });
     return true;
   }
   async function changer(body: OperationPatch) {
@@ -565,7 +761,12 @@ function Operation({
       await api.updateConnectorOperation(org, connecteur, operation.name, body);
       await client.invalidateQueries({ queryKey: ["org-connectors", org] });
     } catch (cause) {
-      if (!heard(cause, true)) setErreur(cause instanceof Error ? cause.message : "refused");
+      if (!heard(cause, true))
+        setErreur(
+          cause instanceof Error
+            ? cause.message
+            : t("admin.policyCeiling.refused"),
+        );
     }
   }
   const lus = groupes
@@ -574,148 +775,197 @@ function Operation({
     .filter(Boolean);
   return (
     <>
-    <tr className="border-t border-line">
-      <td className="py-2">
-        <code>{operation.name}</code>
-        {operation.description && (
-          <p className="text-xs text-ink-muted" data-verbatim>
-            {operation.description}
-          </p>
-        )}
-        {erreur && <ErrorNote>{erreur}</ErrorNote>}
-      </td>
-      <td>
-        <Badge tone={operation.access === "write" ? "warn" : "neutral"}>{operation.access}</Badge>
-      </td>
-      <td>
-        <label className="sr-only" htmlFor={`politique-${connecteur}-${operation.name}`}>
-          Policy of {operation.name}
-        </label>
-        <Select
-          id={`politique-${connecteur}-${operation.name}`}
-          className="w-auto"
-          value={assouplir ?? operation.policy}
-          onChange={(event) => {
-            const choisie = event.target.value as keyof typeof RIGUEUR;
-            const actuelle = operation.policy as keyof typeof RIGUEUR;
-            // Tightening applies at once; loosening opens a write to agents: say so first.
-            if (RIGUEUR[choisie] < (RIGUEUR[actuelle] ?? 2)) setAssouplir(choisie);
-            else {
-              setAssouplir(null);
-              void changer({ policy: choisie });
-            }
-          }}
-        >
-          {POLITIQUES.map((p) => (
-            <option key={p} value={p}>
-              {p}
-            </option>
-          ))}
-        </Select>
-        <span className="ml-2">
-          <Badge tone={TON[operation.policy as keyof typeof TON] ?? "neutral"}>{operation.policy}</Badge>
-        </span>
-        {assouplir && (
-          <div className="mt-2 max-w-sm">
-            <Confirmation
-              ton="primary"
-              question={`Loosen ${operation.name} to ${assouplir}? ${WHAT_IT_ALLOWS[assouplir as keyof typeof WHAT_IT_ALLOWS] ?? ""}, in every project it applies to.`}
-              confirmer={`Set ${assouplir}`}
-              action={async () => {
-                setRefused(null);
-                try {
-                  // A write at an outpost opens with the statements drafted for it, in the same request.
-                  await api.updateConnectorOperation(org, connecteur, operation.name, { policy: assouplir, ...statements });
-                } catch (cause) {
-                  // The sentence stays in the confirmation; the statements it names say so where they are.
-                  heard(cause, false);
-                  throw cause;
-                }
-                await client.invalidateQueries({ queryKey: ["org-connectors", org] });
-              }}
-              onDone={() => setAssouplir(null)}
-              onAnnuler={() => setAssouplir(null)}
-            />
-          </div>
-        )}
-      </td>
-      <td>
-        <form
-          className="flex items-center gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void changer({ groups: lus });
-          }}
-        >
-          <label className="sr-only" htmlFor={`groupes-${connecteur}-${operation.name}`}>
-            Project groups of {operation.name}
+      <tr className="border-t border-line">
+        <td className="py-2">
+          <code>{operation.name}</code>
+          {operation.description && (
+            <p className="text-xs text-ink-muted" data-verbatim>
+              {operation.description}
+            </p>
+          )}
+          {erreur && <ErrorNote>{erreur}</ErrorNote>}
+        </td>
+        <td>
+          <Badge tone={operation.access === "write" ? "warn" : "neutral"}>
+            {operation.access}
+          </Badge>
+        </td>
+        <td>
+          <label
+            className="sr-only"
+            htmlFor={`politique-${connecteur}-${operation.name}`}
+          >
+            {t("admin.connectors.policyOf", { name: operation.name })}
           </label>
-          <Input
-            id={`groupes-${connecteur}-${operation.name}`}
-            className="w-40"
-            placeholder="Every project"
-            value={groupes}
-            onChange={(event) => setGroupes(event.target.value)}
-          />
-          <Button size="sm" type="submit" disabled={lus.join(",") === (operation.groups ?? []).join(",")}>
-            Set
-          </Button>
-        </form>
-      </td>
-      <td>
-        {operation.access === "write" ? (
+          <Select
+            id={`politique-${connecteur}-${operation.name}`}
+            className="w-auto"
+            value={assouplir ?? operation.policy}
+            onChange={(event) => {
+              const choisie = event.target.value as keyof typeof RIGUEUR;
+              const actuelle = operation.policy as keyof typeof RIGUEUR;
+              // Tightening applies at once; loosening opens a write to agents: say so first.
+              if (RIGUEUR[choisie] < (RIGUEUR[actuelle] ?? 2))
+                setAssouplir(choisie);
+              else {
+                setAssouplir(null);
+                void changer({ policy: choisie });
+              }
+            }}
+          >
+            {POLITIQUES.map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+          </Select>
+          <span className="ml-2">
+            <Badge
+              tone={TON[operation.policy as keyof typeof TON] ?? "neutral"}
+            >
+              {operation.policy}
+            </Badge>
+          </span>
+          {assouplir && (
+            <div className="mt-2 max-w-sm">
+              <Confirmation
+                ton="primary"
+                question={t("admin.connectors.loosen", {
+                  name: operation.name,
+                  policy: assouplir,
+                  allows: WHAT_IT_ALLOWS[
+                    assouplir as keyof typeof WHAT_IT_ALLOWS
+                  ]
+                    ? t(
+                        WHAT_IT_ALLOWS[
+                          assouplir as keyof typeof WHAT_IT_ALLOWS
+                        ],
+                      )
+                    : "",
+                })}
+                confirmer={t("admin.connectors.setPolicy", {
+                  policy: assouplir,
+                })}
+                action={async () => {
+                  setRefused(null);
+                  try {
+                    // A write at an outpost opens with the statements drafted for it, in the same request.
+                    await api.updateConnectorOperation(
+                      org,
+                      connecteur,
+                      operation.name,
+                      { policy: assouplir, ...statements },
+                    );
+                  } catch (cause) {
+                    // The sentence stays in the confirmation; the statements it names say so where they are.
+                    heard(cause, false);
+                    throw cause;
+                  }
+                  await client.invalidateQueries({
+                    queryKey: ["org-connectors", org],
+                  });
+                }}
+                onDone={() => setAssouplir(null)}
+                onAnnuler={() => setAssouplir(null)}
+              />
+            </div>
+          )}
+        </td>
+        <td>
           <form
             className="flex items-center gap-2"
             onSubmit={(event) => {
               event.preventDefault();
-              // Empty clears it: the project's owners decide again.
-              void changer({ approver_group: approbateurs.trim() || null });
+              void changer({ groups: lus });
             }}
           >
-            <label className="sr-only" htmlFor={`approbateurs-${connecteur}-${operation.name}`}>
-              Approver group of {operation.name}
+            <label
+              className="sr-only"
+              htmlFor={`groupes-${connecteur}-${operation.name}`}
+            >
+              {t("admin.connectors.groupsOf", { name: operation.name })}
             </label>
             <Input
-              id={`approbateurs-${connecteur}-${operation.name}`}
+              id={`groupes-${connecteur}-${operation.name}`}
               className="w-40"
-              placeholder="Project owners"
-              value={approbateurs}
-              onChange={(event) => setApprobateurs(event.target.value)}
+              placeholder={t("admin.connectors.everyProject")}
+              value={groupes}
+              onChange={(event) => setGroupes(event.target.value)}
             />
-            <Button size="sm" type="submit" disabled={approbateurs.trim() === (operation.approver_group ?? "")}>
-              Set
+            <Button
+              size="sm"
+              type="submit"
+              disabled={lus.join(",") === (operation.groups ?? []).join(",")}
+            >
+              {t("admin.statements.set")}
             </Button>
           </form>
-        ) : (
-          <span className="text-xs text-ink-muted">A read: nobody approves it</span>
-        )}
-      </td>
-      <td>
-        <ResultCap
-          id={`cap-${connecteur}-${operation.name}`}
-          operation={operation.name}
-          value={cap}
-          stored={operation.result_max_bytes ?? null}
-          onChange={setCap}
-          onSubmit={(bytes) => void changer({ result_max_bytes: bytes })}
-        />
-      </td>
-    </tr>
-    {atOutpost && (
-      <tr>
-        <td colSpan={6} className="pb-2">
-          <OperationStatements
-            id={`delivery-${connecteur}-${operation.name}`}
-            operation={operation}
-            draft={draft}
-            stored={stored}
-            refused={refused}
-            onChange={setDraft}
-            onSave={() => void changer(statements)}
+        </td>
+        <td>
+          {operation.access === "write" ? (
+            <form
+              className="flex items-center gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                // Empty clears it: the project's owners decide again.
+                void changer({ approver_group: approbateurs.trim() || null });
+              }}
+            >
+              <label
+                className="sr-only"
+                htmlFor={`approbateurs-${connecteur}-${operation.name}`}
+              >
+                {t("admin.connectors.approverOf", { name: operation.name })}
+              </label>
+              <Input
+                id={`approbateurs-${connecteur}-${operation.name}`}
+                className="w-40"
+                placeholder={t("admin.connectors.projectOwners")}
+                value={approbateurs}
+                onChange={(event) => setApprobateurs(event.target.value)}
+              />
+              <Button
+                size="sm"
+                type="submit"
+                disabled={
+                  approbateurs.trim() === (operation.approver_group ?? "")
+                }
+              >
+                {t("admin.statements.set")}
+              </Button>
+            </form>
+          ) : (
+            <span className="text-xs text-ink-muted">
+              {t("admin.connectors.readNoApproval")}
+            </span>
+          )}
+        </td>
+        <td>
+          <ResultCap
+            id={`cap-${connecteur}-${operation.name}`}
+            operation={operation.name}
+            value={cap}
+            stored={operation.result_max_bytes ?? null}
+            onChange={setCap}
+            onSubmit={(bytes) => void changer({ result_max_bytes: bytes })}
           />
         </td>
       </tr>
-    )}
+      {atOutpost && (
+        <tr>
+          <td colSpan={6} className="pb-2">
+            <OperationStatements
+              id={`delivery-${connecteur}-${operation.name}`}
+              operation={operation}
+              draft={draft}
+              stored={stored}
+              refused={refused}
+              onChange={setDraft}
+              onSave={() => void changer(statements)}
+            />
+          </td>
+        </tr>
+      )}
     </>
   );
 }
@@ -742,9 +992,11 @@ function ResultCap({
   onChange: (value: string) => void;
   onSubmit: (bytes: number | null) => void;
 }) {
+  const { t } = useMessages();
   const text = value.trim();
   const bytes = text === "" ? null : Number(text);
-  const valid = bytes === null || (Number.isInteger(bytes) && bytes >= MIN_RESULT_CAP);
+  const valid =
+    bytes === null || (Number.isInteger(bytes) && bytes >= MIN_RESULT_CAP);
   return (
     <form
       className="flex items-center gap-2"
@@ -754,21 +1006,25 @@ function ResultCap({
       }}
     >
       <label className="sr-only" htmlFor={id}>
-        Result cap of {operation}
+        {t("admin.connectors.resultCapOf", { name: operation })}
       </label>
       <Input
         id={id}
         className="w-32"
         inputMode="numeric"
-        placeholder="Platform default"
+        placeholder={t("admin.connectors.platformDefault")}
         aria-invalid={!valid}
         value={value}
         onChange={(event) => onChange(event.target.value)}
       />
       <Button size="sm" type="submit" disabled={!valid || bytes === stored}>
-        Set
+        {t("admin.statements.set")}
       </Button>
-      {!valid && <span className="text-xs text-ink-muted">at least {MIN_RESULT_CAP} bytes</span>}
+      {!valid && (
+        <span className="text-xs text-ink-muted">
+          {t("admin.connectors.atLeastBytes", { min: MIN_RESULT_CAP })}
+        </span>
+      )}
     </form>
   );
 }
@@ -779,8 +1035,12 @@ const CONNECTOR_NAME = /^[a-z][a-z0-9-]{1,62}$/;
 /** Declare an instance: its type (those that expose operations first), its configuration, its secrets. */
 function DeclareInstance({ org }: { org: string }) {
   const client = useQueryClient();
+  const { t } = useMessages();
   const guard = useEgressGuard();
-  const types = useQuery({ queryKey: ["connector-types"], queryFn: () => api.connectorTypes() });
+  const types = useQuery({
+    queryKey: ["connector-types"],
+    queryFn: () => api.connectorTypes(),
+  });
   const [nom, setNom] = useState("");
   // `?type=documents/sharepoint` preselects the type (the knowledge form links here).
   const [choix, setChoix] = useState(useSearchParams().get("type") ?? "");
@@ -790,20 +1050,46 @@ function DeclareInstance({ org }: { org: string }) {
   const [refused, setRefused] = useState<OutpostRefusal | null>(null);
   // A project's delivery tools are set in the project: they are not declared here.
   // The organisation's own model gateway is the one exception (S44-04).
-  const candidats = (types.data ?? []).filter((t) => isOrgDeclarable(t.kind, t.type));
+  const candidats = (types.data ?? []).filter((ct) =>
+    isOrgDeclarable(ct.kind, ct.type),
+  );
   const families = [
-    { titre: "Business systems (API)", types: candidats.filter((t) => t.kind !== "mcp" && t.kind !== "gateway") },
-    { titre: "MCP servers", types: candidats.filter((t) => t.kind === "mcp") },
-    { titre: "Model gateway (LLM)", types: candidats.filter((t) => t.kind === "gateway") },
+    {
+      titre: t("admin.connectors.business"),
+      types: candidats.filter(
+        (ct) => ct.kind !== "mcp" && ct.kind !== "gateway",
+      ),
+    },
+    {
+      titre: t("admin.connectors.mcp"),
+      types: candidats.filter((ct) => ct.kind === "mcp"),
+    },
+    {
+      titre: t("admin.connectors.modelGateway"),
+      types: candidats.filter((ct) => ct.kind === "gateway"),
+    },
   ].filter((famille) => famille.types.length > 0);
-  const type = candidats.find((t) => `${t.kind}/${t.type}` === choix);
-  const schema = (type?.config_schema ?? { type: "object", properties: {} }) as JsonSchema;
-  const illisibles = Object.values(secrets).filter((draft) => problemOfDraft(draft) !== null);
+  const type = candidats.find((ct) => `${ct.kind}/${ct.type}` === choix);
+  const schema = (type?.config_schema ?? {
+    type: "object",
+    properties: {},
+  }) as JsonSchema;
+  const illisibles = Object.values(secrets).filter(
+    (draft) => problemOfDraft(draft) !== null,
+  );
   const nameInvalid = nom !== "" && !CONNECTOR_NAME.test(nom);
   // A connector through the gateway needs one to go through (ADR 0105).
   const viaGateway = type?.type === "mcp-gateway";
-  const gateway = useQuery({ queryKey: ["mcp-gateway", org], queryFn: () => api.mcpGateway(org), enabled: viaGateway });
-  const noGateway = viaGateway && (!gateway.data || !gateway.data.gateway || gateway.data.gateway.mode === "off");
+  const gateway = useQuery({
+    queryKey: ["mcp-gateway", org],
+    queryFn: () => api.mcpGateway(org),
+    enabled: viaGateway,
+  });
+  const noGateway =
+    viaGateway &&
+    (!gateway.data ||
+      !gateway.data.gateway ||
+      gateway.data.gateway.mode === "off");
   // A connector at an outpost (ADR 0149): its outpost and its alias are chosen, never typed as an address.
   const atOutpost = type?.type === OUTPOST_CONNECTOR_TYPE;
   async function declareInstance() {
@@ -823,7 +1109,10 @@ function DeclareInstance({ org }: { org: string }) {
             ...egressFlag(allow),
           }),
         {
-          gesture: `Declare the ${type.type} connector ${nom}`,
+          gesture: t("admin.connectors.declareGesture", {
+            type: type.type,
+            name: nom,
+          }),
           origin: `org-connector:${nom}`,
           reason: `the ${type.type} connector ${nom}`,
         },
@@ -833,19 +1122,25 @@ function DeclareInstance({ org }: { org: string }) {
       setConfig({});
       setSecrets({});
       await client.invalidateQueries({ queryKey: ["org-connectors", org] });
-      if (atOutpost) await client.invalidateQueries({ queryKey: ["outposts", org] });
+      if (atOutpost)
+        await client.invalidateQueries({ queryKey: ["outposts", org] });
     } catch (cause) {
       // The declaration's refusals, as the API gives them: a 422 on the field it names, a 409 with its
       // code and the outpost's own words.
       if (atOutpost) setRefused(refusalOf(cause));
-      else setErreur(cause instanceof Error ? cause.message : "refused");
+      else
+        setErreur(
+          cause instanceof Error
+            ? cause.message
+            : t("admin.policyCeiling.refused"),
+        );
     }
   }
   return (
-    <Card title="Declare a connector" id="declare">
+    <Card title={t("admin.connectors.declareTitle")} id="declare">
       {candidats.length === 0 ? (
         <p className="text-sm text-ink-muted">
-          No connector type exposes operations yet: a plugin (or the <code>mcp</code> type) brings them.
+          {richMessage(t("admin.connectors.noType"), { mcp: <code>mcp</code> })}
         </p>
       ) : (
         <form
@@ -857,7 +1152,9 @@ function DeclareInstance({ org }: { org: string }) {
         >
           <div className="grid gap-3 md:grid-cols-2">
             <label className="space-y-1">
-              <span className="text-xs text-ink-muted">Name</span>
+              <span className="text-xs text-ink-muted">
+                {t("admin.groups.name")}
+              </span>
               <Input
                 className="w-full"
                 value={nom}
@@ -868,13 +1165,17 @@ function DeclareInstance({ org }: { org: string }) {
               />
               <span
                 id="declare-connector-name-rule"
-                className={nameInvalid ? "text-xs text-danger" : "text-xs text-ink-muted"}
+                className={
+                  nameInvalid ? "text-xs text-danger" : "text-xs text-ink-muted"
+                }
               >
-                Lowercase letters, digits and dashes, starting with a letter (2 to 63 characters).
+                {t("admin.connectors.nameRule")}
               </span>
             </label>
             <label className="space-y-1">
-              <span className="text-xs text-ink-muted">Type</span>
+              <span className="text-xs text-ink-muted">
+                {t("admin.connectors.type")}
+              </span>
               <Select
                 className="w-full"
                 value={choix}
@@ -888,9 +1189,12 @@ function DeclareInstance({ org }: { org: string }) {
                 <option value="">—</option>
                 {families.map((famille) => (
                   <optgroup key={famille.titre} label={famille.titre}>
-                    {famille.types.map((t) => (
-                      <option key={`${t.kind}/${t.type}`} value={`${t.kind}/${t.type}`}>
-                        {t.display} — {kindLabel(t.kind)}
+                    {famille.types.map((ct) => (
+                      <option
+                        key={`${ct.kind}/${ct.type}`}
+                        value={`${ct.kind}/${ct.type}`}
+                      >
+                        {ct.display} — {kindLabel(ct.kind)}
                       </option>
                     ))}
                   </optgroup>
@@ -902,7 +1206,9 @@ function DeclareInstance({ org }: { org: string }) {
             <div className="flex items-center gap-2">
               <ProcedurePanel
                 target={connectorTarget(type.kind, type.type)}
-                preset={type.kind === "mcp" ? presetOfMcpUrl(config.url) : undefined}
+                preset={
+                  type.kind === "mcp" ? presetOfMcpUrl(config.url) : undefined
+                }
               />
             </div>
           )}
@@ -937,11 +1243,13 @@ function DeclareInstance({ org }: { org: string }) {
           ))}
           {noGateway && !gateway.isPending && (
             <ErrorNote>
-              Set the organisation&apos;s MCP gateway first, in{" "}
-              <Link href="/admin" className="underline">
-                Administration
-              </Link>
-              .
+              {richMessage(t("admin.connectors.gatewayFirst"), {
+                link: (
+                  <Link href="/admin" className="underline">
+                    {t("admin.layout.title")}
+                  </Link>
+                ),
+              })}
             </ErrorNote>
           )}
           {erreur && <ErrorNote>{erreur}</ErrorNote>}
@@ -951,7 +1259,9 @@ function DeclareInstance({ org }: { org: string }) {
             tone="accent"
             disabled={
               noGateway ||
-              (atOutpost && Object.keys(outpostConfigProblems(config, schema)).length > 0) ||
+              (atOutpost &&
+                Object.keys(outpostConfigProblems(config, schema)).length >
+                  0) ||
               !nom ||
               nameInvalid ||
               !type ||
@@ -960,7 +1270,7 @@ function DeclareInstance({ org }: { org: string }) {
               dataHandlingProblems(type.type, config.data_handling).length > 0
             }
           >
-            Declare
+            {t("admin.accounts.declare")}
           </Button>
         </form>
       )}
@@ -972,8 +1282,15 @@ function DeclareInstance({ org }: { org: string }) {
  * Which projects reach the connector (ADR 0074). Restricting it turns it off for every project until
  * each is enabled, so the switch asks first; going back to every project deletes nothing.
  */
-function Availability({ org, instance }: { org: string; instance: OrgConnector }) {
+function Availability({
+  org,
+  instance,
+}: {
+  org: string;
+  instance: OrgConnector;
+}) {
   const client = useQueryClient();
+  const { t } = useMessages();
   const current = instance.availability ?? "all_projects";
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -985,17 +1302,30 @@ function Availability({ org, instance }: { org: string; instance: OrgConnector }
   return (
     <div className="mb-3 space-y-2 text-sm">
       <label className="flex items-center gap-2">
-        <span className="text-xs text-ink-muted">Available to</span>
+        <span className="text-xs text-ink-muted">
+          {t("admin.connectors.availableTo")}
+        </span>
         <Select
           value={current}
           onChange={(event) => {
             setError(null);
             if (event.target.value === "selected_projects") setAsking(true);
-            else void set("all_projects").catch((cause) => setError(cause instanceof Error ? cause.message : "refused"));
+            else
+              void set("all_projects").catch((cause) =>
+                setError(
+                  cause instanceof Error
+                    ? cause.message
+                    : t("admin.policyCeiling.refused"),
+                ),
+              );
           }}
         >
-          <option value="all_projects">Every project</option>
-          <option value="selected_projects">Selected projects</option>
+          <option value="all_projects">
+            {t("admin.connectors.everyProject")}
+          </option>
+          <option value="selected_projects">
+            {t("admin.connectors.selectedProjects")}
+          </option>
         </Select>
         {current === "selected_projects" && (
           <span
@@ -1004,8 +1334,10 @@ function Availability({ org, instance }: { org: string; instance: OrgConnector }
             title={(instance.enabled_projects ?? []).join(", ") || undefined}
           >
             {(instance.enabled_projects ?? []).length === 0
-              ? "on in no project yet"
-              : `on in ${someOf(instance.enabled_projects ?? [])}`}
+              ? t("admin.connectors.onInNone")
+              : t("admin.connectors.onIn", {
+                  list: someOf(instance.enabled_projects ?? []),
+                })}
           </span>
         )}
       </label>
@@ -1014,10 +1346,12 @@ function Availability({ org, instance }: { org: string; instance: OrgConnector }
         <Confirmation
           question={
             <>
-              Every project loses <strong data-verbatim>{instance.name}</strong> until it is enabled for it.
+              {richMessage(t("admin.connectors.restrictQuestion"), {
+                name: <strong data-verbatim>{instance.name}</strong>,
+              })}
             </>
           }
-          confirmer="Restrict to selected projects"
+          confirmer={t("admin.connectors.restrictConfirm")}
           action={() => set("selected_projects")}
           onDone={() => setAsking(false)}
           onAnnuler={() => setAsking(false)}

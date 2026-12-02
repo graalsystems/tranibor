@@ -264,7 +264,7 @@ async def model_counts(session: AsyncSession, names: list[str]) -> dict[str, int
         .where(ModelCatalogueRow.provider_name.in_(names))
         .group_by(ModelCatalogueRow.provider_name)
     )
-    return dict(rows.all())
+    return {name: count for name, count in rows.all() if name is not None}
 
 
 async def provider_for_model(

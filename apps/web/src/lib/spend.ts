@@ -3,6 +3,8 @@
  * What the spend screen computes (S29-03): which currency a row is read in, the month's forecast,
  * and the top of a breakdown. Pure, so the numbers on the screen can be checked without a browser.
  */
+import { intlLocale } from "./format";
+import { tl } from "./i18n";
 import type { CostReport, PolicyCeilingState } from "./types";
 
 /**
@@ -31,7 +33,7 @@ export function amount(row: { cost_usd?: number; cost_eur?: number; cost_display
 export function money(value: number | null | undefined, currency: Currency): string {
   if (value === null || value === undefined) return "—";
   try {
-    return new Intl.NumberFormat("en-GB", { style: "currency", currency }).format(value);
+    return new Intl.NumberFormat(intlLocale(), { style: "currency", currency }).format(value);
   } catch {
     return `${currency} ${value.toFixed(2)}`;
   }
@@ -50,8 +52,8 @@ export function declaredRate(
 
 /** The sentence every converted figure carries (ADR 0214): what it is, at which rate, and that it is declared. */
 export function fxNote(currency: Currency, rate: number, setOn: string | null): string {
-  const when = setOn ? `, set on ${setOn}` : "";
-  return `Amounts are USD as measured, converted to ${currency} at the organisation's declared rate (1 USD = ${rate} ${currency}${when}). The ledger and the budgets stay in USD.`;
+  const when = setOn ? tl("lib.spend.fxSetOn", { date: setOn }) : "";
+  return tl("lib.spend.fxNote", { currency, rate, when });
 }
 
 /** The first day of `now`'s month, UTC, as `YYYY-MM-DD` — the ledger counts days in UTC. */
@@ -170,7 +172,7 @@ export function tokenTotals(
 
 /** A count of tokens, in full with thousands separators: totals are compared, not rounded away. */
 export function tokenCount(value: number | null | undefined): string {
-  return new Intl.NumberFormat("en-GB").format(value ?? 0);
+  return new Intl.NumberFormat(intlLocale()).format(value ?? 0);
 }
 
 /**
