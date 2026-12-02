@@ -460,3 +460,14 @@ html[data-wall] body {
     animation: none;
   }
 }
+
+/* The page makes room for the Ask panel (S63-56): the panel publishes its width on <html> while open. */
+.tranibor-pad-for-panel {
+  padding-right: var(--tranibor-side-panel-width, 0px);
+}
+@media (max-width: 767px) {
+  /* On a phone the panel covers the page; there is no room to make. */
+  .tranibor-pad-for-panel {
+    padding-right: 0;
+  }
+}
