@@ -4433,6 +4433,9 @@ paths:
         - { $ref: "#/components/parameters/Limit" }
         - { name: scope_kind, in: query, required: false, schema: { type: string, enum: [organisation, project, work_item] }, description: "Only the discussions about everything, a project or a work item (ADR 0230)." }
         - { name: scope_ref, in: query, required: false, schema: { type: string, maxLength: 255 }, description: "Only those about this project (id, slug or `org:slug`) or work item (id or key), looked up among the caller's organisations; with `scope_kind`. A key present in two of them is refused (404)." }
+        - { name: q, in: query, required: false, schema: { type: string, maxLength: 200 }, description: "S63-55: words of the title, of the person's questions or of the answers (never of a tool's result); every word must be found, a word also matches by its beginning." }
+        - { name: pinned, in: query, required: false, schema: { type: boolean }, description: "S63-55: only the pinned ones (true) or only the others (false)." }
+        - { name: needs_ok, in: query, required: false, schema: { type: boolean }, description: "S63-55: only those with an action waiting for the person's Confirm or Cancel (true) or only the others (false)." }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ConversationPage" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -4468,6 +4471,18 @@ paths:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Conversation" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [agents]
+      operationId: updateMyConversation
+      description: "S63-55: renames the caller's discussion or pins it. Theirs alone (404 otherwise); it does not move the discussion's last activity."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ConversationUpdate" } } }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { $ref: "#/components/schemas/Conversation" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
     delete:
       tags: [agents]
       operationId: deleteMyConversation
@@ -9222,6 +9237,17 @@ components:
         max_usd: { type: [number, "null"], description: "the conversation's own cap" }
         created_at: { type: string, format: date-time }
         last_activity_at: { type: string, format: date-time }
+        pinned: { type: boolean, description: "S63-55: kept at the top of the person's list" }
+        needs_ok: { type: boolean, description: "S63-55: an action this conversation proposed waits for the person's Confirm or Cancel" }
+        retention_days_left: { type: [integer, "null"], description: "S63-55: whole days before the retention loop erases the discussion, counted from its last turn" }
+        retention_days: { type: [integer, "null"], description: "S63-55: the days it is kept after its last turn (the policy `retention_days_left` was counted with)" }
+    ConversationUpdate:
+      type: object
+      description: "S63-55: what a person changes of their own discussion."
+      additionalProperties: false
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        pinned: { type: boolean }
     ConversationMessage:
       type: object
       required: [role, content]

@@ -122,6 +122,7 @@ ENV PYTHONUNBUFFERED=1 \
 RUN apt-get update && apt-get upgrade -y --no-install-recommends \
  && apt-get install -y --no-install-recommends \
       ca-certificates curl git gnupg jq ripgrep make build-essential tini unzip nginx \
+      bzip2 libxcb1 libssl3 libzstd1 \
  && curl -fsSL https://deb.nodesource.com/setup_${NODE_VERSION}.x | bash - \
  && apt-get install -y --no-install-recommends nodejs \
  && npm install -g "npm@${NPM_VERSION}" "pnpm@${PNPM_VERSION}" \
@@ -150,10 +151,27 @@ RUN set -eux; \
     npm install -g --allow-scripts=opencode-ai,@github/keytar,node-pty \
       "@agentclientprotocol/claude-agent-acp@$(version claude-agent-acp)" \
       "@google/gemini-cli@$(version gemini-cli)" \
+      "@zed-industries/codex-acp@$(version codex-acp)" \
       "opencode-ai@$(version opencode)"; \
     # The deprecated `@zed-industries/claude-code-acp` installed `claude-code-acp` (#436): a stage
     # input that still names it (`agent.launch.command`) starts the adapter that replaced it.
-    ln -s "$(command -v claude-agent-acp)" /usr/local/bin/claude-code-acp
+    ln -s "$(command -v claude-agent-acp)" /usr/local/bin/claude-code-acp; \
+    # goose (S67-12, Apache-2.0) is a release tarball, not an npm package: checked against the digest of
+    # `versions.lock` before it is opened, then only its `goose` binary is installed (the tarball also
+    # carries a temporal server the ACP agent does not use). Its builds need glibc 2.29 (bookworm has
+    # 2.36) and `libxcb1`, installed above. codex-acp, installed with the npm agents, is a native binary
+    # shipped by its package and embeds codex's core: no `codex` CLI. No secret and no config is baked
+    # in: the run's launch plan writes `$HOME/.config/goose/config.yaml`.
+    case "$(dpkg --print-architecture)" in amd64) arch=x86_64 ;; arm64) arch=aarch64 ;; \
+      *) echo "no goose for $(dpkg --print-architecture)" >&2; exit 1 ;; esac; \
+    cd /tmp; \
+    curl -fsSL --retry 10 --retry-all-errors --retry-delay 20 -o goose.tar.bz2 \
+      "https://github.com/block/goose/releases/download/v$(version goose)/goose-${arch}-unknown-linux-gnu.tar.bz2"; \
+    echo "$(version goose-sha256-${arch})  goose.tar.bz2" | sha256sum -c -; \
+    tar xjf goose.tar.bz2 -C /usr/local/bin ./goose; \
+    rm goose.tar.bz2; \
+    chmod 0755 /usr/local/bin/goose; \
+    test "$(HOME=/tmp goose --version </dev/null)" = "$(version goose)"
 
 # opencode installs `@opencode-ai/plugin` from npm into each of its config directories at start, and
 # the per-run egress proxy refuses `registry.npmjs.org` (S40-25b). It skips the install when the
@@ -213,6 +231,9 @@ RUN set -eux; \
     timeout 30 claude-agent-acp --version >/dev/null </dev/null; \
     timeout 30 claude-code-acp --version >/dev/null </dev/null; \
     timeout 30 gemini --version >/dev/null; \
+    timeout 30 codex-acp --help >/dev/null </dev/null; \
+    timeout 30 goose --version >/dev/null </dev/null; \
+    timeout 30 goose acp --help >/dev/null </dev/null; \
     timeout 30 opencode --version >/dev/null; \
     timeout 30 rtk --version >/dev/null; \
     timeout 60 headroom --version >/dev/null

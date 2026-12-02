@@ -16,17 +16,17 @@ from typing import Annotated, Any, Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Header, Query, Response, status
-from sqlalchemy import func, select
+from sqlalchemy import case, exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 from sse_starlette.sse import EventSourceResponse
 from tranibor_core import utcnow
 from tranibor_core.domain import aware
 
-from ..db.models import AgentSessionRecord, Organization
+from ..db.models import AgentSessionRecord, ConversationAction, Organization
 from ..db.session import release_connection
 from ..deps import Db, Me, Pagination
-from ..errors import ApiError, conflict
+from ..errors import ApiError, conflict, unprocessable
 from ..keyset import keyset_page
 from ..schemas.agent_sessions import (
     AgentResponse,
@@ -36,12 +36,14 @@ from ..schemas.agent_sessions import (
     ConversationMessageCreate,
     ConversationPage,
     ConversationSummary,
+    ConversationUpdate,
 )
 from ..services.assistant_conversations import require_audience
 from ..services.conversation_assistant import with_assistant
 from ..services.conversation_feedback import feedback_dto, give_feedback
 from ..services.conversation_follow import append_notes
 from ..services.conversation_scope import scope_filter
+from ..services.conversation_search import matching
 from ..services.conversation_signals import with_signals
 from ..services.conversation_steps import attach_to_messages
 from ..services.conversation_turns import cancel_turn, refuse_if_not_allowed, replace_last_turn
@@ -65,14 +67,41 @@ async def list_my_conversations(
     page: Pagination,
     scope_kind: Annotated[Literal["organisation", "project", "work_item"] | None, Query()] = None,
     scope_ref: Annotated[str | None, Query(max_length=255)] = None,
+    q: Annotated[
+        str | None,
+        Query(
+            max_length=200,
+            description="Words of the title, the person's questions or the answers (never tool output); "
+            "every word must be found (S63-55)",
+        ),
+    ] = None,
+    pinned: Annotated[
+        bool | None, Query(description="Only the pinned ones (true) or only the others (false)")
+    ] = None,
+    needs_ok: Annotated[
+        bool | None, Query(description="Only those with an action waiting for the person's Confirm or Cancel")
+    ] = None,
 ) -> ConversationPage:
-    """The caller's conversations, newest first; `scope_kind` and `scope_ref` keep those about one thing
-    (a project's id or slug, a work item's id or key, looked up in the caller's
-    organisations; ADR 0230)."""
+    """The caller's conversations, the pinned ones first, then newest first; `scope_kind` and `scope_ref`
+    keep those about one thing (a project's id or slug, a work item's id or key, looked up in the caller's
+    organisations; ADR 0230: this is the `about` filter); `q` searches, `pinned` and `needs_ok` filter
+    (S63-55)."""
     wanted = [AgentSessionRecord.scope_kind == scope_kind] if scope_kind else []
     if scope_ref:
         wanted.append(await scope_filter(session, principal, scope_kind, scope_ref))
+    if q and q.strip():
+        wanted.append(matching(q))
+    if pinned is not None:
+        wanted.append(AgentSessionRecord.pinned.is_(pinned))
+    if needs_ok is not None:
+        waiting = exists().where(
+            ConversationAction.conversation_id == AgentSessionRecord.id,
+            ConversationAction.status == "proposed",
+        )
+        wanted.append(waiting if needs_ok else ~waiting)
     last_active = func.coalesce(AgentSessionRecord.last_activity_at, AgentSessionRecord.created_at)
+    # Pinned ones first on every page, then the newest activity: the cursor carries both (S63-55).
+    pinned_first = case((AgentSessionRecord.pinned.is_(True), 1), else_=0)
     window, meta = await keyset_page(
         session,
         (
@@ -88,9 +117,11 @@ async def list_my_conversations(
                 defer(AgentSessionRecord.messages),
                 defer(AgentSessionRecord.context),
                 defer(AgentSessionRecord.stage_input),
+                defer(AgentSessionRecord.search_text),
             )
         ),
-        sort=last_active,
+        sort=pinned_first,
+        then=[last_active],
         tiebreak=AgentSessionRecord.id,
         page=page,
         tiebreak_descending=False,
@@ -107,6 +138,28 @@ async def list_my_conversations(
 async def get_my_conversation(conversation_id: str, session: Db, principal: Me) -> Conversation:
     record = await mine(session, principal, conversation_id)
     await append_notes(session, principal, record)
+    conversation = conversation_of(record)
+    await attach_to_messages(session, conversation)
+    return (await with_assistant(session, principal, [record], [conversation]))[0]
+
+
+@router.patch(
+    "/me/conversations/{conversation_id}", response_model=Conversation, operation_id="updateMyConversation"
+)
+async def update_my_conversation(
+    conversation_id: str, body: ConversationUpdate, session: Db, principal: Me
+) -> Conversation:
+    """Renames the caller's conversation or pins it (S63-55). Theirs alone: it moves nothing else, not even
+    `last_activity_at`."""
+    record = await mine(session, principal, conversation_id)
+    if body.title is not None:
+        title = " ".join(body.title.split())
+        if not title:
+            raise unprocessable("the title is empty")
+        record.title = title
+    if body.pinned is not None:
+        record.pinned = body.pinned
+    await session.flush()
     conversation = conversation_of(record)
     await attach_to_messages(session, conversation)
     return (await with_assistant(session, principal, [record], [conversation]))[0]

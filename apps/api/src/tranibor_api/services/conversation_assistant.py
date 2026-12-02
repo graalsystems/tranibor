@@ -50,6 +50,7 @@ async def with_assistant[T: ConversationSummary](
                 "pending_proposals": pending.get(record.id, 0),
                 "followed_waiting": followed.get(record.id, Flags()).waiting,
                 "followed_changed": followed.get(record.id, Flags()).changed,
+                "needs_ok": pending.get(record.id, 0) > 0,
                 "org": orgs.get(record.org_id),
                 "assistant": slugs.get(record.installation_id) if record.installation_id else None,
             }

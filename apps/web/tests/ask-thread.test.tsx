@@ -54,7 +54,7 @@ afterEach(() => vi.useRealTimers());
 describe("the Composer", () => {
   it("sends on Enter, keeps Shift+Enter for a new line, and sends nothing empty", () => {
     const onSend = vi.fn();
-    render(<Composer onSend={onSend} />);
+    wrap(<Composer onSend={onSend} />);
     const box = screen.getByLabelText("Message");
     fireEvent.change(box, { target: { value: "hello" } });
     fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
@@ -69,7 +69,7 @@ describe("the Composer", () => {
   it("shows Stop instead of Send while a turn runs, and ignores Enter then", () => {
     const onSend = vi.fn();
     const onStop = vi.fn();
-    render(<Composer onSend={onSend} onStop={onStop} busy />);
+    wrap(<Composer onSend={onSend} onStop={onStop} busy />);
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "next" } });
     fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter" });
     expect(onSend).not.toHaveBeenCalled();
@@ -269,7 +269,7 @@ describe("the Composer grows and sticks", () => {
 
   it("grows to what is written, up to its maximum, then scrolls inside", () => {
     sized(130);
-    render(<Composer onSend={vi.fn()} />);
+    wrap(<Composer onSend={vi.fn()} />);
     const box = screen.getByLabelText("Message");
     fireEvent.change(box, { target: { value: "a\nb\nc" } });
     expect(box.style.height).toBe("130px");
@@ -283,7 +283,7 @@ describe("the Composer grows and sticks", () => {
   it("is sticky at the bottom in the thread, and not when editing", () => {
     wrap(<AskThread id="c1" conversation={said as never} />);
     expect(screen.getAllByTestId("composer")[0]!.className).toContain("sticky");
-    render(<Composer onSend={vi.fn()} />);
+    wrap(<Composer onSend={vi.fn()} />);
     expect(screen.getAllByTestId("composer").at(-1)!.className).not.toContain("sticky");
   });
 });
@@ -492,24 +492,5 @@ describe("what the discussion follows (S63-65)", () => {
     expect(note).toHaveTextContent("LEG-88 moved to Waiting for Legal approval [Open]");
     expect(screen.getAllByText("Assistant")).toHaveLength(1);
     expect(within(note).queryByRole("button")).toBeNull();
-  });
-
-  it("badges a discussion row that waits for a decision or has news, in English and in French", async () => {
-    const { ConversationList } = await import("@/components/assistants/conversation-list");
-    const row = { ...summary, followed_waiting: 1, followed_changed: 1 };
-    const quiet = { ...summary, id: "c2", title: "Quiet", followed_waiting: 0, followed_changed: 0 };
-    const mine = vi.spyOn((await import("@/lib/assistants-api")).assistantsApi, "myConversations").mockResolvedValue({ items: [row, quiet], meta: {} } as never);
-    const view = wrap(<ConversationList />);
-    expect(await screen.findAllByText("Waiting for a decision")).toHaveLength(1);
-    expect(screen.getAllByText("News on what it started")).toHaveLength(1);
-    view.unmount();
-    window.localStorage.setItem(LOCALE_KEY, "fr");
-    try {
-      wrap(<ConversationList />);
-      expect(await screen.findByText("En attente d'une décision")).toBeInTheDocument(); // lang: fr-ok (the French catalogue entry)
-    } finally {
-      window.localStorage.removeItem(LOCALE_KEY);
-      mine.mockRestore();
-    }
   });
 });

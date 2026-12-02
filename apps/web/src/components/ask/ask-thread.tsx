@@ -8,6 +8,7 @@ import { citationsOf, connectLinksOf, connectLinksOfSteps } from "@/lib/assistan
 import type { Conversation, ConversationMessage } from "@/lib/assistants-api";
 import { useMessages } from "@/lib/i18n";
 import { Composer } from "./composer";
+import { useFocusTicket } from "./use-focus-ticket";
 import { PrepareAnswer } from "./prepare-answer";
 import { DecisionInline } from "./decision-inline";
 import { ConnectCards, withoutLinks } from "./connect-card";
@@ -76,9 +77,19 @@ function Answer({
  * copy, retry, edit the last question, stop, a thumb on every answer, and the box to write in. A turn that
  * another tab or replica runs is followed, or read again every 2 s while the conversation says it is held.
  */
-export function AskThread({ id, conversation }: { id: string; conversation: Conversation | undefined }) {
+export function AskThread({
+  id,
+  conversation,
+  detach = false,
+}: {
+  id: string;
+  conversation: Conversation | undefined;
+  /** The turn survives the client (the side panel closes, the person navigates): ADR 0154 §4. */
+  detach?: boolean;
+}) {
   const { t } = useMessages();
-  const turn = useTurn(id);
+  const turn = useTurn(id, { detach });
+  const ticket = useFocusTicket(conversation);
   const [editing, setEditing] = useState(false);
   const messages = conversation?.messages ?? [];
   const lastUser = messages.map((m) => m.role).lastIndexOf("user");
@@ -188,11 +199,12 @@ export function AskThread({ id, conversation }: { id: string; conversation: Conv
       {idle && <PrepareAnswer onPrepare={prepare} />}
       <Composer
         sticky
+        files={{ conversation: id, ticket }}
         busy={turn.busy || turn.following}
         onStop={() => void turn.stop()}
-        onSend={(text) => {
+        onSend={(text, options) => {
           pin();
-          void turn.send(text);
+          void turn.send(text, options?.files.length ? options : undefined);
         }}
       />
     </div>
