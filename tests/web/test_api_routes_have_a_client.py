@@ -116,7 +116,7 @@ NOT_CALLED_BY_A_CLIENT: dict[str, str] = {
 }
 
 _PROVIDERS = (
-    "model providers (ADR 0258, S91-11): the contract is declared first, the routes are S91-17 "
+    "model providers (ADR 0258, S91-11): the API serves them (S91-17) "
     "and the Models > Providers page is S91-23"
 )
 
