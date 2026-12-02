@@ -60,7 +60,7 @@ async def rewrap_secrets(session: Db, principal: Me) -> SecretsRewrap:
     The GitHub App registered from a manifest is sealed under the same key and moves with them (ADR 0167),
     and so do the organisations' Temporal data keys (ADR 0225): their wrapping changes, not the keys."""
     from ..secret_store import SealedDbSecretStore, SecretStoreUnavailable, get_secret_store
-    from ..services import github_app_credentials, temporal_keys
+    from ..services import github_app_credentials, model_providers, temporal_keys
 
     await require_platform_admin(session, principal)
     # The store an extension set (a KMS or Vault wrapper, ADR 0103), else the environment keyring: a
@@ -75,6 +75,7 @@ async def rewrap_secrets(session: Db, principal: Me) -> SecretsRewrap:
             rewrapped += await github_app_credentials.rewrap(session, wrapper)
             async with in_platform_scope(session):
                 rewrapped += await temporal_keys.rewrap_data_keys(session, wrapper)
+                rewrapped += await model_providers.rewrap(session, wrapper)
     except SecretStoreUnavailable as refus:
         raise conflict(str(refus)) from refus
     await record(
