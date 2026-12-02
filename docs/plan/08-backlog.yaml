@@ -7603,3 +7603,95 @@ stories:
     acceptance:
       - "tranibor agent export writes a file that validates; docs/cli.md equals the CLI (make docs-cli)"
       - "docs/security.md and docs/integrations.md describe per-call approval, the outpost's rule, drift and classifying a discovered tool"
+  - id: S92-00
+    title: "docs(plan): desk work, stream S92 and its backlog stories"
+    stream: S92
+    sprint: 0
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "every ### S92-NN · heading is a backlog story, the backlog holds no S92 story this page lacks, every dependency inside the stream comes before its story (wave, then priority), every dependency outside it is a backlog story; the test is red when one of these breaks."
+    notes: "PLAN-2026-12-02-desk-work. sprint is the plan's wave. ADRs 0261-0265 reserved."
+  - id: S92-01
+    title: "feat(contracts,api,web): one person decides a batch of proposed actions (ADR 0261)"
+    stream: S92
+    sprint: 1
+    priority: 1
+    size: L
+    depends_on: [S92-00]
+    acceptance:
+      - "ADR 0261 indexed proposed"
+      - "API tests: sixty lines decided under one authentication, a line changed since it was shown refused alone, a line the person may not decide refused alone, a line needing a second approver left pending, each red without the change"
+      - "make web-ci green with a component test of the table"
+    notes: "contract-change; builds on ADR 0251 (approve with changes, S90-17) and ADR 0250 (approval_when, S90-16)."
+  - id: S92-03
+    title: "feat(contracts,api): acting for another person under a recorded delegation (ADR 0263)"
+    stream: S92
+    sprint: 1
+    priority: 2
+    size: L
+    depends_on: [S92-00, S50-01, S50-02]
+    acceptance:
+      - "ADR 0263 indexed proposed"
+      - "a call outside the delegation's connectors, operations or dates is refused; a revoked delegation stops the next call; the audit names both people; red without the change"
+    notes: "extends ADR 0107; S50-01 and S50-02 are taken up here if nobody holds them."
+  - id: S92-06
+    title: "feat(api): reinforce S90 — approval per call and approval with changes"
+    stream: S92
+    sprint: 1
+    priority: 3
+    size: L
+    depends_on: [S92-00]
+    acceptance:
+      - "the acceptance criteria of S90-16 and S90-17; their rows in status/S90.md move with this PR"
+    notes: "only if no open pull request holds S90-16 or S90-17; coordinated with the ask rules of S91 (ADR 0257)."
+  - id: S92-02
+    title: "feat(api,adapters): a pending decision reaches the person where they work (ADR 0262)"
+    stream: S92
+    sprint: 2
+    priority: 1
+    size: L
+    depends_on: [S92-01]
+    acceptance:
+      - "ADR 0262 indexed proposed"
+      - "with the fake notifier and a fake plugin server: a new pending action is in the next digest of each person who may decide it and of nobody else, a decided one leaves it, the card carries the link and no decision button; red without the change"
+  - id: S92-04
+    title: "docs(adr,templates): the work of a period (ADR 0264)"
+    stream: S92
+    sprint: 2
+    priority: 2
+    size: M
+    depends_on: [S92-01]
+    acceptance:
+      - "ADR 0264 indexed proposed"
+      - "an example workflow that validates and runs on fakes; red when the spawn or the batch is removed"
+  - id: S92-05
+    title: "feat(contracts,orchestrator): a schedule in business days (ADR 0265)"
+    stream: S92
+    sprint: 3
+    priority: 1
+    size: M
+    depends_on: [S92-00]
+    acceptance:
+      - "ADR 0265 indexed proposed"
+      - "table-driven tests over a year of two countries; red without the change"
+    notes: "low priority."
+  - id: S92-07
+    title: "docs: a non-developer's path holds once the S63 pull requests merge"
+    stream: S92
+    sprint: 3
+    priority: 2
+    size: S
+    depends_on: [S92-00]
+    acceptance:
+      - "the findings are linked from this story's row; no code"
+  - id: S92-08
+    title: "chore(release): cut the release that carries S92-01 to S92-03"
+    stream: S92
+    sprint: 4
+    priority: 1
+    size: S
+    depends_on: [S92-01, S92-02, S92-03]
+    acceptance:
+      - "the release's tag and notes name the three stories"
