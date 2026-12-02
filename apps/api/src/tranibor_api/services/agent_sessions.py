@@ -360,6 +360,11 @@ async def mint_key(
                 unguarded, [{"loc": ["policy", "sandbox", "llm_security_analyzer"], "msg": unguarded}]
             )
         key_metadata[GUARD_METADATA_KEY] = GUARD_REDACT
+    from tranibor_core.content_guard import pii_metadata
+    from tranibor_core.llm_guardrail import PII_METADATA_KEY
+
+    if policy.content is not None and (pii := pii_metadata(policy.content)):
+        key_metadata[PII_METADATA_KEY] = pii  # the gateway masks or blocks personal data (ADR 0257 §7)
     key = await gateway.mint_key(
         key_metadata, budget_usd=budget_usd, ttl_s=ttl_s, models=[record.model], team_id=team_id
     )

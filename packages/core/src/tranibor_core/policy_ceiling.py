@@ -479,6 +479,18 @@ def clamp(policy: Policy, ceiling: PolicyCeiling | None) -> tuple[Policy, list[s
             break
         said.append(excess.message())
         excess.lower(clamped)
+    # The organisation's content floors hold under the project's: the strictest wins (ADR 0257 §7).
+    if ceiling.content is not None:
+        from tranibor_core.content_guard import merge_content
+
+        clamped.content = merge_content(ceiling.content, clamped.content)
+        # `content.injection` and `content.secrets` are names of two sandbox fields: the run reads those.
+        order = {"ignore": 0, "warn": 1, "block": 2}
+        floor = clamped.content.injection
+        if floor is not None and order[floor] > order[clamped.sandbox.prompt_injection]:
+            clamped.sandbox.prompt_injection = floor
+        if clamped.content.secrets == "mask":
+            clamped.sandbox.llm_security_analyzer = True
     # The organisation's deny list holds for every run: it is merged in, not an excess.
     denied = clamped.sandbox.network.deny_domains
     merged = list(dict.fromkeys([*denied, *ceiling.network.deny_domains]))

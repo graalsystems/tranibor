@@ -91,6 +91,11 @@ async def mint_key(
     elif refusal is not None:
         # Masking is on by default and this gateway cannot do it: the run goes on unmasked (S91-07).
         logger.warning("llm_guard_unavailable", project=bundle.slug, reason=refusal)
+    # Personal data, by the floors of the organisation and the project (the agent's own are checked by the
+    # orchestrator, which knows the agent): the gateway masks or blocks it for this key (ADR 0257 §7).
+    from .content_guard import effective_content, with_pii_metadata
+
+    metadata = with_pii_metadata(metadata, effective_content(bundle))
     team_id = None
     if (daily := bundle.engine.daily_budget()) is not None:
         from .provisioning import project_team_id

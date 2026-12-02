@@ -301,7 +301,7 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
             session, bundle, item, plan, agent, remote=remote_runtime is not None
         )
         memory_scope = resolved_memories.legacy_scope or "none"
-        await guard_against_injection(session, bundle, item, run_id, plan, context_pack)
+        await guard_against_injection(session, bundle, item, run_id, plan, context_pack, agent)
         # A task run of an assistant's installation (ADR 0137) renders its `config` and its subscriber's
         # `preferences`, never the publication samples (#1784).
         playbook_prompt = _render_playbook(
