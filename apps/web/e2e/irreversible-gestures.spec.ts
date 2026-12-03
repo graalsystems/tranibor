@@ -69,7 +69,7 @@ test("changing a role leaves only once confirmed", async ({ page }) => {
 });
 
 test("loosening an operation's policy is confirmed, tightening it is not", async ({ page }) => {
-  await page.goto("/admin/connectors");
+  await page.goto("/connectors/installed");
   const policy = page.getByRole("radiogroup", { name: "Policy of create_account" });
   await policy.getByText("Allowed", { exact: true }).click();
   const confirmation = page.getByTestId("confirmation");

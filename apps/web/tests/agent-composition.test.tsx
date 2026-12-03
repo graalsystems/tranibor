@@ -85,7 +85,7 @@ describe("AgentComposition", () => {
 
   it("links every MCP server, extension and catalogue tool to a page", () => {
     show(agentOf({ ...COMPLETE, tools: { catalogue: ["read_file"], extensions: ["jira-tools"], web: [] } }));
-    expect(screen.getByTestId("composition-mcp-jira")).toHaveAttribute("href", "/admin/connectors?connector=jira");
+    expect(screen.getByTestId("composition-mcp-jira")).toHaveAttribute("href", "/connectors/installed?connector=jira");
     expect(screen.getByTestId("composition-tool-extension-jira-tools")).toHaveAttribute("href", "/library/plugins");
     expect(screen.getByTestId("composition-tool-catalogue-read_file").getAttribute("href")).toMatch(/\/build\/tools$/);
   });

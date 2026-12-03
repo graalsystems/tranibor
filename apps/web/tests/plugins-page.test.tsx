@@ -203,7 +203,7 @@ describe("Catalogue → Plugins", () => {
     const line = await within(server).findByTestId("instance-servicenow");
     expect(line).toHaveTextContent("unconfigured");
     expect(line).toHaveTextContent("Default");
-    expect(within(line).getByRole("link", { name: "Configure" })).toHaveAttribute("href", "/admin/connectors?connector=servicenow");
+    expect(within(line).getByRole("link", { name: "Configure" })).toHaveAttribute("href", "/connectors/installed?connector=servicenow");
 
     expect(screen.getByTestId("trust-northwind")).toHaveTextContent("keyless");
     expect(screen.getByTestId("source-partner")).toHaveTextContent("did not answer");
@@ -439,7 +439,7 @@ describe("profiles, servers and instances (S86-05, ADR 0224)", () => {
     await waitFor(() =>
       expect(api.createPluginServerInstance).toHaveBeenCalledWith("acme", "servicenow", "servicenow", { name: "servicenow-eu" }),
     );
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/admin/connectors?connector=servicenow-eu"));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/connectors/installed?connector=servicenow-eu"));
   });
 
   it("says why the API refused a name and stays on the page", async () => {

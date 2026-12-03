@@ -157,7 +157,7 @@ def test_a_required_gateway_lists_the_direct_mcp_connectors() -> None:
     [item] = items
     assert (item.id, item.section, item.state) == ("mcp_gateway", "connections", "todo")
     assert "crm" in item.detail and "wiki" in item.detail
-    assert item.fix.href == "/admin/connectors" and item.fix.by == "org_admin"
+    assert item.fix.href == "/connectors/installed" and item.fix.by == "org_admin"
     assert states(item_mcp_gateway(facts(mcp_gateway_mode="required"))) == {"mcp_gateway": "done"}
 
 

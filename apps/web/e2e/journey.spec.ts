@@ -537,7 +537,7 @@ test("settings: the connectors the workflows require, and why; a secret by refer
 });
 
 test("organisation connectors: every operation carries its policy; a project can only tighten", async ({ page }) => {
-  await page.goto("/admin/connectors");
+  await page.goto("/connectors/installed");
   const operations = page.getByTestId("operations-entra-acme");
   await expect(operations).toContainText("create_account");
   const policy = page.getByRole("radiogroup", { name: "Policy of create_account" });
@@ -557,7 +557,7 @@ test("organisation connectors: every operation carries its policy; a project can
 test("connectors: business systems, MCP servers and delivery tools of the projects, each in its section", async ({
   page,
 }) => {
-  await page.goto("/admin/connectors");
+  await page.goto("/connectors/installed");
   await expect(page.getByTestId("glossary")).toHaveAttribute("open", "");
   await expect(page.getByTestId("business-section")).toContainText("entra-acme");
   await expect(page.getByTestId("business-section")).toContainText("directory (identity)");
@@ -570,7 +570,7 @@ test("connectors: business systems, MCP servers and delivery tools of the projec
 });
 
 test("an organisation MCP server: discovering says what is born closed", async ({ page }) => {
-  await page.goto("/admin/connectors");
+  await page.goto("/connectors/installed");
   await expect(
     page.getByRole("radiogroup", { name: "Policy of order_laptop" }).getByRole("radio", { name: "Forbidden" }),
   ).toBeChecked();
