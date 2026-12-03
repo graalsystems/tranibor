@@ -674,6 +674,38 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.mcp.availableTo": "Disponible pour", // lang: fr-ok
   "assistants.mcp.selected": "Projets sélectionnés (à activer par projet)", // lang: fr-ok
   "assistants.mcp.every": "Tous les projets", // lang: fr-ok
+  "assistants.mcp.perPerson": "Chaque personne se connecte", // lang: fr-ok
+  "assistants.mcp.connect": "Connecter votre compte", // lang: fr-ok
+  "assistants.mcp.connectNamed": "Connecter votre compte ({name})", // lang: fr-ok
+  "assistants.mcp.oauth.title": "Chaque personne se connecte avec son propre compte", // lang: fr-ok
+  "assistants.mcp.oauth.intro":
+    "L'organisation ne détient aucun identifiant de ce serveur : une fois installé, chaque membre connecte son propre compte, et un agent appelle le serveur avec le jeton de cette personne uniquement.", // lang: fr-ok
+  "assistants.mcp.oauth.unreadable":
+    "Impossible de demander au serveur comment une personne se connecte : {message}", // lang: fr-ok
+  "assistants.mcp.oauth.egress":
+    "L'hôte du serveur n'est pas encore ouvert à cette organisation : il sera demandé à l'installation.", // lang: fr-ok
+  "assistants.mcp.oauth.blockedTitle": "Une personne ne peut pas se connecter via Tranibor", // lang: fr-ok
+  "assistants.mcp.oauth.looking": "Recherche de la connexion du serveur…", // lang: fr-ok
+  "assistants.mcp.oauth.noDeployment":
+    "Ce déploiement ne sait pas porter la connexion d'une personne.", // lang: fr-ok
+  "assistants.mcp.oauth.noMetadata":
+    "Le serveur n'a pas dit où une personne se connecte : enregistrez un client à la main.", // lang: fr-ok
+  "assistants.mcp.oauth.registers":
+    "Chaque personne se connecte sur {server}. Tranibor s'y enregistre lors de l'installation.", // lang: fr-ok
+  "assistants.mcp.oauth.byHand":
+    "Chaque personne se connecte sur {server}, qui ne laisse pas Tranibor s'y enregistrer : enregistrez-y un client à la main.", // lang: fr-ok
+  "assistants.mcp.oauth.advanced": "Avancé", // lang: fr-ok
+  "assistants.mcp.oauth.summaryManual": "un client enregistré à la main", // lang: fr-ok
+  "assistants.mcp.oauth.summaryAuto": "enregistré automatiquement", // lang: fr-ok
+  "assistants.mcp.oauth.redirect": "Enregistrez un client dont l'URI de redirection est {uri}.", // lang: fr-ok
+  "assistants.mcp.oauth.authorizationEndpoint": "Point d'autorisation", // lang: fr-ok
+  "assistants.mcp.oauth.tokenEndpoint": "Point de jeton", // lang: fr-ok
+  "assistants.mcp.oauth.clientId": "Identifiant du client", // lang: fr-ok
+  "assistants.mcp.oauth.clientSecret": "Secret du client (aucun pour un client public)", // lang: fr-ok
+  "assistants.mcp.oauth.scopes": "Portées, séparées par des espaces", // lang: fr-ok
+  "assistants.mcp.oauth.revocationEndpoint": "Point de révocation (facultatif)", // lang: fr-ok
+  "assistants.mcp.oauth.missing":
+    "Les points d'autorisation et de jeton et l'identifiant du client sont nécessaires", // lang: fr-ok
   "assistants.profile.title": "Profil", // lang: fr-ok
   "assistants.profile.back": "Retour aux plugins", // lang: fr-ok
   "assistants.profile.reading": "les profils de plugins", // lang: fr-ok

@@ -40,7 +40,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
 function withRights(): McpCatalogue {
   const entries = (file.entries as unknown as McpCatalogueEntry[]).map((entry) => ({
     ...structuredClone(entry),
-    can: { install: entry.install === "installable", configure_projects: [], enable_projects: [] },
+    can: { install: entry.install !== "needs_hosting", configure_projects: [], enable_projects: [] },
     cannot_reason: null,
     enablement: [],
     ...overrides.get(entry.id),
@@ -82,7 +82,9 @@ describe("the MCP catalogue's pure parts", () => {
 
   it("says why an entry cannot be installed, and nothing for one that can", () => {
     const byId = (id: string) => catalogue.entries.find((e) => e.id === id)!;
-    expect(whyNotInstallable(byId("notion"))).toMatch(/OAuth/);
+    // An OAuth entry installs for each person's own sign-in (ADR 0261), unless the deployment cannot carry it.
+    expect(whyNotInstallable(byId("notion"))).toBeNull();
+    expect(whyNotInstallable({ ...byId("notion"), install_routes: [] })).toMatch(/OAuth/);
     expect(whyNotInstallable(byId("playwright"))).toMatch(/local process/);
     expect(whyNotInstallable(byId("github"))).toBeNull();
   });
@@ -165,11 +167,11 @@ describe("the catalogue page", () => {
     expect(screen.getByText("Nothing matches")).toBeInTheDocument();
   });
 
-  it("an OAuth entry and a local process are listed with their reason and a disabled install", async () => {
+  it("a local process is listed with its reason and a disabled install; an OAuth entry installs per person", async () => {
     page();
     const notion = await screen.findByTestId("entry-notion");
-    expect(within(notion).getByRole("button", { name: "Install" })).toBeDisabled();
-    expect(notion).toHaveTextContent("Needs OAuth");
+    expect(within(notion).getByRole("button", { name: "Install" })).toBeEnabled();
+    expect(notion).toHaveTextContent("Each person signs in");
     const playwright = screen.getByTestId("entry-playwright");
     expect(within(playwright).getByRole("button", { name: "Install" })).toBeDisabled();
     expect(playwright).toHaveTextContent("Runs as a local process");

@@ -879,6 +879,53 @@ paths:
           description: "State conflict: a host to open (egress_required) or the organisation's MCP gateway (gateway_required, gateway_not_configured)"
           content: { application/problem+json: { schema: { oneOf: [{ $ref: "#/components/schemas/EgressRequired" }, { $ref: "#/components/schemas/McpGatewayConflict" }] } } }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/mcp-servers/probe:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    post:
+      tags: [connectors]
+      operationId: probeMcpServer
+      description: >-
+        Asks a remote MCP server what it is, unauthenticated, before anything is declared (ADR 0261): `initialize`'s
+        `serverInfo` (title, description, icons, website), its tools when it answers without a credential, and, when it
+        refuses with a 401, how a person signs in to it, discovered as the MCP authorization specification says
+        (protected-resource metadata, RFC 9728; the authorization server's metadata, RFC 8414 or OpenID Connect; PKCE
+        `S256`; a registration endpoint, RFC 7591). Declares nothing. Every host it reaches is checked against the
+        organisation's egress allowlist. The organisation's administrator only.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/McpServerProbeRequest" } } }
+      responses:
+        "200": { description: What the server is, content: { application/json: { schema: { $ref: "#/components/schemas/McpServerProbe" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409":
+          description: "A host the probe reaches is not open (egress_required); `allow_egress` opens it"
+          content: { application/problem+json: { schema: { $ref: "#/components/schemas/EgressRequired" } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "502": { description: The address did not answer as an MCP server, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /orgs/{org}/mcp-servers/oauth-client:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    post:
+      tags: [connectors]
+      operationId: registerMcpOAuthClient
+      description: >-
+        Registers the platform as a public OAuth client (Dynamic Client Registration, RFC 7591) at the authorization
+        server the MCP server's 401 leads to, its only redirect the connected accounts' callback, and returns the
+        `user_consent` an install takes (ADR 0261): each person then signs in with their own account. A client secret
+        the server issues anyway is returned this once, for the install to seal. 422 when the server needs no sign-in,
+        when its authorization server does not advertise PKCE `S256`, offers no registration (the answer names the
+        redirect URI to register by hand), or when the deployment's API address is not one a provider redirects back
+        to. The organisation's administrator only.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/McpOAuthClientRequest" } } }
+      responses:
+        "200": { description: Registered, content: { application/json: { schema: { $ref: "#/components/schemas/McpCatalogueUserConsent" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409":
+          description: "A host the discovery reaches is not open (egress_required); `allow_egress` opens it"
+          content: { application/problem+json: { schema: { $ref: "#/components/schemas/EgressRequired" } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "502": { description: The server or its registration endpoint failed, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /orgs/{org}/connector-catalogue:
     parameters: [{ $ref: "#/components/parameters/Org" }]
     get:
@@ -8655,6 +8702,79 @@ components:
         client_secret: { type: [string, "null"], description: "The OAuth client secret typed once: sealed at rest, never returned (ADR 0058); none for a public client." }
         scopes: { type: array, items: { type: string } }
         revocation_endpoint: { type: [string, "null"], maxLength: 500 }
+        resource: { type: [string, "null"], maxLength: 500, description: "The resource the person's token is for (RFC 8707), sent with the authorization and token requests: the MCP server's URL as its protected-resource metadata names it (ADR 0261)." }
+    McpServerProbeRequest:
+      type: object
+      required: [url]
+      properties:
+        url: { type: string, minLength: 1, maxLength: 500, description: "the server's https address" }
+        allow_egress: { type: boolean, default: false, description: "open the hosts the probe reaches in the organisation's egress allowlist in the same call (S39-22); needs `tools:grant`" }
+    McpOAuthClientRequest:
+      type: object
+      required: [url]
+      properties:
+        url: { type: string, minLength: 1, maxLength: 500 }
+        allow_egress: { type: boolean, default: false }
+    McpServerIcon:
+      type: object
+      required: [src]
+      properties:
+        src: { type: string, description: "an https address or a small `data:image/…` value; nothing else the server sent is kept" }
+        mime_type: { type: [string, "null"] }
+        sizes: { type: array, items: { type: string } }
+    McpServerInfo:
+      type: object
+      required: [name]
+      description: What `initialize` said of the server (`serverInfo`, with SEP-973's title, description and icons).
+      properties:
+        name: { type: string }
+        title: { type: [string, "null"] }
+        version: { type: [string, "null"] }
+        description: { type: [string, "null"] }
+        website_url: { type: [string, "null"] }
+        icons: { type: array, items: { $ref: "#/components/schemas/McpServerIcon" } }
+    McpServerTool:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        title: { type: [string, "null"] }
+        description: { type: string }
+        read_only: { type: boolean, description: "the tool declares itself read-only (`readOnlyHint`); otherwise a write (ADR 0034)" }
+    McpOAuthDiscovery:
+      type: object
+      required: [resource, authorization_server, authorization_endpoint, token_endpoint, pkce, dynamic_registration, redirect_uri]
+      description: How a person signs in to the server, discovered from its 401 (MCP authorization, ADR 0261).
+      properties:
+        resource: { type: string }
+        authorization_server: { type: string }
+        authorization_endpoint: { type: string }
+        token_endpoint: { type: string }
+        registration_endpoint: { type: [string, "null"] }
+        revocation_endpoint: { type: [string, "null"] }
+        resource_metadata_url: { type: [string, "null"] }
+        scopes: { type: array, items: { type: string } }
+        pkce: { type: boolean, description: "PKCE `S256` is advertised; without it nobody is signed in through the platform" }
+        dynamic_registration: { type: boolean, description: "the platform can register itself (RFC 7591); otherwise a client is registered by hand" }
+        redirect_uri: { type: string, description: "the callback a client registered by hand must allow" }
+        problem: { type: [string, "null"], description: "why a person cannot sign in through this platform; null when they can" }
+    McpServerProbe:
+      type: object
+      required: [url, host, suggested_name, auth, egress, per_person_sign_in]
+      properties:
+        url: { type: string }
+        host: { type: string }
+        suggested_name: { type: string, description: "a connector name to propose, from the server's name or its host" }
+        auth: { type: string, enum: [none, bearer, oauth], description: "none: it answered without a credential; oauth: each person signs in (`oauth`); bearer: a key" }
+        server: { anyOf: [{ $ref: "#/components/schemas/McpServerInfo" }, { type: "null" }] }
+        protocol_version: { type: [string, "null"] }
+        instructions: { type: [string, "null"] }
+        tools: { type: [array, "null"], items: { $ref: "#/components/schemas/McpServerTool" }, description: "the tools (200 at most) when the server lists them without a credential" }
+        tool_count: { type: [integer, "null"] }
+        oauth: { anyOf: [{ $ref: "#/components/schemas/McpOAuthDiscovery" }, { type: "null" }] }
+        egress: { type: string, enum: [open, undeclared, unknown], description: "whether the deployment declares the host reachable from the API (ADR 0065)" }
+        per_person_sign_in: { type: boolean, description: "whether this deployment can carry a person's own sign-in (an address a provider redirects back to)" }
+        per_person_sign_in_reason: { type: [string, "null"] }
     McpCatalogueInstall:
       type: object
       properties:
