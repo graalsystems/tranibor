@@ -20,12 +20,12 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from tranibor_contracts import Policy
 from tranibor_contracts.delivery import CeilingDelivery, refuse_former_ceiling
-from tranibor_contracts.permissions import ContentPolicy, Permissions
+from tranibor_contracts.permissions import ContentPolicy, Permissions, PiiGuard
 from tranibor_contracts.policy import ToolScriptsMode
 
 from .network import covered, outside, validate_pattern
@@ -487,11 +487,32 @@ def clamp(policy: Policy, ceiling: PolicyCeiling | None) -> tuple[Policy, list[s
     return clamped, said
 
 
+CEILING_PRESET_NAMES: Final = ("regulated",)
+
+
+def ceiling_preset(name: str) -> PolicyCeiling:
+    """A ceiling an organisation can start from (ADR 0257 §6). `regulated`: no project may loosen the
+    injection block or secret masking, and the content floors mask personal data a pattern can find (email,
+    phone, IBAN, card, national id) in what the agents read and say; a person edits it from there."""
+    if name != "regulated":
+        raise ValueError(f"unknown ceiling preset `{name}` (known: {', '.join(CEILING_PRESET_NAMES)})")
+    return PolicyCeiling(
+        guardrails=CeilingGuardrails(prompt_injection="block", secret_masking="required"),  # noqa: S106 - a policy key, not a password
+        content=ContentPolicy(
+            injection="block",
+            secrets="mask",
+            pii=PiiGuard(mode="mask", types=["email", "phone", "iban", "card", "national_id"]),
+        ),
+    )
+
+
 __all__ = [
+    "CEILING_PRESET_NAMES",
     "CeilingNetwork",
     "CeilingTools",
     "CeilingWebSearch",
     "PolicyCeiling",
+    "ceiling_preset",
     "clamp",
     "forbids_tool_scripts",
     "widenings",

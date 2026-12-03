@@ -35,6 +35,11 @@ updates:
       python-minor:
         patterns: ["*"]
         update-types: ["minor", "patch"]
+    # ACP is the agent contract (ADR 0002). Its 1.x removes the tool-call helpers the agent SDK uses
+    # (#2521): the move is a story, #2622, which lifts this rule.
+    ignore:
+      - dependency-name: "agent-client-protocol"
+        update-types: ["version-update:semver-major"]
 
   # Front Next.js (pnpm).
   - package-ecosystem: npm

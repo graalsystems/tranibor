@@ -32,11 +32,13 @@ import type {
   CapabilityAsked,
   AgentSpec,
   AgentTrialCreate,
+  AgentTrialTurn,
   ConnectorType,
   ConnectorCatalogue,
   McpCatalogue,
   McpCatalogueEntry,
   McpCatalogueInstall,
+  McpServerProbe,
   OperationPatch,
   OrgConnector,
   SkillCatalogue,
@@ -2168,6 +2170,9 @@ export const trialRun: Run = {
   result: { status: "done", summary: "Sorted: urgent — the checkout is down for every customer." } as Run["result"],
 };
 
+/** The turns of the trial conversations of the demo, by conversation (S91-28). */
+const mockTrialTurns = new Map<string, AgentTrialTurn[]>();
+
 /** The gateway's models and the agent backends, for the builder's pickers (S32-01). */
 export const platformModels: GatewayModel[] = [
   { model_name: "platform/strong", litellm_model: "anthropic/claude-opus-5", provider: "anthropic", input_cost_per_1k: 0.015, output_cost_per_1k: 0.075 },
@@ -2733,9 +2738,65 @@ export function connectorCatalogue(): ConnectorCatalogue {
 /** How the organisation can install an entry, by the API's rule (ADR 0105): the gateway carries any entry once it is on. */
 function mockInstallRoutes(entry: McpCatalogueEntry): Array<"direct" | "gateway"> {
   const mode = mockMcpGateway.gateway?.mode ?? "off";
-  const direct = entry.install === "installable" && mode !== "required";
+  // An OAuth server installs directly too: each person signs in with their own account (ADR 0261).
+  const direct = (entry.install === "installable" || entry.install === "needs_oauth") && mode !== "required";
   const gateway = mode !== "off";
   return [...(direct ? (["direct"] as const) : []), ...(gateway ? (["gateway"] as const) : [])];
+}
+
+/** What the demo's servers answer a probe (ADR 0261): a catalogue OAuth entry leads to its sign-in, any other address
+ * answers without a credential with two tools. */
+export function mockProbe(url: string): McpServerProbe {
+  const host = (() => {
+    try {
+      return new URL(url).hostname;
+    } catch {
+      return url;
+    }
+  })();
+  const entry = (mcpCatalogueFile as unknown as McpCatalogue).entries.find((e) => e.remote?.url === url);
+  const base = {
+    url,
+    host,
+    suggested_name: entry?.id ?? host.split(".")[0] ?? "mcp-server",
+    egress: "unknown" as const,
+    per_person_sign_in: true,
+  };
+  if (entry?.auth === "oauth") {
+    const issuer = `https://${host.replace(/^mcp\./, "auth.")}`;
+    return {
+      ...base,
+      auth: "oauth",
+      server: null,
+      tools: null,
+      tool_count: null,
+      oauth: {
+        resource: url,
+        authorization_server: issuer,
+        authorization_endpoint: `${issuer}/authorize`,
+        token_endpoint: `${issuer}/token`,
+        registration_endpoint: `${issuer}/register`,
+        revocation_endpoint: null,
+        resource_metadata_url: `https://${host}/.well-known/oauth-protected-resource`,
+        scopes: ["read", "offline_access"],
+        pkce: true,
+        dynamic_registration: true,
+        redirect_uri: "http://localhost:8000/api/v1/me/connected-accounts/callback",
+        problem: null,
+      },
+    };
+  }
+  return {
+    ...base,
+    auth: "none",
+    server: { name: entry?.title ?? host, title: entry?.title ?? null, icons: [] },
+    tools: [
+      { name: "search", title: "Search", description: "Search the server's content", read_only: true },
+      { name: "create_item", title: null, description: "Create an item", read_only: false },
+    ],
+    tool_count: 2,
+    oauth: null,
+  };
 }
 
 export function mcpCatalogue(): McpCatalogue {
@@ -4228,14 +4289,47 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   if (method === "POST" && /^\/orgs\/[^/]+\/agent-trials$/.test(chemin ?? "")) {
     const reqBody = JSON.parse(String(init.body ?? "{}")) as AgentTrialCreate;
     const publiee = agents.find((a) => a.slug === reqBody.agent);
-    const budget = Math.min(0.5, reqBody.budget_usd ?? 0.25, reqBody.spec.budget?.run_usd ?? 0.5);
+    let budget = Math.min(0.5, reqBody.budget_usd ?? 0.25, reqBody.spec.budget?.run_usd ?? 0.5);
+    const conversation = reqBody.conversation ?? null;
+    // A conversation's turns share the one cap, as the API holds it (S91-28).
+    const turns = conversation ? (mockTrialTurns.get(conversation) ?? []) : [];
+    const committed = turns.reduce((sum, t) => sum + t.budget_usd, 0);
+    if (conversation && committed >= 0.5) {
+      const { ApiError } = await import("@/lib/api");
+      throw new ApiError(409, { title: "Conflict", detail: "this conversation has used its trial cap of $0.50: start a new one to keep trying the draft" });
+    }
+    if (conversation) budget = Math.round(Math.min(budget, 0.5 - committed) * 10000) / 10000;
+    const turn = conversation ? turns.length + 1 : null;
+    const runId = turn ? `trial-run-${turn}` : trialRun.id;
+    if (conversation && turn) {
+      mockTrialTurns.set(conversation, [
+        ...turns,
+        { turn, run_id: runId, work_item_id: `trial-wi-${turn}`, project: reqBody.project, budget_usd: budget, status: "succeeded", cost_usd: null },
+      ]);
+    }
     return {
-      run_id: trialRun.id,
-      work_item_id: "trial-wi-1",
+      run_id: runId,
+      work_item_id: turn ? `trial-wi-${turn}` : "trial-wi-1",
       project: reqBody.project,
       budget_usd: budget,
       status: "queued",
       evals: evalsOf(reqBody.spec, [...(publiee?.versions?.[0]?.spec.evals ?? []), ...(reqBody.spec.evals ?? [])]),
+      conversation,
+      turn,
+      remaining_usd: conversation ? Math.round((0.5 - committed - budget) * 10000) / 10000 : null,
+    } as T;
+  }
+  const trialConversation = /^\/orgs\/[^/]+\/agent-trials\/([^/]+)$/.exec(chemin ?? "");
+  if (method === "GET" && trialConversation) {
+    const turns = mockTrialTurns.get(trialConversation[1]!) ?? [];
+    // The demo's spend is never collected: a turn counts for its budget, as for a run still open.
+    const committed = turns.reduce((sum, t) => sum + t.budget_usd, 0);
+    return {
+      conversation: trialConversation[1],
+      cap_usd: 0.5,
+      committed_usd: Math.round(committed * 10000) / 10000,
+      remaining_usd: Math.round((0.5 - committed) * 10000) / 10000,
+      turns,
     } as T;
   }
   // The import (ADR 0260, S91-27): a preview of four items, one per gate, then the answer per item.
@@ -4542,6 +4636,24 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     catalogueSkills.set(entry.id, { skill, version });
     return skill as T;
   }
+  if (method === "POST" && /^\/orgs\/[^/]+\/mcp-servers\/probe$/.test(chemin ?? "")) {
+    const { url } = JSON.parse(String(init.body ?? "{}")) as { url: string };
+    return mockProbe(url) as T;
+  }
+  if (method === "POST" && /^\/orgs\/[^/]+\/mcp-servers\/oauth-client$/.test(chemin ?? "")) {
+    const { url } = JSON.parse(String(init.body ?? "{}")) as { url: string };
+    const oauth = mockProbe(url).oauth;
+    if (!oauth) throw new ApiError(422, { title: "Unprocessable", detail: "there is no authorization server to register at" });
+    return {
+      authorization_endpoint: oauth.authorization_endpoint,
+      token_endpoint: oauth.token_endpoint,
+      client_id: "tranibor-demo-client",
+      client_secret: null,
+      scopes: oauth.scopes,
+      revocation_endpoint: oauth.revocation_endpoint,
+      resource: oauth.resource,
+    } as T;
+  }
   const catalogueInstall = /^\/orgs\/[^/]+\/mcp-catalogue\/([^/]+)\/install$/.exec(chemin ?? "");
   if (method === "POST" && catalogueInstall) {
     // As the API does: a connector declared with the entry's URL, no operation until a discovery.
@@ -4573,7 +4685,9 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
       name: reqBody.name || entry.id,
       kind: "mcp",
       type: "mcp",
-      config: { url: entry.remote?.url },
+      config: reqBody.user_consent
+        ? { url: entry.remote?.url, identity_modes: ["user_consent"], user_consent: { ...reqBody.user_consent, client_secret: undefined } }
+        : { url: entry.remote?.url },
       secret_refs: reqBody.secret_refs ?? {},
       status: "unknown",
       created_by: me.email,
@@ -4620,10 +4734,11 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   }
   if (method === "PATCH" && catalogueEcrit?.[1]) {
     const foundEntry = modelCatalogue.entries.find((e) => e.id === catalogueEcrit[1]) ?? modelCatalogue.entries[0]!;
-    const reqBody = JSON.parse(String(init.body ?? "{}")) as { clear_price_override?: boolean } & Partial<ModelCatalogue["entries"][number]>;
-    const { clear_price_override: effacer, ...champs } = reqBody;
+    const reqBody = JSON.parse(String(init.body ?? "{}")) as { clear_price_override?: boolean; clear_provider_name?: boolean } & Partial<ModelCatalogue["entries"][number]>;
+    const { clear_price_override: effacer, clear_provider_name: effacerFournisseur, ...champs } = reqBody;
     Object.assign(foundEntry, champs);
     if (effacer) foundEntry.price_override = null;
+    if (effacerFournisseur) foundEntry.provider_name = null;
     return foundEntry as T;
   }
   if (method === "DELETE" && catalogueEcrit?.[1]) {
@@ -5036,7 +5151,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     [/^\/runs\/[^/]+\/access$/, runAccess],
     [/^\/runs\/[^/]+\/diff$/, runDiff],
     [/^\/runs\/[^/]+\/context-breakdown$/, runContext],
-    [/^\/runs\/trial-run-1$/, trialRun],
+    [/^\/runs\/trial-run-\d+$/, trialRun],
     [/^\/runs\/[^/]+$/, runs[2]],
     [/^\/audit$/, { items: [], meta: { has_more: false } }],
   ];

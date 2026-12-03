@@ -865,6 +865,13 @@ class ProjectAgentChannel(Dto):
     channel: Channel
 
 
+class TrialMessage(Dto):
+    """One message of a trial conversation: what the person wrote, or what the draft answered."""
+
+    role: Literal["user", "agent"]
+    content: str = Field(max_length=8_000)
+
+
 class AgentTrialCreate(Dto):
     """Try a draft version on a sample input, in one project, under a capped budget (S32-03)."""
 
@@ -874,6 +881,11 @@ class AgentTrialCreate(Dto):
     budget_usd: float | None = Field(default=None, gt=0)
     #: The agent the draft would become a version of: its published suite runs too.
     agent: str | None = None
+    #: A conversation with the draft (S91-28): the identifier the console chose for it. Every turn of
+    #: one conversation shares the one trial cap; none, and the trial is a single run as before.
+    conversation: str | None = Field(default=None, pattern=r"^[a-z0-9][a-z0-9-]{7,62}$")
+    #: What was said so far in that conversation, oldest first: the draft answers the new message knowing it.
+    history: list[TrialMessage] = Field(default_factory=list, max_length=40)
 
 
 class AgentTrial(Dto):
@@ -883,6 +895,33 @@ class AgentTrial(Dto):
     budget_usd: float
     status: str
     evals: list[AgentEvalResult] = Field(default_factory=list)
+    conversation: str | None = None
+    #: The turn's number in its conversation, from 1; null for a single trial.
+    turn: int | None = None
+    #: The trial cap not yet committed once this turn has its budget (null for a single trial).
+    remaining_usd: float | None = None
+
+
+class AgentTrialTurn(Dto):
+    turn: int
+    run_id: str
+    work_item_id: str
+    project: str
+    budget_usd: float
+    status: str
+    #: What the turn spent, once its run ended and its spend was collected; null before.
+    cost_usd: float | None = None
+
+
+class AgentTrialConversation(Dto):
+    """A trial conversation's turns and what is left of its cap (S91-28)."""
+
+    conversation: str
+    cap_usd: float
+    #: What the turns spent when they are over, and their budget while they are not: the cap holds on this.
+    committed_usd: float
+    remaining_usd: float
+    turns: list[AgentTrialTurn] = Field(default_factory=list)
 
 
 #: Slugs no agent may take: `/agents/new` is a static page of the console and would shadow it (S39-05).

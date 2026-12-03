@@ -122,3 +122,16 @@ def test_the_diff_bounds_are_the_plugin_s_section_of_the_ceiling() -> None:
         with pytest.raises(ValidationError, match=f"`scope.{former}` moved to the `delivery` section"):
             PolicyCeiling.model_validate({"scope": {former: 10}})
     assert "max_diff_files" not in PolicyCeiling.model_json_schema()["$defs"]["CeilingScope"]["properties"]
+
+
+def test_the_regulated_ceiling_preset_forbids_loosening_and_masks_what_a_pattern_finds() -> None:
+    from tranibor_core.policy_ceiling import ceiling_preset
+
+    ceiling = ceiling_preset("regulated")
+    assert ceiling.guardrails.prompt_injection == "block" and ceiling.guardrails.secret_masking == "required"
+    assert ceiling.content is not None and ceiling.content.pii is not None
+    assert ceiling.content.pii.mode == "mask" and "iban" in ceiling.content.pii.types
+    import pytest
+
+    with pytest.raises(ValueError, match="unknown ceiling preset"):
+        ceiling_preset("nope")
