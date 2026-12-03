@@ -801,10 +801,14 @@ export type CatalogueMeta = {
   /** CalVer, e.g. 2026.10.0 */
   catalogue_version: string;
   generated_at: string;
-  /** each source the generator read, with its snapshot date */
+  /** each source the generator read, with its snapshot date; `feed` says how the last download of the signed feed went (ADR 0263) */
   sources?: {
     [key: string]: string;
   };
+  /** the file in the image, or the project's signed feed (ADR 0263); bundled when absent */
+  origin?: "bundled" | "feed";
+  /** when the feed's bundle was downloaded; null for the bundled file */
+  fetched_at?: string | null;
 };
 
 export type McpCatalogue = {

@@ -3,7 +3,7 @@
 > **Amended by [ADR 0093](0093-an-agent-ships-as-a-plugin.md)**: a catalogue entry may come from a
 > plugin, whose source and content digest are its recorded source.
 
-- **Status**: accepted, 2026-10-15; amended by [ADR 0074](0074-catalogue-rights.md) (rights, per-project enablement); amended by [ADR 0105](0105-choregos-consumes-an-mcp-gateway-it-never-is-one.md) (gateways are consumed, never catalogued)
+- **Status**: accepted, 2026-10-15; amended by [ADR 0074](0074-catalogue-rights.md) (rights, per-project enablement); amended by [ADR 0105](0105-choregos-consumes-an-mcp-gateway-it-never-is-one.md) (gateways are consumed, never catalogued); §1 amended by [ADR 0263](0263-the-mcp-catalogue-may-follow-a-signed-feed-between-releases.md) (a deployment may opt in to the project's signed feed of the reviewed MCP catalogue between releases)
 - **Concerns**: `packages/core` (`choregos_core.catalogues`, `mcp_catalogue/`, `skill_catalogue/`),
   `tools/catalogues/`, the routes `GET /orgs/{org}/mcp-catalogue` and
   `GET /orgs/{org}/skill-catalogue` with their `install` verbs, the console (`components/catalogue/`);

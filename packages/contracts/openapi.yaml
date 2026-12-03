@@ -8574,7 +8574,9 @@ components:
       properties:
         catalogue_version: { type: string, description: "CalVer, e.g. 2026.10.0" }
         generated_at: { type: string, format: date-time }
-        sources: { type: object, additionalProperties: { type: string }, description: "each source the generator read, with its snapshot date" }
+        sources: { type: object, additionalProperties: { type: string }, description: "each source the generator read, with its snapshot date; `feed` says how the last download of the signed feed went (ADR 0263)" }
+        origin: { type: string, enum: [bundled, feed], description: "the file in the image, or the project's signed feed (ADR 0263); bundled when absent" }
+        fetched_at: { type: [string, "null"], format: date-time, description: "when the feed's bundle was downloaded; null for the bundled file" }
     McpCatalogue:
       type: object
       required: [meta, entries]

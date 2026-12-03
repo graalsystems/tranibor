@@ -14,7 +14,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Path, Query, status
 from sqlalchemy import select
 from tranibor_core import mcp_catalogue as catalogue
-from tranibor_core.catalogues import CatalogueError
+from tranibor_core.catalogues import CatalogueError, CatalogueMeta
 from tranibor_core.procedures import load as load_procedures
 from tranibor_core.procedures import procedure_of_mcp_entry
 
@@ -43,6 +43,7 @@ from ..services.catalogue_rights import (
 )
 from ..services.catalogues import egress_of
 from ..services.connector_catalogue import enablement_by_connector
+from ..services.mcp_catalogue_feed import status as feed_status
 from ..services.mcp_gateway import GATEWAY_TYPE, stored
 from ..services.org_connector_access import require_connector_admin
 from ..services.organisations import organisation_by_slug
@@ -183,7 +184,15 @@ async def list_mcp_catalogue(
         and (install is None or e.install == install)
         and (official is None or e.official is official)
     ]
-    return McpCatalogueDto(meta=CatalogueMetaDto.model_validate(loaded.meta.model_dump()), entries=entries)
+    return McpCatalogueDto(meta=_meta(loaded.meta), entries=entries)
+
+
+def _meta(meta: CatalogueMeta) -> CatalogueMetaDto:
+    """The catalogue's provenance, and how the last download of the feed went when there is one."""
+    body = meta.model_dump()
+    if get_settings().mcp_catalogue_feed_url:
+        body["sources"] = {**body["sources"], "feed": feed_status() or "not downloaded yet"}
+    return CatalogueMetaDto.model_validate(body)
 
 
 def _consent_config(consent: McpCatalogueUserConsent, name: str) -> dict[str, object]:

@@ -105,10 +105,17 @@ export default function McpCataloguePage() {
       <CataloguePurpose kind="mcp-servers" />
       {catalogue.data && (
         <p className="text-xs text-ink-muted" data-testid="catalogue-version">
-          {t("assistants.mcp.version", {
-            version: catalogue.data.meta.catalogue_version,
-            date: catalogue.data.meta.generated_at.slice(0, 10),
-          })}
+          {catalogue.data.meta.origin === "feed" &&
+          catalogue.data.meta.fetched_at
+            ? t("assistants.mcp.versionFromFeed", {
+                version: catalogue.data.meta.catalogue_version,
+                date: catalogue.data.meta.generated_at.slice(0, 10),
+                fetched: catalogue.data.meta.fetched_at.slice(0, 10),
+              })
+            : t("assistants.mcp.version", {
+                version: catalogue.data.meta.catalogue_version,
+                date: catalogue.data.meta.generated_at.slice(0, 10),
+              })}
         </p>
       )}
       <ReadState lecture={catalogue} quoi={t("assistants.library.reading")} />

@@ -636,6 +636,8 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.mcp.governedLink": "Administration, Connecteurs", // lang: fr-ok
   "assistants.mcp.version":
     "Bibliothèque {version}, générée le {date}. Les étoiles sont un instantané.", // lang: fr-ok
+  "assistants.mcp.versionFromFeed":
+    "Bibliothèque {version}, générée le {date}, issue du flux signé du projet, récupérée le {fetched}. Les étoiles sont un instantané.", // lang: fr-ok
   "assistants.mcp.noun": "serveurs", // lang: fr-ok
   "assistants.mcp.official": "Officiel", // lang: fr-ok
   "assistants.mcp.yourOrg": "Votre organisation", // lang: fr-ok
