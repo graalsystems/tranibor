@@ -19,6 +19,10 @@ import type {
   McpCatalogue,
   ConnectorCatalogue,
   McpCatalogueInstall,
+  McpCatalogueUserConsent,
+  McpOAuthClientRequest,
+  McpServerProbe,
+  McpServerProbeRequest,
   ProjectOrgConnector,
   SkillCatalogue,
   OrgConnector,
@@ -73,6 +77,7 @@ import type {
   AgentReleaseReadiness,
   ProjectAgentChannel,
   AgentTrial,
+  AgentTrialConversation,
   AgentTrialCreate,
   AgentResolution,
   BuiltinAgent,
@@ -922,6 +927,9 @@ export const api = {
   /** Try a draft version once, under a capped budget (S32-03). */
   startAgentTrial: (org: string, body: AgentTrialCreate) =>
     request<AgentTrial>(`/orgs/${org}/agent-trials`, { method: "POST", body: JSON.stringify(body) }),
+  /** A trial conversation's turns and what is left of its cap (S91-28). */
+  agentTrialConversation: (org: string, conversation: string) =>
+    request<AgentTrialConversation>(`/orgs/${org}/agent-trials/${encodeURIComponent(conversation)}`),
   /** An agent's latest runs (S30-05). */
   agentRuns: (org: string, slug: string, page: PageParams = {}) =>
     request<AgentRunPage>(`/orgs/${org}/agents/${slug}/runs${pageQuery(page)}`),
@@ -1352,6 +1360,15 @@ export const api = {
   mcpCatalogue: (org: string) => request<McpCatalogue>(`/orgs/${org}/mcp-catalogue`),
   installMcpCatalogueEntry: (org: string, id: string, body: McpCatalogueInstall) =>
     request<OrgConnector>(`/orgs/${org}/mcp-catalogue/${encodeURIComponent(id)}/install`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  /** What a remote MCP server is and how a person signs in to it, asked before anything is declared (ADR 0261). */
+  probeMcpServer: (org: string, body: McpServerProbeRequest) =>
+    request<McpServerProbe>(`/orgs/${org}/mcp-servers/probe`, { method: "POST", body: JSON.stringify(body) }),
+  /** Registers the platform at the server's authorization server: the `user_consent` an install takes (ADR 0261). */
+  registerMcpOAuthClient: (org: string, body: McpOAuthClientRequest) =>
+    request<McpCatalogueUserConsent>(`/orgs/${org}/mcp-servers/oauth-client`, {
       method: "POST",
       body: JSON.stringify(body),
     }),

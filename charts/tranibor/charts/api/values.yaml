@@ -106,6 +106,16 @@ egressHosts: []
 # `mcpCatalogueExtra`: the name of a ConfigMap whose `catalogue.yaml` lists the operator's own MCP
 # servers (`entries: [...]`, same fields as the shipped catalogue), merged after it. Empty: none.
 mcpCatalogueExtra: ""
+# The project's signed feed of the MCP catalogue (ADR 0263): off by default, the API then never downloads
+# it and serves its image's catalogue. `enabled: true`: each API replica downloads `url` (and `url` +
+# `.sig`) at start and about daily, verifies it under the public key pinned in the code (or `publicKey`,
+# base64 of the 32 bytes, for a mirror re-signed with your own key) and serves it when newer. When
+# `egressHosts` is set, the feed's host (and GitHub's asset hosts for a github.com URL) are added to it.
+mcpCatalogue:
+  feed:
+    enabled: false
+    url: https://github.com/graalsystems/tranibor/releases/download/catalogue-feed/mcp-catalogue.tar.gz
+    publicKey: ""
 # What the API's ExternalSecret (`global.externalSecrets.enabled`) lists beyond the structural keys.
 # `sessionSecretPrevious: true` adds `session-secret-previous` (the verification-only key of a session
 # secret rotation, `TRANIBOR_SESSION_SECRET_PREVIOUS`). Set it only when the vault holds the property:

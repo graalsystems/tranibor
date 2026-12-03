@@ -26,3 +26,17 @@ test("a model disabled in /admin/models is not offered when creating an agent", 
   await expect(model.locator("option", { hasText: "platform/standard" })).toHaveCount(1);
   await expect(model.locator("option", { hasText: "platform/cheap" })).toHaveCount(0);
 });
+
+test("a model is served by a declared provider the administrator names, and can be moved back", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/admin/models");
+  const row = page.getByTestId("model-platform/standard");
+  const provider = row.getByLabel("Provider of platform/standard");
+  await expect(provider).toHaveValue("");
+  await provider.selectOption("openrouter");
+  await expect(page.getByText("platform/standard now runs through openrouter")).toBeVisible();
+  await expect(provider).toHaveValue("openrouter");
+  await provider.selectOption("");
+  await expect(page.getByText("platform/standard back on the organisation's gateway")).toBeVisible();
+  await expect(provider).toHaveValue("");
+});

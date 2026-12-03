@@ -1,6 +1,6 @@
 [project]
 name = "tranibor-agent-example-langgraph"
-version = "0.30.2"
+version = "0.30.3"
 description = "Example: the ticket triager as a LangGraph graph on the tranibor-agent-sdk"
 requires-python = ">=3.12,<3.13"
 license = { text = "Apache-2.0" }

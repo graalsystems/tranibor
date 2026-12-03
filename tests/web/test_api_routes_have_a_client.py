@@ -111,6 +111,8 @@ NOT_CALLED_BY_A_CLIENT: dict[str, str] = {
     "revisions (/work-items/{id}/artifacts) and downloads one through .../{ref}/content",
     "/releases/{id}": "one release by id, for API callers; the console reads a project's releases "
     "(/projects/{id}/releases) and acts on one through /releases/{id}/approve and /abort",
+    "/orgs/{org}/policy-ceiling/presets/{name}": "a ceiling to start from (`regulated`), for API callers "
+    "that edit it before `putPolicyCeiling`; the console's ceiling card has no preset picker yet (S91-19)",
     "/orgs/{org}/skills/{slug}/versions": "publishes a version from its files as JSON, for API callers; the "
     "console publishes through the zip import (/skills/import) and the git import (/skills/import-git)",
 }
@@ -123,6 +125,8 @@ NO_CLIENT_YET: dict[str, str] = {
     "is API-only in the core; the enterprise edition's platform route has no console screen either",
     "/orgs/{org}/saml": "the organisation's SAML provider (ADR 0170, D5) is API-only in the core; the "
     "enterprise edition's console section writes it today",
+    "/orgs/{org}/agent-imports/apply-items": "applies several import items, each through its own gate "
+    "(S91-20b, ADR 0260 point 5); the console and the CLI move onto it in S91-20d, which removes this entry",
 }
 
 #: Paths the CLI calls and the console must not: an operator's command, not a screen.

@@ -109,7 +109,7 @@ export const lib = {
   "lib.catalogue.category.source-control": "Source control",
   "lib.catalogue.category.testing": "Testing",
   "lib.mcpCatalogue.needsOAuth":
-    "Needs OAuth: each user authorises it, which an organisation connector cannot carry yet.",
+    "Needs OAuth: each person signs in with their own account, which this deployment cannot carry.",
   "lib.mcpCatalogue.needsHosting":
     "Runs as a local process: hosting a third party's code is your operator's decision, not an install button.",
   "lib.mcpCatalogue.auth.none": "No credential",
