@@ -27,8 +27,8 @@ def open_path(item: PendingItem) -> str:
         return f"/ask/{where.conversation_id}"
     if item.kind == "human_step":
         return f"/p/{where.project_slug}/items/{where.work_item_id}#decision"
-    if where.work_item_id:
-        return f"/p/{where.project_slug}/items/{where.work_item_id}"
+    # A governed action is approved on its own page, even when it belongs to a work item: the address
+    # `/me/pending` gives as `decision.url`.
     return f"/p/{where.project_slug}/actions/{item.id}"
 
 

@@ -38,6 +38,7 @@ async def _action(
     role: str = "project_owner",
     age: timedelta = timedelta(0),
     origin: str = "tool",
+    work_item_id: str | None = None,
 ) -> str:
     """A governed action waiting for approval (the fake of this kind: a row, nothing reaches Temporal)."""
     from tranibor_api.db.models import Action, Project
@@ -52,6 +53,7 @@ async def _action(
         row = Action(
             org_id=project.org_id,
             project_id=project_id,
+            work_item_id=work_item_id,
             origin=origin,
             kind="net.firewall_rule",
             title=title,

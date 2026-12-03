@@ -19,6 +19,7 @@ from .kits.human_requests import _request
 from .kits.memberships import _only
 from .kits.proposals import _proposal
 from .test_agent_sessions import _agent, upstream  # noqa: F401
+from .test_me_pending import _action
 
 SUGGESTIONS = "/api/v1/me/suggestions"
 WAITING = "/api/v1/me/waiting"
@@ -135,13 +136,18 @@ async def test_waiting_merges_decisions_and_proposals_with_the_place_that_opens_
     item_id, _, request_id = await _request(client, project["id"], "Ship 1.2", user=admin)
     conversation = await _open("northwind", admin)
     proposal = await _proposal(conversation, admin, "Order two laptops")
+    action = await _action(project["id"], "Open port 8443", work_item_id=item_id)
 
     response = await _get(app, admin, WAITING)
     body = response.json()
-    assert body["count"] == 2
+    assert body["count"] == 3
     by_id = {i["id"]: i for i in body["items"]}
     assert by_id[request_id]["kind"] == "decision"
     assert by_id[request_id]["open_path"] == f"/p/billing-api/items/{item_id}#decision"
+    assert by_id[action]["kind"] == "decision" and by_id[action]["where"]["work_item_id"] == item_id
+    assert by_id[action]["open_path"] == f"/p/billing-api/actions/{action}", (
+        "an action on a work item is approved on its own page, not the ticket's"
+    )
     assert by_id[proposal]["kind"] == "proposal"
     assert by_id[proposal]["open_path"] == f"/ask/{conversation}"
     assert upstream.urls == []
