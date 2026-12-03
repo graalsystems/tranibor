@@ -48,7 +48,13 @@ export function Avatar({
       <span className={frame}>
         {/* A served file, same-origin: `next/image` would add an optimiser in front of it. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={shown} alt={name} className="size-full object-cover" onError={() => setFailed(shown)} data-testid="avatar-photo" />
+        <img
+          src={shown}
+          alt={name}
+          className="size-full object-cover"
+          onError={() => setFailed(shown)}
+          data-testid="avatar-photo"
+        />
       </span>
     );
   }

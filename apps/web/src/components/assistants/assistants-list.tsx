@@ -6,51 +6,84 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { OrgPageHeader } from "@/components/org-page-header";
-import { Badge, Button, Card, Empty, ErrorNote, ReadState, buttonClasses } from "@/components/ui";
+import {
+  Badge,
+  Button,
+  Card,
+  Empty,
+  ErrorNote,
+  ReadState,
+  buttonClasses,
+} from "@/components/ui";
 import { assistantsApi, type MyAssistant } from "@/lib/assistants-api";
+import { useMessages } from "@/lib/i18n";
 
-const TONE = { ready: "succeeded", incomplete: "waiting", suspended: "neutral" } as const;
+const TONE = {
+  ready: "succeeded",
+  incomplete: "waiting",
+  suspended: "neutral",
+} as const;
 
 /** The assistants of my audience: converse with one, or open what it remembers and does for me. */
 export function AssistantsList() {
+  const { t } = useMessages();
   const router = useRouter();
-  const assistants = useQuery({ queryKey: ["my-assistants"], queryFn: assistantsApi.myAssistants });
+  const assistants = useQuery({
+    queryKey: ["my-assistants"],
+    queryFn: assistantsApi.myAssistants,
+  });
   const [error, setError] = useState<string | null>(null);
   const open = useMutation({
-    mutationFn: (a: MyAssistant) => assistantsApi.openConversation(a.org, a.slug),
+    mutationFn: (a: MyAssistant) =>
+      assistantsApi.openConversation(a.org, a.slug),
     onSuccess: (conversation) =>
       router.push(`/ask/${encodeURIComponent(conversation.id)}`),
-    onError: (cause) => setError(cause instanceof Error ? cause.message : "Could not open the conversation"),
+    onError: (cause) =>
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : t("assistants.list.openFailed"),
+      ),
   });
   const items = assistants.data?.items ?? [];
   return (
     <div className="space-y-6">
       <OrgPageHeader
-        title="Assistants"
-        eyebrow="Talk to"
-        description="The assistants your organisation has made available to you."
+        title={t("assistants.common.assistants")}
+        eyebrow={t("assistants.list.eyebrow")}
+        description={t("assistants.list.description")}
         actions={
           <>
             <Link href="/ask" className={buttonClasses("secondary")}>
-              My conversations
+              {t("assistants.list.myConversations")}
             </Link>
             <Link href="/assistants/manage" className={buttonClasses("ghost")}>
-              Manage installations
+              {t("assistants.list.manage")}
             </Link>
           </>
         }
       />
-      <ReadState lecture={assistants} quoi="your assistants" />
+      <ReadState lecture={assistants} quoi={t("assistants.list.reading")} />
       {error && <ErrorNote>{error}</ErrorNote>}
       {assistants.data && items.length === 0 && (
-        <Empty title="No assistant yet">No assistant is available to your groups.</Empty>
+        <Empty title={t("assistants.list.emptyTitle")}>
+          {t("assistants.list.empty")}
+        </Empty>
       )}
       <div className="grid gap-4 md:grid-cols-2">
         {items.map((a) => (
-          <Card key={`${a.org}/${a.slug}`} title={a.display_name ?? a.name} verbatimTitle>
+          <Card
+            key={`${a.org}/${a.slug}`}
+            title={a.display_name ?? a.name}
+            verbatimTitle
+          >
             <div className="space-y-3">
-              <Badge tone={TONE[a.status]}>{a.status}</Badge>
-              {a.description && <p className="text-sm text-ink-muted">{a.description}</p>}
+              <Badge tone={TONE[a.status]}>
+                {t(`assistants.status.${a.status}`)}
+              </Badge>
+              {a.description && (
+                <p className="text-sm text-ink-muted">{a.description}</p>
+              )}
               <div className="flex flex-wrap gap-2">
                 <Button
                   tone="primary"
@@ -60,13 +93,13 @@ export function AssistantsList() {
                     open.mutate(a);
                   }}
                 >
-                  Converse
+                  {t("assistants.list.converse")}
                 </Button>
                 <Link
                   href={`/assistants/${encodeURIComponent(a.org)}/${encodeURIComponent(a.slug)}`}
                   className={buttonClasses("secondary")}
                 >
-                  Memory, accounts and tasks
+                  {t("assistants.list.workspace")}
                 </Link>
               </div>
             </div>

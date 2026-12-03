@@ -204,3 +204,37 @@ describe("an imported ticket's page (ADR 0216)", () => {
     expect(screen.queryByTestId("imported-badge")).toBeNull();
   });
 });
+
+describe("a work item whose waiting decision would abandon it (#2401)", () => {
+  const stopped = {
+    ...item,
+    state: "needs_human",
+    state_display: "Needs a human",
+    pending_request: {
+      id: "r9",
+      work_item_id: "w1",
+      kind: "approval",
+      payload: { summary: "Approve the move to Abandoned?", gives_up: true },
+      requested_at: "2026-11-05T09:40:00Z",
+    },
+  } as unknown as WorkItemDto;
+
+  it("offers the replay first, and abandoning only last, confirmed", async () => {
+    vi.mocked(api.workItem).mockResolvedValue(stopped);
+    vi.mocked(api.journey).mockResolvedValue({
+      work_item_id: "w1", state: "needs_human", closed: false, graph: { nodes: [], edges: [] }, process: [], moves: [], steps: [],
+    } as never);
+    vi.mocked(api.workflowNamed).mockResolvedValue(hotfix);
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <Suspense fallback={null}>
+          <WorkItemPage params={params} />
+        </Suspense>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByRole("button", { name: "Replay the stage" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(screen.getByTestId("approve-gives-up")).toHaveTextContent("Approve, and give up the work item");
+  });
+});
+

@@ -5,6 +5,7 @@
  * page are handed files. The API is the judge of every limit; this is the courtesy before the send.
  */
 import { humanSize } from "./artifacts";
+import { tl } from "./i18n";
 import type { Artifact } from "./types";
 
 /** `metadata.attachments` with its defaults filled in (ADR 0201 §1). */
@@ -50,16 +51,17 @@ export function acceptAttribute(rule: AttachmentRule): string {
 
 /** The sentence that states what the drop zone takes. */
 export function acceptedSentence(rule: AttachmentRule): string {
-  const bounds = rule.min > 0 ? `at least ${rule.min} and at most ${rule.max} files` : `up to ${rule.max} files`;
-  return `Accepted types: ${rule.accept.join(", ")}; ${bounds}.`;
+  const bounds =
+    rule.min > 0 ? tl("lib.attachments.between", { min: rule.min, max: rule.max }) : tl("lib.attachments.upTo", { max: rule.max });
+  return tl("lib.attachments.accepted", { types: rule.accept.join(", "), bounds });
 }
 
 /** Why this file cannot be given to the work item, or null. */
 export function fileRefusal(name: string, size: number, rule: AttachmentRule, maxBytes?: number): string | null {
   const extension = name.includes(".") ? name.split(".").at(-1)!.toLowerCase() : "";
   const allowed = rule.accept.flatMap((type) => EXTENSIONS[type] ?? []);
-  if (!allowed.includes(extension)) return `${name}: this file type is not accepted (${rule.accept.join(", ")})`;
-  if (maxBytes !== undefined && size > maxBytes) return `${name}: this file is larger than ${humanSize(maxBytes)}`;
+  if (!allowed.includes(extension)) return tl("lib.attachments.typeRefused", { name, types: rule.accept.join(", ") });
+  if (maxBytes !== undefined && size > maxBytes) return tl("lib.attachments.tooLarge", { name, size: humanSize(maxBytes) });
   return null;
 }
 
