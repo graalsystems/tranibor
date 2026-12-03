@@ -5,12 +5,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ArrowUp, Paperclip, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { EffortSelect } from "@/components/effort-select";
 import { openDiscussion } from "@/lib/ask-api";
 import { EVERYTHING } from "@/lib/ask-focus";
 import { handOver } from "@/lib/ask-handoff";
 import { assistantsApi } from "@/lib/assistants-api";
 import { cn } from "@/lib/cn";
 import { DISCUSSION_ACCEPT, refusalAtDrop, type FileChip, type FileState } from "@/lib/discussion-files";
+import type { Effort } from "@/lib/types";
 import { Textarea } from "@/components/ui";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
@@ -50,7 +52,9 @@ function carriesFiles(data: DataTransfer | null): boolean {
  * The Ask home (S63-90): a greeting, one large box and a few questions to start from. Sending opens a discussion
  * (`POST /me/conversations` in the current organisation, never reusing one), uploads the files given here to it,
  * hands the message over in memory and goes to `/ask/<id>`, where it is sent and its answer streams. A file that
- * fails keeps the person here, the discussion already opened is the one the next attempt uses.
+ * fails keeps the person here, the discussion already opened is the one the next attempt uses. The reasoning
+ * effort chosen here is set on the discussion (`PATCH`, ADR 0255) before the message is handed over, so the first
+ * answer already runs at it; the default (the agent's) sends nothing.
  */
 export function AskStart() {
   const { t } = useMessages();
@@ -63,7 +67,11 @@ export function AskStart() {
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
+  // null: the discussion follows its agent's effort (the default, nothing to send).
+  const [effort, setEffort] = useState<Effort | null>(null);
   const opened = useRef<string | null>(null);
+  // The effort the opened discussion carries already: a retry after a failed file does not set it twice.
+  const applied = useRef<Effort | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const hintId = useId();
@@ -140,6 +148,10 @@ export function AskStart() {
         opened.current = id;
         client.setQueryData(["conversation", id], conversation);
         void client.invalidateQueries({ queryKey: ["my-conversations"] });
+      }
+      if (effort !== applied.current) {
+        client.setQueryData(["conversation", id], await assistantsApi.updateConversation(id, { effort }));
+        applied.current = effort;
       }
       const ids = await upload(id);
       if (ids === null) {
@@ -230,16 +242,28 @@ export function AskStart() {
               event.target.value = "";
             }}
           />
-          <button
-            type="button"
-            aria-label={t("ask.attach")}
-            title={t("ask.attachHint")}
-            disabled={opening}
-            onClick={() => picker.current?.click()}
-            className="inline-flex size-8 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink disabled:opacity-40 pointer-coarse:size-11"
-          >
-            <Paperclip size={18} aria-hidden />
-          </button>
+          <div className="flex min-w-0 items-center gap-1">
+            <button
+              type="button"
+              aria-label={t("ask.attach")}
+              title={t("ask.attachHint")}
+              disabled={opening}
+              onClick={() => picker.current?.click()}
+              className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink disabled:opacity-40 pointer-coarse:size-11"
+            >
+              <Paperclip size={18} aria-hidden />
+            </button>
+            {/* A compact chip: the effort the whole discussion starts with, the thread can change it later. */}
+            <div className="w-32" data-testid="start-effort">
+              <EffortSelect
+                label={t("ask.effort")}
+                value={effort}
+                inherit={t("ask.effortAgents")}
+                disabled={opening}
+                onChange={setEffort}
+              />
+            </div>
+          </div>
           <button
             type="submit"
             aria-label={t("ask.send")}

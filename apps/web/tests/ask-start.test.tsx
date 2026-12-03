@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => ({
   myConversations: vi.fn(),
   uploadConversationFile: vi.fn(),
   deleteConversationFile: vi.fn(),
+  updateConversation: vi.fn(),
   conversationFiles: vi.fn(),
   streamTurn: vi.fn(),
   followTurn: vi.fn(),
@@ -129,6 +130,58 @@ describe("the Ask home (S63-90)", () => {
     await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/ask/new1"));
     expect(opening.openDiscussion).toHaveBeenCalledTimes(1);
     expect(takeHandOver("new1")).toEqual({ text: "Read this", files: ["f1"] });
+  });
+
+  it("sets the chosen effort on the new discussion before the message is handed over", async () => {
+    let settle: (value: unknown) => void = () => undefined;
+    mocks.updateConversation.mockReturnValue(new Promise((resolve) => (settle = resolve)));
+    wrap(<AskPage />);
+    const chip = within(screen.getByTestId("start-effort")).getByRole("combobox", { name: "Reasoning effort" });
+    expect(chip).toHaveValue("");
+    fireEvent.change(chip, { target: { value: "high" } });
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Think hard" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(mocks.updateConversation).toHaveBeenCalledExactlyOnceWith("new1", { effort: "high" }));
+    // The PATCH is not answered yet: nothing is handed over, the person is still on the home.
+    await act(async () => undefined);
+    expect(nav.push).not.toHaveBeenCalled();
+    expect(takeHandOver("new1")).toBeNull();
+    settle({ ...fresh, effort: "high" });
+    await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/ask/new1"));
+    expect(takeHandOver("new1")).toEqual({ text: "Think hard", files: [] });
+  });
+
+  it("sends no effort when the default is kept", async () => {
+    wrap(<AskPage />);
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Quick one" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/ask/new1"));
+    expect(mocks.updateConversation).not.toHaveBeenCalled();
+  });
+
+  it("sets the effort once when a file fails and the next attempt reuses the discussion", async () => {
+    mocks.updateConversation.mockResolvedValue({ ...fresh, effort: "low" });
+    mocks.uploadConversationFile.mockRejectedValueOnce(new Error("network")).mockResolvedValueOnce({ id: "f1", name: "notes.md", state: "ready" });
+    wrap(<AskPage />);
+    fireEvent.drop(screen.getByTestId("start-composer"), { dataTransfer: { types: ["Files"], files: [file("notes.md")] } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Reasoning effort" }), { target: { value: "low" } });
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Read this" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByText("The upload did not go through. Check your connection and try again.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/ask/new1"));
+    expect(mocks.updateConversation).toHaveBeenCalledExactlyOnceWith("new1", { effort: "low" });
+  });
+
+  it("says so when the effort cannot be set, and keeps the person on the home", async () => {
+    mocks.updateConversation.mockRejectedValue(new Error("422"));
+    wrap(<AskPage />);
+    fireEvent.change(screen.getByRole("combobox", { name: "Reasoning effort" }), { target: { value: "max" } });
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Hello" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The discussion could not be opened. Try again.");
+    expect(nav.push).not.toHaveBeenCalled();
+    expect(takeHandOver("new1")).toBeNull();
   });
 
   it("says so when the discussion cannot be opened, and keeps what was written", async () => {
