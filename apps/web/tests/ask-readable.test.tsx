@@ -142,6 +142,19 @@ describe("the requests waiting for the person", () => {
     expect(screen.getAllByRole("button", { name: "Prepare my answer" })).toHaveLength(2);
   });
 
+  it("list every request the bar counts, however many: none is left out of reach", async () => {
+    const items = Array.from({ length: 8 }, (_, i) => step(`r${i}`, `REC-${i + 1}`, `Merge change ${i + 1}?`));
+    vi.spyOn(api, "myPending").mockResolvedValue({ items } as never);
+    wrap(<AskThread id="c1" conversation={two as never} />);
+    fireEvent.click(await screen.findByRole("button", { name: "8 waiting for your decision" }));
+    const lines = screen.getAllByTestId("waiting-what");
+    expect(lines, "the bar said 8: the list shows 8").toHaveLength(8);
+    expect(lines.at(-1)).toHaveTextContent("Merge change 8?");
+    expect(screen.getAllByRole("button", { name: "Prepare my answer" })).toHaveLength(8);
+    // the list scrolls rather than grow past the box
+    expect(lines[0]!.closest("ul")).toHaveClass("max-h-64", "overflow-y-auto");
+  });
+
   it("never show a machine's error raw: the detail is behind Details, with the key cut out", async () => {
     vi.spyOn(api, "myPending").mockResolvedValue({ items: [step("r1", "REC-14", BUDGET)] } as never);
     const { container } = wrap(<AskThread id="c1" conversation={two as never} />);
@@ -269,6 +282,35 @@ describe("the composer", () => {
     await waitFor(() => expect(mocks.uploadConversationFile).toHaveBeenCalledTimes(1));
     fireEvent.paste(screen.getByLabelText("Message"), { clipboardData: { files: [new File(["b"], "two.md", { type: "text/markdown" })], getData: () => "" } });
     await waitFor(() => expect(mocks.uploadConversationFile).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe("a file pasted while the focus is outside the thread", () => {
+  // In a browser a paste goes to the focused element: after a click on an answer's text, that is the page's
+  // <main> or the body, outside the thread. `e2e-assistants/assistants.spec.ts` proves it in Chromium.
+  const paste = (target: Element, name: string, text = "") =>
+    fireEvent.paste(target, { clipboardData: { files: [new File(["a"], name, { type: "text/markdown" })], getData: () => text } });
+
+  it("goes to the box", async () => {
+    mocks.uploadConversationFile.mockImplementation(() => new Promise(() => undefined));
+    wrap(<AskThread id="c1" conversation={two as never} />);
+    paste(document.body, "shot.md");
+    await waitFor(() => expect(mocks.uploadConversationFile).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText("shot.md")).toBeInTheDocument();
+  });
+
+  it("stays in another field of the page, and a paste that carries text is left to the browser", async () => {
+    mocks.uploadConversationFile.mockImplementation(() => new Promise(() => undefined));
+    const search = document.createElement("input");
+    document.body.appendChild(search);
+    const { unmount } = wrap(<AskThread id="c1" conversation={two as never} />);
+    expect(paste(search, "into-search.md"), "the field keeps its paste").toBe(true);
+    expect(paste(document.body, "cells.png", "a\tb"), "text plus an image is the text's").toBe(true);
+    unmount();
+    expect(paste(document.body, "after.md"), "once the thread is gone, nothing listens").toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(mocks.uploadConversationFile).not.toHaveBeenCalled();
+    search.remove();
   });
 });
 

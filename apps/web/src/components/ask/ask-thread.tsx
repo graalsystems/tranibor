@@ -3,7 +3,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, Sparkles } from "lucide-react";
-import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { MarkdownView } from "@/components/markdown-view";
 import { Badge, ErrorNote } from "@/components/ui";
 import { citationsOf, connectLinksOf, connectLinksOfSteps } from "@/lib/assistants";
@@ -28,6 +28,11 @@ import { isHeld, useTurn } from "./use-turn";
 function answerLinks(message: ConversationMessage) {
   const fromSteps = connectLinksOfSteps(message.steps ?? []);
   return [...fromSteps, ...withoutLinks(connectLinksOf(message.content), fromSteps)];
+}
+
+/** A field the person types into: a paste there is theirs, never taken for the discussion. */
+function editable(element: Element): boolean {
+  return element.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])") !== null;
 }
 
 /** The assistant's small mark beside its answers: who speaks, without a label or a box. */
@@ -211,11 +216,27 @@ export function AskThread({
     event.preventDefault();
     composer.current?.addFiles(Array.from(event.dataTransfer.files));
   }
-  function onPaste(event: ClipboardEvent<HTMLDivElement>) {
-    if (event.defaultPrevented || event.clipboardData.files.length === 0 || event.clipboardData.getData("text/plain")) return;
-    event.preventDefault();
-    composer.current?.addFiles(Array.from(event.clipboardData.files));
-  }
+  // A paste goes to the focused element, and a click on an answer's text leaves the focus outside the thread
+  // (on the page's <main>, or the body): a listener on the thread would never hear it. So the thread listens on
+  // the document while it is shown. The box handles its own paste first (and cancels it); a paste into another
+  // field of the page (a search, a dialog) stays there; a paste that carries text is left to the browser.
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    function onPaste(event: ClipboardEvent) {
+      const data = event.clipboardData;
+      if (event.defaultPrevented || !data || data.files.length === 0 || data.getData("text/plain")) return;
+      const target = event.target instanceof Element ? event.target : null;
+      const own = root.current;
+      if (target && editable(target) && !own?.contains(target)) return;
+      // Two discussions on screen (the side panel over another one): a paste in one is not the other's.
+      const thread = target?.closest('[data-testid="ask-thread"]');
+      if (thread && thread !== own) return;
+      event.preventDefault();
+      composer.current?.addFiles(Array.from(data.files));
+    }
+    document.addEventListener("paste", onPaste);
+    return () => document.removeEventListener("paste", onPaste);
+  }, []);
 
   return (
     // Dropping and pasting files on the thread are shortcuts; the paperclip is the keyboard path.
@@ -228,7 +249,7 @@ export function AskThread({
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
       }}
       onDrop={onDrop}
-      onPaste={onPaste}
+      ref={root}
     >
       <div className="space-y-6 pb-6" aria-live="polite">
         {shown.map((m, index) => {

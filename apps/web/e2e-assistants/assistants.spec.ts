@@ -218,3 +218,30 @@ test("on a phone, each waiting request is a sentence that can be read whole (S63
   }
   await page.screenshot({ path: test.info().outputPath("waiting-390.png"), fullPage: false });
 });
+
+test("a file pasted after a click on an answer's text goes to the box (S63-91)", async ({ page, request }) => {
+  await page.goto("/ask/c1");
+  await page.waitForLoadState("networkidle"); // hydrated: the listener is in place
+  // A click on the text of an answer moves the focus out of the thread (to the page's <main>, or the body), and
+  // Chromium sends a paste to the focused element: a listener on the thread alone never heard it.
+  await page.getByTestId("answer").first().getByText("Start with").click();
+  const focused = await page.evaluate(() => {
+    const active = document.activeElement;
+    return { tag: active?.tagName ?? null, inThread: !!active?.closest('[data-testid="ask-thread"]') };
+  });
+  expect(focused.inThread, `the focus is on ${focused.tag}, outside the thread`).toBe(false);
+  const prevented = await page.evaluate(() => {
+    const data = new DataTransfer();
+    data.items.add(new File(["# shot"], "pasted-shot.md", { type: "text/markdown" }));
+    const event = new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true });
+    (document.activeElement ?? document.body).dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  expect(prevented, "the discussion took the paste").toBe(true);
+  const chips = page.getByTestId("composer-files").getByRole("listitem");
+  await expect(chips).toHaveCount(1);
+  await expect(chips.first()).toContainText("pasted-shot.md");
+  await expect
+    .poll(async () => (await calls(request)).filter((c) => c.method === "POST" && c.path === "/me/conversations/c1/files").map((c) => c.body))
+    .toContainEqual({ multipart: true, filenames: ["pasted-shot.md"] });
+});
