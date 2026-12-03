@@ -284,7 +284,7 @@ def _inherits_and_complete(spec: AgentSpec) -> tuple[list[AgentComponent], bool]
     return inherits, not inherits
 
 
-async def _model_of(session: AsyncSession, spec: AgentSpec, project: Project) -> AgentAccessModel:
+async def model_of(session: AsyncSession, spec: AgentSpec, project: Project) -> AgentAccessModel:
     from .definitions import project_config
     from .model_catalogue import load_policy
 
@@ -394,7 +394,7 @@ async def access_of(
         project=project.slug,
         complete=complete,
         inherits=inherits,
-        model=await _model_of(session, spec, project),
+        model=await model_of(session, spec, project),
         tools=tools,
         knowledge=[] if remote else await _knowledge_of(session, spec, project),
         guardrails=await guardrails_of(session, project, stored),

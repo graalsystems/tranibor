@@ -6,8 +6,10 @@ sources its answer rests on as `[1]`, `[2]`, and what it prepared for her to con
 every surface, so they are computed once, here:
 
 - `label_of(name, arguments, result)` says a call in plain words: the door's tool title, a base's display
-  name and a ticket's key, never a tool's name. Called without a `result` it says what is happening
-  ("Reading REC-12"), with one what happened ("Read REC-12").
+  name and a ticket's key, never a tool's name. A connector's tool (`<need>__<operation>`,
+  `<connector>__<operation>`) is said by those two names, `finance · get_unpaid_invoices` (S63-87).
+  Called without a `result` it says what is happening ("Reading REC-12"), with one what happened
+  ("Read REC-12").
 - `TurnObserver` wraps every tool call of a turn. It sends the opt-in server-sent events `step`, `source`
   and `proposal` (names deliberately outside `response.*`, so a client that does not know them ignores them),
   journals the same facts as labels (`turn.step`, `turn.source`, `turn.reach`: facts, never content),
@@ -27,7 +29,7 @@ import contextlib
 import contextvars
 import json
 import re
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote, urlparse
@@ -43,6 +45,7 @@ from ..schemas.agent_sessions import (
     AgentReach,
     AgentSource,
     AgentStep,
+    AgentTurnUsage,
     Conversation,
     SourceKind,
     StepKind,
@@ -58,6 +61,8 @@ STEP, SOURCE, PROPOSAL = "step", "source", "proposal"
 JOURNAL_STEP, JOURNAL_SOURCE, JOURNAL_REACH = "turn.step", "turn.source", "turn.reach"
 #: A draft left for the person (S63-64, `conversation_decision_drafts`): ids only.
 JOURNAL_DRAFT = "turn.draft"
+#: What the turn cost (S63-87): model, tokens, tool calls, money, time; written when the turn settles.
+JOURNAL_USAGE = "turn.usage"
 #: The `events` a client may ask for, by the event each one switches on.
 OPT_IN = {"steps": STEP, "sources": SOURCE, "proposals": PROPOSAL}
 
@@ -99,6 +104,9 @@ _FAMILY: dict[str, tuple[StepKind, str, str]] = {
     "memory": ("read", "Checking what I remember", "Checked what I remember"),
     "proposal": ("propose", "Preparing {what}", "Prepared {what}"),
     "launch": ("propose", "Preparing {what}", "Prepared {what}"),
+    # A connector's read, offered by an agent's `mcp_servers` or an assistant's need (S63-87): `{what}` is
+    # `<need or connector> · <operation>`, the names the agent reads, never the call's arguments.
+    "connector": ("read", "Reading {what}", "Read {what}"),
 }
 _TITLE = re.compile(r'title=("(?:[^"\\]|\\.)*")')
 _GENERIC = "something"
@@ -393,21 +401,44 @@ def note_proposal(action_id: str, summary: str) -> None:
         observer.proposed(action_id, summary)
 
 
+def connector_titles(names: Iterable[str]) -> dict[str, str]:
+    """`<need or connector> · <operation>` for each connector tool the turn offers (S63-87): the step of a
+    call to `finance__get_unpaid_invoices` reads "Read finance · get_unpaid_invoices", not "Looking
+    something up". A name without the separator is not a connector's and gets no title here."""
+    from .broker import SEPARATOR
+
+    titles: dict[str, str] = {}
+    for name in names:
+        prefix, separator, operation = name.partition(SEPARATOR)
+        if separator and prefix and operation:
+            titles[name] = f"{prefix} · {operation}"
+    return titles
+
+
 def observing(
-    record: Any, session: AsyncSession, extras: Any, emit: Emit | None, wants: frozenset[str]
+    record: Any,
+    session: AsyncSession,
+    extras: Any,
+    emit: Emit | None,
+    wants: frozenset[str],
+    connector_tools: Iterable[str] = (),
 ) -> TurnObserver | None:
-    """The observer of a conversation's turn (any other session shows no work)."""
+    """The observer of a conversation's turn (any other session shows no work). `connector_tools` are the
+    names of the connector tools the turn offers (its `mcp_servers` and its needs)."""
     if record.kind != "conversation":
         return None
+    by_connector = connector_titles(connector_tools)
     families = {
+        **dict.fromkeys(by_connector, "connector"),
         **dict.fromkeys(extras.memory, "memory"),
         **dict.fromkeys(extras.actions, "proposal"),
         **dict.fromkeys(extras.platform, "proposal"),
         **dict.fromkeys(extras.launches, "launch"),
     }
     bases = {b.slug: b.name for b in extras.knowledge}
+    titles = {**by_connector, **extras.titles}
     return TurnObserver(
-        record, session, emit=emit, wants=wants, bases=bases, families=families, titles=extras.titles
+        record, session, emit=emit, wants=wants, bases=bases, families=families, titles=titles
     )
 
 
@@ -475,9 +506,10 @@ async def sources_of(session: AsyncSession, conversation_id: str) -> tuple[list[
 
 
 async def attach_to_messages(session: AsyncSession, conversation: Conversation) -> Conversation:
-    """`messages[].steps[]`, `messages[].sources[]` and `messages[].response`: each completed turn's steps,
-    sources and answer number go to the answer that turn gave (matched by its text, which the turn's
-    `response.completed` row keeps). `response` is the number `POST …/feedback` takes."""
+    """`messages[].steps[]`, `messages[].sources[]`, `messages[].response` and `messages[].usage`: each
+    completed turn's steps, sources, answer number and cost go to the answer that turn gave (matched by its
+    text, which the turn's `response.completed` row keeps). `response` is the number `POST …/feedback`
+    takes."""
     rows = (
         await session.execute(
             select(AgentSessionEvent.type, AgentSessionEvent.payload)
@@ -485,7 +517,14 @@ async def attach_to_messages(session: AsyncSession, conversation: Conversation) 
                 AgentSessionEvent.session_id == conversation.id,
                 or_(
                     AgentSessionEvent.type.in_(
-                        ["turn.started", JOURNAL_STEP, JOURNAL_SOURCE, JOURNAL_REACH, JOURNAL_DRAFT]
+                        [
+                            "turn.started",
+                            JOURNAL_STEP,
+                            JOURNAL_SOURCE,
+                            JOURNAL_REACH,
+                            JOURNAL_DRAFT,
+                            JOURNAL_USAGE,
+                        ]
                     ),
                     AgentSessionEvent.type.like("response.%"),
                 ),
@@ -505,6 +544,7 @@ async def attach_to_messages(session: AsyncSession, conversation: Conversation) 
                 "decisions": [],
                 "text": None,
                 "response": None,
+                "usage": None,
             }
             turns.append(current_turn)
         elif type_ == JOURNAL_STEP and current_turn is not None:
@@ -515,6 +555,9 @@ async def attach_to_messages(session: AsyncSession, conversation: Conversation) 
             current_turn["decisions"].append(AgentDecision.model_validate(payload))
         elif type_ == JOURNAL_REACH and current_turn is not None:
             current_turn["reach"] = AgentReach.model_validate(payload)
+        elif type_ == JOURNAL_USAGE and current_turn is not None:
+            # Written when the turn settles, after its answer: it still belongs to that turn.
+            current_turn["usage"] = AgentTurnUsage.model_validate(payload)
         elif type_.startswith("response."):
             responses += 1
             if type_ == "response.completed" and current_turn is not None:
@@ -539,5 +582,6 @@ async def attach_to_messages(session: AsyncSession, conversation: Conversation) 
             )
             message.reach = turn["reach"]
             message.decisions = turn["decisions"]
+            message.usage = turn["usage"]
             position = found + 1
     return conversation
