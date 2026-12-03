@@ -165,3 +165,18 @@ def test_a_site_entry_carries_no_logo(tmp_path: pathlib.Path) -> None:
     loaded = mcp_catalogue.load_with_site(str(site))
     ours = loaded.by_id("our-erp")
     assert ours is not None and ours.icon is None and mcp_catalogue.icon_file(ours) is None
+
+
+def test_a_served_feed_s_logos_are_the_ones_served(tmp_path: pathlib.Path) -> None:
+    shipped = mcp_catalogue.bundled()
+    github = shipped.by_id("github")
+    assert github is not None and github.icon is not None
+    (tmp_path / github.icon).write_bytes(b"the feed's logo")
+    mcp_catalogue.use_feed(shipped, tmp_path)
+    try:
+        assert mcp_catalogue.icon_file(github) == tmp_path / github.icon
+        gitlab = shipped.by_id("gitlab")
+        assert gitlab is not None and mcp_catalogue.icon_file(gitlab) is None  # not in the feed's icons
+    finally:
+        mcp_catalogue.use_feed(None)
+    assert mcp_catalogue.icon_file(github) == mcp_catalogue.ICONS_DIR / github.icon

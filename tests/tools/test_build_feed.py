@@ -30,7 +30,10 @@ def test_the_build_is_deterministic_and_holds_the_shipped_catalogue(tmp_path: Pa
     first = build_feed.build(tmp_path / "a").read_bytes()
     assert first == build_feed.build(tmp_path / "b").read_bytes()
     with tarfile.open(fileobj=io.BytesIO(first), mode="r:gz") as archive:
-        assert archive.getnames() == ["catalogue.json"]
+        # The catalogue, then every shipped logo, sorted (ADR 0065's logos, ADR 0263's bundle).
+        icons = sorted(f"icons/{p.name}" for p in mcp_catalogue.ICONS_DIR.glob("*.*"))
+        assert icons, "the image ships logos"
+        assert archive.getnames() == ["catalogue.json", *icons]
         member = archive.extractfile("catalogue.json")
         assert member is not None
         shipped = read_catalogue(mcp_catalogue.CATALOGUE_PATH, mcp_catalogue.SCHEMA_PATH)
@@ -46,7 +49,8 @@ def test_sign_then_verify_round_trips_under_the_pinned_key(
     monkeypatch.setenv(build_feed.KEY_ENV, pem.decode())
     signature = build_feed.sign(bundle)
     assert signature.name == "mcp-catalogue.tar.gz.sig"
-    assert build_feed.verify(bundle).endswith("0 icons")
+    icons = len(list(mcp_catalogue.ICONS_DIR.glob("*.*")))
+    assert build_feed.verify(bundle).endswith(f" {icons} icons")
     assert build_feed.main(["verify", str(bundle)]) == 0
 
 
