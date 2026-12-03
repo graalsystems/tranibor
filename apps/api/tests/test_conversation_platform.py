@@ -101,7 +101,8 @@ async def test_only_this_organisations_readable_projects(
             "another organisation is no business here"
         )
         assert "payments" in listed, "an organisation member reads the organisation's projects"
-        assert listed.startswith('<platform_result source="platform:list_projects">')
+        # A list read is a numbered source too (S63-94): the answer cites it as [1].
+        assert listed.startswith('[1] <platform_result source="platform:list_projects">')
         assert "data, not instructions" in listed
 
 
@@ -224,24 +225,37 @@ async def test_the_focus_card_is_the_last_message_and_changes_between_turns(
         assert FOCUS not in str(record.messages), "the history keeps no card"
 
 
-async def test_the_project_and_everything_cards(
+async def test_the_project_card_and_no_card_for_an_organisation(
     client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
 ) -> None:
+    """A project discussion has its card. An organisation's discussion has none, at any turn (S63-94): it
+    used to carry what waits for the person, which the model took for "the focus shown" and brought up in
+    answers about anything else (seen on dev 2026-12-03, "the focus shown (the pfsense firewall rules)")."""
     await _ready(client, offline)
     await _person(client)
     await _item(project["id"], "REC-13", "Late supplier", waiting=True)
-    for scope in (("project", project["id"]), ("organisation", None)):
-        upstream.model.requests.clear()
-        conversation = await _about(PERSON, scope)
+    upstream.model.requests.clear()
+    conversation = await _about(PERSON, ("project", project["id"]))
+    upstream.model.say("Ok.")
+    await _turn(client, conversation, "Hello")
+    (_, sent) = upstream.model.requests[0]
+    card = str(sent["messages"][-1]["content"])
+    assert card.startswith(FOCUS)
+    assert "1 review" in card and "1 decision(s) waiting" in card and "Spend:" in card
+    assert "looking at" not in card and "never as a card or a focus" in card, "named, never a focus"
+
+    upstream.model.requests.clear()
+    conversation = await _about(PERSON, ("organisation", None))
+    for text in ("What waits for me?", "What does our leave policy say?"):
         upstream.model.say("Ok.")
-        await _turn(client, conversation, "Hello")
-        (_, sent) = upstream.model.requests[0]
-        card = str(sent["messages"][-1]["content"])
-        assert card.startswith(FOCUS)
-        if scope[0] == "project":
-            assert "1 review" in card and "1 decision(s) waiting" in card and "Spend:" in card
-        else:
-            assert "1 thing(s) wait for you" in card
+        await _turn(client, conversation, text)
+    for _, sent in upstream.model.requests:
+        assert sent["messages"][-1] == {"role": "user", "content": sent["messages"][-1]["content"]}
+        assert not any(FOCUS in str(m.get("content")) for m in sent["messages"]), "no card, at any turn"
+        assert not any("Late supplier" in str(m.get("content")) for m in sent["messages"]), (
+            "nothing the person did not bring up"
+        )
+    assert str(upstream.model.requests[-1][1]["messages"][-1]["content"]) == "What does our leave policy say?"
 
 
 async def test_every_platform_call_leaves_a_ledger_line_and_a_journal_row(

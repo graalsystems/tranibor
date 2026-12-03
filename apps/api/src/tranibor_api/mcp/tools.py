@@ -62,7 +62,7 @@ from ..services import (
 )
 from ..services.artifacts import ArtifactCorruptedError, filename_of, handed, read_content
 from ..services.decision_drafts import KINDS, DraftRefused, OwnRequest, deposit, draft_of, own_requests
-from ..services.definitions import active_policy, policy_model
+from ..services.definitions import active_policy, policy_model, work_item_workflow
 from ..services.human_assignee import assignee_of_the_request
 from ..services.organisations import organisation_by_slug
 from ..services.personal_spaces import listed
@@ -398,6 +398,16 @@ def _like(needle: str) -> str:
     return f"%{escaped}%"
 
 
+async def _state_display(ctx: Context, item: WorkItem, displays: dict[str, dict[str, str]]) -> str:
+    """A state's display name in the workflow the work item was born in (each definition read once), else
+    the state as it is."""
+    cached = item.workflow_def_id or f"default:{item.project_id}"
+    if cached not in displays:
+        workflow = workflow_model(await work_item_workflow(ctx.session, item))
+        displays[cached] = {name: s.display for name, s in workflow.states.items() if s.display}
+    return displays[cached].get(item.state) or item.state
+
+
 async def _search_work_items(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
     """Filtering and the limit are the database's; the pending requests and the readable marks of the
     page are looked up once for the page, not once per work item (S63-42)."""
@@ -444,6 +454,7 @@ async def _search_work_items(ctx: Context, arguments: dict[str, Any]) -> tuple[s
             org_id,
         )
     found = []
+    displays: dict[str, dict[str, str]] = {}
     for item in rows:
         project = scope[item.project_id][0]
         found.append(
@@ -452,6 +463,9 @@ async def _search_work_items(ctx: Context, arguments: dict[str, Any]) -> tuple[s
                 "key": item.tracker_key,
                 "title": item.title,
                 "state": item.state,
+                # The state in words, as the project's workflow names it (S63-94): what a person reads.
+                "state_display": await _state_display(ctx, item, displays),
+                "project": _name(scope[item.project_id][1], project),
                 "waiting_for_human": item.id in waiting,
                 # Listed, but its content is not served to this caller (ADR 0114, point B).
                 "restricted": item.id not in readable_ids_of[project.org_id],
@@ -653,6 +667,7 @@ async def _whats_waiting(ctx: Context, arguments: dict[str, Any]) -> tuple[str, 
             "due_at": i.due_at.isoformat() if i.due_at else None,
             "project": f"{i.where.org}:{i.where.project_slug}" if i.where.project_slug else None,
             "work_item": i.where.work_item_key,
+            "work_item_id": i.where.work_item_id,
             "console_url": i.decision.url,
         }
         for i in found[: _limit(arguments, default=LISTED_AT_MOST)]

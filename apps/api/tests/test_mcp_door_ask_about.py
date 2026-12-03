@@ -185,7 +185,7 @@ async def test_list_discussions_is_the_callers_own_and_filters(
     assert set(ids) == {one["conversation_id"], two["conversation_id"]}
     first = everything["discussions"][0]
     assert {"title", "about", "last_activity_at", "url"} <= set(first)
-    assert first["url"].endswith(f"/conversations/{first['conversation_id']}")
+    assert first["url"].endswith(f"/ask/{first['conversation_id']}")
     about = await _call(client, installed, "list_discussions", {"about": "BIL-9"})
     assert [d["conversation_id"] for d in about["discussions"]] == [one["conversation_id"]]
     text = await _call(client, installed, "list_discussions", {"q": "weather"})

@@ -237,7 +237,7 @@ def confirm_url(api: Client, cid: str, action_id: str) -> str:
 
 
 def confirm_link(api_url: str, cid: str, action_id: str) -> str:
-    return f"{api_url.rstrip('/')}/conversations/{cid}?action={action_id}"
+    return f"{api_url.rstrip('/')}/ask/{cid}?action={action_id}"  # the canonical page (S63-94)
 
 
 def _footer(err: Any, api: Client, cid: str, final: dict[str, Any], pending: list[dict[str, str]]) -> None:

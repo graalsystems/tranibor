@@ -283,6 +283,56 @@ async def test_a_run_whose_conversation_is_gone_is_recorded_not_configured(
         assert await deliver_pending(session) == 0
 
 
+async def test_what_a_person_reads_of_a_task_is_plain_words_and_the_report_comes_back_here(
+    client: AsyncClient,
+    org: str,
+    app: Any,
+    inputs_plugin: Path,
+    markets: Any,  # noqa: F811
+    upstream: Upstream,  # noqa: F811
+) -> None:
+    """S63-94 (seen on dev 2026-12-03): Ask said a research "will arrive in your inbox" although ADR 0239
+    brings the report back into the discussion, and the card and the notice named the task by its code. The
+    model is told where each task's result comes back; the card and the notice say it in plain words."""
+    from tranibor_api.db.models import AgentSessionRecord
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.conversation_extras import conversation_extras
+    from tranibor_api.services.task_delivery import deliver_pending
+
+    from .kits.conversations import _record
+
+    _, conversation = await _setup(client, app)
+    async with session_scope(orgs="*") as session:
+        record = await session.get(AgentSessionRecord, conversation)
+        assert record is not None
+        offered = (await conversation_extras(session, record, [])).tasks["run_task"].description
+    assert "ask (its result comes back in this same discussion)" in offered, offered
+    assert "ask_plain (its result comes back in the person's inbox)" in offered, "inbox only when it is so"
+    assert "arrives in the person's inbox" not in offered and "never its name" in offered
+
+    started = await _call(conversation, {"task": "ask", "inputs": INPUTS})
+    assert "come back in this same discussion" in started and "inbox" not in started, started
+    plain = await _call(conversation, {"task": "ask_plain", "inputs": {"question": "q"}})
+    assert "come back in the person's inbox" in plain, plain
+    proposed = await _call(conversation, {"task": "ask_confirmed", "inputs": INPUTS})
+    assert "comes back in this same discussion" in proposed and "inbox" not in proposed, proposed
+    (action,) = await _actions(conversation)
+    assert action.summary == "Start a background task: Is the sector overheated?", action.summary
+    assert "`" not in action.summary and "ask_confirmed" not in action.summary
+    assert "investment-assistant" not in action.summary, "no code name on the card"
+
+    item = next(i for i, _ in await _runs() if i.fields == INPUTS)
+    await _produce(item.id, report=REPORT)
+    async with session_scope(orgs="*") as session:
+        await deliver_pending(session)
+    shown = [
+        str(m["content"]) for m in (await _record(conversation)).messages if m.get("role") == "assistant"
+    ]
+    (notice,) = [m for m in shown if "read its report" in m]
+    assert notice.startswith("The background work you started from this discussion is done:"), notice
+    assert "`" not in notice.split("](")[0] and "task" not in notice.lower(), "no code name, no tool word"
+
+
 # 4 ───────────────────────────── the cost cap ─────────────────────────────
 
 
@@ -427,7 +477,7 @@ async def test_the_person_reads_a_notice_with_the_link_and_never_the_quoted_repo
     said = conversation_of(await _record(conversation)).messages
     assert [m.role for m in said] == ["assistant"], "one readable line, nothing typed in the person's name"
     assert f"/api/v1/work-items/{item.id}/artifacts/report@1/content" in said[0].content
-    assert said[0].content.startswith("The task `ask` ended")
+    assert said[0].content.startswith("The background work you started from this discussion is done:")
     assert all(injected not in m.content and UNTRUSTED_OPEN not in m.content for m in said)
 
 

@@ -111,6 +111,29 @@ def test_the_plugin_loads_and_is_the_assistant_the_adr_describes() -> None:
     )
 
 
+def test_the_instructions_ask_for_plain_words_no_phantom_card_and_the_research_back_here() -> None:
+    """S63-94 (seen on dev 2026-12-03): Ask showed raw states (`needs_human`), "work items" and tool names,
+    spoke of "the focus shown" in a discussion about nothing in particular, and said a research would arrive
+    in the inbox. The instructions say otherwise, in words a test can hold them to."""
+    text = " ".join(load_directory(PLUGIN).agents["ask"]["agent"]["spec"]["instructions"].split()).lower()
+    for said in (
+        "never show a tool's name",
+        "a task's name (`research`)",
+        "a state's code (`needs_human`, `awaiting_brief_approval`",
+        '"waits for a person"',
+        '"attend une personne"',  # lang: fr-ok (the French wording the instructions give as an example)
+        '"attend l\'accord sur le brief"',  # lang: fr-ok (idem)
+        'never "work item"',
+        'never speak of a "card", a "focus"',
+        "has no such card: then never mention a ticket or a project the person did not bring up",
+        "comes back in this same discussion",
+        "never say it will arrive in an inbox",
+    ):
+        assert said in text, said
+    assert "arrive in your inbox" not in text and "arrives in your inbox" not in text
+    assert "what the person is looking at" not in text
+
+
 def test_every_case_of_the_suite_has_a_scripted_good_run() -> None:
     assert set(GOOD) == set(CASES)
     loaded = load_directory(PLUGIN)

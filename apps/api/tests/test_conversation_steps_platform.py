@@ -84,6 +84,49 @@ async def test_a_ticket_read_is_a_numbered_source_a_step_in_its_key_and_counted(
     assert [s["n"] for s in answer["sources"]] == [1] and answer["steps"][0]["label"] == "Read REC-13"
 
 
+async def test_an_organisation_discussion_counts_every_read_it_cites_in_its_sources_and_reach(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
+) -> None:
+    """S63-94 (seen on dev 2026-12-03): an organisation-scope answer cited [1][2] from what waits and a
+    search, yet came back with no source and a reach of zero. Every read is a numbered source, whatever the
+    scope, and what it listed is counted."""
+    from sqlalchemy import update
+    from tranibor_api.db.models import WorkItem
+    from tranibor_api.db.session import session_scope
+
+    await installed(client, offline)
+    await person(client)
+    item = await _item(project["id"], "REC-13", "Late supplier", waiting=True)
+    async with session_scope() as session:
+        await session.execute(update(WorkItem).where(WorkItem.id == item).values(state="needs_human"))
+    conversation = await about(PERSON, ("organisation", None))
+    upstream.model.call("platform_whats_waiting", {}).call(
+        "platform_search_work_items", {"waiting_for_human": True}
+    ).call("platform_whats_waiting", {}).say("REC-13 waits for you [1][2].")
+    await as_user(client, PERSON)
+    answer = await client.post(f"{ME}/{conversation}/messages", json={"input": "What waits for me?"})
+    assert answer.status_code == 200, answer.text
+
+    body = answer.json()
+    assert [(s["n"], s["title"]) for s in body["sources"]] == [
+        (1, "What waits for you"),
+        (2, "Tickets waiting for a person"),
+    ], "each read is a source, and the same read keeps its number"
+    assert body["sources"][0]["url"].endswith("/inbox")
+    assert body["reach"]["work_items"] == 1 and body["reach"]["projects"] == 1, body["reach"]
+    waiting, search, again = tool_messages(upstream)
+    assert waiting.startswith("[1] <platform_result") and again.startswith("[1] <platform_result")
+    assert search.startswith("[2] <platform_result")
+    # The words the model reads back to the person: a state and a kind in words, never their code.
+    assert "[Needs a human]" in search and "needs_human" not in search
+    assert "a step waiting for your answer" in waiting and "human_step" not in waiting
+
+    read = (await client.get(f"{ME}/{conversation}")).json()
+    shown = next(m for m in read["messages"] if m["role"] == "assistant")
+    assert [s["n"] for s in shown["sources"]] == [1, 2]
+    assert shown["reach"]["work_items"] == 1 and shown["reach"]["projects"] == 1
+
+
 async def test_the_journal_of_a_platform_read_keeps_labels_and_never_the_ticket_text(
     client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
 ) -> None:

@@ -5107,6 +5107,14 @@ stories:
     size: S
     depends_on: [S63-51]
     notes: "ADR 0236: ask_install looked for ask only in plugins_offline; a deployment with its own offline directory never got Ask. The image's bundled directory is the fallback for ask alone."
+  - id: S63-94
+    title: "fix(api,plugin): what Ask answers: sources counted, no phantom focus, plain words, the right links"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S63-45, S63-52, S63-75]
+    notes: "Seen live on dev 2026-12-03 (0.30.3, ask 0.2.1, an organisation discussion): cited reads absent from sources and reach; an organisation card of what waits taken for 'the focus shown'; raw states, tool names and 'inbox' in answers; confirm_url on /conversations instead of /ask. ADRs 0235, 0236, 0239."
   - id: S64-00
     title: "docs(adr): ADRs 0141 and 0142, the S64 plan, the backlog stories"
     stream: S64

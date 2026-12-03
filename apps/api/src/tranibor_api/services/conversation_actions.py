@@ -398,10 +398,11 @@ async def _follow_governed(session: AsyncSession, row: ConversationAction) -> No
 
 
 def confirm_url(conversation_id: str, action_id: str, base: str | None = None) -> str:
-    """Where the person decides: the console, never the door. `base`: the organisation's console (its
-    verified host when it has one, ADR 0175), the instance's when absent."""
+    """Where the person decides: the console, never the door, on the discussion's canonical page `/ask/{id}`
+    (S63-94; `/conversations/{id}` only redirects there). `base`: the organisation's console (its verified
+    host when it has one, ADR 0175), the instance's when absent."""
     base = (base or get_settings().public_url).rstrip("/")
-    return f"{base}/conversations/{conversation_id}?action={action_id}"
+    return f"{base}/ask/{conversation_id}?action={action_id}"
 
 
 async def _action(session: AsyncSession, record: AgentSessionRecord, action_id: str) -> ConversationAction:
