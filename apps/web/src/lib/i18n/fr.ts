@@ -40,6 +40,17 @@ export const fr: Messages = {
   "ask.send": "Envoyer", // lang: fr-ok
   "ask.effort": "Effort de raisonnement", // lang: fr-ok
   "ask.effortAgents": "Par défaut", // lang: fr-ok
+  "ask.effortShort": "Effort", // lang: fr-ok
+  "effort.auto": "Auto", // lang: fr-ok
+  "effort.low": "Faible", // lang: fr-ok
+  "effort.medium": "Moyen", // lang: fr-ok
+  "effort.high": "Élevé", // lang: fr-ok
+  "effort.max": "Max", // lang: fr-ok
+  "effort.autoHint": "L'assistant décide du temps de réflexion.", // lang: fr-ok
+  "effort.lowHint": "Des réponses rapides, le moins de réflexion.", // lang: fr-ok
+  "effort.mediumHint": "Un équilibre entre vitesse et soin.", // lang: fr-ok
+  "effort.highHint": "Plus de réflexion : plus lent et plus cher.", // lang: fr-ok
+  "effort.maxHint": "Le maximum possible : le plus lent et le plus cher.", // lang: fr-ok
   "ask.newDiscussion": "Nouvelle discussion", // lang: fr-ok
   "ask.thinking": "Réflexion en cours…", // lang: fr-ok
   "ask.empty":
@@ -395,6 +406,8 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "agents.toolSource.web",
   "askNotes.counter",
   "askReach.base",
+  "effort.auto",
+  "effort.max",
   "lib.format.hours",
   "lib.format.minutes",
   "lib.format.seconds",

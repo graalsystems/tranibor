@@ -80,7 +80,30 @@ test("Ctrl+Shift+O and New discussion come back to the start screen; a row's act
   await expect(page.getByRole("menu")).toHaveCount(0);
 });
 
-test("the start screen and its list have no accessibility violation", async ({ page }) => {
+test.describe("on a touch screen", () => {
+  // A phone: a coarse pointer, no hover. The rows' "⋯" is always there, and the age and the expiry stay beside it.
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("a row in the drawer keeps its age and its expiry warning next to its menu", async ({ page }) => {
+    await page.goto("/ask");
+    expect(await page.evaluate(() => window.matchMedia("(pointer: coarse)").matches)).toBe(true);
+    await page.getByRole("button", { name: "Your discussions" }).tap();
+    const drawer = page.getByRole("dialog", { name: "Your discussions" });
+    const row = drawer.getByTestId("discussion-row").filter({ hasText: "Summary of the security review" });
+    await expect(row.getByText("Expires in 3 d")).toBeVisible();
+    await expect(drawer.getByTestId("discussion-row").filter({ hasText: "Preparing Ada" }).getByTestId("discussion-age")).toBeVisible();
+    // Its menu taken in hand and put back: the focus stays in the row, and the warning with it.
+    const more = row.getByRole("button", { name: "More actions for Summary of the security review" });
+    await expect(more).toBeVisible();
+    await more.tap();
+    await expect(page.getByRole("menuitem")).toHaveText(["Pin", "Rename", "Delete"]);
+    await page.keyboard.press("Escape");
+    await expect(more).toBeFocused();
+    await expect(row.getByText("Expires in 3 d")).toBeVisible();
+  });
+});
+
+test("the start screen and its list have no accessibility violation",async ({ page }) => {
   await page.goto("/ask");
   await page.waitForLoadState("networkidle");
   await expect(page.getByRole("navigation", { name: "Your discussions" }).getByTestId("discussion-row").first()).toBeVisible();

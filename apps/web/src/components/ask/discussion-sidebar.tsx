@@ -320,9 +320,12 @@ function DiscussionRow({
           <span className="sr-only">{t("ask.needsOk")}</span>
         </>
       )}
+      {/* With a mouse the age gives way to the "⋯" that hovers over it; on touch the "⋯" sits beside it, so the age
+          and the expiry warning stay in sight whatever has the focus (`visible!` outranks the hover and focus rules). */}
       <span
+        data-testid="discussion-age"
         className={cn(
-          "pointer-events-none shrink-0 text-[11px] tabular-nums text-ink-muted group-focus-within:invisible group-hover:invisible pointer-coarse:hidden",
+          "pointer-events-none shrink-0 text-[11px] tabular-nums text-ink-muted group-focus-within:invisible group-hover:invisible pointer-coarse:visible!",
           active && "invisible",
         )}
       >

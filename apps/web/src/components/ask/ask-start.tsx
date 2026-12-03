@@ -2,7 +2,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowUp, Paperclip, X } from "lucide-react";
+import { ArrowUp, Gauge, Paperclip, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { EffortSelect } from "@/components/effort-select";
@@ -253,15 +253,22 @@ export function AskStart() {
             >
               <Paperclip size={18} aria-hidden />
             </button>
-            {/* A compact chip: the effort the whole discussion starts with, the thread can change it later. */}
-            <div className="w-32" data-testid="start-effort">
-              <EffortSelect
-                label={t("ask.effort")}
-                value={effort}
-                inherit={t("ask.effortAgents")}
-                disabled={opening}
-                onChange={setEffort}
-              />
+            {/* A compact chip: the effort the whole discussion starts with, the thread can change it later. The icon
+                and the word say what the choice is about; the select's own name stays the full "Reasoning effort". */}
+            <div className="flex items-center gap-1 text-xs text-ink-muted" data-testid="start-effort">
+              <Gauge size={16} aria-hidden className="shrink-0" />
+              <span aria-hidden data-testid="start-effort-cue">
+                {t("ask.effortShort")}
+              </span>
+              <div className="w-28">
+                <EffortSelect
+                  label={t("ask.effort")}
+                  value={effort}
+                  inherit={t("ask.effortAgents")}
+                  disabled={opening}
+                  onChange={setEffort}
+                />
+              </div>
             </div>
           </div>
           <button

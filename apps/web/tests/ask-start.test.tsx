@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode, type ReactNode } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AskLayout from "@/app/ask/layout";
 import AskPage from "@/app/ask/page";
 import { AskPanelProvider } from "@/components/ask/ask-panel";
@@ -10,6 +10,7 @@ import { AskThread } from "@/components/ask/ask-thread";
 import { firstName } from "@/components/ask/ask-start";
 import { EVERYTHING } from "@/lib/ask-focus";
 import { handOver, takeHandOver } from "@/lib/ask-handoff";
+import { LOCALE_KEY } from "@/lib/i18n";
 
 const nav = vi.hoisted(() => ({ push: vi.fn(), pathname: "/ask", params: {} as { id?: string } }));
 vi.mock("next/navigation", () => ({
@@ -45,6 +46,10 @@ function wrap(ui: ReactNode) {
 }
 
 const file = (name: string) => new File(["# notes"], name, { type: "text/markdown" });
+
+afterEach(() => {
+  window.localStorage.removeItem(LOCALE_KEY);
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -149,6 +154,33 @@ describe("the Ask home (S63-90)", () => {
     settle({ ...fresh, effort: "high" });
     await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/ask/new1"));
     expect(takeHandOver("new1")).toEqual({ text: "Think hard", files: [] });
+  });
+
+  it("names the effort chip in sight, and its levels in the reader's words", () => {
+    wrap(<AskPage />);
+    const chip = within(screen.getByTestId("start-effort"));
+    expect(screen.getByTestId("start-effort-cue")).toHaveTextContent("Effort");
+    const select = chip.getByRole("combobox", { name: "Reasoning effort" });
+    expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual(["Default", "Auto", "Low", "Medium", "High", "Max"]);
+    expect(within(select).getByRole("option", { name: "Auto" })).toHaveAttribute("title", "The assistant decides how long it thinks.");
+  });
+
+  it("reads the effort chip in French: the options and their hints come from the catalogue", () => {
+    window.localStorage.setItem(LOCALE_KEY, "fr");
+    wrap(<AskPage />);
+    const select = within(screen.getByTestId("start-effort")).getByRole("combobox", { name: "Effort de raisonnement" });
+    expect(screen.getByTestId("start-effort-cue")).toHaveTextContent("Effort");
+    expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual(["Par défaut", "Auto", "Faible", "Moyen", "Élevé", "Max"]); // lang: fr-ok
+    const hints = within(select).getAllByRole("option").map((o) => o.getAttribute("title") ?? "");
+    expect(hints.slice(1)).toEqual([
+      "L'assistant décide du temps de réflexion.", // lang: fr-ok
+      "Des réponses rapides, le moins de réflexion.", // lang: fr-ok
+      "Un équilibre entre vitesse et soin.", // lang: fr-ok
+      "Plus de réflexion : plus lent et plus cher.", // lang: fr-ok
+      "Le maximum possible : le plus lent et le plus cher.", // lang: fr-ok
+    ]);
+    fireEvent.change(select, { target: { value: "high" } });
+    expect(select).toHaveAttribute("title", "Plus de réflexion : plus lent et plus cher."); // lang: fr-ok
   });
 
   it("sends no effort when the default is kept", async () => {
