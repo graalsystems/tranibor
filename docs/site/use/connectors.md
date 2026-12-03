@@ -98,6 +98,12 @@ MCP servers are declared here too, from **MCP servers** in the library: an offic
 your organisation's, or one served by your MCP gateway. Agents then reach them through the platform,
 which holds the credential. See [Tools](../build/tools.md) and [MCP](../integrate/mcp.md).
 
+A server that is not in the library: **Connectors › MCP servers › Add a custom server**. Give its
+https address and choose **Check**: Tranibor asks the server what it is, how it signs in (no
+credential, a key, or each person's own account) and, when it lists them openly, its tools. Then name
+the connector, type its key if it takes one, choose who it is available to, and **Install**: it is an
+organisation connector like any other, its tools born closed.
+
 ### A server where each person signs in
 
 Some servers (Notion, Linear, Asana…) take no key of the organisation's: each person signs in with

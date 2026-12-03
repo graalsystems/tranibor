@@ -81,3 +81,13 @@ test("an old /catalogue/ link lands on the library, its query kept (S55-15)", as
   await expect(page).toHaveURL(/\/skills\/library$/);
   await expect(page.getByRole("tab", { name: "Library" }).or(page.getByRole("link", { name: "Library", exact: true }))).toHaveAttribute("aria-current", "page");
 });
+
+test("a custom MCP server is probed, then shown before it is installed", async ({ page }) => {
+  await page.goto("/connectors/mcp-servers");
+  await page.getByRole("button", { name: "Add a custom server" }).click();
+  const drawer = page.getByRole("dialog");
+  await drawer.getByRole("textbox", { name: "The server's address" }).fill("https://mcp.acme.example/mcp");
+  await drawer.getByRole("button", { name: "Check" }).click();
+  await expect(drawer.getByTestId("custom-server-preview")).toBeVisible();
+  await expect(drawer.getByRole("textbox", { name: "Connector name" })).not.toHaveValue("");
+});
