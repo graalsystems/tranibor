@@ -10490,6 +10490,14 @@ components:
         status: { type: [string, "null"], enum: [active, suspended, revoked, null] }
         expires_at: { type: [string, "null"], format: date-time }
         tags: { oneOf: [{ $ref: "#/components/schemas/AgentTags" }, { type: "null" }], description: "replaces the agent's tags; absent or null leaves them as they are (S40-10)" }
+    Prerequisite:
+      type: object
+      required: [kind, target, state, link]
+      properties:
+        kind: { type: string, enum: [egress, operation] }
+        target: { type: string, description: "the host, or `connector:<name>.<operation>`" }
+        state: { type: string, enum: [requested, closed] }
+        link: { type: string, description: "the console page where a person decides it" }
     CapabilityAsked:
       type: object
       required: [kind, name, status, runs, first_asked, last_asked]
@@ -10507,6 +10515,7 @@ components:
         pending_request_id: { type: [string, "null"], description: "the human request to answer while `status` is `pending`" }
         proposed_version: { type: [integer, "null"], description: "the version proposed for it, once a person added it to the agent" }
         can_propose: { type: boolean, description: "whether *Add it to the agent* applies: granted, no version carries it yet, not a scope" }
+        needs: { type: array, items: { $ref: "#/components/schemas/Prerequisite" }, description: "the egress request or the operation's policy still to decide for a host or an operation the organisation has not opened" }
     CapabilitiesAsked:
       type: object
       required: [items]

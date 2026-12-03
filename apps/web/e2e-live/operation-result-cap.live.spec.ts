@@ -24,17 +24,24 @@ test("the cap set in the console is the one the API keeps, and the API's refusal
     const supplier = await answer.json();
     return supplier.operations.find((o: { name: string }) => o.name === "order_status").result_max_bytes;
   };
-  const row = () => page.getByTestId(`operations-${NAME}`).getByRole("row").filter({ hasText: "order_status" });
+  // One line per tool (2026-12-02): the result cap folds under its "Settings".
+  const row = () => page.getByTestId(`operations-${NAME}`).getByTestId("operation-order_status");
+  const open = async () => {
+    const toggle = row().getByRole("button", { name: "Settings of order_status" });
+    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+  };
   const LABEL = "Result cap of order_status";
   const cap = () => row().getByLabel(LABEL);
   const set = () => row().locator("form").filter({ has: page.getByLabel(LABEL) }).getByRole("button", { name: "Set" });
 
   await page.goto("/admin/connectors");
+  await open();
   await expect(cap()).toHaveValue("");
   await cap().fill("4096");
   await set().click();
   await expect.poll(stored).toBe(4096);
   await page.reload();
+  await open();
   await expect(cap()).toHaveValue("4096");
 
   // Below the API's minimum, the console does not send it.
@@ -53,5 +60,6 @@ test("the cap set in the console is the one the API keeps, and the API's refusal
   await set().click();
   await expect.poll(stored).toBeNull();
   await page.reload();
+  await open();
   await expect(cap()).toHaveValue("");
 });
