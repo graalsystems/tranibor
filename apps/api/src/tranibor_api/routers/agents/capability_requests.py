@@ -10,7 +10,15 @@ from ...schemas import AgentSpec, AgentVersionDto
 from ...schemas.capability_requests import CapabilitiesAsked, CapabilityProposal
 from ...services.agent_access import load_visible_agent
 from ...services.agent_views import agent_version_dto, agent_versions
-from ...services.capability_proposals import CannotAdd, group, message_for, requests_of, with_capability
+from ...services.capability_proposals import (
+    CannotAdd,
+    ceiling_refusal,
+    group,
+    message_for,
+    needs_of,
+    requests_of,
+    with_capability,
+)
 from ...services.hosted_builds import builds_for
 from ._router import Slug, router
 from .versions import _append_version
@@ -25,7 +33,9 @@ async def list_capability_requests(org: str, slug: Slug, session: Db, principal:
     """What the runs of the agent asked for, once per capability: how many runs, the answer, who gave it, the
     reason it was refused, and the version proposed for it."""
     organisation, agent, _ = await load_visible_agent(session, principal, org, slug)
-    return CapabilitiesAsked(items=group(await requests_of(session, organisation.id, agent.slug)))
+    items = group(await requests_of(session, organisation.id, agent.slug))
+    await needs_of(session, organisation.id, items)
+    return CapabilitiesAsked(items=items)
 
 
 @router.post(
@@ -49,6 +59,8 @@ async def propose_capability(
     granted = [r for r in rows if r.decided_at is not None and (r.decision or {}).get("approved")]
     if not granted:
         raise unprocessable("no run of this agent was granted this capability: there is nothing to add")
+    if (why := ceiling_refusal(organisation, body.kind, body.name)) is not None:
+        raise unprocessable(why)
     if any((r.payload or {}).get("proposed_version") for r in rows):
         raise conflict(
             "this capability is already proposed for the agent", extra={"code": "already_proposed"}

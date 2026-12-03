@@ -20,7 +20,7 @@ import time
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 import httpx
 import pytest
@@ -81,13 +81,10 @@ def _free_port() -> int:
         return int(sock.getsockname()[1])
 
 
-@pytest.fixture(scope="session")
-def api(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Api]:
-    root = tmp_path_factory.mktemp("cli-api")
-    port = _free_port()
+def _launch(root: Path, port: int) -> tuple[subprocess.Popen[bytes], IO[str], Api]:
     database = root / "tranibor.db"
     home = root / "home"
-    home.mkdir()
+    home.mkdir(exist_ok=True)
     url = f"http://127.0.0.1:{port}"
     env = {k: v for k, v in os.environ.items() if not k.startswith("TRANIBOR_")}
     env.update(
@@ -119,27 +116,47 @@ def api(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Api]:
         stdout=log,
         stderr=subprocess.STDOUT,
     )
-    try:
-        deadline = time.monotonic() + 90
-        while True:
-            assert process.poll() is None, f"the API exited:\n{(root / 'api.log').read_text()[-3000:]}"
-            assert time.monotonic() < deadline, (
-                f"the API did not start:\n{(root / 'api.log').read_text()[-3000:]}"
-            )
-            try:
-                if httpx.get(f"{url}/api/v1/edition", timeout=2).status_code == 200:
-                    break
-            except httpx.HTTPError:
-                pass
-            time.sleep(0.3)
-        yield Api(url=url, database=database, home=home)
-    finally:
-        process.terminate()
+    return process, log, Api(url=url, database=database, home=home)
+
+
+#: A free port is only free until the next process asks (a busy runner hands it to another job between
+#: `_free_port` and uvicorn's bind): an API that dies on "address already in use" is started again on a
+#: new port, in a fresh directory, instead of failing every test of the session (S91-24b).
+_PORT_ATTEMPTS = 5
+
+
+@pytest.fixture(scope="session")
+def api(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Api]:
+    for attempt in range(_PORT_ATTEMPTS):
+        root = tmp_path_factory.mktemp("cli-api")
+        process, log, handle = _launch(root, _free_port())
         try:
-            process.wait(timeout=15)
-        except subprocess.TimeoutExpired:
-            process.kill()
-        log.close()
+            deadline = time.monotonic() + 90
+            while True:
+                if process.poll() is not None:
+                    text = (root / "api.log").read_text()
+                    if "address already in use" in text and attempt < _PORT_ATTEMPTS - 1:
+                        break
+                    pytest.fail(f"the API exited:\n{text[-3000:]}")
+                assert time.monotonic() < deadline, (
+                    f"the API did not start:\n{(root / 'api.log').read_text()[-3000:]}"
+                )
+                try:
+                    if httpx.get(f"{handle.url}/api/v1/edition", timeout=2).status_code == 200:
+                        break
+                except httpx.HTTPError:
+                    pass
+                time.sleep(0.3)
+            if process.poll() is None:
+                yield handle
+                return
+        finally:
+            process.terminate()
+            try:
+                process.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                process.kill()
+            log.close()
 
 
 @pytest.fixture(scope="session")
