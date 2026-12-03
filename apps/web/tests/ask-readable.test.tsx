@@ -208,13 +208,39 @@ describe("the composer", () => {
     wrap(<Composer onSend={onSend} tools={<EffortChip value={null} onChange={onChange} />} />);
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "half-written draft" } });
     fireEvent.click(screen.getByRole("button", { name: "Reasoning effort: Default" }));
-    const high = screen.getByRole("radio", { name: "High" });
+    const high = screen.getByRole("menuitemradio", { name: "High" });
     // `fireEvent` answers false when the default action (here the form's implicit submission) is prevented.
-    expect(fireEvent.keyDown(high, { key: "Enter" }), "Enter on a radio must not submit the composer").toBe(false);
+    expect(fireEvent.keyDown(high, { key: "Enter" }), "Enter on a level must not submit the composer").toBe(false);
     expect(onChange).toHaveBeenCalledExactlyOnceWith("high");
-    expect(screen.queryByRole("radio", { name: "High" }), "the levels close once one is chosen").toBeNull();
+    expect(screen.queryByRole("menuitemradio", { name: "High" }), "the levels close once one is chosen").toBeNull();
     expect(onSend).not.toHaveBeenCalled();
     expect(screen.getByLabelText("Message")).toHaveValue("half-written draft");
+  });
+
+  it("moves between effort levels with the arrows without choosing any, and chooses the focused one on Enter", () => {
+    const onChange = vi.fn();
+    wrap(<EffortChip value={null} onChange={onChange} />);
+    fireEvent.click(screen.getByRole("button", { name: "Reasoning effort: Default" }));
+    const current = screen.getByRole("menuitemradio", { name: "Default" });
+    expect(current).toHaveAttribute("aria-checked", "true");
+    expect(current, "Tab reaches the level in force, and only it").toHaveAttribute("tabindex", "0");
+    current.focus();
+    fireEvent.keyDown(current, { key: "ArrowDown" });
+    expect(screen.getByRole("menuitemradio", { name: "Auto" })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    expect(screen.getByRole("menuitemradio", { name: "Low" })).toHaveFocus();
+    expect(onChange, "an arrow only moves the focus: it saves nothing").not.toHaveBeenCalled();
+    expect(screen.getAllByRole("menuitemradio"), "and the levels stay open").toHaveLength(6);
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowUp" });
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowUp" });
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowUp" });
+    expect(screen.getByRole("menuitemradio", { name: "Max" }), "the arrows wrap around").toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: "Home" });
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    fireEvent.keyDown(document.activeElement!, { key: "Enter" });
+    expect(onChange).toHaveBeenCalledExactlyOnceWith("low");
+    expect(screen.queryByRole("menuitemradio"), "the levels close once one is chosen").toBeNull();
   });
 
   it("sends only from the text: Enter in another field of the box does not submit it", () => {

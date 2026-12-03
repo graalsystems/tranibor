@@ -148,17 +148,38 @@ test("Enter on an effort level chooses it and never sends the message being writ
   const box = page.getByLabel("Message");
   await box.fill("half-written draft");
   await page.getByTestId("effort-chip").click();
-  // The levels sit inside the composer's <form>: in Chromium, Enter on a radio submits its form (implicit
-  // submission), which jsdom does not do. Only a real browser proves the draft stays.
-  await page.getByRole("radio", { name: "High" }).focus();
+  // The levels sit inside the composer's <form>: in Chromium, Enter on a control of a form can submit it
+  // (implicit submission), which jsdom does not do. Only a real browser proves the draft stays.
+  await page.getByRole("menuitemradio", { name: "High" }).focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("radio", { name: "High" }), "the levels close once one is chosen").toHaveCount(0);
+  await expect(page.getByRole("menuitemradio", { name: "High" }), "the levels close once one is chosen").toHaveCount(0);
   await expect
     .poll(async () => (await calls(request)).filter((c) => c.method === "PATCH" && c.path === "/me/conversations/c1").map((c) => c.body))
     .toContainEqual({ effort: "high" });
   await expect(box).toHaveValue("half-written draft");
   const sent = (await calls(request)).filter((c) => c.path === "/me/conversations/c1/messages" && (c.body as { input?: string } | null)?.input === "half-written draft");
   expect(sent, "the draft was sent").toHaveLength(0);
+});
+
+test("the arrows move between effort levels without saving any; Enter saves the one reached (S63-91)", async ({ page, request }) => {
+  await page.goto("/ask/c1");
+  await page.waitForLoadState("networkidle"); // hydrated: a key before that is lost
+  const patches = async () =>
+    (await calls(request)).filter((c) => c.method === "PATCH" && c.path === "/me/conversations/c1").map((c) => c.body);
+  const before = (await patches()).length;
+  await page.getByTestId("effort-chip").click();
+  // In Chromium an arrow key on a native radio checks the next one and fires its change: the levels used to
+  // save and close on every arrow press. Only a real browser proves the arrows now only move the focus.
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("menuitemradio", { name: "Default" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("menuitemradio", { name: "Low" })).toBeFocused();
+  await expect(page.getByRole("menuitemradio"), "the arrows leave the levels open").toHaveCount(6);
+  expect((await patches()).length, "an arrow saved a level").toBe(before);
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitemradio"), "the levels close once one is chosen").toHaveCount(0);
+  await expect.poll(async () => (await patches()).slice(before)).toEqual([{ effort: "low" }]);
 });
 
 test("on a phone, each waiting request is a sentence that can be read whole (S63-91)", async ({ page }) => {

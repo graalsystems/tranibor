@@ -12,10 +12,15 @@ describe("plainWaiting", () => {
     expect(plainWaiting("the gateway refused the run's key: its budget is spent").key).toBe("ask.waiting.budget");
   });
 
-  it("knows the runner's own reasons", () => {
+  it("knows the runner's own reasons, alone or in the executor's exit line", () => {
     expect(plainWaiting("agent backend unreachable").key).toBe("ask.waiting.unreachable");
     expect(plainWaiting("could not clone the repository").key).toBe("ask.waiting.cloneFailed");
     expect(plainWaiting("invalid result after repair attempts").key).toBe("ask.waiting.invalidResult");
+    expect(plainWaiting("runner exited with 30 (Error: agent backend unreachable)").key).toBe("ask.waiting.unreachable");
+    expect(plainWaiting("runner exited with 70 (Error: the gateway refused the run's key: its budget is spent)").key).toBe(
+      "ask.waiting.budget",
+    );
+    expect(plainWaiting("Budget has been exceeded! Current cost: 0.51, Max budget: 0.5").key).toBe("ask.waiting.budget");
   });
 
   it("calls any other machine text a technical error", () => {
@@ -24,12 +29,28 @@ describe("plainWaiting", () => {
       "RuntimeError: boom",
       "{\"error\": \"bad\"}",
       "upstream said -32000 on call",
+      "runner exited with 137 (OOMKilled)",
+      "runner never started: ImagePullBackOff - pull access denied",
+      "stopped by the runner: max_cost",
     ])
       expect(plainWaiting(what).key, what).toBe("ask.waiting.technical");
   });
 
   it("leaves a line written for a person as it is, a budget question included", () => {
     for (const what of ["Ship 1.2?", "Is the budget for Q3 approved?", "Valider la mise en production ?"]) // lang: fr-ok
+      expect(plainWaiting(what), what).toEqual({ key: null, detail: null });
+  });
+
+  it("leaves alone a question that names an exception, a status code or an exceeded budget", () => {
+    // A software-delivery agent's question naturally names these: the question is what waits for the person, and
+    // calling it a failed step (or a spent budget) would hide it behind "Details".
+    for (const what of [
+      "Should I fix the TypeError in parser.py by guarding the None, or change the caller?",
+      "The deploy returns status code 502 on /health: roll back or wait?",
+      "Approve the budget increase? The budget has been exceeded by 10 % on REC-14.",
+      "The proxy answers HTTP/1.1 503 since the upgrade: should I pin the old image?",
+      "Is the agent backend unreachable from the staging network, or only from CI?",
+    ])
       expect(plainWaiting(what), what).toEqual({ key: null, detail: null });
   });
 
