@@ -21,7 +21,7 @@ first message cut at 60 characters stands in when the model cannot.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
@@ -193,10 +193,12 @@ async def converse(
     on_delta: OnDelta | None = None,
     emit: Emit | None = None,
     wants: frozenset[str] = frozenset(),
+    images: Sequence[str] = (),
 ) -> AgentResponse:
     """One turn, as a task registered by conversation id so `cancel_turn` can reach it. With `on_delta`,
-    the model's text is handed to it chunk by chunk as the gateway streams it."""
-    task = asyncio.ensure_future(_turn(session, record, text, on_delta, emit, wants))
+    the model's text is handed to it chunk by chunk as the gateway streams it. `images`: the discussion's
+    images the person's message attaches (S63-93), shown to the model with it."""
+    task = asyncio.ensure_future(_turn(session, record, text, on_delta, emit, wants, images))
     register_turn(record.id, task)
     # A cancel may reach another replica: it leaves a flag on the row, which this one polls (S63-23).
     watcher = None if get_settings().is_sqlite else asyncio.ensure_future(watch_cancel(record.id, task))
@@ -215,6 +217,7 @@ async def _turn(
     on_delta: OnDelta | None,
     emit: Emit | None = None,
     wants: frozenset[str] = frozenset(),
+    images: Sequence[str] = (),
 ) -> AgentResponse:
     """Reopen an idle conversation, refuse what is refused, claim the turn, reserve, mint the turn's key,
     run the loop, settle the key."""
@@ -313,7 +316,15 @@ async def _turn(
     answer: AgentResponse | None = None
     try:
         answer = await respond(
-            session, record, project, [text], turn_key=str(key.key), on_delta=on_delta, emit=emit, wants=wants
+            session,
+            record,
+            project,
+            [text],
+            turn_key=str(key.key),
+            on_delta=on_delta,
+            emit=emit,
+            wants=wants,
+            images=images,
         )
         answer = answer.model_copy(update={"memory_updated": await memory_written_of(session, record.id)})
         feed_search(record, text, answer)  # S63-55: the person's words and the answer, when it completed
@@ -462,7 +473,9 @@ def conversation_of(record: AgentSessionRecord) -> Conversation:
     """The summary and what was said: the system message, the tool traffic and the third-party text quoted as
     data (S63-75) stay out."""
     said = [
-        ConversationMessage(role=m["role"], content=str(m["content"]))
+        ConversationMessage(
+            role=m["role"], content=str(m["content"]), images=[str(i) for i in m.get("images") or []]
+        )
         for m in [*(record.archived_messages or []), *(record.messages or [])]
         if m.get("role") in ("user", "assistant") and m.get("content") and not is_quoted(m)
     ]

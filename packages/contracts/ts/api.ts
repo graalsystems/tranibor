@@ -2020,6 +2020,8 @@ export type ConversationMessage = {
   reach?: AgentReach | null;
   /** S63-64: the requests this answer left a draft for; the console shows each under the decision bar. */
   decisions?: Array<AgentDecision>;
+  /** S63-93: the discussion's images this message of the person attached (ids of `GET .../files`; `.../files/{id}/content` serves each). */
+  images?: Array<string>;
 };
 
 /** A request the assistant left a draft for in a turn (S63-64): ids only. */
@@ -2055,7 +2057,7 @@ export type ConversationMessageCreate = {
   replace_last?: boolean;
   /** ADR 0154 §4, G2. The turn keeps running, and is booked once, when the client that sent it goes away; its progress is read from `GET /me/conversations/{id}/events` and its answer from `GET /me/conversations/{id}`. A client that stays receives the same answer as without it. */
   detach?: boolean;
-  /** S63-69, ADR 0237. Ids of files of this discussion (`POST /me/conversations/{id}/files`) the person attaches to the message. The turn is told each one's name, title and outline, never its bytes. Optional and additive; an id that is not a file of the discussion is 422. */
+  /** S63-69, ADR 0237. Ids of files of this discussion (`POST /me/conversations/{id}/files`) the person attaches to the message. The turn is told each one's name, title and outline, never its bytes. Optional and additive; an id that is not a file of the discussion is 422. S63-93: an image among them is shown to the model with the message when the model reads images, else the turn is refused before it starts (422, title `Model does not read images`); with `replace_last` and no `files`, the images of the replaced message are kept. */
   files?: Array<string> | null;
 };
 
@@ -5396,6 +5398,8 @@ export type ConversationFile = {
   state: "ready" | "failed";
   title?: string | null;
   error?: string | null;
+  /** S63-93: `image` for a PNG, JPEG, WebP or GIF, re-encoded without metadata, shown to a model that reads images and served at `.../files/{id}/content`. */
+  kind?: "document" | "image";
 };
 
 export type ConversationFileList = {
@@ -7900,6 +7904,7 @@ export interface Operations {
   getMyAssistantMemory: { method: "GET"; path: "/me/assistants/{org}/{slug}/memory/{space}"; body: never; response: MemorySpace };
   getMyAssistantSubjectMemory: { method: "GET"; path: "/me/assistants/{org}/{slug}/memory/{space}/{subject}"; body: never; response: MemorySpace };
   getMyConversation: { method: "GET"; path: "/me/conversations/{conversation_id}"; body: never; response: Conversation };
+  getMyConversationImage: { method: "GET"; path: "/me/conversations/{conversation_id}/files/{file_id}/content"; body: never; response: void };
   getMyTaskSubscription: { method: "GET"; path: "/me/assistants/{org}/{slug}/tasks/{task}"; body: never; response: TaskSubscription };
   getNamedWorkflow: { method: "GET"; path: "/projects/{id}/workflows/{name}"; body: never; response: WorkflowDef };
   getNetworkActivity: { method: "GET"; path: "/orgs/{org}/network-activity"; body: never; response: NetworkActivity };

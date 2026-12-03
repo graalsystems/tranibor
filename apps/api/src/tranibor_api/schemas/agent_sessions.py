@@ -256,6 +256,9 @@ class ConversationMessage(Dto):
     reach: AgentReach | None = None
     #: The requests this answer left a draft for (S63-64): the console shows each under the decision bar.
     decisions: list[AgentDecision] = Field(default_factory=list)
+    #: The discussion's images this message of the person attached (S63-93): ids of `GET …/files`, whose
+    #: `…/files/{id}/content` serves the image.
+    images: list[str] = Field(default_factory=list)
 
 
 class Conversation(ConversationSummary):
@@ -304,6 +307,9 @@ class ConversationFile(Dto):
     state: Literal["ready", "failed"]
     title: str | None = None
     error: str | None = None
+    #: `image` (S63-93): a PNG, JPEG, WebP or GIF, re-encoded, shown to a model that reads images and served
+    #: at `…/files/{id}/content`; `document` otherwise.
+    kind: Literal["document", "image"] = "document"
 
 
 class ConversationFileList(Dto):
