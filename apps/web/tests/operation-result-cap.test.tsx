@@ -1,10 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import OrgConnectorsPage from "@/app/admin/connectors/page";
+import OrgConnectorsPage from "@/app/connectors/installed/page";
 import type { OrgConnector } from "@/lib/types";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/admin/connectors", useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/connectors/installed", useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind" }) }));
 
 const { journaux, miseAJour } = vi.hoisted(() => ({

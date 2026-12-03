@@ -4332,6 +4332,28 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
       turns,
     } as T;
   }
+  // The import (ADR 0260, S91-27): a preview of four items, one per gate, then the answer per item.
+  if (method === "POST" && /^\/orgs\/[^/]+\/agent-imports\/preview$/.test(bare)) {
+    const item = (path: string, shape: string, name: string, outcome: string, extra: object = {}) => ({
+      path, shape, name, applicable: outcome === "creates", outcome, notes: [], ignored: [], problem: null, why: null, ...extra,
+    });
+    return {
+      source: "https://github.com/acme/agents", sha: "0123456789abcdef0123456789abcdef01234567", digest: "sha256:demo",
+      items: [
+        item("agents/triage.yaml", "declarative_agent", "triage", "creates"),
+        item("hosted/summarizer", "hosted_sources", "summarizer", "creates"),
+        item("plugins/acme", "plugin", "acme", "waits"),
+        item("skills/shell", "skill", "shell", "listed", { why: "a script skill keeps its own gate" }),
+      ],
+    } as T;
+  }
+  if (method === "POST" && /^\/orgs\/[^/]+\/agent-imports\/apply-items$/.test(bare)) {
+    return {
+      created: [{ path: "agents/triage.yaml", shape: "declarative_agent", ref: "triage", detail: "created, ready to use" }],
+      waiting: [{ path: "plugins/acme", shape: "plugin", ref: "acme", detail: "install requested", waits_for: "a second administrator's approval of the plugin install", request: "r1" }],
+      refused: [{ path: "hosted/summarizer", shape: "hosted_sources", ref: null, detail: "refused: the folder holds a link" }],
+    } as T;
+  }
   const duCatalogue = /^\/orgs\/[^/]+\/agent-catalogue\/([^/]+)\/(install|connect)$/.exec(chemin ?? "");
   if (method === "POST" && duCatalogue) {
     const foundEntry = agentCatalogue.find((e) => e.slug === duCatalogue[1])!;

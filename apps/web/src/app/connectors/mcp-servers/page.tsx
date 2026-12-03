@@ -13,6 +13,7 @@ import { CataloguePurpose } from "@/components/catalogue/catalogue-purpose";
 import { CatalogueFacets } from "@/components/catalogue/facets";
 import { EnablementDrawer } from "@/components/catalogue/enablement-drawer";
 import { InstallDrawer } from "@/components/catalogue/install-drawer";
+import { CustomServerForm } from "@/components/catalogue/custom-server";
 import {
   consentOfDraft,
   EMPTY_CONSENT,
@@ -86,6 +87,7 @@ export default function McpCataloguePage() {
   });
   const [filters, setFilters] = useState<CatalogueFilters>(NO_FILTERS);
   const [installing, setInstalling] = useState<McpCatalogueEntry | null>(null);
+  const [addingCustom, setAddingCustom] = useState(false);
   const [enabling, setEnabling] = useState<{
     enablement: ConnectorEnablement;
     projects: string[];
@@ -94,7 +96,17 @@ export default function McpCataloguePage() {
   const shown = filterMcpEntries(entries, filters);
   return (
     <div className="space-y-5">
-      <OrgPageHeader title={t("assistants.mcp.title")} />
+      <OrgPageHeader
+        title={t("assistants.mcp.title")}
+        actions={
+          // The administrator installs; a member sees the library only (the API decides, ADR 0074).
+          entries.some((entry) => entry.can.install) ? (
+            <Button tone="accent" onClick={() => setAddingCustom(true)}>
+              {t("assistants.mcp.custom.add")}
+            </Button>
+          ) : null
+        }
+      />
       <p className="max-w-3xl text-sm text-ink-muted">
         {t("assistants.mcp.intro")}
         {entries.some((entry) => entry.can.install) && (
@@ -102,7 +114,7 @@ export default function McpCataloguePage() {
             {" "}
             {rich(t("assistants.mcp.governed"), {
               link: (
-                <Link href="/admin/connectors" className="underline">
+                <Link href="/connectors/installed" className="underline">
                   {t("assistants.mcp.governedLink")}
                 </Link>
               ),
@@ -168,6 +180,15 @@ export default function McpCataloguePage() {
           projects={enabling.projects}
           onClose={() => setEnabling(null)}
         />
+      )}
+      {addingCustom && (
+        <InstallDrawer
+          title={t("assistants.mcp.custom.title")}
+          verb=""
+          onClose={() => setAddingCustom(false)}
+        >
+          <CustomServerForm org={org} onDone={() => setAddingCustom(false)} />
+        </InstallDrawer>
       )}
       {installing && (
         <InstallDrawer
@@ -456,7 +477,7 @@ function InstallForm({
     }
     onDone();
     router.push(
-      `/admin/connectors?name=${encodeURIComponent(created)}&discovery=${encodeURIComponent(summary)}`,
+      `/connectors/installed?name=${encodeURIComponent(created)}&discovery=${encodeURIComponent(summary)}`,
     );
   }
   return (

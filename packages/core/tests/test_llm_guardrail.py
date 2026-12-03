@@ -150,9 +150,18 @@ def test_the_known_shapes_are_the_no_secrets_gate_s() -> None:
 def test_the_guard_imports_nothing_but_the_standard_library() -> None:
     source = pathlib.Path(llm_guardrail.__file__).read_text(encoding="utf-8")
     imported = set(re.findall(r"^(?:from|import) ([a-z_.]+)", source, flags=re.MULTILINE))
-    assert imported <= {"__future__", "importlib", "json", "logging", "re", "collections.abc", "typing"}, (
-        imported
-    )
+    assert imported <= {
+        "__future__",
+        "contextvars",
+        "copy",
+        "dataclasses",
+        "importlib",
+        "json",
+        "logging",
+        "re",
+        "collections.abc",
+        "typing",
+    }, imported
 
 
 # The answer, on the way back (S40-21b). LiteLLM's objects are stood in for by namespaces: the
@@ -606,3 +615,35 @@ async def test_a_guard_that_fails_on_a_stream_stops_it_before_the_secret(
         async for chunk in guard.async_post_call_streaming_iterator_hook(_Key(_MARKED), upstream(), {}):
             sent.append(chunk)
     assert _chat_text(sent) == ("", ""), "the first line holds the secret: no text of it went out"
+
+
+def test_a_key_guarded_for_personal_data_masks_it_in_the_request() -> None:
+    import asyncio
+    from types import SimpleNamespace
+
+    guard = llm_guardrail.ChoregosGuardrail()
+    key = SimpleNamespace(metadata={llm_guardrail.PII_METADATA_KEY: "mask:email"})
+    data = {"messages": [{"role": "user", "content": "write to jane@example.com or 06 12 34 56 78"}]}
+    out = asyncio.run(guard.async_pre_call_hook(key, None, data, "completion"))
+    assert (
+        "[PII:email]" in out["messages"][0]["content"] and "06 12 34 56 78" in out["messages"][0]["content"]
+    )
+    plain = {"messages": [{"role": "user", "content": "jane@example.com"}]}
+    unguarded = SimpleNamespace(metadata={})
+    assert asyncio.run(guard.async_pre_call_hook(unguarded, None, plain, "completion")) == plain
+
+
+def test_a_key_set_to_block_stops_a_request_holding_personal_data() -> None:
+    import asyncio
+    from types import SimpleNamespace
+
+    import pytest
+
+    guard = llm_guardrail.ChoregosGuardrail()
+    key = SimpleNamespace(metadata={llm_guardrail.PII_METADATA_KEY: "block:email"})
+    with pytest.raises(ValueError, match="personal data"):
+        asyncio.run(
+            guard.async_pre_call_hook(key, None, {"messages": [{"role": "user", "content": "a@b.fr"}]}, "c")
+        )
+    clean = {"messages": [{"role": "user", "content": "hello"}]}
+    assert asyncio.run(guard.async_pre_call_hook(key, None, clean, "c")) == clean

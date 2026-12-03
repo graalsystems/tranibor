@@ -14,8 +14,8 @@ import structlog
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from temporalio import activity
+from tranibor_api.db.models import Agent, AgentVersion, Project, Run, WorkItem
 from tranibor_api.db.models import Finding as FindingRow
-from tranibor_api.db.models import Project, Run, WorkItem
 from tranibor_api.services import (
     DecidedBy,
     expire_pending,
@@ -255,6 +255,7 @@ async def record_run_outcome(payload: dict[str, Any]) -> dict[str, Any]:
         if run is None:
             return {"recorded": False}
         result = StageResult.model_validate(payload["result"], context={STORED: True})
+        result = await _guarded_answer(session, run, result)
         if run.result is None:
             run.result = result.model_dump(mode="json", by_alias=True)
         if stopped_by_a_person(result):
@@ -311,6 +312,53 @@ async def record_run_outcome(payload: dict[str, Any]) -> dict[str, Any]:
     if outcome["status"] == "failed":
         await _keep_the_lesson(payload["run_id"])
     return outcome
+
+
+async def _guarded_answer(session: AsyncSession, run: Run, result: StageResult) -> StageResult:
+    """The step's answer under the content floors (ADR 0257 §7): personal data masked, and a `block` turns a
+    finished step into a failed one that says which guard stopped it. Nothing of the answer is kept then."""
+    if result.status != StageStatus.DONE:
+        return result
+    project = await session.get(Project, run.project_id)
+    if project is None:
+        return result
+    from .content_guard import guard_output
+
+    bundle = await project_bundle(session, project.id)
+    item = await load_work_item(session, run.work_item_id)
+    agent = await _agent_of(session, bundle, run)
+    text, blocked, why = await guard_output(session, bundle, item, run, agent, result.summary)
+    if blocked:
+        return StageResult.failure(
+            f"the answer was held back by the content guard ({why})", reason="content_blocked"
+        )
+    return result.model_copy(update={"summary": text}) if text != result.summary else result
+
+
+async def _agent_of(session: AsyncSession, bundle: Any, run: Run) -> Any:
+    """The agent version the run used, `None` for a run that names none."""
+    if not run.agent_slug or run.agent_version is None:
+        return None
+    from types import SimpleNamespace
+
+    from tranibor_contracts.permissions import ContentPolicy
+
+    row = (
+        await session.execute(
+            select(AgentVersion.spec)
+            .join(Agent, Agent.id == AgentVersion.agent_id)
+            .where(
+                Agent.org_id == bundle.project.org_id,
+                Agent.slug == run.agent_slug,
+                AgentVersion.version == run.agent_version,
+            )
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        return None
+    return SimpleNamespace(
+        spec=SimpleNamespace(content=ContentPolicy.model_validate(row.get("content") or {}))
+    )
 
 
 async def record_the_diff(session: AsyncSession, item: WorkItem, run: Run, diff: DiffSummary) -> None:

@@ -527,4 +527,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.common.organisation": "Organisation", // lang: fr-ok
   "shell.sidebar.createAgent": "Créer un agent", // lang: fr-ok
   "shell.nav.providers": "Fournisseurs", // lang: fr-ok
+  "shell.nav.connectors": "Connecteurs", // lang: fr-ok
+  "shell.connectors.tabs": "Connecteurs", // lang: fr-ok
+  "shell.connectors.installed": "Installés", // lang: fr-ok
 };

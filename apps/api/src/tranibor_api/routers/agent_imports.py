@@ -14,13 +14,15 @@ import re
 
 from fastapi import APIRouter, status
 from sqlalchemy import select
+from tranibor_adapters.storage import ObjectStoreError
 from tranibor_core.plugins import PluginError
 
 from ..audit import record
 from ..config import Settings
 from ..db.models import Skill
 from ..deps import Config, Db, Me
-from ..errors import ApiError, conflict, forbidden, unprocessable
+from ..errors import ApiError, conflict, forbidden, unprocessable, upstream
+from ..object_store import object_store
 from ..rbac import Permission
 from ..schemas import (
     AgentCreate,
@@ -38,6 +40,8 @@ from ..services import plugin_approvals as approvals
 from ..services import plugin_installer as installer
 from ..services.catalogue_rights import CatalogueAction, decide
 from ..services.egress import egress_scope, ensure_or_409, skill_import_targets
+from ..services.hosted_sources import SourceRefused as HostedSourceRefused
+from ..services.hosted_sources import store_source
 from ..services.organisations import organisation_by_slug
 from ..services.platform_network import check_platform_host, user_agent
 from ..services.plugin_supply import (
@@ -81,6 +85,8 @@ def _outcome(item: agent_import.ImportItem) -> str:
         return "waits" if item.gate == "second_person" else "creates"
     if item.shape == "plugin":
         return "waits" if item.name else "listed"
+    if item.shape == "hosted_sources":
+        return "creates" if item.declared else "listed"
     return "listed"
 
 
@@ -127,6 +133,8 @@ async def _read(
                 sha = await fetcher.resolve(source, body.ref or "HEAD", user_agent=agent)
             content = await fetcher.tarball(source, sha, user_agent=agent)
         items, digest = agent_import.snapshot(content, base)
+        if pinned:
+            agent_import.attach_sources(content, base, items)
     except SourceRefused as refusal:
         raise unprocessable(str(refusal)) from refusal
     except SourceUnavailable as outage:
@@ -215,6 +223,8 @@ async def _apply_agent(
     card is read live and pinned by the registry, behind its egress gate and its credential checks."""
     if not principal.can(Permission.AGENT_MANAGE, org):
         raise forbidden("importing an agent needs the org_admin role")
+    if item.shape == "hosted_sources":
+        return await _apply_hosted(item, body, preview, org, session, principal)
     if item.shape == "declarative_agent":
         assert item.declared is not None
         declared = item.declared
@@ -250,6 +260,53 @@ async def _apply_agent(
         if item.shape == "a2a_card"
         else "created; every tool it names stays closed until granted",
     )
+
+
+async def _apply_hosted(
+    item: agent_import.ImportItem, body: AgentImportItems, preview: AgentImportPreview, org: str,
+    session: Db, principal: Me,
+) -> AgentImportOutcome:  # fmt: skip
+    """A hosted agent's folder: stored as a source zip under its digest, then the agent is created like
+    any hosted agent (ADR 0080 §9). Nothing is built here: the platform builds at publication, and the
+    agent reaches production through its release gate."""
+    assert item.declared is not None and item.archive is not None
+    if not principal.can(Permission.AGENT_MANAGE, org):
+        raise forbidden("importing hosted code needs the org_admin role")
+    organisation = await organisation_by_slug(session, org)
+    try:
+        stored = await store_source(object_store(), organisation.id, item.archive)
+    except HostedSourceRefused as refusal:
+        raise unprocessable(str(refusal)) from refusal
+    except ObjectStoreError as error:
+        raise upstream("object-store", str(error)) from error
+    declared = item.declared
+    spec = {
+        "instructions": declared["spec"]["instructions"],
+        "runtime": {
+            "kind": "hosted",
+            "source": {
+                "type": "zip", "sha256": stored.sha256, "runtime": declared["spec"]["runtime_name"],
+                "entry_point": declared["spec"]["entry_point"],
+            },
+        },
+    }  # fmt: skip
+    create = AgentCreate.model_validate(
+        {"slug": declared["slug"], "display_name": declared["display_name"],
+         "description": declared["description"], "spec": spec, "scope": body.scope,
+         "project": body.project,
+         "message": f"Imported from {preview.url or 'an upload'} at {(preview.sha or '')[:12]}"}
+    )  # fmt: skip
+    created = await create_agent(org, create, session, principal)
+    await record(
+        session, principal, "agent.import", org_id=organisation.id, agent=create.slug,
+        repo=preview.url, sha=preview.sha, path=item.path, digest=preview.digest,
+        source=stored.sha256, files=len(stored.files),
+    )  # fmt: skip
+    return AgentImportOutcome(
+        path=item.path, shape="hosted_sources", ref=created.slug,
+        detail=f"created from {len(stored.files)} files ({stored.sha256[:19]}); the platform builds it at "
+        "publication and it reaches production through the agent's release gate",
+    )  # fmt: skip
 
 
 async def _apply_skill(

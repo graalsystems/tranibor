@@ -835,4 +835,27 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.plugins.version": "Version", // lang: fr-ok
   "assistants.plugins.installing": "Installation…", // lang: fr-ok
   "assistants.plugins.install": "Installer", // lang: fr-ok
+  "assistants.mcp.custom.add": "Ajouter un serveur personnalisé", // lang: fr-ok
+  "assistants.mcp.custom.title": "Un serveur MCP personnalisé", // lang: fr-ok
+  "assistants.mcp.custom.intro": "Un serveur MCP absent de la bibliothèque : donnez son adresse https, Tranibor lui demande ce qu'il est et comment on s'y connecte, puis vous l'installez comme une entrée de la bibliothèque, ses outils fermés à la naissance.", // lang: fr-ok
+  "assistants.mcp.custom.urlLabel": "L'adresse du serveur", // lang: fr-ok
+  "assistants.mcp.custom.check": "Vérifier", // lang: fr-ok
+  "assistants.mcp.custom.unreachable": "L'adresse n'a pas répondu comme un serveur MCP.", // lang: fr-ok
+  "assistants.mcp.custom.authNone": "Sans identifiant", // lang: fr-ok
+  "assistants.mcp.custom.authBearer": "Une clé", // lang: fr-ok
+  "assistants.mcp.custom.authOauth": "Chaque personne se connecte", // lang: fr-ok
+  "assistants.mcp.custom.tools": "Outils : {count} ({list})", // lang: fr-ok
+  "assistants.mcp.custom.toolsLater": "Ses outils sont listés après l'installation.", // lang: fr-ok
+  "assistants.mcp.custom.noSignIn": "Ce déploiement ne peut pas porter la connexion de chaque personne pour ce serveur.", // lang: fr-ok
+  "assistants.mcp.custom.name": "Nom du connecteur", // lang: fr-ok
+  "assistants.mcp.custom.perPerson": "Chaque personne se connecte avec son propre compte au premier appel d'un agent.", // lang: fr-ok
+  "assistants.mcp.custom.availableTo": "Disponible pour", // lang: fr-ok
+  "assistants.mcp.custom.selected": "Projets sélectionnés (à activer par projet)", // lang: fr-ok
+  "assistants.mcp.custom.every": "Tous les projets", // lang: fr-ok
+  "assistants.mcp.custom.install": "Installer", // lang: fr-ok
+  "assistants.mcp.custom.cancel": "Annuler", // lang: fr-ok
+  "assistants.mcp.custom.secretIssued": "Le serveur a émis un secret client : installez-le depuis la bibliothèque, ou déclarez-le dans Installés avec son secret.", // lang: fr-ok
+  "assistants.mcp.custom.refused": "refusé", // lang: fr-ok
+  "assistants.mcp.custom.gesture": "Ajouter un serveur MCP personnalisé", // lang: fr-ok
+  "assistants.mcp.custom.reason": "le serveur MCP personnalisé", // lang: fr-ok
 };

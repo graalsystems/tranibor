@@ -22,7 +22,8 @@ How hard the model thinks. One scale: `auto`, `low`, `medium`, `high`, `max`.
 `auto` sends nothing: the provider decides. The platform maps the level to each provider's own parameter. A
 model that does not reason runs at `auto`, and the run records that. The reservation of the step's budget
 grows with the level, so a budget too small for the effort is refused before the step starts. The run keeps
-the effort it applied (`GET /runs/{id}`, field `effort`) and shows it as a four-bar gauge.
+the effort it applied (`GET /runs/{id}`, field `effort`) and shows it as a four-bar gauge, not the effort
+the version configured.
 
 ## Permission rules
 
@@ -46,9 +47,13 @@ if it is malformed, if it is an `ask` on a form that cannot pause a run, or if i
 console's **Try a call** uses it. `GET /orgs/{org}/agents/{slug}/access` returns the guardrails the agent
 ends up with, each with its level and whether it is locked.
 
-Enforced today when a run lists its tools, when it calls one directly, and at the egress proxy. The runner's
-own shell, read and write checks still use the older `scope.deny_paths` and `sandbox.deny_commands`, which
-compile into the same rules and keep applying.
+Enforced when a run lists its tools, when it calls one directly, at the egress proxy, at the model gateway
+and in the runner's shell, read and write checks (the orchestrator sends the rule levels with the step). The
+older `scope.deny_paths` and `sandbox.deny_commands` compile into the same rules and keep applying apart, so
+nothing loosens. Limits: a shell rule matches the command as written, before any wrapper, not inside a script
+it runs; Claude Code's own shell hook and read tool are not wired to the rules; an `ask` is a refusal in the
+runner, and the agent answers with `request_capability`. Saving a policy answers `warnings` (`silent_rules`)
+for a rule that decides nothing.
 
 ## Content checks and the organisation ceiling
 
@@ -63,8 +68,32 @@ and one that left the default runs unmasked with a `llm_guard_unavailable` warni
 The organisation's ceiling can forbid a project to loosen them, with `guardrails.prompt_injection`
 (`warn` or `block`: the loosest value a project may set) and `guardrails.secret_masking: required`, set
 through `PUT /orgs/{org}/policy-ceiling`. A policy that would loosen either is refused and the error names
-the field. Content checks for personal data, moderation, denied topics and grounding are part of the contract
-but are not enforced yet.
+the field. `GET /orgs/{org}/policy-ceiling/presets/regulated` returns a ceiling to start from: no loosening
+of either key, and personal data masked.
+
+The `content` block, in the ceiling and in a project's policy, holds the content guardrails. Each key is a
+floor: the strictest mode wins, lists are united, a moderation threshold only goes down and a grounding score
+only up.
+
+| Key | Modes | Checked |
+| :-- | :-- | :-- |
+| `content.pii` (`types`: `email`, `phone`, `iban`, `card`, `national_id`) | `off`, `mask`, `block` | at the model gateway and by the orchestrator, on what an agent reads and says |
+| `content.moderation` (`categories`, `threshold`) | `off`, `warn`, `block` | by a content judge |
+| `content.denied_topics` (`topics`, sentences) | `off`, `warn`, `block` | by a content judge |
+| `content.grounding` (`min_score`) | `off`, `warn`, `block` | the answer against the passages the run's knowledge search returned |
+
+A `block` stops the request or fails the step with `content_blocked` (not retried); a `mask` replaces the
+value with `[PII:<type>]`. Each check that found something is the event `security.content_checked`, with the
+guard and the counts, never the text. Limits that remain:
+
+- moderation and denied topics need a judge service (`TRANIBOR_CONTENT_JUDGE`, `http` or `fake`); without one
+  a `block` fails closed and a `warn` fails open, and the event says so. No real judge service has been run
+  against it;
+- `address` and `name` cannot be found by a pattern: they are not detected, and the event says so. A card
+  number is found by its check digit, an IBAN by its key, so a number without a valid one is not a finding;
+- grounding is lexical: it catches an answer no passage supports and misses a paraphrase;
+- the gateway applies the organisation's and the project's personal-data floor; the orchestrator also reads
+  what the agent is about to read and what it answers. Results of the API's own tools are not read.
 
 ## Capability requests
 
@@ -74,7 +103,10 @@ rejects it, like any request that waits for a person; an approval is a grant for
 waiting. `GET /orgs/{org}/agents/{slug}/capability-requests` lists what an agent asked for, by kind and name,
 as granted, pending or refused. `POST /orgs/{org}/agents/{slug}/capability-requests/propose` appends a
 granted request to the latest version as a saved, unreleased version (**Add it to the agent**); a second
-proposal for the same request is `409 already_proposed`.
+proposal for the same request is `409 already_proposed`. A proposal above the ceiling is `422` when made. Each
+asked host or operation the organisation has not opened carries `needs`: the egress request or the
+operation's policy still to decide, with its console link. A run that ends with a request pending emits
+`capability.expired`. A scope, or a connector the version does not use, cannot be proposed (`422`).
 
 ## Model providers
 
@@ -90,7 +122,8 @@ level.
 
 Routes: `/orgs/{org}/providers` and `/platform/providers` (list, create), with `/{name}`, `/{name}/key`
 (write-only) and `/{name}/test`. The key is sealed, never returned and never audited. A name is unique across
-the levels an organisation sees (`409 provider_name_taken`). An organisation's provider needs its host opened
+the levels an organisation sees (`409 provider_name_taken`). A model of the catalogue names its provider
+(`provider_name`, set on **Models**); an entry without one is not defaulted to the only declared provider. An organisation's provider needs its host opened
 in **Network** (`egress_required`). Page: `/admin/models/providers`.
 
 ## Import
@@ -98,22 +131,31 @@ in **Network** (`egress_required`). Page: `/admin/models/providers`.
 `POST /orgs/{org}/agent-imports/preview` pins a repository reference to a commit (or reads an uploaded
 document) and returns each item with its gate; it writes nothing. `POST /orgs/{org}/agent-imports/apply`
 names the commit and the digest, reads again, answers `409` if the source moved, and creates the declarative
-agent, audited as `agent.import`. Command: `tranibor agent import` ([CLI reference](../cli/reference.md)).
+agent, audited as `agent.import`. `POST /orgs/{org}/agent-imports/apply-items` applies several items of one
+preview, each through its own gate, and answers `created`, `waiting` and `refused` with a reason per item;
+one refusal does not undo the others. Command: `tranibor agent import` with a repeatable `--item`
+([CLI reference](../cli/reference.md)); the console's import page ticks every item with a gate.
 
 | Shape found | Created by the import | Gate |
 | :-- | :-- | :-- |
 | a declarative agent (`kind: AgentExport`) | yes | one administrator |
-| an A2A card | no, listed | one administrator |
-| a skill rated low or medium | no, listed | one administrator |
-| a skill rated high (a script or a URL) | no, listed | a second person |
-| a plugin | no, listed | a second person |
-| hosted sources | no, listed | a second person |
+| an A2A card | yes, read live from its address; a card that asks for authentication is refused | one administrator |
+| a skill rated low or medium | yes, approved | one administrator |
+| a skill rated high (a script or a URL) | a version waiting for a reviewer | a second person |
+| a plugin | an install request, nothing installed; the approval fetches the same commit again | a second administrator |
+| a hosted agent's folder (`hosted.yaml` with an `entrypoint`) | yes, a hosted agent whose build starts pending | the release gate of its policy |
 
 An import reads the declared parts only (identity, purpose, instructions, model, limits, budget, the tools it
-names). What an export computes is ignored and named. Every tool it names stays closed.
+names). What an export computes is ignored and named. Every tool it names stays closed. A skill with a
+script, and hosted sources without a manifest, stay listed. Not exercised: a real github.com or gitlab.com
+fetch, a private repository, the hosted build and its release approval.
 
-## Not yet
+## Templates and the trial
 
-- Start from a template, and a multi-turn trial of a draft: in progress, not on the current release.
-- Content checks for personal data, moderation, denied topics and grounding.
-- Importing several items at once, and installing a plugin found in a repository, from the import page.
+`/agents/new` offers **Start from a template**: three starters the console ships (instructions only) and the
+catalogue's agents (name and summary only). A pick fills the builder and saves nothing.
+
+`POST /orgs/{org}/agent-trials` takes an optional `conversation` id and the earlier `history`; each turn is
+its own trial run. The cap of 0.50 USD holds across the turns, and an exhausted conversation is `409`.
+`GET /orgs/{org}/agent-trials/{conversation}` returns the turns and what is left. The history is replayed as
+text in the request, not as the model's own turns.

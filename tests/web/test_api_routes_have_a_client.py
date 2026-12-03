@@ -127,8 +127,6 @@ NO_CLIENT_YET: dict[str, str] = {
     "enterprise edition's console section writes it today",
     "/orgs/{org}/agents/{slug}/export": "the export of an agent's definition (ADR 0249) is declared by "
     "S90-09 and served by S90-20; the console's download and `tranibor agent export` come with S90-22",
-    "/orgs/{org}/agent-imports/apply-items": "applies several import items, each through its own gate "
-    "(S91-20b, ADR 0260 point 5); the console and the CLI move onto it in S91-20d, which removes this entry",
 }
 
 #: Paths the CLI calls and the console must not: an operator's command, not a screen.

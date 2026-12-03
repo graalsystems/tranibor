@@ -5,7 +5,7 @@ import { expect, test } from "@playwright/test";
  * which serves the real procedure files rendered with an example address. Not the live API.
  */
 test("declaring a SharePoint connector opens its procedure over the page, at the first section", async ({ page }) => {
-  await page.goto("/admin/connectors");
+  await page.goto("/connectors/installed");
   const type = page.locator("label:has(span:text-is('Type')) select");
   const before = await type.boundingBox();
   await type.selectOption("documents/sharepoint");
@@ -26,7 +26,7 @@ test("declaring a SharePoint connector opens its procedure over the page, at the
 });
 
 test("choosing Entra ID shows what to grant, and what stays unproven", async ({ page }) => {
-  await page.goto("/admin/connectors");
+  await page.goto("/connectors/installed");
   await page.locator("label:has(span:text-is('Type')) select").selectOption("identity/entra");
   const panel = page.getByTestId("procedure-panel");
   await expect(panel.getByRole("heading", { level: 2 })).toContainText("Entra");
@@ -48,7 +48,7 @@ test("adding a Confluence source opens its procedure, and the connector's is one
 
 test("at 390 px the panel is a sheet under the form and nothing scrolls sideways", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
-  await page.goto("/admin/connectors");
+  await page.goto("/connectors/installed");
   await page.locator("label:has(span:text-is('Type')) select").selectOption("documents/sharepoint");
   const panel = page.getByTestId("procedure-panel");
   await expect(panel).toBeVisible();

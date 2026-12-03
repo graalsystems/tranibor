@@ -124,6 +124,23 @@ def test_the_diff_bounds_are_the_plugin_s_section_of_the_ceiling() -> None:
     assert "max_diff_files" not in PolicyCeiling.model_json_schema()["$defs"]["CeilingScope"]["properties"]
 
 
+def test_the_ceiling_content_floors_hold_under_the_project() -> None:
+    from tranibor_contracts.permissions import ContentPolicy, PiiGuard
+
+    ceiling = PolicyCeiling(
+        content=ContentPolicy(injection="block", secrets="mask", pii=PiiGuard(mode="mask", types=["email"]))
+    )
+    policy = load_preset("solo").model_copy(deep=True)
+    policy.sandbox.prompt_injection = "warn"
+    policy.sandbox.llm_security_analyzer = False
+    policy.content = ContentPolicy(pii=PiiGuard(mode="block", types=["iban"]))
+    clamped, _ = clamp(policy, ceiling)
+    assert clamped.content is not None and clamped.content.pii is not None
+    assert (clamped.content.pii.mode, clamped.content.pii.types) == ("block", ["email", "iban"])
+    assert clamped.sandbox.prompt_injection == "block" and clamped.sandbox.llm_security_analyzer is True
+    assert policy.sandbox.prompt_injection == "warn", "the project's own policy is untouched"
+
+
 def test_the_regulated_ceiling_preset_forbids_loosening_and_masks_what_a_pattern_finds() -> None:
     from tranibor_core.policy_ceiling import ceiling_preset
 
