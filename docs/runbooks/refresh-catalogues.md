@@ -35,6 +35,32 @@ GITHUB_TOKEN=$(gh auth token) make catalogues-record
 5. Open a pull request with the seed, the recordings under `tests/fixtures/catalogues/` and the
    regenerated file. A person merges it: nothing follows the registry by itself.
 
+## What happens after the merge: the signed feed
+
+Once the refresh is merged on main, `.github/workflows/catalogue-feed.yml` builds the bundle
+(`tools/catalogues/build_feed.py build`), signs it with the repository secret
+`CATALOGUE_FEED_SIGNING_KEY` and replaces the assets of the `catalogue-feed` pre-release
+([ADR 0263](../adr/0263-the-mcp-catalogue-may-follow-a-signed-feed-between-releases.md)). Deployments
+that enabled `tranibor-api.mcpCatalogue.feed` serve it within a day, without a release. Check:
+
+- the workflow run is green and its summary has no notice "catalogue feed not published" (the secret
+  is missing);
+- `gh release view catalogue-feed` lists `mcp-catalogue.tar.gz` and `mcp-catalogue.tar.gz.sig`, and
+  after downloading both, `uv run python -m tools.catalogues.build_feed verify mcp-catalogue.tar.gz`
+  prints the new version;
+- on a deployment, *Library → MCP servers* says "from the project's signed feed, fetched …", or the
+  API's `GET /orgs/{org}/mcp-catalogue` meta has `origin: feed` and `sources.feed` says why not.
+
+The feed is taken only when it is **newer** than a deployment's image: bump `catalogue_version` in
+`overrides.yaml` for a refresh meant to reach deployments (the same version generated later also counts
+as newer). A change to what an existing field of the schema means bumps `schema_version` in
+`schema.json`: releases that read the old one then refuse the feed until upgraded, which is the point.
+
+Rotating the key: generate a new Ed25519 key (`openssl genpkey -algorithm ed25519`), put its PEM in the
+secret, write its public half (base64 of the 32 raw bytes) in
+`packages/core/src/tranibor_core/mcp_catalogue/feed_public_key`, and release. Deployments on the old
+release refuse the new signatures (they keep their list) until they upgrade or set `publicKey`.
+
 ## Find candidates
 
 ```bash

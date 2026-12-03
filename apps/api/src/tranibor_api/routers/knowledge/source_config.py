@@ -82,7 +82,7 @@ async def _documents_connector(
     listing = (
         f"{kind} connectors here: {', '.join(names)}"
         if names
-        else "none: an org admin declares one in /admin/connectors"
+        else "none: an org admin declares one in /connectors/installed"
     )
     raise unprocessable(f"no `{kind}` connector `{name}` in {organisation.slug} ({listing})")
 

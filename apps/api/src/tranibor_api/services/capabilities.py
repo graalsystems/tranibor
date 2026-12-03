@@ -32,6 +32,7 @@ from .human_requests import new_human_request
 
 REQUESTED = "capability.requested"
 GRANTED = "capability.granted"
+EXPIRED = "capability.expired"
 REFUSED = "capability.refused"
 #: The kind of the human request a capability creates.
 CAPABILITY_KIND = "capability"
@@ -246,3 +247,44 @@ async def grant(
     session.add(granted)
     await session.flush()
     return granted
+
+
+async def expire_pending(session: AsyncSession, run: Run, project: Project) -> int:
+    """A run that ends leaves no request waiting for it (ADR 0256 §3): each one still pending is closed as
+    refused ("the run ended"), `capability.expired` is recorded, and the count is returned."""
+    rows = (
+        (
+            await session.execute(
+                select(HumanRequest).where(
+                    HumanRequest.work_item_id == run.work_item_id,
+                    HumanRequest.kind == CAPABILITY_KIND,
+                    HumanRequest.decided_at.is_(None),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    count = 0
+    for row in rows:
+        payload = row.payload or {}
+        if payload.get("run_id") != run.id:
+            continue
+        row.decided_at = utcnow()
+        row.decided_by = "system:run-ended"
+        row.decision = {"approved": False, "reason": "the run ended before a person answered"}
+        await record(
+            session,
+            None,
+            EXPIRED,
+            org_id=project.org_id,
+            target_type="run",
+            target_id=run.id,
+            kind=payload.get("kind"),
+            name=payload.get("name"),
+            request_id=row.id,
+        )
+        count += 1
+    if count:
+        await session.flush()
+    return count

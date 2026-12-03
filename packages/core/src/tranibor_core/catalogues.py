@@ -14,7 +14,7 @@ import json
 import re
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import yaml
 from jsonschema import Draft202012Validator
@@ -36,6 +36,10 @@ class CatalogueMeta(BaseModel):
     catalogue_version: str
     generated_at: datetime
     sources: dict[str, str] = {}
+    #: Where the served file comes from: the image (`bundled`), or the project's signed feed (ADR 0263).
+    origin: Literal["bundled", "feed"] = "bundled"
+    #: When the feed's bundle was downloaded; `None` for the bundled file.
+    fetched_at: datetime | None = None
 
 
 def read_catalogue(path: Path, schema_path: Path) -> dict[str, Any]:

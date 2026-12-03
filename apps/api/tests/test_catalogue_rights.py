@@ -136,9 +136,14 @@ async def test_an_entry_that_cannot_be_installed_says_why_even_to_the_administra
 ) -> None:
     await _world(client, org)
     await as_user(client, "admin@northwind.dev")
-    notion = _by_id((await client.get(f"{BASE}/mcp-catalogue")).json())["notion"]
+    entries = _by_id((await client.get(f"{BASE}/mcp-catalogue")).json())
+    hosted = entries["playwright"]
+    assert hosted["install"] == "needs_hosting"
+    assert hosted["can"]["install"] is False and "local process" in hosted["cannot_reason"]
+    # An OAuth entry installs for each person's own sign-in (ADR 0261): no reason to give.
+    notion = entries["notion"]
     assert notion["install"] == "needs_oauth"
-    assert notion["can"]["install"] is False and "OAuth" in notion["cannot_reason"]
+    assert notion["can"]["install"] is True and notion["cannot_reason"] is None
 
 
 async def test_enable_projects_follow_the_caller(client: AsyncClient, org: str) -> None:

@@ -10,7 +10,7 @@ const writes = (page: Page) =>
   page.evaluate(() => (window as unknown as { __mockWrites?: { method: string; path: string; body: Record<string, unknown> }[] }).__mockWrites ?? []);
 
 async function declareMcp(page: Page, url: string) {
-  await page.goto("/admin/connectors");
+  await page.goto("/connectors/installed");
   await page.getByPlaceholder("entra-acme").fill("vendor");
   await page.locator("label:has(span:text-is('Type')) select").selectOption("mcp/mcp");
   await page.getByLabel(/^url/).fill(url);

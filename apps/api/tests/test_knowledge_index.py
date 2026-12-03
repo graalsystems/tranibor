@@ -339,7 +339,8 @@ async def test_a_run_searches_only_the_bases_it_is_served(
     client: AsyncClient, admin: str, project: dict[str, Any]
 ) -> None:
     """The sidecar's `knowledge_search`: the run's `index` bases, while served to its project."""
-    from tranibor_api.db.models import Run, WorkItem
+    from sqlalchemy import select
+    from tranibor_api.db.models import Event, Run, WorkItem
     from tranibor_api.db.session import session_scope
     from tranibor_api.security import mint_run_token
 
@@ -374,6 +375,14 @@ async def test_a_run_searches_only_the_bases_it_is_served(
     assert await bases_found("TLS version in transit") == {"framework"}, (
         "not `other-team`: the run does not name it"
     )
+    # What the run was shown is kept, for the grounding guard (ADR 0257 section 7, S91-26).
+    async with session_scope() as session:
+        kept = (
+            (await session.execute(select(Event).where(Event.type == "tranibor.run.knowledge_passages")))
+            .scalars()
+            .all()
+        )
+    assert kept and all(e.subject == "run-search" and e.payload["passages"] for e in kept)
     await client.patch(f"{BASE}/framework", json={"scope": "projects", "projects": ["billing-api"]})
     assert await bases_found("TLS") == {"framework"}
     await client.post(

@@ -127,7 +127,7 @@ describe("who writes, and with which account (S42-06g, ADR 0107)", () => {
     const atlassian = screen.getByTestId("tool-connector-atlassian");
     expect(within(atlassian).getByRole("link", { name: "atlassian" })).toHaveAttribute(
       "href",
-      "/admin/connectors?connector=atlassian",
+      "/connectors/installed?connector=atlassian",
     );
     expect(atlassian).toHaveTextContent("as svc-tranibor@acme.example");
     expect(screen.getByTestId("tool-connector-supplier")).toHaveTextContent("as the connector's key");

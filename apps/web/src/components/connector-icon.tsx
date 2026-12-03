@@ -8,7 +8,7 @@
  * (simple-icons DISCLAIMER). Slack and every Microsoft product are absent from simple-icons, as are
  * OpenAI and LiteLLM: they take a capability icon.
  *
- * Used by the project settings page, and meant for the catalogue and `/admin/connectors`.
+ * Used by the project settings page, and meant for the catalogue and `/connectors/installed`.
  */
 import {
   Bell,

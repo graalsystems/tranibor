@@ -293,3 +293,38 @@ async def test_a_model_runs_through_its_provider_and_never_falls_to_another(
         assert "is disabled" in refused.value.detail
         # A closing key is revoked where it was minted, even when the provider is off.
         await agent_sessions.session_gateway(db, org_id, "plain", settling=True)
+
+
+async def test_a_catalogue_entry_changes_and_clears_its_provider(client: AsyncClient, admin: str) -> None:
+    await _declare(client, ORG, _litellm("gateway-eu"))
+    entry = (await client.post(CATALOGUE, json={"model_name": "m1"})).json()
+    assert entry["provider_name"] is None
+    patched = await client.patch(f"{CATALOGUE}/{entry['id']}", json={"provider_name": "gateway-eu"})
+    assert patched.status_code == 200 and patched.json()["provider_name"] == "gateway-eu"
+    assert (await client.get(f"{ORG}/gateway-eu")).json()["model_count"] == 1
+    unknown = await client.patch(f"{CATALOGUE}/{entry['id']}", json={"provider_name": "nowhere"})
+    assert unknown.status_code == 422
+    kept = await client.patch(f"{CATALOGUE}/{entry['id']}", json={"notes": "n"})
+    assert kept.json()["provider_name"] == "gateway-eu"  # null is "no change"
+    cleared = await client.patch(f"{CATALOGUE}/{entry['id']}", json={"clear_provider_name": True})
+    assert cleared.json()["provider_name"] is None
+    assert (await client.delete(f"{ORG}/gateway-eu")).status_code == 204
+
+
+async def test_a_platform_provider_is_counted_across_organisations_by_the_platform_only(
+    client: AsyncClient, two_organisations: dict[str, Any]
+) -> None:
+    await _declare(client, PLATFORM, _litellm("shared-gw", "https://llm.platform.test"))
+    mine = (await client.post(CATALOGUE, json={"model_name": "m-n", "provider_name": "shared-gw"})).json()
+    other = await client.post(
+        "/api/v1/orgs/subsidiary/models", json={"model_name": "m-s", "provider_name": "shared-gw"}
+    )
+    assert other.status_code == 201, other.text
+    # An organisation counts its own entries; the platform counts every organisation's.
+    assert (await client.get(f"{ORG}/shared-gw")).json()["model_count"] == 1
+    assert (await client.get(f"{PLATFORM}/shared-gw")).json()["model_count"] == 2
+    refused = await client.delete(f"{PLATFORM}/shared-gw")
+    assert refused.status_code == 409
+    assert refused.json()["entries"] == ["northwind/m-n", "subsidiary/m-s"]
+    await client.delete(f"{CATALOGUE}/{mine['id']}")
+    assert (await client.get(f"{PLATFORM}/shared-gw")).json()["model_count"] == 1
