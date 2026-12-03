@@ -44,6 +44,7 @@ const mocks = vi.hoisted(() => ({
   update: vi.fn(),
   uninstall: vi.fn(),
   readiness: vi.fn(),
+  madeOf: vi.fn(),
   bind: vi.fn(),
   bindKnowledge: vi.fn(),
   knowledgeUpdates: vi.fn(),
@@ -106,6 +107,30 @@ const installed = (extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
+const MADE_OF = {
+  plugin: "investment-assistant",
+  plugin_version: "1.0.0",
+  agent: {
+    slug: "investment-analyst",
+    version: 3,
+    model: { requested: "profile:standard", resolved: "tranibor-standard", origin: "agent" },
+    run_budget_usd: 3,
+    refused: null,
+  },
+  caps: { per_user_month_usd: 20, per_conversation_usd: 2 },
+  conversation: { max_turns: 60, retention_days: 30 },
+  space: "personal-1",
+  guardrails: {
+    rules: [],
+    defaults: [],
+    content: [
+      { name: "injection", value: "block", level: "ceiling", locked: true },
+      { name: "secrets", value: "mask", level: "project", locked: false },
+    ],
+    limits: [],
+  },
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
   roles.admin = true;
@@ -118,6 +143,7 @@ beforeEach(() => {
     status: "incomplete",
     items: [{ kind: "need_unbound", need: "news", key: null, message: "need `news` is not bound", fix_by: "owners", groups: [] }],
   });
+  mocks.madeOf.mockResolvedValue(MADE_OF);
   mocks.knowledgeUpdates.mockResolvedValue({ items: [] });
   mocks.reads.mockResolvedValue({ items: [], meta: { has_more: false } });
   mocks.feedbackCandidates.mockResolvedValue({ items: [], meta: { has_more: false } });
@@ -237,6 +263,37 @@ describe("the installations", () => {
 });
 
 describe("one installation, for its owners", () => {
+  it("says what it is made of and where each part is changed: agent, model, plugin, connectors, budgets, guardrails", async () => {
+    mocks.installation.mockResolvedValue(
+      installed({ bindings: [{ need: "news", connector: "news-feed", operations: ["search_news"], identity: "service", enabled: true }] }),
+    );
+    wrap(<InstallationDetail slug="invest" />);
+    const card = (await screen.findByRole("heading", { name: "Made of" })).closest("section")!;
+    const made = within(card as HTMLElement);
+    expect(await made.findByRole("link", { name: "investment-analyst" })).toHaveAttribute("href", "/agents/investment-analyst");
+    expect(made.getByText("v3")).toBeInTheDocument();
+    expect(made.getByText("profile:standard")).toBeInTheDocument();
+    expect(made.getByText("tranibor-standard")).toBeInTheDocument();
+    expect(made.getByText("At most $3 per answer")).toBeInTheDocument();
+    expect(made.getByRole("link", { name: "investment-assistant 1.0.0" })).toHaveAttribute("href", "/library/plugins");
+    expect(made.getByRole("link", { name: "news-feed" })).toHaveAttribute("href", "/connectors/installed?connector=news-feed");
+    expect(made.getByText("per user month usd")).toBeInTheDocument();
+    expect(made.getByText("$20")).toBeInTheDocument();
+    expect(made.getByText("block")).toBeInTheDocument();
+    expect(made.getByText("(set by the organisation)")).toBeInTheDocument();
+    expect(made.getAllByText("Changed by a new plugin version")).toHaveLength(2);
+    expect(made.getByRole("link", { name: "Changed in the organisation's policy" })).toHaveAttribute("href", "/admin");
+    expect(made.getByText(/read in your personal space/)).toBeInTheDocument();
+  });
+
+  it("says the model and guardrails come once the reader has a personal space", async () => {
+    mocks.madeOf.mockResolvedValue({ ...MADE_OF, agent: { slug: "investment-analyst" }, space: null, guardrails: null });
+    wrap(<InstallationDetail slug="invest" />);
+    const card = (await screen.findByRole("heading", { name: "Made of" })).closest("section")!;
+    expect(await within(card as HTMLElement).findByText(/Shown once you have a personal space/)).toBeInTheDocument();
+    expect(within(card as HTMLElement).getByText("No need is bound yet.")).toBeInTheDocument();
+  });
+
   it("shows the readiness items and binds a need to a connector", async () => {
     mocks.bind.mockResolvedValue(installed());
     wrap(<InstallationDetail slug="invest" />);

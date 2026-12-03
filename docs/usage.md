@@ -4191,7 +4191,13 @@ answer carries a *Connect* link. *Memory, accounts and tasks* (one page per assi
 - *Connected accounts*: connect through the source's own consent page, or revoke;
 - *Tasks*: subscribe to a task on a cron and a time zone, run it now, pause or unsubscribe;
 - *Inbox*: what your tasks delivered;
-- *Sources*: which needs the assistant has, which are optional, and under whose identity they run.
+- *Sources*: which needs the assistant has, which are optional, and under whose identity they run; for each,
+  what it reads, the connector it is bound to (a link to the connector's page), whether your conversations
+  can reach it, and its operations, each marked when the organisation keeps it closed. A need not bound yet
+  says so.
+
+The assistant's title opens that page; an owner or an administrator also gets a *Manage* link to the
+installation's page.
 
 **Owners and administrators.** *Manage installations* (`/assistants/manage`) lists what you own. An
 administrator installs an assistant from an installed plugin: the configuration form is drawn from the
@@ -4201,7 +4207,13 @@ fix it), binds each knowledge need to knowledge bases of the organisation the ow
 from the organisation*; nothing is copied, and a person is answered from a base only when they may read it,
 ADR 0159), decides the knowledge updates the plugin proposes (accept, merge with edits, refuse, with the
 diff), reads the reads journal, exports or erases what the assistant holds about a subject, and lists the
-feedback candidates a thumb down proposed to the agent's owners.
+feedback candidates a thumb down proposed to the agent's owners. Its *Made of* card
+(`GET /orgs/{org}/assistants/{slug}/made-of`) says what the assistant is made of and where each part is
+changed: the agent (a link, its version, the model requested and the one resolved in your personal space, the
+budget of one answer) and the plugin, which change only with a new plugin version; the bound connectors, the
+budgets and the conversation limits, changed on this page; the guardrails, changed in the organisation's
+policy. The model and the guardrails are read where your own conversations run, so they show once you have a
+personal space.
 
 ## Known limits, stated rather than discovered
 

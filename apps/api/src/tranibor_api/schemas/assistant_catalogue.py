@@ -18,6 +18,31 @@ class AssistantMemorySpace(Dto):
     kind: Literal["facts", "profile"]
 
 
+class AssistantNeedOperation(Dto):
+    """One operation a need uses (S63-88): its access, and whether a conversation can call it."""
+
+    name: str
+    access: str
+    #: False while the bound connector does not serve it or the organisation keeps it `forbidden`; None
+    #: outside an installation (the catalogue), where nothing is bound.
+    available: bool | None = None
+
+
+class AssistantNeedConnector(Dto):
+    """The connector an installed need is bound to, as its user may see it (S63-88): no configuration,
+    no secret, no status detail."""
+
+    name: str
+    type: str
+    #: The binding is switched on.
+    enabled: bool
+    #: The person's conversations can reach it: since S63-89 a bound connector always is, the binding
+    #: reaching it from the person's own space whatever its availability (ADR 0133 amendment).
+    reachable: bool
+    #: The person may open the connector's page (a member of the organisation reads its connectors).
+    link: bool
+
+
 class AssistantNeed(Dto):
     """A tool need the assistant declares, so the user sees which sources it can use."""
 
@@ -25,6 +50,13 @@ class AssistantNeed(Dto):
     identity: Literal["service", "user_exchange", "user_consent"]
     access: str
     required: bool
+    #: What the need reads or writes, in the manifest's words (S63-88).
+    description: str | None = None
+    operations: list[AssistantNeedOperation] = Field(default_factory=list)
+    #: The connector the installation bound the need to; None while unbound or outside an installation.
+    connector: AssistantNeedConnector | None = None
+    #: Whether the installation bound it; None outside an installation (the catalogue).
+    bound: bool | None = None
 
 
 class AssistantKnowledgeNeed(Dto):

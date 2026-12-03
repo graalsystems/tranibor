@@ -8,6 +8,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field, model_validator
 
+from .agents import AgentAccessModel, AgentGuardrails
 from .assistant_catalogue import AssistantMemorySpace, AssistantNeed, AssistantTaskDecl
 from .base import Dto
 
@@ -121,6 +122,39 @@ class Assistant(Dto):
     created_at: datetime
 
 
+class AssistantMadeOfAgent(Dto):
+    """The agent an installation's conversations run (S63-88): the plugin ships it, so it changes only with a
+    new plugin version."""
+
+    slug: str
+    #: The version a conversation of the caller loads now; None when it could not be resolved.
+    version: int | None = None
+    #: The model the agent asks for and the one the gateway resolves, in the caller's own space.
+    model: AgentAccessModel | None = None
+    #: The ceiling of one turn, in dollars (`spec.budget.run_usd`).
+    run_budget_usd: float | None = None
+    #: Why the version could not be resolved, when it could not.
+    refused: str | None = None
+
+
+class AssistantMadeOf(Dto):
+    """What an installed assistant is made of, and where each part is changed (S63-88): the plugin (its
+    agent, its manifest), the installation (bindings, settings, overrides), the organisation (its policy)."""
+
+    plugin: str
+    plugin_version: str
+    agent: AssistantMadeOfAgent | None = None
+    #: The budget caps in force: the manifest's `policy.budget`, then the installation's overrides.
+    caps: dict[str, float] = Field(default_factory=dict)
+    #: The conversation limits in force (`max_turns`, `retention_days`, `idle_close_minutes`).
+    conversation: dict[str, int] = Field(default_factory=dict)
+    #: The project the model and the guardrails were read in: the caller's own space, where their
+    #: conversations run. None while the caller has no space yet (their first conversation creates it).
+    space: str | None = None
+    #: The guardrails a conversation runs under there, each with the level it comes from.
+    guardrails: AgentGuardrails | None = None
+
+
 class AssistantNotStopped(Dto):
     kind: Literal["turn"] = "turn"
     id: str
@@ -196,6 +230,9 @@ class MyAssistant(Dto):
     #: The scopes this assistant is the organisation's default for (ADR 0230 section 4); a scope with none
     #: falls back to the first assistant of the list.
     default_for: list[Literal["organisation", "project", "work_item"]] = Field(default_factory=list)
+    #: The caller administers the organisation's assistants or is in the installation's owner groups: the
+    #: console links the card to the installation's page (S63-88).
+    can_manage: bool = False
 
 
 class AssistantDefaults(Dto):

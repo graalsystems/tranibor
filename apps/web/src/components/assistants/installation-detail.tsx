@@ -19,6 +19,7 @@ import {
   TeamsDeliveryCard,
 } from "@/components/assistants/installation-task-events";
 import { InstallationLaunches } from "@/components/assistants/installation-launches";
+import { InstallationMadeOf } from "@/components/assistants/installation-made-of";
 import { InstallationMemory } from "@/components/assistants/installation-memory";
 import {
   InstallationSpend,
@@ -1095,6 +1096,7 @@ export function InstallationDetail({ slug }: { slug: string }) {
       {data && (
         <>
           <InstallationStop org={org} assistant={data} />
+          <InstallationMadeOf org={org} slug={slug} assistant={data} />
           <Settings
             key={data.created_at + JSON.stringify(data.config)}
             org={org}

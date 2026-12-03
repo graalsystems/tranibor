@@ -79,9 +79,9 @@ async def operations_item(
 async def _operation_notes(
     session: AsyncSession, row: AssistantInstallation, document: dict[str, Any]
 ) -> list[AssistantReadinessNote]:
-    from .assistants import _bindings, _tools
+    from .assistants import _tools, bindings_of
 
-    bound = {b.need: (b, c) for b, c in await _bindings(session, row)}
+    bound = {b.need: (b, c) for b, c in await bindings_of(session, row)}
     notes: list[AssistantReadinessNote] = []
     for tool in _tools(document):
         need = str(tool["need"])
