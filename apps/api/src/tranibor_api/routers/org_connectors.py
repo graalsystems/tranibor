@@ -57,6 +57,7 @@ from ..services.catalogue_rights import (
     enabled_projects_of,
     visible_projects,
 )
+from ..services.connected_accounts import AccountNotConnected, consented_token
 from ..services.connector_secrets import (
     SECRET_FIELD,
     drop_replaced_store_values,
@@ -77,6 +78,7 @@ from ..services.connectors import (
 from ..services.egress import egress_gate_for_connector, egress_scope
 from ..services.identity_exchange import (
     SERVICE,
+    USER_CONSENT,
     USER_EXCHANGE,
     Acting,
     IdentityUnavailable,
@@ -671,7 +673,18 @@ async def _discovery_client(
     A connector that declares `user_exchange` and not `service` has no credential of its own: its server
     answers a person only (ADR 0135). It is discovered as the administrator who asks, with a token the
     identity provider exchanged for them and the connector's audience, never with no token at all and
-    never through a gateway. Any other connector is discovered under its own identity, as ever."""
+    never through a gateway. A connector that declares `user_consent` and not `service` (an OAuth MCP
+    server installed for each person's sign-in, ADR 0261) is discovered with the administrator's own
+    connected account: no account is a 422 that says where to connect it. Any other connector is
+    discovered under its own identity, as ever."""
+    if not supports_identity(instance, SERVICE) and supports_identity(instance, USER_CONSENT):
+        if via_gateway:
+            raise IdentityUnavailable("the `user_consent` identity does not go through an MCP gateway")
+        try:
+            token = await consented_token(session, instance, principal.user_id, organisation.id)
+        except AccountNotConnected as missing:
+            raise IdentityUnavailable(str(missing)) from missing
+        return await plugin_servers.connector_client(session, instance, user_token=token)
     if supports_identity(instance, SERVICE) or not supports_identity(instance, USER_EXCHANGE):
         return await connector_client(
             session, instance, lambda: _discovery_identity(organisation, principal, instance)

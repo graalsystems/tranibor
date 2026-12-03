@@ -108,6 +108,10 @@ class CostTotal(Dto):
     cost_display: float = 0.0
     #: Always USD: budgets are set, enforced and alerted in USD (ADR 0214).
     budget_usd: float | None = None
+    #: Whether a person set that budget (#2400): the organisation's ceiling caps the daily spend per
+    #: project, or a project's active policy is a version a person published after the one its template or
+    #: preset wrote. `False`: every budget is a template's or preset's default. `None`: no budget.
+    budget_set: bool | None = None
     #: The report's tokens, its rows' summed (ADR 0141 §1); `tokens_cached` is part of `tokens_in`.
     tokens_in: int = 0
     tokens_out: int = 0

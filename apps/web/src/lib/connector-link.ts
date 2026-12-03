@@ -7,7 +7,7 @@
  * Connections settings.
  */
 export function orgConnectorHref(name: string): string {
-  return `/admin/connectors?connector=${encodeURIComponent(name)}`;
+  return `/connectors/installed?connector=${encodeURIComponent(name)}`;
 }
 
 export function projectConnectionsHref(slug: string): string {
