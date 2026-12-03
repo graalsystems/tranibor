@@ -906,4 +906,15 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.connectors.restrictQuestion":
     "Chaque projet perd {name} jusqu'à ce qu'il soit activé pour lui.", // lang: fr-ok
   "admin.connectors.restrictConfirm": "Restreindre aux projets sélectionnés", // lang: fr-ok
+  "admin.orgLanguage.title": "Langue de la console", // lang: fr-ok
+  // lang: fr-ok
+  "admin.orgLanguage.intro":
+    "La langue de la console pour un membre qui n'en a choisi aucune. Le choix d'une personne, dans le menu sous son nom, l'emporte toujours.", // lang: fr-ok
+  "admin.orgLanguage.label": "Langue", // lang: fr-ok
+  "admin.orgLanguage.option.browser": "Le navigateur de chacun", // lang: fr-ok
+  "admin.orgLanguage.option.en": "Anglais", // lang: fr-ok
+  "admin.orgLanguage.option.fr": "Français", // lang: fr-ok
+  "admin.orgLanguage.save": "Enregistrer la langue de la console", // lang: fr-ok
+  "admin.orgLanguage.saved":
+    "Enregistré : les membres sans langue choisie voient la console dans celle-ci.", // lang: fr-ok
 };

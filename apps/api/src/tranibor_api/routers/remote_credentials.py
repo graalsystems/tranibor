@@ -32,6 +32,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_adapters.a2a import AUTH_BEARER, AUTH_NONE, AUTH_OAUTH, AgentCard
 from tranibor_core import utcnow
+from tranibor_core.egress import EgressRefusedError
 from tranibor_core.redaction import remember_secret
 
 from ..audit import record
@@ -57,6 +58,7 @@ from ..schemas import (
 from ..secret_store import SecretStoreUnavailable, get_secret_store
 from ..security import read_session, sign_session
 from ..services.egress import egress_scope, ensure_or_409, remote_agent_targets
+from ..services.oauth_registration import RegistrationFailure, register_client
 from ..services.organisations import organisation_by_slug
 from ..services.remote_agents import a2a_transport, credential_named, read_card
 from ..services.remote_tokens import secret_name, store_refresh_token
@@ -243,40 +245,29 @@ async def _register_client(
         )
     _https(card.dcr_url, "registration endpoint")
     redirect = _redirect_uri(settings)
-    payload = {
-        "client_name": "Tranibor",
-        "redirect_uris": [redirect],
-        "grant_types": ["authorization_code", "refresh_token"],
-        "response_types": ["code"],
-        "token_endpoint_auth_method": "none",
-        "scope": " ".join(card.scopes),
-    }
     try:
-        async with httpx.AsyncClient(transport=a2a_transport(), timeout=20, follow_redirects=False) as client:
-            response = await client.post(card.dcr_url, json=payload)
-    except httpx.HTTPError as exc:
+        registered = await register_client(
+            card.dcr_url, redirect_uri=redirect, scopes=card.scopes, transport=a2a_transport()
+        )
+    except EgressRefusedError as exc:
         raise upstream(
             "remote-agent", f"the registration endpoint is unreachable ({type(exc).__name__})"
         ) from exc
-    if response.status_code >= 400:
-        raise upstream("remote-agent", f"the registration endpoint refused (HTTP {response.status_code})")
-    registered = response.json()
-    client_id = registered.get("client_id")
-    if not client_id:
-        raise upstream("remote-agent", "the registration endpoint answered without a client_id")
+    except RegistrationFailure as failure:
+        raise upstream("remote-agent", str(failure)) from failure
     config: dict[str, Any] = {
         "card_url": card_url,
         "host": card.host,
-        "client_id": str(client_id),
+        "client_id": registered.client_id,
         "token_url": _https(card.token_url, "token endpoint"),
         "authorization_url": _https(card.authorization_url, "authorization endpoint"),
         "scopes": list(card.scopes),
         "redirect_uri": redirect,
     }
-    if registered.get("client_secret"):
+    if registered.client_secret:
         name = secret_name(row.name, "client_secret")
-        remember_secret(str(registered["client_secret"]))
-        await store.put(session, organisation.id, name, str(registered["client_secret"]), row.created_by)
+        remember_secret(registered.client_secret)
+        await store.put(session, organisation.id, name, registered.client_secret, row.created_by)
         config["client_secret_name"] = name
     return config
 

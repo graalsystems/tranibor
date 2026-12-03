@@ -98,6 +98,23 @@ MCP servers are declared here too, from **MCP servers** in the library: an offic
 your organisation's, or one served by your MCP gateway. Agents then reach them through the platform,
 which holds the credential. See [Tools](../build/tools.md) and [MCP](../integrate/mcp.md).
 
+### A server where each person signs in
+
+Some servers (Notion, Linear, Asana…) take no key of the organisation's: each person signs in with
+their own account. Their card reads **Each person signs in**.
+
+1. In **MCP servers**, press **Install** on the card. Tranibor asks the server where a person signs in,
+   and says it: "Each person signs in at …".
+2. Press **Install**. Tranibor registers itself at that sign-in service, then declares the connector.
+   If the service does not let it register, open **Advanced**: register a client there with the
+   redirect URI shown, and type its client id (and secret, if it has one).
+3. Each member presses **Connect your account** on the card, once, and signs in at the vendor. An agent
+   then calls the server with that person's token only, never with someone else's.
+4. To list the server's tools, connect your own account first, then press **Discover** on the connector.
+
+Your deployment must be served over https for this: a sign-in service sends the person back to it.
+Otherwise the card says why it cannot be installed.
+
 ## The network
 
 Tranibor calls an outside system from its own servers, and only the hosts your organisation has opened.
@@ -122,6 +139,7 @@ is generated from the platform's own procedures.
 
 | Symptom | What to do |
 | :-- | :-- |
+| **Discover** on a server where each person signs in says to connect your account | Press **Connect your account** on its card in **MCP servers**, then **Discover** again |
 | A card reads **Failing** | Read the error on the card. A `401` or `403` is the credential or its permissions; a timeout is often the network |
 | A card reads **Not connected** | A workflow needs it: press **Configure**, or ask an organisation admin when the readiness list says so |
 | "The Tranibor App is not installed" on the source code card | Press **Install on GitHub**, then come back |

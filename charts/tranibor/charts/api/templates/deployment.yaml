@@ -190,14 +190,36 @@ spec:
               value: {{ toJson . | quote }}
             {{- end }}
             {{- end }}
+            {{- $feed := ((.Values.mcpCatalogue | default dict).feed | default dict) }}
             {{- with .Values.egressHosts }}
+            {{- $hosts := . }}
+            {{- if and $feed.enabled $feed.url }}
+            {{- /* The feed's host joins a declared list; an empty list stays empty ("unknown", ADR 0065). */}}
+            {{- $feedHost := (urlParse $feed.url).hostname }}
+            {{- $hosts = append $hosts $feedHost }}
+            {{- if eq $feedHost "github.com" }}
+            {{- $hosts = concat $hosts (list "objects.githubusercontent.com" "release-assets.githubusercontent.com") }}
+            {{- end }}
+            {{- end }}
             # The hosts the API may reach, for the MCP catalogue's egress hint (ADR 0065).
             - name: TRANIBOR_API_EGRESS_HOSTS
-              value: {{ toJson . | quote }}
+              value: {{ $hosts | uniq | toJson | quote }}
             {{- end }}
             {{- if .Values.mcpCatalogueExtra }}
             - name: TRANIBOR_MCP_CATALOGUE_EXTRA
               value: /etc/tranibor/mcp-catalogue/catalogue.yaml
+            {{- end }}
+            {{- if $feed.enabled }}
+            {{- if not $feed.url }}
+            {{- fail "tranibor-api.mcpCatalogue.feed.enabled needs tranibor-api.mcpCatalogue.feed.url" }}
+            {{- end }}
+            # The MCP catalogue's signed feed (ADR 0263), downloaded by each replica and verified.
+            - name: TRANIBOR_MCP_CATALOGUE_FEED_URL
+              value: {{ $feed.url | quote }}
+            {{- with $feed.publicKey }}
+            - name: TRANIBOR_MCP_CATALOGUE_FEED_PUBLIC_KEY
+              value: {{ . | quote }}
+            {{- end }}
             {{- end }}
             {{- with $.Values.global.images }}
             # The images an operator names for job steps and agents written in code (ADR 0056,

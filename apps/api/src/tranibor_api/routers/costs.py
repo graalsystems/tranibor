@@ -13,6 +13,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Query, Response
 from sqlalchemy import case, func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import StageRole
 from tranibor_core import utcnow
 from tranibor_core.cross_review import Arm, StageRun, cross_backend_arms, cross_backend_verdict
@@ -23,6 +24,7 @@ from ..db.models import (
     CostLedger,
     Finding,
     Organization,
+    PolicyDef,
     Project,
     Run,
     WorkItem,
@@ -41,6 +43,7 @@ from ..schemas import (
     CrossBackendReport,
 )
 from ..services import effective_policy
+from ..services.definitions import ceiling_of
 
 router = APIRouter(tags=["costs"])
 
@@ -260,6 +263,8 @@ async def project_costs(  # noqa: PLR0913 - the report's period and filters, as 
         session, where=where, group_by=group_by, budget_usd=policy.budgets.daily_project_usd
     )
     organisation = await session.get(Organization, ctx.project.org_id)
+    if report.total.budget_usd is not None:
+        report.total.budget_set = await _budget_set_by_a_person(session, organisation, [ctx.id])
     _show_in(report, read_display_currency(organisation.settings if organisation is not None else None))
     return await _readable_keys(session, report, None)
 
@@ -301,7 +306,28 @@ async def org_costs(  # noqa: PLR0913 - the report's period and filters, as quer
     daily = [(await effective_policy(session, pid)).budgets.daily_project_usd for pid in project_ids]
     budgets = [b for b in daily if b is not None]
     report.total.budget_usd = round(sum(budgets), 6) if budgets else None
+    if budgets:
+        report.total.budget_set = await _budget_set_by_a_person(session, organization, list(project_ids))
     return await _readable_keys(session, report, organization.id)
+
+
+async def _budget_set_by_a_person(
+    session: AsyncSession, organisation: Organization | None, project_ids: list[str]
+) -> bool:
+    """Whether a person set the daily budget (#2400): the organisation's ceiling sets a daily cap per
+    project, or a project's active policy is a version after the first. `ensure_defaults` writes version 1
+    from the template or preset; only `PUT /projects/{id}/policy`, a person's, publishes the next ones."""
+    ceiling = ceiling_of(organisation)
+    if ceiling is not None and ceiling.budgets.daily_project_usd is not None:
+        return True
+    if not project_ids:
+        return False
+    edited = await session.scalar(
+        select(func.count())
+        .select_from(PolicyDef)
+        .where(PolicyDef.project_id.in_(project_ids), PolicyDef.is_active.is_(True), PolicyDef.version > 1)
+    )
+    return bool(edited)
 
 
 @router.get(
