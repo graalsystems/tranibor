@@ -1819,6 +1819,9 @@ class AgentImportItem(Dto):
     content: str
     #: Whether `apply` can create it on this route.
     applicable: bool
+    #: What `apply-items` does with it: `creates` it, `waits` for a second person (a pending review or
+    #: approval is created, never the item), or leaves it `listed` (it has no import route yet).
+    outcome: Literal["creates", "waits", "listed"] = "listed"
 
 
 class AgentImportPreview(Dto):
@@ -1840,3 +1843,35 @@ class AgentImportApply(AgentImportSource):
     slug: str | None = Field(
         default=None, pattern=SLUG, description="overrides the slug the definition declares"
     )
+
+
+class AgentImportItems(AgentImportSource):
+    """Apply several items of one preview, each through its own gate (ADR 0260 point 5)."""
+
+    digest: str = Field(min_length=1, max_length=100)
+    #: The items to apply, by `path` in the preview.
+    items: list[str] = Field(min_length=1, max_length=50)
+    scope: CreatableScope = "org"
+    project: str | None = Field(default=None, min_length=1)
+
+
+class AgentImportOutcome(Dto):
+    path: str
+    shape: Literal["declarative_agent", "plugin", "a2a_card", "hosted_sources", "skill"]
+    #: The agent or skill that exists now, or the one a pending request is about.
+    ref: str | None = None
+    #: What was done, in a line.
+    detail: str
+    #: For an item that waits: who must act (`a second administrator`, ...).
+    waits_for: str | None = None
+    #: For an item that waits: the id of the request, when there is one.
+    request: str | None = None
+
+
+class AgentImportResult(Dto):
+    #: What exists now.
+    created: list[AgentImportOutcome] = Field(default_factory=list)
+    #: What waits for a person other than the importer, and for whom.
+    waiting: list[AgentImportOutcome] = Field(default_factory=list)
+    #: What was not applied, and why.
+    refused: list[AgentImportOutcome] = Field(default_factory=list)
