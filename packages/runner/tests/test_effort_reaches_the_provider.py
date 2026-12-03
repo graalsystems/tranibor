@@ -170,15 +170,18 @@ def test_codex_is_given_the_level_before_its_first_table(tmp_path: Path) -> None
     assert "model_reasoning_effort" not in plain.files[".codex/config.toml"]
 
 
+def _the_one_provider(config: str) -> dict[str, Any]:
+    """The only provider the file declares, whatever its key is called."""
+    (provider,) = json.loads(config)["provider"].values()
+    return provider
+
+
 def test_opencode_is_given_the_level_as_a_model_option(tmp_path: Path) -> None:
     plan = get_backend("opencode").launch_plan(_stage(tmp_path, _model("openai/gpt-5.1", "medium")), tmp_path)
-    models = json.loads(plan.files["opencode.json"])["provider"]["choregos"]["models"]
+    models = _the_one_provider(plan.files["opencode.json"])["models"]
     assert models["platform/strong"]["options"] == {"reasoningEffort": "medium"}
     plain = get_backend("opencode").launch_plan(_stage(tmp_path, _model("openai/gpt-5.1", None)), tmp_path)
-    assert (
-        "options"
-        not in json.loads(plain.files["opencode.json"])["provider"]["choregos"]["models"]["platform/strong"]
-    )
+    assert "options" not in _the_one_provider(plain.files["opencode.json"])["models"]["platform/strong"]
 
 
 @pytest.mark.parametrize("name", ["gemini-cli", "goose", "copilot-cli"])

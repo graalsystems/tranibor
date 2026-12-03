@@ -4,6 +4,7 @@
 import type { ReactNode } from "react";
 import { ConfirmedGesture } from "@/components/confirmed-gesture";
 import { REASON_MAX } from "@/lib/activity";
+import { useMessages } from "@/lib/i18n";
 
 /**
  * A stop that asks why (ADR 0142 §2-5): the button opens a confirmation that says what the stop does,
@@ -16,7 +17,7 @@ export function StopWithReason({
   action,
   onDone,
   disabled,
-  children = "Stop",
+  children,
 }: {
   question: ReactNode;
   confirm: string;
@@ -25,17 +26,22 @@ export function StopWithReason({
   disabled?: boolean;
   children?: ReactNode;
 }) {
+  const { t } = useMessages();
   return (
     <ConfirmedGesture
       tonDuBouton="danger"
       question={question}
       confirmer={confirm}
-      reason={{ label: "Why it is stopped", required: true, maxLength: REASON_MAX }}
+      reason={{
+        label: t("shell.stop.reason"),
+        required: true,
+        maxLength: REASON_MAX,
+      }}
       action={action}
       onDone={onDone}
       disabled={disabled}
     >
-      {children}
+      {children ?? t("shell.stop.button")}
     </ConfirmedGesture>
   );
 }

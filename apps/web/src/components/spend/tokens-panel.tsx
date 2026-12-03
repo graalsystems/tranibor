@@ -6,25 +6,45 @@ import { Coins } from "lucide-react";
 import { useState } from "react";
 import { Card, Empty, ReadState, Stat, buttonClasses } from "@/components/ui";
 import type { CostFilter } from "@/lib/api";
+import { useMessages, type MessageKey } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
-import { amount, type Currency, type Measure, money, tokenCount, tokenTotals } from "@/lib/spend";
-import { BreakdownTable, csvUrl, fetchReport, reportKey, type Scope } from "./breakdown";
+import {
+  amount,
+  type Currency,
+  type Measure,
+  money,
+  tokenCount,
+  tokenTotals,
+} from "@/lib/spend";
+import {
+  BreakdownTable,
+  csvUrl,
+  fetchReport,
+  reportKey,
+  type Scope,
+} from "./breakdown";
 
 /** The groupings a tokens-and-cost panel may offer, as the cost report names them (ADR 0141 §1). */
-export type PanelGroup = "model" | "stage" | "agent" | "workflow" | "run" | "assistant";
+export type PanelGroup =
+  | "model"
+  | "stage"
+  | "agent"
+  | "workflow"
+  | "run"
+  | "assistant";
 
-const GROUP_LABELS: Record<PanelGroup, string> = {
-  model: "By model",
-  stage: "By stage",
-  agent: "By agent",
-  workflow: "By workflow",
-  run: "By run",
-  assistant: "By assistant",
+const GROUP_LABELS: Record<PanelGroup, MessageKey> = {
+  model: "shell.tokens.byModel",
+  stage: "shell.tokens.byStage",
+  agent: "shell.tokens.byAgent",
+  workflow: "shell.tokens.byWorkflow",
+  run: "shell.tokens.byRun",
+  assistant: "shell.tokens.byAssistant",
 };
 
-const MEASURES: Array<{ id: Measure; label: string }> = [
-  { id: "cost", label: "Cost" },
-  { id: "tokens", label: "Tokens" },
+const MEASURES: Array<{ id: Measure; label: MessageKey }> = [
+  { id: "cost", label: "shell.tokens.cost" },
+  { id: "tokens", label: "shell.tokens.tokens" },
 ];
 
 /**
@@ -52,83 +72,141 @@ export function TokensAndCostPanel({
   currency?: Currency;
 }) {
   const { org } = useSession();
+  const { t } = useMessages();
   const scope: Scope = { org, project };
   // Fixed once per mount: the period does not slide under the reader's eyes.
-  const [since] = useState(() => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10));
+  const [since] = useState(() =>
+    new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10),
+  );
   const [group, setGroup] = useState<PanelGroup>(groups[0] ?? "model");
   const [measure, setMeasure] = useState<Measure>("cost");
   const filtre: CostFilter = { since, ...filter };
-  const report = useQuery({ queryKey: reportKey(scope, group, filtre), queryFn: () => fetchReport(scope, group, filtre) });
+  const report = useQuery({
+    queryKey: reportKey(scope, group, filtre),
+    queryFn: () => fetchReport(scope, group, filtre),
+  });
   const totals = tokenTotals(report.data?.total);
   const cost = report.data ? amount(report.data.total, currency) : undefined;
   return (
     <Card
-      eyebrow={`Last ${days} days`}
-      title="Tokens and cost"
+      eyebrow={t("shell.tokens.lastDays", { days })}
+      title={t("shell.tokens.title")}
       icon={Coins}
       hue={7}
       data-testid="tokens-and-cost"
       action={
-        <a href={csvUrl(scope, group, filtre)} className="text-xs text-ink-muted hover:text-ink" download>
+        <a
+          href={csvUrl(scope, group, filtre)}
+          className="text-xs text-ink-muted hover:text-ink"
+          download
+        >
           CSV
         </a>
       }
     >
       {!report.data ? (
-        <ReadState lecture={report} quoi="the tokens and the cost" />
+        <ReadState lecture={report} quoi={t("shell.tokens.read")} />
       ) : (
         <div className="space-y-4">
-          <div className="flex flex-wrap gap-x-10 gap-y-3" data-testid="token-totals">
-            <Stat value={<span data-testid="total-input">{tokenCount(totals.input)}</span>} label="Input tokens" />
-            <Stat value={<span data-testid="total-output">{tokenCount(totals.output)}</span>} label="Output tokens" />
+          <div
+            className="flex flex-wrap gap-x-10 gap-y-3"
+            data-testid="token-totals"
+          >
             <Stat
-              value={<span data-testid="total-cached">{tokenCount(totals.cached)}</span>}
-              label="Cached input tokens"
-              hint="Part of the input, read from the model's cache"
+              value={
+                <span data-testid="total-input">
+                  {tokenCount(totals.input)}
+                </span>
+              }
+              label={t("shell.tokens.input")}
             />
             <Stat
-              value={<span data-testid="total-cache-write">{tokenCount(totals.cacheWrite)}</span>}
-              label="Cache-written input tokens"
-              hint="Part of the input, written to the model's cache: dearer than a fresh input token"
+              value={
+                <span data-testid="total-output">
+                  {tokenCount(totals.output)}
+                </span>
+              }
+              label={t("shell.tokens.output")}
             />
-            <Stat value={<span data-testid="total-cost">{money(cost ?? 0, currency)}</span>} label="Cost" />
+            <Stat
+              value={
+                <span data-testid="total-cached">
+                  {tokenCount(totals.cached)}
+                </span>
+              }
+              label={t("shell.tokens.cached")}
+              hint={t("shell.tokens.cachedHint")}
+            />
+            <Stat
+              value={
+                <span data-testid="total-cache-write">
+                  {tokenCount(totals.cacheWrite)}
+                </span>
+              }
+              label={t("shell.tokens.cacheWrite")}
+              hint={t("shell.tokens.cacheWriteHint")}
+            />
+            <Stat
+              value={
+                <span data-testid="total-cost">
+                  {money(cost ?? 0, currency)}
+                </span>
+              }
+              label={t("shell.tokens.cost")}
+            />
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div role="group" aria-label="Group by" className="flex flex-wrap gap-1">
+            <div
+              role="group"
+              aria-label={t("shell.tokens.groupBy")}
+              className="flex flex-wrap gap-1"
+            >
               {groups.map((g) => (
                 <button
                   key={g}
                   type="button"
                   aria-pressed={group === g}
                   onClick={() => setGroup(g)}
-                  className={buttonClasses(group === g ? "primary" : "ghost", "sm")}
+                  className={buttonClasses(
+                    group === g ? "primary" : "ghost",
+                    "sm",
+                  )}
                 >
-                  {GROUP_LABELS[g]}
+                  {t(GROUP_LABELS[g])}
                 </button>
               ))}
             </div>
-            <div role="group" aria-label="Measure" className="flex gap-1">
+            <div
+              role="group"
+              aria-label={t("shell.tokens.measure")}
+              className="flex gap-1"
+            >
               {MEASURES.map((m) => (
                 <button
                   key={m.id}
                   type="button"
                   aria-pressed={measure === m.id}
                   onClick={() => setMeasure(m.id)}
-                  className={buttonClasses(measure === m.id ? "primary" : "ghost", "sm")}
+                  className={buttonClasses(
+                    measure === m.id ? "primary" : "ghost",
+                    "sm",
+                  )}
                 >
-                  {m.label}
+                  {t(m.label)}
                 </button>
               ))}
             </div>
           </div>
           {report.data.rows.length === 0 ? (
-            <Empty>Nothing spent here in this period.</Empty>
+            <Empty>{t("shell.spend.nothingSpent")}</Empty>
           ) : (
             <BreakdownTable
               rows={report.data.rows}
               currency={currency}
               measure={measure}
-              label={`Tokens and cost, ${GROUP_LABELS[group].toLowerCase()}`}
+              label={t("shell.tokens.tableLabel", {
+                group: t(GROUP_LABELS[group]).toLowerCase(),
+              })}
               testId={`panel-${group}`}
               n={8}
             />

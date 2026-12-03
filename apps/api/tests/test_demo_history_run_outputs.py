@@ -9,39 +9,21 @@ the run's journal as a live step does (`gate.outcome`), so the console reads the
 
 from __future__ import annotations
 
-import copy
 from typing import Any
 
 import pytest
 from httpx import AsyncClient
 
-from .kits.demo_history import DOCUMENT, URL, demo_history_opted_in  # noqa: F401 - the fixture `demo`
+from .kits.demo_history import (  # noqa: F401 - the fixture `demo`
+    DOCUMENT,
+    REPORT,
+    URL,
+    _runs,
+    _with_outputs,
+    demo_history_opted_in,
+)
 
 pytestmark = pytest.mark.usefixtures("demo")
-
-REPORT = "## Pre-qualification\n\nThe alternator is covered (WP-3.2); a duplicate is suspected (DC-2)."
-
-
-def _with_outputs() -> dict[str, Any]:
-    document = copy.deepcopy(DOCUMENT)
-    implement = document["work_items"][0]["runs"][0]
-    implement["outputs"] = {
-        "prequalification_report": REPORT,
-        "cited_clauses": [{"clause": "WP-3.2", "document": "warranty-policy.md", "quote": "Alternators..."}],
-    }
-    implement["evidence"] = {"facts": {"clauses_cited": 1, "duplicate_suspected": True}}
-    implement["gates"] = [
-        {"name": "output_schema", "passed": True},
-        {"name": "evidence_facts", "passed": False, "detail": "no clause cited for the labour time"},
-    ]
-    return document
-
-
-async def _runs(client: AsyncClient, project: dict[str, Any]) -> dict[str, Any]:
-    items = (await client.get(f"/api/v1/projects/{project['id']}/work-items")).json()["items"]
-    shipped = next(item for item in items if item["tracker_key"] == "demo:inv-142")
-    runs = (await client.get(f"/api/v1/work-items/{shipped['id']}/runs")).json()["items"]
-    return {run["stage_role"]: run for run in runs}
 
 
 async def test_an_imported_run_carries_its_outputs_evidence_and_gate_verdicts(

@@ -122,3 +122,28 @@ async def demo_history_opted_in(
     reset_settings_cache()
     yield
     reset_settings_cache()
+
+
+REPORT = "## Pre-qualification\n\nThe alternator is covered (WP-3.2); a duplicate is suspected (DC-2)."
+
+
+def _with_outputs() -> dict[str, Any]:
+    document = copy.deepcopy(DOCUMENT)
+    implement = document["work_items"][0]["runs"][0]
+    implement["outputs"] = {
+        "prequalification_report": REPORT,
+        "cited_clauses": [{"clause": "WP-3.2", "document": "warranty-policy.md", "quote": "Alternators..."}],
+    }
+    implement["evidence"] = {"facts": {"clauses_cited": 1, "duplicate_suspected": True}}
+    implement["gates"] = [
+        {"name": "output_schema", "passed": True},
+        {"name": "evidence_facts", "passed": False, "detail": "no clause cited for the labour time"},
+    ]
+    return document
+
+
+async def _runs(client: AsyncClient, project: dict[str, Any]) -> dict[str, Any]:
+    items = (await client.get(f"/api/v1/projects/{project['id']}/work-items")).json()["items"]
+    shipped = next(item for item in items if item["tracker_key"] == "demo:inv-142")
+    runs = (await client.get(f"/api/v1/work-items/{shipped['id']}/runs")).json()["items"]
+    return {run["stage_role"]: run for run in runs}

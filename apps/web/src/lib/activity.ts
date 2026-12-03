@@ -4,6 +4,7 @@
  * spent so far. Pure, so that the screen's words and numbers are checked without a browser.
  */
 import { tokens, usd } from "./format";
+import { tl } from "./i18n";
 import type { ActivityEntry } from "./types";
 
 /** The longest reason a stop accepts (`StopRequest.reason`, 1-500 characters). */
@@ -13,10 +14,11 @@ export const REASON_MAX = 500;
 export function entryLabel(entry: ActivityEntry): string {
   if (entry.kind === "run") {
     const parts = [entry.work_item_key, entry.stage_role].filter(Boolean);
-    return parts.length ? parts.join(" · ") : `Run ${entry.id.slice(0, 8)}`;
+    return parts.length ? parts.join(" · ") : tl("lib.activity.run", { id: entry.id.slice(0, 8) });
   }
+  // "Session" is the same word in English and French.
   if (entry.kind === "session") return `Session ${entry.id.slice(0, 8)}`;
-  return `Conversation turn ${entry.id.slice(0, 8)}`;
+  return tl("lib.activity.turn", { id: entry.id.slice(0, 8) });
 }
 
 /** Milliseconds since the entry started, to its end once ended; never negative (a clock behind). */
@@ -32,6 +34,7 @@ export function formatElapsed(ms: number): string {
   const hours = Math.floor(total / 3600);
   const minutes = Math.floor((total % 3600) / 60);
   const seconds = total % 60;
+  // Units, not words: `h`, `min` and `s` read the same in every locale the console speaks.
   if (hours) return `${hours} h ${String(minutes).padStart(2, "0")} min`;
   if (minutes) return `${minutes} min ${String(seconds).padStart(2, "0")} s`;
   return `${seconds} s`;
@@ -45,8 +48,11 @@ export function spendSoFar(entry: Pick<ActivityEntry, "spend">): { tokens: strin
   if (!entry.spend) return { tokens: "—", cost: "—" };
   const { tokens_in, tokens_out, tokens_cached, tokens_cache_write } = entry.spend;
   // The cache's two sides, read and written, only when the provider reported one: most entries have none.
-  const cache = tokens_cached || tokens_cache_write ? ` · ${tokens(tokens_cached)} cached · ${tokens(tokens_cache_write ?? 0)} cache written` : "";
-  return { tokens: `${tokens(tokens_in)} in · ${tokens(tokens_out)} out${cache}`, cost: usd(entry.spend.cost_usd) };
+  const cache =
+    tokens_cached || tokens_cache_write
+      ? tl("lib.activity.cache", { read: tokens(tokens_cached), written: tokens(tokens_cache_write ?? 0) })
+      : "";
+  return { tokens: tl("lib.activity.tokens", { input: tokens(tokens_in), output: tokens(tokens_out), cache }), cost: usd(entry.spend.cost_usd) };
 }
 
 /** The tone family of an entry's status, for its badge (a word always goes with it). */

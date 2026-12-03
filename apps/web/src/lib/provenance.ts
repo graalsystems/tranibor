@@ -5,6 +5,7 @@
  * the platform OBSERVES: every element of a run's summary carries its provenance, and a run is not
  * called finished on its agent's word alone.
  */
+import { tl } from "./i18n";
 
 export type Provenance = "declared" | "observed" | "inferred" | "unknown";
 
@@ -24,7 +25,7 @@ type Verdict = { passed: boolean; pending: boolean };
  */
 export function declaredEnd(declaredStatus: string | null | undefined, verdicts: Verdict[]): string | null {
   if (declaredStatus !== "done") return null;
-  if (verdicts.some((v) => !v.passed && !v.pending)) return "declared done, not observed";
-  if (verdicts.length === 0 || verdicts.some((v) => v.pending)) return "declared done, not verified yet";
+  if (verdicts.some((v) => !v.passed && !v.pending)) return tl("lib.provenance.notObserved");
+  if (verdicts.length === 0 || verdicts.some((v) => v.pending)) return tl("lib.provenance.notVerified");
   return null;
 }

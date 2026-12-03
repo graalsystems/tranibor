@@ -27,6 +27,7 @@ import type {
   ConversationActionList,
   ConversationFile,
   ConversationFileList,
+  ConversationActionConfirmation,
   ConversationJob,
   ConversationJobCreate,
   ConversationJobList,
@@ -285,7 +286,7 @@ export const assistantsApi = {
     const text = query.toString();
     return request<ConversationPage>(`/me/conversations${text ? `?${text}` : ""}`);
   },
-  /** Renames and/or pins one's own discussion (S63-55). */
+  /** Renames, pins and/or sets the reasoning effort of one's own discussion (S63-55, ADR 0255; effort null: the agent version's). */
   updateConversation: (id: string, change: ConversationUpdate) =>
     request<Conversation>(`/me/conversations/${enc(id)}`, { method: "PATCH", body: JSON.stringify(change) }),
   conversation: (id: string) => request<Conversation>(`/me/conversations/${enc(id)}`),
@@ -316,8 +317,9 @@ export const assistantsApi = {
     request<ConversationJob>(`/me/conversations/${enc(id)}/jobs`, post(body)),
   /** The discussion's jobs: state, step label, counts from the run's events, elapsed time (no model call). */
   conversationJobs: (id: string) => request<ConversationJobList>(`/me/conversations/${enc(id)}/jobs`),
-  confirmAction: (id: string, action: string) =>
-    request<ConversationAction>(`/me/conversations/${enc(id)}/actions/${enc(action)}/confirm`, post()),
+  /** `edits` is what the person changed on the proposal's form; the server validates it again (S63-61/63). */
+  confirmAction: (id: string, action: string, edits?: ConversationActionConfirmation) =>
+    request<ConversationAction>(`/me/conversations/${enc(id)}/actions/${enc(action)}/confirm`, post(edits)),
   /** A refusal says why (ADR 0154 §7): the reason is kept on the action and in the audit log. */
   refuseAction: (id: string, action: string, reason: string) =>
     request<ConversationAction>(

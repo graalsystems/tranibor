@@ -5,6 +5,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button, Input, Select } from "@/components/ui";
 import { api } from "@/lib/api";
+import { useMessages } from "@/lib/i18n";
 import type { Org } from "@/lib/types";
 
 const PAGE_SIZE = 50;
@@ -26,25 +27,33 @@ export function OrgSwitcher({
   more: boolean;
   onSelect: (slug: string) => void;
 }) {
+  const { t } = useMessages();
   const [text, setText] = useState("");
   const [q, setQ] = useState("");
   const found = useInfiniteQuery({
     queryKey: ["org-switcher", q],
     enabled: more,
-    queryFn: ({ pageParam }) => api.orgs({ q: q || undefined, cursor: pageParam, limit: PAGE_SIZE }),
+    queryFn: ({ pageParam }) =>
+      api.orgs({ q: q || undefined, cursor: pageParam, limit: PAGE_SIZE }),
     initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => (last.meta.has_more ? (last.meta.next_cursor ?? undefined) : undefined),
+    getNextPageParam: (last) =>
+      last.meta.has_more ? (last.meta.next_cursor ?? undefined) : undefined,
   });
-  const rows = more ? (found.data?.pages.flatMap((page) => page.items) ?? []) : orgs;
+  const rows = more
+    ? (found.data?.pages.flatMap((page) => page.items) ?? [])
+    : orgs;
   const current = orgs.find((o) => o.slug === org);
-  const listed = rows.some((o) => o.slug === org) || !current ? rows : [current, ...rows];
+  const listed =
+    rows.some((o) => o.slug === org) || !current ? rows : [current, ...rows];
 
   return (
     <div className="flex items-center gap-2">
       <label className="flex items-center gap-2">
-        <span className="text-ink-muted">Organisation</span>
+        <span className="text-ink-muted">
+          {t("partsB.orgSwitcher.organisation")}
+        </span>
         <Select
-          aria-label="Current organisation"
+          aria-label={t("partsB.orgSwitcher.current")}
           value={org}
           onChange={(event) => onSelect(event.target.value)}
           className="w-auto h-7 font-mono"
@@ -67,16 +76,20 @@ export function OrgSwitcher({
           >
             <Input
               type="search"
-              aria-label="Find an organisation"
-              placeholder="Find an organisation"
+              aria-label={t("partsB.orgSwitcher.find")}
+              placeholder={t("partsB.orgSwitcher.find")}
               value={text}
               onChange={(event) => setText(event.target.value)}
               className="h-7 w-44"
             />
           </form>
           {found.hasNextPage && (
-            <Button size="sm" onClick={() => void found.fetchNextPage()} disabled={found.isFetchingNextPage}>
-              More
+            <Button
+              size="sm"
+              onClick={() => void found.fetchNextPage()}
+              disabled={found.isFetchingNextPage}
+            >
+              {t("partsB.orgSwitcher.more")}
             </Button>
           )}
         </>
