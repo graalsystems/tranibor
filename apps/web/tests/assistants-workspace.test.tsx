@@ -341,6 +341,56 @@ describe("one assistant, for me", () => {
     expect(screen.getByText(/turns on once you connect it/)).toBeInTheDocument();
   });
 
+  it("names each need's connector with a link, what it reads, the operations a call can reach, and what blocks it", async () => {
+    mocks.myAssistants.mockResolvedValue({
+      items: [
+        {
+          ...invest,
+          needs: [
+            {
+              need: "news",
+              identity: "service",
+              access: "read",
+              required: true,
+              description: "Market news the assistant may read.",
+              bound: true,
+              connector: { name: "news-feed", type: "mcp", enabled: true, reachable: false, link: true },
+              operations: [
+                { name: "search_news", access: "read", available: true },
+                { name: "get_article", access: "read", available: false },
+              ],
+            },
+            {
+              need: "market_data",
+              identity: "user_exchange",
+              access: "read",
+              required: true,
+              bound: true,
+              connector: { name: "markets", type: "mcp", enabled: false, reachable: true, link: false },
+              operations: [{ name: "get_quote", access: "read", available: true }],
+            },
+            { need: "bank_accounts", identity: "user_consent", access: "read", required: false, bound: false, operations: [] },
+          ],
+        },
+      ],
+    });
+    wrap(<AssistantWorkspace org="northwind" slug="invest" />);
+    await screen.findByText("Prefers Reuters");
+    tab("Sources");
+    expect(await screen.findByText("Market news the assistant may read.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "news-feed" })).toHaveAttribute("href", "/connectors/installed?connector=news-feed");
+    // Without the right to read the connectors, the name and no link.
+    expect(screen.getByText("markets")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "markets" })).not.toBeInTheDocument();
+    expect(screen.getByText(/cannot reach this connector yet/)).toBeInTheDocument();
+    expect(screen.getByText("Switched off by the assistant's owners.")).toBeInTheDocument();
+    expect(screen.getByText(/Not bound yet/)).toBeInTheDocument();
+    expect(screen.getByText("2 operations · 1 not callable")).toBeInTheDocument();
+    expect(screen.getByText("1 operation")).toBeInTheDocument();
+    expect(screen.getByText("get_article")).toBeInTheDocument();
+    expect(screen.getByText("not callable")).toBeInTheDocument();
+  });
+
   it("says when an assistant has no memory, no task and no source", async () => {
     mocks.myAssistants.mockResolvedValue({ items: [{ ...invest, memory_spaces: [], tasks: [], needs: [] }] });
     mocks.inbox.mockResolvedValue({ items: [] });

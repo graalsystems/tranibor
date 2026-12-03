@@ -18,6 +18,7 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.list.emptyTitle": "Aucun assistant pour l'instant", // lang: fr-ok
   "assistants.list.empty": "Aucun assistant n'est disponible pour vos groupes.", // lang: fr-ok
   "assistants.list.converse": "Discuter", // lang: fr-ok
+  "assistants.list.manageOne": "Gérer", // lang: fr-ok
   "assistants.list.workspace": "Mémoire, comptes et tâches", // lang: fr-ok
   "assistants.common.assistants": "Assistants", // lang: fr-ok
   "assistants.common.refused": "Refusé", // lang: fr-ok
@@ -143,6 +144,14 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.workspace.actsAs": "Agit en tant que {identity}", // lang: fr-ok
   "assistants.workspace.turnsOn":
     "— s'active une fois connecté sous Comptes connectés.", // lang: fr-ok
+  "assistants.workspace.sourceConnector": "Source :", // lang: fr-ok
+  "assistants.workspace.unbound": "Pas encore relié : l'assistant ne peut pas utiliser cette source tant que ses propriétaires ne l'ont pas reliée.", // lang: fr-ok
+  "assistants.workspace.bindingOff": "Désactivé par les propriétaires de l'assistant.", // lang: fr-ok
+  "assistants.workspace.unreachable": "Vos conversations ne peuvent pas encore joindre ce connecteur : un administrateur doit l'activer pour votre espace personnel.", // lang: fr-ok
+  "assistants.workspace.operationsOne": "1 opération", // lang: fr-ok
+  "assistants.workspace.operations": "{count} opérations", // lang: fr-ok
+  "assistants.workspace.operationsClosed": "{count} non appelables", // lang: fr-ok
+  "assistants.workspace.notCallable": "non appelable", // lang: fr-ok
   "assistants.workspace.inboxReading": "votre boîte de réception", // lang: fr-ok
   "assistants.workspace.inboxEmptyTitle": "Rien de livré", // lang: fr-ok
   "assistants.workspace.inboxEmpty":
@@ -858,4 +867,21 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.mcp.custom.refused": "refusé", // lang: fr-ok
   "assistants.mcp.custom.gesture": "Ajouter un serveur MCP personnalisé", // lang: fr-ok
   "assistants.mcp.custom.reason": "le serveur MCP personnalisé", // lang: fr-ok
+  "assistants.madeOf.title": "Composition", // lang: fr-ok
+  "assistants.madeOf.reading": "la composition de l'assistant", // lang: fr-ok
+  "assistants.madeOf.agent": "Agent", // lang: fr-ok
+  "assistants.madeOf.model": "Modèle", // lang: fr-ok
+  "assistants.madeOf.runBudget": "Au plus {usd} $ par réponse", // lang: fr-ok
+  "assistants.madeOf.plugin": "Plugin", // lang: fr-ok
+  "assistants.madeOf.connectors": "Connecteurs", // lang: fr-ok
+  "assistants.madeOf.noConnector": "Aucun besoin n'est encore relié.", // lang: fr-ok
+  "assistants.madeOf.caps": "Plafonds de dépense", // lang: fr-ok
+  "assistants.madeOf.conversation": "Limites des conversations", // lang: fr-ok
+  "assistants.madeOf.guardrails": "Garde-fous", // lang: fr-ok
+  "assistants.madeOf.locked": "fixé par l'organisation", // lang: fr-ok
+  "assistants.madeOf.noSpace": "Affiché une fois que vous avez un espace personnel : ouvrez d'abord une conversation avec l'assistant.", // lang: fr-ok
+  "assistants.madeOf.readIn": "Le modèle et les garde-fous sont lus dans votre espace personnel, là où tournent vos conversations.", // lang: fr-ok
+  "assistants.madeOf.wherePlugin": "Se change par une nouvelle version du plugin", // lang: fr-ok
+  "assistants.madeOf.whereHere": "Se change sur cette page", // lang: fr-ok
+  "assistants.madeOf.wherePolicy": "Se change dans la politique de l'organisation", // lang: fr-ok
 };
