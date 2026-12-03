@@ -172,7 +172,9 @@ RUN set -eux; \
     rm goose.tar.bz2; \
     chmod 0755 /usr/local/bin/goose; \
     # `goose --version` prints the version after a blank (` 1.9.0`): compare its last word only.
-    test "$(HOME=/tmp goose --version </dev/null | awk '{print $NF}')" = "$(version goose)"
+    goose_home="$(mktemp -d)"; \
+    test "$(HOME="$goose_home" goose --version </dev/null | awk '{print $NF}')" = "$(version goose)"; \
+    rm -rf "$goose_home"
 
 # opencode installs `@opencode-ai/plugin` from npm into each of its config directories at start, and
 # the per-run egress proxy refuses `registry.npmjs.org` (S40-25b). It skips the install when the
@@ -322,6 +324,11 @@ RUN set -eux; \
 # fake gateway refusing for budget, and the runner's own detector, with no network.
 COPY docker/headroom/relays_budget_refusal.py /tmp/relays_budget_refusal.py
 RUN timeout 180 /app/.venv/bin/python /tmp/relays_budget_refusal.py && rm /tmp/relays_budget_refusal.py
+# `/tmp` is emptied as well: the build's checks left root-owned, 0755 directories there (`.local`,
+# `.config`, `opencode`, `data-gym-cache`, ...), and a tool that writes under one of them as the runner's
+# user fails (goose panicked on `$HOME/.local/state` with `HOME=/tmp`, #2653; tiktoken's cache is
+# `/tmp/data-gym-cache`).
+RUN find /tmp -mindepth 1 -delete && test -z "$(ls -A /tmp)"
 # `/workspace` is the build's `$HOME`: every step above left its caches there (`.npm`, `.cache`, `.config`,
 # `.gemini`, `.local`, and a root-owned `.headroom`). A run's tree must start EMPTY, and on Docker it
 # starts as this directory (`local_docker` runs the runner on it; a new volume is filled from it). With
