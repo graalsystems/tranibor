@@ -59,12 +59,18 @@ export function MonthPanel({
   );
   const declared = declaredRate(report.data);
   const dailyUsd = report.data.total.budget_usd ?? null;
-  // A cap applies, but whether a person chose it is read from the organisation's ceiling: until it is
-  // read (or when it cannot be), no month total and no share are shown.
+  // A cap applies; whether a person chose it, the report says (`budget_set`, #2400: the organisation's
+  // ceiling, or a policy a person published). From an API before that field, the organisation's ceiling
+  // decides: until it is read (or when it cannot be), no month total and no share are shown.
+  const setByAPerson = report.data.total.budget_set;
   const budget: Budget =
     forecast.budget === null || dailyUsd === null
       ? { kind: "none" }
-      : ceiling.data
+      : typeof setByAPerson === "boolean"
+        ? setByAPerson
+          ? { kind: "set", month: forecast.budget }
+          : { kind: "default", dailyUsd }
+        : ceiling.data
         ? dailyBudgetSet(ceiling.data)
           ? { kind: "set", month: forecast.budget }
           : { kind: "default", dailyUsd }

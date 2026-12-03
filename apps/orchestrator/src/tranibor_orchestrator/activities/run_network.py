@@ -20,6 +20,7 @@ from typing import Any
 
 from temporalio.exceptions import ApplicationError
 from tranibor_contracts import Permissions
+from tranibor_contracts.stage import RuleLevel
 from tranibor_core.network import EffectiveNetwork, effective_network, repo_host, unsatisfied
 
 from .base import ProjectBundle
@@ -110,3 +111,16 @@ def network_permissions(effective: EffectiveNetwork, **rest: Any) -> Permissions
         builtin_web_tools=effective.builtin_web_tools,
         **rest,
     )
+
+
+def rule_levels_of(bundle: Any, agent: Any | None = None) -> list[RuleLevel]:
+    """The permission rules the runner decides shell, read and write calls with (ADR 0257): the
+    organisation's ceiling, the project's policy and the agent version's, each only the levels that wrote
+    some. The lists the policy compiles from (`deny_paths`, `deny_commands`) travel apart and enforce too."""
+    spec = getattr(agent, "spec", None)
+    named = (
+        ("ceiling", bundle.ceiling.permissions if bundle.ceiling else None),
+        ("project", bundle.policy.permissions),
+        ("agent", getattr(spec, "permissions", None)),
+    )
+    return [RuleLevel(name=name, rules=rules) for name, rules in named if rules is not None]

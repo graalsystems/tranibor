@@ -99,6 +99,8 @@ DERIVED: tuple[str, ...] = (
     "charts/tranibor/Chart.yaml",
     "charts/tranibor/charts/ecphoria/Chart.yaml",
     "charts/tranibor/charts/ecphoria/values.yaml",
+    # The MCP catalogue feed's default URL, the source repository's `catalogue-feed` release (ADR 0263).
+    "charts/tranibor/charts/api/values.yaml",
     "charts/tranibor/templates/_helpers.tpl",
     "charts/tranibor/tests/tenant_test.yaml",
     "charts/tranibor/values.yaml",

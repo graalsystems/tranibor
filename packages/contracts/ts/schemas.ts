@@ -1627,6 +1627,31 @@ export type StageInput = {
     } | null;
   };
   permissions?: {
+    /** The permission rules of the levels that wrote some (ADR 0257), strictest answer wins: the runner decides shell, read and write calls with them. Empty before the field existed. */
+    rule_levels?: Array<{
+      name: "ceiling" | "project" | "agent";
+      rules: {
+        deny?: Array<string | {
+          match: string;
+          when: {
+            [key: string]: unknown;
+          };
+        }>;
+        ask?: Array<string | {
+          match: string;
+          when: {
+            [key: string]: unknown;
+          };
+        }>;
+        allow?: Array<string | {
+          match: string;
+          when: {
+            [key: string]: unknown;
+          };
+        }>;
+        default?: "allow" | "ask" | "deny";
+      };
+    }>;
     write_paths?: Array<string>;
     /** Paths the run must never write, the project policy's scope.deny_paths: a deny wins over write_paths, and no scope change grants one. */
     deny_paths?: Array<string>;

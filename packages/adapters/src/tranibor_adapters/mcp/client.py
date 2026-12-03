@@ -68,11 +68,16 @@ HeadersProvider = Callable[[bool], Awaitable[Mapping[str, str]]]
 
 
 class McpError(RuntimeError):
-    """The server answered a JSON-RPC error, or nothing readable."""
+    """The server answered a JSON-RPC error, or nothing readable.
 
-    def __init__(self, message: str, code: int | None = None) -> None:
+    On a 401 or 403, `challenge` is the server's `WWW-Authenticate` header, when it sent one: where an
+    unauthenticated probe reads how the server wants to be signed in to (its protected-resource
+    metadata, RFC 9728)."""
+
+    def __init__(self, message: str, code: int | None = None, challenge: str | None = None) -> None:
         super().__init__(message)
         self.code = code
+        self.challenge = challenge
 
 
 @dataclass(frozen=True)
@@ -90,6 +95,13 @@ class McpTool:
     #: Kept as a suggestion of the operation's effects (ADR 0253 §3), never a decision.
     destructive: bool = False
     open_world: bool = False
+    #: `title` (or `annotations.title`): the name a person reads. Not part of the schema digest.
+    title: str | None = None
+
+
+def _title_of(raw: dict[str, Any], annotations: dict[str, Any]) -> str | None:
+    title = raw.get("title") or annotations.get("title")
+    return str(title) if isinstance(title, str) and title.strip() else None
 
 
 def schema_digest(schema: dict[str, Any]) -> str:
@@ -227,7 +239,11 @@ class McpClient:
 
     def _parse(self, response: httpx.Response, method: str, request_id: int) -> Any:
         if response.status_code in {401, 403}:
-            raise McpError(f"{method}: refused by the server ({response.status_code})", response.status_code)
+            raise McpError(
+                f"{method}: refused by the server ({response.status_code})",
+                response.status_code,
+                challenge=response.headers.get("www-authenticate"),
+            )
         if response.status_code >= 400:
             raise McpError(f"{method}: HTTP {response.status_code}", response.status_code)
         session = response.headers.get("mcp-session-id")
@@ -295,6 +311,7 @@ class McpClient:
                             output_schema=dict(output) if isinstance(output, dict) else None,
                             destructive=annotations.get("destructiveHint") is True,
                             open_world=annotations.get("openWorldHint") is True,
+                            title=_title_of(raw, annotations),
                         )
                     )
                 cursor = (result or {}).get("nextCursor")

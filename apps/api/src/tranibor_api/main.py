@@ -130,6 +130,7 @@ from .services.assistant_retention import retention_loop
 from .services.assistant_tasks import task_loop
 from .services.conversation_gate import set_conversation_source
 from .services.installed_suites import installed_suite_source
+from .services.mcp_catalogue_feed import feed_loop as mcp_catalogue_feed_loop
 from .services.plugin_defaults import check_configuration, reconcile_in_background
 from .services.plugin_supply import index_refresh_loop, warm_shipping
 from .services.private_egress import refuse_unbound_ranges
@@ -237,6 +238,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # Each remote plugin source's index, read now and every ten minutes: a new version shows on an
     # organisation's plugin list without anybody waiting for a source or opening the page first.
     plugin_index_refresh = asyncio.create_task(index_refresh_loop(settings))
+    # The MCP catalogue's signed feed (ADR 0263): off unless the deployment names it; each replica
+    # serves what it kept, then downloads at start and about daily.
+    mcp_catalogue_feed = asyncio.create_task(mcp_catalogue_feed_loop(settings))
     # The daily purge of assistants' conversations and memories past their retention (S63-16).
     assistant_retention = asyncio.create_task(retention_loop(settings.assistant_retention_interval_s))
     # The SIEM export of the audit chains (S80-05b, ADR 0207). Off by default; on, a setting that cannot
@@ -273,6 +277,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         osv_mirror,
         shipping_warmup,
         plugin_index_refresh,
+        mcp_catalogue_feed,
         assistant_retention,
         assistant_task_loop,
         *([audit_export] if audit_export else []),
