@@ -189,8 +189,8 @@ async def send_my_conversation_message(
     await require_audience(session, principal, record)
     if body.effort is not None:  # ADR 0255: from this turn on, and kept
         record.effort = body.effort
-        # Not `session.commit()`: the organisation scope is transaction-local, and the turn's next
-        # transaction would read the conversation's project under no scope at all (404 under RLS).
+        # A plain commit would end the transaction that carries the RLS scope: the turn would then
+        # find no project on PostgreSQL. `release_connection` commits and keeps the scope.
         await release_connection(session)
     # S63-69: the turn is told the attached files' names, titles and outlines, never their bytes.
     text = with_attachments(
