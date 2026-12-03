@@ -217,6 +217,9 @@ class EventType(StrEnum):
     #: Prompt-injection patterns in what the agent was about to read (ticket, documents,
     #: memory): always logged, blocking according to `sandbox.prompt_injection`.
     SECURITY_INJECTION_SUSPECTED = "tranibor.security.injection_suspected"
+    #: A content guard (personal data, moderation, denied topics, grounding) looked at a text and did
+    #: something other than nothing: masked, warned or blocked (ADR 0257 §7). Never the text.
+    SECURITY_CONTENT_CHECKED = "tranibor.security.content_checked"
     COST_RECORDED = "tranibor.cost.recorded"
     COST_ALERT = "tranibor.cost.alert"
     PROVISIONING_STEP = "tranibor.project.provisioning.step"

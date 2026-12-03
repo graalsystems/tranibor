@@ -3001,6 +3001,7 @@ key, new or existing. A project that wrote a value keeps it, including the `solo
 | A project on a `direct` or `openai-compatible` gateway that wrote nothing | The run goes on **unmasked**; the orchestrator logs `llm_guard_unavailable`. It is not refused. | Move to the LiteLLM gateway to get the masking, or write `llm_security_analyzer: false` to silence the warning. |
 | The same gateways, with `llm_security_analyzer: true` written | Refused, as before. | As above. |
 | The injection classifier unavailable (`TRANIBOR_INJECTION_CLASSIFIER` set) | Under `block` the step fails closed and is retried ([ADR 0219](adr/0219-a-classifier-service-may-read-third-party-text-beside-the-patterns.md)). | Restore the classifier, or write `warn`. |
+| The content judge unavailable (`TRANIBOR_CONTENT_JUDGE` set or a policy asking for moderation or denied topics) | Under `block` the step fails closed with a `content_blocked` event naming `judge_unavailable`; under `warn` it goes on and the event says it was not judged (ADR 0257 section 7). | Provide the judge service, or write `warn`. |
 
 ## Upgrading past 0.30.0: what the chart assumes about the cluster follows it
 
