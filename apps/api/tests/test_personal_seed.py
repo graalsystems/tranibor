@@ -499,9 +499,8 @@ async def test_a_stage_of_the_seeded_workflow_is_placed_on_the_owner_s_runner(
         async with session_scope(orgs="*") as session:
             space = await session.get(Project, space_id)
             assert space is not None
-            bundle = SimpleNamespace(
-                project=space, policy=await effective_policy(session, space_id), slug=space.slug
-            )
+            space_policy = await effective_policy(session, space_id)
+            bundle = SimpleNamespace(project=space, policy=space_policy, slug=space.slug)
             item = SimpleNamespace(tracker_key="T-1", initiated_by=None, documents=None)
             return await place_run(
                 session,
@@ -511,6 +510,9 @@ async def test_a_stage_of_the_seeded_workflow_is_placed_on_the_owner_s_runner(
                 remote=False,
                 hosted=False,
                 environment=environment,
+                # The run's deny list (S89-24): the starter's policy has no `deny_domains`, and the space has
+                # no ceiling or instance list here.
+                deny=tuple(space_policy.sandbox.network.deny_domains),
             )
 
     for environment in ("personal", None):
