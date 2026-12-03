@@ -5,6 +5,7 @@ import {
   detectLocale,
   LOCALE_KEY,
   setLocale,
+  setOrganisationLocale,
   translate,
   useMessages,
 } from "@/lib/i18n";
@@ -57,6 +58,23 @@ describe("Ask message catalogue", () => {
     for (const catalogue of [en, fr])
       for (const value of Object.values(catalogue))
         expect(value.trim()).not.toBe("");
+  });
+
+  it("lets the organisation's language decide for a person who chose none, never over a choice (ADR 0241)", () => {
+    vi.spyOn(window.navigator, "language", "get").mockReturnValue("en-GB");
+    setOrganisationLocale("fr");
+    try {
+      expect(detectLocale()).toBe("fr");
+      window.localStorage.setItem(LOCALE_KEY, "en");
+      expect(detectLocale()).toBe("en");
+      window.localStorage.removeItem(LOCALE_KEY);
+      setOrganisationLocale(null);
+      expect(detectLocale()).toBe("en");
+      setOrganisationLocale("de");
+      expect(detectLocale()).toBe("en");
+    } finally {
+      setOrganisationLocale(null);
+    }
   });
 
   it("picks the stored choice first, then the browser language, then English", () => {

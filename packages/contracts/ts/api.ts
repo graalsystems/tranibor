@@ -5063,6 +5063,8 @@ export type Org = {
   complete_agents?: "required" | null;
   /** who a discussion may propose to start a workflow for (S63-60, ADR 0158 amended): `person` (the default) lets it propose any workflow its person may start (`item:control`) that is not `metadata.requestable: false`; `bound` only through a need bound to a workflow. */
   start_workflows?: "person" | "bound";
+  /** the language the console speaks to a person of the organisation who chose none (ADR 0241); null follows each person's browser. A person's own choice always wins. */
+  language?: "en" | "fr" | null;
 };
 
 export type OrgCreate = {
@@ -5084,6 +5086,8 @@ export type OrgUpdate = {
   complete_agents?: "required" | null;
   /** who a discussion may propose to start a workflow for (S63-60); org_admin only (403 otherwise). Absent: unchanged; `person` or `bound`: the choice; null: back to the default, `person`. Audited in `org.update`. */
   start_workflows?: "person" | "bound" | null;
+  /** the console's language for a person who chose none (ADR 0241). Absent: unchanged; `en` or `fr`: the organisation's choice; null: back to each person's browser. Audited in `org.update`. */
+  language?: "en" | "fr" | null;
 };
 
 export type WorkItemCreate = {
@@ -7007,6 +7011,8 @@ export type CostReport = {
     cost_display?: number;
     /** always USD: budgets are set, enforced and alerted in USD (ADR 0214) */
     budget_usd?: number | null;
+    /** whether a person set that budget (#2400): the organisation's ceiling caps the daily spend per project, or a project's active policy is a version a person published after its template's; false when every budget is a template's or preset's default; null when there is no budget */
+    budget_set?: boolean | null;
     /** the input tokens of the report's lines, summed (ADR 0141 §1) */
     tokens_in?: number;
     tokens_out?: number;
