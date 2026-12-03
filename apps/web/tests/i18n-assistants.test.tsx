@@ -70,6 +70,8 @@ const SAME = new Set<string>([
   "assistants.install.stable",
   "assistants.conversations.title",
   "assistants.workspace.tabSources",
+  "assistants.madeOf.agent",
+  "assistants.madeOf.plugin",
   "assistants.events.url",
   "assistants.events.version",
   "assistants.tasks.cron",
