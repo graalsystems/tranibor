@@ -17,6 +17,7 @@ import { useFocusTicket } from "./use-focus-ticket";
 import { PrepareAnswer } from "./prepare-answer";
 import { DecisionInline } from "./decision-inline";
 import { ConnectCards, withoutLinks } from "./connect-card";
+import { AnswerDetails } from "./answer-details";
 import { MessageActions } from "./message-actions";
 import { ReachLine, SourceList } from "./source-list";
 import { StepList } from "./step-list";
@@ -102,7 +103,13 @@ function Answer({
           </ul>
         )}
         <ConnectCards links={answerLinks(message)} />
-        <MessageActions copy={message.content} onRetry={retry} feedback={{ conversation, response: message.response }} always={last} />
+        <MessageActions
+          copy={message.content}
+          onRetry={retry}
+          more={<AnswerDetails usage={message.usage} />}
+          feedback={{ conversation, response: message.response }}
+          always={last}
+        />
       </div>
     </article>
   );

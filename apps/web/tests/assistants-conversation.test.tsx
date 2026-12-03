@@ -74,6 +74,24 @@ describe("the assistants of my audience", () => {
     expect(await screen.findByText("No assistant yet")).toBeInTheDocument();
   });
 
+  it("opens an assistant's page from its title, and offers to manage it only to those who manage it", async () => {
+    mocks.myAssistants.mockResolvedValue({
+      items: [
+        { ...assistant(), can_manage: true },
+        { ...assistant(), slug: "other", display_name: "Other assistant", can_manage: false },
+      ],
+    });
+    wrap(<AssistantsList />);
+    expect(await screen.findByRole("link", { name: "Investment assistant" })).toHaveAttribute(
+      "href",
+      "/assistants/northwind/invest",
+    );
+    expect(screen.getByRole("link", { name: "Other assistant" })).toHaveAttribute("href", "/assistants/northwind/other");
+    const manage = screen.getAllByRole("link", { name: "Manage" });
+    expect(manage).toHaveLength(1);
+    expect(manage[0]).toHaveAttribute("href", "/assistants/manage/invest");
+  });
+
   it("shows a refusal to open", async () => {
     mocks.openConversation.mockRejectedValue(new Error("not in the audience"));
     wrap(<AssistantsList />);

@@ -9,6 +9,13 @@ import { cn } from "@/lib/cn";
 import { useMessages } from "@/lib/i18n";
 import { Tip } from "./tip";
 
+/** The look of a small ghost icon button under a message, for a trigger that cannot be an `IconAction` (a popover's). */
+export const ICON_ACTION = cn(
+  "inline-flex size-7 items-center justify-center rounded text-ink-muted transition-colors duration-150",
+  "hover:bg-surface-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-focus pointer-coarse:size-10",
+  "aria-expanded:bg-surface-muted aria-expanded:text-ink",
+);
+
 /** A small ghost icon button with a tooltip: the one shape of every action under a message (S63-91). */
 export function IconAction({
   label,
@@ -28,11 +35,7 @@ export function IconAction({
         aria-label={label}
         aria-pressed={pressed}
         onClick={onClick}
-        className={cn(
-          "inline-flex size-7 items-center justify-center rounded text-ink-muted transition-colors duration-150",
-          "hover:bg-surface-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-focus pointer-coarse:size-10",
-          pressed && "bg-surface-muted text-ink",
-        )}
+        className={cn(ICON_ACTION, pressed && "bg-surface-muted text-ink")}
       >
         {children}
       </button>
@@ -92,6 +95,7 @@ export function MessageActions({
   feedback,
   always = false,
   align = "start",
+  more,
 }: {
   /** The text Copy puts on the clipboard; absent, no Copy. */
   copy?: string;
@@ -101,6 +105,8 @@ export function MessageActions({
   feedback?: { conversation: string; response: number | null | undefined };
   always?: boolean;
   align?: "start" | "end";
+  /** More actions in the row, after Retry: the answer's details (S63-87). */
+  more?: ReactNode;
 }) {
   const { t } = useMessages();
   const [rating, setRating] = useState<"up" | "down" | null>(null);
@@ -142,6 +148,7 @@ export function MessageActions({
         {copy !== undefined && <CopyButton text={copy} />}
         {onEdit && <EditButton onEdit={onEdit} />}
         {onRetry && <RetryButton onRetry={onRetry} />}
+        {more}
         {feedback &&
           (sent ? (
             <span className="ml-1 inline-flex items-center gap-1 text-xs text-ink-muted" role="status">
