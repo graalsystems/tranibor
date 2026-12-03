@@ -113,7 +113,7 @@ agent pod is scheduled beside it. The `cluster-proof` CI job runs both, on kind 
 
 ```bash
 helm upgrade --install tranibor oci://ghcr.io/graalsystems/charts/tranibor \
-  --version 0.30.2 --namespace tranibor --create-namespace \
+  --version 0.30.3 --namespace tranibor --create-namespace \
   -f my-values.yaml
 ```
 
@@ -1889,6 +1889,21 @@ belong to the deployment:
   (`entries: [...]`, the fields of the shipped catalogue) that lists **your own** MCP servers, merged
   after the shipped ones and shown as `site` entries. An id already in the shipped catalogue is
   refused, not shadowed, and a malformed file makes the catalogue answer `422` naming the entry.
+- `tranibor-api.mcpCatalogue.feed` keeps the shipped list newer than the image
+  ([ADR 0263](adr/0263-the-mcp-catalogue-may-follow-a-signed-feed-between-releases.md)). **Off by
+  default**: the API then never downloads it. With `enabled: true`, each API replica downloads the
+  project's signed bundle (`url`, by default the `catalogue-feed` pre-release of the repository, and
+  `url` + `.sig`) shortly after start and about every 24 hours
+  (`TRANIBOR_MCP_CATALOGUE_FEED_REFRESH_HOURS`), and serves it only when its Ed25519 signature
+  verifies under the key pinned in the code, it holds only a catalogue and icons, it honours this
+  release's schema and it is newer than the image's list. Anything else (unreachable, refused, older)
+  keeps the image's list and is said under *Library → MCP servers* and in the API's logs
+  (`mcp_catalogue.feed.*`). The last verified bundle is kept in `TRANIBOR_MCP_CATALOGUE_FEED_CACHE`
+  (`/tmp/tranibor-mcp-catalogue`, per replica) and read back at start. When `egressHosts` is set, the
+  feed's host (and GitHub's asset hosts `objects.githubusercontent.com`,
+  `release-assets.githubusercontent.com` for a github.com URL) are added to it; open them in your
+  network policy too. An air-gapped deployment keeps it off, or points `url` at an internal mirror,
+  re-signed with its own key given as `publicKey` (base64 of the 32-byte Ed25519 public key).
 
 A server that authenticates per user with OAuth is listed but cannot be installed yet, and a server
 that runs as a local process (stdio) is listed with what to run: neither is something an install
@@ -2345,7 +2360,7 @@ and Ecphoria the chart already carried, the two pieces a bare cluster lacked:
 | The egress proxy and NetworkPolicies | **On**, with the egress gate; the object store and Keycloak are walled like the PostgreSQL (the store admits only the API, the backup and its bucket Job; a runner reaches neither) |
 
 ```bash
-helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.30.2 \
+helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.30.3 \
   -n tranibor --create-namespace \
   -f values/all-in-one.yaml -f my-site.yaml     # all-in-one.yaml is in charts/tranibor/values/ of the chart
 ```
@@ -2865,7 +2880,7 @@ being killed by its liveness probe (#2139) can return to the defaults.
 
 ```bash
 curl -s https://<api-host>/edition
-{"edition":"community","features":[],"version":"0.30.2","publisher":null,"edition_version":null}
+{"edition":"community","features":[],"version":"0.30.3","publisher":null,"edition_version":null}
 ```
 
 `version` is the core's. `publisher` and `edition_version` are announced by the edition's plugin:

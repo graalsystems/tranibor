@@ -9,25 +9,43 @@ hosted source or a skill keeps its own gate and its own route (ADR 0231 option A
 
 from __future__ import annotations
 
+import posixpath
+import re
+
 from fastapi import APIRouter, status
+from sqlalchemy import select
+from tranibor_core.plugins import PluginError
 
 from ..audit import record
 from ..config import Settings
+from ..db.models import Skill
 from ..deps import Config, Db, Me
-from ..errors import conflict, forbidden, unprocessable
+from ..errors import ApiError, conflict, forbidden, unprocessable
 from ..rbac import Permission
 from ..schemas import (
     AgentCreate,
     AgentDto,
     AgentImportApply,
     AgentImportItem,
+    AgentImportItems,
+    AgentImportOutcome,
     AgentImportPreview,
+    AgentImportResult,
     AgentImportSource,
 )
-from ..services import agent_import
+from ..services import agent_import, plugin_git
+from ..services import plugin_approvals as approvals
+from ..services import plugin_installer as installer
+from ..services.catalogue_rights import CatalogueAction, decide
 from ..services.egress import egress_scope, ensure_or_409, skill_import_targets
 from ..services.organisations import organisation_by_slug
 from ..services.platform_network import check_platform_host, user_agent
+from ..services.plugin_supply import (
+    PluginNotFoundError,
+    PluginVersionUnsupportedError,
+    obtain_gated,
+    plugin_supply,
+)
 from ..services.skill_sources import (
     SHA,
     SourceRefused,
@@ -38,6 +56,7 @@ from ..services.skill_sources import (
     parse_repo_url,
 )
 from ..services.skill_views import skill_sources, source_unavailable
+from ..services.skills import publish_version
 from .agents.registry import create_agent
 
 router = APIRouter(tags=["agents"])
@@ -47,7 +66,22 @@ def _item(item: agent_import.ImportItem) -> AgentImportItem:
     applicable = (
         item.shape == "declarative_agent" and item.problem is None and item.gate == "one_administrator"
     )
-    return AgentImportItem(**item.as_dict(), applicable=applicable)
+    return AgentImportItem(**item.as_dict(), applicable=applicable, outcome=_outcome(item))
+
+
+def _outcome(item: agent_import.ImportItem) -> str:
+    """What `apply-items` does with an item (ADR 0260 point 5)."""
+    if item.problem:
+        return "listed"
+    if item.shape == "declarative_agent":
+        return "creates"
+    if item.shape == "a2a_card":
+        return "creates" if item.card_url else "listed"
+    if item.shape == "skill":
+        return "waits" if item.gate == "second_person" else "creates"
+    if item.shape == "plugin":
+        return "waits" if item.name else "listed"
+    return "listed"
 
 
 async def _read(
@@ -163,3 +197,200 @@ async def apply_agent_import(
         digest=preview.digest, ignored=chosen.ignored,
     )  # fmt: skip
     return created
+
+
+_NOT_SLUG = re.compile(r"[^a-z0-9]+")
+
+
+def _card_slug(name: str | None) -> str | None:
+    slug = _NOT_SLUG.sub("-", (name or "").lower()).strip("-")[:63].strip("-")
+    return slug or None
+
+
+async def _apply_agent(
+    item: agent_import.ImportItem, body: AgentImportItems, preview: AgentImportPreview, org: str,
+    session: Db, principal: Me,
+) -> AgentImportOutcome:  # fmt: skip
+    """A declarative agent or an A2A card: one administrator creates the agent (ADR 0260 point 5). A
+    card is read live and pinned by the registry, behind its egress gate and its credential checks."""
+    if not principal.can(Permission.AGENT_MANAGE, org):
+        raise forbidden("importing an agent needs the org_admin role")
+    if item.shape == "declarative_agent":
+        assert item.declared is not None
+        declared = item.declared
+        slug, name, description, spec = (
+            declared["slug"], declared["display_name"], declared["description"], declared["spec"],
+        )  # fmt: skip
+    else:
+        slug = _card_slug(item.name)
+        if slug is None or item.card_url is None:
+            raise unprocessable("the card names no usable `name` and `url`")
+        name, description = item.name or slug, f"A remote agent, registered from {item.path}"
+        spec = {"runtime": {"kind": "a2a", "card_url": item.card_url}}
+    message = f"Imported from {preview.url or 'an upload'}" + (
+        f" at {preview.sha[:12]}" if preview.sha else ""
+    )
+    create = AgentCreate.model_validate(
+        {"slug": slug, "display_name": name, "description": description, "spec": spec,
+         "scope": body.scope, "project": body.project, "message": message,
+         "kind": "remote" if item.shape == "a2a_card" else "internal"}
+    )  # fmt: skip
+    created = await create_agent(org, create, session, principal)
+    organisation = await organisation_by_slug(session, org)
+    await record(
+        session, principal, "agent.import", org_id=organisation.id,
+        agent=create.slug, repo=preview.url, sha=preview.sha, path=item.path,
+        digest=preview.digest, ignored=item.ignored,
+    )  # fmt: skip
+    return AgentImportOutcome(
+        path=item.path,
+        shape=item.shape,
+        ref=created.slug,
+        detail="created a remote agent; its card was read and pinned"
+        if item.shape == "a2a_card"
+        else "created; every tool it names stays closed until granted",
+    )
+
+
+async def _apply_skill(
+    item: agent_import.ImportItem, preview: AgentImportPreview, org: str, session: Db, principal: Me,
+    sources_allow: bool,
+) -> tuple[AgentImportOutcome, bool]:  # fmt: skip
+    """A skill goes through `publish_version`, the gate of ADR 0050: rated `low` or `medium` it is
+    approved, `high` it is a version waiting for a second reviewer. `(outcome, waits)`."""
+    organisation = await organisation_by_slug(session, org)
+    if not principal.can(Permission.AGENT_MANAGE, org):
+        if not principal.can(Permission.SKILL_IMPORT, org) or not sources_allow:
+            raise forbidden("importing a skill needs the org_admin role, or an allowlisted source")
+        known = (
+            await session.execute(
+                select(Skill.id).where(Skill.org_id == organisation.id, Skill.slug == item.name)
+            )
+        ).first()
+        if known:
+            raise forbidden(f"`{item.name}` is in the library: its next version needs the org_admin role")
+    provenance: dict[str, object] = {
+        "repo": preview.url, "sha": preview.sha, "path": item.path, "licence": item.licence,
+    }  # fmt: skip
+    skill, version = await publish_version(
+        session, principal, organisation, item.files, None, provenance, executables=item.executables
+    )
+    if version.review_status == "approved":
+        return (
+            AgentImportOutcome(
+                path=item.path, shape="skill", ref=skill.slug,
+                detail=f"published as version {version.version}, rated {version.risk}",
+            ),
+            False,
+        )  # fmt: skip
+    return (
+        AgentImportOutcome(
+            path=item.path, shape="skill", ref=skill.slug,
+            detail=f"version {version.version} is rated {version.risk} and not usable yet",
+            waits_for="a second administrator's review of the skill", request=str(version.id),
+        ),
+        True,
+    )  # fmt: skip
+
+
+async def _apply_plugin(
+    item: agent_import.ImportItem, preview: AgentImportPreview, org: str, session: Db, principal: Me,
+    settings: Settings,
+) -> AgentImportOutcome:  # fmt: skip
+    """A plugin found in a repository is never installed by the import: it is obtained at the pinned
+    commit, checked against the organisation, and recorded as a request for a second administrator
+    (ADR 0260 point 5; a git release is not the operator's source, so nothing is waived)."""
+    if not decide(principal, org, CatalogueAction.INSTALL).allowed:
+        raise forbidden(f"plugins are installed by the administrator of {org}")
+    assert item.name is not None and preview.url is not None and preview.sha is not None
+    folder_path = "/".join(p for p in (folder(preview.path or ""), posixpath.dirname(item.path)) if p)
+    source = plugin_git.source_of(preview.url, preview.sha, folder_path)
+    org_id = await installer.org_id_of(session, org)
+    try:
+        async with obtain_gated(plugin_supply(settings), source, item.name, None) as (plugin, gate):
+            if await installer.installed_row(session, org_id, plugin.name) is not None:
+                raise conflict(f"`{plugin.name}` is already installed in {org}")
+            await installer.check(session, org_id, plugin, settings, replacing=None)
+            reasons = (*gate.reasons, "it comes from a git repository, which no source policy waives")
+            row, _ = await approvals.request(
+                session, org_id, approvals.INSTALL, source, plugin, reasons, principal
+            )
+    except (SourceRefused, PluginNotFoundError, PluginVersionUnsupportedError) as refusal:
+        raise unprocessable(str(refusal)) from refusal
+    except SourceUnavailable as outage:
+        raise unprocessable(f"the repository did not answer: {outage}") from outage
+    except PluginError as invalid:
+        raise unprocessable(
+            "the plugin is not valid", [{"loc": ["plugin"], "msg": p} for p in invalid.problems]
+        ) from invalid
+    return AgentImportOutcome(
+        path=item.path, shape="plugin", ref=plugin.name,
+        detail=f"`{plugin.name}` {plugin.version} checked; install requested: {'; '.join(reasons)}",
+        waits_for="a second administrator's approval of the plugin install", request=str(row.id),
+    )  # fmt: skip
+
+
+@router.post(
+    "/orgs/{org}/agent-imports/apply-items",
+    response_model=AgentImportResult,
+    status_code=status.HTTP_201_CREATED,
+    operation_id="applyAgentImportItems",
+)
+async def apply_agent_import_items(
+    org: str, body: AgentImportItems, session: Db, principal: Me, settings: Config
+) -> AgentImportResult:
+    """Applies the items a person picked from one preview, each through its own gate: a declarative
+    agent and an A2A card are created by one administrator, a skill is published (and waits for a
+    second reviewer when it is `high`), a plugin becomes a request for a second administrator's
+    approval, hosted sources are refused here. The answer lists what was created, what waits for
+    whom, and what was not applied. One item failing does not undo the others."""
+    if body.document is None and not body.sha:
+        raise unprocessable("`sha` is required to apply a repository import")
+    preview, items = await _read(org, body, session, principal, settings, pinned=True)
+    if preview.digest != body.digest:
+        raise conflict("the source changed since the preview: preview it again")
+    by_path = {i.path: i for i in items}
+    unknown = [p for p in body.items if p not in by_path]
+    if unknown:
+        raise unprocessable(f"not among the items the preview listed: {', '.join(unknown)}")
+    organisation = await organisation_by_slug(session, org)
+    sources_allow = False
+    if body.url is not None:
+        sources, _ = await skill_sources(session, organisation)
+        sources_allow = allowed(parse_repo_url(body.url), sources)
+    result = AgentImportResult()
+    for path in dict.fromkeys(body.items):
+        item = by_path[path]
+        refusal = AgentImportOutcome(path=path, shape=item.shape, detail="")
+        if item.problem:
+            refusal.detail = f"refused: {item.problem}"
+            result.refused.append(refusal)
+            continue
+        if _outcome(item) == "listed":
+            refusal.detail = f"not applied here: {item.why}"
+            result.refused.append(refusal)
+            continue
+        try:
+            async with session.begin_nested():
+                if item.shape == "skill":
+                    outcome, waits = await _apply_skill(item, preview, org, session, principal, sources_allow)
+                elif item.shape == "plugin":
+                    outcome, waits = (
+                        await _apply_plugin(item, preview, org, session, principal, settings),
+                        True,
+                    )
+                else:
+                    outcome, waits = await _apply_agent(item, body, preview, org, session, principal), False
+        except ApiError as error:
+            why = "; ".join([error.detail or error.title, *(str(e.get("msg", "")) for e in error.errors)])
+            refusal.detail = f"refused: {why}"
+            result.refused.append(refusal)
+            continue
+        (result.waiting if waits else result.created).append(outcome)
+    await record(
+        session, principal, "agent.import.apply", org_id=organisation.id,
+        repo=preview.url, sha=preview.sha, digest=preview.digest,
+        created=[o.path for o in result.created], waiting=[o.path for o in result.waiting],
+        refused=[o.path for o in result.refused],
+    )  # fmt: skip
+    return result

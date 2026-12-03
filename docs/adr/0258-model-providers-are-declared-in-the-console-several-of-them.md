@@ -95,6 +95,14 @@ once. Checked on `main` at `44f9fc12b`:
    3. otherwise, for an entry without one (the entries that exist today), the organisation's single
       declared provider, else the platform's default, else the deployment's gateway.
 
+      **Amended (S91-17c): until the catalogue is synced from a declared provider, step 3 is the
+      deployment's gateway only.** Every entry that exists today was synced from that gateway, and nothing
+      yet records which provider lists a model. Sending such an entry to "the single declared provider"
+      would route a model to a provider that may not serve it, and change where the data goes and what it
+      costs on the day an administrator declares a first provider, which §7 forbids. An administrator
+      names the provider of an entry (`PATCH` of the entry, or at creation); the single-provider default
+      comes with the per-provider sync.
+
    A provider that is disabled, in error or without a key makes its models **unusable**, listed as such on
    the Models page, and a run that resolves to one is refused before anything is minted, naming the
    provider; it never falls to another provider, which could change where the data goes and what it costs.

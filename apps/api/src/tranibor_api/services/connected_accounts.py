@@ -107,9 +107,12 @@ class ConsentSettings:
     scopes: tuple[str, ...]
     revocation_endpoint: str | None = None
     client_secret_ref: str | None = None
+    #: the resource the token is for (RFC 8707): an MCP server's URL, sent with the authorization and token
+    #: requests when the connector names it, as the MCP authorization spec asks a client to
+    resource: str | None = None
 
 
-def _acceptable_endpoint(url: str, settings: Settings) -> bool:
+def acceptable_endpoint(url: str, settings: Settings) -> bool:
     """An endpoint the platform calls or sends the person's browser to: `https` (`http` only under the
     fakes), a host, no user-info, no fragment. `javascript:`, `data:` and `file:` never pass: the console
     follows `authorization_url`."""
@@ -126,7 +129,7 @@ def _acceptable_endpoint(url: str, settings: Settings) -> bool:
 
 def consent_settings(connector: Any) -> ConsentSettings | None:
     """The connector's OAuth settings, when it declares `user_consent`, they are complete and their
-    endpoints acceptable (`_acceptable_endpoint`)."""
+    endpoints acceptable (`acceptable_endpoint`)."""
     config = getattr(connector, "config", None) or {}
     declared = config.get("identity_modes")
     if not isinstance(declared, list) or USER_CONSENT not in declared:
@@ -140,10 +143,11 @@ def consent_settings(connector: Any) -> ConsentSettings | None:
     scopes = raw.get("scopes")
     revocation = raw.get("revocation_endpoint")
     secret = raw.get("client_secret_ref")
+    resource = raw.get("resource")
     endpoints = [str(fields["authorization_endpoint"]), str(fields["token_endpoint"])]
     if isinstance(revocation, str) and revocation:
         endpoints.append(revocation)
-    if not all(_acceptable_endpoint(url, get_settings()) for url in endpoints):
+    if not all(acceptable_endpoint(url, get_settings()) for url in endpoints):
         return None
     return ConsentSettings(
         authorization_endpoint=str(fields["authorization_endpoint"]),
@@ -152,7 +156,12 @@ def consent_settings(connector: Any) -> ConsentSettings | None:
         scopes=tuple(str(s) for s in scopes) if isinstance(scopes, list) else (),
         revocation_endpoint=str(revocation) if isinstance(revocation, str) and revocation else None,
         client_secret_ref=str(secret) if isinstance(secret, str) and secret else None,
+        resource=str(resource) if isinstance(resource, str) and resource else None,
     )
+
+
+def _resource(declared: ConsentSettings) -> dict[str, str]:
+    return {"resource": declared.resource} if declared.resource else {}
 
 
 def provider_digest(connector: Any, declared: ConsentSettings) -> str:
@@ -291,6 +300,8 @@ async def begin(
     }
     if declared.scopes:
         query["scope"] = " ".join(declared.scopes)
+    if declared.resource:
+        query["resource"] = declared.resource
     separator = "&" if "?" in declared.authorization_endpoint else "?"
     return f"{declared.authorization_endpoint}{separator}{urlencode(query)}", cookie
 
@@ -344,6 +355,7 @@ async def complete(
                     "redirect_uri": redirect_uri(settings),
                     "client_id": declared.client_id,
                     "code_verifier": str(handshake["v"]),
+                    **_resource(declared),
                 },
                 secret,
             )
@@ -490,7 +502,12 @@ async def consented_token(session: AsyncSession, connector: OrgConnector, user_i
         try:
             body = await _post(
                 declared.token_endpoint,
-                {"grant_type": "refresh_token", "refresh_token": used, "client_id": declared.client_id},
+                {
+                    "grant_type": "refresh_token",
+                    "refresh_token": used,
+                    "client_id": declared.client_id,
+                    **_resource(declared),
+                },
                 secret,
             )
             break

@@ -210,6 +210,13 @@
     "operation_id": "startAgentTrial"
   },
   {
+    "path": "/orgs/{org}/agent-trials/{conversation}",
+    "methods": [
+      "GET"
+    ],
+    "operation_id": "getAgentTrialConversation"
+  },
+  {
     "path": "/orgs/{org}/agent-credentials",
     "methods": [
       "GET"

@@ -9,11 +9,14 @@ test("browse, filter, install and land on the connector", async ({ page }) => {
   await expect(page).toHaveURL(/\/library\/mcp-servers$/);
   await expect(page.getByTestId("catalogue-version")).toContainText("Library 2026.10.0");
 
-  // The facets narrow the grid; an OAuth server stays listed, with its reason, and cannot be installed.
+  // An OAuth server installs for each person's own sign-in (ADR 0261); a local process cannot be installed,
+  // and the facets narrow the grid.
   await page.getByLabel("Search the library").fill("notion");
   const notion = page.getByTestId("entry-notion");
-  await expect(notion).toContainText("Needs OAuth");
-  await expect(notion.getByRole("button", { name: "Install" })).toBeDisabled();
+  await expect(notion).toContainText("Each person signs in");
+  await expect(notion.getByRole("button", { name: "Install" })).toBeEnabled();
+  await page.getByLabel("Search the library").fill("playwright");
+  await expect(page.getByTestId("entry-playwright").getByRole("button", { name: "Install" })).toBeDisabled();
   await page.getByLabel("Installable only").check();
   await expect(page.getByText("Nothing matches")).toBeVisible();
   await page.getByLabel("Search the library").fill("github");
