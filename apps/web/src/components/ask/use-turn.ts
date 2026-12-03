@@ -21,6 +21,8 @@ import { withStep } from "./step-list";
 
 /** How often a turn that cannot be followed is looked at again. */
 export const POLL_MS = 2000;
+/** The title of the API's refusal when the message attaches an image the model cannot read (S63-93). */
+export const NO_VISION_TITLE = "Model does not read images";
 
 /** True while the conversation says a turn holds it. */
 export function isHeld(conversation: Pick<Conversation, "turn_lease_until"> | undefined): boolean {
@@ -136,7 +138,9 @@ export function useTurn(
         await streamTurn(id, text, handlers({ text: "" }), controller.signal, settings.detach ? { ...options, detach: true } : options);
       } catch (cause) {
         if (!(cause instanceof DOMException && cause.name === "AbortError")) {
-          setView((v) => ({ ...v, error: cause instanceof Error ? cause.message : t("ask.turnFailed") }));
+          // S63-93: a model that does not read images refuses the turn before it starts; said in the person's words.
+          const blind = cause instanceof ApiError && cause.problem.title === NO_VISION_TITLE;
+          setView((v) => ({ ...v, error: blind ? t("ask.imagesNeedVision") : cause instanceof Error ? cause.message : t("ask.turnFailed") }));
         }
       } finally {
         running.current = false;
