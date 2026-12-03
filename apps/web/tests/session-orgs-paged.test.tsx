@@ -12,12 +12,22 @@ vi.mock("@/lib/api", async (importOriginal) => {
 import { api } from "@/lib/api";
 import type { Org } from "@/lib/types";
 import { SessionProvider, useSession } from "@/lib/session";
+import { detectLocale, setOrganisationLocale } from "@/lib/i18n";
 
-const org = (slug: string): Org => ({ slug, name: slug, role: "contributor", currency: "EUR", aliases: [] }) as Org;
+const org = (slug: string): Org =>
+  ({
+    slug,
+    name: slug,
+    role: "contributor",
+    currency: "EUR",
+    aliases: [],
+  }) as Org;
 
 function Probe() {
   const { org: current, orgs, moreOrgs } = useSession();
-  return <p>{`${current} | ${orgs.map((o) => o.slug).join(",")} | more=${moreOrgs}`}</p>;
+  return (
+    <p>{`${current} | ${orgs.map((o) => o.slug).join(",")} | more=${moreOrgs}`}</p>
+  );
 }
 
 describe("the session's organisations are paged by the server (ADR 0206)", () => {
@@ -28,20 +38,64 @@ describe("the session's organisations are paged by the server (ADR 0206)", () =>
 
   it("finds the remembered organisation by the server's slug filter when the first page leaves it out", async () => {
     window.localStorage.setItem("tranibor.org", "zulu");
-    vi.mocked(api.me).mockResolvedValue({ email: "a@b.c", memberships: [] } as never);
+    vi.mocked(api.me).mockResolvedValue({
+      email: "a@b.c",
+      memberships: [],
+    } as never);
     vi.mocked(api.orgs).mockImplementation(async (params = {}) =>
       params.slug === "zulu"
         ? { items: [org("zulu")], meta: { has_more: false, next_cursor: null } }
-        : { items: [org("alpha"), org("beta")], meta: { has_more: true, next_cursor: "c" } },
+        : {
+            items: [org("alpha"), org("beta")],
+            meta: { has_more: true, next_cursor: "c" },
+          },
     );
     render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <QueryClientProvider
+        client={
+          new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        }
+      >
         <SessionProvider>
           <Probe />
         </SessionProvider>
       </QueryClientProvider>,
     );
-    await waitFor(() => expect(screen.getByText("zulu | alpha,beta,zulu | more=true")).toBeInTheDocument());
+    await waitFor(() =>
+      expect(
+        screen.getByText("zulu | alpha,beta,zulu | more=true"),
+      ).toBeInTheDocument(),
+    );
     expect(api.orgs).toHaveBeenCalledWith({ slug: "zulu" });
+  });
+
+  it("hands the chosen organisation's language to the console (ADR 0241)", async () => {
+    vi.mocked(api.me).mockResolvedValue({
+      email: "a@b.c",
+      memberships: [],
+    } as never);
+    vi.mocked(api.orgs).mockResolvedValue({
+      items: [{ ...org("alpha"), language: "fr" } as Org],
+      meta: { has_more: false, next_cursor: null },
+    });
+    try {
+      render(
+        <QueryClientProvider
+          client={
+            new QueryClient({ defaultOptions: { queries: { retry: false } } })
+          }
+        >
+          <SessionProvider>
+            <Probe />
+          </SessionProvider>
+        </QueryClientProvider>,
+      );
+      await waitFor(() =>
+        expect(screen.getByText(/^alpha \|/)).toBeInTheDocument(),
+      );
+      expect(detectLocale()).toBe("fr");
+    } finally {
+      setOrganisationLocale(null);
+    }
   });
 });

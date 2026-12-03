@@ -881,4 +881,14 @@ export const admin = {
   "admin.connectors.restrictQuestion":
     "Every project loses {name} until it is enabled for it.",
   "admin.connectors.restrictConfirm": "Restrict to selected projects",
+  "admin.orgLanguage.title": "Console language",
+  "admin.orgLanguage.intro":
+    "The language the console speaks to a member who chose none. A person's own choice, in the menu under their name, always wins.",
+  "admin.orgLanguage.label": "Language",
+  "admin.orgLanguage.option.browser": "Each person's browser",
+  "admin.orgLanguage.option.en": "English",
+  "admin.orgLanguage.option.fr": "French",
+  "admin.orgLanguage.save": "Save the console language",
+  "admin.orgLanguage.saved":
+    "Saved: members who chose no language see the console in it.",
 } as const;

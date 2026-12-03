@@ -1655,7 +1655,6 @@
    "image": null,
    "inputs": [],
    "output_types": {},
-   "writes_workspace": false,
    "writes_workspace": false
   },
   {
@@ -1691,7 +1690,6 @@
     "human_feedback"
    ],
    "output_types": {},
-   "writes_workspace": false,
    "writes_workspace": false
   },
   {
@@ -1722,7 +1720,6 @@
    "image": null,
    "inputs": [],
    "output_types": {},
-   "writes_workspace": false,
    "writes_workspace": false
   },
   {
@@ -1755,7 +1752,6 @@
    "image": null,
    "inputs": [],
    "output_types": {},
-   "writes_workspace": false,
    "writes_workspace": false
   },
   {
@@ -1808,7 +1804,6 @@
     "human_feedback"
    ],
    "output_types": {},
-   "writes_workspace": true,
    "writes_workspace": true
   },
   {
@@ -1848,7 +1843,6 @@
    "image": null,
    "inputs": [],
    "output_types": {},
-   "writes_workspace": false,
    "writes_workspace": false
   },
   {
@@ -1902,7 +1896,6 @@
     "human_feedback"
    ],
    "output_types": {},
-   "writes_workspace": true,
    "writes_workspace": true
   },
   {
@@ -1943,7 +1936,6 @@
    "image": null,
    "inputs": [],
    "output_types": {},
-   "writes_workspace": false,
    "writes_workspace": false
   },
   {
@@ -1984,7 +1976,6 @@
    "image": null,
    "inputs": [],
    "output_types": {},
-   "writes_workspace": false,
    "writes_workspace": false
   },
   {
@@ -2034,7 +2025,6 @@
     "human_feedback"
    ],
    "output_types": {},
-   "writes_workspace": true,
    "writes_workspace": true
   },
   {
@@ -2069,7 +2059,6 @@
     "docs_report"
    ],
    "output_types": {},
-   "writes_workspace": false,
    "writes_workspace": false
   },
   {
@@ -2100,7 +2089,6 @@
    "image": null,
    "inputs": [],
    "output_types": {},
-   "writes_workspace": false,
    "writes_workspace": false
   },
   {
@@ -2131,7 +2119,6 @@
    "image": null,
    "inputs": [],
    "output_types": {},
-   "writes_workspace": false,
    "writes_workspace": false
   },
   {
@@ -2193,7 +2180,6 @@
    "image": null,
    "inputs": [],
    "output_types": {},
-   "writes_workspace": false,
    "writes_workspace": false
   },
   {
@@ -2237,7 +2223,6 @@
    "image": null,
    "inputs": [],
    "output_types": {},
-   "writes_workspace": true,
    "writes_workspace": true
   },
   {
@@ -2268,7 +2253,6 @@
    "image": null,
    "inputs": [],
    "output_types": {},
-   "writes_workspace": false,
    "writes_workspace": false
   },
   {
@@ -2299,7 +2283,6 @@
    "image": null,
    "inputs": [],
    "output_types": {},
-   "writes_workspace": false,
    "writes_workspace": false
   },
   {
@@ -2345,7 +2328,6 @@
    "image": null,
    "inputs": [],
    "output_types": {},
-   "writes_workspace": false,
    "writes_workspace": false
   },
   {
@@ -2376,7 +2358,6 @@
    "image": null,
    "inputs": [],
    "output_types": {},
-   "writes_workspace": false,
    "writes_workspace": false
   }
  ]

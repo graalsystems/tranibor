@@ -4,8 +4,23 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { api, ApiError, DEFAULT_ORG, holdOrganisation, IS_MOCK, orgSlug, releaseOrganisation, setCurrentOrg } from "./api";
-import { ORG_STORAGE_KEY, pickOrg, rememberOrgCookie, rememberedOrg } from "./remembered-org";
+import {
+  api,
+  ApiError,
+  DEFAULT_ORG,
+  holdOrganisation,
+  IS_MOCK,
+  orgSlug,
+  releaseOrganisation,
+  setCurrentOrg,
+} from "./api";
+import { setOrganisationLocale } from "./i18n";
+import {
+  ORG_STORAGE_KEY,
+  pickOrg,
+  rememberOrgCookie,
+  rememberedOrg,
+} from "./remembered-org";
 import type { MeDto, Org } from "./types";
 
 type Session = {
@@ -37,8 +52,16 @@ async function loadOrgs(): Promise<{ orgs: Org[]; more: boolean }> {
   const orgs = [...first.items];
   if (first.meta.has_more) {
     for (const wanted of new Set([rememberedOrg(), orgSlug()])) {
-      if (!wanted || orgs.some((o) => o.slug === wanted || o.aliases?.includes(wanted))) continue;
-      orgs.push(...(await api.orgs({ slug: wanted })).items.filter((o) => !orgs.some((k) => k.slug === o.slug)));
+      if (
+        !wanted ||
+        orgs.some((o) => o.slug === wanted || o.aliases?.includes(wanted))
+      )
+        continue;
+      orgs.push(
+        ...(await api.orgs({ slug: wanted })).items.filter(
+          (o) => !orgs.some((k) => k.slug === o.slug),
+        ),
+      );
     }
   }
   return { orgs, more: first.meta.has_more };
@@ -54,7 +77,11 @@ async function loadOrgs(): Promise<{ orgs: Org[]; more: boolean }> {
 export function SessionProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const pathname = usePathname();
-  const me = useQuery({ queryKey: ["me"], queryFn: () => api.me(), retry: false });
+  const me = useQuery({
+    queryKey: ["me"],
+    queryFn: () => api.me(),
+    retry: false,
+  });
   const [org, setOrg] = useState<string>(DEFAULT_ORG);
   // The pages' requests wait for the organisation while it is read (#2395); the pages still render.
   useState(() => {
@@ -82,6 +109,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const choisie = pickOrg(orgs.data.orgs, voulue) ?? DEFAULT_ORG;
     setOrg(choisie);
     setCurrentOrg(choisie);
+    // The organisation's language, for a person who chose none (ADR 0241).
+    setOrganisationLocale(
+      orgs.data.orgs.find((o) => o.slug === choisie)?.language,
+    );
     rememberOrgCookie(choisie);
   }
 
@@ -92,6 +123,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   function chooseOrg(slug: string) {
     setOrg(slug);
     setCurrentOrg(slug);
+    setOrganisationLocale(
+      (orgs.data?.orgs ?? []).find((o) => o.slug === slug)?.language,
+    );
     rememberOrgCookie(slug);
     try {
       window.localStorage.setItem(ORG_KEY, slug);
@@ -104,7 +138,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   async function deconnecter() {
     if (!IS_MOCK) await api.logout();
     queryClient.clear();
-    window.location.assign(new URL("/login", window.location.origin).toString());
+    window.location.assign(
+      new URL("/login", window.location.origin).toString(),
+    );
   }
 
   // Without a session, `request()` has already redirected to /login; nothing else is rendered
