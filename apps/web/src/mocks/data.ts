@@ -32,6 +32,7 @@ import type {
   CapabilityAsked,
   AgentSpec,
   AgentTrialCreate,
+  AgentTrialTurn,
   ConnectorType,
   ConnectorCatalogue,
   McpCatalogue,
@@ -2169,6 +2170,9 @@ export const trialRun: Run = {
   result: { status: "done", summary: "Sorted: urgent — the checkout is down for every customer." } as Run["result"],
 };
 
+/** The turns of the trial conversations of the demo, by conversation (S91-28). */
+const mockTrialTurns = new Map<string, AgentTrialTurn[]>();
+
 /** The gateway's models and the agent backends, for the builder's pickers (S32-01). */
 export const platformModels: GatewayModel[] = [
   { model_name: "platform/strong", litellm_model: "anthropic/claude-opus-5", provider: "anthropic", input_cost_per_1k: 0.015, output_cost_per_1k: 0.075 },
@@ -4285,14 +4289,47 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   if (method === "POST" && /^\/orgs\/[^/]+\/agent-trials$/.test(chemin ?? "")) {
     const reqBody = JSON.parse(String(init.body ?? "{}")) as AgentTrialCreate;
     const publiee = agents.find((a) => a.slug === reqBody.agent);
-    const budget = Math.min(0.5, reqBody.budget_usd ?? 0.25, reqBody.spec.budget?.run_usd ?? 0.5);
+    let budget = Math.min(0.5, reqBody.budget_usd ?? 0.25, reqBody.spec.budget?.run_usd ?? 0.5);
+    const conversation = reqBody.conversation ?? null;
+    // A conversation's turns share the one cap, as the API holds it (S91-28).
+    const turns = conversation ? (mockTrialTurns.get(conversation) ?? []) : [];
+    const committed = turns.reduce((sum, t) => sum + t.budget_usd, 0);
+    if (conversation && committed >= 0.5) {
+      const { ApiError } = await import("@/lib/api");
+      throw new ApiError(409, { title: "Conflict", detail: "this conversation has used its trial cap of $0.50: start a new one to keep trying the draft" });
+    }
+    if (conversation) budget = Math.round(Math.min(budget, 0.5 - committed) * 10000) / 10000;
+    const turn = conversation ? turns.length + 1 : null;
+    const runId = turn ? `trial-run-${turn}` : trialRun.id;
+    if (conversation && turn) {
+      mockTrialTurns.set(conversation, [
+        ...turns,
+        { turn, run_id: runId, work_item_id: `trial-wi-${turn}`, project: reqBody.project, budget_usd: budget, status: "succeeded", cost_usd: null },
+      ]);
+    }
     return {
-      run_id: trialRun.id,
-      work_item_id: "trial-wi-1",
+      run_id: runId,
+      work_item_id: turn ? `trial-wi-${turn}` : "trial-wi-1",
       project: reqBody.project,
       budget_usd: budget,
       status: "queued",
       evals: evalsOf(reqBody.spec, [...(publiee?.versions?.[0]?.spec.evals ?? []), ...(reqBody.spec.evals ?? [])]),
+      conversation,
+      turn,
+      remaining_usd: conversation ? Math.round((0.5 - committed - budget) * 10000) / 10000 : null,
+    } as T;
+  }
+  const trialConversation = /^\/orgs\/[^/]+\/agent-trials\/([^/]+)$/.exec(chemin ?? "");
+  if (method === "GET" && trialConversation) {
+    const turns = mockTrialTurns.get(trialConversation[1]!) ?? [];
+    // The demo's spend is never collected: a turn counts for its budget, as for a run still open.
+    const committed = turns.reduce((sum, t) => sum + t.budget_usd, 0);
+    return {
+      conversation: trialConversation[1],
+      cap_usd: 0.5,
+      committed_usd: Math.round(committed * 10000) / 10000,
+      remaining_usd: Math.round((0.5 - committed) * 10000) / 10000,
+      turns,
     } as T;
   }
   const duCatalogue = /^\/orgs\/[^/]+\/agent-catalogue\/([^/]+)\/(install|connect)$/.exec(chemin ?? "");
@@ -4675,10 +4712,11 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   }
   if (method === "PATCH" && catalogueEcrit?.[1]) {
     const foundEntry = modelCatalogue.entries.find((e) => e.id === catalogueEcrit[1]) ?? modelCatalogue.entries[0]!;
-    const reqBody = JSON.parse(String(init.body ?? "{}")) as { clear_price_override?: boolean } & Partial<ModelCatalogue["entries"][number]>;
-    const { clear_price_override: effacer, ...champs } = reqBody;
+    const reqBody = JSON.parse(String(init.body ?? "{}")) as { clear_price_override?: boolean; clear_provider_name?: boolean } & Partial<ModelCatalogue["entries"][number]>;
+    const { clear_price_override: effacer, clear_provider_name: effacerFournisseur, ...champs } = reqBody;
     Object.assign(foundEntry, champs);
     if (effacer) foundEntry.price_override = null;
+    if (effacerFournisseur) foundEntry.provider_name = null;
     return foundEntry as T;
   }
   if (method === "DELETE" && catalogueEcrit?.[1]) {
@@ -5091,7 +5129,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     [/^\/runs\/[^/]+\/access$/, runAccess],
     [/^\/runs\/[^/]+\/diff$/, runDiff],
     [/^\/runs\/[^/]+\/context-breakdown$/, runContext],
-    [/^\/runs\/trial-run-1$/, trialRun],
+    [/^\/runs\/trial-run-\d+$/, trialRun],
     [/^\/runs\/[^/]+$/, runs[2]],
     [/^\/audit$/, { items: [], meta: { has_more: false } }],
   ];

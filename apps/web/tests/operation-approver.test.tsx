@@ -43,6 +43,9 @@ describe("the group that approves an operation (ADR 0052)", () => {
       </QueryClientProvider>,
     );
     const table = await screen.findByTestId("operations-pfsense");
+    // Groups, approver and result cap are folded under each tool's "Settings".
+    fireEvent.click(within(table).getByRole("button", { name: "Settings of list_aliases" }));
+    fireEvent.click(within(table).getByRole("button", { name: "Settings of update_firewall_rule" }));
     expect(within(table).getByText("A read: nobody approves it")).toBeInTheDocument();
     expect(within(table).queryByLabelText("Approver group of list_aliases")).toBeNull();
 

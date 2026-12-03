@@ -540,7 +540,10 @@ test("organisation connectors: every operation carries its policy; a project can
   await page.goto("/connectors/installed");
   const operations = page.getByTestId("operations-entra-acme");
   await expect(operations).toContainText("create_account");
-  await expect(page.getByLabel("Policy of create_account")).toHaveValue("approval");
+  const policy = page.getByRole("radiogroup", { name: "Policy of create_account" });
+  await expect(policy.getByRole("radio", { name: "Approval" })).toBeChecked();
+  await expect(operations.getByTestId("customised-create_account")).toBeVisible();
+  await operations.getByRole("button", { name: "Settings of create_account" }).click();
   await expect(page.getByLabel("Project groups of create_account")).toHaveValue("hr");
 
   await page.goto("/p/billing-api/settings/security");
@@ -568,7 +571,9 @@ test("connectors: business systems, MCP servers and delivery tools of the projec
 
 test("an organisation MCP server: discovering says what is born closed", async ({ page }) => {
   await page.goto("/connectors/installed");
-  await expect(page.getByLabel("Policy of order_laptop")).toHaveValue("forbidden");
+  await expect(
+    page.getByRole("radiogroup", { name: "Policy of order_laptop" }).getByRole("radio", { name: "Forbidden" }),
+  ).toBeChecked();
   // The demo also runs a plugin's server (S43-08): discover the supplier's.
   await page.getByTestId("connector-supplier-agent").getByRole("button", { name: "Discover" }).click();
   await expect(page.getByRole("status")).toHaveText(

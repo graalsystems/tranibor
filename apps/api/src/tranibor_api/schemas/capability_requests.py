@@ -12,6 +12,18 @@ from .base import Dto
 AskedKind = Literal["tool", "operation", "host", "scope"]
 
 
+class Prerequisite(Dto):
+    """What a person must also decide for the capability to work: the agent's version cannot carry it."""
+
+    kind: Literal["egress", "operation"]
+    #: The host, or `connector:<name>.<operation>`.
+    target: str
+    #: `requested` (a request waits for the administrator) or `closed` (nothing was asked yet).
+    state: Literal["requested", "closed"]
+    #: The console page where it is decided.
+    link: str
+
+
 class CapabilityAsked(Dto):
     """One capability, over every run of the agent that asked for it."""
 
@@ -35,6 +47,9 @@ class CapabilityAsked(Dto):
     proposed_version: int | None = None
     #: Whether *Add it to the agent* applies (a granted request that no version carries yet).
     can_propose: bool = False
+    #: The egress request or the operation's policy still to decide, for a host or an operation the
+    #: organisation has not opened (ADR 0256 §5); empty when nothing stands in the way.
+    needs: list[Prerequisite] = Field(default_factory=list)
 
 
 class CapabilitiesAsked(Dto):

@@ -180,3 +180,28 @@ sandbox:
         policy = await effective_policy(session, project["id"])
     assert policy.sandbox.prompt_injection == "block"
     assert policy.sandbox.llm_security_analyzer is True
+
+
+async def test_a_rule_a_deny_covers_is_warned_about_on_the_put_and_not_refused(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    yaml = _policy() + "permissions:\n  deny: ['mcp:fs/*']\n  ask: ['mcp:fs/read']\n"
+    saved = await client.put(f"/api/v1/projects/{project['id']}/policy", json={"yaml": yaml})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["warnings"] == [
+        "`ask: mcp:fs/read` decides nothing: a `deny` rule of the same level covers it"
+    ]
+    clean = await client.put(f"/api/v1/projects/{project['id']}/policy", json={"yaml": _policy()})
+    assert clean.json()["warnings"] == []
+
+
+async def test_the_regulated_preset_is_a_ceiling_the_organisation_can_set(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    preset = await client.get("/api/v1/orgs/northwind/policy-ceiling/presets/regulated")
+    assert preset.status_code == 200, preset.text
+    body = preset.json()
+    assert body["guardrails"] == {"prompt_injection": "block", "secret_masking": "required"}
+    assert body["content"]["pii"]["mode"] == "mask"
+    assert (await _ceiling(client, body)).status_code == 200, "what it hands out is a ceiling that validates"
+    assert (await client.get("/api/v1/orgs/northwind/policy-ceiling/presets/nope")).status_code == 404
