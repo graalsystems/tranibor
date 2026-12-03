@@ -11,10 +11,12 @@ A work item a discussion filed (a `ConversationAction` of status `executed` whos
   [Open]") and records the new state, so a second read appends nothing. A note is text the platform writes: it
   costs no model call, it is stored as a system message the next turn reads, and the console shows it apart.
 
-Only what the person may read is followed: a work item of another organisation, of a project they no longer
-read, or whose restricted bases they do not read, is silent (no note, no flag, nothing recorded: if they read
-it again later, the note says where it stands then). While a turn holds the conversation nothing is appended
-(the turn would overwrite it): the read after the turn does."""
+Only what the person may read in this discussion is followed: a work item of another organisation, of a
+project they do not read, or whose restricted bases they do not read, is silent (no note, no flag, nothing
+recorded: if they read it again later, the note says where it stands then). The person is read through the
+discussion's origin (`conversation_origin.narrowed`, S63-48): a discussion opened by a token bound to one
+project hears only of that project, since its next turn reads the notes. While a turn holds the conversation
+nothing is appended (the turn would overwrite it): the read after the turn does."""
 
 from __future__ import annotations
 
@@ -36,6 +38,7 @@ from ..db.models import (
 )
 from ..knowledge.marked import readable_ids
 from ..rbac import Permission, Principal
+from .conversation_origin import bound_project_id, narrowed
 from .tickets import work_item_dto
 
 FOLLOWED = "followed"
@@ -167,8 +170,19 @@ async def flags_of(
 ) -> dict[str, Flags]:
     """The two counters of each conversation's row. Reads only."""
     watched, contexts = await _watched(session, records), await _contexts(session, records)
-    every = {i for r in records for i in _known(watched, contexts, r)}
-    seen = await _readable(session, principal, records, every)
+    # One reader per origin: the person as they are for every console discussion, narrowed to its project
+    # for a discussion a bound token opened (a bound project implies its organisation).
+    readers: dict[str | None, tuple[Principal | None, list[AgentSessionRecord]]] = {}
+    for record in records:
+        bound = bound_project_id(record)
+        if bound not in readers:
+            readers[bound] = (await narrowed(session, principal, record), [])
+        readers[bound][1].append(record)
+    seen: dict[tuple[str, str], _Seen] = {}
+    for reader, group in readers.values():
+        if reader is not None:
+            every = {i for r in group for i in _known(watched, contexts, r)}
+            seen |= await _readable(session, reader, group, every)
     found: dict[str, Flags] = {}
     for record in records:
         waiting = changed = 0
@@ -190,8 +204,11 @@ async def append_notes(session: AsyncSession, principal: Principal, record: Agen
     lease = aware(record.turn_lease_until)
     if lease is not None and lease > utcnow():
         return 0
+    reader = await narrowed(session, principal, record)
+    if reader is None:  # the bound project is gone: nothing is readable
+        return 0
     watched, contexts = await _watched(session, [record]), await _contexts(session, [record])
-    seen = await _readable(session, principal, [record], set(_known(watched, contexts, record)))
+    seen = await _readable(session, reader, [record], set(_known(watched, contexts, record)))
     followed = contexts.get(record.id, {})
     notes: list[dict[str, str]] = []
     dirty = False

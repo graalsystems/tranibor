@@ -1908,6 +1908,10 @@ class Workspace(App[None]):
         if role == "user":
             grid.add_row(Text("you", style="dim"), Text(text))
             return grid
+        if role == "note":
+            # A line the platform wrote (a work item the discussion started moved, S63-65): nobody said it.
+            grid.add_row(Text(""), Text(text, style="dim italic"))
+            return grid
         who = self._who() or "assistant"
         body: list[RenderableType] = [step_line(step) for step in steps or []]
         if text:
