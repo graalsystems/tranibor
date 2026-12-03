@@ -652,7 +652,7 @@ jobs:
         env:
           FULL_LIST: ${{ github.server_url }}/${{ github.repository }}/commits/${{ github.ref_name }}
         run: python3 tools/release_notes.py cap release-notes.md --max-bytes 60000 --full-list "$FULL_LIST"
-      - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           body_path: release-notes.md
           # GitHub's own list only from an earlier release that is an ancestor: from a rewritten
