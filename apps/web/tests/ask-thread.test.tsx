@@ -159,6 +159,39 @@ describe("the thread", () => {
     expect(await screen.findByRole("button", { name: "Copied" })).toBeInTheDocument();
   });
 
+  it("shows what an answer cost behind its details button, and no button when the turn left no record (S63-87)", () => {
+    const usage = { model: "tranibor-standard", provider_model: "claude-sonnet", input_tokens: 32913, output_tokens: 896, tool_calls: 4, cost_usd: 0.11, duration_s: 18.4 };
+    const costed = { ...said, messages: [said.messages[0], { ...said.messages[1], usage }] };
+    const { unmount } = wrap(<AskThread id="c1" conversation={costed as never} />);
+    fireEvent.click(screen.getByRole("button", { name: "Details of this answer" }));
+    const details = screen.getByTestId("answer-details");
+    expect(details).toHaveTextContent("claude-sonnet");
+    expect(details).toHaveTextContent("32,913");
+    expect(details).toHaveTextContent("896");
+    expect(details).toHaveTextContent("Tools called4");
+    expect(details).toHaveTextContent("$0.11");
+    expect(details).toHaveTextContent("18.4 s");
+    unmount();
+    wrap(<AskThread id="c1" conversation={said as never} />);
+    expect(screen.queryByRole("button", { name: "Details of this answer" })).not.toBeInTheDocument();
+  });
+
+  it("says an answer's details in French when the locale is French (S63-87)", () => {
+    window.localStorage.setItem(LOCALE_KEY, "fr");
+    try {
+      const usage = { model: "tranibor-standard", provider_model: null, input_tokens: 1200, output_tokens: 30, tool_calls: 1, cost_usd: null, duration_s: null };
+      const costed = { ...said, messages: [said.messages[0], { ...said.messages[1], usage }] };
+      wrap(<AskThread id="c1" conversation={costed as never} />);
+      fireEvent.click(screen.getByRole("button", { name: "Détails de cette réponse" })); // lang: fr-ok
+      const details = screen.getByTestId("answer-details");
+      expect(details).toHaveTextContent("tranibor-standard");
+      expect(details).toHaveTextContent("Jetons en entrée");
+      expect(details).toHaveTextContent("inconnu");
+    } finally {
+      window.localStorage.removeItem(LOCALE_KEY);
+    }
+  });
+
   it("retries the last answer by replacing the last exchange, and hides the replaced one meanwhile", async () => {
     let finish: () => void = () => undefined;
     mocks.streamTurn.mockImplementation(async () => {

@@ -1047,7 +1047,7 @@ export function Wordmark({
       ) : tile ? (
         <span
           data-testid="wordmark-tile"
-          className="grid size-[26px] shrink-0 place-items-center rounded-[8px] bg-accent text-accent-ink"
+          className="grid size-[26px] shrink-0 place-items-center rounded-tile bg-accent text-accent-ink"
         >
           <svg
             aria-hidden
@@ -1092,7 +1092,7 @@ export function Wordmark({
       {/* An organisation chooses its own name (up to 40 characters): a long one is cut, and the title says it whole. */}
       <span
         className={cn(
-          "max-w-[14rem] truncate text-[15px] font-semibold tracking-tight",
+          "min-w-0 max-w-[14rem] truncate text-[15px] font-semibold tracking-tight",
           compact && "sr-only",
         )}
         title={theme.product_name}

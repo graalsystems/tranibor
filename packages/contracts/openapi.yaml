@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tranibor API
-  version: 0.30.3
+  version: 0.30.4
   description: |
     The Tranibor platform API. The console and the CLI use this API and nothing else.
     Auth: an OIDC session (cookie) or `Authorization: Bearer <api_token>`.
@@ -6046,6 +6046,22 @@ paths:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AssistantReadiness" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/assistants/{slug}/made-of:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: slug, in: path, required: true, schema: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,62}$" } }
+    get:
+      tags: [agents]
+      operationId: getAssistantMadeOf
+      description: >-
+        What the installation is made of, and where each part is changed (S63-88): its plugin and version, the agent
+        its conversations run with the version and model resolved in the caller's own space (where their
+        conversations run), the budget caps and conversation limits in force, and the guardrails of that space. For
+        the organisation administrator and the installation's owner groups.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AssistantMadeOf" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /orgs/{org}/assistants/{slug}/webhook-secret:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -9664,6 +9680,7 @@ components:
         output_text: { type: string, default: "" }
         usage: { $ref: "#/components/schemas/AgentResponseUsage" }
         error: { oneOf: [{ $ref: "#/components/schemas/AgentResponseError" }, { type: "null" }] }
+        model: { type: [string, "null"], description: "S63-87: the model the conversation called for this answer; null outside a conversation's turn." }
         memory_updated: { type: array, items: { type: string }, description: "The memory spaces the turn wrote or proposed in (a conversation with an assistant)." }
         citations:
           type: array
@@ -9830,6 +9847,18 @@ components:
         response: { type: [integer, "null"], description: "S63-54: the 1-based position of this answer among all the answers of the conversation, the `response` a thumb names (a replaced turn keeps its number)." }
         reach: { oneOf: [{ $ref: "#/components/schemas/AgentReach" }, { type: "null" }], description: "S63-54: what that turn read, counted by the server, for the line `Searched: 3 projects, 5 bases`; null when unknown." }
         decisions: { type: array, items: { $ref: "#/components/schemas/AgentDecision" }, description: "S63-64: the requests this answer left a draft for; the console shows each under the decision bar." }
+        usage: { oneOf: [{ $ref: "#/components/schemas/AgentTurnUsage" }, { type: "null" }], description: "S63-87: what the turn that gave this answer cost (model, tokens, tool calls, money, time), from its `turn.usage` row; null on a question, or when the turn did not settle." }
+    AgentTurnUsage:
+      type: object
+      description: "What one answer cost (S63-87): numbers and labels only, journaled when the turn settles."
+      properties:
+        model: { type: [string, "null"], description: "The model the conversation calls (its profile or alias, as the gateway knows it)." }
+        provider_model: { type: [string, "null"], description: "The provider's model the gateway reported for the turn, when it said one." }
+        input_tokens: { type: integer, default: 0 }
+        output_tokens: { type: integer, default: 0 }
+        tool_calls: { type: integer, default: 0 }
+        cost_usd: { type: [number, "null"], description: "The turn's spend as the gateway booked it; null when it could not be read back." }
+        duration_s: { type: [number, "null"], description: "From the turn's start to its settlement, in seconds." }
     AgentDecision:
       type: object
       required: [work_item, request]
@@ -13587,6 +13616,29 @@ components:
           type: array
           description: The scopes this assistant is the organisation's default for (ADR 0230).
           items: { type: string, enum: [organisation, project, work_item] }
+        can_manage: { type: boolean, description: "the caller administers the organisation's assistants or is in the installation's owner groups (S63-88)" }
+    AssistantMadeOfAgent:
+      type: object
+      required: [slug]
+      description: The agent an installation's conversations run (S63-88); the plugin ships it, so it changes with a new plugin version.
+      properties:
+        slug: { type: string }
+        version: { type: [integer, "null"], description: "the version a conversation of the caller loads now" }
+        model: { oneOf: [{ $ref: "#/components/schemas/AgentAccessModel" }, { type: "null" }] }
+        run_budget_usd: { type: [number, "null"], description: "the ceiling of one turn (`spec.budget.run_usd`)" }
+        refused: { type: [string, "null"], description: "why the version could not be resolved" }
+    AssistantMadeOf:
+      type: object
+      required: [plugin, plugin_version]
+      description: What an installed assistant is made of, and where each part is changed (S63-88).
+      properties:
+        plugin: { type: string }
+        plugin_version: { type: string }
+        agent: { oneOf: [{ $ref: "#/components/schemas/AssistantMadeOfAgent" }, { type: "null" }] }
+        caps: { type: object, additionalProperties: { type: number }, description: "the budget caps in force: the manifest's `policy.budget`, then the installation's overrides" }
+        conversation: { type: object, additionalProperties: { type: integer }, description: "the conversation limits in force: `max_turns`, `retention_days`, `idle_close_minutes`" }
+        space: { type: [string, "null"], description: "the caller's own space, where the model and guardrails were read; null while they have none" }
+        guardrails: { oneOf: [{ $ref: "#/components/schemas/AgentGuardrails" }, { type: "null" }] }
     EmbedToken:
       type: object
       required: [token, expires_in]
@@ -13613,6 +13665,27 @@ components:
         identity: { type: string, enum: [service, user_exchange, user_consent] }
         access: { type: string }
         required: { type: boolean }
+        description: { type: [string, "null"], description: "what the need reads or writes, in the manifest's words (S63-88)" }
+        operations: { type: array, items: { $ref: "#/components/schemas/AssistantNeedOperation" } }
+        connector: { oneOf: [{ $ref: "#/components/schemas/AssistantNeedConnector" }, { type: "null" }], description: "the connector the installation bound the need to; null while unbound or outside an installation" }
+        bound: { type: [boolean, "null"], description: "whether the installation bound it; null outside an installation" }
+    AssistantNeedOperation:
+      type: object
+      required: [name, access]
+      properties:
+        name: { type: string }
+        access: { type: string }
+        available: { type: [boolean, "null"], description: "false while the bound connector does not serve it or the organisation keeps it `forbidden`; null outside an installation" }
+    AssistantNeedConnector:
+      type: object
+      required: [name, type, enabled, reachable, link]
+      description: The connector an installed need is bound to, as its user may see it (S63-88).
+      properties:
+        name: { type: string }
+        type: { type: string }
+        enabled: { type: boolean, description: "the binding is switched on" }
+        reachable: { type: boolean, description: "the person's conversations can reach it: it serves every project, or it is turned on for the person's own space" }
+        link: { type: boolean, description: "the person may open the connector's page" }
     AssistantKnowledgeNeed:
       type: object
       required: [name, description, required]

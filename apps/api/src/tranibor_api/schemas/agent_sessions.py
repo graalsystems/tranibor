@@ -57,6 +57,23 @@ class AgentResponseUsage(Dto):
     tool_calls: int = 0
 
 
+class AgentTurnUsage(Dto):
+    """What one answer cost (S63-87): the model, the tokens, the tool calls, the money and the time of the
+    turn that gave it, journaled as numbers and labels only (`turn.usage`)."""
+
+    #: The model the conversation calls (its profile or alias, as the gateway knows it).
+    model: str | None = None
+    #: The provider's model the gateway reported for the turn, when it said one.
+    provider_model: str | None = None
+    input_tokens: int = 0
+    output_tokens: int = 0
+    tool_calls: int = 0
+    #: The turn's spend as the gateway booked it; null when it could not be read back.
+    cost_usd: float | None = None
+    #: From the turn's start to its settlement, in seconds.
+    duration_s: float | None = None
+
+
 class AgentCitation(BaseModel):
     """A passage or document a knowledge tool returned in the turn (ADR 0139 §3)."""
 
@@ -142,6 +159,8 @@ class AgentResponse(Dto):
     output_text: str = ""
     usage: AgentResponseUsage = Field(default_factory=AgentResponseUsage)
     error: AgentResponseError | None = None
+    #: The model the conversation called for this answer (S63-87); null outside a conversation's turn.
+    model: str | None = None
     #: The memory spaces the turn wrote or proposed in (a conversation with an assistant).
     memory_updated: list[str] = Field(default_factory=list)
     #: What the MCP door's answer carries for the same turn (S67-08, ADR 0154 §4, G1): read from the turn's
@@ -262,6 +281,9 @@ class ConversationMessage(Dto):
     reach: AgentReach | None = None
     #: The requests this answer left a draft for (S63-64): the console shows each under the decision bar.
     decisions: list[AgentDecision] = Field(default_factory=list)
+    #: What the turn that gave this answer cost (S63-87): model, tokens, tool calls, money, time; from its
+    #: `turn.usage` row, on an answer only; null when the turn did not settle or predates it.
+    usage: AgentTurnUsage | None = None
 
 
 class Conversation(ConversationSummary):
