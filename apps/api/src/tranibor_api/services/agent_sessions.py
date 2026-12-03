@@ -657,7 +657,7 @@ async def respond(  # noqa: PLR0913 - the turn's terms, one by one
     identities = await identities_of(session, record, spec)
 
     # S63-52: a conversation shows its work (steps, numbered sources, proposals) and journals it as labels.
-    observer = observing(record, session, extras, emit, wants)
+    observer = observing(record, session, extras, emit, wants, connector_tools=tools)
 
     dispatch = _dispatcher(session, record, project, tools, extras, identities)
 

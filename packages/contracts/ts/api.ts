@@ -1850,6 +1850,8 @@ export type AgentResponse = {
   output_text?: string;
   usage?: AgentResponseUsage;
   error?: AgentResponseError | null;
+  /** S63-87: the model the conversation called for this answer; null outside a conversation's turn. */
+  model?: string | null;
   /** The memory spaces the turn wrote or proposed in (a conversation with an assistant). */
   memory_updated?: Array<string>;
   /** What the turn's knowledge tools returned (ADR 0154 §4, G1): the same list the MCP door's answer carries for the same turn. Empty outside a conversation with an assistant. */
@@ -2022,6 +2024,23 @@ export type ConversationMessage = {
   decisions?: Array<AgentDecision>;
   /** S63-93: the discussion's images this message of the person attached (ids of `GET .../files`; `.../files/{id}/content` serves each). */
   images?: Array<string>;
+  /** S63-87: what the turn that gave this answer cost (model, tokens, tool calls, money, time), from its `turn.usage` row; null on a question, or when the turn did not settle. */
+  usage?: AgentTurnUsage | null;
+};
+
+/** What one answer cost (S63-87): numbers and labels only, journaled when the turn settles. */
+export type AgentTurnUsage = {
+  /** The model the conversation calls (its profile or alias, as the gateway knows it). */
+  model?: string | null;
+  /** The provider's model the gateway reported for the turn, when it said one. */
+  provider_model?: string | null;
+  input_tokens?: number;
+  output_tokens?: number;
+  tool_calls?: number;
+  /** The turn's spend as the gateway booked it; null when it could not be read back. */
+  cost_usd?: number | null;
+  /** From the turn's start to its settlement, in seconds. */
+  duration_s?: number | null;
 };
 
 /** A request the assistant left a draft for in a turn (S63-64): ids only. */
@@ -5771,6 +5790,38 @@ export type MyAssistant = {
   needs?: Array<AssistantNeed>;
   /** The scopes this assistant is the organisation's default for (ADR 0230). */
   default_for?: Array<"organisation" | "project" | "work_item">;
+  /** the caller administers the organisation's assistants or is in the installation's owner groups (S63-88) */
+  can_manage?: boolean;
+};
+
+/** The agent an installation's conversations run (S63-88); the plugin ships it, so it changes with a new plugin version. */
+export type AssistantMadeOfAgent = {
+  slug: string;
+  /** the version a conversation of the caller loads now */
+  version?: number | null;
+  model?: AgentAccessModel | null;
+  /** the ceiling of one turn (`spec.budget.run_usd`) */
+  run_budget_usd?: number | null;
+  /** why the version could not be resolved */
+  refused?: string | null;
+};
+
+/** What an installed assistant is made of, and where each part is changed (S63-88). */
+export type AssistantMadeOf = {
+  plugin: string;
+  plugin_version: string;
+  agent?: AssistantMadeOfAgent | null;
+  /** the budget caps in force: the manifest's `policy.budget`, then the installation's overrides */
+  caps?: {
+    [key: string]: number;
+  };
+  /** the conversation limits in force: `max_turns`, `retention_days`, `idle_close_minutes` */
+  conversation?: {
+    [key: string]: number;
+  };
+  /** the caller's own space, where the model and guardrails were read; null while they have none */
+  space?: string | null;
+  guardrails?: AgentGuardrails | null;
 };
 
 export type EmbedToken = {
@@ -5794,6 +5845,32 @@ export type AssistantNeed = {
   identity: "service" | "user_exchange" | "user_consent";
   access: string;
   required: boolean;
+  /** what the need reads or writes, in the manifest's words (S63-88) */
+  description?: string | null;
+  operations?: Array<AssistantNeedOperation>;
+  /** the connector the installation bound the need to; null while unbound or outside an installation */
+  connector?: AssistantNeedConnector | null;
+  /** whether the installation bound it; null outside an installation */
+  bound?: boolean | null;
+};
+
+export type AssistantNeedOperation = {
+  name: string;
+  access: string;
+  /** false while the bound connector does not serve it or the organisation keeps it `forbidden`; null outside an installation */
+  available?: boolean | null;
+};
+
+/** The connector an installed need is bound to, as its user may see it (S63-88). */
+export type AssistantNeedConnector = {
+  name: string;
+  type: string;
+  /** the binding is switched on */
+  enabled: boolean;
+  /** the person's conversations can reach it: it serves every project, or it is turned on for the person's own space */
+  reachable: boolean;
+  /** the person may open the connector's page */
+  link: boolean;
 };
 
 export type AssistantKnowledgeNeed = {
@@ -7886,6 +7963,7 @@ export interface Operations {
   getAssistantDefaults: { method: "GET"; path: "/orgs/{org}/assistant-defaults"; body: never; response: AssistantDefaults };
   getAssistantEmbed: { method: "GET"; path: "/public/assistants/{org}/{slug}/embed"; body: never; response: AssistantEmbed };
   getAssistantInstallationMemory: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/memory/{space}"; body: never; response: MemorySpace };
+  getAssistantMadeOf: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/made-of"; body: never; response: AssistantMadeOf };
   getAssistantReadiness: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/readiness"; body: never; response: AssistantReadiness };
   getDeviceRequest: { method: "GET"; path: "/auth/device/requests/{user_code}"; body: never; response: DeviceRequest };
   getGitHubAppStatus: { method: "GET"; path: "/orgs/{org}/github"; body: never; response: GitHubAppStatus };

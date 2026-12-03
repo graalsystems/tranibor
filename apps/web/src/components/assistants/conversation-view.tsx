@@ -2,18 +2,20 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { MemoryProposals } from "@/components/assistants/assistant-memory";
 import { AskThread } from "@/components/ask/ask-thread";
 import { ProposalCard, ProposalReceipt } from "@/components/ask/proposal-card";
-import { OrgPageHeader } from "@/components/org-page-header";
-import { Card, ReadState, buttonClasses } from "@/components/ui";
+import { Card, ReadState } from "@/components/ui";
 import { assistantsApi } from "@/lib/assistants-api";
 import { useMessages } from "@/lib/i18n";
 
 /**
  * A conversation: the discussion (`AskThread`), the changes waiting for the person's decision
  * and what the assistant proposes to remember. `assistant` (`org/slug`) tells which memory to show.
+ * S63-91: a slim head (the title; on a small screen, the way back to the list) over the reading column, and the
+ * proposals at the end of the thread, above the box, rather than under it.
  */
 export function ConversationView({ id, assistant }: { id: string; assistant?: string }) {
   const { t } = useMessages();
@@ -29,44 +31,55 @@ export function ConversationView({ id, assistant }: { id: string; assistant?: st
   const waiting = (actions.data?.items ?? []).filter((a) => a.status === "proposed");
   const done = (actions.data?.items ?? []).filter((a) => a.status === "executed" && a.receipt);
   return (
-    <div className="space-y-6">
-      <OrgPageHeader
-        title={conversation.data?.title ?? t("ask.conversation")}
-        eyebrow={t("ask.title")}
-        actions={
-          <Link href="/ask" className={buttonClasses("secondary")}>
-            {t("ask.allConversations")}
-          </Link>
+    <div className="flex min-h-full flex-col">
+      <header className="mx-auto mb-4 flex w-full max-w-3xl items-center gap-1">
+        <Link
+          href="/ask"
+          aria-label={t("ask.allConversations")}
+          title={t("ask.allConversations")}
+          className="-ml-2 inline-flex size-8 items-center justify-center rounded text-ink-muted hover:bg-surface-muted hover:text-ink lg:hidden"
+        >
+          <ArrowLeft size={16} aria-hidden />
+        </Link>
+        <h1 className="min-w-0 flex-1 truncate text-base font-semibold text-ink">{conversation.data?.title ?? t("ask.conversation")}</h1>
+      </header>
+      <ReadState lecture={conversation} quoi={t("ask.thisConversation")} />
+      <AskThread
+        id={id}
+        conversation={conversation.data}
+        after={
+          waiting.length + done.length > 0 || known ? (
+            <div className="space-y-4 pb-6">
+              {waiting.map((a) => (
+                <ProposalCard
+                  key={a.id}
+                  action={a}
+                  onConfirm={async (edits) => {
+                    await assistantsApi.confirmAction(id, a.id, edits);
+                    await actions.refetch();
+                  }}
+                  onCancel={async (reason) => {
+                    await assistantsApi.refuseAction(id, a.id, reason);
+                    await actions.refetch();
+                  }}
+                />
+              ))}
+              {done.length > 0 && (
+                <Card padding="sm" title={t("proposal.doneHeading")}>
+                  <ul className="space-y-1 text-sm">
+                    {done.map((a) => (
+                      <li key={a.id}>
+                        <ProposalReceipt action={a} />
+                      </li>
+                    ))}
+                  </ul>
+                </Card>
+              )}
+              {known && <MemoryProposals org={known.org} slug={known.slug} spaces={(known.memory_spaces ?? []).map((s) => s.name)} />}
+            </div>
+          ) : undefined
         }
       />
-      <ReadState lecture={conversation} quoi={t("ask.thisConversation")} />
-      <AskThread id={id} conversation={conversation.data} />
-      {waiting.map((a) => (
-        <ProposalCard
-          key={a.id}
-          action={a}
-          onConfirm={async (edits) => {
-            await assistantsApi.confirmAction(id, a.id, edits);
-            await actions.refetch();
-          }}
-          onCancel={async (reason) => {
-            await assistantsApi.refuseAction(id, a.id, reason);
-            await actions.refetch();
-          }}
-        />
-      ))}
-      {done.length > 0 && (
-        <Card padding="sm" title={t("proposal.doneHeading")}>
-          <ul className="space-y-1 text-sm">
-            {done.map((a) => (
-              <li key={a.id}>
-                <ProposalReceipt action={a} />
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
-      {known && <MemoryProposals org={known.org} slug={known.slug} spaces={(known.memory_spaces ?? []).map((s) => s.name)} />}
     </div>
   );
 }

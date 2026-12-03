@@ -1,24 +1,44 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { Button, Textarea } from "@/components/ui";
+import { ArrowUp, FileText, Loader2, Paperclip, Square, X } from "lucide-react";
+import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { Textarea } from "@/components/ui";
 import { DISCUSSION_ACCEPT, type FileChip } from "@/lib/discussion-files";
+import { cn } from "@/lib/cn";
 import { useMessages } from "@/lib/i18n";
+import { Tip } from "./tip";
 import { useComposerFiles, type TicketTarget } from "./use-composer-files";
 
-/** The tallest the box grows before it scrolls inside, in pixels. */
-export const COMPOSER_MAX_PX = 240;
+/** The share of the window the box may take before it scrolls inside (S63-91: about 40 %). */
+export const COMPOSER_MAX_SHARE = 0.4;
+/** The least it may grow to, for a short window. */
+export const COMPOSER_MIN_MAX_PX = 160;
 
-function carriesFiles(data: DataTransfer | null): boolean {
+/** The tallest the box grows before it scrolls inside, in pixels, for the current window. */
+export function composerMaxPx(): number {
+  const view = typeof window === "undefined" ? 0 : window.innerHeight;
+  return Math.max(COMPOSER_MIN_MAX_PX, Math.round(view * COMPOSER_MAX_SHARE));
+}
+
+export function carriesFiles(data: DataTransfer | null): boolean {
   return !!data && Array.from(data.types ?? []).includes("Files");
 }
 
+/** What a page around the composer may ask of it: take files dropped or pasted elsewhere on the thread. */
+export interface ComposerHandle {
+  addFiles: (files: File[]) => void;
+  focus: () => void;
+}
+
 /**
- * The box a person writes in. Enter sends, Shift+Enter starts a new line (and Enter while an input method is
- * composing, or on an empty box, does nothing). The box grows with what is written, up to `COMPOSER_MAX_PX`,
- * and `sticky` keeps it at the bottom of the scrolling area. While a turn runs the box stays editable but Send
- * becomes Stop.
+ * The box a person writes in (S63-91): one rounded box with the text, the attached files as chips, a paperclip,
+ * the discussion's own controls (`tools`: the effort chip, and a slot for more) and a round Send button. Enter
+ * sends, Shift+Enter starts a new line (and Enter while an input method is composing, or on an empty box, does
+ * nothing); the hint is the Send button's tooltip and the box's description for a screen reader. The box grows
+ * with what is written up to about 40 % of the window (`composerMaxPx`), then scrolls inside. `sticky` keeps it
+ * at the bottom of the scrolling area, over a fade. While a turn runs the box stays editable but Send becomes
+ * Stop. A page passes `ref` to hand it files dropped or pasted anywhere on the thread.
  */
 export function Composer({
   onSend,
@@ -31,6 +51,10 @@ export function Composer({
   onCancel,
   hint = true,
   sticky = false,
+  placeholder,
+  tools,
+  above,
+  ref,
 }: {
   /** `options.files`: the ids of the discussion's files the message is about (S63-70). */
   onSend: (text: string, options?: { files: string[] }) => void;
@@ -44,6 +68,13 @@ export function Composer({
   onCancel?: () => void;
   hint?: boolean;
   sticky?: boolean;
+  /** Replaces the usual placeholder. */
+  placeholder?: string;
+  /** Controls set in the box's bottom row, after the paperclip: the effort chip, a model chip. */
+  tools?: ReactNode;
+  /** Shown just above the box, inside the sticky area: what waits for the person, the jump to the end. */
+  above?: ReactNode;
+  ref?: Ref<ComposerHandle>;
 }) {
   const { t } = useMessages();
   const [text, setText] = useState(initial);
@@ -59,10 +90,11 @@ export function Composer({
   useLayoutEffect(() => {
     const el = field.current;
     if (!el) return;
+    const max = composerMaxPx();
     el.style.height = "auto";
     const wanted = el.scrollHeight;
-    if (wanted > 0) el.style.height = `${Math.min(wanted, COMPOSER_MAX_PX)}px`;
-    el.style.overflowY = wanted > COMPOSER_MAX_PX ? "auto" : "hidden";
+    if (wanted > 0) el.style.height = `${Math.min(wanted, max)}px`;
+    el.style.overflowY = wanted > max ? "auto" : "hidden";
   }, [text]);
 
   const attached = useComposerFiles(files?.conversation ?? null, files?.ticket ?? null);
@@ -78,15 +110,19 @@ export function Composer({
     } else onSend(value);
   }
 
-  function dropped(list: FileList | null) {
+  function dropped(list: FileList | File[] | null) {
     if (files && list && list.length > 0) attached.add(Array.from(list));
   }
 
+  useImperativeHandle(ref, () => ({ addFiles: (given) => dropped(given), focus: () => field.current?.focus() }));
+
+  const empty = !text.trim();
+  const send = attached.waiting ? t("ask.fileWait") : (sendLabel ?? t("ask.send"));
   return (
-    // Dropping is a pointer shortcut; the "Attach files" button is the keyboard path.
+    // Dropping is a pointer shortcut; the paperclip is the keyboard path.
     // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <form
-      className={`${sticky ? "sticky bottom-0 space-y-2 bg-surface pb-2 pt-2" : "space-y-2"}${dragging ? " rounded-control outline-dashed outline-2 outline-line" : ""}`}
+      className={cn(sticky ? "sticky bottom-0 z-10 space-y-2 bg-gradient-to-t from-surface from-70% to-transparent pt-6 pb-3" : "space-y-2")}
       data-testid="composer"
       onDragOver={
         files
@@ -113,43 +149,127 @@ export function Composer({
         submit();
       }}
     >
-      <Textarea
-        aria-label={t("ask.composerLabel")}
-        aria-describedby={hint ? hintId : undefined}
-        placeholder={t("ask.placeholder")}
-        value={text}
-        ref={field}
-        onChange={(event) => setText(event.target.value)}
-        onPaste={
-          files
-            ? (event) => {
-                if (event.clipboardData.files.length > 0 && !event.clipboardData.getData("text/plain")) {
-                  event.preventDefault();
-                  dropped(event.clipboardData.files);
+      {above}
+      <div
+        className={cn(
+          "rounded-[1.25rem] border bg-raised shadow-raised transition-colors duration-150",
+          dragging ? "border-dashed border-accent bg-accent-soft" : "border-line-strong focus-within:border-ink-subtle",
+        )}
+      >
+        {files && <FileChips chips={attached.chips} onRemove={attached.remove} />}
+        <Textarea
+          aria-label={t("ask.composerLabel")}
+          aria-describedby={hint ? hintId : undefined}
+          placeholder={placeholder ?? t("ask.placeholder")}
+          value={text}
+          ref={field}
+          rows={1}
+          // The console's field, made borderless inside the box: the box carries the border and the focus.
+          className="block min-h-0 resize-none rounded-none border-0 bg-transparent px-4 pt-3.5 pb-1.5 text-[15px] leading-6 placeholder:text-ink-placeholder hover:border-0 focus:border-0 pointer-coarse:min-h-0"
+          onChange={(event) => setText(event.target.value)}
+          onPaste={
+            files
+              ? (event) => {
+                  if (event.clipboardData.files.length > 0 && !event.clipboardData.getData("text/plain")) {
+                    event.preventDefault();
+                    dropped(event.clipboardData.files);
+                  }
                 }
-              }
-            : undefined
-        }
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-            event.preventDefault();
-            submit();
+              : undefined
           }
-        }}
-      />
-      {dragging && files && (
-        <p className="text-xs text-ink" role="status">
-          {t("ask.dropHere")}
-        </p>
-      )}
-      {files && <FileChips chips={attached.chips} onRemove={attached.remove} />}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              submit();
+            }
+          }}
+        />
+        {hint && (
+          <span id={hintId} className="sr-only">
+            {t("ask.hint")}
+            {files ? ` ${t("ask.attachHint")}` : ""}
+          </span>
+        )}
+        <div className="flex items-center gap-1 px-2 pb-2">
+          {files && (
+            <>
+              <input
+                ref={picker}
+                type="file"
+                multiple
+                hidden
+                accept={DISCUSSION_ACCEPT}
+                data-testid="composer-file-input"
+                onChange={(event) => {
+                  const chosen = event.target.files;
+                  dropped(chosen);
+                  event.target.value = "";
+                }}
+              />
+              <Tip label={t("ask.attachHint")} align="start">
+                <button
+                  type="button"
+                  aria-label={t("ask.attach")}
+                  onClick={() => picker.current?.click()}
+                  className="inline-flex size-8 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink pointer-coarse:size-10"
+                >
+                  <Paperclip size={17} aria-hidden />
+                </button>
+              </Tip>
+            </>
+          )}
+          {tools}
+          {dragging && files && (
+            <span className="truncate px-1 text-xs text-accent-strong" role="status">
+              {t("ask.dropHere")}
+            </span>
+          )}
+          <span className="flex-1" />
+          {onCancel && !busy && (
+            <button
+              type="button"
+              onClick={onCancel}
+              className="h-8 rounded-pill px-3 text-xs font-medium text-ink-muted hover:bg-surface-muted hover:text-ink pointer-coarse:h-10"
+            >
+              {t("ask.editCancel")}
+            </button>
+          )}
+          {busy ? (
+            <Tip label={t("ask.stop")} align="end">
+              <button
+                type="button"
+                aria-label={t("ask.stop")}
+                onClick={onStop}
+                className="inline-flex size-8 items-center justify-center rounded-full bg-inverse text-inverse-ink transition-colors hover:bg-inverse-hover pointer-coarse:size-10"
+              >
+                <Square size={12} fill="currentColor" aria-hidden />
+              </button>
+            </Tip>
+          ) : (
+            <Tip label={hint ? `${send} · ${t("ask.hint")}` : send} align="end">
+              <button
+                type="submit"
+                aria-label={send}
+                disabled={empty || attached.waiting}
+                className={cn(
+                  "inline-flex size-8 items-center justify-center rounded-full transition-colors pointer-coarse:size-10",
+                  "bg-inverse text-inverse-ink hover:bg-inverse-hover",
+                  "disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-ink-subtle",
+                )}
+              >
+                {attached.waiting ? <Loader2 size={15} className="motion-safe:animate-spin" aria-hidden /> : <ArrowUp size={17} aria-hidden />}
+              </button>
+            </Tip>
+          )}
+        </div>
+      </div>
       {attached.notes.map((note) => (
-        <p key={note} className="text-xs text-danger" role="alert">
+        <p key={note} className="px-3 text-xs text-danger" role="alert">
           {note}
         </p>
       ))}
       {files && ticket && attached.chips.length > 0 && (
-        <label className="flex items-start gap-2 text-xs">
+        <label className="flex items-start gap-2 px-3 text-xs">
           <input type="checkbox" checked={attached.alsoAdd} onChange={(event) => attached.setAlsoAdd(event.target.checked)} />
           <span>
             {t("ask.alsoAdd", { ticket: ticket.label })}
@@ -157,46 +277,6 @@ export function Composer({
           </span>
         </label>
       )}
-      {hint && (
-        <p id={hintId} className="text-xs text-ink-muted">
-          {t("ask.hint")}
-          {files ? ` ${t("ask.attachHint")}` : ""}
-        </p>
-      )}
-      <div className="flex gap-2">
-        {files && (
-          <>
-            <input
-              ref={picker}
-              type="file"
-              multiple
-              hidden
-              accept={DISCUSSION_ACCEPT}
-              data-testid="composer-file-input"
-              onChange={(event) => {
-                const chosen = event.target.files;
-                dropped(chosen);
-                event.target.value = "";
-              }}
-            />
-            <Button type="button" onClick={() => picker.current?.click()}>
-              {t("ask.attach")}
-            </Button>
-          </>
-        )}
-        {busy ? (
-          <Button tone="default" onClick={onStop}>
-            {t("ask.stop")}
-          </Button>
-        ) : (
-          <Button type="submit" tone="primary" disabled={!text.trim() || attached.waiting}>
-            {attached.waiting ? t("ask.fileWait") : (sendLabel ?? t("ask.send"))}
-          </Button>
-        )}
-        {onCancel && !busy && (
-          <Button onClick={onCancel}>{t("ask.editCancel")}</Button>
-        )}
-      </div>
     </form>
   );
 }
@@ -208,30 +288,69 @@ const STATE_KEY = {
   failed: "ask.fileFailed",
 } as const;
 
-/** The files of the message being written, each with where it stands; a failed one says why. */
+/** A file's size in the units a person reads, in their language (`12 kB`, `12 ko`). */
+export function sizeOf(bytes: number, locale: string): string {
+  const [value, unit] = bytes < 1024 ? [bytes, "byte"] : bytes < 1024 * 1024 ? [bytes / 1024, "kilobyte"] : [bytes / (1024 * 1024), "megabyte"];
+  return new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "short", maximumFractionDigits: value < 10 ? 1 : 0 }).format(value);
+}
+
+/** The files of the message being written, each a chip with its name, size and where it stands; a failed one says why. */
 function FileChips({ chips, onRemove }: { chips: FileChip[]; onRemove: (chip: FileChip) => void }) {
-  const { t } = useMessages();
+  const { t, locale } = useMessages();
   if (chips.length === 0) return null;
+  const failures = chips.filter((chip) => chip.state === "failed" && chip.error);
   return (
+    <div className="space-y-1.5 px-3 pt-3">
     <ul className="flex flex-wrap gap-2" data-testid="composer-files">
-      {chips.map((chip) => (
-        <li key={chip.key} className="flex flex-wrap items-center gap-2 rounded-control border border-line px-2 py-1 text-xs" data-state={chip.state}>
-          <span className="break-all" data-verbatim>
-            {chip.file.name}
-          </span>
-          <span className={chip.state === "failed" ? "text-danger" : "text-ink-muted"}>
-            {t(STATE_KEY[chip.state])}
-          </span>
-          <button type="button" className="underline" aria-label={t("ask.fileRemove", { name: chip.file.name })} onClick={() => onRemove(chip)}>
-            ×
-          </button>
-          {chip.state === "failed" && chip.error && (
-            <span role="alert" className="basis-full text-danger" data-testid="composer-file-error">
-              {t(chip.error === "upload" ? "ask.fileFailedUpload" : "ask.fileFailedRead")}
+      {chips.map((chip) => {
+        const failed = chip.state === "failed";
+        const working = chip.state === "uploading" || chip.state === "reading";
+        return (
+          <li
+            key={chip.key}
+            className={cn(
+              "flex max-w-full items-center gap-2 rounded-md border py-1.5 pr-1 pl-2 text-xs",
+              failed ? "border-failed-line bg-failed-soft" : "border-line bg-surface",
+            )}
+            data-state={chip.state}
+          >
+            <span
+              className={cn(
+                "inline-flex size-7 shrink-0 items-center justify-center rounded",
+                failed ? "bg-failed text-surface" : "bg-surface-muted text-ink-muted",
+              )}
+            >
+              {working ? <Loader2 size={14} className="motion-safe:animate-spin" aria-hidden /> : <FileText size={14} aria-hidden />}
             </span>
-          )}
-        </li>
-      ))}
+            <span className="min-w-0">
+              <span className="block max-w-[14rem] truncate font-medium text-ink" data-verbatim title={chip.file.name}>
+                {chip.file.name}
+              </span>
+              <span className={cn("block", failed ? "text-failed-ink" : "text-ink-muted")}>
+                <span>{sizeOf(chip.file.size, locale)}</span>
+                {" · "}
+                <span>{t(STATE_KEY[chip.state])}</span>
+              </span>
+            </span>
+            <button
+              type="button"
+              className="inline-flex size-6 shrink-0 items-center justify-center rounded text-ink-muted hover:bg-surface-muted hover:text-ink"
+              aria-label={t("ask.fileRemove", { name: chip.file.name })}
+              onClick={() => onRemove(chip)}
+            >
+              <X size={13} aria-hidden />
+            </button>
+          </li>
+        );
+      })}
     </ul>
+      {failures.map((chip) => (
+        <p key={chip.key} role="alert" className="text-xs text-failed-ink" data-testid="composer-file-error">
+          <span data-verbatim>{chip.file.name}</span>
+          {": "}
+          {t(chip.error === "upload" ? "ask.fileFailedUpload" : "ask.fileFailedRead")}
+        </p>
+      ))}
+    </div>
   );
 }
