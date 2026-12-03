@@ -14,19 +14,12 @@ import { useMessages } from "@/lib/i18n";
  * the person chose, read locally (`blob:`), never sent anywhere else.
  */
 
-/** A local preview of a `File`, released when the chip goes away. */
-export function useObjectUrl(file: File | null): string | null {
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    if (!file || typeof URL.createObjectURL !== "function") return;
-    const made = URL.createObjectURL(file);
-    setUrl(made);
-    return () => {
-      URL.revokeObjectURL(made);
-      setUrl(null);
-    };
-  }, [file]);
-  return url;
+/**
+ * A local preview of a file the person chose (`blob:`), made once when the chip is made and released when the chip
+ * is removed (`use-composer-files`): an effect would make it twice under React's strict mode.
+ */
+export function previewOf(file: File): string | undefined {
+  return file.type.startsWith("image/") && typeof URL.createObjectURL === "function" ? URL.createObjectURL(file) : undefined;
 }
 
 /** The enlarged image: a native modal `<dialog>` (focus kept inside, Escape closes, the page behind inert). */
@@ -64,7 +57,6 @@ export function ImageViewer({ src, name, onClose }: { src: string; name: string;
         </figcaption>
         <button
           type="button"
-          autoFocus
           onClick={onClose}
           aria-label={t("ask.imageClose")}
           className="absolute -right-3 -top-3 inline-flex size-8 items-center justify-center rounded-full bg-surface text-ink shadow-md ring-1 ring-line hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"

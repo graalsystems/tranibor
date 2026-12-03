@@ -161,7 +161,7 @@ export const en = {
   "ask.imageClose": "Close the image",
   "ask.imagesOfMessage": "{n} images attached",
   "ask.imageUnnamed": "Image",
-  "ask.imagesNeedVision": "The current model does not read images. Choose a model that does, or send the message without the image.",
+  "ask.imagesNeedVision": "The assistant cannot see images in this discussion. Send the message without the image.",
   "next.dead.title": "Stopped by an error",
   "next.dead.detail": "It will not move again until it is restarted.",
   "next.dead.detailIn":

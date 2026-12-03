@@ -4,9 +4,10 @@
 import { ArrowUp, FileText, Loader2, Paperclip, Square, X } from "lucide-react";
 import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { Textarea } from "@/components/ui";
-import { DISCUSSION_ACCEPT, type FileChip } from "@/lib/discussion-files";
+import { DISCUSSION_ACCEPT, isImageName, type FileChip } from "@/lib/discussion-files";
 import { cn } from "@/lib/cn";
 import { useMessages } from "@/lib/i18n";
+import { ImageThumb } from "./discussion-images";
 import { Tip } from "./tip";
 import { useComposerFiles, type TicketTarget } from "./use-composer-files";
 
@@ -57,7 +58,11 @@ export function Composer({
   ref,
 }: {
   /** `options.files`: the ids of the discussion's files the message is about (S63-70). */
-  onSend: (text: string, options?: { files: string[] }) => void;
+  /**
+   * `options.images`: those of the files that are images (S63-93), shown with the message on its way. A promise
+   * that resolves to false says the API refused the message before its turn started: the box gets it back.
+   */
+  onSend: (text: string, options?: { files: string[]; images: string[] }) => void | Promise<boolean | void>;
   /** Present: the box takes files (drop, paste, a button) for this discussion, and the ticket it may also copy them to. */
   files?: { conversation: string; ticket: TicketTarget | null };
   onStop?: () => void;
@@ -105,8 +110,14 @@ export function Composer({
     if (!value || busy || attached.waiting) return;
     setText("");
     if (files) {
-      onSend(value, { files: attached.readyIds });
+      const given = attached.chips.filter((c) => c.state === "ready");
+      const answer = onSend(value, { files: attached.readyIds, images: attached.readyImageIds });
       void attached.sent();
+      void Promise.resolve(answer).then((started) => {
+        if (started !== false) return;
+        setText((now) => now || value);
+        attached.restore(given);
+      });
     } else onSend(value);
   }
 
@@ -314,14 +325,18 @@ function FileChips({ chips, onRemove }: { chips: FileChip[]; onRemove: (chip: Fi
             )}
             data-state={chip.state}
           >
-            <span
-              className={cn(
-                "inline-flex size-7 shrink-0 items-center justify-center rounded",
-                failed ? "bg-failed text-surface" : "bg-surface-muted text-ink-muted",
-              )}
-            >
-              {working ? <Loader2 size={14} className="motion-safe:animate-spin" aria-hidden /> : <FileText size={14} aria-hidden />}
-            </span>
+            {isImageName(chip.file.name) && !failed ? (
+              <ChipThumb name={chip.file.name} preview={chip.preview ?? null} working={working} />
+            ) : (
+              <span
+                className={cn(
+                  "inline-flex size-7 shrink-0 items-center justify-center rounded",
+                  failed ? "bg-failed text-surface" : "bg-surface-muted text-ink-muted",
+                )}
+              >
+                {working ? <Loader2 size={14} className="motion-safe:animate-spin" aria-hidden /> : <FileText size={14} aria-hidden />}
+              </span>
+            )}
             <span className="min-w-0">
               <span className="block max-w-[14rem] truncate font-medium text-ink" data-verbatim title={chip.file.name}>
                 {chip.file.name}
@@ -352,5 +367,19 @@ function FileChips({ chips, onRemove }: { chips: FileChip[]; onRemove: (chip: Fi
         </p>
       ))}
     </div>
+  );
+}
+
+/** An image chip's preview (S63-93): the file the person chose, read locally; a click enlarges it. */
+function ChipThumb({ name, preview, working }: { name: string; preview: string | null; working: boolean }) {
+  return (
+    <span className="relative inline-flex shrink-0" data-testid="composer-image-preview">
+      <ImageThumb src={preview} name={name} size={40} />
+      {working && (
+        <span className="pointer-events-none absolute inset-0 inline-flex items-center justify-center rounded-lg bg-surface/60">
+          <Loader2 size={14} className="text-ink motion-safe:animate-spin" aria-hidden />
+        </span>
+      )}
+    </span>
   );
 }

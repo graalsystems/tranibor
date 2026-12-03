@@ -48,7 +48,8 @@ export function isImageName(name: string): boolean {
  * pasted and keeps the type the browser reported, so the API can recognise it.
  */
 export function namedPaste(file: File, now: Date = new Date()): File {
-  if (file.name && file.name !== "image.png" && isImageName(file.name)) return file;
+  if (!file.type.startsWith("image/")) return file;
+  if (file.name && file.name !== "image.png") return file; // its own name; the drop judges its type
   const extension = file.type === "image/jpeg" ? "jpg" : file.type === "image/webp" ? "webp" : file.type === "image/gif" ? "gif" : "png";
   const stamp = now.toISOString().slice(0, 19).replace(/[-:]/g, "").replace("T", "-");
   return new File([file], `pasted-${stamp}.${extension}`, { type: file.type || "image/png" });
@@ -66,6 +67,8 @@ export interface FileChip {
   id?: string;
   /** Why it failed, as a catalogue cause (the server's or an exception's own words are not shown). */
   error?: "upload" | "read";
+  /** An image's local preview (`blob:`), made with the chip and released when it is removed (S63-93). */
+  preview?: string;
 }
 
 /** A refusal at the drop: the catalogue key and its values, so the message is worded in the person's language. */

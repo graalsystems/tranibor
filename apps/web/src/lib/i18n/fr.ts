@@ -162,7 +162,7 @@ export const fr: Messages = {
   "ask.imageClose": "Fermer l'image", // lang: fr-ok
   "ask.imagesOfMessage": "{n} images jointes", // lang: fr-ok
   "ask.imageUnnamed": "Image",
-  "ask.imagesNeedVision": "Le modèle actuel ne lit pas les images. Choisissez un modèle qui les lit, ou envoyez le message sans l'image.", // lang: fr-ok
+  "ask.imagesNeedVision": "L'assistant ne peut pas voir les images dans cette discussion. Envoyez le message sans l'image.", // lang: fr-ok
   "next.dead.title": "Arrêté par une erreur", // lang: fr-ok
   "next.dead.detail": "Il ne bougera plus tant qu'il n'est pas relancé.", // lang: fr-ok
   "next.dead.detailIn":
