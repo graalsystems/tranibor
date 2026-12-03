@@ -100,7 +100,7 @@ async def installations(session: AsyncSession, org_id: str) -> list[AssistantIns
     return list(found.scalars())
 
 
-async def _bindings(
+async def bindings_of(
     session: AsyncSession, row: AssistantInstallation
 ) -> list[tuple[AssistantToolBinding, OrgConnector]]:
     found = await session.execute(
@@ -202,7 +202,7 @@ async def readiness_items(session: AsyncSession, row: AssistantInstallation) -> 
         )
         for key in _missing_config(document, row.config)
     ]
-    bound = {b.need: (b, c) for b, c in await _bindings(session, row)}
+    bound = {b.need: (b, c) for b, c in await bindings_of(session, row)}
     for tool in _tools(document):
         need = str(tool["need"])
         if need not in bound:
@@ -299,7 +299,7 @@ async def upgrade_bindings(
     tools = {str(t["need"]): t for t in _tools(document)}
     before = {str(t["need"]): t for t in _tools(previous or {})}
     changes: list[NeedChange] = []
-    bound = await _bindings(session, row)
+    bound = await bindings_of(session, row)
     for binding, connector in bound:
         tool = tools.get(binding.need)
         if tool is None:
@@ -447,7 +447,7 @@ async def to_dto(session: AsyncSession, row: AssistantInstallation) -> Assistant
             approval=b.approval,
             enabled=b.enabled,
         )
-        for b, c in await _bindings(session, row)
+        for b, c in await bindings_of(session, row)
     ]
     return Assistant(
         id=row.id,
@@ -583,7 +583,7 @@ async def update(
 async def uninstall(
     session: AsyncSession, org_id: str, row: AssistantInstallation, principal: Principal
 ) -> None:
-    for binding, _ in await _bindings(session, row):
+    for binding, _ in await bindings_of(session, row):
         await session.delete(binding)
     await session.flush()
     from ..secret_store import get_secret_store

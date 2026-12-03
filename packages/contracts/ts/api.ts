@@ -5786,6 +5786,38 @@ export type MyAssistant = {
   needs?: Array<AssistantNeed>;
   /** The scopes this assistant is the organisation's default for (ADR 0230). */
   default_for?: Array<"organisation" | "project" | "work_item">;
+  /** the caller administers the organisation's assistants or is in the installation's owner groups (S63-88) */
+  can_manage?: boolean;
+};
+
+/** The agent an installation's conversations run (S63-88); the plugin ships it, so it changes with a new plugin version. */
+export type AssistantMadeOfAgent = {
+  slug: string;
+  /** the version a conversation of the caller loads now */
+  version?: number | null;
+  model?: AgentAccessModel | null;
+  /** the ceiling of one turn (`spec.budget.run_usd`) */
+  run_budget_usd?: number | null;
+  /** why the version could not be resolved */
+  refused?: string | null;
+};
+
+/** What an installed assistant is made of, and where each part is changed (S63-88). */
+export type AssistantMadeOf = {
+  plugin: string;
+  plugin_version: string;
+  agent?: AssistantMadeOfAgent | null;
+  /** the budget caps in force: the manifest's `policy.budget`, then the installation's overrides */
+  caps?: {
+    [key: string]: number;
+  };
+  /** the conversation limits in force: `max_turns`, `retention_days`, `idle_close_minutes` */
+  conversation?: {
+    [key: string]: number;
+  };
+  /** the caller's own space, where the model and guardrails were read; null while they have none */
+  space?: string | null;
+  guardrails?: AgentGuardrails | null;
 };
 
 export type EmbedToken = {
@@ -5809,6 +5841,32 @@ export type AssistantNeed = {
   identity: "service" | "user_exchange" | "user_consent";
   access: string;
   required: boolean;
+  /** what the need reads or writes, in the manifest's words (S63-88) */
+  description?: string | null;
+  operations?: Array<AssistantNeedOperation>;
+  /** the connector the installation bound the need to; null while unbound or outside an installation */
+  connector?: AssistantNeedConnector | null;
+  /** whether the installation bound it; null outside an installation */
+  bound?: boolean | null;
+};
+
+export type AssistantNeedOperation = {
+  name: string;
+  access: string;
+  /** false while the bound connector does not serve it or the organisation keeps it `forbidden`; null outside an installation */
+  available?: boolean | null;
+};
+
+/** The connector an installed need is bound to, as its user may see it (S63-88). */
+export type AssistantNeedConnector = {
+  name: string;
+  type: string;
+  /** the binding is switched on */
+  enabled: boolean;
+  /** the person's conversations can reach it: it serves every project, or it is turned on for the person's own space */
+  reachable: boolean;
+  /** the person may open the connector's page */
+  link: boolean;
 };
 
 export type AssistantKnowledgeNeed = {
@@ -7901,6 +7959,7 @@ export interface Operations {
   getAssistantDefaults: { method: "GET"; path: "/orgs/{org}/assistant-defaults"; body: never; response: AssistantDefaults };
   getAssistantEmbed: { method: "GET"; path: "/public/assistants/{org}/{slug}/embed"; body: never; response: AssistantEmbed };
   getAssistantInstallationMemory: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/memory/{space}"; body: never; response: MemorySpace };
+  getAssistantMadeOf: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/made-of"; body: never; response: AssistantMadeOf };
   getAssistantReadiness: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/readiness"; body: never; response: AssistantReadiness };
   getDeviceRequest: { method: "GET"; path: "/auth/device/requests/{user_code}"; body: never; response: DeviceRequest };
   getGitHubAppStatus: { method: "GET"; path: "/orgs/{org}/github"; body: never; response: GitHubAppStatus };

@@ -401,6 +401,8 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "assistants.install.assistant",
   "assistants.install.plugin",
   "assistants.install.stable",
+  "assistants.madeOf.agent",
+  "assistants.madeOf.plugin",
   "assistants.mcp.licence",
   "assistants.panel.agents",
   "assistants.panel.client",
