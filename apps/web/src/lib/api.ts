@@ -48,7 +48,9 @@ import type {
   AgentCatalogueEntry,
   AgentCreate,
   AgentImportApply,
+  AgentImportItems,
   AgentImportPreview,
+  AgentImportResult,
   AgentImportSource,
   AgentDraft,
   AgentDraftRequest,
@@ -1037,6 +1039,9 @@ export const api = {
     request<AgentImportPreview>(`/orgs/${org}/agent-imports/preview`, { method: "POST", body: JSON.stringify(body) }),
   applyAgentImport: (org: string, body: AgentImportApply) =>
     request<Agent>(`/orgs/${org}/agent-imports/apply`, { method: "POST", body: JSON.stringify(body) }),
+  /** Several items of one preview, each through its own gate: what was created, what waits for whom, what was refused. */
+  applyAgentImportItems: (org: string, body: AgentImportItems) =>
+    request<AgentImportResult>(`/orgs/${org}/agent-imports/apply-items`, { method: "POST", body: JSON.stringify(body) }),
   previewSkillsFromGit: (org: string, body: SkillGitPreviewRequest) =>
     request<SkillGitPreview>(`/orgs/${org}/skills/import-git/preview`, { method: "POST", body: JSON.stringify(body) }),
   importSkillsFromGit: (org: string, body: SkillGitImport) =>
