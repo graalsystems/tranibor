@@ -65,7 +65,8 @@ function WaitingLine({ item, disabled, onPrepare }: { item: PendingItem; disable
         <span className="shrink-0 font-mono text-xs text-ink-muted" data-verbatim>
           {key}
         </span>
-        <span className="min-w-0 flex-1 truncate" data-testid="waiting-what">
+        {/* Never cut: the sentence keeps at least 14rem of a line and wraps; on a narrow screen the buttons go under it. */}
+        <span className="min-w-0 flex-[1_1_14rem] break-words" data-testid="waiting-what">
           {plain.key ? t(plain.key) : item.what}
         </span>
         {plain.detail && (

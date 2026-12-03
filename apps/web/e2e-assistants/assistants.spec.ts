@@ -141,3 +141,59 @@ test("an owner reveals a task's event door, reads the events journal and seals a
   await page.getByRole("button", { name: "Remove" }).last().click();
   await expect(page.getByText("Not configured")).toBeVisible();
 });
+
+test("Enter on an effort level chooses it and never sends the message being written (S63-91)", async ({ page, request }) => {
+  await page.goto("/ask/c1");
+  await page.waitForLoadState("networkidle"); // hydrated: a key before that is lost
+  const box = page.getByLabel("Message");
+  await box.fill("half-written draft");
+  await page.getByTestId("effort-chip").click();
+  // The levels sit inside the composer's <form>: in Chromium, Enter on a radio submits its form (implicit
+  // submission), which jsdom does not do. Only a real browser proves the draft stays.
+  await page.getByRole("radio", { name: "High" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("radio", { name: "High" }), "the levels close once one is chosen").toHaveCount(0);
+  await expect
+    .poll(async () => (await calls(request)).filter((c) => c.method === "PATCH" && c.path === "/me/conversations/c1").map((c) => c.body))
+    .toContainEqual({ effort: "high" });
+  await expect(box).toHaveValue("half-written draft");
+  const sent = (await calls(request)).filter((c) => c.path === "/me/conversations/c1/messages" && (c.body as { input?: string } | null)?.input === "half-written draft");
+  expect(sent, "the draft was sent").toHaveLength(0);
+});
+
+test("on a phone, each waiting request is a sentence that can be read whole (S63-91)", async ({ page }) => {
+  const BUDGET =
+    "the gateway refused the run's key: {'code': -32603, 'message': 'Internal error: Budget has been exceeded! Key=run-1 Current cost: 0.74'}";
+  const step = (id: string, key: string, what: string) => ({
+    kind: "human_step",
+    id,
+    what,
+    where: { work_item_id: `w-${id}`, work_item_key: key },
+    since: "2026-11-10T08:00:00Z",
+    decision: { method: "POST", path: `/work-items/w-${id}/decisions`, url: `/tickets/${key}` },
+  });
+  const items = [
+    step("r1", "REC-14", BUDGET),
+    step("r2", "REC-12", "Approve the release of version 1.2 to production for the three customers who asked for it"),
+    step("r3", "REC-9", "A step of the workflow waits for you"),
+  ];
+  await page.route("**/api/v1/me/pending**", (route) => route.fulfill({ json: { items } }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/ask/c1");
+  await page.getByRole("button", { name: "3 waiting for your decision" }).click();
+  await page.getByRole("button", { name: "Details" }).click();
+  const lines = page.getByTestId("waiting-what");
+  await expect(lines).toHaveCount(3);
+  await expect(lines.first()).toHaveText("The budget of this ticket is spent.");
+  for (const line of await lines.all()) {
+    await expect(line).toBeVisible();
+    const shape = await line.evaluate((el) => ({
+      width: el.getBoundingClientRect().width,
+      cut: el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1,
+    }));
+    // Before S63-91's fix the sentence shrank to nothing on a phone (the key and the buttons kept the line).
+    expect(shape.width, "the sentence keeps most of the line").toBeGreaterThan(200);
+    expect(shape.cut, "the sentence is cut").toBe(false);
+  }
+  await page.screenshot({ path: test.info().outputPath("waiting-390.png"), fullPage: false });
+});

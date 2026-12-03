@@ -12,7 +12,8 @@ import type { Effort } from "@/lib/types";
 /**
  * The reasoning effort of a discussion as a compact chip in the composer (S63-91, ADR 0255), in place of the
  * labelled select row: the chip says the current level, a click opens the levels in plain words. The empty
- * choice ("Default") leaves it to the assistant. `onChange` gets null for it.
+ * choice ("Default") leaves it to the assistant. `onChange` gets null for it. Enter on a level chooses it and never
+ * sends the message being written in the box around the chip.
  */
 export function EffortChip({
   value,
@@ -76,6 +77,15 @@ export function EffortChip({
                   checked={checked}
                   onChange={() => {
                     onChange(option.value);
+                    close();
+                  }}
+                  // The chip sits inside the composer's <form>: Enter on a radio would submit the message being
+                  // written (implicit submission). Enter chooses the level instead, as a click does.
+                  onKeyDown={(event) => {
+                    if (event.key !== "Enter") return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    if (!checked) onChange(option.value);
                     close();
                   }}
                 />

@@ -9,6 +9,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AskThread } from "@/components/ask/ask-thread";
 import { Composer } from "@/components/ask/composer";
+import { EffortChip } from "@/components/ask/effort-chip";
 import { MarkdownView } from "@/components/markdown-view";
 import { api } from "@/lib/api";
 import { LOCALE_KEY } from "@/lib/i18n";
@@ -153,6 +154,17 @@ describe("the requests waiting for the person", () => {
     expect(screen.getByRole("button", { name: "Hide details" })).toHaveAttribute("aria-expanded", "true");
   });
 
+  it("are never cut short: the sentence wraps instead of ending in an ellipsis", async () => {
+    vi.spyOn(api, "myPending").mockResolvedValue({ items: [step("r1", "REC-14", BUDGET), step("r2", "REC-12", "Ship 1.2?")] } as never);
+    wrap(<AskThread id="c1" conversation={two as never} />);
+    fireEvent.click(await screen.findByRole("button", { name: "2 waiting for your decision" }));
+    // jsdom has no layout: the width on a phone is proven by `e2e-assistants/assistants.spec.ts`.
+    for (const line of screen.getAllByTestId("waiting-what")) {
+      expect(line).not.toHaveClass("truncate");
+      expect(line.className).not.toMatch(/line-clamp|text-ellipsis|whitespace-nowrap/);
+    }
+  });
+
   it("are counted in French for a French reader", async () => {
     window.localStorage.setItem(LOCALE_KEY, "fr");
     vi.spyOn(api, "myPending").mockResolvedValue({ items: [step("r1", "REC-14", BUDGET), step("r2", "REC-12", "Ship 1.2?"), step("r3", "REC-9", "Merge?")] } as never);
@@ -188,6 +200,30 @@ describe("the composer", () => {
     expect(screen.queryByRole("combobox", { name: "Reasoning effort" })).toBeNull();
     const chip = screen.getByRole("button", { name: "Reasoning effort: High" });
     expect(screen.getByTestId("composer")).toContainElement(chip);
+  });
+
+  it("chooses an effort level on Enter, and Enter on a level never sends the message being written", () => {
+    const onSend = vi.fn();
+    const onChange = vi.fn();
+    wrap(<Composer onSend={onSend} tools={<EffortChip value={null} onChange={onChange} />} />);
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "half-written draft" } });
+    fireEvent.click(screen.getByRole("button", { name: "Reasoning effort: Default" }));
+    const high = screen.getByRole("radio", { name: "High" });
+    // `fireEvent` answers false when the default action (here the form's implicit submission) is prevented.
+    expect(fireEvent.keyDown(high, { key: "Enter" }), "Enter on a radio must not submit the composer").toBe(false);
+    expect(onChange).toHaveBeenCalledExactlyOnceWith("high");
+    expect(screen.queryByRole("radio", { name: "High" }), "the levels close once one is chosen").toBeNull();
+    expect(onSend).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Message")).toHaveValue("half-written draft");
+  });
+
+  it("sends only from the text: Enter in another field of the box does not submit it", () => {
+    const onSend = vi.fn();
+    wrap(<Composer onSend={onSend} tools={<input type="checkbox" aria-label="Another control" />} />);
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "half-written draft" } });
+    expect(fireEvent.keyDown(screen.getByRole("checkbox", { name: "Another control" }), { key: "Enter" })).toBe(false);
+    expect(fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter" })).toBe(false);
+    expect(onSend).toHaveBeenCalledExactlyOnceWith("half-written draft");
   });
 
   it("takes a file dropped anywhere on the thread, not only on the box", async () => {
