@@ -39,8 +39,11 @@ There are two ways in. Both end on the agent's page, at version 1.
 4. Read the draft. The agent builder opens with it filled in; press **Create and activate**, or **Save as
    draft** to keep it out of workflows until you activate it.
 
-Starting from a template is coming: a gallery under the description, from which a pick opens the builder
-already filled in. It is not on the current release.
+Or start from a template: under the description, **Start from a template** offers three starters the console
+ships (a release notes writer, an issue triager, a change reviewer) and the agents of the catalogue. A pick
+opens the builder already filled in; nothing is saved until you create the agent. A starter carries
+instructions only, no tool and no connector, so it runs in any project. A catalogue entry carries only its
+name and summary: its skills and instructions are not copied, so write them in the builder.
 
 ### From a repository or a file
 
@@ -52,22 +55,38 @@ Use this when the agent already exists as a definition somebody keeps in git.
 3. Press **Read**. Nothing is written yet. The page lists what the source holds, one line per item: its
    kind, its path, the notes, what the import ignored because the platform computes it, and what it cannot
    create here and why.
-4. Press **Create** on the agent you want. The page remembers the exact commit and the digest of what you
-   read; if the repository moved in between, the creation is refused and you read again.
+4. Every item that has a gate to go through is ticked. Untick what you do not want, then press **Apply N
+   items**. The page remembers the exact commit and the digest of what you read; if the repository moved in
+   between, nothing is created and you read again.
+5. Read the answer, one line per item with its reason, in three groups: **Created**, **Waiting for a
+   person** (with who it waits for) and **Refused**. One refusal does not undo the others.
 
-The same from the command line, which previews first and then creates the one agent it found:
+The same from the command line, which previews first and then applies every item with a gate, or only the
+ones you name with `--item`:
 
 ```bash
 tranibor agent import https://github.com/acme/agents --ref v1.4.0 --path support --dry-run
-tranibor agent import https://github.com/acme/agents --ref v1.4.0 --path support --slug support-triage
+tranibor agent import https://github.com/acme/agents --ref v1.4.0 --path support
+tranibor agent import https://github.com/acme/agents --ref v1.4.0 --item support/agent.yaml
+tranibor agent import https://github.com/acme/agents --ref v1.4.0 --item support/agent.yaml --slug support-triage
 ```
 
 A definition is text, so an import brings no access with it: every tool it names stays closed until the
-organisation offers it and a project grants it. A plugin, hosted sources and a skill with a script are listed
-with their own gate (an administrator, or a second person for a plugin and a high-risk skill) and are not
-created by this page. Details: [Agent features](../reference/agents-at-work.md#import).
+organisation offers it and a project grants it. What happens to each kind of item:
 
-**What you should see:** the agent's page, `active`, at version 1.
+- a declarative agent is created, and so is an A2A card (read live from its address; a card that asks for
+  authentication is refused);
+- a plugin found in the repository is **not installed**: it becomes an install request that a second
+  administrator approves, and the approval fetches the same commit again;
+- a hosted agent's folder (a `hosted.yaml` with an entry point) is created as a hosted agent whose build
+  starts pending, and it reaches production through the release gate of its policy;
+- a skill rated low or medium is approved, a high-risk one waits for a second reviewer, and a skill with a
+  script stays listed: it is not created by this page.
+
+Details and gates: [Agent features](../reference/agents-at-work.md#import).
+
+**What you should see:** the agent's page, `active`, at version 1, for a created agent; a request waiting
+for a second person for a plugin.
 
 ## 2. Choose the model, the provider and the effort
 
@@ -126,6 +145,16 @@ permissions:
     - "egress(*.example.com)"
   ask:
     - "connector:argocd.sync(application=*-prod)"
+content:
+  pii:
+    mode: mask
+    types: [email, iban, card]
+  denied_topics:
+    mode: block
+    topics: ["legal advice about a customer dispute"]
+  grounding:
+    mode: warn
+    min_score: 0.6
 ```
 
 3. Open **Permissions**, in the same section. Each rule is a sentence, grouped **Never**, **A person
@@ -147,7 +176,23 @@ permissions:
    lock means the organisation's ceiling forbids changing it.
 
 The strictest level wins and `deny` beats `ask`, which beats `allow`. A level can only tighten what the
-level above set.
+level above set. The decision is the same in the console's tester, at the model gateway, in the runner's
+shell, read and write checks and at the egress proxy. In the runner an `ask` is a refusal: the agent
+answers it with a capability request (step 7). Shell rules match the command as written, not what a script
+it runs does.
+
+The `content` block of the example is the project's **content guardrails**. Each key is a floor that a lower
+level can only raise:
+
+- `pii` masks (`[PII:email]` in place of the value) or blocks personal data of the listed types, in what the
+  agent reads and in what it says;
+- `moderation` and `denied_topics` are judged by a small model; `grounding` checks an answer against the
+  passages the run's knowledge search returned.
+
+A `block` stops the step, which fails with the reason `content_blocked`; a `mask` rewrites the text. Every
+check that found something is audited as `security.content_checked`, with counts and never the text. Read
+the limits in [Agent features](../reference/agents-at-work.md#content-checks-and-the-organisation-ceiling)
+before relying on them.
 
 Two content checks protect every run by default, for every project that did not write otherwise: the
 **prompt injection check blocks** the stage before it starts, and **secret masking is on** at the model
@@ -160,8 +205,11 @@ In the builder, the side panel has **Try it**. It runs the draft once on a sampl
 pick, without publishing it, under a budget capped at 0.50 USD. Read the answer, the tool calls and the
 cost, change the instructions and try again.
 
-Trying a draft over several turns, as a conversation whose cap holds across the turns, is coming. Today each
-trial is one run.
+**Try it** is a conversation: write a message, read the answer, the tool calls and the cost of the turn,
+then write the next one. The 0.50 USD cap holds across all the turns, the panel shows what is left, and once
+it is spent a further turn is refused. **New conversation** starts again with a fresh cap. Earlier turns are
+replayed to the model as text, not as its own messages, so a long conversation may not behave exactly like a
+real one.
 
 ## 5. Run it in a workflow
 
@@ -250,8 +298,14 @@ what it needs and why. What happens next:
    it to the agent**. It saves a **proposed version** (the latest version plus that one line), not released:
    publish it through the usual gates, or leave it.
 
+If the host or the operation is not open to the organisation, the version alone cannot carry it. The card
+then says so under the request and links the page where it is decided: the egress request that waits for an
+administrator, or the operation's policy. A proposal above the organisation's ceiling is refused when you
+press the button, not later at release.
+
 The bounds are 10 requests per run and 3 waiting at a time. A refused request is not asked again in the same
-run. Every step is audited (`capability.requested`, `capability.granted`, `capability.refused`).
+run. A request still waiting when its run ends is closed and audited as expired. Every step is audited
+(`capability.requested`, `capability.granted`, `capability.refused`, `capability.expired`).
 
 **What you should see:** the request listed as granted with who answered, then "Proposed as version N: saved,
 not released".
@@ -261,7 +315,10 @@ not released".
 | Message or symptom | What it means |
 | :-- | :-- |
 | "The source changed since the preview. Read it again." | The repository moved between **Read** and **Create**. Read it again and check what changed |
-| "Not created here: ..." on an imported item | A plugin, hosted sources or a script skill keep their own gate; install them where they are installed |
+| "Not created here: ..." on an imported item | A skill with a script, or hosted sources without a `hosted.yaml` entry point, are listed only; publish them where they are published |
+| An imported plugin is under **Waiting for a person** | A second administrator must approve the install request; nothing is installed until then |
+| A turn of **Try it** is refused | The 0.50 USD cap of the conversation is spent; press **New conversation** |
+| A step failed with `content_blocked` | A content guardrail in `block` mode found something; the audit event names the guard, never the text |
 | A provider stays **No key** or **Last test failed** | Type the key, then **Test**; if the host is closed, open it in **Network** |
 | A permission rule is refused when you save the policy | The error names the list, the index and the character; a rule must follow one of the seven forms |
 | A saved policy is refused for loosening the ceiling | The organisation forbids it; read the lock in **Guardrails** and ask an organisation administrator |

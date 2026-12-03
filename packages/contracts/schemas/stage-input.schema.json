@@ -21,7 +21,10 @@
   "additionalProperties": false,
   "properties": {
     "schema": {
-      "enum": ["tranibor/StageInput/v1", "choregos/StageInput/v1"],
+      "enum": [
+        "tranibor/StageInput/v1",
+        "choregos/StageInput/v1"
+      ],
       "description": "`tranibor/StageInput/v1`; the former `choregos/StageInput/v1` is read until 0.32.0 (ADR 0226)"
     },
     "run_id": {
@@ -172,7 +175,9 @@
         "artifact_displays": {
           "type": "object",
           "description": "What the workflow's `artifacts:` block declares of the step's outputs, resolved (ADR 0129). See `#/$defs/display` of artifact.schema.json.",
-          "additionalProperties": { "type": "object" },
+          "additionalProperties": {
+            "type": "object"
+          },
           "default": {}
         }
       }
@@ -246,20 +251,6 @@
           "additionalProperties": true,
           "default": {},
           "description": "Call parameters. `effort` (ADR 0255) carries the run's resolved reasoning effort, a value of the platform's scale (`auto`, `low`, `medium`, `high`, `max`), never a provider's parameter; absent means `auto`."
-        },
-        "provider_name": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "The declared model provider the run's key comes from (ADR 0258); null when the run reaches the deployment's gateway or a project's own."
-        },
-        "provider_name": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "The declared model provider the run's key comes from (ADR 0258); null when the run reaches the deployment's gateway or a project's own."
         },
         "provider_name": {
           "type": [
@@ -392,6 +383,136 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "rule_levels": {
+          "type": "array",
+          "description": "The permission rules of the levels that wrote some (ADR 0257), strictest answer wins: the runner decides shell, read and write calls with them. Empty before the field existed.",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "rules"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "enum": [
+                  "ceiling",
+                  "project",
+                  "agent"
+                ]
+              },
+              "rules": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "deny": {
+                    "type": "array",
+                    "maxItems": 500,
+                    "items": {
+                      "oneOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 400
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "match",
+                            "when"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "match": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 400
+                            },
+                            "when": {
+                              "type": "object"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "ask": {
+                    "type": "array",
+                    "maxItems": 500,
+                    "items": {
+                      "oneOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 400
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "match",
+                            "when"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "match": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 400
+                            },
+                            "when": {
+                              "type": "object"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "allow": {
+                    "type": "array",
+                    "maxItems": 500,
+                    "items": {
+                      "oneOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 400
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "match",
+                            "when"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "match": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 400
+                            },
+                            "when": {
+                              "type": "object"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "default": {
+                    "type": "string",
+                    "enum": [
+                      "allow",
+                      "ask",
+                      "deny"
+                    ],
+                    "default": "allow"
+                  }
+                }
+              }
+            }
+          }
+        },
         "write_paths": {
           "type": "array",
           "items": {
@@ -534,13 +655,39 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["label", "scope", "slug", "namespace"],
+        "required": [
+          "label",
+          "scope",
+          "slug",
+          "namespace"
+        ],
         "properties": {
-          "label": { "type": "string", "description": "`global:<slug>` or `project:<slug>`." },
-          "scope": { "type": "string", "enum": ["global", "project"] },
-          "slug": { "type": "string" },
-          "mode": { "type": "string", "enum": ["read", "write"], "default": "read" },
-          "namespace": { "type": "string", "description": "The string the memory adapters take to say where." }
+          "label": {
+            "type": "string",
+            "description": "`global:<slug>` or `project:<slug>`."
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "global",
+              "project"
+            ]
+          },
+          "slug": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "read",
+              "write"
+            ],
+            "default": "read"
+          },
+          "namespace": {
+            "type": "string",
+            "description": "The string the memory adapters take to say where."
+          }
         }
       }
     },
@@ -765,7 +912,13 @@
           "type": "integer",
           "minimum": 1024,
           "maximum": 65535,
-          "not": { "enum": [4001, 4002, 4003] },
+          "not": {
+            "enum": [
+              4001,
+              4002,
+              4003
+            ]
+          },
           "default": 8088
         },
         "readiness_timeout_s": {

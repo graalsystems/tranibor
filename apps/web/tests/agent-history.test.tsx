@@ -214,7 +214,7 @@ describe("the Definition tab", () => {
     expect(href(/Those of the platform/)).toBe("/p/billing-api/settings#tools");
     expect(href(/the project's hosts/)).toBe("/p/billing-api/settings#network");
     expect(href(/Organisation tiers/)).toBe("/admin/models");
-    expect(href(/MCP servers/)).toBe("/library/mcp-servers");
+    expect(href(/MCP servers/)).toBe("/connectors/mcp-servers");
   });
 
   it("says a tool source the version names, and that an empty list closes it, instead of None (S60-03)", async () => {

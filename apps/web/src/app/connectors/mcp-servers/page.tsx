@@ -13,6 +13,14 @@ import { CataloguePurpose } from "@/components/catalogue/catalogue-purpose";
 import { CatalogueFacets } from "@/components/catalogue/facets";
 import { EnablementDrawer } from "@/components/catalogue/enablement-drawer";
 import { InstallDrawer } from "@/components/catalogue/install-drawer";
+import { CustomServerForm } from "@/components/catalogue/custom-server";
+import {
+  consentOfDraft,
+  EMPTY_CONSENT,
+  OAuthConsentFields,
+  problemOfConsent,
+  type ConsentDraft,
+} from "@/components/catalogue/oauth-consent-fields";
 import { discoverySummary } from "@/lib/discovery";
 import {
   egressFlag,
@@ -49,6 +57,7 @@ import {
   filterMcpEntries,
   hostOf,
   routesOf,
+  signsInPerPerson,
   whyNotInstallable,
 } from "@/lib/mcp-catalogue";
 import { SERVER_PATTERN } from "@/lib/mcp-gateway";
@@ -78,6 +87,7 @@ export default function McpCataloguePage() {
   });
   const [filters, setFilters] = useState<CatalogueFilters>(NO_FILTERS);
   const [installing, setInstalling] = useState<McpCatalogueEntry | null>(null);
+  const [addingCustom, setAddingCustom] = useState(false);
   const [enabling, setEnabling] = useState<{
     enablement: ConnectorEnablement;
     projects: string[];
@@ -86,7 +96,17 @@ export default function McpCataloguePage() {
   const shown = filterMcpEntries(entries, filters);
   return (
     <div className="space-y-5">
-      <OrgPageHeader title={t("assistants.mcp.title")} />
+      <OrgPageHeader
+        title={t("assistants.mcp.title")}
+        actions={
+          // The administrator installs; a member sees the library only (the API decides, ADR 0074).
+          entries.some((entry) => entry.can.install) ? (
+            <Button tone="accent" onClick={() => setAddingCustom(true)}>
+              {t("assistants.mcp.custom.add")}
+            </Button>
+          ) : null
+        }
+      />
       <p className="max-w-3xl text-sm text-ink-muted">
         {t("assistants.mcp.intro")}
         {entries.some((entry) => entry.can.install) && (
@@ -94,7 +114,7 @@ export default function McpCataloguePage() {
             {" "}
             {rich(t("assistants.mcp.governed"), {
               link: (
-                <Link href="/admin/connectors" className="underline">
+                <Link href="/connectors/installed" className="underline">
                   {t("assistants.mcp.governedLink")}
                 </Link>
               ),
@@ -105,10 +125,17 @@ export default function McpCataloguePage() {
       <CataloguePurpose kind="mcp-servers" />
       {catalogue.data && (
         <p className="text-xs text-ink-muted" data-testid="catalogue-version">
-          {t("assistants.mcp.version", {
-            version: catalogue.data.meta.catalogue_version,
-            date: catalogue.data.meta.generated_at.slice(0, 10),
-          })}
+          {catalogue.data.meta.origin === "feed" &&
+          catalogue.data.meta.fetched_at
+            ? t("assistants.mcp.versionFromFeed", {
+                version: catalogue.data.meta.catalogue_version,
+                date: catalogue.data.meta.generated_at.slice(0, 10),
+                fetched: catalogue.data.meta.fetched_at.slice(0, 10),
+              })
+            : t("assistants.mcp.version", {
+                version: catalogue.data.meta.catalogue_version,
+                date: catalogue.data.meta.generated_at.slice(0, 10),
+              })}
         </p>
       )}
       <ReadState lecture={catalogue} quoi={t("assistants.library.reading")} />
@@ -132,6 +159,7 @@ export default function McpCataloguePage() {
             empty={t("assistants.library.loosen")}
             render={(entry) => (
               <Entry
+                org={org}
                 entry={entry}
                 onInstall={() => setInstalling(entry)}
                 onProjects={(enablement) =>
@@ -153,6 +181,15 @@ export default function McpCataloguePage() {
           onClose={() => setEnabling(null)}
         />
       )}
+      {addingCustom && (
+        <InstallDrawer
+          title={t("assistants.mcp.custom.title")}
+          verb=""
+          onClose={() => setAddingCustom(false)}
+        >
+          <CustomServerForm org={org} onDone={() => setAddingCustom(false)} />
+        </InstallDrawer>
+      )}
       {installing && (
         <InstallDrawer
           title={installing.title}
@@ -170,10 +207,12 @@ export default function McpCataloguePage() {
 }
 
 function Entry({
+  org,
   entry,
   onInstall,
   onProjects,
 }: {
+  org: string;
   entry: McpCatalogueEntry;
   onInstall: () => void;
   onProjects: (enablement: ConnectorEnablement) => void;
@@ -211,7 +250,11 @@ function Entry({
               ? t("assistants.mcp.hosted")
               : t("assistants.mcp.local")}
           </Badge>
-          <Badge tone="neutral">{authLabel(entry.auth)}</Badge>
+          <Badge tone="neutral">
+            {signsInPerPerson(entry)
+              ? t("assistants.mcp.perPerson")
+              : authLabel(entry.auth)}
+          </Badge>
           {routes.length === 1 && routes[0] === "gateway" && (
             <Badge tone="accent">{t("assistants.mcp.gateway")}</Badge>
           )}
@@ -274,6 +317,21 @@ function Entry({
               ? t("assistants.mcp.installAgain")
               : t("assistants.library.install")}
           </Button>
+          {/* Each person connects their own account to a server installed for per-person sign-in (ADR 0261). */}
+          {signsInPerPerson(entry) &&
+            routes.includes("direct") &&
+            (entry.installed_as ?? []).map((name, _, all) => (
+              <Link
+                key={`connect-${name}`}
+                href={`/me/connected-accounts/${encodeURIComponent(name)}/connect?org=${encodeURIComponent(org)}`}
+                className="text-sm underline"
+                data-testid={`connect-${name}`}
+              >
+                {all.length > 1
+                  ? t("assistants.mcp.connectNamed", { name })
+                  : t("assistants.mcp.connect")}
+              </Link>
+            ))}
           {entry.can.enable_projects.length > 0 &&
             selected.map((item) => (
               <Button
@@ -336,7 +394,11 @@ function InstallForm({
     routes.includes("direct") ? "direct" : "gateway",
   );
   const viaGateway = route === "gateway";
-  const needsSecret = entry.auth !== "none" && !viaGateway;
+  // An OAuth server installed directly: each person signs in, the organisation holds no credential (ADR 0261).
+  const perPerson =
+    signsInPerPerson(entry) && !viaGateway && Boolean(entry.remote);
+  const needsSecret = entry.auth !== "none" && !viaGateway && !perPerson;
+  const [consent, setConsent] = useState<ConsentDraft>(EMPTY_CONSENT);
   const [name, setName] = useState(entry.id);
   const [gatewayServer, setGatewayServer] = useState(entry.id);
   const [secret, setSecret] = useState<SecretDraft>(EMPTY_DRAFT);
@@ -354,24 +416,39 @@ function InstallForm({
     setError(null);
     setBusy(true);
     let created = name;
+    const gesture = {
+      gesture: t("assistants.mcp.gesture", { id: entry.id }),
+      origin: `mcp-catalogue:${entry.id}`,
+      reason: t("assistants.mcp.reason", { id: entry.id }),
+    };
     try {
+      const url = entry.remote?.url ?? "";
+      // The sign-in each person will use: a client typed by hand, or the platform registered at the server's
+      // authorization server now (its host, and the server's, asked for like any egress).
+      const userConsent = !perPerson
+        ? null
+        : consent.mode === "manual"
+          ? consentOfDraft(consent, url)
+          : await guard(
+              (allow) =>
+                api.registerMcpOAuthClient(org, { url, ...egressFlag(allow) }),
+              gesture,
+            );
       const connector = await guard(
         (allow) =>
           api.installMcpCatalogueEntry(org, entry.id, {
             name,
             ...(viaGateway
               ? { route: "gateway" as const, gateway_server: gatewayServer }
-              : needsSecret
-                ? secretBody(secret)
-                : { secret_refs: {} }),
+              : userConsent
+                ? { route: "direct" as const, user_consent: userConsent }
+                : needsSecret
+                  ? secretBody(secret)
+                  : { secret_refs: {} }),
             availability,
             ...egressFlag(allow),
           }),
-        {
-          gesture: t("assistants.mcp.gesture", { id: entry.id }),
-          origin: `mcp-catalogue:${entry.id}`,
-          reason: t("assistants.mcp.reason", { id: entry.id }),
-        },
+        gesture,
       );
       created = connector.name;
     } catch (cause) {
@@ -400,7 +477,7 @@ function InstallForm({
     }
     onDone();
     router.push(
-      `/admin/connectors?name=${encodeURIComponent(created)}&discovery=${encodeURIComponent(summary)}`,
+      `/connectors/installed?name=${encodeURIComponent(created)}&discovery=${encodeURIComponent(summary)}`,
     );
   }
   return (
@@ -497,7 +574,14 @@ function InstallForm({
           </p>
         </div>
       )}
-      {needsSecret ? (
+      {perPerson ? (
+        <OAuthConsentFields
+          org={org}
+          url={entry.remote?.url ?? ""}
+          draft={consent}
+          onChange={setConsent}
+        />
+      ) : needsSecret ? (
         <SecretField field="token" draft={secret} onChange={setSecret} />
       ) : viaGateway ? null : (
         <p className="text-xs text-ink-muted">
@@ -537,7 +621,8 @@ function InstallForm({
             !name ||
             unreadable ||
             serverInvalid ||
-            (needsSecret && !secret.text)
+            (needsSecret && !secret.text) ||
+            (perPerson && problemOfConsent(consent) !== null)
           }
         >
           {busy

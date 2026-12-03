@@ -446,11 +446,13 @@ async def obtain_gated(
 
 
 def plugin_supply(settings: Settings) -> PluginSupply:
+    from .plugin_git import GitSupply
+
     if _override is not None:
-        return _override
+        return GitSupply(_override, settings)
     if settings.plugins_config or settings.plugins_offline:
-        return SourcesSupply()
-    return _Nothing()
+        return GitSupply(SourcesSupply(), settings)
+    return GitSupply(_Nothing(), settings)
 
 
 def use_plugin_supply(supply: PluginSupply | None) -> None:

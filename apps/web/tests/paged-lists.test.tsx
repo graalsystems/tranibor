@@ -1,14 +1,14 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import OrgConnectorsPage from "@/app/admin/connectors/page";
+import OrgConnectorsPage from "@/app/connectors/installed/page";
 import { ProjectOperations } from "@/components/project-operations";
 import { api } from "@/lib/api";
 import type { OrgConnector, ProjectOperation } from "@/lib/types";
 import { pageOf } from "./page";
 
 const { params } = vi.hoisted(() => ({ params: new URLSearchParams() }));
-vi.mock("next/navigation", () => ({ usePathname: () => "/admin/connectors", useSearchParams: () => params }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/connectors/installed", useSearchParams: () => params }));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme" }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();

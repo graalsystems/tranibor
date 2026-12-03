@@ -688,7 +688,7 @@ export function KnowledgeSources({
                     })}{" "}
                     <Link
                       className="underline"
-                      href={`/admin/connectors?type=${CONNECTOR_NEEDED[kind]?.type}`}
+                      href={`/connectors/installed?type=${CONNECTOR_NEEDED[kind]?.type}`}
                     >
                       {t(
                         kind === "mcp"
@@ -1035,7 +1035,7 @@ function WebAccess({
             {" "}
             <Link
               className="underline"
-              href="/admin/connectors?type=documents/web"
+              href="/connectors/installed?type=documents/web"
               data-testid="no-web-connector"
             >
               {t("partsA.knowledgeSources.declareLogin")}

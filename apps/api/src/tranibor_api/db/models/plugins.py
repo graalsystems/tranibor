@@ -36,7 +36,7 @@ class OrgPlugin(Base, PkMixin, TimestampMixin):
 
     org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(64))
-    source: Mapped[str] = mapped_column(String(64))
+    source: Mapped[str] = mapped_column(String(512))
     version: Mapped[str] = mapped_column(String(128))
     digest: Mapped[str] = mapped_column(String(80))
     manifest: Mapped[dict[str, Any]] = mapped_column(Json, default=dict)
@@ -81,7 +81,7 @@ class OrgPluginApproval(Base, PkMixin, TimestampMixin):
     org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
     #: `install` or `upgrade`
     action: Mapped[str] = mapped_column(String(16))
-    source: Mapped[str] = mapped_column(String(64))
+    source: Mapped[str] = mapped_column(String(512))
     name: Mapped[str] = mapped_column(String(64))
     version: Mapped[str] = mapped_column(String(128))
     digest: Mapped[str] = mapped_column(String(80))

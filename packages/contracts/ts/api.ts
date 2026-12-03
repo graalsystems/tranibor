@@ -801,10 +801,14 @@ export type CatalogueMeta = {
   /** CalVer, e.g. 2026.10.0 */
   catalogue_version: string;
   generated_at: string;
-  /** each source the generator read, with its snapshot date */
+  /** each source the generator read, with its snapshot date; `feed` says how the last download of the signed feed went (ADR 0263) */
   sources?: {
     [key: string]: string;
   };
+  /** the file in the image, or the project's signed feed (ADR 0263); bundled when absent */
+  origin?: "bundled" | "feed";
+  /** when the feed's bundle was downloaded; null for the bundled file */
+  fetched_at?: string | null;
 };
 
 export type McpCatalogue = {
@@ -894,6 +898,86 @@ export type McpCatalogueUserConsent = {
   client_secret?: string | null;
   scopes?: Array<string>;
   revocation_endpoint?: string | null;
+  /** The resource the person's token is for (RFC 8707), sent with the authorization and token requests: the MCP server's URL as its protected-resource metadata names it (ADR 0261). */
+  resource?: string | null;
+};
+
+export type McpServerProbeRequest = {
+  /** the server's https address */
+  url: string;
+  /** open the hosts the probe reaches in the organisation's egress allowlist in the same call (S39-22); needs `tools:grant` */
+  allow_egress?: boolean;
+};
+
+export type McpOAuthClientRequest = {
+  url: string;
+  allow_egress?: boolean;
+};
+
+export type McpServerIcon = {
+  /** an https address or a small `data:image/…` value; nothing else the server sent is kept */
+  src: string;
+  mime_type?: string | null;
+  sizes?: Array<string>;
+};
+
+/** What `initialize` said of the server (`serverInfo`, with SEP-973's title, description and icons). */
+export type McpServerInfo = {
+  name: string;
+  title?: string | null;
+  version?: string | null;
+  description?: string | null;
+  website_url?: string | null;
+  icons?: Array<McpServerIcon>;
+};
+
+export type McpServerTool = {
+  name: string;
+  title?: string | null;
+  description?: string;
+  /** the tool declares itself read-only (`readOnlyHint`); otherwise a write (ADR 0034) */
+  read_only?: boolean;
+};
+
+/** How a person signs in to the server, discovered from its 401 (MCP authorization, ADR 0261). */
+export type McpOAuthDiscovery = {
+  resource: string;
+  authorization_server: string;
+  authorization_endpoint: string;
+  token_endpoint: string;
+  registration_endpoint?: string | null;
+  revocation_endpoint?: string | null;
+  resource_metadata_url?: string | null;
+  scopes?: Array<string>;
+  /** PKCE `S256` is advertised; without it nobody is signed in through the platform */
+  pkce: boolean;
+  /** the platform can register itself (RFC 7591); otherwise a client is registered by hand */
+  dynamic_registration: boolean;
+  /** the callback a client registered by hand must allow */
+  redirect_uri: string;
+  /** why a person cannot sign in through this platform; null when they can */
+  problem?: string | null;
+};
+
+export type McpServerProbe = {
+  url: string;
+  host: string;
+  /** a connector name to propose, from the server's name or its host */
+  suggested_name: string;
+  /** none: it answered without a credential; oauth: each person signs in (`oauth`); bearer: a key */
+  auth: "none" | "bearer" | "oauth";
+  server?: McpServerInfo | null;
+  protocol_version?: string | null;
+  instructions?: string | null;
+  /** the tools (200 at most) when the server lists them without a credential */
+  tools?: Array<McpServerTool> | null;
+  tool_count?: number | null;
+  oauth?: McpOAuthDiscovery | null;
+  /** whether the deployment declares the host reachable from the API (ADR 0065) */
+  egress: "open" | "undeclared" | "unknown";
+  /** whether this deployment can carry a person's own sign-in (an address a provider redirects back to) */
+  per_person_sign_in: boolean;
+  per_person_sign_in_reason?: string | null;
 };
 
 export type McpCatalogueInstall = {
@@ -2431,6 +2515,35 @@ export type AgentTrialCreate = {
   budget_usd?: number | null;
   /** the agent the draft would become a version of: its published suite is run too */
   agent?: string | null;
+  /** a conversation with the draft (S91-28), the identifier the console chose: every turn of it shares the one trial cap, and a spent cap refuses the turn (409) */
+  conversation?: string | null;
+  /** what was said so far in the conversation, oldest first */
+  history?: Array<TrialMessage>;
+};
+
+export type TrialMessage = {
+  role: "user" | "agent";
+  content: string;
+};
+
+export type AgentTrialTurn = {
+  turn: number;
+  run_id: string;
+  work_item_id: string;
+  project: string;
+  budget_usd: number;
+  status: string;
+  /** what the turn spent, once its run ended and its spend was collected */
+  cost_usd?: number | null;
+};
+
+export type AgentTrialConversation = {
+  conversation: string;
+  cap_usd: number;
+  /** what the turns spent when over, their budget while they are not: the cap holds on this */
+  committed_usd: number;
+  remaining_usd: number;
+  turns?: Array<AgentTrialTurn>;
 };
 
 export type AgentTrial = {
@@ -2441,6 +2554,11 @@ export type AgentTrial = {
   budget_usd: number;
   status: string;
   evals?: Array<AgentEvalResult>;
+  conversation?: string | null;
+  /** the turn's number in its conversation, from 1; null for a single trial */
+  turn?: number | null;
+  /** the trial cap not yet committed once this turn has its budget */
+  remaining_usd?: number | null;
 };
 
 /** Labels people find the agent by (S40-10); never part of a version */
@@ -2589,6 +2707,15 @@ export type AgentPatch = {
   tags?: AgentTags | null;
 };
 
+export type Prerequisite = {
+  kind: "egress" | "operation";
+  /** the host, or `connector:<name>.<operation>` */
+  target: string;
+  state: "requested" | "closed";
+  /** the console page where a person decides it */
+  link: string;
+};
+
 export type CapabilityAsked = {
   kind: "tool" | "operation" | "host" | "scope";
   name: string;
@@ -2610,6 +2737,8 @@ export type CapabilityAsked = {
   proposed_version?: number | null;
   /** whether *Add it to the agent* applies: granted, no version carries it yet, not a scope */
   can_propose?: boolean;
+  /** the egress request or the operation's policy still to decide for a host or an operation the organisation has not opened */
+  needs?: Array<Prerequisite>;
 };
 
 export type CapabilitiesAsked = {
@@ -3423,6 +3552,8 @@ export type AgentImportItem = {
   content: string;
   /** whether `applyAgentImport` can create it */
   applicable: boolean;
+  /** what `applyAgentImportItems` does: creates it, creates a request a second person must act on, or leaves it listed */
+  outcome?: "creates" | "waits" | "listed";
 };
 
 export type AgentImportPreview = {
@@ -3443,6 +3574,36 @@ export type AgentImportApply = AgentImportSource & {
   project?: string | null;
   /** overrides the declared slug */
   slug?: string | null;
+};
+
+export type AgentImportItems = AgentImportSource & {
+  /** the preview's digest; a different one is a 409 */
+  digest: string;
+  /** the items to apply */
+  items: Array<string>;
+  scope?: string;
+  project?: string | null;
+};
+
+export type AgentImportOutcome = {
+  path: string;
+  shape: "declarative_agent" | "plugin" | "a2a_card" | "hosted_sources" | "skill";
+  /** the agent or skill that exists now */
+  ref?: string | null;
+  detail: string;
+  /** for an item that waits */
+  waits_for?: string | null;
+  /** for an item that waits */
+  request?: string | null;
+};
+
+export type AgentImportResult = {
+  /** what exists now */
+  created?: Array<AgentImportOutcome>;
+  /** what waits for a person other than the importer */
+  waiting?: Array<AgentImportOutcome>;
+  /** what was not applied */
+  refused?: Array<AgentImportOutcome>;
 };
 
 export type SkillGitPreviewRequest = {
@@ -4021,6 +4182,8 @@ export type PolicyDef = {
   is_active: boolean;
   /** what the organisation's ceiling brings down in this policy; the policy that runs is the clamped one */
   clamps?: Array<string>;
+  /** what the policy writes that decides nothing (a rule a `deny` of the same level covers); said on a write, never refused (ADR 0257) */
+  warnings?: Array<string>;
 };
 
 /** Caps a project policy may only tighten (S27-05). A per-role table's `default` caps every role it does not name; a cap left out leaves the project free. */
@@ -4844,7 +5007,7 @@ export type GatewayModel = {
   internal_price?: boolean;
   source?: "gateway" | "manual";
   owned_by?: string;
-  /** The declared provider that serves the model (ADR 0258 §5), distinct from its vendor (`provider`); null on an entry that has none yet, which runs by the organisation's single provider, else the platform's default, else the deployment's gateway. */
+  /** The declared provider that serves the model (ADR 0258 §5), distinct from its vendor (`provider`); null on an entry that has none yet, which runs through the organisation's gateway as before (ADR 0258 §5, amended). */
   provider_name?: string | null;
 };
 
@@ -4894,7 +5057,7 @@ export type ModelCatalogueEntry = {
   display_name: string;
   source: "gateway" | "manual";
   enabled: boolean;
-  /** The declared provider that serves the model (ADR 0258 §5), distinct from its vendor (`provider`); null on an entry that has none yet, which runs by the organisation's single provider, else the platform's default, else the deployment's gateway. */
+  /** The declared provider that serves the model (ADR 0258 §5), distinct from its vendor (`provider`); null on an entry that has none yet, which runs through the organisation's gateway as before (ADR 0258 §5, amended). */
   provider_name?: string | null;
   allowed_roles: Array<string>;
   usages: Array<"agent" | "embed" | "distill" | "eval" | "route" | "decide">;
@@ -4914,7 +5077,7 @@ export type ModelCatalogueEntryCreate = {
   model_name: string;
   display_name?: string | null;
   enabled?: boolean;
-  /** the declared provider that serves a model added by hand (ADR 0258 §5); null: the organisation's single provider */
+  /** the declared provider that serves a model added by hand (ADR 0258 §5); null: it runs through the organisation's gateway as before */
   provider_name?: string | null;
   allowed_roles?: Array<string>;
   usages?: Array<"agent" | "embed" | "distill" | "eval" | "route" | "decide">;
@@ -4935,6 +5098,9 @@ export type ModelCataloguePatch = {
   clear_cache_multipliers?: boolean;
   max_usd_per_minute?: number | null;
   clear_max_usd_per_minute?: boolean;
+  /** the declared provider that serves the model (ADR 0258 §5), visible to the organisation; null is no change, `clear_provider_name` removes it */
+  provider_name?: string | null;
+  clear_provider_name?: boolean;
   notes?: string | null;
 };
 
@@ -5052,6 +5218,8 @@ export type Org = {
   complete_agents?: "required" | null;
   /** who a discussion may propose to start a workflow for (S63-60, ADR 0158 amended): `person` (the default) lets it propose any workflow its person may start (`item:control`) that is not `metadata.requestable: false`; `bound` only through a need bound to a workflow. */
   start_workflows?: "person" | "bound";
+  /** the language the console speaks to a person of the organisation who chose none (ADR 0241); null follows each person's browser. A person's own choice always wins. */
+  language?: "en" | "fr" | null;
 };
 
 export type OrgCreate = {
@@ -5073,6 +5241,8 @@ export type OrgUpdate = {
   complete_agents?: "required" | null;
   /** who a discussion may propose to start a workflow for (S63-60); org_admin only (403 otherwise). Absent: unchanged; `person` or `bound`: the choice; null: back to the default, `person`. Audited in `org.update`. */
   start_workflows?: "person" | "bound" | null;
+  /** the console's language for a person who chose none (ADR 0241). Absent: unchanged; `en` or `fr`: the organisation's choice; null: back to each person's browser. Audited in `org.update`. */
+  language?: "en" | "fr" | null;
 };
 
 export type WorkItemCreate = {
@@ -7016,6 +7186,8 @@ export type CostReport = {
     cost_display?: number;
     /** always USD: budgets are set, enforced and alerted in USD (ADR 0214) */
     budget_usd?: number | null;
+    /** whether a person set that budget (#2400): the organisation's ceiling caps the daily spend per project, or a project's active policy is a version a person published after its template's; false when every budget is a template's or preset's default; null when there is no budget */
+    budget_set?: boolean | null;
     /** the input tokens of the report's lines, summed (ADR 0141 §1) */
     tokens_in?: number;
     tokens_out?: number;
@@ -7547,6 +7719,7 @@ export interface Operations {
   [key: string]: unknown;
 }; response: WebhookAck };
   applyAgentImport: { method: "POST"; path: "/orgs/{org}/agent-imports/apply"; body: AgentImportApply; response: Agent };
+  applyAgentImportItems: { method: "POST"; path: "/orgs/{org}/agent-imports/apply-items"; body: AgentImportItems; response: AgentImportResult };
   approveOrgEgressRequest: { method: "POST"; path: "/orgs/{org}/egress/requests/{rule_id}/approve"; body: EgressDecision; response: EgressRule };
   approveOutpostInstance: { method: "POST"; path: "/orgs/{org}/outposts/{slug}/instances/{instance_id}/approve"; body: OutpostInstanceApprove; response: OutpostInstance };
   approvePluginInstall: { method: "POST"; path: "/orgs/{org}/plugin-approvals/{approval_id}/approve"; body: never; response: PluginApproval };
@@ -7722,6 +7895,7 @@ export interface Operations {
   getAgentReleaseReadiness: { method: "GET"; path: "/orgs/{org}/agents/{slug}/versions/{version}/readiness"; body: never; response: AgentReleaseReadiness };
   getAgentSession: { method: "GET"; path: "/orgs/{org}/agent-sessions/{session_id}"; body: never; response: AgentSession };
   getAgentSessionInput: { method: "GET"; path: "/internal/agent-sessions/{id}/input"; body: never; response: StageInput };
+  getAgentTrialConversation: { method: "GET"; path: "/orgs/{org}/agent-trials/{conversation}"; body: never; response: AgentTrialConversation };
   getAgentVersion: { method: "GET"; path: "/orgs/{org}/agents/{slug}/versions/{version}"; body: never; response: AgentVersion };
   getAskKnowledge: { method: "GET"; path: "/orgs/{org}/ask/knowledge"; body: never; response: AskKnowledge };
   getAssistant: { method: "GET"; path: "/orgs/{org}/assistants/{slug}"; body: never; response: Assistant };
@@ -7763,6 +7937,9 @@ export interface Operations {
   getPlatformModelProvider: { method: "GET"; path: "/platform/providers/{name}"; body: never; response: ModelProvider };
   getPolicy: { method: "GET"; path: "/projects/{id}/policy"; body: never; response: PolicyDef };
   getPolicyCeiling: { method: "GET"; path: "/orgs/{org}/policy-ceiling"; body: never; response: PolicyCeilingState };
+  getPolicyCeilingPreset: { method: "GET"; path: "/orgs/{org}/policy-ceiling/presets/{name}"; body: never; response: {
+  [key: string]: unknown;
+} };
   getProcedure: { method: "GET"; path: "/procedures/{procedure_id}"; body: never; response: Procedure };
   getProject: { method: "GET"; path: "/projects/{id}"; body: never; response: Project };
   getProjectAgentChannel: { method: "GET"; path: "/projects/{id}/agent-channel"; body: never; response: ProjectAgentChannel };
@@ -8030,6 +8207,7 @@ export interface Operations {
   previewModelCuration: { method: "GET"; path: "/orgs/{org}/models/curate-preview"; body: never; response: ModelCuratePreview };
   previewSkillsFromGit: { method: "POST"; path: "/orgs/{org}/skills/import-git/preview"; body: SkillGitPreviewRequest; response: SkillGitPreview };
   previewWorkflowRouting: { method: "POST"; path: "/projects/{id}/workflow-routing/preview"; body: RoutingPreviewRequest; response: RoutingPreview };
+  probeMcpServer: { method: "POST"; path: "/orgs/{org}/mcp-servers/probe"; body: McpServerProbeRequest; response: McpServerProbe };
   proposeAction: { method: "POST"; path: "/projects/{id}/actions"; body: ActionCreate; response: Action };
   proposeAgentCapability: { method: "POST"; path: "/orgs/{org}/agents/{slug}/capability-requests/propose"; body: CapabilityProposal; response: AgentVersion };
   provisionProject: { method: "POST"; path: "/projects/{id}/provision"; body: ProvisionRequest; response: ProvisionStatus };
@@ -8062,6 +8240,7 @@ export interface Operations {
   refreshGitHubInstallations: { method: "POST"; path: "/orgs/{org}/github/refresh"; body: never; response: GitHubAppStatus };
   refuseMyConversationAction: { method: "POST"; path: "/me/conversations/{conversation_id}/actions/{action_id}/refuse"; body: ConversationActionRefusal; response: ConversationAction };
   refuseOrgEgressRequest: { method: "POST"; path: "/orgs/{org}/egress/requests/{rule_id}/refuse"; body: EgressDecision; response: EgressRule };
+  registerMcpOAuthClient: { method: "POST"; path: "/orgs/{org}/mcp-servers/oauth-client"; body: McpOAuthClientRequest; response: McpCatalogueUserConsent };
   reimportMemory: { method: "POST"; path: "/projects/{id}/memory/reimport"; body: {
   sources?: Array<string>;
 }; response: void };

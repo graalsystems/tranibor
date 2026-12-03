@@ -7,7 +7,7 @@ describe("the glossary of the four notions (S21-03)", () => {
     render(<Glossary ici="agents" ouvert />);
     const glossaire = screen.getByTestId("glossary");
     expect(within(glossaire).getByRole("link", { name: "Skill" })).toHaveAttribute("href", "/skills");
-    expect(within(glossaire).getByRole("link", { name: "Connector" })).toHaveAttribute("href", "/admin/connectors");
+    expect(within(glossaire).getByRole("link", { name: "Connector" })).toHaveAttribute("href", "/connectors/installed");
     expect(within(glossaire).getByRole("link", { name: "Client" })).toHaveAttribute("href", "/integrations");
   });
 

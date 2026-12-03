@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import OrgConnectorsPage from "@/app/admin/connectors/page";
+import OrgConnectorsPage from "@/app/connectors/installed/page";
 import { api } from "@/lib/api";
 import type { ConnectorType } from "@/lib/types";
 import { serverConnectorOf } from "@/mocks/plugins";
@@ -11,7 +11,7 @@ import { proceduresApi } from "@/mocks/procedures";
  * S84-06 (ADR 0215): the connector of a plugin's server is an `mcp/mcp` connector, and its settings show
  * its plugin's own setup procedure (`connector: mcp/servicenow`), not the generic MCP server one.
  */
-vi.mock("next/navigation", () => ({ usePathname: () => "/admin/connectors", useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/connectors/installed", useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme" }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();

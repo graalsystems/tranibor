@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tranibor API
-  version: 0.30.2
+  version: 0.30.3
   description: |
     The Tranibor platform API. The console and the CLI use this API and nothing else.
     Auth: an OIDC session (cookie) or `Authorization: Bearer <api_token>`.
@@ -879,6 +879,53 @@ paths:
           description: "State conflict: a host to open (egress_required) or the organisation's MCP gateway (gateway_required, gateway_not_configured)"
           content: { application/problem+json: { schema: { oneOf: [{ $ref: "#/components/schemas/EgressRequired" }, { $ref: "#/components/schemas/McpGatewayConflict" }] } } }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/mcp-servers/probe:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    post:
+      tags: [connectors]
+      operationId: probeMcpServer
+      description: >-
+        Asks a remote MCP server what it is, unauthenticated, before anything is declared (ADR 0261): `initialize`'s
+        `serverInfo` (title, description, icons, website), its tools when it answers without a credential, and, when it
+        refuses with a 401, how a person signs in to it, discovered as the MCP authorization specification says
+        (protected-resource metadata, RFC 9728; the authorization server's metadata, RFC 8414 or OpenID Connect; PKCE
+        `S256`; a registration endpoint, RFC 7591). Declares nothing. Every host it reaches is checked against the
+        organisation's egress allowlist. The organisation's administrator only.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/McpServerProbeRequest" } } }
+      responses:
+        "200": { description: What the server is, content: { application/json: { schema: { $ref: "#/components/schemas/McpServerProbe" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409":
+          description: "A host the probe reaches is not open (egress_required); `allow_egress` opens it"
+          content: { application/problem+json: { schema: { $ref: "#/components/schemas/EgressRequired" } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "502": { description: The address did not answer as an MCP server, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /orgs/{org}/mcp-servers/oauth-client:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    post:
+      tags: [connectors]
+      operationId: registerMcpOAuthClient
+      description: >-
+        Registers the platform as a public OAuth client (Dynamic Client Registration, RFC 7591) at the authorization
+        server the MCP server's 401 leads to, its only redirect the connected accounts' callback, and returns the
+        `user_consent` an install takes (ADR 0261): each person then signs in with their own account. A client secret
+        the server issues anyway is returned this once, for the install to seal. 422 when the server needs no sign-in,
+        when its authorization server does not advertise PKCE `S256`, offers no registration (the answer names the
+        redirect URI to register by hand), or when the deployment's API address is not one a provider redirects back
+        to. The organisation's administrator only.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/McpOAuthClientRequest" } } }
+      responses:
+        "200": { description: Registered, content: { application/json: { schema: { $ref: "#/components/schemas/McpCatalogueUserConsent" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409":
+          description: "A host the discovery reaches is not open (egress_required); `allow_egress` opens it"
+          content: { application/problem+json: { schema: { $ref: "#/components/schemas/EgressRequired" } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "502": { description: The server or its registration endpoint failed, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /orgs/{org}/connector-catalogue:
     parameters: [{ $ref: "#/components/parameters/Org" }]
     get:
@@ -3138,6 +3185,21 @@ paths:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PolicyCeilingState" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/policy-ceiling/presets/{name}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: name, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [projects]
+      operationId: getPolicyCeilingPreset
+      description: >-
+        A ceiling to start from (`regulated`: no loosening of the injection block or secret masking, content floors
+        masking the personal data a pattern can find), to read and edit before it is set with `putPolicyCeiling`.
+        404 for a name that is no preset (ADR 0257 section 6).
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /orgs/{org}/outbound-proxy:
     parameters: [{ $ref: "#/components/parameters/Org" }]
     get:
@@ -5086,7 +5148,19 @@ paths:
       responses:
         "201": { description: Started, content: { application/json: { schema: { $ref: "#/components/schemas/AgentTrial" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/agent-trials/{conversation}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: conversation, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [agents]
+      operationId: getAgentTrialConversation
+      description: The turns of one of the caller's trial conversations and what is left of its cap (S91-28). An unknown conversation has no turns and the whole cap left.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AgentTrialConversation" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
   /orgs/{org}/agent-credentials:
     parameters: [{ $ref: "#/components/parameters/Org" }]
     get:
@@ -5607,6 +5681,21 @@ paths:
         "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/Agent" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { description: "The source changed since the preview, or the agent already exists" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "502": { description: "The repository's host did not answer, or not usefully" }
+  /orgs/{org}/agent-imports/apply-items:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    post:
+      tags: [agents]
+      operationId: applyAgentImportItems
+      description: Applies the items a person picked from one preview, each through its own gate (ADR 0260). A declarative agent and an A2A card are created by one administrator (the card is read live and pinned); a skill is published, and waits for a second reviewer when it is `high`; a plugin becomes a request for a second administrator's approval; a hosted agent's folder becomes a hosted agent, built at publication and released through its release gate. The answer lists what was created, what waits for whom and what was refused; one refused item does not undo the others. A different digest is a 409.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AgentImportItems" } } }
+      responses:
+        "201": { description: Applied, content: { application/json: { schema: { $ref: "#/components/schemas/AgentImportResult" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { description: The source changed since the preview }
         "422": { $ref: "#/components/responses/ValidationError" }
         "502": { description: "The repository's host did not answer, or not usefully" }
   /orgs/{org}/skills/import-git/preview:
@@ -8574,7 +8663,9 @@ components:
       properties:
         catalogue_version: { type: string, description: "CalVer, e.g. 2026.10.0" }
         generated_at: { type: string, format: date-time }
-        sources: { type: object, additionalProperties: { type: string }, description: "each source the generator read, with its snapshot date" }
+        sources: { type: object, additionalProperties: { type: string }, description: "each source the generator read, with its snapshot date; `feed` says how the last download of the signed feed went (ADR 0263)" }
+        origin: { type: string, enum: [bundled, feed], description: "the file in the image, or the project's signed feed (ADR 0263); bundled when absent" }
+        fetched_at: { type: [string, "null"], format: date-time, description: "when the feed's bundle was downloaded; null for the bundled file" }
     McpCatalogue:
       type: object
       required: [meta, entries]
@@ -8653,6 +8744,79 @@ components:
         client_secret: { type: [string, "null"], description: "The OAuth client secret typed once: sealed at rest, never returned (ADR 0058); none for a public client." }
         scopes: { type: array, items: { type: string } }
         revocation_endpoint: { type: [string, "null"], maxLength: 500 }
+        resource: { type: [string, "null"], maxLength: 500, description: "The resource the person's token is for (RFC 8707), sent with the authorization and token requests: the MCP server's URL as its protected-resource metadata names it (ADR 0261)." }
+    McpServerProbeRequest:
+      type: object
+      required: [url]
+      properties:
+        url: { type: string, minLength: 1, maxLength: 500, description: "the server's https address" }
+        allow_egress: { type: boolean, default: false, description: "open the hosts the probe reaches in the organisation's egress allowlist in the same call (S39-22); needs `tools:grant`" }
+    McpOAuthClientRequest:
+      type: object
+      required: [url]
+      properties:
+        url: { type: string, minLength: 1, maxLength: 500 }
+        allow_egress: { type: boolean, default: false }
+    McpServerIcon:
+      type: object
+      required: [src]
+      properties:
+        src: { type: string, description: "an https address or a small `data:image/…` value; nothing else the server sent is kept" }
+        mime_type: { type: [string, "null"] }
+        sizes: { type: array, items: { type: string } }
+    McpServerInfo:
+      type: object
+      required: [name]
+      description: What `initialize` said of the server (`serverInfo`, with SEP-973's title, description and icons).
+      properties:
+        name: { type: string }
+        title: { type: [string, "null"] }
+        version: { type: [string, "null"] }
+        description: { type: [string, "null"] }
+        website_url: { type: [string, "null"] }
+        icons: { type: array, items: { $ref: "#/components/schemas/McpServerIcon" } }
+    McpServerTool:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        title: { type: [string, "null"] }
+        description: { type: string }
+        read_only: { type: boolean, description: "the tool declares itself read-only (`readOnlyHint`); otherwise a write (ADR 0034)" }
+    McpOAuthDiscovery:
+      type: object
+      required: [resource, authorization_server, authorization_endpoint, token_endpoint, pkce, dynamic_registration, redirect_uri]
+      description: How a person signs in to the server, discovered from its 401 (MCP authorization, ADR 0261).
+      properties:
+        resource: { type: string }
+        authorization_server: { type: string }
+        authorization_endpoint: { type: string }
+        token_endpoint: { type: string }
+        registration_endpoint: { type: [string, "null"] }
+        revocation_endpoint: { type: [string, "null"] }
+        resource_metadata_url: { type: [string, "null"] }
+        scopes: { type: array, items: { type: string } }
+        pkce: { type: boolean, description: "PKCE `S256` is advertised; without it nobody is signed in through the platform" }
+        dynamic_registration: { type: boolean, description: "the platform can register itself (RFC 7591); otherwise a client is registered by hand" }
+        redirect_uri: { type: string, description: "the callback a client registered by hand must allow" }
+        problem: { type: [string, "null"], description: "why a person cannot sign in through this platform; null when they can" }
+    McpServerProbe:
+      type: object
+      required: [url, host, suggested_name, auth, egress, per_person_sign_in]
+      properties:
+        url: { type: string }
+        host: { type: string }
+        suggested_name: { type: string, description: "a connector name to propose, from the server's name or its host" }
+        auth: { type: string, enum: [none, bearer, oauth], description: "none: it answered without a credential; oauth: each person signs in (`oauth`); bearer: a key" }
+        server: { anyOf: [{ $ref: "#/components/schemas/McpServerInfo" }, { type: "null" }] }
+        protocol_version: { type: [string, "null"] }
+        instructions: { type: [string, "null"] }
+        tools: { type: [array, "null"], items: { $ref: "#/components/schemas/McpServerTool" }, description: "the tools (200 at most) when the server lists them without a credential" }
+        tool_count: { type: [integer, "null"] }
+        oauth: { anyOf: [{ $ref: "#/components/schemas/McpOAuthDiscovery" }, { type: "null" }] }
+        egress: { type: string, enum: [open, undeclared, unknown], description: "whether the deployment declares the host reachable from the API (ADR 0065)" }
+        per_person_sign_in: { type: boolean, description: "whether this deployment can carry a person's own sign-in (an address a provider redirects back to)" }
+        per_person_sign_in_reason: { type: [string, "null"] }
     McpCatalogueInstall:
       type: object
       properties:
@@ -10163,6 +10327,34 @@ components:
         input: { $ref: "#/components/schemas/AgentSampleInput" }
         budget_usd: { type: [number, "null"], exclusiveMinimum: 0, description: "capped at 0.50 $, at the version's budget per run and at the project's budget per work item" }
         agent: { type: [string, "null"], description: "the agent the draft would become a version of: its published suite is run too" }
+        conversation: { type: [string, "null"], pattern: "^[a-z0-9][a-z0-9-]{7,62}$", description: "a conversation with the draft (S91-28), the identifier the console chose: every turn of it shares the one trial cap, and a spent cap refuses the turn (409)" }
+        history: { type: array, maxItems: 40, items: { $ref: "#/components/schemas/TrialMessage" }, description: "what was said so far in the conversation, oldest first" }
+    TrialMessage:
+      type: object
+      required: [role, content]
+      properties:
+        role: { type: string, enum: [user, agent] }
+        content: { type: string, maxLength: 8000 }
+    AgentTrialTurn:
+      type: object
+      required: [turn, run_id, work_item_id, project, budget_usd, status]
+      properties:
+        turn: { type: integer }
+        run_id: { type: string }
+        work_item_id: { type: string }
+        project: { type: string }
+        budget_usd: { type: number }
+        status: { type: string }
+        cost_usd: { type: [number, "null"], description: "what the turn spent, once its run ended and its spend was collected" }
+    AgentTrialConversation:
+      type: object
+      required: [conversation, cap_usd, committed_usd, remaining_usd]
+      properties:
+        conversation: { type: string }
+        cap_usd: { type: number }
+        committed_usd: { type: number, description: "what the turns spent when over, their budget while they are not: the cap holds on this" }
+        remaining_usd: { type: number }
+        turns: { type: array, items: { $ref: "#/components/schemas/AgentTrialTurn" } }
     AgentTrial:
       type: object
       required: [run_id, work_item_id, project, budget_usd, status]
@@ -10173,6 +10365,9 @@ components:
         budget_usd: { type: number }
         status: { type: string }
         evals: { type: array, items: { $ref: "#/components/schemas/AgentEvalResult" } }
+        conversation: { type: [string, "null"] }
+        turn: { type: [integer, "null"], description: "the turn's number in its conversation, from 1; null for a single trial" }
+        remaining_usd: { type: [number, "null"], description: "the trial cap not yet committed once this turn has its budget" }
     AgentTags:
       type: array
       maxItems: 10
@@ -10295,6 +10490,14 @@ components:
         status: { type: [string, "null"], enum: [active, suspended, revoked, null] }
         expires_at: { type: [string, "null"], format: date-time }
         tags: { oneOf: [{ $ref: "#/components/schemas/AgentTags" }, { type: "null" }], description: "replaces the agent's tags; absent or null leaves them as they are (S40-10)" }
+    Prerequisite:
+      type: object
+      required: [kind, target, state, link]
+      properties:
+        kind: { type: string, enum: [egress, operation] }
+        target: { type: string, description: "the host, or `connector:<name>.<operation>`" }
+        state: { type: string, enum: [requested, closed] }
+        link: { type: string, description: "the console page where a person decides it" }
     CapabilityAsked:
       type: object
       required: [kind, name, status, runs, first_asked, last_asked]
@@ -10312,6 +10515,7 @@ components:
         pending_request_id: { type: [string, "null"], description: "the human request to answer while `status` is `pending`" }
         proposed_version: { type: [integer, "null"], description: "the version proposed for it, once a person added it to the agent" }
         can_propose: { type: boolean, description: "whether *Add it to the agent* applies: granted, no version carries it yet, not a scope" }
+        needs: { type: array, items: { $ref: "#/components/schemas/Prerequisite" }, description: "the egress request or the operation's policy still to decide for a host or an operation the organisation has not opened" }
     CapabilitiesAsked:
       type: object
       required: [items]
@@ -11087,6 +11291,7 @@ components:
         risk: { type: [string, "null"] }
         content: { type: string, description: the digest of the bytes the item was read from }
         applicable: { type: boolean, description: whether `applyAgentImport` can create it }
+        outcome: { type: string, enum: [creates, waits, listed], default: listed, description: "what `applyAgentImportItems` does: creates it, creates a request a second person must act on, or leaves it listed" }
     AgentImportPreview:
       type: object
       required: [digest, items]
@@ -11108,6 +11313,32 @@ components:
             scope: { type: string, default: org }
             project: { type: [string, "null"] }
             slug: { type: [string, "null"], description: overrides the declared slug }
+    AgentImportItems:
+      allOf:
+        - $ref: "#/components/schemas/AgentImportSource"
+        - type: object
+          required: [digest, items]
+          properties:
+            digest: { type: string, description: the preview's digest; a different one is a 409 }
+            items: { type: array, items: { type: string }, minItems: 1, maxItems: 50, description: the items to apply, by preview path }
+            scope: { type: string, default: org }
+            project: { type: [string, "null"] }
+    AgentImportOutcome:
+      type: object
+      required: [path, shape, detail]
+      properties:
+        path: { type: string }
+        shape: { type: string, enum: [declarative_agent, plugin, a2a_card, hosted_sources, skill] }
+        ref: { type: [string, "null"], description: the agent or skill that exists now, or the one a request is about }
+        detail: { type: string }
+        waits_for: { type: [string, "null"], description: for an item that waits, who must act }
+        request: { type: [string, "null"], description: for an item that waits, the id of the request }
+    AgentImportResult:
+      type: object
+      properties:
+        created: { type: array, items: { $ref: "#/components/schemas/AgentImportOutcome" }, description: what exists now }
+        waiting: { type: array, items: { $ref: "#/components/schemas/AgentImportOutcome" }, description: what waits for a person other than the importer }
+        refused: { type: array, items: { $ref: "#/components/schemas/AgentImportOutcome" }, description: what was not applied, and why }
     SkillGitPreviewRequest:
       type: object
       required: [repo_url, ref]
@@ -11675,6 +11906,10 @@ components:
           type: array
           items: { type: string }
           description: what the organisation's ceiling brings down in this policy; the policy that runs is the clamped one
+        warnings:
+          type: array
+          items: { type: string }
+          description: what the policy writes that decides nothing (a rule a `deny` of the same level covers); said on a write, never refused (ADR 0257)
     PolicyCeiling:
       type: object
       additionalProperties: false
@@ -12576,7 +12811,7 @@ components:
         internal_price: { type: boolean, default: false }
         source: { type: string, enum: [gateway, manual], default: gateway }
         owned_by: { type: string, default: "" }
-        provider_name: { type: [string, "null"], description: "The declared provider that serves the model (ADR 0258 §5), distinct from its vendor (`provider`); null on an entry that has none yet, which runs by the organisation's single provider, else the platform's default, else the deployment's gateway." }
+        provider_name: { type: [string, "null"], description: "The declared provider that serves the model (ADR 0258 §5), distinct from its vendor (`provider`); null on an entry that has none yet, which runs through the organisation's gateway as before (ADR 0258 §5, amended)." }
     PriceOverride:
       type: object
       required: [input_per_1k, output_per_1k]
@@ -12623,7 +12858,7 @@ components:
         display_name: { type: string }
         source: { type: string, enum: [gateway, manual] }
         enabled: { type: boolean }
-        provider_name: { type: [string, "null"], description: "The declared provider that serves the model (ADR 0258 §5), distinct from its vendor (`provider`); null on an entry that has none yet, which runs by the organisation's single provider, else the platform's default, else the deployment's gateway." }
+        provider_name: { type: [string, "null"], description: "The declared provider that serves the model (ADR 0258 §5), distinct from its vendor (`provider`); null on an entry that has none yet, which runs through the organisation's gateway as before (ADR 0258 §5, amended)." }
         allowed_roles: { type: array, items: { type: string } }
         usages: { type: array, items: { type: string, enum: [agent, embed, distill, eval, route, decide] } }
         price_override: { oneOf: [{ $ref: "#/components/schemas/PriceOverride" }, { type: "null" }] }
@@ -12643,7 +12878,7 @@ components:
         model_name: { type: string, minLength: 1, maxLength: 200 }
         display_name: { type: [string, "null"], maxLength: 200 }
         enabled: { type: boolean, default: true }
-        provider_name: { type: [string, "null"], description: "the declared provider that serves a model added by hand (ADR 0258 §5); null: the organisation's single provider" }
+        provider_name: { type: [string, "null"], description: "the declared provider that serves a model added by hand (ADR 0258 §5); null: it runs through the organisation's gateway as before" }
         allowed_roles: { type: array, items: { type: string } }
         usages: { type: array, items: { type: string, enum: [agent, embed, distill, eval, route, decide] }, default: [agent] }
         price_override: { oneOf: [{ $ref: "#/components/schemas/PriceOverride" }, { type: "null" }] }
@@ -12663,6 +12898,8 @@ components:
         clear_cache_multipliers: { type: boolean, default: false }
         max_usd_per_minute: { type: [number, "null"], exclusiveMinimum: 0 }
         clear_max_usd_per_minute: { type: boolean, default: false }
+        provider_name: { type: [string, "null"], description: "the declared provider that serves the model (ADR 0258 §5), visible to the organisation; null is no change, `clear_provider_name` removes it" }
+        clear_provider_name: { type: boolean, default: false }
         notes: { type: [string, "null"] }
     ModelTiers:
       type: object
@@ -12793,6 +13030,7 @@ components:
         tool_scripts: { type: [string, "null"], enum: [enabled, disabled, null], default: null, description: "whether the organisation's runs may be offered tool scripts (S57-05b, ADR 0122 §6): `enabled`, `disabled`, or null to follow the deployment's default (`TRANIBOR_TOOL_SCRIPTS`). Past it, the organisation's ceiling and each project's policy (`tools.scripts: offer`) decide; the deployment's brake (`TRANIBOR_TOOL_SCRIPTS_ALLOWED`) wins over it." }
         complete_agents: { type: [string, "null"], enum: [required, null], default: null, description: "whether a new version of an internal agent must inherit nothing from its project (S60-05, ADR 0127 §8): `required` refuses it with a 422 `agent_incomplete` naming the components it leaves out; null does not. A restore and a fork reproduce a version already accepted and are not judged." }
         start_workflows: { type: string, enum: [person, bound], default: person, description: "who a discussion may propose to start a workflow for (S63-60, ADR 0158 amended): `person` (the default) lets it propose any workflow its person may start (`item:control`) that is not `metadata.requestable: false`; `bound` only through a need bound to a workflow." }
+        language: { type: [string, "null"], enum: [en, fr, null], default: null, description: "the language the console speaks to a person of the organisation who chose none (ADR 0241); null follows each person's browser. A person's own choice always wins." }
     OrgCreate:
       type: object
       required: [slug, name]
@@ -12810,6 +13048,7 @@ components:
         tool_scripts: { type: [string, "null"], enum: [enabled, disabled, null], description: "the organisation's switch for tool scripts (S57-05b); org_admin only, a platform administrator who is not one is refused (403). Absent: unchanged; `enabled` or `disabled`: the organisation's choice; null: back to the deployment's default. Audited in `org.update`." }
         complete_agents: { type: [string, "null"], enum: [required, null], description: "require complete agents (S60-05, ADR 0127 §8); org_admin only (403 otherwise). Absent: unchanged; `required`: required; null: no longer required. Audited in `org.update`." }
         start_workflows: { type: [string, "null"], enum: [person, bound, null], description: "who a discussion may propose to start a workflow for (S63-60); org_admin only (403 otherwise). Absent: unchanged; `person` or `bound`: the choice; null: back to the default, `person`. Audited in `org.update`." }
+        language: { type: [string, "null"], enum: [en, fr, null], description: "the console's language for a person who chose none (ADR 0241). Absent: unchanged; `en` or `fr`: the organisation's choice; null: back to each person's browser. Audited in `org.update`." }
     WorkItemCreate:
       type: object
       required: [title]
@@ -14861,6 +15100,7 @@ components:
             cost_eur: { type: number }
             cost_display: { type: number, default: 0, description: "the total in `currency` (ADR 0214)" }
             budget_usd: { type: [number, "null"], description: "always USD: budgets are set, enforced and alerted in USD (ADR 0214)" }
+            budget_set: { type: [boolean, "null"], description: "whether a person set that budget (#2400): the organisation's ceiling caps the daily spend per project, or a project's active policy is a version a person published after its template's; false when every budget is a template's or preset's default; null when there is no budget" }
             tokens_in: { type: integer, default: 0, description: "the input tokens of the report's lines, summed (ADR 0141 §1)" }
             tokens_out: { type: integer, default: 0 }
             tokens_cached: { type: integer, default: 0, description: "the input tokens the model read from its cache, part of tokens_in" }
