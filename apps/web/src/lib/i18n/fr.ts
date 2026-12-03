@@ -16,6 +16,8 @@ import { lib } from "./messages/lib.fr";
 
 export const fr: Messages = {
   "common.close": "Fermer", // lang: fr-ok
+  "confirm.failed": "Cela n'a pas abouti. Réessayez dans un instant.", // lang: fr-ok
+  "confirm.details": "Détails", // lang: fr-ok
   "common.dismiss": "Ignorer", // lang: fr-ok
   "common.resize": "Redimensionner le panneau", // lang: fr-ok
   "common.skipToContent": "Aller au contenu", // lang: fr-ok
@@ -123,7 +125,7 @@ export const fr: Messages = {
   "ask.filter.all": "Toutes", // lang: fr-ok
   "ask.filter.project": "Projets", // lang: fr-ok
   "ask.filter.work_item": "Tickets", // lang: fr-ok
-  "ask.filter.needs_ok": "Attend votre accord", // lang: fr-ok
+  "ask.filter.needs_ok": "À valider", // lang: fr-ok
   "ask.filter.pinned": "Épinglées", // lang: fr-ok
   "ask.group.pinned": "Épinglées", // lang: fr-ok
   "ask.group.today": "Aujourd'hui", // lang: fr-ok
@@ -149,6 +151,7 @@ export const fr: Messages = {
   "ask.rowActions": "Plus d'actions pour {title}", // lang: fr-ok
   "ask.deleteTitle": "Supprimer cette discussion ?", // lang: fr-ok
   "ask.deleteBody": "Ses messages et ses fichiers sont supprimés avec elle. C'est définitif.", // lang: fr-ok
+  "ask.deleteFailed": "La discussion n'a pas pu être supprimée. Réessayez dans un instant.", // lang: fr-ok
   "ask.expiresIn": "Expire dans {n} j", // lang: fr-ok
   "ask.expiresInLong": "Cette discussion sera supprimée dans {n} jours.", // lang: fr-ok
   "ask.ageNow": "À l'instant", // lang: fr-ok

@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DiscussionSidebar, bucketOf, filterOf, isNewDiscussionShortcut, shortAge } from "@/components/ask/discussion-sidebar";
+import { LOCALE_KEY } from "@/lib/i18n";
 import nextConfig from "../next.config.mjs";
 
 const nav = vi.hoisted(() => ({ push: vi.fn() }));
@@ -47,6 +48,7 @@ function mount(selected?: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  window.localStorage.removeItem(LOCALE_KEY);
   mocks.myConversations.mockResolvedValue({ items: [row("a")], meta: { has_more: false } });
 });
 
@@ -206,13 +208,66 @@ describe("the discussions of Ask (S63-55, light rows S63-90)", () => {
     await waitFor(() => expect(mocks.deleteConversation).toHaveBeenCalledWith("a"));
   });
 
-  it("keeps the dialog open and says why when the deletion is refused", async () => {
-    mocks.deleteConversation.mockRejectedValue(new Error("refused by the server"));
+  it("keeps the dialog open when the deletion is refused: a plain sentence, the server's words only behind Details", async () => {
+    mocks.deleteConversation.mockRejectedValue(new Error("Internal Server Error (correlation id 7f3a)"));
     mount();
     fireEvent.click(await screen.findByRole("button", { name: "More actions for Talk a" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
-    expect(await within(screen.getByRole("dialog")).findByRole("alert")).toHaveTextContent("refused by the server");
+    const alert = await within(screen.getByRole("dialog")).findByRole("alert");
+    expect(within(alert).getByText("The discussion could not be deleted. Try again in a moment.")).toBeVisible();
+    // The technical cause is there for whoever asks for it, folded away by default.
+    const details = alert.querySelector("details")!;
+    expect(details).not.toHaveAttribute("open");
+    expect(within(details).getByText("Details").tagName).toBe("SUMMARY");
+    expect(within(details).getByTestId("confirmation-detail")).toHaveTextContent("Internal Server Error (correlation id 7f3a)");
+    expect(alert.firstElementChild).not.toHaveTextContent(/correlation|Internal Server Error/);
+  });
+
+  it("says a refused deletion in French, with its details behind \"Détails\"", async () => { // lang: fr-ok
+    window.localStorage.setItem(LOCALE_KEY, "fr");
+    mocks.deleteConversation.mockRejectedValue(new Error("Conversation is locked"));
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "Plus d'actions pour Talk a" })); // lang: fr-ok
+    fireEvent.click(screen.getByRole("menuitem", { name: "Supprimer" })); // lang: fr-ok
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Supprimer" })); // lang: fr-ok
+    const alert = await within(screen.getByRole("dialog")).findByRole("alert");
+    expect(alert.firstElementChild).toHaveTextContent("La discussion n'a pas pu être supprimée. Réessayez dans un instant."); // lang: fr-ok
+    expect(within(alert).getByText("Détails").tagName).toBe("SUMMARY"); // lang: fr-ok
+  });
+
+  it("keeps the expiry warning in sight on the open discussion, the \"⋯\" beside it; a plain age gives way", async () => {
+    mocks.myConversations.mockResolvedValue({
+      items: [row("a", { retention_days_left: 3 }), row("b", { last_activity_at: new Date(Date.now() - 3 * 3600_000).toISOString() })],
+      meta: { has_more: false },
+    });
+    const view = mount("a");
+    const [a] = await screen.findAllByTestId("discussion-row");
+    const warning = within(a!).getByTestId("discussion-age");
+    expect(warning).toHaveTextContent("Expires in 3 d");
+    // Never hidden: not on the open row, not on hover, not while its menu has the focus.
+    expect(warning.className).not.toMatch(/(^|\s)(\S+:)?invisible/);
+    // The "⋯" sits beside the warning instead of over it.
+    const menu = within(a!).getByRole("button", { name: "More actions for Talk a" }).closest("[class*='opacity']")!;
+    expect(menu).toHaveClass("static");
+    expect(menu).not.toHaveClass("absolute");
+
+    // The open row without a warning hides only its age, where the "⋯" stands.
+    view.unmount();
+    mount("b");
+    const [, b] = await screen.findAllByTestId("discussion-row");
+    expect(within(b!).getByTestId("discussion-age")).toHaveClass("invisible");
+  });
+
+  it("keeps the filters on one line, with short French labels", async () => {
+    window.localStorage.setItem(LOCALE_KEY, "fr");
+    mount();
+    const group = await screen.findByTestId("discussion-filters");
+    expect(group).toHaveClass("flex-nowrap");
+    expect(group).not.toHaveClass("flex-wrap");
+    const labels = within(group).getAllByRole("button").map((b) => b.textContent);
+    expect(labels).toEqual(["Projets", "Tickets", "À valider", "Épinglées"]); // lang: fr-ok
+    for (const button of within(group).getAllByRole("button")) expect(button).toHaveClass("whitespace-nowrap");
   });
 
   it("leaves the thread when the open discussion is deleted, and only then", async () => {

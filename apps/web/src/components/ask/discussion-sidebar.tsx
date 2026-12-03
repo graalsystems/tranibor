@@ -146,8 +146,9 @@ export function DiscussionSidebar({ selected, onNavigate }: { selected?: string;
             className="w-full border-line bg-surface pl-8"
           />
         </div>
-        {/* No "All": a filter pressed again lets go, and the whole list is back. */}
-        <div role="group" aria-label={t("ask.filters")} className="flex flex-wrap gap-0.5">
+        {/* No "All": a filter pressed again lets go, and the whole list is back. One line in either language (the
+            labels are short; a narrower list scrolls the row sideways rather than wrapping one toggle alone). */}
+        <div role="group" aria-label={t("ask.filters")} data-testid="discussion-filters" className="flex flex-nowrap gap-0.5 overflow-x-auto">
           {FILTERS.filter((f) => f !== "all").map((f) => (
             <button
               key={f}
@@ -155,7 +156,7 @@ export function DiscussionSidebar({ selected, onNavigate }: { selected?: string;
               aria-pressed={view === f}
               onClick={() => setView(view === f ? "all" : f)}
               className={cn(
-                "rounded-pill px-1.5 py-0.5 text-xs transition-colors pointer-coarse:min-h-11",
+                "shrink-0 rounded-pill px-1.5 py-0.5 text-xs whitespace-nowrap transition-colors pointer-coarse:min-h-11",
                 view === f ? "bg-surface-sunken font-medium text-ink" : "text-ink-muted hover:bg-surface-muted hover:text-ink",
               )}
             >
@@ -321,12 +322,15 @@ function DiscussionRow({
         </>
       )}
       {/* With a mouse the age gives way to the "⋯" that hovers over it; on touch the "⋯" sits beside it, so the age
-          and the expiry warning stay in sight whatever has the focus (`visible!` outranks the hover and focus rules). */}
+          and the expiry warning stay in sight whatever has the focus (`visible!` outranks the hover and focus rules).
+          An expiry warning never gives way: the "⋯" sits beside it on every pointer, the open discussion included,
+          since that is the one a person is about to lose. Only a plain age is hidden on the open row. */}
       <span
         data-testid="discussion-age"
         className={cn(
-          "pointer-events-none shrink-0 text-[11px] tabular-nums text-ink-muted group-focus-within:invisible group-hover:invisible pointer-coarse:visible!",
-          active && "invisible",
+          "pointer-events-none shrink-0 text-[11px] tabular-nums text-ink-muted",
+          !expiring && "group-focus-within:invisible group-hover:invisible pointer-coarse:visible!",
+          !expiring && active && "invisible",
         )}
       >
         {expiring ? (
@@ -342,6 +346,7 @@ function DiscussionRow({
         icon={MoreHorizontal}
         className={cn(
           "absolute top-1/2 right-1 z-10 -translate-y-1/2 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 has-[[aria-expanded=true]]:opacity-100 pointer-coarse:static pointer-coarse:translate-y-0 pointer-coarse:opacity-100",
+          expiring && "static translate-y-0",
           active && "opacity-100",
         )}
         items={[
@@ -361,6 +366,7 @@ function DiscussionRow({
         confirm={t("ask.delete")}
         cancel={t("ask.cancel")}
         action={() => assistantsApi.deleteConversation(row.id)}
+        failed={t("ask.deleteFailed")}
         onClose={() => setDeleting(false)}
         onDone={() => {
           onChanged();

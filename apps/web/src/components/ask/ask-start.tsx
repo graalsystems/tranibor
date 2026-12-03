@@ -260,15 +260,16 @@ export function AskStart() {
               <span aria-hidden data-testid="start-effort-cue">
                 {t("ask.effortShort")}
               </span>
-              <div className="w-28">
-                <EffortSelect
-                  label={t("ask.effort")}
-                  value={effort}
-                  inherit={t("ask.effortAgents")}
-                  disabled={opening}
-                  onChange={setEffort}
-                />
-              </div>
+              {/* No fixed width: the select is as wide as its longest choice, in either language (a `w-28` box cut
+                  the French default label short). */}
+              <EffortSelect
+                compact
+                label={t("ask.effort")}
+                value={effort}
+                inherit={t("ask.effortAgents")}
+                disabled={opening}
+                onChange={setEffort}
+              />
             </div>
           </div>
           <button

@@ -183,6 +183,17 @@ describe("the Ask home (S63-90)", () => {
     expect(select).toHaveAttribute("title", "Plus de réflexion : plus lent et plus cher."); // lang: fr-ok
   });
 
+  it("sizes the effort chip to its words, never a fixed width that cut the French \"Par défaut\"", () => { // lang: fr-ok
+    window.localStorage.setItem(LOCALE_KEY, "fr");
+    wrap(<AskPage />);
+    const select = within(screen.getByTestId("start-effort")).getByRole("combobox", { name: "Effort de raisonnement" });
+    // The field's own `w-full` would fill a fixed box; the chip is as wide as its longest choice (measured in
+    // Chromium by `e2e-assistants/ask-home.spec.ts`).
+    expect(select).toHaveClass("w-auto");
+    expect(select).not.toHaveClass("w-full");
+    expect(select.parentElement).toBe(screen.getByTestId("start-effort"));
+  });
+
   it("sends no effort when the default is kept", async () => {
     wrap(<AskPage />);
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Quick one" } });

@@ -4,7 +4,8 @@
 /**
  * A small modal question before a gesture that cannot be undone (S63-90): a native `<dialog>` shown modal (the
  * focus stays inside, Escape cancels, the page behind is inert), the focus on Cancel first, the verb on the
- * confirming button. An error of the gesture stays in the dialog, which stays open.
+ * confirming button. An error of the gesture stays in the dialog, which stays open: a plain sentence from the
+ * catalogues (`failed`), the server's own words (English, sometimes a correlation id) only behind "Details".
  */
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -18,6 +19,7 @@ export function ConfirmDialog({
   confirm,
   cancel,
   action,
+  failed,
   onClose,
   onDone,
 }: {
@@ -28,6 +30,8 @@ export function ConfirmDialog({
   confirm: string;
   cancel: string;
   action: () => Promise<unknown>;
+  /** What the person reads when the gesture is refused, in their language; the catalogue's generic one if absent. */
+  failed?: string;
   onClose: () => void;
   onDone?: () => void;
 }) {
@@ -35,7 +39,8 @@ export function ConfirmDialog({
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // The gesture was refused: `detail` is the technical cause, shown only on demand (null: none to show).
+  const [error, setError] = useState<{ detail: string | null } | null>(null);
 
   useEffect(() => {
     const dialog = ref.current;
@@ -66,7 +71,7 @@ export function ConfirmDialog({
       dismiss();
       onDone?.();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("partsA.common.refused"));
+      setError({ detail: cause instanceof Error && cause.message ? cause.message : null });
     } finally {
       setBusy(false);
     }
@@ -91,9 +96,17 @@ export function ConfirmDialog({
           </h2>
           {children && <div className="text-sm text-ink-muted">{children}</div>}
           {error && (
-            <p role="alert" className="text-sm text-failed-ink">
-              {error}
-            </p>
+            <div role="alert" className="space-y-1 text-sm text-failed-ink">
+              <p>{failed ?? t("confirm.failed")}</p>
+              {error.detail && (
+                <details className="text-xs text-ink-muted">
+                  <summary className="cursor-pointer select-none">{t("confirm.details")}</summary>
+                  <p data-verbatim data-testid="confirmation-detail" className="mt-1 break-words">
+                    {error.detail}
+                  </p>
+                </details>
+              )}
+            </div>
           )}
           <div className="flex justify-end gap-2 pt-1">
             <span data-cancel className="contents">

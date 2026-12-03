@@ -15,6 +15,8 @@ import { lib } from "./messages/lib.en";
 
 export const en = {
   "common.close": "Close",
+  "confirm.failed": "This did not go through. Try again in a moment.",
+  "confirm.details": "Details",
   "common.dismiss": "Dismiss",
   "common.resize": "Resize panel",
   "common.skipToContent": "Skip to content",
@@ -148,6 +150,7 @@ export const en = {
   "ask.rowActions": "More actions for {title}",
   "ask.deleteTitle": "Delete this discussion?",
   "ask.deleteBody": "Its messages and files are deleted with it. This cannot be undone.",
+  "ask.deleteFailed": "The discussion could not be deleted. Try again in a moment.",
   "ask.expiresIn": "Expires in {n} d",
   "ask.expiresInLong": "This discussion is deleted in {n} days.",
   "ask.ageNow": "Now",

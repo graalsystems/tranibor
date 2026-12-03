@@ -2,6 +2,7 @@
 "use client";
 
 import { Select } from "@/components/ui";
+import { cn } from "@/lib/cn";
 import { EFFORT_HINT_KEYS, EFFORT_LABEL_KEYS, EFFORTS, effortOf } from "@/lib/effort";
 import { useMessages } from "@/lib/i18n";
 import type { Effort } from "@/lib/types";
@@ -19,6 +20,7 @@ export function EffortSelect({
   label,
   id,
   disabled,
+  compact,
 }: {
   value: Effort | null | undefined;
   onChange: (value: Effort | null) => void;
@@ -26,6 +28,8 @@ export function EffortSelect({
   label?: string;
   id?: string;
   disabled?: boolean;
+  /** As wide as its words, not as its container: a chip in a toolbar, where a fixed width cut the French default. */
+  compact?: boolean;
 }) {
   const { t } = useMessages();
   const shown = effortOf(value);
@@ -35,6 +39,7 @@ export function EffortSelect({
       aria-label={id ? undefined : (label ?? t("ask.effort"))}
       value={shown ?? (inherit ? "" : "auto")}
       disabled={disabled}
+      className={cn(compact && "w-auto shrink-0")}
       title={shown ? t(EFFORT_HINT_KEYS[shown]) : undefined}
       onChange={(event) => onChange(effortOf(event.target.value))}
     >

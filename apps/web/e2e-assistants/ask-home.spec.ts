@@ -103,6 +103,93 @@ test.describe("on a touch screen", () => {
   });
 });
 
+/**
+ * The effort chip's selected words fit its box: the select is at least as wide as Chromium makes the same select
+ * when it sizes it to the chosen option (`field-sizing: content`). A fixed `w-28` cut the French default label short.
+ */
+async function effortFits(page: import("@playwright/test").Page): Promise<{ width: number; needed: number; text: string }> {
+  return page.getByTestId("start-effort").getByRole("combobox").evaluate((element) => {
+    const select = element as HTMLSelectElement;
+    const probe = select.cloneNode(true) as HTMLSelectElement;
+    probe.value = select.value;
+    probe.style.width = "auto";
+    probe.style.setProperty("field-sizing", "content");
+    probe.style.position = "absolute";
+    probe.style.visibility = "hidden";
+    select.parentElement!.appendChild(probe);
+    const needed = probe.getBoundingClientRect().width;
+    probe.remove();
+    return { width: select.getBoundingClientRect().width, needed, text: select.selectedOptions[0]?.textContent ?? "" };
+  });
+}
+
+/** The filter toggles sit on one line and need no sideways scroll. */
+async function filtersOnOneLine(scope: import("@playwright/test").Locator): Promise<{ tops: number[]; overflow: number }> {
+  return scope.getByTestId("discussion-filters").evaluate((group) => ({
+    tops: [...group.querySelectorAll("button")].map((b) => Math.round(b.getBoundingClientRect().top)),
+    overflow: group.scrollWidth - group.clientWidth,
+  }));
+}
+
+test.describe("for a French reader", () => {
+  test.use({ locale: "fr-FR", viewport: { width: 1440, height: 900 } });
+
+  test("the effort chip shows \"Par défaut\" whole and the filters stay on one line", async ({ page }) => { // lang: fr-ok
+    await page.goto("/ask");
+    const select = page.getByTestId("start-effort").getByRole("combobox");
+    await expect(select).toHaveAccessibleName("Effort de raisonnement"); // lang: fr-ok
+    const fit = await effortFits(page);
+    expect(fit.text).toBe("Par défaut"); // lang: fr-ok
+    expect(fit.width).toBeGreaterThanOrEqual(fit.needed - 0.5);
+    const list = page.getByRole("navigation", { name: "Vos discussions" }); // lang: fr-ok
+    await expect(list.getByRole("button", { name: "Épinglées" })).toBeVisible(); // lang: fr-ok
+    const filters = await filtersOnOneLine(list);
+    expect(new Set(filters.tops).size).toBe(1);
+    expect(filters.overflow).toBeLessThanOrEqual(0);
+  });
+
+  test("the open discussion keeps its \"Expire dans 3 j\", even under the pointer", async ({ page }) => { // lang: fr-ok
+    await page.goto("/ask/c4");
+    const list = page.getByRole("navigation", { name: "Vos discussions" }); // lang: fr-ok
+    const row = list.getByTestId("discussion-row").filter({ hasText: "Summary of the security review" });
+    await expect(row).toHaveAttribute("data-active", "true");
+    await expect(row.getByText("Expire dans 3 j")).toBeVisible(); // lang: fr-ok
+    await row.hover();
+    await expect(row.getByText("Expire dans 3 j")).toBeVisible(); // lang: fr-ok
+    await expect(row.getByRole("button", { name: "Plus d'actions pour Summary of the security review" })).toBeVisible(); // lang: fr-ok
+  });
+});
+
+test.describe("for a French reader on a phone", () => {
+  test.use({ locale: "fr-FR", viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("the effort chip shows \"Par défaut\" whole and the drawer's filters stay on one line", async ({ page }) => { // lang: fr-ok
+    await page.goto("/ask");
+    await expect(page.getByTestId("start-effort").getByRole("combobox")).toHaveAccessibleName("Effort de raisonnement"); // lang: fr-ok
+    const fit = await effortFits(page);
+    expect(fit.text).toBe("Par défaut"); // lang: fr-ok
+    expect(fit.width).toBeGreaterThanOrEqual(fit.needed - 0.5);
+    await page.getByRole("button", { name: "Vos discussions" }).tap(); // lang: fr-ok
+    const drawer = page.getByRole("dialog", { name: "Vos discussions" }); // lang: fr-ok
+    await expect(drawer.getByRole("button", { name: "Épinglées" })).toBeVisible(); // lang: fr-ok
+    const filters = await filtersOnOneLine(drawer);
+    expect(new Set(filters.tops).size).toBe(1);
+    expect(filters.overflow).toBeLessThanOrEqual(0);
+  });
+});
+
+test("in English too, the effort chip's words fit and the filters stay on one line", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/ask");
+  await expect(page.getByTestId("start-effort").getByRole("combobox")).toHaveAccessibleName("Reasoning effort");
+  const fit = await effortFits(page);
+  expect(fit.text).toBe("Default");
+  expect(fit.width).toBeGreaterThanOrEqual(fit.needed - 0.5);
+  const filters = await filtersOnOneLine(page.getByRole("navigation", { name: "Your discussions" }));
+  expect(new Set(filters.tops).size).toBe(1);
+  expect(filters.overflow).toBeLessThanOrEqual(0);
+});
+
 test("the start screen and its list have no accessibility violation",async ({ page }) => {
   await page.goto("/ask");
   await page.waitForLoadState("networkidle");
