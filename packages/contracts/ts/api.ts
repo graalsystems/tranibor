@@ -1850,6 +1850,8 @@ export type AgentResponse = {
   output_text?: string;
   usage?: AgentResponseUsage;
   error?: AgentResponseError | null;
+  /** S63-87: the model the conversation called for this answer; null outside a conversation's turn. */
+  model?: string | null;
   /** The memory spaces the turn wrote or proposed in (a conversation with an assistant). */
   memory_updated?: Array<string>;
   /** What the turn's knowledge tools returned (ADR 0154 §4, G1): the same list the MCP door's answer carries for the same turn. Empty outside a conversation with an assistant. */
@@ -2020,6 +2022,23 @@ export type ConversationMessage = {
   reach?: AgentReach | null;
   /** S63-64: the requests this answer left a draft for; the console shows each under the decision bar. */
   decisions?: Array<AgentDecision>;
+  /** S63-87: what the turn that gave this answer cost (model, tokens, tool calls, money, time), from its `turn.usage` row; null on a question, or when the turn did not settle. */
+  usage?: AgentTurnUsage | null;
+};
+
+/** What one answer cost (S63-87): numbers and labels only, journaled when the turn settles. */
+export type AgentTurnUsage = {
+  /** The model the conversation calls (its profile or alias, as the gateway knows it). */
+  model?: string | null;
+  /** The provider's model the gateway reported for the turn, when it said one. */
+  provider_model?: string | null;
+  input_tokens?: number;
+  output_tokens?: number;
+  tool_calls?: number;
+  /** The turn's spend as the gateway booked it; null when it could not be read back. */
+  cost_usd?: number | null;
+  /** From the turn's start to its settlement, in seconds. */
+  duration_s?: number | null;
 };
 
 /** A request the assistant left a draft for in a turn (S63-64): ids only. */

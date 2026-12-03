@@ -9664,6 +9664,7 @@ components:
         output_text: { type: string, default: "" }
         usage: { $ref: "#/components/schemas/AgentResponseUsage" }
         error: { oneOf: [{ $ref: "#/components/schemas/AgentResponseError" }, { type: "null" }] }
+        model: { type: [string, "null"], description: "S63-87: the model the conversation called for this answer; null outside a conversation's turn." }
         memory_updated: { type: array, items: { type: string }, description: "The memory spaces the turn wrote or proposed in (a conversation with an assistant)." }
         citations:
           type: array
@@ -9828,6 +9829,18 @@ components:
         response: { type: [integer, "null"], description: "S63-54: the 1-based position of this answer among all the answers of the conversation, the `response` a thumb names (a replaced turn keeps its number)." }
         reach: { oneOf: [{ $ref: "#/components/schemas/AgentReach" }, { type: "null" }], description: "S63-54: what that turn read, counted by the server, for the line `Searched: 3 projects, 5 bases`; null when unknown." }
         decisions: { type: array, items: { $ref: "#/components/schemas/AgentDecision" }, description: "S63-64: the requests this answer left a draft for; the console shows each under the decision bar." }
+        usage: { oneOf: [{ $ref: "#/components/schemas/AgentTurnUsage" }, { type: "null" }], description: "S63-87: what the turn that gave this answer cost (model, tokens, tool calls, money, time), from its `turn.usage` row; null on a question, or when the turn did not settle." }
+    AgentTurnUsage:
+      type: object
+      description: "What one answer cost (S63-87): numbers and labels only, journaled when the turn settles."
+      properties:
+        model: { type: [string, "null"], description: "The model the conversation calls (its profile or alias, as the gateway knows it)." }
+        provider_model: { type: [string, "null"], description: "The provider's model the gateway reported for the turn, when it said one." }
+        input_tokens: { type: integer, default: 0 }
+        output_tokens: { type: integer, default: 0 }
+        tool_calls: { type: integer, default: 0 }
+        cost_usd: { type: [number, "null"], description: "The turn's spend as the gateway booked it; null when it could not be read back." }
+        duration_s: { type: [number, "null"], description: "From the turn's start to its settlement, in seconds." }
     AgentDecision:
       type: object
       required: [work_item, request]
