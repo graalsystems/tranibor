@@ -2,20 +2,21 @@
 "use client";
 
 import { useState } from "react";
+import { richMessage } from "@/components/admin/rich-message";
 import { Alert, Badge, Button, Code, Drawer } from "@/components/ui";
 import {
-  FAMILY_LABEL,
   approversOf,
   ceilingLine,
+  familyLabel,
   hostLabel,
   needsPlatformChange,
   orgLine,
 } from "@/lib/egress";
+import { translate, useMessages } from "@/lib/i18n";
 import type { EgressVerdict } from "@/lib/types";
 
 /** What Tranibor can and cannot do about the cluster's network, said plainly (ADR 0066 §7). */
-export const HONEST_SENTENCE =
-  "Tranibor cannot change the cluster's network policy: it holds no credential to the platform's repository and must not hold one.";
+export const HONEST_SENTENCE = translate("en", "admin.egressModal.honest");
 
 export interface EgressModalProps {
   open: boolean;
@@ -36,31 +37,66 @@ export interface EgressModalProps {
  * platform's network), who can allow it, the change the platform team must make when the cluster's
  * network also needs one, and the one gesture that fits the person looking.
  */
-export function EgressModal({ open, verdicts, gesture, busy, error, onAllow, onRequest, onClose }: EgressModalProps) {
+export function EgressModal({
+  open,
+  verdicts,
+  gesture,
+  busy,
+  error,
+  onAllow,
+  onRequest,
+  onClose,
+}: EgressModalProps) {
+  const { t } = useMessages();
+  const honest = t("admin.egressModal.honest");
   const canAllow = verdicts.length > 0 && verdicts.every((v) => v.can_allow);
   const approvers = approversOf(verdicts);
-  const changes = verdicts.filter((v) => v.platform_change.needed && v.platform_change.snippet);
+  const changes = verdicts.filter(
+    (v) => v.platform_change.needed && v.platform_change.snippet,
+  );
   const platform = needsPlatformChange(verdicts);
   const hosts = verdicts.map(hostLabel).join(", ");
   return (
-    <Drawer open={open} onClose={onClose} title="Network access needed">
+    <Drawer open={open} onClose={onClose} title={t("admin.egressModal.title")}>
       <div className="space-y-4 text-sm" data-testid="egress-modal">
         <p className="text-ink-muted">
-          {gesture ? <>To {gesture.charAt(0).toLowerCase() + gesture.slice(1)}, </> : <>To do this, </>}
-          Tranibor must call the {verdicts.length === 1 ? "host" : "hosts"} below from its own pods. An
-          organisation allows each one first.
+          {gesture
+            ? t(
+                verdicts.length === 1
+                  ? "admin.egressModal.introGestureOne"
+                  : "admin.egressModal.introGestureMany",
+                {
+                  gesture: gesture.charAt(0).toLowerCase() + gesture.slice(1),
+                },
+              )
+            : t(
+                verdicts.length === 1
+                  ? "admin.egressModal.introOne"
+                  : "admin.egressModal.introMany",
+              )}
         </p>
         <ul className="space-y-3" data-testid="egress-hosts">
           {verdicts.map((v) => (
-            <li key={`${v.host}:${v.port}:${v.used_by}`} className="space-y-1 rounded-md border border-line p-3">
+            <li
+              key={`${v.host}:${v.port}:${v.used_by}`}
+              className="space-y-1 rounded-md border border-line p-3"
+            >
               <div className="flex flex-wrap items-center gap-2">
                 <Code>{hostLabel(v)}</Code>
-                <Badge tone="neutral">called by {FAMILY_LABEL[v.used_by]}</Badge>
+                <Badge tone="neutral">
+                  {t("admin.egressModal.calledBy", {
+                    family: familyLabel(v.used_by),
+                  })}
+                </Badge>
               </div>
               <dl className="grid gap-x-3 gap-y-1 text-xs sm:grid-cols-[auto_1fr]">
-                <dt className="text-ink-muted">This organisation:</dt>
+                <dt className="text-ink-muted">
+                  {t("admin.egressModal.thisOrg")}
+                </dt>
                 <dd data-testid={`org-${v.host}`}>{orgLine(v)}</dd>
-                <dt className="text-ink-muted">The platform&apos;s network:</dt>
+                <dt className="text-ink-muted">
+                  {t("admin.egressModal.platformNetwork")}
+                </dt>
                 <dd data-testid={`ceiling-${v.host}`}>{ceilingLine(v)}</dd>
               </dl>
             </li>
@@ -69,7 +105,7 @@ export function EgressModal({ open, verdicts, gesture, busy, error, onAllow, onR
 
         {!canAllow && (
           <div className="space-y-1" data-testid="egress-approvers">
-            <p className="font-medium">Only an administrator can allow this.</p>
+            <p className="font-medium">{t("admin.egressModal.onlyAdmin")}</p>
             {approvers.length > 0 ? (
               <ul className="list-disc pl-5 text-ink-muted">
                 {approvers.map((a) => (
@@ -79,40 +115,52 @@ export function EgressModal({ open, verdicts, gesture, busy, error, onAllow, onR
                 ))}
               </ul>
             ) : (
-              <p className="text-ink-muted">No administrator is listed: ask the person who runs this organisation.</p>
+              <p className="text-ink-muted">{t("admin.egressModal.noAdmin")}</p>
             )}
-            <p className="text-ink-muted">
-              Ask them below: the request waits in their inbox, and you retry once it is approved.
-            </p>
+            <p className="text-ink-muted">{t("admin.egressModal.askThem")}</p>
           </div>
         )}
 
         {platform && (
           <section className="space-y-2" data-testid="egress-platform">
-            <h3 className="font-medium">Platform change</h3>
-            <Alert tone="warn">{HONEST_SENTENCE} Until the platform team applies this change, calls to {hosts} will be refused by the network.</Alert>
+            <h3 className="font-medium">
+              {t("admin.egressModal.platformChange")}
+            </h3>
+            <Alert tone="warn">{`${honest} ${t("admin.egressModal.untilApplied", { hosts })}`}</Alert>
             {changes.map((v) => (
               <PlatformChangeBlock key={`${v.host}:${v.used_by}`} verdict={v} />
             ))}
             {changes.length === 0 && (
-              <p className="text-ink-muted">This deployment gives no template for the change: ask the platform team to open {hosts}.</p>
+              <p className="text-ink-muted">
+                {t("admin.egressModal.noTemplate", { hosts })}
+              </p>
             )}
           </section>
         )}
-        {!platform && <p className="text-xs text-ink-muted">{HONEST_SENTENCE}</p>}
+        {!platform && <p className="text-xs text-ink-muted">{honest}</p>}
 
         {error && <Alert tone="danger">{error}</Alert>}
         <div className="flex flex-wrap items-center justify-end gap-2">
           <Button type="button" onClick={onClose}>
-            Cancel
+            {t("admin.openTokens.cancel")}
           </Button>
           {canAllow ? (
-            <Button type="button" tone="primary" disabled={busy} onClick={onAllow}>
-              Allow and continue
+            <Button
+              type="button"
+              tone="primary"
+              disabled={busy}
+              onClick={onAllow}
+            >
+              {t("admin.egressModal.allow")}
             </Button>
           ) : (
-            <Button type="button" tone="primary" disabled={busy} onClick={onRequest}>
-              Ask an administrator
+            <Button
+              type="button"
+              tone="primary"
+              disabled={busy}
+              onClick={onRequest}
+            >
+              {t("admin.egressModal.ask")}
             </Button>
           )}
         </div>
@@ -122,16 +170,28 @@ export function EgressModal({ open, verdicts, gesture, busy, error, onAllow, onR
 }
 
 export function PlatformChangeBlock({ verdict }: { verdict: EgressVerdict }) {
+  const { t } = useMessages();
   const [copied, setCopied] = useState(false);
   const change = verdict.platform_change;
   return (
     <div className="space-y-1">
       {change.owner && (
         <p className="text-xs text-ink-muted">
-          Applied by {change.owner} — for <Code>{hostLabel(verdict)}</Code> ({FAMILY_LABEL[verdict.used_by]}):
+          {richMessage(
+            t("admin.egressModal.appliedBy", {
+              owner: change.owner,
+              family: familyLabel(verdict.used_by),
+            }),
+            {
+              host: <Code>{hostLabel(verdict)}</Code>,
+            },
+          )}
         </p>
       )}
-      <pre className="overflow-x-auto rounded-md border border-line bg-surface-sunken p-2 text-xs" data-testid="egress-snippet">
+      <pre
+        className="overflow-x-auto rounded-md border border-line bg-surface-sunken p-2 text-xs"
+        data-testid="egress-snippet"
+      >
         {change.snippet}
       </pre>
       <div className="flex flex-wrap items-center gap-3">
@@ -139,14 +199,21 @@ export function PlatformChangeBlock({ verdict }: { verdict: EgressVerdict }) {
           type="button"
           className="text-xs underline"
           onClick={() => {
-            void navigator.clipboard?.writeText(change.snippet ?? "").then(() => setCopied(true));
+            void navigator.clipboard
+              ?.writeText(change.snippet ?? "")
+              .then(() => setCopied(true));
           }}
         >
-          {copied ? "Copied" : "Copy the change"}
+          {copied ? t("admin.egressModal.copied") : t("admin.egressModal.copy")}
         </button>
         {change.issue_url && (
-          <a className="text-xs underline" href={change.issue_url} target="_blank" rel="noreferrer">
-            Open a prefilled issue
+          <a
+            className="text-xs underline"
+            href={change.issue_url}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {t("admin.egressModal.openIssue")}
           </a>
         )}
       </div>

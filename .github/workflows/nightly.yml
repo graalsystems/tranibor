@@ -172,6 +172,8 @@ jobs:
       TRANIBOR_LIVE_ECPHORIA_TENANT: ${{ secrets.TRANIBOR_LIVE_ECPHORIA_TENANT }}
       TRANIBOR_LIVE_ROVO_ACCESS_TOKEN: ${{ secrets.TRANIBOR_LIVE_ROVO_ACCESS_TOKEN }}
       TRANIBOR_LIVE_REALTIME_MODEL: ${{ secrets.TRANIBOR_LIVE_REALTIME_MODEL }}
+      # OpenRouter's management key (S91-22, tests/live/test_openrouter_live.py): an unset key skips.
+      TRANIBOR_LIVE_OPENROUTER_MANAGEMENT_KEY: ${{ secrets.TRANIBOR_LIVE_OPENROUTER_MANAGEMENT_KEY }}
       # The ServiceNow plugin's MCP server, run against a real instance (S80-20,
       # tests/live/test_servicenow_live.py).
       TRANIBOR_LIVE_SERVICENOW_MCP_URL: ${{ secrets.TRANIBOR_LIVE_SERVICENOW_MCP_URL }}

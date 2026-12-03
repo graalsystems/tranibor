@@ -5,20 +5,31 @@ import { useState } from "react";
 import { Button, ErrorNote } from "@/components/ui";
 import { api } from "@/lib/api";
 import { relative } from "@/lib/format";
+import { translate, useMessages, type MessageKey } from "@/lib/i18n";
+import type { Translate } from "@/lib/next-step";
 import type { DecisionDraft, DecisionDraftVia } from "@/lib/types";
 
+const english: Translate = (key, values) => translate("en", key, values);
+
 /** Who drafted it, in words: the client (a token's name or an OAuth client), and the agent it acts as. */
-export function draftedVia(via: DecisionDraftVia): string {
-  if (via.door === "ask") return "the assistant of a discussion";
-  const client = via.client ? `the client ${via.client}` : "a client";
-  return via.agent ? `${client} (external agent ${via.agent})` : client;
+export function draftedVia(
+  via: DecisionDraftVia,
+  t: Translate = english,
+): string {
+  if (via.door === "ask") return t("workflow.draftCard.viaAsk");
+  const client = via.client
+    ? t("workflow.draftCard.theClient", { client: via.client })
+    : t("workflow.draftCard.aClient");
+  return via.agent
+    ? t("workflow.draftCard.withAgent", { client, agent: via.agent })
+    : client;
 }
 
-const KIND_WORDS: Record<DecisionDraft["kind"], string> = {
-  approve: "approve",
-  reject: "send back",
-  answer: "answer",
-  complete: "do the task",
+const KIND_WORDS: Record<DecisionDraft["kind"], MessageKey> = {
+  approve: "workflow.draftCard.approve",
+  reject: "workflow.draftCard.sendBack",
+  answer: "workflow.draftCard.answer",
+  complete: "workflow.draftCard.doTask",
 };
 
 /**
@@ -39,6 +50,7 @@ export function DecisionDraftCard({
   onTake: (draft: DecisionDraft) => void;
   onDone: () => unknown;
 }) {
+  const { t } = useMessages();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -49,7 +61,11 @@ export function DecisionDraftCard({
       await api.discardDraft(itemId, requestId);
       await onDone();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "draft not discarded");
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : t("workflow.draftCard.notDiscarded"),
+      );
     } finally {
       setBusy(false);
     }
@@ -61,11 +77,15 @@ export function DecisionDraftCard({
       data-testid="decision-draft"
     >
       <p className="mb-1">
-        <strong>Draft</strong> — proposes to{" "}
-        <strong>{KIND_WORDS[draft.kind]}</strong>
+        <strong>{t("workflow.draftCard.draft")}</strong>
+        {t("workflow.draftCard.proposesTo")}{" "}
+        <strong>{t(KIND_WORDS[draft.kind])}</strong>
         <span className="text-ink-muted">
           {" "}
-          · prepared by {draftedVia(draft.via)} for {draft.by},{" "}
+          {t("workflow.draftCard.preparedBy", {
+            via: draftedVia(draft.via, t),
+            by: draft.by,
+          })}{" "}
           {relative(draft.at)}
         </span>
       </p>
@@ -81,15 +101,14 @@ export function DecisionDraftCard({
         </blockquote>
       )}
       <p className="mb-2 text-xs text-ink-muted">
-        Nothing is decided yet: take the draft into the form below and decide
-        there, or discard it.
+        {t("workflow.draftCard.nothingDecided")}
       </p>
       <div className="flex flex-wrap gap-2">
         <Button disabled={busy} onClick={() => onTake(draft)}>
-          Take
+          {t("workflow.draftCard.take")}
         </Button>
         <Button disabled={busy} onClick={discard}>
-          Discard
+          {t("workflow.draftCard.discard")}
         </Button>
       </div>
       {error && <ErrorNote>{error}</ErrorNote>}

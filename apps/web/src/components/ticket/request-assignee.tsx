@@ -6,17 +6,25 @@ import { useId, useState } from "react";
 import { ConfirmedGesture } from "@/components/confirmed-gesture";
 import { Input, Select } from "@/components/ui";
 import { api } from "@/lib/api";
+import { translate, useMessages } from "@/lib/i18n";
+import type { Translate } from "@/lib/next-step";
 import { useMemberPicker } from "@/lib/member-pages";
 import { canReassignRequests } from "@/lib/memberships";
 import type { HumanRequest, HumanRequestAssignee } from "@/lib/types";
 
+const english: Translate = (key, values) => translate("en", key, values);
+
 /** Who a waiting request is addressed to, in words: a person, a group, or a person first (ADR 0153). */
-export function assigneeInWords(assignee: HumanRequestAssignee | null | undefined): string | null {
+export function assigneeInWords(
+  assignee: HumanRequestAssignee | null | undefined,
+  t: Translate = english,
+): string | null {
   if (!assignee) return null;
   const { user, group } = assignee;
-  if (user && group) return `${user}, then the group ${group} once the SLA has passed`;
+  if (user && group)
+    return t("workflow.assignee.userThenGroup", { user, group });
   if (user) return user;
-  if (group) return `the group ${group}`;
+  if (group) return t("workflow.assignee.group", { group });
   return null;
 }
 
@@ -37,26 +45,46 @@ export function RequestAssignee({
   request: Pick<HumanRequest, "id" | "assignee" | "decided_at">;
   onDone: () => unknown;
 }) {
+  const { t } = useMessages();
   const id = useId();
-  const me = useQuery({ queryKey: ["me"], queryFn: () => api.me(), retry: false });
-  const project = useQuery({ queryKey: ["project", slug], queryFn: () => api.project(slug) });
+  const me = useQuery({
+    queryKey: ["me"],
+    queryFn: () => api.me(),
+    retry: false,
+  });
+  const project = useQuery({
+    queryKey: ["project", slug],
+    queryFn: () => api.project(slug),
+  });
   const org = project.data?.org ?? "";
-  const admin = !!me.data && !!org && canReassignRequests(me.data.memberships ?? [], org);
+  const admin =
+    !!me.data && !!org && canReassignRequests(me.data.memberships ?? [], org);
   // The person is searched on the server (`q`); the select shows its first page (ADR 0206).
   const [search, setSearch] = useState("");
   const members = useMemberPicker(org, search.trim(), admin);
   const [user, setUser] = useState("");
   const [group, setGroup] = useState("");
 
-  const who = assigneeInWords(request.assignee);
-  const emails = [...new Set(members.rows.map((m) => m.email).filter((e): e is string => !!e))].sort();
+  const who = assigneeInWords(request.assignee, t);
+  const emails = [
+    ...new Set(
+      members.rows.map((m) => m.email).filter((e): e is string => !!e),
+    ),
+  ].sort();
 
   return (
-    <div className="mb-3 flex flex-wrap items-center gap-2 text-sm" data-testid="request-assignee">
+    <div
+      className="mb-3 flex flex-wrap items-center gap-2 text-sm"
+      data-testid="request-assignee"
+    >
       {who && (
         <span>
-          Assigned to <strong>{who}</strong>
-          {request.assignee?.reassigned ? <span className="text-ink-muted"> (reassigned)</span> : null}
+          {t("workflow.assignee.assignedTo")} <strong>{who}</strong>
+          {request.assignee?.reassigned ? (
+            <span className="text-ink-muted">
+              {t("workflow.assignee.reassigned")}
+            </span>
+          ) : null}
         </span>
       )}
       {admin && !request.decided_at && (
@@ -65,22 +93,24 @@ export function RequestAssignee({
           question={
             <span className="flex flex-wrap items-end gap-2">
               <Input
-                aria-label="Search people"
+                aria-label={t("workflow.assignee.search")}
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search by e-mail"
+                placeholder={t("workflow.assignee.searchPlaceholder")}
                 className="w-auto"
               />
               <label className="flex flex-col gap-1">
-                <span className="text-xs text-ink-muted">Person</span>
+                <span className="text-xs text-ink-muted">
+                  {t("workflow.assignee.person")}
+                </span>
                 <Select
                   id={`${id}-user`}
-                  aria-label="Person"
+                  aria-label={t("workflow.assignee.person")}
                   value={user}
                   onChange={(event) => setUser(event.target.value)}
                   className="w-auto"
                 >
-                  <option value="">nobody</option>
+                  <option value="">{t("workflow.assignee.nobody")}</option>
                   {emails.map((email) => (
                     <option key={email} value={email}>
                       {email}
@@ -89,9 +119,11 @@ export function RequestAssignee({
                 </Select>
               </label>
               <label className="flex flex-col gap-1">
-                <span className="text-xs text-ink-muted">Group</span>
+                <span className="text-xs text-ink-muted">
+                  {t("workflow.assignee.groupLabel")}
+                </span>
                 <Input
-                  aria-label="Group"
+                  aria-label={t("workflow.assignee.groupLabel")}
                   value={group}
                   onChange={(event) => setGroup(event.target.value)}
                   placeholder="release-captains"
@@ -99,14 +131,15 @@ export function RequestAssignee({
                 />
               </label>
               <span className="block basis-full text-ink-muted">
-                With both, the person is asked first and the group may answer once the SLA has passed.
+                {t("workflow.assignee.both")}
               </span>
             </span>
           }
-          confirmer="Reassign"
-          reason={{ label: "Why (kept in the audit log)", required: true }}
+          confirmer={t("workflow.assignee.reassign")}
+          reason={{ label: t("workflow.assignee.why"), required: true }}
           action={(reason) => {
-            if (!user && !group.trim()) return Promise.reject(new Error("choose a person, a group, or both"));
+            if (!user && !group.trim())
+              return Promise.reject(new Error(t("workflow.assignee.choose")));
             return api.reassign(itemId, request.id, {
               user: user || null,
               group: group.trim() || null,
@@ -119,7 +152,7 @@ export function RequestAssignee({
             void onDone();
           }}
         >
-          Reassign
+          {t("workflow.assignee.reassign")}
         </ConfirmedGesture>
       )}
     </div>

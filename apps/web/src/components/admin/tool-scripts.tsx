@@ -5,26 +5,34 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button, Card, Code, ErrorNote, Select } from "@/components/ui";
 import { api } from "@/lib/api";
+import { translate, useMessages, type MessageKey } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import type { Org } from "@/lib/types";
+
+type Translate = (
+  key: MessageKey,
+  values?: Record<string, string | number>,
+) => string;
+const english: Translate = (key, values) => translate("en", key, values);
 
 /** The organisation's choice; `null` follows the deployment's default. */
 export type OrgToolScripts = NonNullable<Org["tool_scripts"]> | null;
 
 /** The select's value for each choice: the empty string is the deployment's default. */
-const OPTIONS: { value: string; label: string }[] = [
-  { value: "", label: "Deployment default" },
-  { value: "enabled", label: "Enabled" },
-  { value: "disabled", label: "Disabled" },
+const OPTIONS: { value: string; label: MessageKey }[] = [
+  { value: "", label: "admin.toolScripts.option.default" },
+  { value: "enabled", label: "admin.toolScripts.option.enabled" },
+  { value: "disabled", label: "admin.toolScripts.option.disabled" },
 ];
 
 /** What each choice means for the organisation's runs. */
-export function toolScriptsMeaning(choice: OrgToolScripts): string {
-  if (choice === "enabled") {
-    return "Each project whose policy offers them (tools.scripts: offer) gets them, unless the policy ceiling forbids them.";
-  }
-  if (choice === "disabled") return "No run of this organisation is offered them, whatever a project's policy says.";
-  return "The organisation follows the deployment's default, which its operator sets (off unless turned on); this page does not see it.";
+export function toolScriptsMeaning(
+  choice: OrgToolScripts,
+  t: Translate = english,
+): string {
+  if (choice === "enabled") return t("admin.toolScripts.meaning.enabled");
+  if (choice === "disabled") return t("admin.toolScripts.meaning.disabled");
+  return t("admin.toolScripts.meaning.default");
 }
 
 /**
@@ -32,15 +40,24 @@ export function toolScriptsMeaning(choice: OrgToolScripts): string {
  * Enabled, Disabled, or the deployment's default. Its administrator saves it with `PATCH /orgs/{org}`
  * (`tool_scripts`); anyone else reads it. The deployment's operator keeps a brake this page does not see.
  */
-export function OrgToolScriptsCard({ org, canEdit }: { org: string; canEdit: boolean }) {
+export function OrgToolScriptsCard({
+  org,
+  canEdit,
+}: {
+  org: string;
+  canEdit: boolean;
+}) {
   const { orgs } = useSession();
   const client = useQueryClient();
-  const stored: OrgToolScripts = (orgs ?? []).find((o) => o.slug === org)?.tool_scripts ?? null;
+  const { t } = useMessages();
+  const stored: OrgToolScripts =
+    (orgs ?? []).find((o) => o.slug === org)?.tool_scripts ?? null;
   const [picked, setPicked] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const shown = picked ?? stored ?? "";
-  const choice: OrgToolScripts = shown === "enabled" || shown === "disabled" ? shown : null;
+  const choice: OrgToolScripts =
+    shown === "enabled" || shown === "disabled" ? shown : null;
 
   async function save() {
     setError(null);
@@ -51,12 +68,16 @@ export function OrgToolScriptsCard({ org, canEdit }: { org: string; canEdit: boo
       setPicked(null);
       setSaved(true);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "refused");
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : t("admin.policyCeiling.refused"),
+      );
     }
   }
 
   return (
-    <Card title="Tool scripts">
+    <Card title={t("admin.toolScripts.title")}>
       <form
         className="space-y-3 text-sm"
         data-testid="org-tool-scripts"
@@ -65,13 +86,12 @@ export function OrgToolScriptsCard({ org, canEdit }: { org: string; canEdit: boo
           if (canEdit) void save();
         }}
       >
-        <p className="text-ink-muted">
-          Whether this organisation&apos;s agents may also call their run&apos;s tools from a script they write, through the
-          runner&apos;s tool bridge, and read only what the script prints. Each call is governed as the model&apos;s own.
-        </p>
+        <p className="text-ink-muted">{t("admin.toolScripts.intro")}</p>
         <div className="flex flex-wrap items-end gap-3">
           <label className="flex flex-col gap-1">
-            <span className="text-xs text-ink-muted">Tool scripts</span>
+            <span className="text-xs text-ink-muted">
+              {t("admin.toolScripts.title")}
+            </span>
             <Select
               value={shown}
               disabled={!canEdit}
@@ -82,25 +102,38 @@ export function OrgToolScriptsCard({ org, canEdit }: { org: string; canEdit: boo
             >
               {OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
-                  {option.label}
+                  {t(option.label)}
                 </option>
               ))}
             </Select>
           </label>
           {canEdit && (
-            <Button size="sm" tone="primary" type="submit" disabled={choice === stored}>
-              Save tool scripts
+            <Button
+              size="sm"
+              tone="primary"
+              type="submit"
+              disabled={choice === stored}
+            >
+              {t("admin.toolScripts.save")}
             </Button>
           )}
         </div>
-        <p className="text-xs text-ink-muted" data-testid="org-tool-scripts-meaning">
-          {toolScriptsMeaning(choice)}
+        <p
+          className="text-xs text-ink-muted"
+          data-testid="org-tool-scripts-meaning"
+        >
+          {toolScriptsMeaning(choice, t)}
         </p>
         <p className="text-xs text-ink-muted">
-          The deployment&apos;s operator can still refuse them to every organisation (<Code>runner.toolScripts.allowed: false</Code>).
-          {!canEdit && " Only an organisation administrator changes this setting."}
+          {t("admin.toolScripts.operatorBrake")} (
+          <Code>runner.toolScripts.allowed: false</Code>).
+          {!canEdit && ` ${t("admin.common.onlyOrgAdmin")}`}
         </p>
-        {saved && <p className="text-xs text-ink-muted">Tool scripts saved</p>}
+        {saved && (
+          <p className="text-xs text-ink-muted">
+            {t("admin.toolScripts.saved")}
+          </p>
+        )}
         {error && <ErrorNote>{error}</ErrorNote>}
       </form>
     </Card>

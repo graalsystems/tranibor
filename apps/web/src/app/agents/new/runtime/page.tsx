@@ -2,15 +2,20 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { RUNTIME_LABEL, RuntimeAgentForm, type RuntimeKind } from "@/components/agents/runtime-agent-form";
+import {
+  RUNTIME_LABEL,
+  RuntimeAgentForm,
+  type RuntimeKind,
+} from "@/components/agents/runtime-agent-form";
 import { Breadcrumbs, Empty } from "@/components/ui";
 import { OrgPageHeader } from "@/components/org-page-header";
+import { useMessages, type MessageKey } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 
-const LEAD: Record<RuntimeKind, string> = {
-  prompt: "Instructions, a model and tools: the platform runs the loop. No container, no coding agent.",
-  voice: "A prompt agent people talk to, through a realtime model. It is spoken to in a session, never run as a step.",
-  hosted: "Your own container, built with any framework: from an image, or from a source zip the platform builds.",
+const LEAD: Record<RuntimeKind, MessageKey> = {
+  prompt: "agents.newRuntime.lead.prompt",
+  voice: "agents.newRuntime.lead.voice",
+  hosted: "agents.newRuntime.lead.hosted",
 };
 
 function kindOf(value: string | null): RuntimeKind {
@@ -19,14 +24,33 @@ function kindOf(value: string | null): RuntimeKind {
 
 /** A prompt, voice or hosted agent (ADR 0080, S41-12). */
 export default function NewRuntimeAgentPage() {
+  const { t } = useMessages();
   const router = useRouter();
   const { org } = useSession();
   const kind = kindOf(useSearchParams().get("kind"));
   return (
     <div className="space-y-6">
-      <Breadcrumbs steps={[{ href: "/agents", label: "Agents" }, { href: "/agents/new", label: "New agent" }, { label: RUNTIME_LABEL[kind] }]} />
-      <OrgPageHeader title={RUNTIME_LABEL[kind]} description={LEAD[kind]} />
-      {org ? <RuntimeAgentForm key={kind} org={org} kind={kind} onDone={(agent) => router.push(`/agents/${agent.slug}`)} /> : <Empty>Reading your session…</Empty>}
+      <Breadcrumbs
+        steps={[
+          { href: "/agents", label: t("agents.page.title") },
+          { href: "/agents/new", label: t("agents.newAgent.title") },
+          { label: t(RUNTIME_LABEL[kind]) },
+        ]}
+      />
+      <OrgPageHeader
+        title={t(RUNTIME_LABEL[kind])}
+        description={t(LEAD[kind])}
+      />
+      {org ? (
+        <RuntimeAgentForm
+          key={kind}
+          org={org}
+          kind={kind}
+          onDone={(agent) => router.push(`/agents/${agent.slug}`)}
+        />
+      ) : (
+        <Empty>{t("agents.common.readingSession")}</Empty>
+      )}
     </div>
   );
 }

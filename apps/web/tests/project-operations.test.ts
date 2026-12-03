@@ -11,7 +11,7 @@ describe("what a project can choose for an operation (ADR 0034, S19-02)", () => 
 
 describe("what a discovery says (ADR 0034, S19-03)", () => {
   it("a new or drifted tool is said closed; nothing changed is said too", async () => {
-    const { discoverySummary: resumeDeLaDecouverte } = await import("@/components/discovery");
+    const { discoverySummary: resumeDeLaDecouverte } = await import("@/lib/discovery");
     expect(resumeDeLaDecouverte({ added: ["a", "b"], changed: ["c"], removed: ["d"], unchanged: 0 })).toBe(
       "2 new (closed until you open them), 1 changed their schema (closed again), 1 removed",
     );
