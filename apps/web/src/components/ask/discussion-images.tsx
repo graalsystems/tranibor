@@ -46,7 +46,7 @@ export function ImageViewer({ src, name, onClose }: { src: string; name: string;
         if (event.target === event.currentTarget) onClose();
       }}
       data-testid="image-viewer"
-      className="m-auto max-h-[92dvh] max-w-[92vw] overflow-visible bg-transparent p-0 backdrop:bg-black/70"
+      className="m-auto max-h-[92dvh] max-w-[92vw] overflow-visible bg-transparent p-0 backdrop:bg-[rgb(0_0_0/0.78)]"
     >
       <figure className="relative flex flex-col items-center gap-2">
         {/* A served file, same-origin: `next/image` would add an optimiser in front of it. */}

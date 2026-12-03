@@ -33,7 +33,7 @@ def test_the_console_states_the_api_limits() -> None:
 
 
 def test_the_console_lists_the_images_the_api_takes() -> None:
-    """S63-93: an image the console lets through is one the API re-encodes; one it refuses, so does the API."""
+    """S63-93: an image the console lets through is one the API re-encodes, and the reverse."""
     from tranibor_api.services.discussion_images import IMAGE_EXTENSIONS
 
     block = re.search(r"DISCUSSION_IMAGE_EXTENSIONS = \[(.*?)\] as const", SOURCE, re.S)
