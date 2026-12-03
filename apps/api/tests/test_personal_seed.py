@@ -618,6 +618,59 @@ async def test_a_policy_the_owner_wrote_before_the_seed_is_kept(database: Any, s
     assert by_the_platform == [{"actor": "system", "target": state["policy_row"].id, "payload": written}]
 
 
+@pytest.mark.parametrize("runner", ["none written", "the schema's defaults written"])
+async def test_the_owner_s_text_is_kept_around_the_runner_s_two_values(
+    database: Any, starter: Path, runner: str
+) -> None:
+    """Finding of the integration's check: the seed rendered the owner's policy again from its data, so the
+    version they read and edit afterwards had lost every comment and its layout. Its next version is the
+    text the owner wrote, its comments and its order kept, with only `placement` and `credential` set under
+    `sandbox.personal_runner`: inserted when the owner wrote none, replaced in place (a trailing comment kept)
+    when they wrote the schema's defaults, a block sequence included."""
+    await _the_owner()
+    space_id, _ = await _an_earlier_space()
+    async with AsyncClient(transport=ASGITransport(app=database), base_url="http://test") as client:
+        await login(client, OWNER)
+        current = await client.get(f"/api/v1/projects/{space_id}/policy")
+        assert current.status_code == 200, current.text
+        document = yaml.safe_load(current.json()["yaml"])
+        # The owner's own order: the top-level keys and the sandbox's, each reversed.
+        document = {key: document[key] for key in reversed(list(document))}
+        document["sandbox"] = {key: document["sandbox"][key] for key in reversed(list(document["sandbox"]))}
+        document["sandbox"].pop("personal_runner", None)
+        if runner == "the schema's defaults written":
+            document["sandbox"]["personal_runner"] = {"placement": "never", "credential": ["gateway"]}
+        text = "# My policy, as I wrote it.\n" + "".join(
+            f"\n# {key}: mine\n" + yaml.safe_dump({key: value}, sort_keys=False)
+            for key, value in document.items()
+        )
+        text = text.replace("placement: never", "placement: never  # until my runner is set up")
+        put = await client.put(f"/api/v1/projects/{space_id}/policy", json={"yaml": text, "activate": True})
+        assert put.status_code == 200, put.text
+    assert (await _seed()).outcome == "seeded"
+
+    written = (await _state())["policy_row"]
+    assert written.version == put.json()["version"] + 1
+    expected = copy.deepcopy(document)
+    expected["sandbox"]["personal_runner"] = {**(expected["sandbox"].get("personal_runner") or {}), **RUNNER}
+    read_back = yaml.safe_load(written.yaml)
+    assert read_back == expected
+    assert list(read_back) == list(document), "the owner's order is kept"
+    assert [key for key in read_back["sandbox"] if key != "personal_runner"] == [
+        key for key in document["sandbox"] if key != "personal_runner"
+    ], "and the sandbox's"
+    sent, kept = text.splitlines(), written.yaml.splitlines()
+    comments = [line for line in sent if line.lstrip().startswith("#")]
+    assert comments and [line for line in kept if line.lstrip().startswith("#")] == comments
+    dropped = [line.strip() for line in sent if line not in kept]
+    assert all(line.startswith(("placement:", "credential:", "- gateway")) for line in dropped), dropped
+    added = [line.strip() for line in kept if line not in sent]
+    assert all(line.startswith(("personal_runner:", "placement:", "credential:")) for line in added), added
+    if runner == "the schema's defaults written":
+        replaced = [line.strip() for line in written.yaml.splitlines() if "until my runner" in line]
+        assert replaced == ["placement: required  # until my runner is set up"], "its comment is kept"
+
+
 async def test_a_runner_the_owner_chose_before_the_seed_is_kept(database: Any, starter: Path) -> None:
     """A policy whose `sandbox.personal_runner` is no longer the schema's defaults is a person's choice: the
     seed writes no version of it at all."""

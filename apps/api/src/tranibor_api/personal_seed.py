@@ -21,9 +21,10 @@ a member of the bootstrap organisation), it:
 - **writes the runner's values down**: `sandbox.personal_runner` at `placement: required` and `credential:
   [subscription]` (ADR 0241 §2), the posture's defaults (`placement.effective_runner_policy`), written where
   a person reads and edits them. A new space's policy holds exactly these two keys there. An earlier space's
-  policy is kept as it is, and receives them as its next version, the same document with these two values
-  set and audited `policy.put` by the platform, only while it still holds the schema's defaults (`never`,
-  `[gateway]`): any other value there is a person's choice and stays;
+  policy is kept as it is, and receives them as its next version, the same text with these two values set
+  (its comments and layout kept, `_runner_set_in`) and audited `policy.put` by the platform, only while it
+  still holds the schema's defaults (`never`, `[gateway]`): any other value there is a person's choice and
+  stays;
 - **keeps every agent stage of the starter on `claude-code`**, the vendor's own CLI, the only backend a run on
   a person's subscription can be (ADR 0241 §5): every agent actor of its workflows names it itself, which wins
   over its agent's spec and the space's default (`stage_backend._agent_plan`). A starter one of whose agent
@@ -46,6 +47,7 @@ PostgreSQL, the posture's one database, and logs `personal_seed.failed`, and the
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -519,8 +521,9 @@ async def _write_the_runner_down(session: AsyncSession, space: Project, current:
     """The space's own policy, kept: whoever wrote it, a person through `PUT /projects/{id}/policy` or the
     defaults a space receives, its document stands. Only while its `sandbox.personal_runner` still holds the
     schema's defaults (`never`, `[gateway]`, which the posture reads as the starter's values) is its next
-    version written: the same document with `placement` and `credential` set, the earlier version kept and the
-    change audited `policy.put` by the platform. Any other value is a person's choice and stays."""
+    version written: the same text with `placement` and `credential` set (`_runner_set_in`), the earlier
+    version kept and the change audited `policy.put` by the platform. Any other value is a person's choice and
+    stays."""
     from tranibor_core import parse_policy
 
     from .services.definitions import policy_model
@@ -528,7 +531,8 @@ async def _write_the_runner_down(session: AsyncSession, space: Project, current:
     runner, schema = policy_model(current).sandbox.personal_runner, PersonalRunnerPolicy()
     if (runner.placement, list(runner.credential)) != (schema.placement, list(schema.credential)):
         return
-    document = yaml.safe_load(fold_policy_text(current.yaml))
+    text = fold_policy_text(current.yaml)
+    document = yaml.safe_load(text)
     if not isinstance(document, dict):
         raise _Refused(f"the policy of the personal space `{space.slug}` is not a mapping")
     sandbox: dict[str, Any] = dict(document.get("sandbox") or {})
@@ -538,7 +542,9 @@ async def _write_the_runner_down(session: AsyncSession, space: Project, current:
         "credential": list(CREDENTIAL),
     }
     document["sandbox"] = sandbox
-    written = yaml.safe_dump(document, sort_keys=False, allow_unicode=True, width=110)
+    written = _runner_set_in(text, document) or yaml.safe_dump(
+        document, sort_keys=False, allow_unicode=True, width=110
+    )
     policy = parse_policy(written)
     current.is_active = False
     await session.flush()
@@ -562,6 +568,115 @@ async def _write_the_runner_down(session: AsyncSession, space: Project, current:
         name=row.name,
         reason="personal_seed",
     )
+
+
+#: A key at the start of a line, the rest of the line after its colon.
+_KEY = re.compile(r"^(?P<indent> *)(?P<key>[^\s#:][^:#]*):(?P<rest>.*)$")
+#: `placement:` or `credential:`, its value and a trailing comment.
+_RUNNER_KEY = re.compile(
+    r"^(?P<indent> *)(?P<key>placement|credential):(?P<value>[^#]*?)(?P<comment>\s+#.*)?$"
+)
+
+
+def _indent(line: str) -> int:
+    return len(line) - len(line.lstrip(" "))
+
+
+def _content(line: str) -> bool:
+    """A line that holds YAML, not a blank one or a comment."""
+    return bool(line.strip()) and not line.lstrip().startswith("#")
+
+
+def _keys_at(lines: list[str], first: int, end: int, indent: int, key: str) -> list[int]:
+    """The lines of `lines[first:end]` that open `key` at `indent`."""
+    return [
+        index
+        for index in range(first, end)
+        if _content(lines[index])
+        and (found := _KEY.match(lines[index])) is not None
+        and len(found["indent"]) == indent
+        and found["key"] == key
+    ]
+
+
+def _end_of_block(lines: list[str], start: int, indent: int) -> int:
+    """The index after the mapping block that `lines[start]` opens at `indent`: up to the next content line
+    at `indent` or less, the comments and blank lines before it left outside."""
+    end = start + 1
+    for index in range(start + 1, len(lines)):
+        if _content(lines[index]):
+            if _indent(lines[index]) <= indent:
+                break
+            end = index + 1
+    return end
+
+
+def _end_of_sequence(lines: list[str], start: int, indent: int) -> int:
+    """The index after the block sequence under the key `lines[start]` opens at `indent`: its items may stand
+    at the key's own indentation."""
+    end = start + 1
+    for index in range(start + 1, len(lines)):
+        line = lines[index]
+        if not _content(line):
+            continue
+        if _indent(line) > indent or (_indent(line) == indent and line.lstrip().startswith("-")):
+            end = index + 1
+            continue
+        break
+    return end
+
+
+def _runner_set_in(text: str, wanted: dict[str, Any]) -> str | None:
+    """The owner's text with only `sandbox.personal_runner`'s `placement` and `credential` set: their
+    comments, their order and their layout kept, as `PUT /projects/{id}/policy` stored them. The two lines
+    are replaced where the owner wrote them (a trailing comment kept, a block sequence folded into
+    `[subscription]`) and inserted where they wrote none. None when the text is not in block style there, or
+    when the edit would not read back as `wanted`: the caller then renders the document again from its data,
+    as `fold_policy_text` does."""
+    lines = text.splitlines()
+    values = {"placement": PLACEMENT, "credential": f"[{', '.join(CREDENTIAL)}]"}
+
+    def written(indent: int, keys: dict[str, str]) -> list[str]:
+        return [f"{' ' * indent}{key}: {value}" for key, value in keys.items()]
+
+    sandboxes = _keys_at(lines, 0, len(lines), 0, "sandbox")
+    if not sandboxes:
+        lines += ["sandbox:", "  personal_runner:", *written(4, values)]
+    elif len(sandboxes) > 1 or _content(lines[sandboxes[0]].split(":", 1)[1]):
+        return None  # a key written twice, or `sandbox: {...}`
+    else:
+        start = sandboxes[0]
+        end = _end_of_block(lines, start, 0)
+        children = [index for index in range(start + 1, end) if _content(lines[index])]
+        step = _indent(lines[children[0]]) if children else 2
+        runners = _keys_at(lines, start + 1, end, step, "personal_runner")
+        if not runners:
+            lines[start + 1 : start + 1] = [" " * step + "personal_runner:", *written(2 * step, values)]
+        elif len(runners) > 1 or _content(lines[runners[0]].split(":", 1)[1]):
+            return None  # a key written twice, or `personal_runner: {...}`
+        else:
+            header = runners[0]
+            inner = [i for i in range(header + 1, _end_of_block(lines, header, step)) if _content(lines[i])]
+            deeper = _indent(lines[inner[0]]) if inner else 2 * step
+            missing = dict(values)
+            # From the last line, so that what is removed moves no line still to be read.
+            for index in reversed(inner):
+                found = _RUNNER_KEY.match(lines[index])
+                if found is None or len(found["indent"]) != deeper:
+                    continue
+                if not found["value"].strip():
+                    # A block sequence under the key: its items go, its comments stay.
+                    items = slice(index + 1, _end_of_sequence(lines, index, deeper))
+                    lines[items] = [line for line in lines[items] if not _content(line)]
+                key = found["key"]
+                missing.pop(key, None)
+                lines[index] = f"{found['indent']}{key}: {values[key]}{found['comment'] or ''}"
+            lines[header + 1 : header + 1] = written(deeper, missing)
+    edited = "\n".join(lines) + "\n"
+    try:
+        return edited if yaml.safe_load(edited) == wanted else None
+    except yaml.YAMLError:
+        return None
 
 
 async def _publish_beside_its_workflows(

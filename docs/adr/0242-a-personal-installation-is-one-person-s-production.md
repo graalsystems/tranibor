@@ -332,9 +332,10 @@ Temporal upgrade on an unattended personal installation.
     other keys there (`native: accepted` included, the organisation's opt-out, ADR 0240 §10) are not written.
     A space opened earlier keeps its own policy, whoever wrote it: a person through `PUT
     /projects/{id}/policy`, or the defaults a space receives. Only while its `sandbox.personal_runner` still
-    holds the schema's defaults (`never`, `[gateway]`) does the seed write its next version, the same document
-    with those two values set, audited `policy.put` by the platform with `reason: personal_seed`; any other
-    value is the person's choice and nothing is written. The posture already reads the schema's defaults as
+    holds the schema's defaults (`never`, `[gateway]`) does the seed write its next version, the same text
+    with those two values set (the owner's comments, order and layout kept; a text not in block style there
+    is rendered again from its data), audited `policy.put` by the platform with `reason: personal_seed`; any
+    other value is the person's choice and nothing is written. The posture already reads the schema's defaults as
     these values (`placement.effective_runner_policy`), so the write changes no run: it puts down where a
     person reads it what the posture does. The starter's own policy (no network host, the CLI's web tools
     off) is therefore not imposed on a space opened earlier; the person applies it there if they want it.
