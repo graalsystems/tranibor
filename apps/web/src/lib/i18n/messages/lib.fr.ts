@@ -114,7 +114,7 @@ export const lib: Record<keyof typeof english, string> = {
   "lib.catalogue.category.source-control": "Gestion de versions", // lang: fr-ok
   "lib.catalogue.category.testing": "Tests", // lang: fr-ok
   "lib.mcpCatalogue.needsOAuth":
-    "Demande OAuth : chaque utilisateur l'autorise, ce qu'un connecteur d'organisation ne sait pas encore porter.", // lang: fr-ok
+    "Demande OAuth : chaque personne se connecte avec son propre compte, ce que ce déploiement ne sait pas porter.", // lang: fr-ok
   "lib.mcpCatalogue.needsHosting":
     "S'exécute en processus local : héberger le code d'un tiers relève de votre opérateur, pas d'un bouton d'installation.", // lang: fr-ok
   "lib.mcpCatalogue.auth.none": "Aucun identifiant", // lang: fr-ok

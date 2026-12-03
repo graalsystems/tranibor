@@ -306,3 +306,52 @@ def test_a_shell_call_whose_command_comes_late_is_compared_on_it() -> None:
         assert guard.observe(_shell(n, "in_progress", "pytest -q")) is None
     assert guard.observe(_cwd_only(2, "in_progress")) is None
     assert guard.observe(_shell(2, "completed", "pytest -q")) == "loop"
+
+
+def _ruled(**levels: dict[str, Any]) -> Any:
+    from tranibor_contracts import Permissions
+    from tranibor_contracts.permissions import Permissions as Rules
+    from tranibor_contracts.stage import RuleLevel
+    from tranibor_runner.guardrails import GuardRails
+
+    return GuardRails(
+        Permissions(
+            rule_levels=[RuleLevel(name=name, rules=Rules.model_validate(r)) for name, r in levels.items()]
+        )
+    )
+
+
+def test_a_shell_rule_refuses_the_command_and_names_the_rule_and_its_level() -> None:
+    guards = _ruled(project={"deny": ["shell(terraform apply*)"]})
+    refused = guards.check_command("terraform apply -auto-approve")
+    assert not refused.allowed and "shell(terraform apply*)" in refused.reason and "project" in refused.reason
+    assert guards.check_command("terraform plan").allowed
+
+
+def test_an_ask_rule_is_a_refusal_the_agent_can_answer_with_a_request() -> None:
+    refused = _ruled(agent={"ask": ["write(deploy/**)"]}).check_write("/workspace/deploy/prod.yaml")
+    assert not refused.allowed and "request_capability" in refused.reason
+
+
+def test_the_strictest_level_wins_and_an_allow_opens_nothing() -> None:
+    guards = _ruled(
+        ceiling={"deny": ["write(infra/**)"]},
+        agent={"allow": ["write(infra/**)", "write(src/**)"], "default": "deny"},
+    )
+    assert not guards.check_write("/workspace/infra/main.tf").allowed
+    assert guards.check_write("/workspace/src/a.py").allowed
+
+
+def test_a_read_rule_refuses_a_read_and_leaves_others() -> None:
+    guards = _ruled(project={"deny": ["read(secrets/**)"]})
+    asked = {"toolCall": {"kind": "read", "rawInput": {"path": "/workspace/secrets/key.pem"}}}
+    assert not guards.decide(asked).allowed
+    other = {"toolCall": {"kind": "read", "rawInput": {"path": "/workspace/src/a.py"}}}
+    assert guards.decide(other).allowed
+
+
+def test_without_rules_nothing_changes() -> None:
+    from tranibor_contracts import Permissions
+    from tranibor_runner.guardrails import GuardRails
+
+    assert GuardRails(Permissions()).check_command("terraform apply").allowed

@@ -86,7 +86,7 @@ from .plan import StagePlan
 from .remote import A2A_BACKEND, a2a_runtime, check_remote_agent, remote_budget, remote_call
 from .repositories import fix, target_of, target_or_none
 from .run_key import reserve_key
-from .run_network import admit_network, network_permissions, run_network
+from .run_network import admit_network, network_permissions, rule_levels_of, run_network
 from .stage_backend import (
     CODE_BACKEND,
     HOSTED_BACKEND,
@@ -423,6 +423,7 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
                     repo_url=repo.url if repo is not None else None,
                 ),
                 write_paths=allowed_paths,
+                rule_levels=rule_levels_of(bundle, agent),
                 deny_paths=engine.deny_paths(),
                 deny_commands=engine.deny_commands(),
                 dod_iterations=engine.dod_iterations(),

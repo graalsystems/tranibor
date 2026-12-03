@@ -27,12 +27,13 @@ French allowed in the French catalogue only. The rest of the console had no cata
    tests and documentation stay English (ADR 0046, ADR 0098), and the ratchet stays at zero outside that
    file.
 2. **The same locale, the same rules.** The person's stored choice (`tranibor.locale`), else the
-   organisation's default language once the API serves one, else the browser's language, else English. `setLocale` also keeps
+   organisation's default language (`Org.language`, set in Administration), else the browser's language, else English. `setLocale` also keeps
    the choice in a cookie of the same name, which the root layout reads: the server and the hydrating
    render use that locale (`LocaleProvider`), so a person who chose French gets a French first paint and
    no hydration mismatch; without the cookie both are English and the detected locale applies right
    after. `<html lang>` follows. The organisation's default language is a setting of the API
-   (`Org.language`), added by its own `contract-change` PR.
+   (`Org.language`, audited in `org.update`) that its administrator sets in Administration; the session
+   hands it to the console once it has read the organisation (`setOrganisationLocale`).
 3. **The trade's content is not translated by the console.** A state's `display`, a field's `title`, a
    work item's title, a memo or a reason are written by the workflow, the plugin or the person, in their
    language; the console shows them as written.

@@ -37,6 +37,7 @@ from tranibor_core import GatewayModel, ModelResolutionError, ModelResolver, Spe
 from tranibor_core.context_breakdown import EVENT as CONTEXT_BREAKDOWN
 from tranibor_core.context_breakdown import ContextMeter
 from tranibor_core.domain import aware
+from tranibor_core.permissions import model_refusal
 from tranibor_core.prompt_loop import LoopOutcome, LoopRequest, LoopTool, run_loop
 from tranibor_core.tool_answer import render_text
 
@@ -71,6 +72,7 @@ from ..secret_store import get_secret_store
 from .conversation_steps import Emit, finished, note_proposal, observing, shown
 from .identity_exchange import SERVICE, USER_CONSENT, USER_EXCHANGE, Acting
 from .model_stream import OnDelta, StreamRefused, stream_completion
+from .permission_rules import levels_for
 
 if TYPE_CHECKING:
     from tranibor_adapters.base import GatewayAdapter
@@ -237,6 +239,18 @@ async def open_session(
     gateway = await session_gateway(session, organisation.id)
     model = await _resolve_model(session, organisation.id, gateway, spec, config)
     gateway = await session_gateway(session, organisation.id, model.litellm_model)
+    # The model gateway answers to the permission rules too (ADR 0257).
+    if (
+        model_refused := model_refusal(
+            await levels_for(
+                session,
+                project,
+                {"permissions": spec.permissions.model_dump(mode="json")} if spec.permissions else None,
+            ),
+            model.litellm_model,
+        )
+    ) is not None:
+        raise unprocessable(model_refused, [{"loc": ["agent", "model"], "msg": model_refused}])
     # A voice session is measured by its relay (S41-15): its prices are settled before any key.
     terms = (
         await _voice_terms(session, organisation.id, gateway, model.litellm_model)

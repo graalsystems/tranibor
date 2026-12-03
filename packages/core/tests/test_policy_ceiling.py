@@ -139,3 +139,16 @@ def test_the_ceiling_content_floors_hold_under_the_project() -> None:
     assert (clamped.content.pii.mode, clamped.content.pii.types) == ("block", ["email", "iban"])
     assert clamped.sandbox.prompt_injection == "block" and clamped.sandbox.llm_security_analyzer is True
     assert policy.sandbox.prompt_injection == "warn", "the project's own policy is untouched"
+
+
+def test_the_regulated_ceiling_preset_forbids_loosening_and_masks_what_a_pattern_finds() -> None:
+    from tranibor_core.policy_ceiling import ceiling_preset
+
+    ceiling = ceiling_preset("regulated")
+    assert ceiling.guardrails.prompt_injection == "block" and ceiling.guardrails.secret_masking == "required"
+    assert ceiling.content is not None and ceiling.content.pii is not None
+    assert ceiling.content.pii.mode == "mask" and "iban" in ceiling.content.pii.types
+    import pytest
+
+    with pytest.raises(ValueError, match="unknown ceiling preset"):
+        ceiling_preset("nope")

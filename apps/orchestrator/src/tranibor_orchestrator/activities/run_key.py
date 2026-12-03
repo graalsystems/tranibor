@@ -26,6 +26,7 @@ from tranibor_api.db.models import GatewayKeyRow, Run
 from tranibor_contracts import Budget, StageInput
 from tranibor_core import utcnow
 from tranibor_core.llm_guardrail import GUARD_METADATA_KEY, GUARD_REDACT
+from tranibor_core.permissions import Level, model_refusal
 
 from .base import without_secrets
 
@@ -116,6 +117,15 @@ async def mint_run_key(session: Any, bundle: Any, run: Run, stage_input: StageIn
     and the first key is revoked at the gateway (best effort: otherwise it dies at its TTL).
     """
     budget = stage_input.budget
+    # The model gateway answers to the permission rules too (ADR 0257): a `model(...)` rule that forbids the
+    # step's model stops the run before a key exists.
+    if (
+        refusal := model_refusal(
+            [Level(level.name, level.rules) for level in stage_input.permissions.rule_levels],
+            stage_input.model.litellm_model,
+        )
+    ) is not None:
+        raise ConfigurationError(refusal)
     key = await mint_key(
         bundle,
         {
