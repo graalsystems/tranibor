@@ -16,6 +16,7 @@ import type {
   AssistantInstall,
   AssistantLaunchBind,
   AssistantList,
+  AssistantMadeOf,
   AssistantReadPage,
   AssistantReadiness,
   AssistantStopResult,
@@ -74,6 +75,8 @@ export type {
   Assistant,
   AssistantBinding,
   AssistantLaunch,
+  AssistantMadeOf,
+  AssistantNeed,
   AssistantKnowledgeBinding,
   AssistantKnowledgeNeed,
   AssistantReadLine,
@@ -404,6 +407,9 @@ export const assistantsApi = {
     request<Assistant>(`/orgs/${enc(org)}/assistants/${enc(slug)}`, { method: "PATCH", body: JSON.stringify(body) }),
   uninstall: (org: string, slug: string) =>
     request<void>(`/orgs/${enc(org)}/assistants/${enc(slug)}`, { method: "DELETE" }),
+  /** What the installation is made of, and where each part is changed (S63-88). */
+  madeOf: (org: string, slug: string) =>
+    request<AssistantMadeOf>(`/orgs/${enc(org)}/assistants/${enc(slug)}/made-of`),
   readiness: (org: string, slug: string) =>
     request<AssistantReadiness>(`/orgs/${enc(org)}/assistants/${enc(slug)}/readiness`),
   /** Stops the assistant and the turns its conversations are taking, with a reason (ADR 0142 §4 bis). */

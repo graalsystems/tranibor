@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A proposal remembers that it was made after a restricted read (S63-87, ADR 0238)
+"""A proposal remembers that it was made after a restricted read (S63-95, ADR 0238)
 
 `conversation_actions.tainted_restricted` (boolean, false by default): the web shows the restricted mark in
 the person's language from this flag instead of parsing the English mark appended to the summary. Rows made

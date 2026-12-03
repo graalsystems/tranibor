@@ -224,7 +224,7 @@ def test_the_receipt_says_what_was_done_and_where_to_open_it() -> None:
 
 
 def test_the_fixed_sentences_carry_a_key_and_their_parameters_next_to_the_english() -> None:
-    """S63-87: the web renders `*_phrase` in the person's language; the English text stays, and stays equal to
+    """S63-95: the web renders `*_phrase` in the person's language; the English text stays, and stays equal to
     what the key says in English."""
     made = _row(
         operation="create_work_item",
@@ -254,7 +254,7 @@ def test_the_fixed_sentences_carry_a_key_and_their_parameters_next_to_the_englis
 
 
 def test_a_restricted_proposal_keeps_its_summary_and_says_so_by_a_flag() -> None:
-    """S63-87: the English mark stays at the end of `summary` (the approver and the journal read it); the card
+    """S63-95: the English mark stays at the end of `summary` (the approver and the journal read it); the card
     strips it from its title and carries the restricted flag, a warning and its phrase."""
     from tranibor_api.services.conversation_web import MARKED_SUMMARY
 

@@ -39,7 +39,7 @@ def scope_from_about(about: str) -> ConversationScope:
 
 
 async def split_qualified(session: AsyncSession, principal: Principal, ref: str) -> tuple[str | None, str]:
-    """`(organisation slug, key)` of a work item named `org:KEY`, else `(None, ref)` (S63-87).
+    """`(organisation slug, key)` of a work item named `org:KEY`, else `(None, ref)` (S63-95).
 
     A bare key (REC-12) can exist in two of a person's organisations; `org:KEY` says which one. The prefix
     counts only when it names (now or formerly, ADR 0090) an organisation the person holds a role in: a key
@@ -125,7 +125,7 @@ async def scope_filter(
     """The condition on `scope_ref` for the subject `ref` names (a project's id, qualified or bare slug; a
     work item's id or key), looked up only among the caller's organisations. A key found in two of them is
     ambiguous and refused as `resolve_scope` refuses it (404); one found in none matches nothing. A work
-    item's key may be qualified, `org:KEY`, to name the organisation (S63-87)."""
+    item's key may be qualified, `org:KEY`, to name the organisation (S63-95)."""
     if kind not in ("project", "work_item"):
         raise unprocessable("`scope_ref` goes with `scope_kind` project or work_item")
     orgs = select(Organization.id).where(Organization.slug.in_(list(principal.org_roles)))

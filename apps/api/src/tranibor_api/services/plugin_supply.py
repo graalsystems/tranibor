@@ -46,7 +46,7 @@ log = get_logger(__name__)
 
 OFFLINE = "offline"
 #: The plugins the image's bundled directory serves when the operator's `offline` source does not carry them
-#: (S63-86, S63-87): the house assistant, nothing else.
+#: (S63-86, S63-95): the house assistant, nothing else.
 BUNDLED_FALLBACK = frozenset({"ask"})
 _SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$")
 
@@ -240,7 +240,7 @@ class SourcesSupply:
 
     async def _bundled(self, source: str, name: str) -> PluginsConfig | None:
         """The image's directory, when `name` is one it serves (`BUNDLED_FALLBACK`) and the operator's
-        `offline` source does not carry it (S63-87): an `ask` installed from the image records the source
+        `offline` source does not carry it (S63-95): an `ask` installed from the image records the source
         `offline`, and its upgrades must find it where it was found. The operator's copy wins whenever it
         exists."""
         from .plugin_sources import plugins_config, read_index

@@ -8,7 +8,7 @@ mark. It never shows a tool name, an operation name or JSON: a technical name is
 becomes "Create issue") and a nested value becomes a sentence. Once the action is executed, `receipt` says
 what was done and where to open it ("Created LEG-88" and a console path).
 
-**Language (S63-87).** The text is English, and next to it every sentence the server fixed carries a stable
+**Language (S63-95).** The text is English, and next to it every sentence the server fixed carries a stable
 key and its parameters (`Phrase`: `title_phrase`, `warning_phrases`, a line's `label_key` and `value_phrase`,
 the receipt's `phrase`), additively: the web renders them through its catalogue in the person's language and
 falls back on the English text for a key it does not know. A phrase is never made of the person's words: those

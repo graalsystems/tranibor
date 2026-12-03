@@ -180,7 +180,7 @@ async def test_without_a_bundled_directory_the_organisation_is_retried(
 async def test_an_upgrade_of_an_ask_installed_from_the_image_finds_it_in_the_image(
     client: AsyncClient, admin: str, org: str, tmp_path: Path, deployment: Any
 ) -> None:
-    """S63-87: the install records the source `offline`; the supply must answer `latest` and
+    """S63-95: the install records the source `offline`; the supply must answer `latest` and
     `obtain` for it from the image's directory, lock verified, while the operator's directory does not carry
     `ask`. Any other plugin stays unreachable through the fallback."""
     from tranibor_api.services import ask_install

@@ -5107,7 +5107,7 @@ stories:
     size: S
     depends_on: [S63-51]
     notes: "ADR 0236: ask_install looked for ask only in plugins_offline; a deployment with its own offline directory never got Ask. The image's bundled directory is the fallback for ask alone."
-  - id: S63-87
+  - id: S63-95
     title: "fix(api): the Ask follow-ups found in review, server side"
     stream: S63
     sprint: 9

@@ -14,7 +14,7 @@ ActionStatus = Literal["proposed", "confirmed", "executed", "refused", "expired"
 
 
 class Phrase(Dto):
-    """A sentence the server wrote, as a stable key and its parameters (S63-87): the web renders it through
+    """A sentence the server wrote, as a stable key and its parameters (S63-95): the web renders it through
     its own catalogue in the person's language; the English text next to it stays for the callers that read
     only that. The parameters are names and values taken from the proposal, never translated."""
 
@@ -66,7 +66,7 @@ class ActionPreview(Dto):
     lines: list[ActionLine]
     form: ActionForm | None = None
     warnings: list[str]
-    #: `title` and `warnings` as phrases (S63-87); `warning_phrases[i]` is `warnings[i]`. `title_phrase` is
+    #: `title` and `warnings` as phrases (S63-95); `warning_phrases[i]` is `warnings[i]`. `title_phrase` is
     #: `None` when the title is the proposal's own summary.
     title_phrase: Phrase | None = None
     warning_phrases: list[Phrase] = Field(default_factory=list)
@@ -79,7 +79,7 @@ class ActionReceipt(Dto):
 
     text: str
     href: str | None = None
-    #: `text` as a phrase (S63-87).
+    #: `text` as a phrase (S63-95).
     phrase: Phrase | None = None
 
 

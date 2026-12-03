@@ -247,7 +247,7 @@ async def test_a_work_item_key_qualified_by_its_organisation_is_never_ambiguous(
     app: Any,
     offline: Path,  # noqa: F811
 ) -> None:
-    """S63-87: S63-56 sends a ticket's bare key; the same key in two of the person's organisations made the
+    """S63-95: S63-56 sends a ticket's bare key; the same key in two of the person's organisations made the
     list 404. `org:KEY` names the organisation, in the list filter and when opening."""
     person = await _person(client, app)
     await _ready(client)

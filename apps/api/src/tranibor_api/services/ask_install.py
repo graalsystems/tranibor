@@ -12,7 +12,7 @@ organisation that exists, and when an organisation is created. It is idempotent 
   the core ships it (S63-86: a deployment whose offline directory is its own, built from its own plugin list,
   still gets the house assistant). Either way under the same gate as any install, `plugins.lock` included;
   no other bundled plugin is reachable through this path. The same fallback serves the supply's `latest` and
-  `obtain` for `ask` (`plugin_supply.SourcesSupply`, S63-87), so an upgrade of an `ask` that was installed
+  `obtain` for `ask` (`plugin_supply.SourcesSupply`, S63-95), so an upgrade of an `ask` that was installed
   from the image (its source is `offline`) finds it there too. An organisation that already has it (from the
   chart's default plugins) keeps its copy;
 - the assistant is installed with the audience `["@members"]` (every person holding a role in the
