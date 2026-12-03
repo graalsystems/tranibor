@@ -155,7 +155,7 @@ describe("the sidebar as tiles with one accent (S91-09, ADR 0259)", () => {
     const barre = mount("/");
     const panel = barre.querySelector("[data-sidebar-panel]");
     expect(panel).not.toBeNull();
-    expect(panel!.className).toContain("rounded-[14px]");
+    expect(panel!.className).toContain("rounded-panel");
     const rows = barre.querySelectorAll("[data-nav-row]");
     // One row per entry of the navigation: an entry added on main must not break the shape test.
     expect(rows).toHaveLength(NAV.length);
