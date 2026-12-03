@@ -16,7 +16,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from temporalio import activity
 from tranibor_api.db.models import Agent, AgentVersion, Project, Run, WorkItem
 from tranibor_api.db.models import Finding as FindingRow
-from tranibor_api.services import DecidedBy, persist_event, record_cost, record_decisions, store_outputs
+from tranibor_api.services import (
+    DecidedBy,
+    expire_pending,
+    persist_event,
+    record_cost,
+    record_decisions,
+    store_outputs,
+)
 from tranibor_api.services.artifacts import record_diff, record_inline_outputs
 from tranibor_api.services.budget_alerts import unsent_month_alerts
 from tranibor_api.services.budgets import ticket_budget, ticket_spent
@@ -285,6 +292,7 @@ async def record_run_outcome(payload: dict[str, Any]) -> dict[str, Any]:
         # dict would no longer be seen.
         project = await session.get(Project, run.project_id)
         if project is not None:
+            await expire_pending(session, run, project)  # a request nobody answered ends with its run
             await record_inline_outputs(
                 session,
                 org_id=project.org_id,

@@ -2707,6 +2707,15 @@ export type AgentPatch = {
   tags?: AgentTags | null;
 };
 
+export type Prerequisite = {
+  kind: "egress" | "operation";
+  /** the host, or `connector:<name>.<operation>` */
+  target: string;
+  state: "requested" | "closed";
+  /** the console page where a person decides it */
+  link: string;
+};
+
 export type CapabilityAsked = {
   kind: "tool" | "operation" | "host" | "scope";
   name: string;
@@ -2728,6 +2737,8 @@ export type CapabilityAsked = {
   proposed_version?: number | null;
   /** whether *Add it to the agent* applies: granted, no version carries it yet, not a scope */
   can_propose?: boolean;
+  /** the egress request or the operation's policy still to decide for a host or an operation the organisation has not opened */
+  needs?: Array<Prerequisite>;
 };
 
 export type CapabilitiesAsked = {
