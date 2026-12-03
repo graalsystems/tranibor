@@ -36,7 +36,9 @@ test("opens from the top bar, continues the discussion, sends with Enter, and ke
 
   // The turn is sent in the request's body, detached; the opening asked for the latest open discussion.
   const all = await calls(request);
-  const opened = all.filter((c) => c.method === "POST" && c.path === "/me/conversations");
+  // Only the panel's openings: the Ask home's journey (ask-home.spec.ts) opens new discussions on the same fake API.
+  const panelOpening = (c: Call) => c.method === "POST" && c.path === "/me/conversations" && (c.body as { reuse?: string } | null)?.reuse === "latest_open";
+  const opened = all.filter(panelOpening);
   expect(opened).toHaveLength(1);
   expect(opened[0]!.body).toMatchObject({ about: { kind: "organisation" }, reuse: "latest_open" });
   const sent = all.filter((c) => c.path === "/me/conversations/c1/messages");
@@ -48,7 +50,7 @@ test("opens from the top bar, continues the discussion, sends with Enter, and ke
   await expect(page).toHaveURL(/\/agents$/);
   await expect(panel(page)).toBeVisible();
   await expect(panel(page).getByText("Ask what went well.").last()).toBeVisible();
-  expect((await calls(request)).filter((c) => c.method === "POST" && c.path === "/me/conversations")).toHaveLength(1);
+  expect((await calls(request)).filter(panelOpening)).toHaveLength(1);
 
   // The question was never in a URL, and a reload does not send it again.
   expect(urls.filter((u) => u.includes(encodeURIComponent(question)) || u.includes("private+question") || u.includes("private%20question"))).toEqual([]);
