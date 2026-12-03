@@ -24,7 +24,13 @@ const TONE = {
   suspended: "neutral",
 } as const;
 
-/** The assistants of my audience: converse with one, or open what it remembers and does for me. */
+/** Where a person reads one assistant: its memory, accounts, tasks, inbox and sources. */
+function workspaceHref(a: MyAssistant): string {
+  return `/assistants/${encodeURIComponent(a.org)}/${encodeURIComponent(a.slug)}`;
+}
+
+/** The assistants of my audience: converse with one, or open what it remembers and does for me; the title
+ * opens the assistant's page, and those who manage an installation get a link to manage it (S63-88). */
 export function AssistantsList() {
   const { t } = useMessages();
   const router = useRouter();
@@ -74,8 +80,29 @@ export function AssistantsList() {
         {items.map((a) => (
           <Card
             key={`${a.org}/${a.slug}`}
-            title={a.display_name ?? a.name}
-            verbatimTitle
+            title={
+              <h2
+                className="text-sm font-semibold text-ink"
+                data-verbatim
+              >
+                <Link
+                  href={workspaceHref(a)}
+                  className="hover:underline"
+                >
+                  {a.display_name ?? a.name}
+                </Link>
+              </h2>
+            }
+            action={
+              a.can_manage ? (
+                <Link
+                  href={`/assistants/manage/${encodeURIComponent(a.slug)}`}
+                  className="text-sm text-ink-muted underline"
+                >
+                  {t("assistants.list.manageOne")}
+                </Link>
+              ) : undefined
+            }
           >
             <div className="space-y-3">
               <Badge tone={TONE[a.status]}>
@@ -96,7 +123,7 @@ export function AssistantsList() {
                   {t("assistants.list.converse")}
                 </Button>
                 <Link
-                  href={`/assistants/${encodeURIComponent(a.org)}/${encodeURIComponent(a.slug)}`}
+                  href={workspaceHref(a)}
                   className={buttonClasses("secondary")}
                 >
                   {t("assistants.list.workspace")}
