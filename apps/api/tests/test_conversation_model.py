@@ -19,10 +19,11 @@ from sqlalchemy import select
 from .agent_scopes_kit import add_member
 from .kits.assistant_rights import _as
 from .kits.conversations import ME, _open, _record, _say
+from .kits.house_assistant import ask_offline, reconcile  # noqa: F401
 from .test_agent_sessions import Upstream, _agent, _ledger, upstream  # noqa: F401
-from .test_ask_install import MEMBER, _reconcile, offline  # noqa: F401
 
 MODELS = f"{ME}/models"
+MEMBER = "member@northwind.dev"
 ORG = "/api/v1/orgs/northwind"
 
 
@@ -182,9 +183,9 @@ async def test_another_persons_discussion_lists_nothing(
 
 
 async def test_a_discussion_opens_with_a_chosen_model(
-    client: AsyncClient, admin: str, org: str, offline: Path, upstream: Upstream, app: Any
+    client: AsyncClient, admin: str, org: str, ask_offline: Path, upstream: Upstream, app: Any
 ) -> None:
-    await _reconcile()
+    await reconcile()
     await add_member(client, MEMBER, "contributor")
     person = await _as(app, MEMBER)
     opened = await person.post(ME, json={"model": "platform/cheap"})
