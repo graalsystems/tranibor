@@ -230,6 +230,9 @@ class PolicyDto(Dto):
     #: What the organisation's ceiling brings down in this policy (S27-05): the policy that runs is
     #: the clamped one. Empty when it is within the ceiling.
     clamps: list[str] = Field(default_factory=list)
+    #: What the policy writes that decides nothing (a rule a `deny` of the same level covers): said, never
+    #: refused (ADR 0257). Set on a write, empty when read back.
+    warnings: list[str] = Field(default_factory=list)
 
     model_config = ConfigDict(extra="forbid", from_attributes=True, populate_by_name=True)
 

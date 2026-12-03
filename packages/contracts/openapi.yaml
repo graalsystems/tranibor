@@ -3185,6 +3185,21 @@ paths:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PolicyCeilingState" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/policy-ceiling/presets/{name}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: name, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [projects]
+      operationId: getPolicyCeilingPreset
+      description: >-
+        A ceiling to start from (`regulated`: no loosening of the injection block or secret masking, content floors
+        masking the personal data a pattern can find), to read and edit before it is set with `putPolicyCeiling`.
+        404 for a name that is no preset (ADR 0257 section 6).
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /orgs/{org}/outbound-proxy:
     parameters: [{ $ref: "#/components/parameters/Org" }]
     get:
@@ -11840,6 +11855,10 @@ components:
           type: array
           items: { type: string }
           description: what the organisation's ceiling brings down in this policy; the policy that runs is the clamped one
+        warnings:
+          type: array
+          items: { type: string }
+          description: what the policy writes that decides nothing (a rule a `deny` of the same level covers); said on a write, never refused (ADR 0257)
     PolicyCeiling:
       type: object
       additionalProperties: false
