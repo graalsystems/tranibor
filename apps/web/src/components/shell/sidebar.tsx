@@ -79,15 +79,15 @@ export function Sidebar() {
       aria-label={t("shell.sidebar.label")}
       className="sidebar-surface hidden xl:sticky xl:top-0 xl:flex xl:h-dvh xl:flex-col xl:p-2.5 xl:rail:p-1"
     >
-      {/* The panel (ADR 0259): rounded, inset in the darker column, the tiles inside. */}
+      {/* The panel (ADR 0259): radius from the theme (`--radius-panel`), inset in the darker column, the tiles inside. */}
       <div
         data-sidebar-panel
-        className="flex min-h-0 flex-1 flex-col rounded-[14px] border border-line bg-raised"
+        className="flex min-h-0 flex-1 flex-col rounded-panel border border-line bg-raised"
       >
         <div className="flex h-14 shrink-0 items-center gap-2 px-3 rail:justify-center rail:px-0">
-          <Link href="/" className="min-w-0 flex-1 no-underline rail:flex-none">
+          <Link href="/" className="flex min-w-0 flex-1 no-underline rail:flex-none">
             {/* Folded, the glyph alone: the name does not fit in 52 px (it stays for a screen reader). */}
-            <Wordmark tile className="rail:[&>span:last-child]:sr-only" />
+            <Wordmark tile className="max-w-full rail:[&>span:last-child]:sr-only" />
           </Link>
           <Link
             href="/agents/new"

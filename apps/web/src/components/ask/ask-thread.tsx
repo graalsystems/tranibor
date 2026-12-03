@@ -15,6 +15,7 @@ import { useFocusTicket } from "./use-focus-ticket";
 import { PrepareAnswer } from "./prepare-answer";
 import { DecisionInline } from "./decision-inline";
 import { ConnectCards, withoutLinks } from "./connect-card";
+import { AnswerDetails } from "./answer-details";
 import { CopyButton, EditButton, Feedback, RetryButton } from "./message-actions";
 import { ReachLine, SourceList } from "./source-list";
 import { StepList } from "./step-list";
@@ -86,6 +87,7 @@ function Answer({
       <div className="flex flex-wrap items-center gap-1">
         <CopyButton text={message.content} />
         {retry && <RetryButton onRetry={retry} />}
+        <AnswerDetails usage={message.usage} />
       </div>
       <Feedback conversation={conversation} response={message.response} />
     </div>
