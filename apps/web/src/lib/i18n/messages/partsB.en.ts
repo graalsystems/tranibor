@@ -97,6 +97,8 @@ export const partsB = {
   "partsB.membersTable.remove": "Remove",
   "partsB.membersTable.more": "More",
   "partsB.markdownView.source": "Source {n}",
+  "partsB.markdownView.copyCode": "Copy code",
+  "partsB.markdownView.codeCopied": "Copied",
   "partsB.modelCatalogue.noHardBudget":
     "Budgets are enforced by Tranibor only: this gateway cannot cap a key.",
   "partsB.modelCatalogue.never": "never",

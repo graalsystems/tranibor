@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AskThread } from "@/components/ask/ask-thread";
-import { Composer } from "@/components/ask/composer";
+import { Composer, composerMaxPx } from "@/components/ask/composer";
 import { ConversationView } from "@/components/assistants/conversation-view";
 import { api, ApiError } from "@/lib/api";
 
@@ -275,7 +275,9 @@ describe("the Composer grows and sticks", () => {
     expect(box.style.overflowY).toBe("hidden");
     sized(900);
     fireEvent.change(box, { target: { value: "x".repeat(2000) } });
-    expect(box.style.height).toBe("240px");
+    // S63-91: about 40 % of the window (jsdom's is 768 px high), no longer a fixed 240 px.
+    expect(composerMaxPx()).toBe(307);
+    expect(box.style.height).toBe("307px");
     expect(box.style.overflowY).toBe("auto");
   });
 
@@ -468,7 +470,9 @@ describe("a draft left in the discussion (S63-64)", () => {
     } as never);
     mocks.streamTurn.mockResolvedValue(undefined);
     wrap(<AskThread id="c1" conversation={said as never} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Prepare my answer" }));
+    // S63-91: the requests wait in one folded bar above the box; opening it lists them, each with its button.
+    fireEvent.click(await screen.findByRole("button", { name: "1 waiting for your decision" }));
+    fireEvent.click(screen.getByRole("button", { name: "Prepare my answer" }));
     await waitFor(() => expect(mocks.streamTurn).toHaveBeenCalledTimes(1));
     expect(mocks.streamTurn).toHaveBeenCalledWith("c1", "Prepare my answer for REC-12", expect.anything(), expect.anything(), expect.anything());
     pending.mockRestore();

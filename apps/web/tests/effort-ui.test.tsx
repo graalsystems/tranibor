@@ -128,16 +128,20 @@ describe("a conversation's effort", () => {
   it("shows the stored choice and persists a new one through the route", async () => {
     mocks.updateConversation.mockResolvedValue({ ...conversation, effort: "max" });
     wrapQuery(<AskThread id="c1" conversation={conversation as never} />);
-    const select = screen.getByLabelText("Reasoning effort");
-    expect(select).toHaveValue("low");
-    fireEvent.change(select, { target: { value: "max" } });
+    // S63-91: a compact chip in the box says the level; its popover lists the levels in plain words.
+    const chip = screen.getByRole("button", { name: "Reasoning effort: Low" });
+    fireEvent.click(chip);
+    expect(screen.getByRole("radio", { name: /^Low/ })).toBeChecked();
+    fireEvent.click(screen.getByRole("radio", { name: /^Max/ }));
     await waitFor(() => expect(mocks.updateConversation).toHaveBeenCalledWith("c1", { effort: "max" }));
+    expect(screen.queryByRole("radio", { name: /^Max/ }), "the choice closes the popover").not.toBeInTheDocument();
   });
 
   it("sends null when the agent version's own effort is chosen again", async () => {
     mocks.updateConversation.mockResolvedValue({ ...conversation, effort: null });
     wrapQuery(<AskThread id="c1" conversation={conversation as never} />);
-    fireEvent.change(screen.getByLabelText("Reasoning effort"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Reasoning effort: Low" }));
+    fireEvent.click(screen.getByRole("radio", { name: /^Default/ }));
     await waitFor(() => expect(mocks.updateConversation).toHaveBeenCalledWith("c1", { effort: null }));
   });
 });

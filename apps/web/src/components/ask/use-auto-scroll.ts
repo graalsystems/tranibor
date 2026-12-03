@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { useCallback, useEffect, useRef, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 
 /** How far from the end the person may be and still be reading the end, in pixels. */
 export const NEAR_END_PX = 80;
@@ -26,16 +26,22 @@ function metrics(scroller: HTMLElement | Window) {
 /**
  * Keeps the end of a thread in view as text and steps arrive, but only while the person is near the end:
  * once they scroll up to read, nothing moves under them until they come back down or send something
- * (`follow()` pins again). `change` is whatever grows the thread.
+ * (`follow()` pins again). `change` is whatever grows the thread. `away` is true while the person reads above
+ * the end, for a "go to the latest" button; `toEnd()` scrolls there smoothly and follows again.
  */
-export function useAutoScroll(anchor: RefObject<HTMLElement | null>, change: unknown): { follow: () => void } {
+export function useAutoScroll(
+  anchor: RefObject<HTMLElement | null>,
+  change: unknown,
+): { follow: () => void; away: boolean; toEnd: () => void } {
   const pinned = useRef(true);
+  const [away, setAway] = useState(false);
 
   useEffect(() => {
     const scroller = scrollerOf(anchor.current);
     const onScroll = () => {
       const m = metrics(scroller);
       pinned.current = m.height - m.top - m.view <= NEAR_END_PX;
+      setAway(!pinned.current);
     };
     scroller.addEventListener("scroll", onScroll, { passive: true });
     return () => scroller.removeEventListener("scroll", onScroll);
@@ -48,5 +54,14 @@ export function useAutoScroll(anchor: RefObject<HTMLElement | null>, change: unk
     else scroller.scrollTop = scroller.scrollHeight;
   }, [anchor, change]);
 
-  return { follow: useCallback(() => void (pinned.current = true), []) };
+  function toEnd() {
+    pinned.current = true;
+    setAway(false);
+    const scroller = scrollerOf(anchor.current);
+    const top = scroller instanceof Window ? document.documentElement.scrollHeight : scroller.scrollHeight;
+    const smooth = typeof window.matchMedia === "function" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    scroller.scrollTo({ top, behavior: smooth ? "smooth" : "auto" });
+  }
+
+  return { follow: useCallback(() => void (pinned.current = true), []), away, toEnd };
 }

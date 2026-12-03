@@ -209,6 +209,28 @@ export const fr: Messages = {
   "ask.decision.prepare": "Préparer ma réponse", // lang: fr-ok
   "ask.decision.waiting": "En attente de votre décision", // lang: fr-ok
   "ask.decision.settled": "{key} n'attend plus votre décision.", // lang: fr-ok
+  "ask.decision.waitingCount": "{n} en attente de votre décision", // lang: fr-ok
+  "ask.decision.details": "Détails", // lang: fr-ok
+  "ask.decision.hideDetails": "Masquer les détails", // lang: fr-ok
+  "ask.waiting.budget": "Le budget de ce ticket est épuisé.", // lang: fr-ok
+  "ask.waiting.unreachable": "L'assistant qui y travaille n'a pas pu être joint.", // lang: fr-ok
+  "ask.waiting.cloneFailed": "Le dépôt n'a pas pu être lu.", // lang: fr-ok
+  "ask.waiting.invalidResult": "Une étape a donné une réponse inutilisable.", // lang: fr-ok
+  "ask.waiting.technical": "Une étape s'est arrêtée sur une erreur technique.", // lang: fr-ok
+  "ask.scrollToEnd": "Aller au dernier message", // lang: fr-ok
+  "ask.writing": "Rédaction…", // lang: fr-ok
+  "ask.effortChip": "Effort de raisonnement : {level}", // lang: fr-ok
+  "ask.effortDefaultHint": "Ce que l'assistant utilise si vous ne choisissez pas.", // lang: fr-ok
+  "ask.effortLevel.auto": "Auto", // lang: fr-ok
+  "ask.effortLevel.low": "Faible", // lang: fr-ok
+  "ask.effortLevel.medium": "Moyen", // lang: fr-ok
+  "ask.effortLevel.high": "Élevé", // lang: fr-ok
+  "ask.effortLevel.max": "Max", // lang: fr-ok
+  "ask.effortHint.auto": "Décide seul du temps de réflexion.", // lang: fr-ok
+  "ask.effortHint.low": "Réponses rapides, le moins de réflexion.", // lang: fr-ok
+  "ask.effortHint.medium": "Un équilibre entre rapidité et soin.", // lang: fr-ok
+  "ask.effortHint.high": "Plus de réflexion : plus lent et plus cher.", // lang: fr-ok
+  "ask.effortHint.max": "Le maximum : le plus lent et le plus cher.", // lang: fr-ok
   "item.pause": "Mettre en pause", // lang: fr-ok
   "item.resume": "Reprendre", // lang: fr-ok
   "item.start": "Démarrer", // lang: fr-ok
