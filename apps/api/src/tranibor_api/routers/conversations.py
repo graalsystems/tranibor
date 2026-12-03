@@ -26,7 +26,7 @@ from tranibor_core.domain import aware
 from ..db.models import AgentSessionRecord, ConversationAction, Organization
 from ..db.session import release_connection
 from ..deps import Db, Me, Pagination
-from ..errors import ApiError, conflict, unprocessable
+from ..errors import ApiError, conflict, not_found, unprocessable
 from ..keyset import keyset_page
 from ..schemas.agent_sessions import (
     AgentResponse,
@@ -34,6 +34,7 @@ from ..schemas.agent_sessions import (
     ConversationFeedbackCreate,
     ConversationFeedbackDto,
     ConversationMessageCreate,
+    ConversationModelList,
     ConversationPage,
     ConversationSummary,
     ConversationUpdate,
@@ -41,6 +42,7 @@ from ..schemas.agent_sessions import (
 from ..services.assistant_conversations import require_audience
 from ..services.conversation_assistant import with_assistant
 from ..services.conversation_feedback import feedback_dto, give_feedback
+from ..services.conversation_models import choosable, choose
 from ..services.conversation_scope import scope_filter
 from ..services.conversation_search import matching
 from ..services.conversation_signals import with_signals
@@ -54,6 +56,7 @@ from ..services.conversations import (
 )
 from ..services.discussion_files import attachment_note, own_ready_ids, with_attachments
 from ..services.my_conversations import mine
+from ..services.organisations import organisation_by_slug
 from ..services.turn_follow import TurnRun, is_running, position_after, run_of, start_turn
 
 router = APIRouter(tags=["agents"])
@@ -132,6 +135,44 @@ async def list_my_conversations(
 
 
 @router.get(
+    "/me/conversations/models",
+    response_model=ConversationModelList,
+    operation_id="listMyConversationModels",
+)
+async def list_my_conversation_models(
+    session: Db,
+    principal: Me,
+    org: Annotated[
+        str | None, Query(max_length=100, description="The organisation; optional for a person of one")
+    ] = None,
+    conversation: Annotated[
+        str | None,
+        Query(
+            max_length=36,
+            description="A discussion of the caller's: its rules apply too, and `default` names what its "
+            "assistant version calls when nothing is chosen",
+        ),
+    ] = None,
+) -> ConversationModelList:
+    """The models a discussion may be given (S63-92, ADR 0264): those the organisation allows an agent,
+    chat models that call tools, each with a label, one line, a profile and what it can do (images, an
+    effort). Every member reads it."""
+    record = await mine(session, principal, conversation) if conversation else None
+    if record is not None:
+        organisation = await session.get(Organization, record.org_id)
+        assert organisation is not None  # `mine` answered 404 otherwise
+    else:
+        if org is None:
+            if len(principal.org_roles) != 1:
+                raise unprocessable("`org` is required: the person belongs to several organisations or none")
+            org = next(iter(principal.org_roles))
+        if org not in principal.org_roles:
+            raise not_found("Organisation", org)
+        organisation = await organisation_by_slug(session, org)
+    return await choosable(session, organisation, record)
+
+
+@router.get(
     "/me/conversations/{conversation_id}", response_model=Conversation, operation_id="getMyConversation"
 )
 async def get_my_conversation(conversation_id: str, session: Db, principal: Me) -> Conversation:
@@ -159,6 +200,8 @@ async def update_my_conversation(
         record.pinned = body.pinned
     if "effort" in body.model_fields_set:
         record.effort = body.effort
+    if "model" in body.model_fields_set:  # S63-92: from the next turn on; null: the version's
+        await choose(session, record, body.model)
     await session.flush()
     conversation = conversation_of(record)
     await attach_to_messages(session, conversation)
@@ -187,6 +230,9 @@ async def send_my_conversation_message(
     record = await mine(session, principal, conversation_id)
     # The audience is read again at every turn (S63-15): leaving the group cuts the next one.
     await require_audience(session, principal, record)
+    if "model" in body.model_fields_set:  # S63-92: from this turn on, and kept; refused before anything
+        await choose(session, record, body.model)
+        await release_connection(session)
     if body.effort is not None:  # ADR 0255: from this turn on, and kept
         record.effort = body.effort
         # A plain commit would end the transaction that carries the RLS scope: the turn would then

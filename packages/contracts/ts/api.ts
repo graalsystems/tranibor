@@ -1987,6 +1987,10 @@ export type ConversationSummary = {
   max_usd?: number | null;
   /** ADR 0255: the conversation's reasoning effort, over the agent version's, for this conversation only; null: the version's */
   effort?: Effort | null;
+  /** S63-92, ADR 0264: the model its person chose for this conversation; null: the agent version's */
+  model?: string | null;
+  /** S63-92: the model its turns call, the chosen one or the agent version's */
+  resolved_model?: string | null;
   created_at: string;
   last_activity_at: string;
   /** S63-55: kept at the top of the person's list */
@@ -2005,6 +2009,8 @@ export type ConversationUpdate = {
   pinned?: boolean;
   /** ADR 0255: the conversation's reasoning effort, from the next turn on; null: the agent version's; left out: unchanged */
   effort?: Effort | null;
+  /** S63-92, ADR 0264: the conversation's model from the next turn on, one of `GET /me/conversations/models`; null: the agent version's; left out: unchanged */
+  model?: string | null;
 };
 
 export type ConversationMessage = {
@@ -2049,6 +2055,8 @@ export type ConversationMessageCreate = {
   stream?: boolean;
   /** ADR 0255: sets the conversation's reasoning effort from this turn on; absent leaves it as it is */
   effort?: Effort | null;
+  /** S63-92, ADR 0264: sets the conversation's model from this turn on, as `PATCH` does; null: the agent version's; absent leaves it as it is */
+  model?: string | null;
   /** S63-52: opt in to the `step`, `source` and `proposal` events of the stream. Absent: the stream carries none of them. */
   events?: Array<"steps" | "sources" | "proposals"> | null;
   /** S63-54: Retry and Edit last. The conversation is cut back to its last message of the person before the turn and `input` replaces it; the journal and the ledger keep the replaced turn. 409 while a turn runs, and when no message of the person is left to replace. */
@@ -5398,6 +5406,31 @@ export type ConversationFile = {
   error?: string | null;
 };
 
+/** A model a discussion may be given (S63-92, ADR 0264). */
+export type ConversationModel = {
+  /** what `model` names on a conversation, a message or an update */
+  name: string;
+  /** the catalogue's display name, else the name in words */
+  label: string;
+  /** one line: the catalogue's note, else what the profile says */
+  description?: string | null;
+  /** the organisation's tier, else read from the name; null: unknown */
+  profile?: "fast" | "balanced" | "most_capable" | null;
+  provider?: string;
+  /** reads images, as the gateway says */
+  vision?: boolean;
+  /** takes a reasoning effort (ADR 0255); null when the gateway does not say */
+  reasoning?: boolean | null;
+  /** the one the discussion's assistant version calls when nothing is chosen */
+  default?: boolean;
+};
+
+export type ConversationModelList = {
+  items: Array<ConversationModel>;
+  /** the model the discussion's assistant version calls when nothing is chosen; null without `conversation` */
+  default?: string | null;
+};
+
 export type ConversationFileList = {
   items: Array<ConversationFile>;
 };
@@ -5976,6 +6009,8 @@ export type MyConversationOpen = {
   about?: ConversationScope | null;
   /** `latest_open`: return the latest discussion with the same focus and assistant, active in the last 24 hours. */
   reuse?: "latest_open" | null;
+  /** S63-92, ADR 0264: the discussion's model, set on the one opened or reused; absent or null: the assistant version's. */
+  model?: string | null;
 };
 
 /** The subject of a discussion (ADR 0230): `ref` is given for a project (its slug) and a work item (its id or key), and only for them. */
@@ -8089,6 +8124,7 @@ export interface Operations {
   listMyConversationActions: { method: "GET"; path: "/me/conversations/{conversation_id}/actions"; body: never; response: ConversationActionList };
   listMyConversationFiles: { method: "GET"; path: "/me/conversations/{conversation_id}/files"; body: never; response: ConversationFileList };
   listMyConversationJobs: { method: "GET"; path: "/me/conversations/{conversation_id}/jobs"; body: never; response: ConversationJobList };
+  listMyConversationModels: { method: "GET"; path: "/me/conversations/models"; body: never; response: ConversationModelList };
   listMyConversations: { method: "GET"; path: "/me/conversations"; body: never; response: ConversationPage };
   listMyDelegations: { method: "GET"; path: "/me/delegations"; body: never; response: DelegationList };
   listMyInbox: { method: "GET"; path: "/me/inbox"; body: never; response: InboxList };

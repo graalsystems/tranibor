@@ -220,6 +220,10 @@ class ConversationSummary(Dto):
     #: The conversation's reasoning effort (ADR 0255), over the agent version's, for this conversation only;
     #: null: the version's.
     effort: Effort | None = None
+    #: The model its person chose for this conversation (S63-92, ADR 0264); null: the agent version's.
+    model: str | None = None
+    #: The model its turns call: the chosen one, or the agent version's as resolved when it was last set.
+    resolved_model: str | None = None
     created_at: datetime
     last_activity_at: datetime
     #: Kept at the top of the person's list (S63-55).
@@ -240,6 +244,10 @@ class ConversationUpdate(Dto):
     title: str | None = Field(default=None, min_length=1, max_length=200)
     pinned: bool | None = None
     effort: Effort | None = None
+    #: The model of the discussion from its next turn on (S63-92, ADR 0264), among
+    #: `GET /me/conversations/models`; `null` goes back to the agent version's; left out is untouched.
+    #: Refused `422 model_not_choosable` when the organisation or the rules do not allow it.
+    model: str | None = Field(default=None, min_length=1, max_length=200)
 
 
 class ConversationMessage(Dto):
@@ -292,6 +300,35 @@ class ConversationMessageCreate(Dto):
     files: list[str] | None = Field(default=None, max_length=20)
     #: Sets the conversation's reasoning effort from this turn on (ADR 0255); absent leaves it as it is.
     effort: Effort | None = None
+    #: Sets the conversation's model from this turn on (S63-92, ADR 0264), as `PATCH` does: `null` goes back
+    #: to the agent version's; absent leaves it as it is.
+    model: str | None = Field(default=None, min_length=1, max_length=200)
+
+
+class ConversationModel(Dto):
+    """A model a discussion may be given (S63-92, ADR 0264)."""
+
+    #: What `model` names on a conversation, a message or `PATCH`.
+    name: str
+    #: The catalogue's display name, else the name in words.
+    label: str
+    #: One line for a person: the catalogue's note, else what `profile` says.
+    description: str | None = None
+    #: `fast`, `balanced` or `most_capable`: the organisation's tier, else read from the name; null: unknown.
+    profile: Literal["fast", "balanced", "most_capable"] | None = None
+    provider: str = ""
+    #: Reads images, as the gateway says.
+    vision: bool = False
+    #: Takes a reasoning effort (ADR 0255); null when the gateway does not say.
+    reasoning: bool | None = None
+    #: The one the discussion's assistant version calls when nothing is chosen.
+    default: bool = False
+
+
+class ConversationModelList(Dto):
+    items: list[ConversationModel]
+    #: The model the discussion's assistant version calls when nothing is chosen; null without `conversation`.
+    default: str | None = None
 
 
 class ConversationFile(Dto):

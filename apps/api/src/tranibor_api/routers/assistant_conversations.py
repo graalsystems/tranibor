@@ -18,6 +18,7 @@ from ..schemas.assistants import SLUG, AssistantConversationOpen, MyAssistantLis
 from ..services.assistant_conversations import my_assistants, open_assistant_conversation
 from ..services.assistant_resolution import open_about
 from ..services.conversation_assistant import with_assistant
+from ..services.conversation_models import choose
 from ..services.conversations import conversation_of
 
 router = APIRouter(tags=["agents"])
@@ -54,6 +55,7 @@ async def open_my_assistant_conversation(
             "description": "The latest open discussion, reused (`reuse: latest_open`)",
         },
         409: {"description": "`no_assistant_available`: no ready assistant in the person's audience"},
+        422: {"description": "`model_not_choosable`: the organisation or the rules do not allow `model`"},
     },
 )
 async def open_my_conversation(
@@ -61,6 +63,8 @@ async def open_my_conversation(
 ) -> Conversation:
     """A discussion about something; the assistant is resolved by the platform (ADR 0236)."""
     record, reused = await open_about(session, principal, body.org, body.about, body.reuse)
+    if body.model is not None:  # S63-92: the discussion's model, on the one opened or reused
+        await choose(session, record, body.model)
     if reused:
         response.status_code = status.HTTP_200_OK
     return (await with_assistant(session, principal, [record], [conversation_of(record)]))[0]

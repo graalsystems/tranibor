@@ -269,6 +269,10 @@ async def _turn(
     )
     if reservation.below(DEFAULT_FLOOR_USD):
         raise ApiError(409, "Budget exhausted", f"the turn does not start: {reservation.describe()}")
+    # S63-92: a chosen model the organisation disabled or a rule forbade since is refused, never called.
+    from .conversation_models import still_choosable
+
+    await still_choosable(session, record)
     # The number, the lease and `retention_until`, under the row's lock, committed before anything slow.
     number = await claim_turn(session, record)
     try:
@@ -303,7 +307,13 @@ async def _turn(
             session,
             record,
             "turn.started",
-            {"turn": number, "reserved_usd": reservation.usd, "bound_by": reservation.bound_by},
+            # The model the turn calls (S63-92): the person's choice, or the version's.
+            {
+                "turn": number,
+                "reserved_usd": reservation.usd,
+                "bound_by": reservation.bound_by,
+                "model": record.model,
+            },
         )
     except BaseException:
         await _end_lease(session, record)
@@ -450,6 +460,8 @@ def summary_of(record: AgentSessionRecord) -> ConversationSummary:
         cost_usd=record.cost_usd,
         max_usd=record.max_usd,
         effort=record.effort,
+        model=record.model_choice,
+        resolved_model=record.model or None,
         created_at=record.created_at,
         last_activity_at=last_activity(record),
         pinned=record.pinned,
