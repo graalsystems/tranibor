@@ -13,6 +13,7 @@ from sqlalchemy import select
 from tranibor_api.db.models import Organization, Run
 from tranibor_api.services import persist_event
 from tranibor_contracts import (
+    Budget,
     EventType,
 )
 from tranibor_contracts.enums import RunCredential
@@ -71,6 +72,15 @@ async def _admettre(
         raise ApplicationError(
             f"run refused before it started — {refusal}", type="admission_refused", non_retryable=True
         ) from refusal
+
+
+def _key_budget(budget: Budget, reserved_usd: float, *, remote: bool) -> Budget:
+    """What the reservation row holds: the run's budget, or a remote agent's declared cost."""
+    if not remote:
+        return budget
+    return Budget.model_construct(
+        usd=reserved_usd, max_turns=budget.max_turns, max_minutes=budget.max_minutes
+    )
 
 
 async def _reservation(

@@ -108,6 +108,7 @@ from .stage_playbook import _render_playbook_text
 from .stage_refusals import (
     _admettre,
     _daily_budget,
+    _key_budget,
     _refuse_on_budget,
     _require_llm_guard,
     _reservation,
@@ -667,15 +668,6 @@ async def _reserved_budget(
     if reservation.below(get_settings().min_run_reservation_usd):
         return await _refuse_on_budget(session, bundle, item, run_id, plan, reservation)
     return Budget(usd=reservation.usd, max_turns=budget.max_turns, max_minutes=budget.max_minutes)
-
-
-def _key_budget(budget: Budget, reserved_usd: float, *, remote: bool) -> Budget:
-    """What the reservation row holds: the run's budget, or a remote agent's declared cost."""
-    if not remote:
-        return budget
-    return Budget.model_construct(
-        usd=reserved_usd, max_turns=budget.max_turns, max_minutes=budget.max_minutes
-    )
 
 
 async def _memories_and_pack(
