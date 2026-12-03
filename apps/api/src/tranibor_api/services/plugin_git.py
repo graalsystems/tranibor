@@ -90,7 +90,7 @@ class GitSupply:
         url, sha, path = parse(source)
         fetcher = get_fetcher(self._settings.fakes)
         content = await fetcher.tarball(parse_repo_url(url), sha)
-        with tempfile.TemporaryDirectory(prefix="choregos-git-plugin-") as tmp:
+        with tempfile.TemporaryDirectory(prefix="tranibor-git-plugin-") as tmp:
             unpack(content, path, Path(tmp))
             plugin = load_directory(Path(tmp))
             if plugin.name != name or (version not in {None, "*"} and plugin.version != version):
