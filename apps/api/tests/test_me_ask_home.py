@@ -14,12 +14,12 @@ from httpx import AsyncClient
 
 from .agent_scopes_kit import make_project
 from .kits.conversations import _open
+from .kits.governed_actions import _action
 from .kits.human_actor import _member, _session
 from .kits.human_requests import _request
 from .kits.memberships import _only
 from .kits.proposals import _proposal
 from .test_agent_sessions import _agent, upstream  # noqa: F401
-from .test_me_pending import _action
 
 SUGGESTIONS = "/api/v1/me/suggestions"
 WAITING = "/api/v1/me/waiting"
