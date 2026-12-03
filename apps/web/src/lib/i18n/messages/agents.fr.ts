@@ -292,7 +292,7 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.evals.contains": "contient « {text} »", // lang: fr-ok
   "agents.trial.tryIt": "Essayer", // lang: fr-ok
   "agents.trial.intro":
-    "Exécute le brouillon une fois, sans le publier, dans l'un de vos projets — ses profils de modèle, son backend et ses outils s'appliquent — avec un budget de {cap} au plus.", // lang: fr-ok
+    "Dialoguez avec le brouillon sans le publier, dans l'un de vos projets — ses profils de modèle, son backend et ses outils s'appliquent. Une conversation a {cap} à dépenser en tout, quel que soit son nombre de tours.", // lang: fr-ok
   "agents.trial.project": "Projet", // lang: fr-ok
   "agents.trial.budget": "Budget de l'essai (USD, 0,50 au plus)", // lang: fr-ok
   "agents.trial.sampleTitle": "Titre de l'exemple", // lang: fr-ok
@@ -301,6 +301,16 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.trial.in": "dans", // lang: fr-ok
   "agents.trial.capped": ", plafonnée à {budget} : {status}", // lang: fr-ok
   "agents.trial.spent": " · dépensé {cost}", // lang: fr-ok
+  "agents.trial.turnRun": "Tour {n} · exécution", // lang: fr-ok
+  "agents.trial.yourMessage": "Votre message", // lang: fr-ok
+  "agents.trial.send": "Envoyer", // lang: fr-ok
+  "agents.trial.newConversation": "Nouvelle conversation", // lang: fr-ok
+  "agents.trial.conversation": "La conversation", // lang: fr-ok
+  "agents.trial.noAnswer": "(pas de réponse)", // lang: fr-ok
+  "agents.trial.toolCalls": "Appels d'outils du tour {n}", // lang: fr-ok
+  "agents.trial.cap": "Plafond de la conversation : {spent} dépensé ou réservé sur {cap} · {left} restant", // lang: fr-ok
+  "agents.trial.waiting": "En attente de la réponse…", // lang: fr-ok
+  "agents.trial.used": "Le plafond de cette conversation est atteint : démarrez-en une nouvelle pour continuer à essayer le brouillon.", // lang: fr-ok
   "agents.mcpClients.title": "Vos clients d'IA", // lang: fr-ok
   "agents.mcpClients.intro":
     "Vos jetons d'accès à la porte MCP, et le client d'IA derrière chacun dès qu'il a appelé. En enregistrer un en fait un agent externe du registre. Chaque jeton est listé, et révoqué, dans", // lang: fr-ok

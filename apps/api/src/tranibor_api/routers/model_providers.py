@@ -110,7 +110,7 @@ async def _list(session: AsyncSession, org: Organization | None, page: Paginatio
         session, query, sort=ModelProviderRow.name, tiebreak=ModelProviderRow.id, page=page, descending=False
     )
     # A platform provider's address is shown to a platform administrator only (the contract's rule).
-    counts = await service.model_counts(session, [r.name for r in rows])
+    counts = await service.model_counts(session, [r.name for r in rows], org.id if org else None)
     return ModelProviderPage(
         items=[
             service.to_dto(
@@ -129,7 +129,7 @@ async def _get(session: AsyncSession, org: Organization | None, name: str) -> Mo
     row = (await session.execute(select(ModelProviderRow).where(where))).scalar_one_or_none()
     if row is None:
         raise not_found("Provider", name)
-    counts = await service.model_counts(session, [row.name])
+    counts = await service.model_counts(session, [row.name], org.id if org else None)
     return service.to_dto(
         row, show_address=(org is None or row.org_id is not None), model_count=counts.get(row.name, 0)
     )
@@ -187,7 +187,7 @@ async def _delete(
     session: AsyncSession, principal: Principal, org: Organization | None, name: str
 ) -> Response:
     row = await _own(session, org, name)
-    if entries := await service.entries_using(session, row.name):
+    if entries := await service.entries_using(session, row.name, org.id if org else None):
         raise service.provider_conflict(
             "provider_in_use",
             f"{len(entries)} catalogue entries are served by `{row.name}`: move them first",

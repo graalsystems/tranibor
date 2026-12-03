@@ -100,6 +100,13 @@ export function ModelCataloguePanel() {
   const { org, orgs } = useSession();
   const { t } = useMessages();
   const client = useQueryClient();
+  // The providers declared for this organisation, to name the one that serves a model (ADR 0258 §5).
+  const providers = useQuery({
+    queryKey: ["providers", org],
+    queryFn: () => api.orgProviders(org),
+    select: (page) => page.items.map((p) => p.name),
+    retry: false,
+  });
   const catalogue = useQuery({
     queryKey: ["model-catalogue", org],
     queryFn: () => api.modelCatalogue(org),
@@ -194,7 +201,7 @@ export function ModelCataloguePanel() {
                 </span>{" "}
                 (<span className="font-mono">{data.gateway.type}</span>)
                 {t("partsB.modelCatalogue.ownGatewayAfter")}{" "}
-                <Link href="/admin/connectors">
+                <Link href="/connectors/installed">
                   {t("partsB.modelCatalogue.manageIt")}
                 </Link>
                 .
@@ -229,7 +236,7 @@ export function ModelCataloguePanel() {
               {own || data.gateway.source === "organisation" ? (
                 <>
                   {t("partsB.modelCatalogue.setInOrg")}{" "}
-                  <Link href="/admin/connectors">
+                  <Link href="/connectors/installed">
                     {t("partsB.modelCatalogue.installedConnectors")}
                   </Link>
                 </>
@@ -245,7 +252,7 @@ export function ModelCataloguePanel() {
           </dl>
           {!own && canEdit && (
             <p className="text-xs text-ink-muted">
-              <Link href="/admin/connectors?type=gateway/litellm#declare">
+              <Link href="/connectors/installed?type=gateway/litellm#declare">
                 {t("partsB.modelCatalogue.connectOwn")}
               </Link>{" "}
               {t("partsB.modelCatalogue.connectOwnDetail")}{" "}
@@ -493,6 +500,7 @@ export function ModelCataloguePanel() {
                       canEdit={canEdit}
                       org={org}
                       act={act}
+                      providers={providers.data ?? []}
                     />
                   ))}
                 </TBody>
@@ -604,10 +612,12 @@ function EntryRow({
   canEdit,
   org,
   act,
+  providers,
 }: {
   entry: ModelCatalogue["entries"][number];
   canEdit: boolean;
   org: string;
+  providers: string[];
   act: (gesture: () => Promise<unknown>, done?: string) => Promise<void>;
 }) {
   const { t } = useMessages();
@@ -693,6 +703,46 @@ function EntryRow({
         {entry.source === "manual" && (
           <Badge tone="neutral">{t("partsB.modelCatalogue.byHand")}</Badge>
         )}
+        {canEdit || entry.provider_name ? (
+          <label className="mt-1 flex items-center gap-1 text-xs text-ink-muted">
+            {t("partsB.modelCatalogue.provider")}
+            <Select
+              aria-label={t("partsB.modelCatalogue.providerOf", {
+                model: entry.model_name,
+              })}
+              className="h-6 text-xs"
+              value={entry.provider_name ?? ""}
+              disabled={!canEdit}
+              onChange={(e) =>
+                void patch(
+                  e.target.value
+                    ? { provider_name: e.target.value }
+                    : { clear_provider_name: true },
+                  e.target.value
+                    ? t("partsB.modelCatalogue.nowRunsThrough", {
+                        model: entry.model_name,
+                        provider: e.target.value,
+                      })
+                    : t("partsB.modelCatalogue.backOnGateway", {
+                        model: entry.model_name,
+                      }),
+                )
+              }
+            >
+              <option value="">{t("partsB.modelCatalogue.orgGateway")}</option>
+              {[
+                ...new Set([
+                  ...providers,
+                  ...(entry.provider_name ? [entry.provider_name] : []),
+                ]),
+              ].map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+            </Select>
+          </label>
+        ) : null}
       </TD>
       <TD>
         <span className="text-xs text-ink-muted">{price(t, entry)}</span>

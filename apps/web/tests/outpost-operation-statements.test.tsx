@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import OrgConnectorsPage from "@/app/admin/connectors/page";
+import OrgConnectorsPage from "@/app/connectors/installed/page";
 import { api, ApiError } from "@/lib/api";
 import { deliveryPatch, isOutpostWrite, statementRefusals } from "@/lib/outposts";
 import type { ConnectorOperation, OrgConnector } from "@/lib/types";
@@ -16,7 +16,7 @@ import { pageOf } from "./page";
  * for nothing else, sends them alone or with the policy that opens the write, and shows the API's refusals
  * as it gives them: its sentence, and its words on each statement it names.
  */
-vi.mock("next/navigation", () => ({ usePathname: () => "/admin/connectors", useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/connectors/installed", useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme" }) }));
 
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -173,7 +173,7 @@ describe("what the editor sends", () => {
     page([atOutpost([op("create_issue")])]);
     const shown = await statements("create_issue");
     fireEvent.click(shown.getByRole("checkbox", { name: DOUBT }));
-    fireEvent.change(screen.getByRole("combobox", { name: "Policy of create_issue" }), { target: { value: "approval" } });
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Policy of create_issue" })).getByRole("radio", { name: "Approval" }));
     fireEvent.click(await screen.findByRole("button", { name: "Set approval" }));
     await waitFor(() =>
       expect(api.updateConnectorOperation).toHaveBeenCalledWith("acme", "tracker-onsite", "create_issue", { policy: "approval", in_doubt_accepted: true }),
@@ -183,7 +183,7 @@ describe("what the editor sends", () => {
   it("sends a direct connector's policy alone", async () => {
     page([DIRECT]);
     await screen.findByTestId("connector-supplier-agent");
-    fireEvent.change(screen.getByRole("combobox", { name: "Policy of order_laptop" }), { target: { value: "approval" } });
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Policy of order_laptop" })).getByRole("radio", { name: "Approval" }));
     fireEvent.click(await screen.findByRole("button", { name: "Set approval" }));
     await waitFor(() => expect(api.updateConnectorOperation).toHaveBeenCalledWith("acme", "supplier-agent", "order_laptop", { policy: "approval" }));
   });
@@ -194,7 +194,7 @@ describe("the API's refusals, as it gives them", () => {
     vi.mocked(api.updateConnectorOperation).mockRejectedValue(neitherIsSaid());
     page([atOutpost([op("create_issue")])]);
     await statements("create_issue");
-    fireEvent.change(screen.getByRole("combobox", { name: "Policy of create_issue" }), { target: { value: "allowed" } });
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Policy of create_issue" })).getByRole("radio", { name: "Allowed" }));
     fireEvent.click(await screen.findByRole("button", { name: "Set allowed" }));
     const confirmation = await screen.findByTestId("confirmation");
     expect(await within(confirmation).findByText(/it says neither/)).toBeInTheDocument();

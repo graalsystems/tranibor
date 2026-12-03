@@ -233,7 +233,7 @@ the usual failures mean, with this platform's webhook and callback addresses fil
 ([ADR 0067](adr/0067-a-procedure-per-connector-and-agent-type.md)); `GET /procedures` serves it.
 
 **Installed connectors (the organisation's).** A directory, a device manager, an MCP server is declared once
-by the organisation's administrator (*Administration → Installed connectors*, `POST /orgs/{org}/connectors`),
+by the organisation's administrator (*Connectors → Installed*, `POST /orgs/{org}/connectors`),
 named, and shared by its projects. It is born with the operations its type declares — a read
 `allowed`, a write `approval` (a governed action, [ADR 0035](adr/0035-governed-actions-in-the-core.md)) —
 and each operation carries its **policy** (`allowed`, `approval`, `forbidden`), the **project
@@ -291,7 +291,7 @@ no operation of an organisation connector is refused (`422`) when it is written.
 extension and web tools, and an application addressed by another argument than the one constrained.
 
 **The catalogues, and who may do what** ([ADR 0074](adr/0074-catalogue-rights.md)). Two read-only
-catalogues list what the platform offers (*Library → MCP servers* and *Library → Connector types* in the console; installing from either lands in *Administration → Installed connectors*): `GET /orgs/{org}/mcp-catalogue` and `GET /orgs/{org}/connector-catalogue`
+catalogues list what the platform offers (*Connectors → MCP servers* and *Connectors → Connector types* in the console; installing from either lands in *Connectors → Installed*): `GET /orgs/{org}/mcp-catalogue` and `GET /orgs/{org}/connector-catalogue`
 (the registry's connector types by family, organisation or project scope, where each is installed or
 configured; platform plumbing and fakes are left out). **Every member of the organisation reads them**,
 whether the role is an organisation role or only a project role. Each entry carries `can`
@@ -315,7 +315,7 @@ connector is available to every project), `GET /projects/{id}/org-connectors` to
 reaches the connector only if it is enabled for its project, the effective policy is not forbidden, the
 groups match and the agent version selects it; the same holds for governed actions.
 
-In the console, **Library → MCP servers** (`/library/mcp-servers`; `/catalogue/mcp-servers` and the former administration path redirect) shows each entry's Install button disabled, with the server's reason, for anyone who may not install. The install panel asks whether the server is available to *selected projects* (the default) or *every project*; an installed server says where it is on ("on in billing-api", "on in no project yet"; past three projects "on in a, b and 6 more") and **Projects…** opens a panel that turns it on or off per project — sorted, with how many are on, and a filter from six projects on; an entry installed twice names each installation on its button ("Projects of github-eu…"). Every organisation page that names projects follows the same rule (ADR 0240): three names at most on a card, a row or a badge, the full list in a panel, on the entry's page or in its title. **Catalogue → Connectors** (`/library/connectors`) lists every connector type of the registry by family (source code, work trackers, CI, deployment, documents, directory, network operations, notifications), each with its icon, whether it is an organisation or a project connector, where it is installed or configured, and what the caller may do as the server decided: *Declare* (administrator, lands on the declare form with the type chosen), *Configure…* (the project's owner: a panel lists the projects where the type is configured and those where the caller may configure it, each linking to the project's *Settings › Connections*; a single project is linked directly as *Configure in <project>*, and `?project=<slug>` — the link from a project's Connections — puts that project first with *Other projects…* for the rest), *Projects…* (turn an installed connector on per project), or the server's reason. A card never grows with the number of projects: it names three at most ("on in a, b and 6 more"). *List* (`?view=list`) shows the same entries and actions as a table. *Administration → Connectors* sets each connector's availability, after a confirmation that every project loses it until it is enabled.
+In the console, **Connectors → MCP servers** (`/connectors/mcp-servers`; `/library/mcp-servers`, `/catalogue/mcp-servers` and the former administration path redirect) shows each entry's Install button disabled, with the server's reason, for anyone who may not install. The install panel asks whether the server is available to *selected projects* (the default) or *every project*; an installed server says where it is on ("on in billing-api", "on in no project yet"; past three projects "on in a, b and 6 more") and **Projects…** opens a panel that turns it on or off per project — sorted, with how many are on, and a filter from six projects on; an entry installed twice names each installation on its button ("Projects of github-eu…"). Every organisation page that names projects follows the same rule (ADR 0240): three names at most on a card, a row or a badge, the full list in a panel, on the entry's page or in its title. **Connectors → Connector types** (`/connectors/types`) lists every connector type of the registry by family (source code, work trackers, CI, deployment, documents, directory, network operations, notifications), each with its icon, whether it is an organisation or a project connector, where it is installed or configured, and what the caller may do as the server decided: *Declare* (administrator, lands on the declare form with the type chosen), *Configure…* (the project's owner: a panel lists the projects where the type is configured and those where the caller may configure it, each linking to the project's *Settings › Connections*; a single project is linked directly as *Configure in <project>*, and `?project=<slug>` — the link from a project's Connections — puts that project first with *Other projects…* for the rest), *Projects…* (turn an installed connector on per project), or the server's reason. A card never grows with the number of projects: it names three at most ("on in a, b and 6 more"). *List* (`?view=list`) shows the same entries and actions as a table. *Administration → Connectors* sets each connector's availability, after a confirmation that every project loses it until it is enabled.
 
 **Library → Plugins** (`/library/plugins`, S43-08) shows the deployment's plugin sources (index, trust: keyless identity and issuer, key fingerprint, or the offline directory; a source whose index cannot be read with the reason), what each offers with its versions (one outside this core's range is struck through and not offered), the plugins installed in the organisation (version, source, short content digest, *Default*, what each brought by kind, the newer version → *Upgrade*, *Uninstall* after a confirmation, then what was removed and what was kept as the organisation's own), and the installs and upgrades waiting for a second administrator with their reasons. An install or upgrade answered 202 says *Waiting for a second administrator* and why; the administrator who asked sees the API's refusal if they approve it themselves. Each server of a plugin shows its connector's state (`unconfigured` until its settings satisfy the server's schema, then `deployed`) and *Configure* opens *Administration → Connectors* on it (`?connector=<server>`) with the server's own settings and secret fields. Members read everything; the gestures are disabled for them with the reason ([plugins](plugins.md)).
 
@@ -334,7 +334,7 @@ that runs as a local process: running a third party's code is the operator's dec
 listed with what to run and nothing more).
 
 **Installing an entry** is `POST /orgs/{org}/mcp-catalogue/{entry_id}/install` (the organisation's
-administrator only; *Library → MCP servers* in the console: search, category, *official only*, *installable only*; an install opens a panel for the name and the secret reference, then discovers the tools and lands on the connector). It declares an
+administrator only; *Connectors → MCP servers* in the console: search, category, *official only*, *installable only*; an install opens a panel for the name and the secret reference, then discovers the tools and lands on the connector). It declares an
 ordinary `mcp` connector through the same door as `POST /orgs/{org}/connectors`: `{"name": "notion",
 "secret_refs": {"token": "env:CONNECTOR_NOTION"}}` (the name defaults to the entry id; the
 credential is a reference, never a value, and an entry that needs none refuses one). The connector
@@ -1427,7 +1427,7 @@ curl -X PATCH "$API/api/v1/orgs/northwind/connectors/fournisseur/operations/read
 `null` returns it to the default; less than 1024 bytes is refused. Every cap, the default and an
 operation's, is bounded by `TRANIBOR_BROKER_RESULT_CEILING_BYTES` (1 MiB by default): a cap above
 it is refused with a `422` naming the ceiling, and a ceiling lowered later clips the caps already
-set, without rewriting them. The console edits it too: *Administration → Installed connectors*, the
+set, without rewriting them. The console edits it too: *Connectors → Installed*, the
 operation's *Result cap* column (empty returns it to the default).
 
 A YAML catalogue tool and a plugin's tool answer through the same cap and the same masking (#759):
@@ -2523,7 +2523,7 @@ for the whole base with `POST …/knowledge/{slug}/sync`, **Sync all now** on th
   (`username`, `secret_refs.password`; the same app, holding the delegated `Sites.Read.All`, ADR 0132):
   it then reads only what that account may read.
   The console form **picks** the connector from a list of the organisation's `documents/sharepoint`
-  connectors (it is never typed); with none, it links to `/admin/connectors?type=documents/sharepoint`
+  connectors (it is never typed); with none, it links to `/connectors/installed?type=documents/sharepoint`
   to declare one. The API refuses a wrong name and says why: names are lowercase (the message
   suggests the right one), the connector is of another kind (`identity/entra`) or another type, or
   no `documents` connector exists yet (then an organisation administrator declares one).

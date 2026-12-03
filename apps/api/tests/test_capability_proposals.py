@@ -155,6 +155,66 @@ async def test_a_stale_base_is_refused(client: AsyncClient, project: dict[str, A
     assert stale.status_code == 409 and stale.json()["code"] == "stale_base"
 
 
+async def test_a_host_the_organisation_has_not_opened_links_to_its_egress_request(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    await _agent(client)
+    request, item = await _ask(client, project, "host", "closed.example.com", "x")
+    await _answer(client, item, request, True)
+    listed = (await client.get(f"{AGENT}/capability-requests")).json()["items"]
+    needs = {c["name"]: c["needs"] for c in listed}["closed.example.com"]
+    assert needs == [
+        {"kind": "egress", "target": "closed.example.com", "state": "closed", "link": "/admin/egress"}
+    ]
+
+
+async def test_a_proposal_above_the_ceiling_is_refused_at_creation(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    await _agent(client)
+    request, item = await _ask(client, project, "host", "lowered.example.com", "x")
+    await _answer(client, item, request, True)
+    put = await client.put(
+        "/api/v1/orgs/northwind/policy-ceiling",
+        json={"ceiling": {"network": {"deny_domains": ["lowered.example.com"]}}},
+    )
+    assert put.status_code == 200, put.text
+    refused = await client.post(
+        f"{AGENT}/capability-requests/propose", json={"kind": "host", "name": "lowered.example.com"}
+    )
+    assert refused.status_code == 422 and "ceiling" in refused.text, refused.text
+    assert (await client.get(AGENT)).json()["latest_version"] == 1
+
+
+async def test_a_request_pending_when_its_run_ends_expires(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    from sqlalchemy import select
+    from tranibor_api.db.models import AuditLog, HumanRequest, Project, Run
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.capabilities import expire_pending
+
+    await _agent(client)
+    request, _ = await _ask(client, project, "host", "late.example.com", "x")
+    async with session_scope() as session:
+        row = await session.get(HumanRequest, request)
+        assert row is not None
+        run = await session.get(Run, row.payload["run_id"])
+        owner = await session.get(Project, row.project_id)
+        assert run is not None and owner is not None
+        assert await expire_pending(session, run, owner) == 1
+        assert await expire_pending(session, run, owner) == 0  # once
+        events = (
+            (await session.execute(select(AuditLog).where(AuditLog.action == "capability.expired")))
+            .scalars()
+            .all()
+        )
+        assert [e.target_id for e in events] == [run.id]
+    listed = (await client.get(f"{AGENT}/capability-requests")).json()["items"]
+    late = {c["name"]: c for c in listed}["late.example.com"]
+    assert late["status"] == "refused" and "run ended" in late["refused_reason"]
+
+
 def _spec() -> AgentSpec:
     return AgentSpec.model_validate(SPEC)
 

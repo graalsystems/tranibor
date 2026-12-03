@@ -13,7 +13,9 @@ import io
 import json
 import posixpath
 import re
+import shlex
 import tarfile
+import zipfile
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -24,6 +26,7 @@ from .skill_sources import (
     SourceRefused,
     SourceUnavailable,
     _members,
+    detect_licence,
     folder,
     read_tarball,
 )
@@ -64,6 +67,14 @@ class ImportItem:
     #: the computed parts the document carried and the import ignored
     ignored: list[str] = field(default_factory=list)
     risk: str | None = None
+    #: a skill: its files, the scripts among them and its licence (kept for the apply, never shown)
+    files: dict[str, str] = field(default_factory=dict)
+    executables: list[str] = field(default_factory=list)
+    licence: str | None = None
+    #: an A2A card: where the platform reads the live card (the card's own `url`)
+    card_url: str | None = None
+    #: hosted sources: the zip of the folder, built at the apply from the pinned commit (never shown)
+    archive: bytes | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -214,7 +225,9 @@ def declared_agent(relative: str, data: bytes) -> ImportItem | None:
     return item
 
 
-def detect(documents: dict[str, bytes], skills: list[Any] | None = None) -> list[ImportItem]:
+def detect(
+    documents: dict[str, bytes], skills: list[Any] | None = None, licences: dict[str, str] | None = None
+) -> list[ImportItem]:
     """Every item the pinned documents hold, by shape. A file may name no shape and is then ignored."""
     items: list[ImportItem] = []
     for relative, data in sorted(documents.items()):
@@ -238,6 +251,8 @@ def detect(documents: dict[str, bytes], skills: list[Any] | None = None) -> list
                 else "a skill rated `low` or `medium` is read by agents, never run",
                 problem=skill.problem, risk=risk,
                 content=sha256(json.dumps(sorted(skill.files.items())).encode()),
+                files=skill.files, executables=skill.executables,
+                licence=None if skill.problem else detect_licence(skill.files, licences or {}),
             )
         )  # fmt: skip
     return items
@@ -259,12 +274,88 @@ def _plugin(relative: str, data: bytes) -> ImportItem:
     )  # fmt: skip
 
 
+HOSTED_RUNTIMES = ("python_3_12", "python_3_13", "python_3_14", "node_22", "dotnet_10")
+
+
 def _hosted(relative: str, data: bytes) -> ImportItem:
-    return ImportItem(
+    """A hosted agent's manifest (`hosted.yaml`): the folder it sits in is the source. It declares
+    `entrypoint` (a command, as a string or a list), and may declare `slug`, `display_name`,
+    `description`, `instructions` and `runtime`."""
+    item = ImportItem(
         "hosted_sources", relative, None, "second_person",
-        "hosted code runs in the run's pod and is built by the platform at publication (ADR 0080 §9)",
+        "hosted code runs in the run's pod and is built by the platform at publication (ADR 0080 §9); "
+        "it reaches production through the agent's release gate",
         content=sha256(data),
     )  # fmt: skip
+    try:
+        doc = _parse(relative, data)
+    except SourceRefused as refusal:
+        item.problem = str(refusal)
+        return item
+    if not isinstance(doc, dict):
+        item.problem = "the manifest is not a mapping"
+        return item
+    parent = posixpath.basename(posixpath.dirname(relative))
+    slug = _text(doc.get("slug") or doc.get("name") or parent, 63)
+    item.name = slug
+    if slug is None or not _SLUG.match(slug):
+        item.problem = "`slug` is missing, and the folder's name is not a slug"
+        return item
+    entry = doc.get("entrypoint") or doc.get("entry_point")
+    command = shlex.split(entry) if isinstance(entry, str) else entry
+    if not isinstance(command, list) or not command or not all(isinstance(c, str) and c for c in command):
+        item.problem = "`entrypoint` is missing: the command that starts the agent"
+        return item
+    if command[0].endswith((".py", ".js")):
+        command = ["python" if command[0].endswith(".py") else "node", *command]
+    runtime = doc.get("runtime", "python_3_13")
+    if runtime not in HOSTED_RUNTIMES:
+        item.problem = f"`runtime` is one of {', '.join(HOSTED_RUNTIMES)}"
+        return item
+    item.declared = {
+        "slug": slug,
+        "display_name": _text(doc.get("display_name"), 200) or slug,
+        "description": _text(doc.get("description"), 2000),
+        "spec": {
+            "instructions": _text(doc.get("instructions"), 20000) or "Answers through its hosted code.",
+            "runtime_name": runtime,
+            "entry_point": command,
+        },
+    }
+    item.notes = ["brings code: the platform builds it, and it runs in the run's pod"]
+    return item
+
+
+def attach_sources(content: bytes, base: str, items: list[ImportItem]) -> None:
+    """The zip of each hosted item's folder, from the tarball of the pinned commit: bounded, nothing
+    extracted to disk, a link or a special file refuses the item."""
+    from .hosted_sources import MAX_BYTES, MAX_ENTRIES
+
+    hosted = [i for i in items if i.shape == "hosted_sources" and i.problem is None]
+    if not hosted:
+        return
+    archive = tarfile.open(fileobj=io.BytesIO(content), mode="r:*")  # noqa: SIM115 - closed below
+    with archive:
+        members = _members(archive)
+        for item in hosted:
+            root = "/".join(p for p in (base, posixpath.dirname(item.path)) if p)
+            buffer, total, count = io.BytesIO(), 0, 0
+            with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as out:
+                for name, info in sorted(members):
+                    if root and not name.startswith(root + "/"):
+                        continue
+                    if not info.isfile():
+                        item.problem = f"`{name}` is a link or a special file: refused"
+                        break
+                    data = archive.extractfile(info)
+                    body = data.read() if data is not None else b""
+                    total, count = total + len(body), count + 1
+                    if total > MAX_BYTES or count > MAX_ENTRIES:
+                        item.problem = "the folder is too large to be a hosted source"
+                        break
+                    out.writestr(name[len(root) :].lstrip("/") if root else name, body)
+            if item.problem is None:
+                item.archive = buffer.getvalue()
 
 
 def _card(relative: str, data: bytes) -> ImportItem:
@@ -280,6 +371,15 @@ def _card(relative: str, data: bytes) -> ImportItem:
         return item
     if isinstance(doc, dict):
         item.name = _text(doc.get("name"), 200)
+        endpoint = _text(doc.get("url"), 2000)
+        if endpoint and endpoint.startswith("https://"):
+            # The card is served where the repository keeps it: its file name says which well-known path.
+            well_known = (
+                ".well-known/agent.json" if relative.endswith("agent.json") else ".well-known/agent-card.json"
+            )
+            item.card_url = f"{endpoint.rstrip('/')}/{well_known}"
+        else:
+            item.notes = ["the card names no https `url`: it is listed, not registered"]
     else:
         item.problem = "an A2A card is a JSON object"
     return item
@@ -288,8 +388,8 @@ def _card(relative: str, data: bytes) -> ImportItem:
 def snapshot(content: bytes, path: str) -> tuple[list[ImportItem], str]:
     """The items of a tarball under `path` and the digest the preview is bound to."""
     documents = read_documents(content, path)
-    skills = read_tarball(content, path).skills
-    items = detect(documents, skills)
+    found = read_tarball(content, path)
+    items = detect(documents, found.skills, found.licences)
     return items, preview_digest(items)
 
 

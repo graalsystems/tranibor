@@ -18,13 +18,13 @@ export function ConnectionsSection({ slug }: { slug: string }) {
       title={t("project.connections.title")}
       lead={rich(t("project.connections.lead"), {
         admin: (
-          <Link href="/admin/connectors" className="underline">
+          <Link href="/connectors/installed" className="underline">
             {t("project.connections.adminLink")}
           </Link>
         ),
         types: (
           <Link
-            href={`/library/connectors?project=${encodeURIComponent(slug)}`}
+            href={`/connectors/types?project=${encodeURIComponent(slug)}`}
             className="underline"
           >
             {t("project.connections.typesLink")}
