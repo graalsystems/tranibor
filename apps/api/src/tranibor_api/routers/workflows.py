@@ -14,8 +14,9 @@ from tranibor_contracts import Role, wire
 from tranibor_core import parse_policy, parse_workflow, to_graph, to_process, utcnow
 from tranibor_core.calibration import DEFAULT_TARGET
 from tranibor_core.dsl import TEMPLATE_NAMES, load_template, template_yaml
+from tranibor_core.permissions import silent_rules
 from tranibor_core.policy import unenforced_governance
-from tranibor_core.policy_ceiling import PolicyCeiling, widenings
+from tranibor_core.policy_ceiling import PolicyCeiling, ceiling_preset, widenings
 
 from ..audit import record
 from ..config import get_settings
@@ -749,6 +750,7 @@ async def put_policy(ctx: ProjectCtx, body: PolicyPut, session: Db) -> PolicyDto
         yaml=row.yaml,
         json_doc=row.json_doc,
         is_active=row.is_active,
+        warnings=silent_rules(policy.permissions),
     )
 
 
@@ -771,6 +773,20 @@ async def _member_organisation(session: AsyncSession, principal: Principal, org:
 async def get_policy_ceiling(org: str, session: Db, principal: Me) -> PolicyCeilingDto:
     """The caps every project policy of the organisation stays under (S27-05)."""
     return _ceiling_dto(await _member_organisation(session, principal, org))
+
+
+@router.get(
+    "/orgs/{org}/policy-ceiling/presets/{name}",
+    response_model=dict[str, Any],
+    operation_id="getPolicyCeilingPreset",
+)
+async def get_policy_ceiling_preset(org: str, name: str, session: Db, principal: Me) -> dict[str, Any]:
+    """A ceiling to start from (`regulated`), to read and edit before it is set with `putPolicyCeiling`."""
+    await _member_organisation(session, principal, org)
+    try:
+        return ceiling_preset(name).model_dump(mode="json", exclude_defaults=True)
+    except ValueError as exc:
+        raise not_found("Ceiling preset", name) from exc
 
 
 @router.put("/orgs/{org}/policy-ceiling", response_model=PolicyCeilingDto, operation_id="putPolicyCeiling")

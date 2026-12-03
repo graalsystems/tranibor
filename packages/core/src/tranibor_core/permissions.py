@@ -155,6 +155,20 @@ def decide(call: Call, levels: list[Level]) -> Decision:
     return Decision(chosen.effect, chosen.rule, chosen.level, chosen.source, tuple(trail))
 
 
+def model_refusal(levels: list[Level], model: str) -> str | None:
+    """Why the model gateway may not serve `model` (`<provider>/<id>`): a sentence naming the rule, or None.
+    `ask` refuses too: a model is chosen before a run, so nobody is there to answer it."""
+    decision = decide(Call("model", model), levels)
+    if decision.effect == "allow":
+        return None
+    how = (
+        "forbidden"
+        if decision.effect == "deny"
+        else "held for an approval nobody can give at the start of a run"
+    )
+    return f"the model `{model}` is {how} by the permission rules: {decision.sentence()}"
+
+
 def _legacy_rule(kind: str, text: str) -> str | None:
     rule = f"{kind}({text})"
     try:
@@ -211,5 +225,6 @@ __all__ = [
     "compile_legacy",
     "decide",
     "levels_of",
+    "model_refusal",
     "silent_rules",
 ]

@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import McpCataloguePage from "@/app/library/mcp-servers/page";
+import McpCataloguePage from "@/app/connectors/mcp-servers/page";
 import { categoriesOf, matchesText, NO_FILTERS, stars, withToggle } from "@/lib/catalogue";
+import { LOCALE_KEY, setLocale } from "@/lib/i18n";
+import { loadCatalogue } from "@/lib/i18n/core";
 import { filterMcpEntries, whyNotInstallable } from "@/lib/mcp-catalogue";
 import type { McpCatalogue, McpCatalogueEntry } from "@/lib/types";
 import file from "../src/mocks/mcp-catalogue.json";
@@ -17,7 +19,7 @@ const { push, install, discover, enable, disable, overrides } = vi.hoisted(() =>
   overrides: new Map<string, Record<string, unknown>>(),
 }));
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/library/mcp-servers", useRouter: () => ({ push }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/connectors/mcp-servers", useRouter: () => ({ push }) }));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme" }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
@@ -38,7 +40,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
 function withRights(): McpCatalogue {
   const entries = (file.entries as unknown as McpCatalogueEntry[]).map((entry) => ({
     ...structuredClone(entry),
-    can: { install: entry.install === "installable", configure_projects: [], enable_projects: [] },
+    can: { install: entry.install !== "needs_hosting", configure_projects: [], enable_projects: [] },
     cannot_reason: null,
     enablement: [],
     ...overrides.get(entry.id),
@@ -80,7 +82,9 @@ describe("the MCP catalogue's pure parts", () => {
 
   it("says why an entry cannot be installed, and nothing for one that can", () => {
     const byId = (id: string) => catalogue.entries.find((e) => e.id === id)!;
-    expect(whyNotInstallable(byId("notion"))).toMatch(/OAuth/);
+    // An OAuth entry installs for each person's own sign-in (ADR 0261), unless the deployment cannot carry it.
+    expect(whyNotInstallable(byId("notion"))).toBeNull();
+    expect(whyNotInstallable({ ...byId("notion"), install_routes: [] })).toMatch(/OAuth/);
     expect(whyNotInstallable(byId("playwright"))).toMatch(/local process/);
     expect(whyNotInstallable(byId("github"))).toBeNull();
   });
@@ -97,7 +101,49 @@ describe("the catalogue page", () => {
     const purpose = await screen.findByRole("complementary", { name: /tools your agents call/ });
     expect(purpose).toHaveTextContent("never hands it to the agent");
     expect(purpose).toHaveTextContent("A workflow does not move its ticket through MCP");
-    expect(within(purpose).getByRole("link", { name: /connector types/ })).toHaveAttribute("href", "/library/connectors");
+    expect(within(purpose).getByRole("link", { name: /connector types/ })).toHaveAttribute("href", "/connectors/types");
+  });
+
+  it("says the library's version, and that it came from the signed feed when it did (ADR 0263)", async () => {
+    const { api } = await import("@/lib/api");
+    page();
+    const bundled = await screen.findByTestId("catalogue-version");
+    expect(bundled).toHaveTextContent(`Library ${catalogue.meta.catalogue_version}, generated`);
+    expect(bundled).not.toHaveTextContent("signed feed");
+    expect(bundled.textContent).toMatch(/\d{4}-\d{2}-\d{2}\. Stars are a snapshot\./);
+    cleanup();
+    const fed = withRights();
+    fed.meta = { ...fed.meta, catalogue_version: "2099.1.0", origin: "feed", fetched_at: "2099-01-02T03:04:05Z" };
+    vi.mocked(api.mcpCatalogue).mockResolvedValueOnce(fed);
+    page();
+    const line = await screen.findByTestId("catalogue-version");
+    expect(line).toHaveTextContent(/Library 2099\.1\.0, generated .*, from the project's signed feed, fetched 2099-01-02\./);
+  });
+
+  it("says it in French too, the feed and its date included (ADR 0241, ADR 0263)", async () => {
+    const { api } = await import("@/lib/api");
+    await loadCatalogue("fr");
+    setLocale("fr");
+    try {
+      const fed = withRights();
+      fed.meta = { ...fed.meta, catalogue_version: "2099.1.0", origin: "feed", fetched_at: "2099-01-02T03:04:05Z" };
+      vi.mocked(api.mcpCatalogue).mockResolvedValueOnce(fed);
+      page();
+      const line = await screen.findByTestId("catalogue-version");
+      expect(line).toHaveTextContent(
+        /Bibliothèque 2099\.1\.0, générée le .*, issue du flux signé du projet, récupérée le 2099-01-02\./, // lang: fr-ok
+      );
+      cleanup();
+      page();
+      const bundled = await screen.findByTestId("catalogue-version");
+      expect(bundled).toHaveTextContent(/^Bibliothèque .*\. Les étoiles sont un instantané\.$/); // lang: fr-ok
+      expect(bundled).not.toHaveTextContent("flux signé"); // lang: fr-ok
+    } finally {
+      act(() => setLocale("en"));
+      window.localStorage.removeItem(LOCALE_KEY);
+      document.cookie = `${LOCALE_KEY}=; path=/; max-age=0`;
+      document.documentElement.lang = "en";
+    }
   });
 
   it("lists the entries, each with its badges, and the facets narrow them", async () => {
@@ -121,11 +167,11 @@ describe("the catalogue page", () => {
     expect(screen.getByText("Nothing matches")).toBeInTheDocument();
   });
 
-  it("an OAuth entry and a local process are listed with their reason and a disabled install", async () => {
+  it("a local process is listed with its reason and a disabled install; an OAuth entry installs per person", async () => {
     page();
     const notion = await screen.findByTestId("entry-notion");
-    expect(within(notion).getByRole("button", { name: "Install" })).toBeDisabled();
-    expect(notion).toHaveTextContent("Needs OAuth");
+    expect(within(notion).getByRole("button", { name: "Install" })).toBeEnabled();
+    expect(notion).toHaveTextContent("Each person signs in");
     const playwright = screen.getByTestId("entry-playwright");
     expect(within(playwright).getByRole("button", { name: "Install" })).toBeDisabled();
     expect(playwright).toHaveTextContent("Runs as a local process");
@@ -158,7 +204,7 @@ describe("the catalogue page", () => {
       availability: "selected_projects",
     });
     expect(discover).toHaveBeenCalledWith("acme", "gh");
-    expect(push.mock.calls[0]![0]).toMatch(/^\/admin\/connectors\?name=gh&discovery=/);
+    expect(push.mock.calls[0]![0]).toMatch(/^\/connectors\/installed\?name=gh&discovery=/);
   });
 
   it("an entry with no credential posts none, and a refusal stays in the drawer", async () => {

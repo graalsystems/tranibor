@@ -26,7 +26,7 @@ const PURPOSE: Record<
     account: "assistants.catalogue.connectorsAccount",
     not: "assistants.catalogue.connectorsNot",
     other: {
-      href: "/library/mcp-servers",
+      href: "/connectors/mcp-servers",
       label: "assistants.catalogue.connectorsOther",
     },
   },
@@ -36,7 +36,7 @@ const PURPOSE: Record<
     account: "assistants.catalogue.mcpAccount",
     not: "assistants.catalogue.mcpNot",
     other: {
-      href: "/library/connectors",
+      href: "/connectors/types",
       label: "assistants.catalogue.mcpOther",
     },
   },

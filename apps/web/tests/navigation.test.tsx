@@ -69,7 +69,7 @@ describe("la navigation (S21-03, S24-03)", () => {
 
   it("projects stay active inside a project, and a single entry is active at a time", () => {
     expect(isActiveEntry("/", "/p/billing-api/board")).toBe(true);
-    for (const pathname of ["/", "/agents", "/skills", "/inbox", "/integrations", "/admin/connectors", "/p/x"]) {
+    for (const pathname of ["/", "/agents", "/skills", "/inbox", "/integrations", "/connectors/installed", "/p/x"]) {
       expect(NAV.filter((entry) => isActiveEntry(entry.href, pathname))).toHaveLength(1);
     }
   });

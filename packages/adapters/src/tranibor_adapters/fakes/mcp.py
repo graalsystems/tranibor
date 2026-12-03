@@ -47,21 +47,31 @@ class FakeMcpServer:
     resources: list[dict[str, Any]] = field(default_factory=list)
     #: what `resources/read` answers for a URI: its `contents`; a URI not here is MCP's -32002
     contents: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    #: what `initialize` answers as `serverInfo` (SEP-973 adds `title`, `icons`, `websiteUrl`)
+    server_info: dict[str, Any] = field(default_factory=lambda: {"name": "fake-mcp", "version": "1"})
+    #: the `WWW-Authenticate` header of a 401 (`Bearer resource_metadata="…"`); empty: none is sent
+    challenge: str = ""
+    #: the protected-resource metadata (RFC 9728) a `GET` of a path answers; a path not here is a 404
+    protected_resources: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     def transport(self) -> httpx.MockTransport:
         return httpx.MockTransport(self.respond)
 
     def respond(self, request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            document = self.protected_resources.get(request.url.path)
+            return httpx.Response(200, json=document) if document is not None else httpx.Response(404)
         body = json.loads(request.content or b"{}")
         headers = {k.lower(): v for k, v in request.headers.items()}
         method = str(body.get("method", ""))
         self.received.append((method, headers, body))
+        refused = {"WWW-Authenticate": self.challenge} if self.challenge else {}
         if self.token and headers.get("authorization") != f"Bearer {self.token}":
-            return httpx.Response(401, json={"error": "unauthorized"})
+            return httpx.Response(401, json={"error": "unauthorized"}, headers=refused)
         if self.accepts is not None:
             scheme, _, bearer = headers.get("authorization", "").partition(" ")
             if scheme.lower() != "bearer" or not self.accepts(bearer):
-                return httpx.Response(401, json={"error": "invalid_token"})
+                return httpx.Response(401, json={"error": "invalid_token"}, headers=refused)
         if "id" not in body:
             return httpx.Response(202)
         if method != "initialize" and headers.get("mcp-session-id") != self.session:
@@ -86,7 +96,7 @@ class FakeMcpServer:
             return {
                 "protocolVersion": params.get("protocolVersion", "2025-06-18"),
                 "capabilities": {"tools": {}, **({"resources": {}} if self.resources else {})},
-                "serverInfo": {"name": "fake-mcp", "version": "1"},
+                "serverInfo": dict(self.server_info),
             }
         if method == "tools/list":
             start = int(params.get("cursor") or 0)
