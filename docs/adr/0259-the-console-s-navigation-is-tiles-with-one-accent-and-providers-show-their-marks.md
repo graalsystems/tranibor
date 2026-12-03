@@ -31,7 +31,7 @@ view show text. The product owner decided on **the real marks**.
 
 ### The navigation
 
-1. **A panel.** The navigation is a rounded panel (radius 14 px, a 1 px border, 10 px inset) inside the
+1. **A panel.** The navigation is a rounded panel (radius 14 px by default, themeable, a 1 px border, 10 px inset) inside the
    sidebar column. The column keeps its darker shade (ADR 0043 §3: "the sidebar darker than the page" still
    holds, measured by the same test); the panel is the raised surface (`--tranibor-raised`). It holds a
    header (a 26 px square carrying the accent and the product's mark, the product's name, a 28 px "new"
@@ -61,6 +61,10 @@ view show text. The product owner decided on **the real marks**.
 7. **Shapes.** ADR 0043 §6 ("shapes stay square, except pills and dots") is amended for **this panel
    only**: its radii (14, 9, 7 px) are the exception, and the rest of the console keeps its 1 px square
    shapes.
+   *Amended (S91-31)*: the radii are not literals. They are the tokens `--radius-panel` (14 px),
+   `--radius-nav-item` (9 px) and `--radius-tile` (7 px), each derived from the radius scale a served theme
+   sets (`radius.surface`), with the values above as the default and the ceiling. A theme that squares the
+   surfaces (`radius.surface: 0`) squares the panel, the rows and the tiles too, with no extra field.
 
 ### The providers' marks
 
