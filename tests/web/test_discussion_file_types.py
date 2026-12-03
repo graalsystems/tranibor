@@ -2,8 +2,8 @@
 
 `apps/web/src/lib/discussion-files.ts` lists the extensions and the limits the composer refuses by, before
 any upload; the API (`knowledge.formats.FORMATS`, `services.discussion_images.IMAGE_EXTENSIONS`,
-`services.discussion_files`) is the judge. A format added to the API without the console (or the reverse) would
-be refused at the drop, or uploaded for nothing.
+`services.discussion_files`) is the judge. A format added to the API without the console (or the reverse)
+would be refused at the drop, or uploaded for nothing.
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ def test_the_console_states_the_api_limits() -> None:
 
 
 def test_the_console_lists_the_images_the_api_takes() -> None:
-    """S63-93: an image the console lets through is one the API re-encodes; one it refuses, the API refuses."""
+    """S63-93: an image the console lets through is one the API re-encodes; one it refuses, so does the API."""
     from tranibor_api.services.discussion_images import IMAGE_EXTENSIONS
 
     block = re.search(r"DISCUSSION_IMAGE_EXTENSIONS = \[(.*?)\] as const", SOURCE, re.S)
