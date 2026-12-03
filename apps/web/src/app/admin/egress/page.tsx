@@ -8,10 +8,26 @@ import { NetworkCeilingCard } from "@/components/admin/network-ceiling";
 import { McpGatewayCard } from "@/components/admin/mcp-gateway";
 import { OutboundProxyCard } from "@/components/admin/outbound-proxy";
 import { PlatformChangeBlock } from "@/components/egress/egress-modal";
-import { Alert, Badge, Button, Card, Empty, ErrorNote, ReadState, Heading, Table, TBody, TD, TH, THead, TR } from "@/components/ui";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Empty,
+  ErrorNote,
+  ReadState,
+  Heading,
+  Table,
+  TBody,
+  TD,
+  TH,
+  THead,
+  TR,
+} from "@/components/ui";
 import { api } from "@/lib/api";
-import { FAMILY_LABEL, hostLabel, outsideCeiling } from "@/lib/egress";
+import { familyLabel, hostLabel, outsideCeiling } from "@/lib/egress";
 import { relative } from "@/lib/format";
+import { useMessages, type MessageKey } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import type { EgressRule, EgressVerdict } from "@/lib/types";
 
@@ -24,9 +40,15 @@ import type { EgressRule, EgressVerdict } from "@/lib/types";
  */
 export default function EgressPage() {
   const { org, me } = useSession();
-  const orgAdmin = (me?.memberships ?? []).some((m) => m.org === org && !m.project_slug && m.role === "org_admin");
+  const { t } = useMessages();
+  const orgAdmin = (me?.memberships ?? []).some(
+    (m) => m.org === org && !m.project_slug && m.role === "org_admin",
+  );
   const client = useQueryClient();
-  const overview = useQuery({ queryKey: ["egress", org], queryFn: () => api.orgEgress(org) });
+  const overview = useQuery({
+    queryKey: ["egress", org],
+    queryFn: () => api.orgEgress(org),
+  });
   const [error, setError] = useState<string | null>(null);
   const [changes, setChanges] = useState<EgressVerdict[] | null>(null);
   const data = overview.data;
@@ -38,7 +60,11 @@ export default function EgressPage() {
       await gesture();
       await refresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "refused");
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : t("admin.policyCeiling.refused"),
+      );
     }
   }
   const outside = data ? outsideCeiling(data) : [];
@@ -46,12 +72,21 @@ export default function EgressPage() {
     setError(null);
     try {
       const result = await api.checkOrgEgress(org, {
-        targets: outside.map(({ rule, family }) => ({ host: rule.host, port: rule.ports[0] ?? 443, used_by: [family] })),
-        reason: "hosts allowed in this organisation that the platform's network does not open",
+        targets: outside.map(({ rule, family }) => ({
+          host: rule.host,
+          port: rule.ports[0] ?? 443,
+          used_by: [family],
+        })),
+        reason:
+          "hosts allowed in this organisation that the platform's network does not open",
       });
       setChanges(result.verdicts);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "refused");
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : t("admin.policyCeiling.refused"),
+      );
     }
   }
   return (
@@ -59,148 +94,233 @@ export default function EgressPage() {
       <NetworkCeilingCard org={org} canEdit={orgAdmin} />
 
       <section className="space-y-4" aria-labelledby="network-hosts">
-      <Heading as="h2" size="lg" id="network-hosts">
-        Hosts Tranibor calls
-      </Heading>
-      <p className="max-w-3xl text-sm text-ink-muted">
-        The hosts Tranibor may call for {org} — an MCP server, a git repository, a web site. Adding one of those asks
-        for the host first; an administrator allows it, anyone else asks. Tranibor cannot change the cluster&apos;s
-        network policy: what the platform must still open is listed below, never applied.
-      </p>
-      {error && <ErrorNote>{error}</ErrorNote>}
-      <ReadState lecture={overview} quoi="the network access" />
+        <Heading as="h2" size="lg" id="network-hosts">
+          {t("admin.egress.hostsTitle")}
+        </Heading>
+        <p className="max-w-3xl text-sm text-ink-muted">
+          {t("admin.egress.hostsIntro", { org })}
+        </p>
+        {error && <ErrorNote>{error}</ErrorNote>}
+        <ReadState lecture={overview} quoi={t("admin.egress.reading")} />
 
-      {data && (
-        <Card title="Deployment" >
-          <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_1fr]" data-testid="egress-deployment">
-            <dt className="text-ink-muted">Mode</dt>
-            <dd>
-              <Badge tone={data.mode === "enforce" ? "ok" : "warn"}>{data.mode}</Badge>{" "}
+        {data && (
+          <Card title={t("admin.egress.deployment")}>
+            <dl
+              className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_1fr]"
+              data-testid="egress-deployment"
+            >
+              <dt className="text-ink-muted">{t("admin.egress.mode")}</dt>
+              <dd>
+                <Badge tone={data.mode === "enforce" ? "ok" : "warn"}>
+                  {data.mode}
+                </Badge>{" "}
+                <span className="text-xs text-ink-muted">
+                  {data.mode === "enforce"
+                    ? t("admin.egress.modeEnforce")
+                    : data.mode === "warn"
+                      ? t("admin.egress.modeWarn")
+                      : t("admin.egress.modeOff")}
+                </span>
+              </dd>
+              {(["api", "workers", "runners"] as const).map((family) => (
+                <FamilyLine
+                  key={family}
+                  family={family}
+                  patterns={data.ceiling[family] ?? []}
+                />
+              ))}
+            </dl>
+            <p className="mt-2 text-xs text-ink-muted">
+              {t("admin.egress.ceilingNote")}
+            </p>
+          </Card>
+        )}
+
+        {data && (
+          <Card
+            title={t("admin.egress.requests")}
+            action={
               <span className="text-xs text-ink-muted">
-                {data.mode === "enforce"
-                  ? "a host that is not allowed is refused before it is called"
-                  : data.mode === "warn"
-                    ? "a host that is not allowed is logged, and called"
-                    : "the list is not checked"}
+                {t("admin.egress.waiting", { count: data.requests.length })}
               </span>
-            </dd>
-            {(["api", "workers", "runners"] as const).map((family) => (
-              <FamilyLine key={family} family={family} patterns={data.ceiling[family] ?? []} />
-            ))}
-          </dl>
-          <p className="mt-2 text-xs text-ink-muted">
-            The ceiling is what the cluster&apos;s network lets through, as the operator declares it. A family without
-            one is not checked here: the cluster still decides.
-          </p>
-        </Card>
-      )}
-
-      {data && (
-        <Card title="Requests" action={<span className="text-xs text-ink-muted">{data.requests.length} waiting</span>}>
-          {data.requests.length === 0 ? (
-            <Empty title="No request waits">Nobody is waiting for a host to be opened.</Empty>
-          ) : (
-            <ul className="space-y-2" data-testid="egress-pending">
-              {data.requests.map((rule) => (
-                <li key={rule.id} className="flex flex-wrap items-center gap-3 border-t border-line pt-2 text-sm first:border-t-0 first:pt-0">
-                  <span className="font-medium" data-verbatim>
-                    {rule.host}
-                  </span>
-                  <span className="text-xs text-ink-muted">
-                    {who(rule)} · {rule.reason || rule.origin}
-                  </span>
-                  {canDecide ? (
-                    <span className="flex gap-2">
-                      <Button size="sm" tone="primary" onClick={() => void act(() => api.approveOrgEgressRequest(org, rule.id))}>
-                        Approve
-                      </Button>
-                      <Button size="sm" onClick={() => void act(() => api.refuseOrgEgressRequest(org, rule.id))}>
-                        Refuse
-                      </Button>
+            }
+          >
+            {data.requests.length === 0 ? (
+              <Empty title={t("admin.egress.noRequestTitle")}>
+                {t("admin.egress.noRequest")}
+              </Empty>
+            ) : (
+              <ul className="space-y-2" data-testid="egress-pending">
+                {data.requests.map((rule) => (
+                  <li
+                    key={rule.id}
+                    className="flex flex-wrap items-center gap-3 border-t border-line pt-2 text-sm first:border-t-0 first:pt-0"
+                  >
+                    <span className="font-medium" data-verbatim>
+                      {rule.host}
                     </span>
-                  ) : (
-                    <span className="text-xs text-ink-muted">an administrator decides</span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-      )}
+                    <span className="text-xs text-ink-muted">
+                      {who(rule, t)} · {rule.reason || rule.origin}
+                    </span>
+                    {canDecide ? (
+                      <span className="flex gap-2">
+                        <Button
+                          size="sm"
+                          tone="primary"
+                          onClick={() =>
+                            void act(() =>
+                              api.approveOrgEgressRequest(org, rule.id),
+                            )
+                          }
+                        >
+                          {t("admin.egress.approve")}
+                        </Button>
+                        <Button
+                          size="sm"
+                          onClick={() =>
+                            void act(() =>
+                              api.refuseOrgEgressRequest(org, rule.id),
+                            )
+                          }
+                        >
+                          {t("admin.egress.refuse")}
+                        </Button>
+                      </span>
+                    ) : (
+                      <span className="text-xs text-ink-muted">
+                        {t("admin.egress.adminDecides")}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        )}
 
-      {data && (
-        <Card title="Rules" action={<span className="text-xs text-ink-muted">{data.rules.filter((r) => r.status === "allowed").length} allowed</span>}>
-          {data.rules.length === 0 ? (
-            <Empty title="No host is open">Adding an MCP server, a git skill or a knowledge source opens its host.</Empty>
-          ) : (
-            <div className="overflow-x-auto">
-              <Table data-testid="egress-rules">
-                <THead>
-                  <TR>
-                    <TH>Host</TH>
-                    <TH>Called by</TH>
-                    <TH>Status</TH>
-                    <TH>Origin</TH>
-                    <TH>Decided</TH>
-                    <TH />
-                  </TR>
-                </THead>
-                <TBody>
-                  {data.rules.map((rule) => (
-                    <TR key={rule.id}>
-                      <TD>
-                        <span data-verbatim>{hostLabel({ host: rule.host, port: rule.ports[0] ?? 443 })}</span>
-                        {rule.ports.length > 1 || (rule.ports[0] ?? 443) !== 443 ? (
-                          <span className="text-xs text-ink-muted"> ports {rule.ports.join(", ")}</span>
-                        ) : null}
-                      </TD>
-                      <TD>{rule.used_by.map((f) => FAMILY_LABEL[f]).join(", ")}</TD>
-                      <TD>
-                        <Badge tone={rule.status === "allowed" ? "ok" : rule.status === "refused" ? "danger" : "neutral"}>
-                          {rule.status}
-                        </Badge>
-                      </TD>
-                      <TD className="text-xs">{rule.origin}</TD>
-                      <TD className="text-xs">{rule.decided_by ? `${rule.decided_by} ${rule.decided_at ? relative(rule.decided_at) : ""}` : ""}</TD>
-                      <TD>
-                        {rule.status === "allowed" && canDecide && (
-                          <Button size="sm" onClick={() => void act(() => api.revokeOrgEgressRule(org, rule.id))}>
-                            Revoke
-                          </Button>
-                        )}
-                      </TD>
+        {data && (
+          <Card
+            title={t("admin.egress.rules")}
+            action={
+              <span className="text-xs text-ink-muted">
+                {allowedCount(
+                  data.rules.filter((r) => r.status === "allowed").length,
+                  t,
+                )}
+              </span>
+            }
+          >
+            {data.rules.length === 0 ? (
+              <Empty title={t("admin.egress.noRuleTitle")}>
+                {t("admin.egress.noRule")}
+              </Empty>
+            ) : (
+              <div className="overflow-x-auto">
+                <Table data-testid="egress-rules">
+                  <THead>
+                    <TR>
+                      <TH>{t("admin.networkActivity.host")}</TH>
+                      <TH>{t("admin.egress.calledBy")}</TH>
+                      <TH>{t("admin.outposts.status")}</TH>
+                      <TH>{t("admin.egress.origin")}</TH>
+                      <TH>{t("admin.egress.decided")}</TH>
+                      <TH />
                     </TR>
-                  ))}
-                </TBody>
-              </Table>
-            </div>
-          )}
-        </Card>
-      )}
+                  </THead>
+                  <TBody>
+                    {data.rules.map((rule) => (
+                      <TR key={rule.id}>
+                        <TD>
+                          <span data-verbatim>
+                            {hostLabel({
+                              host: rule.host,
+                              port: rule.ports[0] ?? 443,
+                            })}
+                          </span>
+                          {rule.ports.length > 1 ||
+                          (rule.ports[0] ?? 443) !== 443 ? (
+                            <span className="text-xs text-ink-muted">
+                              {" "}
+                              {t("admin.egress.ports", {
+                                ports: rule.ports.join(", "),
+                              })}
+                            </span>
+                          ) : null}
+                        </TD>
+                        <TD>
+                          {rule.used_by.map((f) => familyLabel(f)).join(", ")}
+                        </TD>
+                        <TD>
+                          <Badge
+                            tone={
+                              rule.status === "allowed"
+                                ? "ok"
+                                : rule.status === "refused"
+                                  ? "danger"
+                                  : "neutral"
+                            }
+                          >
+                            {rule.status}
+                          </Badge>
+                        </TD>
+                        <TD className="text-xs">{rule.origin}</TD>
+                        <TD className="text-xs">
+                          {rule.decided_by
+                            ? `${rule.decided_by} ${rule.decided_at ? relative(rule.decided_at) : ""}`
+                            : ""}
+                        </TD>
+                        <TD>
+                          {rule.status === "allowed" && canDecide && (
+                            <Button
+                              size="sm"
+                              onClick={() =>
+                                void act(() =>
+                                  api.revokeOrgEgressRule(org, rule.id),
+                                )
+                              }
+                            >
+                              {t("admin.egress.revoke")}
+                            </Button>
+                          )}
+                        </TD>
+                      </TR>
+                    ))}
+                  </TBody>
+                </Table>
+              </div>
+            )}
+          </Card>
+        )}
 
-      {data && outside.length > 0 && (
-        <Card title="What the platform must still open">
-          <div className="space-y-3 text-sm" data-testid="egress-platform-list">
-            <Alert tone="warn">
-              These hosts are allowed here, but the deployment&apos;s ceiling does not cover them: calls to them are
-              refused until the platform team opens them.
-            </Alert>
-            <ul className="list-disc pl-5">
-              {outside.map(({ rule, family }) => (
-                <li key={`${rule.id}:${family}`}>
-                  <span data-verbatim>{rule.host}</span> <span className="text-ink-muted">({FAMILY_LABEL[family]})</span>
-                </li>
+        {data && outside.length > 0 && (
+          <Card title={t("admin.egress.mustOpen")}>
+            <div
+              className="space-y-3 text-sm"
+              data-testid="egress-platform-list"
+            >
+              <Alert tone="warn">{t("admin.egress.mustOpenAlert")}</Alert>
+              <ul className="list-disc pl-5">
+                {outside.map(({ rule, family }) => (
+                  <li key={`${rule.id}:${family}`}>
+                    <span data-verbatim>{rule.host}</span>{" "}
+                    <span className="text-ink-muted">
+                      ({familyLabel(family)})
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <Button size="sm" onClick={() => void showChanges()}>
+                {t("admin.egress.showChange")}
+              </Button>
+              {changes?.map((v) => (
+                <PlatformChangeBlock
+                  key={`${v.host}:${v.used_by}`}
+                  verdict={v}
+                />
               ))}
-            </ul>
-            <Button size="sm" onClick={() => void showChanges()}>
-              Show the change
-            </Button>
-            {changes?.map((v) => (
-              <PlatformChangeBlock key={`${v.host}:${v.used_by}`} verdict={v} />
-            ))}
-          </div>
-        </Card>
-      )}
+            </div>
+          </Card>
+        )}
       </section>
 
       {orgAdmin && (
@@ -214,16 +334,50 @@ export default function EgressPage() {
   );
 }
 
-function who(rule: EgressRule): string {
-  return `asked by ${rule.requested_by ?? "someone"}${rule.requested_at ? ` ${relative(rule.requested_at)}` : ""}`;
+function allowedCount(
+  count: number,
+  t: (key: MessageKey, values?: Record<string, string | number>) => string,
+): string {
+  return t(
+    count === 1 ? "admin.egress.allowedOne" : "admin.egress.allowedMany",
+    { count },
+  );
 }
 
-function FamilyLine({ family, patterns }: { family: "api" | "workers" | "runners"; patterns: string[] }) {
+function who(
+  rule: EgressRule,
+  t: (key: MessageKey, values?: Record<string, string | number>) => string,
+): string {
+  const by = rule.requested_by ?? t("admin.egress.someone");
+  return rule.requested_at
+    ? t("admin.egress.askedByWhen", {
+        who: by,
+        when: relative(rule.requested_at),
+      })
+    : t("admin.egress.askedBy", { who: by });
+}
+
+function FamilyLine({
+  family,
+  patterns,
+}: {
+  family: "api" | "workers" | "runners";
+  patterns: string[];
+}) {
+  const { t } = useMessages();
   return (
     <>
-      <dt className="text-ink-muted">Ceiling, {FAMILY_LABEL[family]}</dt>
+      <dt className="text-ink-muted">
+        {t("admin.egress.ceilingOf", { family: familyLabel(family) })}
+      </dt>
       <dd data-testid={`ceiling-${family}`}>
-        {patterns.length === 0 ? <span className="text-ink-muted">not declared</span> : patterns.join(", ")}
+        {patterns.length === 0 ? (
+          <span className="text-ink-muted">
+            {t("admin.egress.notDeclared")}
+          </span>
+        ) : (
+          patterns.join(", ")
+        )}
       </dd>
     </>
   );

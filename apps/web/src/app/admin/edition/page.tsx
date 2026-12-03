@@ -10,6 +10,11 @@ import { api } from "@/lib/api";
  * text, no fake screen or button that would lead nowhere (ADR 0024, 0032).
  */
 export default function EditionPage() {
-  const edition = useQuery({ queryKey: ["edition"], queryFn: () => api.edition(), staleTime: Infinity, retry: false });
+  const edition = useQuery({
+    queryKey: ["edition"],
+    queryFn: () => api.edition(),
+    staleTime: Infinity,
+    retry: false,
+  });
   return <EditionCard edition={edition.data} />;
 }

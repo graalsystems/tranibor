@@ -50,6 +50,12 @@ REFUSED: list[tuple[str, str, str, Any]] = [
         {"paths": ["src/shared/util.py"], "justification": "a shared function"},
     ),
     ("POST", "/question", "/question", {"text": "Which currency for credit notes?", "options": []}),
+    (
+        "POST",
+        "/capability",
+        "/capability",
+        {"kind": "host", "name": "api.example.com", "reason": "the task needs it"},
+    ),
     ("GET", "/context", "/context", None),
     ("GET", "/skills", "/skills", None),
     ("GET", "/inputs", "/inputs", None),

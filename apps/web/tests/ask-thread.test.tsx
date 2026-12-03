@@ -246,16 +246,15 @@ describe("a turn this page did not start", () => {
 });
 
 describe("what the person reads", () => {
-  it("says a proposal in plain words, with the exact request one click away", async () => {
+  it("says a proposal in plain words, nothing changing before Confirm", async () => {
     mocks.conversation.mockResolvedValue({ ...said, org: "northwind" });
     mocks.conversationActions.mockResolvedValue({
       items: [{ id: "a1", conversation_id: "c1", kind: "write", need: "orders", operation: "place_order", arguments: { isin: "FR001" }, summary: "Buy 10 units of FR001", status: "proposed", created_at: "2026-11-10T08:00:00Z" }],
     });
     wrap(<ConversationView id="c1" />);
     expect(await screen.findByText("Buy 10 units of FR001")).toBeInTheDocument();
-    expect(screen.getByText("I would like to make a change")).toBeInTheDocument();
-    expect(screen.getByText("Nothing changes until you decide.")).toBeInTheDocument();
-    expect(screen.getByText("Details")).toBeInTheDocument();
+    expect(screen.getByText("Needs your OK")).toBeInTheDocument();
+    expect(screen.getByText("Nothing changes until you confirm.")).toBeInTheDocument();
   });
 });
 

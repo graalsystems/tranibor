@@ -2,7 +2,15 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { BookOpen, Brain, Cpu, Gauge, Library, Wrench, type LucideIcon } from "lucide-react";
+import {
+  BookOpen,
+  Brain,
+  Cpu,
+  Gauge,
+  Library,
+  Wrench,
+  type LucideIcon,
+} from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useDocsUrl } from "@/components/docs-link";
@@ -12,13 +20,26 @@ import { currentVersion, versionOf } from "@/lib/agent-versions";
 import { api } from "@/lib/api";
 import { usd } from "@/lib/format";
 import { harnessOf } from "@/lib/harness";
+import { useMessages, type MessageKey } from "@/lib/i18n";
 import { describe, effectiveBindings, IMPLICIT } from "@/lib/memories";
-import { groupBySize, resolveModel, type ResolvedModel } from "@/lib/model-resolution";
+import {
+  groupBySize,
+  resolveModel,
+  type ResolvedModel,
+} from "@/lib/model-resolution";
 import { sourceFile } from "@/lib/publishing";
 import { skillHref } from "@/lib/skill-slug";
-import type { Agent, AgentSpec, KnowledgeBase, MemoryStore, ModelCatalogue, Skill } from "@/lib/types";
+import type {
+  Agent,
+  AgentSpec,
+  KnowledgeBase,
+  MemoryStore,
+  ModelCatalogue,
+  Skill,
+} from "@/lib/types";
 import { GROUP_HUES } from "@/components/shell/navigation";
-import { INHERITED, inheritsMemory, missingComponents, toolSources } from "./spec-summary";
+import type { Translate } from "./registry";
+import { inheritsMemory, missingComponents, toolSources } from "./spec-summary";
 
 /**
  * The components of the current version in one card on the Overview tab (S60-07, ADR 0127; redone after the
@@ -31,20 +52,36 @@ import { INHERITED, inheritsMemory, missingComponents, toolSources } from "./spe
  * fact the catalogue does not hold is left out, never guessed.
  */
 
-const LABEL: Record<string, string> = {
-  model: "model",
-  "tools.catalogue": "catalogue tools",
-  "tools.extensions": "extensions",
-  "tools.web": "web tools",
-  memories: "memory",
+const LABEL: Record<string, MessageKey> = {
+  model: "agents.access.component.model",
+  "tools.catalogue": "agents.composition.missing.catalogue",
+  "tools.extensions": "agents.composition.missing.extensions",
+  "tools.web": "agents.composition.missing.web",
+  memories: "agents.access.component.memory",
 };
 
 /** The sidebar's icons (`shell/navigation.tsx`): knowledge Library, skills BookOpen, memories Brain. */
 const HUE = GROUP_HUES.define;
 
-function Section({ icon, title, testid, children, aside }: { icon: LucideIcon; title: string; testid: string; children: ReactNode; aside?: ReactNode }) {
+function Section({
+  icon,
+  title,
+  testid,
+  children,
+  aside,
+}: {
+  icon: LucideIcon;
+  title: string;
+  testid: string;
+  children: ReactNode;
+  aside?: ReactNode;
+}) {
   return (
-    <section className="space-y-2" aria-labelledby={`${testid}-title`} data-testid={testid}>
+    <section
+      className="space-y-2"
+      aria-labelledby={`${testid}-title`}
+      data-testid={testid}
+    >
       <div className="flex items-center gap-2">
         <IconTile icon={icon} hue={HUE} />
         <h3 id={`${testid}-title`} className="text-sm font-semibold">
@@ -57,72 +94,153 @@ function Section({ icon, title, testid, children, aside }: { icon: LucideIcon; t
   );
 }
 
-const Muted = ({ children, testid }: { children: ReactNode; testid?: string }) => (
+const Muted = ({
+  children,
+  testid,
+}: {
+  children: ReactNode;
+  testid?: string;
+}) => (
   <p className="text-ink-muted" data-testid={testid}>
     {children}
   </p>
 );
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+/** `n` things, from a key for one and a key for many (`{count}`). */
+const plural = (t: Translate, n: number, one: MessageKey, many: MessageKey) =>
+  n === 1 ? t(one) : t(many, { count: n });
 
-function ModelRow({ sizes, scaled, row }: { sizes: string[]; scaled: Array<{ size: string; factor: number }>; row: ResolvedModel }) {
+function ModelRow({
+  sizes,
+  scaled,
+  row,
+}: {
+  sizes: string[];
+  scaled: Array<{ size: string; factor: number }>;
+  row: ResolvedModel;
+}) {
+  const { t } = useMessages();
   const mark = providerMark(row.provider);
-  const shown = row.upstream && row.upstream !== row.displayName ? row.upstream : null;
+  const shown =
+    row.upstream && row.upstream !== row.displayName ? row.upstream : null;
   return (
-    <li className="flex flex-wrap items-center gap-x-2 gap-y-1" data-testid={`composition-model-${row.modelName}`}>
-      {sizes.length > 0 && <span className="w-14 shrink-0 text-xs text-ink-muted">{`Size ${sizes.join(", ")}`}</span>}
+    <li
+      className="flex flex-wrap items-center gap-x-2 gap-y-1"
+      data-testid={`composition-model-${row.modelName}`}
+    >
+      {sizes.length > 0 && (
+        <span className="w-14 shrink-0 text-xs text-ink-muted">
+          {t("agents.composition.size", { sizes: sizes.join(", ") })}
+        </span>
+      )}
       <ProviderLogo provider={row.provider} />
       <span className="font-medium">{row.displayName}</span>
-      {row.profile && <span className="font-mono text-xs text-ink-muted">{`${row.profile} · ${row.modelName}`}</span>}
-      {shown && <span className="font-mono text-xs text-ink-muted">{shown}</span>}
+      {row.profile && (
+        <span className="font-mono text-xs text-ink-muted">{`${row.profile} · ${row.modelName}`}</span>
+      )}
+      {shown && (
+        <span className="font-mono text-xs text-ink-muted">{shown}</span>
+      )}
       {mark && <span className="text-xs text-ink-muted">{mark.label}</span>}
-      {row.reasoning === true && <Badge tone="info">reasoning model</Badge>}
-      {row.reasoning === false && <Badge tone="neutral">no reasoning</Badge>}
+      {row.reasoning === true && (
+        <Badge tone="info">{t("agents.composition.reasoning")}</Badge>
+      )}
+      {row.reasoning === false && (
+        <Badge tone="neutral">{t("agents.composition.noReasoning")}</Badge>
+      )}
       {scaled.map((x) => (
-        <span key={x.size} className="text-xs text-ink-muted">{`${x.size}: turn limit × ${x.factor}`}</span>
+        <span key={x.size} className="text-xs text-ink-muted">
+          {t("agents.composition.turnLimit", {
+            size: x.size,
+            factor: x.factor,
+          })}
+        </span>
       ))}
     </li>
   );
 }
 
-function ModelSection({ spec, catalogue }: { spec: AgentSpec; catalogue: ModelCatalogue | undefined }) {
+function ModelSection({
+  spec,
+  catalogue,
+}: {
+  spec: AgentSpec;
+  catalogue: ModelCatalogue | undefined;
+}) {
+  const { t } = useMessages();
   const requested = spec.model?.trim();
   const groups = groupBySize(resolveModel(requested, catalogue));
   const harness = harnessOf(spec);
   return (
-    <Section icon={Cpu} title="Model" testid="composition-model">
+    <Section
+      icon={Cpu}
+      title={t("agents.builtin.model")}
+      testid="composition-model"
+    >
       {requested ? (
         <>
           <p>
-            <span className="text-xs text-ink-muted">Requested </span>
+            <span className="text-xs text-ink-muted">
+              {t("agents.composition.requested")}
+            </span>
             <span className="font-mono">{requested}</span>
-            {requested === "profile:by_size" && <span className="text-xs text-ink-muted">{" — the model follows the work item's size"}</span>}
+            {requested === "profile:by_size" && (
+              <span className="text-xs text-ink-muted">
+                {t("agents.composition.bySize")}
+              </span>
+            )}
           </p>
           {catalogue ? (
-            <ul className="space-y-1.5" data-testid="composition-model-resolved">
+            <ul
+              className="space-y-1.5"
+              data-testid="composition-model-resolved"
+            >
               {groups.map(({ row, sizes, scaled }) => (
-                <ModelRow key={row.modelName} row={row} sizes={sizes} scaled={scaled} />
+                <ModelRow
+                  key={row.modelName}
+                  row={row}
+                  sizes={sizes}
+                  scaled={scaled}
+                />
               ))}
             </ul>
           ) : (
-            <Muted>{"Which model it resolves to in this organisation is not loaded."}</Muted>
+            <Muted>{t("agents.composition.notLoaded")}</Muted>
           )}
         </>
       ) : (
-        <p>{INHERITED}</p>
+        <p>{t("agents.inherited")}</p>
       )}
       {harness.kind === "coding" && (
         <p className="text-xs text-ink-muted" data-testid="composition-harness">
-          {`Carried by ${harness.backend ? `the ${harness.backend} coding agent` : "the project's coding agent (claude-code unless the project sets another)"}.`}
+          {harness.backend
+            ? t("agents.composition.carriedBy", { backend: harness.backend })
+            : t("agents.composition.carriedByProject")}
         </p>
       )}
     </Section>
   );
 }
 
-function ToolLink({ href, children, external, testid }: { href: string; children: ReactNode; external?: boolean; testid: string }) {
+function ToolLink({
+  href,
+  children,
+  external,
+  testid,
+}: {
+  href: string;
+  children: ReactNode;
+  external?: boolean;
+  testid: string;
+}) {
   return external ? (
-    <a href={href} target="_blank" rel="noreferrer" className="font-mono underline" data-testid={testid}>
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className="font-mono underline"
+      data-testid={testid}
+    >
       {children}
     </a>
   ) : (
@@ -132,7 +250,15 @@ function ToolLink({ href, children, external, testid }: { href: string; children
   );
 }
 
-function Origin({ title, testid, children }: { title: string; testid: string; children: ReactNode }) {
+function Origin({
+  title,
+  testid,
+  children,
+}: {
+  title: string;
+  testid: string;
+  children: ReactNode;
+}) {
   return (
     <div data-testid={testid}>
       <p className="text-xs font-medium text-ink-muted">{title}</p>
@@ -142,15 +268,25 @@ function Origin({ title, testid, children }: { title: string; testid: string; ch
 }
 
 function ToolsSection({ spec }: { spec: AgentSpec }) {
+  const { t } = useMessages();
   const docsTools = useDocsUrl("build/tools");
   const harness = harnessOf(spec);
-  const sources = toolSources(spec);
+  const sources = toolSources(spec, t);
   const servers = (spec.mcp_servers ?? []).filter((s) => s.connector);
-  const none = <span className="text-ink-muted">none declared</span>;
-  const named = (id: "catalogue" | "extensions" | "web") => sources.find((s) => s.id === id)!.named;
-  const list = (id: "catalogue" | "extensions" | "web", item: (name: string) => ReactNode) => {
+  const none = (
+    <span className="text-ink-muted">
+      {t("agents.composition.noneDeclared")}
+    </span>
+  );
+  const named = (id: "catalogue" | "extensions" | "web") =>
+    sources.find((s) => s.id === id)!.named;
+  const list = (
+    id: "catalogue" | "extensions" | "web",
+    item: (name: string) => ReactNode,
+  ) => {
     const names = named(id);
-    if (names === null) return <span className="text-ink-muted">{INHERITED}</span>;
+    if (names === null)
+      return <span className="text-ink-muted">{t("agents.inherited")}</span>;
     if (names.length === 0) return none;
     return (
       <span className="flex flex-wrap gap-x-3 gap-y-0.5">
@@ -161,30 +297,50 @@ function ToolsSection({ spec }: { spec: AgentSpec }) {
     );
   };
   return (
-    <Section icon={Wrench} title="Tools" testid="composition-tools">
-      <p className="text-xs text-ink-muted" data-testid="composition-tools-legend">
-        {"“none declared” means the version names no tool from that source: the run is offered none of it, whatever its project allows. “Inherited” leaves the source to the project."}
+    <Section
+      icon={Wrench}
+      title={t("agents.mcpClients.tools")}
+      testid="composition-tools"
+    >
+      <p
+        className="text-xs text-ink-muted"
+        data-testid="composition-tools-legend"
+      >
+        {t("agents.composition.toolsLegend")}
       </p>
-      <Origin title="Built in to the runtime" testid="composition-tools-builtin">
+      <Origin
+        title={t("agents.composition.builtIn")}
+        testid="composition-tools-builtin"
+      >
         {harness.kind === "none" ? (
-          <Muted testid="composition-builtin-none">{`None. ${harness.reason}`}</Muted>
+          <Muted testid="composition-builtin-none">
+            {t("agents.composition.noneReason", {
+              reason: harness.reason ?? "",
+            })}
+          </Muted>
         ) : (
           <>
             <ul className="space-y-0.5" data-testid="composition-builtin-tools">
               {harness.tools.map((tool) => (
-                <li key={tool.id} data-testid={`composition-builtin-${tool.id}`}>
-                  <span className="font-medium">{tool.label}</span> <span className="text-ink-muted">{tool.detail}</span>
+                <li
+                  key={tool.id}
+                  data-testid={`composition-builtin-${tool.id}`}
+                >
+                  <span className="font-medium">{tool.label}</span>{" "}
+                  <span className="text-ink-muted">{tool.detail}</span>
                   {tool.id === "shell" && (
                     <>
                       {" "}
                       <a
                         className="underline"
-                        href={sourceFile("docs/security.md#what-a-coding-agent-can-run")}
+                        href={sourceFile(
+                          "docs/security.md#what-a-coding-agent-can-run",
+                        )}
                         target="_blank"
                         rel="noreferrer"
                         data-testid="composition-shell-limits"
                       >
-                        what is enforced and what is not
+                        {t("agents.composition.enforced")}
                       </a>
                     </>
                   )}
@@ -194,33 +350,56 @@ function ToolsSection({ spec }: { spec: AgentSpec }) {
           </>
         )}
       </Origin>
-      <Origin title="Platform tools" testid="composition-tools-platform">
+      <Origin
+        title={t("agents.composition.platformTools")}
+        testid="composition-tools-platform"
+      >
         <ul className="space-y-0.5">
           <li data-testid="composition-tools-catalogue">
-            <span className="text-ink-muted">Catalogue </span>
+            <span className="text-ink-muted">
+              {t("agents.toolSource.catalogue")}{" "}
+            </span>
             {list("catalogue", (name) => (
-              <ToolLink href={docsTools} external testid={`composition-tool-catalogue-${name}`}>
+              <ToolLink
+                href={docsTools}
+                external
+                testid={`composition-tool-catalogue-${name}`}
+              >
                 {name}
               </ToolLink>
             ))}
           </li>
           <li data-testid="composition-tools-extensions">
-            <span className="text-ink-muted">Extensions </span>
+            <span className="text-ink-muted">
+              {t("agents.toolSource.extensions")}{" "}
+            </span>
             {list("extensions", (name) => (
-              <ToolLink href="/library/plugins" testid={`composition-tool-extension-${name}`}>
+              <ToolLink
+                href="/library/plugins"
+                testid={`composition-tool-extension-${name}`}
+              >
                 {name}
               </ToolLink>
             ))}
           </li>
           <li data-testid="composition-tools-web">
-            <span className="text-ink-muted">Web </span>
+            <span className="text-ink-muted">
+              {t("agents.toolSource.web")}{" "}
+            </span>
             {list("web", (name) => (
-              <span className="font-mono">{name === "fetch" ? "web fetch" : "web search"}</span>
+              <span className="font-mono">
+                {name === "fetch"
+                  ? t("agents.composition.webFetch")
+                  : t("agents.composition.webSearch")}
+              </span>
             ))}
           </li>
         </ul>
       </Origin>
-      <Origin title="MCP servers" testid="composition-tools-mcp">
+      <Origin
+        title={t("agents.composition.mcpServers")}
+        testid="composition-tools-mcp"
+      >
         {servers.length === 0 ? (
           none
         ) : (
@@ -230,11 +409,23 @@ function ToolsSection({ spec }: { spec: AgentSpec }) {
                 {server.connector === undefined ? (
                   <span className="font-mono">{server.profile}</span>
                 ) : (
-                  <ToolLink href={`/admin/connectors?connector=${encodeURIComponent(server.connector)}`} testid={`composition-mcp-${server.connector}`}>
+                  <ToolLink
+                    href={`/admin/connectors?connector=${encodeURIComponent(server.connector)}`}
+                    testid={`composition-mcp-${server.connector}`}
+                  >
                     {server.connector}
                   </ToolLink>
                 )}
-                {(server.tools ?? []).length > 0 && <span className="text-xs text-ink-muted">{` · ${plural(server.tools!.length, "tool", "tools")} granted`}</span>}
+                {(server.tools ?? []).length > 0 && (
+                  <span className="text-xs text-ink-muted">
+                    {plural(
+                      t,
+                      server.tools!.length,
+                      "agents.composition.grantedOne",
+                      "agents.composition.grantedMany",
+                    )}
+                  </span>
+                )}
               </li>
             ))}
           </ul>
@@ -244,23 +435,37 @@ function ToolsSection({ spec }: { spec: AgentSpec }) {
   );
 }
 
-function KnowledgeSection({ spec, bases }: { spec: AgentSpec; bases: KnowledgeBase[] | undefined }) {
+function KnowledgeSection({
+  spec,
+  bases,
+}: {
+  spec: AgentSpec;
+  bases: KnowledgeBase[] | undefined;
+}) {
+  const { t } = useMessages();
   const used = spec.knowledge ?? [];
   return (
-    <Section icon={Library} title="Knowledge" testid="composition-knowledge">
+    <Section
+      icon={Library}
+      title={t("agents.access.knowledge")}
+      testid="composition-knowledge"
+    >
       {used.length === 0 ? (
-        <Muted>No knowledge base attached.</Muted>
+        <Muted>{t("agents.composition.noBase")}</Muted>
       ) : (
         <ul className="space-y-1">
           {used.map((k) => {
             const base = bases?.find((b) => b.slug === k.slug);
             return (
               <li key={k.slug} data-testid={`composition-kb-${k.slug}`}>
-                <Link href={`/knowledge/${k.slug}`} className="font-medium underline">
+                <Link
+                  href={`/knowledge/${k.slug}`}
+                  className="font-medium underline"
+                >
                   {base?.name ?? k.slug}
                 </Link>
                 {base && (
-                  <span className="text-xs text-ink-muted">{` · ${plural(base.document_count ?? 0, "document", "documents")} · ${base.serving_mode === "index" ? "searched by index" : "files in the workspace"}`}</span>
+                  <span className="text-xs text-ink-muted">{` · ${plural(t, base.document_count ?? 0, "agents.composition.documentsOne", "agents.composition.documentsMany")} · ${base.serving_mode === "index" ? t("agents.composition.byIndex") : t("agents.composition.inWorkspace")}`}</span>
                 )}
               </li>
             );
@@ -271,23 +476,43 @@ function KnowledgeSection({ spec, bases }: { spec: AgentSpec; bases: KnowledgeBa
   );
 }
 
-function SkillsSection({ spec, skills }: { spec: AgentSpec; skills: Skill[] | undefined }) {
+function SkillsSection({
+  spec,
+  skills,
+}: {
+  spec: AgentSpec;
+  skills: Skill[] | undefined;
+}) {
+  const { t } = useMessages();
   const used = spec.skills ?? [];
   return (
-    <Section icon={BookOpen} title="Skills" testid="composition-skills">
+    <Section
+      icon={BookOpen}
+      title={t("agents.composition.skills")}
+      testid="composition-skills"
+    >
       {used.length === 0 ? (
-        <Muted>No skill attached.</Muted>
+        <Muted>{t("agents.composition.noSkill")}</Muted>
       ) : (
         <ul className="space-y-1">
           {used.map((s) => {
             const skill = skills?.find((x) => x.slug === s.slug);
             return (
               <li key={s.slug} data-testid={`composition-skill-${s.slug}`}>
-                <Link href={skillHref(s.slug)} className="font-medium underline">
+                <Link
+                  href={skillHref(s.slug)}
+                  className="font-medium underline"
+                >
                   {s.slug}
                 </Link>
-                <span className="text-xs text-ink-muted">{s.version ? ` @${s.version}` : ""}</span>
-                {skill?.description && <span className="block text-xs text-ink-muted">{skill.description}</span>}
+                <span className="text-xs text-ink-muted">
+                  {s.version ? ` @${s.version}` : ""}
+                </span>
+                {skill?.description && (
+                  <span className="block text-xs text-ink-muted">
+                    {skill.description}
+                  </span>
+                )}
               </li>
             );
           })}
@@ -297,30 +522,47 @@ function SkillsSection({ spec, skills }: { spec: AgentSpec; skills: Skill[] | un
   );
 }
 
-function MemorySection({ spec, stores }: { spec: AgentSpec; stores: MemoryStore[] | undefined }) {
+function MemorySection({
+  spec,
+  stores,
+}: {
+  spec: AgentSpec;
+  stores: MemoryStore[] | undefined;
+}) {
+  const { t } = useMessages();
   const bindings = effectiveBindings(spec);
   return (
-    <Section icon={Brain} title="Memory" testid="composition-memory">
+    <Section
+      icon={Brain}
+      title={t("agents.builtin.memory")}
+      testid="composition-memory"
+    >
       {inheritsMemory(spec) ? (
-        <p>{INHERITED}</p>
+        <p>{t("agents.inherited")}</p>
       ) : bindings.length === 0 ? (
-        <Muted>None: it reads and writes nothing.</Muted>
+        <Muted>{t("agents.composition.noMemory")}</Muted>
       ) : (
         <ul className="space-y-1">
           {bindings.map((b) => {
             const name = describe(b, stores);
             const implicit = b.scope === "project" && b.slug in IMPLICIT;
-            const detail = `${b.scope === "global" ? "organisation" : "project"} · ${b.mode === "write" ? "reads and writes" : "reads"}`;
+            const detail = `${b.scope === "global" ? t("agents.composition.organisation") : t("agents.composition.project")} · ${b.mode === "write" ? t("agents.composition.readsWrites") : t("agents.composition.reads")}`;
             return (
-              <li key={`${b.scope}:${b.slug}`} data-testid={`composition-memory-${b.scope}-${b.slug}`}>
+              <li
+                key={`${b.scope}:${b.slug}`}
+                data-testid={`composition-memory-${b.scope}-${b.slug}`}
+              >
                 {b.scope === "global" ? (
-                  <Link href={`/memories/${b.slug}`} className="font-medium underline">
+                  <Link
+                    href={`/memories/${b.slug}`}
+                    className="font-medium underline"
+                  >
                     {name}
                   </Link>
                 ) : (
                   <span className="font-medium">{name}</span>
                 )}
-                <span className="text-xs text-ink-muted">{` · ${detail}${implicit ? " (every project has it)" : ""}`}</span>
+                <span className="text-xs text-ink-muted">{` · ${detail}${implicit ? t("agents.composition.everyProject") : ""}`}</span>
               </li>
             );
           })}
@@ -331,16 +573,41 @@ function MemorySection({ spec, stores }: { spec: AgentSpec; stores: MemoryStore[
 }
 
 function LimitsSection({ spec }: { spec: AgentSpec }) {
+  const { t } = useMessages();
   const parts: Array<[string, string]> = [];
-  if (spec.limits?.max_turns != null) parts.push(["Turns", `${spec.limits.max_turns} a run`]);
-  if (spec.limits?.max_minutes != null) parts.push(["Time", `${spec.limits.max_minutes} min a run`]);
-  if (spec.budget?.run_usd != null) parts.push(["Budget", `${usd(spec.budget.run_usd)} a run`]);
-  if (spec.budget?.daily_usd != null) parts.push(["", `${usd(spec.budget.daily_usd)} a day`]);
-  if (spec.budget?.monthly_usd != null) parts.push(["", `${usd(spec.budget.monthly_usd)} a month`]);
+  if (spec.limits?.max_turns != null)
+    parts.push([
+      t("agents.composition.turns"),
+      t("agents.summary.aRun", { usd: spec.limits.max_turns }),
+    ]);
+  if (spec.limits?.max_minutes != null)
+    parts.push([
+      t("agents.composition.time"),
+      t("agents.composition.minARun", { minutes: spec.limits.max_minutes }),
+    ]);
+  if (spec.budget?.run_usd != null)
+    parts.push([
+      t("agents.composition.budget"),
+      t("agents.summary.aRun", { usd: usd(spec.budget.run_usd) }),
+    ]);
+  if (spec.budget?.daily_usd != null)
+    parts.push([
+      "",
+      t("agents.summary.aDay", { usd: usd(spec.budget.daily_usd) }),
+    ]);
+  if (spec.budget?.monthly_usd != null)
+    parts.push([
+      "",
+      t("agents.summary.aMonth", { usd: usd(spec.budget.monthly_usd) }),
+    ]);
   return (
-    <Section icon={Gauge} title="Limits and budget" testid="composition-limits">
+    <Section
+      icon={Gauge}
+      title={t("agents.composition.limits")}
+      testid="composition-limits"
+    >
       {parts.length === 0 ? (
-        <Muted>{"None set by the version: the role's defaults apply."}</Muted>
+        <Muted>{t("agents.composition.noLimits")}</Muted>
       ) : (
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5">
           {parts.map(([label, value]) => (
@@ -355,12 +622,34 @@ function LimitsSection({ spec }: { spec: AgentSpec }) {
   );
 }
 
-export function AgentComposition({ org, agent }: { org: string; agent: Agent }) {
+export function AgentComposition({
+  org,
+  agent,
+}: {
+  org: string;
+  agent: Agent;
+}) {
+  const { t } = useMessages();
   const spec = versionOf(agent, currentVersion(agent))?.spec;
   // The lists below only sharpen the answer: the spec alone already says everything it declares.
-  const catalogue = useQuery({ queryKey: ["model-catalogue", org], queryFn: () => api.modelCatalogue(org), retry: false, enabled: Boolean(spec?.model) });
-  const bases = useQuery({ queryKey: ["knowledge", org], queryFn: () => api.knowledgeBases(org), retry: false, enabled: (spec?.knowledge ?? []).length > 0 });
-  const skills = useQuery({ queryKey: ["skills", org], queryFn: () => api.skills(org), retry: false, enabled: (spec?.skills ?? []).length > 0 });
+  const catalogue = useQuery({
+    queryKey: ["model-catalogue", org],
+    queryFn: () => api.modelCatalogue(org),
+    retry: false,
+    enabled: Boolean(spec?.model),
+  });
+  const bases = useQuery({
+    queryKey: ["knowledge", org],
+    queryFn: () => api.knowledgeBases(org),
+    retry: false,
+    enabled: (spec?.knowledge ?? []).length > 0,
+  });
+  const skills = useQuery({
+    queryKey: ["skills", org],
+    queryFn: () => api.skills(org),
+    retry: false,
+    enabled: (spec?.skills ?? []).length > 0,
+  });
   const stores = useQuery({
     queryKey: ["memories", org, "global"],
     queryFn: () => api.memories(org, { scope: "global" }),
@@ -379,11 +668,15 @@ export function AgentComposition({ org, agent }: { org: string; agent: Agent }) 
           </span>
           {missing.length === 0 ? (
             <Badge tone="ok" data-testid="composition-complete">
-              complete
+              {t("agents.composition.complete")}
             </Badge>
           ) : (
             <Badge tone="warn" data-testid="composition-inherits">
-              {`inherits: ${missing.map((m) => LABEL[m] ?? m).join(", ")}`}
+              {t("agents.composition.inherits", {
+                components: missing
+                  .map((m) => (m in LABEL ? t(LABEL[m]!) : m))
+                  .join(", "),
+              })}
             </Badge>
           )}
         </p>
@@ -400,11 +693,19 @@ export function AgentComposition({ org, agent }: { org: string; agent: Agent }) 
           </div>
         </div>
         <p className="flex flex-wrap gap-x-4 text-sm">
-          <Link href={`${base}?tab=definition`} className="underline" data-testid="composition-definition-link">
-            Every field of this version
+          <Link
+            href={`${base}?tab=definition`}
+            className="underline"
+            data-testid="composition-definition-link"
+          >
+            {t("agents.composition.everyField")}
           </Link>
-          <Link href={`${base}?tab=access`} className="underline" data-testid="composition-access-link">
-            What it reaches in a project
+          <Link
+            href={`${base}?tab=access`}
+            className="underline"
+            data-testid="composition-access-link"
+          >
+            {t("agents.composition.reachesInProject")}
           </Link>
         </p>
       </div>

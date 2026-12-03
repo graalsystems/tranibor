@@ -13,6 +13,9 @@ from __future__ import annotations
 
 from ._router import AgentRef, Slug, router
 
+# fmt: off
 from . import registry, versions, metrics, lifecycle, pins, trials, credentials, catalogue  # isort: skip  # noqa: F401
+from . import capability_requests  # isort: skip  # noqa: F401
+# fmt: on
 
 __all__ = ["AgentRef", "Slug", "router"]

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { STAGE_ROLES } from "@/components/model-catalogue";
+import { tl } from "@/lib/i18n";
 
 /**
  * The structured form of the organisation's policy ceiling (S42-08): the fields, their minimums, the
@@ -91,9 +92,10 @@ export function problemWith(spec: FieldSpec, text: string): string | null {
   const t = text.trim();
   if (!t) return null;
   const n = Number(t);
-  if (!Number.isFinite(n)) return "Enter a number";
-  if (spec.kind === "int" && !Number.isInteger(n)) return "Enter a whole number";
-  if (spec.exclusive ? n <= spec.min : n < spec.min) return spec.exclusive ? `Must be more than ${spec.min}` : `Must be at least ${spec.min}`;
+  if (!Number.isFinite(n)) return tl("lib.ceiling.number");
+  if (spec.kind === "int" && !Number.isInteger(n)) return tl("lib.ceiling.wholeNumber");
+  if (spec.exclusive ? n <= spec.min : n < spec.min)
+    return tl(spec.exclusive ? "lib.ceiling.moreThan" : "lib.ceiling.atLeast", { min: spec.min });
   return null;
 }
 

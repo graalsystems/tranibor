@@ -4,12 +4,18 @@
 import { use } from "react";
 import { OutpostView } from "@/components/outposts/outpost-view";
 import { Empty } from "@/components/ui";
+import { useMessages } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 
 /** One outpost: its instances and their approval, the keys to pin, the recent calls routed to it. */
-export default function OutpostPage({ params }: { params: Promise<{ slug: string }> }) {
+export default function OutpostPage({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}) {
   const { slug } = use(params);
   const { org } = useSession();
-  if (!org) return <Empty>Reading your session…</Empty>;
+  const { t } = useMessages();
+  if (!org) return <Empty>{t("admin.common.readingSession")}</Empty>;
   return <OutpostView org={org} slug={decodeURIComponent(slug)} />;
 }

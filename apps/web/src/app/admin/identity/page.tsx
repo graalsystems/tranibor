@@ -7,6 +7,7 @@ import { SectionRendue } from "@/components/admin/section";
 import { isIdentitySection } from "@/components/shell/navigation";
 import { ReadState, Heading, Lead } from "@/components/ui";
 import { api } from "@/lib/api";
+import { useMessages } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { withoutCoreRows } from "@/lib/identity";
 
@@ -18,6 +19,7 @@ import { withoutCoreRows } from "@/lib/identity";
  */
 export default function IdentityPage() {
   const { org } = useSession();
+  const { t } = useMessages();
   const sections = useQuery({
     queryKey: ["admin-sections", org],
     queryFn: () => api.adminSections(org),
@@ -28,13 +30,9 @@ export default function IdentityPage() {
     .filter((section) => section.blocks.length > 0);
   return (
     <div className="space-y-6">
-      <Lead>
-        Who the people of {org} are and how they sign in. The instance&apos;s
-        sign-in is set by the deployment; what an edition adds (single sign-on,
-        directory provisioning) is set here.
-      </Lead>
+      <Lead>{t("admin.identity.lead", { org })}</Lead>
       <InstanceIdentityCard />
-      <ReadState lecture={sections} quoi="the identity settings" />
+      <ReadState lecture={sections} quoi={t("admin.identity.reading")} />
       {identity.map((section) => (
         <section
           key={section.id}
