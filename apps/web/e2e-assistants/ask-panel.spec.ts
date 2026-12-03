@@ -92,3 +92,40 @@ test("the open panel has no accessibility violation", async ({ page }) => {
   const result = await new AxeBuilder({ page }).include('aside[aria-label="Ask"]').analyze();
   expect(result.violations).toEqual([]);
 });
+
+test("a file pasted on the page under the open panel is not the panel's discussion's (S63-91)", async ({ page, request }) => {
+  await page.goto("/assistants");
+  await page.waitForLoadState("networkidle"); // hydrated: a click before that is lost
+  await page.getByTestId("ask-field").click();
+  await expect(panel(page).getByLabel("Message")).toBeVisible();
+  await expect(panel(page).getByText(/Continuing/)).toBeVisible();
+
+  // The person clicks the page's own text: the focus is on its <main>, outside the panel.
+  await page.locator("main h1").first().click();
+  expect(await page.evaluate(() => document.activeElement?.tagName)).toBe("MAIN");
+  const pasteOnFocus = (name: string) =>
+    page.evaluate((file) => {
+      const data = new DataTransfer();
+      data.items.add(new File(["# page"], file, { type: "text/markdown" }));
+      const event = new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true });
+      (document.activeElement ?? document.body).dispatchEvent(event);
+      return event.defaultPrevented;
+    }, name);
+  expect(await pasteOnFocus("meant-for-page.md"), "the panel's discussion left the page's paste alone").toBe(false);
+  const chips = panel(page).getByTestId("composer-files").getByRole("listitem");
+  await page.waitForTimeout(300); // an upload would have started by now
+  await expect(chips).toHaveCount(0);
+  const uploaded = async () =>
+    (await calls(request))
+      .filter((c) => c.method === "POST" && c.path === "/me/conversations/c1/files")
+      .flatMap((c) => (c.body as { filenames?: string[] }).filenames ?? []);
+  expect(await uploaded()).not.toContain("meant-for-page.md");
+
+  // Aimed inside the panel (its frame, outside the box), the paste is the panel's discussion's.
+  await panel(page).focus();
+  expect(await pasteOnFocus("meant-for-panel.md"), "the panel's discussion took its own paste").toBe(true);
+  await expect(chips).toHaveCount(1);
+  await expect(chips.first()).toContainText("meant-for-panel.md");
+  await expect.poll(uploaded).toContain("meant-for-panel.md");
+  expect(await uploaded()).not.toContain("meant-for-page.md");
+});

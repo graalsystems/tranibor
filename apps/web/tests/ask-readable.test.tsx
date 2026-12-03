@@ -291,12 +291,64 @@ describe("a file pasted while the focus is outside the thread", () => {
   const paste = (target: Element, name: string, text = "") =>
     fireEvent.paste(target, { clipboardData: { files: [new File(["a"], name, { type: "text/markdown" })], getData: () => text } });
 
-  it("goes to the box", async () => {
+  it("goes to the box when the thread is the page's own (in <main>)", async () => {
     mocks.uploadConversationFile.mockImplementation(() => new Promise(() => undefined));
-    wrap(<AskThread id="c1" conversation={two as never} />);
+    const main = document.body.appendChild(document.createElement("main"));
+    const { unmount } = wrap(
+      <>
+        <h1>Rates</h1>
+        <AskThread id="c1" conversation={two as never} />
+      </>,
+      main,
+    );
     paste(document.body, "shot.md");
     await waitFor(() => expect(mocks.uploadConversationFile).toHaveBeenCalledTimes(1));
     expect(await screen.findByText("shot.md")).toBeInTheDocument();
+    expect(paste(screen.getByRole("heading", { name: "Rates", level: 1 }), "heading.md"), "a paste on the page's text is the page's thread's").toBe(false);
+    await waitFor(() => expect(mocks.uploadConversationFile).toHaveBeenCalledTimes(2));
+    unmount();
+    main.remove();
+  });
+
+  it("is not taken by the side panel's thread when it is aimed at the page under it", async () => {
+    // The Ask panel stays open over every page: a file pasted on that page is not the panel's discussion's.
+    mocks.uploadConversationFile.mockImplementation(() => new Promise(() => undefined));
+    const main = document.body.appendChild(document.createElement("main"));
+    main.tabIndex = -1;
+    main.innerHTML = "<h1>Assistants</h1><p>Plain text of the page.</p>";
+    const aside = document.body.appendChild(document.createElement("aside"));
+    aside.tabIndex = -1;
+    const { unmount } = wrap(<AskThread id="c1" conversation={two as never} />, aside);
+    expect(paste(main, "meant-for-page.md"), "the page's <main> keeps its paste").toBe(true);
+    expect(paste(main.querySelector("p")!, "meant-for-text.md"), "and its text").toBe(true);
+    expect(paste(document.body, "on-body.md"), "the body is the page's, not the panel's").toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(mocks.uploadConversationFile).not.toHaveBeenCalled();
+    // aimed inside the panel (its frame, outside the thread), it is the panel's discussion's
+    expect(paste(aside, "in-panel.md")).toBe(false);
+    await waitFor(() => expect(mocks.uploadConversationFile).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText("in-panel.md")).toBeInTheDocument();
+    unmount();
+    main.remove();
+    aside.remove();
+  });
+
+  it("is taken by one thread only when two are mounted", async () => {
+    mocks.uploadConversationFile.mockImplementation(() => new Promise(() => undefined));
+    const main = document.body.appendChild(document.createElement("main"));
+    const aside = document.body.appendChild(document.createElement("aside"));
+    const page = wrap(<AskThread id="c1" conversation={two as never} />, main);
+    const panel = wrap(<AskThread id="c2" conversation={{ ...two, id: "c2" } as never} />, aside);
+    paste(within(aside).getAllByTestId("answer")[0]!, "panel.md");
+    await waitFor(() => expect(mocks.uploadConversationFile).toHaveBeenCalledTimes(1));
+    expect(mocks.uploadConversationFile.mock.calls[0]![0]).toBe("c2");
+    paste(main, "page.md");
+    await waitFor(() => expect(mocks.uploadConversationFile).toHaveBeenCalledTimes(2));
+    expect(mocks.uploadConversationFile.mock.calls[1]![0]).toBe("c1");
+    page.unmount();
+    panel.unmount();
+    main.remove();
+    aside.remove();
   });
 
   it("stays in another field of the page, and a paste that carries text is left to the browser", async () => {
