@@ -5113,8 +5113,8 @@ stories:
     sprint: 8
     priority: 2
     size: S
-    depends_on: [S63-54, S63-56, S63-64, S63-70]
-    notes: "Non-blocking defects found by adversarial reviews of merged Ask stories: one decision bar per waiting request, the discussions-about list refreshed, reopening the panel on another page, a fixed refusal sentence, the CLI queueing files that went up before a failure; S63-54 back to partial for want of the live check."
+    depends_on: [S63-54, S63-56, S63-64, S63-70, S63-87]
+    notes: "Non-blocking defects found by adversarial reviews of merged Ask stories: one decision bar per waiting request, the discussions-about list refreshed, reopening the panel on another page, a fixed refusal sentence, the server's proposal phrases and restricted mark said through the catalogue (server side: S63-87), the CLI queueing files that went up before a failure; S63-54 back to partial for want of the live check."
   - id: S64-00
     title: "docs(adr): ADRs 0141 and 0142, the S64 plan, the backlog stories"
     stream: S64

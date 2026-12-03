@@ -4,6 +4,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ChangeList } from "@/components/ask/change-list";
+import { sayLabel, sayPhrase, unmarked } from "@/components/ask/phrase";
 import { Alert, Badge, Button, Card, ErrorNote, Field, Input, Select, Textarea } from "@/components/ui";
 import { CATALOGUES, useMessages, type MessageKey } from "@/lib/i18n";
 import type { ActionFormField } from "@tranibor/contracts/api";
@@ -70,13 +71,13 @@ function optionOf(field: ActionFormField, text: string): unknown {
   return field.options?.find((option) => String(option) === text) ?? text;
 }
 
-/** The receipt of an executed action: "Created LEG-88 · Open". */
+/** The receipt of an executed action: "Created LEG-88 · Open", in the person's language (S63-88). */
 export function ProposalReceipt({ action }: { action: ConversationAction }) {
   const { t } = useMessages();
   if (!action.receipt) return null;
   return (
     <span data-testid="proposal-receipt">
-      {action.receipt.text}
+      {sayPhrase(t, action.receipt.phrase, action.receipt.text)}
       {action.receipt.href && (
         <>
           {" · "}
@@ -90,7 +91,9 @@ export function ProposalReceipt({ action }: { action: ConversationAction }) {
 /**
  * A proposal of the assistant, in plain words: the preview the SERVER built (never a tool name nor JSON), the
  * form when the proposal has one, ONE Confirm and a Cancel that offers quick reasons. Nothing is done until
- * Confirm; there is no batch control: three proposals are three cards (ADR 0158, amended, S63-63).
+ * Confirm; there is no batch control: three proposals are three cards (ADR 0158, amended, S63-63). What the
+ * server wrote is said through the catalogue from its keys, and a proposal drafted after a restricted read
+ * shows the mark in the person's language, never the summary's English one (S63-88).
  */
 export function ProposalCard({
   action,
@@ -106,7 +109,7 @@ export function ProposalCard({
   const { t } = useMessages();
   const preview = action.preview;
   const form = preview?.form ?? null;
-  const [title, setTitle] = useState(form?.title ?? "");
+  const [formTitle, setFormTitle] = useState(form?.title ?? "");
   const [values, setValues] = useState<Record<string, unknown>>(() => Object.fromEntries((form?.fields ?? []).map((f) => [f.name, f.value])));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -114,7 +117,11 @@ export function ProposalCard({
   const [other, setOther] = useState(false);
   const [text, setText] = useState("");
 
-  const complete = !form || (title.trim() !== "" && form.fields.every((f) => !f.required || !isEmpty(values[f.name])));
+  const restricted = preview?.restricted === true || action.tainted_restricted === true;
+  const title = preview ? sayPhrase(t, preview.title_phrase, preview.title) : unmarked(action.summary, action.tainted_restricted);
+  const warnings = (preview?.warnings ?? []).map((english, index) => sayPhrase(t, preview?.warning_phrases?.[index], english));
+
+  const complete = !form || (formTitle.trim() !== "" && form.fields.every((f) => !f.required || !isEmpty(values[f.name])));
 
   async function run(step: () => Promise<unknown>) {
     setBusy(true);
@@ -130,13 +137,13 @@ export function ProposalCard({
   const confirm = () =>
     run(() =>
       onConfirm(
-        form ? { title: title.trim(), fields: Object.fromEntries(Object.entries(values).filter(([, v]) => !isEmpty(v))) } : undefined,
+        form ? { title: formTitle.trim(), fields: Object.fromEntries(Object.entries(values).filter(([, v]) => !isEmpty(v))) } : undefined,
       ),
     );
   const cancel = (reason: string) => run(() => onCancel(reason));
 
   return (
-    <Card padding="sm" eyebrow={t("proposal.needsOk")} title={preview?.title ?? action.summary} data-testid="proposal-card">
+    <Card padding="sm" eyebrow={t("proposal.needsOk")} title={title} data-testid="proposal-card">
       {!preview && (
         <>
           <details className="mt-2 text-xs">
@@ -151,8 +158,8 @@ export function ProposalCard({
         <dl className="space-y-1 text-sm">
           {preview.lines.map((line, index) => (
             <div key={`${line.label}-${index}`} className="flex flex-wrap gap-x-2">
-              <dt className="text-ink-muted">{line.label}</dt>
-              <dd className="whitespace-pre-wrap">{line.value}</dd>
+              <dt className="text-ink-muted">{sayLabel(t, line.label_key, line.label)}</dt>
+              <dd className="whitespace-pre-wrap">{sayPhrase(t, line.value_phrase, line.value)}</dd>
             </div>
           ))}
         </dl>
@@ -161,20 +168,20 @@ export function ProposalCard({
         <fieldset className="mt-3 space-y-2" disabled={busy}>
           <legend className="text-xs text-ink-muted">{t("proposal.formLegend")}</legend>
           <Field label={`${t("proposal.titleField")} *`}>
-            {(props) => <Input {...props} value={title} maxLength={form.title_max} onChange={(e) => setTitle(e.target.value)} />}
+            {(props) => <Input {...props} value={formTitle} maxLength={form.title_max} onChange={(e) => setFormTitle(e.target.value)} />}
           </Field>
           {form.fields.map((field) => (
             <FormControl key={field.name} field={field} value={values[field.name]} onChange={(next) => setValues((all) => ({ ...all, [field.name]: next }))} />
           ))}
         </fieldset>
       )}
-      {preview?.restricted && (
+      {restricted && (
         <p className="mt-2">
           <Badge tone="warn">{t("proposal.restricted")}</Badge>
         </p>
       )}
-      {preview?.warnings.map((warning) => (
-        <Alert key={warning} tone="warn" className="mt-2">
+      {warnings.map((warning, index) => (
+        <Alert key={`${index}-${warning}`} tone="warn" className="mt-2">
           {warning}
         </Alert>
       ))}
