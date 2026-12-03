@@ -149,6 +149,29 @@ function Bindings({
             </li>
           ))}
         </ul>
+        {(readiness.data?.notes ?? []).length > 0 && (
+          <div className="space-y-1">
+            <p className="text-sm font-medium">
+              {t("assistants.detail.notOffered")}
+            </p>
+            <ul className="space-y-1 text-sm">
+              {readiness.data?.notes?.map((note, index) => (
+                <li key={index} className="flex flex-wrap items-center gap-2">
+                  <Badge tone="neutral">{note.kind.replaceAll("_", " ")}</Badge>
+                  <span>{note.message}</span>
+                  <span className="text-xs text-ink-muted">
+                    {t("assistants.detail.toFix", {
+                      who:
+                        note.fix_by === "org_admin"
+                          ? t("assistants.detail.anAdmin")
+                          : t("assistants.detail.theOwners"),
+                    })}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {error && <ErrorNote>{error}</ErrorNote>}
         <div className="space-y-2">
           {needs.map((n) => {

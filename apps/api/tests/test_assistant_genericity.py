@@ -85,7 +85,7 @@ async def test_the_investment_assistant_converses_end_to_end(
     ready = await _bind(client, "market_data", "markets")
     assert ready.json()["status"] == "ready", ready.text
     readiness = await client.get(f"{ORG}/assistants/investment-assistant/readiness")
-    assert readiness.json() == {"status": "ready", "items": []}
+    assert readiness.json() == {"status": "ready", "items": [], "notes": []}
 
     reader = await _as(app, "reader@northwind.dev")
     opened = await reader.post(OPEN, json={})

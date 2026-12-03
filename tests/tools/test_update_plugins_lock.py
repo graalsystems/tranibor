@@ -126,7 +126,7 @@ def test_a_plugin_of_this_repository_is_packed_not_pulled(
     prompt = source / "agents" / "ask.yaml"
     prompt.write_text(prompt.read_text(encoding="utf-8") + "\n# one more line\n", encoding="utf-8")
     found = problems(copy)
-    assert any("ask-0.2.1.tar.gz is not plugins/ask packed" in p for p in found), found
+    assert any("ask-0.2.2.tar.gz is not plugins/ask packed" in p for p in found), found
     assert update_lock.main(["--directory", str(copy), "--build", "ask"]) == 0
     assert problems(copy) == []
     asked: list[dict[str, str | None]] = []
@@ -140,5 +140,5 @@ def test_a_plugin_of_this_repository_is_packed_not_pulled(
     monkeypatch.setattr(update_lock, "_refresh", refreshed)
     assert update_lock.main(["--directory", str(copy), "--no-verify"]) == 0
     assert "ask" not in asked[-1] and "netops" in asked[-1], asked
-    assert update_lock.main(["--directory", str(copy), "--no-verify", "--plugin", "ask@0.2.1"]) == 1
+    assert update_lock.main(["--directory", str(copy), "--no-verify", "--plugin", "ask@0.2.2"]) == 1
     assert "ask" in update_lock.read(copy)[1], "a refresh keeps the entry"

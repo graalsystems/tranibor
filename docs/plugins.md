@@ -500,7 +500,13 @@ PUT   /api/v1/orgs/{org}/assistants/{slug}/bindings/{need}  {"connector": "news-
 
 An installation is `incomplete` until its readiness has no item: each **required** need is bound to a
 connector of the organisation that serves every operation of the need (as discovered, with the same
-`access`) and can carry the need's identity mode, and each required key of `config_schema` has a value.
+`access`), not all of them `forbidden` by the organisation's policy, and can carry the need's identity mode,
+and each required key of `config_schema` has a value. The readiness also carries `notes`, which never make it
+incomplete: what a discussion is not offered though the assistant declares it (`operation_not_offered`: a
+bound need's operation the policy forbids or puts under approval; `web_not_offered`: the agent names
+`tools.web` but the governed search does not serve a personal space, with its reasons). A bound need reaches
+its connector from the installation's discussions even when the connector is `selected_projects` and the
+person's personal space is not among its projects (ADR 0133 amendment, S63-89): the binding is the gesture.
 The console draws the installation form from `config_schema`: scalars, choices (`enum`, or a `oneOf`/`anyOf` of
 `const`s with their `title`), nullable or mixed scalars (`anyOf` of simple types), lists of scalars or of fixed
 objects (nested to any depth that is written out), fixed objects, and local `$ref`s (`#/$defs/…`,

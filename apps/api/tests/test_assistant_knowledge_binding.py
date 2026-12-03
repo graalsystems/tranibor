@@ -162,7 +162,7 @@ async def test_an_optional_knowledge_need_left_unbound_is_not_a_gap(
     await _plugin(client)
     await _install(client)
     await _tools_bound(client)
-    assert (await client.get(f"{SLUG}/readiness")).json() == {"status": "ready", "items": []}
+    assert (await client.get(f"{SLUG}/readiness")).json() == {"status": "ready", "items": [], "notes": []}
 
 
 async def test_the_binder_reads_what_they_bind_and_a_missing_base_answers_alike(

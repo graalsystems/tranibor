@@ -5107,6 +5107,14 @@ stories:
     size: S
     depends_on: [S63-51]
     notes: "ADR 0236: ask_install looked for ask only in plugins_offline; a deployment with its own offline directory never got Ask. The image's bundled directory is the fallback for ask alone."
+  - id: S63-89
+    title: "fix(api,plugin): an assistant gets its knowledge, web and MCP tools in a discussion"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S63-71, S63-72, S63-86]
+    notes: "Proven live on dev 2026-12-03: Ask was offered no knowledge_search and no web_search, and on prod a bound need's tools were not offered in discussions while its tasks used them (#2671). Ask 0.2.2 declares knowledge reach person; a bound need reaches its selected_projects connector from the installation's discussions (ADR 0133 amendment); searched_by_ask is honest; readiness notes name the web and the operations a discussion is not offered."
   - id: S64-00
     title: "docs(adr): ADRs 0141 and 0142, the S64 plan, the backlog stories"
     stream: S64

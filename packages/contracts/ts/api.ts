@@ -3729,6 +3729,7 @@ export type AskKnowledgeBase = {
   groups: Array<string>;
   projects: Array<string>;
   grants: Array<KnowledgeGrant>;
+  /** Whether Ask searches the base for the people who may read it: false when it is hidden from Ask, or when the house assistant does not declare `knowledge: [{reach: person}]` (S63-89). */
   searched_by_ask: boolean;
 };
 
@@ -6029,6 +6030,16 @@ export type KnowledgeUpdateDecision = {
 export type AssistantReadiness = {
   status: "incomplete" | "ready" | "suspended";
   items: Array<AssistantReadinessItem>;
+  /** What the assistant declares but its discussions are not offered (S63-89): the web the organisation's governed search does not serve to a personal space, an operation the organisation's policy forbids or puts under approval. A note never makes the installation incomplete. */
+  notes?: Array<AssistantReadinessNote>;
+};
+
+export type AssistantReadinessNote = {
+  kind: "web_not_offered" | "operation_not_offered";
+  need?: string | null;
+  message: string;
+  fix_by: "owners" | "org_admin";
+  groups: Array<string>;
 };
 
 export type MachineAccountCreate = {

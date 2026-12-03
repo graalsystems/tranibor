@@ -369,7 +369,8 @@ class AskKnowledgeBase(Dto):
     projects: list[str] = Field(default_factory=list)
     #: the people and groups holding a role through a grant, with their display name
     grants: list[KnowledgeGrantDto] = Field(default_factory=list)
-    #: whether Ask searches it for the people who may read it
+    #: whether Ask searches it for the people who may read it: not when hidden, nor when the house assistant
+    #: does not declare `knowledge: [{reach: person}]` (S63-89)
     searched_by_ask: bool = True
 
 

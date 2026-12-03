@@ -147,3 +147,19 @@ its model read `<hr_contact>` (#1784). The stage now asks for the work item's va
 memory of the personal space's owner, empty under `memory.enabled: false`) and renders with them and the
 run's variables (`choregos_core.instructions.render_task_instructions`). A key with no value renders empty;
 a run variable that does not exist is still an error. Any other work item renders as before.
+
+## Amendment (2026-12-03, S63-89): a binding reaches its connector from the installation's discussions
+
+A discussion of an installation runs in the person's personal space (ADR 0134). A connector of
+`availability: selected_projects` (ADR 0074) reaches only the projects an administrator turned it on for,
+and nobody turns it on for a personal space ahead of time (a person who never signed in has none), so the
+broker dropped every bound need on such a connector: the agent was offered none of its tools and said so,
+while the installation's tasks, which call a bound need through the binding, used them (#2671). The binding
+is the gesture that gives a connector to an installation: a bound and enabled need now reaches its connector
+from the installation's discussions whatever its availability. Nothing else is lifted: the organisation's
+operation policy (`forbidden` and `approval` operations are not offered), the personal space's narrowing,
+the operation's groups and the binding's identity mode still apply, and the connector stays out of reach of
+every other project and run. The readiness says what a discussion is still not offered: a required need
+whose every operation the organisation forbids is `need_not_served` (not ready); a forbidden or approval
+operation of a bound need, and the web the agent names when the governed search does not serve a personal
+space, are `notes`, which never make the installation incomplete.

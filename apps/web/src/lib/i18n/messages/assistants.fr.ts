@@ -267,6 +267,8 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.detail.readinessReading": "l'état de préparation", // lang: fr-ok
   "assistants.detail.nothingMissing": "Rien ne manque", // lang: fr-ok
   "assistants.detail.toFix": "à corriger par : {who}", // lang: fr-ok
+  "assistants.detail.notOffered":
+    "Déclaré, mais pas proposé dans les discussions (l'assistant reste prêt)", // lang: fr-ok
   "assistants.detail.anAdmin": "un administrateur", // lang: fr-ok
   "assistants.detail.theOwners": "les propriétaires", // lang: fr-ok
   "assistants.detail.connectorFor": "Connecteur pour {need}", // lang: fr-ok

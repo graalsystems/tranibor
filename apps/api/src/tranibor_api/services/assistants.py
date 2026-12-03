@@ -50,6 +50,7 @@ from . import (
     assistant_embed,
     assistant_knowledge_bindings,
     assistant_launches,
+    assistant_readiness_notes,
     offered_knowledge,
     plugin_files,
 )
@@ -254,6 +255,9 @@ async def readiness_items(session: AsyncSession, row: AssistantInstallation) -> 
                     groups=[],
                 )
             )
+        # S63-89: a required need whose every operation the organisation forbids serves nothing.
+        if (closed := await assistant_readiness_notes.operations_item(session, connector, tool)) is not None:
+            items.append(closed)
     # ADR 0158: a required launch unbound, or a bound workflow that no longer serves it.
     items.extend(await assistant_launches.readiness_items(session, row, document, owners))
     # A required knowledge need bound to no active base (ADR 0159 point 5).
@@ -425,7 +429,8 @@ async def refresh(
 
 async def readiness(session: AsyncSession, row: AssistantInstallation) -> AssistantReadiness:
     status, items = await refresh(session, row)
-    return AssistantReadiness(status=status, items=items)
+    notes = await assistant_readiness_notes.readiness_notes(session, row)
+    return AssistantReadiness(status=status, items=items, notes=notes)
 
 
 def stopped_of(row: AssistantInstallation) -> AssistantStop | None:

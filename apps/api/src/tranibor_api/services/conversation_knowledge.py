@@ -70,6 +70,25 @@ def declares_person_reach(document: dict[str, Any] | None) -> bool:
     return any(isinstance(item, dict) and item.get("reach") == "person" for item in needs)
 
 
+async def house_assistant_reaches_person(session: AsyncSession, org_id: str) -> bool:
+    """Whether the organisation's house assistant (`ask`, ADR 0236) declares `reach: person`, the one thing
+    that makes it search the bases its person reads (S63-89): without it, "What Ask can read" would say a base
+    is searched when no discussion is offered `knowledge_search` over it."""
+    from .ask_install import ASSISTANT, PLUGIN
+    from .assistants import manifest
+
+    row = (
+        await session.execute(
+            select(AssistantInstallation).where(
+                AssistantInstallation.org_id == org_id,
+                AssistantInstallation.plugin == PLUGIN,
+                AssistantInstallation.assistant_name == ASSISTANT,
+            )
+        )
+    ).scalar_one_or_none()
+    return row is not None and declares_person_reach(await manifest(session, row))
+
+
 def _focus_project(record: AgentSessionRecord) -> str | None:
     """The project slug the discussion is about, when the opening context says so: a hint that only ranks."""
     value = (record.context or {}).get("project")

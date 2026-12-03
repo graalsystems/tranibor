@@ -246,6 +246,30 @@ describe("one installation, for its owners", () => {
     await waitFor(() => expect(mocks.bind).toHaveBeenCalledWith("northwind", "invest", "news", { connector: "news-feed", enabled: true, approval: null }));
   });
 
+  it("shows what the discussions are not offered, apart from what is missing (S63-89)", async () => {
+    mocks.readiness.mockResolvedValue({
+      status: "ready",
+      items: [],
+      notes: [
+        {
+          kind: "web_not_offered",
+          need: null,
+          message: "the backend `web-search` does not say whether it reuses queries, and reuse is not allowed",
+          fix_by: "org_admin",
+          groups: [],
+        },
+      ],
+    });
+    wrap(<InstallationDetail slug="invest" />);
+    expect(
+      await screen.findByText("the backend `web-search` does not say whether it reuses queries, and reuse is not allowed"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Nothing missing")).toBeInTheDocument();
+    expect(screen.getByText("Declared, but not offered in discussions (the assistant stays ready)")).toBeInTheDocument();
+    expect(screen.getByText("web not offered")).toBeInTheDocument();
+    expect(screen.getByText("to fix: an administrator")).toBeInTheDocument();
+  });
+
   it("binds a knowledge need to bases the owner reads, keeps one another owner bound, and shows a refusal", async () => {
     mocks.pluginAssistants.mockResolvedValue({
       items: [

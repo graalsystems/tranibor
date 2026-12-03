@@ -5,7 +5,12 @@ need to a connector of the organisation; changing the binding changes neither th
 names the model reads.
 
 A conversation without an installation, and every `mcp_servers` entry that names no bound need, go the plain
-way (`agent_sessions.session_tools`). A need that is unbound or disabled offers no tool."""
+way (`agent_sessions.session_tools`). A need that is unbound or disabled offers no tool.
+
+A bound need reaches its connector whatever the connector's availability (S63-89, #2671): a discussion runs
+in the person's personal space, which no administrator selects on a `selected_projects` connector, and the
+binding is the gesture that gives the connector to the installation (its tasks call it the same way). The
+organisation's operation policy and the binding's identity mode still apply."""
 
 from __future__ import annotations
 
@@ -52,7 +57,10 @@ async def _reached(
         binding, connector = bindings[need]
         if not binding.enabled:
             continue
-        tools = await tools_of_selection(session, {connector: grants}, project)
+        # S63-89: the binding reaches its connector from the installation's discussions, as it does from
+        # its tasks (`assistant_tasks`), even when the connector is `selected_projects` and the person's
+        # personal space was never selected: an assistant converses in that space.
+        tools = await tools_of_selection(session, {connector: grants}, project, bound=frozenset({connector}))
         reached.append(
             (need, binding, [replace(t, name=f"{need}{SEPARATOR}{t.operation.name}") for t in tools.values()])
         )
