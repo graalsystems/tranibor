@@ -782,7 +782,7 @@ export function NavigationList({
                       title={barre && rail ? entry.label : undefined}
                       data-nav-row
                       className={cn(
-                        "relative flex items-center rounded-[9px] no-underline",
+                        "relative flex items-center rounded-nav-item no-underline",
                         barre
                           ? "h-9 gap-2.5 px-1.5 text-[13.5px] pointer-coarse:min-h-11 rail:justify-center rail:px-0"
                           : "min-h-11 gap-3 px-2 text-sm",
@@ -795,7 +795,7 @@ export function NavigationList({
                       <span
                         data-nav-tile
                         className={cn(
-                          "grid size-[26px] shrink-0 place-items-center rounded-[7px] border",
+                          "grid size-[26px] shrink-0 place-items-center rounded-tile border",
                           active
                             ? "border-accent bg-accent text-accent-ink"
                             : "border-line bg-surface-muted text-ink-muted",
