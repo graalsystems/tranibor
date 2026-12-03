@@ -71,7 +71,7 @@ function optionOf(field: ActionFormField, text: string): unknown {
   return field.options?.find((option) => String(option) === text) ?? text;
 }
 
-/** The receipt of an executed action: "Created LEG-88 · Open", in the person's language (S63-88). */
+/** The receipt of an executed action: "Created LEG-88 · Open", in the person's language (S63-96). */
 export function ProposalReceipt({ action }: { action: ConversationAction }) {
   const { t } = useMessages();
   if (!action.receipt) return null;
@@ -93,7 +93,7 @@ export function ProposalReceipt({ action }: { action: ConversationAction }) {
  * form when the proposal has one, ONE Confirm and a Cancel that offers quick reasons. Nothing is done until
  * Confirm; there is no batch control: three proposals are three cards (ADR 0158, amended, S63-63). What the
  * server wrote is said through the catalogue from its keys, and a proposal drafted after a restricted read
- * shows the mark in the person's language, never the summary's English one (S63-88).
+ * shows the mark in the person's language, never the summary's English one (S63-96).
  */
 export function ProposalCard({
   action,

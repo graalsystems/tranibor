@@ -1,7 +1,7 @@
-"""S63-88: the console's catalogue says every sentence the server fixes on a proposal.
+"""S63-96: the console's catalogue says every sentence the server fixes on a proposal.
 
 The server sends each sentence of a proposal's preview and receipt as a stable key and its parameters
-(`Phrase`, S63-87), and lists the keys in `action_preview.PHRASES`. The console renders `ask.phrase.<key>`
+(`Phrase`, S63-95), and lists the keys in `action_preview.PHRASES`. The console renders `ask.phrase.<key>`
 from its catalogue and falls back on the server's English for a key it does not know: a key the server
 adds without its entry would silently stay English for a French reader. This guard reads both sides and
 fails for a key missing from either catalogue, and for an entry no key names any more (`empty.*` are the

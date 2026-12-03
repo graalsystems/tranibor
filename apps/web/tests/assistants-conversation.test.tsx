@@ -348,8 +348,8 @@ describe("a conversation", () => {
     expect(screen.getAllByTestId("proposal-receipt")).toHaveLength(1);
   });
 
-  describe("in the person's language (S63-88)", () => {
-    // What the server sends for a request in a project (S63-87): the English text and, next to it, the keys.
+  describe("in the person's language (S63-96)", () => {
+    // What the server sends for a request in a project (S63-95): the English text and, next to it, the keys.
     const phrased = preview("Create a request in Legal", {
       title_phrase: { key: "title.create_request_in", params: { where: "Legal" } },
       lines: [

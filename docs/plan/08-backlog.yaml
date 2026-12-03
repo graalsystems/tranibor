@@ -5107,14 +5107,14 @@ stories:
     size: S
     depends_on: [S63-51]
     notes: "ADR 0236: ask_install looked for ask only in plugins_offline; a deployment with its own offline directory never got Ask. The image's bundled directory is the fallback for ask alone."
-  - id: S63-88
+  - id: S63-96
     title: "fix(web,cli): the Ask follow-ups found in review, screens and terminal"
     stream: S63
     sprint: 8
     priority: 2
     size: S
-    depends_on: [S63-54, S63-56, S63-64, S63-70, S63-87]
-    notes: "Non-blocking defects found by adversarial reviews of merged Ask stories: one decision bar per waiting request, the discussions-about list refreshed, reopening the panel on another page, a fixed refusal sentence, the server's proposal phrases and restricted mark said through the catalogue (server side: S63-87), the CLI queueing files that went up before a failure; S63-54 back to partial for want of the live check."
+    depends_on: [S63-54, S63-56, S63-64, S63-70, S63-95]
+    notes: "Non-blocking defects found by adversarial reviews of merged Ask stories: one decision bar per waiting request, the discussions-about list refreshed, reopening the panel on another page, a fixed refusal sentence, the server's proposal phrases and restricted mark said through the catalogue (server side: S63-95), the CLI queueing files that went up before a failure; S63-54 back to partial for want of the live check."
   - id: S64-00
     title: "docs(adr): ADRs 0141 and 0142, the S64 plan, the backlog stories"
     stream: S64

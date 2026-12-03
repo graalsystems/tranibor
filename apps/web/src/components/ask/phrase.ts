@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * The sentences the server wrote on a proposal, said in the person's language (S63-88, the server side
- * being S63-87). The server sends each fixed sentence as a stable key and its parameters (`Phrase`) next
+ * The sentences the server wrote on a proposal, said in the person's language (S63-96, the server side
+ * being S63-95). The server sends each fixed sentence as a stable key and its parameters (`Phrase`) next
  * to its English text: the key is looked up as `ask.phrase.<key>` in the catalogue, and the English text
  * is kept when the catalogue does not know the key (a newer server) or the server sent no phrase (an
  * older one, or the person's or the model's own words).
