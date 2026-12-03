@@ -77,6 +77,7 @@ import type {
   AgentReleaseReadiness,
   ProjectAgentChannel,
   AgentTrial,
+  AgentTrialConversation,
   AgentTrialCreate,
   AgentResolution,
   BuiltinAgent,
@@ -926,6 +927,9 @@ export const api = {
   /** Try a draft version once, under a capped budget (S32-03). */
   startAgentTrial: (org: string, body: AgentTrialCreate) =>
     request<AgentTrial>(`/orgs/${org}/agent-trials`, { method: "POST", body: JSON.stringify(body) }),
+  /** A trial conversation's turns and what is left of its cap (S91-28). */
+  agentTrialConversation: (org: string, conversation: string) =>
+    request<AgentTrialConversation>(`/orgs/${org}/agent-trials/${encodeURIComponent(conversation)}`),
   /** An agent's latest runs (S30-05). */
   agentRuns: (org: string, slug: string, page: PageParams = {}) =>
     request<AgentRunPage>(`/orgs/${org}/agents/${slug}/runs${pageQuery(page)}`),

@@ -114,3 +114,24 @@ test("'Draft it for me' pre-fills the form, then 'Create and activate' sends the
   expect(spec.instructions).toContain("release notes writer");
   expect(spec.skills).toEqual([{ slug: "onboarding-procedure" }]);
 });
+
+test("a trial is a conversation: each turn answers, and the cap of 0.50 $ is shared by all of them", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const builder = await toTheForm(page);
+  const bench = builder.getByTestId("trial-bench");
+  await bench.getByLabel("Sample title").fill("Checkout down");
+  await bench.getByLabel("Sample body").fill("Checkout is down for every customer.");
+  await bench.getByRole("button", { name: "Try it" }).click();
+  await expect(bench.getByTestId("trial-result")).toContainText("Sorted: urgent");
+  await expect(bench.getByTestId("trial-cap")).toContainText("US$0.25 left");
+
+  await bench.getByLabel("Your message").fill("And what would you do first?");
+  await bench.getByRole("button", { name: "Send" }).click();
+  await expect(bench.getByTestId("trial-turn")).toHaveCount(2);
+  // The two turns used the cap: a third is not offered.
+  await expect(bench.getByText("The cap of this conversation is used")).toBeVisible();
+  await expect(bench.getByRole("button", { name: "Send" })).toBeDisabled();
+  const sent = (await writes(page, /\/agent-trials$/)).map((w) => w.body);
+  expect(sent).toHaveLength(2);
+  expect(sent[1]).toMatchObject({ conversation: sent[0]?.conversation, history: [{ role: "user" }, { role: "agent", content: expect.stringContaining("Sorted") }] });
+});
