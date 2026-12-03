@@ -9,10 +9,12 @@ hosted source or a skill keeps its own gate and its own route (ADR 0231 option A
 
 from __future__ import annotations
 
+import posixpath
 import re
 
 from fastapi import APIRouter, status
 from sqlalchemy import select
+from tranibor_core.plugins import PluginError
 
 from ..audit import record
 from ..config import Settings
@@ -31,10 +33,19 @@ from ..schemas import (
     AgentImportResult,
     AgentImportSource,
 )
-from ..services import agent_import
+from ..services import agent_import, plugin_git
+from ..services import plugin_approvals as approvals
+from ..services import plugin_installer as installer
+from ..services.catalogue_rights import CatalogueAction, decide
 from ..services.egress import egress_scope, ensure_or_409, skill_import_targets
 from ..services.organisations import organisation_by_slug
 from ..services.platform_network import check_platform_host, user_agent
+from ..services.plugin_supply import (
+    PluginNotFoundError,
+    PluginVersionUnsupportedError,
+    obtain_gated,
+    plugin_supply,
+)
 from ..services.skill_sources import (
     SHA,
     SourceRefused,
@@ -68,6 +79,8 @@ def _outcome(item: agent_import.ImportItem) -> str:
         return "creates" if item.card_url else "listed"
     if item.shape == "skill":
         return "waits" if item.gate == "second_person" else "creates"
+    if item.shape == "plugin":
+        return "waits" if item.name else "listed"
     return "listed"
 
 
@@ -280,6 +293,43 @@ async def _apply_skill(
     )  # fmt: skip
 
 
+async def _apply_plugin(
+    item: agent_import.ImportItem, preview: AgentImportPreview, org: str, session: Db, principal: Me,
+    settings: Settings,
+) -> AgentImportOutcome:  # fmt: skip
+    """A plugin found in a repository is never installed by the import: it is obtained at the pinned
+    commit, checked against the organisation, and recorded as a request for a second administrator
+    (ADR 0260 point 5; a git release is not the operator's source, so nothing is waived)."""
+    if not decide(principal, org, CatalogueAction.INSTALL).allowed:
+        raise forbidden(f"plugins are installed by the administrator of {org}")
+    assert item.name is not None and preview.url is not None and preview.sha is not None
+    folder_path = "/".join(p for p in (folder(preview.path or ""), posixpath.dirname(item.path)) if p)
+    source = plugin_git.source_of(preview.url, preview.sha, folder_path)
+    org_id = await installer.org_id_of(session, org)
+    try:
+        async with obtain_gated(plugin_supply(settings), source, item.name, None) as (plugin, gate):
+            if await installer.installed_row(session, org_id, plugin.name) is not None:
+                raise conflict(f"`{plugin.name}` is already installed in {org}")
+            await installer.check(session, org_id, plugin, settings, replacing=None)
+            reasons = (*gate.reasons, "it comes from a git repository, which no source policy waives")
+            row, _ = await approvals.request(
+                session, org_id, approvals.INSTALL, source, plugin, reasons, principal
+            )
+    except (SourceRefused, PluginNotFoundError, PluginVersionUnsupportedError) as refusal:
+        raise unprocessable(str(refusal)) from refusal
+    except SourceUnavailable as outage:
+        raise unprocessable(f"the repository did not answer: {outage}") from outage
+    except PluginError as invalid:
+        raise unprocessable(
+            "the plugin is not valid", [{"loc": ["plugin"], "msg": p} for p in invalid.problems]
+        ) from invalid
+    return AgentImportOutcome(
+        path=item.path, shape="plugin", ref=plugin.name,
+        detail=f"`{plugin.name}` {plugin.version} checked; install requested: {'; '.join(reasons)}",
+        waits_for="a second administrator's approval of the plugin install", request=str(row.id),
+    )  # fmt: skip
+
+
 @router.post(
     "/orgs/{org}/agent-imports/apply-items",
     response_model=AgentImportResult,
@@ -291,9 +341,9 @@ async def apply_agent_import_items(
 ) -> AgentImportResult:
     """Applies the items a person picked from one preview, each through its own gate: a declarative
     agent and an A2A card are created by one administrator, a skill is published (and waits for a
-    second reviewer when it is `high`), a plugin or hosted source is refused here. The answer lists
-    what was created, what waits for whom, and what was not applied. One item failing does not undo
-    the others."""
+    second reviewer when it is `high`), a plugin becomes a request for a second administrator's
+    approval, hosted sources are refused here. The answer lists what was created, what waits for
+    whom, and what was not applied. One item failing does not undo the others."""
     if body.document is None and not body.sha:
         raise unprocessable("`sha` is required to apply a repository import")
     preview, items = await _read(org, body, session, principal, settings, pinned=True)
@@ -324,6 +374,11 @@ async def apply_agent_import_items(
             async with session.begin_nested():
                 if item.shape == "skill":
                     outcome, waits = await _apply_skill(item, preview, org, session, principal, sources_allow)
+                elif item.shape == "plugin":
+                    outcome, waits = (
+                        await _apply_plugin(item, preview, org, session, principal, settings),
+                        True,
+                    )
                 else:
                     outcome, waits = await _apply_agent(item, body, preview, org, session, principal), False
         except ApiError as error:

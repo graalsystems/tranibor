@@ -6,6 +6,7 @@ No test reaches a host: repositories are recorded tarballs served by `FakeSource
 from __future__ import annotations
 
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -243,7 +244,8 @@ async def test_the_preview_says_what_each_item_will_do(
     assert outcome[".well-known/agent.json"] == "creates"
     assert outcome["skills/notes"] == "creates"
     assert outcome["skills/pdf"] == "waits", "a script makes it high: a second reviewer"
-    assert outcome["plugin.yaml"] == outcome["hosted.yaml"] == "listed"
+    assert outcome["plugin.yaml"] == "waits", "a plugin is a request for a second administrator"
+    assert outcome["hosted.yaml"] == "listed"
 
 
 async def test_apply_items_creates_what_one_administrator_may_and_lists_what_waits(
@@ -311,3 +313,48 @@ async def test_a_card_that_asks_for_authentication_is_refused_with_the_reason(
     body = (await _apply_items(client, [".well-known/agent.json"], preview)).json()
     assert body["created"] == [] and "credential" in body["refused"][0]["detail"]
     assert (await client.get("/api/v1/orgs/northwind/agents")).json()["items"] == []
+
+
+HELLO = Path(__file__).resolve().parents[3] / "tests" / "fixtures" / "plugins" / "hello"
+SECOND = "second-admin@northwind.dev"
+
+
+@pytest.fixture
+def fake_with_plugin(remote: Any, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
+    from tranibor_api.services.skill_sources import FakeSourceFetcher, set_fetcher
+
+    files: dict[str, str | bytes] = {
+        f"plugins/hello/{p.relative_to(HELLO).as_posix()}": p.read_bytes()
+        for p in sorted(HELLO.rglob("*"))
+        if p.is_file()
+    }
+    fetcher = FakeSourceFetcher()
+    fetcher.add(ANTHROPICS, SHA1, tarball(files), refs={"main": SHA1})
+    set_fetcher(fetcher)
+    yield fetcher
+    set_fetcher(None)
+
+
+async def test_a_plugin_from_a_repository_waits_for_a_second_administrator_who_then_approves_it(
+    client: AsyncClient, admin: str, fake_with_plugin: Any
+) -> None:
+    from .agent_scopes_kit import add_member, as_user
+
+    org = "/api/v1/orgs/northwind"
+    preview = await _preview(client)
+    applied = await _apply_items(client, ["plugins/hello/plugin.yaml"], preview)
+    assert applied.status_code == 201, applied.text
+    body = applied.json()
+    assert body["created"] == [] and body["refused"] == []
+    [waiting] = body["waiting"]
+    assert waiting["ref"] == "hello" and waiting["request"] and "second administrator" in waiting["waits_for"]
+    assert (await client.get(f"{org}/plugins")).json()["items"] == [], "nothing is installed by the import"
+    pending = (await client.get(f"{org}/plugin-approvals")).json()
+    assert [p["name"] for p in pending["items"]] == ["hello"]
+    assert pending["items"][0]["source"].startswith(f"git:{ANTHROPICS}@{SHA1}#plugins/hello")
+    # A second administrator approves; the plugin is obtained again at the same commit.
+    await add_member(client, SECOND, "org_admin")
+    await as_user(client, SECOND)
+    approved = await client.post(f"{org}/plugin-approvals/{waiting['request']}/approve")
+    assert approved.status_code == 200, approved.text
+    assert [p["name"] for p in (await client.get(f"{org}/plugins")).json()["items"]] == ["hello"]
