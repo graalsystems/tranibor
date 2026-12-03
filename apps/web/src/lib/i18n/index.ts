@@ -32,15 +32,30 @@ export {
 export type { Locale, MessageKey, Messages } from "./core";
 export { LocaleProvider } from "./locale-provider";
 
-/** The locale for this browser: the stored choice, else `navigator.language`, else English. */
+/** The organisation's language (ADR 0241): the session sets it once it has read the organisation. */
+let organisationLocale: Locale | null = null;
+
+/** The session names the organisation's language, or none (`null`: each person's browser decides). */
+export function setOrganisationLocale(locale: string | null | undefined): void {
+  const next = isLocale(locale) ? locale : null;
+  if (next === organisationLocale) return;
+  organisationLocale = next;
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(CHANGED));
+}
+
+/**
+ * The locale for this browser: the person's stored choice, else the organisation's language, else
+ * `navigator.language`, else English.
+ */
 export function detectLocale(): Locale {
   if (typeof window === "undefined") return "en";
   try {
     const stored = window.localStorage.getItem(LOCALE_KEY);
     if (isLocale(stored)) return stored;
   } catch {
-    // A refused storage: fall through to the browser's language.
+    // A refused storage: fall through to the organisation's language.
   }
+  if (organisationLocale) return organisationLocale;
   const language =
     typeof navigator === "undefined" ? "" : (navigator.language ?? "");
   return language.toLowerCase().startsWith("fr") ? "fr" : "en";

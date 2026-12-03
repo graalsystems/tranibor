@@ -319,23 +319,24 @@ Agents: import one from a repository or a file (ADR 0260)
 ```text
 Usage: tranibor agent import [OPTIONS] {source}
 
-  Preview what a repository or a file holds, then create its declarative
-  agent. A plugin, hosted sources or a script skill keeps its own gate and is
-  listed, not created.
+  Preview what a repository or a file holds, then apply it item by item. Each
+  item goes through its own gate: created, waiting for a second person, or
+  refused; a script skill is only listed.
 
 Arguments:
   source <str>  A github.com or gitlab.com repository URL, or a YAML/JSON
                 file.  [required]
 
 Options:
-  --ref <str>   A branch, a tag or a commit (repository only).  [default:
-                HEAD]
-  --path <str>  A folder of the repository.
-  --item <str>  The item to create, when several can be.
-  --slug <str>  Override the declared slug.
-  --org <str>   The organisation (default: the profile's).
-  --dry-run     Preview only, create nothing.
-  --help        Show this message and exit.
+  --ref <str>         A branch, a tag or a commit (repository only).
+                      [default: HEAD]
+  --path <str>        A folder of the repository.
+  --item <list[str]>  An item to apply (repeatable). Default: every item with
+                      a gate.
+  --slug <str>        Override the declared slug (one item).
+  --org <str>         The organisation (default: the profile's).
+  --dry-run           Preview only, create nothing.
+  --help              Show this message and exit.
 ```
 
 ## `tranibor artifacts`

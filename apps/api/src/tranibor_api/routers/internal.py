@@ -45,6 +45,7 @@ from ..db.models import (
     AgentSessionRecord,
     ArtifactRecord,
     CostLedger,
+    Event,
     Organization,
     Project,
     Run,
@@ -806,6 +807,18 @@ async def search_knowledge(
         if await on_behalf.refusal(base, project.slug) is None
     ]
     result = await search(session, bases, body.query, k=body.k)
+    # What the run was shown, for the grounding guard (ADR 0257 §7): excerpts only, no broadcast.
+    if result.hits:
+        session.add(
+            Event(
+                project_id=project.id,
+                work_item_id=run.work_item_id,
+                type="tranibor.run.knowledge_passages",
+                subject=run.id,
+                payload={"passages": [h.excerpt[:1500] for h in result.hits[:20]]},
+                ts=utcnow(),
+            )
+        )
     return KnowledgeSearchResult.model_validate(
         {"mode": result.mode, "hits": [asdict(h) for h in result.hits]}
     )

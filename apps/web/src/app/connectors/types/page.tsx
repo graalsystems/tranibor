@@ -123,7 +123,7 @@ function ConnectorCatalogue() {
             </strong>
           ),
           library: (
-            <Link href="/library/mcp-servers" className="underline">
+            <Link href="/connectors/mcp-servers" className="underline">
               {t("assistants.connectors.ownLibrary")}
             </Link>
           ),
@@ -338,7 +338,7 @@ function Actions({
       >
         {canDeclare && (
           <Link
-            href={`/admin/connectors?type=${entry.kind}/${entry.type}`}
+            href={`/connectors/installed?type=${entry.kind}/${entry.type}`}
             className={LINK}
           >
             {t("assistants.connectors.declare")}

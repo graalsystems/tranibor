@@ -1,5 +1,9 @@
 # 0135 — A tool call may carry the person's identity: token exchange, consented accounts
 
+> **Amended by [ADR 0261](0261-an-mcp-server-s-sign-in-is-discovered-and-the-platform-registers-itself.md)**: the
+> `user_consent` settings of an MCP server are discovered from its 401 and the platform registers itself as their
+> client (RFC 7591); they carry the `resource` (RFC 8707).
+
 - **Status**: accepted, 2026-11-11 (after the security review of `docs/security.md`, "Review of the
   person's identity"; proposed 2026-11-10)
 - **Concerns**: the broker (`services/broker.py`, `_call`), the connector client

@@ -387,7 +387,7 @@ export function AgentMcpServers({
         agent={agent}
         section="tools"
         organisation={{
-          href: "/library/mcp-servers",
+          href: "/connectors/mcp-servers",
           label: t("agents.composition.mcpServers"),
         }}
       >

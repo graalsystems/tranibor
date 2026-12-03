@@ -216,6 +216,11 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.modelCatalogue.tools": "Outils", // lang: fr-ok
   "partsB.modelCatalogue.vision": "Vision", // lang: fr-ok
   "partsB.modelCatalogue.byHand": "ajouté à la main", // lang: fr-ok
+  "partsB.modelCatalogue.provider": "Fournisseur", // lang: fr-ok
+  "partsB.modelCatalogue.providerOf": "Fournisseur de {model}", // lang: fr-ok
+  "partsB.modelCatalogue.orgGateway": "passerelle de l'organisation", // lang: fr-ok
+  "partsB.modelCatalogue.nowRunsThrough": "{model} passe désormais par {provider}", // lang: fr-ok
+  "partsB.modelCatalogue.backOnGateway": "{model} de retour sur la passerelle de l'organisation", // lang: fr-ok
   "partsB.modelCatalogue.inputPrice": "Prix d'entrée de {model}", // lang: fr-ok
   "partsB.modelCatalogue.outputPrice": "Prix de sortie de {model}", // lang: fr-ok
   "partsB.modelCatalogue.in": "entrée", // lang: fr-ok

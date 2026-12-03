@@ -12,6 +12,7 @@ from .artifact import ARTIFACT_TYPES, ArtifactDisplay
 from .delivery import ResultDelivery, StageDelivery
 from .enums import EFFORTS, ApiFormat, FindingType, Severity, StageStatus
 from .open_lists import FINDING_TYPE_PATTERN
+from .permissions import Permissions as PermissionRules
 from .workflow import Strict
 
 #: The `schema` each stage document is written with (ADR 0226, R9a). The former `choregos/<Name>/v1` is
@@ -199,7 +200,18 @@ class ToolsRef(Strict):
     scripts: ToolScripts | None = None
 
 
+class RuleLevel(Strict):
+    """One level of the permission rules (ADR 0257), as the runner reads it: the same lists the API judges
+    a tool with, so a shell command, a read or a write is decided by the same function."""
+
+    name: Literal["ceiling", "project", "agent"]
+    rules: PermissionRules
+
+
 class Permissions(Strict):
+    #: The rules of the levels that wrote some, strictest answer wins (`tranibor_core.permissions.decide`).
+    #: Empty before the field existed: the lists below then enforce alone, as they did.
+    rule_levels: list[RuleLevel] = Field(default_factory=list)
     write_paths: list[str] = Field(default_factory=list)
     #: Paths the run must never write: the project policy's `scope.deny_paths`. A deny wins over
     #: `write_paths`, and no scope change grants one (C2).

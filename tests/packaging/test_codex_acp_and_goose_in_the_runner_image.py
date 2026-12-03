@@ -78,3 +78,17 @@ def test_every_backend_of_the_runner_is_installed_in_the_image_or_named_as_not_s
             continue
         assert installed.get(backend, "") in runtime and backend in installed, backend
     assert set(pinned_versions()) >= {BACKEND_BINARIES[b] for b in installed}
+
+
+def test_the_build_leaves_nothing_in_tmp_for_the_runners_user_to_trip_on() -> None:
+    """The build's checks ran as root with `HOME=/tmp` and left root-owned, 0755 directories there:
+    goose, run by the runner's user with `HOME=/tmp`, panicked on `.local/state` (#2653). `/tmp` is
+    emptied after the last step that writes to it, before the image becomes the runner's user, and no
+    check uses `/tmp` itself as a home."""
+    runtime = _runtime()
+    clean = 'RUN find /tmp -mindepth 1 -delete && test -z "$(ls -A /tmp)"'
+    assert clean in runtime
+    after = runtime[runtime.index(clean) + len(clean) :]
+    assert "/tmp" not in after.split("USER 1000")[0], "a step after the clean-up writes to /tmp"
+    assert runtime.index(clean) < runtime.index("USER 1000")
+    assert not re.search(r"\bHOME=/tmp(\s|$)", runtime), "a build check uses /tmp itself as its home"

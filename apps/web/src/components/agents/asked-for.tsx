@@ -67,6 +67,19 @@ function Row({ org, slug, item, canPropose }: { org: string; slug: string; item:
         </p>
       )}
       {item.status === "granted" && item.decided_by && <p className="text-xs text-ink-muted">Granted by {item.decided_by}, for the run.</p>}
+      {(item.needs ?? []).map((need) => (
+        <p key={`${need.kind}:${need.target}`} className="text-sm" data-testid="asked-needs">
+          The version cannot carry this one:{" "}
+          <Link className="underline" href={need.link}>
+            {need.kind === "egress"
+              ? need.state === "requested"
+                ? "the egress request waits for an administrator"
+                : "the organisation has not opened this host"
+              : "the operation's policy is closed"}
+          </Link>
+          .
+        </p>
+      ))}
       {version != null ? (
         <p className="text-sm" data-testid="asked-proposed">
           Proposed as <Link className="underline" href={`${pathname}?tab=history&version=${version}`}>version {version}</Link>: saved, not released.
