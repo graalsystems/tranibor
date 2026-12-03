@@ -157,7 +157,7 @@ describe("the requests waiting for the person", () => {
     window.localStorage.setItem(LOCALE_KEY, "fr");
     vi.spyOn(api, "myPending").mockResolvedValue({ items: [step("r1", "REC-14", BUDGET), step("r2", "REC-12", "Ship 1.2?"), step("r3", "REC-9", "Merge?")] } as never);
     wrap(<AskThread id="c1" conversation={two as never} />);
-    fireEvent.click(await screen.findByRole("button", { name: "3 en attente de votre décision" }));
+    fireEvent.click(await screen.findByRole("button", { name: "3 en attente de votre décision" })); // lang: fr-ok
     expect(screen.getByText("Le budget de ce ticket est épuisé.")).toBeInTheDocument(); // lang: fr-ok
   });
 });
