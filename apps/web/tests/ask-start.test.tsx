@@ -5,6 +5,7 @@ import { StrictMode, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import AskLayout from "@/app/ask/layout";
 import AskPage from "@/app/ask/page";
+import { AskPanelProvider } from "@/components/ask/ask-panel";
 import { AskThread } from "@/components/ask/ask-thread";
 import { firstName } from "@/components/ask/ask-start";
 import { EVERYTHING } from "@/lib/ask-focus";
@@ -201,6 +202,18 @@ describe("the Ask layout (S63-90)", () => {
     fireEvent.keyDown(window, { key: "o", metaKey: true, shiftKey: true });
     expect(box).toHaveFocus();
     expect(nav.push).not.toHaveBeenCalled();
+  });
+
+  it("Ctrl+K on the home puts the cursor in its box, as on a discussion", () => {
+    wrap(
+      <AskPanelProvider>
+        <AskPage />
+      </AskPanelProvider>,
+    );
+    const box = screen.getByLabelText("Message");
+    act(() => box.blur());
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    expect(box).toHaveFocus();
   });
 
   it("opens the list as a drawer on a small screen, and a choice closes it", async () => {
