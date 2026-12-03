@@ -1,0 +1,327 @@
+// SPDX-License-Identifier: Apache-2.0
+"use client";
+
+import { useQueryClient } from "@tanstack/react-query";
+import { ArrowUp, Paperclip, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { openDiscussion } from "@/lib/ask-api";
+import { EVERYTHING } from "@/lib/ask-focus";
+import { handOver } from "@/lib/ask-handoff";
+import { assistantsApi } from "@/lib/assistants-api";
+import { cn } from "@/lib/cn";
+import { DISCUSSION_ACCEPT, refusalAtDrop, type FileChip, type FileState } from "@/lib/discussion-files";
+import { Textarea } from "@/components/ui";
+import { useMessages, type MessageKey } from "@/lib/i18n";
+import { useSession } from "@/lib/session";
+import type { MeDto } from "@/lib/types";
+
+/** The tallest the start box grows before it scrolls inside, in pixels. */
+export const START_MAX_PX = 320;
+
+/** The questions offered under the box, until the server computes them from the person's state (S63-57). */
+export const SUGGESTIONS = ["ask.home.suggest.waiting", "ask.home.suggest.week", "ask.home.suggest.find", "ask.home.suggest.draft"] as const satisfies readonly MessageKey[];
+
+/** A file given before the discussion exists: `held` until the message goes, then uploaded to the new discussion. */
+export type StartFile = Omit<FileChip, "state"> & { state: FileState | "held" };
+
+/** The name to greet: the identity provider's given name, else the first word of the display name; never an address. */
+export function firstName(me: Pick<MeDto, "display_name"> & { given_name?: string | null } | null | undefined): string | null {
+  const given = me?.given_name?.trim();
+  if (given) return given;
+  const word = me?.display_name?.trim().split(/\s+/)[0];
+  return word && !word.includes("@") ? word : null;
+}
+
+let counter = 0;
+
+const STATE_KEY = {
+  uploading: "ask.fileUploading",
+  reading: "ask.fileReading",
+  ready: "ask.fileReady",
+  failed: "ask.fileFailed",
+} as const;
+
+function carriesFiles(data: DataTransfer | null): boolean {
+  return !!data && Array.from(data.types ?? []).includes("Files");
+}
+
+/**
+ * The Ask home (S63-90): a greeting, one large box and a few questions to start from. Sending opens a discussion
+ * (`POST /me/conversations` in the current organisation, never reusing one), uploads the files given here to it,
+ * hands the message over in memory and goes to `/ask/<id>`, where it is sent and its answer streams. A file that
+ * fails keeps the person here, the discussion already opened is the one the next attempt uses.
+ */
+export function AskStart() {
+  const { t } = useMessages();
+  const router = useRouter();
+  const client = useQueryClient();
+  const { me, org } = useSession();
+  const [text, setText] = useState("");
+  const [files, setFiles] = useState<StartFile[]>([]);
+  const [notes, setNotes] = useState<string[]>([]);
+  const [opening, setOpening] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const opened = useRef<string | null>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const hintId = useId();
+  const titleId = useId();
+  const name = firstName(me);
+
+  useEffect(() => {
+    field.current?.focus();
+  }, []);
+
+  // Grow to the text: measure from "auto" so the box also shrinks when text is removed.
+  useLayoutEffect(() => {
+    const el = field.current;
+    if (!el) return;
+    el.style.height = "auto";
+    const wanted = el.scrollHeight;
+    if (wanted > 0) el.style.height = `${Math.min(wanted, START_MAX_PX)}px`;
+    el.style.overflowY = wanted > START_MAX_PX ? "auto" : "hidden";
+  }, [text]);
+
+  const patch = (key: string, change: Partial<StartFile>) => setFiles((all) => all.map((f) => (f.key === key ? { ...f, ...change } : f)));
+
+  function add(given: File[]) {
+    if (opening) return;
+    const refused: string[] = [];
+    const accepted: StartFile[] = [];
+    for (const file of given) {
+      const why = refusalAtDrop(file, files.length + accepted.length);
+      if (why) refused.push(t(why.key, why.values));
+      else accepted.push({ key: `s${++counter}`, file, state: "held" });
+    }
+    setNotes(refused);
+    if (accepted.length > 0) setFiles((all) => [...all, ...accepted]);
+  }
+
+  function remove(chip: StartFile) {
+    setFiles((all) => all.filter((f) => f.key !== chip.key));
+    if (chip.id && opened.current) void assistantsApi.deleteConversationFile(opened.current, chip.id).catch(() => undefined);
+  }
+
+  /** Uploads what is not on the server yet; the ids of the files, or null when one did not make it. */
+  async function upload(id: string): Promise<string[] | null> {
+    const done = await Promise.all(
+      files.map(async (chip): Promise<StartFile> => {
+        if (chip.state === "ready" && chip.id) return chip;
+        if (chip.state === "failed" && chip.error === "read") return chip;
+        patch(chip.key, { state: "uploading", error: undefined });
+        try {
+          const stored = await assistantsApi.uploadConversationFile(id, chip.file, () => patch(chip.key, { state: "reading" }));
+          const next: StartFile = { ...chip, state: stored.state, id: stored.id, error: stored.state === "failed" ? "read" : undefined };
+          patch(chip.key, next);
+          return next;
+        } catch {
+          const next: StartFile = { ...chip, state: "failed", error: "upload" };
+          patch(chip.key, next);
+          return next;
+        }
+      }),
+    );
+    if (done.length > 0) void client.invalidateQueries({ queryKey: ["conversation-files", id] });
+    return done.every((f) => f.state === "ready" && f.id) ? done.map((f) => f.id as string) : null;
+  }
+
+  async function start() {
+    const value = text.trim();
+    if (!value || opening) return;
+    setOpening(true);
+    setError(null);
+    try {
+      let id = opened.current;
+      if (!id) {
+        const conversation = await openDiscussion(EVERYTHING, { org: org || undefined });
+        id = conversation.id;
+        opened.current = id;
+        client.setQueryData(["conversation", id], conversation);
+        void client.invalidateQueries({ queryKey: ["my-conversations"] });
+      }
+      const ids = await upload(id);
+      if (ids === null) {
+        setOpening(false);
+        return;
+      }
+      handOver(id, { text: value, files: ids });
+      router.push(`/ask/${encodeURIComponent(id)}`);
+    } catch {
+      setError(t("ask.home.openFailed"));
+      setOpening(false);
+    }
+  }
+
+  return (
+    <section aria-labelledby={titleId} className="mx-auto flex w-full max-w-3xl flex-col items-stretch gap-6 pt-[12vh] pb-10">
+      <h1 id={titleId} className="text-center text-3xl font-semibold tracking-tight text-ink">
+        {name ? t("ask.home.hello", { name }) : t("ask.home.helloAnonymous")}
+      </h1>
+      {/* Dropping is a pointer shortcut; the paperclip is the keyboard path. */}
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
+      <form
+        data-testid="start-composer"
+        aria-busy={opening}
+        className={cn(
+          "rounded-[1.25rem] border border-line-strong bg-raised px-3 pt-3 pb-2 shadow-sm transition-colors focus-within:border-ink-subtle",
+          dragging && "border-dashed border-accent",
+        )}
+        onDragOver={(event) => {
+          if (!carriesFiles(event.dataTransfer)) return;
+          event.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(event) => {
+          setDragging(false);
+          if (!carriesFiles(event.dataTransfer)) return;
+          event.preventDefault();
+          add(Array.from(event.dataTransfer.files));
+        }}
+        onSubmit={(event) => {
+          event.preventDefault();
+          void start();
+        }}
+      >
+        {files.length > 0 && <StartChips files={files} onRemove={remove} disabled={opening} />}
+        <Textarea
+          ref={field}
+          rows={2}
+          aria-label={t("ask.composerLabel")}
+          aria-describedby={hintId}
+          placeholder={t("ask.home.placeholder")}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          onPaste={(event) => {
+            if (event.clipboardData.files.length > 0 && !event.clipboardData.getData("text/plain")) {
+              event.preventDefault();
+              add(Array.from(event.clipboardData.files));
+            }
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              void start();
+            }
+          }}
+          // The box is the rounded frame around it: the field itself has no border of its own.
+          className="block min-h-12 resize-none rounded-none border-0 bg-transparent px-1 py-0 text-[15px] leading-relaxed placeholder:text-ink-placeholder pointer-coarse:min-h-12"
+        />
+        <p id={hintId} className="sr-only">
+          {t("ask.hint")} {t("ask.attachHint")}
+        </p>
+        {dragging && (
+          <p role="status" className="px-1 text-xs text-ink-muted">
+            {t("ask.dropHere")}
+          </p>
+        )}
+        <div className="mt-1 flex items-center justify-between gap-2">
+          <input
+            ref={picker}
+            type="file"
+            multiple
+            hidden
+            accept={DISCUSSION_ACCEPT}
+            data-testid="start-file-input"
+            onChange={(event) => {
+              add(Array.from(event.target.files ?? []));
+              event.target.value = "";
+            }}
+          />
+          <button
+            type="button"
+            aria-label={t("ask.attach")}
+            title={t("ask.attachHint")}
+            disabled={opening}
+            onClick={() => picker.current?.click()}
+            className="inline-flex size-8 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink disabled:opacity-40 pointer-coarse:size-11"
+          >
+            <Paperclip size={18} aria-hidden />
+          </button>
+          <button
+            type="submit"
+            aria-label={t("ask.send")}
+            title={t("ask.hint")}
+            disabled={!text.trim() || opening}
+            className="inline-flex size-8 items-center justify-center rounded-full bg-inverse text-inverse-ink transition-colors hover:bg-inverse-hover disabled:cursor-not-allowed disabled:opacity-30 pointer-coarse:size-11"
+          >
+            <ArrowUp size={18} aria-hidden strokeWidth={2.25} />
+          </button>
+        </div>
+      </form>
+      {opening && (
+        <p role="status" className="text-center text-sm text-ink-muted">
+          {t("ask.home.opening")}
+        </p>
+      )}
+      {notes.map((note) => (
+        <p key={note} role="alert" className="text-center text-sm text-failed-ink">
+          {note}
+        </p>
+      ))}
+      {error && (
+        <p role="alert" className="text-center text-sm text-failed-ink">
+          {error}
+        </p>
+      )}
+      <ul aria-label={t("ask.home.suggestions")} className="flex flex-wrap justify-center gap-2">
+        {SUGGESTIONS.map((key) => (
+          <li key={key}>
+            <button
+              type="button"
+              disabled={opening}
+              onClick={() => {
+                setText(t(key));
+                field.current?.focus();
+              }}
+              className="rounded-pill border border-line px-3 py-1.5 text-[13px] text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink disabled:opacity-40 pointer-coarse:min-h-11"
+            >
+              {t(key)}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** The files of the first message: their name, where they stand once sending began, a way to take one back. */
+function StartChips({ files, onRemove, disabled }: { files: StartFile[]; onRemove: (chip: StartFile) => void; disabled: boolean }) {
+  const { t } = useMessages();
+  return (
+    <ul className="mb-2 flex flex-wrap gap-2" data-testid="start-files">
+      {files.map((chip) => (
+        <li
+          key={chip.key}
+          data-state={chip.state}
+          className={cn(
+            "flex max-w-full items-center gap-2 rounded-md border bg-surface px-2 py-1 text-xs",
+            chip.state === "failed" ? "border-failed-line" : "border-line",
+          )}
+        >
+          <Paperclip size={12} aria-hidden className="shrink-0 text-ink-subtle" />
+          <span className="truncate text-ink" data-verbatim>
+            {chip.file.name}
+          </span>
+          {chip.state !== "held" && <span className={chip.state === "failed" ? "text-failed-ink" : "text-ink-muted"}>{t(STATE_KEY[chip.state])}</span>}
+          <button
+            type="button"
+            disabled={disabled}
+            aria-label={t("ask.fileRemove", { name: chip.file.name })}
+            onClick={() => onRemove(chip)}
+            className="inline-flex size-5 items-center justify-center rounded-full text-ink-muted hover:bg-surface-muted hover:text-ink disabled:opacity-40"
+          >
+            <X size={12} aria-hidden />
+          </button>
+          {chip.state === "failed" && chip.error && (
+            <span role="alert" className="basis-full text-failed-ink">
+              {t(chip.error === "upload" ? "ask.fileFailedUpload" : "ask.fileFailedRead")}
+            </span>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
