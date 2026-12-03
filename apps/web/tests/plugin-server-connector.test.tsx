@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import OrgConnectorsPage from "@/app/admin/connectors/page";
+import OrgConnectorsPage from "@/app/connectors/installed/page";
 import type { ConnectorType, OrgConnector } from "@/lib/types";
 
 /**
@@ -9,7 +9,7 @@ import type { ConnectorType, OrgConnector } from "@/lib/types";
  * (ADR 0096), not the `mcp` type's `url`; the platform's `_server_token` is not offered; Catalogue →
  * Plugins links here with `?connector=<server>`, which marks the connector and opens its settings.
  */
-vi.mock("next/navigation", () => ({ usePathname: () => "/admin/connectors", useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/connectors/installed", useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme" }) }));
 
 const { servicenow } = vi.hoisted(() => ({
@@ -59,7 +59,7 @@ afterEach(() => window.history.replaceState(null, "", "/"));
 
 describe("a plugin server's connector", () => {
   it("opens on ?connector=, with the server's own schema and secrets, never the platform's token", async () => {
-    window.history.replaceState(null, "", "/admin/connectors?connector=servicenow");
+    window.history.replaceState(null, "", "/connectors/installed?connector=servicenow");
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <OrgConnectorsPage />

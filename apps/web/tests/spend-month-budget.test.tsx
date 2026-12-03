@@ -92,6 +92,26 @@ describe("the month's budget against actual (#2400)", () => {
     expect(month).not.toHaveTextContent("No budget set");
   });
 
+  it("a budget a person wrote in a project's policy counts, from the report's budget_set", async () => {
+    // The organisation's ceiling sets no daily cap, but a person published the project's policy: the API
+    // says so (`budget_set`), and the card keeps the month total and the share.
+    vi.mocked(api.policyCeiling).mockResolvedValue(NO_CEILING);
+    vi.mocked(api.orgCosts).mockResolvedValue(structuredClone({ ...REPORT, total: { ...REPORT.total, budget_set: true } }));
+    await show();
+    const month = await screen.findByTestId("month");
+    expect(month).toHaveTextContent(/33,120\.00/);
+    expect(screen.getByTestId("budget-state")).toHaveTextContent("0 % of the budget spent");
+    expect(month).not.toHaveTextContent("No budget set");
+  });
+
+  it("the report's budget_set false wins over a ceiling read late or not at all", async () => {
+    vi.mocked(api.policyCeiling).mockRejectedValue(new Error("403"));
+    vi.mocked(api.orgCosts).mockResolvedValue(structuredClone({ ...REPORT, total: { ...REPORT.total, budget_set: false } }));
+    await show();
+    expect(await screen.findByTestId("month")).toHaveTextContent("No budget set");
+    expect(screen.queryByTestId("budget-state")).toBeNull();
+  });
+
   it("when the ceiling cannot be read, claims neither: no month total, no share", async () => {
     vi.mocked(api.policyCeiling).mockRejectedValue(new Error("403"));
     await show();

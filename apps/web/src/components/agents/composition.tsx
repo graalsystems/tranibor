@@ -410,7 +410,7 @@ function ToolsSection({ spec }: { spec: AgentSpec }) {
                   <span className="font-mono">{server.profile}</span>
                 ) : (
                   <ToolLink
-                    href={`/admin/connectors?connector=${encodeURIComponent(server.connector)}`}
+                    href={`/connectors/installed?connector=${encodeURIComponent(server.connector)}`}
                     testid={`composition-mcp-${server.connector}`}
                   >
                     {server.connector}

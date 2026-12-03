@@ -2,7 +2,8 @@
 
 The project's validation adds `resolved_model`, `provider` and `resolved_effort` to each agent step of the
 process view, so the card of a step draws the provider's mark and the effort with no second request. The
-actor's own model wins when it names one; a profile falls back to the agent version's; the step's effort wins
+version's model wins when it names one (ADR 0127 §4, as the orchestrator runs it); the actor's serves a
+version that names none; the step's effort wins
 over the version's (ADR 0255). A step that is not an agent's gets none of them.
 """
 
@@ -66,7 +67,7 @@ async def test_a_profile_resolves_to_the_agent_versions_model_provider_and_effor
     assert step["resolved_effort"] == "medium"
 
 
-async def test_the_actors_own_model_and_effort_win_and_the_provider_falls_back_to_the_prefix(
+async def test_the_versions_model_wins_the_steps_effort_wins_and_the_provider_falls_back_to_the_prefix(
     client: AsyncClient, project: dict[str, Any]
 ) -> None:
     await _agent(client, "writer-agent", model="anthropic/claude-sonnet-4-6", effort="low")
@@ -76,10 +77,20 @@ async def test_the_actors_own_model_and_effort_win_and_the_provider_falls_back_t
         "{ type: agent, role: deliver, model: openai/gpt-5, effort: high, agent: writer-agent }",
     )
     assert (step["resolved_model"], step["provider"], step["resolved_effort"]) == (
-        "openai/gpt-5",
-        "openai",
+        "anthropic/claude-sonnet-4-6",
+        "anthropic",
         "high",
     )
+
+
+async def test_the_actors_model_serves_a_version_that_names_none(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    await _agent(client, "bare-agent")
+    step = await _step(
+        client, project, "{ type: agent, role: deliver, model: openai/gpt-5, agent: bare-agent }"
+    )
+    assert (step["resolved_model"], step["provider"]) == ("openai/gpt-5", "openai")
 
 
 async def test_an_agent_that_does_not_resolve_keeps_what_the_workflow_wrote(

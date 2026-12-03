@@ -906,4 +906,57 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.connectors.restrictQuestion":
     "Chaque projet perd {name} jusqu'à ce qu'il soit activé pour lui.", // lang: fr-ok
   "admin.connectors.restrictConfirm": "Restreindre aux projets sélectionnés", // lang: fr-ok
+  "admin.orgLanguage.title": "Langue de la console", // lang: fr-ok
+  // lang: fr-ok
+  "admin.orgLanguage.intro":
+    "La langue de la console pour un membre qui n'en a choisi aucune. Le choix d'une personne, dans le menu sous son nom, l'emporte toujours.", // lang: fr-ok
+  "admin.orgLanguage.label": "Langue", // lang: fr-ok
+  "admin.orgLanguage.option.browser": "Le navigateur de chacun", // lang: fr-ok
+  "admin.orgLanguage.option.en": "Anglais", // lang: fr-ok
+  "admin.orgLanguage.option.fr": "Français", // lang: fr-ok
+  "admin.orgLanguage.save": "Enregistrer la langue de la console", // lang: fr-ok
+  "admin.orgLanguage.saved":
+    "Enregistré : les membres sans langue choisie voient la console dans celle-ci.", // lang: fr-ok
+  "admin.connectors.panel.allowed": "Autorisé", // lang: fr-ok
+  "admin.connectors.panel.approval": "Approbation", // lang: fr-ok
+  "admin.connectors.panel.forbidden": "Interdit", // lang: fr-ok
+  "admin.connectors.panel.toolCount": "Outils : {count}", // lang: fr-ok
+  "admin.connectors.panel.operationCount": "Opérations : {count}", // lang: fr-ok
+  "admin.connectors.panel.allowedCount": "autorisés : {count}", // lang: fr-ok
+  "admin.connectors.panel.approvalCount": "sur approbation : {count}", // lang: fr-ok
+  "admin.connectors.panel.allClosed": "tous fermés", // lang: fr-ok
+  "admin.connectors.panel.refused": "refusé", // lang: fr-ok
+  "admin.connectors.panel.toolsOf": "Outils de {name}", // lang: fr-ok
+  "admin.connectors.panel.byPolicy": "Filtrer par politique", // lang: fr-ok
+  "admin.connectors.panel.all": "Tous", // lang: fr-ok
+  "admin.connectors.panel.onApproval": "Sur approbation", // lang: fr-ok
+  "admin.connectors.panel.byAccess": "Filtrer par accès", // lang: fr-ok
+  "admin.connectors.panel.readsAndWrites": "Lectures et écritures", // lang: fr-ok
+  "admin.connectors.panel.reads": "Lectures", // lang: fr-ok
+  "admin.connectors.panel.writes": "Écritures", // lang: fr-ok
+  "admin.connectors.panel.searchOf": "Chercher dans les outils de {name}", // lang: fr-ok
+  "admin.connectors.panel.search": "Chercher un outil", // lang: fr-ok
+  "admin.connectors.panel.allBornClosed": "Chaque outil est fermé, comme à sa naissance.", // lang: fr-ok
+  "admin.connectors.panel.theReads": "les lectures ({count})", // lang: fr-ok
+  "admin.connectors.panel.allowReads": "Autoriser les lectures ({count})", // lang: fr-ok
+  "admin.connectors.panel.theWrites": "les écritures ({count})", // lang: fr-ok
+  "admin.connectors.panel.writesOnApproval": "Mettre les écritures sur approbation ({count})", // lang: fr-ok
+  "admin.connectors.panel.selectedTools": "Outils sélectionnés", // lang: fr-ok
+  "admin.connectors.panel.selected": "Sélectionnés : {count}", // lang: fr-ok
+  "admin.connectors.panel.theSelected": "les outils sélectionnés ({count})", // lang: fr-ok
+  "admin.connectors.panel.allow": "Autoriser", // lang: fr-ok
+  "admin.connectors.panel.putOnApproval": "Mettre sur approbation", // lang: fr-ok
+  "admin.connectors.panel.forbid": "Interdire", // lang: fr-ok
+  "admin.connectors.panel.clear": "Effacer", // lang: fr-ok
+  "admin.connectors.panel.outpostOwnRow": "Une écriture sur un avant-poste se règle sur sa propre ligne, avec ses déclarations.", // lang: fr-ok
+  "admin.connectors.panel.bulkQuestion": "Passer {what} en {policy} ? {allows}, dans chaque projet concerné.", // lang: fr-ok
+  "admin.connectors.panel.bulkConfirm": "Passer {count} en {policy}", // lang: fr-ok
+  "admin.connectors.panel.noMatch": "Aucun outil ne correspond.", // lang: fr-ok
+  "admin.connectors.panel.select": "Sélectionner {name}", // lang: fr-ok
+  "admin.connectors.panel.customised": "personnalisé", // lang: fr-ok
+  "admin.connectors.panel.settingsOf": "Réglages de {name}", // lang: fr-ok
+  "admin.connectors.panel.hideSettings": "Masquer les réglages", // lang: fr-ok
+  "admin.connectors.panel.settings": "Réglages", // lang: fr-ok
+  "admin.connectors.panel.set": "Valider", // lang: fr-ok
+  "admin.connectors.showTools": "Afficher les outils ({count})", // lang: fr-ok
 };

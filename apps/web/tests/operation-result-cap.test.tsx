@@ -1,10 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import OrgConnectorsPage from "@/app/admin/connectors/page";
+import OrgConnectorsPage from "@/app/connectors/installed/page";
 import type { OrgConnector } from "@/lib/types";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/admin/connectors", useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/connectors/installed", useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind" }) }));
 
 const { journaux, miseAJour } = vi.hoisted(() => ({
@@ -47,6 +47,9 @@ describe("the result cap of an operation (S40-17b)", () => {
       </QueryClientProvider>,
     );
     const table = await screen.findByTestId("operations-logs");
+    for (const name of ["read_logs", "lookup"]) {
+      fireEvent.click(within(table).getByRole("button", { name: `Settings of ${name}` }));
+    }
     const stored = within(table).getByLabelText("Result cap of read_logs") as HTMLInputElement;
     expect(stored.value).toBe("262144");
     expect(submitOf(stored)).toBeDisabled();
@@ -76,6 +79,7 @@ describe("the result cap of an operation (S40-17b)", () => {
       </QueryClientProvider>,
     );
     const table = await screen.findByTestId("operations-logs");
+    fireEvent.click(within(table).getByRole("button", { name: "Settings of lookup" }));
     const field = within(table).getByLabelText("Result cap of lookup");
     for (const bad of ["512", "2048.5", "64k"]) {
       fireEvent.change(field, { target: { value: bad } });

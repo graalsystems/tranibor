@@ -1,14 +1,14 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import OrgConnectorsPage from "@/app/admin/connectors/page";
+import OrgConnectorsPage from "@/app/connectors/installed/page";
 import { deliveryRows, groupConnectors } from "@/components/org-connectors";
 import { ApiError, api } from "@/lib/api";
 import { kindLabel } from "@/lib/connector-kinds";
 import type { ConnectorDto, ConnectorType, OrgConnector } from "@/lib/types";
 
 const { params } = vi.hoisted(() => ({ params: new URLSearchParams() }));
-vi.mock("next/navigation", () => ({ usePathname: () => "/admin/connectors", useSearchParams: () => params }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/connectors/installed", useSearchParams: () => params }));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme" }) }));
 
 const { annuaire, parc, fournisseur, outil, type } = vi.hoisted(() => ({
@@ -127,8 +127,8 @@ describe("the connectors, sorted by what they are (S21-04)", () => {
     expect(screen.queryByText(/Catalogue:/)).toBeNull();
     const callout = screen.getByTestId("add-from-catalogues");
     expect(callout).toHaveTextContent("Add from the library");
-    expect(within(callout).getByRole("link", { name: "Browse MCP servers" })).toHaveAttribute("href", "/library/mcp-servers");
-    expect(within(callout).getByRole("link", { name: "Browse connector types" })).toHaveAttribute("href", "/library/connectors");
+    expect(within(callout).getByRole("link", { name: "Browse MCP servers" })).toHaveAttribute("href", "/connectors/mcp-servers");
+    expect(within(callout).getByRole("link", { name: "Browse connector types" })).toHaveAttribute("href", "/connectors/types");
     expect(screen.getByText(/Connectors this organisation has installed/)).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Project delivery tools — configured in each project" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Declare a connector" })).toBeInTheDocument();
@@ -150,7 +150,7 @@ describe("the connectors, sorted by what they are (S21-04)", () => {
   });
 
   it("a source's link marks a business system's card too (?connector=), not only an MCP server's", async () => {
-    window.history.pushState({}, "", "/admin/connectors?connector=entra-acme");
+    window.history.pushState({}, "", "/connectors/installed?connector=entra-acme");
     try {
       render(
         <QueryClientProvider client={new QueryClient()}>
@@ -162,7 +162,7 @@ describe("the connectors, sorted by what they are (S21-04)", () => {
       expect(card).toHaveAttribute("id", "connector-card-entra-acme");
       expect(screen.getByTestId("connector-parc")).not.toHaveAttribute("aria-current");
     } finally {
-      window.history.pushState({}, "", "/admin/connectors");
+      window.history.pushState({}, "", "/connectors/installed");
     }
   });
 

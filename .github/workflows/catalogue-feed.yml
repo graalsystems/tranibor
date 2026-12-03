@@ -1,0 +1,67 @@
+# The MCP catalogue's signed feed (ADR 0263). When the shipped catalogue changes on main, its bundle
+# (`mcp-catalogue.tar.gz`: `catalogue.json` and the icons) is built, signed with the project's Ed25519
+# key and published, with its `.sig`, as the assets of the rolling pre-release `catalogue-feed`. A
+# deployment that sets `TRANIBOR_MCP_CATALOGUE_FEED_URL` to the bundle's download URL serves it once it
+# verifies under the public key pinned in the code and is newer than its image's catalogue.
+#
+# The private key is the repository secret `CATALOGUE_FEED_SIGNING_KEY` (PEM, PKCS#8). Without it the
+# bundle is still built, and nothing is published: the job says so in a notice.
+# `tools/catalogues/build_feed.py sign` refuses a key whose public half is not the pinned one, so a
+# wrong secret fails here rather than in every deployment. The two assets are replaced one after the
+# other: a deployment that downloads between the two refuses that round and takes the next one.
+name: catalogue-feed (publish the signed MCP catalogue)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "packages/core/src/tranibor_core/mcp_catalogue/**"
+      - "tools/catalogues/build_feed.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: catalogue-feed
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: build, sign and publish the feed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write # the assets of the `catalogue-feed` pre-release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.12" }
+      - name: build the bundle
+        run: uv run python -m tools.catalogues.build_feed build --out dist/catalogue-feed
+      - name: sign it
+        id: sign
+        env:
+          CATALOGUE_FEED_SIGNING_KEY: ${{ secrets.CATALOGUE_FEED_SIGNING_KEY }}
+        run: |
+          if [ -z "$CATALOGUE_FEED_SIGNING_KEY" ]; then
+            echo "::notice title=catalogue feed not published::the secret CATALOGUE_FEED_SIGNING_KEY is not set; the bundle was built and nothing was published"
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          uv run python -m tools.catalogues.build_feed sign dist/catalogue-feed/mcp-catalogue.tar.gz
+          uv run python -m tools.catalogues.build_feed verify dist/catalogue-feed/mcp-catalogue.tar.gz
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+      - name: publish the assets of the `catalogue-feed` pre-release
+        if: steps.sign.outputs.signed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view catalogue-feed >/dev/null 2>&1; then
+            gh release create catalogue-feed --prerelease --latest=false --target main \
+              --title "MCP catalogue feed" \
+              --notes "The signed MCP catalogue of main, replaced on each change (ADR 0263). Not a release of Tranibor."
+          fi
+          gh release upload catalogue-feed --clobber \
+            dist/catalogue-feed/mcp-catalogue.tar.gz dist/catalogue-feed/mcp-catalogue.tar.gz.sig

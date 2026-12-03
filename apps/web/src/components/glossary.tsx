@@ -33,7 +33,7 @@ export const NOTIONS: {
   {
     cle: "connectors",
     terme: "partsA.glossary.connector.term",
-    href: "/admin/connectors",
+    href: "/connectors/installed",
     definition: "partsA.glossary.connector.definition",
   },
   {
