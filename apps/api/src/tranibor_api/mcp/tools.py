@@ -62,7 +62,7 @@ from ..services import (
 )
 from ..services.artifacts import ArtifactCorruptedError, filename_of, handed, read_content
 from ..services.decision_drafts import KINDS, DraftRefused, OwnRequest, deposit, draft_of, own_requests
-from ..services.definitions import active_policy, policy_model, work_item_workflow
+from ..services.definitions import active_policy, policy_model, work_item_workflows
 from ..services.human_assignee import assignee_of_the_request
 from ..services.organisations import organisation_by_slug
 from ..services.personal_spaces import listed
@@ -343,6 +343,8 @@ async def _describe_workflow(ctx: Context, arguments: dict[str, Any]) -> tuple[s
     )
     return text, {
         "project": _name(org, project),
+        # The project as a person knows it (S63-94): what a source line shows, never the `org:slug` key.
+        "project_name": project.name,
         "workflow": workflow.metadata.name,
         "version": workflow.metadata.version,
         "initial": workflow.initial,
@@ -398,14 +400,21 @@ def _like(needle: str) -> str:
     return f"%{escaped}%"
 
 
-async def _state_display(ctx: Context, item: WorkItem, displays: dict[str, dict[str, str]]) -> str:
-    """A state's display name in the workflow the work item was born in (each definition read once), else
-    the state as it is."""
-    cached = item.workflow_def_id or f"default:{item.project_id}"
-    if cached not in displays:
-        workflow = workflow_model(await work_item_workflow(ctx.session, item))
-        displays[cached] = {name: s.display for name, s in workflow.states.items() if s.display}
-    return displays[cached].get(item.state) or item.state
+async def _state_displays(ctx: Context, rows: list[WorkItem]) -> dict[str, str]:
+    """Each work item's state in words, as the workflow it was born in names it, else the state as it is.
+    The workflows of the whole page are read at once (`work_item_workflows`, #2285) and each distinct
+    definition is parsed once: not one read per work item."""
+    workflows = await work_item_workflows(ctx.session, rows)
+    by_definition: dict[str | None, dict[str, str]] = {}
+    shown: dict[str, str] = {}
+    for item in rows:
+        row = workflows.get(item.id)
+        key = row.id if row is not None else None
+        if key not in by_definition:
+            workflow = workflow_model(row)
+            by_definition[key] = {name: s.display for name, s in workflow.states.items() if s.display}
+        shown[item.id] = by_definition[key].get(item.state) or item.state
+    return shown
 
 
 async def _search_work_items(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
@@ -454,7 +463,7 @@ async def _search_work_items(ctx: Context, arguments: dict[str, Any]) -> tuple[s
             org_id,
         )
     found = []
-    displays: dict[str, dict[str, str]] = {}
+    displays = await _state_displays(ctx, rows)
     for item in rows:
         project = scope[item.project_id][0]
         found.append(
@@ -464,7 +473,7 @@ async def _search_work_items(ctx: Context, arguments: dict[str, Any]) -> tuple[s
                 "title": item.title,
                 "state": item.state,
                 # The state in words, as the project's workflow names it (S63-94): what a person reads.
-                "state_display": await _state_display(ctx, item, displays),
+                "state_display": displays[item.id],
                 "project": _name(scope[item.project_id][1], project),
                 "waiting_for_human": item.id in waiting,
                 # Listed, but its content is not served to this caller (ADR 0114, point B).
@@ -778,6 +787,8 @@ async def _project_overview(ctx: Context, arguments: dict[str, Any]) -> tuple[st
     }
     structured: dict[str, Any] = {
         "project": _name(org, project),
+        # The project as a person knows it (S63-94): what a source line shows, never the `org:slug` key.
+        "project_name": project.name,
         "work_items_by_state": by_state,
         "work_items_counted": sum(by_state.values()),
         "counts_truncated": truncated,
@@ -993,6 +1004,8 @@ async def _changes_of_item(
             "kind": e.kind,
             "project": _name(org, project),
             "work_item": item.tracker_key,
+            # The ticket's id (S63-94): what Ask counts in the reach of a turn that read the changes.
+            "work_item_id": item.id,
             "title": e.title,
             "detail": e.detail,
             "console_url": link,
@@ -1040,6 +1053,7 @@ async def _changes_of_projects(
                 "kind": str(wire.event_type(event.type)).removeprefix("tranibor."),
                 "project": _name(org, project),
                 "work_item": item.tracker_key if item is not None else None,
+                "work_item_id": item.id if item is not None else None,
                 "title": title,
                 "detail": detail,
                 "console_url": _url(ctx, project, f"/items/{item.id}" if item is not None else ""),

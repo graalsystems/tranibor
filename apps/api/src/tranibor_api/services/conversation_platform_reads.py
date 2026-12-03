@@ -249,15 +249,16 @@ def _list_title(
     if tool == "whats_waiting":
         return "What waits for you", f"{console}/inbox" if console else ""
     if tool == "search_work_items":
-        query = " ".join(str(arguments.get("query") or "").split())[:80]
-        title = "Tickets waiting for a person" if arguments.get("waiting_for_human") else "Tickets found"
-        return (f"{title} for “{query}”" if query else title), ""
+        # A fixed title: the source is journaled (`turn.source`) and a journal row holds labels, never the
+        # words of the person's question (ADR 0235 §5, ADR 0236 §3), which may carry an address or a secret.
+        return ("Tickets waiting for a person" if arguments.get("waiting_for_human") else "Tickets found"), ""
     if tool == "list_projects":
         return "Your projects", f"{console}/projects" if console else ""
-    if tool == "project_overview" and structured.get("project"):
-        return f"Project {structured['project']}", _path(structured)
-    if tool == "describe_workflow" and structured.get("project"):
-        return f"How {structured['project']} works", _path(structured)
+    project = structured.get("project_name") or structured.get("project")  # the slug only without a name
+    if tool == "project_overview" and project:
+        return f"Project {project}", _path(structured)
+    if tool == "describe_workflow" and project:
+        return f"How {project} works", _path(structured)
     if tool == "whats_changed":
         return f"What changed since {str(structured.get('since') or '')[:10]}".strip(), ""
     return None
