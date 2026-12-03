@@ -53,6 +53,15 @@ export const fr: Messages = {
   "ask.stopped": "Arrêté.", // lang: fr-ok
   "ask.copy": "Copier", // lang: fr-ok
   "ask.copied": "Copié", // lang: fr-ok
+  "ask.details": "Détails de cette réponse", // lang: fr-ok
+  "ask.detailsModel": "Modèle", // lang: fr-ok
+  "ask.detailsTokensIn": "Jetons en entrée", // lang: fr-ok
+  "ask.detailsTokensOut": "Jetons en sortie", // lang: fr-ok
+  "ask.detailsTools": "Outils appelés", // lang: fr-ok
+  "ask.detailsCost": "Coût", // lang: fr-ok
+  "ask.detailsDuration": "Durée", // lang: fr-ok
+  "ask.detailsSeconds": "{n} s", // lang: fr-ok
+  "ask.detailsUnknown": "inconnu", // lang: fr-ok
   "ask.fieldLabel": "Demander", // lang: fr-ok
   "ask.fieldPlaceholder": "Demander…", // lang: fr-ok
   "ask.fieldShortcut": "Ctrl K", // lang: fr-ok
