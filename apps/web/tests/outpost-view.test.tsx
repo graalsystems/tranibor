@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import OutpostPage from "@/app/admin/outposts/[slug]/page";
 import { api, ApiError } from "@/lib/api";
 import { shortDate } from "@/lib/format";
+import { OUTPOST_CHART, OUTPOST_IMAGE } from "@/lib/outpost-install";
+import { SOURCE_REPOSITORY } from "@/lib/publishing";
 import { POLICY_FILE } from "@/lib/outposts";
 import type { Outpost, OutpostCallRecord, OutpostEnrolment, OutpostEnrolmentCreated, OutpostInstance, OutpostList } from "@/lib/types";
 
@@ -437,8 +439,8 @@ describe("installing the daemon (OR-1204-19)", () => {
     const card = within(await screen.findByTestId("outpost-install"));
     expect(card.getByText(/What to download and run in your network/).closest("details")).toHaveAttribute("open");
     const artefacts = card.getByTestId("outpost-install-artefacts");
-    await waitFor(() => expect(artefacts).toHaveTextContent("ghcr.io/graalsystems/tranibor-outpost:0.30.4"));
-    expect(artefacts).toHaveTextContent("oci://ghcr.io/graalsystems/charts/tranibor-outpost");
+    await waitFor(() => expect(artefacts).toHaveTextContent(`${OUTPOST_IMAGE}:0.30.4`));
+    expect(artefacts).toHaveTextContent(OUTPOST_CHART);
     expect(artefacts).toHaveTextContent("version 0.30.4, the platform's");
     expect(card.getByText(/no standalone binary or package to download/)).toBeInTheDocument();
     const values = card.getByTestId("outpost-install-values").textContent!;
@@ -446,15 +448,15 @@ describe("installing the daemon (OR-1204-19)", () => {
     expect(values).toContain(`  door_keys: ["${KEYS[0]}", "${KEYS[1]}"]`);
     expect(values).toContain("  existingSecret: factory-floor-enrolment");
     expect(card.getByTestId("outpost-install-helm-command")).toHaveTextContent(
-      "helm install factory-floor oci://ghcr.io/graalsystems/charts/tranibor-outpost --version 0.30.4",
+      `helm install factory-floor ${OUTPOST_CHART} --version 0.30.4`,
     );
     expect(card.getByTestId("outpost-install-policy").textContent!.startsWith(`# ${POLICY_FILE}\n`)).toBe(true);
     expect(card.getByTestId("outpost-install-docker-command")).toHaveTextContent(
-      "ghcr.io/graalsystems/tranibor-outpost:0.30.4 run",
+      `${OUTPOST_IMAGE}:0.30.4 run`,
     );
     expect(card.getByTestId("outpost-install-guide")).toHaveAttribute(
       "href",
-      "https://github.com/graalsystems/tranibor/blob/v0.30.4/docs/outpost-operator.md",
+      `${SOURCE_REPOSITORY}/blob/v0.30.4/docs/outpost-operator.md`,
     );
   });
 

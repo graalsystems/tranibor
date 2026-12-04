@@ -29,7 +29,7 @@ const entry = (model_name: string, gateway: NonNullable<ModelCatalogue["entries"
   gateway,
 });
 
-// What the diametral catalogue will hold once the gateway names the provider's models.
+// What an operator's catalogue will hold once the gateway names the provider's models.
 const CATALOGUE: ModelCatalogue = {
   mode: "open",
   gateway: { type: "litellm" },
