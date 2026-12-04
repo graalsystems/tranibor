@@ -401,6 +401,7 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "assistants.connectors.secretsMany",
   "assistants.connectors.secretsOne",
   "assistants.conversations.title",
+  "assistants.list.org",
   "assistants.detail.agent",
   "assistants.detail.assertions",
   "assistants.detail.candidateEyebrow",
