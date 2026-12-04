@@ -378,7 +378,7 @@ describe("one assistant, for me", () => {
     await screen.findByText("Prefers Reuters");
     tab("Sources");
     expect(await screen.findByText("Market news the assistant may read.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "news-feed" })).toHaveAttribute("href", "/connectors/installed?connector=news-feed");
+    expect(screen.getByRole("link", { name: "news-feed" })).toHaveAttribute("href", "/connectors/installed/news-feed");
     // Without the right to read the connectors, the name and no link.
     expect(screen.getByText("markets")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "markets" })).not.toBeInTheDocument();

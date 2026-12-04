@@ -85,7 +85,14 @@ export function deliveryRows(
 }
 
 /** Each project's delivery tools, read-only: they are set in the project's settings. */
-export function DeliveryTools({ org }: { org: string }) {
+export function DeliveryTools({
+  org,
+  framed = true,
+}: {
+  org: string;
+  /** In a card of its own, or bare inside a section that already says what it is. */
+  framed?: boolean;
+}) {
   const { t } = useMessages();
   const projects = useQuery({
     queryKey: ["projects", org],
@@ -100,8 +107,7 @@ export function DeliveryTools({ org }: { org: string }) {
     })),
   });
   const rows = deliveryRows(list, lectures, t);
-  return (
-    <Card title={t("partsB.orgConnectors.title")}>
+  const body = (
       <div className="space-y-3 text-sm" id="delivery">
         <p className="max-w-3xl text-ink-muted">
           {t("partsB.orgConnectors.lead")}
@@ -197,6 +203,10 @@ export function DeliveryTools({ org }: { org: string }) {
           </p>
         )}
       </div>
-    </Card>
+  );
+  return framed ? (
+    <Card title={t("partsB.orgConnectors.title")}>{body}</Card>
+  ) : (
+    body
   );
 }

@@ -248,7 +248,7 @@ describe("the Models page", () => {
     expect(await screen.findByTestId("gateway-owner")).toHaveTextContent("the deployment's litellm gateway");
     expect(screen.getByRole("link", { name: "Connect your organisation's gateway" })).toHaveAttribute(
       "href",
-      "/connectors/installed?type=gateway/litellm#declare",
+      "/connectors/installed/new?type=gateway/litellm#declare",
     );
   });
 

@@ -42,6 +42,7 @@ import type {
 import { GROUP_HUES } from "@/components/shell/navigation";
 import type { Translate } from "./registry";
 import { inheritsMemory, missingComponents, toolSources } from "./spec-summary";
+import { orgConnectorHref } from "@/lib/connector-link";
 
 /**
  * The components of the current version in one card on the Overview tab (S60-07, ADR 0127; redone after the
@@ -455,7 +456,7 @@ function ToolsSection({ spec }: { spec: AgentSpec }) {
                   <span className="font-mono">{server.profile}</span>
                 ) : (
                   <ToolLink
-                    href={`/connectors/installed?connector=${encodeURIComponent(server.connector)}`}
+                    href={orgConnectorHref(server.connector)}
                     testid={`composition-mcp-${server.connector}`}
                   >
                     {server.connector}
