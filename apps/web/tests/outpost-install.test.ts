@@ -29,23 +29,23 @@ import { SOURCE_REPOSITORY } from "@/lib/publishing";
 const FIXTURES = path.join(__dirname, "fixtures", "outpost-install");
 const read = (name: string) => readFileSync(path.join(FIXTURES, name), "utf-8");
 // The public example key of the platform's contracts (`outpost-policy.example.yaml`), not a door's.
-const KEY = "3k9fZti-P3Z9Du9RmNmJm-pNxgUQSHfGN_bx7DmXwNw";
+const EXAMPLE_DOOR = "3k9fZti-P3Z9Du9RmNmJm-pNxgUQSHfGN_bx7DmXwNw";
 const ORIGIN = "https://outposts.example.com";
 
 describe("installing an outpost's daemon (OR-1204-19)", () => {
   it("builds the chart's values the chart renders and the daemon loads", () => {
-    expect(helmValues("perso", ORIGIN, [KEY])).toBe(read("values.yaml"));
+    expect(helmValues("perso", ORIGIN, [EXAMPLE_DOOR])).toBe(read("values.yaml"));
   });
 
   it("builds the policy file the daemon loads", () => {
-    expect(starterPolicy(ORIGIN, [KEY])).toBe(read("policy.yaml"));
+    expect(starterPolicy(ORIGIN, [EXAMPLE_DOOR])).toBe(read("policy.yaml"));
   });
 
   it("points at the daemon's own policy path, not a name it never reads", () => {
     // The JSON's path is held to the daemon's default by the Python test; the page reads no other.
     expect(POLICY_FILE).toBe(OUTPOST_INSTALL.policy_file);
     expect(POLICY_FILE).not.toBe("/etc/tranibor-outpost/policy.yaml");
-    expect(starterPolicy(ORIGIN, [KEY]).startsWith(`# ${POLICY_FILE}\n`)).toBe(true);
+    expect(starterPolicy(ORIGIN, [EXAMPLE_DOOR]).startsWith(`# ${POLICY_FILE}\n`)).toBe(true);
   });
 
   it("names a release only when the platform runs one", () => {
@@ -83,6 +83,6 @@ describe("installing an outpost's daemon (OR-1204-19)", () => {
   });
 
   it("writes a comment, never a value, where the deployment declares no door", () => {
-    expect(helmValues("perso", null, [KEY])).toContain("  # control_plane: this deployment declares no origin");
+    expect(helmValues("perso", null, [EXAMPLE_DOOR])).toContain("  # control_plane: this deployment declares no origin");
   });
 });
