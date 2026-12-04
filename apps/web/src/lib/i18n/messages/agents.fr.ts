@@ -1351,4 +1351,24 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.page.import": "Importer", // lang: fr-ok
   "agents.builder.effort": "Effort de raisonnement", // lang: fr-ok
   "agents.builder.effortHint": "L'intensité de la réflexion du modèle : plus d'effort est plus lent et plus cher. Une étape de workflow peut demander le sien.", // lang: fr-ok
+  "agents.facts.label": "À propos de cet agent", // lang: fr-ok
+  "agents.facts.kind": "Type", // lang: fr-ok
+  "agents.facts.kindInternal": "S'exécute dans la plateforme à partir de ses propres versions. Fixé à la création de l'agent ; il ne change pas.", // lang: fr-ok
+  "agents.facts.kindExternal": "Un client MCP hors de la plateforme agit en tant que cet agent avec un jeton rattaché. Fixé à la création de l'agent ; il ne change pas.", // lang: fr-ok
+  "agents.facts.kindRemote": "Joint en A2A à une autre adresse ; la plateforme épingle sa carte. Fixé à la création de l'agent ; il ne change pas.", // lang: fr-ok
+  "agents.facts.scope": "Portée", // lang: fr-ok
+  "agents.facts.scopeChange": "Se change dans la carte Portée de l'onglet Vue d'ensemble.", // lang: fr-ok
+  "agents.facts.scopeFork": "Elle ne se déplace pas : dupliquez l'agent pour modifier votre propre copie.", // lang: fr-ok
+  "agents.facts.scopeLocked": "Seuls ses gestionnaires le déplacent vers une autre portée.", // lang: fr-ok
+  "agents.facts.status": "État", // lang: fr-ok
+  "agents.facts.statusHint": "S'il peut s'exécuter maintenant. Suspendre, Réactiver, Révoquer et Arrêter sont en haut à droite de cette page.", // lang: fr-ok
+  "agents.facts.lifecycle": "Cycle de vie", // lang: fr-ok
+  "agents.facts.lifecycleHint": "Où il en est de sa vie (brouillon, actif, déprécié, retiré) : se change dans l'onglet Cycle de vie.", // lang: fr-ok
+  "agents.facts.version": "Diffusion", // lang: fr-ok
+  "agents.facts.productionHint": "La production exécute la version {version} (la plus récente est la v{latest}). Promouvoir une autre version la déplace, dans l'onglet Cycle de vie.", // lang: fr-ok
+  "agents.facts.testing": "Test", // lang: fr-ok
+  "agents.facts.testingHint": "Une version candidate essayée sur une part du travail avant la production : lancée, promue ou retirée dans l'onglet Cycle de vie.", // lang: fr-ok
+  "agents.facts.release": "Approbation", // lang: fr-ok
+  "agents.facts.pendingHint": "Une mise en production attend ses approbateurs : voir l'onglet Cycle de vie.", // lang: fr-ok
+  "agents.agentPage.actions": "Actions sur l'agent", // lang: fr-ok
 };
