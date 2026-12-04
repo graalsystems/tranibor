@@ -62,7 +62,7 @@ export function Popover({
           tabIndex={-1}
           className={`raised absolute right-0 top-full z-40 mt-1 min-w-48 rounded border border-line p-3 text-ink shadow-lg focus:outline-none ${className ?? ""}`}
         >
-          {typeof children === "function" ? children(() => setOpen(false)) : children}
+          {typeof children === "function" ? children(close) : children}
         </div>
       )}
     </span>
