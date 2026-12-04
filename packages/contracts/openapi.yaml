@@ -3847,9 +3847,11 @@ paths:
         platform reads the numeric user id from the forge's public profile, under the organisation's egress
         allowlist) or by numeric `external_id`. Stored and shown NOT verified, and it replaces the member's link
         on that instance. A link the member proved for the same account stays verified. 409 when the account is
-        linked to another member; 422 for a login in place of an id, a login the forge does not know, a forge the
-        egress allowlist keeps closed, a Forgejo account without `base_url`, or a non-https instance; 502 when
-        the forge does not answer the read.
+        linked to another member, or `egress_required` (with its verdicts) when a declaration by login needs the
+        forge API's host and the organisation's egress allowlist does not open it (`allow_egress` opens it);
+        422 for a login in place of an id, a login the forge does not know, a forge the platform's network keeps
+        closed, a Forgejo account without `base_url`, or a non-https instance; 502 when the forge does not
+        answer the read.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/LinkedAccountDeclare" } } }
@@ -8150,6 +8152,11 @@ components:
         org: { type: string }
         project_slug: { type: [string, "null"] }
         role: { $ref: "#/components/schemas/Role" }
+        display_name: { type: [string, "null"], description: "the person's display name, on the members' list (OR-1204-14)" }
+        given_name: { type: [string, "null"], description: "the identity provider's `given_name` claim at the last sign-in (ADR 0162)" }
+        family_name: { type: [string, "null"], description: "the identity provider's `family_name` claim at the last sign-in (ADR 0162)" }
+        last_login_at: { type: [string, "null"], format: date-time, description: "the last sign-in; only for a caller who manages the organisation's members, else null" }
+        active: { type: [boolean, "null"], description: "the person signed in at least once (`false`: an invitation not used yet); only for a caller who manages the organisation's members, else null" }
     LinkedAccount:
       type: object
       description: >-
@@ -8179,6 +8186,7 @@ components:
         base_url: { type: [string, "null"], maxLength: 255, description: "the instance; by default https://github.com or https://gitlab.com, required for Forgejo" }
         external_id: { type: [string, "null"], pattern: "^[0-9]{1,20}$", description: "the forge's numeric user id, never a login; absent, read from the forge's public profile of `login`" }
         login: { type: string, minLength: 1, maxLength: 255, description: "display only, never matched; without `external_id`, the account the forge is asked for" }
+        allow_egress: { type: boolean, default: false, description: "open the forge API's host in the organisation's egress allowlist in the same call (S39-22, OR-1204-17); needs `tools:grant`. Without it a host not open yet is a 409 `egress_required`" }
     ForgeInstance:
       type: object
       description: A forge instance the caller can link an account on.
