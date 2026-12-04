@@ -131,18 +131,26 @@ export function AccountMenu({
           type="button"
           aria-expanded={open}
           aria-controls={panelId}
-          aria-label={t("shell.account.label", { name })}
+          // The name says what the block shows, in its order, then what it opens (WCAG 2.5.3, label in
+          // name): "Account of Ada" over "Ada / Acme" left the organisation out, and axe refused it on
+          // every page. It differs from the header's "Account of …", so each button has its own name.
+          aria-label={
+            organisation
+              ? t("shell.account.blockLabel", { name, organisation })
+              : t("shell.account.blockLabelAlone", { name })
+          }
           title={me.email}
           onClick={() => setOpen((value) => !value)}
           data-sidebar-person
           className="flex w-full items-center gap-2.5 rounded px-1 py-1 text-left hover:bg-surface-muted aria-expanded:bg-surface-muted pointer-coarse:min-h-11 rail:justify-center rail:px-0"
         >
+          {/* The initial is drawn, not written (`::before`): as a text node it is visible text glued to the
+              name ("AAda"), and a name that does not hold the visible text fails WCAG 2.5.3. */}
           <span
             aria-hidden
-            className="grid size-7 shrink-0 place-items-center rounded-pill border border-line bg-surface-muted text-xs font-semibold text-ink"
-          >
-            {name.charAt(0).toUpperCase()}
-          </span>
+            data-initial={name.charAt(0).toUpperCase()}
+            className="grid size-7 shrink-0 place-items-center rounded-pill border border-line bg-surface-muted text-xs font-semibold text-ink before:content-[attr(data-initial)]"
+          />
           <span className="min-w-0 flex-1 leading-tight rail:sr-only">
             <span
               data-verbatim
@@ -150,6 +158,8 @@ export function AccountMenu({
             >
               {name}
             </span>
+            {/* Two blocks read as two words, not "AdaAcme". */}
+            {organisation && " "}
             {organisation && (
               <span
                 data-verbatim
