@@ -39,7 +39,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
 });
 
 const deploy = {
-  name: "diametral-deploy",
+  name: "deploy-hub",
   kind: "mcp",
   type: "mcp",
   config: { url: "https://deploy-mcp.example/mcp" },
@@ -127,7 +127,7 @@ describe("the installed connectors' table", () => {
     expect(headers).toEqual(
       expect.arrayContaining(["Name", "Description", "Kind", "Version", "Tools", "Sign-in", "Available to", "Installed"]),
     );
-    const row = within(rowOf("diametral-deploy"));
+    const row = within(rowOf("deploy-hub"));
     expect(row.getByText(deploy.description!)).toBeInTheDocument();
     expect(row.getByText("1.4.0")).toBeInTheDocument();
     expect(row.getByText("8")).toBeInTheDocument();
@@ -149,7 +149,7 @@ describe("the installed connectors' table", () => {
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: "Tools" }));
     const names = screen.getAllByRole("link").filter((a) => a.closest("tbody")).map((a) => a.textContent);
-    expect(names).toEqual(["diametral-deploy", "backup-velero", "ada"]);
+    expect(names).toEqual(["deploy-hub", "backup-velero", "ada"]);
   });
 
   it("uninstalls the ticked connectors once confirmed, and never a plugin's server", async () => {
@@ -161,14 +161,14 @@ describe("the installed connectors' table", () => {
     expect(uninstall).toBeDisabled();
     fireEvent.click(within(rowOf("backup-velero")).getByRole("checkbox"));
     fireEvent.click(within(rowOf("ada")).getByRole("checkbox"));
-    fireEvent.click(within(rowOf("diametral-deploy")).getByRole("checkbox"));
+    fireEvent.click(within(rowOf("deploy-hub")).getByRole("checkbox"));
     fireEvent.click(uninstall);
     const confirmation = await screen.findByTestId("confirmation");
     expect(confirmation).toHaveTextContent("Uninstall these 2 connectors");
     expect(api.deleteOrgConnector).not.toHaveBeenCalled();
     fireEvent.click(within(confirmation).getByRole("button", { name: "Uninstall" }));
     await waitFor(() => expect(api.deleteOrgConnector).toHaveBeenCalledTimes(2));
-    expect(vi.mocked(api.deleteOrgConnector).mock.calls.map(([, name]) => name).sort()).toEqual(["ada", "diametral-deploy"]);
+    expect(vi.mocked(api.deleteOrgConnector).mock.calls.map(([, name]) => name).sort()).toEqual(["ada", "deploy-hub"]);
   });
 
   it("asks the ticked servers for their tools again and says what each found", async () => {
@@ -188,7 +188,7 @@ describe("the installed connectors' table", () => {
 
 describe("an installed connector's page", () => {
   it("says what it is, its version, URL, sign-in, reach and who installed it", async () => {
-    showConnector("diametral-deploy");
+    showConnector("deploy-hub");
     expect(await screen.findByTestId("connector-description")).toHaveTextContent(deploy.description!);
     expect(screen.getByTestId("connector-version")).toHaveTextContent("1.4.0");
     expect(screen.getByTestId("connector-url")).toHaveTextContent("https://deploy-mcp.example/mcp");
@@ -218,11 +218,11 @@ describe("an installed connector's page", () => {
   });
 
   it("clears the organisation's description to give the plugin's or the server's back", async () => {
-    showConnector("diametral-deploy");
+    showConnector("deploy-hub");
     fireEvent.click(await screen.findByRole("button", { name: "Edit description" }));
     fireEvent.click(screen.getByRole("button", { name: "Clear it" }));
     await waitFor(() =>
-      expect(api.updateOrgConnector).toHaveBeenCalledWith("acme", "diametral-deploy", { description: "" }),
+      expect(api.updateOrgConnector).toHaveBeenCalledWith("acme", "deploy-hub", { description: "" }),
     );
   });
 
@@ -238,11 +238,11 @@ describe("an installed connector's page", () => {
   });
 
   it("uninstalls after a confirmation and goes back to the list", async () => {
-    showConnector("diametral-deploy");
+    showConnector("deploy-hub");
     fireEvent.click(await screen.findByRole("button", { name: "Uninstall" }));
     expect(api.deleteOrgConnector).not.toHaveBeenCalled();
     fireEvent.click(within(screen.getByTestId("confirmation")).getByRole("button", { name: "Uninstall" }));
-    await waitFor(() => expect(api.deleteOrgConnector).toHaveBeenCalledWith("acme", "diametral-deploy"));
+    await waitFor(() => expect(api.deleteOrgConnector).toHaveBeenCalledWith("acme", "deploy-hub"));
     await waitFor(() => expect(push).toHaveBeenCalledWith("/connectors/installed"));
   });
 

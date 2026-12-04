@@ -157,6 +157,7 @@ DERIVED: tuple[str, ...] = (
     "docs/deployment.md",
     "docs/development.md",
     "docs/getting-started.md",
+    "docs/outposts.md",
     "docs/integrations.md",
     # A measured result names the repository and the images it was measured on.
     "docs/load-testing.md",

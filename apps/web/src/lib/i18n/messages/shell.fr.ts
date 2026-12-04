@@ -548,4 +548,33 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.nav.connectors": "Connecteurs", // lang: fr-ok
   "shell.connectors.tabs": "Connecteurs", // lang: fr-ok
   "shell.connectors.installed": "Installés", // lang: fr-ok
+  "shell.search.close": "Fermer la recherche", // lang: fr-ok
+  "shell.search.title": "Recherche", // lang: fr-ok
+  "shell.search.label": "Rechercher ou demander", // lang: fr-ok
+  "shell.search.placeholder": "Rechercher des projets, tickets, agents, pages… ou poser une question", // lang: fr-ok
+  "shell.search.hint": "Tapez pour chercher tout ce que vous pouvez ouvrir. Entrée ouvre, Ctrl+Entrée demande à l'assistant.", // lang: fr-ok
+  "shell.search.results": "Résultats", // lang: fr-ok
+  "shell.search.pages": "Pages", // lang: fr-ok
+  "shell.search.ask": "Demander à l'assistant : « {question} »", // lang: fr-ok
+  "shell.search.askGroup": "Demander à l'assistant", // lang: fr-ok
+  "shell.search.askShortcut": "Ctrl Entrée", // lang: fr-ok
+  "shell.search.asking": "Ouverture…", // lang: fr-ok
+  "shell.search.askFailed": "La discussion n'a pas pu être ouverte.", // lang: fr-ok
+  "shell.search.searching": "Recherche…", // lang: fr-ok
+  "shell.search.nothing": "Aucun résultat. Vous pouvez toujours demander à l'assistant.", // lang: fr-ok
+  "shell.search.failed": "La recherche a échoué : les pages ci-dessus restent proposées.", // lang: fr-ok
+  "shell.search.more": "D'autres résultats existent : précisez les mots.", // lang: fr-ok
+  "shell.search.keysMove": "↑ ↓ pour se déplacer", // lang: fr-ok
+  "shell.search.keysOpen": "Entrée pour ouvrir", // lang: fr-ok
+  "shell.search.keysAsk": "Ctrl+Entrée pour demander", // lang: fr-ok
+  "shell.search.keysClose": "Échap pour fermer", // lang: fr-ok
+  "shell.search.kindProject": "Projets", // lang: fr-ok
+  "shell.search.kindWorkItem": "Tickets", // lang: fr-ok
+  "shell.search.kindAgent": "Agents", // lang: fr-ok
+  "shell.search.kindAssistant": "Assistants", // lang: fr-ok
+  "shell.search.kindWorkflow": "Workflows", // lang: fr-ok
+  "shell.search.kindSkill": "Compétences", // lang: fr-ok
+  "shell.search.kindKnowledgeBase": "Bases de connaissances", // lang: fr-ok
+  "shell.search.kindConnector": "Connecteurs et serveurs MCP", // lang: fr-ok
+  "shell.search.kindMember": "Membres", // lang: fr-ok
 };

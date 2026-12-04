@@ -96,6 +96,7 @@ import type {
   WorkItemDto,
   WorkItemPage,
 } from "@/lib/types";
+import type { SearchGroup, SearchHit, SearchResults } from "@tranibor/contracts/api";
 import { normalizeSpec } from "@/lib/agent-diff";
 import { ApiError } from "@/lib/api";
 import type {
@@ -3699,6 +3700,26 @@ function agentAccessFixture(agent: string, project: string): AgentAccess {
   };
 }
 
+/** What the demo's search finds: its projects, agents, skills, knowledge bases and connectors. */
+function mockSearch(q: string, limit: number): SearchResults {
+  const needle = q.trim().toLowerCase();
+  const hits = (kind: SearchHit["kind"], found: Omit<SearchHit, "kind">[]): SearchGroup[] => {
+    const kept = found.filter((h) => `${h.key} ${h.title} ${h.detail ?? ""}`.toLowerCase().includes(needle));
+    return kept.length ? [{ kind, items: kept.slice(0, limit).map((h) => ({ kind, ...h })), more: kept.length > limit }] : [];
+  };
+  if (!needle) return { q, groups: [] };
+  return {
+    q,
+    groups: [
+      ...hits("project", projects.items.map((p) => ({ key: p.slug, title: p.name, detail: p.slug }))),
+      ...hits("agent", agents.map((a) => ({ key: a.slug, title: a.display_name, detail: a.description ?? null }))),
+      ...hits("skill", skills.map((k) => ({ key: k.slug, title: k.slug, detail: k.description ?? null }))),
+      ...hits("knowledge_base", knowledgeBases.map((b) => ({ key: b.slug, title: b.name, detail: b.description ?? null }))),
+      ...hits("connector", orgConnectors.map((c) => ({ key: c.name, title: c.name, detail: `${c.kind} · ${c.type}` }))),
+    ],
+  };
+}
+
 export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<T> {
   const method = (init.method ?? "GET").toUpperCase();
   await new Promise((resolve) => setTimeout(resolve, 40));
@@ -4819,6 +4840,11 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   if (installedVersion && catalogueSkills.has(installedVersion[1]!)) return catalogueSkills.get(installedVersion[1]!)!.version as T;
   const installedSkill = /^\/orgs\/[^/]+\/skills\/([^/]+)$/.exec(route ?? "");
   if (installedSkill && catalogueSkills.has(installedSkill[1]!)) return catalogueSkills.get(installedSkill[1]!)!.skill as T;
+  // The console's search (OR-1204-23, ADR 0266): the demo's own fixtures, grouped by kind like the API.
+  if (method === "GET" && /^\/orgs\/[^/]+\/search$/.test(route ?? "")) {
+    const search = new URLSearchParams(path.split("?")[1] ?? "");
+    return mockSearch(search.get("q") ?? "", Number(search.get("limit") ?? 5)) as T;
+  }
   // The skill library and the knowledge bases, paged by slug like the server (ADR 0206).
   if (method === "GET" && /^\/orgs\/[^/]+\/skills$/.test(route ?? "")) {
     const search = new URLSearchParams(path.split("?")[1] ?? "");
