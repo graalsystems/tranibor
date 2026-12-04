@@ -3732,6 +3732,27 @@ paths:
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/NetworkActivity" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
+  /orgs/{org}/search:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    get:
+      tags: [ui]
+      operationId: searchOrganisation
+      summary: The console's search box, every kind in one request (OR-1204-23, ADR 0266)
+      description: >-
+        What the caller may read in the organisation whose names contain `q` (case ignored): projects, work items,
+        agents, assistants, workflows, skills, knowledge bases, connectors and members, grouped by kind in that
+        order. Each kind is read under the rule of its own list route (`listProjects`, `listWorkItems` of the
+        projects the caller reads, `listAgents`, `listMyAssistants`, `listWorkflows`, `listSkills`,
+        `listKnowledgeBases`, `listOrgConnectors`, `listMembers` organisation-wide): a kind the caller may not read
+        is absent, an empty kind too. Each group holds at most `limit` items and `more` says others match. A
+        stranger to the organisation gets 403 before the lookup.
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 200 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 20, default: 5 } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/SearchResults" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /orgs/{org}/members:
     parameters: [{ $ref: "#/components/parameters/Org" }]
     get:
@@ -13709,6 +13730,34 @@ components:
         operations: { type: array, items: { $ref: "#/components/schemas/AssistantNeedOperation" } }
         connector: { oneOf: [{ $ref: "#/components/schemas/AssistantNeedConnector" }, { type: "null" }], description: "the connector the installation bound the need to; null while unbound or outside an installation" }
         bound: { type: [boolean, "null"], description: "whether the installation bound it; null outside an installation" }
+    SearchKind:
+      type: string
+      enum: [project, work_item, agent, assistant, workflow, skill, knowledge_base, connector, member]
+      description: A kind the organisation's search reads (ADR 0266), in the order the console shows them.
+    SearchHit:
+      type: object
+      required: [kind, key, title]
+      description: One item found, enough to name it and open its page.
+      properties:
+        kind: { $ref: "#/components/schemas/SearchKind" }
+        key: { type: string, description: "what the item's page is addressed by: a slug, a name, an id (a work item, a member's user id)" }
+        title: { type: string }
+        detail: { type: [string, "null"], description: "a second line: a work item's key and state, a description, a member's e-mail" }
+        project: { type: [string, "null"], description: "the project the item lives in (a work item, a workflow)" }
+    SearchGroup:
+      type: object
+      required: [kind, items]
+      properties:
+        kind: { $ref: "#/components/schemas/SearchKind" }
+        items: { type: array, items: { $ref: "#/components/schemas/SearchHit" } }
+        more: { type: boolean, default: false, description: "more items of this kind match than the limit let through" }
+    SearchResults:
+      type: object
+      required: [q]
+      description: The kinds the caller may read that match `q`, each cut to the limit (ADR 0266).
+      properties:
+        q: { type: string }
+        groups: { type: array, items: { $ref: "#/components/schemas/SearchGroup" } }
     AssistantNeedOperation:
       type: object
       required: [name, access]
