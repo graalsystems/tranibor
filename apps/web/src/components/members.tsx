@@ -45,6 +45,13 @@ export interface Person {
   email: string;
   orgRole: Role | null;
   projects: { slug: string; role: Role }[];
+  /** As the identity provider last said (OR-1204-14); absent before the first sign-in. */
+  givenName?: string | null;
+  familyName?: string | null;
+  displayName?: string | null;
+  /** For an administrator only: the last sign-in, and whether the person ever signed in. */
+  lastLoginAt?: string | null;
+  active?: boolean | null;
 }
 
 /** The organisation's memberships, one row per person (S30-06): a person appears once. */
@@ -57,6 +64,11 @@ export function peopleOf(memberships: Membership[]): Person[] {
       email: m.email ?? key,
       orgRole: null,
       projects: [],
+      givenName: m.given_name ?? null,
+      familyName: m.family_name ?? null,
+      displayName: m.display_name ?? null,
+      lastLoginAt: m.last_login_at ?? null,
+      active: m.active ?? null,
     };
     if (m.project_slug)
       person.projects.push({ slug: m.project_slug, role: neutralRole(m.role) });

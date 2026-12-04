@@ -214,6 +214,16 @@ export type Membership = {
   org: string;
   project_slug?: string | null;
   role: Role;
+  /** the person's display name, on the members' list (OR-1204-14) */
+  display_name?: string | null;
+  /** the identity provider's `given_name` claim at the last sign-in (ADR 0162) */
+  given_name?: string | null;
+  /** the identity provider's `family_name` claim at the last sign-in (ADR 0162) */
+  family_name?: string | null;
+  /** the last sign-in; only for a caller who manages the organisation's members, else null */
+  last_login_at?: string | null;
+  /** the person signed in at least once (`false`: an invitation not used yet); only for a caller who manages the organisation's members, else null */
+  active?: boolean | null;
 };
 
 /** A member's account on a code forge (ADR 0161): one per member and instance (`provider`, `base_url`), one member per account on an instance. Only `external_id` is ever matched; the rest is shown. */
@@ -247,6 +257,8 @@ export type LinkedAccountDeclare = {
   external_id?: string | null;
   /** display only, never matched; without `external_id`, the account the forge is asked for */
   login: string;
+  /** open the forge API's host in the organisation's egress allowlist in the same call (S39-22, OR-1204-17); needs `tools:grant`. Without it a host not open yet is a 409 `egress_required` */
+  allow_egress?: boolean;
 };
 
 /** A forge instance the caller can link an account on. */
@@ -722,7 +734,23 @@ export type OrgConnector = {
   enabled_projects?: Array<string>;
   /** the plugin server this connector runs (ADR 0096): its configuration is the server's `config_schema` and `secret_fields`, not the `mcp` type's; null for any other connector (contract-change S43-08) */
   server?: OrgConnectorServer | null;
+  /** what it is for, in one sentence: the organisation's own (`PATCH`), else its plugin's manifest's, else what its MCP server said of itself at its last discovery (contract-change OR-1204-22) */
+  description?: string | null;
+  /** where `description` comes from; null when there is none */
+  description_source?: "organisation" | "plugin" | "server" | null;
+  /** when it was declared or installed; `created_by` says by whom */
+  created_at?: string | null;
+  /** its operations (an MCP server's tools), counted even when `summary` leaves them out */
+  operation_count?: number;
+  /** the version its server announced (`serverInfo.version`) at its last discovery, else its plugin's version */
+  version?: string | null;
+  /** the address the platform calls it at (an MCP server's endpoint, a plugin server's Service), when it has one */
+  url?: string | null;
+  auth_mode?: ConnectorAuthMode;
 };
+
+/** How the platform signs in to a connector, read from its declaration (OR-1204-22): `none`; a `token` it holds (a Bearer or a named header); `basic`; `oauth_client_credentials`, a short-lived token it fetches as a service; `oauth_per_person`, each person's own sign-in (ADR 0261); `identity_exchange`, each person's identity exchanged at the identity provider (ADR 0135); `gateway`, the organisation's MCP gateway holds the credential (ADR 0105); `outpost`, the outpost does (ADR 0149); `platform`, a plugin's server the platform runs and signs in to itself (ADR 0096). */
+export type ConnectorAuthMode = "none" | "token" | "basic" | "oauth_client_credentials" | "oauth_per_person" | "identity_exchange" | "gateway" | "outpost" | "platform";
 
 /** What the console needs to configure a plugin's server, read from its declaration (ADR 0096). */
 export type OrgConnectorServer = {
@@ -1068,6 +1096,8 @@ export type OrgConnectorCreate = {
     [key: string]: string;
   };
   availability?: ConnectorAvailability;
+  /** what it is for, in one sentence (OR-1204-22) */
+  description?: string | null;
   /** open the hosts this needs in the organisation's egress allowlist, in the same call (S39-22); needs `tools:grant`. Without it a missing host is a 409 `egress_required` */
   allow_egress?: boolean;
 };
@@ -1085,6 +1115,8 @@ export type OrgConnectorUpdate = {
   } | null;
   /** the organisation's administrator only; switching to selected_projects turns it on for no project (ADR 0074) */
   availability?: ConnectorAvailability | null;
+  /** what it is for, in one sentence (OR-1204-22); an empty text clears it, and the plugin's or the server's description shows again. Alone, it changes nothing else: the configuration, the secrets and the state stay */
+  description?: string | null;
   /** open the hosts this needs in the organisation's egress allowlist, in the same call (S39-22); needs `tools:grant`. Without it a missing host is a 409 `egress_required` */
   allow_egress?: boolean;
 };
@@ -5020,6 +5052,8 @@ export type ModelProviderConflict = {
 export type GatewayModel = {
   model_name: string;
   litellm_model: string;
+  /** the provider's model behind litellm_model when the gateway's operator names it (model_info.provider_model); empty when it does not */
+  provider_model?: string;
   provider?: string;
   input_cost_per_1k?: number | null;
   output_cost_per_1k?: number | null;
@@ -5067,6 +5101,8 @@ export type EffectiveCacheMultipliers = {
 export type ModelGatewayFacts = {
   provider?: string;
   upstream_model?: string;
+  /** the provider's model behind upstream_model when the gateway's operator names it in the deployment's model_info.provider_model (e.g. anthropic/claude-sonnet-5-5); empty when it does not, and upstream_model may then be an alias at another gateway */
+  provider_model?: string;
   input_cost_per_1k?: number | null;
   output_cost_per_1k?: number | null;
   input_audio_cost_per_1k?: number | null;
@@ -5858,6 +5894,34 @@ export type AssistantNeed = {
   connector?: AssistantNeedConnector | null;
   /** whether the installation bound it; null outside an installation */
   bound?: boolean | null;
+};
+
+/** A kind the organisation's search reads (ADR 0266), in the order the console shows them. */
+export type SearchKind = "project" | "work_item" | "agent" | "assistant" | "workflow" | "skill" | "knowledge_base" | "connector" | "member";
+
+/** One item found, enough to name it and open its page. */
+export type SearchHit = {
+  kind: SearchKind;
+  /** what the item's page is addressed by: a slug, a name, an id (a work item, a member's user id) */
+  key: string;
+  title: string;
+  /** a second line: a work item's key and state, a description, a member's e-mail */
+  detail?: string | null;
+  /** the project the item lives in (a work item, a workflow) */
+  project?: string | null;
+};
+
+export type SearchGroup = {
+  kind: SearchKind;
+  items: Array<SearchHit>;
+  /** more items of this kind match than the limit let through */
+  more?: boolean;
+};
+
+/** The kinds the caller may read that match `q`, each cut to the limit (ADR 0266). */
+export type SearchResults = {
+  q: string;
+  groups?: Array<SearchGroup>;
 };
 
 export type AssistantNeedOperation = {
@@ -6981,6 +7045,13 @@ export type EgressRuleCreate = {
   used_by?: Array<"api" | "workers" | "runners">;
   reason?: string;
   origin?: string;
+};
+
+/** What changes on an allowed rule; an absent field keeps its value. */
+export type EgressRuleUpdate = {
+  ports?: Array<number> | null;
+  used_by?: Array<"api" | "workers" | "runners"> | null;
+  reason?: string | null;
 };
 
 export type EgressRequestCreate = EgressRuleCreate;
@@ -8349,6 +8420,7 @@ export interface Operations {
   searchGlobalMemory: { method: "GET"; path: "/orgs/{org}/memories/{slug}/search"; body: never; response: Array<Memory> };
   searchKnowledgeBase: { method: "POST"; path: "/orgs/{org}/knowledge/{slug}/search"; body: KnowledgeSearchRequest; response: KnowledgeSearchResult };
   searchMemory: { method: "GET"; path: "/projects/{id}/memory/search"; body: never; response: Array<Memory> };
+  searchOrganisation: { method: "GET"; path: "/orgs/{org}/search"; body: never; response: SearchResults };
   searchRunKnowledge: { method: "POST"; path: "/internal/runs/{id}/knowledge/search"; body: KnowledgeSearchRequest; response: KnowledgeSearchResult };
   searchRunMemory: { method: "POST"; path: "/internal/runs/{id}/memory/search"; body: RunMemorySearch; response: Array<RunMemoryHit> };
   sendMyConversationMessage: { method: "POST"; path: "/me/conversations/{conversation_id}/messages"; body: ConversationMessageCreate; response: AgentResponse };
@@ -8424,6 +8496,7 @@ export interface Operations {
   updateMyConversation: { method: "PATCH"; path: "/me/conversations/{conversation_id}"; body: ConversationUpdate; response: Conversation };
   updateOrg: { method: "PATCH"; path: "/orgs/{org}"; body: OrgUpdate; response: Org };
   updateOrgConnector: { method: "PATCH"; path: "/orgs/{org}/connectors/{name}"; body: OrgConnectorUpdate; response: OrgConnector };
+  updateOrgEgressRule: { method: "PATCH"; path: "/orgs/{org}/egress/rules/{rule_id}"; body: EgressRuleUpdate; response: EgressRule };
   updateOrgGroup: { method: "PATCH"; path: "/orgs/{org}/groups/{slug}"; body: OrgGroupUpdate; response: OrgGroup };
   updateOrgModelProvider: { method: "PATCH"; path: "/orgs/{org}/providers/{name}"; body: ModelProviderUpdate; response: ModelProvider };
   updatePlatformModelProvider: { method: "PATCH"; path: "/platform/providers/{name}"; body: ModelProviderUpdate; response: ModelProvider };

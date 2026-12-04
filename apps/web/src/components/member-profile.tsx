@@ -14,9 +14,13 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { Avatar } from "@/components/accounts/avatar";
-import { MemberLinkedAccounts } from "@/components/accounts/member-linked-accounts";
+import {
+  LinkedAccountsPurpose,
+  MemberLinkedAccounts,
+} from "@/components/accounts/member-linked-accounts";
 import { SourceBadge } from "@/components/groups/source-badge";
-import { roleLabel } from "@/components/members";
+import { MemberRoleEditor } from "@/components/member-role-editor";
+import { neutralRole, roleLabel } from "@/components/members";
 import {
   Badge,
   Card,
@@ -106,13 +110,18 @@ export function MemberProfileView({
     <div className="space-y-4" data-testid="member-profile">
       <ProfileHeader profile={p} />
       <div className="grid gap-4 lg:grid-cols-2">
-        <AccessCard profile={p} />
+        <AccessCard
+          profile={p}
+          canManage={canManage && p.status === "active"}
+          isSelf={isSelf}
+        />
         {(canManage || isSelf) && p.status === "active" && (
           <Card
             title={t("partsB.memberProfile.linkedAccounts")}
             icon={Link2}
             data-testid="profile-linked-accounts"
           >
+            <LinkedAccountsPurpose />
             <MemberLinkedAccounts
               org={org}
               userId={p.user_id}
@@ -157,7 +166,18 @@ function ProfileHeader({ profile: p }: { profile: MemberProfile }) {
             >
               {name}
             </h2>
-            {p.status === "active" ? (
+            {p.status === "active" &&
+            p.view === "full" &&
+            !p.last_login_at ? (
+              // Never signed in: the invitation is not used yet (OR-1204-14, as on the members' list).
+              <Badge
+                tone="neutral"
+                data-testid="profile-status"
+                title={t("partsB.membersList.invitedTitle")}
+              >
+                {t("partsB.membersList.invited")}
+              </Badge>
+            ) : p.status === "active" ? (
               <Badge tone="ok" data-testid="profile-status">
                 {t("partsB.memberProfile.active")}
               </Badge>
@@ -252,7 +272,16 @@ function Fact({
   );
 }
 
-function AccessCard({ profile: p }: { profile: MemberProfile }) {
+function AccessCard({
+  profile: p,
+  canManage,
+  isSelf,
+}: {
+  profile: MemberProfile;
+  /** An administrator, on an active member: the role changes and the removal are here (OR-1204-15). */
+  canManage: boolean;
+  isSelf: boolean;
+}) {
   const { t } = useMessages();
   return (
     <Card
@@ -263,7 +292,15 @@ function AccessCard({ profile: p }: { profile: MemberProfile }) {
       <dl className="grid grid-cols-[max-content_1fr] items-start gap-x-6 gap-y-3 text-sm">
         <dt className="text-ink-muted">{t("partsB.memberProfile.orgRole")}</dt>
         <dd>
-          {p.org_role ? (
+          {canManage ? (
+            <MemberRoleEditor
+              org={p.org}
+              userId={p.user_id}
+              email={p.email}
+              role={p.org_role ? neutralRole(p.org_role) : null}
+              isSelf={isSelf}
+            />
+          ) : p.org_role ? (
             <span title={p.org_role}>{roleLabel(p.org_role, t)}</span>
           ) : (
             <span className="text-ink-muted">

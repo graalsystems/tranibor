@@ -477,7 +477,7 @@ function InstallForm({
     }
     onDone();
     router.push(
-      `/connectors/installed?name=${encodeURIComponent(created)}&discovery=${encodeURIComponent(summary)}`,
+      `/connectors/installed/${encodeURIComponent(created)}?discovery=${encodeURIComponent(summary)}`,
     );
   }
   return (
