@@ -17,5 +17,6 @@ test("sidebar to Connector types, a family with its icon, and Declare lands on t
   await expect(github).toContainText("Configured in billing-api");
 
   await page.getByTestId("entry-identity-entra").getByRole("link", { name: "Declare" }).click();
-  await expect(page).toHaveURL(/\/connectors\/installed\?type=identity\/entra$/);
+  // Adding a connector is a page of its own (OR-1204-22).
+  await expect(page).toHaveURL(/\/connectors\/installed\/new\?type=identity\/entra$/);
 });

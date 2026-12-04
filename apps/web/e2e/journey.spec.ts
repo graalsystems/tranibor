@@ -537,7 +537,8 @@ test("settings: the connectors the workflows require, and why; a secret by refer
 });
 
 test("organisation connectors: every operation carries its policy; a project can only tighten", async ({ page }) => {
-  await page.goto("/connectors/installed");
+  // Every tool's policy is on the connector's own page (OR-1204-22).
+  await page.goto("/connectors/installed/entra-acme");
   const operations = page.getByTestId("operations-entra-acme");
   await expect(operations).toContainText("create_account");
   const policy = page.getByRole("radiogroup", { name: "Policy of create_account" });
@@ -554,23 +555,30 @@ test("organisation connectors: every operation carries its policy; a project can
   await expect(choice.locator("option")).toHaveText(["As the organisation", "approval", "forbidden"]);
 });
 
-test("connectors: business systems, MCP servers and delivery tools of the projects, each in its section", async ({
+test("connectors: business systems and MCP servers in one table, a row opens its page, delivery tools fold below", async ({
   page,
 }) => {
+  // The installed connectors are one table (OR-1204-22, ADR 0265), whatever their kind.
   await page.goto("/connectors/installed");
-  await expect(page.getByTestId("glossary")).toHaveAttribute("open", "");
-  await expect(page.getByTestId("business-section")).toContainText("entra-acme");
-  await expect(page.getByTestId("business-section")).toContainText("directory (identity)");
-  await expect(page.getByTestId("section-mcp")).toContainText("supplier-agent");
-  await expect(page.getByTestId("business-section")).not.toContainText("supplier-agent");
+  const rows = page.getByRole("table").getByRole("row");
+  await expect(rows.filter({ hasText: "entra-acme" })).toContainText("directory (identity)");
+  await expect(rows.filter({ hasText: "supplier-agent" })).toBeVisible();
+  // Each project's delivery tools are read only once their section is opened.
+  await page.getByText("Project delivery tools — configured in each project").click();
   await expect(page.getByTestId("delivery-checkout-web")).toContainText("Work tracker: jira");
   await expect(page.getByTestId("delivery-checkout-web")).toContainText("Deployment (CD): argocd");
+  // A row leads to the connector's own page.
+  await rows.filter({ hasText: "entra-acme" }).getByRole("link", { name: "entra-acme" }).click();
+  await expect(page).toHaveURL(/\/connectors\/installed\/entra-acme$/);
+  await expect(page.getByTestId("operations-entra-acme")).toContainText("create_account");
+  await page.goto("/connectors/installed");
+  await page.getByText("Project delivery tools — configured in each project").click();
   await page.getByTestId("delivery-checkout-web").getByRole("link", { name: "Settings" }).click();
   await expect(page).toHaveURL(/\/p\/checkout-web\/settings$/);
 });
 
 test("an organisation MCP server: discovering says what is born closed", async ({ page }) => {
-  await page.goto("/connectors/installed");
+  await page.goto("/connectors/installed/supplier-agent");
   await expect(
     page.getByRole("radiogroup", { name: "Policy of order_laptop" }).getByRole("radio", { name: "Forbidden" }),
   ).toBeChecked();
