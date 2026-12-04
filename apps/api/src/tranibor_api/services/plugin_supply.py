@@ -211,10 +211,12 @@ _shipping_refresh: dict[str, asyncio.Task[tuple[float, dict[str, Shipped]]]] = {
 #: name. An organisation's plugin list asked every installed plugin's source for its newest version, one
 #: pull and signature check per plugin: with a source the deployment cannot reach, 20 s per plugin, and
 #: the list of four plugins answered after 80 s, past the ingress's minute. A read is now kept ten
-#: minutes, an unreadable source included, and the list never waits for one. The offline directory is
-#: read each time: it is local, and fast.
-_index_cache: dict[str, tuple[float, Index | None]] = {}
-_index_refresh: dict[str, asyncio.Task[tuple[float, Index | None]]] = {}
+#: minutes, an unreadable source included (with the reason it could not be read, which the list of sources
+#: shows), and the list never waits for one. The list of sources reads this copy too: it pulled and verified
+#: every index at each visit of the page, seven seconds on a real deployment (OR-1204-13). The offline
+#: directory is not kept here: `plugin_sources.cached_offline_index` reads it again when its files change.
+_index_cache: dict[str, tuple[float, Index | SourceError | None]] = {}
+_index_refresh: dict[str, asyncio.Task[tuple[float, Index | SourceError | None]]] = {}
 
 #: A source whose index was read this recently is not read again by `recheck`: an administrator who
 #: presses "Check for updates" twice, or two administrators at once, pull and verify it once.
@@ -281,7 +283,19 @@ class SourcesSupply:
             cached = await asyncio.shield(refresh)
         elif time.monotonic() - cached[0] > _SHIPPING_TTL_SECONDS:
             self._refresh_index(source)
-        return cached[1]
+        return cached[1] if isinstance(cached[1], Index) else None
+
+    async def source_index(self, source: str) -> Index:
+        """A remote source's index for the list of sources, from the same ten-minute copy: waits only when
+        the source was never read; raises the `SourceError` of a source that could not be read."""
+        cached = _index_cache.get(source)
+        if cached is None:
+            cached = await asyncio.shield(self._refresh_index(source))
+        elif time.monotonic() - cached[0] > _SHIPPING_TTL_SECONDS:
+            self._refresh_index(source)
+        if isinstance(cached[1], Index):
+            return cached[1]
+        raise cached[1] if cached[1] is not None else SourceError("fetch", f"`{source}` could not be read")
 
     async def recheck(self, sources: Iterable[str] | None = None) -> None:
         from .plugin_sources import plugins_config
@@ -302,7 +316,7 @@ class SourcesSupply:
             if isinstance(failed, Exception):
                 log.warning("plugin_index.recheck_failed", detail=str(failed))
 
-    def _refresh_index(self, source: str) -> asyncio.Task[tuple[float, Index | None]]:
+    def _refresh_index(self, source: str) -> asyncio.Task[tuple[float, Index | SourceError | None]]:
         """The one read of `source` in flight, started if there is none."""
         running = _index_refresh.get(source)
         if running is None or running.done():
@@ -311,14 +325,14 @@ class SourcesSupply:
             )
         return running
 
-    async def _read_index(self, source: str) -> tuple[float, Index | None]:
+    async def _read_index(self, source: str) -> tuple[float, Index | SourceError | None]:
         from .plugin_sources import plugins_config, read_index
 
         try:
             config = plugins_config()
-            index: Index | None = await read_index(config.source(source), config)
-        except SourceError:
-            index = None
+            index: Index | SourceError | None = await read_index(config.source(source), config)
+        except SourceError as exc:
+            index = exc
         read = _index_cache[source] = (time.monotonic(), index)
         return read
 
@@ -388,13 +402,26 @@ async def index_refresh_loop(settings: Settings, interval: float = _SHIPPING_TTL
     """Reads every remote source's index when the API starts, then every `interval` seconds: a new
     version shows on the plugin list within that time even when nobody opened it, and the first list after
     a start already knows what the sources offer. Each replica reads for itself. A failed round is logged
-    and the next one runs."""
+    and the next one runs. The offline directory's index is read too (kept until its files change), so the
+    first plugin list after a start does not pay for it (OR-1204-13)."""
     while True:
         try:
             await plugin_supply(settings).recheck()
+            await _warm_offline()
         except Exception as exc:  # a background loop outlives one bad round
             log.warning("plugin_index.refresh_failed", detail=str(exc))
         await asyncio.sleep(interval)
+
+
+async def _warm_offline() -> None:
+    from .plugin_sources import plugins_config, read_index
+
+    try:
+        config = plugins_config()
+        if config.offline is not None:
+            await read_index(config.source(OFFLINE), config)
+    except SourceError as exc:
+        log.warning("plugin_index.offline_unreadable", check=exc.check, detail=exc.message)
 
 
 @asynccontextmanager

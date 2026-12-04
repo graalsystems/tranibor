@@ -55,6 +55,7 @@ export type {
   EgressRequestCreate,
   EgressRule,
   EgressRuleCreate,
+  EgressRuleUpdate,
   EgressVerdict,
   PlatformChange,
   CostReport,

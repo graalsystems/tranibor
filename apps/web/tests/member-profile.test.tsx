@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Avatar } from "@/components/accounts/avatar";
 import { MemberProfileView } from "@/components/member-profile";
@@ -7,6 +7,8 @@ import { api, ApiError } from "@/lib/api";
 import type { MemberProfile } from "@/lib/types";
 
 /** A member's profile page (S66-42, ADR 0162): one read, what the caller may see. */
+const push = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace: vi.fn() }), usePathname: () => "/admin/members/u2" }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
   return {
@@ -14,6 +16,8 @@ vi.mock("@/lib/api", async (importOriginal) => {
     api: {
       ...real.api,
       memberProfile: vi.fn(),
+      addMember: vi.fn(),
+      removeMember: vi.fn(),
       memberLinkedAccounts: vi.fn().mockResolvedValue({ items: [], meta: { has_more: false, next_cursor: null } }),
     },
   };
@@ -215,6 +219,54 @@ describe("a member's profile", () => {
     vi.mocked(api.memberProfile).mockRejectedValue(new ApiError(403, { title: "Forbidden", detail: "no" }));
     wrap();
     expect(await screen.findByText(/requires being a member of acme/)).toBeTruthy();
+  });
+});
+
+describe("what moved from the members' list to the member's page (OR-1204-15)", () => {
+  it("an administrator changes the organisation role once confirmed", async () => {
+    vi.mocked(api.memberProfile).mockResolvedValue(FULL);
+    vi.mocked(api.addMember).mockResolvedValue({ org: "acme", role: "approver" });
+    wrap({ canManage: true });
+    const access = await screen.findByTestId("profile-access");
+    const role = within(access).getByLabelText("Role of lea@acme.dev");
+    expect((role as HTMLSelectElement).value).toBe("contributor");
+    fireEvent.change(role, { target: { value: "approver" } });
+    expect(api.addMember).not.toHaveBeenCalled();
+    fireEvent.click(within(access).getByRole("button", { name: "Make lea@acme.dev Approver" }));
+    await waitFor(() =>
+      expect(api.addMember).toHaveBeenCalledWith("acme", { email: "lea@acme.dev", role: "approver", project_slug: null }),
+    );
+    expect(await within(access).findByText("lea@acme.dev is now Approver")).toBeTruthy();
+  });
+
+  it("an administrator removes the member from the organisation, then goes back to the list", async () => {
+    vi.mocked(api.memberProfile).mockResolvedValue(FULL);
+    vi.mocked(api.removeMember).mockResolvedValue(undefined);
+    wrap({ canManage: true });
+    const access = await screen.findByTestId("profile-access");
+    fireEvent.click(within(access).getByRole("button", { name: "Remove from the organisation" }));
+    const confirm = within(access).getAllByRole("button", { name: "Remove from the organisation" }).at(-1)!;
+    fireEvent.click(confirm);
+    await waitFor(() => expect(api.removeMember).toHaveBeenCalledWith("acme", "u2", null));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/admin/members"));
+  });
+
+  it("anyone else reads the role, with nothing to change", async () => {
+    vi.mocked(api.memberProfile).mockResolvedValue(BASIC);
+    wrap();
+    const access = await screen.findByTestId("profile-access");
+    expect(within(access).getByText("Contributor")).toBeTruthy();
+    expect(within(access).queryByRole("combobox")).toBeNull();
+    expect(within(access).queryByRole("button")).toBeNull();
+  });
+
+  it("says a person who never signed in is invited, and what linked accounts are for", async () => {
+    vi.mocked(api.memberProfile).mockResolvedValue({ ...FULL, last_login_at: null });
+    wrap({ canManage: true });
+    expect((await screen.findByTestId("profile-status")).textContent).toBe("Invited");
+    const linked = screen.getByTestId("profile-linked-accounts");
+    expect(within(linked).getByText("Linked forge accounts")).toBeTruthy();
+    expect(within(linked).getByTestId("linked-accounts-purpose").textContent).toContain("GitHub");
   });
 });
 

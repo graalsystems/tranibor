@@ -359,6 +359,7 @@ async def install_mcp_catalogue_entry(
                 secret_refs={},
                 secret_values={},
                 availability=body.availability,
+                description=entry.description,
                 allow_egress=body.allow_egress,
             ),
             catalogue_entry=f"{entry.id}@{loaded.meta.catalogue_version}",
@@ -374,6 +375,7 @@ async def install_mcp_catalogue_entry(
         secret_refs=secret_refs,
         secret_values=body.secret_values,
         availability=body.availability,
+        description=entry.description,
         allow_egress=body.allow_egress,
     )
     declared = await declare_org_connector(
