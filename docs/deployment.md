@@ -397,7 +397,11 @@ budgets sit far above one call's worst case.
 
 **Price sheets.** `tranibor-litellm.models[].modelInfo` is rendered as written, with one change: a price
 `toYaml` would write as `1e-08`, which LiteLLM's YAML 1.1 reader takes for a string, is written `1.0e-08`,
-so every price of a sheet, `tiered_pricing` included, is a float.
+so every price of a sheet, `tiered_pricing` included, is a float. A model routed to an alias at
+another gateway names the provider's model behind it in `modelInfo.provider_model`
+(`anthropic/claude-sonnet-5-5`): the catalogue's sync reads it and the console shows that model, with the
+alias beside it. It is the platform's own key, read by nothing else; LiteLLM's `base_model` is not used
+for it because it also changes how LiteLLM prices a call.
 
 
 ### Self-hosted web search ([ADR 0195](adr/0195-the-core-ships-the-generic-deployment-an-operators-repository-keeps-its-values.md))
