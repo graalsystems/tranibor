@@ -745,6 +745,7 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.sectionBlocks.refreshed":
     "Votre connexion a été renouvelée : confirmez de nouveau pour appliquer.", // lang: fr-ok
   "admin.sectionBlocks.done": "{label} : fait", // lang: fr-ok
+  "admin.sectionBlocks.working": "En cours : {label}…", // lang: fr-ok
   "admin.sectionBlocks.confirm": "Confirmer {label}", // lang: fr-ok
   "admin.sectionBlocks.reauth":
     "Il pourra vous être demandé de vous reconnecter.", // lang: fr-ok
