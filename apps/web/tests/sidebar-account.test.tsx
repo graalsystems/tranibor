@@ -31,6 +31,9 @@ vi.mock("@/lib/api", async (importOriginal) => {
   };
 });
 
+/** The block's name: what it shows, in its order, then what it opens. */
+const BLOCK = "Ada Lovelace, Acme: account menu";
+
 function mount() {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -47,15 +50,28 @@ describe("the sidebar's account block", () => {
 
   it("is a button with the person and the organisation, closed at first", () => {
     const bar = mount();
-    const block = within(bar).getByRole("button", { name: "Account of Ada Lovelace" });
+    const block = within(bar).getByRole("button", { name: BLOCK });
     expect(block).toHaveAttribute("aria-expanded", "false");
     expect(block).toHaveTextContent("Ada Lovelace");
     expect(block).toHaveTextContent("Acme");
   });
 
+  it("carries its visible words in its name, in their order (WCAG 2.5.3, axe label-content-name-mismatch)", () => {
+    const bar = mount();
+    const block = within(bar).getByRole("button", { name: BLOCK });
+    // What axe reads as the visible text: every text node, aria-hidden or not, glued without a separator.
+    const words = (text: string) => text.split(/[^\p{L}\p{N}]+/u).filter(Boolean).map((w) => w.toLowerCase());
+    expect(words(block.textContent ?? "")).toEqual(["ada", "lovelace", "acme"]);
+    expect(words(block.getAttribute("aria-label") ?? "").join(" ")).toContain("ada lovelace acme");
+    // The initial is still there, drawn by CSS.
+    expect(block.querySelector("[data-initial]")).toHaveAttribute("data-initial", "A");
+    // The header keeps "Account of …": two buttons named alike would be one target for a person and a test.
+    expect(within(bar).queryByRole("button", { name: /^Account of/ })).toBeNull();
+  });
+
   it("opens the account menu upwards, and signs out from it", () => {
     const bar = mount();
-    fireEvent.click(within(bar).getByRole("button", { name: "Account of Ada Lovelace" }));
+    fireEvent.click(within(bar).getByRole("button", { name: BLOCK }));
     expect(within(bar).getByRole("link", { name: "My account" })).toHaveAttribute("href", "/account");
     expect(within(bar).getByRole("link", { name: "My access tokens" })).toHaveAttribute("href", "/account#tokens");
     expect(within(bar).getByRole("radio", { name: "Light" })).toBeInTheDocument();
@@ -65,7 +81,7 @@ describe("the sidebar's account block", () => {
 
   it("closes on a click outside and on Escape", () => {
     const bar = mount();
-    const block = within(bar).getByRole("button", { name: "Account of Ada Lovelace" });
+    const block = within(bar).getByRole("button", { name: BLOCK });
     fireEvent.click(block);
     fireEvent.pointerDown(document.body);
     expect(block).toHaveAttribute("aria-expanded", "false");

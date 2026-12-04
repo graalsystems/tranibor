@@ -19,7 +19,8 @@ test("a state reads in words, and an engine sentence has no backticks", async ({
 
 const FIELDS: [string, string][] = [
   ["/account", "Token name"],
-  ["/admin/members", "Member e-mail"],
+  // Inviting has its own page since OR-1204-14: the members list is a read-only table.
+  ["/admin/members/new", "Member e-mail"],
   ["/admin/audit", "Actor"],
   ["/p/billing-api/memory", "Search the memory"],
   ["/p/billing-api/trains", "Freeze reason"],
@@ -39,7 +40,10 @@ test.describe("on a finger", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
 
   test("a small button is 44 px tall, and a table that scrolls carries its shadow", async ({ page }) => {
-    await page.goto("/admin/members");
+    // A project's members (MembersTable): a row's "Remove" is a small button in a table wider than the
+    // phone. The organisation's list lost its row buttons in OR-1204-14 (a read-only DataTable whose rows
+    // open the member's page), so the gesture is measured where it still is.
+    await page.goto("/p/billing-api/members");
     const button = page.getByRole("button", { name: /^Remove / }).first();
     expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(44);
     const container = page.getByRole("table").first().locator("xpath=..");
