@@ -163,11 +163,11 @@ def test_claude_code_is_given_the_level_in_its_environment(tmp_path: Path) -> No
 
 def test_codex_is_given_the_level_before_its_first_table(tmp_path: Path) -> None:
     plan = get_backend("codex").launch_plan(_stage(tmp_path, _model("openai/gpt-5.2", "max")), tmp_path)
-    config = plan.files[".codex/config.toml"]
+    config = plan.home_files[".codex/config.toml"]
     assert config.startswith('model_reasoning_effort = "xhigh"\n')
-    assert config.index("model_reasoning_effort") < config.index("[model]")
+    assert config.index("model_reasoning_effort") < config.index("[model_providers.")
     plain = get_backend("codex").launch_plan(_stage(tmp_path, _model("openai/gpt-5.2", None)), tmp_path)
-    assert "model_reasoning_effort" not in plain.files[".codex/config.toml"]
+    assert "model_reasoning_effort" not in plain.home_files[".codex/config.toml"]
 
 
 def _the_one_provider(config: str) -> dict[str, Any]:

@@ -28,6 +28,9 @@ SESSION_REQUEST_PERMISSION = "session/request_permission"
 FS_READ_TEXT_FILE = "fs/read_text_file"
 FS_WRITE_TEXT_FILE = "fs/write_text_file"
 
+#: JSON-RPC code of ACP's `auth_required`: `session/new` before `authenticate`.
+AUTH_REQUIRED = -32000
+
 STOP_REASONS = frozenset({"end_turn", "max_tokens", "max_turn_requests", "refusal", "cancelled"})
 
 
