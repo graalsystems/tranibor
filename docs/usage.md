@@ -2731,7 +2731,10 @@ document and section it comes from. The platform keeps only principles whose cit
 the base (the others are listed as dropped), writes `SKILL.md` with each principle's sources and
 `references/sources.md` with every document's sha256, and publishes the skill
 `<base>-principles` as a new version **`pending_review`**, whatever its risk tier: no agent carries
-it until an administrator approves it on the skill's page.
+it until an administrator approves it on the skill's page. The agent ships in the plugin `authoring`
+(installed by default by the chart's `plugins.defaultPlugins`): an organisation without it gets no
+error page, the estimate says so (Start disabled) and `POST …/distill` answers 409
+`distill_no_distiller`, both asking an administrator to install `authoring` (Library, Plugins).
 
 A base is read **in passes**. **Distil** first shows an estimate, with no model call: characters and
 tokens, documents, parts, model calls, the model and its price (`GET …/distill/estimate`; "not priced"
