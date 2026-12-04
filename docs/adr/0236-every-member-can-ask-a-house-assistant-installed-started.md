@@ -77,6 +77,20 @@ Each amended record carries an `Amended by` banner naming this record at the top
 (ADR 0046 and ADR 0098: limited to the Ask message catalogue); the amended sections are named in the
 banner of ADR 0133, 0134 and 0230 and in the list above.
 
+## Amendment (2026-12-04, S63-87): the details of an answer, on demand
+
+Point 6 bans `model`, `token` and `USD` on end-user surfaces. The first person who used an installed
+assistant on a real deployment asked, for each answer, which model answered, how many tokens it used and
+which tools it called: they could not judge an answer, nor its cost, without them. S63-87 shows them in a
+details popover that each answer opens on demand (`apps/web/src/components/ask/answer-details.tsx`), never in
+the thread itself: the model, the tokens in and out, the tools called, the cost and the duration.
+
+- The exception is the popover's three labels only (the model, the tokens, the cost), in English and French.
+  The banned-words test lets exactly those through (`ALLOWED_DETAILS` in
+  `apps/web/tests/ask-banned-words.test.tsx`); every other end-user string is still checked against the list.
+- The thread, the composer, the discussions and the launcher stay free of the banned words.
+- A person is still never asked to choose a model (Rejected alternatives).
+
 ## Rejected alternatives
 
 - **Installed stopped everywhere**: nobody finds it. The product owner could not find the chat in
