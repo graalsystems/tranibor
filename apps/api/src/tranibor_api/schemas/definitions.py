@@ -258,6 +258,9 @@ class PolicyPut(Dto):
 class GatewayModelDto(Dto):
     model_name: str
     litellm_model: str
+    #: The provider's model behind the deployment, when the gateway's operator names it (OR-1204-03):
+    #: `/platform/models` validates the domain's `GatewayModel`, which carries it.
+    provider_model: str = ""
     provider: str = ""
     provider_name: str | None = None
     input_cost_per_1k: float | None = None

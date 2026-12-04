@@ -47,8 +47,14 @@ def test_the_paths_are_the_daemons_defaults_and_its_images() -> None:
 def test_the_artefacts_are_the_ones_the_release_publishes() -> None:
     from tranibor_core.publishing import PUBLISHING
 
-    assert INSTALL["image"] == PUBLISHING.image_name("outpost")
-    assert INSTALL["chart"] == f"oci://{PUBLISHING.registry}/charts/{PUBLISHING.chart_name('-outpost')}"
+    # The console names the image and the chart as the core does: `<registry>/<prefix>-outpost` and
+    # `oci://<registry>/charts/<prefix>-outpost`, from its copy of the publishing identity.
+    web = json.loads((ROOT / "apps/web/src/lib/publishing.json").read_text(encoding="utf-8"))
+    assert f"{web['registry']}/{web['image_prefix']}-outpost" == PUBLISHING.image_name("outpost")
+    assert f"{web['image_prefix']}-outpost" == PUBLISHING.chart_name("-outpost")
+    code = (ROOT / "apps/web/src/lib/outpost-install.ts").read_text(encoding="utf-8")
+    assert 'imageName("outpost")' in code and 'chartReference("-outpost")' in code
+    assert "image" not in INSTALL and "chart" not in INSTALL, "the identity is never spelt out in the JSON"
     release = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
     assert "{ image: outpost, file: docker/outpost.Dockerfile" in release
     assert f"oci://{PUBLISHING.registry}/charts" in release
