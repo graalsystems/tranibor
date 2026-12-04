@@ -18,6 +18,7 @@ export const en = {
   "common.dismiss": "Dismiss",
   "dataTable.search": "Search",
   "dataTable.selected": "{n} selected",
+  "dataTable.confirm": "Confirm",
   "dataTable.create": "Create",
   "dataTable.empty": "Nothing here yet.",
   "dataTable.selectPage": "Select every row of this page",

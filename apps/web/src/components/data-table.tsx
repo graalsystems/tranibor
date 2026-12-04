@@ -12,6 +12,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
+import { Confirmation } from "@/components/confirmed-gesture";
 import {
   buttonClasses,
   Empty,
@@ -45,6 +46,13 @@ export interface BulkAction<T> {
   tone?: "default" | "danger";
   /** Refuses the gesture for this selection (a row it does not apply to). */
   disabled?: (rows: T[]) => boolean;
+  /**
+   * A destructive gesture asks first (ADR 0034, ADR 0265): what it will do to these rows, shown above
+   * the table with a button that runs it. An error the gesture throws stays shown there.
+   */
+  confirm?: (rows: T[]) => ReactNode;
+  /** The label of that button: the verb. Defaults to `label` when it is text. */
+  confirmLabel?: string;
 }
 
 export interface DataTableProps<T> {
@@ -136,6 +144,7 @@ export function DataTable<T>({
   const [sort, setSort] = useState(initialSort ?? null);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [running, setRunning] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<BulkAction<T> | null>(null);
 
   const found = useMemo(() => {
     const matched = matchRows(rows, query, searchText);
@@ -243,10 +252,13 @@ export function DataTable<T>({
             <button
               key={action.key}
               type="button"
-              onClick={() => void runAction(action)}
+              onClick={() =>
+                action.confirm ? setConfirming(action) : void runAction(action)
+              }
               disabled={
                 chosen.length === 0 ||
                 running !== null ||
+                confirming !== null ||
                 Boolean(action.disabled?.(chosen))
               }
               className={buttonClasses(
@@ -265,6 +277,25 @@ export function DataTable<T>({
           )}
         </div>
       </div>
+
+      {confirming?.confirm && chosen.length > 0 && (
+        <Confirmation
+          question={confirming.confirm(chosen)}
+          confirmer={
+            confirming.confirmLabel ??
+            (typeof confirming.label === "string"
+              ? confirming.label
+              : t("dataTable.confirm"))
+          }
+          ton={confirming.tone === "danger" ? "danger" : "primary"}
+          action={async () => {
+            await confirming.run(chosen);
+            setSelected(new Set());
+          }}
+          onDone={() => setConfirming(null)}
+          onAnnuler={() => setConfirming(null)}
+        />
+      )}
 
       {rows.length === 0 ? (
         <Empty>{empty ?? t("dataTable.empty")}</Empty>

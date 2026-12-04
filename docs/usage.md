@@ -102,7 +102,13 @@ needs a change, the modal shows it (a snippet to copy, and a prefilled issue whe
 configures one): Tranibor cannot apply it. `/admin/egress` (**Administration → Network**) is the
 organisation's network in one page (S44-04): what its agents may reach (the ceiling's `network`
 section), the hosts Tranibor calls (rules, requests, the deployment's ceiling, what the platform must
-still open) and, for an `org_admin`, the outbound proxy and the network activity. The API: `allow_egress` on the add endpoints, `409 egress_required`, `/orgs/{org}/egress`.
+still open) and, for an `org_admin`, the outbound proxy and the network activity. The hosts are a searchable, paged list
+(OR-1204-16): **Add a host** opens `/admin/egress/new`, where an administrator opens one host or several at once
+(anyone else sends a request); a row opens the rule's page, where an allowed host's ports, families and reason
+change in place and the host is revoked; ticked hosts are revoked together after a confirmation. A link may fill
+the creation page in: `/admin/egress/new?host=api.github.com,uploads.github.com&reason=…&used_by=api&ports=443`
+(only `host` is usual; `used_by` defaults to the API, `ports` to 443). The API: `allow_egress` on the add endpoints,
+`409 egress_required`, `/orgs/{org}/egress`, `PATCH /orgs/{org}/egress/rules/{id}` (`egress.rule.update`).
 The list is one half of the organisation's network policy; the other half is its **bounds**, the
 `network` section of its policy ceiling (see *The ceiling's `network` section* below, [ADR 0070](adr/0070-network-access-is-bounded-and-enforced-per-run.md)):
 a host the ceiling denies, or that lies outside its allowed set, is refused before any opening is

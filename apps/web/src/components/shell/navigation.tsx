@@ -493,6 +493,17 @@ export function adminTrail(
       { href: section.href, label: section.label },
       { label: t("shell.nav.profile") },
     ];
+  // A host's rule is named by an opaque id too, and its creation page is not a host (OR-1204-16).
+  if (section.href === "/admin/egress")
+    return [
+      { href: section.href, label: section.label },
+      {
+        label:
+          below[0] === "new"
+            ? t("admin.egress.newTitle")
+            : t("admin.egress.ruleTitle"),
+      },
+    ];
   return [
     { href: section.href, label: section.label },
     { label: <span data-verbatim>{decodeURIComponent(below[0]!)}</span> },
