@@ -72,7 +72,7 @@ describe("the home's Ask box", () => {
 
   it("shows the strip (three items and how many more) and the suggestions from their keys, skipping an unknown key", async () => {
     wrap(<AskHome me={{ display_name: "Ada Lovelace", email: "ada@x.io" }} org="northwind" />);
-    expect(screen.getByRole("heading", { name: "Hello Ada" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: en["ask.home.hello"].replace("{name}", "Ada") })).toBeInTheDocument();
     expect(await screen.findByText("Approve the rate change")).toBeInTheDocument();
     expect(screen.getByText("Release the payment")).toBeInTheDocument();
     expect(screen.queryByText("Fourth thing")).toBeNull();
@@ -103,7 +103,7 @@ describe("the home's Ask box", () => {
 
   it("does the same for a typed question", async () => {
     wrap(<AskHome me={{ display_name: "Ada", email: "a@x.io" }} org="northwind" />);
-    const box = screen.getByPlaceholderText(en["ask.home.placeholder"]);
+    const box = screen.getByPlaceholderText(en["ask.home.askPlaceholder"]);
     fireEvent.change(box, { target: { value: "Why?" } });
     fireEvent.keyDown(box, { key: "Enter" });
     await waitFor(() => expect(push).toHaveBeenCalledWith("/ask/c1"));
@@ -113,7 +113,7 @@ describe("the home's Ask box", () => {
   it("says so when the discussion cannot be opened, and goes nowhere", async () => {
     mocks.openDiscussion.mockRejectedValueOnce(new Error("boom"));
     wrap(<AskHome me={{ display_name: "Ada", email: "a@x.io" }} org="northwind" />);
-    const box = screen.getByPlaceholderText(en["ask.home.placeholder"]);
+    const box = screen.getByPlaceholderText(en["ask.home.askPlaceholder"]);
     fireEvent.change(box, { target: { value: "Again" } });
     fireEvent.keyDown(box, { key: "Enter" });
     expect(await screen.findByText(/boom/)).toBeInTheDocument();
@@ -222,7 +222,7 @@ describe("an empty discussion", () => {
     const chip = await screen.findByRole("button", { name: en["ask.suggest.status_update"].replace("{project}", "Alpha") });
     expect(mocks.project).toHaveBeenCalledWith("p1");
     expect(mocks.suggestions).toHaveBeenCalledWith({ about: "northwind:alpha", org: "northwind" });
-    expect(screen.getByRole("list", { name: en["ask.home.suggestions"] })).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: en["ask.home.suggested"] })).toBeInTheDocument();
     fireEvent.click(chip);
     await waitFor(() => expect(mocks.streamTurn).toHaveBeenCalledTimes(1));
     expect(mocks.streamTurn.mock.calls[0]![1]).toBe("Write a status update for Alpha");

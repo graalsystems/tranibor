@@ -340,12 +340,10 @@ export const fr: Messages = {
   "askReach.adminOnly":
     "Seul un administrateur de l'organisation voit ce que Ask peut lire.", // lang: fr-ok
   "askReach.saveFailed": "Le changement a été refusé : {reason}", // lang: fr-ok
-  "ask.home.hello": "Bonjour {name}", // lang: fr-ok
-  "ask.home.placeholder": "Posez une question sur vos projets, tickets et documents…", // lang: fr-ok
+  "ask.home.askPlaceholder": "Posez une question sur vos projets, tickets et documents…", // lang: fr-ok
   "ask.home.ask": "Demander", // lang: fr-ok
-  "ask.home.opening": "Ouverture…", // lang: fr-ok
-  "ask.home.openFailed": "La discussion n'a pas pu être ouverte : {reason}", // lang: fr-ok
-  "ask.home.suggestions": "Questions suggérées", // lang: fr-ok
+  "ask.home.openFailedReason": "La discussion n'a pas pu être ouverte : {reason}", // lang: fr-ok
+  "ask.home.suggested": "Questions suggérées", // lang: fr-ok
   "ask.home.needsOk": "À valider", // lang: fr-ok
   "ask.home.needsOkCount": "À valider : {count}", // lang: fr-ok
   "ask.home.needsOkNone": "Rien n'attend votre accord.", // lang: fr-ok

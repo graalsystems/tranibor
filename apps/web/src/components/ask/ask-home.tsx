@@ -45,7 +45,7 @@ export function AskHome({ me, org }: { me: Pick<MeDto, "display_name" | "email">
       handFirstQuestion(conversation.id, question);
       router.push(`/ask/${encodeURIComponent(conversation.id)}`);
     } catch (failure) {
-      setError(t("ask.home.openFailed", { reason: failure instanceof Error ? failure.message : String(failure) }));
+      setError(t("ask.home.openFailedReason", { reason: failure instanceof Error ? failure.message : String(failure) }));
       setOpening(false);
     }
   }
@@ -55,7 +55,7 @@ export function AskHome({ me, org }: { me: Pick<MeDto, "display_name" | "email">
       <h1 id="ask-home-title" className="text-2xl font-semibold text-ink">
         {t("ask.home.hello", { name: firstName(me) })}
       </h1>
-      <Composer onSend={(text) => void ask(text)} hint={false} placeholder={t("ask.home.placeholder")} sendLabel={t("ask.home.ask")} />
+      <Composer onSend={(text) => void ask(text)} hint={false} placeholder={t("ask.home.askPlaceholder")} sendLabel={t("ask.home.ask")} />
       {opening && <p role="status" className="text-sm text-ink-muted">{t("ask.home.opening")}</p>}
       {error && <ErrorNote>{error}</ErrorNote>}
       {waiting.data && waiting.data.count > 0 && (

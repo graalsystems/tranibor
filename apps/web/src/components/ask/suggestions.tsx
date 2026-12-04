@@ -25,7 +25,7 @@ export function SuggestionChips({ items, disabled, onChoose }: { items: Suggesti
   });
   if (chips.length === 0) return null;
   return (
-    <ul className="flex flex-wrap gap-2" aria-label={t("ask.home.suggestions")}>
+    <ul className="flex flex-wrap gap-2" aria-label={t("ask.home.suggested")}>
       {chips.map((chip) => (
         <li key={chip.key}>
           <button
