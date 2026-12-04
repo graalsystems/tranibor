@@ -50,6 +50,7 @@ from . import (
     assistant_embed,
     assistant_knowledge_bindings,
     assistant_launches,
+    assistant_reach,
     offered_knowledge,
     plugin_files,
 )
@@ -254,6 +255,11 @@ async def readiness_items(session: AsyncSession, row: AssistantInstallation) -> 
                     groups=[],
                 )
             )
+        # S63-89: a required operation the organisation keeps closed offers no tool (warning when optional).
+        if tool.get("required", True):
+            closed = await assistant_reach.closed_operations(session, connector, tool)
+            if closed:
+                items.append(assistant_reach.closed_item(need, connector, closed, str(tool.get("access"))))
     # ADR 0158: a required launch unbound, or a bound workflow that no longer serves it.
     items.extend(await assistant_launches.readiness_items(session, row, document, owners))
     # A required knowledge need bound to no active base (ADR 0159 point 5).
@@ -423,9 +429,38 @@ async def refresh(
     return status, items
 
 
+async def readiness_warnings(
+    session: AsyncSession, row: AssistantInstallation
+) -> list[AssistantReadinessItem]:
+    """What does not hold the installation back but leaves some conversations without a need's tools
+    (S63-89): a `selected_projects` connector some audience members' spaces cannot reach, and an optional
+    need's closed operations. Warnings never change the status (`assistant_reach`)."""
+    document = await manifest(session, row)
+    if document is None:
+        return []
+    bound = {b.need: (b, c) for b, c in await bindings_of(session, row) if b.enabled}
+    if not bound:
+        return []
+    people, _ = await assistant_reach.audience_spaces(session, row)
+    warnings: list[AssistantReadinessItem] = []
+    for tool in _tools(document):
+        need = str(tool["need"])
+        if need not in bound:
+            continue
+        _, connector = bound[need]
+        if not tool.get("required", True):
+            closed = await assistant_reach.closed_operations(session, connector, tool)
+            if closed:
+                warnings.append(assistant_reach.closed_item(need, connector, closed, str(tool.get("access"))))
+        unreachable = await assistant_reach.unreachable_item(session, need, connector, people)
+        if unreachable is not None:
+            warnings.append(unreachable)
+    return warnings
+
+
 async def readiness(session: AsyncSession, row: AssistantInstallation) -> AssistantReadiness:
     status, items = await refresh(session, row)
-    return AssistantReadiness(status=status, items=items)
+    return AssistantReadiness(status=status, items=items, warnings=await readiness_warnings(session, row))
 
 
 def stopped_of(row: AssistantInstallation) -> AssistantStop | None:
