@@ -1409,4 +1409,7 @@ export const agents = {
   "agents.memorySearch.search": "Search",
   "agents.memorySearch.open": "Open this memory: review what agents proposed, export it",
   "agents.memorySearch.reading": "the agent's memory",
+  "agents.model.alias": "alias {alias}",
+  "agents.model.route": "Resolves through {route}",
+  "agents.model.unversioned": "The gateway does not name the provider's model behind this alias: its operator states it in the deployment's model_info.provider_model.",
 } as const;

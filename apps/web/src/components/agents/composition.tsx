@@ -14,7 +14,7 @@ import {
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useDocsUrl } from "@/components/docs-link";
-import { ProviderLogo, providerMark } from "@/components/provider-logo";
+import { ModelLabel } from "@/components/model-label";
 import { EffortGauge } from "@/components/effort-gauge";
 import { Badge, Card, IconTile } from "@/components/ui";
 import { canEdit, currentVersion, versionOf } from "@/lib/agent-versions";
@@ -42,6 +42,7 @@ import type {
 import { GROUP_HUES } from "@/components/shell/navigation";
 import type { Translate } from "./registry";
 import { inheritsMemory, missingComponents, toolSources } from "./spec-summary";
+import { orgConnectorHref } from "@/lib/connector-link";
 
 /**
  * The components of the current version in one card on the Overview tab (S60-07, ADR 0127; redone after the
@@ -122,9 +123,6 @@ function ModelRow({
   row: ResolvedModel;
 }) {
   const { t } = useMessages();
-  const mark = providerMark(row.provider);
-  const shown =
-    row.upstream && row.upstream !== row.displayName ? row.upstream : null;
   return (
     <li
       className="flex flex-wrap items-center gap-x-2 gap-y-1"
@@ -135,15 +133,7 @@ function ModelRow({
           {t("agents.composition.size", { sizes: sizes.join(", ") })}
         </span>
       )}
-      <ProviderLogo provider={row.provider} />
-      <span className="font-medium">{row.displayName}</span>
-      {row.profile && (
-        <span className="font-mono text-xs text-ink-muted">{`${row.profile} · ${row.modelName}`}</span>
-      )}
-      {shown && (
-        <span className="font-mono text-xs text-ink-muted">{shown}</span>
-      )}
-      {mark && <span className="text-xs text-ink-muted">{mark.label}</span>}
+      <ModelLabel row={row} />
       {row.reasoning === true && (
         <Badge tone="info">{t("agents.composition.reasoning")}</Badge>
       )}
@@ -466,7 +456,7 @@ function ToolsSection({ spec }: { spec: AgentSpec }) {
                   <span className="font-mono">{server.profile}</span>
                 ) : (
                   <ToolLink
-                    href={`/connectors/installed?connector=${encodeURIComponent(server.connector)}`}
+                    href={orgConnectorHref(server.connector)}
                     testid={`composition-mcp-${server.connector}`}
                   >
                     {server.connector}

@@ -252,7 +252,7 @@ export function ModelCataloguePanel() {
           </dl>
           {!own && canEdit && (
             <p className="text-xs text-ink-muted">
-              <Link href="/connectors/installed?type=gateway/litellm#declare">
+              <Link href="/connectors/installed/new?type=gateway/litellm#declare">
                 {t("partsB.modelCatalogue.connectOwn")}
               </Link>{" "}
               {t("partsB.modelCatalogue.connectOwnDetail")}{" "}

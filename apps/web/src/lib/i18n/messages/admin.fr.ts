@@ -927,24 +927,6 @@ export const admin: Record<keyof typeof english, string> = {
     "Ouvrez ci-dessous les outils dont vos agents ont besoin.", // lang: fr-ok
   "admin.connectors.operationsIntro":
     "Chaque opération d'un connecteur installé est autorisée, soumise à approbation (une action gouvernée) ou interdite — et s'ouvre aux groupes de projets que vous nommez (aucun : tous les projets). Un projet peut restreindre une opération, jamais l'élargir.", // lang: fr-ok
-  "admin.connectors.searchLabel": "Rechercher des connecteurs par nom", // lang: fr-ok
-  "admin.connectors.searchPlaceholder": "Rechercher par nom", // lang: fr-ok
-  "admin.connectors.search": "Rechercher", // lang: fr-ok
-  "admin.connectors.businessCount": "Systèmes métier (API) ({count})", // lang: fr-ok
-  "admin.connectors.businessIntro":
-    "Les systèmes sur lesquels vos agents agissent via les opérations que déclare leur type — un annuaire, une flotte d'appareils, un transporteur.", // lang: fr-ok
-  "admin.connectors.noBusinessTitle": "Aucun système métier pour l'instant", // lang: fr-ok
-  "admin.connectors.noBusiness": "Déclarez-en un ci-dessous.", // lang: fr-ok
-  "admin.connectors.mcpCount": "Serveurs MCP ({count})", // lang: fr-ok
-  "admin.connectors.mcpIntro":
-    "Les serveurs d'outils que Tranibor appelle via MCP : la découverte liste leurs outils, et chaque nouvel outil naît fermé. L'agent d'un fournisseur servi via MCP se déclare ici — pour Tranibor, c'est un serveur d'outils. Pour que {your} assistant appelle Tranibor, voir {link}.", // lang: fr-ok
-  "admin.connectors.your": "votre", // lang: fr-ok
-  "admin.connectors.integrations": "Intégrations", // lang: fr-ok
-  "admin.connectors.noMcpTitle": "Aucun serveur MCP pour l'instant", // lang: fr-ok
-  "admin.connectors.browseMcpLibrary":
-    "Parcourir les serveurs MCP de la bibliothèque", // lang: fr-ok
-  "admin.connectors.noMcp":
-    "Choisissez-en un dans la bibliothèque, ou déclarez-en un ci-dessous, type « MCP server ».", // lang: fr-ok
   "admin.connectors.discoveryFailed": "la découverte a échoué", // lang: fr-ok
   "admin.connectors.viaGateway": "via la passerelle", // lang: fr-ok
   "admin.connectors.viaGatewayServer": "via la passerelle : {server}", // lang: fr-ok
@@ -1051,5 +1033,51 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.connectors.panel.hideSettings": "Masquer les réglages", // lang: fr-ok
   "admin.connectors.panel.settings": "Réglages", // lang: fr-ok
   "admin.connectors.panel.set": "Valider", // lang: fr-ok
-  "admin.connectors.showTools": "Afficher les outils ({count})", // lang: fr-ok
+  "admin.connectors.auth.none": "Aucune", // lang: fr-ok
+  "admin.connectors.auth.token": "Jeton statique", // lang: fr-ok
+  "admin.connectors.auth.basic": "Basic (compte et jeton)", // lang: fr-ok
+  "admin.connectors.auth.oauthClientCredentials": "OAuth, en tant que service", // lang: fr-ok
+  "admin.connectors.auth.oauthPerPerson": "OAuth, chaque personne se connecte", // lang: fr-ok
+  "admin.connectors.auth.identityExchange": "L'identité de chaque personne (échange de jeton)", // lang: fr-ok
+  "admin.connectors.auth.gateway": "Par la passerelle MCP", // lang: fr-ok
+  "admin.connectors.auth.outpost": "Sur un avant-poste", // lang: fr-ok
+  "admin.connectors.auth.platform": "Exécuté par la plateforme", // lang: fr-ok
+  "admin.connectors.table.name": "Nom", // lang: fr-ok
+  "admin.connectors.table.description": "Description", // lang: fr-ok
+  "admin.connectors.table.kind": "Nature", // lang: fr-ok
+  "admin.connectors.table.version": "Version", // lang: fr-ok
+  "admin.connectors.table.tools": "Outils", // lang: fr-ok
+  "admin.connectors.table.auth": "Connexion", // lang: fr-ok
+  "admin.connectors.table.availability": "Disponible pour", // lang: fr-ok
+  "admin.connectors.table.installed": "Installé", // lang: fr-ok
+  "admin.connectors.table.discover": "Découvrir les outils", // lang: fr-ok
+  "admin.connectors.table.uninstall": "Désinstaller", // lang: fr-ok
+  "admin.connectors.table.uninstallOne": "Désinstaller {name} ? Ses outils et leurs règles partent avec lui, et plus aucun agent ne l'atteint.", // lang: fr-ok
+  "admin.connectors.table.uninstallMany": "Désinstaller ces {count} connecteurs : {name} ? Leurs outils et leurs règles partent avec eux, et plus aucun agent ne les atteint.", // lang: fr-ok
+  "admin.connectors.table.search": "Chercher par nom, type, description ou version", // lang: fr-ok
+  "admin.connectors.table.create": "Ajouter un connecteur", // lang: fr-ok
+  "admin.connectors.table.empty": "Aucun connecteur installé : ajoutez-en un depuis la bibliothèque des serveurs MCP, ou déclarez-le.", // lang: fr-ok
+  "admin.connectors.detail.notFound": "Aucun connecteur {name} dans cette organisation.", // lang: fr-ok
+  "admin.connectors.detail.about": "À propos", // lang: fr-ok
+  "admin.connectors.detail.kind": "Nature et type", // lang: fr-ok
+  "admin.connectors.detail.noVersion": "Pas encore connue : une découverte lit la version que le serveur annonce.", // lang: fr-ok
+  "admin.connectors.detail.url": "URL", // lang: fr-ok
+  "admin.connectors.detail.noUrl": "Aucune : la plateforme l'atteint autrement.", // lang: fr-ok
+  "admin.connectors.detail.auth": "Authentification", // lang: fr-ok
+  "admin.connectors.detail.installed": "Installé", // lang: fr-ok
+  "admin.connectors.detail.installedOnBy": "{date} par {who}", // lang: fr-ok
+  "admin.connectors.detail.fromCatalogue": "Depuis le catalogue", // lang: fr-ok
+  "admin.connectors.detail.state": "État", // lang: fr-ok
+  "admin.connectors.detail.lastCheck": "vérifié le {date}", // lang: fr-ok
+  "admin.connectors.detail.description": "Description", // lang: fr-ok
+  "admin.connectors.detail.descriptionPlaceholder": "À quoi il sert, en une phrase", // lang: fr-ok
+  "admin.connectors.detail.saveDescription": "Enregistrer la description", // lang: fr-ok
+  "admin.connectors.detail.clearDescription": "L'effacer", // lang: fr-ok
+  "admin.connectors.detail.noDescription": "Pas encore de description.", // lang: fr-ok
+  "admin.connectors.detail.fromPlugin": "Celle de son plugin. Écrivez la vôtre pour la remplacer.", // lang: fr-ok
+  "admin.connectors.detail.fromServer": "Telle que son serveur se décrit. Écrivez la vôtre pour la remplacer.", // lang: fr-ok
+  "admin.connectors.detail.editDescription": "Modifier la description", // lang: fr-ok
+  "admin.connectors.detail.uninstallWithPlugin": "Se désinstalle avec son plugin", // lang: fr-ok
+  "admin.connectors.detail.tools": "Outils ({count})", // lang: fr-ok
+  "admin.connectors.detail.operations": "Opérations ({count})", // lang: fr-ok
 };

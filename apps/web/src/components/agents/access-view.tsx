@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
+import { ModelLabel } from "@/components/model-label";
 import {
   Alert,
   Badge,
@@ -18,6 +19,7 @@ import {
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useMessages, type MessageKey } from "@/lib/i18n";
+import { BY_SIZE, resolveModel, type ResolvedModel } from "@/lib/model-resolution";
 import { reachability } from "@/lib/outposts";
 import type {
   AgentAccess,
@@ -26,6 +28,7 @@ import type {
   AgentAccessOutpost,
   AgentAccessTool,
   AgentComponent,
+  ModelCatalogue,
 } from "@/lib/types";
 
 /**
@@ -163,18 +166,43 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+/** The catalogue's row for the resolved model, with the profile the version asked for as its alias. */
+function labelRow(
+  requested: string,
+  resolved: string | null | undefined,
+  catalogue: ModelCatalogue | undefined,
+): ResolvedModel | null {
+  if (!resolved || !catalogue) return null;
+  const row = resolveModel(resolved, catalogue)[0];
+  if (!row?.known) return null;
+  const profile =
+    requested.startsWith("profile:") && requested !== BY_SIZE
+      ? requested.slice("profile:".length)
+      : null;
+  return { ...row, profile };
+}
+
 /** The five components of one resolved access. */
 export function AccessBody({
   access,
+  org,
 }: {
   access: AgentAccess;
-  /** Kept for callers; the guardrails and their tester moved to the Guardrails tab (OR-1204-01). */
+  /** The organisation whose model catalogue names the model behind the resolved one. */
   org?: string;
 }) {
   const { t } = useMessages();
   const byToolSource = (source: AgentAccessTool["source"]) =>
     access.tools.filter((tool) => tool.source === source);
   const model = access.model;
+  // The model behind the resolved name, said the way the agent's other pages say it (OR-1204-03).
+  const catalogue = useQuery({
+    queryKey: ["model-catalogue", org],
+    queryFn: () => api.modelCatalogue(org!),
+    retry: false,
+    enabled: Boolean(org) && Boolean(model.resolved),
+  });
+  const label = labelRow(model.requested, model.resolved, catalogue.data);
   return (
     <div className="space-y-4" data-testid="agent-access">
       {access.complete ? (
@@ -195,13 +223,18 @@ export function AccessBody({
       )}
       <Group title={t("agents.builtin.model")}>
         <p
-          className="flex flex-wrap items-baseline gap-x-2 text-sm"
+          className="flex flex-wrap items-center gap-x-2 text-sm"
           data-testid="access-model"
         >
-          <span className="font-mono">{model.requested}</span>
-          <span aria-hidden="true">{"→"}</span>
+          {label && <ModelLabel row={label} />}
+          <span className="font-mono text-xs text-ink-muted">
+            {model.requested}
+          </span>
+          <span aria-hidden="true" className="text-xs text-ink-muted">
+            {"→"}
+          </span>
           <span className="sr-only">{t("agents.access.resolvesTo")}</span>
-          <span className="font-mono">
+          <span className="font-mono text-xs text-ink-muted">
             {model.resolved ?? t("agents.access.notResolved")}
           </span>
           <OriginBadge origin={model.origin} />

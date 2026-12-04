@@ -2127,7 +2127,13 @@ a spend back leaves the line `unmeasured`).
   the Tools / Vision badges, and the Tiers card says what `platform/<tier>` resolves to. That is the
   upstream model **as the gateway is configured** (LiteLLM `/model/info`) at the last sync, dated on the
   Gateway card; it carries a dated version only if the gateway declares dated names. It is not proof of
-  the version the provider actually served for a run.
+  the version the provider actually served for a run. When the upstream model is itself an alias at
+  another gateway (`anthropic/tranibor-claude-sonnet` behind `platform/standard`), the operator names the
+  provider's model in the deployment's `model_info.provider_model` (`anthropic/claude-sonnet-5-5`); the
+  sync keeps it as `provider_model` and the agent's page says the model as
+  "*[mark] Claude Sonnet 5.5 (alias standard)*", the whole route in its tooltip. Without it, the page
+  names the family the alias spells ("Claude Sonnet") and says the version is not stated. Facts change
+  only at a **Sync**: after a gateway change, sync the catalogue.
 - **Modes**: `open` (the default; everything the gateway lists is usable, the catalogue only
   restricts what it has an entry for) and `curated` (only enabled entries are usable; a model
   discovered later arrives disabled). Switching to `curated` shows first the agents and project
