@@ -458,7 +458,8 @@ describe("the page around the discussion", () => {
         <ConversationView id="c1" />
       </AskLayout>,
     );
-    expect(container.querySelector("aside")).toHaveClass("hidden", "lg:block");
+    // below 1024 px the list is not beside the discussion (S63-90 makes it a drawer opened by "Discussions")
+    expect(container.querySelector("aside")).toHaveClass("hidden", "lg:flex");
     expect(await screen.findByRole("heading", { level: 1, name: "Rates" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "All conversations" })).toHaveClass("lg:hidden");
   });

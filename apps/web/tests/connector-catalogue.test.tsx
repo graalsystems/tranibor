@@ -115,7 +115,7 @@ describe("the connector catalogue page (ADR 0074)", () => {
   it("an administrator declares an organisation connector from a link that preselects its type", async () => {
     page(ADMIN);
     const entra = await screen.findByTestId("entry-identity-entra");
-    expect(within(entra).getByRole("link", { name: "Declare" })).toHaveAttribute("href", "/connectors/installed?type=identity/entra");
+    expect(within(entra).getByRole("link", { name: "Declare" })).toHaveAttribute("href", "/connectors/installed/new?type=identity/entra");
     expect(within(entra).getByRole("button", { name: "Projects…" })).toBeInTheDocument();
   });
 

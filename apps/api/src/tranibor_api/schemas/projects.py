@@ -253,6 +253,28 @@ class OrgConnectorServer(Dto):
     secret_fields: list[str] = Field(default_factory=list)
 
 
+#: How the platform signs in to a connector (OR-1204-22): `none`; a `token` it holds (Bearer or a named
+#: header); `basic`; `oauth_client_credentials` (a short-lived token it fetches as a service);
+#: `oauth_per_person` (each person's own sign-in, ADR 0261); `identity_exchange` (each person's identity,
+#: exchanged at the identity provider, ADR 0135); `gateway` (the organisation's MCP gateway holds the
+#: credential, ADR 0105); `outpost` (the outpost does, ADR 0149); `platform` (a plugin's server, which the
+#: platform runs and signs in to itself, ADR 0096).
+ConnectorAuthMode = Literal[
+    "none",
+    "token",
+    "basic",
+    "oauth_client_credentials",
+    "oauth_per_person",
+    "identity_exchange",
+    "gateway",
+    "outpost",
+    "platform",
+]
+
+#: The longest description of an installed connector: one or two sentences.
+DESCRIPTION_MAX = 500
+
+
 class OrgConnectorDto(Dto):
     name: str
     kind: str
@@ -271,6 +293,20 @@ class OrgConnectorDto(Dto):
     enabled_projects: list[str] = Field(default_factory=list)
     #: the plugin server it runs: its configuration is the server's schema, not the `mcp` type's
     server: OrgConnectorServer | None = None
+    #: what it is for, in one sentence (OR-1204-22): the organisation's own, else the plugin's or the server's
+    description: str | None = None
+    #: where `description` comes from; `None` when there is none
+    description_source: Literal["organisation", "plugin", "server"] | None = None
+    #: when it was declared or installed (`created_by` says by whom)
+    created_at: datetime | None = None
+    #: its operations (an MCP server's tools), counted even when the list leaves them out (`summary`)
+    operation_count: int = 0
+    #: the version its server announced at its last discovery, else its plugin's version
+    version: str | None = None
+    #: the address the platform calls it at, when it has one (an MCP server's endpoint)
+    url: str | None = None
+    #: how the platform signs in to it, read from its declaration (OR-1204-22)
+    auth_mode: ConnectorAuthMode = "none"
 
     @field_validator("secret_refs", mode="before")
     @classmethod
@@ -288,6 +324,8 @@ class OrgConnectorCreate(Dto):
     #: Secret values typed in the console, field -> value: write-only (ADR 0058).
     secret_values: dict[str, str] = Field(default_factory=dict, repr=False)
     availability: Literal["all_projects", "selected_projects"] = "all_projects"
+    #: what it is for, in one sentence (OR-1204-22)
+    description: str | None = Field(default=None, max_length=DESCRIPTION_MAX)
     #: Open the connector's hosts in the organisation's egress allowlist in the same call (S39-22):
     #: without it a missing host is a 409 `egress_required`. Needs `tools:grant`.
     allow_egress: bool = False
@@ -302,6 +340,8 @@ class OrgConnectorUpdate(Dto):
     secret_values: dict[str, str] | None = Field(default=None, repr=False)
     #: the organisation's administrator only (ADR 0074)
     availability: Literal["all_projects", "selected_projects"] | None = None
+    #: what it is for, in one sentence (OR-1204-22); an empty text clears it
+    description: str | None = Field(default=None, max_length=DESCRIPTION_MAX)
     allow_egress: bool = False
 
 

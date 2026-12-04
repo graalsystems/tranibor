@@ -729,11 +729,12 @@ paths:
       description: >-
         The organisation's connectors and their operations (ADR 0034), by name, one page at a time (ADR 0206); its
         members can read them. `q` matches a part of the name; `kind` keeps one capability (`gateway`, `mcp`…) and
-        `type` one type.
+        `type` one type; `summary` leaves the operations out, for a list.
       parameters:
         - { name: q, in: query, schema: { type: string, maxLength: 200 } }
         - { name: kind, in: query, schema: { type: string, maxLength: 32 } }
         - { name: type, in: query, schema: { type: string, maxLength: 64 } }
+        - { name: summary, in: query, description: "true leaves each connector's `operations` out; `operation_count` still counts them (OR-1204-22)", schema: { type: boolean, default: false } }
         - { $ref: "#/components/parameters/Cursor" }
         - { $ref: "#/components/parameters/Limit" }
       responses:
@@ -8629,6 +8630,23 @@ components:
           oneOf:
             - $ref: "#/components/schemas/OrgConnectorServer"
             - { type: "null" }
+        description: { type: [string, "null"], description: "what it is for, in one sentence: the organisation's own (`PATCH`), else its plugin's manifest's, else what its MCP server said of itself at its last discovery (contract-change OR-1204-22)" }
+        description_source: { type: [string, "null"], enum: [organisation, plugin, server, null], description: "where `description` comes from; null when there is none" }
+        created_at: { type: [string, "null"], format: date-time, description: "when it was declared or installed; `created_by` says by whom" }
+        operation_count: { type: integer, minimum: 0, description: "its operations (an MCP server's tools), counted even when `summary` leaves them out" }
+        version: { type: [string, "null"], description: "the version its server announced (`serverInfo.version`) at its last discovery, else its plugin's version" }
+        url: { type: [string, "null"], description: "the address the platform calls it at (an MCP server's endpoint, a plugin server's Service), when it has one" }
+        auth_mode: { $ref: "#/components/schemas/ConnectorAuthMode" }
+    ConnectorAuthMode:
+      type: string
+      enum: [none, token, basic, oauth_client_credentials, oauth_per_person, identity_exchange, gateway, outpost, platform]
+      description: >-
+        How the platform signs in to a connector, read from its declaration (OR-1204-22): `none`; a `token` it holds
+        (a Bearer or a named header); `basic`; `oauth_client_credentials`, a short-lived token it fetches as a
+        service; `oauth_per_person`, each person's own sign-in (ADR 0261); `identity_exchange`, each person's identity
+        exchanged at the identity provider (ADR 0135); `gateway`, the organisation's MCP gateway holds the credential
+        (ADR 0105); `outpost`, the outpost does (ADR 0149); `platform`, a plugin's server the platform runs and signs
+        in to itself (ADR 0096).
     OrgConnectorServer:
       type: object
       additionalProperties: false
@@ -8918,6 +8936,7 @@ components:
         secret_refs: { type: object, additionalProperties: { type: string } }
         secret_values: { type: object, additionalProperties: { type: string }, writeOnly: true, description: "secret values typed in the console, field -> value: sealed, never returned (ADR 0058). A key may be a slot of a pooled field (`api_key.2`, ADR 0089)." }
         availability: { $ref: "#/components/schemas/ConnectorAvailability" }
+        description: { type: [string, "null"], maxLength: 500, description: "what it is for, in one sentence (OR-1204-22)" }
         allow_egress: { type: boolean, default: false, description: "open the hosts this needs in the organisation's egress allowlist, in the same call (S39-22); needs `tools:grant`. Without it a missing host is a 409 `egress_required`" }
     OrgConnectorUpdate:
       type: object
@@ -8927,6 +8946,7 @@ components:
         secret_refs: { type: [object, "null"], additionalProperties: { type: string } }
         secret_values: { type: [object, "null"], additionalProperties: { type: string }, writeOnly: true }
         availability: { oneOf: [{ $ref: "#/components/schemas/ConnectorAvailability" }, { type: "null" }], description: "the organisation's administrator only; switching to selected_projects turns it on for no project (ADR 0074)" }
+        description: { type: [string, "null"], maxLength: 500, description: "what it is for, in one sentence (OR-1204-22); an empty text clears it, and the plugin's or the server's description shows again. Alone, it changes nothing else: the configuration, the secrets and the state stay" }
         allow_egress: { type: boolean, default: false, description: "open the hosts this needs in the organisation's egress allowlist, in the same call (S39-22); needs `tools:grant`. Without it a missing host is a 409 `egress_required`" }
     OperationPatch:
       type: object
@@ -12889,6 +12909,7 @@ components:
       properties:
         provider: { type: string }
         upstream_model: { type: string }
+        provider_model: { type: string, description: "the provider's model behind upstream_model when the gateway's operator names it in the deployment's model_info.provider_model (e.g. anthropic/claude-sonnet-5-5); empty when it does not, and upstream_model may then be an alias at another gateway" }
         input_cost_per_1k: { type: [number, "null"] }
         output_cost_per_1k: { type: [number, "null"] }
         input_audio_cost_per_1k: { type: [number, "null"] }

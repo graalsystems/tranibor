@@ -1335,13 +1335,17 @@ export const api = {
     ),
   /** The organisation's connectors and the policy of each operation (ADR 0034). */
   /** One page, by name (ADR 0206): `q` is a part of the name, `kind` and `type` keep one capability or type. */
+  /** `summary` leaves each connector's operations out; `operation_count` still counts them (OR-1204-22). */
   orgConnectors: (
     org: string,
-    params: { q?: string; kind?: string; type?: string; cursor?: string; limit?: number } = {},
+    params: { q?: string; kind?: string; type?: string; cursor?: string; limit?: number; summary?: boolean } = {},
   ) =>
     request<OrgConnectorPage>(
-      `/orgs/${org}/connectors${query(compact({ q: params.q, kind: params.kind, type: params.type, cursor: params.cursor, limit: params.limit?.toString() }))}`,
+      `/orgs/${org}/connectors${query(compact({ q: params.q, kind: params.kind, type: params.type, cursor: params.cursor, limit: params.limit?.toString(), summary: params.summary ? "true" : undefined }))}`,
     ),
+  /** One connector with its operations: its own page (OR-1204-22). */
+  orgConnector: (org: string, name: string) =>
+    request<OrgConnector>(`/orgs/${org}/connectors/${encodeURIComponent(name)}`),
   createOrgConnector: (org: string, body: OrgConnectorCreate) =>
     request<OrgConnector>(`/orgs/${org}/connectors`, { method: "POST", body: JSON.stringify(body) }),
   deleteOrgConnector: (org: string, name: string) =>

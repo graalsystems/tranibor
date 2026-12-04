@@ -16,8 +16,10 @@ import {
   buttonClasses,
 } from "@/components/ui";
 import { EffortGauge } from "@/components/effort-gauge";
+import { ModelLabel } from "@/components/model-label";
 import { normalizeSpec } from "@/lib/agent-diff";
 import { effortOf } from "@/lib/effort";
+import { groupBySize, resolveModel } from "@/lib/model-resolution";
 import { orgConnectorHref } from "@/lib/connector-link";
 import { toolsLabel } from "@/lib/mcp-tools";
 import { networkMode, networkSummary } from "@/lib/network";
@@ -374,6 +376,34 @@ export function ProjectSetting({
   );
 }
 
+/**
+ * The model a version names, the way the agent's page says a model (OR-1204-03): the provider's mark and
+ * model, the alias it is reached by, and the name the version writes, small, beside it.
+ */
+function DefinedModel({ org, model }: { org: string; model: string }) {
+  const catalogue = useQuery({
+    queryKey: ["model-catalogue", org],
+    queryFn: () => api.modelCatalogue(org),
+    retry: false,
+  });
+  const rows = groupBySize(resolveModel(model, catalogue.data)).filter(
+    ({ row }) => row.known,
+  );
+  return (
+    <span className="space-y-1" data-testid="definition-model">
+      {rows.map(({ row, sizes }) => (
+        <span key={row.modelName} className="flex flex-wrap items-center gap-x-2">
+          {sizes.length > 0 && (
+            <span className="text-xs text-ink-muted">{sizes.join(", ")}</span>
+          )}
+          <ModelLabel row={row} />
+        </span>
+      ))}
+      <span className="block font-mono text-xs text-ink-muted">{model}</span>
+    </span>
+  );
+}
+
 /** The MCP connectors an agent version may call, each a link to its card (owner review of 2026-10-28). */
 export function AgentMcpServers({
   servers,
@@ -524,7 +554,9 @@ export function DefinitionView({
         >
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
             <Row label={t("agents.builtin.model")}>
-              {spec.model ?? (
+              {spec.model ? (
+                <DefinedModel org={org} model={spec.model} />
+              ) : (
                 <ProjectSetting
                   agent={agent}
                   section="agents-models"
