@@ -12,8 +12,9 @@ import { useMessages } from "@/lib/i18n";
  * Ask: the person's discussions on the left, the open one (or the start screen) on the right (S63-55, S63-90).
  * From 1024 px the list is a column that scrolls on its own; below, it is a drawer opened by "Discussions" and
  * closed by a choice, Escape or the backdrop. Ctrl+Shift+O (Cmd+Shift+O) opens a new discussion from anywhere in
- * Ask. At every width the open discussion fills the height under the top bar, so its box rests at the bottom of
- * the window even when the discussion is short (S63-91).
+ * Ask. On a small screen an open discussion takes the whole width; its head also links back to the list (S63-91).
+ * At every width the open discussion fills the height under the top bar, so its box rests at the bottom of the
+ * window even when the discussion is short (S63-91).
  */
 export default function AskLayout({ children }: { children: ReactNode }) {
   const { t } = useMessages();
