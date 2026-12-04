@@ -2,14 +2,10 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
-import {
-  LevelBadge,
-  RuleSentences,
-  type ShownRule,
-  TryCall,
-} from "@/components/permissions-panel";
+import { ModelLabel } from "@/components/model-label";
 import {
   Alert,
   Badge,
@@ -23,15 +19,16 @@ import {
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useMessages, type MessageKey } from "@/lib/i18n";
+import { BY_SIZE, resolveModel, type ResolvedModel } from "@/lib/model-resolution";
 import { reachability } from "@/lib/outposts";
 import type {
   AgentAccess,
-  AgentGuardrails,
   AgentAccessItem,
   AgentAccessOrigin,
   AgentAccessOutpost,
   AgentAccessTool,
   AgentComponent,
+  ModelCatalogue,
 } from "@/lib/types";
 
 /**
@@ -169,80 +166,20 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/**
- * The guardrails this version runs under in this project (ADR 0257 §9, S91-25): the rules as sentences, the
- * content checks and the limits, each with the level it comes from and whether the organisation locks it.
- */
-function GuardrailsCard({
-  guardrails,
-  access,
-  org,
-}: {
-  guardrails: AgentGuardrails;
-  access: AgentAccess;
-  org?: string;
-}) {
-  const rules: ShownRule[] = (guardrails.rules ?? []).map((r) => ({
-    effect: r.effect,
-    rule: r.rule,
-    level: r.level,
-    locked: r.locked,
-    legacy: r.source === "legacy",
-  }));
-  const defaults = (guardrails.defaults ?? [])
-    .filter((d) => d.level !== "platform")
-    .map((d) => ({
-      level: d.level as "ceiling" | "project" | "agent",
-      value: d.value as "deny" | "ask" | "allow",
-    }));
-  return (
-    <Group title="Guardrails">
-      <div className="space-y-4" data-testid="access-guardrails">
-        <RuleSentences rules={rules} defaults={defaults} />
-        {[
-          {
-            title: "Content checks",
-            rows: guardrails.content ?? [],
-            testid: "guardrails-content",
-          },
-          {
-            title: "Limits",
-            rows: guardrails.limits ?? [],
-            testid: "guardrails-limits",
-          },
-        ].map(({ title, rows, testid }) =>
-          rows.length === 0 ? null : (
-            <div key={title} data-testid={testid}>
-              <h4 className="text-sm font-semibold">{title}</h4>
-              <ul className="mt-1 space-y-1 text-sm">
-                {rows.map((row) => (
-                  <li
-                    key={row.name}
-                    className="flex flex-wrap items-baseline gap-x-2"
-                  >
-                    <span>{row.name}</span>
-                    <span className="font-mono text-xs">{row.value}</span>
-                    <LevelBadge level={row.level} locked={row.locked} />
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ),
-        )}
-        {org && (
-          <div>
-            <h4 className="mb-2 text-sm font-semibold">Try a call</h4>
-            <TryCall
-              org={org}
-              project={access.project}
-              agent={access.agent}
-              version={access.version}
-            />
-          </div>
-        )}
-      </div>
-    </Group>
-  );
+/** The catalogue's row for the resolved model, with the profile the version asked for as its alias. */
+function labelRow(
+  requested: string,
+  resolved: string | null | undefined,
+  catalogue: ModelCatalogue | undefined,
+): ResolvedModel | null {
+  if (!resolved || !catalogue) return null;
+  const row = resolveModel(resolved, catalogue)[0];
+  if (!row?.known) return null;
+  const profile =
+    requested.startsWith("profile:") && requested !== BY_SIZE
+      ? requested.slice("profile:".length)
+      : null;
+  return { ...row, profile };
 }
 
 /** The five components of one resolved access. */
@@ -251,12 +188,21 @@ export function AccessBody({
   org,
 }: {
   access: AgentAccess;
+  /** The organisation whose model catalogue names the model behind the resolved one. */
   org?: string;
 }) {
   const { t } = useMessages();
   const byToolSource = (source: AgentAccessTool["source"]) =>
     access.tools.filter((tool) => tool.source === source);
   const model = access.model;
+  // The model behind the resolved name, said the way the agent's other pages say it (OR-1204-03).
+  const catalogue = useQuery({
+    queryKey: ["model-catalogue", org],
+    queryFn: () => api.modelCatalogue(org!),
+    retry: false,
+    enabled: Boolean(org) && Boolean(model.resolved),
+  });
+  const label = labelRow(model.requested, model.resolved, catalogue.data);
   return (
     <div className="space-y-4" data-testid="agent-access">
       {access.complete ? (
@@ -277,13 +223,18 @@ export function AccessBody({
       )}
       <Group title={t("agents.builtin.model")}>
         <p
-          className="flex flex-wrap items-baseline gap-x-2 text-sm"
+          className="flex flex-wrap items-center gap-x-2 text-sm"
           data-testid="access-model"
         >
-          <span className="font-mono">{model.requested}</span>
-          <span aria-hidden="true">{"→"}</span>
+          {label && <ModelLabel row={label} />}
+          <span className="font-mono text-xs text-ink-muted">
+            {model.requested}
+          </span>
+          <span aria-hidden="true" className="text-xs text-ink-muted">
+            {"→"}
+          </span>
           <span className="sr-only">{t("agents.access.resolvesTo")}</span>
-          <span className="font-mono">
+          <span className="font-mono text-xs text-ink-muted">
             {model.resolved ?? t("agents.access.notResolved")}
           </span>
           <OriginBadge origin={model.origin} />
@@ -331,11 +282,17 @@ export function AccessBody({
         />
       </Group>
       {access.guardrails && (
-        <GuardrailsCard
-          guardrails={access.guardrails}
-          access={access}
-          org={org}
-        />
+        <Group title={t("agents.guardrails.title")}>
+          {/* The guardrails have their own tab (OR-1204-01): said once, with where each comes from. */}
+          <p className="text-sm" data-testid="access-guardrails-link">
+            <Link
+              href={`/agents/${encodeURIComponent(access.agent)}?tab=guardrails&project=${encodeURIComponent(access.project)}`}
+              className="underline"
+            >
+              {t("agents.guardrails.seeTab", { project: access.project })}
+            </Link>
+          </p>
+        </Group>
       )}
     </div>
   );

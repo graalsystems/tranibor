@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tranibor API
-  version: 0.30.4
+  version: 0.30.5
   description: |
     The Tranibor platform API. The console and the CLI use this API and nothing else.
     Auth: an OIDC session (cookie) or `Authorization: Bearer <api_token>`.
@@ -729,11 +729,12 @@ paths:
       description: >-
         The organisation's connectors and their operations (ADR 0034), by name, one page at a time (ADR 0206); its
         members can read them. `q` matches a part of the name; `kind` keeps one capability (`gateway`, `mcp`…) and
-        `type` one type.
+        `type` one type; `summary` leaves the operations out, for a list.
       parameters:
         - { name: q, in: query, schema: { type: string, maxLength: 200 } }
         - { name: kind, in: query, schema: { type: string, maxLength: 32 } }
         - { name: type, in: query, schema: { type: string, maxLength: 64 } }
+        - { name: summary, in: query, description: "true leaves each connector's `operations` out; `operation_count` still counts them (OR-1204-22)", schema: { type: boolean, default: false } }
         - { $ref: "#/components/parameters/Cursor" }
         - { $ref: "#/components/parameters/Limit" }
       responses:
@@ -2905,6 +2906,19 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+    patch:
+      tags: [egress]
+      operationId: updateOrgEgressRule
+      description: Change an allowed host's ports, the pod families that call it, or its reason; the host itself does not change (another host is another rule). `tools:grant`. Audited (`egress.rule.update`).
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/EgressRuleUpdate" } } }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { $ref: "#/components/schemas/EgressRule" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /orgs/{org}/egress/requests:
     parameters: [{ $ref: "#/components/parameters/Org" }]
     post:
@@ -3718,6 +3732,27 @@ paths:
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/NetworkActivity" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
+  /orgs/{org}/search:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    get:
+      tags: [ui]
+      operationId: searchOrganisation
+      summary: The console's search box, every kind in one request (OR-1204-23, ADR 0266)
+      description: >-
+        What the caller may read in the organisation whose names contain `q` (case ignored): projects, work items,
+        agents, assistants, workflows, skills, knowledge bases, connectors and members, grouped by kind in that
+        order. Each kind is read under the rule of its own list route (`listProjects`, `listWorkItems` of the
+        projects the caller reads, `listAgents`, `listMyAssistants`, `listWorkflows`, `listSkills`,
+        `listKnowledgeBases`, `listOrgConnectors`, `listMembers` organisation-wide): a kind the caller may not read
+        is absent, an empty kind too. Each group holds at most `limit` items and `more` says others match. A
+        stranger to the organisation gets 403 before the lookup.
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 200 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 20, default: 5 } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/SearchResults" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /orgs/{org}/members:
     parameters: [{ $ref: "#/components/parameters/Org" }]
     get:
@@ -3834,9 +3869,11 @@ paths:
         platform reads the numeric user id from the forge's public profile, under the organisation's egress
         allowlist) or by numeric `external_id`. Stored and shown NOT verified, and it replaces the member's link
         on that instance. A link the member proved for the same account stays verified. 409 when the account is
-        linked to another member; 422 for a login in place of an id, a login the forge does not know, a forge the
-        egress allowlist keeps closed, a Forgejo account without `base_url`, or a non-https instance; 502 when
-        the forge does not answer the read.
+        linked to another member, or `egress_required` (with its verdicts) when a declaration by login needs the
+        forge API's host and the organisation's egress allowlist does not open it (`allow_egress` opens it);
+        422 for a login in place of an id, a login the forge does not know, a forge the platform's network keeps
+        closed, a Forgejo account without `base_url`, or a non-https instance; 502 when the forge does not
+        answer the read.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/LinkedAccountDeclare" } } }
@@ -8166,6 +8203,11 @@ components:
         org: { type: string }
         project_slug: { type: [string, "null"] }
         role: { $ref: "#/components/schemas/Role" }
+        display_name: { type: [string, "null"], description: "the person's display name, on the members' list (OR-1204-14)" }
+        given_name: { type: [string, "null"], description: "the identity provider's `given_name` claim at the last sign-in (ADR 0162)" }
+        family_name: { type: [string, "null"], description: "the identity provider's `family_name` claim at the last sign-in (ADR 0162)" }
+        last_login_at: { type: [string, "null"], format: date-time, description: "the last sign-in; only for a caller who manages the organisation's members, else null" }
+        active: { type: [boolean, "null"], description: "the person signed in at least once (`false`: an invitation not used yet); only for a caller who manages the organisation's members, else null" }
     LinkedAccount:
       type: object
       description: >-
@@ -8195,6 +8237,7 @@ components:
         base_url: { type: [string, "null"], maxLength: 255, description: "the instance; by default https://github.com or https://gitlab.com, required for Forgejo" }
         external_id: { type: [string, "null"], pattern: "^[0-9]{1,20}$", description: "the forge's numeric user id, never a login; absent, read from the forge's public profile of `login`" }
         login: { type: string, minLength: 1, maxLength: 255, description: "display only, never matched; without `external_id`, the account the forge is asked for" }
+        allow_egress: { type: boolean, default: false, description: "open the forge API's host in the organisation's egress allowlist in the same call (S39-22, OR-1204-17); needs `tools:grant`. Without it a host not open yet is a 409 `egress_required`" }
     ForgeInstance:
       type: object
       description: A forge instance the caller can link an account on.
@@ -8637,6 +8680,23 @@ components:
           oneOf:
             - $ref: "#/components/schemas/OrgConnectorServer"
             - { type: "null" }
+        description: { type: [string, "null"], description: "what it is for, in one sentence: the organisation's own (`PATCH`), else its plugin's manifest's, else what its MCP server said of itself at its last discovery (contract-change OR-1204-22)" }
+        description_source: { type: [string, "null"], enum: [organisation, plugin, server, null], description: "where `description` comes from; null when there is none" }
+        created_at: { type: [string, "null"], format: date-time, description: "when it was declared or installed; `created_by` says by whom" }
+        operation_count: { type: integer, minimum: 0, description: "its operations (an MCP server's tools), counted even when `summary` leaves them out" }
+        version: { type: [string, "null"], description: "the version its server announced (`serverInfo.version`) at its last discovery, else its plugin's version" }
+        url: { type: [string, "null"], description: "the address the platform calls it at (an MCP server's endpoint, a plugin server's Service), when it has one" }
+        auth_mode: { $ref: "#/components/schemas/ConnectorAuthMode" }
+    ConnectorAuthMode:
+      type: string
+      enum: [none, token, basic, oauth_client_credentials, oauth_per_person, identity_exchange, gateway, outpost, platform]
+      description: >-
+        How the platform signs in to a connector, read from its declaration (OR-1204-22): `none`; a `token` it holds
+        (a Bearer or a named header); `basic`; `oauth_client_credentials`, a short-lived token it fetches as a
+        service; `oauth_per_person`, each person's own sign-in (ADR 0261); `identity_exchange`, each person's identity
+        exchanged at the identity provider (ADR 0135); `gateway`, the organisation's MCP gateway holds the credential
+        (ADR 0105); `outpost`, the outpost does (ADR 0149); `platform`, a plugin's server the platform runs and signs
+        in to itself (ADR 0096).
     OrgConnectorServer:
       type: object
       additionalProperties: false
@@ -8926,6 +8986,7 @@ components:
         secret_refs: { type: object, additionalProperties: { type: string } }
         secret_values: { type: object, additionalProperties: { type: string }, writeOnly: true, description: "secret values typed in the console, field -> value: sealed, never returned (ADR 0058). A key may be a slot of a pooled field (`api_key.2`, ADR 0089)." }
         availability: { $ref: "#/components/schemas/ConnectorAvailability" }
+        description: { type: [string, "null"], maxLength: 500, description: "what it is for, in one sentence (OR-1204-22)" }
         allow_egress: { type: boolean, default: false, description: "open the hosts this needs in the organisation's egress allowlist, in the same call (S39-22); needs `tools:grant`. Without it a missing host is a 409 `egress_required`" }
     OrgConnectorUpdate:
       type: object
@@ -8935,6 +8996,7 @@ components:
         secret_refs: { type: [object, "null"], additionalProperties: { type: string } }
         secret_values: { type: [object, "null"], additionalProperties: { type: string }, writeOnly: true }
         availability: { oneOf: [{ $ref: "#/components/schemas/ConnectorAvailability" }, { type: "null" }], description: "the organisation's administrator only; switching to selected_projects turns it on for no project (ADR 0074)" }
+        description: { type: [string, "null"], maxLength: 500, description: "what it is for, in one sentence (OR-1204-22); an empty text clears it, and the plugin's or the server's description shows again. Alone, it changes nothing else: the configuration, the secrets and the state stay" }
         allow_egress: { type: boolean, default: false, description: "open the hosts this needs in the organisation's egress allowlist, in the same call (S39-22); needs `tools:grant`. Without it a missing host is a 409 `egress_required`" }
     OperationPatch:
       type: object
@@ -12855,6 +12917,7 @@ components:
       properties:
         model_name: { type: string }
         litellm_model: { type: string }
+        provider_model: { type: string, default: "", description: "the provider's model behind litellm_model when the gateway's operator names it (model_info.provider_model); empty when it does not" }
         provider: { type: string }
         input_cost_per_1k: { type: [number, "null"] }
         output_cost_per_1k: { type: [number, "null"] }
@@ -12897,6 +12960,7 @@ components:
       properties:
         provider: { type: string }
         upstream_model: { type: string }
+        provider_model: { type: string, description: "the provider's model behind upstream_model when the gateway's operator names it in the deployment's model_info.provider_model (e.g. anthropic/claude-sonnet-5-5); empty when it does not, and upstream_model may then be an alias at another gateway" }
         input_cost_per_1k: { type: [number, "null"] }
         output_cost_per_1k: { type: [number, "null"] }
         input_audio_cost_per_1k: { type: [number, "null"] }
@@ -13696,6 +13760,34 @@ components:
         operations: { type: array, items: { $ref: "#/components/schemas/AssistantNeedOperation" } }
         connector: { oneOf: [{ $ref: "#/components/schemas/AssistantNeedConnector" }, { type: "null" }], description: "the connector the installation bound the need to; null while unbound or outside an installation" }
         bound: { type: [boolean, "null"], description: "whether the installation bound it; null outside an installation" }
+    SearchKind:
+      type: string
+      enum: [project, work_item, agent, assistant, workflow, skill, knowledge_base, connector, member]
+      description: A kind the organisation's search reads (ADR 0266), in the order the console shows them.
+    SearchHit:
+      type: object
+      required: [kind, key, title]
+      description: One item found, enough to name it and open its page.
+      properties:
+        kind: { $ref: "#/components/schemas/SearchKind" }
+        key: { type: string, description: "what the item's page is addressed by: a slug, a name, an id (a work item, a member's user id)" }
+        title: { type: string }
+        detail: { type: [string, "null"], description: "a second line: a work item's key and state, a description, a member's e-mail" }
+        project: { type: [string, "null"], description: "the project the item lives in (a work item, a workflow)" }
+    SearchGroup:
+      type: object
+      required: [kind, items]
+      properties:
+        kind: { $ref: "#/components/schemas/SearchKind" }
+        items: { type: array, items: { $ref: "#/components/schemas/SearchHit" } }
+        more: { type: boolean, default: false, description: "more items of this kind match than the limit let through" }
+    SearchResults:
+      type: object
+      required: [q]
+      description: The kinds the caller may read that match `q`, each cut to the limit (ADR 0266).
+      properties:
+        q: { type: string }
+        groups: { type: array, items: { $ref: "#/components/schemas/SearchGroup" } }
     AssistantNeedOperation:
       type: object
       required: [name, access]
@@ -14906,6 +14998,13 @@ components:
         used_by: { type: array, minItems: 1, items: { type: string, enum: [api, workers, runners] }, default: [api] }
         reason: { type: string, maxLength: 500 }
         origin: { type: string, maxLength: 200, default: manual }
+    EgressRuleUpdate:
+      type: object
+      description: What changes on an allowed rule; an absent field keeps its value.
+      properties:
+        ports: { type: [array, "null"], minItems: 1, maxItems: 10, items: { type: integer, minimum: 1, maximum: 65535 } }
+        used_by: { type: [array, "null"], minItems: 1, items: { type: string, enum: [api, workers, runners] } }
+        reason: { type: [string, "null"], maxLength: 500 }
     EgressRequestCreate:
       allOf: [{ $ref: "#/components/schemas/EgressRuleCreate" }]
     EgressDecision:

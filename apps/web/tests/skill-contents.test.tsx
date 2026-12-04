@@ -9,24 +9,24 @@ import { api } from "@/lib/api";
 import { fileTree, groupFindings, parseSkillMd, summariseContents } from "@/lib/skill-contents";
 import type { SkillFinding } from "@/lib/types";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/skills/diametral-deck", useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/skills/brand-deck", useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme", orgs: [{ slug: "acme" }], me: null }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
   return { ...real, api: { ...real.api, skill: vi.fn(), skillVersion: vi.fn() } };
 });
 
-// The shape of `diametral-deck` v2 in production (OR-1204-09): a script and a PowerPoint skeleton.
+// The shape of `brand-deck` v2 in production (OR-1204-09): a script and a PowerPoint skeleton.
 const LAYOUTS = Array.from({ length: 14 }, (_, i) => i + 1);
 const SKILL_MD = `---
-name: diametral-deck
+name: brand-deck
 description: >
   Builds a PowerPoint deck on the house template,
   from a JSON description.
 license: Proprietary
 ---
 
-# Diametral deck
+# Brand deck
 
 Run \`build_deck.py\` on a **deck.json**.
 
@@ -73,11 +73,11 @@ describe("a skill read for a person (OR-1204-09)", () => {
   it("splits the frontmatter from the instructions, a folded description joined", () => {
     const parsed = parseSkillMd(SKILL_MD);
     expect(parsed.meta).toEqual([
-      ["name", "diametral-deck"],
+      ["name", "brand-deck"],
       ["description", "Builds a PowerPoint deck on the house template, from a JSON description."],
       ["license", "Proprietary"],
     ]);
-    expect(parsed.body.startsWith("# Diametral deck")).toBe(true);
+    expect(parsed.body.startsWith("# Brand deck")).toBe(true);
     expect(parseSkillMd("# no frontmatter\n")).toEqual({ meta: [], body: "# no frontmatter\n" });
   });
 
@@ -142,25 +142,25 @@ describe("a skill read for a person (OR-1204-09)", () => {
     const opened = vi.fn();
     render(<SkillPreview files={DECK} onOpen={opened} />);
     const header = screen.getByTestId("skill-header");
-    expect(header.textContent).toContain("diametral-deck");
+    expect(header.textContent).toContain("brand-deck");
     expect(header.textContent).toContain("from a JSON description.");
     expect(header.textContent).toContain("Proprietary");
     expect(screen.getByTestId("skill-preview").textContent).not.toContain("---");
     expect(screen.getByTestId("content-powerpoint").textContent).toBe(
       "PowerPoint template · 33 files under skeleton/ppt14 slide layouts, 1 slide master(s), 1 theme(s), 2 media file(s)",
     );
-    expect(screen.getByRole("heading", { name: "Diametral deck" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Brand deck" })).toBeInTheDocument();
     expect(screen.getByText("deck.json").tagName).toBe("STRONG");
     fireEvent.click(within(screen.getByTestId("content-script")).getByRole("button", { name: "build_deck.py" }));
     expect(opened).toHaveBeenCalledWith("build_deck.py");
   });
 
   it("the skill page opens on Preview; Raw shows a file as stored, picked from the tree", async () => {
-    vi.mocked(api.skill).mockResolvedValue({ slug: "diametral-deck", description: "", latest_version: 2, versions: [{ version: 2 }], used_by: [] } as never);
+    vi.mocked(api.skill).mockResolvedValue({ slug: "brand-deck", description: "", latest_version: 2, versions: [{ version: 2 }], used_by: [] } as never);
     vi.mocked(api.skillVersion).mockResolvedValue({ version: 2, digest: `sha256:${"a".repeat(64)}`, files: DECK, findings: STORED, risk: "high", review_status: "approved" } as never);
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <SkillView slug="diametral-deck" />
+        <SkillView slug="brand-deck" />
       </QueryClientProvider>,
     );
     await waitFor(() => expect(screen.getByTestId("skill-preview")).toBeInTheDocument());

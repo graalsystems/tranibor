@@ -12,9 +12,13 @@
  */
 import install from "./outpost-install.json";
 import { controlPlaneLine, doorKeysLine } from "./outposts";
-import { SOURCE_REPOSITORY } from "./publishing";
+import { chartReference, imageName, SOURCE_REPOSITORY } from "./publishing";
 
 export const OUTPOST_INSTALL = install;
+
+/** The daemon's image and its chart, named from the publishing identity (ADR 0156), never spelt out. */
+export const OUTPOST_IMAGE = imageName("outpost");
+export const OUTPOST_CHART = chartReference("-outpost");
 
 /** What a build that is not a release puts where a version goes: a placeholder, never a guess. */
 export const VERSION_PLACEHOLDER = "<version>";
@@ -30,7 +34,7 @@ export function releaseOf(version: string | null | undefined): string | null {
 
 /** The daemon's image at a release. */
 export function outpostImage(release: string | null): string {
-  return `${install.image}:${release ?? VERSION_PLACEHOLDER}`;
+  return `${OUTPOST_IMAGE}:${release ?? VERSION_PLACEHOLDER}`;
 }
 
 /** The secret the chart's enrolment container reads the token from: named in the values, not guessed. */
@@ -77,7 +81,7 @@ export function helmValues(slug: string, origin: string | null | undefined, keys
 /** Installs the chart; its enrolment container then waits for the token's secret. */
 export function helmInstall(slug: string, release: string | null): string {
   return [
-    `helm install ${slug} ${install.chart} --version ${release ?? VERSION_PLACEHOLDER} \\`,
+    `helm install ${slug} ${OUTPOST_CHART} --version ${release ?? VERSION_PLACEHOLDER} \\`,
     `  --namespace ${install.namespace} --create-namespace --values ${slug}.yaml`,
   ].join("\n");
 }

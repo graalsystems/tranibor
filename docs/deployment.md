@@ -113,7 +113,7 @@ agent pod is scheduled beside it. The `cluster-proof` CI job runs both, on kind 
 
 ```bash
 helm upgrade --install tranibor oci://ghcr.io/graalsystems/charts/tranibor \
-  --version 0.30.4 --namespace tranibor --create-namespace \
+  --version 0.30.5 --namespace tranibor --create-namespace \
   -f my-values.yaml
 ```
 
@@ -397,7 +397,11 @@ budgets sit far above one call's worst case.
 
 **Price sheets.** `tranibor-litellm.models[].modelInfo` is rendered as written, with one change: a price
 `toYaml` would write as `1e-08`, which LiteLLM's YAML 1.1 reader takes for a string, is written `1.0e-08`,
-so every price of a sheet, `tiered_pricing` included, is a float.
+so every price of a sheet, `tiered_pricing` included, is a float. A model routed to an alias at
+another gateway names the provider's model behind it in `modelInfo.provider_model`
+(`anthropic/claude-sonnet-5-5`): the catalogue's sync reads it and the console shows that model, with the
+alias beside it. It is the platform's own key, read by nothing else; LiteLLM's `base_model` is not used
+for it because it also changes how LiteLLM prices a call.
 
 
 ### Self-hosted web search ([ADR 0195](adr/0195-the-core-ships-the-generic-deployment-an-operators-repository-keeps-its-values.md))
@@ -2362,7 +2366,7 @@ and Ecphoria the chart already carried, the two pieces a bare cluster lacked:
 | The egress proxy and NetworkPolicies | **On**, with the egress gate; the object store and Keycloak are walled like the PostgreSQL (the store admits only the API, the backup and its bucket Job; a runner reaches neither) |
 
 ```bash
-helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.30.4 \
+helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.30.5 \
   -n tranibor --create-namespace \
   -f values/all-in-one.yaml -f my-site.yaml     # all-in-one.yaml is in charts/tranibor/values/ of the chart
 ```
@@ -2882,7 +2886,7 @@ being killed by its liveness probe (#2139) can return to the defaults.
 
 ```bash
 curl -s https://<api-host>/edition
-{"edition":"community","features":[],"version":"0.30.4","publisher":null,"edition_version":null}
+{"edition":"community","features":[],"version":"0.30.5","publisher":null,"edition_version":null}
 ```
 
 `version` is the core's. `publisher` and `edition_version` are announced by the edition's plugin:
