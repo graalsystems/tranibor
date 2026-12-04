@@ -630,7 +630,7 @@ async def _artifacts_of(ctx: Context, item: WorkItem, project: Project) -> tuple
     ], total
 
 
-#: What a long list keeps of each group (project and kind): a few items, the longest waits (S63-97).
+#: What a long list keeps of each group (project and kind): a few items, the longest waits (S63-98).
 WAITING_PER_GROUP = 3
 
 

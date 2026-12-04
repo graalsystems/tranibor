@@ -402,7 +402,7 @@ async def test_whats_waiting_is_not_displaced_by_another_organisations_backlog(
     monkeypatch: Any,
 ) -> None:
     """The organisation is applied before the cut: the other organisation's older, longer backlog does not
-    take this one's place, and the count is exact (S63-97)."""
+    take this one's place, and the count is exact (S63-98)."""
     from tranibor_api.services import my_pending
 
     monkeypatch.setattr(my_pending, "READ_AHEAD", 5)
