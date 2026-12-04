@@ -6107,12 +6107,12 @@ export type KnowledgeUpdateDecision = {
 export type AssistantReadiness = {
   status: "incomplete" | "ready" | "suspended";
   items: Array<AssistantReadinessItem>;
-  /** What the assistant declares but its discussions are not offered (S63-89): the web the organisation's governed search does not serve to a personal space, an operation the organisation's policy forbids or puts under approval. A note never makes the installation incomplete. */
+  /** What the assistant declares but its discussions are not offered (S63-89): the web the organisation's governed search does not serve to a personal space, an operation the organisation's policy forbids, puts under approval or restricts to groups (a personal space carries none), the knowledge a house assistant older than `ask` 0.2.2 does not reach. A note never makes the installation incomplete. */
   notes?: Array<AssistantReadinessNote>;
 };
 
 export type AssistantReadinessNote = {
-  kind: "web_not_offered" | "operation_not_offered";
+  kind: "web_not_offered" | "operation_not_offered" | "knowledge_not_offered";
   need?: string | null;
   message: string;
   fix_by: "owners" | "org_admin";

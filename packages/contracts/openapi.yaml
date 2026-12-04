@@ -13926,13 +13926,13 @@ components:
         items: { type: array, items: { $ref: "#/components/schemas/AssistantReadinessItem" } }
         notes:
           type: array
-          description: "What the assistant declares but its discussions are not offered (S63-89): the web the organisation's governed search does not serve to a personal space, an operation the organisation's policy forbids or puts under approval. A note never makes the installation incomplete."
+          description: "What the assistant declares but its discussions are not offered (S63-89): the web the organisation's governed search does not serve to a personal space, an operation the organisation's policy forbids, puts under approval or restricts to groups (a personal space carries none), the knowledge a house assistant older than `ask` 0.2.2 does not reach. A note never makes the installation incomplete."
           items: { $ref: "#/components/schemas/AssistantReadinessNote" }
     AssistantReadinessNote:
       type: object
       required: [kind, message, fix_by, groups]
       properties:
-        kind: { type: string, enum: [web_not_offered, operation_not_offered] }
+        kind: { type: string, enum: [web_not_offered, operation_not_offered, knowledge_not_offered] }
         need: { type: [string, "null"] }
         message: { type: string }
         fix_by: { type: string, enum: [owners, org_admin] }

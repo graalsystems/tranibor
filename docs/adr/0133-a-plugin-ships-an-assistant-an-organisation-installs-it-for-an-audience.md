@@ -160,6 +160,10 @@ from the installation's discussions whatever its availability. Nothing else is l
 operation policy (`forbidden` and `approval` operations are not offered), the personal space's narrowing,
 the operation's groups and the binding's identity mode still apply, and the connector stays out of reach of
 every other project and run. The readiness says what a discussion is still not offered: a required need
-whose every operation the organisation forbids is `need_not_served` (not ready); a forbidden or approval
-operation of a bound need, and the web the agent names when the governed search does not serve a personal
-space, are `notes`, which never make the installation incomplete.
+whose every operation the organisation forbids, or restricts to groups (a personal space carries none), is
+`need_not_served` (not ready); a forbidden, approval or group-restricted operation of a bound need, the web
+the agent names when the governed search does not serve a personal space, and a house assistant whose
+manifest does not declare `knowledge: [{reach: person}]`, are `notes`, which never make the installation
+incomplete. A discussion is a conversation, and a conversation needs a `prompt` agent (`open_session`): a
+discussion of an assistant that wraps a hosted agent is refused, so the prompt loop is the one discussion
+path a bound need must reach.
