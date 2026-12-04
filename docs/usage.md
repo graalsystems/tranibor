@@ -2465,9 +2465,13 @@ a group's base is never served to a run, so it is not listed), and **New knowled
 served to this project's runs only (there is no scope to choose), owned by the project: its owners
 (and organisation administrators) curate it; the base opens inside the project,
 where you upload documents or add a source. **From the organisation**: **Knowledge** (`/knowledge`) is
-the registry of every base, filterable by scope (organisation-wide, project, group), with who uses
-each one; its creation form is where a base is shared with several projects (picked from a list) or
-with groups. A base's page opens on a **status banner** that says whether the base can be used now:
+the registry of every base, a table (ADR 0265): searchable by name, slug, project, group or author,
+filterable by scope (organisation-wide, project, group), sortable, 25 rows a page, with who uses each
+one, how it is served, its documents, its state, when and by whom it was created and when it last
+changed; a click on a row opens the base. Tick bases to **Sync now** (every source of each), **Archive**
+(confirmed first) or **Restore** them; a base you may not edit or archive leaves the gesture disabled,
+and a refusal of the server is named per base. **Create** opens `/knowledge/new`, the page where a
+base is shared with several projects (picked from a list) or with groups; creating opens the new base. A base's page opens on a **status banner** that says whether the base can be used now:
 *Ready* (green), *Converting: N of M documents ready* or *Syncing …* (blue, with a progress bar; the
 page follows the work), *Needs attention* (red: a document failed to convert or a source failed to
 sync — what is ready is still served), *Empty* (what to do next) or *Archived*. Under it, **Who uses it**
