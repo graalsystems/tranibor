@@ -23,6 +23,7 @@ import { MessageActions } from "./message-actions";
 import { ReachLine, SourceList } from "./source-list";
 import { StepList } from "./step-list";
 import { useAutoScroll } from "./use-auto-scroll";
+import { useFirstMessage } from "./use-first-message";
 import { isHeld, useTurn } from "./use-turn";
 
 /** The accounts an answer says it could not use: the steps that failed for it, then any link in its text. */
@@ -230,8 +231,20 @@ export function AskThread({
   }, [lease, idle]);
 
   // The end of the thread stays in view while it grows, unless the person scrolled up to read.
+  // On the page, the end is the bottom of this thread (its box last), not the page's footer below it.
   const end = useRef<HTMLDivElement>(null);
-  const { follow: pin, away, toEnd } = useAutoScroll(end, `${shown.length}|${turn.pending ?? ""}|${turn.text.length}|${turn.steps.map((s) => s.state).join()}|${turn.sources.length}`);
+  const root = useRef<HTMLDivElement>(null);
+  const { follow: pin, away, toEnd } = useAutoScroll(
+    end,
+    `${shown.length}|${turn.pending ?? ""}|${turn.text.length}|${turn.steps.map((s) => s.state).join()}|${turn.sources.length}`,
+    root,
+  );
+
+  // The first message written on the Ask home (S63-90), handed over in memory: sent once, as if typed here.
+  useFirstMessage(id, idle && !!conversation, (first) => {
+    pin();
+    void turn.send(first.text, first.files.length ? { files: first.files } : undefined);
+  });
 
   function prepare(key: string) {
     pin();
@@ -265,7 +278,6 @@ export function AskThread({
   // paste first (and cancels it); a paste into another field of the page (a search, a dialog) stays there; a
   // paste that carries text is left to the browser. The first thread that takes a paste cancels it, so a
   // second thread mounted on the same page never takes it too.
-  const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     function onPaste(event: ClipboardEvent) {
       const data = event.clipboardData;
@@ -283,7 +295,7 @@ export function AskThread({
     // Dropping and pasting files on the thread are shortcuts; the paperclip is the keyboard path.
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
-      className={cn("relative mx-auto flex w-full max-w-3xl flex-col", dragging && "rounded-md outline-2 outline-offset-4 outline-accent outline-dashed")}
+      className={cn("relative mx-auto flex w-full max-w-3xl flex-1 flex-col", dragging && "rounded-md outline-2 outline-offset-4 outline-accent outline-dashed")}
       data-testid="ask-thread"
       onDragOver={onDragOver}
       onDragLeave={(event) => {
@@ -357,6 +369,9 @@ export function AskThread({
       />
       {turn.error && <ErrorNote>{turn.error}</ErrorNote>}
       <div ref={end} />
+      {/* The thread fills the height it is given (the page under the top bar, the side panel): a short discussion
+          leaves this space empty, so the box rests at the bottom as it does once the discussion is long. */}
+      <div aria-hidden className="flex-1" />
       <Composer
         sticky
         ref={composer}

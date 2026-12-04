@@ -4529,6 +4529,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
       secret_refs?: Record<string, string>;
       secret_values?: Record<string, string>;
       availability?: "all_projects" | "selected_projects";
+      description?: string | null;
     };
     const maintenant = new Date().toISOString();
     const secretState = (field: string, version = 1): NonNullable<OrgConnector["secrets"]>[number] => ({
@@ -4557,11 +4558,22 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
         ],
         status: "unknown",
         operations: [],
+        description: reqBody.description?.trim() || null,
+        description_source: reqBody.description?.trim() ? "organisation" : null,
+        created_at: maintenant,
+        created_by: me.email,
+        auth_mode: Object.keys({ ...reqBody.secret_refs, ...reqBody.secret_values }).length ? "token" : "none",
       };
       orgConnectors.push(cree);
       return cree as T;
     }
     const target = orgConnectors.find((c) => c.name === wfName);
+    // Uninstalling: the connector goes, with its operations (a plugin's server is the plugin's to remove).
+    if (target && method === "DELETE" && !champ) {
+      if (target.server) throw new ApiError(409, { title: "Conflict", detail: `\`${target.name}\` is the server of the plugin \`${target.server.plugin}\`: uninstall the plugin to remove it` });
+      orgConnectors.splice(orgConnectors.indexOf(target), 1);
+      return undefined as T;
+    }
     if (target && method === "PUT" && champ) {
       const avant = target.secrets?.find((s) => s.field === champ);
       target.secrets = [...(target.secrets ?? []).filter((s) => s.field !== champ), secretState(champ, (avant?.version ?? 0) + 1)];
@@ -4572,6 +4584,10 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
       return structuredClone(target) as T;
     }
     if (target && method === "PATCH") {
+      if ("description" in reqBody) {
+        target.description = reqBody.description?.trim() || null;
+        target.description_source = target.description ? "organisation" : null;
+      }
       target.config = reqBody.config ?? target.config;
       if (reqBody.availability && reqBody.availability !== target.availability) {
         // As the API does: restricting turns it on for no project.
@@ -4877,7 +4893,20 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   // would be seen by the query cache as unchanged.
   if (/^\/orgs\/[^/]+\/connectors$/.test(route ?? "")) {
     const search = new URLSearchParams(path.split("?")[1] ?? "");
-    return structuredClone(pageOfMock(connectorsFiltered(orgConnectors, search), search)) as T;
+    // `summary` leaves the operations out and counts them, as the API does (OR-1204-22).
+    const summary = search.get("summary") === "true";
+    const rows = connectorsFiltered(orgConnectors, search).map((c) => ({
+      ...c,
+      operation_count: c.operations?.length ?? 0,
+      operations: summary ? [] : c.operations,
+    }));
+    return structuredClone(pageOfMock(rows, search)) as T;
+  }
+  const oneConnector = /^\/orgs\/[^/]+\/connectors\/([^/]+)$/.exec(route ?? "");
+  if (oneConnector) {
+    const found = orgConnectors.find((c) => c.name === decodeURIComponent(oneConnector[1] ?? ""));
+    if (!found) throw new ApiError(404, { title: "Not found", detail: `no connector ${oneConnector[1]}` });
+    return structuredClone({ ...found, operation_count: found.operations?.length ?? 0 }) as T;
   }
   if (/^\/orgs\/[^/]+\/agents$/.test(route ?? "")) {
     // Filtered, sorted and paged like the API (ADR 0206): `tag` repeated is an AND (S40-10).

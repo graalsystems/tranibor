@@ -82,7 +82,7 @@ export function PolicyCeilingCard({
     }
   }
   return (
-    <Card title={t("admin.policyCeiling.title")}>
+    <Card title={t("admin.policyCeiling.title")} id="policy-ceiling">
       <div className="space-y-3 text-sm">
         {/* Keyed by the stored ceiling: a save, or another card's, resets the form to what is stored. */}
         <PolicyCeilingForm

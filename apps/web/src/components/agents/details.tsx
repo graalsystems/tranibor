@@ -22,16 +22,19 @@ import { TagEditor, TagList } from "./tags";
  * them publishes nothing and moves no checksum. Whoever may publish the agent may edit them; for the
  * others there is no button, and the page's header already carries the server's sentence (`cannot_reason`).
  * Self-contained, so a page can host it anywhere; `bare` drops the card around it (the Definition tab's
- * About group already frames it).
+ * About group already frames it). `header` is the top block of the agent's page (OR-1204-06): the
+ * description and the tags under the title, with the Edit button beside them, so they are not said twice.
  */
 export function AgentDetailsCard({
   org,
   agent,
   bare = false,
+  header = false,
 }: {
   org: string;
   agent: Agent;
   bare?: boolean;
+  header?: boolean;
 }) {
   const { t } = useMessages();
   const client = useQueryClient();
@@ -169,6 +172,33 @@ export function AgentDetailsCard({
       )}
     </div>
   );
+  if (header)
+    return (
+      <div className="space-y-2" data-testid="agent-about">
+        {editing ? (
+          content
+        ) : (
+          <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
+            <div className="min-w-0 flex-1 basis-64 space-y-2">
+              <p
+                className="max-w-3xl text-sm text-ink-muted"
+                data-testid="agent-description"
+              >
+                {agent.description ?? t("agents.details.noDescription")}
+              </p>
+              {(agent.tags ?? []).length > 0 ? (
+                <TagList tags={agent.tags} link />
+              ) : (
+                <p className="text-xs text-ink-muted">
+                  {t("agents.details.noTag")}
+                </p>
+              )}
+            </div>
+            {edit}
+          </div>
+        )}
+      </div>
+    );
   if (bare)
     return (
       <div className="space-y-3">

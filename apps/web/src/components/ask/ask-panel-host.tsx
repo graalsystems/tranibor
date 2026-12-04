@@ -116,7 +116,9 @@ export function AskPanelHost() {
   const stillContinuing = !!reused && (conversation.data?.messages?.length ?? 0) <= reused.messages;
   return (
     <SidePanel open={open} onClose={closePanel} label={t("ask.title")}>
-      <div ref={body} className="space-y-3 p-4">
+      {/* A column as tall as the panel, the thread last and growing: its box rests at the panel's bottom (S63-91).
+          No bottom padding: the box carries its own. */}
+      <div ref={body} className="flex min-h-full flex-col gap-3 px-4 pt-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <FocusChip conversation={conversation.data} choices={choices} onChange={changeFocus} disabled={starting} />
           {id && (

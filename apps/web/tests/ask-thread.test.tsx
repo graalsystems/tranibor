@@ -369,6 +369,38 @@ describe("the end of the thread", () => {
     expect(view.top()).toBe(1000);
     await stream.finish();
   });
+
+  it("on the page, scrolls to the bottom of the thread, its box, and not to the footer under it (S63-91)", async () => {
+    // The page scrolls (no scrolling box around the thread): the document is 2000 px tall, a footer under the
+    // thread, whose bottom is at 1200 px in a 900 px window. The end shows the thread's bottom at the window's
+    // bottom (1200 - 900 = 300), so the box sits on the window's edge; 2000 would lift it above the footer.
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
+    const height = vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(2000);
+    const inner = window.innerHeight;
+    window.innerHeight = 900;
+    let scrolled = 0;
+    Object.defineProperty(window, "scrollY", { configurable: true, get: () => scrolled });
+    const rect = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function (this: Element) {
+      return this.getAttribute("data-testid") === "ask-thread" ? ({ bottom: 1200 - scrolled } as DOMRect) : rect.call(this);
+    };
+    try {
+      wrap(<AskThread id="c1" conversation={said as never} />);
+      await waitFor(() => expect(scrollTo).toHaveBeenCalled());
+      expect(scrollTo).toHaveBeenLastCalledWith({ top: 300 });
+      expect(scrollTo).not.toHaveBeenCalledWith({ top: 2000 });
+      // Scrolled there, the person is at the end: no "go to the latest" button.
+      scrolled = 300;
+      fireEvent.scroll(window);
+      expect(screen.queryByRole("button", { name: "Go to the latest message" })).toBeNull();
+    } finally {
+      Element.prototype.getBoundingClientRect = rect;
+      window.innerHeight = inner;
+      delete (window as unknown as Record<string, unknown>).scrollY;
+      height.mockRestore();
+      scrollTo.mockRestore();
+    }
+  });
 });
 
 describe("what a settled answer says of its work", () => {

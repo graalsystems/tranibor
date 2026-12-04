@@ -53,6 +53,11 @@ const IDENTITY_LABELS = {
   user_consent: "assistants.workspace.identityConsent",
 } as const satisfies Record<string, MessageKey>;
 
+/** Where those who manage an installation change it: its manage page. */
+function manageHref(assistant: MyAssistant): string {
+  return `/assistants/manage/${encodeURIComponent(assistant.slug)}`;
+}
+
 /** One need's connector: its name, linked to its page when the person may read it, and what keeps a
  * conversation from it (S63-88). */
 function NeedConnector({ need }: { need: AssistantNeed }) {
@@ -138,48 +143,72 @@ function NeedOperations({ need }: { need: AssistantNeed }) {
  * connector each is bound to and the operations it uses (S63-88). */
 export function AssistantSources({ assistant }: { assistant: MyAssistant }) {
   const { t } = useMessages();
+  // Those who manage the installation change its sources and operations on its manage page (OR-1204-21).
+  const edit = assistant.can_manage ? (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <p className="text-sm text-ink-muted">
+        {t("assistants.workspace.sourcesEditIntro")}
+      </p>
+      <Link
+        href={`${manageHref(assistant)}#sources`}
+        className={buttonClasses("primary", "sm")}
+      >
+        {t("assistants.workspace.sourcesEdit")}
+      </Link>
+    </div>
+  ) : (
+    <p className="text-sm text-ink-muted">
+      {t("assistants.workspace.sourcesOwners")}
+    </p>
+  );
   if ((assistant.needs ?? []).length === 0)
     return (
-      <Empty title={t("assistants.workspace.noSourceTitle")}>
-        {t("assistants.workspace.noSource")}
-      </Empty>
+      <div className="space-y-3">
+        {edit}
+        <Empty title={t("assistants.workspace.noSourceTitle")}>
+          {t("assistants.workspace.noSource")}
+        </Empty>
+      </div>
     );
   return (
-    <ul className="space-y-2">
-      {(assistant.needs ?? []).map((n) => (
-        <li key={n.need}>
-          <Card padding="sm" title={n.need.replaceAll("_", " ")}>
-            <div className="space-y-2">
-              {n.description && (
-                <p className="text-sm" data-verbatim>
-                  {n.description}
-                </p>
-              )}
-              <NeedConnector need={n} />
-              <div className="flex flex-wrap items-center gap-2 text-sm">
-                <Badge tone={n.required ? "ok" : "neutral"}>
-                  {n.required
-                    ? t("assistants.workspace.alwaysOn")
-                    : t("assistants.workspace.optional")}
-                </Badge>
-                <Badge tone="info">{n.access}</Badge>
-                <span className="text-ink-muted">
-                  {t("assistants.workspace.actsAs", {
-                    identity: t(IDENTITY_LABELS[n.identity]),
-                  })}
-                </span>
-                {n.identity === "user_consent" && (
-                  <span className="text-ink-muted">
-                    {t("assistants.workspace.turnsOn")}
-                  </span>
+    <div className="space-y-3">
+      {edit}
+      <ul className="space-y-2">
+        {(assistant.needs ?? []).map((n) => (
+          <li key={n.need}>
+            <Card padding="sm" title={n.need.replaceAll("_", " ")}>
+              <div className="space-y-2">
+                {n.description && (
+                  <p className="text-sm" data-verbatim>
+                    {n.description}
+                  </p>
                 )}
+                <NeedConnector need={n} />
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <Badge tone={n.required ? "ok" : "neutral"}>
+                    {n.required
+                      ? t("assistants.workspace.alwaysOn")
+                      : t("assistants.workspace.optional")}
+                  </Badge>
+                  <Badge tone="info">{n.access}</Badge>
+                  <span className="text-ink-muted">
+                    {t("assistants.workspace.actsAs", {
+                      identity: t(IDENTITY_LABELS[n.identity]),
+                    })}
+                  </span>
+                  {n.identity === "user_consent" && (
+                    <span className="text-ink-muted">
+                      {t("assistants.workspace.turnsOn")}
+                    </span>
+                  )}
+                </div>
+                <NeedOperations need={n} />
               </div>
-              <NeedOperations need={n} />
-            </div>
-          </Card>
-        </li>
-      ))}
-    </ul>
+            </Card>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -259,9 +288,19 @@ export function AssistantWorkspace({
         eyebrow={t("assistants.common.assistants")}
         description={assistant?.description ?? undefined}
         actions={
-          <Link href="/assistants" className={buttonClasses("secondary")}>
-            {t("assistants.workspace.allAssistants")}
-          </Link>
+          <>
+            {assistant?.can_manage && (
+              <Link
+                href={manageHref(assistant)}
+                className={buttonClasses("primary")}
+              >
+                {t("assistants.workspace.manage")}
+              </Link>
+            )}
+            <Link href="/assistants" className={buttonClasses("secondary")}>
+              {t("assistants.workspace.allAssistants")}
+            </Link>
+          </>
         }
       />
       <ReadState lecture={mine} quoi={t("assistants.workspace.reading")} />

@@ -272,9 +272,12 @@ async def test_a_login_the_forge_does_not_know_is_refused_and_nothing_is_written
     assert await _audit("linked_account.declare") == []
 
 
-async def test_a_forge_the_egress_allowlist_keeps_closed_is_named_not_reached(
+async def test_a_forge_the_egress_allowlist_keeps_closed_asks_to_open_its_api_host(
     client: AsyncClient, admin: str, forge: FakeForge, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """OR-1204-17: a host not open is the governed "add"'s 409 `egress_required`, naming the host the read
+    goes to (api.github.com, not github.com), so the console offers to open it; with `allow_egress` the
+    administrator opens it in the same call and the account is declared."""
     dev = await _member(client, "dev@northwind.dev")
     from tranibor_api.config import reset_settings_cache
 
@@ -284,9 +287,43 @@ async def test_a_forge_the_egress_allowlist_keeps_closed_is_named_not_reached(
 
     refused = await client.post(f"{ORG}/members/{dev}/linked-accounts", json={"login": "devon"})
 
-    assert refused.status_code == 422, refused.text
-    assert "egress allowlist" in refused.json()["detail"]
-    assert forge.requests == [], "the guarded client refused before the forge was called"
+    assert refused.status_code == 409, refused.text
+    problem = refused.json()
+    assert problem["code"] == "egress_required"
+    verdicts = [(v["host"], v["port"], v["used_by"]) for v in problem["verdicts"]]
+    assert verdicts == [("api.github.com", 443, "api")]
+    assert forge.requests == [], "nothing reached the forge"
+    assert await _audit("linked_account.declare") == []
+
+    opened = await client.post(
+        f"{ORG}/members/{dev}/linked-accounts", json={"login": "devon", "allow_egress": True}
+    )
+
+    assert opened.status_code == 201, opened.text
+    assert opened.json()["external_id"] == "583231"
+    rules = (await client.get(f"{ORG}/egress")).json()["rules"]
+    [rule] = [r for r in rules if r["host"] == "api.github.com"]
+    assert rule["status"] == "allowed" and rule["origin"] == "forge-lookup:https://github.com"
+    # Open now: the next declaration needs nothing more.
+    again = await client.post(f"{ORG}/members/{dev}/linked-accounts", json={"login": "devon"})
+    assert again.status_code == 201, again.text
+
+
+async def test_a_declaration_by_numeric_id_needs_no_egress(
+    client: AsyncClient, admin: str, forge: FakeForge, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dev = await _member(client, "dev@northwind.dev")
+    from tranibor_api.config import reset_settings_cache
+
+    monkeypatch.setenv("TRANIBOR_EGRESS_MODE", "enforce")
+    reset_settings_cache()
+
+    declared = await client.post(
+        f"{ORG}/members/{dev}/linked-accounts", json={"login": "devon", "external_id": "583231"}
+    )
+
+    assert declared.status_code == 201, declared.text
+    assert forge.requests == []
 
 
 async def test_a_forge_that_does_not_answer_is_a_bad_gateway(

@@ -43,6 +43,10 @@ const ROUND_ON_PURPOSE: Record<string, { count: number; what: string }> = {
     count: 1,
     what: "the round remove button inside a chip",
   },
+  "components/ask/ask-start.tsx": {
+    count: 3,
+    what: "the round attach and send buttons of the Ask home's box, and a file chip's round remove button",
+  },
   "components/ask/ask-thread.tsx": {
     count: 3,
     what: "the assistant's mark, the typing dots and the round go-to-the-end button",
@@ -54,6 +58,10 @@ const ROUND_ON_PURPOSE: Record<string, { count: number; what: string }> = {
   "components/ask/discussion-images.tsx": {
     count: 1,
     what: "the round close button of an enlarged image (S63-93)",
+  },
+  "components/ask/discussion-sidebar.tsx": {
+    count: 1,
+    what: "the dot of a discussion waiting for the person's OK",
   },
   "components/ask/effort-chip.tsx": {
     count: 2,

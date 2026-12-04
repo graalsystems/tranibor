@@ -203,7 +203,7 @@ describe("Catalogue → Plugins", () => {
     const line = await within(server).findByTestId("instance-servicenow");
     expect(line).toHaveTextContent("unconfigured");
     expect(line).toHaveTextContent("Default");
-    expect(within(line).getByRole("link", { name: "Configure" })).toHaveAttribute("href", "/connectors/installed?connector=servicenow");
+    expect(within(line).getByRole("link", { name: "Configure" })).toHaveAttribute("href", "/connectors/installed/servicenow?settings=open");
 
     expect(screen.getByTestId("trust-northwind")).toHaveTextContent("keyless");
     expect(screen.getByTestId("source-partner")).toHaveTextContent("did not answer");
@@ -214,6 +214,20 @@ describe("Catalogue → Plugins", () => {
     const triage = screen.getByTestId("entry-northwind-triage");
     expect(within(triage).queryByRole("button", { name: "Install" })).toBeNull();
     expect(triage).toHaveTextContent("Installed (1.0.0)");
+  });
+
+  it("shows the shape of the lists while they are read, then the plugins (OR-1204-13)", async () => {
+    let answer: (value: { items: InstalledPlugin[] }) => void = () => undefined;
+    api.plugins.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    api.pluginSources.mockReturnValue(new Promise(() => undefined));
+    page();
+    const skeletons = await screen.findAllByTestId("plugins-skeleton");
+    expect(skeletons).toHaveLength(2);
+    expect(skeletons[0]).toHaveAttribute("aria-busy", "true");
+    expect(skeletons[0]).toHaveAccessibleName(/installed plugins/i);
+    answer({ items: [SERVICENOW] });
+    expect(await screen.findByTestId("installed-servicenow")).toBeInTheDocument();
+    expect(screen.getAllByTestId("plugins-skeleton")).toHaveLength(1);
   });
 
   it("an install answered 201 says it is installed", async () => {
@@ -439,7 +453,7 @@ describe("profiles, servers and instances (S86-05, ADR 0224)", () => {
     await waitFor(() =>
       expect(api.createPluginServerInstance).toHaveBeenCalledWith("acme", "servicenow", "servicenow", { name: "servicenow-eu" }),
     );
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/connectors/installed?connector=servicenow-eu"));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/connectors/installed/servicenow-eu?settings=open"));
   });
 
   it("says why the API refused a name and stays on the page", async () => {

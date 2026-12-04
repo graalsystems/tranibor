@@ -10,8 +10,8 @@ import { useMessages } from "@/lib/i18n";
  * Markdown written by an agent (or shipped with the platform: the setup procedures), rendered by
  * building React elements — never by injecting HTML: the text is not the console's, and the console
  * must not run it (ADR 0049). Headings, paragraphs, bullet and numbered lists (an item may wrap onto
- * indented lines and carry a nested list), fenced code, `code`, **bold** and *emphasis*; anything
- * else stays as text. Headings start at level 3, under the card's own title.
+ * indented lines and carry a nested list or an indented fenced block), fenced code, `code`, **bold**
+ * and *emphasis*; anything else stays as text. Headings start at level 3, under the card's own title.
  *
  * Links are text unless the caller allows them: with `links`, a `[label](url)` whose url is `https:`
  * and in that list becomes a link that opens in a new tab; any other stays as its label, never as a
@@ -214,6 +214,27 @@ function list(
       );
       items[items.length - 1]!.children.push(nested.node);
       index = nested.next;
+    } else if (
+      !marker &&
+      indent > base &&
+      items.length > 0 &&
+      line.trimStart().startsWith("```")
+    ) {
+      // A fenced block indented under an item (a step's command) belongs to the item, as code.
+      const code: string[] = [];
+      index += 1;
+      while (index < lines.length && !lines[index]!.trimStart().startsWith("```"))
+        code.push(lines[index++]!.slice(indent));
+      index += 1;
+      const item = items[items.length - 1]!;
+      item.children.push(
+        <pre
+          key={`code-${item.children.length}`}
+          className="my-1 overflow-x-auto border border-line p-2 font-mono text-xs"
+        >
+          {code.join("\n")}
+        </pre>,
+      );
     } else if (!marker && indent > base && items.length > 0) {
       items[items.length - 1]!.text += ` ${line.trim()}`;
       index += 1;

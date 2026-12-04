@@ -6,17 +6,18 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { OrgPageHeader } from "@/components/org-page-header";
+import { NEW_ASSISTANT_HREF } from "@/components/assistants/installations-list";
+import { DataTable, type DataColumn } from "@/components/data-table";
 import {
   Badge,
   Button,
-  Card,
-  Empty,
   ErrorNote,
   ReadState,
   buttonClasses,
 } from "@/components/ui";
 import { assistantsApi, type MyAssistant } from "@/lib/assistants-api";
 import { useMessages } from "@/lib/i18n";
+import { useSession } from "@/lib/session";
 
 const TONE = {
   ready: "succeeded",
@@ -29,10 +30,12 @@ function workspaceHref(a: MyAssistant): string {
   return `/assistants/${encodeURIComponent(a.org)}/${encodeURIComponent(a.slug)}`;
 }
 
-/** The assistants of my audience: converse with one, or open what it remembers and does for me; the title
- * opens the assistant's page, and those who manage an installation get a link to manage it (S63-88). */
+/** The assistants of my audience, as a table (rule A, ADR 0265): converse with one, or open what it
+ * remembers and does for me; a row opens the assistant's page, those who manage an installation get a link
+ * to manage it (S63-88), and an administrator creates another on its own page (OR-1204-21). */
 export function AssistantsList() {
   const { t } = useMessages();
+  const { org, me } = useSession();
   const router = useRouter();
   const assistants = useQuery({
     queryKey: ["my-assistants"],
@@ -52,6 +55,72 @@ export function AssistantsList() {
       ),
   });
   const items = assistants.data?.items ?? [];
+  const admin = (me?.memberships ?? []).some(
+    (m) => m.org === org && !m.project_slug && m.role === "org_admin",
+  );
+  const columns: DataColumn<MyAssistant>[] = [
+    {
+      key: "name",
+      header: t("assistants.install.assistant"),
+      cell: (a) => <span data-verbatim>{a.display_name ?? a.name}</span>,
+      sortValue: (a) => a.display_name ?? a.name,
+    },
+    {
+      key: "description",
+      header: t("assistants.list.descriptionHeader"),
+      cell: (a) => (
+        <span className="text-ink-muted">{a.description ?? ""}</span>
+      ),
+    },
+    {
+      key: "org",
+      header: t("assistants.list.org"),
+      cell: (a) => <span data-verbatim>{a.org}</span>,
+      sortValue: (a) => a.org,
+    },
+    {
+      key: "status",
+      header: t("assistants.list.status"),
+      cell: (a) => (
+        <Badge tone={TONE[a.status]}>{t(`assistants.status.${a.status}`)}</Badge>
+      ),
+      sortValue: (a) => a.status,
+    },
+    {
+      key: "actions",
+      header: <span className="sr-only">{t("assistants.connectors.actions")}</span>,
+      align: "right",
+      cell: (a) => (
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button
+            tone="primary"
+            size="sm"
+            disabled={a.status !== "ready" || open.isPending}
+            onClick={() => {
+              setError(null);
+              open.mutate(a);
+            }}
+          >
+            {t("assistants.list.converse")}
+          </Button>
+          <Link
+            href={workspaceHref(a)}
+            className={buttonClasses("secondary", "sm")}
+          >
+            {t("assistants.list.workspace")}
+          </Link>
+          {a.can_manage && (
+            <Link
+              href={`/assistants/manage/${encodeURIComponent(a.slug)}`}
+              className={buttonClasses("ghost", "sm")}
+            >
+              {t("assistants.list.manageOne")}
+            </Link>
+          )}
+        </div>
+      ),
+    },
+  ];
   return (
     <div className="space-y-6">
       <OrgPageHeader
@@ -71,68 +140,28 @@ export function AssistantsList() {
       />
       <ReadState lecture={assistants} quoi={t("assistants.list.reading")} />
       {error && <ErrorNote>{error}</ErrorNote>}
-      {assistants.data && items.length === 0 && (
-        <Empty title={t("assistants.list.emptyTitle")}>
-          {t("assistants.list.empty")}
-        </Empty>
+      {assistants.data && (
+        <DataTable
+          rows={items}
+          columns={columns}
+          rowKey={(a) => `${a.org}/${a.slug}`}
+          searchText={(a) =>
+            [a.org, a.slug, a.name, a.display_name ?? "", a.description ?? "", a.status].join(" ")
+          }
+          rowHref={workspaceHref}
+          createHref={admin ? NEW_ASSISTANT_HREF : undefined}
+          createLabel={t("assistants.installations.create")}
+          caption={t("assistants.common.assistants")}
+          empty={
+            <>
+              <strong className="block">
+                {t("assistants.list.emptyTitle")}
+              </strong>
+              {t("assistants.list.empty")}
+            </>
+          }
+        />
       )}
-      <div className="grid gap-4 md:grid-cols-2">
-        {items.map((a) => (
-          <Card
-            key={`${a.org}/${a.slug}`}
-            title={
-              <h2
-                className="text-sm font-semibold text-ink"
-                data-verbatim
-              >
-                <Link
-                  href={workspaceHref(a)}
-                  className="hover:underline"
-                >
-                  {a.display_name ?? a.name}
-                </Link>
-              </h2>
-            }
-            action={
-              a.can_manage ? (
-                <Link
-                  href={`/assistants/manage/${encodeURIComponent(a.slug)}`}
-                  className="text-sm text-ink-muted underline"
-                >
-                  {t("assistants.list.manageOne")}
-                </Link>
-              ) : undefined
-            }
-          >
-            <div className="space-y-3">
-              <Badge tone={TONE[a.status]}>
-                {t(`assistants.status.${a.status}`)}
-              </Badge>
-              {a.description && (
-                <p className="text-sm text-ink-muted">{a.description}</p>
-              )}
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  tone="primary"
-                  disabled={a.status !== "ready" || open.isPending}
-                  onClick={() => {
-                    setError(null);
-                    open.mutate(a);
-                  }}
-                >
-                  {t("assistants.list.converse")}
-                </Button>
-                <Link
-                  href={workspaceHref(a)}
-                  className={buttonClasses("secondary")}
-                >
-                  {t("assistants.list.workspace")}
-                </Link>
-              </div>
-            </div>
-          </Card>
-        ))}
-      </div>
     </div>
   );
 }
