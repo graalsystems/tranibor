@@ -182,6 +182,10 @@ class AssistantReadinessItem(Dto):
         "need_unbound",
         "need_not_served",
         "identity_unsupported",
+        "need_closed",
+        "need_unreachable",
+        "web_not_offered",
+        "knowledge_not_offered",
         "launch_unbound",
         "launch_workflow_missing",
         "launch_inputs_mismatch",
@@ -196,24 +200,14 @@ class AssistantReadinessItem(Dto):
     groups: list[str]
 
 
-class AssistantReadinessNote(Dto):
-    """Something the assistant's agent or needs declare that its discussions are NOT offered, without making
-    the installation incomplete (S63-89): the web the organisation's governed search does not serve to a
-    personal space, an operation the organisation's policy forbids, puts under approval or restricts to
-    groups, the knowledge a house assistant older than 0.2.2 does not reach."""
-
-    kind: Literal["web_not_offered", "operation_not_offered", "knowledge_not_offered"]
-    need: str | None = None
-    message: str
-    fix_by: Literal["owners", "org_admin"]
-    groups: list[str]
-
-
 class AssistantReadiness(Dto):
     status: Status
     items: list[AssistantReadinessItem]
-    #: What the discussions are not offered though the assistant declares it; none of it blocks (S63-89).
-    notes: list[AssistantReadinessNote] = Field(default_factory=list)
+    #: What leaves some conversations without a tool the assistant declares but does not hold the
+    #: installation back (S63-89): an optional need's closed operations, the web the organisation's governed
+    #: search does not serve to a personal space, the knowledge a house assistant older than 0.2.2 does not
+    #: reach. Never changes `status`.
+    warnings: list[AssistantReadinessItem] = Field(default_factory=list)
 
 
 class MyAssistant(Dto):

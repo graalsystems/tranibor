@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tranibor API
-  version: 0.30.5
+  version: 0.30.6
   description: |
     The Tranibor platform API. The console and the CLI use this API and nothing else.
     Auth: an OIDC session (cookie) or `Authorization: Bearer <api_token>`.
@@ -13977,7 +13977,7 @@ components:
       type: object
       required: [kind, message, fix_by, groups]
       properties:
-        kind: { type: string, enum: [assistant_missing, config_missing, need_unbound, need_not_served, identity_unsupported, launch_unbound, launch_workflow_missing, launch_inputs_mismatch, knowledge_unbound] }
+        kind: { type: string, enum: [assistant_missing, config_missing, need_unbound, need_not_served, identity_unsupported, need_closed, need_unreachable, web_not_offered, knowledge_not_offered, launch_unbound, launch_workflow_missing, launch_inputs_mismatch, knowledge_unbound] }
         need: { type: [string, "null"], description: "The tool need, or for `knowledge_unbound` the knowledge need's name." }
         launch: { type: [string, "null"], description: "The launch, for the `launch_*` kinds (ADR 0158)." }
         key: { type: [string, "null"], description: "The configuration key, for `config_missing`." }
@@ -14016,19 +14016,10 @@ components:
       properties:
         status: { type: string, enum: [incomplete, ready, suspended] }
         items: { type: array, items: { $ref: "#/components/schemas/AssistantReadinessItem" } }
-        notes:
+        warnings:
           type: array
-          description: "What the assistant declares but its discussions are not offered (S63-89): the web the organisation's governed search does not serve to a personal space, an operation the organisation's policy forbids, puts under approval or restricts to groups (a personal space carries none), the knowledge a house assistant older than `ask` 0.2.2 does not reach. A note never makes the installation incomplete."
-          items: { $ref: "#/components/schemas/AssistantReadinessNote" }
-    AssistantReadinessNote:
-      type: object
-      required: [kind, message, fix_by, groups]
-      properties:
-        kind: { type: string, enum: [web_not_offered, operation_not_offered, knowledge_not_offered] }
-        need: { type: [string, "null"] }
-        message: { type: string }
-        fix_by: { type: string, enum: [owners, org_admin] }
-        groups: { type: array, items: { type: string } }
+          items: { $ref: "#/components/schemas/AssistantReadinessItem" }
+          description: "What leaves some discussions without a tool the assistant declares but never changes `status` (S63-89): an optional need's closed operations (`need_closed`: forbidden, under approval for a read need, or restricted to groups, which a discussion's personal space never carries), the web the organisation's governed search does not serve to a personal space (`web_not_offered`), the knowledge a house assistant older than `ask` 0.2.2 does not reach (`knowledge_not_offered`). `need_unreachable` is no longer produced: a bound need reaches its connector whatever the connector's availability."
     MachineAccountCreate:
       type: object
       required: [slug]

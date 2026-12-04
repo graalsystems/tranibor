@@ -5114,7 +5114,7 @@ stories:
     priority: 1
     size: S
     depends_on: [S63-71, S63-72, S63-86]
-    notes: "Proven live on dev 2026-12-03: Ask was offered no knowledge_search and no web_search, and on prod a bound need's tools were not offered in discussions while its tasks used them (#2671). Ask 0.2.2 declares knowledge reach person; a bound need reaches its selected_projects connector from the installation's discussions (ADR 0133 amendment); searched_by_ask is honest; readiness notes name the web and the operations a discussion is not offered."
+    notes: "Proven live on dev 2026-12-03: Ask was offered no knowledge_search and no web_search, and on prod a bound need's tools were not offered in discussions while its tasks used them (#2671). Ask 0.2.2 declares knowledge reach person; a bound need reaches its selected_projects connector from the installation's discussions (ADR 0133 amendment); searched_by_ask is honest; readiness warnings name the web, the knowledge and the closed operations (forbidden, approval on a read need, restricted to groups) a discussion is not offered; a closed required operation is need_closed (#2734)."
   - id: S63-90
     title: "feat(web): start a new discussion from Ask, and a light sidebar"
     stream: S63

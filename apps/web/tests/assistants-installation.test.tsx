@@ -334,7 +334,7 @@ describe("one installation, for its owners", () => {
     mocks.readiness.mockResolvedValue({
       status: "ready",
       items: [],
-      notes: [
+      warnings: [
         {
           kind: "web_not_offered",
           need: null,

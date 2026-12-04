@@ -47,10 +47,11 @@ from ..schemas.assistants import (
     AssistantUpdate,
 )
 from . import (
+    assistant_discussion_warnings,
     assistant_embed,
     assistant_knowledge_bindings,
     assistant_launches,
-    assistant_readiness_notes,
+    assistant_reach,
     offered_knowledge,
     plugin_files,
 )
@@ -255,9 +256,11 @@ async def readiness_items(session: AsyncSession, row: AssistantInstallation) -> 
                     groups=[],
                 )
             )
-        # S63-89: a required need whose every operation the organisation forbids serves nothing.
-        if (closed := await assistant_readiness_notes.operations_item(session, connector, tool)) is not None:
-            items.append(closed)
+        # S63-89: a required operation the organisation keeps closed offers no tool (warning when optional).
+        if tool.get("required", True):
+            closed = await assistant_reach.closed_operations(session, connector, tool)
+            if closed:
+                items.append(assistant_reach.closed_item(need, connector, closed))
     # ADR 0158: a required launch unbound, or a bound workflow that no longer serves it.
     items.extend(await assistant_launches.readiness_items(session, row, document, owners))
     # A required knowledge need bound to no active base (ADR 0159 point 5).
@@ -427,10 +430,31 @@ async def refresh(
     return status, items
 
 
+async def readiness_warnings(
+    session: AsyncSession, row: AssistantInstallation
+) -> list[AssistantReadinessItem]:
+    """What does not hold the installation back but leaves its discussions without a tool its assistant
+    declares (S63-89): an optional need's closed operations (`assistant_reach`), the web its agent names and
+    the knowledge the house assistant does not reach (`assistant_discussion_warnings`). Warnings never change
+    the status."""
+    document = await manifest(session, row)
+    if document is None:
+        return []
+    bound = {b.need: c for b, c in await bindings_of(session, row) if b.enabled}
+    warnings: list[AssistantReadinessItem] = []
+    for tool in _tools(document):
+        need = str(tool["need"])
+        if need not in bound or tool.get("required", True):
+            continue
+        closed = await assistant_reach.closed_operations(session, bound[need], tool)
+        if closed:
+            warnings.append(assistant_reach.closed_item(need, bound[need], closed))
+    return warnings + await assistant_discussion_warnings.discussion_warnings(session, row, document)
+
+
 async def readiness(session: AsyncSession, row: AssistantInstallation) -> AssistantReadiness:
     status, items = await refresh(session, row)
-    notes = await assistant_readiness_notes.readiness_notes(session, row)
-    return AssistantReadiness(status=status, items=items, notes=notes)
+    return AssistantReadiness(status=status, items=items, warnings=await readiness_warnings(session, row))
 
 
 def stopped_of(row: AssistantInstallation) -> AssistantStop | None:

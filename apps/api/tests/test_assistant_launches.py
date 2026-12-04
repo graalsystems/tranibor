@@ -62,7 +62,7 @@ async def test_a_required_unbound_launch_is_incomplete_and_binding_it_makes_it_r
         "enabled": True,
         "bound_by": "admin@northwind.dev",
     }
-    assert (await client.get(f"{SLUG}/readiness")).json() == {"status": "ready", "items": [], "notes": []}
+    assert (await client.get(f"{SLUG}/readiness")).json() == {"status": "ready", "items": [], "warnings": []}
 
 
 async def test_an_optional_launch_left_unbound_is_not_a_gap(

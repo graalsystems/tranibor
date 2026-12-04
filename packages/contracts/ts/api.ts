@@ -6127,7 +6127,7 @@ export type ConversationScope = {
 };
 
 export type AssistantReadinessItem = {
-  kind: "assistant_missing" | "config_missing" | "need_unbound" | "need_not_served" | "identity_unsupported" | "launch_unbound" | "launch_workflow_missing" | "launch_inputs_mismatch" | "knowledge_unbound";
+  kind: "assistant_missing" | "config_missing" | "need_unbound" | "need_not_served" | "identity_unsupported" | "need_closed" | "need_unreachable" | "web_not_offered" | "knowledge_not_offered" | "launch_unbound" | "launch_workflow_missing" | "launch_inputs_mismatch" | "knowledge_unbound";
   /** The tool need, or for `knowledge_unbound` the knowledge need's name. */
   need?: string | null;
   /** The launch, for the `launch_*` kinds (ADR 0158). */
@@ -6171,16 +6171,8 @@ export type KnowledgeUpdateDecision = {
 export type AssistantReadiness = {
   status: "incomplete" | "ready" | "suspended";
   items: Array<AssistantReadinessItem>;
-  /** What the assistant declares but its discussions are not offered (S63-89): the web the organisation's governed search does not serve to a personal space, an operation the organisation's policy forbids, puts under approval or restricts to groups (a personal space carries none), the knowledge a house assistant older than `ask` 0.2.2 does not reach. A note never makes the installation incomplete. */
-  notes?: Array<AssistantReadinessNote>;
-};
-
-export type AssistantReadinessNote = {
-  kind: "web_not_offered" | "operation_not_offered" | "knowledge_not_offered";
-  need?: string | null;
-  message: string;
-  fix_by: "owners" | "org_admin";
-  groups: Array<string>;
+  /** What leaves some discussions without a tool the assistant declares but never changes `status` (S63-89): an optional need's closed operations (`need_closed`: forbidden, under approval for a read need, or restricted to groups, which a discussion's personal space never carries), the web the organisation's governed search does not serve to a personal space (`web_not_offered`), the knowledge a house assistant older than `ask` 0.2.2 does not reach (`knowledge_not_offered`). `need_unreachable` is no longer produced: a bound need reaches its connector whatever the connector's availability. */
+  warnings?: Array<AssistantReadinessItem>;
 };
 
 export type MachineAccountCreate = {

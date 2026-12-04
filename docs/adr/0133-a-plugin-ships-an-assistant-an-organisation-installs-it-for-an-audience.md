@@ -148,22 +148,47 @@ memory of the personal space's owner, empty under `memory.enabled: false`) and r
 run's variables (`choregos_core.instructions.render_task_instructions`). A key with no value renders empty;
 a run variable that does not exist is still an error. Any other work item renders as before.
 
-## Amendment (2026-12-03, S63-89): a binding reaches its connector from the installation's discussions
+## Amendment (2026-12-04, S63-89): readiness sees what leaves a bound need without tools
 
-A discussion of an installation runs in the person's personal space (ADR 0134). A connector of
+A binding the connector fits can still offer no tool in a conversation. On a real deployment an installation
+read `ready` while its needs offered nothing (#2671): the bound connectors were `selected_projects` and not
+turned on for the person's personal space, where a conversation runs (ADR 0134), and a rediscovery had left
+the required operations `forbidden`. Readiness now reads both (`services/assistant_reach.py`):
+
+- **A closed required operation is a readiness item** (`need_closed`, fixed by the organisation
+  administrator): the organisation keeps a `required` operation of a bound need `forbidden`, or under
+  `approval` for a `read` need. The broker drops both from a conversation's read tools, for every person
+  alike, so the installation is `incomplete`. On an optional need it is a warning.
+- **Reach is a warning, never an item** (`need_unreachable`, in `AssistantReadiness.warnings`). The warning
+  names the audience members whose personal space a `selected_projects` connector is not turned on for, and
+  counts those who have no space yet. Readiness belongs to the organisation, and `incomplete` refuses every
+  new conversation: one person's missing connector must not lock the whole audience out, and a person who
+  never conversed has no space to turn it on for yet. Warnings never change `status`.
+- Not decided here (follow-up): whether a binding should make its connector reachable from the installation's
+  conversations whatever the connector's availability (option 1 of #2671). The broker's reach rule (ADR 0074)
+  is unchanged.
+
+## Amendment (2026-12-04, S63-89, second part): a binding reaches its connector from the installation's discussions
+
+This settles the follow-up the amendment above left open (option 1 of #2671). A connector of
 `availability: selected_projects` (ADR 0074) reaches only the projects an administrator turned it on for,
 and nobody turns it on for a personal space ahead of time (a person who never signed in has none), so the
 broker dropped every bound need on such a connector: the agent was offered none of its tools and said so,
-while the installation's tasks, which call a bound need through the binding, used them (#2671). The binding
-is the gesture that gives a connector to an installation: a bound and enabled need now reaches its connector
-from the installation's discussions whatever its availability. Nothing else is lifted: the organisation's
-operation policy (`forbidden` and `approval` operations are not offered), the personal space's narrowing,
-the operation's groups and the binding's identity mode still apply, and the connector stays out of reach of
-every other project and run. The readiness says what a discussion is still not offered: a required need
-whose every operation the organisation forbids, or restricts to groups (a personal space carries none), is
-`need_not_served` (not ready); a forbidden, approval or group-restricted operation of a bound need, the web
-the agent names when the governed search does not serve a personal space, and a house assistant whose
-manifest does not declare `knowledge: [{reach: person}]`, are `notes`, which never make the installation
-incomplete. A discussion is a conversation, and a conversation needs a `prompt` agent (`open_session`): a
-discussion of an assistant that wraps a hosted agent is refused, so the prompt loop is the one discussion
-path a bound need must reach.
+while the installation's tasks, which call a bound need through the binding, used them. The binding is the
+gesture that gives a connector to an installation: a bound and enabled need now reaches its connector from
+the installation's discussions whatever its availability. Nothing else is lifted: the organisation's
+operation policy, the personal space's narrowing, the operation's groups and the binding's identity mode
+still apply, and the connector stays out of reach of every other project and run.
+
+- **Reach is no longer a reason**: `need_unreachable` stays in the contract and is no longer produced.
+- **A closed operation also covers groups**: an operation restricted to `groups` is closed to a discussion,
+  since a personal space carries none; the connector type's own approval floor counts as `approval`.
+- **Two more warnings** beside the optional need's closed operations: `web_not_offered`, the web the agent
+  names when the organisation's governed search does not serve a personal space with no policy of its own,
+  and `knowledge_not_offered`, a house assistant whose manifest does not declare
+  `knowledge: [{reach: person}]` (the reconcile never upgrades an installed plugin, so the warning names the
+  version to take).
+- A discussion is a conversation, and a conversation needs a `prompt` agent (`open_session`): a discussion of
+  an assistant that wraps a hosted agent is refused, so the prompt loop is the one discussion path a bound
+  need must reach.
+

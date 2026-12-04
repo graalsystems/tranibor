@@ -139,7 +139,9 @@ async def test_a_need_bound_to_a_selected_projects_connector_is_offered_in_a_dis
 ) -> None:
     await _investment(client, selected=True)
     readiness = await _readiness(client, "investment-assistant")
-    assert (readiness["status"], readiness["items"], readiness["notes"]) == ("ready", [], [])
+    assert (readiness["status"], readiness["items"], readiness["warnings"]) == ("ready", [], []), (
+        "a bound `selected_projects` connector reaches every discussion: no `need_unreachable` warning"
+    )
 
     reader = await _as(app, READER)
     opened = await reader.post(OPEN_INVESTMENT, json={})
@@ -179,36 +181,45 @@ async def test_an_unbound_need_is_absent_and_the_readiness_says_so(
     assert refused.status_code == 409, "no discussion offers a required need that is not bound"
 
 
-async def test_a_forbidden_operation_is_a_note_and_a_need_with_none_left_is_not_ready(
+def _news_optional(plugins: Path) -> None:
+    """The investment assistant of the offline directory with its `news` need optional."""
+    manifest = plugins / "investment-assistant" / "0.1.0" / "assistants" / "investment-assistant.yaml"
+    text = manifest.read_text(encoding="utf-8")
+    news = (
+        "{ need: news, operations: [search_news, get_article], access: read, identity: service, "
+        "required: true }"
+    )
+    assert news in text
+    manifest.write_text(
+        text.replace(news, news.replace("required: true", "required: false")), encoding="utf-8"
+    )
+
+
+async def test_a_forbidden_operation_of_an_optional_need_is_a_warning_and_is_not_offered(
     client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, sources: Any
 ) -> None:
+    """The required case (`need_closed` holds the installation back) is `test_assistant_readiness_reach`'s;
+    here the warning and the turn agree."""
+    _news_optional(plugins)
     await _investment(client, selected=False)
     closed = await client.patch(
         f"{ORG}/connectors/news-feed/operations/get_article", json={"policy": "forbidden"}
     )
     assert closed.status_code == 200, closed.text
     readiness = await _readiness(client, "investment-assistant")
-    assert (readiness["status"], readiness["items"]) == ("ready", []), "one operation left: still ready"
-    (note,) = readiness["notes"]
-    assert (note["kind"], note["need"], note["fix_by"]) == ("operation_not_offered", "news", "org_admin")
-    assert "`get_article` (forbidden)" in note["message"] and "`news-feed`" in note["message"]
+    assert (readiness["status"], readiness["items"]) == ("ready", []), "an optional need never holds it back"
+    (warning,) = readiness["warnings"]
+    assert (warning["kind"], warning["need"], warning["fix_by"]) == ("need_closed", "news", "org_admin")
+    assert "`get_article` (forbidden)" in warning["message"] and "`news-feed`" in warning["message"]
 
     reader = await _as(app, READER)
     opened = await reader.post(OPEN_INVESTMENT, json={})
+    assert opened.status_code == 201, opened.text
     upstream.model.say("Nothing to read.")
     turn = await reader.post(f"{ME}/conversations/{opened.json()['id']}/messages", json={"input": "News?"})
     assert turn.status_code == 200, turn.text
     offered = _offered(upstream)
     assert "news__search_news" in offered and "news__get_article" not in offered
-
-    closed = await client.patch(
-        f"{ORG}/connectors/news-feed/operations/search_news", json={"policy": "forbidden"}
-    )
-    assert closed.status_code == 200, closed.text
-    readiness = await _readiness(client, "investment-assistant")
-    assert readiness["status"] == "incomplete", "a required need with no operation left serves nothing"
-    assert [(i["kind"], i["need"]) for i in readiness["items"]] == [("need_not_served", "news")]
-    assert "forbidden" in readiness["items"][0]["message"]
 
 
 # ───────────────────────────── the house assistant: knowledge and web ─────────────────────────────
@@ -284,7 +295,7 @@ async def test_ask_is_offered_the_bases_its_person_reads_and_the_web_the_organis
     reach = (await client.get(f"{ORG}/ask/knowledge")).json()["bases"]
     assert [(b["slug"], b["searched_by_ask"]) for b in reach] == [("handbook", True)]
     readiness = await _readiness(client, "ask")
-    assert (readiness["status"], readiness["notes"]) == ("ready", [])
+    assert (readiness["status"], readiness["warnings"]) == ("ready", [])
 
     offered = await _ask_turn(app, upstream)
     assert {"knowledge_search", "knowledge_get", "web_search"} <= offered, offered
@@ -343,9 +354,9 @@ async def test_the_web_a_discussion_is_not_offered_is_named_by_the_readiness(
 
     readiness = await _readiness(client, "ask")
     assert (readiness["status"], readiness["items"]) == ("ready", []), "the web never blocks Ask"
-    (note,) = readiness["notes"]
-    assert (note["kind"], note["fix_by"]) == ("web_not_offered", "org_admin")
-    assert reason in note["message"], note["message"]
+    (warning,) = readiness["warnings"]
+    assert (warning["kind"], warning["fix_by"]) == ("web_not_offered", "org_admin")
+    assert reason in warning["message"], warning["message"]
     assert "web_search" not in await _ask_turn(app, upstream), "the readiness and the turn agree"
 
 
@@ -382,21 +393,36 @@ async def test_a_second_installation_of_ask_leaves_what_ask_can_read_readable(
     assert [(b["slug"], b["searched_by_ask"]) for b in reach.json()["bases"]] == [("handbook", True)]
 
 
-async def test_an_operation_restricted_to_groups_is_a_note_and_a_need_with_none_left_is_not_ready(
-    client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, sources: Any
+async def test_an_operation_restricted_to_groups_holds_a_required_need_back(
+    client: AsyncClient, org: str, app: Any, plugins: Path, sources: Any
 ) -> None:
     """A discussion runs in its person's personal space, which carries no group: the broker drops an
-    operation restricted to groups there, and the readiness says so."""
+    operation restricted to groups there, so a required need's operation so restricted is `need_closed`."""
     await _investment(client, selected=False)
     restricted = await client.patch(
         f"{ORG}/connectors/news-feed/operations/get_article", json={"groups": ["traders"]}
     )
     assert restricted.status_code == 200, restricted.text
     readiness = await _readiness(client, "investment-assistant")
-    assert (readiness["status"], readiness["items"]) == ("ready", []), "one operation left: still ready"
-    (note,) = readiness["notes"]
-    assert (note["kind"], note["need"], note["fix_by"]) == ("operation_not_offered", "news", "org_admin")
-    assert "`get_article` (restricted to the groups `traders`" in note["message"], note["message"]
+    assert readiness["status"] == "incomplete"
+    assert [(i["kind"], i["need"]) for i in readiness["items"]] == [("need_closed", "news")]
+    assert "`get_article` (restricted to the groups `traders`" in readiness["items"][0]["message"]
+
+
+async def test_an_operation_restricted_to_groups_of_an_optional_need_is_a_warning_and_is_not_offered(
+    client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, sources: Any
+) -> None:
+    _news_optional(plugins)
+    await _investment(client, selected=False)
+    restricted = await client.patch(
+        f"{ORG}/connectors/news-feed/operations/get_article", json={"groups": ["traders"]}
+    )
+    assert restricted.status_code == 200, restricted.text
+    readiness = await _readiness(client, "investment-assistant")
+    assert (readiness["status"], readiness["items"]) == ("ready", [])
+    (warning,) = readiness["warnings"]
+    assert (warning["kind"], warning["need"], warning["fix_by"]) == ("need_closed", "news", "org_admin")
+    assert "`get_article` (restricted to the groups `traders`" in warning["message"], warning["message"]
 
     reader = await _as(app, READER)
     opened = await reader.post(OPEN_INVESTMENT, json={})
@@ -406,17 +432,8 @@ async def test_an_operation_restricted_to_groups_is_a_note_and_a_need_with_none_
     assert turn.status_code == 200, turn.text
     offered = _offered(upstream)
     assert "news__search_news" in offered and "news__get_article" not in offered, (
-        "the note and the turn agree"
+        "the warning and the turn agree"
     )
-
-    restricted = await client.patch(
-        f"{ORG}/connectors/news-feed/operations/search_news", json={"groups": ["traders"]}
-    )
-    assert restricted.status_code == 200, restricted.text
-    readiness = await _readiness(client, "investment-assistant")
-    assert readiness["status"] == "incomplete", "a required need with no operation offered serves nothing"
-    assert [(i["kind"], i["need"]) for i in readiness["items"]] == [("need_not_served", "news")]
-    assert "restricted to the groups `traders`" in readiness["items"][0]["message"]
 
 
 def _without_reach(plugin: Path, version: str) -> None:
@@ -444,15 +461,18 @@ async def test_an_ask_older_than_the_reach_is_told_to_upgrade(
     await _house(client)
     readiness = await _readiness(client, "ask")
     assert readiness["status"] == "ready", "an Ask without knowledge still answers"
-    (note,) = [n for n in readiness["notes"] if n["kind"] == "knowledge_not_offered"]
-    assert note["fix_by"] == "org_admin"
-    assert "(0.2.1)" in note["message"] and "no version of the plugin" in note["message"], note["message"]
+    (warning,) = [w for w in readiness["warnings"] if w["kind"] == "knowledge_not_offered"]
+    assert warning["fix_by"] == "org_admin"
+    assert "(0.2.1)" in warning["message"] and "no version of the plugin" in warning["message"], warning[
+        "message"
+    ]
 
     # The deployment now carries the Ask of this repository, which declares the reach: that is the fix.
     shutil.copytree(ASK, shipped)
     _supply(plugins)
-    (note,) = [n for n in (await _readiness(client, "ask"))["notes"] if n["kind"] == "knowledge_not_offered"]
-    assert f"upgrade the plugin `ask` to {_version(ASK)}" in note["message"], note["message"]
+    warnings = (await _readiness(client, "ask"))["warnings"]
+    (warning,) = [w for w in warnings if w["kind"] == "knowledge_not_offered"]
+    assert f"upgrade the plugin `ask` to {_version(ASK)}" in warning["message"], warning["message"]
 
 
 @pytest.fixture
