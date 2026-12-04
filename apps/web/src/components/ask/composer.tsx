@@ -159,6 +159,11 @@ export function Composer({
         event.preventDefault();
         submit();
       }}
+      // Only the text sends: Enter in another field of the box (a control in `tools`, "Also add to the ticket")
+      // would otherwise submit the form, and with it a message still being written (implicit submission).
+      onKeyDown={(event) => {
+        if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault();
+      }}
     >
       {above}
       <div

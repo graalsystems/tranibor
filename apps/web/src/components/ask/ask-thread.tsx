@@ -3,7 +3,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, Sparkles } from "lucide-react";
-import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { MarkdownView } from "@/components/markdown-view";
 import { Badge, ErrorNote } from "@/components/ui";
 import { citationsOf, connectLinksOf, connectLinksOfSteps } from "@/lib/assistants";
@@ -29,6 +29,25 @@ import { isHeld, useTurn } from "./use-turn";
 function answerLinks(message: ConversationMessage) {
   const fromSteps = connectLinksOfSteps(message.steps ?? []);
   return [...fromSteps, ...withoutLinks(connectLinksOf(message.content), fromSteps)];
+}
+
+/** A field the person types into: a paste there is theirs, never taken for the discussion. */
+function editable(element: Element): boolean {
+  return element.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])") !== null;
+}
+
+/**
+ * Whether a paste aimed at `target` is meant for the thread `own`: inside it, or outside every thread but inside
+ * the landmark that holds it (`aside`, `main`, a dialog). The body and <html> count as the page's <main>.
+ */
+function aimedAt(own: Element, target: EventTarget | null): boolean {
+  const element = target instanceof Element ? target : null;
+  if (element && own.contains(element)) return true;
+  if (element && editable(element)) return false;
+  if (element?.closest('[data-testid="ask-thread"]')) return false;
+  const region = own.closest("aside, main, [role=dialog]");
+  if (!element || element === document.body || element === document.documentElement) return region?.tagName === "MAIN";
+  return (region ?? document.body).contains(element);
 }
 
 /** The assistant's small mark beside its answers: who speaks, without a label or a box. */
@@ -160,7 +179,7 @@ function Question({
  * assistant's as plain prose beside a small mark, one row of small actions under each (copy, retry, edit the
  * last question, a thumb), the answer as it streams with what the assistant is doing, numbered sources, and one
  * box at the bottom. What waits for the person's decision is one folded bar above the box. A file dropped or
- * pasted anywhere on the thread goes to the box. A turn that another tab or replica runs is followed, or read
+ * pasted anywhere on the thread goes to the box (a paste outside it only within its own landmark, see `aimedAt`). A turn that another tab or replica runs is followed, or read
  * again every 2 s while the conversation says it is held. `after` is shown at the end of the thread, above the
  * box: the changes the assistant proposes, what it proposes to remember.
  */
@@ -237,11 +256,28 @@ export function AskThread({
     event.preventDefault();
     composer.current?.addFiles(Array.from(event.dataTransfer.files));
   }
-  function onPaste(event: ClipboardEvent<HTMLDivElement>) {
-    if (event.defaultPrevented || event.clipboardData.files.length === 0 || event.clipboardData.getData("text/plain")) return;
-    event.preventDefault();
-    composer.current?.addFiles(Array.from(event.clipboardData.files));
-  }
+  // A paste goes to the focused element, and a click on an answer's text leaves the focus outside the thread
+  // (on the page's <main>, or the body): a listener on the thread would never hear it. So the thread listens on
+  // the document while it is shown, but takes only a paste aimed at its own region of the page: the thread
+  // itself, or, outside every thread, the landmark that holds it (the side panel's <aside>, the page's <main>,
+  // a dialog). The side panel stays open over every other page, and a file pasted on that page is not the
+  // panel's discussion's. A paste on the body (or <html>) counts as the page's <main>. The box handles its own
+  // paste first (and cancels it); a paste into another field of the page (a search, a dialog) stays there; a
+  // paste that carries text is left to the browser. The first thread that takes a paste cancels it, so a
+  // second thread mounted on the same page never takes it too.
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    function onPaste(event: ClipboardEvent) {
+      const data = event.clipboardData;
+      const own = root.current;
+      if (!own || event.defaultPrevented || !data || data.files.length === 0 || data.getData("text/plain")) return;
+      if (!aimedAt(own, event.target)) return;
+      event.preventDefault();
+      composer.current?.addFiles(Array.from(data.files));
+    }
+    document.addEventListener("paste", onPaste);
+    return () => document.removeEventListener("paste", onPaste);
+  }, []);
 
   return (
     // Dropping and pasting files on the thread are shortcuts; the paperclip is the keyboard path.
@@ -254,7 +290,7 @@ export function AskThread({
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
       }}
       onDrop={onDrop}
-      onPaste={onPaste}
+      ref={root}
     >
       <div className="space-y-6 pb-6" aria-live="polite">
         {shown.map((m, index) => {

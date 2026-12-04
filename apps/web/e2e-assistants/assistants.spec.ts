@@ -141,3 +141,107 @@ test("an owner reveals a task's event door, reads the events journal and seals a
   await page.getByRole("button", { name: "Remove" }).last().click();
   await expect(page.getByText("Not configured")).toBeVisible();
 });
+
+test("Enter on an effort level chooses it and never sends the message being written (S63-91)", async ({ page, request }) => {
+  await page.goto("/ask/c1");
+  await page.waitForLoadState("networkidle"); // hydrated: a key before that is lost
+  const box = page.getByLabel("Message");
+  await box.fill("half-written draft");
+  await page.getByTestId("effort-chip").click();
+  // The levels sit inside the composer's <form>: in Chromium, Enter on a control of a form can submit it
+  // (implicit submission), which jsdom does not do. Only a real browser proves the draft stays.
+  await page.getByRole("menuitemradio", { name: "High" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitemradio", { name: "High" }), "the levels close once one is chosen").toHaveCount(0);
+  await expect
+    .poll(async () => (await calls(request)).filter((c) => c.method === "PATCH" && c.path === "/me/conversations/c1").map((c) => c.body))
+    .toContainEqual({ effort: "high" });
+  await expect(box).toHaveValue("half-written draft");
+  const sent = (await calls(request)).filter((c) => c.path === "/me/conversations/c1/messages" && (c.body as { input?: string } | null)?.input === "half-written draft");
+  expect(sent, "the draft was sent").toHaveLength(0);
+});
+
+test("the arrows move between effort levels without saving any; Enter saves the one reached (S63-91)", async ({ page, request }) => {
+  await page.goto("/ask/c1");
+  await page.waitForLoadState("networkidle"); // hydrated: a key before that is lost
+  const patches = async () =>
+    (await calls(request)).filter((c) => c.method === "PATCH" && c.path === "/me/conversations/c1").map((c) => c.body);
+  const before = (await patches()).length;
+  await page.getByTestId("effort-chip").click();
+  // In Chromium an arrow key on a native radio checks the next one and fires its change: the levels used to
+  // save and close on every arrow press. Only a real browser proves the arrows now only move the focus.
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("menuitemradio", { name: "Default" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("menuitemradio", { name: "Low" })).toBeFocused();
+  await expect(page.getByRole("menuitemradio"), "the arrows leave the levels open").toHaveCount(6);
+  expect((await patches()).length, "an arrow saved a level").toBe(before);
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitemradio"), "the levels close once one is chosen").toHaveCount(0);
+  await expect.poll(async () => (await patches()).slice(before)).toEqual([{ effort: "low" }]);
+});
+
+test("on a phone, each waiting request is a sentence that can be read whole (S63-91)", async ({ page }) => {
+  const BUDGET =
+    "the gateway refused the run's key: {'code': -32603, 'message': 'Internal error: Budget has been exceeded! Key=run-1 Current cost: 0.74'}";
+  const step = (id: string, key: string, what: string) => ({
+    kind: "human_step",
+    id,
+    what,
+    where: { work_item_id: `w-${id}`, work_item_key: key },
+    since: "2026-11-10T08:00:00Z",
+    decision: { method: "POST", path: `/work-items/w-${id}/decisions`, url: `/tickets/${key}` },
+  });
+  const items = [
+    step("r1", "REC-14", BUDGET),
+    step("r2", "REC-12", "Approve the release of version 1.2 to production for the three customers who asked for it"),
+    step("r3", "REC-9", "A step of the workflow waits for you"),
+  ];
+  await page.route("**/api/v1/me/pending**", (route) => route.fulfill({ json: { items } }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/ask/c1");
+  await page.getByRole("button", { name: "3 waiting for your decision" }).click();
+  await page.getByRole("button", { name: "Details" }).click();
+  const lines = page.getByTestId("waiting-what");
+  await expect(lines).toHaveCount(3);
+  await expect(lines.first()).toHaveText("The budget of this ticket is spent.");
+  for (const line of await lines.all()) {
+    await expect(line).toBeVisible();
+    const shape = await line.evaluate((el) => ({
+      width: el.getBoundingClientRect().width,
+      cut: el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1,
+    }));
+    // Before S63-91's fix the sentence shrank to nothing on a phone (the key and the buttons kept the line).
+    expect(shape.width, "the sentence keeps most of the line").toBeGreaterThan(200);
+    expect(shape.cut, "the sentence is cut").toBe(false);
+  }
+  await page.screenshot({ path: test.info().outputPath("waiting-390.png"), fullPage: false });
+});
+
+test("a file pasted after a click on an answer's text goes to the box (S63-91)", async ({ page, request }) => {
+  await page.goto("/ask/c1");
+  await page.waitForLoadState("networkidle"); // hydrated: the listener is in place
+  // A click on the text of an answer moves the focus out of the thread (to the page's <main>, or the body), and
+  // Chromium sends a paste to the focused element: a listener on the thread alone never heard it.
+  await page.getByTestId("answer").first().getByText("Start with").click();
+  const focused = await page.evaluate(() => {
+    const active = document.activeElement;
+    return { tag: active?.tagName ?? null, inThread: !!active?.closest('[data-testid="ask-thread"]') };
+  });
+  expect(focused.inThread, `the focus is on ${focused.tag}, outside the thread`).toBe(false);
+  const prevented = await page.evaluate(() => {
+    const data = new DataTransfer();
+    data.items.add(new File(["# shot"], "pasted-shot.md", { type: "text/markdown" }));
+    const event = new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true });
+    (document.activeElement ?? document.body).dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  expect(prevented, "the discussion took the paste").toBe(true);
+  const chips = page.getByTestId("composer-files").getByRole("listitem");
+  await expect(chips).toHaveCount(1);
+  await expect(chips.first()).toContainText("pasted-shot.md");
+  await expect
+    .poll(async () => (await calls(request)).filter((c) => c.method === "POST" && c.path === "/me/conversations/c1/files").map((c) => c.body))
+    .toContainEqual({ multipart: true, filenames: ["pasted-shot.md"] });
+});

@@ -9,6 +9,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AskThread } from "@/components/ask/ask-thread";
 import { Composer } from "@/components/ask/composer";
+import { EffortChip } from "@/components/ask/effort-chip";
 import { MarkdownView } from "@/components/markdown-view";
 import { api } from "@/lib/api";
 import { LOCALE_KEY } from "@/lib/i18n";
@@ -141,6 +142,19 @@ describe("the requests waiting for the person", () => {
     expect(screen.getAllByRole("button", { name: "Prepare my answer" })).toHaveLength(2);
   });
 
+  it("list every request the bar counts, however many: none is left out of reach", async () => {
+    const items = Array.from({ length: 8 }, (_, i) => step(`r${i}`, `REC-${i + 1}`, `Merge change ${i + 1}?`));
+    vi.spyOn(api, "myPending").mockResolvedValue({ items } as never);
+    wrap(<AskThread id="c1" conversation={two as never} />);
+    fireEvent.click(await screen.findByRole("button", { name: "8 waiting for your decision" }));
+    const lines = screen.getAllByTestId("waiting-what");
+    expect(lines, "the bar said 8: the list shows 8").toHaveLength(8);
+    expect(lines.at(-1)).toHaveTextContent("Merge change 8?");
+    expect(screen.getAllByRole("button", { name: "Prepare my answer" })).toHaveLength(8);
+    // the list scrolls rather than grow past the box
+    expect(lines[0]!.closest("ul")).toHaveClass("max-h-64", "overflow-y-auto");
+  });
+
   it("never show a machine's error raw: the detail is behind Details, with the key cut out", async () => {
     vi.spyOn(api, "myPending").mockResolvedValue({ items: [step("r1", "REC-14", BUDGET)] } as never);
     const { container } = wrap(<AskThread id="c1" conversation={two as never} />);
@@ -151,6 +165,17 @@ describe("the requests waiting for the person", () => {
     expect(container.textContent).toContain("-32603");
     expect(container.textContent, "a key-shaped string is never shown").not.toContain("sk-proj-A1b2C3d4");
     expect(screen.getByRole("button", { name: "Hide details" })).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("are never cut short: the sentence wraps instead of ending in an ellipsis", async () => {
+    vi.spyOn(api, "myPending").mockResolvedValue({ items: [step("r1", "REC-14", BUDGET), step("r2", "REC-12", "Ship 1.2?")] } as never);
+    wrap(<AskThread id="c1" conversation={two as never} />);
+    fireEvent.click(await screen.findByRole("button", { name: "2 waiting for your decision" }));
+    // jsdom has no layout: the width on a phone is proven by `e2e-assistants/assistants.spec.ts`.
+    for (const line of screen.getAllByTestId("waiting-what")) {
+      expect(line).not.toHaveClass("truncate");
+      expect(line.className).not.toMatch(/line-clamp|text-ellipsis|whitespace-nowrap/);
+    }
   });
 
   it("are counted in French for a French reader", async () => {
@@ -190,6 +215,56 @@ describe("the composer", () => {
     expect(screen.getByTestId("composer")).toContainElement(chip);
   });
 
+  it("chooses an effort level on Enter, and Enter on a level never sends the message being written", () => {
+    const onSend = vi.fn();
+    const onChange = vi.fn();
+    wrap(<Composer onSend={onSend} tools={<EffortChip value={null} onChange={onChange} />} />);
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "half-written draft" } });
+    fireEvent.click(screen.getByRole("button", { name: "Reasoning effort: Default" }));
+    const high = screen.getByRole("menuitemradio", { name: "High" });
+    // `fireEvent` answers false when the default action (here the form's implicit submission) is prevented.
+    expect(fireEvent.keyDown(high, { key: "Enter" }), "Enter on a level must not submit the composer").toBe(false);
+    expect(onChange).toHaveBeenCalledExactlyOnceWith("high");
+    expect(screen.queryByRole("menuitemradio", { name: "High" }), "the levels close once one is chosen").toBeNull();
+    expect(onSend).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Message")).toHaveValue("half-written draft");
+  });
+
+  it("moves between effort levels with the arrows without choosing any, and chooses the focused one on Enter", () => {
+    const onChange = vi.fn();
+    wrap(<EffortChip value={null} onChange={onChange} />);
+    fireEvent.click(screen.getByRole("button", { name: "Reasoning effort: Default" }));
+    const current = screen.getByRole("menuitemradio", { name: "Default" });
+    expect(current).toHaveAttribute("aria-checked", "true");
+    expect(current, "Tab reaches the level in force, and only it").toHaveAttribute("tabindex", "0");
+    current.focus();
+    fireEvent.keyDown(current, { key: "ArrowDown" });
+    expect(screen.getByRole("menuitemradio", { name: "Auto" })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    expect(screen.getByRole("menuitemradio", { name: "Low" })).toHaveFocus();
+    expect(onChange, "an arrow only moves the focus: it saves nothing").not.toHaveBeenCalled();
+    expect(screen.getAllByRole("menuitemradio"), "and the levels stay open").toHaveLength(6);
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowUp" });
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowUp" });
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowUp" });
+    expect(screen.getByRole("menuitemradio", { name: "Max" }), "the arrows wrap around").toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: "Home" });
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    fireEvent.keyDown(document.activeElement!, { key: "Enter" });
+    expect(onChange).toHaveBeenCalledExactlyOnceWith("low");
+    expect(screen.queryByRole("menuitemradio"), "the levels close once one is chosen").toBeNull();
+  });
+
+  it("sends only from the text: Enter in another field of the box does not submit it", () => {
+    const onSend = vi.fn();
+    wrap(<Composer onSend={onSend} tools={<input type="checkbox" aria-label="Another control" />} />);
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "half-written draft" } });
+    expect(fireEvent.keyDown(screen.getByRole("checkbox", { name: "Another control" }), { key: "Enter" })).toBe(false);
+    expect(fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter" })).toBe(false);
+    expect(onSend).toHaveBeenCalledExactlyOnceWith("half-written draft");
+  });
+
   it("takes a file dropped anywhere on the thread, not only on the box", async () => {
     mocks.uploadConversationFile.mockImplementation(() => new Promise(() => undefined));
     wrap(<AskThread id="c1" conversation={two as never} />);
@@ -207,6 +282,87 @@ describe("the composer", () => {
     await waitFor(() => expect(mocks.uploadConversationFile).toHaveBeenCalledTimes(1));
     fireEvent.paste(screen.getByLabelText("Message"), { clipboardData: { files: [new File(["b"], "two.md", { type: "text/markdown" })], getData: () => "" } });
     await waitFor(() => expect(mocks.uploadConversationFile).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe("a file pasted while the focus is outside the thread", () => {
+  // In a browser a paste goes to the focused element: after a click on an answer's text, that is the page's
+  // <main> or the body, outside the thread. `e2e-assistants/assistants.spec.ts` proves it in Chromium.
+  const paste = (target: Element, name: string, text = "") =>
+    fireEvent.paste(target, { clipboardData: { files: [new File(["a"], name, { type: "text/markdown" })], getData: () => text } });
+
+  it("goes to the box when the thread is the page's own (in <main>)", async () => {
+    mocks.uploadConversationFile.mockImplementation(() => new Promise(() => undefined));
+    const main = document.body.appendChild(document.createElement("main"));
+    const { unmount } = wrap(
+      <>
+        <h1>Rates</h1>
+        <AskThread id="c1" conversation={two as never} />
+      </>,
+      main,
+    );
+    paste(document.body, "shot.md");
+    await waitFor(() => expect(mocks.uploadConversationFile).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText("shot.md")).toBeInTheDocument();
+    expect(paste(screen.getByRole("heading", { name: "Rates", level: 1 }), "heading.md"), "a paste on the page's text is the page's thread's").toBe(false);
+    await waitFor(() => expect(mocks.uploadConversationFile).toHaveBeenCalledTimes(2));
+    unmount();
+    main.remove();
+  });
+
+  it("is not taken by the side panel's thread when it is aimed at the page under it", async () => {
+    // The Ask panel stays open over every page: a file pasted on that page is not the panel's discussion's.
+    mocks.uploadConversationFile.mockImplementation(() => new Promise(() => undefined));
+    const main = document.body.appendChild(document.createElement("main"));
+    main.tabIndex = -1;
+    main.innerHTML = "<h1>Assistants</h1><p>Plain text of the page.</p>";
+    const aside = document.body.appendChild(document.createElement("aside"));
+    aside.tabIndex = -1;
+    const { unmount } = wrap(<AskThread id="c1" conversation={two as never} />, aside);
+    expect(paste(main, "meant-for-page.md"), "the page's <main> keeps its paste").toBe(true);
+    expect(paste(main.querySelector("p")!, "meant-for-text.md"), "and its text").toBe(true);
+    expect(paste(document.body, "on-body.md"), "the body is the page's, not the panel's").toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(mocks.uploadConversationFile).not.toHaveBeenCalled();
+    // aimed inside the panel (its frame, outside the thread), it is the panel's discussion's
+    expect(paste(aside, "in-panel.md")).toBe(false);
+    await waitFor(() => expect(mocks.uploadConversationFile).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText("in-panel.md")).toBeInTheDocument();
+    unmount();
+    main.remove();
+    aside.remove();
+  });
+
+  it("is taken by one thread only when two are mounted", async () => {
+    mocks.uploadConversationFile.mockImplementation(() => new Promise(() => undefined));
+    const main = document.body.appendChild(document.createElement("main"));
+    const aside = document.body.appendChild(document.createElement("aside"));
+    const page = wrap(<AskThread id="c1" conversation={two as never} />, main);
+    const panel = wrap(<AskThread id="c2" conversation={{ ...two, id: "c2" } as never} />, aside);
+    paste(within(aside).getAllByTestId("answer")[0]!, "panel.md");
+    await waitFor(() => expect(mocks.uploadConversationFile).toHaveBeenCalledTimes(1));
+    expect(mocks.uploadConversationFile.mock.calls[0]![0]).toBe("c2");
+    paste(main, "page.md");
+    await waitFor(() => expect(mocks.uploadConversationFile).toHaveBeenCalledTimes(2));
+    expect(mocks.uploadConversationFile.mock.calls[1]![0]).toBe("c1");
+    page.unmount();
+    panel.unmount();
+    main.remove();
+    aside.remove();
+  });
+
+  it("stays in another field of the page, and a paste that carries text is left to the browser", async () => {
+    mocks.uploadConversationFile.mockImplementation(() => new Promise(() => undefined));
+    const search = document.createElement("input");
+    document.body.appendChild(search);
+    const { unmount } = wrap(<AskThread id="c1" conversation={two as never} />);
+    expect(paste(search, "into-search.md"), "the field keeps its paste").toBe(true);
+    expect(paste(document.body, "cells.png", "a\tb"), "text plus an image is the text's").toBe(true);
+    unmount();
+    expect(paste(document.body, "after.md"), "once the thread is gone, nothing listens").toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(mocks.uploadConversationFile).not.toHaveBeenCalled();
+    search.remove();
   });
 });
 

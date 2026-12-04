@@ -55,6 +55,10 @@ const ROUND_ON_PURPOSE: Record<string, { count: number; what: string }> = {
     count: 1,
     what: "the round close button of an enlarged image (S63-93)",
   },
+  "components/ask/effort-chip.tsx": {
+    count: 2,
+    what: "the radio ring of an effort level and its dot (the levels are menu items, not native radios)",
+  },
   "components/ask/prepare-answer.tsx": {
     count: 1,
     what: "the waiting dot of the bar",

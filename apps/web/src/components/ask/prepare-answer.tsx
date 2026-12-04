@@ -6,7 +6,7 @@
  *
  * S63-91: one compact bar above the box ("3 waiting for your decision"), folded until opened; each request is
  * one line, its ticket and what is asked in plain words (`plainWaiting`: a machine's reason is never shown raw,
- * its text stays behind "Details"), with its button.
+ * its text stays behind "Details"), with its button. The list holds every request the bar counts, and scrolls.
  */
 "use client";
 
@@ -18,9 +18,6 @@ import { cn } from "@/lib/cn";
 import { useMessages } from "@/lib/i18n";
 import type { PendingItem } from "@/lib/types";
 import { plainWaiting } from "@/lib/waiting-reason";
-
-/** How many waiting requests are listed at once. */
-const SHOWN = 5;
 
 export function PrepareAnswer({ onPrepare, disabled }: { onPrepare: (key: string) => void; disabled?: boolean }) {
   const { t } = useMessages();
@@ -44,7 +41,8 @@ export function PrepareAnswer({ onPrepare, disabled }: { onPrepare: (key: string
       </button>
       {open && (
         <ul id={listId} className="max-h-64 divide-y divide-line overflow-y-auto border-t border-line">
-          {waiting.slice(0, SHOWN).map((p) => (
+          {/* Every one the bar counts: the list scrolls rather than hide some (a count with no way to the rest). */}
+          {waiting.map((p) => (
             <WaitingLine key={p.id} item={p} disabled={disabled} onPrepare={onPrepare} />
           ))}
         </ul>
@@ -65,7 +63,8 @@ function WaitingLine({ item, disabled, onPrepare }: { item: PendingItem; disable
         <span className="shrink-0 font-mono text-xs text-ink-muted" data-verbatim>
           {key}
         </span>
-        <span className="min-w-0 flex-1 truncate" data-testid="waiting-what">
+        {/* Never cut: the sentence keeps at least 14rem of a line and wraps; on a narrow screen the buttons go under it. */}
+        <span className="min-w-0 flex-[1_1_14rem] break-words" data-testid="waiting-what">
           {plain.key ? t(plain.key) : item.what}
         </span>
         {plain.detail && (

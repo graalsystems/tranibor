@@ -131,17 +131,17 @@ describe("a conversation's effort", () => {
     // S63-91: a compact chip in the box says the level; its popover lists the levels in plain words.
     const chip = screen.getByRole("button", { name: "Reasoning effort: Low" });
     fireEvent.click(chip);
-    expect(screen.getByRole("radio", { name: /^Low/ })).toBeChecked();
-    fireEvent.click(screen.getByRole("radio", { name: /^Max/ }));
+    expect(screen.getByRole("menuitemradio", { name: /^Low/ })).toBeChecked();
+    fireEvent.click(screen.getByRole("menuitemradio", { name: /^Max/ }));
     await waitFor(() => expect(mocks.updateConversation).toHaveBeenCalledWith("c1", { effort: "max" }));
-    expect(screen.queryByRole("radio", { name: /^Max/ }), "the choice closes the popover").not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitemradio", { name: /^Max/ }), "the choice closes the popover").not.toBeInTheDocument();
   });
 
   it("sends null when the agent version's own effort is chosen again", async () => {
     mocks.updateConversation.mockResolvedValue({ ...conversation, effort: null });
     wrapQuery(<AskThread id="c1" conversation={conversation as never} />);
     fireEvent.click(screen.getByRole("button", { name: "Reasoning effort: Low" }));
-    fireEvent.click(screen.getByRole("radio", { name: /^Default/ }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: /^Default/ }));
     await waitFor(() => expect(mocks.updateConversation).toHaveBeenCalledWith("c1", { effort: null }));
   });
 });
