@@ -123,6 +123,7 @@ async def test_a_new_organisation_gets_ask_from_the_image_when_the_operator_dire
     client: AsyncClient, admin: str, org: str, tmp_path: Path, deployment: Any
 ) -> None:
     from tranibor_api import edition
+    from tranibor_api.services import org_setup
 
     deployment(_operator(tmp_path), _bundled(tmp_path))
     edition.declare(edition.ENTERPRISE, features=frozenset({"multi-org"}))
@@ -131,6 +132,7 @@ async def test_a_new_organisation_gets_ask_from_the_image_when_the_operator_dire
         assert created.status_code == 201, created.text
     finally:
         edition.reset()
+    await org_setup.drain()  # installed after the answer (OR-1204-18)
     house = await _ask(client, "fresh")
     assert house is not None, "the organisation was created without its house assistant"
     assert (house["status"], house["audience_groups"]) == ("ready", ["@members"])

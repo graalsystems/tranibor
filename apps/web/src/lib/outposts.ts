@@ -9,6 +9,7 @@
  * that lives at an outpost (ADR 0149 §10). The screens live in `components/outposts/`.
  */
 import { ApiError } from "./api";
+import install from "./outpost-install.json";
 import { counted } from "./counted";
 import { libelleDeCode, relative, toSentenceCase } from "./format";
 import { tl, type MessageKey } from "./i18n";
@@ -26,8 +27,11 @@ import type {
   PlatformArgument,
 } from "./types";
 
-/** Where the daemon reads its policy unless told otherwise (`tranibor-outpost --policy`). */
-export const POLICY_FILE = "/etc/tranibor-outpost/policy.yaml";
+/**
+ * Where the daemon reads its policy unless told otherwise (`tranibor-outpost --policy`): its image's
+ * and its own default, held to the daemon by `tests/web/test_outpost_install_matches_the_daemon.py`.
+ */
+export const POLICY_FILE: string = install.policy_file;
 
 /** The `door_keys` line of an outpost's policy file: the only keys whose calls the outpost makes. */
 export function doorKeysLine(keys: readonly string[]): string {

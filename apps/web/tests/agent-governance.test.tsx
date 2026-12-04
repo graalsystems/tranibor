@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Suspense, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import AgentPage from "@/app/agents/[slug]/page";
@@ -143,7 +143,8 @@ describe("fork", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Fork" }));
     const scope = (await screen.findByLabelText("Scope")) as HTMLSelectElement;
     expect([...scope.options].map((o) => o.value)).toEqual(["project", "personal"]);
-    await screen.findByRole("option", { name: "dev" });
+    // The Overview's memory search lists the projects too: the dialog's own list is the one read.
+    await within(screen.getByRole("dialog")).findByRole("option", { name: "dev" });
     fireEvent.change(screen.getByLabelText("Source version"), { target: { value: "2" } });
     expect((screen.getByLabelText("New slug") as HTMLInputElement).value).toBe("developer-dev");
     fireEvent.submit(screen.getByRole("form", { name: "Fork" }));
@@ -212,7 +213,7 @@ describe("change scope", () => {
     const panel = await screen.findByTestId("scope-panel");
     expect(panel.textContent).toContain("never runs in a project");
     fireEvent.change(screen.getByLabelText("Move to"), { target: { value: "project" } });
-    await screen.findByRole("option", { name: "ops" });
+    await within(panel).findByRole("option", { name: "ops" });
     fireEvent.click(screen.getByRole("button", { name: "Change scope" }));
     await waitFor(() => expect(api.changeAgentScope).toHaveBeenCalledWith("acme", "developer", { scope: "project", project: "dev" }));
   });

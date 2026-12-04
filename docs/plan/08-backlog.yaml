@@ -5107,6 +5107,14 @@ stories:
     size: S
     depends_on: [S63-51]
     notes: "ADR 0236: ask_install looked for ask only in plugins_offline; a deployment with its own offline directory never got Ask. The image's bundled directory is the fallback for ask alone."
+  - id: S63-90
+    title: "feat(web): start a new discussion from Ask, and a light sidebar"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: M
+    depends_on: [S63-55, S63-70]
+    notes: "Ask was far from the chats people compare it to (claude.ai, Onyx): no way to start a discussion from the Ask screen, every row a bordered card with three buttons. New discussion at the top of the list and Ctrl/Cmd+Shift+O; the Ask home is a start screen (greeting, one box, ideas) that opens a new discussion, uploads the files given there and hands the first message over in memory; rows are a title and an age with their actions in a menu."
   - id: S63-95
     title: "fix(api): the Ask follow-ups found in review, server side"
     stream: S63

@@ -96,6 +96,7 @@ import type {
   WorkItemDto,
   WorkItemPage,
 } from "@/lib/types";
+import type { SearchGroup, SearchHit, SearchResults } from "@tranibor/contracts/api";
 import { normalizeSpec } from "@/lib/agent-diff";
 import { ApiError } from "@/lib/api";
 import type {
@@ -3699,6 +3700,26 @@ function agentAccessFixture(agent: string, project: string): AgentAccess {
   };
 }
 
+/** What the demo's search finds: its projects, agents, skills, knowledge bases and connectors. */
+function mockSearch(q: string, limit: number): SearchResults {
+  const needle = q.trim().toLowerCase();
+  const hits = (kind: SearchHit["kind"], found: Omit<SearchHit, "kind">[]): SearchGroup[] => {
+    const kept = found.filter((h) => `${h.key} ${h.title} ${h.detail ?? ""}`.toLowerCase().includes(needle));
+    return kept.length ? [{ kind, items: kept.slice(0, limit).map((h) => ({ kind, ...h })), more: kept.length > limit }] : [];
+  };
+  if (!needle) return { q, groups: [] };
+  return {
+    q,
+    groups: [
+      ...hits("project", projects.items.map((p) => ({ key: p.slug, title: p.name, detail: p.slug }))),
+      ...hits("agent", agents.map((a) => ({ key: a.slug, title: a.display_name, detail: a.description ?? null }))),
+      ...hits("skill", skills.map((k) => ({ key: k.slug, title: k.slug, detail: k.description ?? null }))),
+      ...hits("knowledge_base", knowledgeBases.map((b) => ({ key: b.slug, title: b.name, detail: b.description ?? null }))),
+      ...hits("connector", orgConnectors.map((c) => ({ key: c.name, title: c.name, detail: `${c.kind} · ${c.type}` }))),
+    ],
+  };
+}
+
 export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<T> {
   const method = (init.method ?? "GET").toUpperCase();
   await new Promise((resolve) => setTimeout(resolve, 40));
@@ -4529,6 +4550,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
       secret_refs?: Record<string, string>;
       secret_values?: Record<string, string>;
       availability?: "all_projects" | "selected_projects";
+      description?: string | null;
     };
     const maintenant = new Date().toISOString();
     const secretState = (field: string, version = 1): NonNullable<OrgConnector["secrets"]>[number] => ({
@@ -4557,11 +4579,22 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
         ],
         status: "unknown",
         operations: [],
+        description: reqBody.description?.trim() || null,
+        description_source: reqBody.description?.trim() ? "organisation" : null,
+        created_at: maintenant,
+        created_by: me.email,
+        auth_mode: Object.keys({ ...reqBody.secret_refs, ...reqBody.secret_values }).length ? "token" : "none",
       };
       orgConnectors.push(cree);
       return cree as T;
     }
     const target = orgConnectors.find((c) => c.name === wfName);
+    // Uninstalling: the connector goes, with its operations (a plugin's server is the plugin's to remove).
+    if (target && method === "DELETE" && !champ) {
+      if (target.server) throw new ApiError(409, { title: "Conflict", detail: `\`${target.name}\` is the server of the plugin \`${target.server.plugin}\`: uninstall the plugin to remove it` });
+      orgConnectors.splice(orgConnectors.indexOf(target), 1);
+      return undefined as T;
+    }
     if (target && method === "PUT" && champ) {
       const avant = target.secrets?.find((s) => s.field === champ);
       target.secrets = [...(target.secrets ?? []).filter((s) => s.field !== champ), secretState(champ, (avant?.version ?? 0) + 1)];
@@ -4572,6 +4605,10 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
       return structuredClone(target) as T;
     }
     if (target && method === "PATCH") {
+      if ("description" in reqBody) {
+        target.description = reqBody.description?.trim() || null;
+        target.description_source = target.description ? "organisation" : null;
+      }
       target.config = reqBody.config ?? target.config;
       if (reqBody.availability && reqBody.availability !== target.availability) {
         // As the API does: restricting turns it on for no project.
@@ -4803,6 +4840,11 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   if (installedVersion && catalogueSkills.has(installedVersion[1]!)) return catalogueSkills.get(installedVersion[1]!)!.version as T;
   const installedSkill = /^\/orgs\/[^/]+\/skills\/([^/]+)$/.exec(route ?? "");
   if (installedSkill && catalogueSkills.has(installedSkill[1]!)) return catalogueSkills.get(installedSkill[1]!)!.skill as T;
+  // The console's search (OR-1204-23, ADR 0266): the demo's own fixtures, grouped by kind like the API.
+  if (method === "GET" && /^\/orgs\/[^/]+\/search$/.test(route ?? "")) {
+    const search = new URLSearchParams(path.split("?")[1] ?? "");
+    return mockSearch(search.get("q") ?? "", Number(search.get("limit") ?? 5)) as T;
+  }
   // The skill library and the knowledge bases, paged by slug like the server (ADR 0206).
   if (method === "GET" && /^\/orgs\/[^/]+\/skills$/.test(route ?? "")) {
     const search = new URLSearchParams(path.split("?")[1] ?? "");
@@ -4877,7 +4919,20 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   // would be seen by the query cache as unchanged.
   if (/^\/orgs\/[^/]+\/connectors$/.test(route ?? "")) {
     const search = new URLSearchParams(path.split("?")[1] ?? "");
-    return structuredClone(pageOfMock(connectorsFiltered(orgConnectors, search), search)) as T;
+    // `summary` leaves the operations out and counts them, as the API does (OR-1204-22).
+    const summary = search.get("summary") === "true";
+    const rows = connectorsFiltered(orgConnectors, search).map((c) => ({
+      ...c,
+      operation_count: c.operations?.length ?? 0,
+      operations: summary ? [] : c.operations,
+    }));
+    return structuredClone(pageOfMock(rows, search)) as T;
+  }
+  const oneConnector = /^\/orgs\/[^/]+\/connectors\/([^/]+)$/.exec(route ?? "");
+  if (oneConnector) {
+    const found = orgConnectors.find((c) => c.name === decodeURIComponent(oneConnector[1] ?? ""));
+    if (!found) throw new ApiError(404, { title: "Not found", detail: `no connector ${oneConnector[1]}` });
+    return structuredClone({ ...found, operation_count: found.operations?.length ?? 0 }) as T;
   }
   if (/^\/orgs\/[^/]+\/agents$/.test(route ?? "")) {
     // Filtered, sorted and paged like the API (ADR 0206): `tag` repeated is an AND (S40-10).
