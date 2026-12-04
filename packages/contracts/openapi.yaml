@@ -9875,6 +9875,8 @@ components:
         scope_ref: { type: [string, "null"], description: "the project's id or the work item's id (ids, never names: a slug or a key can be renamed); null for `organisation`" }
         scope_name: { type: [string, "null"], description: "the project's name or the work item's key and title, for a list" }
         pending_proposals: { type: integer, description: "actions this conversation proposed that wait for the person's Confirm or Cancel" }
+        followed_waiting: { type: integer, description: "S63-65: work items this discussion started that wait for a person's decision now (only those the caller reads)" }
+        followed_changed: { type: integer, description: "S63-65: work items this discussion started that are not as it last saw them; reading the discussion turns each into a note" }
         org: { type: [string, "null"], description: "the slug of the organisation the conversation belongs to" }
         assistant: { type: [string, "null"], description: "the slug of the assistant's installation in that organisation, when it is one" }
         status: { type: string, enum: [open, idle, closed, failed] }
@@ -9900,7 +9902,7 @@ components:
       type: object
       required: [role, content]
       properties:
-        role: { type: string, enum: [user, assistant] }
+        role: { type: string, enum: [user, assistant, note], description: "`note`: a line the platform wrote, e.g. `LEG-88 moved to Waiting for Legal approval [Open]` when a work item the discussion started moved (S63-65); shown apart, no model call" }
         content: { type: string }
         steps: { type: array, items: { $ref: "#/components/schemas/AgentStep" }, description: "S63-52: the labels of what the turn did, for the answer it gave." }
         sources: { type: array, items: { $ref: "#/components/schemas/AgentSource" }, description: "S63-52: what the answer read, numbered as its `[n]`." }

@@ -515,3 +515,14 @@ describe("a draft left in the discussion (S63-64)", () => {
     pending.mockRestore();
   });
 });
+
+describe("what the discussion follows (S63-65)", () => {
+  it("shows a note the platform wrote apart from the exchange, with no actions on it", () => {
+    const conversation = { ...said, messages: [...said.messages, { role: "note", content: "LEG-88 moved to Waiting for Legal approval [Open]" }] };
+    wrap(<AskThread id="c1" conversation={conversation as never} />);
+    const note = screen.getByRole("note");
+    expect(note).toHaveTextContent("LEG-88 moved to Waiting for Legal approval [Open]");
+    expect(screen.getAllByText("Assistant")).toHaveLength(1);
+    expect(within(note).queryByRole("button")).toBeNull();
+  });
+});

@@ -21,6 +21,7 @@ from typing import Any
 import pytest
 import respx
 from httpx import Response
+from rich.text import Text
 from textual.binding import Binding
 from typer.testing import CliRunner
 
@@ -1283,6 +1284,28 @@ async def test_a_resumed_discussion_shows_its_steps_and_sources(platform: Platfo
     async with app.run_test(size=(160, 40)) as pilot:
         await until(pilot, lambda: "Two tasks are left" in screen_text(app), "the messages")
         assert "· Read FIN-9" in screen_text(app) and "[1] FIN-9 · work item" in screen_text(app)
+
+
+async def test_a_platform_note_is_a_dim_line_nobody_said(platform: Platform) -> None:
+    """S63-65: a note (a work item the discussion started moved) is the platform's, not the assistant's: no
+    speaker beside it, dim, and its text as written (not read as Markdown)."""
+    note = "FIN-9 moved to **Waiting for Legal** [Open]"
+    platform.messages = [
+        {"role": "user", "content": "Where are we?"},
+        {"role": "assistant", "content": "Two tasks are left."},
+        {"role": "note", "content": note},
+    ]
+    app = make_app(conversation=CID)
+    async with app.run_test(size=(160, 40)) as pilot:
+        await until(pilot, lambda: "FIN-9 moved to" in screen_text(app), "the note")
+        lines = screen_text(app).splitlines()
+        (shown,) = [line for line in lines if "FIN-9 moved to" in line]
+        assert note in shown, "the text as written, the asterisks kept"
+        assert "finance" not in shown and shown[: shown.index("FIN-9")].strip() == "", "no speaker"
+        assert any("finance" in line and "Two tasks are left" in line for line in lines)
+    grid = app._message("note", note)
+    (cell,) = list(grid.columns[1].cells)
+    assert isinstance(cell, Text) and "dim" in str(cell.style)
 
 
 async def test_q_closes_the_discussion_list(platform: Platform) -> None:

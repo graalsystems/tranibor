@@ -66,6 +66,7 @@ from .agent_sessions import (
     session_gateway,
 )
 from .budgets import lock_budget_scopes
+from .conversation_follow import NOTE_PREFIX, is_note
 from .conversation_installation import apply_installation
 from .conversation_instructions import render_instructions_of
 from .conversation_search import days_left
@@ -493,9 +494,11 @@ def conversation_of(record: AgentSessionRecord) -> Conversation:
     """The summary and what was said: the system message, the tool traffic and the third-party text quoted as
     data (S63-75) stay out."""
     said = [
-        ConversationMessage(role=m["role"], content=str(m["content"]))
+        ConversationMessage(role="note", content=str(m["content"])[len(NOTE_PREFIX) :])
+        if is_note(m)
+        else ConversationMessage(role=m["role"], content=str(m["content"]))
         for m in [*(record.archived_messages or []), *(record.messages or [])]
-        if m.get("role") in ("user", "assistant") and m.get("content") and not is_quoted(m)
+        if (m.get("role") in ("user", "assistant") or is_note(m)) and m.get("content") and not is_quoted(m)
     ]
     lease = aware(record.turn_lease_until)
     return Conversation(

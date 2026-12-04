@@ -227,6 +227,11 @@ class ConversationSummary(Dto):
     scope_name: str | None = None
     #: Actions this conversation proposed that wait for the person's Confirm or Cancel.
     pending_proposals: int = 0
+    #: What the discussion started and follows (S63-65): work items it filed that wait for a person's decision
+    #: now, and that are not as the discussion last saw them. The person's own rights apply (an unreadable
+    #: item counts for nothing).
+    followed_waiting: int = 0
+    followed_changed: int = 0
     #: The slug of the organisation the conversation belongs to, and of the assistant's installation in it:
     #: with them a screen reaches the assistant's memory and the organisation's routes from any conversation.
     org: str | None = None
@@ -262,7 +267,8 @@ class ConversationUpdate(Dto):
 
 
 class ConversationMessage(Dto):
-    role: Literal["user", "assistant"]
+    #: `note`: a line the platform wrote (a work item the discussion started moved, S63-65), shown apart.
+    role: Literal["user", "assistant", "note"]
     content: str
     #: What the assistant did to answer, and the sources it numbered (S63-52): on an answer only.
     steps: list[AgentStep] = Field(default_factory=list)

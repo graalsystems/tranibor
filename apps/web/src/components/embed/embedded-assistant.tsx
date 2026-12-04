@@ -175,11 +175,11 @@ export function EmbeddedAssistant({
         );
         if (cancelled) return;
         remember(key, conversation.id);
+        // The platform's notes (what a started work item did) are for the console, not the embedded frame.
         setTurns(
-          (conversation.messages ?? []).map((m) => ({
-            role: m.role,
-            content: m.content,
-          })),
+          (conversation.messages ?? []).flatMap((m) =>
+            m.role === "note" ? [] : [{ role: m.role, content: m.content }],
+          ),
         );
         setActions((await api.conversationActions(conversation.id)).items);
         setPhase({ kind: "ready", conversation });
