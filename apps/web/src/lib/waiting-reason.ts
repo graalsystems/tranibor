@@ -29,14 +29,21 @@ function exit(sentence: string): RegExp {
 
 /**
  * The reasons the platform words itself, matched on the machine's own shape only: the exact sentence the runner
- * writes (`tranibor_core.exit_codes`, `the gateway refused the run's key: …` of `tranibor_runner.runner`) or the
- * gateway's own refusal (LiteLLM's `Budget has been exceeded! Current cost: …`), at the very start of the line. A
+ * writes (`tranibor_core.exit_codes`, `the gateway refused the run's key: …` of `tranibor_runner.runner`), the
+ * gateway's own refusal (LiteLLM's `Budget has been exceeded! Current cost: …`) or the orchestrator's own refusal of
+ * a stage, at the very start of the line (the budget suffix of a stage's summary at its very end). A
  * person's question that merely names a budget, an exception or a status code is never taken for one: the
  * question is what waits for them, and it is shown as it is.
  */
 const KNOWN: ReadonlyArray<readonly [RegExp, WaitingReasonKey]> = [
   [exit("the gateway refused the run's key"), "ask.waiting.budget"],
   [/^Budget has been exceeded! Current cost:/, "ask.waiting.budget"],
+  // The orchestrator's own refusals before a stage starts (`activities/stage_refusals.py`): too little left under a
+  // cap (`Reservation.describe()`: `0.02 $ left (bound by ticket; …)`), or every stage the policy allows already ran.
+  [/^the stage `[^`]+` did not start: -?[\d.]+ \$ left \(bound by /, "ask.waiting.budget"],
+  [/^the stage `[^`]+` did not start: the work item already ran \d+ agent stages\b/, "ask.waiting.stageCap"],
+  // A stage that spent past the ticket's budget: its summary with the interpreter's suffix (`interpreter_parts/stages.py`).
+  [/(?:^|\s)\(work item budget exceeded\)$/, "ask.waiting.budget"],
   [exit("agent backend unreachable"), "ask.waiting.unreachable"],
   [exit("could not clone the repository"), "ask.waiting.cloneFailed"],
   [exit("invalid result after repair attempts"), "ask.waiting.invalidResult"],

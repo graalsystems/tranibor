@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { en } from "@/lib/i18n/en";
 import { fr } from "@/lib/i18n/fr";
@@ -21,6 +23,47 @@ describe("plainWaiting", () => {
       "ask.waiting.budget",
     );
     expect(plainWaiting("Budget has been exceeded! Current cost: 0.51, Max budget: 0.5").key).toBe("ask.waiting.budget");
+  });
+
+  it("words the orchestrator's own refusal of a stage before it starts", () => {
+    // `stage_refusals._refuse_on_budget` (with `Reservation.describe()`) and `_stage_cap`, sent as `what` through the
+    // human request `RefusalsMixin._refused` builds with `question = detail`.
+    const budget = "the stage `implement` did not start: 0.02 $ left (bound by ticket; stage 0.50 $, ticket 0.02 $)";
+    expect(plainWaiting(budget)).toEqual({ key: "ask.waiting.budget", detail: budget });
+    expect(plainWaiting("the stage `review` did not start: 0.00 $ left (bound by org_month; stage 1.00 $, org_month 0.00 $)").key).toBe(
+      "ask.waiting.budget",
+    );
+    const cap = "the stage `implement` did not start: the work item already ran 5 agent stages, the policy's max_stages_per_ticket is 5";
+    expect(plainWaiting(cap)).toEqual({ key: "ask.waiting.stageCap", detail: cap });
+  });
+
+  it("words a stage that spent past the ticket's budget, its summary kept as the detail", () => {
+    // `interpreter_parts/stages.py`: the stage's summary with the interpreter's suffix becomes the request's question.
+    const what = "Implemented the parser, tests pending (work item budget exceeded)";
+    expect(plainWaiting(what)).toEqual({ key: "ask.waiting.budget", detail: what });
+    expect(plainWaiting(" (work item budget exceeded)").key).toBe("ask.waiting.budget");
+  });
+
+  it("matches the sentences the orchestrator writes today", () => {
+    // A drift guard: the patterns above quote the orchestrator's own words; if it rewords them, this fails here.
+    const repo = join(import.meta.dirname, "../../..");
+    const refusals = readFileSync(join(repo, "apps/orchestrator/src/tranibor_orchestrator/activities/stage_refusals.py"), "utf8");
+    expect(refusals).toContain('f"the stage `{plan.role}` did not start: {reservation.describe()}"');
+    expect(refusals).toContain('f"the stage `{plan.role}` did not start: the work item already ran {ran} agent stages, "');
+    const budgets = readFileSync(join(repo, "apps/api/src/tranibor_api/services/budgets.py"), "utf8");
+    expect(budgets).toContain('return f"{self.usd:.2f} $ left (bound by {self.bound_by}; {parts})"');
+    const stages = readFileSync(join(repo, "apps/orchestrator/src/tranibor_orchestrator/workflows/interpreter_parts/stages.py"), "utf8");
+    expect(stages).toContain('f"{result.summary} (work item budget exceeded)"');
+  });
+
+  it("leaves alone a person's question about a stage or a budget", () => {
+    for (const what of [
+      "Should the stage `deploy` run before the review?",
+      "The stage `implement` did not start on Friday: retry now?",
+      "Is 0.02 $ left on the ticket enough, or do we raise it?",
+      "The work item budget exceeded its estimate (work item budget exceeded?) - continue?",
+    ])
+      expect(plainWaiting(what), what).toEqual({ key: null, detail: null });
   });
 
   it("calls any other machine text a technical error", () => {
@@ -59,7 +102,7 @@ describe("plainWaiting", () => {
   });
 
   it("has every sentence in English and in French", () => {
-    for (const key of ["ask.waiting.budget", "ask.waiting.unreachable", "ask.waiting.cloneFailed", "ask.waiting.invalidResult", "ask.waiting.technical"] as const) {
+    for (const key of ["ask.waiting.budget", "ask.waiting.stageCap", "ask.waiting.unreachable", "ask.waiting.cloneFailed", "ask.waiting.invalidResult", "ask.waiting.technical"] as const) {
       expect(en[key]).toBeTruthy();
       expect(fr[key]).toBeTruthy();
       expect(fr[key]).not.toBe(en[key]);

@@ -219,6 +219,7 @@ export const en = {
   "ask.decision.details": "Details",
   "ask.decision.hideDetails": "Hide details",
   "ask.waiting.budget": "The budget of this ticket is spent.",
+  "ask.waiting.stageCap": "This ticket has used every step it is allowed.",
   "ask.waiting.unreachable": "The assistant working on it could not be reached.",
   "ask.waiting.cloneFailed": "The repository could not be read.",
   "ask.waiting.invalidResult": "A step gave an answer that could not be used.",
