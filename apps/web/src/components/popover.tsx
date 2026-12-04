@@ -7,7 +7,8 @@
  * to the trigger on close. Not modal: nothing else on the page is made inert.
  */
 
-import { cloneElement, useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { useDismiss } from "@/lib/use-dismiss";
+import { cloneElement, useCallback, useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from "react";
 
 export function Popover({
   trigger,
@@ -27,24 +28,13 @@ export function Popover({
   const contentRef = useRef<HTMLDivElement>(null);
   const id = useId();
 
+  const close = useCallback(() => setOpen(false), []);
+  useDismiss(open, rootRef, close);
   useEffect(() => {
     if (!open) return;
     const root = rootRef.current;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      // Capture phase and defaultPrevented: a panel around this popover does not close with it.
-      event.preventDefault();
-      setOpen(false);
-    };
-    const onPointer = (event: MouseEvent) => {
-      if (root && event.target instanceof Node && !root.contains(event.target)) setOpen(false);
-    };
-    document.addEventListener("keydown", onKey, true);
-    document.addEventListener("mousedown", onPointer);
     contentRef.current?.focus();
     return () => {
-      document.removeEventListener("keydown", onKey, true);
-      document.removeEventListener("mousedown", onPointer);
       root?.querySelector<HTMLElement>("[aria-controls]")?.focus();
     };
   }, [open]);
