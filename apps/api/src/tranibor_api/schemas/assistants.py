@@ -199,9 +199,10 @@ class AssistantReadinessItem(Dto):
 class AssistantReadinessNote(Dto):
     """Something the assistant's agent or needs declare that its discussions are NOT offered, without making
     the installation incomplete (S63-89): the web the organisation's governed search does not serve to a
-    personal space, an operation the organisation's policy forbids or puts under approval."""
+    personal space, an operation the organisation's policy forbids, puts under approval or restricts to
+    groups, the knowledge a house assistant older than 0.2.2 does not reach."""
 
-    kind: Literal["web_not_offered", "operation_not_offered"]
+    kind: Literal["web_not_offered", "operation_not_offered", "knowledge_not_offered"]
     need: str | None = None
     message: str
     fix_by: Literal["owners", "org_admin"]

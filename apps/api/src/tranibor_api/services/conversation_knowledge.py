@@ -77,15 +77,24 @@ async def house_assistant_reaches_person(session: AsyncSession, org_id: str) -> 
     from .ask_install import ASSISTANT, PLUGIN
     from .assistants import manifest
 
+    # Only (org, slug) is unique: an organisation may install Ask more than once (one per audience). Every
+    # such installation reads the organisation's one plugin row, so the first by slug says it for all.
     row = (
-        await session.execute(
-            select(AssistantInstallation).where(
-                AssistantInstallation.org_id == org_id,
-                AssistantInstallation.plugin == PLUGIN,
-                AssistantInstallation.assistant_name == ASSISTANT,
+        (
+            await session.execute(
+                select(AssistantInstallation)
+                .where(
+                    AssistantInstallation.org_id == org_id,
+                    AssistantInstallation.plugin == PLUGIN,
+                    AssistantInstallation.assistant_name == ASSISTANT,
+                )
+                .order_by(AssistantInstallation.slug)
+                .limit(1)
             )
         )
-    ).scalar_one_or_none()
+        .scalars()
+        .first()
+    )
     return row is not None and declares_person_reach(await manifest(session, row))
 
 

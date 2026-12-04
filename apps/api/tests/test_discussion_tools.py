@@ -38,6 +38,8 @@ from .kits.assistant_install import FIXTURE as INVESTMENT
 from .kits.assistant_install import ORG, _bind, _install, _member, _plugin
 from .kits.assistant_rights import ME, _as
 from .kits.assistant_rights import OPEN as OPEN_INVESTMENT
+from .test_agent_hosted_sessions import REF as HOSTED_REF
+from .test_agent_hosted_sessions import registry  # noqa: F401
 from .test_agent_sessions import Upstream, upstream  # noqa: F401
 from .test_network_policy_api import CEILING_URL
 
@@ -359,3 +361,129 @@ def test_the_shipped_ask_declares_the_persons_reach() -> None:
         assert extracted is not None
         document = yaml.safe_load(extracted.read().decode("utf-8"))
     assert {"reach": "person"} in (document.get("knowledge") or []), json.dumps(document.get("knowledge"))
+
+
+# ───────────────────────────── the reviewer's cases (S63-89) ─────────────────────────────
+
+
+async def test_a_second_installation_of_ask_leaves_what_ask_can_read_readable(
+    client: AsyncClient, org: str, app: Any, plugins: Path
+) -> None:
+    """Only (org, slug) is unique: an organisation may install Ask once per audience."""
+    await _house(client)
+    await _base("handbook", "Refunds are paid within fourteen days of the return.")
+    second = await client.post(
+        f"{ORG}/assistants",
+        json={"plugin": "ask", "assistant": "ask", "slug": "ask-two", "audience_groups": ["@members"]},
+    )
+    assert second.status_code == 201, second.text
+    reach = await client.get(f"{ORG}/ask/knowledge")
+    assert reach.status_code == 200, reach.text
+    assert [(b["slug"], b["searched_by_ask"]) for b in reach.json()["bases"]] == [("handbook", True)]
+
+
+async def test_an_operation_restricted_to_groups_is_a_note_and_a_need_with_none_left_is_not_ready(
+    client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, sources: Any
+) -> None:
+    """A discussion runs in its person's personal space, which carries no group: the broker drops an
+    operation restricted to groups there, and the readiness says so."""
+    await _investment(client, selected=False)
+    restricted = await client.patch(
+        f"{ORG}/connectors/news-feed/operations/get_article", json={"groups": ["traders"]}
+    )
+    assert restricted.status_code == 200, restricted.text
+    readiness = await _readiness(client, "investment-assistant")
+    assert (readiness["status"], readiness["items"]) == ("ready", []), "one operation left: still ready"
+    (note,) = readiness["notes"]
+    assert (note["kind"], note["need"], note["fix_by"]) == ("operation_not_offered", "news", "org_admin")
+    assert "`get_article` (restricted to the groups `traders`" in note["message"], note["message"]
+
+    reader = await _as(app, READER)
+    opened = await reader.post(OPEN_INVESTMENT, json={})
+    assert opened.status_code == 201, opened.text
+    upstream.model.say("Nothing to read.")
+    turn = await reader.post(f"{ME}/conversations/{opened.json()['id']}/messages", json={"input": "News?"})
+    assert turn.status_code == 200, turn.text
+    offered = _offered(upstream)
+    assert "news__search_news" in offered and "news__get_article" not in offered, (
+        "the note and the turn agree"
+    )
+
+    restricted = await client.patch(
+        f"{ORG}/connectors/news-feed/operations/search_news", json={"groups": ["traders"]}
+    )
+    assert restricted.status_code == 200, restricted.text
+    readiness = await _readiness(client, "investment-assistant")
+    assert readiness["status"] == "incomplete", "a required need with no operation offered serves nothing"
+    assert [(i["kind"], i["need"]) for i in readiness["items"]] == [("need_not_served", "news")]
+    assert "restricted to the groups `traders`" in readiness["items"][0]["message"]
+
+
+def _without_reach(plugin: Path, version: str) -> None:
+    """`plugin` turned into Ask as dev ran it: no `knowledge: [{reach: person}]`, at `version`."""
+    manifest = plugin / "assistants" / "ask.yaml"
+    document = yaml.safe_load(manifest.read_text(encoding="utf-8"))
+    document.pop("knowledge")
+    manifest.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    head = plugin / "plugin.yaml"
+    meta = yaml.safe_load(head.read_text(encoding="utf-8"))
+    meta["metadata"]["version"] = version
+    head.write_text(yaml.safe_dump(meta, sort_keys=False), encoding="utf-8")
+
+
+async def test_an_ask_older_than_the_reach_is_told_to_upgrade(
+    client: AsyncClient, org: str, app: Any, plugins: Path
+) -> None:
+    """The reconcile never upgrades an installed plugin: an organisation that had Ask 0.2.1 keeps it, and
+    its readiness names the version to take."""
+    shipped = plugins / "ask" / _version(ASK)
+    old = plugins / "ask" / "0.2.1"
+    shutil.move(shipped, old)
+    _without_reach(old, "0.2.1")
+    _supply(plugins)
+    await _house(client)
+    readiness = await _readiness(client, "ask")
+    assert readiness["status"] == "ready", "an Ask without knowledge still answers"
+    (note,) = [n for n in readiness["notes"] if n["kind"] == "knowledge_not_offered"]
+    assert note["fix_by"] == "org_admin"
+    assert "(0.2.1)" in note["message"] and "no version of the plugin" in note["message"], note["message"]
+
+    # The deployment now carries the Ask of this repository, which declares the reach: that is the fix.
+    shutil.copytree(ASK, shipped)
+    _supply(plugins)
+    (note,) = [n for n in (await _readiness(client, "ask"))["notes"] if n["kind"] == "knowledge_not_offered"]
+    assert f"upgrade the plugin `ask` to {_version(ASK)}" in note["message"], note["message"]
+
+
+@pytest.fixture
+def hosted_investment(tmp_path: Path, registry: Any) -> Iterator[Path]:
+    """The investment assistant whose agent is HOSTED (ADR 0133 lets an assistant wrap one): an image the
+    registry serves, the same needs."""
+    from tranibor_api.services.plugin_supply import use_plugin_supply
+
+    root = tmp_path / "hosted-plugins"
+    copy = root / "investment-assistant" / "0.1.0"
+    shutil.copytree(INVESTMENT, copy)
+    agent = copy / "agents" / "investment-analyst.yaml"
+    document = yaml.safe_load(agent.read_text(encoding="utf-8"))
+    document["agent"]["spec"]["runtime"] = {"kind": "hosted", "source": {"type": "image", "ref": HOSTED_REF}}
+    agent.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    _supply(root)
+    yield root
+    use_plugin_supply(None)
+
+
+async def test_no_discussion_of_an_assistant_runs_on_a_hosted_agent(
+    client: AsyncClient, org: str, app: Any, hosted_investment: Path, sources: Any
+) -> None:
+    """Why the hosted pod's tool listing (`routers/agent_session_pods`, `session_tools`) and the voice
+    session's need no need tools: an assistant's discussion is a durable conversation, and
+    `agent_sessions.open_session` refuses a conversation on any agent that is not `prompt`. So every
+    discussion of an installation runs the prompt loop, which reads the bound needs
+    (`conversation_needs.need_tools`). Should a hosted conversation ever open, this fails first."""
+    await _investment(client, selected=True)
+    reader = await _as(app, READER)
+    refused = await reader.post(OPEN_INVESTMENT, json={})
+    assert refused.status_code == 422, refused.text
+    assert "has no conversation" in refused.text
+    assert sources.calls == []

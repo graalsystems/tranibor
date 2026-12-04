@@ -87,6 +87,21 @@ async def _obtain(settings: Settings) -> AsyncIterator[Plugin | None]:
         yield fetched.plugin
 
 
+async def supplied_version_reaching_person(settings: Settings | None = None) -> str | None:
+    """The version of `ask` this deployment would install now (`_obtain`), when its assistant declares
+    `knowledge: [{reach: person}]` (S63-89): what an organisation holding an older Ask is told to upgrade to.
+    None when the supply has no such version or the plugin cannot be obtained."""
+    from .conversation_knowledge import declares_person_reach
+
+    try:
+        async with _obtain(settings or get_settings()) as plugin:
+            if plugin is not None and declares_person_reach(plugin.assistants.get(ASSISTANT)):
+                return plugin.version
+    except (SourceError, PluginError, PluginNotFoundError, PluginVersionUnsupportedError, ApiError):
+        return None
+    return None
+
+
 async def _ensure_plugin(session: AsyncSession, org_id: str, settings: Settings) -> bool:
     """The plugin is in the organisation: already, or taken from the offline directory, else from the image's
     bundled one, under the gate. A plugin that needs a second approval is not installed here (an
