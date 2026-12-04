@@ -1607,10 +1607,23 @@ update to architect@3`, `Forked from developer@2`). `GET …/agents/{slug}` list
 message, `restored_from` and `pinned_by`, the projects you may see that pin it. The console's Definition
 and History tabs use these.
 
-In the console, an agent's page has the tabs **Overview, Definition, History, Runs, Access**:
+In the console, an agent's page has the tabs **Overview, Definition, History, Forks, Lifecycle, Runs,
+Access, Guardrails**:
+
+- **Overview** says what the current version is made of; the model section carries the version's
+  **reasoning effort** (a gauge, *Auto* when the version sets none, and *Change it* opening the editor),
+  and says when the catalogue reports that the model does not reason. Below it, **Search its memory**
+  asks a memory the version binds (its own or the shared memory of a project you pick, a named one, or
+  an organisation memory) with the same search a run recalls from, and opens that memory's page.
+- **Guardrails** (`?tab=guardrails&project=…`) says, for one project, the permission rules in words, the
+  content checks and the limits this version runs under, each with the level that wrote it
+  (organisation, project, agent) and a lock where the organisation forbids a change, with **Try a call**;
+  then where each level changes: the organisation's policy ceiling, the project's guardrails and
+  network, the version's definition, the organisation's egress allowlist. The Access tab links to it.
 
 - **Definition** shows **one version, read-only**, in folded groups that each say their value in a
-  line: *About* (name, description, tags, with **Edit details**), *Instructions*, *Model and runtime*,
+  line: *About* (name, description, tags, with **Edit details**), *Instructions*, *Model and runtime*
+  (with the reasoning effort),
   *Capabilities* (skills, tools, knowledge, memory), *Limits and budget*, *Eval suite*; a field the
   console does not know is shown as JSON, never dropped. A bar on top says which version it is
   (**Current**: what a run loads unless a project pins another), its message, author and date, and

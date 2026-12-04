@@ -2,14 +2,9 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
-import {
-  LevelBadge,
-  RuleSentences,
-  type ShownRule,
-  TryCall,
-} from "@/components/permissions-panel";
 import {
   Alert,
   Badge,
@@ -26,7 +21,6 @@ import { useMessages, type MessageKey } from "@/lib/i18n";
 import { reachability } from "@/lib/outposts";
 import type {
   AgentAccess,
-  AgentGuardrails,
   AgentAccessItem,
   AgentAccessOrigin,
   AgentAccessOutpost,
@@ -169,88 +163,12 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/**
- * The guardrails this version runs under in this project (ADR 0257 §9, S91-25): the rules as sentences, the
- * content checks and the limits, each with the level it comes from and whether the organisation locks it.
- */
-function GuardrailsCard({
-  guardrails,
-  access,
-  org,
-}: {
-  guardrails: AgentGuardrails;
-  access: AgentAccess;
-  org?: string;
-}) {
-  const rules: ShownRule[] = (guardrails.rules ?? []).map((r) => ({
-    effect: r.effect,
-    rule: r.rule,
-    level: r.level,
-    locked: r.locked,
-    legacy: r.source === "legacy",
-  }));
-  const defaults = (guardrails.defaults ?? [])
-    .filter((d) => d.level !== "platform")
-    .map((d) => ({
-      level: d.level as "ceiling" | "project" | "agent",
-      value: d.value as "deny" | "ask" | "allow",
-    }));
-  return (
-    <Group title="Guardrails">
-      <div className="space-y-4" data-testid="access-guardrails">
-        <RuleSentences rules={rules} defaults={defaults} />
-        {[
-          {
-            title: "Content checks",
-            rows: guardrails.content ?? [],
-            testid: "guardrails-content",
-          },
-          {
-            title: "Limits",
-            rows: guardrails.limits ?? [],
-            testid: "guardrails-limits",
-          },
-        ].map(({ title, rows, testid }) =>
-          rows.length === 0 ? null : (
-            <div key={title} data-testid={testid}>
-              <h4 className="text-sm font-semibold">{title}</h4>
-              <ul className="mt-1 space-y-1 text-sm">
-                {rows.map((row) => (
-                  <li
-                    key={row.name}
-                    className="flex flex-wrap items-baseline gap-x-2"
-                  >
-                    <span>{row.name}</span>
-                    <span className="font-mono text-xs">{row.value}</span>
-                    <LevelBadge level={row.level} locked={row.locked} />
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ),
-        )}
-        {org && (
-          <div>
-            <h4 className="mb-2 text-sm font-semibold">Try a call</h4>
-            <TryCall
-              org={org}
-              project={access.project}
-              agent={access.agent}
-              version={access.version}
-            />
-          </div>
-        )}
-      </div>
-    </Group>
-  );
-}
-
 /** The five components of one resolved access. */
 export function AccessBody({
   access,
-  org,
 }: {
   access: AgentAccess;
+  /** Kept for callers; the guardrails and their tester moved to the Guardrails tab (OR-1204-01). */
   org?: string;
 }) {
   const { t } = useMessages();
@@ -331,11 +249,17 @@ export function AccessBody({
         />
       </Group>
       {access.guardrails && (
-        <GuardrailsCard
-          guardrails={access.guardrails}
-          access={access}
-          org={org}
-        />
+        <Group title={t("agents.guardrails.title")}>
+          {/* The guardrails have their own tab (OR-1204-01): said once, with where each comes from. */}
+          <p className="text-sm" data-testid="access-guardrails-link">
+            <Link
+              href={`/agents/${encodeURIComponent(access.agent)}?tab=guardrails&project=${encodeURIComponent(access.project)}`}
+              className="underline"
+            >
+              {t("agents.guardrails.seeTab", { project: access.project })}
+            </Link>
+          </p>
+        </Group>
       )}
     </div>
   );
