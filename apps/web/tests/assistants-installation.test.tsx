@@ -537,7 +537,7 @@ describe("one installation, for its owners", () => {
     const admin = wrap(<InstallationDetail slug="invest" />);
     const card = await screen.findByRole("region", { name: "Operations of news" });
     expect(within(card).getByText(/the organisation's rule for the connector news-feed/)).toBeInTheDocument();
-    expect(within(card).getByRole("link", { name: "Open news-feed" })).toHaveAttribute("href", "/connectors/installed?connector=news-feed");
+    expect(within(card).getByRole("link", { name: "Open news-feed" })).toHaveAttribute("href", "/connectors/installed/news-feed");
     // Only the operations the source uses, not every tool of the connector.
     expect(within(card).getByText("search_news")).toBeInTheDocument();
     expect(within(card).queryByText("delete_feed")).not.toBeInTheDocument();
