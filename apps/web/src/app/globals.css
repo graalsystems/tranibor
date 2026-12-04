@@ -469,7 +469,7 @@ html[data-wall] body {
   }
 }
 
-/* The page makes room for the Ask panel (S63-56): the panel publishes its width on <html> while open. */
+/* The page makes room for a side panel (the agent builder's): the panel publishes its width on <html> while open. */
 .tranibor-pad-for-panel {
   padding-right: var(--tranibor-side-panel-width, 0px);
 }

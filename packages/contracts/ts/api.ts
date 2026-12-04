@@ -5884,6 +5884,34 @@ export type AssistantNeed = {
   bound?: boolean | null;
 };
 
+/** A kind the organisation's search reads (ADR 0266), in the order the console shows them. */
+export type SearchKind = "project" | "work_item" | "agent" | "assistant" | "workflow" | "skill" | "knowledge_base" | "connector" | "member";
+
+/** One item found, enough to name it and open its page. */
+export type SearchHit = {
+  kind: SearchKind;
+  /** what the item's page is addressed by: a slug, a name, an id (a work item, a member's user id) */
+  key: string;
+  title: string;
+  /** a second line: a work item's key and state, a description, a member's e-mail */
+  detail?: string | null;
+  /** the project the item lives in (a work item, a workflow) */
+  project?: string | null;
+};
+
+export type SearchGroup = {
+  kind: SearchKind;
+  items: Array<SearchHit>;
+  /** more items of this kind match than the limit let through */
+  more?: boolean;
+};
+
+/** The kinds the caller may read that match `q`, each cut to the limit (ADR 0266). */
+export type SearchResults = {
+  q: string;
+  groups?: Array<SearchGroup>;
+};
+
 export type AssistantNeedOperation = {
   name: string;
   access: string;
@@ -8380,6 +8408,7 @@ export interface Operations {
   searchGlobalMemory: { method: "GET"; path: "/orgs/{org}/memories/{slug}/search"; body: never; response: Array<Memory> };
   searchKnowledgeBase: { method: "POST"; path: "/orgs/{org}/knowledge/{slug}/search"; body: KnowledgeSearchRequest; response: KnowledgeSearchResult };
   searchMemory: { method: "GET"; path: "/projects/{id}/memory/search"; body: never; response: Array<Memory> };
+  searchOrganisation: { method: "GET"; path: "/orgs/{org}/search"; body: never; response: SearchResults };
   searchRunKnowledge: { method: "POST"; path: "/internal/runs/{id}/knowledge/search"; body: KnowledgeSearchRequest; response: KnowledgeSearchResult };
   searchRunMemory: { method: "POST"; path: "/internal/runs/{id}/memory/search"; body: RunMemorySearch; response: Array<RunMemoryHit> };
   sendMyConversationMessage: { method: "POST"; path: "/me/conversations/{conversation_id}/messages"; body: ConversationMessageCreate; response: AgentResponse };

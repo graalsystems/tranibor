@@ -22,6 +22,21 @@ documentation. *Copy for support* puts the product, versions, edition and revisi
 as plain text, ready for a support request. The revision reads *not recorded* on an image built
 without one.
 
+### Finding anything, and asking (the search box)
+
+The field at the top of every page (**Search or ask…**), **Ctrl+K** (**Cmd+K** on a Mac) or **/** outside a
+text field open the search: a large box over the page, which does not move under it. Typing finds, grouped
+by kind, the console's pages (and the administration's, for an organisation administrator) and what the
+organisation holds that you may open: projects, work items, agents, assistants, workflows, skills, knowledge
+bases, connectors and MCP servers, and members for those who read the members list. Each kind follows the
+rule of its own list: the search never shows what the list would not (ADR 0266). The match is on names,
+keys and titles; a document's content is what **Ask** and the knowledge search answer.
+
+**↑** and **↓** move, **Enter** opens the result, **Esc** closes. The first line, *Ask the assistant: "…"*,
+opens a new discussion about the page you are on with your words as its first question (**Ctrl+Enter**
+from anywhere in the list, **Enter** when nothing is found); the question travels in the request, never in
+the address. Through the API: `GET /api/v1/orgs/{org}/search?q=invoice&limit=5`.
+
 ## 2. Create a project
 
 Three ways, same result: the web wizard (`/projects/new`), the CLI, or the API.
