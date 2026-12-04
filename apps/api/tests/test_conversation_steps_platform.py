@@ -214,6 +214,104 @@ async def test_the_tickets_a_changes_read_lists_count_in_the_reach(
     assert body["reach"]["work_items"] == 2 and body["reach"]["projects"] == 1, body["reach"]
 
 
+async def test_a_project_discussion_says_states_kinds_and_the_project_in_words_never_their_codes(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
+) -> None:
+    """S63-94, after review: the card of a project discussion, its overview and its changes give the model
+    the project's name and each state and kind in words. A code (`needs_human`, `scope_change`) or the
+    `org:slug` key there is what the model reads back to the person (seen on dev 2026-12-03)."""
+    from datetime import timedelta
+
+    from sqlalchemy import update
+    from tranibor_api.db.models import Event, HumanRequest, WorkItem
+    from tranibor_api.db.session import session_scope
+    from tranibor_core import utcnow
+
+    await installed(client, offline)
+    await person(client)
+    stale = await _item(project["id"], "REC-13", "Late supplier", waiting=True)
+    moved = await _item(project["id"], "REC-14", "Early supplier", waiting=False)
+    async with session_scope() as session:
+        await session.execute(
+            update(WorkItem)
+            .where(WorkItem.id == stale)
+            .values(state="needs_human", created_at=utcnow() - timedelta(days=30))
+        )
+        await session.execute(update(WorkItem).where(WorkItem.id == moved).values(state="ready"))
+        await session.execute(
+            update(HumanRequest).where(HumanRequest.work_item_id == stale).values(kind="scope_change")
+        )
+        session.add(
+            Event(
+                project_id=project["id"],
+                work_item_id=moved,
+                type="tranibor.workitem.state_changed",
+                payload={"from": "needs_human", "to": "ready"},
+                ts=utcnow() - timedelta(hours=1),
+            )
+        )
+    conversation = await about(PERSON, ("project", project["id"]))
+    upstream.model.call("platform_project_overview", {}).call("platform_whats_changed", {}).call(
+        "platform_whats_changed", {"work_item": "REC-14"}
+    ).say("Done [1][2][3].")
+    await as_user(client, PERSON)
+    answer = await client.post(f"{ME}/{conversation}/messages", json={"input": "How is the project?"})
+    assert answer.status_code == 200, answer.text
+
+    (_, opening) = upstream.model.requests[0]
+    card = str(opening["messages"][-1]["content"])
+    overview, changes, of_ticket = tool_messages(upstream)
+    assert card.startswith("<focus_card>") and "Project Billing API:" in card, card
+    assert "1 Needs a human" in card and "[Needs a human]" in card, card
+    assert "(a change of scope to approve)" in card, card
+    assert overview.split("\n")[2].startswith("Project Billing API: 1 Needs a human, 1 Ready"), overview
+    assert '"state": "Needs a human"' in overview and "a change of scope to approve" in overview, overview
+    assert "REC-14: Needs a human → Ready" in changes and " in Billing API since " in changes, changes
+    assert "REC-14: Needs a human → Ready" in of_ticket, "a ticket's own changes too"
+    for said in (card, overview, changes, of_ticket):
+        assert "needs_human" not in said and "scope_change" not in said, said
+        assert "northwind:billing-api" not in said, "a project is named, never by its `org:slug` key"
+
+
+async def test_a_ticket_card_names_its_project_and_says_its_state_changes_in_words(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
+) -> None:
+    """S63-94, after review: the card of a ticket discussion, rewritten by this story, says the project's
+    name and each state change of the ticket's last events in words, never the codes or `org:slug`."""
+    from datetime import timedelta
+
+    from sqlalchemy import update
+    from tranibor_api.db.models import Event, WorkItem
+    from tranibor_api.db.session import session_scope
+    from tranibor_core import utcnow
+
+    await installed(client, offline)
+    await person(client)
+    item = await _item(project["id"], "REC-14", "Early supplier", waiting=False)
+    async with session_scope() as session:
+        await session.execute(update(WorkItem).where(WorkItem.id == item).values(state="ready"))
+        session.add(
+            Event(
+                project_id=project["id"],
+                work_item_id=item,
+                type="tranibor.workitem.state_changed",
+                payload={"from": "needs_human", "to": "ready"},
+                ts=utcnow() - timedelta(hours=1),
+            )
+        )
+    conversation = await about(PERSON, ("work_item", item))
+    upstream.model.say("Ready.")
+    await as_user(client, PERSON)
+    answer = await client.post(f"{ME}/{conversation}/messages", json={"input": "Where is it?"})
+    assert answer.status_code == 200, answer.text
+
+    (_, opening) = upstream.model.requests[0]
+    card = str(opening["messages"][-1]["content"])
+    assert "Ticket REC-14 — Early supplier (Billing API); state: Ready" in card, card
+    assert "state changed: Needs a human → Ready" in card, card
+    assert "needs_human" not in card and "northwind:billing-api" not in card, card
+
+
 async def test_the_journal_of_a_platform_read_keeps_labels_and_never_the_ticket_text(
     client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
 ) -> None:

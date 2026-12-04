@@ -33,7 +33,7 @@ from tranibor_core.prompt_loop import LoopTool
 from ..db.models import AgentSessionRecord, HumanRequest, Organization, WorkItem
 from ..errors import ApiError
 from ..mcp.caller import Caller
-from ..mcp.tools import Context, Tool, ToolRefused, core_tools
+from ..mcp.tools import TITLES_ARE_DATA, Context, Tool, ToolRefused, core_tools
 from ..tenant_host import org_base_url
 from .conversation_launches import person_of
 from .conversation_steps import TurnObserver, current, numbered
@@ -293,11 +293,99 @@ WAITING_KINDS = {
 }
 
 
+#: What a decision waiting on a ticket asks for, by the request's kind, in plain words.
+DECISION_KINDS = {
+    "approval": "an approval",
+    "question": "a question to answer",
+    "scope_change": "a change of scope to approve",
+    "task": "a task to do",
+    "capability": "a capability an agent asks for",
+}
+
+
+def _decision_kind(kind: Any) -> str:
+    return DECISION_KINDS.get(str(kind), str(kind).replace("_", " "))
+
+
+def _states_in_words(data: Mapping[str, Any]) -> str:
+    """An overview's counts by state, each state as the project's workflow names it (S63-94)."""
+    names = data.get("states_display") or {}
+    counts: dict[str, int] = {}
+    for state, n in sorted((data.get("work_items_by_state") or {}).items()):
+        shown = str(names.get(state) or state)
+        counts[shown] = counts.get(shown, 0) + int(n)
+    return ", ".join(f"{n} {s}" for s, n in counts.items()) or "no work item"
+
+
+def _project_named(data: Mapping[str, Any]) -> str:
+    """A project as a person knows it: its name, its `org:slug` key only when it has none (ADR 0236 §6)."""
+    return str(data.get("project_name") or data.get("project") or "")
+
+
+def _overview_in_words(text: str, structured: dict[str, Any]) -> str:
+    """The overview's first line names the project and its states in words, and its JSON tail says each
+    stale item's state and each decision's kind in words: the codes stay in the structured result only.
+    The JSON follows the LAST `TITLES_ARE_DATA` line (the JSON escapes the newlines of what it quotes, so
+    owners' notes that copy the line come before it and are left as they are)."""
+    head, marker, _ = text.rpartition(TITLES_ARE_DATA)
+    if not marker:
+        return text
+    _, _, rest = head.partition("\n")
+    waiting = [
+        {**{k: v for k, v in w.items() if k != "kind"}, "waits_for": _decision_kind(w.get("kind"))}
+        for w in structured.get("waiting_decisions") or []
+    ]
+    stale = [
+        {
+            **{k: v for k, v in s.items() if k not in ("state", "state_display")},
+            "state": s.get("state_display") or s.get("state"),
+        }
+        for s in structured.get("stale_items") or []
+    ]
+    tail = json.dumps({"waiting": waiting, "stale": stale}, ensure_ascii=False, indent=2)
+    return f"Project {_project_named(structured)}: {_states_in_words(structured)}\n{rest}{marker}{tail}"
+
+
+def _changes_in_words(text: str, structured: dict[str, Any]) -> str:
+    """A state change says its two states in words, and a project is named, never by its `org:slug` key."""
+    named = {
+        str(c["project"]): str(c["project_name"])
+        for c in structured.get("changes") or []
+        if c.get("project_name")
+    }
+    if structured.get("project") and structured.get("project_name"):
+        named[str(structured["project"])] = str(structured["project_name"])
+    first, _, rest = text.partition("\n")
+    for key, name in named.items():
+        first = first.replace(f" in {key} since ", f" in {name} since ", 1)
+    lines = rest.split("\n")
+    done: set[int] = set()  # two changes alike rewrite two lines, never the same one twice
+    for change in structured.get("changes") or []:
+        ref = change.get("work_item") or change.get("project")
+        before = f"- {change.get('at')} {ref}: {change.get('title')}"
+        after = f"- {change.get('at')} {change.get('work_item') or named.get(str(ref), ref)}: "
+        after += (
+            f"{change['from_display']} → {change['to_display']}"
+            if change.get("from_display") and change.get("to_display")
+            else str(change.get("title"))
+        )
+        for i, line in enumerate(lines):
+            if i not in done and line.startswith(before):
+                lines[i] = after + line[len(before) :]
+                done.add(i)
+                break
+    return "\n".join([first, *lines])
+
+
 def _in_plain_words(tool: str, text: str, structured: Any) -> str:
     """The lines a person will read back in an answer say a state and a kind in words (S63-94): a ticket's
-    state as its workflow names it, never its code, and what waits by what it is."""
+    state as its workflow names it, never its code, what waits by what it is, and a project by its name."""
     if not isinstance(structured, dict):
         return text
+    if tool == "project_overview":
+        return _overview_in_words(text, structured)
+    if tool == "whats_changed":
+        return _changes_in_words(text, structured)
     if tool == "search_work_items":
         for item in structured.get("work_items") or []:
             shown = item.get("state_display")
@@ -341,6 +429,13 @@ async def _read(ctx: Context, name: str, arguments: dict[str, Any]) -> dict[str,
     return structured if isinstance(structured, dict) else None
 
 
+def _event_in_words(entry: Mapping[str, Any]) -> str:
+    """A timeline entry of the card; a state change says its two states in words (S63-94)."""
+    if entry.get("from_display") and entry.get("to_display"):
+        return f"state changed: {entry['from_display']} → {entry['to_display']}"
+    return f"{entry['kind']}: {entry['title']}"
+
+
 def _who(assignee: Any) -> str:
     if assignee is None:
         return "a person"
@@ -352,7 +447,7 @@ async def _ticket(session: AsyncSession, ctx: Context, item_id: str) -> list[str
     if data is None:
         return ["The work item of this discussion is not readable by you (any more)."]
     lines = [
-        f"Ticket {data['key']} — {data['title']} ({data['project']}); "
+        f"Ticket {data['key']} — {data['title']} ({_project_named(data)}); "
         f"state: {data['state_display'] or data['state']}"
     ]
     if data.get("pending_decision"):
@@ -368,12 +463,12 @@ async def _ticket(session: AsyncSession, ctx: Context, item_id: str) -> list[str
         item = await session.get(WorkItem, item_id)
         assignee = await assignee_of_the_request(session, item, row) if row is not None and item else None
         since = row.requested_at.isoformat() if row is not None else "an unknown date"
-        lines.append(f"Waits for {_who(assignee)} since {since}: {pending['kind']}")
+        lines.append(f"Waits for {_who(assignee)} since {since}: {_decision_kind(pending['kind'])}")
     elif waiting := [r for r in data.get("runs", []) if r.get("waiting_since")]:
         lines.append(f"A run ({waiting[0]['stage']}) waits since {waiting[0]['waiting_since']}")
     events = data.get("timeline", [])[-TOP:]
     lines.append("Last events:" + ("" if events else " none"))
-    lines += [f"- {e['at']} {e['kind']}: {e['title']}" for e in events]
+    lines += [f"- {e['at']} {_event_in_words(e)}" for e in events]
     names = [a["name"] for a in data.get("artifacts", []) if not a.get("handed_by")]
     files = [a["name"] for a in data.get("artifacts", []) if a.get("handed_by")]
     lines.append("Artefacts: " + (", ".join(names) or "none"))
@@ -385,20 +480,24 @@ async def _project(ctx: Context, project_id: str) -> tuple[list[str], str | None
     data = await _read(ctx, "project_overview", {"project": project_id})
     if data is None:
         return ["The project of this discussion is not readable by you (any more)."], None
-    states = ", ".join(f"{n} {s}" for s, n in sorted(data["work_items_by_state"].items())) or "no work item"
+    states = _states_in_words(data)
     spend = data["spend"]
     budget = (
         f"today {spend['today_usd']:.2f} of a {spend['daily_budget_usd']:.2f} USD daily budget"
         if spend.get("daily_budget_usd")
         else "no daily budget"
     )
-    lines = [f"Project {data['project']}: {states}"]
+    # Named as a person knows it, its states and what waits in words, never their codes (S63-94).
+    lines = [f"Project {_project_named(data)}: {states}"]
     waiting = data["waiting_decisions"][:TOP]
     lines.append(f"{data['waiting_decisions_total']} decision(s) waiting" + (":" if waiting else ""))
-    lines += [f"- {w['key']} {w['title']} ({w['kind']}) since {w['since']}" for w in waiting]
+    lines += [f"- {w['key']} {w['title']} ({_decision_kind(w['kind'])}) since {w['since']}" for w in waiting]
     stale = data["stale_items"][:TOP]
     lines.append(f"{data['stale_items_total']} stale item(s) (no event for {data['stale_after_days']} days)")
-    lines += [f"- {s['key']} {s['title']} [{s['state']}] last event {s['last_event']}" for s in stale]
+    lines += [
+        f"- {s['key']} {s['title']} [{s.get('state_display') or s['state']}] last event {s['last_event']}"
+        for s in stale
+    ]
     lines.append(f"Spend: {spend['month_usd']:.2f} USD this month; {budget}")
     return lines, data.get("notes")
 
