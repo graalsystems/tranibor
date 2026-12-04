@@ -15,7 +15,7 @@ describe("prettyModelName", () => {
     ["gpt-4o", "GPT-4o", true],
     ["vertex_ai/gemini-2.5-pro", "Gemini 2.5 Pro", true],
     ["openai/text-embedding-3-small", "text-embedding-3-small", true],
-    ["openai/choregos-standard", "choregos-standard", false],
+    ["openai/acme-standard", "acme-standard", false],
   ])("%s is %s", (id, name, versioned) => {
     expect(prettyModelName(id)).toEqual({ name, versioned });
   });
