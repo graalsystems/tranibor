@@ -30,6 +30,14 @@
   --radius-3xl: 6px;
   --radius-4xl: 6px;
   --radius-pill: 9999px;
+  /*
+   * The tiles menu (ADR 0259) is derived from the scale, so a theme that squares the surfaces
+   * (`radius.surface`: 0) squares the menu too. Today's look (14, 9 and 7 px) is the default
+   * (surface 6 px) and the ceiling: a larger surface radius does not round the menu further.
+   */
+  --radius-panel: min(14px, calc(var(--radius-xl) * 7 / 3));
+  --radius-nav-item: min(9px, calc(var(--radius-lg) * 3 / 2));
+  --radius-tile: min(7px, calc(var(--radius-md) * 7 / 6));
 }
 
 /*
@@ -461,7 +469,7 @@ html[data-wall] body {
   }
 }
 
-/* The page makes room for the Ask panel (S63-56): the panel publishes its width on <html> while open. */
+/* The page makes room for a side panel (the agent builder's): the panel publishes its width on <html> while open. */
 .tranibor-pad-for-panel {
   padding-right: var(--tranibor-side-panel-width, 0px);
 }

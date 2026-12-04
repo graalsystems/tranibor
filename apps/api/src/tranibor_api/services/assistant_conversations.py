@@ -25,8 +25,9 @@ from ..rbac import Permission, Principal
 from ..schemas.assistants import ConversationScope, MyAssistant
 from . import assistants
 from .assistant_access import caps_of, holds, turn_caps
-from .assistant_catalogue import memory_spaces_of, needs_of, tasks_of
+from .assistant_catalogue import memory_spaces_of, tasks_of
 from .assistant_defaults import defaults_of
+from .assistant_sources import needs_for
 from .conversation_scope import resolve_scope
 from .conversations import DEFAULT_CONVERSATION_USD, open_conversation
 
@@ -77,8 +78,9 @@ async def my_assistants(session: AsyncSession, principal: Principal) -> list[MyA
                     status=status,
                     memory_spaces=memory_spaces_of(document),
                     tasks=tasks_of(document),
-                    needs=needs_of(document),
+                    needs=await needs_for(session, principal, organisation, row, document),
                     default_for=[scope for scope, slug in chosen.items() if slug == row.slug],
+                    can_manage=holds(principal, Permission.ASSISTANT_MANAGE, org, row),
                 )
             )
     return found

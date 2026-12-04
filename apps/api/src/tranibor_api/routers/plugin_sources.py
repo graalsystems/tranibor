@@ -3,7 +3,9 @@
 
 Sources are set by the operator (`TRANIBOR_PLUGINS_CONFIG`, `TRANIBOR_PLUGINS_OFFLINE`), never through
 the API; any member of an organisation reads them, each with its trust policy and what its index
-offers to this core. A source whose index cannot be read is listed with the reason.
+offers to this core. A source whose index cannot be read is listed with the reason. A remote index is the
+one the plugin list keeps (ten minutes, refreshed behind the reader and by the API's own loop): the page
+never waits for a registry read a minute ago (OR-1204-13).
 """
 
 from __future__ import annotations
@@ -16,6 +18,7 @@ from ..rbac import Permission
 from ..schemas.plugin_sources import PluginSourcesDto
 from ..services.organisations import organisation_by_slug
 from ..services.plugin_sources import SourceError, list_sources, plugins_config
+from ..services.plugin_supply import SourcesSupply
 
 router = APIRouter(tags=["agents"])
 
@@ -31,4 +34,7 @@ async def list_plugin_sources(org: str, session: Db, principal: Me) -> PluginSou
         raise ApiError(
             status.HTTP_500_INTERNAL_SERVER_ERROR, "The plugins configuration is invalid", exc.message
         ) from exc
-    return PluginSourcesDto.model_validate({"sources": await list_sources(config)})
+    supply = SourcesSupply()
+    return PluginSourcesDto.model_validate(
+        {"sources": await list_sources(config, remote=lambda source: supply.source_index(source.name))}
+    )

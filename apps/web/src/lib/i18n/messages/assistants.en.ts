@@ -14,6 +14,7 @@ export const assistants = {
   "assistants.list.emptyTitle": "No assistant yet",
   "assistants.list.empty": "No assistant is available to your groups.",
   "assistants.list.converse": "Converse",
+  "assistants.list.manageOne": "Manage",
   "assistants.list.workspace": "Memory, accounts and tasks",
   "assistants.common.assistants": "Assistants",
   "assistants.common.refused": "Refused",
@@ -74,8 +75,6 @@ export const assistants = {
   "assistants.installations.reading": "the installations",
   "assistants.installations.emptyTitle": "No installation",
   "assistants.installations.empty": "Nothing is installed that you manage.",
-  "assistants.installations.audience": "Audience: {audience}",
-  "assistants.installations.open": "Open",
   "assistants.accounts.startFailed": "Could not start the connection",
   "assistants.accounts.noOrg": "The link names no organisation.",
   "assistants.accounts.redirecting":
@@ -136,6 +135,14 @@ export const assistants = {
   "assistants.workspace.actsAs": "Acts as {identity}",
   "assistants.workspace.turnsOn":
     "— turns on once you connect it under Connected accounts.",
+  "assistants.workspace.sourceConnector": "Source:",
+  "assistants.workspace.unbound": "Not bound yet: the assistant cannot use this source until its owners bind it.",
+  "assistants.workspace.bindingOff": "Switched off by the assistant's owners.",
+  "assistants.workspace.unreachable": "Your conversations cannot reach this connector yet: an administrator turns it on for your personal space.",
+  "assistants.workspace.operationsOne": "1 operation",
+  "assistants.workspace.operations": "{count} operations",
+  "assistants.workspace.operationsClosed": "{count} not callable",
+  "assistants.workspace.notCallable": "not callable",
   "assistants.workspace.inboxReading": "your inbox",
   "assistants.workspace.inboxEmptyTitle": "Nothing delivered",
   "assistants.workspace.inboxEmpty": "Task results will appear here.",
@@ -252,7 +259,7 @@ export const assistants = {
   "assistants.memory.intro":
     "What the assistant remembers about you. You decide what stays.",
   "assistants.memory.proposes": "The assistant proposes to remember",
-  "assistants.detail.bindingsTitle": "Bindings and readiness",
+  "assistants.detail.bindingsTitle": "Sources and operations",
   "assistants.detail.readinessReading": "the readiness",
   "assistants.detail.nothingMissing": "Nothing missing",
   "assistants.detail.toFix": "to fix: {who}",
@@ -833,4 +840,52 @@ export const assistants = {
   "assistants.mcp.custom.refused": "refused",
   "assistants.mcp.custom.gesture": "Add a custom MCP server",
   "assistants.mcp.custom.reason": "the custom MCP server",
+  "assistants.madeOf.title": "Made of",
+  "assistants.madeOf.reading": "what the assistant is made of",
+  "assistants.madeOf.agent": "Agent",
+  "assistants.madeOf.model": "Model",
+  "assistants.madeOf.runBudget": "At most ${usd} per answer",
+  "assistants.madeOf.plugin": "Plugin",
+  "assistants.madeOf.connectors": "Connectors",
+  "assistants.madeOf.noConnector": "No need is bound yet.",
+  "assistants.madeOf.caps": "Budgets",
+  "assistants.madeOf.conversation": "Conversations",
+  "assistants.madeOf.guardrails": "Guardrails",
+  "assistants.madeOf.locked": "set by the organisation",
+  "assistants.madeOf.noSpace": "Shown once you have a personal space: open a conversation with the assistant first.",
+  "assistants.madeOf.readIn": "The model and the guardrails are read in your personal space, where your conversations run.",
+  "assistants.madeOf.wherePlugin": "Changed by a new plugin version",
+  "assistants.madeOf.whereHere": "Changed on this page",
+  "assistants.madeOf.wherePolicy": "Changed in the organisation's policy",
+  "assistants.installations.audienceHeader": "Audience",
+  "assistants.installations.status": "Status",
+  "assistants.installations.create": "Create an assistant",
+  "assistants.installations.createDescription":
+    "An assistant comes from a plugin installed in the organisation: choose the plugin, the assistant it ships, its configuration, who talks to it and who manages it. Its sources are bound on its page once it is created.",
+  "assistants.installations.morePlugins":
+    "The assistant you want is not offered? Install the plugin that ships it first:",
+  "assistants.installations.pluginLibrary": "the plugin library",
+  "assistants.installations.adminOnly":
+    "Only an administrator of the organisation creates an assistant.",
+  "assistants.list.descriptionHeader": "What it does",
+  "assistants.list.org": "Organisation",
+  "assistants.list.status": "Status",
+  "assistants.detail.assistantPage": "Assistant's page",
+  "assistants.workspace.manage": "Manage this assistant",
+  "assistants.workspace.sourcesEdit": "Change the sources and operations",
+  "assistants.workspace.sourcesEditIntro":
+    "You manage this assistant: its connectors, its knowledge bases and the rules of its operations are changed on its manage page.",
+  "assistants.workspace.sourcesOwners":
+    "The owners of this assistant and the organisation's administrators change its sources.",
+  "assistants.sources.intro":
+    "Each source the assistant declares is bound to a connector of the organisation; an optional one can be switched off. Under each source, the operations it uses and whether a conversation may call them.",
+  "assistants.sources.switchedOn": "{need} switched on",
+  "assistants.sources.operationsOf": "Operations of {need}",
+  "assistants.sources.operationsRule":
+    "Whether an operation can be called is the organisation's rule for the connector {connector}: it applies to every agent and assistant that uses it.",
+  "assistants.sources.openConnector": "Open {connector}",
+  "assistants.sources.adminDecides":
+    "An administrator of the organisation changes these rules.",
+  "assistants.sources.notServed":
+    "{connector} does not serve: {operations}.",
 } as const;

@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from typing import Any, ClassVar
+from urllib.parse import urlsplit
 
 from tranibor_contracts import ModelRef, StageInput
 from tranibor_core.effort import openai_level
@@ -127,6 +128,23 @@ class GeminiCliBackend(Backend):
         }
 
 
+def goose_gateway_env(base_url: str) -> dict[str, str]:
+    """The gateway as goose's openai provider wants it: `OPENAI_HOST` is the origin and
+    `OPENAI_BASE_PATH` the whole path of the chat endpoint, `v1/chat/completions` by default.
+
+    The platform names its gateway by its root (`http://litellm:4000`) or by its `/v1`; a host that
+    kept the `/v1` made goose call `/v1/v1/chat/completions` (measured on 1.9.0).
+    """
+    parts = urlsplit(base_url)
+    path = parts.path.strip("/")
+    if path != "v1" and not path.endswith("/v1"):
+        path = f"{path}/v1" if path else "v1"
+    return {
+        "OPENAI_HOST": f"{parts.scheme}://{parts.netloc}",
+        "OPENAI_BASE_PATH": f"{path}/chat/completions",
+    }
+
+
 class GooseBackend(Backend):
     name: ClassVar[str] = "goose"
     skills_dir: ClassVar[str | None] = ".goose/skills"
@@ -155,6 +173,10 @@ class GooseBackend(Backend):
     def model_env(self, model: ModelRef, key: str | None) -> dict[str, str]:
         return {
             **self.openai_env(model, key),
+            # goose's openai provider ignores `OPENAI_BASE_URL` (#2674, goose 1.9.0): it reads
+            # `OPENAI_HOST` and `OPENAI_BASE_PATH`. Without them it calls api.openai.com. As in
+            # `openai_env`, no run key means no gateway: the pod's own settings are left alone.
+            **(goose_gateway_env(model.base_url) if key else {}),
             "GOOSE_PROVIDER": "openai",
             "GOOSE_MODEL": model.litellm_model,
         }

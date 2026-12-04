@@ -30,6 +30,17 @@ export const BANNED_FR = ["installations?", "agents?", "slugs?", "modèles?", "t
  */
 export const ALLOWED_NEEDS: Record<string, string> = { "ask.filter.needs_ok": "Needs your OK", "ask.needsOk": "Needs your OK" };
 
+/**
+ * S63-87, asked for by the first real user of an installed assistant: the details of ONE answer, behind a
+ * button the person opens (never in the answer, never on screen until asked), name the model and count the
+ * tokens. Only these exact labels are let through; "model" and "tokens" stay banned everywhere else.
+ */
+export const ALLOWED_DETAILS: Record<string, string> = {
+  "ask.detailsModel": "Model|Modèle", // lang: fr-ok
+  "ask.detailsTokensIn": "Tokens in|Jetons en entrée", // lang: fr-ok
+  "ask.detailsTokensOut": "Tokens out|Jetons en sortie", // lang: fr-ok
+};
+
 const found = (words: string[], text: string) => words.filter((w) => new RegExp(`(?<![\\p{L}])${w}(?![\\p{L}])`, "iu").test(text));
 
 describe("banned words on the Ask surfaces", () => {
@@ -37,7 +48,8 @@ describe("banned words on the Ask surfaces", () => {
     for (const [catalogue, words] of [[en, BANNED_EN], [fr, BANNED_FR]] as const) {
       for (const [key, value] of Object.entries(catalogue)) {
         if (!key.startsWith("ask.")) continue;
-        const text = ALLOWED_NEEDS[key] === value ? value.replace(/Needs your OK/, "") : value;
+        if (ALLOWED_DETAILS[key]?.split("|").includes(value)) continue;
+        const text =ALLOWED_NEEDS[key] === value ? value.replace(/Needs your OK/, "") : value;
         expect(found(words, text), `${key}: ${value}`).toEqual([]);
       }
     }

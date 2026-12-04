@@ -63,6 +63,7 @@ def facts_of(model: GatewayModel) -> dict[str, Any]:
     return {
         "provider": model.provider,
         "upstream_model": model.litellm_model,
+        "provider_model": model.provider_model,
         "input_cost_per_1k": model.input_cost_per_1k,
         "output_cost_per_1k": model.output_cost_per_1k,
         "input_audio_cost_per_1k": model.input_audio_cost_per_1k,
