@@ -91,6 +91,8 @@ jobs:
               - 'plugins/vault-transit/**'
               # The scan lives in this workflow: changing it must run it (S40-16e).
               - '.github/workflows/ci.yml'
+              # So do its exceptions: removing one must prove the images pass without it.
+              - '.trivyignore'
               # The lockfiles the Dockerfiles copy: a dependency bump changes the image (#857).
               - 'uv.lock'
               - 'apps/web/pnpm-lock.yaml'
