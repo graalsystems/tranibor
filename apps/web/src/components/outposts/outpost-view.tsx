@@ -24,6 +24,7 @@ import {
 import type { Outpost } from "@/lib/types";
 import { OutpostCalls } from "./calls";
 import { EnrolInstance } from "./enrol-instance";
+import { InstallOutpost, usePlatformRelease } from "./install-outpost";
 import { OutpostInstances } from "./instances";
 import { OpenTokens } from "./open-tokens";
 import { RefusalNote } from "./refusal";
@@ -33,7 +34,8 @@ const WAITING_MS = 5_000;
 
 /**
  * One outpost: where it stands, its instances (a pending one is approved here, against its
- * fingerprint), the door's keys its policy file pins, and the recent calls routed to it.
+ * fingerprint), how to install its daemon and enrol an instance (OR-1204-19), the door's keys its
+ * policy file pins, and the recent calls routed to it.
  */
 export function OutpostView({ org, slug }: { org: string; slug: string }) {
   const client = useQueryClient();
@@ -55,6 +57,7 @@ export function OutpostView({ org, slug }: { org: string; slug: string }) {
     queryFn: () => api.outposts(org),
   });
   const readiness = deploymentReadiness(deployment.data);
+  const release = usePlatformRelease();
   const refresh = async () => {
     await client.invalidateQueries({ queryKey: ["outpost", org, slug] });
     await client.invalidateQueries({
@@ -87,9 +90,13 @@ export function OutpostView({ org, slug }: { org: string; slug: string }) {
             />
           )}
           {current.status !== "revoked" && (
+            <InstallOutpost outpost={current} release={release} />
+          )}
+          {current.status !== "revoked" && (
             <EnrolInstance
               org={org}
               slug={slug}
+              release={release}
               unavailable={readiness.enrol}
               onIssued={() => {
                 setWaiting(true);

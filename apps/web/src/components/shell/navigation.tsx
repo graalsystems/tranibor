@@ -491,7 +491,22 @@ export function adminTrail(
   if (section.href === "/admin/members")
     return [
       { href: section.href, label: section.label },
-      { label: t("shell.nav.profile") },
+      // The invitation page is the list's creation page (OR-1204-14).
+      {
+        label:
+          below[0] === "new" ? t("partsB.memberInvite.title") : t("shell.nav.profile"),
+      },
+    ];
+  // A host's rule is named by an opaque id too, and its creation page is not a host (OR-1204-16).
+  if (section.href === "/admin/egress")
+    return [
+      { href: section.href, label: section.label },
+      {
+        label:
+          below[0] === "new"
+            ? t("admin.egress.newTitle")
+            : t("admin.egress.ruleTitle"),
+      },
     ];
   return [
     { href: section.href, label: section.label },

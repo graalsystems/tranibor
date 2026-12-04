@@ -407,6 +407,7 @@
 1	apps/web/e2e/procedures.spec.ts
 2	apps/web/src/lib/embed-token.ts
 1	apps/web/src/lib/embed.ts
+3	apps/web/src/lib/outpost-install.json
 1	apps/web/src/lib/preferences.ts
 2	apps/web/src/lib/publishing.json
 2	apps/web/src/lib/remembered-org.ts
@@ -417,6 +418,8 @@
 1	apps/web/tests/draft-storage-key.test.ts
 3	apps/web/tests/embed-lib.test.ts
 1	apps/web/tests/embedded-assistant.test.tsx
+2	apps/web/tests/fixtures/outpost-install/policy.yaml
+1	apps/web/tests/fixtures/outpost-install/values.yaml
 2	apps/web/tests/remembered-org.test.ts
 4	apps/web/tests/served-theme-server.test.ts
 5	apps/web/tests/stored-names.test.ts
@@ -536,7 +539,7 @@
 12	docs/integrations.md
 4	docs/load-testing.md
 7	docs/outpost-operator.md
-1	docs/outposts.md
+2	docs/outposts.md
 7	docs/plugins.md
 2	docs/positioning.md
 1	docs/procedures/agent.remote.a2a.atlassian-rovo.md

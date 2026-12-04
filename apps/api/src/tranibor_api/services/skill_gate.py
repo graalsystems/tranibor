@@ -8,6 +8,10 @@ Every version is assessed when it is published — from a zip, the console, git 
   or any critical finding of the scan);
 - a **static scan**: prompt-injection phrases, hidden or bidirectional Unicode, base64 or
   hex-encoded blobs, a download piped into a shell;
+- an **outbound URL** is a URL something may fetch: an XML namespace (`xmlns="http://…"`) or, in an
+  XML file, a URI of a namespace authority (`schemas.openxmlformats.org`, `www.w3.org`, …) that no
+  attribute loads is an identifier, never fetched, and not reported (OR-1204-09: an Office template
+  is not 48 outbound calls);
 - a **licence**: an open licence passes; a missing or non-open one is flagged — it does not raise
   the risk, it tells the reviewer what they are taking on (several skills of `anthropics/skills` are
   source-available, not open source).
@@ -82,6 +86,35 @@ SCRIPT_EXTENSIONS = frozenset(
 )
 
 URL = re.compile(r"\bhttps?://[^\s<>\"'`)\]]+", re.IGNORECASE)
+
+#: The files an XML parser reads: there a namespace authority's URI names a vocabulary.
+XML_EXTENSIONS = frozenset(
+    {".xml", ".rels", ".svg", ".xsd", ".xsl", ".xslt", ".vml", ".xaml", ".opf", ".ncx", ".plist", ".wsdl"}
+)
+#: Prose an agent reads as instructions: a URL there is a URL, whatever attribute it seems to sit in.
+_PROSE_EXTENSIONS = frozenset({".md", ".markdown", ".txt", ".rst", ""})
+#: The hosts whose URIs, in an XML file, are names of vocabularies (Office Open XML, Microsoft Office's
+#: extensions, Dublin Core, the W3C's, Adobe's, SOAP's, Android's).
+NAMESPACE_HOSTS = frozenset(
+    {
+        "schemas.openxmlformats.org",
+        "schemas.microsoft.com",
+        "purl.org",
+        "www.w3.org",
+        "w3.org",
+        "ns.adobe.com",
+        "schemas.xmlsoap.org",
+        "schemas.android.com",
+        "www.opengis.net",
+        "docs.oasis-open.org",
+    }
+)
+#: The attributes whose value is fetched: a URL there is outbound, whoever its host is.
+_LOADING_ATTRIBUTES = frozenset(
+    {"href", "src", "target", "schemalocation", "nonamespaceschemalocation", "action"}
+)
+#: The attribute a URL is the value of: `name="` or `name='` right before it.
+_ATTRIBUTE = re.compile(r"([A-Za-z_][\w:.-]*)\s*=\s*[\"']$")
 _CREDENTIALS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("an AWS access key", re.compile(r"\b(AKIA|ASIA)[0-9A-Z]{16}\b")),
     ("a GitHub token", re.compile(r"\b(gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{40,})\b")),
@@ -167,6 +200,26 @@ def _is_script(path: str, text: str) -> bool:
     return extension in SCRIPT_EXTENSIONS or text.startswith("#!") or "scripts" in path.split("/")[:-1]
 
 
+def _host(url: str) -> str:
+    return re.sub(r"^https?://", "", url, flags=re.I).split("/", 1)[0].lower()
+
+
+def is_identifier(path: str, text: str, start: int, url: str) -> bool:
+    """Whether the URL at `start` names something rather than reaches it: the value of an `xmlns`
+    attribute (a namespace is never fetched) outside prose, or, in an XML file, a namespace
+    authority's URI that no loading attribute (`href`, `src`, `Target`, `schemaLocation`) carries."""
+    _, extension = posixpath.splitext(path.lower())
+    if extension in _PROSE_EXTENSIONS:
+        return False
+    attribute = _ATTRIBUTE.search(text, max(0, start - 64), start)
+    name = attribute.group(1).lower() if attribute else ""
+    if name == "xmlns" or name.startswith("xmlns:"):
+        return True
+    if extension not in XML_EXTENSIONS or _host(url) not in NAMESPACE_HOSTS:
+        return False
+    return name.rsplit(":", 1)[-1] not in _LOADING_ATTRIBUTES
+
+
 def _scan_file(path: str, text: str) -> list[Finding]:
     """What a single file says that a reviewer must read."""
     found: list[Finding] = []
@@ -174,7 +227,9 @@ def _scan_file(path: str, text: str) -> list[Finding]:
         found.append(Finding("script", "warning", "an executable script ships with the skill", path))
     hosts: set[str] = set()
     for link in URL.finditer(text):
-        host = re.sub(r"^https?://", "", link.group(0), flags=re.I).split("/", 1)[0].lower()
+        if is_identifier(path, text, link.start(), link.group(0)):
+            continue
+        host = _host(link.group(0))
         if host not in hosts:
             hosts.add(host)
             found.append(
@@ -306,6 +361,7 @@ def platform_columns(files: dict[str, str]) -> dict[str, Any]:
 
 __all__ = [
     "HIGH_CODES",
+    "NAMESPACE_HOSTS",
     "OPEN_LICENCES",
     "PLATFORM",
     "RANK",
@@ -313,6 +369,7 @@ __all__ = [
     "Finding",
     "assess",
     "columns",
+    "is_identifier",
     "platform_columns",
     "raises_to_high",
 ]

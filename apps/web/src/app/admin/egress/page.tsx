@@ -2,12 +2,14 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { useState } from "react";
 import { NetworkActivityCard } from "@/components/admin/network-activity";
 import { NetworkCeilingCard } from "@/components/admin/network-ceiling";
 import { McpGatewayCard } from "@/components/admin/mcp-gateway";
 import { OutboundProxyCard } from "@/components/admin/outbound-proxy";
 import { PlatformChangeBlock } from "@/components/egress/egress-modal";
+import { EgressRulesTable } from "@/components/egress/egress-rules-table";
 import {
   Alert,
   Badge,
@@ -17,15 +19,9 @@ import {
   ErrorNote,
   ReadState,
   Heading,
-  Table,
-  TBody,
-  TD,
-  TH,
-  THead,
-  TR,
 } from "@/components/ui";
 import { api } from "@/lib/api";
-import { familyLabel, hostLabel, outsideCeiling } from "@/lib/egress";
+import { familyLabel, outsideCeiling } from "@/lib/egress";
 import { relative } from "@/lib/format";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
@@ -66,6 +62,21 @@ export default function EgressPage() {
           : t("admin.policyCeiling.refused"),
       );
     }
+  }
+  /** Revokes each host, then says which ones the API refused (the confirmation shows it, open). */
+  async function revokeAll(rules: EgressRule[]) {
+    const refused: string[] = [];
+    for (const rule of rules) {
+      try {
+        await api.revokeOrgEgressRule(org, rule.id);
+      } catch (cause) {
+        refused.push(
+          `${rule.host}: ${cause instanceof Error ? cause.message : String(cause)}`,
+        );
+      }
+    }
+    await refresh();
+    if (refused.length > 0) throw new Error(refused.join(" — "));
   }
   const outside = data ? outsideCeiling(data) : [];
   async function showChanges() {
@@ -156,9 +167,13 @@ export default function EgressPage() {
                     key={rule.id}
                     className="flex flex-wrap items-center gap-3 border-t border-line pt-2 text-sm first:border-t-0 first:pt-0"
                   >
-                    <span className="font-medium" data-verbatim>
+                    <Link
+                      href={`/admin/egress/${encodeURIComponent(rule.id)}`}
+                      className="font-medium"
+                      data-verbatim
+                    >
                       {rule.host}
-                    </span>
+                    </Link>
                     <span className="text-xs text-ink-muted">
                       {who(rule, t)} · {rule.reason || rule.origin}
                     </span>
@@ -210,85 +225,11 @@ export default function EgressPage() {
               </span>
             }
           >
-            {data.rules.length === 0 ? (
-              <Empty title={t("admin.egress.noRuleTitle")}>
-                {t("admin.egress.noRule")}
-              </Empty>
-            ) : (
-              <div className="overflow-x-auto">
-                <Table data-testid="egress-rules">
-                  <THead>
-                    <TR>
-                      <TH>{t("admin.networkActivity.host")}</TH>
-                      <TH>{t("admin.egress.calledBy")}</TH>
-                      <TH>{t("admin.outposts.status")}</TH>
-                      <TH>{t("admin.egress.origin")}</TH>
-                      <TH>{t("admin.egress.decided")}</TH>
-                      <TH />
-                    </TR>
-                  </THead>
-                  <TBody>
-                    {data.rules.map((rule) => (
-                      <TR key={rule.id}>
-                        <TD>
-                          <span data-verbatim>
-                            {hostLabel({
-                              host: rule.host,
-                              port: rule.ports[0] ?? 443,
-                            })}
-                          </span>
-                          {rule.ports.length > 1 ||
-                          (rule.ports[0] ?? 443) !== 443 ? (
-                            <span className="text-xs text-ink-muted">
-                              {" "}
-                              {t("admin.egress.ports", {
-                                ports: rule.ports.join(", "),
-                              })}
-                            </span>
-                          ) : null}
-                        </TD>
-                        <TD>
-                          {rule.used_by.map((f) => familyLabel(f)).join(", ")}
-                        </TD>
-                        <TD>
-                          <Badge
-                            tone={
-                              rule.status === "allowed"
-                                ? "ok"
-                                : rule.status === "refused"
-                                  ? "danger"
-                                  : "neutral"
-                            }
-                          >
-                            {rule.status}
-                          </Badge>
-                        </TD>
-                        <TD className="text-xs">{rule.origin}</TD>
-                        <TD className="text-xs">
-                          {rule.decided_by
-                            ? `${rule.decided_by} ${rule.decided_at ? relative(rule.decided_at) : ""}`
-                            : ""}
-                        </TD>
-                        <TD>
-                          {rule.status === "allowed" && canDecide && (
-                            <Button
-                              size="sm"
-                              onClick={() =>
-                                void act(() =>
-                                  api.revokeOrgEgressRule(org, rule.id),
-                                )
-                              }
-                            >
-                              {t("admin.egress.revoke")}
-                            </Button>
-                          )}
-                        </TD>
-                      </TR>
-                    ))}
-                  </TBody>
-                </Table>
-              </div>
-            )}
+            <EgressRulesTable
+              rules={data.rules}
+              canDecide={canDecide}
+              onRevoke={revokeAll}
+            />
           </Card>
         )}
 

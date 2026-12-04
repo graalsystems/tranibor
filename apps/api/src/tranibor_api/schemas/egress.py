@@ -111,6 +111,18 @@ class EgressRequestCreate(EgressRuleCreate):
     pass
 
 
+Port = Annotated[int, Field(ge=1, le=65535)]
+
+
+class EgressRuleUpdate(Dto):
+    """What changes on an allowed rule (OR-1204-16); an absent field keeps its value. The host does
+    not change: another host is another rule."""
+
+    ports: list[Port] | None = Field(default=None, min_length=1, max_length=10)
+    used_by: list[Family] | None = Field(default=None, min_length=1)
+    reason: str | None = Field(default=None, max_length=500)
+
+
 class EgressDecision(Dto):
     note: str | None = Field(default=None, max_length=500)
 

@@ -413,6 +413,10 @@ class Spend(Model):
 class GatewayModel(Model):
     model_name: str
     litellm_model: str
+    #: The provider's model behind the deployment when the gateway's operator names it in the deployment's
+    #: `model_info.provider_model`: `litellm_model` may itself be an alias at another gateway (OR-1204-03).
+    #: Not LiteLLM's `base_model`, which also changes how LiteLLM prices the call.
+    provider_model: str = ""
     provider: str = ""
     input_cost_per_1k: float | None = None
     output_cost_per_1k: float | None = None
