@@ -11,7 +11,14 @@ import { fr } from "@/lib/i18n/fr";
 const SRC = path.resolve(__dirname, "../src");
 // Every Ask screen: the components, the /ask pages and the conversation view (home box, strip, cards).
 const SCREEN_DIRS = ["components/ask", "app/ask", "app/ask/[id]"];
-const SCREEN_FILES = ["components/assistants/conversation-view.tsx"];
+const SCREEN_FILES = [
+  "components/assistants/conversation-view.tsx",
+  // Ask pieces mounted outside components/ask: the top bar (field, S63-55), the effort chip, the change list.
+  "app/top-nav.tsx",
+  "components/effort-select.tsx",
+  "components/assistants/action-diff.tsx",
+  "app/page.tsx",
+];
 const files = [
   ...SCREEN_DIRS.flatMap((dir) =>
     readdirSync(path.join(SRC, dir))
@@ -44,6 +51,22 @@ describe("the Ask screens are in the catalogues (S63-47)", () => {
       expect(key in en, `${key} missing from en.ts`).toBe(true);
       expect(key in fr, `${key} missing from fr.ts`).toBe(true);
     }
+  });
+
+  it("finds every Ask key named anywhere in the console in both catalogues, not only behind t(...)", () => {
+    // A key can travel as data (`{ key: "ask.refuseType" }` in lib/discussion-files.ts) before a screen
+    // translates it, and an Ask piece can live outside components/ask: read the whole source tree.
+    const walk = (dir: string): string[] =>
+      readdirSync(path.join(SRC, dir), { withFileTypes: true }).flatMap((entry) => {
+        const rel = `${dir}/${entry.name}`;
+        if (entry.isDirectory()) return rel === "./lib/i18n" ? [] : walk(rel);
+        return /\.tsx?$/.test(entry.name) ? [rel] : [];
+      });
+    const named = new Set<string>();
+    for (const name of walk(".")) for (const m of code(name).matchAll(/"(ask\.[A-Za-z0-9_.]+)"/g)) named.add(m[1]!);
+    expect(named.size).toBeGreaterThan(100);
+    const missing = [...named].filter((key) => !(key in en) || !(key in fr));
+    expect(missing).toEqual([]);
   });
 
   it("has no hard-coded user-facing string: no JSX text, no literal label, no literal message", () => {
