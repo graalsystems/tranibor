@@ -38,8 +38,8 @@ test("browse, filter, install and land on the connector", async ({ page }) => {
   await modal.getByRole("button", { name: "Allow and continue" }).click();
   await expect(modal).toBeHidden();
 
-  // It lands on the connector, which exists and offers its discovery.
-  await expect(page).toHaveURL(/\/connectors\/installed\?name=github/);
+  // It lands on the connector's own page (OR-1204-22), which exists and offers its discovery.
+  await expect(page).toHaveURL(/\/connectors\/installed\/github\?discovery=/);
   await expect(page.getByTestId("installed-from-catalogue")).toContainText("Installed github from the library");
   const card = page.getByTestId("connector-github");
   await expect(card).toBeVisible();
