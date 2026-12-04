@@ -391,6 +391,26 @@ describe("one assistant, for me", () => {
     expect(screen.getByText("not callable")).toBeInTheDocument();
   });
 
+  it("leads those who manage the assistant to change its sources and operations, and tells the others who does (OR-1204-21)", async () => {
+    mocks.myAssistants.mockResolvedValue({ items: [{ ...invest, can_manage: true }] });
+    const owner = wrap(<AssistantWorkspace org="northwind" slug="invest" />);
+    await screen.findByText("Prefers Reuters");
+    expect(screen.getByRole("link", { name: "Manage this assistant" })).toHaveAttribute("href", "/assistants/manage/invest");
+    tab("Sources");
+    expect(screen.getByRole("link", { name: "Change the sources and operations" })).toHaveAttribute(
+      "href",
+      "/assistants/manage/invest#sources",
+    );
+    owner.unmount();
+    mocks.myAssistants.mockResolvedValue({ items: [{ ...invest, can_manage: false }] });
+    wrap(<AssistantWorkspace org="northwind" slug="invest" />);
+    await screen.findByText("Prefers Reuters");
+    expect(screen.queryByRole("link", { name: "Manage this assistant" })).not.toBeInTheDocument();
+    tab("Sources");
+    expect(screen.queryByRole("link", { name: "Change the sources and operations" })).not.toBeInTheDocument();
+    expect(screen.getByText(/The owners of this assistant and the organisation's administrators change its sources/)).toBeInTheDocument();
+  });
+
   it("says when an assistant has no memory, no task and no source", async () => {
     mocks.myAssistants.mockResolvedValue({ items: [{ ...invest, memory_spaces: [], tasks: [], needs: [] }] });
     mocks.inbox.mockResolvedValue({ items: [] });
