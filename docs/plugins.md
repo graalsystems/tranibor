@@ -1277,8 +1277,8 @@ agents bound to the profile.
 
 A deployment lists plugins every organisation gets (`defaultPlugins`, the chart's
 `global.plugins.defaultPlugins`, see [deployment](deployment.md#plugins)). The API installs them at
-start-up in every organisation and in each organisation created later, idempotently, through the same
-checks; they are listed with `default: true` and `installed_by: null`. One the gate sends to a second
+start-up in every organisation and in each organisation created later (after `POST /orgs` has answered,
+in the background), idempotently, through the same checks; they are listed with `default: true` and `installed_by: null`. One the gate sends to a second
 administrator (a server, a high-risk skill) is not installed by the platform: it waits in
 `GET …/plugin-approvals` (`default: true`, no `requested_by`) until an administrator of the organisation
 approves it — unless the entry says `preapproved: true`.

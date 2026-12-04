@@ -308,9 +308,48 @@ async def test_a_new_organisation_gets_the_default_plugins(
         assert created.status_code == 201, created.text
     finally:
         edition.reset()
+    from tranibor_api.services import org_setup
+
+    await org_setup.drain()  # installed after the answer (OR-1204-18)
     listed = (await client.get("/api/v1/orgs/second/plugins")).json()["items"]
     assert [(p["name"], p["default"]) for p in listed] == [("hello", True)]
     assert (await client.get(f"{ORG}/plugins")).json()["items"] == [], "the other one waits for start-up"
+
+
+async def test_creating_an_organisation_does_not_wait_for_its_default_plugins(
+    client: AsyncClient, admin: str, org: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """OR-1204-18: in production, twenty-five default plugins held `POST /orgs` for three minutes, the
+    form showed nothing meanwhile, and the owner concluded that creating `renault` did not work. The
+    organisation is answered, and listed, while its plugins are still being installed."""
+    import asyncio
+
+    from tranibor_api import edition
+    from tranibor_api.services import org_setup, plugin_defaults
+
+    release = asyncio.Event()
+    reconciled: list[str] = []
+
+    async def slow(session: Any, org_id: str, *args: Any, **kwargs: Any) -> list[Any]:
+        await release.wait()
+        reconciled.append(org_id)
+        return []
+
+    monkeypatch.setattr(plugin_defaults, "reconcile_org", slow)
+    edition.declare(edition.ENTERPRISE, features=frozenset({"multi-org"}))
+    try:
+        created = await asyncio.wait_for(
+            client.post("/api/v1/orgs", json={"slug": "renault", "name": "Renault"}), timeout=10
+        )
+        assert created.status_code == 201, created.text
+        listed = [o["slug"] for o in (await client.get("/api/v1/orgs")).json()["items"]]
+        assert "renault" in listed, "the organisation is committed before its setup ends"
+        assert reconciled == [], "the setup is still running"
+    finally:
+        edition.reset()
+        release.set()
+    await org_setup.drain()
+    assert len(reconciled) == 1, "the setup ran, after the answer"
 
 
 # ───────────────────────────── the configuration, at start-up ─────────────────────────────
