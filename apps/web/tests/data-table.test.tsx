@@ -1,0 +1,158 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  DataTable,
+  matchRows,
+  sortRows,
+  type DataColumn,
+} from "@/components/data-table";
+
+/** The console's list (ADR 0265): search, pages, sort, ticks with bulk gestures, Create, row links. */
+const push = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push, replace: vi.fn() }),
+  usePathname: () => "/x",
+}));
+
+interface Row {
+  id: string;
+  name: string;
+  size?: number;
+}
+
+const rows: Row[] = Array.from({ length: 30 }, (_, i) => ({
+  id: `r${i}`,
+  name: i % 2 ? `odd ${i}` : `even ${i}`,
+  size: i,
+}));
+
+const columns: DataColumn<Row>[] = [
+  { key: "name", header: "Name", cell: (r) => r.name, sortValue: (r) => r.name },
+  { key: "size", header: "Size", cell: (r) => String(r.size), sortValue: (r) => r.size },
+];
+
+function table(over: Partial<Parameters<typeof DataTable<Row>>[0]> = {}) {
+  return render(
+    <DataTable
+      rows={rows}
+      columns={columns}
+      rowKey={(r) => r.id}
+      searchText={(r) => r.name}
+      rowHref={(r) => `/rows/${r.id}`}
+      pageSize={10}
+      caption="Rows"
+      {...over}
+    />,
+  );
+}
+
+function nth<T>(items: T[], index: number): T {
+  const item = items[index];
+  if (item === undefined) throw new Error(`no item ${index}`);
+  return item;
+}
+
+const bodyRows = () => within(nth(screen.getAllByRole("rowgroup"), 1)).getAllByRole("row");
+
+beforeEach(() => push.mockClear());
+
+describe("matchRows and sortRows", () => {
+  it("keeps the rows holding every word, in any case", () => {
+    expect(matchRows(rows, "ODD 1", (r) => r.name).map((r) => r.id)).toEqual(
+      ["r1", "r11", "r13", "r15", "r17", "r19", "r21"],
+    );
+    expect(matchRows(rows, "  ", (r) => r.name)).toHaveLength(30);
+  });
+
+  it("sorts numbers as numbers and puts an absent value last both ways", () => {
+    const some: Row[] = [{ id: "a", name: "a", size: 10 }, { id: "b", name: "b" }, { id: "c", name: "c", size: 9 }];
+    expect(sortRows(some, (r) => r.size, "asc").map((r) => r.id)).toEqual(["c", "a", "b"]);
+    expect(sortRows(some, (r) => r.size, "desc").map((r) => r.id)).toEqual(["a", "c", "b"]);
+  });
+});
+
+describe("DataTable", () => {
+  it("shows one page at a time and moves between pages", () => {
+    table();
+    expect(bodyRows()).toHaveLength(10);
+    expect(screen.getByText("1–10 of 30")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByText("11–20 of 30")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "even 10" })).toBeInTheDocument();
+  });
+
+  it("searches, back on the first page, and says when nothing matches", () => {
+    table();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.change(screen.getByLabelText("Search"), { target: { value: "odd 2" } });
+    expect(screen.getByText("1–5 of 5")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Search"), { target: { value: "nothing" } });
+    expect(screen.getByText("No row matches this search.")).toBeInTheDocument();
+  });
+
+  it("sorts on a header click, then the other way", () => {
+    table();
+    fireEvent.click(screen.getByRole("button", { name: "Size" }));
+    fireEvent.click(screen.getByRole("button", { name: /Size/ }));
+    expect(within(nth(bodyRows(), 0)).getByText("29")).toBeInTheDocument();
+  });
+
+  it("opens a row's page on a click outside its controls", () => {
+    table();
+    fireEvent.click(within(nth(bodyRows(), 0)).getByText("0"));
+    expect(push).toHaveBeenCalledWith("/rows/r0");
+  });
+
+  it("runs a bulk gesture on the ticked rows only, then clears the ticks", async () => {
+    const run = vi.fn();
+    table({ bulkActions: [{ key: "del", label: "Delete", tone: "danger", run }] });
+    const remove = screen.getByRole("button", { name: "Delete" });
+    expect(remove).toBeDisabled();
+    const boxes = screen.getAllByRole("checkbox", { name: "Select this row" });
+    fireEvent.click(nth(boxes, 0));
+    fireEvent.click(nth(boxes, 2));
+    expect(screen.getByText("2 selected")).toBeInTheDocument();
+    fireEvent.click(remove);
+    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1));
+    expect(nth(run.mock.calls, 0)[0].map((r: Row) => r.id)).toEqual(["r0", "r2"]);
+    await vi.waitFor(() => expect(screen.queryByText("2 selected")).not.toBeInTheDocument());
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("asks before a destructive bulk gesture, runs it on confirm, and keeps the ticks on cancel", async () => {
+    const run = vi.fn().mockRejectedValueOnce(new Error("refused by the API")).mockResolvedValue(undefined);
+    table({
+      bulkActions: [
+        { key: "del", label: "Delete", tone: "danger", run, confirm: (rows) => `Delete ${rows.length} rows?` },
+      ],
+    });
+    fireEvent.click(nth(screen.getAllByRole("checkbox", { name: "Select this row" }), 1));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(screen.getByText("Delete 1 rows?")).toBeInTheDocument();
+    expect(run).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByText("Delete 1 rows?")).not.toBeInTheDocument();
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    const confirmation = screen.getByTestId("confirmation");
+    fireEvent.click(within(confirmation).getByRole("button", { name: "Delete" }));
+    expect(await screen.findByText("refused by the API")).toBeInTheDocument();
+    fireEvent.click(within(screen.getByTestId("confirmation")).getByRole("button", { name: "Delete" }));
+    await vi.waitFor(() => expect(screen.queryByTestId("confirmation")).not.toBeInTheDocument());
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(nth(run.mock.calls, 1)[0].map((r: Row) => r.id)).toEqual(["r1"]);
+    expect(screen.queryByText("1 selected")).not.toBeInTheDocument();
+  });
+
+  it("ticks the whole page from the header", () => {
+    table({ bulkActions: [{ key: "x", label: "Revoke", run: vi.fn() }] });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select every row of this page" }));
+    expect(screen.getByText("10 selected")).toBeInTheDocument();
+  });
+
+  it("links Create to its own page and says when the list is empty", () => {
+    table({ rows: [], createHref: "/rows/new", createLabel: "New row", empty: "No rows yet." });
+    expect(screen.getByRole("link", { name: "New row" })).toHaveAttribute("href", "/rows/new");
+    expect(screen.getByText("No rows yet.")).toBeInTheDocument();
+  });
+});

@@ -106,3 +106,31 @@ async def test_a_request_is_filed_in_choregos_when_the_tracker_is_internal(
     assert second["tracker_key"] == "BILLING-API-2" and second["temporal_wf_id"] is None
 
     # An external tracker no longer refuses: see test_work_item_external_tracker.py.
+
+
+async def test_a_refused_slug_is_named_in_the_refusal(client: AsyncClient, admin: str) -> None:
+    """OR-1204-18: `Renault` typed as an organisation's slug came back as "the body or the parameters do
+    not match the contract", and the console shows only the detail. The detail names the field and why."""
+    from tranibor_api import edition
+
+    edition.declare(edition.ENTERPRISE)
+    try:
+        refused = await client.post("/api/v1/orgs", json={"slug": "Renault", "name": "Renault"})
+    finally:
+        edition.reset()
+    assert refused.status_code == 422, refused.text
+    detail = refused.json()["detail"]
+    assert "slug: String should match pattern" in detail, detail
+    assert "body" not in detail.split(":", 1)[1], "the location is the field a person typed"
+    assert refused.json()["errors"][0]["loc"] == ["body", "slug"], "the structured list is unchanged"
+
+
+def test_the_detail_of_a_422_names_three_fields_at_most() -> None:
+    from tranibor_api.errors import request_validation_detail
+
+    errors = [{"loc": ("body", f"f{i}"), "msg": "Field required"} for i in range(5)]
+    detail = request_validation_detail(errors)
+    assert detail.endswith("f0: Field required; f1: Field required; f2: Field required (and 2 more)"), detail
+    assert request_validation_detail([]) == "the body or the parameters do not match the contract"
+    one = request_validation_detail([{"loc": ("query", "limit"), "msg": "too big"}])
+    assert one.endswith("contract: limit: too big"), one

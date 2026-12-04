@@ -338,7 +338,7 @@ function Actions({
       >
         {canDeclare && (
           <Link
-            href={`/connectors/installed?type=${entry.kind}/${entry.type}`}
+            href={`/connectors/installed/new?type=${entry.kind}/${entry.type}`}
             className={LINK}
           >
             {t("assistants.connectors.declare")}

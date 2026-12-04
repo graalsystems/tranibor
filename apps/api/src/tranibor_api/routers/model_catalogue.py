@@ -403,6 +403,7 @@ async def usable_models(
                 live[m.model_name] = ModelGatewayFacts(
                     provider=m.provider,
                     upstream_model=m.litellm_model,
+                    provider_model=m.provider_model,
                     input_cost_per_1k=m.input_cost_per_1k,
                     output_cost_per_1k=m.output_cost_per_1k,
                     max_input_tokens=m.max_input_tokens,

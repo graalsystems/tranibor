@@ -17,7 +17,7 @@ import {
 } from "@/lib/preferences";
 import { useMessages } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
-import { personName } from "@/components/account/account-menu";
+import { AccountMenu } from "@/components/account/account-menu";
 import { NavigationList } from "./navigation";
 
 /** A fold made in THIS tab: `storage` only warns the others. */
@@ -68,11 +68,10 @@ export function useBarre(): [Barre, () => void] {
  */
 export function Sidebar() {
   const pathname = usePathname();
-  const { org, orgs, me } = useSession();
+  const { org, orgs, me, deconnecter } = useSession();
   const aDecider = useInboxCount(org, pathname);
   const [barre, basculer] = useBarre();
   const { t } = useMessages();
-  const who: string = me ? (personName(me) ?? "") : "";
   const org_name = orgs.find((o) => o.slug === org)?.name ?? org;
   return (
     <aside
@@ -137,31 +136,14 @@ export function Sidebar() {
               {t("shell.sidebar.expand")}
             </span>
           </button>
-          {who && (
-            <div
-              data-sidebar-person
-              className="flex items-center gap-2.5 px-1 pt-2 rail:justify-center rail:px-0"
-            >
-              <span
-                aria-hidden
-                className="grid size-7 shrink-0 place-items-center rounded-pill border border-line bg-surface-muted text-xs font-semibold text-ink"
-              >
-                {who.charAt(0).toUpperCase()}
-              </span>
-              <span className="min-w-0 leading-tight rail:sr-only">
-                <span
-                  data-verbatim
-                  className="block truncate text-[13px] font-medium text-ink"
-                >
-                  {who}
-                </span>
-                <span
-                  data-verbatim
-                  className="block truncate text-xs text-ink-muted"
-                >
-                  {org_name}
-                </span>
-              </span>
+          {me && (
+            <div className="pt-2">
+              <AccountMenu
+                me={me}
+                placement="sidebar"
+                organisation={org_name}
+                onSignOut={() => void deconnecter()}
+              />
             </div>
           )}
         </div>

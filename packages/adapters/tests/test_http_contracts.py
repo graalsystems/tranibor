@@ -209,6 +209,35 @@ async def test_litellm_the_catalogue_carries_prices_per_thousand() -> None:
 
 
 @respx.mock
+async def test_litellm_reads_the_provider_model_behind_an_alias_when_the_operator_names_it() -> None:
+    """OR-1204-03: `platform/standard` may route to an alias at another gateway; the operator names the
+    provider's model in `model_info.provider_model`, and a deployment that does not leaves it empty."""
+    respx.get(f"{LITELLM}/model/info").mock(
+        return_value=Response(
+            200,
+            json={
+                "data": [
+                    {
+                        "model_name": "platform/standard",
+                        "litellm_params": {"model": "anthropic/tranibor-claude-sonnet"},
+                        "model_info": {"provider_model": " anthropic/claude-sonnet-5-5 "},
+                    },
+                    {
+                        "model_name": "platform/cheap",
+                        "litellm_params": {"model": "anthropic/tranibor-claude-haiku"},
+                        "model_info": {},
+                    },
+                ]
+            },
+        )
+    )
+    standard, cheap = await LiteLlmGateway(LITELLM, "sk").list_models()
+    assert standard.litellm_model == "anthropic/tranibor-claude-sonnet"
+    assert standard.provider_model == "anthropic/claude-sonnet-5-5"
+    assert cheap.provider_model == ""
+
+
+@respx.mock
 async def test_litellm_a_realtime_model_carries_its_audio_and_cached_prices() -> None:
     """What a voice session is measured at (S41-15): LiteLLM's audio and cache-read prices."""
     respx.get(f"{LITELLM}/model/info").mock(

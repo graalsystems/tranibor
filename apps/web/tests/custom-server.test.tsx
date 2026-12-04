@@ -71,7 +71,7 @@ describe("a custom MCP server (2026-12-02)", () => {
         availability: "selected_projects",
       }),
     );
-    await waitFor(() => expect(push.mock.calls[0]![0]).toMatch(/^\/connectors\/installed\?name=acme-docs&discovery=/));
+    await waitFor(() => expect(push.mock.calls[0]![0]).toMatch(/^\/connectors\/installed\/acme-docs\?discovery=/));
   });
 
   it("asks for a key when the server wants one, and declares nothing without it", async () => {

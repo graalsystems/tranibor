@@ -1,12 +1,17 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { MemberLinkedAccounts } from "@/components/accounts/member-linked-accounts";
+import {
+  LinkedAccountsPurpose,
+  MemberLinkedAccounts,
+} from "@/components/accounts/member-linked-accounts";
+import { EgressProvider } from "@/components/egress/egress-provider";
 import { MyLinkedAccountsCard, navigation } from "@/components/accounts/my-linked-accounts";
 import { api, ApiError } from "@/lib/api";
-import type { LinkedAccount } from "@/lib/types";
+import type { EgressVerdict, LinkedAccount } from "@/lib/types";
 
 /** A member's accounts on code forges (S66-41, ADR 0161): linked by the member, or declared. */
+vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme" }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
   return {
@@ -19,6 +24,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       memberLinkedAccounts: vi.fn(),
       declareMemberLinkedAccount: vi.fn(),
       deleteMemberLinkedAccount: vi.fn(),
+      requestOrgEgress: vi.fn(),
     },
   };
 });
@@ -194,5 +200,78 @@ describe("a member's linked accounts, for an administrator", () => {
       base_url: null,
       login: "mallory",
     });
+  });
+});
+
+describe("a forge the organisation's network keeps closed (OR-1204-17)", () => {
+  beforeEach(() => {
+    cleanup();
+    vi.resetAllMocks();
+  });
+
+  const closed = (canAllow: boolean): EgressVerdict => ({
+    host: "api.github.com",
+    port: 443,
+    used_by: "api",
+    org: "absent",
+    ceiling: "open",
+    can_allow: canAllow,
+    approvers: [{ display_name: "Augustin", email: "augustin@acme.dev" }],
+    platform_change: { needed: false },
+  });
+  const required = (canAllow: boolean) =>
+    new ApiError(409, { title: "Network access required", code: "egress_required", verdicts: [closed(canAllow)] });
+
+  it("offers an administrator to open the forge's API host, then declares again with allow_egress", async () => {
+    vi.mocked(api.memberLinkedAccounts).mockResolvedValue({ items: [], meta: { has_more: false, next_cursor: null } });
+    vi.mocked(api.declareMemberLinkedAccount).mockRejectedValueOnce(required(true)).mockResolvedValueOnce(DECLARED);
+    wrap(
+      <EgressProvider>
+        <MemberLinkedAccounts org="acme" userId="u2" />
+      </EgressProvider>,
+    );
+    fireEvent.change(await screen.findByLabelText("Login"), { target: { value: "octocat" } });
+    fireEvent.click(screen.getByRole("button", { name: "Declare" }));
+    const modal = await screen.findByTestId("egress-modal");
+    expect(within(modal).getByText("api.github.com")).toBeTruthy();
+    fireEvent.click(within(modal).getByRole("button", { name: "Allow and continue" }));
+    await waitFor(() => expect(api.declareMemberLinkedAccount).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(api.declareMemberLinkedAccount).mock.calls.map((c) => c[2])).toEqual([
+      { provider: "github", base_url: null, login: "octocat" },
+      { provider: "github", base_url: null, login: "octocat", allow_egress: true },
+    ]);
+  });
+
+  it("tells anyone who may not open it who decides, and files the request", async () => {
+    vi.mocked(api.memberLinkedAccounts).mockResolvedValue({ items: [], meta: { has_more: false, next_cursor: null } });
+    vi.mocked(api.declareMemberLinkedAccount).mockRejectedValue(required(false));
+    vi.mocked(api.requestOrgEgress).mockResolvedValue({} as never);
+    wrap(
+      <EgressProvider>
+        <MemberLinkedAccounts org="acme" userId="u2" />
+      </EgressProvider>,
+    );
+    fireEvent.change(await screen.findByLabelText("Login"), { target: { value: "octocat" } });
+    fireEvent.click(screen.getByRole("button", { name: "Declare" }));
+    const modal = await screen.findByTestId("egress-modal");
+    expect(within(modal).getByTestId("egress-approvers").textContent).toContain("augustin@acme.dev");
+    fireEvent.click(within(modal).getByRole("button", { name: "Ask an administrator" }));
+    await waitFor(() =>
+      expect(api.requestOrgEgress).toHaveBeenCalledWith(
+        "acme",
+        expect.objectContaining({ host: "api.github.com", origin: "forge-lookup:https://github.com" }),
+      ),
+    );
+    expect(api.declareMemberLinkedAccount).toHaveBeenCalledTimes(1);
+  });
+
+  it("says what linked accounts are for and which forges they support", () => {
+    render(<LinkedAccountsPurpose />);
+    const purpose = screen.getByTestId("linked-accounts-purpose");
+    expect(purpose.textContent).toContain("/tranibor pause");
+    expect(purpose.textContent).toContain("GitHub Enterprise Server");
+    expect(purpose.textContent).toContain("GitLab");
+    expect(purpose.textContent).toContain("Forgejo");
+    expect(purpose.textContent).toContain("private mode");
   });
 });
