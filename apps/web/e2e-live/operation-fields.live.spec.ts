@@ -39,7 +39,7 @@ test("the policy, groups and approver set in the console are the ones the API ke
       .getByRole("button", { name: "Set" });
   const policyOf = (operation: string) => row(operation).getByRole("radiogroup", { name: `Policy of ${operation}` });
 
-  await page.goto("/admin/connectors");
+  await page.goto(`/connectors/installed/${NAME}`);
 
   // A tool the server adds is born forbidden; loosening it asks first, then the API keeps it.
   await expect(policyOf("order_laptop").getByRole("radio", { name: "Forbidden" })).toBeChecked();

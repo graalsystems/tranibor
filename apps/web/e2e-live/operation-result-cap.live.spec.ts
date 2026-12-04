@@ -34,7 +34,7 @@ test("the cap set in the console is the one the API keeps, and the API's refusal
   const cap = () => row().getByLabel(LABEL);
   const set = () => row().locator("form").filter({ has: page.getByLabel(LABEL) }).getByRole("button", { name: "Set" });
 
-  await page.goto("/admin/connectors");
+  await page.goto(`/connectors/installed/${NAME}`);
   await open();
   await expect(cap()).toHaveValue("");
   await cap().fill("4096");
