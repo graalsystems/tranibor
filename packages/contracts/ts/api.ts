@@ -6973,6 +6973,13 @@ export type EgressRuleCreate = {
   origin?: string;
 };
 
+/** What changes on an allowed rule; an absent field keeps its value. */
+export type EgressRuleUpdate = {
+  ports?: Array<number> | null;
+  used_by?: Array<"api" | "workers" | "runners"> | null;
+  reason?: string | null;
+};
+
 export type EgressRequestCreate = EgressRuleCreate;
 
 export type EgressDecision = {
@@ -8414,6 +8421,7 @@ export interface Operations {
   updateMyConversation: { method: "PATCH"; path: "/me/conversations/{conversation_id}"; body: ConversationUpdate; response: Conversation };
   updateOrg: { method: "PATCH"; path: "/orgs/{org}"; body: OrgUpdate; response: Org };
   updateOrgConnector: { method: "PATCH"; path: "/orgs/{org}/connectors/{name}"; body: OrgConnectorUpdate; response: OrgConnector };
+  updateOrgEgressRule: { method: "PATCH"; path: "/orgs/{org}/egress/rules/{rule_id}"; body: EgressRuleUpdate; response: EgressRule };
   updateOrgGroup: { method: "PATCH"; path: "/orgs/{org}/groups/{slug}"; body: OrgGroupUpdate; response: OrgGroup };
   updateOrgModelProvider: { method: "PATCH"; path: "/orgs/{org}/providers/{name}"; body: ModelProviderUpdate; response: ModelProvider };
   updatePlatformModelProvider: { method: "PATCH"; path: "/platform/providers/{name}"; body: ModelProviderUpdate; response: ModelProvider };

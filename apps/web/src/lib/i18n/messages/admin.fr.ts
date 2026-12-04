@@ -580,7 +580,6 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.egress.rules": "Règles", // lang: fr-ok
   "admin.egress.allowedOne": "{count} autorisé", // lang: fr-ok
   "admin.egress.allowedMany": "{count} autorisés", // lang: fr-ok
-  "admin.egress.noRuleTitle": "Aucun hôte n'est ouvert", // lang: fr-ok
   "admin.egress.noRule":
     "Ajouter un serveur MCP, une compétence git ou une source de connaissances ouvre son hôte.", // lang: fr-ok
   "admin.egress.calledBy": "Appelé par", // lang: fr-ok
@@ -597,6 +596,54 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.egress.askedByWhen": "demandé par {who} {when}", // lang: fr-ok
   "admin.egress.ceilingOf": "Plafond, {family}", // lang: fr-ok
   "admin.egress.notDeclared": "non déclaré", // lang: fr-ok
+  "admin.egress.add": "Ajouter un hôte", // lang: fr-ok
+  "admin.egress.search": "Rechercher un hôte, une famille, une origine, une raison", // lang: fr-ok
+  "admin.egress.host": "Hôte", // lang: fr-ok
+  "admin.egress.status": "Statut", // lang: fr-ok
+  "admin.egress.status.allowed": "autorisé", // lang: fr-ok
+  "admin.egress.status.requested": "demandé", // lang: fr-ok
+  "admin.egress.status.refused": "refusé", // lang: fr-ok
+  "admin.egress.status.revoked": "révoqué", // lang: fr-ok
+  "admin.egress.revokeConfirmOne":
+    "Révoquer {host} ? Les clients de la plateforme le refusent dès le prochain appel ; le rouvrir sera une nouvelle décision.", // lang: fr-ok
+  "admin.egress.revokeConfirmMany":
+    "Révoquer ces {count} hôtes ? Les clients de la plateforme les refusent dès le prochain appel ; en rouvrir un sera une nouvelle décision.", // lang: fr-ok
+  "admin.egress.newTitle": "Ouvrir un hôte", // lang: fr-ok
+  "admin.egress.newIntro":
+    "Les hôtes que Tranibor peut appeler pour {org}. Un administrateur les ouvre immédiatement ; toute autre personne envoie une demande qu'un administrateur tranche.", // lang: fr-ok
+  "admin.egress.prefilled":
+    "Prérempli par la page qui vous a envoyé ici : vérifiez avant de confirmer.", // lang: fr-ok
+  "admin.egress.hostsField": "Hôtes", // lang: fr-ok
+  "admin.egress.hostsHint":
+    "Un ou plusieurs, séparés par des virgules ou des retours à la ligne. *.example.com couvre ses sous-domaines, jamais example.com lui-même.", // lang: fr-ok
+  "admin.egress.portsField": "Ports", // lang: fr-ok
+  "admin.egress.portsHint": "Séparés par des virgules ; 443 dans le doute.", // lang: fr-ok
+  "admin.egress.reasonField": "Raison", // lang: fr-ok
+  "admin.egress.reasonHint":
+    "À quoi il sert : la personne qui décide le lit, le journal d'audit aussi.", // lang: fr-ok
+  "admin.egress.submitAllow": "Ouvrir", // lang: fr-ok
+  "admin.egress.submitRequest": "Demander à un administrateur", // lang: fr-ok
+  "admin.egress.cancel": "Annuler", // lang: fr-ok
+  "admin.egress.badPort": "{raw} n'est pas un port (1 à 65535).", // lang: fr-ok
+  "admin.egress.noHost": "Indiquez au moins un hôte.", // lang: fr-ok
+  "admin.egress.noPort": "Indiquez au moins un port.", // lang: fr-ok
+  "admin.egress.noFamily": "Choisissez qui l'appelle.", // lang: fr-ok
+  "admin.egress.partial": "Non fait pour {failed} : {reason}", // lang: fr-ok
+  "admin.egress.requestSent": "Demande envoyée pour {hosts} : un administrateur décide.", // lang: fr-ok
+  "admin.egress.ruleTitle": "Règle", // lang: fr-ok
+  "admin.egress.readingRule": "la règle", // lang: fr-ok
+  "admin.egress.notFound": "Cette règle n'existe pas dans {org}.", // lang: fr-ok
+  "admin.egress.save": "Enregistrer", // lang: fr-ok
+  "admin.egress.saved": "Enregistré.", // lang: fr-ok
+  "admin.egress.hostFixed": "L'hôte ne change pas : un autre hôte est une autre règle.", // lang: fr-ok
+  "admin.egress.closed":
+    "Cette règle est {status} : elle n'ouvre plus rien. Rouvrir l'hôte sera une nouvelle décision.", // lang: fr-ok
+  "admin.egress.openAgain": "Le rouvrir", // lang: fr-ok
+  "admin.egress.waitsDecision": "Cet hôte attend une décision.", // lang: fr-ok
+  "admin.egress.onlyAdmin": "Seul un administrateur de {org} modifie une règle.", // lang: fr-ok
+  "admin.egress.backToList": "Retour aux hôtes", // lang: fr-ok
+  "admin.egress.revokeOne": "Révoquer cet hôte", // lang: fr-ok
+  "admin.egress.requestedBy": "Demandé par", // lang: fr-ok
   "admin.audit.title": "Journal d'audit", // lang: fr-ok
   "admin.audit.export": "Exporter les {count} lignes (CSV)", // lang: fr-ok
   "admin.audit.actor": "Acteur", // lang: fr-ok

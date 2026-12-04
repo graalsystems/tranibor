@@ -186,6 +186,7 @@ import type {
   EgressRequestCreate,
   EgressRule,
   EgressRuleCreate,
+  EgressRuleUpdate,
   EgressVerdict,
   CostReport,
   CrossBackendReport,
@@ -1836,6 +1837,9 @@ export const api = {
     request<EgressRule>(`/orgs/${org}/egress/rules`, { method: "POST", body: JSON.stringify(body) }),
   revokeOrgEgressRule: (org: string, id: string) =>
     request<EgressRule>(`/orgs/${org}/egress/rules/${id}`, { method: "DELETE" }),
+  /** An allowed host's ports, families or reason, changed in place (OR-1204-16); the host stays. */
+  updateOrgEgressRule: (org: string, id: string, body: EgressRuleUpdate) =>
+    request<EgressRule>(`/orgs/${org}/egress/rules/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
   requestOrgEgress: (org: string, body: EgressRequestCreate) =>
     request<EgressRule>(`/orgs/${org}/egress/requests`, { method: "POST", body: JSON.stringify(body) }),
   approveOrgEgressRequest: (org: string, id: string, body: EgressDecision = {}) =>

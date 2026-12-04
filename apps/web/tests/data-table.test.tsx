@@ -119,6 +119,31 @@ describe("DataTable", () => {
     expect(push).not.toHaveBeenCalled();
   });
 
+  it("asks before a destructive bulk gesture, runs it on confirm, and keeps the ticks on cancel", async () => {
+    const run = vi.fn().mockRejectedValueOnce(new Error("refused by the API")).mockResolvedValue(undefined);
+    table({
+      bulkActions: [
+        { key: "del", label: "Delete", tone: "danger", run, confirm: (rows) => `Delete ${rows.length} rows?` },
+      ],
+    });
+    fireEvent.click(nth(screen.getAllByRole("checkbox", { name: "Select this row" }), 1));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(screen.getByText("Delete 1 rows?")).toBeInTheDocument();
+    expect(run).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByText("Delete 1 rows?")).not.toBeInTheDocument();
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    const confirmation = screen.getByTestId("confirmation");
+    fireEvent.click(within(confirmation).getByRole("button", { name: "Delete" }));
+    expect(await screen.findByText("refused by the API")).toBeInTheDocument();
+    fireEvent.click(within(screen.getByTestId("confirmation")).getByRole("button", { name: "Delete" }));
+    await vi.waitFor(() => expect(screen.queryByTestId("confirmation")).not.toBeInTheDocument());
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(nth(run.mock.calls, 1)[0].map((r: Row) => r.id)).toEqual(["r1"]);
+    expect(screen.queryByText("1 selected")).not.toBeInTheDocument();
+  });
+
   it("ticks the whole page from the header", () => {
     table({ bulkActions: [{ key: "x", label: "Revoke", run: vi.fn() }] });
     fireEvent.click(screen.getByRole("checkbox", { name: "Select every row of this page" }));

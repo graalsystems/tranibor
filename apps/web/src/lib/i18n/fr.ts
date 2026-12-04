@@ -19,6 +19,7 @@ export const fr: Messages = {
   "common.dismiss": "Ignorer", // lang: fr-ok
   "dataTable.search": "Rechercher", // lang: fr-ok
   "dataTable.selected": "{n} sélectionné(s)", // lang: fr-ok
+  "dataTable.confirm": "Confirmer", // lang: fr-ok
   "dataTable.create": "Créer", // lang: fr-ok
   "dataTable.empty": "Rien pour l'instant.", // lang: fr-ok
   "dataTable.selectPage": "Sélectionner toutes les lignes de cette page", // lang: fr-ok
@@ -352,6 +353,7 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "admin.connectors.type",
   "admin.egress.mode",
   "admin.egress.ports",
+  "admin.egress.portsField",
   "admin.gateway.audience",
   "admin.gateway.secret",
   "admin.gatewayKeys.active",

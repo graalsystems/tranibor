@@ -2905,6 +2905,19 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+    patch:
+      tags: [egress]
+      operationId: updateOrgEgressRule
+      description: Change an allowed host's ports, the pod families that call it, or its reason; the host itself does not change (another host is another rule). `tools:grant`. Audited (`egress.rule.update`).
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/EgressRuleUpdate" } } }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { $ref: "#/components/schemas/EgressRule" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /orgs/{org}/egress/requests:
     parameters: [{ $ref: "#/components/parameters/Org" }]
     post:
@@ -14877,6 +14890,13 @@ components:
         used_by: { type: array, minItems: 1, items: { type: string, enum: [api, workers, runners] }, default: [api] }
         reason: { type: string, maxLength: 500 }
         origin: { type: string, maxLength: 200, default: manual }
+    EgressRuleUpdate:
+      type: object
+      description: What changes on an allowed rule; an absent field keeps its value.
+      properties:
+        ports: { type: [array, "null"], minItems: 1, maxItems: 10, items: { type: integer, minimum: 1, maximum: 65535 } }
+        used_by: { type: [array, "null"], minItems: 1, items: { type: string, enum: [api, workers, runners] } }
+        reason: { type: [string, "null"], maxLength: 500 }
     EgressRequestCreate:
       allOf: [{ $ref: "#/components/schemas/EgressRuleCreate" }]
     EgressDecision:
