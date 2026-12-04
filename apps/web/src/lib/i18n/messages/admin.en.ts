@@ -39,7 +39,7 @@ export const admin = {
   "admin.instanceIdentity.reading": "the sign-in configuration",
   "admin.instanceIdentity.note":
     "Set in the deployment (chart global.oidc / global.mcp.oauth); read-only here.",
-  "admin.accounts.title": "Linked accounts",
+  "admin.accounts.title": "Linked forge accounts",
   "admin.accounts.linked": "Your {provider} account is linked.",
   "admin.accounts.notLinked": "The account was not linked.",
   "admin.accounts.linkCouldNotStart": "The link could not start",
@@ -76,6 +76,11 @@ export const admin = {
     "Another instance (GitLab, Forgejo, GitHub Enterprise)",
   "admin.accounts.declareNote":
     "The account is looked up on github.com unless another instance is named; the forge gives its numeric id, the only thing ever matched. A declared account is shown as not verified: the member proves it by linking it from My account.",
+  "admin.accounts.purpose": "A linked account tells the platform which account on a code forge belongs to this person. Today it is used for one thing: a /tranibor pause, resume or stop comment on a github.com issue or pull request is honoured with this person's rights.",
+  "admin.accounts.providers": "Supported forges: GitHub (github.com and GitHub Enterprise Server), GitLab (gitlab.com and self-managed) and Forgejo. Links on forges other than github.com are recorded and shown; nothing acts on them yet.",
+  "admin.accounts.privateForges": "Declaring by login reads the forge's public profile, without a token. A forge that hides its profiles (GitHub Enterprise Server in private mode, a GitLab that requires signing in) cannot be read this way: the person links the account themself from My account, by signing in to the forge, once an administrator has configured that forge under Connectors. A forge the platform cannot reach at all, such as one behind a single sign-on proxy, cannot be linked.",
+  "admin.accounts.declareGesture": "Declare the forge account {login}",
+  "admin.accounts.declareReason": "reading the public profile of {login} to link a member's account",
   "admin.policyCeiling.notObject": "a ceiling is a JSON object",
   "admin.policyCeiling.notJson": "not JSON",
   "admin.policyCeiling.refused": "refused",

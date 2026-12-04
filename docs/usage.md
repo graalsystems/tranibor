@@ -3661,7 +3661,7 @@ tranibor runs tail <run-id>        # live ACP log over SSE
 
 ### Linked accounts
 
-A member links their own accounts on code forges (ADR 0161): **My account**, **Linked accounts**, **Link**
+A member links their own accounts on code forges (ADR 0161): **My account**, **Linked forge accounts**, **Link**
 next to a forge their organisation configured. The browser signs in at the forge (OAuth 2.0, authorization
 code with PKCE, a scope that only reads the user: `read:user` on GitHub and Forgejo, `read_user` on GitLab)
 and comes back with the account recorded as **Verified**: the forge's numeric user id, its login and its
@@ -3676,11 +3676,19 @@ meta}`, ordered by forge then instance, and the member's page shows **More** whe
 `GET /orgs/{org}/members/{user_id}/tracker-identities` stays an array, one row at most (a member has one GitHub
 link).
 
-An administrator still declares a member's account on **Administration**, **Members**
-(`POST /orgs/{org}/members/{user_id}/linked-accounts`) by its **login** alone (ADR 0245): the account is looked
-up on github.com, or on the forge and instance named under **Another instance** (GitLab, Forgejo, GitHub
+An administrator still declares a member's account on the member's page (**Administration**, **Members**, the
+member's row; `POST /orgs/{org}/members/{user_id}/linked-accounts`) by its **login** alone (ADR 0245): the account
+is looked up on github.com, or on the forge and instance named under **Another instance** (GitLab, Forgejo, GitHub
 Enterprise), and the platform records the numeric id the forge's public profile answers, read without a token
-under the organisation's egress allowlist (the forge's API host must be open there; an unknown login is refused).
+under the organisation's egress allowlist (an unknown login is refused). The forge's API host (`api.github.com`
+for github.com, the instance itself otherwise) must be open there: when it is not, the API answers the governed
+"add"'s 409 `egress_required` and the console opens the network panel, where an administrator opens the host and
+the declaration goes on (`allow_egress`), and anyone else sees who decides and files a request (OR-1204-17).
+What a link does today, said on the card: a `/tranibor pause|resume|stop` comment from a linked **github.com**
+account runs with the member's rights; links on GitHub Enterprise Server, GitLab and Forgejo are recorded and shown,
+and nothing acts on them yet. A forge that hides its profiles from anonymous readers (GitHub Enterprise Server in
+private mode, a GitLab that requires signing in) cannot be declared by login; the member links it from **My
+account** through the forge's own sign-in.
 The API still accepts `external_id` for an instance that hides its users from anonymous readers. It is shown as
 **Declared**, not verified, until the member links it themself. One forge account belongs to one member of an organisation, whichever way it was
 linked. Today a declared github.com link is honoured for the signed comments above like a verified one (it
@@ -3692,7 +3700,17 @@ member's github.com link.
 
 `GET /orgs/{org}/members` answers `{items, meta}` (ADR 0206): one row per membership, ordered by e-mail so one
 person's rows are neighbours, `?project=<slug>` for that project's, `?q=` for a part of the e-mail, `?limit=` (1 to 200, 50
-by default) and `?cursor=`. What a project reader may see is filtered in the query, so a page is full. **Members** reads 50
+by default) and `?cursor=`. What a project reader may see is filtered in the query, so a page is full. Each row also
+names the person (`display_name`, `given_name`, `family_name`, the identity provider's claims at the last sign-in) and,
+for a caller who manages the members only, `last_login_at` and `active` (signed in at least once; `null` for anyone
+else, as on a profile, ADR 0162).
+
+**Administration**, **Members** (OR-1204-14) is a read-only table (ADR 0265): ID, last name, first name, e-mail,
+organisation role, last sign-in and status (**Active**, or **Invited** for a person who never signed in), with search,
+sortable columns and pages. It reads every page of the API before drawing the table, so a person whose memberships
+straddle two pages is one row. A row opens the member's page, which holds what the list no longer does: the
+organisation role (changed once confirmed), the removal from the organisation, the projects, the groups, the status and
+the linked forge accounts. **Invite a member** opens `/admin/members/new`. A project's **Members** page still reads 50
 at a time and shows **More**; the person pickers (group, knowledge access, reassigning a request) search on the server and
 show its first 200 matches.
 

@@ -454,6 +454,8 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "partsB.markdownView.source",
   "partsB.memberProfile.administration",
   "partsB.memberProfile.col.action",
+  "partsB.membersList.col.email",
+  "partsB.membersList.col.id",
   "partsB.modelCatalogue.refusedAgent",
   "partsB.modelCatalogue.via",
   "partsB.modelCatalogue.vision",

@@ -43,7 +43,7 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.instanceIdentity.reading": "la configuration de connexion", // lang: fr-ok
   "admin.instanceIdentity.note":
     "Défini dans le déploiement (chart global.oidc / global.mcp.oauth) ; en lecture seule ici.", // lang: fr-ok
-  "admin.accounts.title": "Comptes liés", // lang: fr-ok
+  "admin.accounts.title": "Comptes de forge liés", // lang: fr-ok
   "admin.accounts.linked": "Votre compte {provider} est lié.", // lang: fr-ok
   "admin.accounts.notLinked": "Le compte n'a pas été lié.", // lang: fr-ok
   "admin.accounts.linkCouldNotStart": "La liaison n'a pas pu démarrer", // lang: fr-ok
@@ -80,6 +80,11 @@ export const admin: Record<keyof typeof english, string> = {
     "Une autre instance (GitLab, Forgejo, GitHub Enterprise)", // lang: fr-ok
   "admin.accounts.declareNote":
     "Le compte est recherché sur github.com, sauf si une autre instance est indiquée ; la forge fournit son identifiant numérique, seul élément jamais comparé. Un compte déclaré apparaît comme non vérifié : le membre le prouve en le liant depuis Mon compte.", // lang: fr-ok
+  "admin.accounts.purpose": "Un compte lié indique à la plateforme quel compte d'une forge de code appartient à cette personne. Il sert aujourd'hui à une seule chose : un commentaire /tranibor pause, resume ou stop sur une issue ou une pull request de github.com est exécuté avec les droits de cette personne.", // lang: fr-ok
+  "admin.accounts.providers": "Forges prises en charge : GitHub (github.com et GitHub Enterprise Server), GitLab (gitlab.com et auto-hébergé) et Forgejo. Les liens sur une autre forge que github.com sont enregistrés et affichés ; rien ne s'en sert encore.", // lang: fr-ok
+  "admin.accounts.privateForges": "Déclarer par login lit le profil public de la forge, sans jeton. Une forge qui masque ses profils (GitHub Enterprise Server en mode privé, un GitLab qui exige une connexion) ne peut pas être lue ainsi : la personne lie alors le compte elle-même depuis Mon compte, en se connectant à la forge, une fois qu'un administrateur a configuré cette forge dans Connecteurs. Une forge que la plateforme ne peut pas joindre du tout, par exemple derrière un proxy d'authentification unique, ne peut pas être liée.", // lang: fr-ok
+  "admin.accounts.declareGesture": "Déclarer le compte de forge {login}", // lang: fr-ok
+  "admin.accounts.declareReason": "lecture du profil public de {login} pour lier le compte d'un membre", // lang: fr-ok
   "admin.policyCeiling.notObject": "un plafond est un objet JSON", // lang: fr-ok
   "admin.policyCeiling.notJson": "ce n'est pas du JSON", // lang: fr-ok
   "admin.policyCeiling.refused": "refusé", // lang: fr-ok

@@ -21,6 +21,15 @@ class MembershipDto(Dto):
     org: str
     project_slug: str | None = None
     role: Role
+    #: Who the person is, as their identity provider last said (ADR 0162): on the members' list (OR-1204-14).
+    display_name: str | None = None
+    given_name: str | None = None
+    family_name: str | None = None
+    #: For a caller who manages the organisation's members only, as on a member's profile (ADR 0162):
+    #: their last sign-in, and whether they ever signed in (`false`: an invitation not used yet). `None`
+    #: for anyone else.
+    last_login_at: datetime | None = None
+    active: bool | None = None
 
 
 class MembershipPage(Dto):
