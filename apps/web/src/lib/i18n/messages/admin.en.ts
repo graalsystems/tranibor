@@ -725,6 +725,7 @@ export const admin = {
   "admin.sectionBlocks.refreshed":
     "Your sign-in was refreshed: confirm again to apply it.",
   "admin.sectionBlocks.done": "{label}: done",
+  "admin.sectionBlocks.working": "In progress: {label}…",
   "admin.sectionBlocks.confirm": "Confirm {label}",
   "admin.sectionBlocks.reauth": "You may be asked to sign in again.",
   "admin.sectionBlocks.copyNow":
