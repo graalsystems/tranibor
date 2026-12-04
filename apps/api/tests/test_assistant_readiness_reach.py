@@ -15,8 +15,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from httpx import AsyncClient
+import pytest
+from httpx import ASGITransport, AsyncClient
 
+from .conftest import login, without_postgres
 from .kits.assistant_install import (
     BANK,
     MARKET,
@@ -163,3 +165,82 @@ def test_the_audience_is_read_under_a_namespaced_group_as_under_its_bare_name() 
     row = AssistantInstallation(audience_groups=["tranibor:northwind:investors", "tranibor:other:ops"])
     names = _audience(row, "northwind")
     assert "investors" in names and "ops" not in names
+
+
+# -- on PostgreSQL: RLS shows a personal space to its owner alone ------------------------------------------
+
+
+@pytest.fixture
+async def organisation_a(pg_app: Any) -> str:
+    """The organisation `a`, which sign-in joins (`OIDC_DEFAULT_ORG=a`)."""
+    from tranibor_api.db.models import Organization
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        organisation = Organization(slug="a", name="A")
+        session.add(organisation)
+        await session.flush()
+        return organisation.id
+
+
+@without_postgres
+async def test_an_administrator_sees_every_member_s_space_and_what_it_reaches(
+    pg_app: Any, organisation_a: str
+) -> None:
+    """Prod, 0.30.6: the administrator asking for readiness saw only their own space, so the two other
+    members of the audience, whose spaces exist and reach the connector, were counted as having none."""
+    from sqlalchemy import select
+    from tranibor_api.db.models import AssistantInstallation, Organization, OrgConnector, User
+    from tranibor_api.db.models.connectors import OrgConnectorProject
+    from tranibor_api.db.session import name_the_user, session_scope
+    from tranibor_api.services.assistant_access import MEMBERS
+    from tranibor_api.services.assistant_reach import audience_spaces, unreachable_item
+    from tranibor_api.services.personal_spaces import personal_space
+
+    async with AsyncClient(transport=ASGITransport(app=pg_app), base_url="http://test") as client:
+        for email in ("admin@a.test", "dev@a.test", "ops@a.test"):
+            await login(client, email)
+    async with session_scope(orgs="*") as session:
+        organisation = await session.get(Organization, organisation_a)
+        assert organisation is not None
+        users = {u.email: u for u in (await session.execute(select(User))).scalars()}
+        connector = OrgConnector(
+            org_id=organisation_a,
+            name="finance",
+            kind="mcp",
+            type="mcp",
+            config={},
+            availability="selected_projects",
+        )
+        session.add(connector)
+        await session.flush()
+        for email in ("admin@a.test", "dev@a.test", "ops@a.test"):
+            space = await personal_space(session, organisation, users[email])
+            session.add(
+                OrgConnectorProject(org_id=organisation_a, connector_id=connector.id, project_id=space.id)
+            )
+        installation = AssistantInstallation(
+            org_id=organisation_a,
+            slug="back-office",
+            plugin="p",
+            plugin_version="1",
+            manifest_digest="d",
+            assistant_name="a",
+            audience_groups=[MEMBERS],
+        )
+        session.add(installation)
+        await session.flush()
+        ids = installation.id, connector.id, users["admin@a.test"].id
+
+    async with session_scope(orgs=["a"]) as session:
+        await name_the_user(session, ids[2])
+        row = await session.get(AssistantInstallation, ids[0])
+        connector_row = await session.get(OrgConnector, ids[1])
+        assert row is not None and connector_row is not None
+        people, _ = await audience_spaces(session, row)
+        assert sorted(u.email for u, space in people.values() if space is not None) == [
+            "admin@a.test",
+            "dev@a.test",
+            "ops@a.test",
+        ]
+        assert await unreachable_item(session, "finance", connector_row, people) is None
