@@ -12,6 +12,8 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { use, useState } from "react";
 import { AgentFacts } from "@/components/agents/facts";
+import { AgentGuardrailsTab } from "@/components/agents/guardrails-view";
+import { AgentMemorySearch } from "@/components/agents/memory-search";
 import { DeleteAgent, LifecyclePanel } from "@/components/agents/lifecycle";
 import { LifecycleTab } from "@/components/agents/releases";
 import {
@@ -104,7 +106,8 @@ const AGENT_TABS: ReadonlyArray<{
     | "forks"
     | "lifecycle"
     | "runs"
-    | "access";
+    | "access"
+    | "guardrails";
   label: MessageKey;
 }> = [
   { id: "overview", label: "agents.agentPage.tab.overview" },
@@ -114,6 +117,7 @@ const AGENT_TABS: ReadonlyArray<{
   { id: "lifecycle", label: "agents.agentPage.tab.lifecycle" },
   { id: "runs", label: "agents.agentPage.tab.runs" },
   { id: "access", label: "agents.agentPage.tab.access" },
+  { id: "guardrails", label: "agents.guardrails.title" },
 ];
 type AgentTab = (typeof AGENT_TABS)[number]["id"];
 
@@ -223,6 +227,7 @@ export default function AgentPage({
       {onglet === "overview" && (
         <>
           {a.kind !== "external" && <AgentComposition org={org} agent={a} />}
+          {a.kind === "internal" && <AgentMemorySearch org={org} agent={a} />}
           {a.kind === "remote" && <RemoteDrift org={org} slug={slug} />}
           {a.can?.manage === true && a.scope !== "platform" && (
             <div id="agent-scope" className="scroll-mt-4">
@@ -267,6 +272,16 @@ export default function AgentPage({
         </LifecycleTab>
       )}
       {onglet === "runs" && <Runs org={org} slug={slug} />}
+      {onglet === "guardrails" && (
+        <AgentGuardrailsTab
+          org={org}
+          agent={a}
+          project={search.get("project")}
+          version={
+            search.get("version") ? Number(search.get("version")) : undefined
+          }
+        />
+      )}
       {onglet === "access" && (
         <>
           <AgentAccessCard
