@@ -245,7 +245,8 @@ export function AskThread({
     pin();
     // A message the API refuses before its turn (a model that does not read the images, S63-93) goes back
     // to the box, as a typed one does: the home it was written on is gone.
-    void turn.send(first.text, first.files.length ? { files: first.files } : undefined).then((started) => {
+    const options = first.files.length ? { files: first.files, images: first.images ?? [] } : undefined;
+    void turn.send(first.text, options).then((started) => {
       if (started === false) composer.current?.giveBack(first.text);
     });
   });

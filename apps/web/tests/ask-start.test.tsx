@@ -115,6 +115,32 @@ describe("the Ask home (S63-90)", () => {
     expect(takeHandOver("new1")).toEqual({ text: "Summarise these", files: ["id-notes.md", "id-plan.md"] });
   });
 
+  it("takes a pasted screenshot (S63-93): a dated name, a thumbnail that enlarges, and handed over as an image", async () => {
+    let n = 0;
+    URL.createObjectURL = vi.fn(() => `blob:local/${++n}`);
+    URL.revokeObjectURL = vi.fn();
+    mocks.uploadConversationFile.mockImplementation(async (_id: string, f: File) => ({ id: `id-${f.name}`, name: f.name, state: "ready" }));
+    wrap(<AskPage />);
+    const shot = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], "image.png", { type: "image/png" });
+    fireEvent.paste(screen.getByLabelText("Message"), { clipboardData: { files: [shot], getData: () => "" } });
+    fireEvent.drop(screen.getByTestId("start-composer"), { dataTransfer: { types: ["Files"], files: [file("notes.md")] } });
+    const chips = screen.getByTestId("start-files");
+    const named = within(chips).getByText(/^pasted-\d{8}-\d{6}\.png$/).textContent!;
+    // The image shows as a thumbnail, read locally; the document keeps its paperclip.
+    const previews = within(chips).getAllByTestId("start-image-preview");
+    expect(previews).toHaveLength(1);
+    expect(previews[0]!.querySelector("img")).toHaveAttribute("src", "blob:local/1");
+    fireEvent.click(within(previews[0]!).getByRole("button", { name: `Enlarge ${named}` }));
+    expect(within(screen.getByTestId("image-viewer")).getByRole("img", { name: named })).toHaveAttribute("src", "blob:local/1");
+    fireEvent.click(within(screen.getByTestId("image-viewer")).getByRole("button", { name: "Close the image" }));
+    expect(screen.queryByTestId("image-viewer")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "What does the board say?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/ask/new1"));
+    expect(mocks.uploadConversationFile.mock.calls.map((c) => (c[1] as File).name)).toEqual([named, "notes.md"]);
+    expect(takeHandOver("new1")).toEqual({ text: "What does the board say?", files: [`id-${named}`, "id-notes.md"], images: [`id-${named}`] });
+  });
+
   it("refuses a file it cannot read at the drop, before any upload", () => {
     wrap(<AskPage />);
     fireEvent.drop(screen.getByTestId("start-composer"), { dataTransfer: { types: ["Files"], files: [new File(["x"], "song.mp3")] } });
@@ -263,6 +289,19 @@ describe("the discussion page sends what the home handed over (S63-90)", () => {
     wrap(<AskThread id="new1" conversation={fresh as never} />);
     await act(async () => new Promise((r) => setTimeout(r, 10)));
     expect(mocks.streamTurn).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the images of the first message while its answer is on its way (S63-93)", async () => {
+    mocks.streamTurn.mockReturnValue(new Promise(() => undefined));
+    handOver("new1", { text: "What does the board say?", files: ["i1", "d1"], images: ["i1"] });
+    wrap(<AskThread id="new1" conversation={fresh as never} />);
+    await waitFor(() => expect(mocks.streamTurn).toHaveBeenCalledTimes(1));
+    // The API tells images from documents by itself: only the files travel.
+    expect(mocks.streamTurn.mock.calls[0]![4]).toEqual({ files: ["i1", "d1"] });
+    const shown = await screen.findByTestId("message-images");
+    expect(Array.from(shown.querySelectorAll("img"), (i) => i.getAttribute("src"))).toEqual([
+      "/api/v1/me/conversations/new1/files/i1/content",
+    ]);
   });
 
   it("sends nothing on a discussion nobody handed a message for", async () => {
