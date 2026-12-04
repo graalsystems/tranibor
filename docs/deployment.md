@@ -397,7 +397,11 @@ budgets sit far above one call's worst case.
 
 **Price sheets.** `tranibor-litellm.models[].modelInfo` is rendered as written, with one change: a price
 `toYaml` would write as `1e-08`, which LiteLLM's YAML 1.1 reader takes for a string, is written `1.0e-08`,
-so every price of a sheet, `tiered_pricing` included, is a float.
+so every price of a sheet, `tiered_pricing` included, is a float. A model routed to an alias at
+another gateway names the provider's model behind it in `modelInfo.provider_model`
+(`anthropic/claude-sonnet-5-5`): the catalogue's sync reads it and the console shows that model, with the
+alias beside it. It is the platform's own key, read by nothing else; LiteLLM's `base_model` is not used
+for it because it also changes how LiteLLM prices a call.
 
 
 ### Self-hosted web search ([ADR 0195](adr/0195-the-core-ships-the-generic-deployment-an-operators-repository-keeps-its-values.md))
@@ -2004,7 +2008,9 @@ bundled plugin becomes installable, and an `offline` directory built from your o
 
 **Default plugins.** Once started, the API installs each `defaultPlugins` entry in every organisation,
 in the background (a slow registry never holds the readiness probe), and in each organisation created
-later, at its creation:
+later, in the background too, right after `POST /orgs` has answered (the new organisation is listed at
+once, its plugins arrive within minutes; a replica stopped meanwhile leaves the rest to the next
+start-up's pass):
 
 - it is idempotent: an organisation that has the plugin, at any version, is left alone; running it
   again changes nothing. Moving to a newer version stays an administrator's gesture (an upgrade);

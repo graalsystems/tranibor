@@ -1,15 +1,17 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import OrgConnectorsPage from "@/app/connectors/installed/page";
+import { InstalledConnectorView } from "@/components/connectors/installed-connector";
 import { Connectors } from "@/components/connectors";
 import { inSlotOrder, nextSlot } from "@/components/secret-field";
 import type { ConnectorDto, ConnectorType, OrgConnector } from "@/lib/types";
+import { oneFrom } from "./installed-connector-kit";
 import { pageOf } from "./page";
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/connectors/installed",
   useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme" }) }));
 
@@ -19,6 +21,7 @@ const WHEN = new Date(Date.now() - 3 * 86_400_000).toISOString();
 const { api } = vi.hoisted(() => ({
   api: {
     orgConnectors: vi.fn(),
+    orgConnector: vi.fn(),
     createOrgConnector: vi.fn(),
     updateOrgConnector: vi.fn(),
     setOrgConnectorSecret: vi.fn(),
@@ -71,6 +74,7 @@ function wrap(ui: React.ReactNode) {
 beforeEach(() => {
   vi.clearAllMocks();
   api.orgConnectors.mockResolvedValue(pageOf([declared]));
+  api.orgConnector.mockImplementation(oneFrom(api.orgConnectors));
   api.connectorTypes.mockResolvedValue([sharepoint, jira]);
   api.projects.mockResolvedValue({ items: [], meta: { has_more: false } });
   api.createOrgConnector.mockResolvedValue(declared);
@@ -119,11 +123,11 @@ describe("admin connectors: a pooled field takes another key (S39-30c)", () => {
   it("lists the keys in slot order, adds one in the first free slot and types it once", async () => {
     api.orgConnectors.mockResolvedValue(pageOf([search]));
     api.connectorTypes.mockResolvedValue([brave, sharepoint]);
-    wrap(<OrgConnectorsPage />);
+    wrap(<InstalledConnectorView org="acme" name="search" />);
     const panel = await screen.findByTestId("secrets-search");
     const fields = within(panel).getAllByTestId(/^secret-state-/).map((n) => n.getAttribute("data-testid"));
     expect(fields).toEqual(["secret-state-api_key", "secret-state-api_key.3"]);
-    fireEvent.click(within(panel).getByRole("button", { name: "Add a key to api key" }));
+    fireEvent.click(await within(panel).findByRole("button", { name: "Add a key to api key" }));
     const slot = within(panel).getByTestId("secret-api_key.2");
     expect(within(slot).getByTestId("secret-state-api_key.2")).toHaveTextContent("not set");
     fireEvent.click(within(slot).getByRole("button", { name: "Set" }));
@@ -134,7 +138,7 @@ describe("admin connectors: a pooled field takes another key (S39-30c)", () => {
   });
 
   it("offers no second key where the type holds one", async () => {
-    wrap(<OrgConnectorsPage />);
+    wrap(<InstalledConnectorView org="acme" name="globex-sharepoint" />);
     const panel = await screen.findByTestId("secrets-globex-sharepoint");
     expect(within(panel).queryByRole("button", { name: /Add a key/ })).toBeNull();
   });

@@ -1,12 +1,12 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import OrgConnectorsPage from "@/app/connectors/installed/page";
+import { showConnector, showNewConnector } from "./installed-connector-kit";
 import type { ConnectorType, McpGatewayState, OrgConnector } from "@/lib/types";
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/connectors/installed",
   useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme" }) }));
 
@@ -39,6 +39,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
     api: {
       ...real.api,
       orgConnectors: vi.fn().mockResolvedValue({ items: [through], meta: { has_more: false, next_cursor: null } }),
+      orgConnector: vi.fn(async () => through),
       projects: vi
         .fn()
         .mockResolvedValue({ items: [], meta: { has_more: false } }),
@@ -57,21 +58,9 @@ vi.mock("@/lib/api", async (importOriginal) => {
   };
 });
 
-function page() {
-  return render(
-    <QueryClientProvider
-      client={
-        new QueryClient({ defaultOptions: { queries: { retry: false } } })
-      }
-    >
-      <OrgConnectorsPage />
-    </QueryClientProvider>,
-  );
-}
-
 async function chooseGatewayType() {
-  await screen.findByTestId("connector-playwright");
-  fireEvent.change(screen.getByPlaceholderText("entra-acme"), {
+  showNewConnector();
+  fireEvent.change(await screen.findByPlaceholderText("entra-acme"), {
     target: { value: "pw" },
   });
   const select = screen.getByRole("combobox", { name: "Type" });
@@ -81,7 +70,7 @@ async function chooseGatewayType() {
 describe("connectors through the MCP gateway (ADR 0105)", () => {
   it("a gateway connector shows its route and server", async () => {
     state.gateway = null;
-    page();
+    showConnector("playwright");
     const card = await screen.findByTestId("connector-playwright");
     expect(within(card).getByTestId("route-playwright")).toHaveTextContent(
       "via gateway: pw-prod",
@@ -90,7 +79,6 @@ describe("connectors through the MCP gateway (ADR 0105)", () => {
 
   it("declaring a gateway connector without a gateway explains why", async () => {
     state.gateway = null;
-    page();
     await chooseGatewayType();
     expect(
       await screen.findByText(/Set the organisation's MCP gateway first/),
@@ -110,7 +98,6 @@ describe("connectors through the MCP gateway (ADR 0105)", () => {
       timeout_s: 30,
       secret_set: true,
     };
-    page();
     await chooseGatewayType();
     fireEvent.change(await screen.findByLabelText(/^server/), {
       target: { value: "pw-prod" },

@@ -108,3 +108,54 @@ export function outsideCeiling(overview: EgressOverview): { rule: EgressRule; fa
   }
   return out;
 }
+
+/** Ports typed with commas or spaces: the valid ones, sorted once each, and a sentence per refusal. */
+export function parsePorts(text: string): { ports: number[]; problems: string[] } {
+  const ports = new Set<number>();
+  const problems: string[] = [];
+  for (const part of text.split(/[\s,]+/).filter(Boolean)) {
+    const port = /^\d+$/.test(part) ? Number(part) : Number.NaN;
+    if (Number.isInteger(port) && port >= 1 && port <= 65535) ports.add(port);
+    else problems.push(tl("admin.egress.badPort", { raw: part }));
+  }
+  return { ports: [...ports].sort((a, b) => a - b), problems };
+}
+
+const FAMILIES: readonly Family[] = ["api", "workers", "runners"];
+
+/**
+ * What a link to `/admin/egress/new` fills in (OR-1204-16): `host` (several, comma-separated),
+ * `reason`, `used_by` and `ports` (comma-separated). Another page sends a person there when a host is
+ * missing, e.g. a linked account that cannot reach its forge: `?host=api.github.com&reason=…`.
+ */
+export function egressPrefill(params: { get(name: string): string | null }): {
+  hosts: string;
+  reason: string;
+  usedBy: Family[];
+  ports: string;
+  prefilled: boolean;
+} {
+  const split = (value: string | null) => (value ?? "").split(/[\s,]+/).map((v) => v.trim()).filter(Boolean);
+  const hosts = split(params.get("host"));
+  const usedBy = split(params.get("used_by")).filter((f): f is Family => (FAMILIES as string[]).includes(f));
+  const ports = split(params.get("ports"));
+  const reason = (params.get("reason") ?? "").slice(0, 500);
+  return {
+    hosts: hosts.join("\n"),
+    reason,
+    usedBy: usedBy.length > 0 ? FAMILIES.filter((f) => usedBy.includes(f)) : ["api"],
+    ports: ports.length > 0 ? ports.join(", ") : "443",
+    prefilled: hosts.length > 0 || reason !== "",
+  };
+}
+
+/** The link that fills `/admin/egress/new` in: what another page hands a person to open hosts. */
+export function egressNewHref(prefill: { hosts?: string[]; reason?: string; usedBy?: Family[]; ports?: number[] }): string {
+  const query = new URLSearchParams();
+  if (prefill.hosts?.length) query.set("host", prefill.hosts.join(","));
+  if (prefill.reason) query.set("reason", prefill.reason);
+  if (prefill.usedBy?.length) query.set("used_by", prefill.usedBy.join(","));
+  if (prefill.ports?.length) query.set("ports", prefill.ports.join(","));
+  const text = query.toString();
+  return text ? `/admin/egress/new?${text}` : "/admin/egress/new";
+}

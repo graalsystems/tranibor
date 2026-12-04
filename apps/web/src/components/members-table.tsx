@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
 import { Confirmation } from "@/components/confirmed-gesture";
+import { InviteMemberForm } from "@/components/invite-member-form";
 import {
   AdditiveRolesNote,
   PROJECT_ROLES,
@@ -20,7 +21,6 @@ import {
   Empty,
   ErrorNote,
   ReadState,
-  Input,
   Select,
   Table,
   TBody,
@@ -46,22 +46,7 @@ export function MembersTable({ project }: { project?: string }) {
   const label = (role: Role) => t(ROLE_LABEL_KEYS[role]);
   const client = useQueryClient();
   const members = useMemberPages(org, { project });
-  // The project picker of an invitation from the organisation's page: a list, not free text.
-  const projects = useQuery({
-    queryKey: ["projects", org],
-    queryFn: () => api.projects(org),
-    enabled: !project,
-  });
   const roles: readonly Role[] = project ? PROJECT_ROLES : ROLES;
-  const [invite, setInvite] = useState<{
-    email: string;
-    role: Role;
-    project: string;
-  }>({
-    email: "",
-    role: "contributor",
-    project: project ?? "",
-  });
   const [toRemove, setToRemove] = useState<string | null>(null);
   const [newRole, setNewRole] = useState<{ key: string; role: Role } | null>(
     null,
@@ -94,7 +79,6 @@ export function MembersTable({ project }: { project?: string }) {
       ? (person.projects.find((p) => p.slug === project)?.role ?? null)
       : person.orgRole,
   }));
-  const inviteRoles: readonly Role[] = invite.project ? PROJECT_ROLES : ROLES;
 
   return (
     <Card
@@ -106,105 +90,15 @@ export function MembersTable({ project }: { project?: string }) {
     >
       <div className="space-y-4">
         <AdditiveRolesNote />
-        <form
-          className="flex flex-wrap items-end gap-2 text-sm"
-          aria-label={t("partsB.membersTable.inviteForm")}
-          onSubmit={(event) => {
-            event.preventDefault();
-            void act(
-              () =>
-                api.addMember(org, {
-                  email: invite.email,
-                  role: invite.role,
-                  project_slug: invite.project || null,
-                }),
-              invite.project
-                ? t("partsB.membersTable.invitedOn", {
-                    email: invite.email,
-                    role: label(invite.role),
-                    project: invite.project,
-                  })
-                : t("partsB.membersTable.invited", {
-                    email: invite.email,
-                    role: label(invite.role),
-                  }),
-            ).then(() =>
-              setInvite({
-                email: "",
-                role: "contributor",
-                project: project ?? "",
-              }),
-            );
+        <InviteMemberForm
+          org={org}
+          project={project}
+          onInvited={async (_, said) => {
+            setMessage(said);
+            await refresh();
           }}
-        >
-          <label className="flex min-w-0 flex-col gap-1">
-            <span className="text-xs text-ink-muted">
-              {t("partsB.membersTable.email")}
-            </span>
-            <Input
-              value={invite.email}
-              onChange={(event) =>
-                setInvite((i) => ({ ...i, email: event.target.value }))
-              }
-              placeholder="alice@example.org"
-              className="w-auto"
-            />
-          </label>
-          {!project && (
-            <label className="flex min-w-0 flex-col gap-1">
-              <span className="text-xs text-ink-muted">
-                {t("partsB.membersTable.scope")}
-              </span>
-              <Select
-                value={invite.project}
-                onChange={(event) =>
-                  setInvite((i) => ({
-                    ...i,
-                    project: event.target.value,
-                    role:
-                      event.target.value && i.role === "org_admin"
-                        ? "project_owner"
-                        : i.role,
-                  }))
-                }
-                className="w-auto"
-              >
-                <option value="">{t("partsB.membersTable.wholeOrg")}</option>
-                {(projects.data?.items ?? []).map((p) => (
-                  <option key={p.slug} value={p.slug}>
-                    {p.name ?? p.slug}
-                  </option>
-                ))}
-              </Select>
-            </label>
-          )}
-          <label className="flex min-w-0 flex-col gap-1">
-            <span className="text-xs text-ink-muted">
-              {t("partsB.membersTable.role")}
-            </span>
-            <Select
-              value={invite.role}
-              onChange={(event) =>
-                setInvite((i) => ({ ...i, role: event.target.value as Role }))
-              }
-              className="w-auto"
-            >
-              {inviteRoles.map((role) => (
-                <option key={role} value={role}>
-                  {label(role)}
-                </option>
-              ))}
-            </Select>
-          </label>
-          <Button
-            size="sm"
-            tone="primary"
-            type="submit"
-            disabled={!invite.email}
-          >
-            {t("partsB.membersTable.invite")}
-          </Button>
-        </form>
+          onRefused={setMessage}
+        />
         {message && (
           <p className="text-sm" role="status">
             {message}

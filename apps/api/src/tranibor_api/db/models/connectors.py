@@ -63,6 +63,13 @@ class OrgConnector(Base, PkMixin, TimestampMixin):
     outpost_id: Mapped[str | None] = mapped_column(
         ForeignKey("outposts.id", ondelete="RESTRICT"), nullable=True, index=True
     )
+    #: One sentence of what the connector is for, as the organisation's administrator wrote it, or the
+    #: catalogue entry's when it was installed from the MCP catalogue (OR-1204-22). `NULL`: the console
+    #: shows the plugin's or the server's own description, when there is one.
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    #: What the MCP server said of itself at its last discovery (`serverInfo`: `name`, `title`, `version`,
+    #: SEP-973's `description`), kept for its version and its description. `NULL` before a discovery.
+    server_info: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
 
 
 class OrgConnectorProject(Base, PkMixin, TimestampMixin):
