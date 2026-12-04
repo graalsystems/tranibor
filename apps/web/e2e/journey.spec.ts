@@ -132,7 +132,7 @@ test("administration: members have a screen, my tokens are on my account", async
   await expect(page.getByRole("heading", { name: "Organisation" })).toBeVisible();
   await expect(page.getByRole("button", { name: /Create an API token/ })).toHaveCount(0);
   // What belongs to the person is in the menu under their name.
-  await page.getByRole("button", { name: /^Account of / }).click();
+  await page.getByRole("complementary", { name: "Sidebar" }).getByRole("button", { name: /^Account of / }).click();
   await page.getByRole("link", { name: "My access tokens" }).click();
   await expect(page).toHaveURL(/\/account#tokens$/);
   await expect(page.getByRole("button", { name: /Create an API token/ })).toBeVisible();
