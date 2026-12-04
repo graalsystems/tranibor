@@ -79,11 +79,15 @@ export function WaitingBadge({ org }: { org: string }) {
       trigger={
         <button
           type="button"
-          aria-label={label}
           className="inline-flex min-h-7 items-center gap-1.5 rounded px-2 text-xs text-ink hover:bg-surface-muted pointer-coarse:min-h-11"
         >
           <ClipboardCheck aria-hidden className="size-4" strokeWidth={1.75} />
-          <span className="inline-flex min-w-5 items-center justify-center rounded-pill bg-accent px-1.5 font-mono text-[11px] tabular-nums text-accent-ink">
+          {/* The name is the content (no aria-label to disagree with the visible count: axe's label-content-name-mismatch). */}
+          <span className="sr-only">{label}</span>
+          <span
+            aria-hidden
+            className="inline-flex min-w-5 items-center justify-center rounded-pill bg-accent px-1.5 font-mono text-[11px] tabular-nums text-accent-ink"
+          >
             {list.count}
           </span>
         </button>
