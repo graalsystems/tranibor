@@ -1,7 +1,10 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { EffortGauge } from "@/components/effort-gauge";
 import { EFFORTS } from "@/lib/effort";
+import { LOCALE_KEY } from "@/lib/i18n";
+
+afterEach(() => window.localStorage.removeItem(LOCALE_KEY));
 
 describe("the effort gauge (S91-21)", () => {
   it.each(EFFORTS.map((level, filled) => [level, filled] as const))("%s fills %i of four bars and says the word", (level, filled) => {
@@ -16,5 +19,11 @@ describe("the effort gauge (S91-21)", () => {
     render(<EffortGauge effort="max" testId="g" />);
     expect(screen.getByTestId("g-bars")).toHaveAttribute("aria-hidden", "true");
     expect(screen.getByTestId("g")).toHaveTextContent("Max");
+  });
+
+  it("says the level in the reader's language (S63-90)", () => {
+    window.localStorage.setItem(LOCALE_KEY, "fr");
+    render(<EffortGauge effort="high" testId="g" />);
+    expect(screen.getByTestId("g")).toHaveTextContent("Élevé"); // lang: fr-ok
   });
 });

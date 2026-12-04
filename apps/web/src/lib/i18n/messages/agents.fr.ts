@@ -1441,4 +1441,7 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.memorySearch.search": "Rechercher", // lang: fr-ok
   "agents.memorySearch.open": "Ouvrir cette mémoire : relire ce que les agents ont proposé, l'exporter", // lang: fr-ok
   "agents.memorySearch.reading": "la mémoire de l'agent", // lang: fr-ok
+  "agents.model.alias": "alias « {alias} »", // lang: fr-ok
+  "agents.model.route": "Résolu par {route}", // lang: fr-ok
+  "agents.model.unversioned": "La passerelle ne nomme pas le modèle du fournisseur derrière cet alias : son opérateur l'indique dans le model_info.provider_model du déploiement.", // lang: fr-ok
 };

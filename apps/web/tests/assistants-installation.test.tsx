@@ -303,7 +303,7 @@ describe("one installation, for its owners", () => {
     expect(made.getByText("tranibor-standard")).toBeInTheDocument();
     expect(made.getByText("At most $3 per answer")).toBeInTheDocument();
     expect(made.getByRole("link", { name: "investment-assistant 1.0.0" })).toHaveAttribute("href", "/library/plugins");
-    expect(made.getByRole("link", { name: "news-feed" })).toHaveAttribute("href", "/connectors/installed?connector=news-feed");
+    expect(made.getByRole("link", { name: "news-feed" })).toHaveAttribute("href", "/connectors/installed/news-feed");
     expect(made.getByText("per user month usd")).toBeInTheDocument();
     expect(made.getByText("$20")).toBeInTheDocument();
     expect(made.getByText("block")).toBeInTheDocument();
@@ -561,7 +561,7 @@ describe("one installation, for its owners", () => {
     const admin = wrap(<InstallationDetail slug="invest" />);
     const card = await screen.findByRole("region", { name: "Operations of news" });
     expect(within(card).getByText(/the organisation's rule for the connector news-feed/)).toBeInTheDocument();
-    expect(within(card).getByRole("link", { name: "Open news-feed" })).toHaveAttribute("href", "/connectors/installed?connector=news-feed");
+    expect(within(card).getByRole("link", { name: "Open news-feed" })).toHaveAttribute("href", "/connectors/installed/news-feed");
     // Only the operations the source uses, not every tool of the connector.
     expect(within(card).getByText("search_news")).toBeInTheDocument();
     expect(within(card).queryByText("delete_feed")).not.toBeInTheDocument();

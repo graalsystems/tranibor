@@ -5115,6 +5115,14 @@ stories:
     size: S
     depends_on: [S63-71, S63-72, S63-86]
     notes: "Proven live on dev 2026-12-03: Ask was offered no knowledge_search and no web_search, and on prod a bound need's tools were not offered in discussions while its tasks used them (#2671). Ask 0.2.2 declares knowledge reach person; a bound need reaches its selected_projects connector from the installation's discussions (ADR 0133 amendment); searched_by_ask is honest; readiness notes name the web and the operations a discussion is not offered."
+  - id: S63-90
+    title: "feat(web): start a new discussion from Ask, and a light sidebar"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: M
+    depends_on: [S63-55, S63-70]
+    notes: "Ask was far from the chats people compare it to (claude.ai, Onyx): no way to start a discussion from the Ask screen, every row a bordered card with three buttons. New discussion at the top of the list and Ctrl/Cmd+Shift+O; the Ask home is a start screen (greeting, one box, ideas) that opens a new discussion, uploads the files given there and hands the first message over in memory; rows are a title and an age with their actions in a menu."
   - id: S64-00
     title: "docs(adr): ADRs 0141 and 0142, the S64 plan, the backlog stories"
     stream: S64

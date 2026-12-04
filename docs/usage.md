@@ -22,6 +22,21 @@ documentation. *Copy for support* puts the product, versions, edition and revisi
 as plain text, ready for a support request. The revision reads *not recorded* on an image built
 without one.
 
+### Finding anything, and asking (the search box)
+
+The field at the top of every page (**Search or ask…**), **Ctrl+K** (**Cmd+K** on a Mac) or **/** outside a
+text field open the search: a large box over the page, which does not move under it. Typing finds, grouped
+by kind, the console's pages (and the administration's, for an organisation administrator) and what the
+organisation holds that you may open: projects, work items, agents, assistants, workflows, skills, knowledge
+bases, connectors and MCP servers, and members for those who read the members list. Each kind follows the
+rule of its own list: the search never shows what the list would not (ADR 0266). The match is on names,
+keys and titles; a document's content is what **Ask** and the knowledge search answer.
+
+**↑** and **↓** move, **Enter** opens the result, **Esc** closes. The first line, *Ask the assistant: "…"*,
+opens a new discussion about the page you are on with your words as its first question (**Ctrl+Enter**
+from anywhere in the list, **Enter** when nothing is found); the question travels in the request, never in
+the address. Through the API: `GET /api/v1/orgs/{org}/search?q=invoice&limit=5`.
+
 ## 2. Create a project
 
 Three ways, same result: the web wizard (`/projects/new`), the CLI, or the API.
@@ -102,7 +117,13 @@ needs a change, the modal shows it (a snippet to copy, and a prefilled issue whe
 configures one): Tranibor cannot apply it. `/admin/egress` (**Administration → Network**) is the
 organisation's network in one page (S44-04): what its agents may reach (the ceiling's `network`
 section), the hosts Tranibor calls (rules, requests, the deployment's ceiling, what the platform must
-still open) and, for an `org_admin`, the outbound proxy and the network activity. The API: `allow_egress` on the add endpoints, `409 egress_required`, `/orgs/{org}/egress`.
+still open) and, for an `org_admin`, the outbound proxy and the network activity. The hosts are a searchable, paged list
+(OR-1204-16): **Add a host** opens `/admin/egress/new`, where an administrator opens one host or several at once
+(anyone else sends a request); a row opens the rule's page, where an allowed host's ports, families and reason
+change in place and the host is revoked; ticked hosts are revoked together after a confirmation. A link may fill
+the creation page in: `/admin/egress/new?host=api.github.com,uploads.github.com&reason=…&used_by=api&ports=443`
+(only `host` is usual; `used_by` defaults to the API, `ports` to 443). The API: `allow_egress` on the add endpoints,
+`409 egress_required`, `/orgs/{org}/egress`, `PATCH /orgs/{org}/egress/rules/{id}` (`egress.rule.update`).
 The list is one half of the organisation's network policy; the other half is its **bounds**, the
 `network` section of its policy ceiling (see *The ceiling's `network` section* below, [ADR 0070](adr/0070-network-access-is-bounded-and-enforced-per-run.md)):
 a host the ceiling denies, or that lies outside its allowed set, is refused before any opening is
@@ -2123,7 +2144,13 @@ a spend back leaves the line `unmeasured`).
   the Tools / Vision badges, and the Tiers card says what `platform/<tier>` resolves to. That is the
   upstream model **as the gateway is configured** (LiteLLM `/model/info`) at the last sync, dated on the
   Gateway card; it carries a dated version only if the gateway declares dated names. It is not proof of
-  the version the provider actually served for a run.
+  the version the provider actually served for a run. When the upstream model is itself an alias at
+  another gateway (`anthropic/tranibor-claude-sonnet` behind `platform/standard`), the operator names the
+  provider's model in the deployment's `model_info.provider_model` (`anthropic/claude-sonnet-5-5`); the
+  sync keeps it as `provider_model` and the agent's page says the model as
+  "*[mark] Claude Sonnet 5.5 (alias standard)*", the whole route in its tooltip. Without it, the page
+  names the family the alias spells ("Claude Sonnet") and says the version is not stated. Facts change
+  only at a **Sync**: after a gateway change, sync the catalogue.
 - **Modes**: `open` (the default; everything the gateway lists is usable, the catalogue only
   restricts what it has an entry for) and `curated` (only enabled entries are usable; a model
   discovered later arrives disabled). Switching to `curated` shows first the agents and project
@@ -2461,9 +2488,13 @@ a group's base is never served to a run, so it is not listed), and **New knowled
 served to this project's runs only (there is no scope to choose), owned by the project: its owners
 (and organisation administrators) curate it; the base opens inside the project,
 where you upload documents or add a source. **From the organisation**: **Knowledge** (`/knowledge`) is
-the registry of every base, filterable by scope (organisation-wide, project, group), with who uses
-each one; its creation form is where a base is shared with several projects (picked from a list) or
-with groups. A base's page opens on a **status banner** that says whether the base can be used now:
+the registry of every base, a table (ADR 0265): searchable by name, slug, project, group or author,
+filterable by scope (organisation-wide, project, group), sortable, 25 rows a page, with who uses each
+one, how it is served, its documents, its state, when and by whom it was created and when it last
+changed; a click on a row opens the base. Tick bases to **Sync now** (every source of each), **Archive**
+(confirmed first) or **Restore** them; a base you may not edit or archive leaves the gesture disabled,
+and a refusal of the server is named per base. **Create** opens `/knowledge/new`, the page where a
+base is shared with several projects (picked from a list) or with groups; creating opens the new base. A base's page opens on a **status banner** that says whether the base can be used now:
 *Ready* (green), *Converting: N of M documents ready* or *Syncing …* (blue, with a progress bar; the
 page follows the work), *Needs attention* (red: a document failed to convert or a source failed to
 sync — what is ready is still served), *Empty* (what to do next) or *Archived*. Under it, **Who uses it**
@@ -2727,7 +2758,10 @@ document and section it comes from. The platform keeps only principles whose cit
 the base (the others are listed as dropped), writes `SKILL.md` with each principle's sources and
 `references/sources.md` with every document's sha256, and publishes the skill
 `<base>-principles` as a new version **`pending_review`**, whatever its risk tier: no agent carries
-it until an administrator approves it on the skill's page.
+it until an administrator approves it on the skill's page. The agent ships in the plugin `authoring`
+(installed by default by the chart's `plugins.defaultPlugins`): an organisation without it gets no
+error page, the estimate says so (Start disabled) and `POST …/distill` answers 409
+`distill_no_distiller`, both asking an administrator to install `authoring` (Library, Plugins).
 
 A base is read **in passes**. **Distil** first shows an estimate, with no model call: characters and
 tokens, documents, parts, model calls, the model and its price (`GET …/distill/estimate`; "not priced"
@@ -3657,7 +3691,7 @@ tranibor runs tail <run-id>        # live ACP log over SSE
 
 ### Linked accounts
 
-A member links their own accounts on code forges (ADR 0161): **My account**, **Linked accounts**, **Link**
+A member links their own accounts on code forges (ADR 0161): **My account**, **Linked forge accounts**, **Link**
 next to a forge their organisation configured. The browser signs in at the forge (OAuth 2.0, authorization
 code with PKCE, a scope that only reads the user: `read:user` on GitHub and Forgejo, `read_user` on GitLab)
 and comes back with the account recorded as **Verified**: the forge's numeric user id, its login and its
@@ -3672,11 +3706,19 @@ meta}`, ordered by forge then instance, and the member's page shows **More** whe
 `GET /orgs/{org}/members/{user_id}/tracker-identities` stays an array, one row at most (a member has one GitHub
 link).
 
-An administrator still declares a member's account on **Administration**, **Members**
-(`POST /orgs/{org}/members/{user_id}/linked-accounts`) by its **login** alone (ADR 0245): the account is looked
-up on github.com, or on the forge and instance named under **Another instance** (GitLab, Forgejo, GitHub
+An administrator still declares a member's account on the member's page (**Administration**, **Members**, the
+member's row; `POST /orgs/{org}/members/{user_id}/linked-accounts`) by its **login** alone (ADR 0245): the account
+is looked up on github.com, or on the forge and instance named under **Another instance** (GitLab, Forgejo, GitHub
 Enterprise), and the platform records the numeric id the forge's public profile answers, read without a token
-under the organisation's egress allowlist (the forge's API host must be open there; an unknown login is refused).
+under the organisation's egress allowlist (an unknown login is refused). The forge's API host (`api.github.com`
+for github.com, the instance itself otherwise) must be open there: when it is not, the API answers the governed
+"add"'s 409 `egress_required` and the console opens the network panel, where an administrator opens the host and
+the declaration goes on (`allow_egress`), and anyone else sees who decides and files a request (OR-1204-17).
+What a link does today, said on the card: a `/tranibor pause|resume|stop` comment from a linked **github.com**
+account runs with the member's rights; links on GitHub Enterprise Server, GitLab and Forgejo are recorded and shown,
+and nothing acts on them yet. A forge that hides its profiles from anonymous readers (GitHub Enterprise Server in
+private mode, a GitLab that requires signing in) cannot be declared by login; the member links it from **My
+account** through the forge's own sign-in.
 The API still accepts `external_id` for an instance that hides its users from anonymous readers. It is shown as
 **Declared**, not verified, until the member links it themself. One forge account belongs to one member of an organisation, whichever way it was
 linked. Today a declared github.com link is honoured for the signed comments above like a verified one (it
@@ -3688,7 +3730,17 @@ member's github.com link.
 
 `GET /orgs/{org}/members` answers `{items, meta}` (ADR 0206): one row per membership, ordered by e-mail so one
 person's rows are neighbours, `?project=<slug>` for that project's, `?q=` for a part of the e-mail, `?limit=` (1 to 200, 50
-by default) and `?cursor=`. What a project reader may see is filtered in the query, so a page is full. **Members** reads 50
+by default) and `?cursor=`. What a project reader may see is filtered in the query, so a page is full. Each row also
+names the person (`display_name`, `given_name`, `family_name`, the identity provider's claims at the last sign-in) and,
+for a caller who manages the members only, `last_login_at` and `active` (signed in at least once; `null` for anyone
+else, as on a profile, ADR 0162).
+
+**Administration**, **Members** (OR-1204-14) is a read-only table (ADR 0265): ID, last name, first name, e-mail,
+organisation role, last sign-in and status (**Active**, or **Invited** for a person who never signed in), with search,
+sortable columns and pages. It reads every page of the API before drawing the table, so a person whose memberships
+straddle two pages is one row. A row opens the member's page, which holds what the list no longer does: the
+organisation role (changed once confirmed), the removal from the organisation, the projects, the groups, the status and
+the linked forge accounts. **Invite a member** opens `/admin/members/new`. A project's **Members** page still reads 50
 at a time and shows **More**; the person pickers (group, knowledge access, reassigning a request) search on the server and
 show its first 200 matches.
 

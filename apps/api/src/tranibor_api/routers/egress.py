@@ -30,6 +30,7 @@ from ..schemas.egress import (
     EgressRequestCreate,
     EgressRule,
     EgressRuleCreate,
+    EgressRuleUpdate,
 )
 from ..services import egress as service
 from ..services.egress import Target
@@ -233,6 +234,48 @@ async def revoke_org_egress_rule(org: str, rule_id: RuleId, session: Db, princip
         ports=row.ports,
         origin=row.origin,
         reason=row.reason,
+    )
+    return service.rule_dto(row)
+
+
+@router.patch(
+    "/orgs/{org}/egress/rules/{rule_id}", response_model=EgressRule, operation_id="updateOrgEgressRule"
+)
+async def update_org_egress_rule(
+    org: str, rule_id: RuleId, body: EgressRuleUpdate, session: Db, principal: Me
+) -> EgressRule:
+    """Change an allowed host's ports, families or reason (OR-1204-16): the administrator alone. Before,
+    widening a host meant revoking it and opening it again, and the console offered neither."""
+    _decide(principal, org)
+    organisation = await organisation_by_slug(session, org)
+    row = await _rule(session, organisation, rule_id)
+    if row.status != "allowed":
+        raise conflict(f"the rule is {row.status}: only an allowed rule is changed")
+    before = {"ports": list(row.ports or []), "used_by": list(row.used_by or []), "reason": row.reason}
+    if body.used_by is not None:
+        service.refuse_runners_for_the_gateway(organisation, row.host, body.used_by)
+        row.used_by = [f for f in FAMILIES if f in body.used_by]
+    if body.ports is not None:
+        row.ports = sorted(set(body.ports))
+    if body.reason is not None:
+        row.reason = body.reason
+    after = {"ports": list(row.ports or []), "used_by": list(row.used_by or []), "reason": row.reason}
+    if after == before:
+        return service.rule_dto(row)
+    row.decided_by = principal.email
+    row.decided_at = utcnow()
+    await session.flush()
+    await record(
+        session,
+        principal,
+        "egress.rule.update",
+        org_id=row.org_id,
+        target_type="egress_rule",
+        target_id=row.id,
+        host=row.host,
+        before=before,
+        after=after,
+        origin=row.origin,
     )
     return service.rule_dto(row)
 
