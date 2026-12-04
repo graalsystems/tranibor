@@ -169,7 +169,7 @@ describe("a skill under a console page's slug opens on the list (S55-18)", () =>
       render(wrap(<SkillsPage />));
     });
     expect(await screen.findByRole("heading", { name: "library" })).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByLabelText("SKILL.md")).toHaveTextContent("How to shelve a book."));
+    await waitFor(() => expect(screen.getByTestId("skill-preview")).toHaveTextContent("How to shelve a book."));
     expect(screen.getByRole("link", { name: "writer@1" })).toBeInTheDocument();
     expect(api.skill).toHaveBeenCalledWith("acme", "library");
     expect(screen.queryByTestId("installed-skills")).toBeNull();
