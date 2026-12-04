@@ -96,7 +96,10 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // (about 376 kB: each sentence now sits under its key, and the key is written again where it is used) ships
 // with every page; the French one (about 413 kB) is a chunk of its own, fetched only by a person reading in
 // French (`loadCatalogue`), but this total counts every chunk served. Main measured about 2800 kB (S63-63); with it, 3613.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 3650);
+// 2026-12-04 (S63-91): 3650 -> 3725 kB. Main at bcfc729c4 already measures 3688 kB (its last runs skipped `web`, so
+// nobody saw it cross the line); the readable discussion (the effort chip, the message actions row, the waiting
+// bar's sentences, the source list and the markdown's code blocks) adds 23 kB: 3711 kB, no new dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 3725);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {
