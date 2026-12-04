@@ -22,6 +22,21 @@ documentation. *Copy for support* puts the product, versions, edition and revisi
 as plain text, ready for a support request. The revision reads *not recorded* on an image built
 without one.
 
+### Finding anything, and asking (the search box)
+
+The field at the top of every page (**Search or ask…**), **Ctrl+K** (**Cmd+K** on a Mac) or **/** outside a
+text field open the search: a large box over the page, which does not move under it. Typing finds, grouped
+by kind, the console's pages (and the administration's, for an organisation administrator) and what the
+organisation holds that you may open: projects, work items, agents, assistants, workflows, skills, knowledge
+bases, connectors and MCP servers, and members for those who read the members list. Each kind follows the
+rule of its own list: the search never shows what the list would not (ADR 0266). The match is on names,
+keys and titles; a document's content is what **Ask** and the knowledge search answer.
+
+**↑** and **↓** move, **Enter** opens the result, **Esc** closes. The first line, *Ask the assistant: "…"*,
+opens a new discussion about the page you are on with your words as its first question (**Ctrl+Enter**
+from anywhere in the list, **Enter** when nothing is found); the question travels in the request, never in
+the address. Through the API: `GET /api/v1/orgs/{org}/search?q=invoice&limit=5`.
+
 ## 2. Create a project
 
 Three ways, same result: the web wizard (`/projects/new`), the CLI, or the API.
@@ -102,7 +117,13 @@ needs a change, the modal shows it (a snippet to copy, and a prefilled issue whe
 configures one): Tranibor cannot apply it. `/admin/egress` (**Administration → Network**) is the
 organisation's network in one page (S44-04): what its agents may reach (the ceiling's `network`
 section), the hosts Tranibor calls (rules, requests, the deployment's ceiling, what the platform must
-still open) and, for an `org_admin`, the outbound proxy and the network activity. The API: `allow_egress` on the add endpoints, `409 egress_required`, `/orgs/{org}/egress`.
+still open) and, for an `org_admin`, the outbound proxy and the network activity. The hosts are a searchable, paged list
+(OR-1204-16): **Add a host** opens `/admin/egress/new`, where an administrator opens one host or several at once
+(anyone else sends a request); a row opens the rule's page, where an allowed host's ports, families and reason
+change in place and the host is revoked; ticked hosts are revoked together after a confirmation. A link may fill
+the creation page in: `/admin/egress/new?host=api.github.com,uploads.github.com&reason=…&used_by=api&ports=443`
+(only `host` is usual; `used_by` defaults to the API, `ports` to 443). The API: `allow_egress` on the add endpoints,
+`409 egress_required`, `/orgs/{org}/egress`, `PATCH /orgs/{org}/egress/rules/{id}` (`egress.rule.update`).
 The list is one half of the organisation's network policy; the other half is its **bounds**, the
 `network` section of its policy ceiling (see *The ceiling's `network` section* below, [ADR 0070](adr/0070-network-access-is-bounded-and-enforced-per-run.md)):
 a host the ceiling denies, or that lies outside its allowed set, is refused before any opening is
@@ -1607,10 +1628,23 @@ update to architect@3`, `Forked from developer@2`). `GET …/agents/{slug}` list
 message, `restored_from` and `pinned_by`, the projects you may see that pin it. The console's Definition
 and History tabs use these.
 
-In the console, an agent's page has the tabs **Overview, Definition, History, Runs, Access**:
+In the console, an agent's page has the tabs **Overview, Definition, History, Forks, Lifecycle, Runs,
+Access, Guardrails**:
+
+- **Overview** says what the current version is made of; the model section carries the version's
+  **reasoning effort** (a gauge, *Auto* when the version sets none, and *Change it* opening the editor),
+  and says when the catalogue reports that the model does not reason. Below it, **Search its memory**
+  asks a memory the version binds (its own or the shared memory of a project you pick, a named one, or
+  an organisation memory) with the same search a run recalls from, and opens that memory's page.
+- **Guardrails** (`?tab=guardrails&project=…`) says, for one project, the permission rules in words, the
+  content checks and the limits this version runs under, each with the level that wrote it
+  (organisation, project, agent) and a lock where the organisation forbids a change, with **Try a call**;
+  then where each level changes: the organisation's policy ceiling, the project's guardrails and
+  network, the version's definition, the organisation's egress allowlist. The Access tab links to it.
 
 - **Definition** shows **one version, read-only**, in folded groups that each say their value in a
-  line: *About* (name, description, tags, with **Edit details**), *Instructions*, *Model and runtime*,
+  line: *About* (name, description, tags, with **Edit details**), *Instructions*, *Model and runtime*
+  (with the reasoning effort),
   *Capabilities* (skills, tools, knowledge, memory), *Limits and budget*, *Eval suite*; a field the
   console does not know is shown as JSON, never dropped. A bar on top says which version it is
   (**Current**: what a run loads unless a project pins another), its message, author and date, and
@@ -1643,9 +1677,12 @@ curl "$API/orgs/acme/agents?tag=madr&tag=design"   # only the agents carrying bo
 ```
 
 In the console, the registry shows each agent's tags and a row of tag chips (several can be selected; the
-selection is in the address: `/agents?tag=madr`). On an agent's page the tags sit under the title, and
-**Edit details** (Overview tab) changes the name, the description and the tags; the builder asks for tags
-when you create an agent.
+selection is in the address: `/agents?tag=madr`). On an agent's page the description and the tags sit
+once, in the top block under the title, and **Edit details** there changes the name, the description and
+the tags; the builder asks for tags when you create an agent. The same block names each fact of the agent
+(*Kind*, *Scope*, *Status*, *Lifecycle*, *Release*, *Testing*), whose tooltip says where it comes from and
+which opens the place where it changes (the Scope card, the Lifecycle tab), and carries the gestures at
+its top right: *Fork*, *Suspend* or *Reactivate*, *Revoke…*, *Stop the agent…*, *Delete…*.
 
 *Why not a clone of Microsoft's Agent Builder or Copilot Studio?* We took what fits and left the rest.
 Kept: a short first step in which the author says what the agent is for, one form for the details with
@@ -1702,7 +1739,20 @@ executable file, an outbound URL, a credential-like string, an MCP reference) �
 (prompt-injection phrases, hidden or bidirectional Unicode, encoded blobs, `curl … | sh`) whose
 findings name their file and line, and a licence check (a missing or non-open licence is flagged,
 not refused). A **high-risk version waits for a second person**: until an administrator who did not
-import it approves it, no agent may pin it and no run receives it.
+import it approves it, no agent may pin it and no run receives it. An outbound URL is a URL something
+may fetch: an XML namespace (`xmlns="http://…"`, outside prose) and, in an XML file (`.xml`, `.rels`,
+`.svg`…), a URI of a namespace authority (`schemas.openxmlformats.org`, `schemas.microsoft.com`,
+`purl.org`, `www.w3.org`…) that no `href`, `src`, `Target` or `schemaLocation` carries are names,
+not reported: an Office template is not dozens of outbound calls. Findings are recorded when a
+version is published; a version published before this rule keeps the findings it was reviewed with.
+
+A skill's page shows its version in two views. **Preview**, the default, reads it for a person: the
+`SKILL.md` frontmatter as a header (name, description, other keys), what the skill holds grouped by
+kind (`PowerPoint template · 33 files under skeleton/ppt`, with its slide layouts, masters, themes and
+media counted; scripts, references, data, images, fonts), a folded tree of every file with each
+folder's count, and the instructions rendered as markdown. **Raw** shows the tree and each file as
+stored. The gate's findings read one line per kind with its count, a repeated kind folded with each
+distinct detail (an outbound URL's host) and where it was found.
 
 In the API image, a **second scanner** reads every version a person publishes
 ([ADR 0095](adr/0095-skillspector-behind-the-skill-gate-offline.md)): NVIDIA SkillSpector, offline
@@ -2092,7 +2142,13 @@ a spend back leaves the line `unmeasured`).
   the Tools / Vision badges, and the Tiers card says what `platform/<tier>` resolves to. That is the
   upstream model **as the gateway is configured** (LiteLLM `/model/info`) at the last sync, dated on the
   Gateway card; it carries a dated version only if the gateway declares dated names. It is not proof of
-  the version the provider actually served for a run.
+  the version the provider actually served for a run. When the upstream model is itself an alias at
+  another gateway (`anthropic/tranibor-claude-sonnet` behind `platform/standard`), the operator names the
+  provider's model in the deployment's `model_info.provider_model` (`anthropic/claude-sonnet-5-5`); the
+  sync keeps it as `provider_model` and the agent's page says the model as
+  "*[mark] Claude Sonnet 5.5 (alias standard)*", the whole route in its tooltip. Without it, the page
+  names the family the alias spells ("Claude Sonnet") and says the version is not stated. Facts change
+  only at a **Sync**: after a gateway change, sync the catalogue.
 - **Modes**: `open` (the default; everything the gateway lists is usable, the catalogue only
   restricts what it has an entry for) and `curated` (only enabled entries are usable; a model
   discovered later arrives disabled). Switching to `curated` shows first the agents and project
@@ -2430,9 +2486,13 @@ a group's base is never served to a run, so it is not listed), and **New knowled
 served to this project's runs only (there is no scope to choose), owned by the project: its owners
 (and organisation administrators) curate it; the base opens inside the project,
 where you upload documents or add a source. **From the organisation**: **Knowledge** (`/knowledge`) is
-the registry of every base, filterable by scope (organisation-wide, project, group), with who uses
-each one; its creation form is where a base is shared with several projects (picked from a list) or
-with groups. A base's page opens on a **status banner** that says whether the base can be used now:
+the registry of every base, a table (ADR 0265): searchable by name, slug, project, group or author,
+filterable by scope (organisation-wide, project, group), sortable, 25 rows a page, with who uses each
+one, how it is served, its documents, its state, when and by whom it was created and when it last
+changed; a click on a row opens the base. Tick bases to **Sync now** (every source of each), **Archive**
+(confirmed first) or **Restore** them; a base you may not edit or archive leaves the gesture disabled,
+and a refusal of the server is named per base. **Create** opens `/knowledge/new`, the page where a
+base is shared with several projects (picked from a list) or with groups; creating opens the new base. A base's page opens on a **status banner** that says whether the base can be used now:
 *Ready* (green), *Converting: N of M documents ready* or *Syncing …* (blue, with a progress bar; the
 page follows the work), *Needs attention* (red: a document failed to convert or a source failed to
 sync — what is ready is still served), *Empty* (what to do next) or *Archived*. Under it, **Who uses it**
@@ -2696,7 +2756,10 @@ document and section it comes from. The platform keeps only principles whose cit
 the base (the others are listed as dropped), writes `SKILL.md` with each principle's sources and
 `references/sources.md` with every document's sha256, and publishes the skill
 `<base>-principles` as a new version **`pending_review`**, whatever its risk tier: no agent carries
-it until an administrator approves it on the skill's page.
+it until an administrator approves it on the skill's page. The agent ships in the plugin `authoring`
+(installed by default by the chart's `plugins.defaultPlugins`): an organisation without it gets no
+error page, the estimate says so (Start disabled) and `POST …/distill` answers 409
+`distill_no_distiller`, both asking an administrator to install `authoring` (Library, Plugins).
 
 A base is read **in passes**. **Distil** first shows an estimate, with no model call: characters and
 tokens, documents, parts, model calls, the model and its price (`GET …/distill/estimate`; "not priced"
@@ -3626,7 +3689,7 @@ tranibor runs tail <run-id>        # live ACP log over SSE
 
 ### Linked accounts
 
-A member links their own accounts on code forges (ADR 0161): **My account**, **Linked accounts**, **Link**
+A member links their own accounts on code forges (ADR 0161): **My account**, **Linked forge accounts**, **Link**
 next to a forge their organisation configured. The browser signs in at the forge (OAuth 2.0, authorization
 code with PKCE, a scope that only reads the user: `read:user` on GitHub and Forgejo, `read_user` on GitLab)
 and comes back with the account recorded as **Verified**: the forge's numeric user id, its login and its
@@ -3641,11 +3704,19 @@ meta}`, ordered by forge then instance, and the member's page shows **More** whe
 `GET /orgs/{org}/members/{user_id}/tracker-identities` stays an array, one row at most (a member has one GitHub
 link).
 
-An administrator still declares a member's account on **Administration**, **Members**
-(`POST /orgs/{org}/members/{user_id}/linked-accounts`) by its **login** alone (ADR 0245): the account is looked
-up on github.com, or on the forge and instance named under **Another instance** (GitLab, Forgejo, GitHub
+An administrator still declares a member's account on the member's page (**Administration**, **Members**, the
+member's row; `POST /orgs/{org}/members/{user_id}/linked-accounts`) by its **login** alone (ADR 0245): the account
+is looked up on github.com, or on the forge and instance named under **Another instance** (GitLab, Forgejo, GitHub
 Enterprise), and the platform records the numeric id the forge's public profile answers, read without a token
-under the organisation's egress allowlist (the forge's API host must be open there; an unknown login is refused).
+under the organisation's egress allowlist (an unknown login is refused). The forge's API host (`api.github.com`
+for github.com, the instance itself otherwise) must be open there: when it is not, the API answers the governed
+"add"'s 409 `egress_required` and the console opens the network panel, where an administrator opens the host and
+the declaration goes on (`allow_egress`), and anyone else sees who decides and files a request (OR-1204-17).
+What a link does today, said on the card: a `/tranibor pause|resume|stop` comment from a linked **github.com**
+account runs with the member's rights; links on GitHub Enterprise Server, GitLab and Forgejo are recorded and shown,
+and nothing acts on them yet. A forge that hides its profiles from anonymous readers (GitHub Enterprise Server in
+private mode, a GitLab that requires signing in) cannot be declared by login; the member links it from **My
+account** through the forge's own sign-in.
 The API still accepts `external_id` for an instance that hides its users from anonymous readers. It is shown as
 **Declared**, not verified, until the member links it themself. One forge account belongs to one member of an organisation, whichever way it was
 linked. Today a declared github.com link is honoured for the signed comments above like a verified one (it
@@ -3657,7 +3728,17 @@ member's github.com link.
 
 `GET /orgs/{org}/members` answers `{items, meta}` (ADR 0206): one row per membership, ordered by e-mail so one
 person's rows are neighbours, `?project=<slug>` for that project's, `?q=` for a part of the e-mail, `?limit=` (1 to 200, 50
-by default) and `?cursor=`. What a project reader may see is filtered in the query, so a page is full. **Members** reads 50
+by default) and `?cursor=`. What a project reader may see is filtered in the query, so a page is full. Each row also
+names the person (`display_name`, `given_name`, `family_name`, the identity provider's claims at the last sign-in) and,
+for a caller who manages the members only, `last_login_at` and `active` (signed in at least once; `null` for anyone
+else, as on a profile, ADR 0162).
+
+**Administration**, **Members** (OR-1204-14) is a read-only table (ADR 0265): ID, last name, first name, e-mail,
+organisation role, last sign-in and status (**Active**, or **Invited** for a person who never signed in), with search,
+sortable columns and pages. It reads every page of the API before drawing the table, so a person whose memberships
+straddle two pages is one row. A row opens the member's page, which holds what the list no longer does: the
+organisation role (changed once confirmed), the removal from the organisation, the projects, the groups, the status and
+the linked forge accounts. **Invite a member** opens `/admin/members/new`. A project's **Members** page still reads 50
 at a time and shows **More**; the person pickers (group, knowledge access, reassigning a request) search on the server and
 show its first 200 matches.
 
@@ -4189,17 +4270,40 @@ answer carries a *Connect* link. *Memory, accounts and tasks* (one page per assi
 - *Connected accounts*: connect through the source's own consent page, or revoke;
 - *Tasks*: subscribe to a task on a cron and a time zone, run it now, pause or unsubscribe;
 - *Inbox*: what your tasks delivered;
-- *Sources*: which needs the assistant has, which are optional, and under whose identity they run.
+- *Sources*: which needs the assistant has, which are optional, and under whose identity they run; for each,
+  what it reads, the connector it is bound to (a link to the connector's page), whether your conversations
+  can reach it, and its operations, each marked when the organisation keeps it closed. A need not bound yet
+  says so.
 
-**Owners and administrators.** *Manage installations* (`/assistants/manage`) lists what you own. An
-administrator installs an assistant from an installed plugin: the configuration form is drawn from the
-assistant's `config_schema`, then the audience groups, owner groups and channel. An installation's page
-sets the budgets, binds each need to a connector (the readiness list says what still blocks it and who may
-fix it), binds each knowledge need to knowledge bases of the organisation the owner may read (card *Knowledge
+The list of assistants is a table (search, pages, sort; ADR 0265): a row opens that page, an owner or an
+administrator also gets a *Manage* link to the installation's page, and an administrator a *Create an
+assistant* button. On the assistant's page, those who manage it get *Manage this assistant* in the header and,
+on the *Sources* tab, *Change the sources and operations*, which opens the installation's page at its
+*Sources and operations* card; the others read who changes them.
+
+**Owners and administrators.** *Manage installations* (`/assistants/manage`) lists what you own, as a table
+whose rows open the installation. An administrator creates an assistant on its own page (*Create an
+assistant*, `/assistants/manage/new`), from an installed plugin: the configuration form is drawn from the
+assistant's `config_schema`, then the audience groups, owner groups and channel; an assistant no installed
+plugin ships needs its plugin installed first (the page links to the plugin library), and the console then
+opens the new installation's page to bind its sources. An installation's page sets the budgets, binds each
+need to a connector and switches an optional one off (card *Sources and operations*; the readiness list says
+what still blocks it and who may fix it). Under each bound need, the card lists the operations the need uses
+on that connector with the organisation's rule for each (allowed, on approval, forbidden), and an operation the
+connector does not serve; an administrator changes the rule there, with the connector's own control
+(`updateConnectorOperation`, loosening confirmed), and the card says the rule is the connector's, so it applies
+to every agent and assistant that uses it. An owner who is not an administrator reads the rules. It binds each
+knowledge need to knowledge bases of the organisation the owner may read (card *Knowledge
 from the organisation*; nothing is copied, and a person is answered from a base only when they may read it,
 ADR 0159), decides the knowledge updates the plugin proposes (accept, merge with edits, refuse, with the
 diff), reads the reads journal, exports or erases what the assistant holds about a subject, and lists the
-feedback candidates a thumb down proposed to the agent's owners.
+feedback candidates a thumb down proposed to the agent's owners. Its *Made of* card
+(`GET /orgs/{org}/assistants/{slug}/made-of`) says what the assistant is made of and where each part is
+changed: the agent (a link, its version, the model requested and the one resolved in your personal space, the
+budget of one answer) and the plugin, which change only with a new plugin version; the bound connectors, the
+budgets and the conversation limits, changed on this page; the guardrails, changed in the organisation's
+policy. The model and the guardrails are read where your own conversations run, so they show once you have a
+personal space.
 
 ## Known limits, stated rather than discovered
 

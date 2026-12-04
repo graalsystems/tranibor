@@ -3,6 +3,7 @@
 
 import {
   ChevronDown,
+  ChevronUp,
   KeyRound,
   LogOut,
   MonitorSmartphone,
@@ -18,7 +19,7 @@ import type { MeDto } from "@/lib/types";
 
 /** The name a person is shown under: their name, else their address. */
 export function personName(me: Pick<MeDto, "display_name" | "email">): string {
-  return me.display_name?.trim() || me.email;
+  return me.display_name?.trim() || me.email || "";
 }
 
 /**
@@ -75,9 +76,19 @@ const ITEM =
 export function AccountMenu({
   me,
   onSignOut,
+  placement = "header",
+  organisation,
 }: {
   me: MeDto;
   onSignOut: () => void;
+  /**
+   * `header`: the name in the top bar, the panel below it. `sidebar`: the person's block at the
+   * bottom of the sidebar (avatar, name, organisation; the avatar alone in the rail), the panel above it
+   * (owner review of 2026-12-04: the block at the bottom left did nothing on a click).
+   */
+  placement?: "header" | "sidebar";
+  /** The organisation's name, under the person's in the sidebar's block. */
+  organisation?: string;
 }) {
   const pathname = usePathname();
   const { t } = useMessages();
@@ -114,27 +125,74 @@ export function AccountMenu({
   const name = personName(me);
   return (
     <div ref={root} className="relative">
-      <button
-        ref={button}
-        type="button"
-        aria-expanded={open}
-        aria-controls={panelId}
-        aria-label={t("shell.account.label", { name })}
-        title={me.email}
-        onClick={() => setOpen((value) => !value)}
-        className="inline-flex h-7 items-center gap-1 rounded px-2 text-ink hover:bg-surface-muted aria-expanded:bg-surface-muted pointer-coarse:min-h-11"
-      >
-        <span data-verbatim>{name}</span>
-        <ChevronDown
-          aria-hidden
-          className="size-3.5 text-ink-muted"
-          strokeWidth={1.75}
-        />
-      </button>
+      {placement === "sidebar" ? (
+        <button
+          ref={button}
+          type="button"
+          aria-expanded={open}
+          aria-controls={panelId}
+          aria-label={t("shell.account.label", { name })}
+          title={me.email}
+          onClick={() => setOpen((value) => !value)}
+          data-sidebar-person
+          className="flex w-full items-center gap-2.5 rounded px-1 py-1 text-left hover:bg-surface-muted aria-expanded:bg-surface-muted pointer-coarse:min-h-11 rail:justify-center rail:px-0"
+        >
+          <span
+            aria-hidden
+            className="grid size-7 shrink-0 place-items-center rounded-pill border border-line bg-surface-muted text-xs font-semibold text-ink"
+          >
+            {name.charAt(0).toUpperCase()}
+          </span>
+          <span className="min-w-0 flex-1 leading-tight rail:sr-only">
+            <span
+              data-verbatim
+              className="block truncate text-[13px] font-medium text-ink"
+            >
+              {name}
+            </span>
+            {organisation && (
+              <span
+                data-verbatim
+                className="block truncate text-xs text-ink-muted"
+              >
+                {organisation}
+              </span>
+            )}
+          </span>
+          <ChevronUp
+            aria-hidden
+            className="size-3.5 shrink-0 text-ink-muted rail:hidden"
+            strokeWidth={1.75}
+          />
+        </button>
+      ) : (
+        <button
+          ref={button}
+          type="button"
+          aria-expanded={open}
+          aria-controls={panelId}
+          aria-label={t("shell.account.label", { name })}
+          title={me.email}
+          onClick={() => setOpen((value) => !value)}
+          className="inline-flex h-7 items-center gap-1 rounded px-2 text-ink hover:bg-surface-muted aria-expanded:bg-surface-muted pointer-coarse:min-h-11"
+        >
+          <span data-verbatim>{name}</span>
+          <ChevronDown
+            aria-hidden
+            className="size-3.5 text-ink-muted"
+            strokeWidth={1.75}
+          />
+        </button>
+      )}
       {open && (
         <div
           id={panelId}
-          className="raised absolute right-0 top-full z-30 mt-1 w-64 whitespace-normal rounded-md border border-line p-1.5 text-left"
+          className={cn(
+            "raised absolute z-30 w-64 whitespace-normal rounded-md border border-line p-1.5 text-left",
+            placement === "sidebar"
+              ? "bottom-full left-0 mb-1"
+              : "right-0 top-full mt-1",
+          )}
         >
           <div className="border-b border-line px-2 pb-2 pt-1">
             <p

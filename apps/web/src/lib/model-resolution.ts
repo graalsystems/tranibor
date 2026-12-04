@@ -28,8 +28,12 @@ export interface ResolvedModel {
   modelName: string;
   /** What the organisation calls it; the gateway name when it never renamed it. */
   displayName: string;
-  /** The model behind the alias, as the gateway says (`anthropic/claude-sonnet-5`). */
+  /** The model behind the alias, as the gateway says (`anthropic/claude-sonnet-5`); it may itself be an alias at another gateway. */
   upstream: string | null;
+  /** The provider's model behind it all when the gateway's operator names it (`anthropic/claude-sonnet-5-5`, OR-1204-03). */
+  providerModel: string | null;
+  /** Who makes the model: the provider of `providerModel`, else the gateway's provider. */
+  vendor: string | null;
   /** The provider as the gateway states it (`openai`, `anthropic`…); `null` when it did not. */
   provider: string | null;
   /** `true` / `false` only when the gateway said so. */
@@ -44,12 +48,16 @@ function resolveName(catalogue: ModelCatalogue | undefined, name: string, size: 
   const facts = entry?.gateway ?? null;
   const upstream = facts?.upstream_model?.trim() || null;
   const provider = facts?.provider?.trim() || (upstream?.includes("/") ? upstream.split("/", 1)[0]! : null);
+  const providerModel = facts?.provider_model?.trim() || null;
+  const vendor = (providerModel?.includes("/") ? providerModel.split("/", 1)[0]! : null) || provider || null;
   return {
     size,
     profile,
     modelName: name,
     displayName: entry?.display_name || name,
     upstream,
+    providerModel,
+    vendor,
     provider: provider || null,
     reasoning: typeof facts?.supports_reasoning === "boolean" ? facts.supports_reasoning : null,
     known: entry != null,

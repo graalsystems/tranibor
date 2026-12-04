@@ -204,7 +204,7 @@ describe("the catalogue page", () => {
       availability: "selected_projects",
     });
     expect(discover).toHaveBeenCalledWith("acme", "gh");
-    expect(push.mock.calls[0]![0]).toMatch(/^\/connectors\/installed\?name=gh&discovery=/);
+    expect(push.mock.calls[0]![0]).toMatch(/^\/connectors\/installed\/gh\?discovery=/);
   });
 
   it("an entry with no credential posts none, and a refusal stays in the drawer", async () => {
@@ -218,7 +218,7 @@ describe("the catalogue page", () => {
     fireEvent.click(within(drawer).getByRole("button", { name: "Install" }));
     expect(await within(drawer).findByText(/already exists/)).toBeInTheDocument();
     expect(install).toHaveBeenCalledWith("acme", "exa", { name: "exa", secret_refs: {}, availability: "selected_projects" });
-    expect(push).not.toHaveBeenCalledWith(expect.stringContaining("name=exa"));
+    expect(push).not.toHaveBeenCalledWith(expect.stringContaining("/exa"));
   });
 
   it("Escape closes the drawer", async () => {

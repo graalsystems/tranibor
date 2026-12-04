@@ -2,12 +2,11 @@
 
 /**
  * Where a person reads one connector (owner review of 2026-10-28: "every source that uses a connector
- * says which, with a link"). An organisation connector is a card of Administration → Installed
- * connectors, marked and scrolled to by `?connector=`; a project connector is a card of the project's
- * Connections settings.
+ * says which, with a link"). An organisation connector has its own page under Connectors → Installed
+ * (OR-1204-22); a project connector is a card of the project's Connections settings.
  */
 export function orgConnectorHref(name: string): string {
-  return `/connectors/installed?connector=${encodeURIComponent(name)}`;
+  return `/connectors/installed/${encodeURIComponent(name)}`;
 }
 
 export function projectConnectionsHref(slug: string): string {

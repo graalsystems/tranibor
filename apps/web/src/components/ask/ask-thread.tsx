@@ -15,10 +15,12 @@ import { useFocusTicket } from "./use-focus-ticket";
 import { PrepareAnswer } from "./prepare-answer";
 import { DecisionInline } from "./decision-inline";
 import { ConnectCards, withoutLinks } from "./connect-card";
+import { AnswerDetails } from "./answer-details";
 import { CopyButton, EditButton, Feedback, RetryButton } from "./message-actions";
 import { ReachLine, SourceList } from "./source-list";
 import { StepList } from "./step-list";
 import { useAutoScroll } from "./use-auto-scroll";
+import { useFirstMessage } from "./use-first-message";
 import { isHeld, useTurn } from "./use-turn";
 
 /** The accounts an answer says it could not use: the steps that failed for it, then any link in its text. */
@@ -86,6 +88,7 @@ function Answer({
       <div className="flex flex-wrap items-center gap-1">
         <CopyButton text={message.content} />
         {retry && <RetryButton onRetry={retry} />}
+        <AnswerDetails usage={message.usage} />
       </div>
       <Feedback conversation={conversation} response={message.response} />
     </div>
@@ -143,6 +146,12 @@ export function AskThread({
   // The end of the thread stays in view while it grows, unless the person scrolled up to read.
   const end = useRef<HTMLDivElement>(null);
   const { follow: pin } = useAutoScroll(end, `${shown.length}|${turn.pending ?? ""}|${turn.text.length}|${turn.steps.map((s) => s.state).join()}|${turn.sources.length}`);
+
+  // The first message written on the Ask home (S63-90), handed over in memory: sent once, as if typed here.
+  useFirstMessage(id, idle && !!conversation, (first) => {
+    pin();
+    void turn.send(first.text, first.files.length ? { files: first.files } : undefined);
+  });
 
   function prepare(key: string) {
     pin();

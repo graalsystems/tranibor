@@ -332,13 +332,21 @@ function BoutonDAction({
     resumed !== null ? t("admin.sectionBlocks.refreshed") : null,
   );
   const aConfirmer = Boolean(action.confirm || params || action.danger);
+  // While the call runs, its button says so and cannot be pressed again (OR-1204-18): creating an
+  // organisation held the page for minutes with nothing on screen, and a second press raced the first.
+  const [enCours, setEnCours] = useState(false);
+  // A refusal is drawn as one, apart from the "done" status: a grey line under the form read as nothing.
+  const [refus, setRefus] = useState<string | null>(null);
 
   useEffect(() => {
     if (resumed !== null) dropPendingAction();
   }, [resumed]);
 
   async function agir() {
+    if (enCours) return;
     setMessage(null);
+    setRefus(null);
+    setEnCours(true);
     if (action.reauth) keepPendingAction(method, path, params ? valeurs : {});
     try {
       await api.sectionCall(method, path, params ? valeurs : undefined);
@@ -353,11 +361,13 @@ function BoutonDAction({
       // is final, and said here.
       if (action.reauth && !(cause instanceof ApiError && cause.status === 401))
         dropPendingAction();
-      setMessage(
+      setRefus(
         cause instanceof Error
           ? cause.message
           : t("admin.policyCeiling.refused"),
       );
+    } finally {
+      setEnCours(false);
     }
   }
 
@@ -368,12 +378,21 @@ function BoutonDAction({
           size="sm"
           tone={action.danger ? "danger" : "default"}
           onClick={() => (aConfirmer ? setOuvert(true) : void agir())}
+          disabled={enCours}
+          aria-busy={enCours || undefined}
         >
-          {action.label}
+          {enCours
+            ? t("admin.sectionBlocks.working", { label: action.label })
+            : action.label}
         </Button>
         {message && (
           <span className="text-xs" role="status">
             {message}
+          </span>
+        )}
+        {refus && (
+          <span className="text-xs text-danger" role="alert">
+            {refus}
           </span>
         )}
       </span>
@@ -404,15 +423,23 @@ function BoutonDAction({
           size="sm"
           tone={action.danger ? "danger" : "primary"}
           onClick={() => void agir()}
-          disabled={params ? missingFields(params, valeurs).length > 0 : false}
+          disabled={
+            enCours ||
+            (params ? missingFields(params, valeurs).length > 0 : false)
+          }
+          aria-busy={enCours || undefined}
         >
-          {t("admin.sectionBlocks.confirm", { label: action.label })}
+          {enCours
+            ? t("admin.sectionBlocks.working", { label: action.label })
+            : t("admin.sectionBlocks.confirm", { label: action.label })}
         </Button>
         <Button
           size="sm"
+          disabled={enCours}
           onClick={() => {
             setOuvert(false);
             setMessage(null);
+            setRefus(null);
           }}
         >
           {t("admin.openTokens.cancel")}
@@ -423,6 +450,7 @@ function BoutonDAction({
           {message}
         </p>
       )}
+      {refus && <ErrorNote>{refus}</ErrorNote>}
     </div>
   );
 }

@@ -12,6 +12,7 @@ from ..schemas.assistant_catalogue import (
     AssistantKnowledgeNeed,
     AssistantMemorySpace,
     AssistantNeed,
+    AssistantNeedOperation,
     AssistantTaskDecl,
     PluginAssistant,
 )
@@ -23,16 +24,26 @@ def _mappings(value: Any) -> list[dict[str, Any]]:
 
 
 def needs_of(document: dict[str, Any]) -> list[AssistantNeed]:
-    return [
-        AssistantNeed(
-            need=str(t["need"]),
-            identity=t.get("identity") or "service",
-            access=str(t.get("access") or "read"),
-            required=bool(t.get("required", False)),
+    """The needs as the manifest declares them: what each reads, and the operations it uses with the need's
+    access (an installation tells, need by need, whether each is served: `assistant_sources`)."""
+    found: list[AssistantNeed] = []
+    for t in _mappings(document.get("tools")):
+        if not t.get("need"):
+            continue
+        access = str(t.get("access") or "read")
+        declared = t.get("operations")
+        operations: list[Any] = declared if isinstance(declared, list) else []
+        found.append(
+            AssistantNeed(
+                need=str(t["need"]),
+                identity=t.get("identity") or "service",
+                access=access,
+                required=bool(t.get("required", False)),
+                description=str(t["description"]) if t.get("description") else None,
+                operations=[AssistantNeedOperation(name=str(o), access=access) for o in operations],
+            )
         )
-        for t in _mappings(document.get("tools"))
-        if t.get("need")
-    ]
+    return found
 
 
 def knowledge_needs_of(document: dict[str, Any]) -> list[AssistantKnowledgeNeed]:
