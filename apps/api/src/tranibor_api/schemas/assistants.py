@@ -182,6 +182,8 @@ class AssistantReadinessItem(Dto):
         "need_unbound",
         "need_not_served",
         "identity_unsupported",
+        "need_closed",
+        "need_unreachable",
         "launch_unbound",
         "launch_workflow_missing",
         "launch_inputs_mismatch",
@@ -199,6 +201,10 @@ class AssistantReadinessItem(Dto):
 class AssistantReadiness(Dto):
     status: Status
     items: list[AssistantReadinessItem]
+    #: What leaves some conversations without a need's tools but does not hold the installation back
+    #: (S63-89): a `selected_projects` connector an audience member's space cannot reach, an optional
+    #: need's closed operations. Never changes `status`.
+    warnings: list[AssistantReadinessItem] = Field(default_factory=list)
 
 
 class MyAssistant(Dto):
