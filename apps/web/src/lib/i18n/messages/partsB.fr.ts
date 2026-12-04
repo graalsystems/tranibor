@@ -23,7 +23,7 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.memberProfile.forbidden":
     "Lire le profil d'un membre nécessite d'être membre de {org}.", // lang: fr-ok
   "partsB.memberProfile.readWhat": "le profil", // lang: fr-ok
-  "partsB.memberProfile.linkedAccounts": "Comptes liés", // lang: fr-ok
+  "partsB.memberProfile.linkedAccounts": "Comptes de forge liés", // lang: fr-ok
   "partsB.memberProfile.linkFromBefore": "Vous liez vos comptes depuis", // lang: fr-ok
   "partsB.memberProfile.linkFromLink": "Mon compte", // lang: fr-ok
   "partsB.memberProfile.active": "Actif", // lang: fr-ok
@@ -107,6 +107,27 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.membersTable.cancel": "Annuler", // lang: fr-ok
   "partsB.membersTable.remove": "Retirer", // lang: fr-ok
   "partsB.membersTable.more": "Plus", // lang: fr-ok
+  "partsB.membersList.col.id": "ID", // lang: fr-ok
+  "partsB.membersList.col.familyName": "Nom", // lang: fr-ok
+  "partsB.membersList.col.givenName": "Prénom", // lang: fr-ok
+  "partsB.membersList.col.email": "E-mail", // lang: fr-ok
+  "partsB.membersList.col.role": "Rôle", // lang: fr-ok
+  "partsB.membersList.col.lastLogin": "Dernière connexion", // lang: fr-ok
+  "partsB.membersList.col.active": "Statut", // lang: fr-ok
+  "partsB.membersList.active": "Actif", // lang: fr-ok
+  "partsB.membersList.invited": "Invité", // lang: fr-ok
+  "partsB.membersList.invitedTitle": "Ne s'est jamais connecté : l'invitation n'a pas encore servi", // lang: fr-ok
+  "partsB.membersList.never": "Jamais", // lang: fr-ok
+  "partsB.membersList.projectsOnly": "Projets seulement ({n})", // lang: fr-ok
+  "partsB.membersList.search": "Rechercher par nom, e-mail ou ID", // lang: fr-ok
+  "partsB.membersList.invite": "Inviter un membre", // lang: fr-ok
+  "partsB.memberInvite.title": "Inviter un membre", // lang: fr-ok
+  "partsB.memberInvite.intro": "Donnez à une personne un rôle sur toute l'organisation ou sur l'un de ses projets. Elle rejoint l'organisation en se connectant avec cette adresse e-mail ; jusqu'à sa première connexion, la liste des membres l'affiche comme Invitée.", // lang: fr-ok
+  "partsB.memberInvite.forbidden": "Inviter des membres de {org} est réservé à ses administrateurs.", // lang: fr-ok
+  "partsB.memberInvite.back": "Retour aux membres", // lang: fr-ok
+  "partsB.memberProfile.remove": "Retirer de l'organisation", // lang: fr-ok
+  "partsB.memberProfile.removeQuestion": "Retirer {email} de {org} ? Son rôle dans l'organisation disparaît ; ses rôles de projet restent jusqu'à ce qu'ils soient retirés projet par projet.", // lang: fr-ok
+  "partsB.memberProfile.removeSelfQuestion": "Vous retirer de {org} ? Vous perdez immédiatement votre rôle dans l'organisation.", // lang: fr-ok
   "partsB.markdownView.source": "Source {n}", // lang: fr-ok
   "partsB.modelCatalogue.noHardBudget":
     "Les budgets ne sont appliqués que par Tranibor : cette passerelle ne peut pas plafonner une clé.", // lang: fr-ok
@@ -216,6 +237,11 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.modelCatalogue.tools": "Outils", // lang: fr-ok
   "partsB.modelCatalogue.vision": "Vision", // lang: fr-ok
   "partsB.modelCatalogue.byHand": "ajouté à la main", // lang: fr-ok
+  "partsB.modelCatalogue.provider": "Fournisseur", // lang: fr-ok
+  "partsB.modelCatalogue.providerOf": "Fournisseur de {model}", // lang: fr-ok
+  "partsB.modelCatalogue.orgGateway": "passerelle de l'organisation", // lang: fr-ok
+  "partsB.modelCatalogue.nowRunsThrough": "{model} passe désormais par {provider}", // lang: fr-ok
+  "partsB.modelCatalogue.backOnGateway": "{model} de retour sur la passerelle de l'organisation", // lang: fr-ok
   "partsB.modelCatalogue.inputPrice": "Prix d'entrée de {model}", // lang: fr-ok
   "partsB.modelCatalogue.outputPrice": "Prix de sortie de {model}", // lang: fr-ok
   "partsB.modelCatalogue.in": "entrée", // lang: fr-ok

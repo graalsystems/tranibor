@@ -2,9 +2,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import OrgConnectorsPage from "@/app/admin/connectors/page";
+import NewConnectorPage from "@/app/connectors/installed/new/page";
+import { InstalledConnectorView } from "@/components/connectors/installed-connector";
 import { api, ApiError } from "@/lib/api";
 import type { ConnectorType, OrgConnector, Outpost } from "@/lib/types";
+import { oneFrom } from "./installed-connector-kit";
 import { pageOf } from "./page";
 
 /**
@@ -13,7 +15,11 @@ import { pageOf } from "./page";
  * announces one), a timeout within its bounds, and no URL or secret field. The declaration's refusals,
  * and discovery's, are shown as the API gives them.
  */
-vi.mock("next/navigation", () => ({ usePathname: () => "/admin/connectors", useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/connectors/installed",
+  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme" }) }));
 
 const { outpostType, atTheFloor, outpost } = vi.hoisted(() => ({
@@ -68,6 +74,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
     api: {
       ...real.api,
       orgConnectors: vi.fn(),
+      orgConnector: vi.fn(),
       projects: vi.fn().mockResolvedValue({ items: [], meta: { has_more: false } }),
       connectors: vi.fn().mockResolvedValue([]),
       connectorTypes: vi.fn(),
@@ -89,24 +96,32 @@ const OUTPOSTS = [
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(api.orgConnectors).mockResolvedValue(pageOf([atTheFloor]));
+  vi.mocked(api.orgConnector).mockImplementation(oneFrom(api.orgConnectors));
   vi.mocked(api.connectorTypes).mockResolvedValue([outpostType]);
   vi.mocked(api.outposts).mockResolvedValue({ items: OUTPOSTS, enabled: true, door_signing_key: true });
   vi.mocked(api.createOrgConnector).mockResolvedValue(atTheFloor);
 });
 
-function page() {
+function wrap(ui: React.ReactNode) {
   return render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <OrgConnectorsPage />
-    </QueryClientProvider>,
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>,
   );
+}
+
+/** The page that declares a connector. */
+function page() {
+  return wrap(<NewConnectorPage />);
+}
+
+/** The connector's own page. */
+function connectorPage() {
+  return wrap(<InstalledConnectorView org="acme" name="tracker-onsite" />);
 }
 
 /** The declaration form, the type chosen: what an administrator sees. */
 async function declaring() {
   page();
-  await screen.findByTestId("connector-tracker-onsite");
-  const form = screen.getByRole("button", { name: "Declare" }).closest("form")!;
+  const form = (await screen.findByRole("button", { name: "Declare" })).closest("form")!;
   fireEvent.change(within(form).getByPlaceholderText("entra-acme"), { target: { value: "tracker-plant" } });
   fireEvent.change(within(form).getByRole("combobox", { name: "Type" }), { target: { value: "mcp/mcp-outpost" } });
   await within(form).findByTestId("outpost-connector-fields");
@@ -242,7 +257,7 @@ describe("declaring a connector at an outpost", () => {
 describe("discovering a connector at an outpost", () => {
   async function discover(problem: ConstructorParameters<typeof ApiError>[1], status = 409) {
     vi.mocked(api.discoverConnectorOperations).mockRejectedValue(new ApiError(status, problem));
-    page();
+    connectorPage();
     const card = await screen.findByTestId("connector-tracker-onsite");
     expect(within(card).getByTestId("route-tracker-onsite")).toHaveTextContent("at outpost: factory-floor/tracker");
     fireEvent.click(within(card).getByRole("button", { name: "Discover" }));
@@ -301,9 +316,9 @@ describe("editing a connector at an outpost", () => {
     vi.mocked(api.updateOrgConnector).mockRejectedValue(
       new ApiError(409, { title: "Conflict", detail: "the outpost `cold-store` is paused", code: "outpost_paused", outpost: "cold-store", endpoint: "sensors" }),
     );
-    page();
+    connectorPage();
     const card = await screen.findByTestId("connector-tracker-onsite");
-    fireEvent.click(within(card).getByRole("button", { name: "Edit settings" }));
+    fireEvent.click(await within(card).findByRole("button", { name: "Edit settings" }));
     const fields = await within(card).findByTestId("outpost-connector-fields");
     const choice = within(fields).getByRole("combobox", { name: "Outpost" });
     expect(choice).toHaveValue("factory-floor");
@@ -317,9 +332,9 @@ describe("editing a connector at an outpost", () => {
 
   it("keeps a configuration that names an outpost or an alias the organisation no longer offers, and says so", async () => {
     vi.mocked(api.orgConnectors).mockResolvedValue(pageOf([{ ...atTheFloor, config: { outpost: "gone", endpoint: "tracker" } } as OrgConnector]));
-    page();
+    connectorPage();
     const card = await screen.findByTestId("connector-tracker-onsite");
-    fireEvent.click(within(card).getByRole("button", { name: "Edit settings" }));
+    fireEvent.click(await within(card).findByRole("button", { name: "Edit settings" }));
     const fields = await within(card).findByTestId("outpost-connector-fields");
     const choice = within(fields).getByRole("combobox", { name: "Outpost" });
     expect(choice).toHaveValue("gone");
@@ -331,8 +346,7 @@ describe("before any outpost", () => {
   it("leads to Outposts instead of a field to type a name in", async () => {
     vi.mocked(api.outposts).mockResolvedValue({ items: [], enabled: true, door_signing_key: true });
     page();
-    await screen.findByTestId("connector-tracker-onsite");
-    const form = screen.getByRole("button", { name: "Declare" }).closest("form")!;
+    const form = (await screen.findByRole("button", { name: "Declare" })).closest("form")!;
     fireEvent.change(within(form).getByRole("combobox", { name: "Type" }), { target: { value: "mcp/mcp-outpost" } });
     expect(await within(form).findByText("No outpost yet")).toBeInTheDocument();
     expect(within(form).getByRole("link", { name: "Create one in Outposts" })).toHaveAttribute("href", "/admin/outposts");
@@ -341,8 +355,7 @@ describe("before any outpost", () => {
   it("says why when the deployment keeps outposts switched off", async () => {
     vi.mocked(api.outposts).mockRejectedValue(new ApiError(409, { title: "Conflict", detail: "outposts are switched off on this deployment", code: "outposts_disabled" }));
     page();
-    await screen.findByTestId("connector-tracker-onsite");
-    const form = screen.getByRole("button", { name: "Declare" }).closest("form")!;
+    const form = (await screen.findByRole("button", { name: "Declare" })).closest("form")!;
     fireEvent.change(within(form).getByRole("combobox", { name: "Type" }), { target: { value: "mcp/mcp-outpost" } });
     expect(await within(form).findByTestId("outposts-deployment-refusal")).toHaveTextContent("Outposts are switched off on this deployment");
   });

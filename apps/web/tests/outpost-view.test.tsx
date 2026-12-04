@@ -6,6 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import OutpostPage from "@/app/admin/outposts/[slug]/page";
 import { api, ApiError } from "@/lib/api";
 import { shortDate } from "@/lib/format";
+import { OUTPOST_CHART, OUTPOST_IMAGE } from "@/lib/outpost-install";
+import { SOURCE_REPOSITORY } from "@/lib/publishing";
+import { POLICY_FILE } from "@/lib/outposts";
 import type { Outpost, OutpostCallRecord, OutpostEnrolment, OutpostEnrolmentCreated, OutpostInstance, OutpostList } from "@/lib/types";
 
 const push = vi.hoisted(() => vi.fn());
@@ -30,6 +33,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       createOutpostEnrolment: vi.fn(),
       approveOutpostInstance: vi.fn(),
       revokeOutpostInstance: vi.fn(),
+      edition: vi.fn(),
     },
   };
 });
@@ -153,6 +157,7 @@ function given(
     calls?: OutpostCallRecord[];
     tokens?: OutpostEnrolment[];
     deployment?: Pick<OutpostList, "enabled" | "door_signing_key">;
+    version?: string;
   } = {},
 ) {
   vi.mocked(api.outposts).mockResolvedValue({ items: [], enabled: true, door_signing_key: true, ...state.deployment });
@@ -160,6 +165,7 @@ function given(
   vi.mocked(api.outpost).mockResolvedValue(state.outpost ?? outpost());
   vi.mocked(api.outpostInstances).mockResolvedValue({ items: state.instances ?? [instance(), approved()] });
   vi.mocked(api.outpostCalls).mockResolvedValue(page(state.calls ?? []));
+  vi.mocked(api.edition).mockResolvedValue({ version: state.version ?? "0.30.4" } as Awaited<ReturnType<typeof api.edition>>);
 }
 
 const pendingBlock = async () => within(await screen.findByTestId(`pending-instance-${PENDING}`));
@@ -426,7 +432,72 @@ describe("revoking and deleting an outpost", () => {
   });
 });
 
+describe("installing the daemon (OR-1204-19)", () => {
+  it("a new outpost says what to download, with its door, its keys and the platform's release filled in", async () => {
+    given({ outpost: outpost({ instances: { pending: 0, active: 0, revoked: 0 } }), instances: [] });
+    await view();
+    const card = within(await screen.findByTestId("outpost-install"));
+    expect(card.getByText(/What to download and run in your network/).closest("details")).toHaveAttribute("open");
+    const artefacts = card.getByTestId("outpost-install-artefacts");
+    await waitFor(() => expect(artefacts).toHaveTextContent(`${OUTPOST_IMAGE}:0.30.4`));
+    expect(artefacts).toHaveTextContent(OUTPOST_CHART);
+    expect(artefacts).toHaveTextContent("version 0.30.4, the platform's");
+    expect(card.getByText(/no standalone binary or package to download/)).toBeInTheDocument();
+    const values = card.getByTestId("outpost-install-values").textContent!;
+    expect(values).toContain("  control_plane: https://outposts.example.com");
+    expect(values).toContain(`  door_keys: ["${KEYS[0]}", "${KEYS[1]}"]`);
+    expect(values).toContain("  existingSecret: factory-floor-enrolment");
+    expect(card.getByTestId("outpost-install-helm-command")).toHaveTextContent(
+      `helm install factory-floor ${OUTPOST_CHART} --version 0.30.4`,
+    );
+    expect(card.getByTestId("outpost-install-policy").textContent!.startsWith(`# ${POLICY_FILE}\n`)).toBe(true);
+    expect(card.getByTestId("outpost-install-docker-command")).toHaveTextContent(
+      `${OUTPOST_IMAGE}:0.30.4 run`,
+    );
+    expect(card.getByTestId("outpost-install-guide")).toHaveAttribute(
+      "href",
+      `${SOURCE_REPOSITORY}/blob/v0.30.4/docs/outpost-operator.md`,
+    );
+  });
+
+  it("folds away once an instance enrolled, and names no release a build that is not one", async () => {
+    given({ version: "0.31.0.dev0" });
+    await view();
+    const card = within(await screen.findByTestId("outpost-install"));
+    expect(card.getByText(/for another instance/).closest("details")).not.toHaveAttribute("open");
+    await waitFor(() =>
+      expect(card.getByTestId("outpost-install-artefacts")).toHaveTextContent("this platform is not a published release"),
+    );
+    expect(card.getByTestId("outpost-install-artefacts")).toHaveTextContent("tranibor-outpost:<version>");
+  });
+
+  it("a revoked outpost offers no installation", async () => {
+    given({ outpost: outpost({ status: "revoked" }) });
+    await view();
+    await screen.findByTestId("outpost-revoked");
+    expect(screen.queryByTestId("outpost-install")).toBeNull();
+  });
+});
+
 describe("enrolling an instance (ADR 0147 §4, ADR 0148 §13)", () => {
+  it("hands the token to the chart's secret and to a Docker enrolment, filled in", async () => {
+    given({ instances: [] });
+    const created = issued();
+    vi.mocked(api.createOutpostEnrolment).mockResolvedValue(created);
+    await view();
+    const card = within(await screen.findByTestId("outpost-enrol"));
+    await waitFor(() => expect(api.edition).toHaveBeenCalled());
+    fireEvent.click(card.getByRole("button", { name: "Create an enrolment token" }));
+    const shown = within(await card.findByTestId("outpost-enrolment"));
+    expect(shown.getByTestId("outpost-enrol-helm").textContent).toBe(
+      `kubectl -n outposts create secret generic factory-floor-enrolment --from-literal=token=${created.token}\n` +
+        "kubectl -n outposts logs -l app.kubernetes.io/instance=factory-floor -c enrol --tail=20",
+    );
+    expect(shown.getByTestId("outpost-enrol-docker").textContent).toMatch(
+      new RegExp(`tranibor-outpost:0\\.30\\.4 enrol --token ${created.token}$`),
+    );
+  });
+
   it("creates a token and shows, once, the token, its expiry, the door's origin, the keys to pin and the policy file's lines", async () => {
     given({ instances: [] });
     const created = issued();

@@ -150,11 +150,26 @@ export function egressApi(method: string, route: string, body: unknown): unknown
     rule.decided_at = iso(0);
     return rule;
   }
-  const revoke = /^\/rules\/([^/]+)$/.exec(rest);
-  if (method === "DELETE" && revoke) {
-    const rule = egressRules.find((r) => r.id === revoke[1]);
+  if (method === "POST" && rest === "/rules") {
+    const host = String(payload.host).toLowerCase();
+    if (egressRules.some((r) => r.host === host && ["allowed", "requested"].includes(r.status))) {
+      throw new ApiError(409, { title: "Conflict", detail: `\`${host}\` already has a live rule in acme: revoke or approve it` });
+    }
+    const rule: EgressRule = { id: `eg-${++counter}`, host, ports: (payload.ports as number[]) ?? [443], used_by: (payload.used_by as EgressRule["used_by"]) ?? ["api"], status: "allowed", reason: String(payload.reason ?? ""), origin: String(payload.origin ?? "manual"), requested_by: "augustin@acme.dev", requested_at: iso(0), decided_by: "augustin@acme.dev", decided_at: iso(0) };
+    egressRules.push(rule);
+    return rule;
+  }
+  const one = /^\/rules\/([^/]+)$/.exec(rest);
+  if ((method === "DELETE" || method === "PATCH") && one) {
+    const rule = egressRules.find((r) => r.id === one[1]);
     if (!rule) throw new ApiError(404, { title: "Egress rule not found" });
-    rule.status = "revoked";
+    if (method === "DELETE") {
+      rule.status = "revoked";
+      return rule;
+    }
+    if (payload.ports) rule.ports = [...new Set(payload.ports as number[])].sort((a, b) => a - b);
+    if (payload.used_by) rule.used_by = payload.used_by as EgressRule["used_by"];
+    if (typeof payload.reason === "string") rule.reason = payload.reason;
     return rule;
   }
   return undefined;

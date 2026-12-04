@@ -5,8 +5,9 @@ import { expect, test } from "@playwright/test";
 test("browse, filter, install and land on the connector", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/");
-  await page.getByRole("navigation").getByRole("link", { name: "MCP servers" }).click();
-  await expect(page).toHaveURL(/\/library\/mcp-servers$/);
+  await page.getByRole("navigation").getByRole("link", { name: "Connectors" }).first().click();
+  await page.getByRole("navigation", { name: "Connectors" }).getByRole("link", { name: "MCP servers" }).click();
+  await expect(page).toHaveURL(/\/connectors\/mcp-servers$/);
   await expect(page.getByTestId("catalogue-version")).toContainText(/Library \d{4}\.\d{2}\.\d+/);
 
   // An OAuth server installs for each person's own sign-in (ADR 0261); a local process cannot be installed,
@@ -38,7 +39,7 @@ test("browse, filter, install and land on the connector", async ({ page }) => {
   await expect(modal).toBeHidden();
 
   // It lands on the connector, which exists and offers its discovery.
-  await expect(page).toHaveURL(/\/admin\/connectors\?name=github/);
+  await expect(page).toHaveURL(/\/connectors\/installed\?name=github/);
   await expect(page.getByTestId("installed-from-catalogue")).toContainText("Installed github from the library");
   const card = page.getByTestId("connector-github");
   await expect(card).toBeVisible();
@@ -58,17 +59,35 @@ test("browse, filter, install and land on the connector", async ({ page }) => {
   await expect(github).toContainText("on in billing-api");
 });
 
-test("the old administration path redirects to Catalogue, MCP servers", async ({ page }) => {
+test("the old paths redirect to the Connectors space", async ({ page }) => {
+  await page.goto("/admin/connectors");
+  await expect(page).toHaveURL(/\/connectors\/installed$/);
+  await expect(page.getByRole("navigation", { name: "Connectors" }).getByRole("link", { name: "Installed" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await page.goto("/library/connectors");
+  await expect(page).toHaveURL(/\/connectors\/types$/);
   await page.goto("/admin/connectors/catalogue");
-  await expect(page).toHaveURL(/\/library\/mcp-servers$/);
+  await expect(page).toHaveURL(/\/connectors\/mcp-servers$/);
   await expect(page.getByRole("heading", { name: "MCP servers", level: 1 })).toBeVisible();
 });
 
 test("an old /catalogue/ link lands on the library, its query kept (S55-15)", async ({ page }) => {
   await page.goto("/catalogue/mcp-servers?from=bookmark");
-  await expect(page).toHaveURL(/\/library\/mcp-servers\?from=bookmark$/);
+  await expect(page).toHaveURL(/\/connectors\/mcp-servers\?from=bookmark$/);
   await expect(page.getByRole("heading", { name: "MCP servers", level: 1 })).toBeVisible();
   await page.goto("/skills/catalogue");
   await expect(page).toHaveURL(/\/skills\/library$/);
   await expect(page.getByRole("tab", { name: "Library" }).or(page.getByRole("link", { name: "Library", exact: true }))).toHaveAttribute("aria-current", "page");
+});
+
+test("a custom MCP server is probed, then shown before it is installed", async ({ page }) => {
+  await page.goto("/connectors/mcp-servers");
+  await page.getByRole("button", { name: "Add a custom server" }).click();
+  const drawer = page.getByRole("dialog");
+  await drawer.getByRole("textbox", { name: "The server's address" }).fill("https://mcp.acme.example/mcp");
+  await drawer.getByRole("button", { name: "Check" }).click();
+  await expect(drawer.getByTestId("custom-server-preview")).toBeVisible();
+  await expect(drawer.getByRole("textbox", { name: "Connector name" })).not.toHaveValue("");
 });

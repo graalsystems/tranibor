@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import McpCataloguePage from "@/app/library/mcp-servers/page";
+import McpCataloguePage from "@/app/connectors/mcp-servers/page";
 import { categoriesOf, matchesText, NO_FILTERS, stars, withToggle } from "@/lib/catalogue";
 import { LOCALE_KEY, setLocale } from "@/lib/i18n";
 import { loadCatalogue } from "@/lib/i18n/core";
@@ -19,7 +19,7 @@ const { push, install, discover, enable, disable, overrides } = vi.hoisted(() =>
   overrides: new Map<string, Record<string, unknown>>(),
 }));
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/library/mcp-servers", useRouter: () => ({ push }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/connectors/mcp-servers", useRouter: () => ({ push }) }));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme" }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
@@ -101,7 +101,7 @@ describe("the catalogue page", () => {
     const purpose = await screen.findByRole("complementary", { name: /tools your agents call/ });
     expect(purpose).toHaveTextContent("never hands it to the agent");
     expect(purpose).toHaveTextContent("A workflow does not move its ticket through MCP");
-    expect(within(purpose).getByRole("link", { name: /connector types/ })).toHaveAttribute("href", "/library/connectors");
+    expect(within(purpose).getByRole("link", { name: /connector types/ })).toHaveAttribute("href", "/connectors/types");
   });
 
   it("says the library's version, and that it came from the signed feed when it did (ADR 0263)", async () => {
@@ -204,7 +204,7 @@ describe("the catalogue page", () => {
       availability: "selected_projects",
     });
     expect(discover).toHaveBeenCalledWith("acme", "gh");
-    expect(push.mock.calls[0]![0]).toMatch(/^\/admin\/connectors\?name=gh&discovery=/);
+    expect(push.mock.calls[0]![0]).toMatch(/^\/connectors\/installed\/gh\?discovery=/);
   });
 
   it("an entry with no credential posts none, and a refusal stays in the drawer", async () => {
@@ -218,7 +218,7 @@ describe("the catalogue page", () => {
     fireEvent.click(within(drawer).getByRole("button", { name: "Install" }));
     expect(await within(drawer).findByText(/already exists/)).toBeInTheDocument();
     expect(install).toHaveBeenCalledWith("acme", "exa", { name: "exa", secret_refs: {}, availability: "selected_projects" });
-    expect(push).not.toHaveBeenCalledWith(expect.stringContaining("name=exa"));
+    expect(push).not.toHaveBeenCalledWith(expect.stringContaining("/exa"));
   });
 
   it("Escape closes the drawer", async () => {

@@ -173,7 +173,7 @@ describe("the project settings page (S40-03b)", () => {
     await renderPage("connections");
     const section = await screen.findByTestId("section-connections");
     expect(within(section).getByRole("link", { name: "the connector types" }).getAttribute("href")).toBe(
-      "/library/connectors?project=dev",
+      "/connectors/types?project=dev",
     );
   });
 

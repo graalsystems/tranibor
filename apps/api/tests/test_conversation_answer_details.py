@@ -1,0 +1,115 @@
+# SPDX-License-Identifier: Apache-2.0
+"""What an answer says of its own making (S63-87): a connector's tool is named in its step, and each answer
+carries what its turn cost (model, tokens, tool calls, money, time), read back from the journal."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from typing import Any
+
+import pytest
+from httpx import AsyncClient
+from tranibor_api.services.conversation_steps import connector_titles, label_of
+
+from .kits.conversation_steps import events_of
+from .kits.conversations import ME, _open
+from .test_agent_sessions import ORG, Upstream, _agent, upstream  # noqa: F401
+
+
+@pytest.fixture
+def ledger(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
+    import tranibor_adapters
+    from tranibor_adapters.fakes.mcp import FakeMcpServer
+
+    tools = [
+        {
+            "name": "get_unpaid_invoices",
+            "description": "the unpaid customer invoices",
+            "annotations": {"readOnlyHint": True},
+            "inputSchema": {"type": "object", "properties": {"days": {"type": "integer"}}},
+        }
+    ]
+    server = FakeMcpServer(tools=tools, token="ledger-key")
+    server.answers["get_unpaid_invoices"] = "3 invoices are overdue."
+    monkeypatch.setattr(tranibor_adapters, "FAKE_MCP", server)
+    monkeypatch.setenv("CONNECTOR_TEST_LEDGER_KEY", "ledger-key")
+    yield server
+
+
+async def _conversation(client: AsyncClient, admin: str, upstream: Upstream) -> str:  # noqa: F811
+    body = {"name": "ledger", "type": "mcp", "config": {"url": "https://ledger.test/mcp"},
+            "secret_refs": {"token": "env:CONNECTOR_TEST_LEDGER_KEY"}}  # fmt: skip
+    assert (await client.post(f"{ORG}/connectors", json=body)).status_code == 201
+    assert (await client.post(f"{ORG}/connectors/ledger/discover")).status_code == 200
+    opened = await client.patch(
+        f"{ORG}/connectors/ledger/operations/get_unpaid_invoices", json={"policy": "allowed"}
+    )
+    assert opened.status_code == 200, opened.text
+    await _agent(client, mcp_servers=[{"connector": "ledger", "tools": ["get_unpaid_invoices"]}])
+    conversation = await _open("northwind", admin)
+    upstream.model.call("ledger__get_unpaid_invoices", {"days": 30}).say("Three invoices are overdue.")
+    return conversation
+
+
+async def test_a_connector_tool_is_named_in_its_step_live_and_read_back(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,  # noqa: F811
+    ledger: Any,
+) -> None:
+    conversation = await _conversation(client, admin, upstream)
+    sent = await client.post(
+        f"{ME}/{conversation}/messages", json={"input": "Who is late?", "stream": True, "events": ["steps"]}
+    )
+    assert sent.status_code == 200, sent.text
+    steps = [e[2] for e in events_of(sent.text) if e[1] == "step"]
+    assert [(s["state"], s["label"]) for s in steps] == [
+        ("started", "Reading ledger · get_unpaid_invoices"),
+        ("done", "Read ledger · get_unpaid_invoices"),
+    ]
+    assert all("30" not in s["label"] for s in steps), "the call's arguments are never in its label"
+    read = (await client.get(f"{ME}/{conversation}")).json()
+    answer = next(m for m in read["messages"] if m["role"] == "assistant")
+    assert [s["label"] for s in answer["steps"]] == ["Read ledger · get_unpaid_invoices"]
+
+
+async def test_each_answer_carries_what_its_turn_cost(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,  # noqa: F811
+    ledger: Any,
+) -> None:
+    conversation = await _conversation(client, admin, upstream)
+    said = await client.post(f"{ME}/{conversation}/messages", json={"input": "Who is late?"})
+    assert said.status_code == 200, said.text
+    model = said.json()["model"]
+    assert model, "the answer names the model the conversation called"
+    read = (await client.get(f"{ME}/{conversation}")).json()
+    answer = next(m for m in read["messages"] if m["role"] == "assistant")
+    usage = answer["usage"]
+    assert usage is not None, "the turn's `turn.usage` row reaches the answer"
+    assert usage["model"] == model and usage["tool_calls"] == 1
+    assert usage["cost_usd"] is not None and usage["duration_s"] is not None
+    assert usage["input_tokens"] >= 0 and usage["output_tokens"] >= 0
+    asking = next(m for m in read["messages"] if m["role"] == "user")
+    assert asking["usage"] is None, "a question has no cost of its own"
+
+
+def test_a_need_tool_and_a_connector_tool_are_titled_by_their_two_names() -> None:
+    titles = connector_titles(
+        ["finance__get_unpaid_invoices", "ledger__get_aged_receivables", "knowledge_search"]
+    )
+    assert titles == {
+        "finance__get_unpaid_invoices": "finance · get_unpaid_invoices",
+        "ledger__get_aged_receivables": "ledger · get_aged_receivables",
+    }
+    done = label_of(
+        "finance__get_unpaid_invoices",
+        {"days": 30},
+        "3 invoices",
+        title=titles["finance__get_unpaid_invoices"],
+        family="connector",
+    )
+    assert (done.kind, done.text) == ("read", "Read finance · get_unpaid_invoices")

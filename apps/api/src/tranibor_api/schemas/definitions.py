@@ -230,6 +230,9 @@ class PolicyDto(Dto):
     #: What the organisation's ceiling brings down in this policy (S27-05): the policy that runs is
     #: the clamped one. Empty when it is within the ceiling.
     clamps: list[str] = Field(default_factory=list)
+    #: What the policy writes that decides nothing (a rule a `deny` of the same level covers): said, never
+    #: refused (ADR 0257). Set on a write, empty when read back.
+    warnings: list[str] = Field(default_factory=list)
 
     model_config = ConfigDict(extra="forbid", from_attributes=True, populate_by_name=True)
 
@@ -255,6 +258,9 @@ class PolicyPut(Dto):
 class GatewayModelDto(Dto):
     model_name: str
     litellm_model: str
+    #: The provider's model behind the deployment, when the gateway's operator names it (OR-1204-03):
+    #: `/platform/models` validates the domain's `GatewayModel`, which carries it.
+    provider_model: str = ""
     provider: str = ""
     provider_name: str | None = None
     input_cost_per_1k: float | None = None
@@ -343,6 +349,9 @@ class EffectiveCacheMultipliers(Dto):
 class ModelGatewayFacts(Dto):
     provider: str = ""
     upstream_model: str = ""
+    #: The provider's model behind `upstream_model` when the gateway names it (`model_info.provider_model`);
+    #: empty when it does not, and `upstream_model` may then be an alias at another gateway.
+    provider_model: str = ""
     input_cost_per_1k: float | None = None
     output_cost_per_1k: float | None = None
     input_audio_cost_per_1k: float | None = None
@@ -406,6 +415,9 @@ class ModelCataloguePatch(Dto):
     #: The same: `null` is "no change", `clear_max_usd_per_minute: true` removes it.
     max_usd_per_minute: float | None = Field(default=None, gt=0)
     clear_max_usd_per_minute: bool = False
+    #: A declared provider visible to the organisation; `null` is "no change", `clear_provider_name` clears.
+    provider_name: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9-]{1,39}$")
+    clear_provider_name: bool = False
     notes: str | None = None
 
 

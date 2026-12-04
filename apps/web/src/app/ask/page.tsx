@@ -1,26 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import Link from "next/link";
-import { OrgPageHeader } from "@/components/org-page-header";
-import { buttonClasses } from "@/components/ui";
-import { useMessages } from "@/lib/i18n";
+import { AskStart } from "@/components/ask/ask-start";
 
-/** Ask with no discussion open: the list is on the left, an assistant starts a new one. */
+/** Ask with no discussion open: the start screen, one box to ask in (S63-90). The list is on the left. */
 export default function AskPage() {
-  const { t } = useMessages();
-  return (
-    <div className="space-y-4">
-      <OrgPageHeader
-        title={t("ask.title")}
-        eyebrow={t("ask.discussions")}
-        description={t("ask.pickDiscussion")}
-        actions={
-          <Link href="/assistants" className={buttonClasses("secondary")}>
-            {t("ask.assistants")}
-          </Link>
-        }
-      />
-    </div>
-  );
+  return <AskStart />;
 }

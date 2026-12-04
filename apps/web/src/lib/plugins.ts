@@ -90,7 +90,7 @@ export function serverState(connector: OrgConnector | undefined): { label: strin
 
 /** Where a server is configured: its connector, in the administration's connector page, opened on it. */
 export function configureHref(server: string): string {
-  return `/admin/connectors?connector=${encodeURIComponent(server)}`;
+  return `/connectors/installed/${encodeURIComponent(server)}?settings=open`;
 }
 
 /** The installed plugin of that name, if any. */

@@ -24,13 +24,13 @@ shows where each kind is set, how to tell that it works, and what to do when it 
 - The address of the system, and a credential for it: a token, an App, a service account. Tranibor
   never needs a broad personal token.
 
-## Two levels, three pages
+## Two levels, one Connectors space
 
 | Page | What is there | Who |
 | :-- | :-- | :-- |
 | **Settings › Connections**, in a project | The project's delivery tools: the work tracker, the source code, CI pipelines, the deployment (CD), the agent runtime, the model gateway, memory; and **Notifications** | Project owner |
-| **Admin › Installed connectors** | The organisation's business systems and MCP servers: a directory, a device fleet, a document store, a web search, any MCP server, and which projects may use each | Organisation admin |
-| **Connector types**, in the library | The catalogue: every kind of system Tranibor can connect to, and what each one can do | Everyone |
+| **Connectors › Installed** | The organisation's business systems and MCP servers: a directory, a device fleet, a document store, a web search, any MCP server, and which projects may use each | Organisation admin |
+| **Connectors › Connector types** and **Connectors › MCP servers** | The catalogue: every kind of system Tranibor can connect to, and what each one can do | Everyone |
 
 A project needs only what its workflows use. A workflow that opens pull requests needs a source code
 connector; a release train needs a deployment connector; an HR workflow with no repository needs
@@ -87,16 +87,44 @@ notifies: a question waiting, a release departing, a finding of high severity.
 
 ## Declare an organisation connector
 
-1. Open **Admin › Installed connectors**.
-2. Pick a type in **Add from the library**, or fill in **Declare a connector**: its **Name**, its
-   **Type**, its **Secrets and settings**.
-3. Under **Available to**, choose **Every project** or **Selected projects**.
-4. For each write operation, you may name an **Approver group**: the people who must approve, as a
-   governed action, every write an agent proposes through it. A read needs no approval.
+**Connectors › Installed** is a table of the organisation's connectors, its MCP servers and its business
+systems: **Name**, **Description**, **Kind**, **Version** (the one its server announced at its last
+discovery, else its plugin's), **Tools**, **Sign-in**, **Available to** and **Installed**. The search box
+finds a connector by a word of its name, type, description or version; a column header sorts. Tick rows
+to **Discover tools** of several MCP servers at once, or to **Uninstall** them after a confirmation (a
+plugin's server is removed with its plugin, in **Library › Plugins**). A row opens the connector's own
+page.
+
+1. Open **Connectors › Installed** and choose **Add a connector**.
+2. Pick a type in **Add from the library**, or fill in **Declare a connector**: its **Name**, a one-line
+   **Description**, its **Type**, its **Secrets and settings**. The connector's page opens.
+3. On that page, **About** says what it is for, its **Version**, its **URL**, its **Authentication**
+   (none, a static token, OAuth as a service, OAuth with each person's sign-in, each person's identity
+   by token exchange, through the MCP gateway, at an outpost, or run by the platform for a plugin),
+   **Available to** (**Every project** or **Selected projects**) and when and by whom it was installed.
+   **Edit description** writes the organisation's own sentence; without one, the page shows the
+   plugin's description, or what the server says of itself, and says so.
+4. Under **Tools**, every tool is listed one per line, each with **Allowed**, **Approval** or
+   **Forbidden**. The chips above the list count them by policy and filter them; **Reads** and
+   **Writes** narrow the list, and the search finds a tool by its name or description. A new tool is
+   **Forbidden**. Loosening a tool asks for a confirmation; tightening applies at once. **Discover**
+   asks an MCP server for its tools again.
+5. When every tool is closed, **Allow the reads** and **Put the writes on approval** do the usual
+   first step in one confirmed gesture. Tick several tools to set them together.
+6. **Settings** on a tool's line holds what it rarely needs: the **Project groups** it opens to, for a
+   write its **Approver group** (the people who must approve, as a governed action, every write an
+   agent proposes through it), and its **Result cap**. A line marked **customised** has one of them
+   set.
 
 MCP servers are declared here too, from **MCP servers** in the library: an official server, one of
 your organisation's, or one served by your MCP gateway. Agents then reach them through the platform,
 which holds the credential. See [Tools](../build/tools.md) and [MCP](../integrate/mcp.md).
+
+A server that is not in the library: **Connectors › MCP servers › Add a custom server**. Give its
+https address and choose **Check**: Tranibor asks the server what it is, how it signs in (no
+credential, a key, or each person's own account) and, when it lists them openly, its tools. Then name
+the connector, type its key if it takes one, choose who it is available to, and **Install**: it is an
+organisation connector like any other, its tools born closed.
 
 ### A server where each person signs in
 

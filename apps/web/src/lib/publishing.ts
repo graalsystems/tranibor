@@ -17,6 +17,20 @@ export const DOCUMENTATION: string = identity.documentation;
 export const PLUGIN_REPOSITORY: string = identity.plugin_repository;
 export const PLUGIN_INDEX: string = identity.plugin_index;
 
+/** Where the release's images and charts are pushed, and their name's prefix (`<registry>/<prefix>-<component>`). */
+export const REGISTRY: string = identity.registry;
+export const IMAGE_PREFIX: string = identity.image_prefix;
+
+/** A component's image, as the release publishes it (`tranibor_core.publishing.image_name`). */
+export function imageName(component: string): string {
+  return `${REGISTRY}/${IMAGE_PREFIX}-${component}`;
+}
+
+/** A chart of the release (`oci://<registry>/charts/<prefix><suffix>`). */
+export function chartReference(suffix = ""): string {
+  return `oci://${REGISTRY}/charts/${IMAGE_PREFIX}${suffix}`;
+}
+
 /** A file of the source repository's main branch, as GitHub shows it. */
 export function sourceFile(path: string): string {
   return `${SOURCE_REPOSITORY}/blob/main/${path.replace(/^\/+/, "")}`;

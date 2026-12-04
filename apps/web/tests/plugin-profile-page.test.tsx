@@ -76,8 +76,8 @@ describe("Library → Plugins → a profile", () => {
     expect(within(shelf).getByTestId("instance-shelf")).toHaveTextContent("Default");
     expect(within(shelf).getByTestId("instance-shelf-archive")).toHaveTextContent("unconfigured");
     expect(within(shelf).getAllByRole("link", { name: "Connector" }).map((a) => a.getAttribute("href"))).toEqual([
-      "/admin/connectors?connector=shelf",
-      "/admin/connectors?connector=shelf-archive",
+      "/connectors/installed/shelf?settings=open",
+      "/connectors/installed/shelf-archive?settings=open",
     ]);
     expect(within(screen.getByTestId("implementation-wiki-wiki")).getByTestId("instance-wiki")).toHaveTextContent("failing");
     expect(screen.getByTestId("profile-tools")).toHaveTextContent("list_notes");

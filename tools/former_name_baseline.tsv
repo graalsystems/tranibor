@@ -357,6 +357,7 @@
 1	apps/orchestrator/tests/test_agent_session_pod.py
 1	apps/orchestrator/tests/test_agent_session_workflow.py
 1	apps/orchestrator/tests/test_branch_on_outputs.py
+1	apps/orchestrator/tests/test_content_guard.py
 1	apps/orchestrator/tests/test_cross_backend.py
 1	apps/orchestrator/tests/test_dated_action.py
 1	apps/orchestrator/tests/test_decision_branch.py
@@ -406,6 +407,7 @@
 1	apps/web/e2e/procedures.spec.ts
 2	apps/web/src/lib/embed-token.ts
 1	apps/web/src/lib/embed.ts
+3	apps/web/src/lib/outpost-install.json
 1	apps/web/src/lib/preferences.ts
 2	apps/web/src/lib/publishing.json
 2	apps/web/src/lib/remembered-org.ts
@@ -416,6 +418,8 @@
 1	apps/web/tests/draft-storage-key.test.ts
 3	apps/web/tests/embed-lib.test.ts
 1	apps/web/tests/embedded-assistant.test.tsx
+2	apps/web/tests/fixtures/outpost-install/policy.yaml
+1	apps/web/tests/fixtures/outpost-install/values.yaml
 2	apps/web/tests/remembered-org.test.ts
 4	apps/web/tests/served-theme-server.test.ts
 5	apps/web/tests/stored-names.test.ts
@@ -434,7 +438,7 @@
 8	charts/tranibor/charts/keycloak/templates/keycloak.yaml
 1	charts/tranibor/charts/keycloak/values.yaml
 7	charts/tranibor/charts/laya/templates/deployment.yaml
-10	charts/tranibor/charts/litellm/files/choregos_guardrail.py
+14	charts/tranibor/charts/litellm/files/choregos_guardrail.py
 18	charts/tranibor/charts/litellm/files/choregos_llm_spans.py
 11	charts/tranibor/charts/litellm/templates/deployment.yaml
 4	charts/tranibor/charts/objectstore/templates/objectstore.yaml
@@ -535,7 +539,7 @@
 12	docs/integrations.md
 4	docs/load-testing.md
 7	docs/outpost-operator.md
-1	docs/outposts.md
+2	docs/outposts.md
 7	docs/plugins.md
 2	docs/positioning.md
 1	docs/procedures/agent.remote.a2a.atlassian-rovo.md
@@ -776,10 +780,11 @@
 2	packages/core/src/tranibor_core/access.py
 4	packages/core/src/tranibor_core/agent_catalogue/__init__.py
 1	packages/core/src/tranibor_core/agent_catalogue/evals.py
+1	packages/core/src/tranibor_core/content_guard.py
 1	packages/core/src/tranibor_core/dsl/parser.py
 1	packages/core/src/tranibor_core/errors.py
 5	packages/core/src/tranibor_core/hosted.py
-10	packages/core/src/tranibor_core/llm_guardrail.py
+14	packages/core/src/tranibor_core/llm_guardrail.py
 18	packages/core/src/tranibor_core/llm_spans.py
 1	packages/core/src/tranibor_core/mcp.py
 1	packages/core/src/tranibor_core/mcp_catalogue/schema.json
@@ -812,7 +817,7 @@
 1	packages/core/tests/test_edition.py
 3	packages/core/tests/test_gateway_context_breakdown.py
 3	packages/core/tests/test_human_actor_user.py
-9	packages/core/tests/test_llm_guardrail.py
+11	packages/core/tests/test_llm_guardrail.py
 14	packages/core/tests/test_llm_spans.py
 1	packages/core/tests/test_policy.py
 9	packages/core/tests/test_publishing.py

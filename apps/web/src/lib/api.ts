@@ -48,7 +48,9 @@ import type {
   AgentCatalogueEntry,
   AgentCreate,
   AgentImportApply,
+  AgentImportItems,
   AgentImportPreview,
+  AgentImportResult,
   AgentImportSource,
   AgentDraft,
   AgentDraftRequest,
@@ -77,6 +79,7 @@ import type {
   AgentReleaseReadiness,
   ProjectAgentChannel,
   AgentTrial,
+  AgentTrialConversation,
   AgentTrialCreate,
   AgentResolution,
   BuiltinAgent,
@@ -183,6 +186,7 @@ import type {
   EgressRequestCreate,
   EgressRule,
   EgressRuleCreate,
+  EgressRuleUpdate,
   EgressVerdict,
   CostReport,
   CrossBackendReport,
@@ -926,6 +930,9 @@ export const api = {
   /** Try a draft version once, under a capped budget (S32-03). */
   startAgentTrial: (org: string, body: AgentTrialCreate) =>
     request<AgentTrial>(`/orgs/${org}/agent-trials`, { method: "POST", body: JSON.stringify(body) }),
+  /** A trial conversation's turns and what is left of its cap (S91-28). */
+  agentTrialConversation: (org: string, conversation: string) =>
+    request<AgentTrialConversation>(`/orgs/${org}/agent-trials/${encodeURIComponent(conversation)}`),
   /** An agent's latest runs (S30-05). */
   agentRuns: (org: string, slug: string, page: PageParams = {}) =>
     request<AgentRunPage>(`/orgs/${org}/agents/${slug}/runs${pageQuery(page)}`),
@@ -1033,6 +1040,9 @@ export const api = {
     request<AgentImportPreview>(`/orgs/${org}/agent-imports/preview`, { method: "POST", body: JSON.stringify(body) }),
   applyAgentImport: (org: string, body: AgentImportApply) =>
     request<Agent>(`/orgs/${org}/agent-imports/apply`, { method: "POST", body: JSON.stringify(body) }),
+  /** Several items of one preview, each through its own gate: what was created, what waits for whom, what was refused. */
+  applyAgentImportItems: (org: string, body: AgentImportItems) =>
+    request<AgentImportResult>(`/orgs/${org}/agent-imports/apply-items`, { method: "POST", body: JSON.stringify(body) }),
   previewSkillsFromGit: (org: string, body: SkillGitPreviewRequest) =>
     request<SkillGitPreview>(`/orgs/${org}/skills/import-git/preview`, { method: "POST", body: JSON.stringify(body) }),
   importSkillsFromGit: (org: string, body: SkillGitImport) =>
@@ -1325,13 +1335,17 @@ export const api = {
     ),
   /** The organisation's connectors and the policy of each operation (ADR 0034). */
   /** One page, by name (ADR 0206): `q` is a part of the name, `kind` and `type` keep one capability or type. */
+  /** `summary` leaves each connector's operations out; `operation_count` still counts them (OR-1204-22). */
   orgConnectors: (
     org: string,
-    params: { q?: string; kind?: string; type?: string; cursor?: string; limit?: number } = {},
+    params: { q?: string; kind?: string; type?: string; cursor?: string; limit?: number; summary?: boolean } = {},
   ) =>
     request<OrgConnectorPage>(
-      `/orgs/${org}/connectors${query(compact({ q: params.q, kind: params.kind, type: params.type, cursor: params.cursor, limit: params.limit?.toString() }))}`,
+      `/orgs/${org}/connectors${query(compact({ q: params.q, kind: params.kind, type: params.type, cursor: params.cursor, limit: params.limit?.toString(), summary: params.summary ? "true" : undefined }))}`,
     ),
+  /** One connector with its operations: its own page (OR-1204-22). */
+  orgConnector: (org: string, name: string) =>
+    request<OrgConnector>(`/orgs/${org}/connectors/${encodeURIComponent(name)}`),
   createOrgConnector: (org: string, body: OrgConnectorCreate) =>
     request<OrgConnector>(`/orgs/${org}/connectors`, { method: "POST", body: JSON.stringify(body) }),
   deleteOrgConnector: (org: string, name: string) =>
@@ -1827,6 +1841,9 @@ export const api = {
     request<EgressRule>(`/orgs/${org}/egress/rules`, { method: "POST", body: JSON.stringify(body) }),
   revokeOrgEgressRule: (org: string, id: string) =>
     request<EgressRule>(`/orgs/${org}/egress/rules/${id}`, { method: "DELETE" }),
+  /** An allowed host's ports, families or reason, changed in place (OR-1204-16); the host stays. */
+  updateOrgEgressRule: (org: string, id: string, body: EgressRuleUpdate) =>
+    request<EgressRule>(`/orgs/${org}/egress/rules/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
   requestOrgEgress: (org: string, body: EgressRequestCreate) =>
     request<EgressRule>(`/orgs/${org}/egress/requests`, { method: "POST", body: JSON.stringify(body) }),
   approveOrgEgressRequest: (org: string, id: string, body: EgressDecision = {}) =>

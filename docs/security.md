@@ -235,7 +235,8 @@ refuse cannot be opened (ADR 0070, amendment of 2026-10-19: one model, the list 
 bounds):
 
 1. **The organisation's list** (`/admin/egress`): hosts, ports and the pod family that calls them,
-   decided by the organisation's administrator (`tools:grant`), requested by anyone, audited.
+   decided by the organisation's administrator (`tools:grant`), requested by anyone, changed in place
+   (ports, families, reason; never the host) or revoked, every change audited.
 2. **The deployment ceiling** (`global.egress.ceiling`): what the operator says the cluster's
    network lets through, per family. A host the organisation allowed but the ceiling excludes is
    refused before it is sent, with a message naming the platform change.

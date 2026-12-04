@@ -1,15 +1,21 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import OrgConnectorsPage from "@/app/admin/connectors/page";
+import NewConnectorPage from "@/app/connectors/installed/new/page";
+import { InstalledConnectorView } from "@/components/connectors/installed-connector";
 import { Connectors } from "@/components/connectors";
 import { KnowledgeSources } from "@/components/knowledge-sources";
 import { proceduresApi } from "@/mocks/procedures";
 import type { ConnectorDto, ConnectorType, OrgConnector } from "@/lib/types";
+import { oneFrom } from "./installed-connector-kit";
 import { pageOf } from "./page";
 
 const { params } = vi.hoisted(() => ({ params: new URLSearchParams() }));
-vi.mock("next/navigation", () => ({ usePathname: () => "/admin/connectors", useSearchParams: () => params }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/connectors/installed",
+  useSearchParams: () => params,
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme" }) }));
 vi.mock("next/link", () => ({
   default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a>,
@@ -18,6 +24,7 @@ vi.mock("next/link", () => ({
 const { api } = vi.hoisted(() => ({
   api: {
     orgConnectors: vi.fn(),
+    orgConnector: vi.fn(),
     connectorTypes: vi.fn(),
     projects: vi.fn(),
     connectors: vi.fn(),
@@ -47,6 +54,7 @@ beforeEach(() => {
   });
   api.getProcedure.mockImplementation(async (id: string) => proceduresApi("GET", `/procedures/${id}`));
   api.orgConnectors.mockResolvedValue(pageOf([]));
+  api.orgConnector.mockImplementation(oneFrom(api.orgConnectors));
   api.connectorTypes.mockResolvedValue([
     type("documents", "sharepoint", "SharePoint", ["client_secret"]),
     type("mcp", "mcp", "MCP server", ["token"]),
@@ -57,7 +65,7 @@ beforeEach(() => {
 
 describe("the procedure at every add gesture (S39-23b)", () => {
   it("declaring a connector: choosing SharePoint opens its procedure at the first section", async () => {
-    wrap(<OrgConnectorsPage />);
+    wrap(<NewConnectorPage />);
     await screen.findByRole("option", { name: /SharePoint/ });
     expect(screen.queryByTestId("procedure-panel")).toBeNull();
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "documents/sharepoint" } });
@@ -71,7 +79,7 @@ describe("the procedure at every add gesture (S39-23b)", () => {
   it("the type the knowledge form links to (?type=) opens it straight away, and it can be reopened", async () => {
     params.set("type", "documents/sharepoint");
     try {
-      wrap(<OrgConnectorsPage />);
+      wrap(<NewConnectorPage />);
       await screen.findByTestId("procedure-panel");
       fireEvent.click(screen.getByTestId("procedure-close"));
       expect(screen.queryByTestId("procedure-panel")).toBeNull();
@@ -83,7 +91,7 @@ describe("the procedure at every add gesture (S39-23b)", () => {
   });
 
   it("an MCP server whose address is Atlassian's gets the Rovo procedure", async () => {
-    wrap(<OrgConnectorsPage />);
+    wrap(<NewConnectorPage />);
     await screen.findByRole("option", { name: /MCP server/ });
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "mcp/mcp" } });
     const first = await screen.findByTestId("procedure-panel");
@@ -99,7 +107,7 @@ describe("the procedure at every add gesture (S39-23b)", () => {
     api.orgConnectors.mockResolvedValue(pageOf([
       { name: "kb", kind: "documents", type: "sharepoint", config: {}, secret_refs: {}, secrets: [], status: "ok", operations: [] } as unknown as OrgConnector,
     ]));
-    wrap(<OrgConnectorsPage />);
+    wrap(<InstalledConnectorView org="acme" name="kb" />);
     const panel = await screen.findByTestId("secrets-kb");
     await within(panel).findByRole("button", { name: "How to set this up" });
     expect(screen.queryByTestId("procedure-panel")).toBeNull();

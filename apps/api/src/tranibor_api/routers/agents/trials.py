@@ -8,11 +8,12 @@ from tranibor_core.temporal_connection import organisation_scope
 
 from ...audit import record
 from ...deps import Db, Me
-from ...errors import forbidden
+from ...errors import conflict, forbidden
 from ...rbac import Permission
 from ...schemas import (
     AgentSpec,
     AgentTrial,
+    AgentTrialConversation,
     AgentTrialCreate,
 )
 from ...services.agent_access import (
@@ -38,6 +39,13 @@ from ...services.memory_access import check_bindings_at_publish
 from ...services.network import check_agent_network
 from ...services.organisations import organisation_by_slug
 from ...services.routing import new_trial_work_item
+from ...services.trial_conversations import (
+    CONVERSATION_CAP_USD,
+    conversation_state,
+    conversation_turns,
+    tag_turn,
+    with_history,
+)
 from ._common import _grants_bound, _model_allowed
 from ._router import router
 
@@ -85,14 +93,33 @@ async def start_agent_trial(org: str, body: AgentTrialCreate, session: Db, princ
     plafonds = [TRIAL_CAP_USD, body.budget_usd or TRIAL_DEFAULT_USD]
     if body.spec.budget.run_usd is not None:
         plafonds.append(body.spec.budget.run_usd)
+    turn = remaining = None
+    fields = body.input.fields
+    sample_body = body.input.body
+    if body.conversation:
+        # A turn of a conversation (S91-28): the cap is the conversation's, not the turn's. What the
+        # earlier turns spent, or may still spend, comes off it; a spent cap refuses the turn.
+        previous = await conversation_turns(session, organisation.id, principal.email, body.conversation)
+        state = conversation_state(body.conversation, previous)
+        if state.remaining_usd <= 0:
+            raise conflict(
+                f"this conversation has used its trial cap of ${CONVERSATION_CAP_USD:.2f}: "
+                "start a new one to keep trying the draft"
+            )
+        plafonds.append(state.remaining_usd)
+        turn = len(previous) + 1
+        sample_body = with_history(sample_body, body.history)
     budget = round(min(plafonds), 4)
+    if body.conversation and turn is not None:
+        remaining = round(max(state.remaining_usd - budget, 0.0), 4)
+        fields = tag_turn(fields, body.conversation, turn, budget)
     item = await new_trial_work_item(
         session,
         project_row,
         title=body.input.title or "Trial",
-        body=body.input.body,
+        body=sample_body,
         created_by=principal.email,
-        fields=body.input.fields,
+        fields=fields,
     )
     with organisation_scope(project_row.org_id):
         await get_temporal().start_trial(
@@ -122,4 +149,22 @@ async def start_agent_trial(org: str, body: AgentTrialCreate, session: Db, princ
         budget_usd=budget,
         status="queued",
         evals=evaluate(body.spec, suite_for(body.spec, publiee)),
+        conversation=body.conversation,
+        turn=turn,
+        remaining_usd=remaining,
     )
+
+
+@router.get(
+    "/orgs/{org}/agent-trials/{conversation}",
+    response_model=AgentTrialConversation,
+    operation_id="getAgentTrialConversation",
+)
+async def get_agent_trial_conversation(
+    org: str, conversation: str, session: Db, principal: Me
+) -> AgentTrialConversation:
+    """The turns of one of the caller's trial conversations and what is left of its cap (S91-28)."""
+    require_agent_reader(principal, org)
+    organisation = await organisation_by_slug(session, org)
+    turns = await conversation_turns(session, organisation.id, principal.email, conversation)
+    return conversation_state(conversation, turns)

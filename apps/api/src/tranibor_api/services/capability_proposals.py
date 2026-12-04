@@ -7,16 +7,29 @@ one way a version is appended; nothing else in it changes, so the diff is the ca
 
 from __future__ import annotations
 
+from fnmatch import fnmatchcase
 from typing import Any
 
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_contracts.permissions import CapabilityRequest
 
-from ..db.models import HumanRequest, Project, Run
+from ..db.models import (
+    ConnectorOperation,
+    HumanRequest,
+    Organization,
+    OrgConnector,
+    OrgEgressRule,
+    Project,
+    Run,
+)
 from ..schemas import AgentSpec
 from ..schemas.agents import AgentToolGrant
-from ..schemas.capability_requests import CapabilityAsked
-from .capabilities import CAPABILITY_KIND
+from ..schemas.capability_requests import CapabilityAsked, Prerequisite
+from .capabilities import CAPABILITY_KIND, _forbidden
+from .definitions import ceiling_of
+from .egress import LIVE
 
 #: The governed web tools an agent version can list.
 _WEB = {"fetch", "search"}
@@ -152,3 +165,65 @@ def message_for(row: HumanRequest) -> str:
     payload = row.payload or {}
     reason = str(payload.get("reason") or "").strip().replace("\n", " ")[:200]
     return f"proposed by run {payload.get('run_id')} on request {row.id}: {reason}"
+
+
+def ceiling_refusal(organisation: Organization, kind: str, name: str) -> str | None:
+    """Why the ceiling forbids the capability, or `None`: a version may not widen it (ADR 0033 §2)."""
+    ceiling = ceiling_of(organisation)
+    if ceiling is None:
+        return None
+    if kind in {"host", "operation", "tool"}:
+        try:
+            request = CapabilityRequest(kind=kind, name=name, reason="proposal")
+        except ValidationError:
+            request = None
+        if request is not None and (found := _forbidden(request, [("ceiling", ceiling.permissions)])):
+            return f"the ceiling forbids it (`deny: {found[1]}`): no version may carry it"
+    if kind == "host":
+        if any(fnmatchcase(name, pattern) for pattern in ceiling.network.deny_domains):
+            return "the ceiling's `network.deny_domains` lists this host: no version may carry it"
+        allowed = ceiling.network.allow_domains
+        if allowed is not None and not any(fnmatchcase(name, pattern) for pattern in allowed):
+            return "the host is outside the ceiling's `network.allow_domains`: no version may carry it"
+    return None
+
+
+async def needs_of(session: AsyncSession, org_id: str, items: list[CapabilityAsked]) -> None:
+    """Fill `needs` of each host or operation not refused: the egress request or the operation's policy
+    a person must also decide, which the version cannot carry (ADR 0256 §5)."""
+    wanted = [i for i in items if i.kind in {"host", "operation"} and i.status != "refused"]
+    if not wanted:
+        return
+    rules = (
+        (
+            await session.execute(
+                select(OrgEgressRule).where(OrgEgressRule.org_id == org_id, OrgEgressRule.status.in_(LIVE))
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for item in wanted:
+        if item.kind == "host":
+            live = [r for r in rules if fnmatchcase(item.name, r.host) or r.host == item.name]
+            if any(r.status == "allowed" for r in live):
+                continue
+            state = "requested" if live else "closed"
+            item.needs = [Prerequisite(kind="egress", target=item.name, state=state, link="/admin/egress")]
+            continue
+        connector, _, operation = item.name.removeprefix("connector:").partition(".")
+        row = (
+            await session.execute(
+                select(ConnectorOperation.policy)
+                .join(OrgConnector, OrgConnector.id == ConnectorOperation.connector_id)
+                .where(
+                    ConnectorOperation.org_id == org_id,
+                    OrgConnector.name == connector,
+                    ConnectorOperation.name == operation,
+                )
+            )
+        ).first()
+        if row is None or row[0] == "forbidden":
+            item.needs = [
+                Prerequisite(kind="operation", target=item.name, state="closed", link="/integrations")
+            ]

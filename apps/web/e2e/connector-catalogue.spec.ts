@@ -5,8 +5,9 @@ import { expect, test } from "@playwright/test";
 test("sidebar to Connector types, a family with its icon, and Declare lands on the form with the type chosen", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/");
-  await page.getByRole("navigation").getByRole("link", { name: "Connector types" }).first().click();
-  await expect(page).toHaveURL(/\/library\/connectors$/);
+  await page.getByRole("navigation").getByRole("link", { name: "Connectors" }).first().click();
+  await page.getByRole("navigation", { name: "Connectors" }).getByRole("link", { name: "Connector types" }).click();
+  await expect(page).toHaveURL(/\/connectors\/types$/);
   await expect(page.getByRole("heading", { name: "Connector types", level: 1 })).toBeVisible();
 
   const sourceCode = page.getByTestId("family-Source code");
@@ -16,5 +17,5 @@ test("sidebar to Connector types, a family with its icon, and Declare lands on t
   await expect(github).toContainText("Configured in billing-api");
 
   await page.getByTestId("entry-identity-entra").getByRole("link", { name: "Declare" }).click();
-  await expect(page).toHaveURL(/\/admin\/connectors\?type=identity\/entra$/);
+  await expect(page).toHaveURL(/\/connectors\/installed\?type=identity\/entra$/);
 });

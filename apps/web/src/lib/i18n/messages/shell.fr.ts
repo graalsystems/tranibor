@@ -419,7 +419,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.knowledge.reading": "lecture des bases de connaissances…", // lang: fr-ok
   "shell.knowledge.none": "Aucune base de connaissances pour l'instant", // lang: fr-ok
   "shell.knowledge.noneBody":
-    "Créez-en une ci-dessous, puis téléversez ses documents.", // lang: fr-ok
+    "Créez-en une, puis téléversez ses documents.", // lang: fr-ok
   "shell.knowledge.filterLabel": "Filtrer par périmètre", // lang: fr-ok
   "shell.knowledge.noneInScope":
     "Aucune base de connaissances avec ce périmètre.", // lang: fr-ok
@@ -444,6 +444,24 @@ export const shell: Record<keyof typeof english, string> = {
     "Pour donner à un projet ses propres connaissances, créez-les depuis la page Connaissances du projet.", // lang: fr-ok
   "shell.knowledge.createButton": "Créer", // lang: fr-ok
   "shell.knowledge.andMore": "et {count} de plus", // lang: fr-ok
+  "shell.knowledge.search": "Rechercher par nom, identifiant, projet, groupe, auteur", // lang: fr-ok
+  "shell.knowledge.state": "État", // lang: fr-ok
+  "shell.knowledge.stateActive": "En service", // lang: fr-ok
+  "shell.knowledge.stateArchived": "Archivée", // lang: fr-ok
+  "shell.knowledge.created": "Créée", // lang: fr-ok
+  "shell.knowledge.updated": "Modifiée", // lang: fr-ok
+  "shell.knowledge.syncNow": "Synchroniser", // lang: fr-ok
+  "shell.knowledge.archive": "Archiver", // lang: fr-ok
+  "shell.knowledge.restore": "Restaurer", // lang: fr-ok
+  "shell.knowledge.archiveQuestion":
+    "Archiver {n} base(s) de connaissances ({names}) ? Plus aucun agent ni aucune conversation ne les reçoit ; Restaurer les rétablit.", // lang: fr-ok
+  "shell.knowledge.bulkDone": "Fait pour {n} base(s) de connaissances.", // lang: fr-ok
+  "shell.knowledge.bulkRefused": "{slug} : {reason}", // lang: fr-ok
+  "shell.knowledge.createIntro":
+    "Une base naît vide : une fois créée, sa page reçoit ses documents et les sources qu'elle synchronise.", // lang: fr-ok
+  "shell.knowledge.description": "Présentation", // lang: fr-ok
+  "shell.knowledge.slugReserved":
+    "« {slug} » est réservé par les adresses de la console : choisissez un autre identifiant.", // lang: fr-ok
   "shell.newProject.stepTemplate": "modèle", // lang: fr-ok
   "shell.newProject.stepProject": "projet", // lang: fr-ok
   "shell.newProject.stepConnectors": "connecteurs", // lang: fr-ok
@@ -527,4 +545,36 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.common.organisation": "Organisation", // lang: fr-ok
   "shell.sidebar.createAgent": "Créer un agent", // lang: fr-ok
   "shell.nav.providers": "Fournisseurs", // lang: fr-ok
+  "shell.nav.connectors": "Connecteurs", // lang: fr-ok
+  "shell.connectors.tabs": "Connecteurs", // lang: fr-ok
+  "shell.connectors.installed": "Installés", // lang: fr-ok
+  "shell.search.close": "Fermer la recherche", // lang: fr-ok
+  "shell.search.title": "Recherche", // lang: fr-ok
+  "shell.search.label": "Rechercher ou demander", // lang: fr-ok
+  "shell.search.placeholder": "Rechercher des projets, tickets, agents, pages… ou poser une question", // lang: fr-ok
+  "shell.search.hint": "Tapez pour chercher tout ce que vous pouvez ouvrir. Entrée ouvre, Ctrl+Entrée demande à l'assistant.", // lang: fr-ok
+  "shell.search.results": "Résultats", // lang: fr-ok
+  "shell.search.pages": "Pages", // lang: fr-ok
+  "shell.search.ask": "Demander à l'assistant : « {question} »", // lang: fr-ok
+  "shell.search.askGroup": "Demander à l'assistant", // lang: fr-ok
+  "shell.search.askShortcut": "Ctrl Entrée", // lang: fr-ok
+  "shell.search.asking": "Ouverture…", // lang: fr-ok
+  "shell.search.askFailed": "La discussion n'a pas pu être ouverte.", // lang: fr-ok
+  "shell.search.searching": "Recherche…", // lang: fr-ok
+  "shell.search.nothing": "Aucun résultat. Vous pouvez toujours demander à l'assistant.", // lang: fr-ok
+  "shell.search.failed": "La recherche a échoué : les pages ci-dessus restent proposées.", // lang: fr-ok
+  "shell.search.more": "D'autres résultats existent : précisez les mots.", // lang: fr-ok
+  "shell.search.keysMove": "↑ ↓ pour se déplacer", // lang: fr-ok
+  "shell.search.keysOpen": "Entrée pour ouvrir", // lang: fr-ok
+  "shell.search.keysAsk": "Ctrl+Entrée pour demander", // lang: fr-ok
+  "shell.search.keysClose": "Échap pour fermer", // lang: fr-ok
+  "shell.search.kindProject": "Projets", // lang: fr-ok
+  "shell.search.kindWorkItem": "Tickets", // lang: fr-ok
+  "shell.search.kindAgent": "Agents", // lang: fr-ok
+  "shell.search.kindAssistant": "Assistants", // lang: fr-ok
+  "shell.search.kindWorkflow": "Workflows", // lang: fr-ok
+  "shell.search.kindSkill": "Compétences", // lang: fr-ok
+  "shell.search.kindKnowledgeBase": "Bases de connaissances", // lang: fr-ok
+  "shell.search.kindConnector": "Connecteurs et serveurs MCP", // lang: fr-ok
+  "shell.search.kindMember": "Membres", // lang: fr-ok
 };
