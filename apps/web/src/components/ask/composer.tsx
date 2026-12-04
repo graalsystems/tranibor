@@ -30,6 +30,8 @@ export function carriesFiles(data: DataTransfer | null): boolean {
 export interface ComposerHandle {
   addFiles: (files: File[]) => void;
   focus: () => void;
+  /** Puts back a message the API refused before its turn started, unless the person already wrote another. */
+  giveBack: (text: string) => void;
 }
 
 /**
@@ -125,7 +127,11 @@ export function Composer({
     if (files && list && list.length > 0) attached.add(Array.from(list));
   }
 
-  useImperativeHandle(ref, () => ({ addFiles: (given) => dropped(given), focus: () => field.current?.focus() }));
+  useImperativeHandle(ref, () => ({
+    addFiles: (given) => dropped(given),
+    focus: () => field.current?.focus(),
+    giveBack: (value) => setText((now) => now || value),
+  }));
 
   const empty = !text.trim();
   const send = attached.waiting ? t("ask.fileWait") : (sendLabel ?? t("ask.send"));

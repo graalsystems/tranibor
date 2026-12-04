@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AskThread, spoken } from "@/components/ask/ask-thread";
 import { Composer } from "@/components/ask/composer";
 import { ApiError } from "@/lib/api";
+import { handOver } from "@/lib/ask-handoff";
 import { DISCUSSION_ACCEPT, namedPaste } from "@/lib/discussion-files";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => "/ask/c1" }));
@@ -129,5 +130,15 @@ describe("images in the thread", () => {
     expect(screen.queryByText(/platform\/cheap/)).toBeNull();
     await waitFor(() => expect(screen.getByLabelText("Message")).toHaveValue("read the board"));
     expect(within(screen.getByTestId("composer-files")).getByText("board.png")).toBeInTheDocument();
+  });
+
+  it("gives back to the box a first message from the Ask home that the model refuses for its image", async () => {
+    mocks.streamTurn.mockRejectedValue(new ApiError(422, { title: "Model does not read images", detail: "…" }));
+    handOver("c1", { text: "what does the board say?", files: ["i9"] });
+    wrap(<AskThread id="c1" conversation={{ ...conversation, messages: [] } as never} />);
+    await waitFor(() => expect(mocks.streamTurn).toHaveBeenCalled());
+    expect(mocks.streamTurn.mock.calls[0]![4]).toEqual({ files: ["i9"] });
+    expect(await screen.findByText(/The assistant cannot see images in this discussion/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText("Message")).toHaveValue("what does the board say?"));
   });
 });

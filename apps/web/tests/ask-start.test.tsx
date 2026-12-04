@@ -117,8 +117,8 @@ describe("the Ask home (S63-90)", () => {
 
   it("refuses a file it cannot read at the drop, before any upload", () => {
     wrap(<AskPage />);
-    fireEvent.drop(screen.getByTestId("start-composer"), { dataTransfer: { types: ["Files"], files: [new File(["x"], "photo.png")] } });
-    expect(screen.getByRole("alert")).toHaveTextContent("photo.png");
+    fireEvent.drop(screen.getByTestId("start-composer"), { dataTransfer: { types: ["Files"], files: [new File(["x"], "song.mp3")] } });
+    expect(screen.getByRole("alert")).toHaveTextContent("song.mp3");
     expect(screen.queryByTestId("start-files")).not.toBeInTheDocument();
   });
 
