@@ -216,6 +216,20 @@ describe("Catalogue → Plugins", () => {
     expect(triage).toHaveTextContent("Installed (1.0.0)");
   });
 
+  it("shows the shape of the lists while they are read, then the plugins (OR-1204-13)", async () => {
+    let answer: (value: { items: InstalledPlugin[] }) => void = () => undefined;
+    api.plugins.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    api.pluginSources.mockReturnValue(new Promise(() => undefined));
+    page();
+    const skeletons = await screen.findAllByTestId("plugins-skeleton");
+    expect(skeletons).toHaveLength(2);
+    expect(skeletons[0]).toHaveAttribute("aria-busy", "true");
+    expect(skeletons[0]).toHaveAccessibleName(/installed plugins/i);
+    answer({ items: [SERVICENOW] });
+    expect(await screen.findByTestId("installed-servicenow")).toBeInTheDocument();
+    expect(screen.getAllByTestId("plugins-skeleton")).toHaveLength(1);
+  });
+
   it("an install answered 201 says it is installed", async () => {
     api.installPlugin.mockResolvedValue(installed("notes", { version: "0.3.0" }));
     page();
