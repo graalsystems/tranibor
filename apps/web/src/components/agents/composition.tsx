@@ -15,8 +15,10 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { useDocsUrl } from "@/components/docs-link";
 import { ProviderLogo, providerMark } from "@/components/provider-logo";
+import { EffortGauge } from "@/components/effort-gauge";
 import { Badge, Card, IconTile } from "@/components/ui";
-import { currentVersion, versionOf } from "@/lib/agent-versions";
+import { canEdit, currentVersion, versionOf } from "@/lib/agent-versions";
+import { effortOf } from "@/lib/effort";
 import { api } from "@/lib/api";
 import { usd } from "@/lib/format";
 import { harnessOf } from "@/lib/harness";
@@ -160,17 +162,70 @@ function ModelRow({
   );
 }
 
+/**
+ * The version's reasoning effort (ADR 0255), where it is set and who may ask for another (OR-1204-02, owner
+ * review of 2026-12-04: "I still don't see the effort"). Unset is `auto`: the provider decides.
+ */
+export function EffortLine({
+  spec,
+  agent,
+  reasoning,
+}: {
+  spec: AgentSpec;
+  agent: Agent;
+  /** `false` when the catalogue says every model the request resolves to does not reason. */
+  reasoning: boolean | null;
+}) {
+  const { t } = useMessages();
+  const set = effortOf(spec.effort);
+  const effort = set ?? "auto";
+  const may = canEdit(agent);
+  const base = `/agents/${encodeURIComponent(agent.slug)}?tab=definition`;
+  return (
+    <p
+      className="flex flex-wrap items-center gap-x-2 gap-y-1"
+      data-testid="composition-effort"
+    >
+      <span className="text-xs text-ink-muted">
+        {t("agents.builder.effort")}
+      </span>
+      <EffortGauge effort={effort} testId="composition-effort-gauge" />
+      <span className="text-xs text-ink-muted">
+        {set ? t("agents.effort.setInVersion") : t("agents.effort.unset")}
+      </span>
+      <Link
+        href={may ? `${base}&edit=1` : base}
+        className="text-xs underline"
+        data-testid="composition-effort-link"
+      >
+        {may ? t("agents.effort.change") : t("agents.effort.where")}
+      </Link>
+      {set && set !== "auto" && reasoning === false && (
+        <Badge tone="warn" data-testid="composition-effort-ignored">
+          {t("agents.effort.ignored")}
+        </Badge>
+      )}
+    </p>
+  );
+}
+
 function ModelSection({
   spec,
+  agent,
   catalogue,
 }: {
   spec: AgentSpec;
+  agent: Agent;
   catalogue: ModelCatalogue | undefined;
 }) {
   const { t } = useMessages();
   const requested = spec.model?.trim();
   const groups = groupBySize(resolveModel(requested, catalogue));
   const harness = harnessOf(spec);
+  const reasoning =
+    groups.length > 0 && groups.every(({ row }) => row.reasoning === false)
+      ? false
+      : null;
   return (
     <Section
       icon={Cpu}
@@ -211,6 +266,7 @@ function ModelSection({
       ) : (
         <p>{t("agents.inherited")}</p>
       )}
+      <EffortLine spec={spec} agent={agent} reasoning={reasoning} />
       {harness.kind === "coding" && (
         <p className="text-xs text-ink-muted" data-testid="composition-harness">
           {harness.backend
@@ -536,6 +592,17 @@ function MemorySection({
       icon={Brain}
       title={t("agents.builtin.memory")}
       testid="composition-memory"
+      aside={
+        bindings.length > 0 ? (
+          <a
+            href="#agent-memory"
+            className="text-xs underline"
+            data-testid="composition-memory-search"
+          >
+            {t("agents.memorySearch.link")}
+          </a>
+        ) : undefined
+      }
     >
       {inheritsMemory(spec) ? (
         <p>{t("agents.inherited")}</p>
@@ -682,7 +749,7 @@ export function AgentComposition({
         </p>
         <div className="grid gap-x-8 gap-y-5 lg:grid-cols-2">
           <div className="space-y-5">
-            <ModelSection spec={spec} catalogue={catalogue.data} />
+            <ModelSection spec={spec} agent={agent} catalogue={catalogue.data} />
             <ToolsSection spec={spec} />
           </div>
           <div className="space-y-5">

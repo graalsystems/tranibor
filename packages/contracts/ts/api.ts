@@ -214,6 +214,16 @@ export type Membership = {
   org: string;
   project_slug?: string | null;
   role: Role;
+  /** the person's display name, on the members' list (OR-1204-14) */
+  display_name?: string | null;
+  /** the identity provider's `given_name` claim at the last sign-in (ADR 0162) */
+  given_name?: string | null;
+  /** the identity provider's `family_name` claim at the last sign-in (ADR 0162) */
+  family_name?: string | null;
+  /** the last sign-in; only for a caller who manages the organisation's members, else null */
+  last_login_at?: string | null;
+  /** the person signed in at least once (`false`: an invitation not used yet); only for a caller who manages the organisation's members, else null */
+  active?: boolean | null;
 };
 
 /** A member's account on a code forge (ADR 0161): one per member and instance (`provider`, `base_url`), one member per account on an instance. Only `external_id` is ever matched; the rest is shown. */
@@ -247,6 +257,8 @@ export type LinkedAccountDeclare = {
   external_id?: string | null;
   /** display only, never matched; without `external_id`, the account the forge is asked for */
   login: string;
+  /** open the forge API's host in the organisation's egress allowlist in the same call (S39-22, OR-1204-17); needs `tools:grant`. Without it a host not open yet is a 409 `egress_required` */
+  allow_egress?: boolean;
 };
 
 /** A forge instance the caller can link an account on. */
@@ -6973,6 +6985,13 @@ export type EgressRuleCreate = {
   origin?: string;
 };
 
+/** What changes on an allowed rule; an absent field keeps its value. */
+export type EgressRuleUpdate = {
+  ports?: Array<number> | null;
+  used_by?: Array<"api" | "workers" | "runners"> | null;
+  reason?: string | null;
+};
+
 export type EgressRequestCreate = EgressRuleCreate;
 
 export type EgressDecision = {
@@ -8414,6 +8433,7 @@ export interface Operations {
   updateMyConversation: { method: "PATCH"; path: "/me/conversations/{conversation_id}"; body: ConversationUpdate; response: Conversation };
   updateOrg: { method: "PATCH"; path: "/orgs/{org}"; body: OrgUpdate; response: Org };
   updateOrgConnector: { method: "PATCH"; path: "/orgs/{org}/connectors/{name}"; body: OrgConnectorUpdate; response: OrgConnector };
+  updateOrgEgressRule: { method: "PATCH"; path: "/orgs/{org}/egress/rules/{rule_id}"; body: EgressRuleUpdate; response: EgressRule };
   updateOrgGroup: { method: "PATCH"; path: "/orgs/{org}/groups/{slug}"; body: OrgGroupUpdate; response: OrgGroup };
   updateOrgModelProvider: { method: "PATCH"; path: "/orgs/{org}/providers/{name}"; body: ModelProviderUpdate; response: ModelProvider };
   updatePlatformModelProvider: { method: "PATCH"; path: "/platform/providers/{name}"; body: ModelProviderUpdate; response: ModelProvider };

@@ -39,7 +39,7 @@ export const admin = {
   "admin.instanceIdentity.reading": "the sign-in configuration",
   "admin.instanceIdentity.note":
     "Set in the deployment (chart global.oidc / global.mcp.oauth); read-only here.",
-  "admin.accounts.title": "Linked accounts",
+  "admin.accounts.title": "Linked forge accounts",
   "admin.accounts.linked": "Your {provider} account is linked.",
   "admin.accounts.notLinked": "The account was not linked.",
   "admin.accounts.linkCouldNotStart": "The link could not start",
@@ -76,6 +76,11 @@ export const admin = {
     "Another instance (GitLab, Forgejo, GitHub Enterprise)",
   "admin.accounts.declareNote":
     "The account is looked up on github.com unless another instance is named; the forge gives its numeric id, the only thing ever matched. A declared account is shown as not verified: the member proves it by linking it from My account.",
+  "admin.accounts.purpose": "A linked account tells the platform which account on a code forge belongs to this person. Today it is used for one thing: a /tranibor pause, resume or stop comment on a github.com issue or pull request is honoured with this person's rights.",
+  "admin.accounts.providers": "Supported forges: GitHub (github.com and GitHub Enterprise Server), GitLab (gitlab.com and self-managed) and Forgejo. Links on forges other than github.com are recorded and shown; nothing acts on them yet.",
+  "admin.accounts.privateForges": "Declaring by login reads the forge's public profile, without a token. A forge that hides its profiles (GitHub Enterprise Server in private mode, a GitLab that requires signing in) cannot be read this way: the person links the account themself from My account, by signing in to the forge, once an administrator has configured that forge under Connectors. A forge the platform cannot reach at all, such as one behind a single sign-on proxy, cannot be linked.",
+  "admin.accounts.declareGesture": "Declare the forge account {login}",
+  "admin.accounts.declareReason": "reading the public profile of {login} to link a member's account",
   "admin.policyCeiling.notObject": "a ceiling is a JSON object",
   "admin.policyCeiling.notJson": "not JSON",
   "admin.policyCeiling.refused": "refused",
@@ -346,6 +351,46 @@ export const admin = {
   "admin.enrol.step2": "2. On the outpost's machine, before the token expires:",
   "admin.enrol.step3":
     "3. The command prints the fingerprint of the instance's signing key. The instance then appears above as pending: approve it only if the fingerprint shown there is the one that was printed.",
+  "admin.install.title":
+    "Install the daemon",
+  "admin.install.summary":
+    "What to download and run in your network, before you create a token",
+  "admin.install.again":
+    "How to install the daemon (for another instance)",
+  "admin.install.intro":
+    "The outpost is the program {program}, run in your own network: it only dials out, to the door below, and opens no port. Install it and give it its policy first; then create an enrolment token, which lives 15 minutes, and hand it to the daemon.",
+  "admin.install.image":
+    "Container image",
+  "admin.install.chart":
+    "Helm chart",
+  "admin.install.chartVersion":
+    "version {version}, the platform's",
+  "admin.install.notARelease":
+    "this platform is not a published release: use the version of a release",
+  "admin.install.noBinary":
+    "These two are what each release publishes, signed. There is no standalone binary or package to download: the daemon runs as this image, under Kubernetes or under Docker.",
+  "admin.install.helmTitle":
+    "On Kubernetes (Helm)",
+  "admin.install.helmValues":
+    "1. Save the chart's values, with this outpost's door and keys, as a file:",
+  "admin.install.helmInstall":
+    "2. Install the chart. Its enrolment container waits for the token you create below:",
+  "admin.install.dockerTitle":
+    "With Docker, on any machine",
+  "admin.install.dockerPolicy":
+    "1. Save the policy file as {file} in the directory you run Docker from:",
+  "admin.install.dockerRun":
+    "2. Once the instance is enrolled with the command the token card gives, run it:",
+  "admin.install.next":
+    "Then add your MCP servers under endpoints, restart the daemon, and declare a connector at this outpost for each alias.",
+  "admin.install.guide":
+    "The outpost operator's guide: firewall rule, policy file, upgrades",
+  "admin.enrol.withHelm":
+    "On Kubernetes, the chart installed above:",
+  "admin.enrol.withDocker":
+    "With Docker, from the directory that holds policy.yaml:",
+  "admin.enrol.installed":
+    "With the daemon already installed on the machine:",
   "admin.enrol.done": "Done, hide the token",
   "admin.enrol.cancelQuestion":
     "Cancel this token? It enrols nothing from now on. A token that already enrolled an instance is not cancelled: revoke that instance instead.",
@@ -523,7 +568,6 @@ export const admin = {
   "admin.egress.rules": "Rules",
   "admin.egress.allowedOne": "{count} allowed",
   "admin.egress.allowedMany": "{count} allowed",
-  "admin.egress.noRuleTitle": "No host is open",
   "admin.egress.noRule":
     "Adding an MCP server, a git skill or a knowledge source opens its host.",
   "admin.egress.calledBy": "Called by",
@@ -540,6 +584,54 @@ export const admin = {
   "admin.egress.askedByWhen": "asked by {who} {when}",
   "admin.egress.ceilingOf": "Ceiling, {family}",
   "admin.egress.notDeclared": "not declared",
+  "admin.egress.add": "Add a host",
+  "admin.egress.search": "Search a host, a family, an origin, a reason",
+  "admin.egress.host": "Host",
+  "admin.egress.status": "Status",
+  "admin.egress.status.allowed": "allowed",
+  "admin.egress.status.requested": "requested",
+  "admin.egress.status.refused": "refused",
+  "admin.egress.status.revoked": "revoked",
+  "admin.egress.revokeConfirmOne":
+    "Revoke {host}? The platform's clients refuse it from the next call; opening it again is a new decision.",
+  "admin.egress.revokeConfirmMany":
+    "Revoke these {count} hosts? The platform's clients refuse them from the next call; opening one again is a new decision.",
+  "admin.egress.newTitle": "Open a host",
+  "admin.egress.newIntro":
+    "The hosts Tranibor may call for {org}. An administrator opens them at once; anyone else sends a request that an administrator decides.",
+  "admin.egress.prefilled":
+    "Filled in by the page that sent you here: check it before you confirm.",
+  "admin.egress.hostsField": "Hosts",
+  "admin.egress.hostsHint":
+    "One or more, separated by commas or line breaks. *.example.com covers its subdomains, never example.com itself.",
+  "admin.egress.portsField": "Ports",
+  "admin.egress.portsHint": "Separated by commas; 443 when in doubt.",
+  "admin.egress.reasonField": "Reason",
+  "admin.egress.reasonHint":
+    "What it is for: whoever decides reads it, and so does the audit log.",
+  "admin.egress.submitAllow": "Open",
+  "admin.egress.submitRequest": "Ask an administrator",
+  "admin.egress.cancel": "Cancel",
+  "admin.egress.badPort": "{raw} is not a port (1 to 65535).",
+  "admin.egress.noHost": "Name at least one host.",
+  "admin.egress.noPort": "Name at least one port.",
+  "admin.egress.noFamily": "Choose who calls it.",
+  "admin.egress.partial": "Not done for {failed}: {reason}",
+  "admin.egress.requestSent": "Request sent for {hosts}: an administrator decides.",
+  "admin.egress.ruleTitle": "Rule",
+  "admin.egress.readingRule": "the rule",
+  "admin.egress.notFound": "This rule does not exist in {org}.",
+  "admin.egress.save": "Save",
+  "admin.egress.saved": "Saved.",
+  "admin.egress.hostFixed": "The host does not change: another host is another rule.",
+  "admin.egress.closed":
+    "This rule is {status}: it opens nothing any more. Opening the host again is a new decision.",
+  "admin.egress.openAgain": "Open it again",
+  "admin.egress.waitsDecision": "This host waits for a decision.",
+  "admin.egress.onlyAdmin": "Only an administrator of {org} changes a rule.",
+  "admin.egress.backToList": "Back to the hosts",
+  "admin.egress.revokeOne": "Revoke this host",
+  "admin.egress.requestedBy": "Asked by",
   "admin.audit.title": "Audit log",
   "admin.audit.export": "Export the {count} rows (CSV)",
   "admin.audit.actor": "Actor",
@@ -725,6 +817,7 @@ export const admin = {
   "admin.sectionBlocks.refreshed":
     "Your sign-in was refreshed: confirm again to apply it.",
   "admin.sectionBlocks.done": "{label}: done",
+  "admin.sectionBlocks.working": "In progress: {label}…",
   "admin.sectionBlocks.confirm": "Confirm {label}",
   "admin.sectionBlocks.reauth": "You may be asked to sign in again.",
   "admin.sectionBlocks.copyNow":

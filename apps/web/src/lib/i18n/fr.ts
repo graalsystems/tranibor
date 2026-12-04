@@ -19,6 +19,7 @@ export const fr: Messages = {
   "common.dismiss": "Ignorer", // lang: fr-ok
   "dataTable.search": "Rechercher", // lang: fr-ok
   "dataTable.selected": "{n} sélectionné(s)", // lang: fr-ok
+  "dataTable.confirm": "Confirmer", // lang: fr-ok
   "dataTable.create": "Créer", // lang: fr-ok
   "dataTable.empty": "Rien pour l'instant.", // lang: fr-ok
   "dataTable.selectPage": "Sélectionner toutes les lignes de cette page", // lang: fr-ok
@@ -375,6 +376,7 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "admin.connectors.type",
   "admin.egress.mode",
   "admin.egress.ports",
+  "admin.egress.portsField",
   "admin.gateway.audience",
   "admin.gateway.secret",
   "admin.gatewayKeys.active",
@@ -406,6 +408,9 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "agents.runtimeForm.source",
   "agents.runtimeForm.zip",
   "agents.scope.org",
+  "agents.skill.instructions",
+  "agents.skill.kind.image",
+  "agents.skill.kind.script",
   "agents.skills.archive",
   "agents.toolSource.catalogue",
   "agents.toolSource.extensions",
@@ -472,6 +477,8 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "partsB.markdownView.source",
   "partsB.memberProfile.administration",
   "partsB.memberProfile.col.action",
+  "partsB.membersList.col.email",
+  "partsB.membersList.col.id",
   "partsB.modelCatalogue.refusedAgent",
   "partsB.modelCatalogue.via",
   "partsB.modelCatalogue.vision",

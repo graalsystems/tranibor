@@ -22,3 +22,15 @@ def _cli_consoles_at_the_suites_width(monkeypatch: pytest.MonkeyPatch) -> None:
     at one width: a console the CLI built while another test had set `COLUMNS` kept it, and whether that test
     ran first in the worker depended on xdist's split (#2356)."""
     cli_width.cli_consoles_follow_the_environment(monkeypatch)
+
+
+@pytest.fixture(autouse=True)
+def _plugin_indexes_are_not_kept_between_tests() -> None:
+    """The plugin sources' indexes are kept by the process (ten minutes for a remote one, until its files
+    change for the offline directory): a test that scripts a source by a name another test used would read
+    the other test's copy (OR-1204-13)."""
+    from tranibor_api.services import plugin_sources, plugin_supply
+
+    plugin_supply._index_cache.clear()
+    plugin_supply._index_refresh.clear()
+    plugin_sources._offline_cache.clear()

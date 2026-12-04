@@ -15,7 +15,9 @@ import {
   Select,
   buttonClasses,
 } from "@/components/ui";
+import { EffortGauge } from "@/components/effort-gauge";
 import { normalizeSpec } from "@/lib/agent-diff";
+import { effortOf } from "@/lib/effort";
 import { orgConnectorHref } from "@/lib/connector-link";
 import { toolsLabel } from "@/lib/mcp-tools";
 import { networkMode, networkSummary } from "@/lib/network";
@@ -534,6 +536,19 @@ export function DefinitionView({
                   {t("agents.inherited")}
                 </ProjectSetting>
               )}
+            </Row>
+            <Row label={t("agents.builder.effort")}>
+              <span data-testid="agent-effort-line">
+                <EffortGauge
+                  effort={effortOf(spec.effort) ?? "auto"}
+                  testId="definition-effort"
+                />
+                <span className="block text-xs text-ink-muted">
+                  {spec.effort
+                    ? t("agents.effort.setInVersion")
+                    : t("agents.effort.unset")}
+                </span>
+              </span>
             </Row>
             {spec.runtime?.kind === "code" ? (
               <Row label={t("agents.definition.runtime")}>

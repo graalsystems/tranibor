@@ -800,11 +800,31 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.remoteForm.publishVersion": "Publier la version {version}", // lang: fr-ok
   "agents.skill.reading": "Lecture de la compétence…", // lang: fr-ok
   "agents.skill.gateOf": "Contrôle de v{version}", // lang: fr-ok
-  "agents.skill.files": "Fichiers", // lang: fr-ok
   "agents.skill.versionToSee": "Version à afficher", // lang: fr-ok
   "agents.skill.readingFiles": "Lecture des fichiers…", // lang: fr-ok
   "agents.skill.carriedBy": "Portée par", // lang: fr-ok
   "agents.skill.noAgent": "Aucun agent ne la nomme pour l'instant.", // lang: fr-ok
+  "agents.skill.content": "Contenu", // lang: fr-ok
+  "agents.skill.mode": "Affichage des fichiers", // lang: fr-ok
+  "agents.skill.preview": "Aperçu", // lang: fr-ok
+  "agents.skill.raw": "Brut", // lang: fr-ok
+  "agents.skill.contains": "Ce qu'elle contient", // lang: fr-ok
+  "agents.skill.onlySkillMd": "Son SKILL.md seul.", // lang: fr-ok
+  "agents.skill.allFiles": "Tous les fichiers", // lang: fr-ok
+  "agents.skill.instructions": "Instructions (SKILL.md)", // lang: fr-ok
+  "agents.skill.noSkillMd": "Cette version n'a pas de SKILL.md.", // lang: fr-ok
+  "agents.skill.filesUnder": "{files} sous {folder}", // lang: fr-ok
+  "agents.skill.pptParts": "{layouts} dispositions, {masters} masque(s) de diapositives, {themes} thème(s), {media} fichier(s) multimédia", // lang: fr-ok
+  "agents.skill.andMore": "et {count} de plus", // lang: fr-ok
+  "agents.skill.kind.powerpoint": "Modèle PowerPoint", // lang: fr-ok
+  "agents.skill.kind.word": "Modèle Word", // lang: fr-ok
+  "agents.skill.kind.excel": "Modèle Excel", // lang: fr-ok
+  "agents.skill.kind.script": "Scripts", // lang: fr-ok
+  "agents.skill.kind.reference": "Documents de référence", // lang: fr-ok
+  "agents.skill.kind.data": "Fichiers de données", // lang: fr-ok
+  "agents.skill.kind.image": "Images", // lang: fr-ok
+  "agents.skill.kind.font": "Polices", // lang: fr-ok
+  "agents.skill.kind.other": "Autres fichiers", // lang: fr-ok
   "agents.skills.reserved":
     "Ce nom est désormais pris par une page de la console : la compétence s'ouvre ici, dans la liste. Pour lui donner sa propre page, publiez-la sous un autre nom dans son SKILL.md.", // lang: fr-ok
   "agents.skills.importHint":
@@ -860,6 +880,9 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.gate.notAssessed": "Non évalué", // lang: fr-ok
   "agents.gate.pendingReview": "En attente de relecture", // lang: fr-ok
   "agents.gate.nothingFound": "L'analyse n'a rien trouvé.", // lang: fr-ok
+  "agents.gate.distinct": "{count} distincts", // lang: fr-ok
+  "agents.gate.timesOne": "une fois", // lang: fr-ok
+  "agents.gate.timesMany": "{count} fois", // lang: fr-ok
   "agents.gate.previewRefused": "aperçu refusé", // lang: fr-ok
   "agents.gate.imported": "{skills} importée(s) à {sha}", // lang: fr-ok
   "agents.gate.waits": " — {skills} attend un second relecteur", // lang: fr-ok
@@ -1371,4 +1394,51 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.facts.release": "Approbation", // lang: fr-ok
   "agents.facts.pendingHint": "Une mise en production attend ses approbateurs : voir l'onglet Cycle de vie.", // lang: fr-ok
   "agents.agentPage.actions": "Actions sur l'agent", // lang: fr-ok
+  "agents.guardrails.title": "Garde-fous", // lang: fr-ok
+  "agents.guardrails.lead": "Ce qui garde cet agent est hors de lui : la plateforme, le runner et la passerelle de modèles contrôlent chaque appel, jamais l'agent lui-même. Trois niveaux les écrivent, l'organisation, le projet et cette version, et le plus strict l'emporte. Ils sont résolus pour un projet.", // lang: fr-ok
+  "agents.guardrails.projectHint": "Les garde-fous sous lesquels cette version s'exécute dans ce projet.", // lang: fr-ok
+  "agents.guardrails.reading": "les garde-fous de l'agent", // lang: fr-ok
+  "agents.guardrails.notSent": "L'API n'a pas envoyé les garde-fous pour ce projet.", // lang: fr-ok
+  "agents.guardrails.rules": "Règles de permission", // lang: fr-ok
+  "agents.guardrails.contentChecks": "Contrôles de contenu", // lang: fr-ok
+  "agents.guardrails.limits": "Limites", // lang: fr-ok
+  "agents.guardrails.tryCall": "Essayer un appel", // lang: fr-ok
+  "agents.guardrails.content.injection": "Injection de prompt", // lang: fr-ok
+  "agents.guardrails.content.secrets": "Secrets envoyés au modèle", // lang: fr-ok
+  "agents.guardrails.content.pii": "Données personnelles", // lang: fr-ok
+  "agents.guardrails.content.moderation": "Modération", // lang: fr-ok
+  "agents.guardrails.content.deniedTopics": "Sujets interdits", // lang: fr-ok
+  "agents.guardrails.content.grounding": "Ancrage dans les sources", // lang: fr-ok
+  "agents.guardrails.seeTab": "Ses garde-fous dans {project} : l'onglet Garde-fous", // lang: fr-ok
+  "agents.guardrails.whereTitle": "D'où ils viennent, où les changer", // lang: fr-ok
+  "agents.guardrails.where.ceiling": "Le plafond de l'organisation", // lang: fr-ok
+  "agents.guardrails.where.ceilingBody": "Des règles, des planchers de contenu et des budgets qu'aucun projet ni aucun agent ne peut assouplir ; marqués verrouillés ci-dessus. Un administrateur de l'organisation les change.", // lang: fr-ok
+  "agents.guardrails.where.ceilingLink": "Ouvrir le plafond de politique", // lang: fr-ok
+  "agents.guardrails.where.project": "La politique de {project}", // lang: fr-ok
+  "agents.guardrails.where.projectBody": "Les règles du projet, ses contrôles de contenu, ses appels d'outils par exécution, ses budgets et les hôtes que ses exécutions peuvent joindre. Son propriétaire les change.", // lang: fr-ok
+  "agents.guardrails.where.projectLink": "Ouvrir les garde-fous du projet", // lang: fr-ok
+  "agents.guardrails.where.networkLink": "Ouvrir son réseau", // lang: fr-ok
+  "agents.guardrails.where.agent": "Cette version", // lang: fr-ok
+  "agents.guardrails.where.agentBody": "Ses propres règles de permission, et l'ensemble fermé d'outils, de serveurs MCP, de connaissances et de mémoires qu'elle peut utiliser : publier une nouvelle version les change. La console lit les règles de la version ; elles s'écrivent dans son champ permissions.", // lang: fr-ok
+  "agents.guardrails.where.agentLink": "Ouvrir sa définition", // lang: fr-ok
+  "agents.guardrails.where.accessLink": "Ce qu'il atteint dans ce projet", // lang: fr-ok
+  "agents.guardrails.where.egress": "Le réseau de l'organisation", // lang: fr-ok
+  "agents.guardrails.where.egressBody": "Les hôtes que toute exécution de l'organisation peut joindre, au-dessus de la liste de chaque projet.", // lang: fr-ok
+  "agents.guardrails.where.egressLink": "Ouvrir la liste des sorties autorisées", // lang: fr-ok
+  "agents.effort.setInVersion": "fixé dans cette version ; une étape de workflow ou une conversation peut demander le sien", // lang: fr-ok
+  "agents.effort.unset": "non fixé dans cette version : le fournisseur décide ; une étape de workflow ou une conversation peut demander le sien", // lang: fr-ok
+  "agents.effort.change": "Le changer", // lang: fr-ok
+  "agents.effort.where": "Voir la définition", // lang: fr-ok
+  "agents.effort.ignored": "Ce modèle ne raisonne pas : l'effort n'est pas appliqué", // lang: fr-ok
+  "agents.memorySearch.title": "Interroger sa mémoire", // lang: fr-ok
+  "agents.memorySearch.link": "L'interroger", // lang: fr-ok
+  "agents.memorySearch.lead": "Demandez à une mémoire que cette version utilise ce qu'elle contient : la même recherche que celle d'une exécution de l'agent. La mémoire d'un projet se lit dans un projet.", // lang: fr-ok
+  "agents.memorySearch.none": "Cette version n'utilise aucune mémoire.", // lang: fr-ok
+  "agents.memorySearch.definition": "Ouvrir sa définition", // lang: fr-ok
+  "agents.memorySearch.memory": "Mémoire", // lang: fr-ok
+  "agents.memorySearch.query": "Ce que vous cherchez", // lang: fr-ok
+  "agents.memorySearch.placeholder": "un sujet, une décision, un mot", // lang: fr-ok
+  "agents.memorySearch.search": "Rechercher", // lang: fr-ok
+  "agents.memorySearch.open": "Ouvrir cette mémoire : relire ce que les agents ont proposé, l'exporter", // lang: fr-ok
+  "agents.memorySearch.reading": "la mémoire de l'agent", // lang: fr-ok
 };

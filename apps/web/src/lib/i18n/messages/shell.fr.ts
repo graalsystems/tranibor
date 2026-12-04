@@ -419,7 +419,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.knowledge.reading": "lecture des bases de connaissances…", // lang: fr-ok
   "shell.knowledge.none": "Aucune base de connaissances pour l'instant", // lang: fr-ok
   "shell.knowledge.noneBody":
-    "Créez-en une ci-dessous, puis téléversez ses documents.", // lang: fr-ok
+    "Créez-en une, puis téléversez ses documents.", // lang: fr-ok
   "shell.knowledge.filterLabel": "Filtrer par périmètre", // lang: fr-ok
   "shell.knowledge.noneInScope":
     "Aucune base de connaissances avec ce périmètre.", // lang: fr-ok
@@ -444,6 +444,24 @@ export const shell: Record<keyof typeof english, string> = {
     "Pour donner à un projet ses propres connaissances, créez-les depuis la page Connaissances du projet.", // lang: fr-ok
   "shell.knowledge.createButton": "Créer", // lang: fr-ok
   "shell.knowledge.andMore": "et {count} de plus", // lang: fr-ok
+  "shell.knowledge.search": "Rechercher par nom, identifiant, projet, groupe, auteur", // lang: fr-ok
+  "shell.knowledge.state": "État", // lang: fr-ok
+  "shell.knowledge.stateActive": "En service", // lang: fr-ok
+  "shell.knowledge.stateArchived": "Archivée", // lang: fr-ok
+  "shell.knowledge.created": "Créée", // lang: fr-ok
+  "shell.knowledge.updated": "Modifiée", // lang: fr-ok
+  "shell.knowledge.syncNow": "Synchroniser", // lang: fr-ok
+  "shell.knowledge.archive": "Archiver", // lang: fr-ok
+  "shell.knowledge.restore": "Restaurer", // lang: fr-ok
+  "shell.knowledge.archiveQuestion":
+    "Archiver {n} base(s) de connaissances ({names}) ? Plus aucun agent ni aucune conversation ne les reçoit ; Restaurer les rétablit.", // lang: fr-ok
+  "shell.knowledge.bulkDone": "Fait pour {n} base(s) de connaissances.", // lang: fr-ok
+  "shell.knowledge.bulkRefused": "{slug} : {reason}", // lang: fr-ok
+  "shell.knowledge.createIntro":
+    "Une base naît vide : une fois créée, sa page reçoit ses documents et les sources qu'elle synchronise.", // lang: fr-ok
+  "shell.knowledge.description": "Présentation", // lang: fr-ok
+  "shell.knowledge.slugReserved":
+    "« {slug} » est réservé par les adresses de la console : choisissez un autre identifiant.", // lang: fr-ok
   "shell.newProject.stepTemplate": "modèle", // lang: fr-ok
   "shell.newProject.stepProject": "projet", // lang: fr-ok
   "shell.newProject.stepConnectors": "connecteurs", // lang: fr-ok
