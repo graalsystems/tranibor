@@ -19,7 +19,7 @@ import type { MeDto } from "@/lib/types";
 
 /** The name a person is shown under: their name, else their address. */
 export function personName(me: Pick<MeDto, "display_name" | "email">): string {
-  return me.display_name?.trim() || me.email;
+  return me.display_name?.trim() || me.email || "";
 }
 
 /**
