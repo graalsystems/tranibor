@@ -141,6 +141,15 @@ describe("the badge in the top bar", () => {
     await waitFor(() => expect(screen.queryByRole("link", { name: /Fourth thing/ })).toBeNull());
   });
 
+  it("closes its popover when an item is chosen: the top bar outlives the navigation", async () => {
+    wrap(<WaitingBadge org="northwind" />);
+    fireEvent.click(await screen.findByRole("button", { name: en["ask.home.needsOkCount"].replace("{count}", "4") }));
+    const link = await screen.findByRole("link", { name: /Release the payment/ });
+    link.addEventListener("click", (event) => event.preventDefault()); // jsdom does not navigate
+    fireEvent.click(link);
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: en["ask.home.needsOk"] })).toBeNull());
+  });
+
   it("draws nothing while nothing waits", async () => {
     mocks.waiting.mockResolvedValue({ count: 0, items: [] });
     const { container } = wrap(<WaitingBadge org="northwind" />);

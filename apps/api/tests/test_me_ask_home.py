@@ -185,3 +185,69 @@ async def test_a_marked_work_item_is_not_counted_as_stuck_for_someone_who_cannot
 
     keys = _keys(await _get(app, LEA, SUGGESTIONS, about="northwind:billing-api"))
     assert keys == ["changed_week", "status_update"], "no stuck, no waiting: its content is not hers"
+
+
+async def _base(slug: str, **fields: Any) -> None:
+    """An active, indexed knowledge base of northwind, scoped to the whole organisation unless `fields`
+    say otherwise; `grant_to` gives a viewer grant to that e-mail."""
+    from sqlalchemy import select
+    from tranibor_api.db.models import KnowledgeBase, KnowledgeGrant, Organization
+    from tranibor_api.db.session import session_scope
+
+    grant_to = fields.pop("grant_to", None)
+    async with session_scope(orgs="*") as session:
+        org = (
+            await session.execute(select(Organization).where(Organization.slug == "northwind"))
+        ).scalar_one()
+        base = KnowledgeBase(
+            org_id=org.id, slug=slug, name=slug, **{"scope": "org", "serving_mode": "index", **fields}
+        )
+        session.add(base)
+        await session.flush()
+        if grant_to:
+            session.add(
+                KnowledgeGrant(
+                    org_id=org.id,
+                    knowledge_base_id=base.id,
+                    subject_type="user",
+                    subject=grant_to,
+                    role="viewer",
+                )
+            )
+
+
+async def _everything_but_the_base(client: AsyncClient, project: dict[str, Any]) -> None:
+    """Léa has a decision waiting on a keyed ticket, and reads billing-api, created (so updated) now."""
+    await _member(client, LEA, "contributor", [])
+    await _request(client, project["id"], "Ship 1.2", user=LEA)
+
+
+async def test_five_candidates_about_everything_are_cut_to_four(
+    client: AsyncClient, project: dict[str, Any], app: Any
+) -> None:
+    await _everything_but_the_base(client, project)
+    await _base("handbook")
+    keys = _keys(await _get(app, LEA, SUGGESTIONS))
+    assert keys == ["waiting", "project_changed", "summarise_item", "find_in_documents"], (
+        "all five apply; the last one, changed_everywhere, is cut"
+    )
+
+
+async def test_documents_are_not_offered_when_no_base_is_hers_to_search(
+    client: AsyncClient, project: dict[str, Any], app: Any
+) -> None:
+    await _everything_but_the_base(client, project)
+    await _base("rates", hidden_from_ask=True)
+    await _base("salaries", restricted=True, grant_to="someone-else@northwind.dev")
+    await _base("finance-team", scope="groups", groups=["finance"])
+    keys = _keys(await _get(app, LEA, SUGGESTIONS))
+    assert "find_in_documents" not in keys, "a base hidden from Ask, or one she cannot read, is not hers"
+    assert keys == ["waiting", "project_changed", "summarise_item", "changed_everywhere"]
+
+
+async def test_a_base_she_reads_through_a_grant_is_offered(
+    client: AsyncClient, project: dict[str, Any], app: Any
+) -> None:
+    await _everything_but_the_base(client, project)
+    await _base("salaries", restricted=True, grant_to=LEA)
+    assert "find_in_documents" in _keys(await _get(app, LEA, SUGGESTIONS))

@@ -31,8 +31,8 @@ function since(locale: Locale, at: string): string {
   return format.format(-Math.max(hours, 0), "hour");
 }
 
-/** The things that need the person's OK, each opening the place where they answer it. */
-export function WaitingItems({ list, max }: { list: WaitingList; max?: number }) {
+/** The things that need the person's OK, each opening the place where they answer it; `onChoose` runs when one is chosen. */
+export function WaitingItems({ list, max, onChoose }: { list: WaitingList; max?: number; onChoose?: () => void }) {
   const { t, locale } = useMessages();
   const shown = max === undefined ? list.items : list.items.slice(0, max);
   if (list.count === 0) return <p className="text-sm text-ink-muted">{t("ask.home.needsOkNone")}</p>;
@@ -43,6 +43,7 @@ export function WaitingItems({ list, max }: { list: WaitingList; max?: number })
           <li key={`${item.source}:${item.id}`}>
             <Link
               href={item.open_path}
+              onClick={onChoose}
               className="flex flex-col gap-0.5 rounded px-2 py-1.5 text-sm text-ink no-underline hover:bg-surface-muted"
             >
               <span className="line-clamp-2">{item.what}</span>
@@ -62,7 +63,8 @@ export function WaitingItems({ list, max }: { list: WaitingList; max?: number })
 
 /**
  * The count of what needs the person's OK, in the top bar on every page; a click opens the list in a popover.
- * Nothing is drawn while nothing waits, and nothing while the first read is on its way.
+ * Nothing is drawn while nothing waits, and nothing while the first read is on its way. Choosing an item closes
+ * the popover: the top bar stays mounted across the navigation it starts.
  */
 export function WaitingBadge({ org }: { org: string }) {
   const { t } = useMessages();
@@ -87,8 +89,12 @@ export function WaitingBadge({ org }: { org: string }) {
         </button>
       }
     >
-      <h2 className={`mb-2 px-2 ${LEGENDE}`}>{t("ask.home.needsOk")}</h2>
-      <WaitingItems list={list} />
+      {(close) => (
+        <>
+          <h2 className={`mb-2 px-2 ${LEGENDE}`}>{t("ask.home.needsOk")}</h2>
+          <WaitingItems list={list} onChoose={close} />
+        </>
+      )}
     </Popover>
   );
 }
