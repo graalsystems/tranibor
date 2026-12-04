@@ -5069,6 +5069,8 @@ export type EffectiveCacheMultipliers = {
 export type ModelGatewayFacts = {
   provider?: string;
   upstream_model?: string;
+  /** the provider's model behind upstream_model when the gateway's operator names it in the deployment's model_info.provider_model (e.g. anthropic/claude-sonnet-5-5); empty when it does not, and upstream_model may then be an alias at another gateway */
+  provider_model?: string;
   input_cost_per_1k?: number | null;
   output_cost_per_1k?: number | null;
   input_audio_cost_per_1k?: number | null;
