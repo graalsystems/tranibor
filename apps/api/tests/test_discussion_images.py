@@ -18,6 +18,7 @@ from sqlalchemy import select
 
 from .egress_support import as_person
 from .kits.conversations import ME, _open, _record
+from .kits.discussion_files import rows as _rows
 from .test_agent_sessions import Upstream, _agent, upstream  # noqa: F401
 
 PLAN = b"# Launch plan\n\n## Budget\n\nThe launch budget is forty thousand euros.\n"
@@ -110,8 +111,6 @@ async def test_an_image_is_kept_re_encoded_and_listed_as_one(
     ]
     assert document["kind"] == "document"
     assert (await client.get(f"{ME}/{conversation}/files/{document['id']}/content")).status_code == 404
-    from .test_discussion_files import _rows
-
     assert all(chunk.document_id == document["id"] for chunk in await _rows(KnowledgeChunk)), (
         "no image indexed"
     )
@@ -121,8 +120,6 @@ async def test_the_first_bytes_decide_and_a_lie_is_refused(
     client: AsyncClient, admin: str, project: dict[str, Any]
 ) -> None:
     from tranibor_api.db.models import KnowledgeDocument
-
-    from .test_discussion_files import _rows
 
     await _agent(client)
     conversation = await _open("northwind", admin)
