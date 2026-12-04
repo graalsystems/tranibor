@@ -1643,9 +1643,12 @@ curl "$API/orgs/acme/agents?tag=madr&tag=design"   # only the agents carrying bo
 ```
 
 In the console, the registry shows each agent's tags and a row of tag chips (several can be selected; the
-selection is in the address: `/agents?tag=madr`). On an agent's page the tags sit under the title, and
-**Edit details** (Overview tab) changes the name, the description and the tags; the builder asks for tags
-when you create an agent.
+selection is in the address: `/agents?tag=madr`). On an agent's page the description and the tags sit
+once, in the top block under the title, and **Edit details** there changes the name, the description and
+the tags; the builder asks for tags when you create an agent. The same block names each fact of the agent
+(*Kind*, *Scope*, *Status*, *Lifecycle*, *Release*, *Testing*), whose tooltip says where it comes from and
+which opens the place where it changes (the Scope card, the Lifecycle tab), and carries the gestures at
+its top right: *Fork*, *Suspend* or *Reactivate*, *Revoke…*, *Stop the agent…*, *Delete…*.
 
 *Why not a clone of Microsoft's Agent Builder or Copilot Studio?* We took what fits and left the rest.
 Kept: a short first step in which the author says what the agent is for, one form for the details with
