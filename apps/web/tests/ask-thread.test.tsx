@@ -220,6 +220,23 @@ describe("the thread", () => {
     expect(mocks.streamTurn).toHaveBeenCalledWith("c1", "And after that?", expect.anything(), expect.anything(), { replaceLast: true });
   });
 
+  it("marks \"Your discussions about this\" to be read again once a turn has run", async () => {
+    mocks.streamTurn.mockResolvedValue(undefined);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(["discussions-about", "work_item:w1"], { items: [] });
+    render(
+      <QueryClientProvider client={client}>
+        <AskThread id="c1" conversation={said as never} />
+      </QueryClientProvider>,
+    );
+    expect(client.getQueryState(["discussions-about", "work_item:w1"])?.isInvalidated).toBe(false);
+    const box = screen.getByLabelText("Message");
+    fireEvent.change(box, { target: { value: "And then?" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(mocks.streamTurn).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(client.getQueryState(["discussions-about", "work_item:w1"])?.isInvalidated).toBe(true));
+  });
+
   it("stops a running turn: aborts the stream and cancels it on the server, with no error shown", async () => {
     mocks.cancelTurn.mockResolvedValue(summary);
     mocks.streamTurn.mockImplementation(
