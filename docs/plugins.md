@@ -806,7 +806,11 @@ minutes, reads every remote index when it starts and every ten minutes after (`i
 newly published version shows within ten minutes whether or not anybody opened the page. **Check for
 updates** (`POST …/plugins/check-updates`, the administrator's) reads the indexes of the installed
 plugins' sources at once and answers the list; a source read in the last thirty seconds is not read again.
-The offline directory is read at every listing. The **Sources** section reads every index at each display.
+The offline directory's index (every plugin opened, validated and digested: about a second) is kept until
+one of its files changes, a swapped volume included, and read when the API starts; an install still checks
+the lock and the digest of the plugin it takes. The **Sources** section reads the same ten-minute copy of
+each remote index (a source that could not be read keeps its reason), so **Check for updates** refreshes it
+too.
 
 **Where the MCP servers are.** A card lists what the plugin itself brought. A profile plugin (`dns`,
 `identity`, `gitops`…) brings the profile, the agents, skills, templates and evals, and no server: its
@@ -1277,8 +1281,8 @@ agents bound to the profile.
 
 A deployment lists plugins every organisation gets (`defaultPlugins`, the chart's
 `global.plugins.defaultPlugins`, see [deployment](deployment.md#plugins)). The API installs them at
-start-up in every organisation and in each organisation created later, idempotently, through the same
-checks; they are listed with `default: true` and `installed_by: null`. One the gate sends to a second
+start-up in every organisation and in each organisation created later (after `POST /orgs` has answered,
+in the background), idempotently, through the same checks; they are listed with `default: true` and `installed_by: null`. One the gate sends to a second
 administrator (a server, a high-risk skill) is not installed by the platform: it waits in
 `GET …/plugin-approvals` (`default: true`, no `requested_by`) until an administrator of the organisation
 approves it — unless the entry says `preapproved: true`.

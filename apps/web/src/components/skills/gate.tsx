@@ -17,6 +17,7 @@ import {
 import { api } from "@/lib/api";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import { toneOfRisk } from "@/lib/levels";
+import { groupFindings } from "@/lib/skill-contents";
 import { skillSlugError } from "@/lib/skill-slug";
 import type {
   Skill,
@@ -91,6 +92,15 @@ export function sortFindings(findings: SkillFinding[]): SkillFinding[] {
   );
 }
 
+function where(place: { file: string | null; line: number | null }): string {
+  return `${place.file ?? ""}${place.line ? `:${place.line}` : ""}`;
+}
+
+/**
+ * What the scan found, one line per kind with its count, the most severe first (OR-1204-09): a kind
+ * found once reads in full; a kind found several times folds its details — each distinct one (an
+ * outbound URL's host) with how many files say it, and where.
+ */
 export function Findings({
   findings,
 }: {
@@ -103,26 +113,79 @@ export function Findings({
     );
   return (
     <ul className="space-y-1 text-xs" data-testid="findings">
-      {sortFindings(findings).map((finding, index) => (
-        <li
-          key={`${finding.code}-${finding.file ?? ""}-${index}`}
-          className="flex flex-wrap items-baseline gap-2"
-        >
-          <Badge
-            tone={SEVERITY_TONE[finding.severity] ?? "neutral"}
-            dot={false}
-          >
-            {sentence(finding.code.replaceAll("_", " "))}
+      {groupFindings(findings).map((group) => {
+        const badge = (
+          <Badge tone={SEVERITY_TONE[group.severity] ?? "neutral"} dot={false}>
+            {sentence(group.code.replaceAll("_", " "))}
           </Badge>
-          <span>{finding.detail}</span>
-          {finding.file && (
-            <code className="text-ink-muted">
-              {finding.file}
-              {finding.line ? `:${finding.line}` : ""}
-            </code>
-          )}
-        </li>
-      ))}
+        );
+        if (group.count === 1) {
+          const only = group.details[0]!;
+          const place = only.places[0]!;
+          return (
+            <li
+              key={group.code}
+              className="flex flex-wrap items-baseline gap-2"
+              data-testid="finding-group"
+            >
+              {badge}
+              <span>{only.detail}</span>
+              {place.file && (
+                <code className="text-ink-muted">{where(place)}</code>
+              )}
+            </li>
+          );
+        }
+        return (
+          <li key={group.code} data-testid="finding-group">
+            <details className="group">
+              <summary className="flex cursor-pointer list-none flex-wrap items-baseline gap-2 marker:hidden [&::-webkit-details-marker]:hidden">
+                <span
+                  aria-hidden
+                  className="text-ink-muted transition-transform group-open:rotate-90"
+                >
+                  ›
+                </span>
+                {badge}
+                <span className="font-medium">×{group.count}</span>
+                <span className="text-ink-muted">
+                  {group.details.length === 1
+                    ? group.details[0]!.detail
+                    : t("agents.gate.distinct", {
+                        count: group.details.length,
+                      })}
+                </span>
+              </summary>
+              <ul className="mt-1 ml-5 space-y-1">
+                {group.details.map((entry) => (
+                  <li key={entry.detail}>
+                    <span>{entry.detail}</span>
+                    <span className="text-ink-muted">
+                      {" · "}
+                      {entry.places.length === 1
+                        ? t("agents.gate.timesOne")
+                        : t("agents.gate.timesMany", {
+                            count: entry.places.length,
+                          })}
+                    </span>
+                    {entry.places.some((p) => p.file) && (
+                      <span className="block break-all text-ink-muted">
+                        {entry.places
+                          .filter((p) => p.file)
+                          .map((p, index) => (
+                            <code key={index} className="mr-2">
+                              {where(p)}
+                            </code>
+                          ))}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          </li>
+        );
+      })}
     </ul>
   );
 }

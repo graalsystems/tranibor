@@ -172,8 +172,27 @@ async def test_the_catalogue_exposes_the_upstream_model_and_context_window_of_ea
     await client.post(f"{BASE}/sync")
     facts = (await _entries(client))["platform/standard"]["gateway"]
     assert facts["upstream_model"] == "anthropic/claude-sonnet-5-20261001"
+    assert facts["provider_model"] == ""
     assert facts["max_input_tokens"] == 200000
     assert (facts["provider"], facts["supports_vision"]) == ("anthropic", True)
+
+
+async def test_the_catalogue_keeps_the_provider_model_behind_an_alias(
+    client: AsyncClient, admin: str, gateway: Scripted
+) -> None:
+    """OR-1204-03: the console shows the provider's model, not the alias another gateway serves it under."""
+    gateway.models[:] = [
+        GatewayModel(
+            model_name="platform/standard",
+            litellm_model="anthropic/tranibor-claude-sonnet",
+            provider_model="anthropic/claude-sonnet-5-5",
+            provider="anthropic",
+        )
+    ]
+    await client.post(f"{BASE}/sync")
+    facts = (await _entries(client))["platform/standard"]["gateway"]
+    assert facts["upstream_model"] == "anthropic/tranibor-claude-sonnet"
+    assert facts["provider_model"] == "anthropic/claude-sonnet-5-5"
 
 
 async def test_the_catalogue_says_whether_a_model_reasons_only_when_the_gateway_said_it(

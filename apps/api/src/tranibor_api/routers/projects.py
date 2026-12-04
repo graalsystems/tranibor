@@ -113,7 +113,8 @@ async def create_org(body: OrgCreate, session: Db, principal: Me) -> OrgDto:
 
     Reserved to whoever already administers an organisation. The very first one comes from the bootstrap
     (`TRANIBOR_BOOTSTRAP_ORG`): before 2026-09-24, no route, no command and
-    no screen could create one.
+    no screen could create one. The default plugins and the house assistant are installed after the
+    answer, in the background (`services/org_setup.py`).
     """
     # Creating an organisation is an INSTANCE gesture: it takes administering the instance, not one
     # organisation among others.
@@ -147,14 +148,12 @@ async def create_org(body: OrgCreate, session: Db, principal: Me) -> OrgDto:
     await record(
         session, principal, "org.create", org_id=org.id, target_type="org", target_id=org.id, slug=body.slug
     )
-    # The deployment's default plugins (ADR 0093 §5): a new organisation gets them as the others did at
-    # start-up; one that brings a server waits for an administrator's approval.
-    from ..services.plugin_defaults import reconcile_org
+    # The deployment's default plugins (ADR 0093 §5) and the house assistant (ADR 0236): a new organisation
+    # gets them as the others did at start-up, AFTER this answer (OR-1204-18). Installed here, twenty-five
+    # plugins held the request for three minutes with nothing on screen.
+    from ..services import org_setup
 
-    await reconcile_org(session, org.id)
-    from ..services import ask_install
-
-    await ask_install.reconcile_org(session, org.id)  # the house assistant, started (ADR 0236)
+    org_setup.schedule(session, org.id)
     return OrgDto(slug=org.slug, name=org.name, role=Role.ORG_ADMIN, **_display_fields(org))
 
 

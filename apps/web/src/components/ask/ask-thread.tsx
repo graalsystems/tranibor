@@ -20,6 +20,7 @@ import { CopyButton, EditButton, Feedback, RetryButton } from "./message-actions
 import { ReachLine, SourceList } from "./source-list";
 import { StepList } from "./step-list";
 import { useAutoScroll } from "./use-auto-scroll";
+import { useFirstMessage } from "./use-first-message";
 import { isHeld, useTurn } from "./use-turn";
 
 /** The accounts an answer says it could not use: the steps that failed for it, then any link in its text. */
@@ -145,6 +146,12 @@ export function AskThread({
   // The end of the thread stays in view while it grows, unless the person scrolled up to read.
   const end = useRef<HTMLDivElement>(null);
   const { follow: pin } = useAutoScroll(end, `${shown.length}|${turn.pending ?? ""}|${turn.text.length}|${turn.steps.map((s) => s.state).join()}|${turn.sources.length}`);
+
+  // The first message written on the Ask home (S63-90), handed over in memory: sent once, as if typed here.
+  useFirstMessage(id, idle && !!conversation, (first) => {
+    pin();
+    void turn.send(first.text, first.files.length ? { files: first.files } : undefined);
+  });
 
   function prepare(key: string) {
     pin();

@@ -16,7 +16,22 @@ import { lib } from "./messages/lib.fr";
 
 export const fr: Messages = {
   "common.close": "Fermer", // lang: fr-ok
+  "confirm.failed": "Cela n'a pas abouti. Réessayez dans un instant.", // lang: fr-ok
+  "confirm.details": "Détails", // lang: fr-ok
   "common.dismiss": "Ignorer", // lang: fr-ok
+  "dataTable.search": "Rechercher", // lang: fr-ok
+  "dataTable.selected": "{n} sélectionné(s)", // lang: fr-ok
+  "dataTable.confirm": "Confirmer", // lang: fr-ok
+  "dataTable.create": "Créer", // lang: fr-ok
+  "dataTable.empty": "Rien pour l'instant.", // lang: fr-ok
+  "dataTable.selectPage": "Sélectionner toutes les lignes de cette page", // lang: fr-ok
+  "dataTable.selectRow": "Sélectionner cette ligne", // lang: fr-ok
+  "dataTable.noMatch": "Aucune ligne ne correspond à cette recherche.", // lang: fr-ok
+  "dataTable.pages": "Pagination", // lang: fr-ok
+  "dataTable.range": "{from}–{to} sur {total}", // lang: fr-ok
+  "dataTable.previous": "Précédent", // lang: fr-ok
+  "dataTable.next": "Suivant", // lang: fr-ok
+  "dataTable.page": "Page {page} sur {pages}", // lang: fr-ok
   "common.resize": "Redimensionner le panneau", // lang: fr-ok
   "common.skipToContent": "Aller au contenu", // lang: fr-ok
   "common.notifications": "Notifications", // lang: fr-ok
@@ -40,6 +55,17 @@ export const fr: Messages = {
   "ask.send": "Envoyer", // lang: fr-ok
   "ask.effort": "Effort de raisonnement", // lang: fr-ok
   "ask.effortAgents": "Par défaut", // lang: fr-ok
+  "ask.effortShort": "Effort", // lang: fr-ok
+  "effort.auto": "Auto", // lang: fr-ok
+  "effort.low": "Faible", // lang: fr-ok
+  "effort.medium": "Moyen", // lang: fr-ok
+  "effort.high": "Élevé", // lang: fr-ok
+  "effort.max": "Max", // lang: fr-ok
+  "effort.autoHint": "L'assistant décide du temps de réflexion.", // lang: fr-ok
+  "effort.lowHint": "Des réponses rapides, le moins de réflexion.", // lang: fr-ok
+  "effort.mediumHint": "Un équilibre entre vitesse et soin.", // lang: fr-ok
+  "effort.highHint": "Plus de réflexion : plus lent et plus cher.", // lang: fr-ok
+  "effort.maxHint": "Le maximum possible : le plus lent et le plus cher.", // lang: fr-ok
   "ask.newDiscussion": "Nouvelle discussion", // lang: fr-ok
   "ask.thinking": "Réflexion en cours…", // lang: fr-ok
   "ask.empty":
@@ -62,8 +88,8 @@ export const fr: Messages = {
   "ask.detailsDuration": "Durée", // lang: fr-ok
   "ask.detailsSeconds": "{n} s", // lang: fr-ok
   "ask.detailsUnknown": "inconnu", // lang: fr-ok
-  "ask.fieldLabel": "Demander", // lang: fr-ok
-  "ask.fieldPlaceholder": "Demander…", // lang: fr-ok
+  "ask.fieldLabel": "Rechercher", // lang: fr-ok
+  "ask.fieldPlaceholder": "Rechercher ou demander…", // lang: fr-ok
   "ask.fieldShortcut": "Ctrl K", // lang: fr-ok
   "ask.focusLabel": "À propos de", // lang: fr-ok
   "ask.focusEverything": "Tout", // lang: fr-ok
@@ -112,7 +138,7 @@ export const fr: Messages = {
   "ask.filter.all": "Toutes", // lang: fr-ok
   "ask.filter.project": "Projets", // lang: fr-ok
   "ask.filter.work_item": "Tickets", // lang: fr-ok
-  "ask.filter.needs_ok": "Attend votre accord", // lang: fr-ok
+  "ask.filter.needs_ok": "À valider", // lang: fr-ok
   "ask.filter.pinned": "Épinglées", // lang: fr-ok
   "ask.group.pinned": "Épinglées", // lang: fr-ok
   "ask.group.today": "Aujourd'hui", // lang: fr-ok
@@ -123,7 +149,6 @@ export const fr: Messages = {
   "ask.listFailed": "Vos discussions n'ont pas pu être chargées.", // lang: fr-ok
   "ask.loadMore": "Afficher plus", // lang: fr-ok
   "ask.needsOk": "Attend votre accord", // lang: fr-ok
-  "ask.kept": "Conservée {n} jours", // lang: fr-ok
   "ask.pin": "Épingler", // lang: fr-ok
   "ask.unpin": "Désépingler", // lang: fr-ok
   "ask.rename": "Renommer", // lang: fr-ok
@@ -133,9 +158,29 @@ export const fr: Messages = {
   "ask.save": "Enregistrer", // lang: fr-ok
   "ask.cancel": "Annuler", // lang: fr-ok
   "ask.delete": "Supprimer", // lang: fr-ok
-  "ask.deleteQuestion": "Supprimer cette discussion et ses fichiers ? C'est irréversible.", // lang: fr-ok
-  "ask.pickDiscussion": "Choisissez une discussion à gauche, ou démarrez-en une depuis un assistant.", // lang: fr-ok
   "ask.assistants": "Assistants", // lang: fr-ok
+  "ask.newShortcut": "Ctrl+Maj+O", // lang: fr-ok
+  "ask.searchShort": "Rechercher", // lang: fr-ok
+  "ask.rowActions": "Plus d'actions pour {title}", // lang: fr-ok
+  "ask.deleteTitle": "Supprimer cette discussion ?", // lang: fr-ok
+  "ask.deleteBody": "Ses messages et ses fichiers sont supprimés avec elle. C'est définitif.", // lang: fr-ok
+  "ask.deleteFailed": "La discussion n'a pas pu être supprimée. Réessayez dans un instant.", // lang: fr-ok
+  "ask.expiresIn": "Expire dans {n} j", // lang: fr-ok
+  "ask.expiresInLong": "Cette discussion sera supprimée dans {n} jours.", // lang: fr-ok
+  "ask.ageNow": "À l'instant", // lang: fr-ok
+  "ask.ageMinutes": "{n} min", // lang: fr-ok
+  "ask.ageHours": "{n} h", // lang: fr-ok
+  "ask.ageDays": "{n} j", // lang: fr-ok
+  "ask.home.hello": "Bonjour {name}", // lang: fr-ok
+  "ask.home.helloAnonymous": "Que puis-je faire pour vous ?", // lang: fr-ok
+  "ask.home.placeholder": "Demandez n'importe quoi…", // lang: fr-ok
+  "ask.home.opening": "Ouverture de la discussion…", // lang: fr-ok
+  "ask.home.openFailed": "La discussion n'a pas pu être ouverte. Réessayez.", // lang: fr-ok
+  "ask.home.suggestions": "Idées pour commencer", // lang: fr-ok
+  "ask.home.suggest.waiting": "Qu'est-ce qui attend mon accord ?", // lang: fr-ok
+  "ask.home.suggest.week": "Qu'est-ce qui a changé sur mes projets cette semaine ?", // lang: fr-ok
+  "ask.home.suggest.find": "Retrouver un document", // lang: fr-ok
+  "ask.home.suggest.draft": "M'aider à rédiger un message", // lang: fr-ok
   "ask.allConversations": "Toutes les conversations", // lang: fr-ok
   "ask.thisConversation": "cette conversation", // lang: fr-ok
   "ask.citations": "Citations", // lang: fr-ok
@@ -373,10 +418,15 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "admin.calls.arguments",
   "admin.ceilingForm.budgets",
   "admin.ceilingForm.unit.min",
+  "admin.connectors.detail.description",
+  "admin.connectors.detail.url",
   "admin.connectors.plugins",
+  "admin.connectors.table.description",
+  "admin.connectors.table.version",
   "admin.connectors.type",
   "admin.egress.mode",
   "admin.egress.ports",
+  "admin.egress.portsField",
   "admin.gateway.audience",
   "admin.gateway.secret",
   "admin.gatewayKeys.active",
@@ -408,12 +458,17 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "agents.runtimeForm.source",
   "agents.runtimeForm.zip",
   "agents.scope.org",
+  "agents.skill.instructions",
+  "agents.skill.kind.image",
+  "agents.skill.kind.script",
   "agents.skills.archive",
   "agents.toolSource.catalogue",
   "agents.toolSource.extensions",
   "agents.toolSource.web",
   "askNotes.counter",
   "askReach.base",
+  "effort.auto",
+  "effort.max",
   "lib.format.hours",
   "lib.format.minutes",
   "lib.format.seconds",
@@ -426,6 +481,7 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "assistants.connectors.secretsMany",
   "assistants.connectors.secretsOne",
   "assistants.conversations.title",
+  "assistants.list.org",
   "assistants.detail.agent",
   "assistants.detail.assertions",
   "assistants.detail.candidateEyebrow",
@@ -473,6 +529,8 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "partsB.markdownView.source",
   "partsB.memberProfile.administration",
   "partsB.memberProfile.col.action",
+  "partsB.membersList.col.email",
+  "partsB.membersList.col.id",
   "partsB.modelCatalogue.refusedAgent",
   "partsB.modelCatalogue.via",
   "partsB.modelCatalogue.vision",
@@ -507,6 +565,10 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "shell.nav.groupAdministration",
   "shell.nav.groupOrganisation",
   "shell.nav.workflows",
+  "shell.search.kindAgent",
+  "shell.search.kindAssistant",
+  "shell.search.kindWorkflow",
+  "shell.search.pages",
   "shell.spend.doorScript",
   "shell.title.action",
   "shell.topNav.menu",

@@ -132,9 +132,20 @@ outposts switched off (`TRANIBOR_OUTPOSTS`), so that nothing is created and no t
 without a signing key, so that no token is issued. Both come from the list of outposts (`enabled`,
 `door_signing_key`), not from a refusal.
 
-1. **Create the outpost**: a slug and a name. It has no instance yet.
+1. **Create the outpost**: a slug and a name. It has no instance yet. Its page then says how to
+   install the daemon, open until an instance enrols: the two artefacts each release publishes, the
+   image `ghcr.io/graalsystems/tranibor-outpost:<version>` and the chart
+   `oci://ghcr.io/graalsystems/charts/tranibor-outpost` at the platform's own version (there is no
+   standalone binary or package), the chart's values or, for Docker, the whole policy file
+   (`/etc/choregos-outpost/policy.yaml`, the daemon's default), each with this outpost's door and keys
+   filled in, the `helm install` and `docker run` commands, and a link to
+   [the operator's guide](outpost-operator.md) at that version. The daemon is installed first because
+   a token lives fifteen minutes. These values are held to the daemon, its image, its chart and the
+   release by `tests/web/test_outpost_install_matches_the_daemon.py`.
 2. **Issue an enrolment token** for one instance. It is shown once, with what the outpost's operator
-   needs: the door's origin, the door's keys to pin (`door_keys`) and the command to run. A token
+   needs: the door's origin, the door's keys to pin (`door_keys`) and the command to run, three
+   ways with the token filled in: the chart's secret (`kubectl create secret … <slug>-enrolment`) and
+   the log line that prints the fingerprint, a `docker run … enrol`, and `tranibor-outpost enrol`. A token
    enrols one instance, once, and lives fifteen minutes at most. The tokens that can still enrol are
    listed on the outpost's page and by `tranibor outposts tokens <slug>`, never with their value, and
    one pasted in the wrong place is cancelled there or with `tranibor outposts cancel-token <slug>
