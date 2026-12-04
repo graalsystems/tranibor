@@ -315,8 +315,7 @@ export function GlobalSearchDialog({ onClose }: { onClose: () => void }) {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={onKeyDown}
-            // The dialog's frame is the field's: no border, no background, no padding of its own (ADR 0043's Input).
-            className="h-14 min-w-0 flex-1 rounded-none border-0 bg-transparent px-0 text-base text-ink placeholder:text-ink-muted focus:outline-none"
+            className="h-14 min-w-0 flex-1 rounded-none border-0 bg-transparent px-0 text-base text-ink placeholder:text-ink-muted hover:border-0 focus:border-0 focus:outline-none"
           />
           <kbd className="shrink-0 rounded border border-line px-1.5 text-[11px] leading-5 text-ink-muted">Esc</kbd>
         </div>

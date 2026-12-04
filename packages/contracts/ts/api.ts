@@ -5042,6 +5042,8 @@ export type ModelProviderConflict = {
 export type GatewayModel = {
   model_name: string;
   litellm_model: string;
+  /** the provider's model behind litellm_model when the gateway's operator names it (model_info.provider_model); empty when it does not */
+  provider_model?: string;
   provider?: string;
   input_cost_per_1k?: number | null;
   output_cost_per_1k?: number | null;
