@@ -57,6 +57,7 @@ async def test_an_unbound_required_need_is_incomplete_and_binding_it_makes_it_re
     assert (await client.get(f"{ORG}/assistants/investment-assistant/readiness")).json() == {
         "status": "ready",
         "items": [],
+        "warnings": [],
     }
     # An optional need left unbound is not a gap.
     assert (await client.get(f"{ORG}/assistants")).json()["items"][0]["status"] == "ready"
