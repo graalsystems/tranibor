@@ -124,7 +124,7 @@ Errors follow RFC 9457 (`application/problem+json`):
   "type": "about:blank",
   "title": "Invalid request",
   "status": 422,
-  "detail": "the body or the parameters do not match the contract",
+  "detail": "the body or the parameters do not match the contract: title: Field required",
   "errors": [{ "loc": ["body", "title"], "msg": "Field required" }]
 }
 ```

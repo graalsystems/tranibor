@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { cn } from "@/lib/cn";
-import { EFFORT_LABELS, EFFORTS } from "@/lib/effort";
+import { EFFORT_LABEL_KEYS, EFFORTS } from "@/lib/effort";
+import { useMessages } from "@/lib/i18n";
 import type { Effort } from "@/lib/types";
 
 /**
@@ -20,6 +21,7 @@ export function EffortGauge({
   testId?: string;
   className?: string;
 }) {
+  const { t } = useMessages();
   const filled = EFFORTS.indexOf(effort);
   const bars = EFFORTS.slice(1);
   return (
@@ -39,7 +41,7 @@ export function EffortGauge({
         ))}
       </span>
       <span>
-        {EFFORT_LABELS[effort]}
+        {t(EFFORT_LABEL_KEYS[effort])}
         {label ? ` ${label}` : ""}
       </span>
     </span>

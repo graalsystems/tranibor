@@ -1,14 +1,17 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import OrgConnectorsPage from "@/app/connectors/installed/page";
+import NewConnectorPage from "@/app/connectors/installed/new/page";
+import { InstalledConnectorView } from "@/components/connectors/installed-connector";
 import { Connectors } from "@/components/connectors";
 import type { ConnectorDto, ConnectorType, OrgConnector } from "@/lib/types";
+import { oneFrom } from "./installed-connector-kit";
 import { pageOf } from "./page";
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/connectors/installed",
   useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme" }) }));
 
@@ -18,6 +21,7 @@ const WHEN = new Date(Date.now() - 3 * 86_400_000).toISOString();
 const { api } = vi.hoisted(() => ({
   api: {
     orgConnectors: vi.fn(),
+    orgConnector: vi.fn(),
     createOrgConnector: vi.fn(),
     updateOrgConnector: vi.fn(),
     setOrgConnectorSecret: vi.fn(),
@@ -70,6 +74,7 @@ function wrap(ui: React.ReactNode) {
 beforeEach(() => {
   vi.clearAllMocks();
   api.orgConnectors.mockResolvedValue(pageOf([declared]));
+  api.orgConnector.mockImplementation(oneFrom(api.orgConnectors));
   api.connectorTypes.mockResolvedValue([sharepoint, jira]);
   api.projects.mockResolvedValue({ items: [], meta: { has_more: false } });
   api.createOrgConnector.mockResolvedValue(declared);
@@ -80,8 +85,7 @@ beforeEach(() => {
 
 describe("admin connectors: secrets are typed once (S39-06d)", () => {
   it("declares a connector with the typed value as a secret VALUE, not a reference", async () => {
-    api.orgConnectors.mockResolvedValue(pageOf([]));
-    wrap(<OrgConnectorsPage />);
+    wrap(<NewConnectorPage />);
     await screen.findByRole("option", { name: /SharePoint/ });
     fireEvent.change(screen.getByPlaceholderText("entra-acme"), { target: { value: "globex-sharepoint" } });
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "documents/sharepoint" } });
@@ -98,8 +102,7 @@ describe("admin connectors: secrets are typed once (S39-06d)", () => {
   });
 
   it("can still declare by reference, for an operator who prefers a vault", async () => {
-    api.orgConnectors.mockResolvedValue(pageOf([]));
-    wrap(<OrgConnectorsPage />);
+    wrap(<NewConnectorPage />);
     await screen.findByRole("option", { name: /SharePoint/ });
     fireEvent.change(screen.getByPlaceholderText("entra-acme"), { target: { value: "sp" } });
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "documents/sharepoint" } });
@@ -113,7 +116,7 @@ describe("admin connectors: secrets are typed once (S39-06d)", () => {
   });
 
   it("shows a declared connector's secret as set and rotated, and replaces it", async () => {
-    wrap(<OrgConnectorsPage />);
+    wrap(<InstalledConnectorView org="acme" name="globex-sharepoint" />);
     const panel = await screen.findByTestId("secrets-globex-sharepoint");
     expect(within(panel).getByTestId("secret-state-client_secret")).toHaveTextContent(
       "set · rotated 3 days ago by lea@acme.dev",
@@ -128,7 +131,7 @@ describe("admin connectors: secrets are typed once (S39-06d)", () => {
   });
 
   it("clears a secret, and edits the settings without touching it", async () => {
-    wrap(<OrgConnectorsPage />);
+    wrap(<InstalledConnectorView org="acme" name="globex-sharepoint" />);
     const panel = await screen.findByTestId("secrets-globex-sharepoint");
     fireEvent.click(within(panel).getByRole("button", { name: "Clear" }));
     await waitFor(() =>
