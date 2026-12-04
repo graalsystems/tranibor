@@ -37,7 +37,7 @@ function renderSection() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <SectionRendue section={section} org="diametral" />
+      <SectionRendue section={section} org="acme" />
     </QueryClientProvider>,
   );
 }
