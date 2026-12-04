@@ -33,6 +33,7 @@ from ..db.models import (
     User,
 )
 from ..db.models.connectors import OrgConnectorProject
+from ..db.session import in_platform_scope
 from ..schemas.assistants import AssistantReadinessItem
 from .assistant_access import MEMBERS
 from .catalogue_rights import SELECTED_PROJECTS
@@ -108,15 +109,19 @@ async def audience_spaces(
         carried = groups_for_org(user.groups, organisation.slug) | in_table.get(user.id, set())
         if everyone or carried & audience:
             found[user.id] = (user, None)
-    spaces = (
-        await session.execute(
-            select(Project.owner_user_id, Project.id).where(
-                Project.org_id == row.org_id,
-                Project.kind == "personal",
-                Project.owner_user_id.in_(list(found)),
+    # A personal space is read by its owner only (RLS `projects_personal_owner`, ADR 0134): the readiness is
+    # the organisation's, read by an administrator, so it asks for the spaces of ITS OWN organisation from
+    # the platform scope, or on PostgreSQL every space would look missing.
+    async with in_platform_scope(session):
+        spaces = (
+            await session.execute(
+                select(Project.owner_user_id, Project.id).where(
+                    Project.org_id == row.org_id,
+                    Project.kind == "personal",
+                    Project.owner_user_id.in_(list(found)),
+                )
             )
-        )
-    ).all()
+        ).all()
     for owner, space in spaces:
         if owner in found:
             found[owner] = (found[owner][0], space)
