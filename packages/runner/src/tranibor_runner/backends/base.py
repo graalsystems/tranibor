@@ -56,6 +56,14 @@ class LaunchPlan:
         return written
 
 
+def openai_v1_base_url(base_url: str) -> str:
+    """The gateway's OpenAI base URL, ending in `/v1`. The platform names its gateway by its root
+    (`http://litellm:4000`); a client that appends `/responses` to what it is given needs the `/v1`
+    (the loopback listener does the same, `loopback/model.py`)."""
+    base = base_url.rstrip("/")
+    return base if base.endswith("/v1") else f"{base}/v1"
+
+
 class Backend:
     """Contract of an ACP backend."""
 
