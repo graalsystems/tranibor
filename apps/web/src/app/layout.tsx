@@ -5,8 +5,6 @@ import { GeistSans } from "geist/font/sans";
 import { cookies, headers } from "next/headers";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { AskPanelProvider } from "@/components/ask/ask-panel";
-import { AskPanelHost } from "@/components/ask/ask-panel-host";
 import {
   OrganisationTheme,
   ServedThemeProvider,
@@ -14,6 +12,7 @@ import {
 } from "@/components/served-theme";
 import { Container, Wordmark } from "@/components/ui";
 import { EditionFooterLine, FooterText } from "@/components/edition";
+import { GlobalSearchProvider } from "@/components/search/global-search";
 import { Sidebar } from "@/components/shell/sidebar";
 import {
   loadCatalogue,
@@ -95,7 +94,7 @@ export default async function RootLayout({
                   {children}
                 </main>
               ) : (
-                <AskPanelProvider>
+                <GlobalSearchProvider>
                   {/* Nine tab stops separated the top of the page from its content (S23-05, WCAG 2.4.1). */}
                   <a
                     href="#content"
@@ -107,7 +106,7 @@ export default async function RootLayout({
                 rail) and the page on the right; below that, a single column. */}
                   <div className="min-h-screen xl:grid xl:grid-cols-[240px_minmax(0,1fr)] xl:rail:grid-cols-[52px_minmax(0,1fr)]">
                     <Sidebar />
-                    {/* The Ask panel (S63-56) publishes its width; the page makes room for it instead of sitting under it. */}
+                    {/* A side panel (the agent builder's) publishes its width; the page makes room for it instead of sitting under it. */}
                     <div className="tranibor-pad-for-panel flex min-h-screen min-w-0 flex-col">
                       {/* 48 px, border included: its rule continues the brand's, in the sidebar. */}
                       <header
@@ -151,9 +150,7 @@ export default async function RootLayout({
                       </footer>
                     </div>
                   </div>
-                  {/* Mounted once, here: it keeps its discussion while the person moves from page to page. */}
-                  <AskPanelHost />
-                </AskPanelProvider>
+                </GlobalSearchProvider>
               )}
             </Providers>
           </LocaleProvider>

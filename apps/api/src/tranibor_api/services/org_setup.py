@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """What a new organisation gets after its creation is answered (OR-1204-18).
 
 `POST /orgs` installed the deployment's default plugins (ADR 0093 §5) and the house assistant (ADR 0236)

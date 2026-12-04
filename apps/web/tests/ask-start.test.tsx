@@ -5,7 +5,7 @@ import { StrictMode, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AskLayout from "@/app/ask/layout";
 import AskPage from "@/app/ask/page";
-import { AskPanelProvider } from "@/components/ask/ask-panel";
+import { GlobalSearchProvider } from "@/components/search/global-search";
 import { AskThread } from "@/components/ask/ask-thread";
 import { firstName } from "@/components/ask/ask-start";
 import { EVERYTHING } from "@/lib/ask-focus";
@@ -302,9 +302,9 @@ describe("the Ask layout (S63-90)", () => {
 
   it("Ctrl+K on the home puts the cursor in its box, as on a discussion", () => {
     wrap(
-      <AskPanelProvider>
+      <GlobalSearchProvider>
         <AskPage />
-      </AskPanelProvider>,
+      </GlobalSearchProvider>,
     );
     const box = screen.getByLabelText("Message");
     act(() => box.blur());

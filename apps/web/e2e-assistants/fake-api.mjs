@@ -201,6 +201,17 @@ createServer(async (req, res) => {
     if (req.method === "POST") return json(res, 201, { ...coach, slug: "coach", plugin: "coaching", plugin_version: "1.0.0", channel: "stable" });
     return json(res, 200, { items: [] });
   }
+  // The console's search (OR-1204-23, ADR 0266): an agent and a work item, whatever the words.
+  if (/^\/orgs\/[^/]+\/search$/.test(path)) {
+    const q = url.searchParams.get("q") ?? "";
+    return json(res, 200, {
+      q,
+      groups: [
+        { kind: "agent", more: false, items: [{ kind: "agent", key: "coach-agent", title: "Coach agent", detail: "Prepares one-to-ones" }] },
+        { kind: "work_item", more: false, items: [{ kind: "work_item", key: "w-7", title: "Review of Ada", detail: "HR-7 · doing", project: "people" }] },
+      ],
+    });
+  }
   if (path === "/orgs/acme/plugins") return json(res, 200, { items: [{ name: "coaching", version: "1.0.0" }] });
   if (path === "/orgs/acme/plugins/coaching/assistants") return json(res, 200, shipped);
   if (path === "/me/conversations/c1/messages") {
