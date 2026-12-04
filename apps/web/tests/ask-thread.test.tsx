@@ -206,6 +206,19 @@ describe("the thread", () => {
     await act(async () => finish());
   });
 
+  it("reads \"Your discussions about this\" again once a turn has run (S63-96)", async () => {
+    mocks.streamTurn.mockResolvedValue(undefined);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const spy = vi.spyOn(client, "invalidateQueries");
+    render(
+      <QueryClientProvider client={client}>
+        <AskThread id="c1" conversation={said as never} />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(spy).toHaveBeenCalledWith({ queryKey: ["discussions-about"] }));
+  });
+
   it("edits only the last message of the person, and sends the edit as a replacement", async () => {
     const two = { ...said, messages: [...said.messages, { role: "user", content: "And then?" }, { role: "assistant", content: "Flat.", response: 2 }] };
     mocks.streamTurn.mockResolvedValue(undefined);
