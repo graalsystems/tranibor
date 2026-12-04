@@ -98,7 +98,7 @@ async def test_an_existing_organisation_gets_ask_from_the_image_when_the_operato
     assert house is not None
     assert (house["status"], house["audience_groups"], house["stopped"]) == ("ready", ["@members"], None)
     plugins = await _plugins()
-    assert plugins["ask"] == "0.2.1"
+    assert plugins["ask"] == "0.3.1"
     assert "authoring" not in plugins, "only the house assistant comes out of the bundled directory"
     assert "requests" not in plugins, "the operator's own plugins are not installed by this path"
 

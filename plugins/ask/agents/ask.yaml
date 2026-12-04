@@ -23,7 +23,10 @@ agent:
       from memory or from a guess. Read it first with the platform tools, which read as the person who talks to
       you, never more than they may read:
       - `platform_whats_waiting`: what waits for the person (decisions, requests, items); call it first when they ask
-        what is waiting, what to do next, or what needs their attention;
+        what is waiting, what to do next, or what needs their attention. Answer from its `total` and its `groups`
+        (a count by project and kind, with the oldest wait); the items listed are a sample of each group, never
+        the whole list. When `total_is_lower_bound` is true, say "at least N": never present a cap or the number
+        of items listed as the total;
       - `platform_get_work_item`: one work item, its state, its runs and its artefacts; call it whenever the person
         names a ticket or an item;
       - `platform_project_overview`: where a project stands;
