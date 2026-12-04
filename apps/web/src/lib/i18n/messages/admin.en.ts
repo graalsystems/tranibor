@@ -346,6 +346,46 @@ export const admin = {
   "admin.enrol.step2": "2. On the outpost's machine, before the token expires:",
   "admin.enrol.step3":
     "3. The command prints the fingerprint of the instance's signing key. The instance then appears above as pending: approve it only if the fingerprint shown there is the one that was printed.",
+  "admin.install.title":
+    "Install the daemon",
+  "admin.install.summary":
+    "What to download and run in your network, before you create a token",
+  "admin.install.again":
+    "How to install the daemon (for another instance)",
+  "admin.install.intro":
+    "The outpost is the program {program}, run in your own network: it only dials out, to the door below, and opens no port. Install it and give it its policy first; then create an enrolment token, which lives 15 minutes, and hand it to the daemon.",
+  "admin.install.image":
+    "Container image",
+  "admin.install.chart":
+    "Helm chart",
+  "admin.install.chartVersion":
+    "version {version}, the platform's",
+  "admin.install.notARelease":
+    "this platform is not a published release: use the version of a release",
+  "admin.install.noBinary":
+    "These two are what each release publishes, signed. There is no standalone binary or package to download: the daemon runs as this image, under Kubernetes or under Docker.",
+  "admin.install.helmTitle":
+    "On Kubernetes (Helm)",
+  "admin.install.helmValues":
+    "1. Save the chart's values, with this outpost's door and keys, as a file:",
+  "admin.install.helmInstall":
+    "2. Install the chart. Its enrolment container waits for the token you create below:",
+  "admin.install.dockerTitle":
+    "With Docker, on any machine",
+  "admin.install.dockerPolicy":
+    "1. Save the policy file as {file} in the directory you run Docker from:",
+  "admin.install.dockerRun":
+    "2. Once the instance is enrolled with the command the token card gives, run it:",
+  "admin.install.next":
+    "Then add your MCP servers under endpoints, restart the daemon, and declare a connector at this outpost for each alias.",
+  "admin.install.guide":
+    "The outpost operator's guide: firewall rule, policy file, upgrades",
+  "admin.enrol.withHelm":
+    "On Kubernetes, the chart installed above:",
+  "admin.enrol.withDocker":
+    "With Docker, from the directory that holds policy.yaml:",
+  "admin.enrol.installed":
+    "With the daemon already installed on the machine:",
   "admin.enrol.done": "Done, hide the token",
   "admin.enrol.cancelQuestion":
     "Cancel this token? It enrols nothing from now on. A token that already enrolled an instance is not cancelled: revoke that instance instead.",
