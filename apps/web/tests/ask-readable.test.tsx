@@ -185,6 +185,24 @@ describe("the requests waiting for the person", () => {
     fireEvent.click(await screen.findByRole("button", { name: "3 en attente de votre décision" })); // lang: fr-ok
     expect(screen.getByText("Le budget de ce ticket est épuisé.")).toBeInTheDocument(); // lang: fr-ok
   });
+
+  it("word the platform's own refusal of a stage for a French reader, the original behind Details", async () => {
+    // What `stage_refusals` and `RefusalsMixin._refused` put in the request's question, sent as `what` by `/me/pending`.
+    window.localStorage.setItem(LOCALE_KEY, "fr");
+    const budget = "the stage `implement` did not start: 0.02 $ left (bound by ticket; stage 0.50 $, ticket 0.02 $)";
+    const cap = "the stage `implement` did not start: the work item already ran 5 agent stages, the policy's max_stages_per_ticket is 5";
+    vi.spyOn(api, "myPending").mockResolvedValue({ items: [step("r1", "REC-14", budget), step("r2", "REC-12", cap)] } as never);
+    wrap(<AskThread id="c1" conversation={two as never} />);
+    fireEvent.click(await screen.findByRole("button", { name: "2 en attente de votre décision" })); // lang: fr-ok
+    const lines = screen.getAllByTestId("waiting-what");
+    expect(lines.map((l) => l.textContent)).toEqual([
+      "Le budget de ce ticket est épuisé.", // lang: fr-ok
+      "Ce ticket a utilisé toutes les étapes auxquelles il a droit.", // lang: fr-ok
+    ]);
+    const list = lines[0]!.closest("ul")!;
+    for (const word of ["$", "agent", "policy", "max_stages_per_ticket"]) expect(list.textContent, word).not.toContain(word);
+    expect(screen.getAllByRole("button", { name: "Détails" })).toHaveLength(2); // lang: fr-ok
+  });
 });
 
 describe("the composer", () => {

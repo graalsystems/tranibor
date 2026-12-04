@@ -17,6 +17,18 @@ import { lib } from "./messages/lib.fr";
 export const fr: Messages = {
   "common.close": "Fermer", // lang: fr-ok
   "common.dismiss": "Ignorer", // lang: fr-ok
+  "dataTable.search": "Rechercher", // lang: fr-ok
+  "dataTable.selected": "{n} sélectionné(s)", // lang: fr-ok
+  "dataTable.create": "Créer", // lang: fr-ok
+  "dataTable.empty": "Rien pour l'instant.", // lang: fr-ok
+  "dataTable.selectPage": "Sélectionner toutes les lignes de cette page", // lang: fr-ok
+  "dataTable.selectRow": "Sélectionner cette ligne", // lang: fr-ok
+  "dataTable.noMatch": "Aucune ligne ne correspond à cette recherche.", // lang: fr-ok
+  "dataTable.pages": "Pagination", // lang: fr-ok
+  "dataTable.range": "{from}–{to} sur {total}", // lang: fr-ok
+  "dataTable.previous": "Précédent", // lang: fr-ok
+  "dataTable.next": "Suivant", // lang: fr-ok
+  "dataTable.page": "Page {page} sur {pages}", // lang: fr-ok
   "common.resize": "Redimensionner le panneau", // lang: fr-ok
   "common.skipToContent": "Aller au contenu", // lang: fr-ok
   "common.notifications": "Notifications", // lang: fr-ok
@@ -222,6 +234,7 @@ export const fr: Messages = {
   "ask.decision.details": "Détails", // lang: fr-ok
   "ask.decision.hideDetails": "Masquer les détails", // lang: fr-ok
   "ask.waiting.budget": "Le budget de ce ticket est épuisé.", // lang: fr-ok
+  "ask.waiting.stageCap": "Ce ticket a utilisé toutes les étapes auxquelles il a droit.", // lang: fr-ok
   "ask.waiting.unreachable": "L'assistant qui y travaille n'a pas pu être joint.", // lang: fr-ok
   "ask.waiting.cloneFailed": "Le dépôt n'a pas pu être lu.", // lang: fr-ok
   "ask.waiting.invalidResult": "Une étape a donné une réponse inutilisable.", // lang: fr-ok
@@ -411,6 +424,7 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "assistants.connectors.secretsMany",
   "assistants.connectors.secretsOne",
   "assistants.conversations.title",
+  "assistants.list.org",
   "assistants.detail.agent",
   "assistants.detail.assertions",
   "assistants.detail.candidateEyebrow",

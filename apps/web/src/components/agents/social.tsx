@@ -3,7 +3,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   Badge,
   Button,
@@ -20,6 +20,7 @@ import {
 import { api } from "@/lib/api";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import { relative } from "@/lib/format";
+import { useDismiss } from "@/lib/use-dismiss";
 import type { Agent, AgentSocial } from "@/lib/types";
 import { ScopeBadge } from "./governance";
 
@@ -49,6 +50,10 @@ export function SocialBar({
   const client = useQueryClient();
   const social = agent.social ?? NONE;
   const [menu, setMenu] = useState(false);
+  // Escape or a click elsewhere closes the menu (OR-1204-04): it no longer waits for "Watch" again.
+  const menuRoot = useRef<HTMLDivElement>(null);
+  const closeMenu = useCallback(() => setMenu(false), []);
+  useDismiss(menu, menuRoot, closeMenu);
   const [error, setError] = useState<string | null>(null);
   const change = useMutation({
     mutationFn: (what: () => Promise<AgentSocial>) => what(),
@@ -71,7 +76,7 @@ export function SocialBar({
   };
   return (
     <div className="flex flex-wrap items-center gap-2" data-testid="social-bar">
-      <div className="relative">
+      <div className="relative" ref={menuRoot}>
         <button
           type="button"
           className={buttonClasses("secondary", "sm")}

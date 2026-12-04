@@ -75,8 +75,6 @@ export const assistants = {
   "assistants.installations.reading": "the installations",
   "assistants.installations.emptyTitle": "No installation",
   "assistants.installations.empty": "Nothing is installed that you manage.",
-  "assistants.installations.audience": "Audience: {audience}",
-  "assistants.installations.open": "Open",
   "assistants.accounts.startFailed": "Could not start the connection",
   "assistants.accounts.noOrg": "The link names no organisation.",
   "assistants.accounts.redirecting":
@@ -261,7 +259,7 @@ export const assistants = {
   "assistants.memory.intro":
     "What the assistant remembers about you. You decide what stays.",
   "assistants.memory.proposes": "The assistant proposes to remember",
-  "assistants.detail.bindingsTitle": "Bindings and readiness",
+  "assistants.detail.bindingsTitle": "Sources and operations",
   "assistants.detail.readinessReading": "the readiness",
   "assistants.detail.nothingMissing": "Nothing missing",
   "assistants.detail.toFix": "to fix: {who}",
@@ -859,4 +857,35 @@ export const assistants = {
   "assistants.madeOf.wherePlugin": "Changed by a new plugin version",
   "assistants.madeOf.whereHere": "Changed on this page",
   "assistants.madeOf.wherePolicy": "Changed in the organisation's policy",
+  "assistants.installations.audienceHeader": "Audience",
+  "assistants.installations.status": "Status",
+  "assistants.installations.create": "Create an assistant",
+  "assistants.installations.createDescription":
+    "An assistant comes from a plugin installed in the organisation: choose the plugin, the assistant it ships, its configuration, who talks to it and who manages it. Its sources are bound on its page once it is created.",
+  "assistants.installations.morePlugins":
+    "The assistant you want is not offered? Install the plugin that ships it first:",
+  "assistants.installations.pluginLibrary": "the plugin library",
+  "assistants.installations.adminOnly":
+    "Only an administrator of the organisation creates an assistant.",
+  "assistants.list.descriptionHeader": "What it does",
+  "assistants.list.org": "Organisation",
+  "assistants.list.status": "Status",
+  "assistants.detail.assistantPage": "Assistant's page",
+  "assistants.workspace.manage": "Manage this assistant",
+  "assistants.workspace.sourcesEdit": "Change the sources and operations",
+  "assistants.workspace.sourcesEditIntro":
+    "You manage this assistant: its connectors, its knowledge bases and the rules of its operations are changed on its manage page.",
+  "assistants.workspace.sourcesOwners":
+    "The owners of this assistant and the organisation's administrators change its sources.",
+  "assistants.sources.intro":
+    "Each source the assistant declares is bound to a connector of the organisation; an optional one can be switched off. Under each source, the operations it uses and whether a conversation may call them.",
+  "assistants.sources.switchedOn": "{need} switched on",
+  "assistants.sources.operationsOf": "Operations of {need}",
+  "assistants.sources.operationsRule":
+    "Whether an operation can be called is the organisation's rule for the connector {connector}: it applies to every agent and assistant that uses it.",
+  "assistants.sources.openConnector": "Open {connector}",
+  "assistants.sources.adminDecides":
+    "An administrator of the organisation changes these rules.",
+  "assistants.sources.notServed":
+    "{connector} does not serve: {operations}.",
 } as const;

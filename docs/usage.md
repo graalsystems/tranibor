@@ -1643,9 +1643,12 @@ curl "$API/orgs/acme/agents?tag=madr&tag=design"   # only the agents carrying bo
 ```
 
 In the console, the registry shows each agent's tags and a row of tag chips (several can be selected; the
-selection is in the address: `/agents?tag=madr`). On an agent's page the tags sit under the title, and
-**Edit details** (Overview tab) changes the name, the description and the tags; the builder asks for tags
-when you create an agent.
+selection is in the address: `/agents?tag=madr`). On an agent's page the description and the tags sit
+once, in the top block under the title, and **Edit details** there changes the name, the description and
+the tags; the builder asks for tags when you create an agent. The same block names each fact of the agent
+(*Kind*, *Scope*, *Status*, *Lifecycle*, *Release*, *Testing*), whose tooltip says where it comes from and
+which opens the place where it changes (the Scope card, the Lifecycle tab), and carries the gestures at
+its top right: *Fork*, *Suspend* or *Reactivate*, *Revoke…*, *Stop the agent…*, *Delete…*.
 
 *Why not a clone of Microsoft's Agent Builder or Copilot Studio?* We took what fits and left the rest.
 Kept: a short first step in which the author says what the agent is for, one form for the details with
@@ -4194,14 +4197,25 @@ answer carries a *Connect* link. *Memory, accounts and tasks* (one page per assi
   can reach it, and its operations, each marked when the organisation keeps it closed. A need not bound yet
   says so.
 
-The assistant's title opens that page; an owner or an administrator also gets a *Manage* link to the
-installation's page.
+The list of assistants is a table (search, pages, sort; ADR 0265): a row opens that page, an owner or an
+administrator also gets a *Manage* link to the installation's page, and an administrator a *Create an
+assistant* button. On the assistant's page, those who manage it get *Manage this assistant* in the header and,
+on the *Sources* tab, *Change the sources and operations*, which opens the installation's page at its
+*Sources and operations* card; the others read who changes them.
 
-**Owners and administrators.** *Manage installations* (`/assistants/manage`) lists what you own. An
-administrator installs an assistant from an installed plugin: the configuration form is drawn from the
-assistant's `config_schema`, then the audience groups, owner groups and channel. An installation's page
-sets the budgets, binds each need to a connector (the readiness list says what still blocks it and who may
-fix it), binds each knowledge need to knowledge bases of the organisation the owner may read (card *Knowledge
+**Owners and administrators.** *Manage installations* (`/assistants/manage`) lists what you own, as a table
+whose rows open the installation. An administrator creates an assistant on its own page (*Create an
+assistant*, `/assistants/manage/new`), from an installed plugin: the configuration form is drawn from the
+assistant's `config_schema`, then the audience groups, owner groups and channel; an assistant no installed
+plugin ships needs its plugin installed first (the page links to the plugin library), and the console then
+opens the new installation's page to bind its sources. An installation's page sets the budgets, binds each
+need to a connector and switches an optional one off (card *Sources and operations*; the readiness list says
+what still blocks it and who may fix it). Under each bound need, the card lists the operations the need uses
+on that connector with the organisation's rule for each (allowed, on approval, forbidden), and an operation the
+connector does not serve; an administrator changes the rule there, with the connector's own control
+(`updateConnectorOperation`, loosening confirmed), and the card says the rule is the connector's, so it applies
+to every agent and assistant that uses it. An owner who is not an administrator reads the rules. It binds each
+knowledge need to knowledge bases of the organisation the owner may read (card *Knowledge
 from the organisation*; nothing is copied, and a person is answered from a base only when they may read it,
 ADR 0159), decides the knowledge updates the plugin proposes (accept, merge with edits, refuse, with the
 diff), reads the reads journal, exports or erases what the assistant holds about a subject, and lists the
