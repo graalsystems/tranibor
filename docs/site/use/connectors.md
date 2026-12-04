@@ -87,20 +87,34 @@ notifies: a question waiting, a release departing, a finding of high severity.
 
 ## Declare an organisation connector
 
-1. Open **Connectors › Installed**.
-2. Pick a type in **Add from the library**, or fill in **Declare a connector**: its **Name**, its
-   **Type**, its **Secrets and settings**.
-3. Under **Available to**, choose **Every project** or **Selected projects**.
-4. Under the connector, its tools are listed one per line, each with **Allowed**, **Approval** or
+**Connectors › Installed** is a table of the organisation's connectors, its MCP servers and its business
+systems: **Name**, **Description**, **Kind**, **Version** (the one its server announced at its last
+discovery, else its plugin's), **Tools**, **Sign-in**, **Available to** and **Installed**. The search box
+finds a connector by a word of its name, type, description or version; a column header sorts. Tick rows
+to **Discover tools** of several MCP servers at once, or to **Uninstall** them after a confirmation (a
+plugin's server is removed with its plugin, in **Library › Plugins**). A row opens the connector's own
+page.
+
+1. Open **Connectors › Installed** and choose **Add a connector**.
+2. Pick a type in **Add from the library**, or fill in **Declare a connector**: its **Name**, a one-line
+   **Description**, its **Type**, its **Secrets and settings**. The connector's page opens.
+3. On that page, **About** says what it is for, its **Version**, its **URL**, its **Authentication**
+   (none, a static token, OAuth as a service, OAuth with each person's sign-in, each person's identity
+   by token exchange, through the MCP gateway, at an outpost, or run by the platform for a plugin),
+   **Available to** (**Every project** or **Selected projects**) and when and by whom it was installed.
+   **Edit description** writes the organisation's own sentence; without one, the page shows the
+   plugin's description, or what the server says of itself, and says so.
+4. Under **Tools**, every tool is listed one per line, each with **Allowed**, **Approval** or
    **Forbidden**. The chips above the list count them by policy and filter them; **Reads** and
    **Writes** narrow the list, and the search finds a tool by its name or description. A new tool is
-   **Forbidden**. Loosening a tool asks for a confirmation; tightening applies at once.
+   **Forbidden**. Loosening a tool asks for a confirmation; tightening applies at once. **Discover**
+   asks an MCP server for its tools again.
 5. When every tool is closed, **Allow the reads** and **Put the writes on approval** do the usual
    first step in one confirmed gesture. Tick several tools to set them together.
 6. **Settings** on a tool's line holds what it rarely needs: the **Project groups** it opens to, for a
    write its **Approver group** (the people who must approve, as a governed action, every write an
    agent proposes through it), and its **Result cap**. A line marked **customised** has one of them
-   set. Past a dozen tools, the list is folded under the connector's summary until you open it.
+   set.
 
 MCP servers are declared here too, from **MCP servers** in the library: an official server, one of
 your organisation's, or one served by your MCP gateway. Agents then reach them through the platform,

@@ -129,7 +129,7 @@ export function CustomServerForm({ org, onDone }: { org: string; onDone: () => v
           : t("assistants.mcp.discoveryFailedPlain");
     }
     onDone();
-    router.push(`/connectors/installed?name=${encodeURIComponent(created)}&discovery=${encodeURIComponent(summary)}`);
+    router.push(`/connectors/installed/${encodeURIComponent(created)}?discovery=${encodeURIComponent(summary)}`);
   }
 
   const blocked = probe?.auth === "oauth" && !probe.per_person_sign_in;
