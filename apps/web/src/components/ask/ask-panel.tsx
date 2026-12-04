@@ -88,8 +88,8 @@ export function AskPanelProvider({ children }: { children: ReactNode }) {
       if (event.defaultPrevented || !isAskShortcut(event)) return;
       event.preventDefault();
       if (pathname.startsWith("/ask")) {
-        // The full page has its own box: that is where the cursor goes.
-        document.querySelector<HTMLTextAreaElement>('[data-testid="composer"] textarea')?.focus();
+        // The full page has its own box (the thread's, or the Ask home's, S63-90): that is where the cursor goes.
+        document.querySelector<HTMLTextAreaElement>('[data-testid="composer"] textarea, [data-testid="start-composer"] textarea')?.focus();
         return;
       }
       openPanel();
