@@ -1,0 +1,225 @@
+// SPDX-License-Identifier: Apache-2.0
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+import { ChevronDown, Cpu } from "lucide-react";
+import { useId, useRef, type KeyboardEvent } from "react";
+import { Popover } from "@/components/popover";
+import { ApiError } from "@/lib/api";
+import { assistantsApi, type ConversationModel, type ConversationModelList } from "@/lib/assistants-api";
+import { cn } from "@/lib/cn";
+import { useMessages } from "@/lib/i18n";
+import { en } from "@/lib/i18n/en";
+
+/** The problem code of a model the discussion may not be given (ADR 0264 §3). */
+export const MODEL_NOT_CHOOSABLE = "model_not_choosable";
+
+/** True when `cause` is the API refusing a model for the discussion (`422 model_not_choosable`). */
+export function isModelRefusal(cause: unknown): boolean {
+  return cause instanceof ApiError && cause.problem.code === MODEL_NOT_CHOOSABLE;
+}
+
+/**
+ * The models a discussion may be given (S63-92, ADR 0264): with `conversation`, its own rules apply and `default`
+ * names what its assistant version calls; with `org` alone, what the organisation allows. Read once a minute at
+ * most; a failure leaves the chip out rather than showing an error where nothing was asked.
+ */
+export function useConversationModels(where: { conversation?: string | null; org?: string | null }) {
+  const conversation = where.conversation ?? null;
+  const org = conversation ? null : (where.org ?? null);
+  return useQuery({
+    queryKey: ["conversation-models", conversation, org],
+    queryFn: () => assistantsApi.conversationModels({ conversation, org }),
+    staleTime: 60_000,
+    retry: false,
+  });
+}
+
+/**
+ * The one line under a model's name, in the reader's language: an administrator's note is shown as written; the
+ * API's own sentence for a profile (it writes it in English when there is no note) is read from the catalogue.
+ */
+export function useModelLine(): (model: ConversationModel) => string | null {
+  const { t } = useMessages();
+  return (model) => {
+    const profile = model.profile ?? null;
+    if (profile && (!model.description || model.description === en[`ask.modelProfile.${profile}`])) {
+      return t(`ask.modelProfile.${profile}`);
+    }
+    return model.description ?? null;
+  };
+}
+
+/** Whether the chip is worth showing: more than one model to pick, or a choice no longer listed to undo. */
+export function modelChoiceShown(models: ConversationModelList | undefined, value: string | null): boolean {
+  if (!models) return false;
+  return models.items.length > 1 || (value !== null && !models.items.some((m) => m.name === value));
+}
+
+interface Choice {
+  value: string | null;
+  label: string;
+  hint: string | null;
+}
+
+/**
+ * The model of a discussion as a compact chip in the composer (S63-92, ADR 0264), beside the effort's: the chip
+ * says the model the next turn calls, a click opens the models the organisation allows with one line each, the
+ * current one checked and "Default (…)" (the assistant version's) first. Hidden when there is only one model to
+ * choose. `onChange` gets null for the default. Enter on a model chooses it and never sends the message being
+ * written in the box around the chip.
+ */
+export function ModelChip({
+  models,
+  value,
+  onChange,
+  disabled = false,
+}: {
+  models: ConversationModelList | undefined;
+  value: string | null;
+  onChange: (value: string | null) => void;
+  disabled?: boolean;
+}) {
+  const { t } = useMessages();
+  const lineOf = useModelLine();
+  if (!models || !modelChoiceShown(models, value)) return null;
+  const byName = new Map(models.items.map((m) => [m.name, m]));
+  const fallback = models.default ? byName.get(models.default) : undefined;
+  const current = value !== null ? (byName.get(value)?.label ?? value) : (fallback?.label ?? t("ask.modelDefault"));
+  const choices: Choice[] = [
+    {
+      value: null,
+      label: fallback ? t("ask.modelDefaultNamed", { name: fallback.label }) : t("ask.modelDefault"),
+      hint: t("ask.modelDefaultHint"),
+    },
+    ...models.items.map((m) => ({ value: m.name, label: m.label, hint: lineOf(m) })),
+  ];
+  return (
+    <Popover
+      label={t("ask.model")}
+      placement="above"
+      className="w-80 p-1.5"
+      trigger={
+        <button
+          type="button"
+          disabled={disabled}
+          aria-label={t("ask.modelChip", { name: current })}
+          title={t("ask.modelChip", { name: current })}
+          data-testid="model-chip"
+          className={cn(
+            "inline-flex h-8 max-w-48 items-center gap-1.5 rounded-pill px-2.5 text-xs font-medium text-ink-muted transition-colors",
+            "hover:bg-surface-muted hover:text-ink disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:h-10",
+          )}
+        >
+          <Cpu size={14} aria-hidden className="shrink-0" />
+          <span className="truncate">{current}</span>
+          <ChevronDown size={12} aria-hidden className="shrink-0" />
+        </button>
+      }
+    >
+      {(close) => (
+        <ModelChoices
+          title={t("ask.model")}
+          value={value}
+          choices={choices}
+          onChoose={(choice) => {
+            if (choice !== value) onChange(choice);
+            close();
+          }}
+        />
+      )}
+    </Popover>
+  );
+}
+
+/**
+ * The models as a menu of `menuitemradio` (as the effort's levels, S63-91): the arrows, Home and End move the
+ * focus; a click, Enter or Space chooses the focused model and closes.
+ */
+function ModelChoices({
+  title,
+  value,
+  choices,
+  onChoose,
+}: {
+  title: string;
+  value: string | null;
+  choices: Choice[];
+  onChoose: (value: string | null) => void;
+}) {
+  const id = useId();
+  const items = useRef<Array<HTMLButtonElement | null>>([]);
+
+  const move = (event: KeyboardEvent<HTMLDivElement>) => {
+    const last = choices.length - 1;
+    const at = items.current.findIndex((item) => item === document.activeElement);
+    const next =
+      event.key === "ArrowDown" ? (at < 0 || at === last ? 0 : at + 1)
+      : event.key === "ArrowUp" ? (at <= 0 ? last : at - 1)
+      : event.key === "Home" ? 0
+      : event.key === "End" ? last
+      : null;
+    if (next === null) return;
+    event.preventDefault();
+    items.current[next]?.focus();
+  };
+
+  return (
+    <div role="menu" aria-labelledby={`${id}-title`} tabIndex={-1} onKeyDown={move} className="max-h-96 overflow-y-auto focus:outline-none">
+      <p id={`${id}-title`} className="px-2 pt-1 pb-1.5 text-xs font-medium text-ink-muted">
+        {title}
+      </p>
+      {choices.map((choice, index) => {
+        const checked = choice.value === value;
+        const key = `${id}-${index}`;
+        return (
+          <button
+            key={choice.value ?? "default"}
+            ref={(element) => {
+              items.current[index] = element;
+            }}
+            type="button"
+            role="menuitemradio"
+            aria-checked={checked}
+            aria-labelledby={key}
+            aria-describedby={choice.hint ? `${key}-hint` : undefined}
+            // One stop for Tab: the model in force; the arrows reach the others.
+            tabIndex={checked ? 0 : -1}
+            className={cn(
+              "flex w-full items-start gap-2.5 rounded px-2 py-1.5 text-left hover:bg-surface-muted focus-visible:bg-surface-muted focus-visible:outline-none",
+              checked && "bg-surface-muted",
+            )}
+            onClick={() => onChoose(choice.value)}
+            // The chip sits inside the composer's <form>: Enter chooses here and never sends the message.
+            onKeyDown={(event) => {
+              if (event.key !== "Enter") return;
+              event.preventDefault();
+              event.stopPropagation();
+              onChoose(choice.value);
+            }}
+          >
+            <span
+              aria-hidden
+              className={cn(
+                "mt-1 grid size-3.5 shrink-0 place-items-center rounded-full border",
+                checked ? "border-[var(--tranibor-accent)]" : "border-line",
+              )}
+            >
+              {checked && <span className="size-2 rounded-full bg-[var(--tranibor-accent)]" />}
+            </span>
+            <span className="min-w-0">
+              <span id={key} className="block text-sm text-ink" data-verbatim={choice.value !== null || undefined}>
+                {choice.label}
+              </span>
+              {choice.hint && (
+                <span id={`${key}-hint`} className="block text-xs text-ink-muted">
+                  {choice.hint}
+                </span>
+              )}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}

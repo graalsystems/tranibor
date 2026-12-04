@@ -51,6 +51,10 @@ const ROUND_ON_PURPOSE: Record<string, { count: number; what: string }> = {
     count: 1,
     what: "the dot of a discussion waiting for the person's OK",
   },
+  "components/ask/model-chip.tsx": {
+    count: 2,
+    what: "the radio ring of a model and its dot (the models are menu items, not native radios)",
+  },
   "components/journey/journey-map.tsx": {
     count: 6,
     what: "station dots, rings and the numbered circles",

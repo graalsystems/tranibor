@@ -90,6 +90,8 @@ export type {
   ConversationCandidate,
   ConversationFile,
   ConversationMessage,
+  ConversationModel,
+  ConversationModelList,
   ConversationSummary,
   Delegation,
   InboxItem,

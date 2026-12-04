@@ -11,6 +11,7 @@ import { assistantsApi, type Conversation, type ConversationMessage } from "@/li
 import { effortOf } from "@/lib/effort";
 import { useMessages } from "@/lib/i18n";
 import { Composer } from "./composer";
+import { isModelRefusal, ModelChip, useConversationModels } from "./model-chip";
 import { useFocusTicket } from "./use-focus-ticket";
 import { PrepareAnswer } from "./prepare-answer";
 import { DecisionInline } from "./decision-inline";
@@ -107,6 +108,18 @@ export function AskThread({
       await client.invalidateQueries({ queryKey: ["conversation", id] });
     } catch (cause) {
       setEffortError(cause instanceof Error ? cause.message : t("ask.turnFailed"));
+    }
+  }
+  // The model, as the effort (S63-92, ADR 0264): kept on the conversation, from its next turn on.
+  const models = useConversationModels({ conversation: id });
+  const [modelError, setModelError] = useState<string | null>(null);
+  async function chooseModel(model: string | null) {
+    setModelError(null);
+    try {
+      client.setQueryData(["conversation", id], await assistantsApi.updateConversation(id, { model }));
+      await client.invalidateQueries({ queryKey: ["conversation", id] });
+    } catch (cause) {
+      setModelError(isModelRefusal(cause) ? t("ask.modelRefused") : cause instanceof Error ? cause.message : t("ask.turnFailed"));
     }
   }
   const messages = conversation?.messages ?? [];
@@ -226,6 +239,8 @@ export function AskThread({
           />
         </div>
         {effortError && <span className="text-danger">{effortError}</span>}
+        <ModelChip models={models.data} value={conversation?.model ?? null} disabled={!idle} onChange={(model) => void chooseModel(model)} />
+        {modelError && <span className="text-danger">{modelError}</span>}
       </div>
       <Composer
         sticky

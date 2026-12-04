@@ -49,7 +49,12 @@ at any level; nothing lets a person pick among what is allowed.
   administrator disables or a rule forbids later has its next turn refused `model_not_choosable` before any
   key is minted or model called; its person chooses another, or the default.
 - The profile words are a guess when no tier names a model; a wrong guess is a code change, not a contract one.
-- The console shows the chip only when more than one model may be chosen.
+- The console shows the chip only when more than one model may be chosen (or when the discussion's choice has
+  left the list, so it can go back to the default), in both composers: the Ask home's, where the choice goes
+  with the effort in the `PATCH` that follows the opening and the default is named without a model (no
+  discussion, hence no assistant version, exists yet), and the thread's. Amends ADR 0236 §6 for that chip only:
+  its name and its accessible label say "Model" (as S63-87 let an answer's details name it); every other Ask
+  message, the chip's own lines included, keeps the word out.
 
 ## Alternatives rejected
 
