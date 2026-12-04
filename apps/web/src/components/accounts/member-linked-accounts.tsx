@@ -3,8 +3,10 @@
 
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { egressFlag, useEgressGuard } from "@/components/egress/egress-provider";
 import { Button, ErrorNote, Input, Select } from "@/components/ui";
 import { api } from "@/lib/api";
+import { EgressCancelled } from "@/lib/egress";
 import { useMessages } from "@/lib/i18n";
 import {
   DEFAULT_INSTANCES,
@@ -14,6 +16,24 @@ import {
 import { LinkedAccountList } from "./linked-account-list";
 
 const PROVIDERS = Object.keys(PROVIDER_LABELS) as ForgeProvider[];
+
+/**
+ * What a linked account is for, said where it is managed (OR-1204-17): which forges, what the platform
+ * does with the link today, and why a declaration may not reach a forge that hides its profiles.
+ */
+export function LinkedAccountsPurpose() {
+  const { t } = useMessages();
+  return (
+    <div
+      className="mb-3 space-y-1 text-xs text-ink-muted"
+      data-testid="linked-accounts-purpose"
+    >
+      <p>{t("admin.accounts.purpose")}</p>
+      <p>{t("admin.accounts.providers")}</p>
+      <p>{t("admin.accounts.privateForges")}</p>
+    </div>
+  );
+}
 const EMPTY = {
   other: false,
   provider: "github" as ForgeProvider,
@@ -39,6 +59,7 @@ export function MemberLinkedAccounts({
 }) {
   const client = useQueryClient();
   const { t } = useMessages();
+  const guard = useEgressGuard();
   const key = ["member-linked-accounts", org, userId];
   const accounts = useInfiniteQuery({
     queryKey: key,
@@ -63,18 +84,35 @@ export function MemberLinkedAccounts({
       if (reset) setDraft(EMPTY);
       await client.invalidateQueries({ queryKey: key });
     } catch (cause) {
+      // Closing the network modal without choosing is not a failure to report.
+      if (cause instanceof EgressCancelled) return;
       setError(cause instanceof Error ? cause.message : t("admin.ask.refused"));
     }
   }
 
+  // The forge's profile is read under the organisation's egress allowlist: a host not open yet opens the
+  // network modal — "open it and retry" for an administrator, who to ask for anyone else (OR-1204-17).
   const declare = () =>
     act(
       () =>
-        api.declareMemberLinkedAccount(org, userId, {
-          provider,
-          base_url: baseUrl || null,
-          login: draft.login.trim(),
-        }),
+        guard(
+          (allow) =>
+            api.declareMemberLinkedAccount(org, userId, {
+              provider,
+              base_url: baseUrl || null,
+              login: draft.login.trim(),
+              ...egressFlag(allow),
+            }),
+          {
+            gesture: t("admin.accounts.declareGesture", {
+              login: draft.login.trim(),
+            }),
+            origin: `forge-lookup:${baseUrl || DEFAULT_INSTANCES[provider] || ""}`,
+            reason: t("admin.accounts.declareReason", {
+              login: draft.login.trim(),
+            }),
+          },
+        ),
       true,
     );
 

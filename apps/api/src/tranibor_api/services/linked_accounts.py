@@ -23,6 +23,7 @@ import secrets
 import time
 from dataclasses import dataclass
 from typing import Final
+from urllib.parse import urlparse
 
 import httpx
 from sqlalchemy import select
@@ -34,6 +35,7 @@ from tranibor_adapters.forge_accounts import (
     KIND,
     ForgeAccountError,
     ForgeAccounts,
+    api_url_of,
     forge_accounts,
     lookup_user,
     normalise_base_url,
@@ -49,7 +51,7 @@ from ..errors import conflict, not_found, unprocessable, upstream
 from ..rbac import Principal
 from ..secret_store import SecretStoreUnavailable, resolved_configuration
 from ..security import read_session, sign_session
-from .egress import egress_scope
+from .egress import egress_scope, ensure_or_409, targets_of_urls
 
 HANDSHAKE_COOKIE: Final = "tranibor_forge_link"  # formerly `choregos_forge_link` (ADR 0226)
 HANDSHAKE_S: Final = 600
@@ -125,6 +127,36 @@ def base_url_for(provider: str, given: str | None) -> str:
     return normalised
 
 
+def lookup_api(provider: str, base_url: str) -> str:
+    """Where a declaration by login reads the forge's public profile: `https://api.github.com` for
+    github.com, the instance's own API path otherwise."""
+    return api_url_of(provider, base_url)
+
+
+async def ensure_lookup_open(
+    session: AsyncSession,
+    principal: Principal,
+    organisation: Organization,
+    provider: str,
+    base_url: str,
+    login: str,
+    *,
+    allow_egress: bool,
+) -> None:
+    """The forge API's host must be open in the organisation's egress allowlist before the profile is read
+    (OR-1204-17): a 409 `egress_required` naming it, which the console turns into its "open it" modal for
+    an administrator and a request for anyone else, or, with `allow_egress`, opened in this transaction."""
+    await ensure_or_409(
+        session,
+        principal,
+        organisation,
+        targets_of_urls([lookup_api(provider, base_url)]),
+        allow_egress=allow_egress,
+        origin=f"forge-lookup:{base_url}",
+        reason=f"reading the public profile of `{login}` on {base_url} to link a member's account",
+    )
+
+
 async def resolve_login(
     session: AsyncSession, organisation: Organization, provider: str, base_url: str, login: str
 ) -> tuple[str, str]:
@@ -140,8 +172,11 @@ async def resolve_login(
         if refused.code == "not_found":
             raise unprocessable(f"no account `{login}` on {base_url}") from refused
         if refused.code == "egress_refused":
+            # The organisation's rule is there (the gate above checked it): the deployment's network or
+            # the organisation's bounds keep the host closed. Name the host the call goes to.
+            host = urlparse(lookup_api(provider, base_url)).hostname or base_url
             raise unprocessable(
-                f"{base_url} cannot be reached: the organisation's egress allowlist does not open its API "
+                f"{host} cannot be reached: the platform's network keeps the API of {base_url} closed "
                 "(Administration > Network)"
             ) from refused
         raise upstream(

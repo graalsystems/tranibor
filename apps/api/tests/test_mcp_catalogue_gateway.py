@@ -58,7 +58,8 @@ def _first(entries: dict[str, dict[str, Any]], install: str, n: int = 1) -> list
 async def test_without_a_gateway_routes_are_today_s(client: AsyncClient, admin: str) -> None:
     entries = await _entries(client)
     for entry in entries.values():
-        expected = ["direct"] if entry["install"] == "installable" else []
+        # An OAuth entry installs directly for each person's own sign-in (ADR 0261).
+        expected = ["direct"] if entry["install"] in ("installable", "needs_oauth") else []
         assert entry["install_routes"] == expected
     hosted = entries[_first(entries, "needs_hosting")[0]]
     assert hosted["can"]["install"] is False
@@ -71,7 +72,7 @@ async def test_with_a_gateway_every_entry_installs_through_it(client: AsyncClien
     entries = await _entries(client)
     for entry_id, entry in entries.items():
         assert entry["install"] == before[entry_id]["install"]
-        if entry["install"] == "installable":
+        if entry["install"] in ("installable", "needs_oauth"):
             assert entry["install_routes"] == ["direct", "gateway"]
         else:
             assert entry["install_routes"] == ["gateway"]

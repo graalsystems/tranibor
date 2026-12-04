@@ -76,6 +76,31 @@ describe("SocialBar", () => {
     await waitFor(() => expect(api.unwatchAgent).toHaveBeenCalledWith("acme", "developer"));
   });
 
+  it("closes the watch menu on a click elsewhere and on Escape (OR-1204-04)", () => {
+    render(
+      wrap(
+        <div>
+          <SocialBar org="acme" agent={agent()} forksHref="#" />
+          <p>elsewhere</p>
+        </div>,
+      ),
+    );
+    const trigger = screen.getByTestId("watch");
+    fireEvent.click(trigger);
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    // A press inside the menu keeps it open.
+    fireEvent.mouseDown(screen.getByRole("menuitemradio", { name: /Releases only/ }));
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    fireEvent.mouseDown(screen.getByText("elsewhere"));
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(trigger);
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
   it("says why a gesture was refused", async () => {
     vi.mocked(api.starAgent).mockRejectedValue(new Error("refused"));
     render(wrap(<SocialBar org="acme" agent={agent()} forksHref="#" />));

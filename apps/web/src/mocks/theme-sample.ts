@@ -47,4 +47,13 @@ export const SAMPLE_ORG_THEMES: Record<string, ServedTheme> = {
     favicon: "/api/v1/mock-theme-assets/favicon.svg",
     footer: { text: "Operated by Acme Labs" },
   },
+  // Square and editorial, with a long name: the tiles menu follows the radii and cuts the name (S91-31).
+  "square-co": {
+    id: "square-co",
+    product_name: "Square Agentic Platform Company",
+    default_mode: "light",
+    tokens: { light: { accent: "#1a1a1a", "accent-strong": "#1a1a1a", focus: "#1a1a1a" }, dark: {} },
+    radius: { control: 0, surface: 0, pill: 0 },
+    footer: { text: "Operated by Square" },
+  },
 };

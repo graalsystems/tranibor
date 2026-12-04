@@ -37,6 +37,7 @@ from tranibor_core import GatewayModel, ModelResolutionError, ModelResolver, Spe
 from tranibor_core.context_breakdown import EVENT as CONTEXT_BREAKDOWN
 from tranibor_core.context_breakdown import ContextMeter
 from tranibor_core.domain import aware
+from tranibor_core.permissions import model_refusal
 from tranibor_core.prompt_loop import LoopOutcome, LoopRequest, LoopTool, run_loop
 from tranibor_core.tool_answer import render_text
 
@@ -71,6 +72,7 @@ from ..secret_store import get_secret_store
 from .conversation_steps import Emit, finished, note_proposal, observing, shown
 from .identity_exchange import SERVICE, USER_CONSENT, USER_EXCHANGE, Acting
 from .model_stream import OnDelta, StreamRefused, stream_completion
+from .permission_rules import levels_for
 
 if TYPE_CHECKING:
     from tranibor_adapters.base import GatewayAdapter
@@ -237,6 +239,18 @@ async def open_session(
     gateway = await session_gateway(session, organisation.id)
     model = await _resolve_model(session, organisation.id, gateway, spec, config)
     gateway = await session_gateway(session, organisation.id, model.litellm_model)
+    # The model gateway answers to the permission rules too (ADR 0257).
+    if (
+        model_refused := model_refusal(
+            await levels_for(
+                session,
+                project,
+                {"permissions": spec.permissions.model_dump(mode="json")} if spec.permissions else None,
+            ),
+            model.litellm_model,
+        )
+    ) is not None:
+        raise unprocessable(model_refused, [{"loc": ["agent", "model"], "msg": model_refused}])
     # A voice session is measured by its relay (S41-15): its prices are settled before any key.
     terms = (
         await _voice_terms(session, organisation.id, gateway, model.litellm_model)
@@ -360,6 +374,11 @@ async def mint_key(
                 unguarded, [{"loc": ["policy", "sandbox", "llm_security_analyzer"], "msg": unguarded}]
             )
         key_metadata[GUARD_METADATA_KEY] = GUARD_REDACT
+    from tranibor_core.content_guard import pii_metadata
+    from tranibor_core.llm_guardrail import PII_METADATA_KEY
+
+    if policy.content is not None and (pii := pii_metadata(policy.content)):
+        key_metadata[PII_METADATA_KEY] = pii  # the gateway masks or blocks personal data (ADR 0257 §7)
     key = await gateway.mint_key(
         key_metadata, budget_usd=budget_usd, ttl_s=ttl_s, models=[record.model], team_id=team_id
     )
@@ -632,7 +651,7 @@ async def respond(
     identities = await identities_of(session, record, spec)
 
     # S63-52: a conversation shows its work (steps, numbered sources, proposals) and journals it as labels.
-    observer = observing(record, session, extras, emit, wants)
+    observer = observing(record, session, extras, emit, wants, connector_tools=tools)
 
     dispatch = _dispatcher(session, record, project, tools, extras, identities)
 

@@ -101,7 +101,7 @@ test("the recent calls read as states and refusal codes, never as a payload", as
 });
 
 test("a connector at an outpost: the outpost and its alias are chosen, and the request carries no URL and no secret", async ({ page }) => {
-  await page.goto("/admin/connectors");
+  await page.goto("/connectors/installed");
   await expect(page.getByTestId("route-tracker-onsite")).toContainText("at outpost: factory-floor/tracker");
   const form = page.locator("#declare");
   await form.getByPlaceholder("entra-acme").fill("warehouse-plant");
@@ -118,7 +118,7 @@ test("a connector at an outpost: the outpost and its alias are chosen, and the r
 });
 
 test("discovering where nobody polls says the outpost is offline; an outpost that announces no alias yet lets it be typed", async ({ page }) => {
-  await page.goto("/admin/connectors");
+  await page.goto("/connectors/installed");
   const card = page.getByTestId("connector-erp-branch");
   await card.getByRole("button", { name: "Discover" }).click();
   const refusal = card.getByTestId("outpost-route-refusal");

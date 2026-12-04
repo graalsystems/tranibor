@@ -25,7 +25,7 @@ const source = (id: string, kind: string, connector: string | null): KnowledgeSo
 
 describe("where a connector is read", () => {
   it("an organisation connector is a card of Installed connectors, a project's is in its Connections", () => {
-    expect(orgConnectorHref("sp docs")).toBe("/admin/connectors?connector=sp%20docs");
+    expect(orgConnectorHref("sp docs")).toBe("/connectors/installed/sp%20docs");
     expect(projectConnectionsHref("billing-api")).toBe("/p/billing-api/settings/connections");
   });
 });
@@ -37,7 +37,7 @@ describe("a knowledge source says which connector it syncs through", () => {
     const line = await screen.findByText(/\(sharepoint\)/);
     const tag = line.closest("[data-testid='source-connector-a']") as HTMLElement;
     expect(tag).toHaveTextContent("via connector sp-docs (sharepoint)");
-    expect(within(tag).getByRole("link", { name: "sp-docs" })).toHaveAttribute("href", "/admin/connectors?connector=sp-docs");
+    expect(within(tag).getByRole("link", { name: "sp-docs" })).toHaveAttribute("href", "/connectors/installed/sp-docs");
   });
 
   it("a member who cannot read the organisation's connectors still sees its name, without a link", async () => {
@@ -101,7 +101,7 @@ describe("a memory says which store holds it", () => {
     expect(store).toHaveTextContent("Stored in the organisation's memory connector alpha-memory (lexical).");
     expect(within(store).getByRole("link", { name: "alpha-memory" })).toHaveAttribute(
       "href",
-      "/admin/connectors?connector=alpha-memory",
+      "/connectors/installed/alpha-memory",
     );
   });
 });
@@ -109,7 +109,7 @@ describe("a memory says which store holds it", () => {
 describe("an agent says which MCP connectors it may call", () => {
   it("each one links to its card", () => {
     render(<AgentMcpServers servers={[{ connector: "rovo", tools: ["search"] }, { connector: "sentry", tools: [] }]} />);
-    expect(screen.getByRole("link", { name: "rovo" })).toHaveAttribute("href", "/admin/connectors?connector=rovo");
+    expect(screen.getByRole("link", { name: "rovo" })).toHaveAttribute("href", "/connectors/installed/rovo");
     expect(screen.getByRole("link", { name: "sentry" }).parentElement).toHaveTextContent("sentry — no tool — name tools, or * for all");
   });
 });

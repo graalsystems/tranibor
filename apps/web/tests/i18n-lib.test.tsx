@@ -191,7 +191,11 @@ const SAMPLES: [string, () => string, string][] = [
   [
     "whyNotInstallable",
     () =>
-      whyNotInstallable({ install: "needs_oauth" } as McpCatalogueEntry) ?? "",
+      // An OAuth entry with no route: the deployment cannot carry a person's sign-in (ADR 0261).
+      whyNotInstallable({
+        install: "needs_oauth",
+        install_routes: [],
+      } as unknown as McpCatalogueEntry) ?? "",
     fr("lib.mcpCatalogue.needsOAuth"),
   ],
   [

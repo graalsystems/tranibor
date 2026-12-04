@@ -1,0 +1,9 @@
+{
+  "$comment": "What the outpost's page tells its operator to install and run (OR-1204-19): the daemon's own paths and commands, and the release's artefacts. `tests/web/test_outpost_install_matches_the_daemon.py` holds every value to the daemon (`tranibor_outpost.settings`, its command line), to `docker/outpost.Dockerfile`, to the chart `charts/tranibor-outpost` and `outpost-install.ts` names the image and the chart from the publishing identity (`publishing.ts`): a path or a name changed there turns the suite red before an operator pastes a command that cannot work.",
+  "policy_file": "/etc/choregos-outpost/policy.yaml",
+  "state_dir": "/var/lib/choregos-outpost",
+  "audit_file": "/var/log/choregos-outpost/audit.jsonl",
+  "namespace": "outposts",
+  "commands": [["enrol", "--token"], ["run"], ["doctor"]],
+  "guide": "docs/outpost-operator.md"
+}

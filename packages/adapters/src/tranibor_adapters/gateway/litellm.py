@@ -169,6 +169,7 @@ class LiteLlmGateway:
                 GatewayModel(
                     model_name=name,
                     litellm_model=litellm_model,
+                    provider_model=str(info.get("provider_model") or "").strip(),
                     provider=str(info.get("litellm_provider", litellm_model.split("/", maxsplit=1)[0])),
                     input_cost_per_1k=_per_1k(info.get("input_cost_per_token")),
                     output_cost_per_1k=_per_1k(info.get("output_cost_per_token")),

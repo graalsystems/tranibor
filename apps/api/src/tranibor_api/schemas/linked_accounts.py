@@ -54,6 +54,9 @@ class LinkedAccountDeclare(Dto):
     external_id: str | None = Field(default=None, pattern=r"^[0-9]{1,20}$")
     #: Display only: it is never matched. Without `external_id`, the forge is asked for it.
     login: str = Field(min_length=1, max_length=255)
+    #: Open the forge API's host in the organisation's egress allowlist in the same call (S39-22), for a
+    #: caller who may grant it; without it, a host not open yet is a 409 `egress_required` (OR-1204-17).
+    allow_egress: bool = False
 
 
 class ForgeInstanceDto(Dto):

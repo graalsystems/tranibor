@@ -1,10 +1,13 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import OrgConnectorsPage from "@/app/admin/connectors/page";
 import type { OrgConnector } from "@/lib/types";
+import { showConnector } from "./installed-connector-kit";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/admin/connectors", useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/connectors/installed",
+  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind" }) }));
 
 const { pare_feu, miseAJour } = vi.hoisted(() => ({
@@ -27,6 +30,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
     api: {
       ...reel.api,
       orgConnectors: vi.fn().mockResolvedValue({ items: [pare_feu], meta: { has_more: false, next_cursor: null } }),
+      orgConnector: vi.fn(async () => pare_feu),
       projects: vi.fn().mockResolvedValue({ items: [], meta: { has_more: false } }),
       connectors: vi.fn().mockResolvedValue([]),
       connectorTypes: vi.fn().mockResolvedValue([]),
@@ -37,12 +41,11 @@ vi.mock("@/lib/api", async (importOriginal) => {
 
 describe("the group that approves an operation (ADR 0052)", () => {
   it("is set on a write only, and cleared to hand the decision back to the owners", async () => {
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <OrgConnectorsPage />
-      </QueryClientProvider>,
-    );
+    showConnector("pfsense", { org: "northwind" });
     const table = await screen.findByTestId("operations-pfsense");
+    // Groups, approver and result cap are folded under each tool's "Settings".
+    fireEvent.click(within(table).getByRole("button", { name: "Settings of list_aliases" }));
+    fireEvent.click(within(table).getByRole("button", { name: "Settings of update_firewall_rule" }));
     expect(within(table).getByText("A read: nobody approves it")).toBeInTheDocument();
     expect(within(table).queryByLabelText("Approver group of list_aliases")).toBeNull();
 
