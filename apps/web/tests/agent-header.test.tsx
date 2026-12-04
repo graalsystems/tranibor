@@ -126,4 +126,11 @@ describe("the agent's top block", () => {
     expect(within(scope).queryByRole("link")).toBeNull();
     expect(scope.getAttribute("title")).toMatch(/fork it/);
   });
+
+  it("has a Guardrails tab and a memory search on the Overview (OR-1204-01, OR-1204-08)", async () => {
+    vi.mocked(api.agent).mockResolvedValue(architect());
+    await open();
+    expect(screen.getByRole("link", { name: "Guardrails" })).toHaveAttribute("href", "/agents/architect?tab=guardrails");
+    expect(screen.getByTestId("agent-memory-search")).toBeInTheDocument();
+  });
 });

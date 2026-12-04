@@ -214,10 +214,14 @@ export default function PluginsPage() {
           {t("assistants.plugins.checkNote")}
         </p>
         {checkError && <ErrorNote>{checkError}</ErrorNote>}
-        <ReadState
-          lecture={installed}
-          quoi={t("assistants.plugins.installedReading")}
-        />
+        {installed.data === undefined && !installed.error ? (
+          <PluginsSkeleton label={t("assistants.plugins.installedReading")} />
+        ) : (
+          <ReadState
+            lecture={installed}
+            quoi={t("assistants.plugins.installedReading")}
+          />
+        )}
         {installed.data &&
           (items.length === 0 ? (
             <Empty title={t("assistants.plugins.noneTitle")}>
@@ -297,10 +301,17 @@ export default function PluginsPage() {
         <p className="max-w-3xl text-sm text-ink-muted">
           {t("assistants.plugins.sourcesIntro")}
         </p>
-        <ReadState
-          lecture={sources}
-          quoi={t("assistants.plugins.sourcesReading")}
-        />
+        {sources.data === undefined && !sources.error ? (
+          <PluginsSkeleton
+            label={t("assistants.plugins.sourcesReading")}
+            rows={2}
+          />
+        ) : (
+          <ReadState
+            lecture={sources}
+            quoi={t("assistants.plugins.sourcesReading")}
+          />
+        )}
         {sources.data &&
           (sources.data.sources.length === 0 ? (
             <Empty title={t("assistants.plugins.noSourceTitle")}>
@@ -320,6 +331,32 @@ export default function PluginsPage() {
           ))}
       </section>
     </div>
+  );
+}
+
+/**
+ * The shape of a list of plugins while it is read: cards, not a sentence (OR-1204-13). The installed list
+ * answered after seconds on a real deployment, and a single grey line read as an empty page.
+ */
+function PluginsSkeleton({ label, rows = 3 }: { label: string; rows?: number }) {
+  return (
+    <ul
+      className="space-y-3"
+      aria-busy="true"
+      aria-label={label}
+      data-testid="plugins-skeleton"
+    >
+      {Array.from({ length: rows }, (_, n) => (
+        <li
+          key={n}
+          className="raised space-y-3 rounded-md border border-line p-4 motion-safe:animate-pulse"
+        >
+          <div className="h-5 w-1/3 rounded bg-surface-muted" />
+          <div className="h-3 w-full rounded bg-surface-muted" />
+          <div className="h-3 w-2/3 rounded bg-surface-muted" />
+        </li>
+      ))}
+    </ul>
   );
 }
 

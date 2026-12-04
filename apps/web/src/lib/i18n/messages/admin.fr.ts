@@ -358,6 +358,46 @@ export const admin: Record<keyof typeof english, string> = {
     "2. Sur la machine de l'avant-poste, avant l'expiration du jeton :", // lang: fr-ok
   "admin.enrol.step3":
     "3. La commande affiche l'empreinte de la clé de signature de l'instance. L'instance apparaît alors ci-dessus en attente : approuvez-la uniquement si l'empreinte qui y figure est celle qui a été affichée.", // lang: fr-ok
+  "admin.install.title":
+    "Installer le démon", // lang: fr-ok
+  "admin.install.summary":
+    "Ce qu'il faut télécharger et lancer dans votre réseau, avant de créer un jeton", // lang: fr-ok
+  "admin.install.again":
+    "Comment installer le démon (pour une autre instance)", // lang: fr-ok
+  "admin.install.intro":
+    "L'avant-poste est le programme {program}, lancé dans votre propre réseau : il ne fait qu'appeler la porte ci-dessous et n'ouvre aucun port. Installez-le et donnez-lui sa politique d'abord ; créez ensuite un jeton d'enrôlement, valable 15 minutes, et transmettez-le au démon.", // lang: fr-ok
+  "admin.install.image":
+    "Image de conteneur", // lang: fr-ok
+  "admin.install.chart":
+    "Chart Helm", // lang: fr-ok
+  "admin.install.chartVersion":
+    "version {version}, celle de la plateforme", // lang: fr-ok
+  "admin.install.notARelease":
+    "cette plateforme n'est pas une version publiée : utilisez le numéro d'une version publiée", // lang: fr-ok
+  "admin.install.noBinary":
+    "Ce sont les deux artefacts que publie chaque version, signés. Il n'y a ni binaire autonome ni paquet à télécharger : le démon tourne dans cette image, sous Kubernetes ou sous Docker.", // lang: fr-ok
+  "admin.install.helmTitle":
+    "Sur Kubernetes (Helm)", // lang: fr-ok
+  "admin.install.helmValues":
+    "1. Enregistrez dans un fichier les valeurs du chart, avec la porte et les clés de cet avant-poste :", // lang: fr-ok
+  "admin.install.helmInstall":
+    "2. Installez le chart. Son conteneur d'enrôlement attend le jeton que vous créerez ci-dessous :", // lang: fr-ok
+  "admin.install.dockerTitle":
+    "Avec Docker, sur n'importe quelle machine", // lang: fr-ok
+  "admin.install.dockerPolicy":
+    "1. Enregistrez le fichier de politique sous le nom {file} dans le répertoire d'où vous lancez Docker :", // lang: fr-ok
+  "admin.install.dockerRun":
+    "2. Une fois l'instance enrôlée avec la commande que donne la carte du jeton, lancez-la :", // lang: fr-ok
+  "admin.install.next":
+    "Ajoutez ensuite vos serveurs MCP sous endpoints, redémarrez le démon, et déclarez un connecteur sur cet avant-poste pour chaque alias.", // lang: fr-ok
+  "admin.install.guide":
+    "Le guide de l'opérateur d'avant-poste : règle de pare-feu, fichier de politique, mises à jour", // lang: fr-ok
+  "admin.enrol.withHelm":
+    "Sur Kubernetes, avec le chart installé ci-dessus :", // lang: fr-ok
+  "admin.enrol.withDocker":
+    "Avec Docker, depuis le répertoire qui contient policy.yaml :", // lang: fr-ok
+  "admin.enrol.installed":
+    "Avec le démon déjà installé sur la machine :", // lang: fr-ok
   "admin.enrol.done": "Terminé, masquer le jeton", // lang: fr-ok
   "admin.enrol.cancelQuestion":
     "Annuler ce jeton ? Il n'enrôlera plus rien. Un jeton qui a déjà enrôlé une instance n'est pas annulé : révoquez plutôt cette instance.", // lang: fr-ok
