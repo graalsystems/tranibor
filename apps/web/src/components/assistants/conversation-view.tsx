@@ -31,9 +31,9 @@ export function ConversationView({ id, assistant }: { id: string; assistant?: st
   const waiting = (actions.data?.items ?? []).filter((a) => a.status === "proposed");
   const done = (actions.data?.items ?? []).filter((a) => a.status === "executed" && a.receipt);
   return (
-    // The window's height under the top bar (3rem) and the page's top padding (2rem): the discussion fills it, so
-    // its box sits at the bottom of the window even when the discussion is one exchange long (S63-91).
-    <div className="flex min-h-[calc(100dvh-5rem)] flex-col">
+    // The discussion fills the column Ask's layout gives it, so its box sits at the bottom of the window even when
+    // the discussion is one exchange long (S63-91).
+    <div data-ask-discussion className="flex flex-1 flex-col">
       <header className="mx-auto mb-4 flex w-full max-w-3xl items-center gap-1">
         <Link
           href="/ask"

@@ -88,8 +88,8 @@ export const fr: Messages = {
   "ask.detailsDuration": "Durée", // lang: fr-ok
   "ask.detailsSeconds": "{n} s", // lang: fr-ok
   "ask.detailsUnknown": "inconnu", // lang: fr-ok
-  "ask.fieldLabel": "Demander", // lang: fr-ok
-  "ask.fieldPlaceholder": "Demander…", // lang: fr-ok
+  "ask.fieldLabel": "Rechercher", // lang: fr-ok
+  "ask.fieldPlaceholder": "Rechercher ou demander…", // lang: fr-ok
   "ask.fieldShortcut": "Ctrl K", // lang: fr-ok
   "ask.focusLabel": "À propos de", // lang: fr-ok
   "ask.focusEverything": "Tout", // lang: fr-ok
@@ -556,6 +556,10 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "shell.nav.groupAdministration",
   "shell.nav.groupOrganisation",
   "shell.nav.workflows",
+  "shell.search.kindAgent",
+  "shell.search.kindAssistant",
+  "shell.search.kindWorkflow",
+  "shell.search.pages",
   "shell.spend.doorScript",
   "shell.title.action",
   "shell.topNav.menu",

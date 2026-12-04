@@ -12,7 +12,7 @@ import {
   dockerRun,
   helmInstall,
   helmValues,
-  OUTPOST_INSTALL,
+  OUTPOST_CHART,
   operatorGuideUrl,
   outpostImage,
   releaseOf,
@@ -71,7 +71,7 @@ export function InstallOutpost({
             <dt className="text-ink-muted">{t("admin.install.chart")}</dt>
             <dd>
               <code className="break-all font-mono text-xs">
-                {OUTPOST_INSTALL.chart}
+                {OUTPOST_CHART}
               </code>{" "}
               <span className="text-xs text-ink-muted">
                 {release

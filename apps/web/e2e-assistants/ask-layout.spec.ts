@@ -1,10 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 
 /**
- * Where the box of a discussion sits (S63-91): at the bottom of the window, on the full page and in the side
- * panel, even when the discussion is one exchange long, as on claude.ai, ChatGPT or Onyx. The other specs share
- * the fake API's `c1` and add turns to it: here the browser is served its own one-exchange `c1`, with no
- * proposal, so the thread is short whatever ran before. Run: `pnpm e2e:assistants` (CI).
+ * Where the box of a discussion sits (S63-91): at the bottom of the window, even when the discussion is one
+ * exchange long, as on claude.ai, ChatGPT or Onyx; from 1024 px the discussion scrolls in its own column (S63-90),
+ * below it the page scrolls. The other specs share the fake API's `c1` and add turns to it: here the browser is
+ * served its own one-exchange `c1`, with no proposal, so the thread is short whatever ran before.
+ * Run: `pnpm e2e:assistants` (CI).
  */
 const SHORT = {
   id: "c1",
@@ -29,17 +30,12 @@ async function shortDiscussion(page: Page) {
     (route) => (route.request().method() === "GET" ? route.fulfill({ json: SHORT }) : route.fallback()),
   );
   await page.route(
-    (url) => url.pathname === "/api/v1/me/conversations",
-    (route) => (route.request().method() === "POST" ? route.fulfill({ json: SHORT }) : route.fallback()),
-  );
-  await page.route(
     (url) => url.pathname === "/api/v1/me/conversations/c1/actions",
     (route) => route.fulfill({ json: { items: [] } }),
   );
 }
 
 const ON_PAGE = 'main [data-testid="ask-thread"]';
-const IN_PANEL = 'aside[aria-label="Ask"] [data-testid="ask-thread"]';
 
 /** How far the box's bottom is from the window's bottom, and how much empty room lies between the answer and the box. */
 function measure(page: Page, thread: string) {
@@ -68,26 +64,6 @@ for (const size of [
     const { gap, room } = await measure(page, ON_PAGE);
     expect(gap, "the box is inside the window").toBeGreaterThanOrEqual(0);
     // The discussion is short: the room under the answer is empty, and the box is past it, not under the answer.
-    expect(room, "empty room between the answer and the box").toBeGreaterThan(150);
-  });
-
-  test(`a short discussion's box sits at the bottom of the side panel at ${size.width}x${size.height}`, async ({ page }) => {
-    await page.setViewportSize(size);
-    await shortDiscussion(page);
-    await page.goto("/assistants");
-    await page.waitForLoadState("networkidle"); // hydrated: a key pressed before that is lost
-    const panel = page.getByRole("complementary", { name: "Ask" });
-    await expect(async () => {
-      await page.keyboard.press("Control+k");
-      await expect(panel).toBeVisible({ timeout: 1000 });
-    }).toPass({ timeout: 15_000 });
-    const thread = panel.getByTestId("ask-thread");
-    await expect(thread.getByText("Start with")).toBeVisible();
-    await expect
-      .poll(async () => (await measure(page, IN_PANEL)).gap, { message: "the box's bottom is at the panel's bottom" })
-      .toBeLessThanOrEqual(24);
-    const { gap, room } = await measure(page, IN_PANEL);
-    expect(gap, "the box is inside the window").toBeGreaterThanOrEqual(0);
     expect(room, "empty room between the answer and the box").toBeGreaterThan(150);
   });
 }

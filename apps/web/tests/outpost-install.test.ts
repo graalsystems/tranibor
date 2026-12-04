@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  OUTPOST_CHART,
+  OUTPOST_IMAGE,
   dockerEnrol,
   dockerRun,
   helmEnrol,
@@ -15,6 +17,7 @@ import {
   starterPolicy,
 } from "@/lib/outpost-install";
 import { POLICY_FILE } from "@/lib/outposts";
+import { SOURCE_REPOSITORY } from "@/lib/publishing";
 
 /**
  * What the outpost's page tells its operator to install (OR-1204-19). The two files of
@@ -50,19 +53,19 @@ describe("installing an outpost's daemon (OR-1204-19)", () => {
     expect(releaseOf("v0.30.4")).toBe("0.30.4");
     expect(releaseOf("0.31.0.dev0")).toBeNull();
     expect(releaseOf(undefined)).toBeNull();
-    expect(outpostImage("0.30.4")).toBe("ghcr.io/graalsystems/tranibor-outpost:0.30.4");
-    expect(outpostImage(null)).toBe("ghcr.io/graalsystems/tranibor-outpost:<version>");
+    expect(outpostImage("0.30.4")).toBe(`${OUTPOST_IMAGE}:0.30.4`);
+    expect(outpostImage(null)).toBe(`${OUTPOST_IMAGE}:<version>`);
     expect(operatorGuideUrl("0.30.4")).toBe(
-      "https://github.com/graalsystems/tranibor/blob/v0.30.4/docs/outpost-operator.md",
+      `${SOURCE_REPOSITORY}/blob/v0.30.4/docs/outpost-operator.md`,
     );
     expect(operatorGuideUrl(null)).toBe(
-      "https://github.com/graalsystems/tranibor/blob/main/docs/outpost-operator.md",
+      `${SOURCE_REPOSITORY}/blob/main/docs/outpost-operator.md`,
     );
   });
 
   it("fills the slug, the release and the token into the commands", () => {
     expect(helmInstall("perso", "0.30.4")).toBe(
-      "helm install perso oci://ghcr.io/graalsystems/charts/tranibor-outpost --version 0.30.4 \\\n" +
+      `helm install perso ${OUTPOST_CHART} --version 0.30.4 \\\n` +
         "  --namespace outposts --create-namespace --values perso.yaml",
     );
     expect(helmEnrol("perso", "tok-1")).toBe(
@@ -74,9 +77,9 @@ describe("installing an outpost's daemon (OR-1204-19)", () => {
       `-v "$PWD/policy.yaml:${policy}:ro" -v perso-state:${state} ` +
       `-v perso-audit:${audit.slice(0, audit.lastIndexOf("/"))}`;
     expect(dockerEnrol("perso", "0.30.4", "tok-1")).toBe(
-      `docker run --rm ${mounts} ghcr.io/graalsystems/tranibor-outpost:0.30.4 enrol --token tok-1`,
+      `docker run --rm ${mounts} ${OUTPOST_IMAGE}:0.30.4 enrol --token tok-1`,
     );
-    expect(dockerRun("perso", "0.30.4")).toContain(`${mounts} \\\n  ghcr.io/graalsystems/tranibor-outpost:0.30.4 run`);
+    expect(dockerRun("perso", "0.30.4")).toContain(`${mounts} \\\n  ${OUTPOST_IMAGE}:0.30.4 run`);
   });
 
   it("writes a comment, never a value, where the deployment declares no door", () => {
