@@ -9768,7 +9768,9 @@ components:
       properties:
         id: { type: string }
         kind: { type: string, enum: [read, search, knowledge, web, file, propose, research] }
-        label: { type: string }
+        label: { type: string, description: "The step in English: the fallback for a client that does not know `label_key`." }
+        label_key: { type: [string, "null"], description: "S63-97: the key of the console's message catalogue that says the step in the person's language; absent on a step journaled before the key existed." }
+        params: { type: [object, "null"], additionalProperties: { type: string }, description: "S63-97: what fills the `{placeholders}` of `label_key`'s message; a `what_key` entry is itself a catalogue key, filling `what`; `query` follows the label." }
         url: { type: [string, "null"] }
         state: { type: string, enum: [started, done, failed] }
         connector: { type: [string, "null"], description: "S63-67: on a failed step, the connector whose source was not read because the person has not connected her own account there." }

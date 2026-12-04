@@ -1901,7 +1901,14 @@ export type AgentResponse = {
 export type AgentStep = {
   id: string;
   kind: "read" | "search" | "knowledge" | "web" | "file" | "propose" | "research";
+  /** The step in English: the fallback for a client that does not know `label_key`. */
   label: string;
+  /** S63-97: the key of the console's message catalogue that says the step in the person's language; absent on a step journaled before the key existed. */
+  label_key?: string | null;
+  /** S63-97: what fills the `{placeholders}` of `label_key`'s message; a `what_key` entry is itself a catalogue key, filling `what`; `query` follows the label. */
+  params?: {
+    [key: string]: string;
+  } | null;
   url?: string | null;
   state: "started" | "done" | "failed";
   /** S63-67: on a failed step, the connector whose source was not read because the person has not connected her own account there. */
