@@ -21,6 +21,7 @@ first message cut at 60 characters stands in when the model cannot.
 from __future__ import annotations
 
 import asyncio
+import time
 from collections.abc import AsyncIterator
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -49,6 +50,7 @@ from ..schemas.agent_sessions import (
     AgentDelta,
     AgentResponse,
     AgentResponseError,
+    AgentTurnUsage,
     Conversation,
     ConversationMessage,
     ConversationSummary,
@@ -69,7 +71,7 @@ from .conversation_instructions import render_instructions_of
 from .conversation_search import days_left
 from .conversation_search import feed as feed_search
 from .conversation_signals import memory_written_of
-from .conversation_steps import Emit
+from .conversation_steps import JOURNAL_USAGE, Emit
 from .conversation_summary import summary_writer
 from .conversation_title import model_title
 from .conversation_turns import (
@@ -317,6 +319,7 @@ async def _turn(
     first = not record.messages or all(m.get("role") == "system" for m in record.messages)
     cancelled = False
     answer: AgentResponse | None = None
+    began = time.monotonic()
     try:
         answer = await respond(
             session, record, project, [text], turn_key=str(key.key), on_delta=on_delta, emit=emit, wants=wants
@@ -332,7 +335,7 @@ async def _turn(
         # Tool calls already made are journaled as they happen; the half answer is not kept.
         asyncio.current_task().uncancel()  # type: ignore[union-attr]
     finally:
-        await _settle_turn(session, record, gateway, key.key_id, number)
+        await _settle_turn(session, record, gateway, key.key_id, number, answer=answer, began=began)
         await _end_lease(session, record)
     if cancelled:
         await journal(session, record, "turn.cancelled", {"turn": number})
@@ -343,6 +346,7 @@ async def _turn(
             error=AgentResponseError(code="cancelled", message="the turn was cancelled"),
         )
     assert answer is not None
+    answer = answer.model_copy(update={"model": record.model})  # S63-87: what answered, for the client
     if first and answer.status == "completed" and record.title is None:
         record.title = derive_title(text)  # the turn was cancelled before the title was written
     stamped = utcnow()
@@ -366,10 +370,18 @@ async def _end_lease(session: AsyncSession, record: AgentSessionRecord) -> None:
 
 
 async def _settle_turn(
-    session: AsyncSession, record: AgentSessionRecord, gateway: Any, key_id: str, number: int
+    session: AsyncSession,
+    record: AgentSessionRecord,
+    gateway: Any,
+    key_id: str,
+    number: int,
+    *,
+    answer: AgentResponse | None = None,
+    began: float | None = None,
 ) -> None:
-    """The turn's key ends with the turn: its spend booked with `session_id`, the key revoked. A failure
-    here is logged, not raised: the key still dies at its TTL, and the turn's answer is not lost."""
+    """The turn's key ends with the turn: its spend booked with `session_id`, the key revoked, and what the
+    answer cost journaled as `turn.usage` (S63-87). A failure here is logged, not raised: the key still dies
+    at its TTL, and the turn's answer is not lost."""
     from .costs import record_cost
     from .model_catalogue import priced_spend
 
@@ -418,10 +430,29 @@ async def _settle_turn(
         await journal(
             session, record, "turn.ended", {"turn": number, "cost_usd": spend.cost_usd, "revoked": revoked}
         )
+        await journal(session, record, JOURNAL_USAGE, _usage_of(record, spend, answer, began).model_dump())
     except Exception as failure:
         log.warning(
             "conversation.turn_not_settled", session_id=record.id, turn=number, error=type(failure).__name__
         )
+
+
+def _usage_of(
+    record: AgentSessionRecord, spend: Any, answer: AgentResponse | None, began: float | None
+) -> AgentTurnUsage:
+    """The turn's cost in numbers and labels (S63-87): the gateway's tokens when it counted them (the title
+    the first turn writes is on the same key), else the loop's; never a word of the exchange."""
+    said = answer.usage if answer is not None else None
+    used = list(getattr(spend, "models_used", []) or [])
+    return AgentTurnUsage(
+        model=record.model,
+        provider_model=str(used[0]) if used else None,
+        input_tokens=int(spend.tokens_in or (said.input_tokens if said else 0)),
+        output_tokens=int(spend.tokens_out or (said.output_tokens if said else 0)),
+        tool_calls=said.tool_calls if said else 0,
+        cost_usd=round(float(spend.cost_usd), 6),
+        duration_s=round(time.monotonic() - began, 1) if began is not None else None,
+    )
 
 
 async def delete_conversation(
