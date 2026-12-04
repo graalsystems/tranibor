@@ -1705,7 +1705,20 @@ executable file, an outbound URL, a credential-like string, an MCP reference) �
 (prompt-injection phrases, hidden or bidirectional Unicode, encoded blobs, `curl … | sh`) whose
 findings name their file and line, and a licence check (a missing or non-open licence is flagged,
 not refused). A **high-risk version waits for a second person**: until an administrator who did not
-import it approves it, no agent may pin it and no run receives it.
+import it approves it, no agent may pin it and no run receives it. An outbound URL is a URL something
+may fetch: an XML namespace (`xmlns="http://…"`, outside prose) and, in an XML file (`.xml`, `.rels`,
+`.svg`…), a URI of a namespace authority (`schemas.openxmlformats.org`, `schemas.microsoft.com`,
+`purl.org`, `www.w3.org`…) that no `href`, `src`, `Target` or `schemaLocation` carries are names,
+not reported: an Office template is not dozens of outbound calls. Findings are recorded when a
+version is published; a version published before this rule keeps the findings it was reviewed with.
+
+A skill's page shows its version in two views. **Preview**, the default, reads it for a person: the
+`SKILL.md` frontmatter as a header (name, description, other keys), what the skill holds grouped by
+kind (`PowerPoint template · 33 files under skeleton/ppt`, with its slide layouts, masters, themes and
+media counted; scripts, references, data, images, fonts), a folded tree of every file with each
+folder's count, and the instructions rendered as markdown. **Raw** shows the tree and each file as
+stored. The gate's findings read one line per kind with its count, a repeated kind folded with each
+distinct detail (an outbound URL's host) and where it was found.
 
 In the API image, a **second scanner** reads every version a person publishes
 ([ADR 0095](adr/0095-skillspector-behind-the-skill-gate-offline.md)): NVIDIA SkillSpector, offline

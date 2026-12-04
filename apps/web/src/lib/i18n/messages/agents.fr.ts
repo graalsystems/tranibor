@@ -800,11 +800,31 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.remoteForm.publishVersion": "Publier la version {version}", // lang: fr-ok
   "agents.skill.reading": "Lecture de la compétence…", // lang: fr-ok
   "agents.skill.gateOf": "Contrôle de v{version}", // lang: fr-ok
-  "agents.skill.files": "Fichiers", // lang: fr-ok
   "agents.skill.versionToSee": "Version à afficher", // lang: fr-ok
   "agents.skill.readingFiles": "Lecture des fichiers…", // lang: fr-ok
   "agents.skill.carriedBy": "Portée par", // lang: fr-ok
   "agents.skill.noAgent": "Aucun agent ne la nomme pour l'instant.", // lang: fr-ok
+  "agents.skill.content": "Contenu", // lang: fr-ok
+  "agents.skill.mode": "Affichage des fichiers", // lang: fr-ok
+  "agents.skill.preview": "Aperçu", // lang: fr-ok
+  "agents.skill.raw": "Brut", // lang: fr-ok
+  "agents.skill.contains": "Ce qu'elle contient", // lang: fr-ok
+  "agents.skill.onlySkillMd": "Son SKILL.md seul.", // lang: fr-ok
+  "agents.skill.allFiles": "Tous les fichiers", // lang: fr-ok
+  "agents.skill.instructions": "Instructions (SKILL.md)", // lang: fr-ok
+  "agents.skill.noSkillMd": "Cette version n'a pas de SKILL.md.", // lang: fr-ok
+  "agents.skill.filesUnder": "{files} sous {folder}", // lang: fr-ok
+  "agents.skill.pptParts": "{layouts} dispositions, {masters} masque(s) de diapositives, {themes} thème(s), {media} fichier(s) multimédia", // lang: fr-ok
+  "agents.skill.andMore": "et {count} de plus", // lang: fr-ok
+  "agents.skill.kind.powerpoint": "Modèle PowerPoint", // lang: fr-ok
+  "agents.skill.kind.word": "Modèle Word", // lang: fr-ok
+  "agents.skill.kind.excel": "Modèle Excel", // lang: fr-ok
+  "agents.skill.kind.script": "Scripts", // lang: fr-ok
+  "agents.skill.kind.reference": "Documents de référence", // lang: fr-ok
+  "agents.skill.kind.data": "Fichiers de données", // lang: fr-ok
+  "agents.skill.kind.image": "Images", // lang: fr-ok
+  "agents.skill.kind.font": "Polices", // lang: fr-ok
+  "agents.skill.kind.other": "Autres fichiers", // lang: fr-ok
   "agents.skills.reserved":
     "Ce nom est désormais pris par une page de la console : la compétence s'ouvre ici, dans la liste. Pour lui donner sa propre page, publiez-la sous un autre nom dans son SKILL.md.", // lang: fr-ok
   "agents.skills.importHint":
@@ -860,6 +880,9 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.gate.notAssessed": "Non évalué", // lang: fr-ok
   "agents.gate.pendingReview": "En attente de relecture", // lang: fr-ok
   "agents.gate.nothingFound": "L'analyse n'a rien trouvé.", // lang: fr-ok
+  "agents.gate.distinct": "{count} distincts", // lang: fr-ok
+  "agents.gate.timesOne": "une fois", // lang: fr-ok
+  "agents.gate.timesMany": "{count} fois", // lang: fr-ok
   "agents.gate.previewRefused": "aperçu refusé", // lang: fr-ok
   "agents.gate.imported": "{skills} importée(s) à {sha}", // lang: fr-ok
   "agents.gate.waits": " — {skills} attend un second relecteur", // lang: fr-ok
