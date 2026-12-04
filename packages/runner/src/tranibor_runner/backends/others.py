@@ -15,7 +15,10 @@ from urllib.parse import urlsplit
 from tranibor_contracts import ModelRef, StageInput
 from tranibor_core.effort import openai_level
 
-from .base import Backend, LaunchPlan
+from .base import Backend, LaunchPlan, openai_v1_base_url
+
+#: The id of the gateway in codex's `[model_providers.<id>]`.
+CODEX_PROVIDER = "tranibor"
 
 
 class CodexBackend(Backend):
@@ -30,26 +33,36 @@ class CodexBackend(Backend):
         level = openai_level(
             effort or "high", stage_input.model.provider_model or stage_input.model.litellm_model
         )
-        config = "\n".join(
-            [
-                # ADR 0255: a top-level key, so before the first table.
-                *([f'model_reasoning_effort = "{level}"', ""] if effort else []),
-                "[model]",
-                f'name = "{stage_input.model.litellm_model}"',
-                f'base_url = "{stage_input.model.base_url}"',
+        # Written in codex's USER configuration (`$HOME/.codex/config.toml`), not in the workspace's:
+        # codex-acp 0.16.0 reads a project's `.codex/config.toml` only for a folder it trusts, and
+        # over ACP nobody trusts it (#2673, measured: with the provider in the workspace file the
+        # prompt went to api.openai.com). The runner's old `[model] base_url` was not codex's schema
+        # either: codex ignored `OPENAI_BASE_URL` and the table alike. The gateway is a provider
+        # (`model_provider` + `[model_providers.<id>]`), keyed by the run's `OPENAI_API_KEY`.
+        lines = [
+            # ADR 0255: a top-level key, so before the first table.
+            *([f'model_reasoning_effort = "{level}"'] if effort else []),
+            f"model = {json.dumps(stage_input.model.litellm_model)}",
+        ]
+        if stage_input.gateway_key:
+            lines += [
+                f"model_provider = {json.dumps(CODEX_PROVIDER)}",
                 "",
-                "[sandbox]",
-                'mode = "workspace-write"',
+                f"[model_providers.{CODEX_PROVIDER}]",
+                'name = "Tranibor gateway"',
+                f"base_url = {json.dumps(openai_v1_base_url(stage_input.model.base_url))}",
+                'env_key = "OPENAI_API_KEY"',
+                'wire_api = "responses"',
             ]
-        )
+        config = "\n".join(lines) + "\n"
         return LaunchPlan(
             command=command,
             env=dict(stage_input.agent.launch.env),
             files={
-                ".codex/config.toml": config,
                 ".mcp.json": self.mcp_config_json(stage_input),
                 **stage_input.agent.launch.files,
             },
+            home_files={".codex/config.toml": config},
             mcp_servers=self.mcp_servers(stage_input),
         )
 
