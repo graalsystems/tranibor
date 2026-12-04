@@ -2004,7 +2004,9 @@ bundled plugin becomes installable, and an `offline` directory built from your o
 
 **Default plugins.** Once started, the API installs each `defaultPlugins` entry in every organisation,
 in the background (a slow registry never holds the readiness probe), and in each organisation created
-later, at its creation:
+later, in the background too, right after `POST /orgs` has answered (the new organisation is listed at
+once, its plugins arrive within minutes; a replica stopped meanwhile leaves the rest to the next
+start-up's pass):
 
 - it is idempotent: an organisation that has the plugin, at any version, is left alone; running it
   again changes nothing. Moving to a newer version stays an administrator's gesture (an upgrade);
