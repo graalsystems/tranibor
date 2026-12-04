@@ -194,7 +194,7 @@ test("the header fits on one line at 1280 px, without horizontal scrolling", asy
     await expect(page.getByRole("complementary", { name: "Sidebar" })).toBeVisible();
     // The session arrives after the page: the header carries its real weight (organisation, the
     // person's menu) only once it is there.
-    await expect(page.getByRole("button", { name: /^Account of / })).toBeVisible();
+    await expect(page.getByRole("banner").getByRole("button", { name: /^Account of / })).toBeVisible();
     // Measuring before the fonts load is measuring the fallback font: narrower, it breaks nothing.
     await page.evaluate(() => document.fonts.ready);
     const measured = await page.evaluate(() => ({

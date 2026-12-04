@@ -131,7 +131,6 @@ export function AccountMenu({
           type="button"
           aria-expanded={open}
           aria-controls={panelId}
-          aria-label={t("shell.account.label", { name })}
           title={me.email}
           onClick={() => setOpen((value) => !value)}
           data-sidebar-person
@@ -143,7 +142,10 @@ export function AccountMenu({
           >
             {name.charAt(0).toUpperCase()}
           </span>
-          <span className="min-w-0 flex-1 leading-tight rail:sr-only">
+          {/* The name is made of this text, not of an aria-label that would differ from what is seen
+              (axe label-content-name-mismatch): the visible lines are hidden from it. */}
+          <span className="sr-only">{t("shell.account.label", { name })}</span>
+          <span aria-hidden className="min-w-0 flex-1 leading-tight rail:sr-only">
             <span
               data-verbatim
               className="block truncate text-[13px] font-medium text-ink"
