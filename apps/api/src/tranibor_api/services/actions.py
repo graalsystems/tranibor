@@ -7,7 +7,8 @@ the API before the slightest effect. The decision is guarded four ways:
   MCP client never decides (ADR 0030);
 - the RANK: at least that of a requested approver;
 - the SEPARATION OF DUTIES: whoever proposes does not decide, neither the human who proposed it nor
-  the owner of the agent that proposed it;
+  the owner of the agent that proposed it, nor, outside a personal space, the owner of the personal
+  runner that executed the proposing run (ADR 0248 §9);
 - CONCURRENCY: the row is re-read locked, and the move to `approved` is a compare-and-set; of two
   simultaneous approvals, only one starts the action.
 
@@ -28,10 +29,11 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import RESPONSIBLE_TEMPLATE, ActionOrigin, ActionStatus, EventType, Role
 from tranibor_core import utcnow
+from tranibor_core.placement import outpost_of
 from tranibor_core.temporal_connection import organisation_scope
 
 from ..audit import record
-from ..db.models import Action, ActionEffect, Agent, Project, User, WorkItem
+from ..db.models import Action, ActionEffect, Agent, Outpost, Project, Run, User, WorkItem
 from ..decision_session import holds_a_person_session, refusal
 from ..errors import ApiError, conflict, forbidden, unprocessable
 from ..freshness import authentication_age, require_fresh_authentication
@@ -478,7 +480,35 @@ async def _one_of_its_approvers(
                     f"does not {verb}"
                 )
             met_alone.append("separation_of_duties")
+        elif await _runner_of_the_proposal_is(session, project, action, principal):
+            # The person whose own machine produced the proposal made its facts (ADR 0248 §9).
+            if not await by_themself():
+                raise unprocessable(
+                    "separation of duties: whoever ran the step on their own runner that proposed this "
+                    f"action does not {verb}"
+                )
+            met_alone.append("separation_of_duties")
     return met_alone
+
+
+async def _runner_of_the_proposal_is(
+    session: AsyncSession, project: Project, action: Action, principal: Any
+) -> bool:
+    """Whether `principal` owns the personal runner that executed the run which proposed `action` (ADR 0248
+    §9). Never in a personal space, whose runs are its owner's own work (ADR 0240 §8) and which nobody else
+    reads; a run placed on the platform, or none, names no runner."""
+    if action.run_id is None or project.kind == "personal":
+        return False
+    executed_at = (
+        await session.execute(select(Run.executed_at).where(Run.id == action.run_id))
+    ).scalar_one_or_none()
+    outpost_id = outpost_of(executed_at)
+    if outpost_id is None:
+        return False
+    owner = (
+        await session.execute(select(Outpost.owner_user_id).where(Outpost.id == outpost_id))
+    ).scalar_one_or_none()
+    return owner is not None and str(owner) == str(principal.user_id)
 
 
 def _fresh_enough(principal: Any, freshness: Any, *, alone: bool, asked: bool, gesture: str) -> int | None:
