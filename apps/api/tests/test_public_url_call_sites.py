@@ -60,14 +60,6 @@ INSTANCE = {
         "the gateway's `iss`: verbatim, stored",
     ),
     "apps/api/src/tranibor_api/services/agent_catalogue.py": (1, "only a scheme test (https)"),
-    "apps/api/src/tranibor_api/passkeys.py": (
-        1,
-        "the relying party's ID is the relay's hostname, one per installation (ADR 0242 section 4)",
-    ),
-    "apps/api/src/tranibor_api/routers/device_sign_in.py": (
-        1,
-        "the pairing's https check: a phone is paired through the instance's relay, one address",
-    ),
 }
 
 #: Ambiguous, kept canonical ON PURPOSE until the provider side can be registered per host (ADR 0175, S74-03
