@@ -81,6 +81,8 @@ async def test_a_files_base_is_listed_and_read_whole_and_a_restricted_one_is_ser
         "propose_item_action",
         "save_to_ticket",
         "propose_work_item",
+        "propose_project",
+        "propose_workflow_copy",
     }
     assert offered == {"knowledge_list", "knowledge_get"}, "a files base has no index to search"
     (_, last) = upstream.model.requests[-1]

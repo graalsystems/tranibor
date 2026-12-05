@@ -35,11 +35,11 @@ pytestmark = pytest.mark.usefixtures("synthetic_installation")
 OWNER = "owner@northwind.dev"
 PERSON = "reader@northwind.dev"
 REPOSITORIES = [
-    "https://github.com/graalsystems/tranibor",
-    "https://github.com/graalsystems/tranibor-agents",
-    "https://github.com/graalsystems/tranibor-ee",
+    "https://github.com/acme/platform",
+    "https://github.com/acme/platform-agents",
+    "https://github.com/acme/platform-ee",
 ]
-NEW_PROJECT = {"name": "Tranibor", "repositories": REPOSITORIES}
+NEW_PROJECT = {"name": "Platform", "repositories": REPOSITORIES}
 
 
 async def _talk(email: str) -> str:
@@ -113,18 +113,18 @@ async def ready(client: AsyncClient, project: dict[str, Any], offline: Path) -> 
 async def test_list_projects_finds_a_project_by_repository_url_and_shows_its_repositories(
     client: AsyncClient, ready: dict[str, Any], upstream: Upstream
 ) -> None:
-    await make_project(client, "tranibor")
+    await make_project(client, "platform")
     await as_user(client, ADMIN)
     conversation = await _talk(ADMIN)
-    upstream.model.call("platform_list_projects", {"query": "NORTHWIND/TRANIBOR"}).call(
+    upstream.model.call("platform_list_projects", {"query": "NORTHWIND/PLATFORM"}).call(
         "platform_list_projects", {"query": "billing"}
     ).call("platform_list_projects", {"query": "nothing-like-it"}).say("Done.")
     assert (await _say(client, conversation, "Find it.")).status_code == 200
 
     by_url, by_slug, none = _told(upstream)[:3]
-    assert "northwind:tranibor" in by_url and "https://github.com/northwind/tranibor.git" in by_url
+    assert "northwind:platform" in by_url and "https://github.com/northwind/platform.git" in by_url
     assert "billing-api" not in by_url, "the query keeps the projects that match"
-    assert "billing-api" in by_slug and "tranibor" not in by_slug
+    assert "billing-api" in by_slug and "northwind:platform" not in by_slug
     assert "0 project(s)" in none
 
 
@@ -270,14 +270,14 @@ async def test_a_project_is_proposed_in_plain_words_and_nothing_is_created(
     conversation = await _talk(ADMIN)
     (action,) = await _ask(client, upstream, conversation, ("propose_project", NEW_PROJECT))
     assert action["need"] == "tranibor" and action["status"] == "proposed" and action["kind"] == "write"
-    assert action["summary"] == "Create the project “Tranibor” (tranibor) with 3 repositories"
+    assert action["summary"] == "Create the project “Platform” (platform) with 3 repositories"
     assert "NOTHING was done" in _told(upstream)[0]
-    assert await _projects("tranibor") == []
+    assert await _projects("platform") == []
     preview = action["preview"]
-    assert preview["title"] == "Create the project Tranibor"
+    assert preview["title"] == "Create the project Platform"
     shown = {line["label"]: line["value"] for line in preview["lines"]}
-    assert shown["Project key"] == "tranibor"
-    assert "tranibor-agents" in shown["Repositories"] and "(main)" in shown["Repositories"]
+    assert shown["Project key"] == "platform"
+    assert "platform-agents" in shown["Repositories"] and "(main)" in shown["Repositories"]
 
 
 async def test_confirming_creates_the_project_with_its_three_repositories_once(
@@ -289,20 +289,20 @@ async def test_confirming_creates_the_project_with_its_three_repositories_once(
     confirmed = await _confirm(client, conversation, action)
     assert confirmed.status_code == 200, confirmed.text
     body = confirmed.json()
-    assert body["status"] == "executed" and body["result"]["project"] == "tranibor"
-    assert body["receipt"]["text"] == "Created the project tranibor"
-    (created,) = await _projects("tranibor")
+    assert body["status"] == "executed" and body["result"]["project"] == "platform"
+    assert body["receipt"]["text"] == "Created the project platform"
+    (created,) = await _projects("platform")
     assert created.status == "draft"
     delivery = created.config["delivery"]
     assert delivery["repo"]["url"] == REPOSITORIES[0]
     assert [(r["name"], r["url"]) for r in delivery["repositories"]] == [
-        ("tranibor-agents", REPOSITORIES[1]),
-        ("tranibor-ee", REPOSITORIES[2]),
+        ("platform-agents", REPOSITORIES[1]),
+        ("platform-ee", REPOSITORIES[2]),
     ]
 
     replayed = await _confirm(client, conversation, action)
     assert replayed.status_code == 409 and replayed.json()["code"] == "action_executed"
-    assert len(await _projects("tranibor")) == 1, "a replayed confirmation does not create twice"
+    assert len(await _projects("platform")) == 1, "a replayed confirmation does not create twice"
 
 
 async def test_the_primary_repository_can_be_chosen(
@@ -352,7 +352,7 @@ async def test_confirmation_is_refused_when_the_right_disappeared(
 
     refused = await _confirm(client, conversation, action)
     assert refused.status_code == 403 and refused.json()["code"] == "project_forbidden", refused.text
-    assert await _projects("tranibor") == []
+    assert await _projects("platform") == []
     still = (await client.get(f"{ME}/{conversation}/actions")).json()["items"][0]
     assert still["status"] == "proposed", "nothing was consumed"
 
@@ -362,28 +362,28 @@ async def test_confirmation_is_refused_when_the_right_disappeared(
 COPY = {
     "source_project": "northwind:billing-api",
     "source_workflow": "core-simple",
-    "target_project": "tranibor",
+    "target_project": "platform",
 }
 
 
 async def test_a_workflow_is_copied_into_an_existing_project_once(
     client: AsyncClient, ready: dict[str, Any], upstream: Upstream
 ) -> None:
-    await make_project(client, "tranibor")
+    await make_project(client, "platform")
     await as_user(client, ADMIN)
     conversation = await _talk(ADMIN)
     arguments = {**COPY, "target_name": "dev-flow", "changes_summary": "Rename the review stage"}
     (action,) = await _ask(client, upstream, conversation, ("propose_workflow_copy", arguments))
-    assert action["summary"] == "Copy the workflow “core-simple” of billing-api into tranibor as “dev-flow”"
-    before = {w.name for w in await _workflows("tranibor")}
+    assert action["summary"] == "Copy the workflow “core-simple” of billing-api into platform as “dev-flow”"
+    before = {w.name for w in await _workflows("platform")}
     assert "dev-flow" not in before, "a proposal copies nothing"
     shown = {line["label"]: line["value"] for line in action["preview"]["lines"]}
     assert shown["To adjust afterwards"] == "Rename the review stage"
 
     confirmed = await _confirm(client, conversation, action)
     assert confirmed.status_code == 200, confirmed.text
-    assert confirmed.json()["receipt"]["text"] == "Copied dev-flow into tranibor"
-    copies = [w for w in await _workflows("tranibor") if w.name == "dev-flow"]
+    assert confirmed.json()["receipt"]["text"] == "Copied dev-flow into platform"
+    copies = [w for w in await _workflows("platform") if w.name == "dev-flow"]
     assert len(copies) == 1 and copies[0].is_active
     source = next(w for w in await _workflows("billing-api") if w.name == "core-simple")
     assert yaml.safe_load(copies[0].yaml)["metadata"]["name"] == "dev-flow"
@@ -391,18 +391,18 @@ async def test_a_workflow_is_copied_into_an_existing_project_once(
 
     replayed = await _confirm(client, conversation, action)
     assert replayed.status_code == 409 and replayed.json()["code"] == "action_executed"
-    assert len([w for w in await _workflows("tranibor") if w.name == "dev-flow"]) == 1
+    assert len([w for w in await _workflows("platform") if w.name == "dev-flow"]) == 1
 
 
 async def test_a_copy_keeps_the_name_when_none_is_given_and_never_overwrites(
     client: AsyncClient, ready: dict[str, Any], upstream: Upstream
 ) -> None:
-    await make_project(client, "tranibor")
+    await make_project(client, "platform")
     await as_user(client, ADMIN)
     conversation = await _talk(ADMIN)
     (action,) = await _ask(client, upstream, conversation, ("propose_workflow_copy", COPY))
     assert (await _confirm(client, conversation, action)).status_code == 200
-    assert any(w.name == "core-simple" for w in await _workflows("tranibor"))
+    assert any(w.name == "core-simple" for w in await _workflows("platform"))
     # The same copy again is refused at the proposal, and at confirmation when the name was taken since.
     upstream.model.requests.clear()
     assert len(await _ask(client, upstream, conversation, ("propose_workflow_copy", COPY))) == 1
@@ -414,13 +414,13 @@ async def test_a_copy_to_a_project_that_does_not_exist_is_refused_at_the_proposa
 ) -> None:
     conversation = await _talk(ADMIN)
     assert await _ask(client, upstream, conversation, ("propose_workflow_copy", COPY)) == []
-    assert "not proposed:" in _told(upstream)[0] and "no project `tranibor`" in _told(upstream)[0]
+    assert "not proposed:" in _told(upstream)[0] and "no project `platform`" in _told(upstream)[0]
 
 
 async def test_a_copy_from_a_missing_workflow_says_which_ones_exist(
     client: AsyncClient, ready: dict[str, Any], upstream: Upstream
 ) -> None:
-    await make_project(client, "tranibor")
+    await make_project(client, "platform")
     await as_user(client, ADMIN)
     conversation = await _talk(ADMIN)
     arguments = {**COPY, "source_workflow": "iris"}
@@ -441,11 +441,11 @@ async def test_the_copy_card_of_a_project_proposed_here_waits_for_the_project_ca
     early = await _confirm(client, conversation, copy_card)
     assert early.status_code == 409 and early.json()["code"] == "project_not_found", early.text
     assert "confirm the card that creates it first" in early.text
-    assert await _workflows("tranibor") == []
+    assert await _workflows("platform") == []
 
     assert (await _confirm(client, conversation, project_card)).status_code == 200
     assert (await _confirm(client, conversation, copy_card)).status_code == 200
-    assert any(w.name == "core-simple" for w in await _workflows("tranibor"))
+    assert any(w.name == "core-simple" for w in await _workflows("platform"))
 
 
 async def test_a_copy_is_refused_when_the_person_lost_the_right_to_write_workflows(
@@ -454,8 +454,8 @@ async def test_a_copy_is_refused_when_the_person_lost_the_right_to_write_workflo
     from tranibor_api.db.models import Membership, User
     from tranibor_api.db.session import session_scope
 
-    await make_project(client, "tranibor")
-    await add_member(client, OWNER, "project_owner", project="tranibor")
+    await make_project(client, "platform")
+    await add_member(client, OWNER, "project_owner", project="platform")
     await add_member(client, OWNER, "contributor", project="billing-api")
     conversation = await _talk(OWNER)
     await as_user(client, OWNER)
@@ -469,7 +469,7 @@ async def test_a_copy_is_refused_when_the_person_lost_the_right_to_write_workflo
         )
     refused = await _confirm(client, conversation, action)
     assert refused.status_code == 403 and refused.json()["code"] == "workflow_forbidden", refused.text
-    assert not any(w.name == "core-simple" for w in await _workflows("tranibor"))
+    assert not any(w.name == "core-simple" for w in await _workflows("platform"))
 
 
 async def test_one_project_per_slug_even_when_two_cards_race(
@@ -488,6 +488,6 @@ async def test_one_project_per_slug_even_when_two_cards_race(
 
     async with session_scope(orgs="*") as session:
         count = (
-            await session.execute(select(func.count()).select_from(Project).where(Project.slug == "tranibor"))
+            await session.execute(select(func.count()).select_from(Project).where(Project.slug == "platform"))
         ).scalar_one()
     assert count == 1
