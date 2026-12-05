@@ -1,0 +1,9 @@
+{
+ "body": "{\"server\":{\"$schema\":\"https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json\",\"name\":\"com.buffer/mcp\",\"description\":\"Buffer is the social media tool for planning, scheduling and analyzing your posts.\",\"title\":\"Buffer\",\"version\":\"1.0.0\",\"websiteUrl\":\"https://developers.buffer.com/guides/integrations/mcp.html\",\"icons\":[{\"src\":\"https://buffer.com/img/logos/buffer-logo.png\",\"mimeType\":\"image/png\",\"sizes\":[\"1200x1200\"],\"theme\":\"light\"}],\"remotes\":[{\"type\":\"streamable-http\",\"url\":\"https://mcp.buffer.com/mcp\"}]},\"_meta\":{\"io.modelcontextprotocol.registry/official\":{\"status\":\"active\",\"statusChangedAt\":\"2026-11-24T19:55:21.359222Z\",\"publishedAt\":\"2026-11-24T19:55:21.359222Z\",\"updatedAt\":\"2026-11-24T19:55:21.359222Z\",\"isLatest\":true}}}\n",
+ "headers": {
+  "content-type": "application/json"
+ },
+ "method": "GET",
+ "status": 200,
+ "url": "https://registry.modelcontextprotocol.io/v0.1/servers/com.buffer%2Fmcp/versions/latest"
+}

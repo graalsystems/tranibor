@@ -3,7 +3,7 @@
 # detect. Everything here is reviewed by hand, like the seed.
 
 # CalVer of the shipped file; bump it when a refresh is merged.
-catalogue_version: 2026.10.0
+catalogue_version: 2026.12.0
 
 # Hosted remotes the registry does not list or lists differently. Every URL was answered with an
 # MCP-shaped reply (a 200 or a 401 asking for credentials) on 2026-10-15.
@@ -25,6 +25,30 @@ remotes:
   hubspot: { url: "https://mcp.hubspot.com/", protocol: streamable-http }
   sanity: { url: "https://mcp.sanity.io", protocol: streamable-http }
   jina: { url: "https://mcp.jina.ai/v1", protocol: streamable-http }
+  # Probed 2026-12-02 (initialize answered 200 or 401).
+  attio: { url: "https://mcp.attio.com/mcp", protocol: streamable-http }
+  buildkite: { url: "https://mcp.buildkite.com/mcp", protocol: streamable-http }
+  render: { url: "https://mcp.render.com/mcp", protocol: streamable-http }
+  stytch: { url: "https://mcp.stytch.dev/mcp", protocol: streamable-http }
+  cortex: { url: "https://mcp.cortex.io/mcp", protocol: streamable-http }
+  pagerduty: { url: "https://mcp.pagerduty.com/mcp", protocol: streamable-http }
+  astro-docs: { url: "https://mcp.docs.astro.build/mcp", protocol: streamable-http }
+  openzeppelin-solidity: { url: "https://mcp.openzeppelin.com/contracts/solidity/mcp", protocol: streamable-http }
+  morningstar: { url: "https://mcp.morningstar.com/mcp", protocol: streamable-http }
+  searchapi: { url: "https://www.searchapi.io/mcp", protocol: streamable-http }
+  google-bigquery: { url: "https://bigquery.googleapis.com/mcp", protocol: streamable-http }
+  dropbox: { url: "https://mcp.dropbox.com/mcp", protocol: streamable-http }
+  gamma: { url: "https://mcp.gamma.app/mcp", protocol: streamable-http }
+  calendly: { url: "https://mcp.calendly.com", protocol: streamable-http }
+  zoom: { url: "https://mcp.zoom.us/mcp/zoom/streamable", protocol: streamable-http }
+  granola: { url: "https://mcp.granola.ai/mcp", protocol: streamable-http }
+  otter: { url: "https://mcp.otter.ai/mcp", protocol: streamable-http }
+  read-ai: { url: "https://api.read.ai/mcp", protocol: streamable-http }
+  tldv: { url: "https://mcp.tldv.io/mcp", protocol: streamable-http }
+  telnyx: { url: "https://api.telnyx.com/v2/mcp", protocol: streamable-http }
+  ramp: { url: "https://ramp-mcp-remote.ramp.com/mcp", protocol: streamable-http }
+  mercado-pago: { url: "https://mcp.mercadopago.com/mcp", protocol: streamable-http }
+  klaviyo: { url: "https://mcp.klaviyo.com/mcp", protocol: streamable-http }
 
 # Licences GitHub reports as NOASSERTION (a repository mixing licences) or none, checked by hand
 # against the server's own folder. A stdio server we would host needs an OSI licence.
@@ -88,7 +112,6 @@ vendors:
   mongodb: { domains: [mongodb.com], orgs: [mongodb-js] }
   redis: { domains: [redis.io], orgs: [redis] }
   clickhouse: { domains: [clickhouse.com], orgs: [ClickHouse] }
-  snowflake: { domains: [snowflake.com], orgs: [Snowflake-Labs] }
   elasticsearch: { domains: [elastic.co], orgs: [elastic] }
   opensearch: { domains: [], orgs: [opensearch-project] }
   neo4j: { domains: [neo4j.com], orgs: [neo4j-contrib, neo4j] }
@@ -116,7 +139,6 @@ vendors:
   make: { domains: [make.com], orgs: [integromat] }
   intercom: { domains: [intercom.com], orgs: [intercom] }
   hubspot: { domains: [hubspot.com], orgs: [HubSpot] }
-  salesforce: { domains: [salesforce.com], orgs: [salesforcecli] }
   xero: { domains: [xero.com], orgs: [XeroAPI] }
   figma: { domains: [figma.com], orgs: [figma] }
   canva: { domains: [canva.com], orgs: [] }
@@ -141,3 +163,88 @@ vendors:
   twilio: { domains: [twilio.com], orgs: [twilio-labs] }
   mailgun: { domains: [mailgun.com], orgs: [mailgun] }
   resend: { domains: [resend.com], orgs: [resend] }
+  attio: { domains: [attio.com], orgs: [] }
+  close: { domains: [close.com], orgs: [] }
+  productboard: { domains: [productboard.com], orgs: [] }
+  basecamp: { domains: [basecamp.com], orgs: [] }
+  teamwork: { domains: [teamwork.com], orgs: [] }
+  buildkite: { domains: [buildkite.com], orgs: [] }
+  railway: { domains: [railway.com], orgs: [] }
+  render: { domains: [render.com], orgs: [] }
+  digitalocean: { domains: [digitalocean.com], orgs: [] }
+  prisma-postgres: { domains: [prisma.io], orgs: [] }
+  stack-overflow: { domains: [stackoverflow.com], orgs: [] }
+  jam: { domains: [jam.dev], orgs: [] }
+  clerk: { domains: [clerk.com], orgs: [] }
+  workos: { domains: [workos.com], orgs: [] }
+  stytch: { domains: [stytch.dev], orgs: [] }
+  port: { domains: [port.io], orgs: [] }
+  cortex: { domains: [cortex.io], orgs: [] }
+  honeycomb: { domains: [honeycomb.io], orgs: [] }
+  axiom: { domains: [axiom.co], orgs: [] }
+  new-relic: { domains: [newrelic.com], orgs: [] }
+  pagerduty: { domains: [pagerduty.com], orgs: [] }
+  uptimerobot: { domains: [uptimerobot.com], orgs: [] }
+  instatus: { domains: [instatus.com], orgs: [] }
+  thousandeyes: { domains: [thousandeyes.com], orgs: [] }
+  sentinel: { domains: [microsoft.com], orgs: [] }
+  sonatype: { domains: [sonatype.com], orgs: [] }
+  statsig: { domains: [statsig.com], orgs: [] }
+  devcycle: { domains: [devcycle.com], orgs: [] }
+  kong-konnect: { domains: [konghq.com], orgs: [] }
+  smartbear-swagger: { domains: [smartbear.com], orgs: [] }
+  astro-docs: { domains: [astro.build], orgs: [] }
+  claude-docs: { domains: [claude.com], orgs: [] }
+  mariadb-docs: { domains: [mariadb.com], orgs: [] }
+  qt-docs: { domains: [qt.io], orgs: [] }
+  autodesk-help: { domains: [autodesk.com], orgs: [] }
+  nvidia-cuda-docs: { domains: [nvidia.com], orgs: [] }
+  openzeppelin-solidity: { domains: [openzeppelin.com], orgs: [] }
+  visa-developer: { domains: [visa.com], orgs: [] }
+  amplitude: { domains: [amplitude.com], orgs: [] }
+  appsflyer: { domains: [appsflyer.com], orgs: [] }
+  userpilot: { domains: [userpilot.io], orgs: [] }
+  parsely: { domains: [parsely.com], orgs: [] }
+  ahrefs: { domains: [ahrefs.com], orgs: [] }
+  thoughtspot: { domains: [thoughtspot.app], orgs: [] }
+  morningstar: { domains: [morningstar.com], orgs: [] }
+  openalex: { domains: [openalex.org], orgs: [] }
+  scite: { domains: [scite.ai], orgs: [] }
+  altmetric: { domains: [altmetric.com], orgs: [] }
+  wolfram: { domains: [wolfram.com], orgs: [] }
+  parallel-search: { domains: [parallel.ai], orgs: [] }
+  parallel-task: { domains: [parallel.ai], orgs: [] }
+  searchapi: { domains: [searchapi.io], orgs: [] }
+  google-bigquery: { domains: [bigquery.googleapis.com], orgs: [] }
+  google-maps: { domains: [mapstools.googleapis.com], orgs: [] }
+  google-compute: { domains: [compute.googleapis.com], orgs: [] }
+  google-gke: { domains: [container.googleapis.com], orgs: [] }
+  egnyte: { domains: [egnyte.com], orgs: [] }
+  dropbox: { domains: [dropbox.com], orgs: [] }
+  gamma: { domains: [gamma.app], orgs: [] }
+  frameio: { domains: [frame.io], orgs: [] }
+  cloudinary: { domains: [cloudinary.com], orgs: [] }
+  jotform: { domains: [jotform.com], orgs: [] }
+  typeform: { domains: [typeform.com], orgs: [] }
+  pandadoc: { domains: [pandadoc.com], orgs: [] }
+  calendly: { domains: [calendly.com], orgs: [] }
+  zoom: { domains: [zoom.us], orgs: [] }
+  fathom: { domains: [fathom.ai], orgs: [] }
+  granola: { domains: [granola.ai], orgs: [] }
+  fireflies: { domains: [fireflies.ai], orgs: [] }
+  otter: { domains: [otter.ai], orgs: [] }
+  read-ai: { domains: [read.ai], orgs: [] }
+  tldv: { domains: [tldv.io], orgs: [] }
+  infobip: { domains: [infobip.com], orgs: [] }
+  telnyx: { domains: [telnyx.com], orgs: [] }
+  buffer: { domains: [buffer.com], orgs: [] }
+  beehiiv: { domains: [beehiiv.com], orgs: [] }
+  bitly: { domains: [bitly.com], orgs: [] }
+  ramp: { domains: [ramp.com], orgs: [] }
+  paddle: { domains: [paddle.com], orgs: [] }
+  gocardless: { domains: [gocardless.com], orgs: [] }
+  mercado-pago: { domains: [mercadopago.com], orgs: [] }
+  wix: { domains: [wix.com], orgs: [] }
+  klaviyo: { domains: [klaviyo.com], orgs: [] }
+  elevenlabs: { domains: [elevenlabs.io], orgs: [] }
+  runway: { domains: [runwayml.com], orgs: [] }
