@@ -35,9 +35,9 @@ Facts as of `main` (0.27.6):
   tool becomes an *operation* with a policy (`allowed`, `approval`, `forbidden`; a new one starts
   `forbidden`) and a digest of its **input schema**; if the digest, or the read/write kind, differs on a
   later discovery, the operation goes back to `forbidden` until someone opens it again.
-- **Not there.** No file lists the profile; no test compares `tools/list` with a list; the broker does not
-  yet carry a `traceparent` to a connector nor record the `X-Request-Id` the server returns in `tool.called`
-  (the offer's C2); the tool digest does not cover the tool's own `description`, `title` or `annotations`
+- **Not there.** No file lists the profile; no test compares `tools/list` with a list; the broker carries a
+  `traceparent` to a connector since the 2026-12-05 implementation below, but does not yet record the
+  `X-Request-Id` the server returns (the offer's C2); the tool digest does not cover the tool's own `description`, `title` or `annotations`
   (only the read/write kind is compared), which is a gap for the reasons below.
 
 ## Decision
@@ -113,3 +113,41 @@ Facts as of `main` (0.27.6):
   that does not freeze it exactly gives the false comfort of a green test and a closed operation.
 - **One profile for both directions.** The two sides expose different tools; a shared file would couple the
   release of one product to the other, which is what ADR 0079 forbids.
+
+## Implementation (broker trace context, 2026-12-05)
+
+Point 6, first half: the `traceparent`, and the trace id on `tool.called`.
+
+- **What is sent.** On every broker call to an `mcp` connector, agent or job step alike (ADR 0056: the
+  same internal route), and on the `tools/call` an approved or allowed write's action plays, the
+  `tools/call` request carries `traceparent` (and `tracestate`, when the call's own span has one).
+  Neither `initialize` nor `tools/list` does: the context belongs to one call, not to a session.
+  `tranibor_adapters.mcp.calling_with` attaches them for the duration of one call, whatever client
+  makes it, and refuses any header other than `traceparent`, `tracestate` and `idempotency-key`: no
+  credential and no person's identity can ride on this door, and it never overrides the client's own
+  `Authorization`.
+- **Whose trace.** The run's (ADR 0018: derived from the run id by SHA-256, so any process agrees on it
+  without a lookup). With tracing on, the parent span is the call's own `execute_tool` span and the
+  sampled flag follows it; a remote that links to our trace finds the tool span in Tempo.
+- **Tracing off.** The same trace id is still sent, with the run's derived stage span as parent and the
+  sampled flag **clear** (`00`). Decided so because ADR 0018 already derives both ids from the run id
+  "with no lookup and no state", so this adds no state and no new identifier; the id is a hash of the
+  run id, which a remote cannot invert; and `tool.called` must be joinable to the remote's logs on a
+  deployment that never turned tracing on, which is most of them. The clear flag says the truth: no span
+  of ours was recorded, so a remote that samples on the parent's flag does not assume one was. A
+  deployment that wants no id at all leaves nothing to switch off today: that would be a setting this
+  record does not take.
+- **What is recorded.** `tool.called` carries `trace_id` (32 hex digits) for a call that left for a
+  connector: not for one that only proposed an action, nor one the network policy stopped before it
+  left. Searching a remote's logs for that value finds the call. The trace id is the same for every call
+  of a run, by design: it joins the run's calls, not one call; the remote's own request id (the other
+  half of point 6) is what will join one.
+- **Not carried, and said.** A connector at an outpost (ADR 0149): its call is placed at a rendezvous
+  whose `Call` (`packages/contracts`) has no field for a header, so carrying it is a contract change, and
+  `tool.called` records no `trace_id` for it rather than claim one. The `X-Request-Id` the server returns
+  is not read yet.
+- **Idempotency key (advisory).** A write an action plays carries `Idempotency-Key: <effect key>`
+  (`<action id>:<position>`), the same on every retry of that effect and another for another effect. A
+  server may honour it; nothing here depends on it, and ADR 0008 and ADR 0149's rules (the platform
+  argument, the outpost's placement under the key) still hold without it. A read carries none. The key
+  names an action, never a person.
