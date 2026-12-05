@@ -32,7 +32,7 @@ import httpx
 import yaml
 from tranibor_core.mcp_catalogue import INSTALL_ORDER, McpEntry
 
-from tools.catalogues import _github, _recording
+from tools.catalogues import _github, _recording, mcp_icons
 
 ROOT = Path(__file__).resolve().parents[2]
 SEED_DIR = ROOT / "tools" / "catalogues" / "mcp"
@@ -60,7 +60,7 @@ HEADER = (
 ENTRY_KEYS = (
     "id", "title", "description", "publisher", "official", "reference", "registry_name",
     "registry_version", "repo", "licence", "terms_url", "transport", "remote", "auth",
-    "egress_hosts", "categories", "stars", "stars_as_of", "hosting",
+    "egress_hosts", "categories", "stars", "stars_as_of", "hosting", "icon",
 )  # fmt: skip
 
 
@@ -324,7 +324,15 @@ def resolve(
         "stars": stars,
         "stars_as_of": recorded_at if stars is not None else None,
         "hosting": hosting,
+        "icon": None,
     }
+
+
+def with_icons(document: dict[str, Any], lock: dict[str, dict[str, str]]) -> dict[str, Any]:
+    """Each entry names its logo file when `icons.lock.yaml` holds one (ADR 0065, `mcp_icons`)."""
+    for entry in document["entries"]:
+        entry["icon"] = lock[entry["id"]]["file"] if entry["id"] in lock else None
+    return document
 
 
 def build(
@@ -380,8 +388,10 @@ def render_web_mock(document: dict[str, Any]) -> str:
     entries = []
     for e in document["entries"]:
         entries.append(
-            {k: e[k] for k in ENTRY_KEYS}
+            {k: e[k] for k in ENTRY_KEYS if k != "icon"}
             | {
+                # The demo answers no logo route: the console draws the initials.
+                "icon_url": None,
                 "origin": "catalogue",
                 "install": McpEntry.model_validate(e).install,
                 "state": "available",
@@ -435,6 +445,10 @@ def main(argv: list[str] | None = None) -> int:
     with _recording.make_client(FIXTURES, record=False) as gh_client:
         github = _github.fetch_repo_facts(gh_client, [s["repo"] for s in seed if s.get("repo")])
     document, drops = build(seed, registry, github, overrides, exclusions, meta["recorded_at"])
+    if args.record:
+        mcp_icons.record_icons(document["entries"], registry, overrides.get("vendors", {}))
+    lock = mcp_icons.read_lock()
+    document = with_icons(document, lock)
     text = render(document)
     for drop in drops:
         print(f"dropped {drop.entry_id}: {drop.reason}", file=sys.stderr)
@@ -443,6 +457,9 @@ def main(argv: list[str] | None = None) -> int:
     outputs = {OUTPUT: text, WEB_MOCK: render_web_mock(document)}
     if args.check:
         stale = False
+        for problem in mcp_icons.check_files(lock, {e["id"] for e in document["entries"]}):
+            stale = True
+            print(f"icon {problem}: run `make catalogues-record`", file=sys.stderr)
         for path, wanted in outputs.items():
             current = path.read_text(encoding="utf-8") if path.exists() else ""
             if current != wanted:

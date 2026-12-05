@@ -6,16 +6,8 @@ from typing import Any
 
 from httpx import AsyncClient
 
+from .kits.agent_monthly_cap import agent as _agent
 from .test_budget_alerts import _alerts, _spend
-
-
-async def _agent(client: AsyncClient, monthly: float | None) -> None:
-    budget = {"monthly_usd": monthly} if monthly else {}
-    created = await client.post(
-        "/api/v1/orgs/northwind/agents",
-        json={"slug": "coordinator", "display_name": "Coordinator", "spec": {"budget": budget}},
-    )
-    assert created.status_code == 201, created.text
 
 
 async def _status(client: AsyncClient) -> str:
