@@ -4,7 +4,7 @@
 import { Check, Loader2, X } from "lucide-react";
 import type { AgentStep } from "@/lib/assistants-api";
 import { serviceName } from "@/lib/assistants";
-import { useMessages } from "@/lib/i18n";
+import { CATALOGUES, useMessages, type MessageKey } from "@/lib/i18n";
 
 /**
  * What the assistant did to answer, one line each, in the words the server gave (S63-52). While the turn runs
@@ -39,11 +39,31 @@ function Lines({ steps }: { steps: readonly AgentStep[] }) {
           ) : (
             <Loader2 size={12} className="motion-safe:animate-spin" aria-label={t("ask.stepRunning")} />
           )}
-          <span>{step.connector ? t("ask.stepNotConnected", { name: serviceName(step.connector) }) : step.label}</span>
+          <span>{step.connector ? t("ask.stepNotConnected", { name: serviceName(step.connector) }) : stepLabel(step, t)}</span>
         </li>
       ))}
     </ul>
   );
+}
+
+type Translate = (key: MessageKey, values?: Record<string, string | number>) => string;
+
+const isKey = (key: string): key is MessageKey => key in CATALOGUES.en;
+
+/**
+ * A step in the person's language (S63-97): the server's `label_key` and `params`, said by the catalogue. A
+ * `what_key` param is itself a key (the generic words of a call: "the documents"), said first and filling
+ * `what`; a `query` follows the label, as the server's English `label` has it. A step without a key, or
+ * with one this console does not know (an older console, a newer server; a journal row written before the
+ * keys), is shown as its `label`, in English.
+ */
+export function stepLabel(step: AgentStep, t: Translate): string {
+  const key = step.label_key;
+  if (!key || !isKey(key)) return step.label;
+  const { what_key: whatKey, query, ...values } = step.params ?? {};
+  if (whatKey && isKey(whatKey)) values.what = t(whatKey, values);
+  const text = t(key, values);
+  return query ? `${text}: ${query}` : text;
 }
 
 /** The steps of a turn as they arrive: a step is told started, then done or failed, under the same id. */
