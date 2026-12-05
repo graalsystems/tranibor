@@ -132,8 +132,9 @@ jobs:
       TRANIBOR_TEST_CORE_ALONE: "1"
       # A test still running after this many seconds is named, with its process's stacks, and its worker
       # exits: run 47540038602 hung at 95 % until the job's timeout and `-q` named nothing (#2801). On the
-      # green runs of 2026-12-05 the four workers never went 50 s without ending 72 tests between them;
-      # ten minutes for one test is a hang, not a slow test. `--durations` keeps the measured times.
+      # green runs of 2026-12-05 the four workers never went 50 s without ending 72 tests between them, and
+      # the slowest test of this suite took 93 s on a developer machine loaded 1.7x past its cores; ten
+      # minutes for one test is a hang, not a slow test. `--durations` keeps the measured times.
       TRANIBOR_TEST_TIMEOUT_S: "600"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
