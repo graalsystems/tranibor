@@ -30,6 +30,7 @@ from typing import Any
 import structlog
 from temporalio.exceptions import ApplicationError
 from tranibor_api.services.run_placement import (
+    accepted_holder,
     acting_for,
     journal,
     name_of,
@@ -73,14 +74,14 @@ def work_owner(project: Any) -> str | None:
     return str(project.owner_user_id)
 
 
-async def _acting_for(session: Any, bundle: Any, item: Any) -> str | None:
+async def _acting_for(session: Any, bundle: Any, item: Any, holder: Any) -> str | None:
     """Whom the run acts for, or None. A standing run's delegation is resolved here (a subscriber's account,
     `assistant_delegations.check`); a failure of that resolution is a run that acts for nobody and reads no
     restricted base (the read door judges again), never a placement that fails for a run that may read none.
     The lookup runs in a savepoint so a failed query leaves the step's transaction usable."""
     try:
         async with session.begin_nested():
-            return await acting_for(session, item)
+            return await acting_for(session, bundle.project.org_id, item, holder)
     except Exception as failure:
         logger.warning(
             "run.acting_for_unresolved",
@@ -149,10 +150,12 @@ async def place_run(
         )
     # Recorded for whom the run works and acts (ADR 0248 §1); where it executes was decided above from the
     # personal space's owner alone: a shared project's accepted holder is not offered a runner here (S89-82).
+    # One reading of the holder for both, so the two columns name the same person (ADR 0248 §1).
+    holder = await accepted_holder(session, bundle.project, item)
     placed = replace(
         placed,
-        work_owner_user_id=await work_owner_of(session, bundle.project, item),
-        on_behalf_of=await _acting_for(session, bundle, item),
+        work_owner_user_id=await work_owner_of(session, bundle.project, item, holder),
+        on_behalf_of=await _acting_for(session, bundle, item, holder),
     )
     logger.info(
         "run.placed",

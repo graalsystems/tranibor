@@ -501,7 +501,14 @@ async def test_a_stage_of_the_seeded_workflow_is_placed_on_the_owner_s_runner(
             assert space is not None
             space_policy = await effective_policy(session, space_id)
             bundle = SimpleNamespace(project=space, policy=space_policy, slug=space.slug)
-            item = SimpleNamespace(tracker_key="T-1", initiated_by=None, documents=None)
+            item = SimpleNamespace(
+                tracker_key="T-1",
+                initiated_by=None,
+                documents=None,
+                project_id=space_id,
+                responsible_user_id=None,
+                responsible_state=None,
+            )
             return await place_run(
                 session,
                 bundle,

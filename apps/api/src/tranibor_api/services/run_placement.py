@@ -35,7 +35,7 @@ from tranibor_core.run_journal import RUN_PLACEMENT
 
 from ..db.models import Outpost, OutpostInstance, Project, Run, RunEvent, User, WorkItem
 from ..db.session import in_outpost_scope
-from ..knowledge.on_behalf import acts_for_item, work_owner_of
+from ..knowledge.on_behalf import UNREAD, accepted_holder, acts_for_item, work_owner_of
 from .outposts import POLL_WINDOW_S, _aware, presence
 
 
@@ -83,12 +83,14 @@ async def name_of(session: AsyncSession, user_id: str | None) -> str:
     return str(row.display_name or row.email)
 
 
-async def acting_for(session: AsyncSession, item: WorkItem) -> str | None:
+async def acting_for(
+    session: AsyncSession, org_id: str, item: WorkItem, holder: User | None = UNREAD
+) -> str | None:
     """The subject the run acts for (ADR 0248 §1), by the rule restricted reads use (`acts_for_item`): None
     when nobody stands behind it (a token, an automation, a rule without its delegation, an offer that was not
-    accepted) or the person has no account."""
-    org_id = (await session.execute(select(Project.org_id).where(Project.id == item.project_id))).scalar_one()
-    return (await acts_for_item(session, org_id, item)).ref
+    accepted) or the person has no account. `holder` is the accepted holder when the caller read it once
+    for both this and `work_owner_of`."""
+    return (await acts_for_item(session, org_id, item, holder)).ref
 
 
 def record(run: Run, placement: Placement) -> None:
@@ -136,4 +138,13 @@ async def placed_mode(session: Any, run_id: str) -> str | None:
     return str(mode) if mode else None
 
 
-__all__ = ["acting_for", "journal", "name_of", "placed_mode", "record", "runner_of", "work_owner_of"]
+__all__ = [
+    "accepted_holder",
+    "acting_for",
+    "journal",
+    "name_of",
+    "placed_mode",
+    "record",
+    "runner_of",
+    "work_owner_of",
+]

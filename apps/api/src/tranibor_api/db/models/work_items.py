@@ -255,8 +255,9 @@ class Run(Base, PkMixin, TimestampMixin):
     executed_at: Mapped[str | None] = mapped_column(String(160), nullable=True)
     #: The run's credential source (ADR 0264 §1, `RUN_CREDENTIALS`): never in `StageInput`.
     credential: Mapped[str | None] = mapped_column(String(16), nullable=True)
-    #: Whose run this is (ADR 0262 §8): the owner of the personal space it belongs to, never its initiator;
-    #: `None` for a shared project's run. A snapshot beside the chain.
+    #: Whose run this is (ADR 0262 §8, ADR 0248 §1): the owner of the personal space it belongs to, else the
+    #: work item's accepted responsible person, never its initiator; `None` when nobody holds it. It says
+    #: whose run it is, not where it executes (`executed_at`). A snapshot beside the chain.
     work_owner_user_id: Mapped[str | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
     )

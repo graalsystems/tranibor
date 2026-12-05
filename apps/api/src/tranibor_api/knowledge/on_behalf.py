@@ -153,24 +153,35 @@ async def accepted_holder(session: AsyncSession, project: Project, item: WorkIte
     return await session.get(User, item.responsible_user_id)
 
 
-async def work_owner_of(session: AsyncSession, project: Project, item: WorkItem) -> str | None:
+#: "Not read yet": a caller that read the holder once passes it (possibly None) to every question it asks.
+UNREAD: Any = object()
+
+
+async def work_owner_of(
+    session: AsyncSession, project: Project, item: WorkItem, holder: User | None = UNREAD
+) -> str | None:
     """Whose run this is (ADR 0248 §1): the owner of a personal space; in any other project the item's
-    accepted responsible person; otherwise nobody."""
+    accepted responsible person; otherwise nobody. `holder` is `accepted_holder` when already read, so that
+    a run's owner and its subject are one snapshot."""
     if project.kind == "personal" and project.owner_user_id:
         return str(project.owner_user_id)
-    holder = await accepted_holder(session, project, item)
+    if holder is UNREAD:
+        holder = await accepted_holder(session, project, item)
     return str(holder.id) if holder is not None else None
 
 
-async def acts_for_item(session: AsyncSession, org_id: str, item: WorkItem) -> ActsFor:
+async def acts_for_item(
+    session: AsyncSession, org_id: str, item: WorkItem, holder: User | None = UNREAD
+) -> ActsFor:
     """The person a run of `item` acts for now (ADR 0248 §1): a standing task's own subject
     (`delegation:<id>`, or nobody) whatever its holder; else the accepted responsible person, who must still
     be able to hold it, so a fan-out child's holder is its own, never its parent's; else the person its
-    initiator names."""
+    initiator names. `holder` is `accepted_holder` when the caller already read it."""
     kind, _, _ = (item.initiated_by or "").partition(":")
     if kind != SUBSCRIBER:
-        project = await session.get(Project, item.project_id)
-        holder = await accepted_holder(session, project, item) if project is not None else None
+        if holder is UNREAD:
+            project = await session.get(Project, item.project_id)
+            holder = await accepted_holder(session, project, item) if project is not None else None
         if holder is not None:
             return ActsFor(email=holder.email, ref=f"responsible:{holder.id}")
     return await acts_for(session, org_id, item.project_id, item.initiated_by, item.documents)

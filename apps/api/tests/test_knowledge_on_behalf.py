@@ -647,14 +647,22 @@ async def test_an_accepted_subscriber_item_keeps_its_delegation_subject(
     assert refused is not None and "revoked" in refused and PARIS in refused
 
 
-async def _placed_run(project: dict[str, Any], item_id: str, key: str, run_id: str, subject: str) -> str:
+async def _placed_run(
+    project: dict[str, Any],
+    item_id: str,
+    key: str,
+    run_id: str,
+    subject: str,
+    knowledge: list[dict[str, Any]] | None = None,
+) -> str:
     """A run of the item placed with `subject` as it acted at its stage start, over what an administrator
-    pinned; its token."""
+    pinned (or the `knowledge` given: an `index` base); its token."""
     from tranibor_api.db.models import Run
     from tranibor_api.db.session import session_scope
     from tranibor_api.security import mint_run_token
 
-    knowledge = await _pinned(project, "person:admin@northwind.dev")
+    if knowledge is None:
+        knowledge = await _pinned(project, "person:admin@northwind.dev")
     async with session_scope(orgs="*") as session:
         session.add(
             Run(
@@ -719,3 +727,48 @@ async def test_after_a_hand_over_the_previous_subject_reads_nothing(
     await _hand_to(item, None)
     assert await _door(client, "run-new", new) == 404, "released: nobody holds it any more"
     assert await _door(client, "run-old", old) == 404
+
+
+async def test_after_a_hand_over_the_previous_subject_searches_and_reads_nothing(
+    client: AsyncClient, admin: str, project: dict[str, Any]
+) -> None:
+    """The same hand-over through the two other run knowledge routes (`searchRunKnowledge`,
+    `readRunKnowledge`): the previous holder's run finds and reads nothing, the next holder's is served."""
+    from .test_knowledge_index import _indexed_base
+
+    await _indexed_base(client, "architecture", restricted=True)
+    ids = await _contributors(client, project, HOLDER, NEXT)
+    await _grant_to(client, _viewer(ids[HOLDER]), _viewer(ids[NEXT]))
+    item = await _held(project["id"], "HAND-2", HOLDER)
+    index = [{"slug": "architecture", "mode": "index"}]
+    old = await _placed_run(project, item, "HAND-2", "run-old", f"responsible:{ids[HOLDER]}", index)
+    new = await _placed_run(project, item, "HAND-2", "run-new", f"responsible:{ids[NEXT]}", index)
+
+    async def search(run_id: str, token: str) -> tuple[int, list[dict[str, Any]]]:
+        client.cookies.clear()
+        answer = await client.post(
+            f"/api/v1/internal/runs/{run_id}/knowledge/search",
+            json={"query": "TLS"},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        return answer.status_code, (answer.json()["hits"] if answer.status_code == 200 else [])
+
+    async def read(run_id: str, token: str, document_id: str) -> int:
+        client.cookies.clear()
+        answer = await client.post(
+            f"/api/v1/internal/runs/{run_id}/knowledge/read",
+            json={"knowledge_base": "architecture", "document_id": document_id},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        return answer.status_code
+
+    status, hits = await search("run-old", old)
+    assert status == 200 and hits, "before the hand-over the holder's run finds the base"
+    document = hits[0]["document_id"]
+    assert await read("run-old", old, document) == 200
+
+    await _hand_to(item, NEXT)
+    assert (await search("run-old", old))[1] == [], "the previous subject finds nothing"
+    assert await read("run-old", old, document) == 404, "and reads nothing"
+    assert (await search("run-new", new))[1], "the next holder's run is served"
+    assert await read("run-new", new, document) == 200

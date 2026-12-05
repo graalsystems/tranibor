@@ -128,3 +128,31 @@ async def test_a_fan_out_child_is_owned_by_its_own_holder(setup: Fixture) -> Non
     assert (held.work_owner_user_id, held.on_behalf_of) == (ids["bob"], f"responsible:{ids['bob']}")
     parent_run = await _prepared(setup)
     assert parent_run.work_owner_user_id == ids["ada"], "the parent's own run is the parent's holder's"
+
+
+async def test_the_owner_and_the_subject_come_from_one_reading_of_the_holder(
+    setup: Fixture, monkeypatch: Any
+) -> None:
+    """Ada holds the item, but her right to hold it is lost between two reads (`why_not_hold` flips after its
+    first answer). The run records one person for both columns, never Ada as owner and Bob as subject."""
+    from tranibor_api.services import responsibility
+
+    ids = await _scene(
+        setup,
+        personal=False,
+        ada_runner=None,
+        bob_runner="online",
+        personal_runner=PREFERRED,
+        llm_security_analyzer=False,
+    )
+    await _holds(setup.work_item_id, ids["ada"])
+    real, calls = responsibility.why_not_hold, []
+
+    async def flipping(*args: Any, **kwargs: Any) -> str | None:
+        calls.append(1)
+        return await real(*args, **kwargs) if len(calls) == 1 else "lost item:control"
+
+    monkeypatch.setattr(responsibility, "why_not_hold", flipping)
+    run = await _prepared(setup)
+    assert (run.work_owner_user_id, run.on_behalf_of) == (ids["ada"], f"responsible:{ids['ada']}")
+    assert len(calls) == 1, "the holder is judged once per placement"
