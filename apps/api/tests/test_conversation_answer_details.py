@@ -113,3 +113,39 @@ def test_a_need_tool_and_a_connector_tool_are_titled_by_their_two_names() -> Non
         family="connector",
     )
     assert (done.kind, done.text) == ("read", "Read finance · get_unpaid_invoices")
+
+
+async def test_each_message_says_when_it_was_written(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,  # noqa: F811
+    ledger: Any,
+) -> None:
+    conversation = await _conversation(client, admin, upstream)
+    sent = await client.post(f"{ME}/{conversation}/messages", json={"input": "Who is late?"})
+    assert sent.status_code == 200, sent.text
+    read = (await client.get(f"{ME}/{conversation}")).json()
+    asking, answer = read["messages"]
+    assert asking["at"] and answer["at"], "both carry the journal's time"
+    assert asking["at"] <= answer["at"], "the question was written before its answer was complete"
+
+
+async def test_a_message_the_journal_cannot_date_has_no_time(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,  # noqa: F811
+    ledger: Any,
+) -> None:
+    from sqlalchemy import delete
+    from tranibor_api.db.models import AgentSessionEvent
+    from tranibor_api.db.session import session_scope
+
+    conversation = await _conversation(client, admin, upstream)
+    sent = await client.post(f"{ME}/{conversation}/messages", json={"input": "Who is late?"})
+    assert sent.status_code == 200, sent.text
+    async with session_scope(orgs="*") as session:
+        await session.execute(delete(AgentSessionEvent).where(AgentSessionEvent.session_id == conversation))
+    read = (await client.get(f"{ME}/{conversation}")).json()
+    assert [m["at"] for m in read["messages"]] == [None, None], "a legacy conversation reads, with no time"
