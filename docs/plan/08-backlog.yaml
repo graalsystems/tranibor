@@ -5131,6 +5131,14 @@ stories:
     size: S
     depends_on: [S63-54, S63-56, S63-64, S63-70, S63-95]
     notes: "Non-blocking defects found by adversarial reviews of merged Ask stories: one decision bar per waiting request, the discussions-about list refreshed after a turn, a fixed refusal sentence, the server's proposal phrases and restricted mark said through the catalogue (server side: S63-95), the CLI queueing files that went up before a failure; S63-54 back to partial for want of the live check."
+  - id: S63-95
+    title: "fix(api): the Ask follow-ups found in review, server side"
+    stream: S63
+    sprint: 9
+    priority: 1
+    size: M
+    depends_on: [S63-47, S63-57, S63-65, S63-78, S63-85, S63-86]
+    notes: "Retry/Edit cuts the old exchange only once the new turn is admitted; the conversation's jobs are filtered in SQL; a work-item focus accepts org:KEY; the server-built texts carry stable keys and params (additive); an ask installed from the image is upgraded from the image. Web side: S63-88."
   - id: S63-97
     title: "feat(api,web): step labels the person reads in her language"
     stream: S63
