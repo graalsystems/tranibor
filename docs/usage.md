@@ -2200,7 +2200,9 @@ A **memory** holds facts learned from work: proposed by agents, accepted by peop
 **global** memories (an organisation administrator, `agent:manage`), each with a reach (`org`, or the
 listed `projects`), and **project** memories (a project owner, `project:write`), read by that project's
 
-The **Memories** page (`/memories`) ends with a **Does memory help?** card: the organisation's tickets of the last 4, 12 or 26 weeks, with and without a memory (tickets, first-pass merge rate, cost per ticket) and the report's verdict (`GET /orgs/{org}/memory/ab-report`).
+The **Memories** page (`/memories`) lists the organisation memories, then a **Project memories** card (#2776): what runs write lands in each project's `shared` memory, so this card is where an organisation without a global memory sees what its agents learnt. For each project you may read it gives whether memory is on, whether its backend answers a search (`answers` / `not answering`, with the error on hover), the proposals waiting for review (counted up to 100), how many runs of the last 4 weeks received at least one memory in their context pack, and the last time one did; each row links to the project's memory page (`GET /orgs/{org}/memory/projects`). A backend that does not answer (an embedding provider out of credit, say) is named at the top of the card: runs then receive no memory and what they learn is not recorded. The project's memory page says the same at its top, and says when none of its recent runs received a memory (`GET /projects/{id}/memory/health`).
+
+The page ends with a **Does memory help?** card: the organisation's tickets of the last 4, 12 or 26 weeks, with and without a memory (tickets, first-pass merge rate, cost per ticket) and the report's verdict (`GET /orgs/{org}/memory/ab-report`). A project counts as "with memory" only when at least one run of its closed tickets received a memory: a project whose policy turns memory on but whose runs received none is counted in neither group and named in the detail (`starved_projects`), and the weekly report is posted for it too, as a warning.
 runs only.
 
 ```bash

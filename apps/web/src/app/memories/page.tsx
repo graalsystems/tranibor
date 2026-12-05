@@ -20,6 +20,7 @@ import {
 import { OrgPageHeader } from "@/components/org-page-header";
 import { MemoryAbReportCard } from "@/components/memory-ab-report";
 import { OrganisationMemoryStore } from "@/components/memory-store";
+import { ProjectMemoriesCard } from "@/components/project-memories";
 import { api } from "@/lib/api";
 import { reachLabel } from "@/lib/memories";
 import { useMessages } from "@/lib/i18n";
@@ -29,7 +30,8 @@ import type { MemoryStoreCreate } from "@/lib/types";
 /**
  * The organisation's global memories (S40-11, ADR 0075): facts learned from work that every project of
  * their reach may read. An organisation administrator curates them; what agents write to one is a
- * proposal waiting for an administrator. A project's own memories are in the project.
+ * proposal waiting for an administrator. A project's own memories are in the project; the card below lists
+ * them, with whether their memory answers (#2776).
  */
 export default function MemoriesPage() {
   const { org, me } = useSession();
@@ -206,6 +208,7 @@ export default function MemoriesPage() {
           </div>
         )}
       </Card>
+      <ProjectMemoriesCard org={org} />
       <MemoryAbReportCard org={org} />
       <Drawer
         open={open}

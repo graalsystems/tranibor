@@ -380,6 +380,19 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.memories.someProjects": "Certains projets", // lang: fr-ok
   "shell.memories.projectsReading": "Projets qui la lisent", // lang: fr-ok
   "shell.memories.create": "Créer", // lang: fr-ok
+  "shell.memories.projectMemories": "Mémoires des projets", // lang: fr-ok
+  "shell.memories.noProject": "Aucun projet lisible", // lang: fr-ok
+  "shell.memories.noProjectHint": "Ce que les agents apprennent dans un projet est gardé dans la mémoire de ce projet.", // lang: fr-ok
+  "shell.memories.project": "Projet", // lang: fr-ok
+  "shell.memories.health": "Mémoire", // lang: fr-ok
+  "shell.memories.healthOk": "répond", // lang: fr-ok
+  "shell.memories.healthFailing": "ne répond pas", // lang: fr-ok
+  "shell.memories.healthOff": "désactivée", // lang: fr-ok
+  "shell.memories.pending": "À examiner", // lang: fr-ok
+  "shell.memories.fedRuns": "Runs nourris ({weeks} sem.)", // lang: fr-ok
+  "shell.memories.lastFed": "Dernier apport", // lang: fr-ok
+  "shell.memories.failing": // lang: fr-ok
+    "La mémoire de {projects} ne répond pas : les runs ne reçoivent aucune mémoire et ce qu'ils apprennent n'est pas enregistré. Survolez l'état pour voir l'erreur.", // lang: fr-ok
   "shell.memory.decisionRefused": "décision refusée", // lang: fr-ok
   "shell.memory.changeRefused": "changement refusé", // lang: fr-ok
   "shell.memory.eyebrow": "Mémoire d'organisation", // lang: fr-ok

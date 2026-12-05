@@ -388,7 +388,14 @@ async def memory_ab_report(payload: dict[str, Any]) -> dict[str, Any]:
 
     async with db() as session:
         report = await memory_ab_comparison(session, str(payload["org"]), int(payload.get("weeks", 4)))
-    projects = report["groups"]["with_memory"]["projects"] + report["groups"]["without_memory"]["projects"]
+    # A project with memory on whose runs received none (#2776) is measured too: it is the one the report
+    # most needs to reach, since nothing else says its memory gives nothing.
+    starved = list(report.get("starved", []))
+    projects = [
+        *report["groups"]["with_memory"]["projects"],
+        *report["groups"]["without_memory"]["projects"],
+        *starved,
+    ]
     if payload.get("notify") and projects:
         async with db() as session:
             bundle = await project_bundle(session, projects[0])
@@ -398,7 +405,9 @@ async def memory_ab_report(payload: dict[str, Any]) -> dict[str, Any]:
                 Message(
                     title=f"Memory: A/B report over {report['weeks']} weeks — {report['verdict']}",
                     body=str(report["detail"]),
-                    severity="warning" if report["verdict"] == "memory does not pay off" else "info",
+                    severity="warning"
+                    if report["verdict"] == "memory does not pay off" or starved
+                    else "info",
                 ),
             )
     return report

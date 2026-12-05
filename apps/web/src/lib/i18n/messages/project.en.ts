@@ -355,6 +355,10 @@ export const project = {
   "project.memory.decisionRefused": "decision refused",
   "project.memory.creationRefused": "Creation refused",
   "project.memory.memory": "Memory",
+  "project.memory.failing":
+    "This project's memory does not answer: runs receive no memory and what they learn is not recorded ({detail}).",
+  "project.memory.unfed":
+    "None of the {runs} runs of the last {weeks} weeks received a memory: the memory is empty, or nothing matched their work.",
   "project.memory.thisProject": "This project",
   "project.memory.agentOwn": "An agent's own memory",
   "project.memory.organisation": "Organisation (read-only here)",

@@ -16,7 +16,16 @@ from ..deps import Db, Me, Pagination, ProjectContext, ProjectCtx
 from ..errors import conflict, forbidden
 from ..knowledge import okf
 from ..rbac import Permission
-from ..schemas import MemoryAbGroup, MemoryAbReport, MemoryDecision, MemoryDto, MemoryPage, MemoryReimport
+from ..schemas import (
+    MemoryAbGroup,
+    MemoryAbReport,
+    MemoryDecision,
+    MemoryDto,
+    MemoryOverview,
+    MemoryPage,
+    MemoryReimport,
+    ProjectMemorySummary,
+)
 from ..services import effective_policy, memory_export, policy_engine
 from ..services.memory_access import pending_page, project_adapter, project_namespace
 from ..temporal import MemoryLoopNotRunningError, signal_memory_loop
@@ -239,4 +248,44 @@ async def ab_report(
         without_memory=MemoryAbGroup(**groups.get("without_memory", {})),
         verdict=str(raw.get("verdict", "inconnu")),
         detail=str(raw.get("detail", "")),
+        starved_projects=list(raw.get("starved", [])),
     )
+
+
+@router.get(
+    "/orgs/{org}/memory/projects", response_model=MemoryOverview, operation_id="getProjectMemoryOverview"
+)
+async def project_memory_overview(
+    org: str,
+    session: Db,
+    principal: Me,
+    weeks: Annotated[int, Query(ge=1, le=52)] = 4,
+) -> MemoryOverview:
+    """The project memories of the organisation the caller may read: on or off, whether their backend
+    answers, the proposals waiting, and how many recent runs received a memory (#2776).
+
+    A project the caller may not read is not listed; a caller who reads none gets an empty list.
+    """
+    from ..services.memory_overview import readable_projects, summaries
+    from ..services.organisations import organisation_by_slug
+
+    organisation = await organisation_by_slug(session, org)
+    projects = await readable_projects(session, principal, organisation)
+    rows = await summaries(session, organisation, projects, weeks)
+    return MemoryOverview(org=org, weeks=weeks, projects=rows)
+
+
+@router.get(
+    "/projects/{id}/memory/health", response_model=ProjectMemorySummary, operation_id="getProjectMemoryHealth"
+)
+async def project_memory_health(
+    ctx: ProjectCtx,
+    session: Db,
+    weeks: Annotated[int, Query(ge=1, le=52)] = 4,
+) -> ProjectMemorySummary:
+    """The same summary for one project, for its memory page (#2776)."""
+    from ..services.memory_overview import summaries
+    from ..services.organisations import organisation_by_slug
+
+    organisation = await organisation_by_slug(session, ctx.org_slug)
+    return (await summaries(session, organisation, [ctx.project], weeks))[0]

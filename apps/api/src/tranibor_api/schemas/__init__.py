@@ -290,8 +290,10 @@ from .measures import (
     MemoryAbReport,
     MemoryDecision,
     MemoryDto,
+    MemoryOverview,
     MemoryPage,
     MemoryReimport,
+    ProjectMemorySummary,
 )
 from .member_profiles import AvatarDto, MemberProfileDto
 from .memory import (
@@ -652,6 +654,7 @@ __all__ = [
     "MemoryAbReport",
     "MemoryDecision",
     "MemoryDto",
+    "MemoryOverview",
     "MemoryPage",
     "MemoryReimport",
     "MemoryStoreCreate",
@@ -707,6 +710,7 @@ __all__ = [
     "ProjectCreate",
     "ProjectDto",
     "ProjectMemoryCreate",
+    "ProjectMemorySummary",
     "ProjectModelProfile",
     "ProjectModels",
     "ProjectOperationDto",

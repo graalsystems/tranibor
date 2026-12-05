@@ -2525,6 +2525,16 @@ paths:
         - { name: agent, in: query, schema: { type: string }, description: "with `memory=own`: whose own memory" }
       responses:
         "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Memory" } } } } }
+  /projects/{id}/memory/health:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [memory]
+      operationId: getProjectMemoryHealth
+      summary: "Whether the project's memory answers, its review queue, and how many recent runs received a memory (#2776)"
+      parameters:
+        - { name: weeks, in: query, schema: { type: integer, minimum: 1, maximum: 52, default: 4 } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ProjectMemorySummary" } } } }
   /projects/{id}/memory/pending:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -2594,6 +2604,16 @@ paths:
         - { name: weeks, in: query, schema: { type: integer, minimum: 1, maximum: 52, default: 4 } }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/MemoryAbReport" } } } }
+  /orgs/{org}/memory/projects:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    get:
+      tags: [memory]
+      operationId: getProjectMemoryOverview
+      summary: "The project memories the caller may read: on or off, whether their backend answers, the proposals waiting, the runs that received a memory (#2776)"
+      parameters:
+        - { name: weeks, in: query, schema: { type: integer, minimum: 1, maximum: 52, default: 4 } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/MemoryOverview" } } } }
   /orgs/{org}/memories:
     parameters: [{ $ref: "#/components/parameters/Org" }]
     get:
@@ -15401,6 +15421,35 @@ components:
         without_memory: { $ref: "#/components/schemas/MemoryAbGroup" }
         verdict: { type: string }
         detail: { type: string, default: "" }
+        starved_projects:
+          type: array
+          items: { type: string }
+          description: "Projects with memory on whose runs received no memory over the window (#2776): counted in neither group"
+    ProjectMemorySummary:
+      type: object
+      required: [project]
+      properties:
+        project: { type: string }
+        name: { type: string, nullable: true }
+        enabled: { type: boolean, default: false }
+        health:
+          type: string
+          enum: [ok, failing, "off"]
+          default: "off"
+          description: "`ok`: the backend answered a search; `failing`: it did not (`health_detail` says why); `off`: memory is off for the project"
+        health_detail: { type: string, default: "" }
+        pending: { type: integer, nullable: true, description: "proposals waiting for review, counted up to 100; null when the queue could not be read" }
+        pending_more: { type: boolean, default: false }
+        runs: { type: integer, default: 0, description: runs created over the window }
+        runs_fed: { type: integer, default: 0, description: those whose context pack carried at least one memory }
+        last_fed_at: { type: string, format: date-time, nullable: true }
+    MemoryOverview:
+      type: object
+      required: [org]
+      properties:
+        org: { type: string }
+        weeks: { type: integer, default: 4 }
+        projects: { type: array, items: { $ref: "#/components/schemas/ProjectMemorySummary" } }
     CrossBackendArm:
       type: object
       properties:
