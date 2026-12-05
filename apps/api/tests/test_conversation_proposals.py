@@ -593,7 +593,12 @@ async def test_a_workflow_that_hides_itself_is_not_offered_and_not_confirmed(
     assert "`core-simple`" not in listed["function"]["description"], (
         "the hidden workflow is not in the catalogue"
     )
-    assert "`default-simple`" in listed["function"]["description"], "the others still are"
+    # The project's own default: `default-simple` with the `software-delivery` plugin's extension,
+    # `default-request` without it (the nightly's `core-without-plugins`, ADR 0181 round D).
+    from tranibor_api.services.templates import workflow_without_template
+
+    default = workflow_without_template(has_repository=True).removeprefix("template:").partition("@")[0]
+    assert f"`{default}`" in listed["function"]["description"], "the others still are"
 
 
 async def test_a_bound_organisation_is_offered_no_generic_proposal(

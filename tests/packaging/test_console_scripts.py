@@ -7,6 +7,7 @@ an operator's script or unit that still calls the former one keeps working until
 
 from __future__ import annotations
 
+import os
 import tomllib
 from importlib import metadata
 from pathlib import Path
@@ -25,6 +26,9 @@ COMMANDS = {
     # Round R9c: a job step of a template stored before 0.30.0 runs `choregos-quant`.
     "plugins/investment-research": {"tranibor-quant": "choregos-quant"},
 }
+#: The nightly's `core-without-plugins` builds its environment without the first-party plugins
+#: (`uv sync --no-install-package ...`, ADR 0181 round D): their commands are absent there, by design.
+CORE_ALONE = os.environ.get("TRANIBOR_TEST_CORE_ALONE") == "1"
 
 
 def _scripts(directory: str) -> dict[str, str]:
@@ -42,7 +46,11 @@ def test_each_command_has_its_tranibor_name_and_keeps_its_former_one(directory: 
 
 def test_the_installed_environment_has_both_names() -> None:
     installed = {entry.name: entry.value for entry in metadata.entry_points(group="console_scripts")}
-    for commands in COMMANDS.values():
+    for directory, commands in COMMANDS.items():
         for current, former in commands.items():
+            if CORE_ALONE and directory.startswith("plugins/"):
+                # The core alone: a plugin's command installed here means the job installed the plugin.
+                assert current not in installed and former not in installed, f"`{current}` is installed"
+                continue
             assert current in installed, f"`{current}` is not installed: `uv sync`"
             assert installed.get(former) == installed[current]
