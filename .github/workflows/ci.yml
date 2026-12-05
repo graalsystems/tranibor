@@ -321,6 +321,8 @@ jobs:
         # this module is named. It runs in process (sqlite, the Temporal test server, a loopback API): a
         # person's token goes through a whole run and is found in no store of the platform. Its one test of
         # a running bundle is the nightly's (it skips here by design), and no other test may skip.
+        # `shell: bash` is `-eo pipefail`: without it the pipe into `tee` hides a red pytest.
+        shell: bash
         run: |
           uv run pytest tests/e2e/test_subscription_never_reaches_platform.py -m e2e -q -rs \
             --deselect tests/e2e/test_subscription_never_reaches_platform.py::test_the_bundle_holds_no_canary \

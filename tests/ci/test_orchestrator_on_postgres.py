@@ -74,6 +74,8 @@ def test_the_suites_spread_over_the_runner_cores() -> None:
     """One process took about three hours; xdist and a database per worker (`conftest.py`) fix that."""
     jobs = _workflow()["jobs"]
     steps = [step for name in ("python", "python-postgres") for step in jobs[name]["steps"]]
+    # The canary step runs one module in process (S89-33): it is not a suite to spread.
+    steps = [step for step in steps if "(S89-33)" not in str(step.get("name", ""))]
     runs = [str(step.get("run", "")) for step in steps]
     pytest_runs = [run for run in runs if "uv run pytest" in run]
     assert len(pytest_runs) == 3
