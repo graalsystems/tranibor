@@ -23,8 +23,7 @@ router = APIRouter(tags=["work-items"])
 def may_still_hold(principal: Principal, project: Project, org_slug: str) -> bool:
     """ADR 0247 §3 for the caller themself, from the roles they carry now: a member who holds `item:control`
     in the project, and the owner of a personal space. (Reading the item is checked apart, by base.)"""
-    if principal.role_for(org_slug, project.slug) is None:
-        return False
+    # No role in the project means no permission at all, so `item:control` covers a member who left.
     if not principal.can(Permission.ITEM_CONTROL, org_slug, project.slug):
         return False
     return project.kind != "personal" or project.owner_user_id == principal.user_id

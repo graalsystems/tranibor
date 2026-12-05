@@ -138,6 +138,83 @@ async def test_a_closed_item_and_an_item_the_holder_may_no_longer_hold_are_not_l
     assert _titles(await _mine(client, ADA)) == ["Kept"]
 
 
+async def test_an_item_is_not_listed_once_its_holder_loses_the_role_that_lets_them_hold_it(
+    client: AsyncClient, admin: str, project: dict[str, Any]
+) -> None:
+    from tranibor_api.db.models import Membership
+    from tranibor_api.db.session import session_scope
+
+    await _team(client)
+    lowered = await _born(client, project, "Role lowered")
+    await _as_claims(client, ADA, lowered)
+    assert _titles(await _mine(client, ADA)) == ["Role lowered"]
+    ada = await _user_id(ADA)
+
+    # The role changes under the item (the API lowering releases it in the same transaction, ADR 0247 §6;
+    # this is the row left behind when that did not run, so the list must still not show it).
+    async with session_scope(orgs="*") as session:
+        membership = (await session.execute(select(Membership).where(Membership.user_id == ada))).scalar_one()
+        membership.role = "viewer"  # reads, but holds no `item:control`
+    assert (await _mine(client, ADA))["items"] == [], "a viewer may not hold it"
+    async with session_scope(orgs="*") as session:
+        membership = (await session.execute(select(Membership).where(Membership.user_id == ada))).scalar_one()
+        membership.role = "contributor"
+    assert _titles(await _mine(client, ADA)) == ["Role lowered"], "the role back, the item is listed again"
+
+
+async def test_an_item_of_another_persons_personal_space_is_not_listed(
+    client: AsyncClient, admin: str, project: dict[str, Any]
+) -> None:
+    from tranibor_api.db.models import Project
+    from tranibor_api.db.session import session_scope
+
+    await _team(client)
+    theirs = await _born(client, project, "In Grace's space")
+    own = await _born(client, project, "In Ada's space")
+    await _as_claims(client, ADA, theirs)
+    await _as_claims(client, ADA, own)
+    other = await make_project(client, "ada-space")
+    in_own = await _born(client, other, "In Ada's own space")
+    await _as_claims(client, ADA, in_own)
+    assert len((await _mine(client, ADA))["items"]) == 3
+    async with session_scope(orgs="*") as session:
+        shared = await session.get(Project, project["id"])
+        shared.kind, shared.owner_user_id = "personal", await _user_id(GRACE)  # type: ignore[union-attr]
+        mine = await session.get(Project, other["id"])
+        mine.kind, mine.owner_user_id = "personal", await _user_id(ADA)  # type: ignore[union-attr]
+    assert _titles(await _mine(client, ADA)) == ["In Ada's own space"], (
+        "only the owner holds work in a personal space"
+    )
+
+
+async def test_a_page_is_filled_from_the_items_that_stay(
+    client: AsyncClient, admin: str, project: dict[str, Any]
+) -> None:
+    from tranibor_api.db.models import WorkItem
+    from tranibor_api.db.session import session_scope
+    from tranibor_core import utcnow
+
+    await _team(client)
+    ids = {title: await _born(client, project, title) for title in ("One", "Two", "Three", "Four")}
+    for title in ("One", "Two", "Three", "Four"):
+        await _as_claims(client, ADA, ids[title])
+    async with session_scope(orgs="*") as session:
+        for title in ("Three", "Two"):  # the middle of the list is closed
+            (await session.get(WorkItem, ids[title])).closed_at = utcnow()  # type: ignore[union-attr]
+    first = await _mine(client, ADA, limit=1)
+    assert _titles(first) == ["Four"] and first["meta"]["has_more"] is True
+    second = await _mine(client, ADA, limit=1, cursor=first["meta"]["next_cursor"])
+    assert _titles(second) == ["One"], "the hidden items are skipped, never an empty page"
+    assert second["meta"]["has_more"] is False
+    both = await _mine(client, ADA, limit=2)
+    assert _titles(both) == ["Four", "One"] and both["meta"]["has_more"] is False
+    await as_user(client, ADA)
+    board = await client.get(
+        f"/api/v1/projects/{project['id']}/work-items", params={"responsible": "me", "limit": 1}
+    )
+    assert board.status_code == 200 and len(board.json()["items"]) == 1
+
+
 async def test_the_board_filters_mine_unheld_and_a_person(
     client: AsyncClient, admin: str, project: dict[str, Any]
 ) -> None:

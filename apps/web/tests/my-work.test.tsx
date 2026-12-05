@@ -92,6 +92,59 @@ describe("who carries a work item, and what the caller may do (ADR 0247 §11)", 
     expect(screen.getByTestId("responsible").textContent).toContain("Ada, who can no longer hold it");
   });
 
+  it("refuses to refuse nothing but sends the reason of a Refuse, when there is one", async () => {
+    await show(ada, item({ responsible: holder("offered") }));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Refuse" })));
+    await act(async () => fireEvent.click(screen.getByTestId("confirmation").querySelectorAll("button")[0]!));
+    expect(api.refuseWorkItem).toHaveBeenCalledWith("w1", undefined);
+    vi.mocked(api.refuseWorkItem).mockClear();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Refuse" })));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "not mine" } });
+    await act(async () => fireEvent.click(screen.getByTestId("confirmation").querySelectorAll("button")[0]!));
+    expect(api.refuseWorkItem).toHaveBeenCalledWith("w1", "not mine");
+  });
+
+  it("makes an administrator give a reason to release, and sends it; the holder may release without one", async () => {
+    await show(boss, item({ responsible: holder("accepted", "u9") }));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Release" })));
+    const confirm = () => screen.getByTestId("confirmation").querySelectorAll("button")[0]! as HTMLButtonElement;
+    expect(confirm().disabled).toBe(true);
+    await act(async () => fireEvent.click(confirm()));
+    expect(api.releaseWorkItem).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "on leave" } });
+    expect(confirm().disabled).toBe(false);
+    await act(async () => fireEvent.click(confirm()));
+    expect(api.releaseWorkItem).toHaveBeenCalledWith("w1", "on leave");
+    document.body.innerHTML = "";
+    vi.mocked(api.releaseWorkItem).mockClear();
+    await show(ada, item({ responsible: holder("accepted") }));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Release" })));
+    expect(confirm().disabled).toBe(false);
+    await act(async () => fireEvent.click(confirm()));
+    expect(api.releaseWorkItem).toHaveBeenCalledWith("w1", undefined);
+  });
+
+  it("hands over to the person named, with the reason that is required; an administrator assigns the same way", async () => {
+    await show(ada, item({ responsible: holder("accepted") }));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Hand over" })));
+    const confirm = () => screen.getByTestId("confirmation").querySelectorAll("button")[0]! as HTMLButtonElement;
+    expect(confirm().disabled).toBe(true);
+    fireEvent.change(screen.getAllByRole("textbox")[0]!, { target: { value: "grace@acme.dev" } });
+    fireEvent.change(screen.getAllByRole("textbox")[1]!, { target: { value: "your turn" } });
+    await act(async () => fireEvent.click(confirm()));
+    expect(api.offerWorkItem).toHaveBeenCalledWith("w1", { to: "grace@acme.dev", reason: "your turn" });
+    document.body.innerHTML = "";
+    vi.mocked(api.offerWorkItem).mockClear();
+    await show(boss, item({ responsible: holder("accepted", "u9") }));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Assign" })));
+    fireEvent.change(screen.getAllByRole("textbox")[1]!, { target: { value: "cover" } });
+    await act(async () => fireEvent.click(confirm()));
+    expect(api.offerWorkItem).not.toHaveBeenCalled(); // nobody named: nothing is sent
+    fireEvent.change(screen.getAllByRole("textbox")[0]!, { target: { value: " grace@acme.dev " } });
+    await act(async () => fireEvent.click(confirm()));
+    expect(api.offerWorkItem).toHaveBeenCalledWith("w1", { to: "grace@acme.dev", reason: "cover" });
+  });
+
   it("shows the API's refusal of a gesture", async () => {
     vi.mocked(api.claimWorkItem).mockRejectedValueOnce(new Error("someone holds it already"));
     await show(ada, item());
