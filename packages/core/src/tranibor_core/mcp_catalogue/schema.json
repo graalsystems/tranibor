@@ -63,6 +63,7 @@
         },
         "stars": { "type": ["integer", "null"], "minimum": 0 },
         "stars_as_of": { "type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "icon": { "type": ["string", "null"], "pattern": "^[a-z][a-z0-9-]{1,62}\\.(svg|png)$" },
         "hosting": {
           "oneOf": [
             {

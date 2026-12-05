@@ -12,7 +12,9 @@ import { useMessages } from "@/lib/i18n";
  * Ask: the person's discussions on the left, the open one (or the start screen) on the right (S63-55, S63-90).
  * From 1024 px the list is a column that scrolls on its own; below, it is a drawer opened by "Discussions" and
  * closed by a choice, Escape or the backdrop. Ctrl+Shift+O (Cmd+Shift+O) opens a new discussion from anywhere in
- * Ask.
+ * Ask. On a small screen an open discussion takes the whole width; its head also links back to the list (S63-91).
+ * At every width the open discussion fills the height under the top bar, so its box rests at the bottom of the
+ * window even when the discussion is short (S63-91).
  */
 export default function AskLayout({ children }: { children: ReactNode }) {
   const { t } = useMessages();
@@ -38,7 +40,11 @@ export default function AskLayout({ children }: { children: ReactNode }) {
   return (
     // From 1024 px Ask is a window under the top bar: the list and the discussion scroll each on their own (the
     // thread keeps its end in view through its own scroller), and the list's top never leaves the screen.
-    <div data-full-width className="-mt-8 -mb-8 lg:grid lg:h-[calc(100dvh-3rem)] lg:grid-cols-[17.5rem_minmax(0,1fr)] lg:gap-6">
+    // Below, a column at least as tall: the discussion takes what the drawer's bar leaves.
+    <div
+      data-full-width
+      className="-mt-8 -mb-8 flex min-h-[calc(100dvh-3rem)] flex-col lg:grid lg:h-[calc(100dvh-3rem)] lg:grid-cols-[17.5rem_minmax(0,1fr)] lg:gap-6"
+    >
       <aside className="hidden min-h-0 py-4 lg:flex lg:flex-col">
         <DiscussionSidebar selected={selected} />
       </aside>
@@ -65,7 +71,10 @@ export default function AskLayout({ children }: { children: ReactNode }) {
       <SidebarDrawer id={drawerId} open={drawer} onClose={() => setDrawer(false)} label={t("ask.discussions")} closeLabel={t("common.close")}>
         <DiscussionSidebar selected={selected} onNavigate={() => setDrawer(false)} />
       </SidebarDrawer>
-      <div className="min-w-0 py-6 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:px-1">{children}</div>
+      {/* An open discussion has no bottom padding here: its box carries its own, at the bottom edge. */}
+      <div className="flex min-w-0 flex-1 flex-col py-6 has-[[data-ask-discussion]]:pb-0 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:px-1">
+        {children}
+      </div>
     </div>
   );
 }
