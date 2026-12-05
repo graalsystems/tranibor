@@ -194,6 +194,15 @@ def test_home_itself_a_link_to_it_and_what_holds_it_are_refused(home: Path, tmp_
     link.symlink_to(home)
     for root in (str(home), f"{home}/", f"{home}/../vincent", str(link), str(home.parent), "/"):
         assert write_root_fault(root, str(home)), root
+    # A home that is itself a link (`/home/u` -> `/data/u`): the real folder, the link and its parent.
+    real = tmp_path / "data" / "u"
+    real.mkdir(parents=True)
+    linked_home = tmp_path / "homes" / "u"
+    linked_home.parent.mkdir()
+    linked_home.symlink_to(real)
+    for root in (str(real), str(linked_home), str(real.parent), str(tmp_path)):
+        assert write_root_fault(root, str(linked_home)), root
+    assert write_root_fault(str(real / "notes"), str(linked_home)) is None
     assert write_root_fault("relative/notes", str(home)) is not None
     assert write_root_fault(str(home / "notes"), str(home)) is None
     assert write_root_fault(str(tmp_path / "elsewhere"), str(home)) is None
@@ -213,3 +222,17 @@ async def test_a_root_that_is_home_does_not_start_the_agent(
     assert failed["phase"] == "confinement" and "home" in failed["error"].lower()
     assert client.results == []
     assert os.path.isdir(home)
+
+
+@pytest.mark.usefixtures("own_tmp")
+async def test_a_root_that_is_not_there_does_not_start_the_agent(
+    stage_input: StageInput, runner_settings: Any, tmp_path: Path
+) -> None:
+    """A rule cannot be made on a missing folder, and the journal would still say that it is enforced."""
+    runner_settings.write_roots = [str(tmp_path / "nowhere")]
+    outcome, client = await _run(stage_input, runner_settings, {})
+    assert outcome.exit_code is Exit.CONFINEMENT_UNAVAILABLE
+    [failed] = [e["payload"] for e in client.events if e["type"] == "run.failed"]
+    assert failed["phase"] == "confinement" and "nowhere" in failed["error"]
+    assert client.results == []
+    assert not [e for e in client.events if e["type"] == "agent.confinement"]

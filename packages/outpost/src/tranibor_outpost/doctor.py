@@ -80,9 +80,9 @@ def _skipped(name: str, detail: str) -> Check:
 # ───────────────────────── the files ─────────────────────────
 
 
-def policy_check(path: Path) -> tuple[Check, OutpostPolicy | None]:
+def policy_check(path: Path, state_dir: Path | None = None) -> tuple[Check, OutpostPolicy | None]:
     try:
-        policy = policies.load(path)
+        policy = policies.load(path, state_dir)
     except policies.PolicyError as error:
         hint = "the daemon does not start on this file"
         if any(fault.startswith("door_keys") for fault in error.faults):
@@ -361,7 +361,7 @@ async def diagnose(
     now: Callable[[], float] = time.time,
 ) -> list[Check]:
     """Every check, in the order a call would meet what they look at."""
-    first, policy = policy_check(settings.policy)
+    first, policy = policy_check(settings.policy, settings.state_dir)
     checks = [first, identity_check(settings.identity_dir), *subscription_checks(settings.state_dir)]
     if policy is None:
         unknown = "no valid policy: the door and the endpoints are unknown"

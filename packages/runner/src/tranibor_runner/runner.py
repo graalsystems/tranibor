@@ -1260,6 +1260,12 @@ class Runner:
                 await journal.record("run.failed", {"phase": "confinement", "error": detail})
                 await journal.flush()
                 return [], RunOutcome(Exit.CONFINEMENT_UNAVAILABLE, detail=detail)
+            if not await asyncio.to_thread(Path(root).is_dir):
+                # No rule can be made on a folder that is not there; the journal would say it is enforced.
+                detail = f"write root refused: `{root}` is not a folder of this machine"
+                await journal.record("run.failed", {"phase": "confinement", "error": detail})
+                await journal.flush()
+                return [], RunOutcome(Exit.CONFINEMENT_UNAVAILABLE, detail=detail)
         confinement = confine.Confinement(
             mode=mode,
             write_roots=(str(workspace.path), tempfile.gettempdir(), "/dev"),

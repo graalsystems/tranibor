@@ -26,6 +26,7 @@ import binascii
 import json
 import re
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -76,7 +77,7 @@ def door_key_faults(keys: list[Any]) -> list[str]:
     return faults
 
 
-def faults_of(document: Any) -> list[str]:
+def faults_of(document: Any, protected: Sequence[Path] = ()) -> list[str]:
     """Everything wrong with a policy document, each fault under the path of its field."""
     if not isinstance(document, dict):
         return ["(the document): a policy is a mapping"]
@@ -98,10 +99,10 @@ def faults_of(document: Any) -> list[str]:
         policy = OutpostPolicy.model_validate(document)
     except ValidationError as error:
         return [f"{_where(item['loc'])}: {item['msg']}" for item in error.errors()]
-    return runner_faults(policy)
+    return runner_faults(policy, protected)
 
 
-def runner_faults(policy: OutpostPolicy) -> list[str]:
+def runner_faults(policy: OutpostPolicy, protected: Sequence[Path] = ()) -> list[str]:
     """Why a policy that enables runs is not a person's runner this daemon serves; empty otherwise."""
     runs = runs_on(policy)
     if runs is None:
@@ -132,7 +133,7 @@ def runner_faults(policy: OutpostPolicy) -> list[str]:
                 "policy declares, and none is declared yet: a write root is the native mode's (S89-52)"
             )
         for index, root in enumerate(runs.write_roots):
-            if (fault := write_root_fault(root)) is not None:
+            if (fault := write_root_fault(root, protected=protected)) is not None:
                 faults.append(f"runs.write_roots.{index}: {fault}")
     return faults
 
@@ -141,25 +142,25 @@ def _places(faults: list[str]) -> set[str]:
     return {fault.split(":")[0] for fault in faults}
 
 
-def parse(text: str, path: Path) -> OutpostPolicy:
+def parse(text: str, path: Path, state_dir: Path | None = None) -> OutpostPolicy:
     """The policy a text holds; `PolicyError` with every fault otherwise."""
     try:
         document = yaml.safe_load(text)
     except yaml.YAMLError as error:
         raise PolicyError(path, [f"(the document): not YAML ({str(error).splitlines()[0]})"]) from error
-    faults = faults_of(document)
+    faults = faults_of(document, [path, *([state_dir] if state_dir is not None else [])])
     if faults:
         raise PolicyError(path, faults)
     return OutpostPolicy.model_validate(document)
 
 
-def load(path: Path) -> OutpostPolicy:
+def load(path: Path, state_dir: Path | None = None) -> OutpostPolicy:
     """The policy of the file at `path`; `PolicyError` when there is none to enforce."""
     try:
         text = path.read_text(encoding="utf-8")
     except OSError as error:
         raise PolicyError(path, [f"(the file): {error.strerror or error}"]) from error
-    return parse(text, path)
+    return parse(text, path, state_dir)
 
 
 def allows(endpoint: OutpostEndpoint, tool: str) -> bool:

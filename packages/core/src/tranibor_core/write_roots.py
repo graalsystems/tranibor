@@ -10,15 +10,20 @@ is the whole of the user's files (`.ssh`, `.bashrc`, the vendor CLI's token). Na
 from __future__ import annotations
 
 import os
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Final
 
 MAX_WRITE_ROOT_LENGTH: Final = 4096
 
 
-def write_root_fault(root: str, home: str | None = None) -> str | None:
+def write_root_fault(
+    root: str, home: str | None = None, protected: Iterable[str | os.PathLike[str]] = ()
+) -> str | None:
     """Why `root` may not be a write root of this machine, or None. Links are followed first: a name that
-    leads to the home is the home."""
+    leads to the home is the home. `protected` are the daemon's own files and folders (its policy file, its
+    state directory): a root that is one, holds one or lies inside one is refused too, since a write rule
+    there lets the agent rewrite the policy or the journal that decides first."""
     if not root or "\0" in root or len(root) > MAX_WRITE_ROOT_LENGTH:
         return "a folder is a path of at most 4096 characters"
     if not os.path.isabs(root):
@@ -29,4 +34,8 @@ def write_root_fault(root: str, home: str | None = None) -> str | None:
         return f"`{root}` is the user's home itself: name a folder inside it"
     if where in own.parents:
         return f"`{root}` holds the user's home: name a folder inside it, not one above"
+    for item in protected:
+        guarded = Path(os.path.realpath(item))
+        if where == guarded or where in guarded.parents or guarded in where.parents:
+            return f"`{root}` is, holds or lies inside `{item}`, which the daemon keeps for itself"
     return None

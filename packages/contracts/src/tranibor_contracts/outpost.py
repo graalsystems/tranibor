@@ -191,8 +191,9 @@ ENV_NAME_PATTERN: Final = r"^[A-Za-z_][A-Za-z0-9_]{0,127}$"
 #: A container image reference as `docker run` takes it: a name, a tag or a digest, no space, and never a
 #: first character that Docker would read as an option.
 IMAGE_REFERENCE_PATTERN: Final = r"^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,511}$"
-#: A Docker network's name.
+#: The most folders a policy's `runs.write_roots` names.
 MAX_WRITE_ROOTS: Final = 32
+#: A Docker network's name.
 DOCKER_NETWORK_PATTERN: Final = r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"
 #: The network a person's runner starts a run's container on, unless its policy names another: the personal
 #: installation's `runs` network as its bundle names it (ADR 0262 §10, ADR 0242 §7).

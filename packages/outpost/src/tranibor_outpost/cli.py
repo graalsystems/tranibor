@@ -39,7 +39,7 @@ from typing import Annotated
 import httpx
 import typer
 from tranibor_contracts.enums import SubscriptionProvider
-from tranibor_contracts.outpost import OutpostEnrolmentAnswer, OutpostPolicy
+from tranibor_contracts.outpost import OutpostEnrolmentAnswer, OutpostPolicy, OutpostRunsPolicy
 
 from . import PROTOCOL, RUNS_PROTOCOL, __version__, doctor, identity, logs, policy, runs, uplink
 from . import personal as runner_enrolment
@@ -135,7 +135,7 @@ def main_options(
 
 def _policy(settings: Settings) -> OutpostPolicy:
     try:
-        return policy.load(settings.policy)
+        return policy.load(settings.policy, settings.state_dir)
     except policy.PolicyError as error:
         typer.echo(f"tranibor-outpost: {settings.policy} is not a valid policy:", err=True)
         for fault in error.faults:
@@ -251,6 +251,11 @@ def enrol(
         )
 
 
+def native_host(settings: Settings, asked: OutpostRunsPolicy) -> NativeRunHost:
+    """The host of a native policy: the machine's own write roots are the only ones its runs are given."""
+    return NativeRunHost(directory=settings.state_dir / "native", write_roots=tuple(asked.write_roots))
+
+
 async def _serve(
     settings: Settings, loaded: OutpostPolicy, own: identity.Identity, instance_id: str, grace_s: float
 ) -> int:
@@ -267,7 +272,7 @@ async def _serve(
     if (asked := runs.runs_on(loaded)) is not None:
         if asked.mode == "native":
             try:
-                native = NativeRunHost(directory=settings.state_dir / "native", write_roots=asked.write_roots)
+                native = native_host(settings, asked)
                 native.check()
             except NativeUnavailableError as error:
                 typer.echo(f"tranibor-outpost: {error}", err=True)
@@ -449,7 +454,7 @@ def _forget_copies(settings: Settings) -> None:
     to it; taken, it is kept while the containers are removed, so that no daemon starts meanwhile and asks
     after one that is going."""
     try:
-        loaded = policy.load(settings.policy)
+        loaded = policy.load(settings.policy, settings.state_dir)
     except policy.PolicyError:
         return  # no runner's policy here: this machine starts no run
     asked = runs.runs_on(loaded)

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import stat
 import sys
@@ -10,12 +11,15 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import structlog.testing
 import yaml
 from tranibor_contracts import schemas_dir
 from tranibor_contracts.outpost import OutpostRun
+from tranibor_outpost import cli
 from tranibor_outpost import policy as policies
 from tranibor_outpost.runhost_native import WRITE_ROOTS_VARIABLE, NativeRunHost
 from tranibor_outpost.secrets import VendorSecrets, child_environment
+from tranibor_outpost.settings import Settings
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="the native mode is POSIX-only")
 
@@ -125,3 +129,58 @@ def test_an_offer_cannot_carry_a_root(tmp_path: Path) -> None:
     run = _offer(TRANIBOR_RUNNER_WRITE_ROOTS=json.dumps(["/"]))
     environment = child_environment(run, outpost="i", secrets=VendorSecrets(tmp_path / "s", None))
     assert "TRANIBOR_RUNNER_WRITE_ROOTS" not in environment
+
+
+def test_the_daemon_hands_its_native_host_the_roots_of_the_policy(tmp_path: Path) -> None:
+    """The one link between the policy and the host: `_serve` builds the host through it."""
+    policy = policies.parse(
+        yaml.safe_dump(_document(tmp_path, write_roots=["/srv/notes", "/srv/export"])), tmp_path / "p.yaml"
+    )
+    asked = policy.runs
+    assert asked is not None
+    host = cli.native_host(Settings(policy=tmp_path / "p.yaml", state_dir=tmp_path / "state"), asked)
+    assert host.write_roots == ("/srv/notes", "/srv/export")
+
+
+async def test_the_host_journals_the_roots_it_hands_the_runner(tmp_path: Path) -> None:
+    host = _host(tmp_path, ("/srv/notes",))
+    run = _offer()
+    with structlog.testing.capture_logs() as logs:
+        await host.start(run, {})
+    [accepted] = [e for e in logs if e["event"] == "agent_isolation.none_accepted"]
+    assert accepted["write_roots"] == ["/srv/notes"]
+    await asyncio.sleep(0.3)
+
+
+# ───────────────────────── what the daemon keeps for itself ─────────────────────────
+
+
+def _protected_faults(tmp_path: Path, root: str, state: Path) -> list[str]:
+    text = yaml.safe_dump(_document(tmp_path, write_roots=[root]))
+    try:
+        policies.parse(text, tmp_path / "etc" / "policy.yaml", state)
+    except policies.PolicyError as error:
+        return [f for f in error.faults if f.startswith("runs.write_roots")]
+    return []
+
+
+def test_a_root_over_the_policy_file_or_its_folder_is_refused(home: Path, tmp_path: Path) -> None:
+    state = tmp_path / "var" / "state"
+    (tmp_path / "etc").mkdir()
+    state.mkdir(parents=True)
+    for root in (str(tmp_path / "etc"), str(tmp_path / "etc" / "policy.yaml"), str(tmp_path)):
+        assert _protected_faults(tmp_path, root, state), root
+
+
+def test_a_root_that_is_or_holds_or_lies_in_the_state_directory_is_refused(
+    home: Path, tmp_path: Path
+) -> None:
+    state = tmp_path / "var" / "state"
+    (state / "native").mkdir(parents=True)
+    for root in (str(state), str(state / "native"), str(state.parent)):
+        assert _protected_faults(tmp_path, root, state), root
+    link = tmp_path / "shortcut"
+    link.symlink_to(state)
+    assert _protected_faults(tmp_path, str(link), state)
+    assert not _protected_faults(tmp_path, str(tmp_path / "export"), state)
+    assert not _protected_faults(tmp_path, str(tmp_path / "var" / "other"), state)
