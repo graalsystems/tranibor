@@ -223,6 +223,56 @@ def test_the_receipt_says_what_was_done_and_where_to_open_it() -> None:
     assert write is not None and write.text == "Done: Create issue" and write.href is None
 
 
+def test_the_fixed_sentences_carry_a_key_and_their_parameters_next_to_the_english() -> None:
+    """S63-95: the web renders `*_phrase` in the person's language; the English text stays, and stays equal to
+    what the key says in English."""
+    made = _row(
+        operation="create_work_item",
+        kind="launch",
+        status="executed",
+        result={"work_item_id": "w1", "work_item_key": "LEG-88", "project": "legal"},
+    )
+    receipt = receipt_of(made)
+    assert receipt is not None and receipt.text == "Created LEG-88"
+    assert receipt.phrase is not None
+    assert (receipt.phrase.key, receipt.phrase.params) == ("receipt.created", {"key": "LEG-88"})
+    paused = receipt_of(
+        _row(
+            operation="item_action",
+            status="executed",
+            result={"work_item": "REC-12", "action": "pause"},
+            target={"project": "billing", "work_item_id": "w2"},
+        )
+    )
+    assert paused is not None and paused.phrase is not None
+    assert (paused.phrase.key, paused.phrase.params) == ("receipt.did.pause", {"work_item": "REC-12"})
+    governed = preview_of(
+        _row(need="jira", operation="create_issue", status="proposed", arguments={"summary": "x"})
+    )
+    assert governed.title == "Create issue" and governed.title_phrase is None, "the model's own words"
+    assert len(governed.warning_phrases) == len(governed.warnings)
+
+
+def test_a_restricted_proposal_keeps_its_summary_and_says_so_by_a_flag() -> None:
+    """S63-95: the English mark stays at the end of `summary` (the approver and the journal read it); the card
+    strips it from its title and carries the restricted flag, a warning and its phrase."""
+    from tranibor_api.services.conversation_web import MARKED_SUMMARY
+
+    row = _row(
+        operation="create_work_item",
+        kind="launch",
+        status="proposed",
+        arguments={"title": "x"},
+        summary=f"Something{MARKED_SUMMARY}",
+    )
+    row.tainted_restricted = True
+    built = preview_of(row)
+    assert MARKED_SUMMARY not in built.title
+    assert built.restricted
+    assert built.warning_phrases[-1].key == "warning.restricted_mark"
+    assert len(built.warning_phrases) == len(built.warnings)
+
+
 # ---- through the API: what the console receives ----
 
 
@@ -248,6 +298,7 @@ async def test_a_work_item_proposal_is_served_with_its_preview_and_a_receipt_aft
     assert done.json()["receipt"] == {
         "text": f"Created {key}",
         "href": f"/p/{project['slug']}/items/{done.json()['result']['work_item_id']}",
+        "phrase": {"key": "receipt.created", "params": {"key": key}},
     }
 
 
@@ -264,7 +315,12 @@ async def test_an_action_and_a_save_are_served_with_their_preview(
         {"work_item": item["tracker_key"], "action": "pause"},
     )
     assert_plain(ActionPreview.model_validate(pause["preview"]))
-    assert pause["preview"]["lines"][0] == {"label": "Ticket", "value": item["tracker_key"]}
+    assert pause["preview"]["lines"][0] == {
+        "label": "Ticket",
+        "value": item["tracker_key"],
+        "label_key": "label.ticket",
+        "value_phrase": None,
+    }
     saved = await _propose(
         client,
         upstream,

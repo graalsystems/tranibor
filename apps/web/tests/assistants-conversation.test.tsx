@@ -3,6 +3,9 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AssistantsList } from "@/components/assistants/assistants-list";
 import { ConversationView } from "@/components/assistants/conversation-view";
+import { LOCALE_KEY } from "@/lib/i18n";
+import { ApiError } from "@/lib/api";
+import { en } from "@/lib/i18n/en";
 
 const push = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }), usePathname: () => "/assistants" }));
@@ -200,25 +203,27 @@ describe("a conversation", () => {
   it("shows a failed turn and the accounts an answer asks to connect", async () => {
     mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
     mocks.streamTurn.mockImplementation(
-      async (_i: string, _t: string, h: { onDone: (a: unknown) => void; onError: (m: string) => void }) => {
+      async (_i: string, _t: string, h: { onDone: (a: unknown) => void; onError: (m: string, code?: string) => void }) => {
         h.onDone({ status: "failed", missing_accounts: [{ need: "bank", connect_url: "https://x/me/connected-accounts/bank/connect?org=northwind" }] });
-        h.onError("the turn failed");
+        h.onError("the turn failed", "budget_exhausted");
       },
     );
     wrap(<ConversationView id="c1" />);
     fireEvent.change(await screen.findByLabelText("Message"), { target: { value: "hi" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    expect(await screen.findByText("the turn failed")).toBeInTheDocument();
+    // The server's English is not shown: the code has its own message, with what the person can do (S63-47).
+    expect(await screen.findByText(en["ask.error.budget_exhausted"])).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Connect Bank" })).toBeInTheDocument();
   });
 
   it("shows a refusal raised before the stream", async () => {
     mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
-    mocks.streamTurn.mockRejectedValue(new Error("not in the audience any more"));
+    mocks.streamTurn.mockRejectedValue(new ApiError(409, { title: "Assistant unavailable", detail: "not in the audience any more", code: "assistant_unavailable" }));
     wrap(<ConversationView id="c1" />);
     fireEvent.change(await screen.findByLabelText("Message"), { target: { value: "hi" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    expect(await screen.findByText("not in the audience any more")).toBeInTheDocument();
+    expect(await screen.findByText(en["ask.error.assistant_unavailable"])).toBeInTheDocument();
+    expect(screen.queryByText("not in the audience any more")).not.toBeInTheDocument();
   });
 
   const action = (id: string, extra: Record<string, unknown> = {}) => ({
@@ -345,6 +350,128 @@ describe("a conversation", () => {
     expect(within(receipt).getByRole("link", { name: "Open" })).toHaveAttribute("href", "/p/legal/items/w1");
     expect(screen.getByText("Done from this conversation")).toBeInTheDocument();
     expect(screen.getAllByTestId("proposal-receipt")).toHaveLength(1);
+  });
+
+  describe("in the person's language (S63-96)", () => {
+    // What the server sends for a request in a project (S63-95): the English text and, next to it, the keys.
+    const phrased = preview("Create a request in Legal", {
+      title_phrase: { key: "title.create_request_in", params: { where: "Legal" } },
+      lines: [
+        { label: "Where", value: "Legal", label_key: "label.where" },
+        { label: "Requester", value: "You", label_key: "label.requester", value_phrase: { key: "value.you", params: {} } },
+        {
+          label: "What happens",
+          value: "A ticket is created in the project and its first step starts. You are the requester.",
+          label_key: "label.what_happens",
+          value_phrase: { key: "value.work_item_happens", params: { where: "" } },
+        },
+        { label: "Due date", value: "2026-12-24" },
+      ],
+      warnings: ["May contain content from “HR”. The new ticket will be marked restricted."],
+      warning_phrases: [{ key: "warning.restricted_content", params: { names: "“HR”" } }],
+      restricted: true,
+    });
+
+    function inFrench(run: () => Promise<void>) {
+      return async () => {
+        window.localStorage.setItem(LOCALE_KEY, "fr");
+        try {
+          await run();
+        } finally {
+          window.localStorage.removeItem(LOCALE_KEY);
+        }
+      };
+    }
+
+    it(
+      "says the server's title, labels, values and warnings from their keys, never its English",
+      inFrench(async () => {
+        mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
+        mocks.conversationActions.mockResolvedValue({ items: [action("a1", { preview: phrased })] });
+        wrap(<ConversationView id="c1" />);
+        const card = await screen.findByTestId("proposal-card");
+        const text = card.textContent ?? "";
+        expect(text).toContain("Créer une demande dans Legal"); // lang: fr-ok
+        expect(text).toContain("Demandeur"); // lang: fr-ok
+        expect(text).toContain("Vous"); // lang: fr-ok
+        // an empty parameter reads as the catalogue's words, not as a hole
+        expect(text).toContain("Un ticket est créé dans le projet et sa première étape démarre."); // lang: fr-ok
+        expect(text).toContain("Peut contenir du contenu de “HR”. Le nouveau ticket sera marqué restreint."); // lang: fr-ok
+        expect(text).toContain("Restreint"); // lang: fr-ok
+        // the person's own words and a label made from a field's name stay as the server sent them
+        expect(text).toContain("Due date");
+        expect(text).toContain("Legal");
+        for (const english of ["Create a request", "Requester", "What happens", "May contain content", "You are the requester"]) {
+          expect(text).not.toContain(english);
+        }
+      }),
+    );
+
+    it("keeps the server's English for a key the catalogue does not know, and when no key came", async () => {
+      mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
+      mocks.conversationActions.mockResolvedValue({
+        items: [
+          action("a1", {
+            preview: preview("Archive the board", {
+              title_phrase: { key: "title.archive_board", params: {} },
+              lines: [{ label: "Board", value: "Q4", label_key: "label.board", value_phrase: { key: "value.board", params: {} } }],
+              warnings: ["Ask the owner first."],
+              warning_phrases: [],
+            }),
+          }),
+        ],
+      });
+      wrap(<ConversationView id="c1" />);
+      const card = await screen.findByTestId("proposal-card");
+      expect(card).toHaveTextContent("Archive the board");
+      expect(card).toHaveTextContent("Board");
+      expect(card).toHaveTextContent("Q4");
+      expect(card).toHaveTextContent("Ask the owner first.");
+      expect(card.textContent).not.toContain("ask.phrase");
+    });
+
+    it(
+      "says a receipt from its key",
+      inFrench(async () => {
+        mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
+        mocks.conversationActions.mockResolvedValue({
+          items: [
+            action("a1", {
+              status: "executed",
+              receipt: { text: "Created LEG-88", href: "/p/legal/items/w1", phrase: { key: "receipt.created", params: { key: "LEG-88" } } },
+            }),
+          ],
+        });
+        wrap(<ConversationView id="c1" />);
+        const receipt = await screen.findByTestId("proposal-receipt");
+        expect(receipt).toHaveTextContent("LEG-88 créé · Ouvrir"); // lang: fr-ok
+        expect(receipt.textContent).not.toContain("Created");
+      }),
+    );
+
+    it(
+      "shows the restricted mark of a proposal drafted after a restricted read in the person's language, not the summary's English one",
+      inFrench(async () => {
+        mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
+        mocks.conversationActions.mockResolvedValue({
+          items: [action("a1", { summary: "Pause LEG-88 [drafted after reading restricted content]", tainted_restricted: true })],
+        });
+        wrap(<ConversationView id="c1" />);
+        const card = await screen.findByTestId("proposal-card");
+        expect(card).toHaveTextContent("Pause LEG-88");
+        expect(card).toHaveTextContent("Restreint"); // lang: fr-ok
+        expect(card.textContent).not.toContain("drafted after reading restricted content");
+      }),
+    );
+
+    it("leaves a summary alone when the action does not say it is marked", async () => {
+      mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
+      mocks.conversationActions.mockResolvedValue({ items: [action("a1", { summary: "Quote [drafted after reading restricted content]" })] });
+      wrap(<ConversationView id="c1" />);
+      const card = await screen.findByTestId("proposal-card");
+      expect(card).toHaveTextContent("Quote [drafted after reading restricted content]");
+      expect(within(card).queryByText("Restricted")).not.toBeInTheDocument();
+    });
   });
 
   it("shows what the assistant proposes to remember, and decides it", async () => {

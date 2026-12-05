@@ -832,6 +832,15 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.instances.versionProtocol": "{version}, protocole {protocol}", // lang: fr-ok
   "admin.instances.revokedOn": "Révoquée le {date}", // lang: fr-ok
   "admin.instances.approvedOn": "Approuvée le {date}", // lang: fr-ok
+  "admin.themePreview.card": "Vue d'un agent", // lang: fr-ok
+  "admin.themePreview.button": "Lancer", // lang: fr-ok
+  "admin.themePreview.rowOne": "Mes agents", // lang: fr-ok
+  "admin.themePreview.rowTwo": "Tableau", // lang: fr-ok
+  "admin.themePreview.rowThree": "Activité", // lang: fr-ok
+  "admin.themePreview.inUse": "Appliqué", // lang: fr-ok
+  "admin.themePreview.notInUse": "Non appliqué", // lang: fr-ok
+  "admin.themePreview.light": "Clair", // lang: fr-ok
+  "admin.themePreview.dark": "Sombre", // lang: fr-ok
   "admin.sectionBlocks.saved": "Enregistré", // lang: fr-ok
   "admin.sectionBlocks.nothingYet": "Rien pour l'instant", // lang: fr-ok
   "admin.sectionBlocks.refreshed":

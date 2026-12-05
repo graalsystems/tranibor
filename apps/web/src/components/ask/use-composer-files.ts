@@ -97,8 +97,8 @@ export function useComposerFiles(conversation: string | null, ticket: TicketTarg
         await api.attachWorkItemFiles(ticket.id, fits.map((c) => c.file));
         result.push(t("ask.ticketAdded", { n: fits.length, ticket: ticket.label }));
         void client.invalidateQueries({ queryKey: ["artifacts", ticket.id] });
-      } catch (cause) {
-        result.push(t("ask.ticketRefused", { ticket: ticket.label, why: cause instanceof Error ? cause.message : "" }));
+      } catch {
+        result.push(t("ask.ticketRefused", { ticket: ticket.label }));
       }
     }
     setNotes(result);

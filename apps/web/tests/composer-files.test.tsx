@@ -208,7 +208,10 @@ describe("Also add to the ticket", () => {
     fireEvent.click(screen.getByLabelText(/Also add to REC-12/));
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "hi" } });
     fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter" });
-    expect(await screen.findByText("Nothing was added to REC-12. this work item is closed")).toBeInTheDocument();
+    const note = await screen.findByText(/Nothing was added to REC-12/);
+    expect(note).toHaveTextContent("Nothing was added to REC-12: it did not accept the files. They are still in this discussion.");
+    // the server's own words are never shown to the person
+    expect(screen.queryByText(/this work item is closed/)).toBeNull();
   });
 });
 

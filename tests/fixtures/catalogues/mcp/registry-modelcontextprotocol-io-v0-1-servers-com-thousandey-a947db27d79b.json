@@ -1,0 +1,9 @@
+{
+ "body": "{\"server\":{\"$schema\":\"https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json\",\"name\":\"com.thousandeyes/mcp\",\"description\":\"ThousandEyes MCP Server for network intelligence: outages, anomalies, alerts, events, and tests.\",\"title\":\"ThousandEyes MCP\",\"version\":\"1.0.0\",\"websiteUrl\":\"https://www.thousandeyes.com\",\"icons\":[{\"src\":\"https://app.thousandeyes.com/static/images/logo_128x128.png\",\"mimeType\":\"image/png\",\"sizes\":[\"128x128\"]}],\"remotes\":[{\"type\":\"streamable-http\",\"url\":\"https://api.thousandeyes.com/mcp\",\"headers\":[{\"description\":\"ThousandEyes API token for authentication. Can be either a OAuth Bearer token or a Basic Authentication token.\",\"isRequired\":true,\"isSecret\":true,\"name\":\"Authorization\"}]},{\"type\":\"streamable-http\",\"url\":\"https://api.thousandeyes.com/mcp-public\"}]},\"_meta\":{\"io.modelcontextprotocol.registry/official\":{\"status\":\"active\",\"statusChangedAt\":\"2026-01-29T09:56:00.469435Z\",\"publishedAt\":\"2026-01-29T09:56:00.469435Z\",\"updatedAt\":\"2026-01-29T09:56:00.469435Z\",\"isLatest\":true}}}\n",
+ "headers": {
+  "content-type": "application/json"
+ },
+ "method": "GET",
+ "status": 200,
+ "url": "https://registry.modelcontextprotocol.io/v0.1/servers/com.thousandeyes%2Fmcp/versions/latest"
+}

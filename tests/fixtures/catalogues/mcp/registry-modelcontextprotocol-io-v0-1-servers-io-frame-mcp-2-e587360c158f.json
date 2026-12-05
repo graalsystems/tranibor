@@ -1,0 +1,9 @@
+{
+ "body": "{\"server\":{\"$schema\":\"https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json\",\"name\":\"io.frame.mcp/frameio\",\"description\":\"Search and share images, video, PDFs, web pages, and 3D models for creative review in Frame.io.\",\"title\":\"Frame.io\",\"version\":\"1.2.3\",\"websiteUrl\":\"https://developer.frame.io/platform/v4/docs/mcp/frame-io-mcp\",\"icons\":[{\"src\":\"https://static-assets.frame.io/mcp/logo-54.svg\",\"mimeType\":\"image/svg+xml\"},{\"src\":\"https://static-assets.frame.io/mcp/logo-54.png\",\"mimeType\":\"image/png\"}],\"remotes\":[{\"type\":\"streamable-http\",\"url\":\"https://mcp.frame.io/v1/mcp\"}]},\"_meta\":{\"io.modelcontextprotocol.registry/official\":{\"status\":\"active\",\"statusChangedAt\":\"2026-12-01T08:26:52.740458Z\",\"publishedAt\":\"2026-12-01T08:26:52.740458Z\",\"updatedAt\":\"2026-12-01T08:26:52.740458Z\",\"isLatest\":true}}}\n",
+ "headers": {
+  "content-type": "application/json"
+ },
+ "method": "GET",
+ "status": 200,
+ "url": "https://registry.modelcontextprotocol.io/v0.1/servers/io.frame.mcp%2Fframeio/versions/latest"
+}

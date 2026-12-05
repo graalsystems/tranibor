@@ -46,8 +46,9 @@ from .personal_spaces import PERSONAL
 TASK = "research"
 #: The focus card the workflow accepts (`metadata.inputs.focus.maxLength`).
 FOCUS_CAP = 20_000
-#: How many of a person's newest personal work items are read to find the discussion's jobs.
-SCAN = 300
+#: How many of the discussion's jobs are listed (the newest). The filter on the discussion is made in SQL
+#: (S63-85): a long-lived discussion's older job is found however many other work items the person made.
+JOBS_CAP = 20
 #: How many journal lines of one job are counted.
 EVENTS_CAP = 5_000
 SOURCE_TOOLS = frozenset({"web_fetch", "read_artifact", "knowledge_read"})
@@ -124,41 +125,52 @@ def _status(item: WorkItem, terminal: bool) -> str:
     return "running"
 
 
-async def _counts(session: AsyncSession, item_id: str) -> dict[str, int]:
-    rows = (
-        await session.execute(
-            select(RunEvent.payload)
-            .join(Run, Run.id == RunEvent.run_id)
-            .where(Run.work_item_id == item_id)
-            .limit(EVENTS_CAP)
-        )
-    ).scalars()
-    steps = sources = searches = 0
-    for payload in rows:
-        steps += 1
+async def _counts(session: AsyncSession, item_ids: list[str]) -> dict[str, dict[str, int]]:
+    """The counts of every job, in one query (no query per job)."""
+    counts = {i: {"steps": 0, "sources_read": 0, "searches": 0} for i in item_ids}
+    if not item_ids:
+        return counts
+    rows = await session.execute(
+        select(Run.work_item_id, RunEvent.payload)
+        .join(Run, Run.id == RunEvent.run_id)
+        .where(Run.work_item_id.in_(item_ids))
+        .limit(EVENTS_CAP * len(item_ids))
+    )
+    for item_id, payload in rows:
         tool = payload.get("tool") if isinstance(payload, dict) else None
-        sources += tool in SOURCE_TOOLS
-        searches += tool in SEARCH_TOOLS
-    return {"steps": steps, "sources_read": sources, "searches": searches}
+        mine = counts[item_id]
+        mine["steps"] += 1
+        mine["sources_read"] += tool in SOURCE_TOOLS
+        mine["searches"] += tool in SEARCH_TOOLS
+    return counts
 
 
 async def jobs_of(session: AsyncSession, principal: Principal, record: AgentSessionRecord) -> list[Job]:
     """The discussion's jobs, newest first: the work items of the person's own personal spaces whose task
     names this discussion. The query names the owner as well as the row-level security does."""
     items = (
-        await session.execute(
-            select(WorkItem)
-            .join(Project, Project.id == WorkItem.project_id)
-            .where(Project.kind == PERSONAL, Project.owner_user_id == principal.user_id)
-            .order_by(WorkItem.created_at.desc())
-            .limit(SCAN)
+        (
+            await session.execute(
+                select(WorkItem)
+                .join(Project, Project.id == WorkItem.project_id)
+                .where(
+                    Project.kind == PERSONAL,
+                    Project.owner_user_id == principal.user_id,
+                    WorkItem.documents["task"]["conversation_id"].as_string() == record.id,
+                )
+                .order_by(WorkItem.created_at.desc())
+                .limit(JOBS_CAP)
+            )
         )
-    ).scalars()
+        .scalars()
+        .all()
+    )
+    counts = await _counts(session, [i.id for i in items])
     now = utcnow()
     found: list[Job] = []
     for item in items:
         task = (item.documents or {}).get("task")
-        if not isinstance(task, dict) or task.get("conversation_id") != record.id:
+        if not isinstance(task, dict):
             continue
         workflow = workflow_model(await work_item_workflow(session, item))
         declared = workflow.states.get(item.state)
@@ -175,7 +187,7 @@ async def jobs_of(session: AsyncSession, principal: Principal, record: AgentSess
                 state=item.state,
                 status=status,
                 step=step,
-                counts=await _counts(session, item.id),
+                counts=counts[item.id],
                 started_at=started,
                 ended_at=ended,
                 elapsed_seconds=max(0, int((_aware(end) - _aware(started)).total_seconds())),

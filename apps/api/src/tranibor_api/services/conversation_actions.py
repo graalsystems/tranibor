@@ -355,6 +355,7 @@ def to_dto(action: ConversationAction) -> ConversationActionDto:
         preview=preview_of(action),
         receipt=receipt_of(action),
         created_at=action.created_at,
+        tainted_restricted=bool(action.tainted_restricted),
     )
 
 

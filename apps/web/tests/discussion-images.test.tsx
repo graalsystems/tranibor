@@ -117,7 +117,11 @@ describe("images in the thread", () => {
 
   it("says in plain words that the model does not read images, and gives the message back", async () => {
     mocks.streamTurn.mockRejectedValue(
-      new ApiError(422, { title: "Model does not read images", detail: "the model of this discussion, platform/cheap, does not read images" }),
+      new ApiError(422, {
+        title: "Model does not read images",
+        detail: "the model of this discussion, platform/cheap, does not read images",
+        code: "model_without_vision",
+      }),
     );
     wrap(<AskThread id="c1" conversation={{ ...conversation, messages: [] } as never} />);
     paste(png("board.png"));
@@ -133,7 +137,7 @@ describe("images in the thread", () => {
   });
 
   it("gives back to the box a first message from the Ask home that the model refuses for its image", async () => {
-    mocks.streamTurn.mockRejectedValue(new ApiError(422, { title: "Model does not read images", detail: "…" }));
+    mocks.streamTurn.mockRejectedValue(new ApiError(422, { title: "Model does not read images", detail: "…", code: "model_without_vision" }));
     handOver("c1", { text: "what does the board say?", files: ["i9"] });
     wrap(<AskThread id="c1" conversation={{ ...conversation, messages: [] } as never} />);
     await waitFor(() => expect(mocks.streamTurn).toHaveBeenCalled());

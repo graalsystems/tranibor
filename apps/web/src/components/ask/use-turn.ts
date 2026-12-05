@@ -15,14 +15,13 @@ import {
   type Conversation,
   type TurnHandlers,
 } from "@/lib/assistants-api";
+import { askErrorCodeOf, askErrorKey } from "@/lib/ask-errors";
 import { useMessages } from "@/lib/i18n";
 import { withSource } from "./source-list";
 import { withStep } from "./step-list";
 
 /** How often a turn that cannot be followed is looked at again. */
 export const POLL_MS = 2000;
-/** The title of the API's refusal when the message attaches an image the model cannot read (S63-93). */
-export const NO_VISION_TITLE = "Model does not read images";
 
 /** True while the conversation says a turn holds it. */
 export function isHeld(conversation: Pick<Conversation, "turn_lease_until"> | undefined): boolean {
@@ -106,6 +105,8 @@ export function useTurn(
       client.invalidateQueries({ queryKey: ["conversation", id] }),
       client.invalidateQueries({ queryKey: ["conversation-actions", id] }),
       client.invalidateQueries({ queryKey: ["assistant-memory"] }),
+      // "Your discussions about this" lists this discussion (its title, its last activity) once a turn has run.
+      client.invalidateQueries({ queryKey: ["discussions-about"] }),
     ]);
   }, [client, id]);
 
@@ -118,12 +119,12 @@ export function useTurn(
       onDone: (answer) => {
         setView((v) => ({
           ...v,
-          error: answer.status === "failed" ? t("ask.failed") : v.error,
+          error: answer.status === "failed" ? (answer.error?.code ? t(askErrorKey(answer.error.code)) : t("ask.failed")) : v.error,
           reach: answer.reach ?? null,
           missing: connectLinksOf(acc.text || answer.output_text || "", answer.missing_accounts ?? []),
         }));
       },
-      onError: (message) => setView((v) => ({ ...v, error: message })),
+      onError: (_message, code) => setView((v) => ({ ...v, error: t(askErrorKey(code)) })),
       onStep: (step) => setView((v) => ({ ...v, steps: withStep(v.steps, step) })),
       onSource: (source) => setView((v) => ({ ...v, sources: withSource(v.sources, source) })),
       onProposal: () => void client.invalidateQueries({ queryKey: ["conversation-actions", id] }),
@@ -143,9 +144,7 @@ export function useTurn(
         return true;
       } catch (cause) {
         if (!(cause instanceof DOMException && cause.name === "AbortError")) {
-          // S63-93: a model that does not read images refuses the turn before it starts; said in the person's words.
-          const blind = cause instanceof ApiError && cause.problem.title === NO_VISION_TITLE;
-          setView((v) => ({ ...v, error: blind ? t("ask.imagesNeedVision") : cause instanceof Error ? cause.message : t("ask.turnFailed") }));
+          setView((v) => ({ ...v, error: t(askErrorKey(askErrorCodeOf(cause))) }));
         }
         // An answer the API refused (4xx) never started: the message may be given back to the box.
         return !(cause instanceof ApiError && cause.status >= 400 && cause.status < 500);
@@ -186,7 +185,7 @@ export function useTurn(
       }
     } catch (cause) {
       if (!(cause instanceof DOMException && cause.name === "AbortError")) {
-        setView((v) => ({ ...v, error: cause instanceof Error ? cause.message : t("ask.turnFailed") }));
+        setView((v) => ({ ...v, error: t(askErrorKey(askErrorCodeOf(cause))) }));
       }
     } finally {
       running.current = false;

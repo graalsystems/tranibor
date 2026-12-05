@@ -110,6 +110,8 @@ def start_turn(
     text: str,
     events: Sequence[str] | None = None,
     images: Sequence[str] = (),
+    *,
+    replace_last: bool = False,
 ) -> TurnRun:
     """Starts the turn as a task of its own and returns the run to read it from."""
     from .assistant_conversations import require_audience
@@ -148,13 +150,22 @@ def start_turn(
                         on_delta=on_delta,
                         emit=emit,
                         wants=wanted(events),
+                        replace_last=replace_last,
                         images=images,
                     ),
                 )
             await run.publish(f"response.{answer.status}", answer.model_dump_json(), last=True)
         except ApiError as refused:
             await run.publish(
-                "error", json.dumps({"status": refused.status_code, "detail": refused.detail}), last=True
+                "error",
+                json.dumps(
+                    {
+                        "status": refused.status_code,
+                        "detail": refused.detail,
+                        **({"code": refused.extra["code"]} if refused.extra.get("code") else {}),
+                    }
+                ),
+                last=True,
             )
         except asyncio.CancelledError:
             # A cancelled turn settles `failed` / `cancelled` in `converse`; this is the task itself ending.

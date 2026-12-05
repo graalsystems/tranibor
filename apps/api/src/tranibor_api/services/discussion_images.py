@@ -162,6 +162,7 @@ def refused_without_vision(model: str) -> ApiError:
         NO_VISION_TITLE,
         f"the model of this discussion, {model}, does not read images: choose a model that does, or send the "
         "message without the image",
+        extra={"code": "model_without_vision"},
     )
 
 

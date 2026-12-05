@@ -5099,6 +5099,14 @@ stories:
     size: S
     depends_on: [S63-65, S63-78, S81-02, S81-03]
     notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-85
+    title: "feat(plugin): Ask reads the web pages its searches return (tools.web: [search, fetch], eval cases, installed-agent test)"
+    stream: S63
+    sprint: 9
+    priority: 2
+    size: S
+    depends_on: [S63-73]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); S63-81 of the same name was already the later hand-over story, so this one is S63-85."
   - id: S63-86
     title: "fix(api): the house assistant is installed even where the operator sets an offline plugin directory"
     stream: S63
@@ -5131,6 +5139,38 @@ stories:
     size: M
     depends_on: [S63-69, S63-70, S63-91]
     notes: "ADR 0237 extended to images: PNG, JPEG, WebP, GIF (first frame) checked by their first bytes, at most 10 MiB, decoded and re-encoded without metadata (EXIF stripped), at most 2048 px a side, a decompression bomb (over 40 Mpx) refused before decoding; they count in the 20-file cap and are never indexed. A turn whose message attaches images sends them as OpenAI-compatible image_url parts when the catalogue says the conversation's model has supports_vision; otherwise the turn is refused before it starts (422, title `Model does not read images`), worded by the console. The system message says an image is data. Web: paste or drop an image into the composer, thumbnail chips, thumbnails in the person's message, click to enlarge."
+  - id: S63-96
+    title: "fix(web,cli): the Ask follow-ups found in review, screens and terminal"
+    stream: S63
+    sprint: 8
+    priority: 2
+    size: S
+    depends_on: [S63-54, S63-56, S63-64, S63-70, S63-95]
+    notes: "Non-blocking defects found by adversarial reviews of merged Ask stories: one decision bar per waiting request, the discussions-about list refreshed after a turn, a fixed refusal sentence, the server's proposal phrases and restricted mark said through the catalogue (server side: S63-95), the CLI queueing files that went up before a failure; S63-54 back to partial for want of the live check."
+  - id: S63-95
+    title: "fix(api): the Ask follow-ups found in review, server side"
+    stream: S63
+    sprint: 9
+    priority: 1
+    size: M
+    depends_on: [S63-47, S63-57, S63-65, S63-78, S63-85, S63-86]
+    notes: "Retry/Edit cuts the old exchange only once the new turn is admitted; the conversation's jobs are filtered in SQL; a work-item focus accepts org:KEY; the server-built texts carry stable keys and params (additive); an ask installed from the image is upgraded from the image. Web side: S63-88."
+  - id: S63-97
+    title: "feat(api,web): step labels the person reads in her language"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S63-52, S63-53]
+    notes: "Found live on dev (finding #2696): a step's words ('Checked what is waiting for you', 'Searched the tickets') were English text written by the server, so a French person read English (ADR 0236 section 8, ADR 0241). The server now says each step as a catalogue key plus parameters (label_key, params: additive in the step event, the journal row and messages[].steps[], ADR 0168) and keeps label as the English fallback; the console says the key from en.ts or fr.ts, and falls back to label for an unknown key or an old journal row."
+  - id: S63-98
+    title: "fix(api): what is waiting for you counts truthfully, in this organisation, grouped"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S63-43]
+    notes: "Found live on dev: asked what waits, Ask announced 500 items and read 50. The door reader whats_waiting cut the newest 500 across every organisation, then filtered to the organisation, so the cap was the total and another organisation's items could push this one's out. The organisation and project are now part of each kind's query (before the cut), the total is exact or flagged total_is_lower_bound, and the answer carries a summary by project display name and kind with a few items of each group (additive, ADR 0168)."
   - id: S64-00
     title: "docs(adr): ADRs 0141 and 0142, the S64 plan, the backlog stories"
     stream: S64

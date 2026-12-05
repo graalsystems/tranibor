@@ -66,6 +66,7 @@ async def test_a_turn_streams_one_delta_per_chunk_the_model_sent(
         "reach": None,
         "decisions": [],
         "images": [],
+        "report": None,
     }
     assert usage is not None and usage["tool_calls"] == 0 and usage["cost_usd"] > 0, usage
     assert len(upstream.gateway.revoked) == 1 and upstream.gateway.keys == {}, "the turn's key ended"
@@ -105,6 +106,8 @@ async def test_a_streamed_turn_the_cap_refuses_is_409_before_the_stream(
     assert (await _say(client, conversation, "One")).status_code == 200
     refused = await client.post(f"{ME}/{conversation}/messages", json={"input": "Two", "stream": True})
     assert refused.status_code == 409 and "turn" in refused.text.lower()
+    # S63-47: the refusal names itself, so the console can say what to do in the person's language.
+    assert refused.json()["code"] == "turn_limit_reached"
 
 
 # ───────────────────────── max_turns, retention ─────────────────────────
@@ -124,6 +127,7 @@ async def test_the_turn_past_max_turns_is_refused_before_the_model(
     calls, keys = len(upstream.model.requests), len(await _key_rows())
     refused = await _say(client, conversation, "c")
     assert refused.status_code == 409, refused.text
+    assert refused.json()["code"] == "turn_limit_reached"
     assert len(upstream.model.requests) == calls and len(await _key_rows()) == keys, "no key, no call"
     assert (await _record(conversation)).turns == 2
 

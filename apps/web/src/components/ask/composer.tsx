@@ -54,6 +54,7 @@ export function Composer({
   onCancel,
   hint = true,
   sticky = false,
+  research,
   placeholder,
   tools,
   above,
@@ -64,7 +65,7 @@ export function Composer({
    * `options.images`: those of the files that are images (S63-93), shown with the message on its way. A promise
    * that resolves to false says the API refused the message before its turn started: the box gets it back.
    */
-  onSend: (text: string, options?: { files: string[]; images: string[] }) => void | Promise<boolean | void>;
+  onSend: (text: string, options?: { files: string[]; images: string[] }) => void | boolean | Promise<boolean | void>;
   /** Present: the box takes files (drop, paste, a button) for this discussion, and the ticket it may also copy them to. */
   files?: { conversation: string; ticket: TicketTarget | null };
   onStop?: () => void;
@@ -75,7 +76,9 @@ export function Composer({
   onCancel?: () => void;
   hint?: boolean;
   sticky?: boolean;
-  /** Replaces the usual placeholder. */
+  /** The Research switch (S63-78): when it is on, Send starts a research job with the text instead of a turn. */
+  research?: { on: boolean; onChange: (on: boolean) => void };
+  /** Replaces the usual placeholder (the home's box says what Ask can be asked). */
   placeholder?: string;
   /** Controls set in the box's bottom row, after the paperclip: the effort chip, a model chip. */
   tools?: ReactNode;
@@ -111,16 +114,17 @@ export function Composer({
     const value = text.trim();
     if (!value || busy || attached.waiting) return;
     setText("");
-    if (files) {
-      const given = attached.chips.filter((c) => c.state === "ready");
-      const answer = onSend(value, { files: attached.readyIds, images: attached.readyImageIds });
-      void attached.sent();
-      void Promise.resolve(answer).then((started) => {
-        if (started !== false) return;
-        setText((now) => now || value);
-        attached.restore(given);
-      });
-    } else onSend(value);
+    const given = files ? attached.chips.filter((c) => c.state === "ready") : [];
+    const outcome = files ? onSend(value, { files: attached.readyIds, images: attached.readyImageIds }) : onSend(value);
+    if (files) void attached.sent();
+    // A send that fails (false, or a rejection) gives the question back with its files: nobody retypes a long one.
+    if (outcome && typeof outcome === "object") {
+      const restore = () => {
+        setText((now) => (now ? now : value));
+        if (given.length > 0) attached.restore(given);
+      };
+      void outcome.then((ok) => (ok === false ? restore() : undefined), restore);
+    }
   }
 
   function dropped(list: FileList | File[] | null) {
@@ -134,7 +138,7 @@ export function Composer({
   }));
 
   const empty = !text.trim();
-  const send = attached.waiting ? t("ask.fileWait") : (sendLabel ?? t("ask.send"));
+  const send = attached.waiting ? t("ask.fileWait") : (sendLabel ?? (research?.on ? t("ask.research.send") : t("ask.send")));
   return (
     // Dropping is a pointer shortcut; the paperclip is the keyboard path.
     // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
@@ -182,7 +186,7 @@ export function Composer({
         <Textarea
           aria-label={t("ask.composerLabel")}
           aria-describedby={hint ? hintId : undefined}
-          placeholder={placeholder ?? t("ask.placeholder")}
+          placeholder={research?.on ? t("ask.research.placeholder") : (placeholder ?? t("ask.placeholder"))}
           value={text}
           ref={field}
           rows={1}
@@ -239,6 +243,22 @@ export function Composer({
                 </button>
               </Tip>
             </>
+          )}
+          {research && (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={research.on}
+              title={t("ask.research.switchHint")}
+              onClick={() => research.onChange(!research.on)}
+              data-testid="research-switch"
+              className={cn(
+                "h-8 rounded-pill border px-3 text-xs font-medium transition-colors pointer-coarse:h-10",
+                research.on ? "border-accent-line bg-accent-soft text-accent-strong" : "border-transparent text-ink-muted hover:bg-surface-muted hover:text-ink",
+              )}
+            >
+              {t("ask.research.switch")}
+            </button>
           )}
           {tools}
           {dragging && files && (

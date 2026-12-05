@@ -111,6 +111,11 @@ class AgentStep(Dto):
     id: str
     kind: StepKind
     label: str
+    #: The console's catalogue key that says `label` in the person's language, and what fills its
+    #: `{placeholders}` (S63-97). `label` stays, in English, for a client that does not know the key and for
+    #: journal rows written before the key existed (both fields absent there).
+    label_key: str | None = None
+    params: dict[str, str] | None = None
     url: str | None = None
     state: Literal["started", "done", "failed"] = "done"
     #: A step that could not read a source because the person has not connected her own account there
@@ -227,6 +232,11 @@ class ConversationSummary(Dto):
     scope_name: str | None = None
     #: Actions this conversation proposed that wait for the person's Confirm or Cancel.
     pending_proposals: int = 0
+    #: What the discussion started and follows (S63-65): work items it filed that wait for a person's decision
+    #: now, and that are not as the discussion last saw them. The person's own rights apply (an unreadable
+    #: item counts for nothing).
+    followed_waiting: int = 0
+    followed_changed: int = 0
     #: The slug of the organisation the conversation belongs to, and of the assistant's installation in it:
     #: with them a screen reaches the assistant's memory and the organisation's routes from any conversation.
     org: str | None = None
@@ -261,8 +271,19 @@ class ConversationUpdate(Dto):
     effort: Effort | None = None
 
 
+class ConversationReport(Dto):
+    """What a finished research left in the discussion (S63-78): the Summary and the numbered Sources the
+    run's agent wrote, and the link to the full report. The text is untrusted data (it may come from pages the
+    run read): a client shows it as data, with links only to safe addresses. Never the person's own words."""
+
+    summary: str
+    sources: list[AgentSource] = Field(default_factory=list)
+    link: str
+
+
 class ConversationMessage(Dto):
-    role: Literal["user", "assistant"]
+    #: `note`: a line the platform wrote (a work item the discussion started moved, S63-65), shown apart.
+    role: Literal["user", "assistant", "note"]
     content: str
     #: What the assistant did to answer, and the sources it numbered (S63-52): on an answer only.
     steps: list[AgentStep] = Field(default_factory=list)
@@ -275,6 +296,9 @@ class ConversationMessage(Dto):
     reach: AgentReach | None = None
     #: The requests this answer left a draft for (S63-64): the console shows each under the decision bar.
     decisions: list[AgentDecision] = Field(default_factory=list)
+    #: On the notice a finished task posted (S63-78): its report, read from the quoted message the transcript
+    #: itself leaves out. Null on every other message.
+    report: ConversationReport | None = None
     #: The discussion's images this message of the person attached (S63-93): ids of `GET …/files`, whose
     #: `…/files/{id}/content` serves the image.
     images: list[str] = Field(default_factory=list)

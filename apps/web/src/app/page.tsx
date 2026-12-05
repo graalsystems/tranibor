@@ -16,6 +16,7 @@ import {
   StateBadge,
 } from "@/components/ui";
 import { OrgPageHeader } from "@/components/org-page-header";
+import { AskHome } from "@/components/ask/ask-home";
 import { Activity, FolderKanban, Wallet } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { HUE_CLASSES, hueOf } from "@/lib/workflow-hue";
@@ -23,7 +24,7 @@ import { acceptanceRate } from "@/lib/neutral-names";
 import { useMessages } from "@/lib/i18n";
 
 export default function ProjectsPage() {
-  const { org } = useSession();
+  const { org, me } = useSession();
   const { t } = useMessages();
   const { data, isLoading, error } = useQuery({
     queryKey: ["projects", org],
@@ -38,6 +39,7 @@ export default function ProjectsPage() {
 
   return (
     <div className="space-y-12">
+      {me && <AskHome me={me} org={org} />}
       <OrgPageHeader
         title={t("shell.home.title")}
         eyebrow={t("shell.home.eyebrow", { org })}

@@ -10,6 +10,7 @@ import { ProposalCard, ProposalReceipt } from "@/components/ask/proposal-card";
 import { Card, ReadState } from "@/components/ui";
 import { assistantsApi } from "@/lib/assistants-api";
 import { useMessages } from "@/lib/i18n";
+import { isResearchProposal } from "@/lib/research";
 
 /**
  * A conversation: the discussion (`AskThread`), the changes waiting for the person's decision
@@ -28,8 +29,9 @@ export function ConversationView({ id, assistant }: { id: string; assistant?: st
   const org = conversation.data?.org ?? hintOrg;
   const slug = conversation.data?.assistant ?? hintSlug;
   const known = (mine.data?.items ?? []).find((a) => a.org === org && a.slug === slug);
-  const waiting = (actions.data?.items ?? []).filter((a) => a.status === "proposed");
-  const done = (actions.data?.items ?? []).filter((a) => a.status === "executed" && a.receipt);
+  // Research proposals are offered by AskThread itself (the side panel shows them too).
+  const waiting = (actions.data?.items ?? []).filter((a) => a.status === "proposed" && !isResearchProposal(a));
+  const done = (actions.data?.items ?? []).filter((a) => a.status === "executed" && a.receipt && !isResearchProposal(a));
   return (
     // The discussion fills the column Ask's layout gives it, so its box sits at the bottom of the window even when
     // the discussion is one exchange long (S63-91).

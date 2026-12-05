@@ -278,6 +278,7 @@ async def test_a_model_that_does_not_read_images_is_refused_before_the_turn(
         assert refused.status_code == 422, refused.text
         problem = refused.json()
         assert problem["title"] == "Model does not read images"
+        assert problem["code"] == "model_without_vision", "the console words it from the code (S63-47)"
         assert f"{model}, does not read images" in problem["detail"]
     assert upstream.model.requests == [], "no model was called, nothing was reserved"
     assert (await _record(conversation)).turns == 0
