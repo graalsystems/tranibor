@@ -304,7 +304,12 @@ async def offer(
     is 403."""
     if item.closed_at is not None:
         raise closed(item)
-    handing_over = item.responsible_user_id == principal.user_id and item.responsible_state == "accepted"
+    # A holder who no longer may hold the item counts as nobody (§3): they cannot hand it over.
+    handing_over = (
+        item.responsible_user_id == principal.user_id
+        and item.responsible_state == "accepted"
+        and await why_not_hold(session, project, item, principal.user_id) is None
+    )
     if not handing_over and not _is_admin(principal, org_slug, project):
         raise forbidden("a work item is handed over by its holder, or assigned by a project owner")
     if not reason.strip():

@@ -492,6 +492,130 @@ async def test_a_sign_in_that_drops_the_role_releases_what_they_held(
     assert (entry["reason"], entry["via"], entry["by"]) == ("membership_removed", "system", None)
 
 
+async def test_a_sign_in_that_lowers_the_role_releases_what_they_held(
+    client: AsyncClient, admin: str, project: dict[str, Any]
+) -> None:
+    """The provider lowers contributor to viewer: `item:control` goes and the item is released (§6)."""
+    from tranibor_api.config import Settings
+    from tranibor_api.db.models import User
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.routers.auth import _map_groups_to_roles
+
+    await _team(client)
+    item = await _born(client, project)
+    await as_user(client, ADA)
+    await _gesture(client, item, CLAIM)
+    async with session_scope(orgs="*") as session:
+        user = (await session.execute(select(User).where(User.email == ADA))).scalar_one()
+        await _map_groups_to_roles(session, user, ["tranibor:northwind:viewers"], Settings())
+    await as_user(client, ADMIN)
+    assert await _holder(client, item) is None
+    entry = (await _history(client, item))[-1]
+    assert (entry["gesture"], entry["reason"], entry["via"]) == ("release", "role_lowered", "system")
+
+
+async def _set_role(email: str, role: str) -> None:
+    """A role lowered behind the API's back (no release): what a stale holder looks like."""
+    from tranibor_api.db.models import Membership
+    from tranibor_api.db.session import session_scope
+
+    user = await _user_id(email)
+    async with session_scope(orgs="*") as session:
+        for row in (await session.execute(select(Membership).where(Membership.user_id == user))).scalars():
+            row.role = role
+
+
+async def test_a_holder_who_lost_item_control_cannot_hand_the_item_over(
+    client: AsyncClient, admin: str, project: dict[str, Any]
+) -> None:
+    await _team(client)
+    item = await _born(client, project)
+    await as_user(client, ADA)
+    await _gesture(client, item, CLAIM)
+    await _set_role(ADA, "viewer")  # still `accepted`: nothing released it
+    handed = await _gesture(client, item, OFFER, {"to": GRACE, "reason": "over to you"})
+    assert handed.status_code == 403, handed.text
+    assert (await _holder(client, item) or {})["email"] == ADA
+    assert await _audit(client, "workitem.responsible.handover") == []
+    assert (await _gesture(client, item, RELEASE)).status_code == 200, "letting go stays allowed"
+
+
+async def test_a_tracker_key_shared_by_two_projects_is_ambiguous(
+    client: AsyncClient, admin: str, project: dict[str, Any]
+) -> None:
+    from .agent_scopes_kit import make_project
+
+    await _team(client)
+    first = await _born(client, project)
+    other = await make_project(client, "second")
+    second = await _born(client, other, "Same key elsewhere")
+    key = (await client.get(f"/api/v1/work-items/{first}")).json()["tracker_key"]
+    from tranibor_api.db.models import WorkItem
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:  # keys are unique per project: two projects may repeat one
+        row = await session.get(WorkItem, second)
+        assert row is not None
+        row.tracker_key = key
+    await as_user(client, ADA)
+    answer = await _gesture(client, key, CLAIM)
+    assert answer.status_code == 409 and answer.json()["code"] == "ambiguous_key", answer.text
+    assert set(answer.json()["projects"]) == {project["slug"], "second"}
+    assert await _holder(client, first) is None
+    assert (await _gesture(client, first, CLAIM)).status_code == 200, "the id still names one item"
+
+
+async def _why_not(email: str, project: dict[str, Any], item: str) -> str | None:
+    from tranibor_api.db.models import Project, WorkItem
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.responsibility import why_not_hold
+
+    async with session_scope(orgs="*") as session:
+        row, space = await session.get(WorkItem, item), await session.get(Project, project["id"])
+        assert row is not None and space is not None
+        return await why_not_hold(session, space, row, await _user_id(email) if "@" in email else email)
+
+
+async def test_cannot_hold_names_each_condition(
+    client: AsyncClient, admin: str, project: dict[str, Any]
+) -> None:
+    from tranibor_api.db.models import Membership, Organization, Project, User
+    from tranibor_api.db.session import session_scope
+
+    await _team(client)
+    item = await _born(client, project)
+    async with session_scope(orgs="*") as session:
+        org = (
+            await session.execute(select(Organization).where(Organization.slug == "northwind"))
+        ).scalar_one()
+        machine = User(email="bot@northwind.dev", display_name="bot", is_service=True)
+        outsider = User(email="out@elsewhere.test", display_name="out")
+        session.add_all([machine, outsider])
+        await session.flush()
+        session.add(Membership(org_id=org.id, user_id=machine.id, role="contributor"))
+        machine_id, outsider_id = machine.id, outsider.id
+    assert await _why_not(machine_id, project, item) == "not_a_person"
+    assert await _why_not("00000000-0000-0000-0000-000000000000", project, item) == "not_a_person"
+    assert await _why_not(outsider_id, project, item) == "not_a_member"
+    assert await _why_not(VIEW, project, item) == "no_item_control"
+    assert await _why_not(ADA, project, item) is None
+
+    # A personal space: its owner and nobody else.
+    ada = await _user_id(ADA)
+    async with session_scope(orgs="*") as session:
+        row = await session.get(Project, project["id"])
+        assert row is not None
+        row.kind, row.owner_user_id = "personal", ada
+    assert await _why_not(GRACE, project, item) == "not_the_owner"
+    assert await _why_not(ADA, project, item) is None
+    await as_user(client, GRACE)
+    refused = await _gesture(client, item, CLAIM)
+    assert refused.status_code == 422 and refused.json()["errors"][0]["condition"] == "not_the_owner"
+    await as_user(client, ADMIN)
+    handed = await _gesture(client, item, OFFER, {"to": GRACE, "reason": "yours"})
+    assert handed.status_code == 422 and handed.json()["errors"][0]["condition"] == "personal_space"
+
+
 # ───────────── the race, on a REAL PostgreSQL: no holder who is not a member ─────────────
 
 
@@ -605,3 +729,34 @@ async def test_a_hand_over_racing_a_membership_removal_leaves_no_holder_who_is_n
             await responsibility.offer(session, owner, project, "a", item, to=ids["member"], reason="late")
         assert (refused.value.status_code, refused.value.extra["code"]) == (422, "cannot_hold")
     assert await _holder_of(ids["item"]) is None
+
+
+async def test_removing_a_project_membership_releases_only_that_projects_items(
+    client: AsyncClient, admin: str, project: dict[str, Any]
+) -> None:
+    """A project role is Ada's only source of `item:control` (organisation role: viewer): removing it
+    releases what she holds there. The release is scoped to that project: an item she holds in another
+    one where she may not hold it (a stale holder, set behind the API's back) is not this removal's."""
+    from tranibor_api.db.models import WorkItem
+    from tranibor_api.db.session import session_scope
+    from tranibor_core import utcnow
+
+    from .agent_scopes_kit import make_project
+
+    other = await make_project(client, "second")
+    await add_member(client, ADA, "viewer")
+    await add_member(client, ADA, "contributor", project["slug"])
+    here, there = await _born(client, project, "here"), await _born(client, other, "there")
+    await as_user(client, ADA)
+    assert (await _gesture(client, here, CLAIM)).status_code == 200
+    ada = await _user_id(ADA)
+    async with session_scope(orgs="*") as session:
+        row = await session.get(WorkItem, there)
+        assert row is not None
+        row.responsible_user_id, row.responsible_state = ada, "accepted"
+        row.responsible_source, row.responsible_since = "claim", utcnow()
+    await as_user(client, ADMIN)
+    gone = await client.delete(f"{ORG}/members/{ada}", params={"project": project["slug"]})
+    assert gone.status_code == 204, gone.text
+    assert await _holder(client, here) is None
+    assert (await _holder(client, there) or {})["email"] == ADA, "another project's item is not released"

@@ -10,9 +10,9 @@ from sqlalchemy import select
 
 from ..db.models import Organization, Project, User, WorkItem, WorkItemResponsibility
 from ..deps import Db, Me, Pagination
-from ..errors import forbidden, not_found
+from ..errors import conflict, forbidden, not_found
 from ..keyset import keyset_page
-from ..knowledge.marked import require_readable
+from ..knowledge.marked import readable, require_readable
 from ..rbac import Permission
 from ..schemas import WorkItemDto
 from ..schemas.responsibility import (
@@ -32,9 +32,37 @@ async def _load(session: Db, item_id: str, principal: Me) -> tuple[WorkItem, Pro
     exist for them (ADR 0114), and reading the project is the least a gesture asks."""
     item = await session.get(WorkItem, item_id)
     if item is None:
-        item = (
-            await session.execute(select(WorkItem).where(WorkItem.tracker_key == item_id).limit(1))
-        ).scalar_one_or_none()
+        # A tracker key is unique per project only: it names an item when exactly one the caller reads
+        # carries it, and a gesture never picks between two projects' `#12` (409 `ambiguous_key`).
+        rows = (
+            (
+                await session.execute(
+                    select(WorkItem, Project, Organization.slug)
+                    .join(Project, Project.id == WorkItem.project_id)
+                    .join(Organization, Organization.id == Project.org_id)
+                    .where(WorkItem.tracker_key == item_id)
+                    .order_by(Project.slug)
+                )
+            )
+            .tuples()
+            .all()
+        )
+        found = [
+            (row, row_project, org_slug)
+            for row, row_project, org_slug in rows
+            if principal.can(Permission.PROJECT_READ, org_slug, row_project.slug)
+            and await readable(session, principal, row, row_project.org_id)
+        ]
+        if len(found) > 1:
+            slugs = ", ".join(row_project.slug for _, row_project, _ in found)
+            raise conflict(
+                f"`{item_id}` names a work item in several projects ({slugs}): use the work item's id",
+                extra={
+                    "code": "ambiguous_key",
+                    "projects": [row_project.slug for _, row_project, _ in found],
+                },
+            )
+        item = found[0][0] if found else None
     if item is None:
         raise not_found("Work item", item_id)
     project = await session.get(Project, item.project_id)

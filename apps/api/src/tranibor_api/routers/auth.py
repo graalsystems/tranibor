@@ -69,7 +69,7 @@ from ..security import generate_api_token, read_session, sign_session
 from ..services.api_tokens import api_token_dto, linked_projects
 from ..services.avatars import avatar_url
 from ..services.identity_relink import normalised_issuer, relink_candidates
-from ..services.responsibility import MEMBERSHIP_REMOVED, release_after_membership
+from ..services.responsibility import MEMBERSHIP_REMOVED, ROLE_LOWERED, release_after_membership
 from ..tenant_host import TenantDoor, tenant_door
 from ..tenant_sign_in import OidcProvider, SignInHint, TenantSignIn, email_domain, resolve
 
@@ -764,6 +764,9 @@ async def _map_groups_to_roles(
         elif ecraser and existing.role != roles[org.slug]:
             # The role follows the provider, the provenance does not: a manual row stays manual.
             existing.role = str(roles[org.slug])
+            # A role that changed may take `item:control` away: what the person held where they no longer
+            # may hold it is released in the same transaction (ADR 0247 §6).
+            await release_after_membership(session, None, org.id, user.id, reason=ROLE_LOWERED)
     if ecraser:
         await _revoke_unmapped_memberships(session, user, set(roles), only_org=only_org)
 
