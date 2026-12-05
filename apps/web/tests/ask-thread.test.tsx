@@ -560,6 +560,32 @@ describe("a draft left in the discussion (S63-64)", () => {
     pending.mockRestore();
   });
 
+  it("sends the Prepare message in the person's language (French)", async () => {
+    window.localStorage.setItem(LOCALE_KEY, "fr");
+    const pending = vi.spyOn(api, "myPending").mockResolvedValue({
+      items: [
+        {
+          kind: "human_step",
+          id: "r1",
+          what: "Ship 1.2?",
+          where: { work_item_id: "w1", work_item_key: "REC-12" },
+          since: "2026-11-10T08:00:00Z",
+          decision: { method: "POST", path: "/work-items/w1/decisions", url: "/tickets/REC-12" },
+        },
+      ],
+    } as never);
+    mocks.streamTurn.mockResolvedValue(undefined);
+    try {
+      wrap(<AskThread id="c1" conversation={said as never} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Préparer ma réponse" })); // lang: fr-ok
+      await waitFor(() => expect(mocks.streamTurn).toHaveBeenCalledTimes(1));
+      expect(mocks.streamTurn).toHaveBeenCalledWith("c1", "Prépare ma réponse pour REC-12", expect.anything(), expect.anything(), expect.anything()); // lang: fr-ok
+    } finally {
+      window.localStorage.removeItem(LOCALE_KEY);
+      pending.mockRestore();
+    }
+  });
+
   it("offers nothing when no request waits for the person", async () => {
     const pending = vi.spyOn(api, "myPending").mockResolvedValue({ items: [] } as never);
     wrap(<AskThread id="c1" conversation={said as never} />);

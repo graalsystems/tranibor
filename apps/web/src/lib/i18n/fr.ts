@@ -260,6 +260,7 @@ export const fr: Messages = {
   "ask.alsoAddNote": "Une copie va au ticket, où son workflow la lit.", // lang: fr-ok
   "ask.ticketAdded": "{n} ajouté(s) à {ticket}.", // lang: fr-ok
   "ask.ticketSkipped": "{name} : non ajouté à {ticket}, son workflow n'accepte pas ce type de fichier.", // lang: fr-ok
+  "ask.prepareMessage": "Prépare ma réponse pour {key}", // lang: fr-ok
   "ask.ticketRefused": "Rien n'a été ajouté à {ticket} : le ticket n'a pas accepté les fichiers. Ils restent dans cette discussion.", // lang: fr-ok
   "next.dead.title": "Arrêté par une erreur", // lang: fr-ok
   "next.dead.detail": "Il ne bougera plus tant qu'il n'est pas relancé.", // lang: fr-ok
