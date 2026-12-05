@@ -89,6 +89,8 @@ NOT_CALLED_BY_A_CLIENT: dict[str, str] = {
     "written against S47-14; the console declares and removes linked accounts",
     "/users/{user_id}/avatar": "a person's photo (ADR 0162), read by the browser as an <img> source from the "
     "`avatar_url` the API answers; no client builds its path",
+    "/orgs/{org}/mcp-catalogue/{entry_id}/icon": "a catalogue entry's logo (ADR 0065), read by the browser "
+    "as an <img> source from the `icon_url` the catalogue answers, never through a client function",
     "/saml/{org}/metadata": "the service provider's metadata, read by the identity provider's administrator "
     "(ADR 0170, D5); no client builds its path",
     "/saml/{org}/login": "the sign-in page redirects the browser there (`auth/login` answers its path, "

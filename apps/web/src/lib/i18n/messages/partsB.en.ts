@@ -118,6 +118,8 @@ export const partsB = {
   "partsB.memberProfile.removeQuestion": "Remove {email} from {org}? Their organisation role goes; their project roles stay until they are removed on each project.",
   "partsB.memberProfile.removeSelfQuestion": "Remove yourself from {org}? You lose your organisation role at once.",
   "partsB.markdownView.source": "Source {n}",
+  "partsB.markdownView.copyCode": "Copy code",
+  "partsB.markdownView.codeCopied": "Copied",
   "partsB.modelCatalogue.noHardBudget":
     "Budgets are enforced by Tranibor only: this gateway cannot cap a key.",
   "partsB.modelCatalogue.never": "never",

@@ -34,6 +34,7 @@ entries:
   stars: 65792
   stars_as_of: '2026-12-02'
   hosting: null
+  icon: context7.png
 - id: github
   title: GitHub
   description: Repositories, issues, pull requests, Actions runs and code search on GitHub, through GitHub's hosted
@@ -59,6 +60,7 @@ entries:
   stars: 34918
   stars_as_of: '2026-12-02'
   hosting: null
+  icon: github.png
 - id: apify
   title: Apify
   description: Run thousands of Apify Actors to scrape and extract data, through Apify's hosted server. An Apify
@@ -84,6 +86,7 @@ entries:
   stars: 18923
   stars_as_of: '2026-12-02'
   hosting: null
+  icon: apify.svg
 - id: exa
   title: Exa
   description: Neural web search and page contents with Exa, through the hosted server.
@@ -107,6 +110,7 @@ entries:
   stars: 5291
   stars_as_of: '2026-12-02'
   hosting: null
+  icon: exa.svg
 - id: cloudflare-docs
   title: Cloudflare Docs
   description: Search Cloudflare's developer documentation. No authentication.
@@ -131,6 +135,7 @@ entries:
   stars: 4508
   stars_as_of: '2026-12-02'
   hosting: null
+  icon: cloudflare-docs.png
 - id: grafana
   title: Grafana
   description: Dashboards, datasources, Prometheus and Loki queries, alerts and incidents in Grafana. Runs as a
@@ -155,6 +160,7 @@ entries:
   stars: 3724
   stars_as_of: '2026-12-02'
   hosting: null
+  icon: grafana.png
 - id: supabase
   title: Supabase
   description: Manage Supabase projects, databases, migrations, edge functions and logs. A personal access token
@@ -180,6 +186,7 @@ entries:
   stars: 3032
   stars_as_of: '2026-12-02'
   hosting: null
+  icon: supabase.png
 - id: stripe
   title: Stripe
   description: Customers, payments, subscriptions and Stripe documentation. A restricted API key works as bearer.
@@ -204,6 +211,7 @@ entries:
   stars: 2108
   stars_as_of: '2026-12-02'
   hosting: null
+  icon: stripe.png
 - id: microsoft-learn
   title: Microsoft Learn
   description: Search and fetch Microsoft Learn documentation and code samples. No authentication.
@@ -228,6 +236,7 @@ entries:
   stars: 2029
   stars_as_of: '2026-12-02'
   hosting: null
+  icon: microsoft-learn.png
 - id: atlassian
   title: Atlassian Rovo
   description: Jira and Confluence through Atlassian's hosted Rovo MCP server, with a service account API key (Compass
@@ -253,6 +262,7 @@ entries:
   stars: 1204
   stars_as_of: '2026-12-02'
   hosting: null
+  icon: atlassian.png
 - id: neon
   title: Neon
   description: Manage Neon Postgres projects, branches and run SQL, including safe migrations on a temporary branch.
@@ -277,6 +287,7 @@ entries:
   stars: 667
   stars_as_of: '2026-12-02'
   hosting: null
+  icon: neon.svg
 - id: mapbox
   title: Mapbox
   description: Geocoding, directions, isochrones and map matching with Mapbox, through the hosted server.
@@ -301,6 +312,7 @@ entries:
   stars: 377
   stars_as_of: '2026-12-02'
   hosting: null
+  icon: mapbox.png
 - id: postman
   title: Postman
   description: Collections, environments and API specifications in Postman workspaces. A Postman API key works as
@@ -325,6 +337,7 @@ entries:
   stars: 336
   stars_as_of: '2026-12-02'
   hosting: null
+  icon: postman.png
 - id: hugging-face
   title: Hugging Face
   description: Search models, datasets, Spaces and papers on the Hugging Face Hub. A Hugging Face token works as
@@ -350,6 +363,7 @@ entries:
   stars: 326
   stars_as_of: '2026-12-02'
   hosting: null
+  icon: hugging-face.png
 - id: opik
   title: Opik
   description: Prompts, traces and experiments of LLM applications in Opik.
@@ -374,6 +388,7 @@ entries:
   stars: 227
   stars_as_of: '2026-12-02'
   hosting: null
+  icon: opik.svg
 - id: serpapi
   title: SerpApi
   description: Search engine results from Google, Bing and others through SerpApi's hosted server.
@@ -397,6 +412,7 @@ entries:
   stars: 190
   stars_as_of: '2026-12-02'
   hosting: null
+  icon: serpapi.png
 - id: paypal
   title: PayPal
   description: Invoices, orders and transactions on PayPal.
@@ -421,6 +437,7 @@ entries:
   stars: 13
   stars_as_of: '2026-12-02'
   hosting: null
+  icon: paypal.png
 - id: astro-docs
   title: Astro Docs
   description: Search the Astro web framework's documentation. No authentication.
@@ -445,6 +462,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: astro-docs.svg
 - id: autodesk-help
   title: Autodesk Product Help
   description: Official Autodesk documentation for more than 110 products. No key required.
@@ -469,6 +487,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: autodesk-help.png
 - id: aws-knowledge
   title: AWS Knowledge
   description: AWS documentation, blog posts, architecture guidance and regional availability, through the hosted
@@ -494,6 +513,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: aws-knowledge.png
 - id: claude-docs
   title: Claude Platform Docs
   description: Search and read the Claude Platform documentation and API reference. No authentication.
@@ -518,6 +538,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: claude-docs.svg
 - id: clerk
   title: Clerk
   description: Clerk SDK snippets and implementation guides, through Clerk's hosted server. No authentication.
@@ -542,6 +563,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: clerk.svg
 - id: deepwiki
   title: DeepWiki
   description: Generated documentation and question answering over public GitHub repositories. No authentication.
@@ -566,6 +588,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: deepwiki.png
 - id: jina
   title: Jina AI
   description: Read web pages, search the web and rerank, through Jina's hosted server.
@@ -590,6 +613,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: jina.png
 - id: linear
   title: Linear
   description: Issues, projects and cycles in Linear. A Linear API key works as bearer.
@@ -614,6 +638,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: linear.svg
 - id: mariadb-docs
   title: MariaDB Docs
   description: Search and read the MariaDB documentation and release notes. No authentication.
@@ -638,6 +663,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: mariadb-docs.png
 - id: openzeppelin-solidity
   title: OpenZeppelin Solidity Contracts
   description: Generate secure Solidity contracts from OpenZeppelin's audited library.
@@ -662,6 +688,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: openzeppelin-solidity.png
 - id: parallel-search
   title: Parallel Search
   description: Web search built for agents, by Parallel.
@@ -685,6 +712,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: parallel-search.svg
 - id: posthog
   title: PostHog
   description: Product analytics, feature flags, experiments and errors in PostHog, through the hosted server. A
@@ -710,6 +738,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: posthog.svg
 - id: qt-docs
   title: Qt Documentation
   description: Qt 5 and Qt 6 framework and tools documentation.
@@ -734,6 +763,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: qt-docs.png
 - id: socket
   title: Socket
   description: Dependency security scores and supply chain alerts for npm, PyPI and other packages, through Socket's
@@ -759,6 +789,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: socket.png
 - id: sonatype
   title: Sonatype Guide
   description: Component versions, vulnerabilities and Trust Score recommendations from Sonatype.
@@ -783,6 +814,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: sonatype.svg
 - id: teamwork
   title: Teamwork.com
   description: Client projects, tasks, time and people in Teamwork.com, through its hosted server.
@@ -806,6 +838,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: teamwork.svg
 - id: telnyx
   title: Telnyx
   description: Telnyx messaging, voice, numbers and AI assistants.
@@ -829,6 +862,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: telnyx.png
 - id: wolfram
   title: Wolfram
   description: Wolfram Language and Wolfram|Alpha computation over curated data.
@@ -853,6 +887,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: wolfram.png
 - id: notion
   title: Notion
   description: Search, read and write Notion pages and databases, through Notion's hosted server.
@@ -877,6 +912,7 @@ entries:
   stars: 4738
   stars_as_of: '2026-12-02'
   hosting: null
+  icon: notion.png
 - id: cloudflare-bindings
   title: Cloudflare Workers Bindings
   description: Build Workers with storage, AI and compute bindings (KV, R2, D1) on Cloudflare.
@@ -901,6 +937,7 @@ entries:
   stars: 4508
   stars_as_of: '2026-12-02'
   hosting: null
+  icon: cloudflare-bindings.png
 - id: cloudflare-observability
   title: Cloudflare Observability
   description: Debug Workers with logs and analytics from Cloudflare's hosted observability server.
@@ -925,6 +962,7 @@ entries:
   stars: 4508
   stars_as_of: '2026-12-02'
   hosting: null
+  icon: cloudflare-observability.png
 - id: cloudflare-radar
   title: Cloudflare Radar
   description: Internet traffic, attack and routing insights from Cloudflare Radar.
@@ -949,6 +987,7 @@ entries:
   stars: 4508
   stars_as_of: '2026-12-02'
   hosting: null
+  icon: cloudflare-radar.png
 - id: figma
   title: Figma
   description: Design context, components and variables from Figma files, through Figma's hosted server.
@@ -972,6 +1011,7 @@ entries:
   stars: 2254
   stars_as_of: '2026-12-02'
   hosting: null
+  icon: figma.png
 - id: sentry
   title: Sentry
   description: Issues, events, releases and traces in Sentry, through Sentry's hosted MCP server.
@@ -996,6 +1036,7 @@ entries:
   stars: 984
   stars_as_of: '2026-12-02'
   hosting: null
+  icon: sentry.png
 - id: zapier
   title: Zapier
   description: Run actions across thousands of apps through a Zapier MCP server.
@@ -1019,6 +1060,7 @@ entries:
   stars: 467
   stars_as_of: '2026-12-02'
   hosting: null
+  icon: zapier.png
 - id: monday
   title: monday.com
   description: Boards, items and updates in monday.com.
@@ -1042,6 +1084,7 @@ entries:
   stars: 442
   stars_as_of: '2026-12-02'
   hosting: null
+  icon: monday.png
 - id: ahrefs
   title: Ahrefs
   description: 'SEO data from Ahrefs: backlinks, keywords, rankings and competitors.'
@@ -1066,6 +1109,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: ahrefs.png
 - id: airtable
   title: Airtable
   description: Bases, tables and records in Airtable, through Airtable's hosted server.
@@ -1090,6 +1134,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: airtable.png
 - id: altmetric
   title: Altmetric
   description: Attention to research outputs across news, policy documents and social media.
@@ -1114,6 +1159,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: altmetric.svg
 - id: amplitude
   title: Amplitude
   description: Search and query Amplitude charts, dashboards, cohorts and events.
@@ -1137,6 +1183,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: amplitude.png
 - id: appsflyer
   title: AppsFlyer
   description: Mobile attribution and campaign performance data from AppsFlyer.
@@ -1160,6 +1207,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: appsflyer.svg
 - id: asana
   title: Asana
   description: Tasks, projects and goals in Asana, through Asana's hosted server.
@@ -1183,6 +1231,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: asana.png
 - id: attio
   title: Attio
   description: Records, lists, notes and tasks of an Attio CRM workspace, through Attio's hosted server.
@@ -1206,6 +1255,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: attio.png
 - id: axiom
   title: Axiom
   description: Axiom datasets and schemas, APL queries, and prompts for anomalies and monitoring.
@@ -1230,6 +1280,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: axiom.png
 - id: basecamp
   title: Basecamp
   description: Basecamp projects, to-dos, card tables, messages, docs, schedules and Campfire chats.
@@ -1254,6 +1305,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: basecamp.png
 - id: beehiiv
   title: beehiiv
   description: beehiiv newsletters, posts, subscribers and analytics.
@@ -1277,6 +1329,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: beehiiv.png
 - id: bitly
   title: Bitly
   description: Shorten links, create QR codes and track their performance in Bitly.
@@ -1300,6 +1353,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: bitly.png
 - id: box
   title: Box
   description: Search, read and manage files in Box, through Box's hosted server.
@@ -1324,6 +1378,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: box.png
 - id: buffer
   title: Buffer
   description: Plan, schedule and analyse social media posts in Buffer.
@@ -1347,6 +1402,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: buffer.png
 - id: buildkite
   title: Buildkite
   description: Pipelines, builds, jobs, logs and test results on Buildkite, through its hosted server.
@@ -1370,6 +1426,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: buildkite.png
 - id: calendly
   title: Calendly
   description: Calendly event types, scheduled events and invitees.
@@ -1393,6 +1450,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: calendly.png
 - id: canva
   title: Canva
   description: Create and edit Canva designs, through Canva's hosted server.
@@ -1416,6 +1474,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: canva.png
 - id: circleci
   title: CircleCI
   description: Build failures, logs, test results and pipeline status on CircleCI.
@@ -1439,6 +1498,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: circleci.png
 - id: clickup
   title: ClickUp
   description: Tasks, docs and time tracking in ClickUp, through ClickUp's hosted server.
@@ -1462,6 +1522,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: clickup.png
 - id: close
   title: Close
   description: Leads, contacts, opportunities and activities in Close CRM, through Close's hosted server.
@@ -1485,6 +1546,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: close.png
 - id: cloudinary
   title: Cloudinary
   description: Upload, transform, organise and search media assets in Cloudinary.
@@ -1509,6 +1571,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: cloudinary.png
 - id: cortex
   title: Cortex
   description: 'The Cortex internal developer portal: services, ownership, scorecards and initiatives.'
@@ -1532,6 +1595,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: cortex.png
 - id: devcycle
   title: DevCycle
   description: Feature flags, variations and targeting in DevCycle.
@@ -1555,6 +1619,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: devcycle.svg
 - id: digitalocean
   title: DigitalOcean
   description: Apps, Droplets, databases, networking and other DigitalOcean resources.
@@ -1578,6 +1643,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: digitalocean.svg
 - id: dropbox
   title: Dropbox
   description: Search and read files and folders in Dropbox.
@@ -1602,6 +1668,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: dropbox.png
 - id: egnyte
   title: Egnyte
   description: Search, read, upload and manage files in an Egnyte account.
@@ -1626,6 +1693,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: egnyte.png
 - id: elevenlabs
   title: ElevenLabs
   description: ElevenLabs voice agents, speech, music and sound effects.
@@ -1649,6 +1717,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: elevenlabs.png
 - id: fathom
   title: Fathom
   description: Fathom meeting recordings, transcripts and summaries.
@@ -1673,6 +1742,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: fathom.png
 - id: fireflies
   title: Fireflies.ai
   description: Search and analyse Fireflies meeting transcripts, summaries and soundbites.
@@ -1697,6 +1767,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: fireflies.png
 - id: frameio
   title: Frame.io
   description: Search and share assets for creative review in Frame.io.
@@ -1720,6 +1791,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: frameio.svg
 - id: gamma
   title: Gamma
   description: Generate presentations, documents and web pages with Gamma.
@@ -1744,6 +1816,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: gamma.png
 - id: gitlab
   title: GitLab
   description: Projects, merge requests, issues and pipelines on GitLab, through the MCP endpoint GitLab hosts itself.
@@ -1768,6 +1841,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: gitlab.png
 - id: gocardless
   title: GoCardless
   description: GoCardless payments, mandates, subscriptions, refunds and payouts.
@@ -1791,6 +1865,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: gocardless.svg
 - id: google-bigquery
   title: BigQuery
   description: Datasets, tables, schemas and SQL queries in Google BigQuery, through Google's hosted endpoint.
@@ -1816,6 +1891,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: google-bigquery.png
 - id: google-compute
   title: Compute Engine
   description: Instances, disks and networks on Google Compute Engine, through Google's hosted endpoint.
@@ -1839,6 +1915,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: google-compute.png
 - id: google-gke
   title: Google Kubernetes Engine
   description: Clusters and workloads on Google Kubernetes Engine, through Google's hosted endpoint.
@@ -1862,6 +1939,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: google-gke.png
 - id: google-maps
   title: Google Maps
   description: Places, routes and geocoding from Google Maps Platform, through Google's hosted endpoint.
@@ -1885,6 +1963,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: google-maps.png
 - id: granola
   title: Granola
   description: Granola meeting notes and transcripts.
@@ -1909,6 +1988,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: granola.png
 - id: honeycomb
   title: Honeycomb
   description: Query Honeycomb traces, events, metrics, SLOs, triggers and boards.
@@ -1932,6 +2012,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: honeycomb.png
 - id: hubspot
   title: HubSpot
   description: CRM contacts, companies, deals and tickets in HubSpot, through HubSpot's hosted server.
@@ -1955,6 +2036,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: hubspot.png
 - id: infobip
   title: Infobip
   description: Send SMS through Infobip's omnichannel platform.
@@ -1978,6 +2060,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: infobip.png
 - id: instatus
   title: Instatus
   description: Status pages, incidents, monitors and maintenance windows on Instatus.
@@ -2002,6 +2085,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: instatus.png
 - id: intercom
   title: Intercom
   description: Conversations, contacts and help-center articles in Intercom, through Intercom's hosted server.
@@ -2026,6 +2110,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: intercom.png
 - id: jam
   title: Jam
   description: Jam bug recordings (video, console, network requests, repro steps) as context for a coding agent.
@@ -2049,6 +2134,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: jam.png
 - id: jotform
   title: Jotform
   description: Jotform forms and their submissions.
@@ -2072,6 +2158,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: jotform.png
 - id: klaviyo
   title: Klaviyo
   description: Klaviyo profiles, lists, campaigns, flows and metrics.
@@ -2096,6 +2183,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: klaviyo.png
 - id: kong-konnect
   title: Kong Konnect
   description: Kong Konnect API gateways, routes, plugins and analytics.
@@ -2120,6 +2208,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: kong-konnect.png
 - id: make
   title: Make
   description: Build, run and debug Make automation scenarios, through Make's hosted server.
@@ -2143,6 +2232,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: make.png
 - id: mercado-pago
   title: Mercado Pago
   description: Mercado Pago payment integration documentation and tools.
@@ -2167,6 +2257,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: mercado-pago.png
 - id: miro
   title: Miro
   description: Read and create content on Miro boards, through Miro's hosted server.
@@ -2191,6 +2282,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: miro.png
 - id: morningstar
   title: Morningstar
   description: Morningstar investment research data on funds, stocks and ETFs.
@@ -2215,6 +2307,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: morningstar.png
 - id: new-relic
   title: New Relic
   description: New Relic metrics, logs, traces, entities and alerts, queried with NRQL.
@@ -2238,6 +2331,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: new-relic.png
 - id: nvidia-cuda-docs
   title: NVIDIA CUDA Docs
   description: Search NVIDIA CUDA documentation and code samples.
@@ -2262,6 +2356,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: nvidia-cuda-docs.png
 - id: openalex
   title: OpenAlex
   description: Search more than 250 million research works, citations, authors and institutions.
@@ -2286,6 +2381,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: openalex.svg
 - id: otter
   title: Otter.ai
   description: Otter.ai meeting transcripts and summaries.
@@ -2310,6 +2406,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: otter.png
 - id: paddle
   title: Paddle
   description: Paddle Billing products, prices, subscriptions, payments and revenue reports.
@@ -2334,6 +2431,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: paddle.png
 - id: pagerduty
   title: PagerDuty
   description: PagerDuty incidents, services, schedules, on-calls and escalation policies.
@@ -2357,6 +2455,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: pagerduty.png
 - id: pandadoc
   title: PandaDoc
   description: Create, send, sign and track PandaDoc documents.
@@ -2381,6 +2480,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: pandadoc.png
 - id: parallel-task
   title: Parallel Task
   description: Deep web research and enrichment tasks run by Parallel.
@@ -2405,6 +2505,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: parallel-task.svg
 - id: parsely
   title: Parse.ly
   description: 'Parse.ly content analytics: top content, referrers, campaigns and real-time data.'
@@ -2428,6 +2529,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: parsely.png
 - id: planetscale
   title: PlanetScale
   description: PlanetScale databases, branches, schema and query insights, through the hosted server.
@@ -2452,6 +2554,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: planetscale.png
 - id: port
   title: Port
   description: 'The Port internal developer portal: catalog entities, scorecards and self-service actions.'
@@ -2475,6 +2578,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: port.svg
 - id: prisma-postgres
   title: Prisma Postgres
   description: Create and manage Prisma Postgres databases, backups and connection strings.
@@ -2499,6 +2603,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: prisma-postgres.png
 - id: productboard
   title: Productboard
   description: Product feedback, features and roadmaps in Productboard, through its hosted server.
@@ -2523,6 +2628,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: productboard.png
 - id: railway
   title: Railway
   description: Projects, services, deployments, logs and variables on Railway.
@@ -2547,6 +2653,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: railway.png
 - id: ramp
   title: Ramp
   description: Ramp spend, transactions, reimbursements, bills and vendors.
@@ -2570,6 +2677,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: ramp.png
 - id: read-ai
   title: Read AI
   description: Read AI meeting reports, transcripts and action items.
@@ -2594,6 +2702,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: read-ai.png
 - id: render
   title: Render
   description: Services, deploys, logs, metrics and Postgres databases on Render, through its hosted server.
@@ -2618,6 +2727,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: render.svg
 - id: runway
   title: Runway
   description: Generate and edit video, images and audio with Runway.
@@ -2642,6 +2752,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: runway.png
 - id: sanity
   title: Sanity
   description: Content, schemas and GROQ queries in Sanity projects, through Sanity's hosted server.
@@ -2665,6 +2776,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: sanity.png
 - id: scite
   title: Scite
   description: 'Scientific literature with citation statements: search, evaluate trust and read full text.'
@@ -2689,6 +2801,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: null
 - id: searchapi
   title: SearchAPI
   description: Search engine results (Google, Bing, YouTube and more) through SearchAPI.
@@ -2712,6 +2825,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: searchapi.png
 - id: semgrep
   title: Semgrep
   description: Static analysis of code with Semgrep rules, through Semgrep's hosted MCP server.
@@ -2736,6 +2850,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: semgrep.png
 - id: sentinel
   title: Microsoft Sentinel
   description: Explore the security data of a Microsoft Sentinel data lake.
@@ -2759,6 +2874,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: sentinel.png
 - id: smartbear-swagger
   title: Swagger
   description: API definitions, portals and governance in SwaggerHub.
@@ -2782,6 +2898,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: smartbear-swagger.png
 - id: stack-overflow
   title: Stack Overflow
   description: Search and read Stack Overflow questions and answers.
@@ -2806,6 +2923,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: stack-overflow.png
 - id: statsig
   title: Statsig
   description: Statsig feature gates, experiments and analytics.
@@ -2830,6 +2948,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: statsig.png
 - id: stytch
   title: Stytch
   description: Stytch projects, authentication settings, redirect URLs and secrets.
@@ -2854,6 +2973,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: null
 - id: thoughtspot
   title: ThoughtSpot
   description: Ask ThoughtSpot questions in natural language and retrieve answers and liveboards.
@@ -2877,6 +2997,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: thoughtspot.svg
 - id: thousandeyes
   title: ThousandEyes
   description: 'ThousandEyes network intelligence: outages, anomalies, alerts, events and tests.'
@@ -2900,6 +3021,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: thousandeyes.png
 - id: tldv
   title: tl;dv
   description: tl;dv meeting recordings, transcripts and notes.
@@ -2924,6 +3046,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: tldv.png
 - id: todoist
   title: Todoist
   description: Tasks and projects in Todoist, through the hosted server.
@@ -2948,6 +3071,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: todoist.png
 - id: typeform
   title: Typeform
   description: Build and edit Typeform forms and analyse their responses.
@@ -2972,6 +3096,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: typeform.png
 - id: uptimerobot
   title: UptimeRobot
   description: UptimeRobot monitors, incidents and uptime statistics.
@@ -2995,6 +3120,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: uptimerobot.png
 - id: userpilot
   title: Userpilot
   description: Product analytics, user and company insights, surveys and NPS in Userpilot.
@@ -3018,6 +3144,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: userpilot.png
 - id: vercel
   title: Vercel
   description: Projects, deployments and logs on Vercel, and Vercel documentation, through the hosted server.
@@ -3042,6 +3169,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: vercel.png
 - id: visa-developer
   title: Visa Developer
   description: Search Visa Developer documentation and fetch the OpenAPI specifications of Visa product APIs.
@@ -3066,6 +3194,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: visa-developer.svg
 - id: webflow
   title: Webflow
   description: Sites, CMS collections and pages in Webflow, through Webflow's hosted server.
@@ -3090,6 +3219,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: webflow.png
 - id: wix
   title: Wix
   description: Build and manage Wix sites, stores and bookings.
@@ -3114,6 +3244,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: wix.png
 - id: workos
   title: WorkOS
   description: Organizations, users, SSO, Directory Sync and AuthKit in a WorkOS workspace.
@@ -3138,6 +3269,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: workos.png
 - id: zoom
   title: Zoom
   description: Zoom meetings, recordings and their transcripts.
@@ -3161,6 +3293,7 @@ entries:
   stars: null
   stars_as_of: null
   hosting: null
+  icon: zoom.png
 - id: chrome-devtools
   title: Chrome DevTools
   description: 'Drive and inspect a live Chrome browser: performance traces, network, console and DOM. Runs as a
@@ -3185,6 +3318,7 @@ entries:
   hosting:
     package: npm:chrome-devtools-mcp
     version: 1.15.0
+  icon: chrome-devtools.png
 - id: playwright
   title: Playwright
   description: Browser automation through accessibility snapshots rather than screenshots. Runs as a local process.
@@ -3208,6 +3342,7 @@ entries:
   hosting:
     package: npm:@playwright/mcp
     version: null
+  icon: playwright.png
 - id: google-cloud-toolbox
   title: MCP Toolbox for Databases
   description: Query BigQuery, Cloud SQL, AlloyDB, Spanner and other databases through declarative tools. Runs as
@@ -3232,6 +3367,7 @@ entries:
   hosting:
     package: oci:us-central1-docker.pkg.dev/database-toolbox/toolbox/toolbox:1.18.0
     version: null
+  icon: google-cloud-toolbox.png
 - id: brightdata
   title: Bright Data
   description: Web search, scraping and browser access through Bright Data's unblocking network.
@@ -3255,6 +3391,7 @@ entries:
   hosting:
     package: npm:@brightdata/mcp
     version: 4.12.0
+  icon: brightdata.png
 - id: perplexity
   title: Perplexity
   description: Web search, reasoning and research with Perplexity's Sonar API.
@@ -3278,6 +3415,7 @@ entries:
   hosting:
     package: npm:@perplexity-ai/mcp-server
     version: 0.7.0
+  icon: perplexity.png
 - id: tavily
   title: Tavily
   description: Web search, extraction and crawling built for agents.
@@ -3300,6 +3438,7 @@ entries:
   hosting:
     package: npm:tavily-mcp
     version: 0.2.15
+  icon: tavily.png
 - id: kubernetes
   title: Kubernetes
   description: Kubernetes and OpenShift resources, pods, logs and Helm releases, a native implementation without
@@ -3324,6 +3463,7 @@ entries:
   hosting:
     package: npm:kubernetes-mcp-server
     version: 0.1.0
+  icon: kubernetes.png
 - id: brave-search
   title: Brave Search
   description: Web, news, image, video and local search with Brave Search's API.
@@ -3346,6 +3486,7 @@ entries:
   hosting:
     package: npm:@brave/brave-search-mcp-server
     version: 2.2.0
+  icon: brave-search.png
 - id: qdrant
   title: Qdrant
   description: Store and retrieve semantic memories in a Qdrant vector database.
@@ -3369,6 +3510,7 @@ entries:
   hosting:
     package: pypi:mcp-server-qdrant
     version: null
+  icon: qdrant.png
 - id: terraform
   title: Terraform
   description: Terraform Registry providers, modules and policies, and HCP Terraform workspaces. Runs as a container
@@ -3393,6 +3535,7 @@ entries:
   hosting:
     package: oci:docker.io/hashicorp/terraform-mcp-server:1.4.1
     version: null
+  icon: terraform.png
 - id: jupyter
   title: Jupyter
   description: Read, edit and execute cells of Jupyter notebooks, locally or on a Jupyter server.
@@ -3416,6 +3559,7 @@ entries:
   hosting:
     package: pypi:jupyter-mcp-server
     version: null
+  icon: jupyter.png
 - id: mongodb
   title: MongoDB
   description: Query and manage MongoDB deployments and Atlas clusters.
@@ -3438,6 +3582,7 @@ entries:
   hosting:
     package: npm:mongodb-mcp-server
     version: 3.4.0
+  icon: mongodb.png
 - id: neo4j
   title: Neo4j
   description: Run Cypher queries and inspect the schema of a Neo4j graph database.
@@ -3460,6 +3605,7 @@ entries:
   hosting:
     package: pypi:mcp-neo4j-cypher
     version: 0.5.1
+  icon: neo4j.png
 - id: clickhouse
   title: ClickHouse
   description: Run read-only SQL against ClickHouse and browse its databases and tables.
@@ -3483,6 +3629,7 @@ entries:
   hosting:
     package: pypi:mcp-clickhouse
     version: 0.8.0
+  icon: clickhouse.png
 - id: elasticsearch
   title: Elasticsearch
   description: Search and inspect Elasticsearch indices with Query DSL and ES|QL.
@@ -3506,6 +3653,7 @@ entries:
   hosting:
     package: oci:docker.elastic.co/mcp/elasticsearch
     version: null
+  icon: elasticsearch.png
 - id: redis
   title: Redis
   description: Read and write Redis data structures, streams and search indexes.
@@ -3528,6 +3676,7 @@ entries:
   hosting:
     package: pypi:redis-mcp-server
     version: 0.5.1
+  icon: redis.png
 - id: dbt
   title: dbt
   description: dbt project metadata, lineage, model runs and the Semantic Layer, from dbt Labs. Runs as a local
@@ -3552,6 +3701,7 @@ entries:
   hosting:
     package: pypi:dbt-mcp
     version: null
+  icon: dbt.png
 - id: argocd
   title: Argo CD
   description: Applications, sync status and resources managed by Argo CD.
@@ -3575,6 +3725,7 @@ entries:
   hosting:
     package: npm:argocd-mcp
     version: null
+  icon: argocd.png
 - id: chroma
   title: Chroma
   description: Create collections and query documents in a Chroma vector database.
@@ -3598,6 +3749,7 @@ entries:
   hosting:
     package: pypi:chroma-mcp
     version: null
+  icon: chroma.png
 - id: resend
   title: Resend
   description: Send and manage email with Resend.
@@ -3620,6 +3772,7 @@ entries:
   hosting:
     package: npm:resend-mcp
     version: null
+  icon: resend.png
 - id: kagi
   title: Kagi
   description: Web search and summarisation with Kagi.
@@ -3642,6 +3795,7 @@ entries:
   hosting:
     package: pypi:kagimcp
     version: null
+  icon: kagi.png
 - id: motherduck
   title: MotherDuck and DuckDB
   description: Run SQL on DuckDB files and MotherDuck databases.
@@ -3665,6 +3819,7 @@ entries:
   hosting:
     package: pypi:mcp-server-motherduck
     version: 1.1.1
+  icon: motherduck.png
 - id: xero
   title: Xero
   description: Contacts, invoices, payments and reports in Xero accounting.
@@ -3687,6 +3842,7 @@ entries:
   hosting:
     package: npm:@xeroapi/xero-mcp-server
     version: null
+  icon: xero.png
 - id: victoriametrics
   title: VictoriaMetrics
   description: Query metrics, alerts and cardinality in VictoriaMetrics. Runs as a container the operator hosts.
@@ -3709,6 +3865,7 @@ entries:
   hosting:
     package: oci:ghcr.io/victoriametrics/mcp-victoriametrics:1.120.1
     version: null
+  icon: victoriametrics.png
 - id: milvus
   title: Milvus
   description: Search and manage collections in a Milvus vector database.
@@ -3732,6 +3889,7 @@ entries:
   hosting:
     package: pypi:mcp-server-milvus
     version: null
+  icon: milvus.svg
 - id: docker-hub
   title: Docker Hub
   description: Search and inspect images and repositories on Docker Hub.
@@ -3755,6 +3913,7 @@ entries:
   hosting:
     package: npm:@docker/hub-mcp
     version: null
+  icon: docker-hub.png
 - id: confluent
   title: Confluent
   description: Kafka topics, connectors, Flink SQL and schemas on Confluent Cloud.
@@ -3778,6 +3937,7 @@ entries:
   hosting:
     package: npm:@confluentinc/mcp-confluent
     version: null
+  icon: confluent.png
 - id: logfire
   title: Pydantic Logfire
   description: Query traces and logs and find exceptions in Pydantic Logfire.
@@ -3800,6 +3960,7 @@ entries:
   hosting:
     package: pypi:logfire-mcp
     version: null
+  icon: logfire.png
 - id: opensearch
   title: OpenSearch
   description: Search and inspect OpenSearch clusters, indices and cluster health.
@@ -3823,6 +3984,7 @@ entries:
   hosting:
     package: pypi:opensearch-mcp-server-py
     version: null
+  icon: opensearch.png
 - id: auth0
   title: Auth0
   description: Applications, APIs, actions and logs of an Auth0 tenant.
@@ -3846,6 +4008,7 @@ entries:
   hosting:
     package: npm:@auth0/auth0-mcp-server
     version: 0.1.0-beta.10
+  icon: auth0.png
 - id: twilio
   title: Twilio
   description: Send messages and calls and manage numbers through Twilio's APIs.
@@ -3868,6 +4031,7 @@ entries:
   hosting:
     package: npm:@twilio-alpha/mcp
     version: null
+  icon: twilio.png
 - id: square
   title: Square
   description: Payments, orders, customers and catalog on Square.
@@ -3891,6 +4055,7 @@ entries:
   hosting:
     package: npm:square-mcp-server
     version: null
+  icon: square.png
 - id: heroku
   title: Heroku
   description: Apps, dynos, add-ons and logs on the Heroku platform.
@@ -3913,6 +4078,7 @@ entries:
   hosting:
     package: npm:@heroku/mcp-server
     version: null
+  icon: heroku.png
 - id: pinecone
   title: Pinecone
   description: Search Pinecone documentation and manage indexes and records.
@@ -3936,6 +4102,7 @@ entries:
   hosting:
     package: npm:@pinecone-database/mcp
     version: null
+  icon: pinecone.png
 - id: mailgun
   title: Mailgun
   description: Send email and read delivery stats and logs with Mailgun.
@@ -3958,6 +4125,7 @@ entries:
   hosting:
     package: npm:@mailgun/mcp-server
     version: null
+  icon: mailgun.png
 - id: contentful
   title: Contentful
   description: Content types, entries and assets in Contentful.
@@ -3981,6 +4149,7 @@ entries:
   hosting:
     package: npm:@contentful/mcp-server
     version: null
+  icon: contentful.png
 - id: trivy
   title: Trivy
   description: Scan code, images and infrastructure definitions for vulnerabilities and misconfigurations with Trivy.
@@ -4003,6 +4172,7 @@ entries:
   hosting:
     package: oci:ghcr.io/aquasecurity/trivy-mcp
     version: null
+  icon: trivy.png
 - id: gitguardian
   title: GitGuardian
   description: Detect hard-coded secrets in code with GitGuardian.
@@ -4025,6 +4195,7 @@ entries:
   hosting:
     package: pypi:ggmcp
     version: null
+  icon: gitguardian.png
 - id: launchdarkly
   title: LaunchDarkly
   description: Feature flags, environments and experiments in LaunchDarkly.
@@ -4047,6 +4218,7 @@ entries:
   hosting:
     package: npm:@launchdarkly/mcp-server
     version: null
+  icon: launchdarkly.png
 - id: aws-cdk
   title: AWS CDK
   description: Guidance and patterns for building AWS infrastructure with the CDK, as a local server from the awslabs
@@ -4071,6 +4243,7 @@ entries:
   hosting:
     package: pypi:awslabs.cdk-mcp-server
     version: null
+  icon: aws-cdk.png
 - id: aws-cost-analysis
   title: AWS Cost Analysis
   description: Cost estimates and pricing analysis for AWS services, as a local server from the awslabs collection.
@@ -4094,6 +4267,7 @@ entries:
   hosting:
     package: pypi:awslabs.cost-analysis-mcp-server
     version: null
+  icon: aws-cost-analysis.png
 - id: aws-documentation
   title: AWS Documentation
   description: Search and read AWS documentation pages, as a local server from the awslabs collection.
@@ -4117,6 +4291,7 @@ entries:
   hosting:
     package: pypi:awslabs.aws-documentation-mcp-server
     version: null
+  icon: aws-documentation.png
 - id: aws-terraform
   title: AWS Terraform
   description: Terraform best practices and provider documentation for AWS, as a local server from the awslabs collection.
@@ -4140,6 +4315,7 @@ entries:
   hosting:
     package: pypi:awslabs.terraform-mcp-server
     version: null
+  icon: aws-terraform.png
 - id: azure
   title: Azure
   description: Azure resources, storage, databases, monitoring and more, from Microsoft's Azure MCP server. Runs
@@ -4163,6 +4339,7 @@ entries:
   hosting:
     package: npm:@azure/mcp
     version: 3.0.0-beta.48
+  icon: azure.png
 - id: firebase
   title: Firebase
   description: Firebase projects, Firestore, Auth, Cloud Functions and Hosting, as part of the Firebase CLI. Runs
@@ -4187,6 +4364,7 @@ entries:
   hosting:
     package: npm:firebase-tools
     version: null
+  icon: firebase.png
 - id: markitdown
   title: MarkItDown
   description: Convert PDF, Office and other documents to Markdown. Runs as a local process.
@@ -4210,6 +4388,7 @@ entries:
   hosting:
     package: pypi:markitdown-mcp
     version: null
+  icon: markitdown.png
 - id: n8n
   title: n8n
   description: Documentation and node data for n8n, so an agent can build workflows, and optionally manage an n8n
@@ -4234,6 +4413,7 @@ entries:
   hosting:
     package: npm:n8n-mcp
     version: null
+  icon: null
 - id: figma-context
   title: Figma Context
   description: Simplified Figma layout data for code generation, a widely used community server.
@@ -4257,6 +4437,7 @@ entries:
   hosting:
     package: npm:figma-developer-mcp
     version: null
+  icon: null
 - id: mcp-atlassian
   title: Atlassian (community)
   description: Jira and Confluence over their REST APIs with an API token, a widely used community server. Runs
@@ -4281,6 +4462,7 @@ entries:
   hosting:
     package: pypi:mcp-atlassian
     version: null
+  icon: null
 - id: obsidian
   title: Obsidian
   description: Read and search an Obsidian vault through its Local REST API plugin.
@@ -4304,6 +4486,7 @@ entries:
   hosting:
     package: pypi:mcp-obsidian
     version: null
+  icon: null
 - id: google-workspace
   title: Google Workspace
   description: Gmail, Drive, Docs, Sheets, Calendar and more over Google's APIs, a widely used community server.
@@ -4328,6 +4511,7 @@ entries:
   hosting:
     package: pypi:workspace-mcp
     version: null
+  icon: null
 - id: postgres
   title: Postgres
   description: Index tuning, query plans, health checks and read-only SQL for Postgres.
@@ -4350,6 +4534,7 @@ entries:
   hosting:
     package: pypi:postgres-mcp
     version: null
+  icon: postgres.png
 - id: arxiv
   title: arXiv
   description: Search and read papers on arXiv, a community server.
@@ -4373,6 +4558,7 @@ entries:
   hosting:
     package: pypi:arxiv-mcp-server
     version: null
+  icon: arxiv.png
 - id: slack
   title: Slack
   description: Read channels and threads and post messages in Slack, a widely used community server.
@@ -4395,6 +4581,7 @@ entries:
   hosting:
     package: npm:slack-mcp-server
     version: null
+  icon: null
 - id: microsoft-365
   title: Microsoft 365
   description: Outlook, OneDrive, SharePoint, Teams and Planner through Microsoft Graph, a community server.
@@ -4418,6 +4605,7 @@ entries:
   hosting:
     package: npm:@softeria/ms-365-mcp-server
     version: 0.196.0
+  icon: microsoft-365.png
 - id: prometheus
   title: Prometheus
   description: Run PromQL queries and browse metrics and targets of a Prometheus server.
@@ -4440,6 +4628,7 @@ entries:
   hosting:
     package: pypi:prometheus-mcp-server
     version: null
+  icon: null
 - id: teams
   title: Microsoft Teams
   description: Read and post messages in Microsoft Teams channels.
@@ -4462,6 +4651,7 @@ entries:
   hosting:
     package: pypi:mcp-teams-server
     version: null
+  icon: null
 - id: fetch
   title: Fetch
   description: Fetch a web page and convert it to Markdown. A Tranibor run already has a shell, git and files; this
@@ -4485,6 +4675,7 @@ entries:
   hosting:
     package: pypi:mcp-server-fetch
     version: null
+  icon: fetch.png
 - id: filesystem
   title: Filesystem
   description: Read and write files in allowed directories. A Tranibor run already has a workspace; this is usually
@@ -4508,6 +4699,7 @@ entries:
   hosting:
     package: npm:@modelcontextprotocol/server-filesystem
     version: null
+  icon: filesystem.png
 - id: git
   title: Git
   description: Read, search and modify Git repositories. A Tranibor run already has git; this is usually unnecessary.
@@ -4530,6 +4722,7 @@ entries:
   hosting:
     package: pypi:mcp-server-git
     version: null
+  icon: git.png
 - id: memory
   title: Memory
   description: A knowledge-graph memory. Tranibor has its own governed memory; this is usually unnecessary.
@@ -4553,6 +4746,7 @@ entries:
   hosting:
     package: npm:@modelcontextprotocol/server-memory
     version: null
+  icon: memory.png
 - id: sequential-thinking
   title: Sequential Thinking
   description: Structured step-by-step problem solving through a thought-sequence tool.
@@ -4575,6 +4769,7 @@ entries:
   hosting:
     package: npm:@modelcontextprotocol/server-sequential-thinking
     version: null
+  icon: sequential-thinking.png
 - id: time
   title: Time
   description: Current time and time zone conversions.
@@ -4597,3 +4792,4 @@ entries:
   hosting:
     package: pypi:mcp-server-time
     version: null
+  icon: time.png
