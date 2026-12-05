@@ -1,0 +1,9 @@
+{
+ "body": "{\"server\":{\"$schema\":\"https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json\",\"name\":\"com.parsely.dash/mcp\",\"description\":\"Query your Parse.ly content analytics: top content, referrers, campaigns, trends and real-time data.\",\"title\":\"Parse.ly MCP\",\"version\":\"1.0.0\",\"websiteUrl\":\"https://dash.parsely.com\",\"remotes\":[{\"type\":\"streamable-http\",\"url\":\"https://dash.parsely.com/mcp\"}]},\"_meta\":{\"io.modelcontextprotocol.registry/official\":{\"status\":\"active\",\"statusChangedAt\":\"2026-09-15T20:39:47.951445Z\",\"publishedAt\":\"2026-09-15T20:39:47.951445Z\",\"updatedAt\":\"2026-09-15T20:39:47.951445Z\",\"isLatest\":true}}}\n",
+ "headers": {
+  "content-type": "application/json"
+ },
+ "method": "GET",
+ "status": 200,
+ "url": "https://registry.modelcontextprotocol.io/v0.1/servers/com.parsely.dash%2Fmcp/versions/latest"
+}

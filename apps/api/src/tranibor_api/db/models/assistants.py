@@ -6,7 +6,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, true
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, false, true
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..base import Base, Json, PkMixin, TimestampMixin
@@ -134,6 +134,9 @@ class ConversationAction(Base, PkMixin, TimestampMixin):
     kind: Mapped[str] = mapped_column(String(16), default="write", server_default="write")
     #: For a launch, the binding when it was proposed: `{project_id, project, workflow}`.
     target: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
+    #: Proposed after the discussion read restricted content (ADR 0238, S63-72): the web says it in the
+    #: person's language from this flag; `summary` keeps the English mark for the journal and the approver.
+    tainted_restricted: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
 
 class ConnectedAccount(Base, PkMixin, TimestampMixin):

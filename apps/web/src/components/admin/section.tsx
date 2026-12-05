@@ -23,6 +23,7 @@ import {
   THead,
   TR,
 } from "@/components/ui";
+import { BlocApercu } from "@/components/admin/theme-preview";
 import { api, ApiError } from "@/lib/api";
 import { shortDate } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
@@ -66,6 +67,8 @@ export function SectionRendue({
           return <BlocFormulaire key={index} bloc={bloc} org={org} />;
         if (bloc.kind === "table")
           return <BlocTable key={index} bloc={bloc} org={org} />;
+        if (bloc.kind === "preview")
+          return <BlocApercu key={index} bloc={bloc} org={org} />;
         if (bloc.kind === "secret_once")
           return <BlocSecret key={index} bloc={bloc} org={org} />;
         return (
@@ -83,6 +86,7 @@ export function SectionRendue({
 
 function BlocFormulaire({ bloc, org }: { bloc: AdminForm; org: string }) {
   const { t } = useMessages();
+  const client = useQueryClient();
   const schema = bloc.schema as JsonSchema;
   const lu = useQuery({
     queryKey: ["admin-form", org, bloc.read],
@@ -111,6 +115,8 @@ function BlocFormulaire({ bloc, org }: { bloc: AdminForm; org: string }) {
       setMessage(t("admin.sectionBlocks.saved"));
       setSaisie(null);
       await lu.refetch();
+      // A preview beside the form shows what this write changed.
+      await client.invalidateQueries({ queryKey: ["admin-preview", org] });
     } catch (cause) {
       setMessage(
         cause instanceof Error

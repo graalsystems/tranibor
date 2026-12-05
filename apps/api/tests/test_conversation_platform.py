@@ -405,3 +405,27 @@ async def test_hostile_notes_cannot_close_the_card_or_the_result_and_the_cut_kee
     assert "[truncated]" in cut
     assert cut.count("<project_notes>") == cut.count("</project_notes>") == 1
     assert cut.count("</platform_result>") == 1
+
+
+async def test_the_everything_card_never_presents_the_cut_as_a_total(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream, monkeypatch: Any
+) -> None:
+    """More waiting than the read-ahead: the card says 'at least N' and carries the groups (S63-98)."""
+    from tranibor_api.db.models import AgentSessionRecord
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services import conversation_platform_reads as reads
+    from tranibor_api.services import my_pending
+
+    await _ready(client, offline)
+    await _person(client)
+    monkeypatch.setattr(my_pending, "READ_AHEAD", 3)
+    for number in range(5):
+        await _item(project["id"], f"CUT-{number}", f"Cut {number}", waiting=True)
+    conversation = await _about(PERSON, ("organisation", None))
+    await as_user(client, PERSON)
+    async with session_scope(orgs="*") as session:
+        record = await session.get(AgentSessionRecord, conversation)
+        assert record is not None
+        card = str(await reads.focus_card(session, record))
+    assert "at least 3 thing(s) wait for you" in card, card
+    assert "oldest since" in card, "the group summary is in the card"

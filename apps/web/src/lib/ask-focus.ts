@@ -48,11 +48,11 @@ export function aboutOf(focus: Focus): ConversationScope {
 }
 
 /**
- * A project is named to the API as `org:slug`: a bare slug present in two of the person's organisations
- * is refused as ambiguous (404). A ticket key is already unique within its project's route.
+ * A project is named to the API as `org:slug`, a ticket as `org:KEY` (S63-95): a bare slug or key present
+ * in two of the person's organisations is refused as ambiguous (404). An id is left as it is.
  */
 function refOf(focus: Exclude<Focus, { kind: "organisation" }>): string {
-  return focus.kind === "project" ? qualify(focus.ref) : focus.ref;
+  return qualify(focus.ref);
 }
 
 /** The query of `GET /me/conversations` for the discussions about this focus. */

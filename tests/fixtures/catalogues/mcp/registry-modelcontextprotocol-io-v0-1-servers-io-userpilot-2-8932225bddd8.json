@@ -1,0 +1,9 @@
+{
+ "body": "{\"server\":{\"$schema\":\"https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json\",\"name\":\"io.userpilot/mcp\",\"description\":\"Product analytics, user and company insights, surveys and NPS, reports, dashboards, and more.\",\"title\":\"Userpilot\",\"version\":\"1.0.0\",\"websiteUrl\":\"https://docs.userpilot.com/ai/userpilot-mcp-server\",\"icons\":[{\"src\":\"https://run.userpilot.io/assets/mcp/light-512.png\",\"mimeType\":\"image/png\",\"sizes\":[\"512x512\"],\"theme\":\"light\"},{\"src\":\"https://run.userpilot.io/assets/mcp/dark-512.png\",\"mimeType\":\"image/png\",\"sizes\":[\"512x512\"],\"theme\":\"dark\"}],\"remotes\":[{\"type\":\"streamable-http\",\"url\":\"https://mcp.userpilot.io/mcp\"}]},\"_meta\":{\"io.modelcontextprotocol.registry/official\":{\"status\":\"active\",\"statusChangedAt\":\"2026-10-11T08:59:22.464311Z\",\"publishedAt\":\"2026-10-11T08:59:22.464311Z\",\"updatedAt\":\"2026-10-11T08:59:22.464311Z\",\"isLatest\":true}}}\n",
+ "headers": {
+  "content-type": "application/json"
+ },
+ "method": "GET",
+ "status": 200,
+ "url": "https://registry.modelcontextprotocol.io/v0.1/servers/io.userpilot%2Fmcp/versions/latest"
+}

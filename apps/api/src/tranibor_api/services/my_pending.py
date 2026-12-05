@@ -17,6 +17,7 @@ The list is a read: it decides nothing, and a decision still needs the person's 
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
@@ -35,8 +36,19 @@ from .conversation_actions import confirm_url
 from .decision_drafts import own_requests
 from .personal_spaces import listed
 
-#: How many of each kind are read before the merge: the list is cut after it, newest first.
+#: How many of each kind are read before the merge. The organisation and the project are applied IN the
+#: queries, before this cut, so another organisation's backlog never takes this one's place; a kind that
+#: reaches the cut says so (`PendingReading.capped`) and its count is then a lower bound, never a total.
+#: Every kind is read OLDEST first, so a cut drops the newest and the oldest wait of a group stays true.
 READ_AHEAD = 500
+
+
+@dataclass(frozen=True, slots=True)
+class PendingReading:
+    """What waits, newest first, and whether a kind was cut at `READ_AHEAD` (so `len(items)` is a floor)."""
+
+    items: list[PendingItem]
+    capped: bool
 
 
 async def _console(org: str | None, path: str) -> str:
@@ -50,9 +62,15 @@ def _utc(value: datetime) -> datetime:
     return aware(value) or value
 
 
-async def _human_steps(session: AsyncSession, principal: Principal) -> list[PendingItem]:
+async def _human_steps(
+    session: AsyncSession, principal: Principal, org: str | None, project_slug: str | None
+) -> tuple[list[PendingItem], bool]:
     found: list[PendingItem] = []
-    for own in await own_requests(session, principal, limit=READ_AHEAD):
+    owned = await own_requests(
+        session, principal, org_slug=org, project_slug=project_slug, limit=READ_AHEAD + 1
+    )
+    capped = len(owned) > READ_AHEAD
+    for own in owned[:READ_AHEAD]:
         payload = own.request.payload or {}
         what = payload.get("question") or payload.get("summary") or own.item.title
         found.append(
@@ -74,23 +92,32 @@ async def _human_steps(session: AsyncSession, principal: Principal) -> list[Pend
                 ),
             )
         )
-    return found
+    return found, capped
 
 
-async def _governed_actions(session: AsyncSession, principal: Principal) -> list[PendingItem]:
+async def _governed_actions(
+    session: AsyncSession, principal: Principal, only_org: str | None, project_slug: str | None
+) -> tuple[list[PendingItem], bool]:
     orgs = sorted(set(principal.org_roles) | {key.split("/", 1)[0] for key in principal.project_roles})
+    if only_org is not None:
+        orgs = [o for o in orgs if o == only_org]
     if not orgs:
-        return []
+        return [], False
+    where = [Action.status == "pending_approval", Organization.slug.in_(orgs), listed()]
+    if project_slug is not None:
+        where.append(Project.slug == project_slug)
     read = (
         await session.execute(
             select(Action, Project, Organization.slug)
             .join(Project, Action.project_id == Project.id)
             .join(Organization, Project.org_id == Organization.id)
-            .where(Action.status == "pending_approval", Organization.slug.in_(orgs), listed())
-            .order_by(Action.created_at.desc())
-            .limit(READ_AHEAD)
+            .where(*where)
+            .order_by(Action.created_at, Action.id)  # oldest first, see READ_AHEAD
+            .limit(READ_AHEAD + 1)
         )
     ).all()
+    capped = len(read) > READ_AHEAD
+    read = read[:READ_AHEAD]
     found: list[PendingItem] = []
     me = principal.email.lower()
     rows = [(a, p, o) for a, p, o in read if principal.can(Permission.PROJECT_READ, o, p.slug)]
@@ -136,53 +163,74 @@ async def _governed_actions(session: AsyncSession, principal: Principal) -> list
                 ),
             )
         )
-    return found
+    return found, capped
 
 
-async def _conversation_actions(session: AsyncSession, principal: Principal) -> list[PendingItem]:
+async def _conversation_actions(
+    session: AsyncSession, principal: Principal, org: str | None, project_slug: str | None
+) -> tuple[list[PendingItem], bool]:
+    orgs = sorted(o for o in principal.org_roles if org is None or o == org)
+    where = [
+        ConversationAction.user_id == principal.user_id,
+        ConversationAction.status == "proposed",
+        Organization.slug.in_(orgs),
+    ]
+    if project_slug is not None:
+        where.append(ConversationAction.kind == "launch")  # only a start names a project
     rows = (
         await session.execute(
             select(ConversationAction, Organization.slug)
             .join(Organization, ConversationAction.org_id == Organization.id)
-            .where(
-                ConversationAction.user_id == principal.user_id,
-                ConversationAction.status == "proposed",
-                Organization.slug.in_(sorted(principal.org_roles)),
-            )
-            .order_by(ConversationAction.created_at.desc())
-            .limit(READ_AHEAD)
+            .where(*where)
+            .order_by(ConversationAction.created_at, ConversationAction.id)  # oldest first, as above
+            .limit(READ_AHEAD + 1)
         )
     ).all()
+    capped = len(rows) > READ_AHEAD
     found: list[PendingItem] = []
-    for action, org in rows:
+    for action, org_slug in rows[:READ_AHEAD]:
+        org_of = org_slug
         target: dict[str, Any] = action.target or {}
         launch = action.kind == "launch"
+        if project_slug is not None and target.get("project") != project_slug:
+            continue
         found.append(
             PendingItem(
                 kind="launch" if launch else "conversation_action",
                 id=action.id,
                 what=action.summary,
                 where=PendingWhere(
-                    org=org,
+                    org=org_of,
                     project_slug=target.get("project") if launch else None,
                     conversation_id=action.conversation_id,
                 ),
                 since=_utc(action.created_at),
                 decision=PendingDecision(
                     path=f"/me/conversations/{action.conversation_id}/actions/{action.id}/confirm",
-                    url=confirm_url(action.conversation_id, action.id, await org_base_url(org)),
+                    url=confirm_url(action.conversation_id, action.id, await org_base_url(org_of)),
                 ),
             )
         )
-    return found
+    return found, capped
+
+
+async def read_pending(
+    session: AsyncSession,
+    principal: Principal,
+    *,
+    org: str | None = None,
+    project_slug: str | None = None,
+) -> PendingReading:
+    """Everything that waits for the person, newest first, in `org` and `project_slug` when given. The
+    scope is part of each kind's query: it filters before the cut, and `capped` says a kind was cut."""
+    steps, steps_capped = await _human_steps(session, principal, org, project_slug)
+    actions, actions_capped = await _governed_actions(session, principal, org, project_slug)
+    proposals, proposals_capped = await _conversation_actions(session, principal, org, project_slug)
+    items = [*steps, *actions, *proposals]
+    items.sort(key=lambda i: (i.since, i.id), reverse=True)
+    return PendingReading(items, steps_capped or actions_capped or proposals_capped)
 
 
 async def pending_for(session: AsyncSession, principal: Principal, *, limit: int = 100) -> list[PendingItem]:
     """Everything that waits for the person, newest first, cut at `limit`."""
-    items = [
-        *await _human_steps(session, principal),
-        *await _governed_actions(session, principal),
-        *await _conversation_actions(session, principal),
-    ]
-    items.sort(key=lambda i: (i.since, i.id), reverse=True)
-    return items[:limit]
+    return (await read_pending(session, principal)).items[:limit]

@@ -4,7 +4,9 @@
 /**
  * A popover anchored to its trigger (S63-53): a click opens and closes it, Escape and a click outside close it,
  * the trigger carries `aria-expanded` and `aria-controls`, the focus moves into the content on open and returns
- * to the trigger on close. Not modal: nothing else on the page is made inert.
+ * to the trigger on close. Not modal: nothing else on the page is made inert. Content that navigates (a list of
+ * links) takes `children` as a function of `close`, and calls it when an entry is chosen: the popover lives in
+ * the layout, which a client navigation keeps, so it would otherwise stay open over the page it led to.
  */
 
 import { useDismiss } from "@/lib/use-dismiss";
@@ -15,17 +17,13 @@ export function Popover({
   children,
   label,
   className,
-  placement = "below",
 }: {
   /** The button that opens it; it receives `aria-expanded`, `aria-controls`, `aria-haspopup` and the click. */
   trigger: ReactElement<Record<string, unknown>>;
-  /** The content; a function receives `close`, for a choice that closes the popover once made. */
   children: ReactNode | ((close: () => void) => ReactNode);
   /** The accessible name of the content. */
   label: string;
   className?: string;
-  /** Where the content opens: under the trigger, or above it (a control at the bottom of the screen) at its start. */
-  placement?: "below" | "above";
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLSpanElement>(null);
@@ -62,9 +60,9 @@ export function Popover({
           role="dialog"
           aria-label={label}
           tabIndex={-1}
-          className={`raised absolute z-40 ${placement === "above" ? "bottom-full left-0 mb-1" : "right-0 top-full mt-1"} min-w-48 rounded border border-line p-3 text-ink shadow-lg focus:outline-none ${className ?? ""}`}
+          className={`raised absolute right-0 top-full z-40 mt-1 min-w-48 rounded border border-line p-3 text-ink shadow-lg focus:outline-none ${className ?? ""}`}
         >
-          {typeof children === "function" ? children(() => setOpen(false)) : children}
+          {typeof children === "function" ? children(close) : children}
         </div>
       )}
     </span>

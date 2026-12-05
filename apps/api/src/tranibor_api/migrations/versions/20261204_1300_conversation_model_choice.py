@@ -6,7 +6,7 @@ organisation allows, chosen by the person for this conversation only; `agent_ses
 turns call, resolved from it.
 
 Revision ID: 3b8d5f1a7c62
-Revises: 7e2b4c9d1f36
+Revises: 1c9e5a7d3b42
 Create Date: 2026-12-04 13:00:00+00:00
 """
 
@@ -18,7 +18,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "3b8d5f1a7c62"
-down_revision: str | None = "7e2b4c9d1f36"
+down_revision: str | None = "1c9e5a7d3b42"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

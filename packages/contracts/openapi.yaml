@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tranibor API
-  version: 0.30.5
+  version: 0.30.8
   description: |
     The Tranibor platform API. The console and the CLI use this API and nothing else.
     Auth: an OIDC session (cookie) or `Authorization: Bearer <api_token>`.
@@ -4755,7 +4755,7 @@ paths:
         - { $ref: "#/components/parameters/Cursor" }
         - { $ref: "#/components/parameters/Limit" }
         - { name: scope_kind, in: query, required: false, schema: { type: string, enum: [organisation, project, work_item] }, description: "Only the discussions about everything, a project or a work item (ADR 0230)." }
-        - { name: scope_ref, in: query, required: false, schema: { type: string, maxLength: 255 }, description: "Only those about this project (id, slug or `org:slug`) or work item (id or key), looked up among the caller's organisations; with `scope_kind`. A key present in two of them is refused (404)." }
+        - { name: scope_ref, in: query, required: false, schema: { type: string, maxLength: 255 }, description: "Only those about this project (id, slug or `org:slug`) or work item (id, key or `org:KEY`), looked up among the caller's organisations; with `scope_kind`. A bare key present in two of them is refused (404): name the organisation as `org:KEY`." }
         - { name: q, in: query, required: false, schema: { type: string, maxLength: 200 }, description: "S63-55: words of the title, of the person's questions or of the answers (never of a tool's result); every word must be found, a word also matches by its beginning." }
         - { name: pinned, in: query, required: false, schema: { type: boolean }, description: "S63-55: only the pinned ones (true) or only the others (false)." }
         - { name: needs_ok, in: query, required: false, schema: { type: boolean }, description: "S63-55: only those with an action waiting for the person's Confirm or Cancel (true) or only the others (false)." }
@@ -4887,6 +4887,35 @@ paths:
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 100 } }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PendingList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /me/suggestions:
+    get:
+      tags: [agents]
+      operationId: listMySuggestions
+      description: >-
+        Up to four questions worth asking in Ask, computed from the caller's own state with no model call (S63-57,
+        ADR 0236), as keys and parameters that the client writes in the person's language. `about` is a work item's
+        key or id, or `org:project`; absent is everything. A subject the caller cannot read is a 404.
+      parameters:
+        - { name: about, in: query, schema: { type: string, maxLength: 255 } }
+        - { name: org, in: query, schema: { type: string, maxLength: 64 } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/SuggestionList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /me/waiting:
+    get:
+      tags: [agents]
+      operationId: listMyWaiting
+      description: >-
+        What needs the caller's OK (S63-57): the decisions asked of them and the proposals of their conversations not
+        yet confirmed, from `/me/pending` and merged, newest first, with the total `count` even when `items` was cut
+        at `limit`. Only what the caller may read.
+      parameters:
+        - { name: org, in: query, schema: { type: string, maxLength: 64 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/WaitingList" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
   /runs/{id}/agents:
     parameters: [{ $ref: "#/components/parameters/Id" }]
@@ -9782,7 +9811,9 @@ components:
       properties:
         id: { type: string }
         kind: { type: string, enum: [read, search, knowledge, web, file, propose, research] }
-        label: { type: string }
+        label: { type: string, description: "The step in English: the fallback for a client that does not know `label_key`." }
+        label_key: { type: [string, "null"], description: "S63-97: the key of the console's message catalogue that says the step in the person's language; absent on a step journaled before the key existed." }
+        params: { type: [object, "null"], additionalProperties: { type: string }, description: "S63-97: what fills the `{placeholders}` of `label_key`'s message; a `what_key` entry is itself a catalogue key, filling `what`; `query` follows the label." }
         url: { type: [string, "null"] }
         state: { type: string, enum: [started, done, failed] }
         connector: { type: [string, "null"], description: "S63-67: on a failed step, the connector whose source was not read because the person has not connected her own account there." }
@@ -9889,6 +9920,8 @@ components:
         scope_ref: { type: [string, "null"], description: "the project's id or the work item's id (ids, never names: a slug or a key can be renamed); null for `organisation`" }
         scope_name: { type: [string, "null"], description: "the project's name or the work item's key and title, for a list" }
         pending_proposals: { type: integer, description: "actions this conversation proposed that wait for the person's Confirm or Cancel" }
+        followed_waiting: { type: integer, description: "S63-65: work items this discussion started that wait for a person's decision now (only those the caller reads)" }
+        followed_changed: { type: integer, description: "S63-65: work items this discussion started that are not as it last saw them; reading the discussion turns each into a note" }
         org: { type: [string, "null"], description: "the slug of the organisation the conversation belongs to" }
         assistant: { type: [string, "null"], description: "the slug of the assistant's installation in that organisation, when it is one" }
         status: { type: string, enum: [open, idle, closed, failed] }
@@ -9917,14 +9950,23 @@ components:
       type: object
       required: [role, content]
       properties:
-        role: { type: string, enum: [user, assistant] }
+        role: { type: string, enum: [user, assistant, note], description: "`note`: a line the platform wrote, e.g. `LEG-88 moved to Waiting for Legal approval [Open]` when a work item the discussion started moved (S63-65); shown apart, no model call" }
         content: { type: string }
         steps: { type: array, items: { $ref: "#/components/schemas/AgentStep" }, description: "S63-52: the labels of what the turn did, for the answer it gave." }
         sources: { type: array, items: { $ref: "#/components/schemas/AgentSource" }, description: "S63-52: what the answer read, numbered as its `[n]`." }
         response: { type: [integer, "null"], description: "S63-54: the 1-based position of this answer among all the answers of the conversation, the `response` a thumb names (a replaced turn keeps its number)." }
         reach: { oneOf: [{ $ref: "#/components/schemas/AgentReach" }, { type: "null" }], description: "S63-54: what that turn read, counted by the server, for the line `Searched: 3 projects, 5 bases`; null when unknown." }
         decisions: { type: array, items: { $ref: "#/components/schemas/AgentDecision" }, description: "S63-64: the requests this answer left a draft for; the console shows each under the decision bar." }
+        report: { oneOf: [{ $ref: "#/components/schemas/ConversationReport" }, { type: "null" }], description: "S63-78: on the notice a finished task posted, its report (summary, numbered sources, link), read from the quoted message the transcript leaves out; null elsewhere." }
         usage: { oneOf: [{ $ref: "#/components/schemas/AgentTurnUsage" }, { type: "null" }], description: "S63-87: what the turn that gave this answer cost (model, tokens, tool calls, money, time), from its `turn.usage` row; null on a question, or when the turn did not settle." }
+    ConversationReport:
+      type: object
+      required: [summary, link]
+      description: "S63-78: what a finished research left in the discussion. The text is untrusted data written by the run's agent from what it read: a client shows it as data, with links only to safe addresses."
+      properties:
+        summary: { type: string }
+        sources: { type: array, items: { $ref: "#/components/schemas/AgentSource" } }
+        link: { type: string, description: "The report artifact's content link." }
     AgentTurnUsage:
       type: object
       description: "What one answer cost (S63-87): numbers and labels only, journaled when the turn settles."
@@ -13424,6 +13466,14 @@ components:
         preview: { anyOf: [{ $ref: "#/components/schemas/ActionPreview" }, { type: "null" }], description: "The proposal in plain words, built by the server from the stored proposal (S63-63): never a tool name nor JSON." }
         receipt: { anyOf: [{ $ref: "#/components/schemas/ActionReceipt" }, { type: "null" }], description: "What was done, once the action is executed (S63-63)." }
         created_at: { type: string, format: date-time }
+        tainted_restricted: { type: boolean, default: false, description: "Proposed after the discussion read restricted content (ADR 0238, S63-72): show the mark in the person's language. `summary` keeps its English mark." }
+    Phrase:
+      type: object
+      required: [key]
+      description: "A sentence the server wrote, as a stable key and its parameters (S63-95): render it through the web's own catalogue; the English text next to it stays for callers that read only that. The parameters are names and values from the proposal, never translated."
+      properties:
+        key: { type: string }
+        params: { type: object, additionalProperties: { type: string } }
     ActionPreview:
       type: object
       required: [title, lines, warnings]
@@ -13433,6 +13483,8 @@ components:
         lines: { type: array, items: { $ref: "#/components/schemas/ActionLine" } }
         form: { anyOf: [{ $ref: "#/components/schemas/ActionForm" }, { type: "null" }], description: "The editable part, when the proposal has one; what the person changes is sent with the confirmation." }
         warnings: { type: array, items: { type: string } }
+        title_phrase: { anyOf: [{ $ref: "#/components/schemas/Phrase" }, { type: "null" }], description: "`title` as a phrase; null when the title is the proposal's own summary (S63-95)." }
+        warning_phrases: { type: array, items: { $ref: "#/components/schemas/Phrase" }, description: "`warnings` as phrases; `warning_phrases[i]` is `warnings[i]` (S63-95)." }
         restricted: { type: boolean, default: false, description: The proposal inherits the mark of a restricted knowledge base the discussion read. }
     ActionLine:
       type: object
@@ -13440,6 +13492,8 @@ components:
       properties:
         label: { type: string }
         value: { type: string }
+        label_key: { type: [string, "null"], description: "The key of a label the server fixed; null for a label made from a field's name (S63-95)." }
+        value_phrase: { anyOf: [{ $ref: "#/components/schemas/Phrase" }, { type: "null" }], description: "The value as a phrase when the server wrote it; null when it is the person's or the model's own words (S63-95)." }
     ActionForm:
       type: object
       required: [title, title_max, fields]
@@ -13465,6 +13519,7 @@ components:
       properties:
         text: { type: string, description: "What was done, for example `Created LEG-88`." }
         href: { type: [string, "null"], description: A console path where to open it. }
+        phrase: { anyOf: [{ $ref: "#/components/schemas/Phrase" }, { type: "null" }], description: "`text` as a phrase (S63-95)." }
     ConversationActionConfirmation:
       type: object
       description: What the person changed on a proposal's form before confirming it (S63-61).
@@ -14015,7 +14070,7 @@ components:
       type: object
       required: [kind, message, fix_by, groups]
       properties:
-        kind: { type: string, enum: [assistant_missing, config_missing, need_unbound, need_not_served, identity_unsupported, launch_unbound, launch_workflow_missing, launch_inputs_mismatch, knowledge_unbound] }
+        kind: { type: string, enum: [assistant_missing, config_missing, need_unbound, need_not_served, identity_unsupported, need_closed, need_unreachable, launch_unbound, launch_workflow_missing, launch_inputs_mismatch, knowledge_unbound] }
         need: { type: [string, "null"], description: "The tool need, or for `knowledge_unbound` the knowledge need's name." }
         launch: { type: [string, "null"], description: "The launch, for the `launch_*` kinds (ADR 0158)." }
         key: { type: [string, "null"], description: "The configuration key, for `config_missing`." }
@@ -14054,6 +14109,10 @@ components:
       properties:
         status: { type: string, enum: [incomplete, ready, suspended] }
         items: { type: array, items: { $ref: "#/components/schemas/AssistantReadinessItem" } }
+        warnings:
+          type: array
+          items: { $ref: "#/components/schemas/AssistantReadinessItem" }
+          description: "What leaves some conversations without a need's tools but never changes `status` (S63-89): a `selected_projects` connector an audience member's personal space cannot reach (`need_unreachable`), an optional need's closed operations (`need_closed`)."
     MachineAccountCreate:
       type: object
       required: [slug]
@@ -15146,6 +15205,47 @@ components:
       required: [items]
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/PendingItem" } }
+    Suggestion:
+      type: object
+      description: "One question Ask proposes: a key the client has the sentence of, and the values it needs (S63-57)."
+      required: [key, params]
+      properties:
+        key:
+          type: string
+          enum: [waiting, project_changed, summarise_item, find_in_documents, changed_everywhere, stuck, changed_week, decisions_waiting, status_update, why_waiting, what_next, last_step, summarise_this, find_similar]
+        params: { type: object, additionalProperties: { type: [string, integer] }, description: "`count`, `project`, `key`" }
+    SuggestionList:
+      type: object
+      required: [about, items]
+      properties:
+        about: { type: string, enum: [organisation, project, work_item] }
+        items: { type: array, items: { $ref: "#/components/schemas/Suggestion" } }
+    WaitingItem:
+      type: object
+      description: "One thing that needs the caller's OK (S63-57)."
+      required: [kind, source, id, what, where, since, open_path]
+      properties:
+        kind: { type: string, enum: [decision, proposal], description: "`decision`: a step or a governed action asked of them. `proposal`: a change or a start an assistant proposed in their discussion." }
+        source: { type: string, enum: [human_step, governed_action, conversation_action, launch] }
+        id: { type: string }
+        what: { type: string }
+        where:
+          type: object
+          properties:
+            org: { type: [string, "null"] }
+            project_slug: { type: [string, "null"] }
+            work_item_id: { type: [string, "null"] }
+            work_item_key: { type: [string, "null"] }
+            conversation_id: { type: [string, "null"] }
+        since: { type: string, format: date-time }
+        due_at: { type: [string, "null"], format: date-time }
+        open_path: { type: string, description: "the console's own path where to answer it" }
+    WaitingList:
+      type: object
+      required: [count, items]
+      properties:
+        count: { type: integer, minimum: 0, description: "in all, even when `items` was cut at `limit`" }
+        items: { type: array, items: { $ref: "#/components/schemas/WaitingItem" } }
     RunAgentNode:
       type: object
       description: "A node of the run's tree (ADR 0154 §5): the run's agent or a sub-agent it delegated to."

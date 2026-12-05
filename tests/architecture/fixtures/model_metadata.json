@@ -4262,6 +4262,13 @@
     "server_default": null
    },
    {
+    "name": "tainted_restricted",
+    "type": "Boolean()",
+    "nullable": false,
+    "default": "False",
+    "server_default": "<sqlalchemy.sql.elements.False_ object>"
+   },
+   {
     "name": "id",
     "type": "String(length=36)",
     "nullable": false,
