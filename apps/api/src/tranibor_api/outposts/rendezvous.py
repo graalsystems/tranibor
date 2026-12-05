@@ -1194,6 +1194,7 @@ async def sweep(now: datetime | None = None) -> int:
         outposts = list((await session.execute(select(Outpost.id))).scalars())
     moved = 0
     for outpost_id in outposts:
+        notice: outpost_runs.WaitingNotice | None = None
         async with in_scope(outpost_id) as scope:
             if scope is None:
                 continue
@@ -1204,7 +1205,9 @@ async def sweep(now: datetime | None = None) -> int:
                 runner = await scope.session.get(Outpost, outpost_id)
                 if runner is not None and runner.owner_user_id is not None:
                     seen = await service.presence(scope.session, runner, now=at)
-                    await outpost_runs.notify_waiting(scope.session, outpost_id, at, online=seen.online)
+                    notice = await outpost_runs.notify_waiting(
+                        scope.session, outpost_id, at, online=seen.online
+                    )
                 await scope.session.execute(
                     update(OutpostCall)
                     .where(
@@ -1215,6 +1218,11 @@ async def sweep(now: datetime | None = None) -> int:
                     .values(answer_sealed=None, **_NO_ANSWER_KEY)
                     .execution_options(synchronize_session=False)
                 )
+        if notice is not None and not await outpost_runs.deliver(notice):
+            async with in_scope(outpost_id) as scope:
+                if scope is not None:
+                    async with in_platform_scope(scope.session):
+                        await outpost_runs.give_back(scope.session, notice)
     return moved
 
 

@@ -536,6 +536,9 @@ class WaitingNotice:
     outpost_id: str
     owner_user_id: str
     runs: tuple[WaitingRun, ...]
+    #: The hour this notice took on the runner's row, and the one it replaced: what `give_back` undoes.
+    taken_at: datetime | None = None
+    previous: datetime | None = None
 
     @property
     def line(self) -> str:
@@ -581,10 +584,12 @@ def set_notice_sink(sink: NoticeSink) -> None:
 async def notify_waiting(
     session: AsyncSession, outpost_id: str, now: datetime, *, online: bool
 ) -> WaitingNotice | None:
-    """Tell the runner's owner that runs wait for it, once per `NOTICE_EVERY`. Nothing is said while a
-    machine of the runner is online (it will claim them), when nothing waits within its queue bound, or
-    within the hour of the last notice: the hour is taken by a compare-and-set on the outpost's row, so
-    replicas that sweep together send one. The session is under the platform's scope."""
+    """Take the hour to tell the runner's owner that runs wait for it, once per `NOTICE_EVERY`, and
+    return the notice to deliver (`deliver`), after the caller's transaction committed the hour: a
+    failure after a send would otherwise send the same notice again. Delivery is at-least-once.
+    Nothing is said while a machine of the runner is online (it will claim them), when nothing waits within
+    its queue bound, or within the hour of the last notice: the hour is taken by a compare-and-set on the
+    outpost's row, so replicas that sweep together send one. The session is under the platform's scope."""
     if online:
         return None
     async with in_outpost_scope(session, outpost_id):
@@ -609,13 +614,13 @@ async def notify_waiting(
             return None
         taken = await session.execute(
             update(Outpost)
-            .where(Outpost.id == outpost_id, Outpost.runs_noticed_at.is_(last))
+            .where(Outpost.id == outpost_id, Outpost.runs_noticed_at.is_not_distinct_from(last))
             .values(runs_noticed_at=now)
             .execution_options(synchronize_session=False)
         )
         if taken.rowcount != 1:  # type: ignore[attr-defined]
             return None  # another replica took the hour
-        notice = WaitingNotice(
+        return WaitingNotice(
             org_id=waiting[0][0].org_id,
             outpost_id=outpost_id,
             owner_user_id=str(owner),
@@ -623,20 +628,33 @@ async def notify_waiting(
                 WaitingRun(row.id, row.work_item_key, row.project_slug, _aware(row.expires_at) - now)
                 for row, _, _ in waiting
             ),
+            taken_at=now,
+            previous=last,
         )
-        try:
-            await _sink.send(notice)
-        except Exception as error:
-            # Not told: the hour is given back, the next sweep tries again.
-            await session.execute(
-                update(Outpost)
-                .where(Outpost.id == outpost_id)
-                .values(runs_noticed_at=last)
-                .execution_options(synchronize_session=False)
+
+
+async def deliver(notice: WaitingNotice) -> bool:
+    """Hand a notice whose hour is committed to the sink. True when sent; False when the sink raised, in
+    which case the caller gives the hour back (`give_back`) in a transaction of its own."""
+    try:
+        await _sink.send(notice)
+    except Exception as error:
+        logger.warning("outpost_runs.notice_failed", outpost=notice.outpost_id, error=type(error).__name__)
+        return False
+    return True
+
+
+async def give_back(session: AsyncSession, notice: WaitingNotice) -> None:
+    """Undo the hour a notice took, unless a later one took it since. Under the platform's scope."""
+    async with in_outpost_scope(session, notice.outpost_id):
+        await session.execute(
+            update(Outpost)
+            .where(
+                Outpost.id == notice.outpost_id, Outpost.runs_noticed_at.is_not_distinct_from(notice.taken_at)
             )
-            logger.warning("outpost_runs.notice_failed", outpost=outpost_id, error=type(error).__name__)
-            return None
-    return notice
+            .values(runs_noticed_at=notice.previous)
+            .execution_options(synchronize_session=False)
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -772,6 +790,8 @@ __all__ = [
     "WaitingNotice",
     "WaitingRun",
     "close_lost",
+    "deliver",
+    "give_back",
     "lapse",
     "load",
     "lose_held",
