@@ -26,6 +26,7 @@ ALLOWED_SOURCES = frozenset(
         "test_a2a_replicas_and_limits",
         "test_action_relay",
         "test_agent_hosted_sessions",
+        "test_agent_monthly_cap",
         "test_agent_realtime",
         "test_agent_release_channels",
         "test_agent_sessions",
