@@ -193,8 +193,11 @@ async def test_an_upgrade_of_an_ask_installed_from_the_image_finds_it_in_the_ima
     deployment(_operator(tmp_path), _bundled(tmp_path))
     assert await ask_install.reconcile_all() == [("northwind", "installed")]
     supply = SourcesSupply()
-    assert await supply.latest(OFFLINE, "ask") == "0.2.1"
-    async with supply.obtain(OFFLINE, "ask", "0.2.1") as plugin:
+    shipped = (
+        sorted(p.name for p in SHIPPED.glob("ask-*.tar.gz"))[-1].removeprefix("ask-").removesuffix(".tar.gz")
+    )
+    assert await supply.latest(OFFLINE, "ask") == shipped
+    async with supply.obtain(OFFLINE, "ask", shipped) as plugin:
         assert plugin.manifest["metadata"]["name"] == "ask"
     assert await supply.latest(OFFLINE, "authoring") is None, "the fallback serves `ask` only"
     with pytest.raises(SourceError):
