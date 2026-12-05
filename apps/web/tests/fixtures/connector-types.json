@@ -12,6 +12,10 @@
   "type": "demo"
  },
  {
+  "kind": "chat",
+  "type": "slack"
+ },
+ {
   "kind": "chat_account",
   "type": "entra-oidc"
  },

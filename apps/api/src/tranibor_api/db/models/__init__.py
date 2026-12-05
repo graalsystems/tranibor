@@ -58,6 +58,7 @@ from .assistants import (
 )
 from .audit import AuditChainHead, AuditCheckpoint, AuditExportCursor, AuditLog, NetworkDecision
 from .capabilities import RunCapabilityGrant
+from .chat import ChatEventRecord
 from .connectors import (
     ConnectorOperation,
     GitHubAppRegistration,
@@ -151,6 +152,7 @@ ALL_TABLES = [
     AssistantToolBinding,
     TaskSubscription,
     TaskEvent,
+    ChatEventRecord,
     Delegation,
     ConnectedAccount,
     Connector,
@@ -256,6 +258,7 @@ __all__ = [
     "BigInteger",
     "Boolean",
     "BudgetAlert",
+    "ChatEventRecord",
     "CheckConstraint",
     "ConnectedAccount",
     "Connector",

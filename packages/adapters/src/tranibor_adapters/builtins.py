@@ -784,6 +784,7 @@ def _register_documents_and_identity() -> None:
     register("web_server", "nginx", _SHIPPED_SPECS[("web_server", "nginx")])(_nginx)
     _register_forge_accounts()
     _register_chat_accounts()
+    _register_chat_doors()
 
 
 def _register_forge_accounts() -> None:
@@ -805,6 +806,17 @@ def _register_chat_accounts() -> None:
         type_name = connector_type(provider)
         register(KIND, type_name, _SHIPPED_SPECS[(KIND, type_name)])(
             lambda cfg, provider=provider: chat_accounts(provider, cfg)  # type: ignore[misc]
+        )
+
+
+def _register_chat_doors() -> None:
+    """What receives a chat tool's deliveries (ADR 0267 §4): the factory builds the verifier."""
+    from .chat.connector import KIND, SOURCES, chat_door, connector_type
+
+    for source in SOURCES:
+        type_name = connector_type(source)
+        register(KIND, type_name, _SHIPPED_SPECS[(KIND, type_name)])(
+            lambda cfg, source=source: chat_door(source, cfg)  # type: ignore[misc]
         )
 
 

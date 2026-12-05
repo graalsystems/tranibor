@@ -91,6 +91,7 @@ const LUCIDE_OF_KIND: Record<string, LucideIcon> = {
   identity: IdCard,
   forge_account: GitBranch,
   chat_account: MessageSquare,
+  chat: MessageSquare,
   mdm: Laptop,
   shipping: Truck,
   access_control: DoorClosedLocked,

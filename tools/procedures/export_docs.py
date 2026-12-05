@@ -189,6 +189,7 @@ KIND_LABELS = {
     "access_control": "Physical access",
     "cd": "Deployment (CD)",
     "chat_account": "Chat accounts",
+    "chat": "Chat events",
     "ci": "CI pipelines",
     "documents": "Documents",
     "firewall": "Firewalls",

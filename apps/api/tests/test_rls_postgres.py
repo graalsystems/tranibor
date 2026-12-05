@@ -1117,3 +1117,32 @@ async def test_push_subscriptions_and_their_deliveries_are_the_persons_own(
         assert len((await session.execute(select(PushSubscription))).scalars().all()) == 2
     async with session_scope() as session:
         assert (await session.execute(select(PushSubscription))).scalars().all() == []
+async def test_chat_events_are_isolated(two_organisations: dict[str, str]) -> None:
+    """The chat door's journal (S89-64): org `a` reads none of `b`'s rows, writes none into it, and a
+    session without a scope sees nothing."""
+    from sqlalchemy import update
+    from sqlalchemy.exc import DBAPIError
+    from tranibor_api.db.models import ChatEventRecord, Organization
+    from tranibor_api.db.session import session_scope
+    from tranibor_core import utcnow
+
+    def row(org_id: str, connector: str) -> ChatEventRecord:
+        return ChatEventRecord(
+            org_id=org_id, connector=connector, source="slack", outcome="no_rule", received_at=utcnow()
+        )
+
+    async with session_scope(orgs="*") as session:
+        ids = {o.slug: o.id for o in (await session.execute(select(Organization))).scalars()}
+        for slug in ("a", "b"):
+            session.add(row(ids[slug], f"slack-{slug}"))
+    async with session_scope(orgs=["a"]) as session:
+        assert (await session.execute(select(ChatEventRecord.connector))).scalars().all() == ["slack-a"]
+        touched = await session.execute(
+            update(ChatEventRecord).where(ChatEventRecord.org_id == ids["b"]).values(outcome="routed")
+        )
+        assert touched.rowcount == 0, "an UPDATE across organisations touches nothing"
+    with pytest.raises(DBAPIError):  # a write INTO b from a's session is refused by the policy
+        async with session_scope(orgs=["a"]) as session:
+            session.add(row(ids["b"], "stolen"))
+    async with session_scope() as session:
+        assert (await session.execute(select(ChatEventRecord))).scalars().all() == [], "no scope, nothing"

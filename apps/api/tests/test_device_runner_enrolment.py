@@ -297,6 +297,7 @@ WHO_IS_NOT_ASKED: dict[str, frozenset[str]] = {
             "pluginWebhook",
             "triggerWebhook",
             "taskEventWebhook",
+            "receiveChatEvent",
             "tektonWebhook",
             "jenkinsWebhook",
             "argocdWebhook",
