@@ -89,8 +89,8 @@ def test_the_connector_is_saved_only_with_its_teams(monkeypatch: pytest.MonkeyPa
     assert built.allowed_tenants == ("T1",)
 
 
-ENTRA = {"client_id": "entra-client", "allowed_tenants": ["11111111-2222-3333-4444-555555555555"]}
-TID = "11111111-2222-3333-4444-555555555555"
+ENTRA = {"client_id": "entra-client", "allowed_tenants": ["1a2b3c4d-2222-3333-4444-5555abcdef55"]}
+TID = "1a2b3c4d-2222-3333-4444-5555abcdef55"
 OID = "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"
 
 
@@ -117,6 +117,26 @@ async def test_entra_reads_the_oid_and_the_tid_from_the_id_token_and_keeps_nothi
     assert user.login.startswith("Display ") and user.avatar_url is None
     assert all(token not in repr(adapter) for token in (*fake.tokens, fake.client_secret))
     assert not hasattr(user, "token")
+
+
+async def test_entra_compares_a_directory_in_lower_case_whatever_its_spelling() -> None:
+    fake = FakeEntra()
+    capitals = TID.upper()
+    assert capitals != TID
+    adapter = chat_accounts(
+        "entra",
+        {**ENTRA, "allowed_tenants": [capitals], "client_secret": fake.client_secret},
+        transport=fake.transport(),
+    )
+    assert adapter.allowed_tenants == (TID,)
+    url = adapter.authorize_url(
+        redirect_uri=REDIRECT, state="s", code_challenge=_challenge("v" * 50), nonce="n1"
+    )
+    # The directory writes its own id (tid and iss) in capitals.
+    user = await adapter.sign_in(
+        code=_entra_code(fake, url, tid=capitals), redirect_uri=REDIRECT, code_verifier="v" * 50, nonce="n1"
+    )
+    assert user.tenant == TID, "the instance is the lower-case spelling"
 
 
 def _challenge(verifier: str) -> str:
@@ -147,8 +167,17 @@ async def test_entra_refuses_a_wrong_verifier_nonce_audience_or_issuer() -> None
     assert await refused(_entra_code(fake, url)) == "wrong_audience"
     fake.audience = None
     assert await refused("nope") == "invalid_grant"
-    # An ID token whose issuer is not the directory it names.
+    # An ID token whose issuer is not the directory it names: a valid tid, an iss that says otherwise.
     assert await refused(_entra_code(fake, url, tid="not-a-guid")) == "wrong_issuer"
+    fake.issuer_tenant = "99999999-8888-7777-6666-555555555555"
+    assert await refused(_entra_code(fake, url)) == "wrong_issuer", "iss names another directory"
+    fake.issuer_tenant, fake.issuer_suffix = None, ""
+    assert await refused(_entra_code(fake, url)) == "wrong_issuer", "iss without /v2.0"
+    fake.issuer_suffix = "/v2.0"
+    # An ID token with no nonce claim at all: required, not merely compared when present.
+    fake.omit_nonce = True
+    assert await refused(_entra_code(fake, url)) == "nonce_mismatch"
+    fake.omit_nonce = False
 
 
 async def test_an_entra_response_without_an_id_token_or_an_oid_is_refused() -> None:

@@ -118,6 +118,12 @@ class FakeEntra:
     #: scripted to misbehave: the audience of the next ID tokens, and whether their nonce is the asked one
     audience: str | None = None
     echo_nonce: bool = True
+    #: the directory the `iss` claim names when it is not the `tid` one (another valid GUID)
+    issuer_tenant: str | None = None
+    #: a ``/v2.0``-less issuer, as a v1 endpoint would name it
+    issuer_suffix: str = "/v2.0"
+    #: leave the `nonce` claim out of the ID token altogether
+    omit_nonce: bool = False
 
     def transport(self) -> httpx.MockTransport:
         return httpx.MockTransport(self.respond)
@@ -171,7 +177,7 @@ class FakeEntra:
         _, oid, tid, nonce, _, audience = issued
         self.issued += 1
         claims = {
-            "iss": f"{ENTRA_LOGIN}/{tid}/v2.0",
+            "iss": f"{ENTRA_LOGIN}/{self.issuer_tenant or tid}{self.issuer_suffix}",
             "aud": audience,
             "oid": oid,
             "tid": tid,
@@ -179,6 +185,8 @@ class FakeEntra:
             "nonce": nonce,
             "name": f"Display {oid[:8]}",
         }
+        if self.omit_nonce:
+            del claims["nonce"]
         id_token = ".".join((_b64(b'{"alg":"none"}'), _b64(json.dumps(claims).encode()), _b64(b"unsigned")))
         access = f"entra-access-token-{self.issued}"
         self.tokens += [access, id_token]

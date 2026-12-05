@@ -238,8 +238,8 @@ async def test_one_slack_account_belongs_to_one_member_and_a_team_is_its_own_ins
     assert mine["base_url"] == "https://slack.com/T0SOUTH"
 
 
-TENANT = "11111111-2222-3333-4444-555555555555"
-OTHER_TENANT = "99999999-8888-7777-6666-555555555555"
+TENANT = "1a2b3c4d-2222-3333-4444-5555abcdef55"
+OTHER_TENANT = "9a9b9c9d-8888-7777-6666-5555abcdef99"
 OID = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
 WORKSPACE = "6a7b8c9d-0000-1111-2222-333344445555"
 PERSON = "d1d1d1d1-2222-3333-4444-555566667777"
@@ -309,8 +309,13 @@ async def test_an_entra_account_is_linked_by_oidc_with_pkce_keyed_by_oid_in_its_
         f"https://login.microsoftonline.com/{TENANT}",
         f"https://login.microsoftonline.com/{OTHER_TENANT}",
     }
+    # A directory spelling its id in capitals is the same directory, not a second instance.
+    assert await _callback(
+        client, entra.authorize(await _start_of(client, "entra", "entra"), OID.upper(), TENANT.upper())
+    )
+    assert len((await _mine(client))["items"]) == 2, "no second instance by case"
     # No token is kept: neither the access token nor the ID token is in what is stored or said.
-    assert len(entra.tokens) == 4
+    assert len(entra.tokens) == 6
     stored, said = await _everything_stored(), str(await _mine(client))
     assert all(token not in stored and token not in said for token in entra.tokens)
 
@@ -332,11 +337,21 @@ async def test_an_entra_account_of_another_directory_or_a_replayed_sign_in_is_re
     wrong_audience = await _callback(
         client, entra.authorize(await _start_of(client, "entra", "entra"), OID, TENANT)
     )
-    entra.audience = None
+    entra.audience, entra.omit_nonce = None, True
+    no_nonce = await _callback(
+        client, entra.authorize(await _start_of(client, "entra", "entra"), OID, TENANT)
+    )
+    entra.omit_nonce, entra.issuer_tenant = False, OTHER_TENANT
+    wrong_issuer = await _callback(
+        client, entra.authorize(await _start_of(client, "entra", "entra"), OID, TENANT)
+    )
+    entra.issuer_tenant = None
 
     assert foreign == {"link_error": ["foreign_workspace"]}
     assert unasked == {"link_error": ["forge_refused"]}, "an ID token answering another nonce proves nothing"
     assert wrong_audience == {"link_error": ["forge_refused"]}
+    assert no_nonce == {"link_error": ["forge_refused"]}, "a nonce claim is required"
+    assert wrong_issuer == {"link_error": ["forge_refused"]}, "iss must name the directory of tid"
     assert (await _mine(client))["items"] == [], "nothing was recorded"
 
     assert await _callback(
