@@ -5131,6 +5131,14 @@ stories:
     size: M
     depends_on: [S63-55, S63-70]
     notes: "Ask was far from the chats people compare it to (claude.ai, Onyx): no way to start a discussion from the Ask screen, every row a bordered card with three buttons. New discussion at the top of the list and Ctrl/Cmd+Shift+O; the Ask home is a start screen (greeting, one box, ideas) that opens a new discussion, uploads the files given there and hands the first message over in memory; rows are a title and an age with their actions in a menu."
+  - id: S63-90b
+    title: "fix(web): Ask's row menus above the other rows and whole at the list's end"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S63-90]
+    notes: "Follow-up of S63-90 found by a review after #2692: an open row menu sat under the rows below it (each row's menu wrapper is its own stacking context), the last rows' menus were cut off by the list's scroller, and cancelling the delete confirmation inside the phone drawer closed the drawer. The menu panel is drawn in a portal at the trigger's corner, upwards when the room below is short; the drawer reacts to its own events only."
   - id: S63-96
     title: "fix(web,cli): the Ask follow-ups found in review, screens and terminal"
     stream: S63

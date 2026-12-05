@@ -106,8 +106,14 @@ function SidebarDrawer({
       ref={ref}
       id={id}
       aria-label={label}
-      onClose={onClose}
-      onCancel={onClose}
+      // `close` and `cancel` do not bubble in the page, but React hands a nested dialog's (the delete confirmation's)
+      // to this one's handlers too: only the drawer's own close it.
+      onClose={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+      onCancel={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
