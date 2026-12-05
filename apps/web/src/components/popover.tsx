@@ -21,6 +21,7 @@ export function Popover({
 }: {
   /** The button that opens it; it receives `aria-expanded`, `aria-controls`, `aria-haspopup` and the click. */
   trigger: ReactElement<Record<string, unknown>>;
+  /** The content; a function receives `close`, for a choice that closes the popover once made. */
   children: ReactNode | ((close: () => void) => ReactNode);
   /** The accessible name of the content. */
   label: string;

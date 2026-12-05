@@ -5,18 +5,21 @@ need to a connector of the organisation; changing the binding changes neither th
 names the model reads.
 
 A conversation without an installation, and every `mcp_servers` entry that names no bound need, go the plain
-way (`agent_sessions.session_tools`). A need that is unbound or disabled offers no tool."""
+way (`agent_sessions.session_tools`). A need that is unbound or disabled offers no tool.
+
+A step of one of the installation's tasks (S63-13) runs the same agent: `task_need_tools` gives it the same
+`<need>__<operation>` read tools, so the instructions name the same tools in a conversation and in a task."""
 
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..db.models import AgentSessionRecord, AssistantToolBinding, OrgConnector, Project
-from .broker import SEPARATOR, BrokerTool, selection_of_spec, tools_of_selection
+from .broker import SEPARATOR, BrokerTool, Selection, selection_of_spec, tools_of_selection
 
 if TYPE_CHECKING:
     from ..schemas import AgentSpec
@@ -34,20 +37,17 @@ async def _bindings(
     return {b.need: (b, connector) for b, connector in rows.all()}
 
 
-async def _reached(
-    session: AsyncSession, record: AgentSessionRecord, spec: AgentSpec, project: Project
-) -> tuple[AgentSpec, list[tuple[str, AssistantToolBinding, list[BrokerTool]]]]:
-    """The spec without the servers that name a bound need, and for each ENABLED need its binding and every
-    tool (read or write) the agent's grants reach through the connector the need is bound to."""
-    if not record.installation_id:
-        return spec, []
-    bindings = await _bindings(session, record.installation_id)
-    selection = selection_of_spec(spec.model_dump(mode="json"))
+Reached = list[tuple[str, AssistantToolBinding, list[BrokerTool]]]
+
+
+async def _reached_needs(
+    session: AsyncSession, installation_id: str, selection: Selection, project: Project
+) -> tuple[set[str], Reached]:
+    """The entries of `selection` that name a bound need, and for each ENABLED one its binding and every tool
+    (read or write) the agent's grants reach through the connector the need is bound to."""
+    bindings = await _bindings(session, installation_id)
     needs = {name: grants for name, grants in selection.items() if name in bindings}
-    if not needs:
-        return spec, []
-    plain = spec.model_copy(update={"mcp_servers": [s for s in spec.mcp_servers if s.connector not in needs]})
-    reached: list[tuple[str, AssistantToolBinding, list[BrokerTool]]] = []
+    reached: Reached = []
     for need, grants in needs.items():
         binding, connector = bindings[need]
         if not binding.enabled:
@@ -56,7 +56,43 @@ async def _reached(
         reached.append(
             (need, binding, [replace(t, name=f"{need}{SEPARATOR}{t.operation.name}") for t in tools.values()])
         )
+    return set(needs), reached
+
+
+async def _reached(
+    session: AsyncSession, record: AgentSessionRecord, spec: AgentSpec, project: Project
+) -> tuple[AgentSpec, Reached]:
+    """The spec without the servers that name a bound need, and for each ENABLED need its binding and every
+    tool (read or write) the agent's grants reach through the connector the need is bound to."""
+    if not record.installation_id:
+        return spec, []
+    selection = selection_of_spec(spec.model_dump(mode="json"))
+    needs, reached = await _reached_needs(session, record.installation_id, selection, project)
+    if not needs:
+        return spec, []
+    plain = spec.model_copy(update={"mcp_servers": [s for s in spec.mcp_servers if s.connector not in needs]})
     return plain, reached
+
+
+def _reads(reached: Reached) -> dict[str, BrokerTool]:
+    return {t.name: t for _, _, found in reached for t in found if not t.is_write and not t.needs_approval}
+
+
+async def task_need_tools(
+    session: AsyncSession, installation_id: str, spec: dict[str, Any], project: Project
+) -> tuple[dict[str, Any], dict[str, BrokerTool]]:
+    """A task step's stored agent spec without the servers that name a bound need, and the read tools those
+    needs reach: what a conversation of the same installation is offered (`need_tools`). A task reads; a
+    write it needs is a proposal the person confirms in a conversation (ADR 0137 point 3)."""
+    needs, reached = await _reached_needs(session, installation_id, selection_of_spec(spec), project)
+    if not needs:
+        return spec, {}
+    servers = [
+        s
+        for s in spec.get("mcp_servers") or []
+        if not (isinstance(s, dict) and str(s.get("connector") or "") in needs)
+    ]
+    return {**spec, "mcp_servers": servers}, _reads(reached)
 
 
 async def need_tools(
@@ -64,8 +100,7 @@ async def need_tools(
 ) -> tuple[AgentSpec, dict[str, BrokerTool]]:
     """The spec without the servers that name a bound need, and the read tools those needs reach."""
     plain, reached = await _reached(session, record, spec, project)
-    tools = {t.name: t for _, _, found in reached for t in found if not t.is_write and not t.needs_approval}
-    return plain, tools
+    return plain, _reads(reached)
 
 
 #: What a conversation can execute once the person confirms (S63-10): the identities `acting=` supports.

@@ -21,6 +21,7 @@ import {
   problemOfConsent,
   type ConsentDraft,
 } from "@/components/catalogue/oauth-consent-fields";
+import { VendorLogo } from "@/components/catalogue/vendor-logo";
 import { discoverySummary } from "@/lib/discovery";
 import {
   egressFlag,
@@ -234,6 +235,7 @@ function Entry({
       title={entry.title}
       publisher={entry.publisher}
       description={entry.description}
+      logo={<VendorLogo name={entry.title} src={entry.icon_url} />}
       badges={
         <>
           {entry.official && (

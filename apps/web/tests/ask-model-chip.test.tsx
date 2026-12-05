@@ -83,6 +83,11 @@ describe("the model chip in the thread's composer (S63-92)", () => {
     const chip = await screen.findByTestId("model-chip");
     expect(mocks.conversationModels).toHaveBeenCalledWith({ conversation: "c1", org: null });
     expect(chip).toHaveAccessibleName("Model: Claude Sonnet");
+    // In the box's own row of controls (S63-91's composer), right after the effort chip.
+    const effortChip = screen.getByTestId("effort-chip");
+    expect(effortChip.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(chip.closest("form")).not.toBeNull();
+    expect(chip.closest("form")).toBe(effortChip.closest("form"));
     fireEvent.click(chip);
     const menu = within(screen.getByRole("menu"));
     const items = menu.getAllByRole("menuitemradio");
