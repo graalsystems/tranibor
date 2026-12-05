@@ -82,7 +82,9 @@ class WebCaller:
         effective, _ = await project_effective_network(
             session,
             self.project,
-            await agent_version_network(session, self.record.agent_slug, self.record.agent_version),
+            await agent_version_network(
+                session, self.project.org_id, self.record.agent_slug, self.record.agent_version
+            ),
             with_repo=False,
         )
         return effective
