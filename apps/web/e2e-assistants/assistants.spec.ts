@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
 
 /**
  * The journeys of the assistants' screens (S63-18) in a real browser, against a fake API
@@ -183,6 +184,67 @@ test("the arrows move between effort levels without saving any; Enter saves the 
   await expect(page.getByRole("menuitemradio"), "the levels close once one is chosen").toHaveCount(0);
   await expect.poll(async () => (await patches()).slice(before)).toEqual([{ effort: "low" }]);
 });
+
+/** Where the open effort levels sit, against the screen and the page's own width. */
+function effortLevelsBox(page: Page) {
+  return page.getByRole("dialog", { name: "Effort de raisonnement" }).evaluate((el) => { // lang: fr-ok
+    const box = el.getBoundingClientRect();
+    return {
+      left: box.left,
+      right: box.right,
+      innerWidth: window.innerWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+      cut: [...el.querySelectorAll<HTMLElement>("[id$='-hint']")].filter((hint) => hint.scrollWidth > hint.clientWidth + 1).length,
+    };
+  });
+}
+
+test.describe("for a French reader on a phone", () => {
+  test.use({ locale: "fr-FR" });
+  for (const width of [390, 360]) {
+    test(`the effort levels open whole inside a ${width} px screen, with no sideways scroll (S63-91b)`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto("/ask/c1");
+      await page.waitForLoadState("networkidle");
+      // The Research switch sits before the chip: the chip is far along the box's bottom row, and the 288 px
+      // menu opened at its start ran to 441 px, past the screen's right edge.
+      await page.getByTestId("effort-chip").click();
+      await expect(page.getByRole("menuitemradio")).toHaveCount(6);
+      const box = await effortLevelsBox(page);
+      expect(box.right, "the menu's right edge is on the screen").toBeLessThanOrEqual(box.innerWidth);
+      expect(box.left, "the menu's left edge is on the screen").toBeGreaterThanOrEqual(0);
+      expect(box.scrollWidth, "the page scrolls sideways").toBe(box.innerWidth);
+      expect(box.cut, "a hint is cut").toBe(0);
+      await page.screenshot({ path: test.info().outputPath(`effort-${width}.png`), fullPage: false });
+    });
+  }
+});
+
+// Both themes (ADR 0043), as the console's gate.
+for (const theme of ["light", "dark"] as const) {
+  test(`a discussion, its waiting bar and its effort levels open, has no accessibility violation in ${theme} (S63-91b)`, async ({ page }) => {
+    const items = [
+      { kind: "human_step", id: "r1", what: "Approve the release of version 1.2", where: { work_item_id: "w-r1", work_item_key: "REC-12" }, since: "2026-11-10T08:00:00Z", decision: { method: "POST", path: "/work-items/w-r1/decisions", url: "/tickets/REC-12" } },
+    ];
+    await page.route("**/api/v1/me/pending**", (route) => route.fulfill({ json: { items } }));
+    await page.addInitScript((choice) => window.localStorage.setItem("tranibor.theme", choice), theme);
+    await page.goto("/ask/c1");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await page.waitForLoadState("networkidle");
+    await expect(page.getByTestId("answer").first()).toBeVisible();
+    await page.getByRole("button", { name: "1 waiting for your decision" }).click();
+    await expect(page.getByTestId("waiting-what")).toHaveCount(1);
+    await page.getByTestId("effort-chip").click();
+    await expect(page.getByRole("menuitemradio")).toHaveCount(6);
+    // As the console's own gate (e2e/accessibility.spec.ts): any violation fails, best practices included. The
+    // messages' headings used to be h3 under the discussion's h1 (heading-order).
+    const result = await new AxeBuilder({ page })
+      .include("[data-ask-discussion]")
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"])
+      .analyze();
+    expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+  });
+}
 
 test("on a phone, each waiting request is a sentence that can be read whole (S63-91)", async ({ page }) => {
   const BUDGET =
