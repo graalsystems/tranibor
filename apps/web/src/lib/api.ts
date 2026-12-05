@@ -139,6 +139,10 @@ import type {
   PasskeyRegistrationOptions,
   DeviceRequest,
   EndedSessions,
+  PushSubscriptionCreate,
+  PushSubscriptionDevice,
+  PushSubscriptionList,
+  VapidPublicKey,
   Artifact,
   ArtifactRef,
   AdminSection,
@@ -1280,6 +1284,18 @@ export const api = {
     }),
   endSession: (id: string) => request<void>(`/me/sessions/${encodeURIComponent(id)}`, { method: "DELETE" }),
   endOtherSessions: () => request<EndedSessions>("/me/sessions/end-others", { method: "POST" }),
+  /** The installation's VAPID public key: a browser's `applicationServerKey` (ADR 0194 §1). 404 `web_push_off` without one. */
+  vapidPublicKey: () => request<VapidPublicKey>("/push/vapid-public-key"),
+  /** My devices for Web Push: never an endpoint's path or a key. */
+  myPushSubscriptions: () => request<PushSubscriptionList>("/me/push-subscriptions"),
+  /** Registers this browser's subscription, or confirms it (posted again at every load). */
+  registerPushSubscription: (body: PushSubscriptionCreate) =>
+    request<PushSubscriptionDevice>("/me/push-subscriptions", { method: "POST", body: JSON.stringify(body) }),
+  deletePushSubscription: (id: string) =>
+    request<void>(`/me/push-subscriptions/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  /** Asks for one message of kind `test`, once a minute at most. */
+  testPushSubscription: (id: string) =>
+    request<void>(`/me/push-subscriptions/${encodeURIComponent(id)}/test`, { method: "POST" }),
   templates: () => request<TemplateSummary[]>("/templates"),
   connectorTypes: () => request<ConnectorType[]>("/connectors/types"),
   platformModelsPage: (params: PageParams = {}) => request<GatewayModelPage>(`/platform/models${pageQuery(params)}`),

@@ -103,6 +103,7 @@ from .passkeys import Passkey, PasskeyChallenge
 from .plugins import OrgPlugin, OrgPluginApproval, OrgPluginFile
 from .projects import Connector, ModelProfileRow, OrgWorkflow, PolicyDef, Project, Template, WorkflowDef
 from .providers import ModelProviderRow
+from .push import PushDelivery, PushSubscription
 from .releases import Deployment, Release
 from .runs import (
     A2aPushConfig,
@@ -325,6 +326,8 @@ __all__ = [
     "Project",
     "ProjectAgent",
     "ProjectOperationPolicy",
+    "PushDelivery",
+    "PushSubscription",
     "ReceivedEvent",
     "Release",
     "RemoteCredential",

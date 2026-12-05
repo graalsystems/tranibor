@@ -276,6 +276,22 @@ run on a gateway instead.
 The personal space is listed nowhere (ADR 0134): the console has no page for it yet, so the seeded starter is
 not shown to its owner.
 
+## Notifications on your phone
+
+What waits for your decision (a human step, a governed action, a write or a launch an assistant proposes) reaches
+your browsers by Web Push (ADR 0194). `tranibor local init` writes the installation's VAPID key, a P-256 key
+of its own, in `secrets.env` (`TRANIBOR_WEB_PUSH_VAPID_PRIVATE_KEY`); a new pair orphans every device, which
+subscribes again at its next load. Turn it on from My account, Notifications, in each browser: the permission is
+asked there, on your press, and the console's service worker (`/sw.js`) is registered only then. On an iPhone, add
+the page to the Home Screen first.
+
+The API sends each message itself, to the push service of your browser (Google, Mozilla, Apple), encrypted per
+RFC 8291: it never goes through the relay, which carries connections in only. A message holds a kind, one line
+that names a project and a work item's key, a reference and a console path, never the step's question or the
+action's title, and it carries no button: you decide in the console, signed in. The push service learns that your
+installation pushed to your device, when, and how often. A device is told nothing once its session is ended or
+after 30 days without a visit to the console.
+
 ## Recorded, and not prevented
 
 - **The computer's account is the owner.** Whoever runs as the owner's user on the computer, a person or

@@ -175,9 +175,7 @@ READ_ELSEWHERE = {
 }
 #: Variables `secrets.env` holds for a story that has not landed: each leaves this list when its setting
 #: exists (the test below fails until it does).
-PLANNED = {
-    "TRANIBOR_WEB_PUSH_VAPID_PRIVATE_KEY": "S89-45, Web Push (ADR 0194 §2)",
-}
+PLANNED: dict[str, str] = {}
 
 
 # ───────────────────────────── reading the compose file ─────────────────────────────

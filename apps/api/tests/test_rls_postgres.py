@@ -1057,3 +1057,63 @@ async def test_org_egress_rules_are_isolated(two_organisations: dict[str, str]) 
             session.add(OrgEgressRule(org_id=ids["b"], host="stolen.example.test", status="allowed"))
     async with session_scope() as session:
         assert (await session.execute(select(OrgEgressRule))).scalars().all() == [], "no scope, nothing"
+
+
+async def test_push_subscriptions_and_their_deliveries_are_the_persons_own(
+    two_organisations: dict[str, str],
+) -> None:
+    """Web Push devices (S89-45, ADR 0194 §1): only the person (and the platform scope, the
+    delivery loop) reads
+    or writes a row, whatever organisations the session names; a session with no person reads nothing."""
+    from datetime import UTC, datetime
+
+    from sqlalchemy.exc import DBAPIError
+    from tranibor_api.db.models import PushDelivery, PushSubscription, User
+    from tranibor_api.db.session import name_the_user, session_scope
+
+    async with session_scope(orgs="*") as session:
+        users = {n: User(oidc_sub=f"dev|{n}", email=f"{n}@t.test", display_name=n) for n in ("ann", "bob")}
+        session.add_all(users.values())
+        await session.flush()
+        for name, user in users.items():
+            device = PushSubscription(
+                user_id=user.id,
+                endpoint=f"https://push.example/{name}",
+                endpoint_hash=name * 21,
+                host="push.example",
+                p256dh="k",
+                auth="a",
+                device_name=name,
+                kinds=[],
+                confirmed_at=datetime.now(UTC),
+            )
+            session.add(device)
+            await session.flush()
+            session.add(PushDelivery(subscription_id=device.id, user_id=user.id, kind="test", reference=name))
+        ann, bob = users["ann"].id, users["bob"].id
+    async with session_scope(orgs=["a"]) as session:
+        await name_the_user(session, ann)
+        assert (await session.execute(select(PushSubscription.device_name))).scalars().all() == ["ann"]
+        assert (await session.execute(select(PushDelivery.reference))).scalars().all() == ["ann"]
+    async with session_scope(orgs=["a"]) as session:
+        assert (await session.execute(select(PushSubscription))).scalars().all() == [], "no person, no row"
+    with pytest.raises(DBAPIError):  # a row for bob written by ann's session is refused by the policy
+        async with session_scope(orgs=["a"]) as session:
+            await name_the_user(session, ann)
+            session.add(
+                PushSubscription(
+                    user_id=bob,
+                    endpoint="https://push.example/x",
+                    endpoint_hash="x" * 64,
+                    host="push.example",
+                    p256dh="k",
+                    auth="a",
+                    device_name="x",
+                    kinds=[],
+                    confirmed_at=datetime.now(UTC),
+                )
+            )
+    async with session_scope(orgs="*") as session:
+        assert len((await session.execute(select(PushSubscription))).scalars().all()) == 2
+    async with session_scope() as session:
+        assert (await session.execute(select(PushSubscription))).scalars().all() == []

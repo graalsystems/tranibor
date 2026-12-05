@@ -30,13 +30,13 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Request, Response, status
 from fastapi.responses import JSONResponse
-from sqlalchemy import or_, select, update
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from tranibor_core import utcnow
 
 from ..audit import record
 from ..config import Settings
-from ..db.models import Passkey, User, UserSession
+from ..db.models import Passkey, PushSubscription, User, UserSession
 from ..db.session import in_platform_scope
 from ..deps import Config, Db, Me, PlatformDb
 from ..doors import clear_session_cookie, read_session_cookie, set_session_cookie
@@ -271,6 +271,8 @@ async def delete_my_passkey(
                 .values(revoked_at=utcnow(), passkey_id=None, reauth_passkey_id=None)
                 .execution_options(synchronize_session=False)
             )
+            # ADR 0194 §6: the devices of the sessions that end are told nothing.
+            await session.execute(delete(PushSubscription).where(PushSubscription.session_id.in_(opened)))
         await session.delete(row)
         await record(
             session,

@@ -90,6 +90,27 @@ def ed25519_public_key(private_pem: str) -> str:
     return base64.urlsafe_b64encode(raw).decode().rstrip("=")
 
 
+@lru_cache(maxsize=4)
+def vapid_public_key(private_pem: str) -> str:
+    """The `applicationServerKey` of a VAPID key given as PEM (ADR 0194 §2): the uncompressed P-256 point,
+    base64url. `ValueError` when the text is not a P-256 private key; its content is never quoted."""
+    import base64
+
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    try:
+        key = serialization.load_pem_private_key(private_pem.encode(), password=None)
+    except (ValueError, TypeError) as error:
+        raise ValueError("not a PEM private key") from error
+    if not isinstance(key, ec.EllipticCurvePrivateKey) or not isinstance(key.curve, ec.SECP256R1):
+        raise ValueError("a P-256 key is expected")
+    raw = key.public_key().public_bytes(
+        serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint
+    )
+    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="TRANIBOR_", env_file=".env", extra="ignore")
 
@@ -536,6 +557,20 @@ class Settings(BaseSettings):
     #: first of the `door_keys` an operator pins. Empty: the door can sign nothing, and no enrolment
     #: token is issued.
     outposts_door_signing_key: str = ""
+    #: The installation's VAPID key (`TRANIBOR_WEB_PUSH_VAPID_PRIVATE_KEY`, ADR 0194 §2): a PEM P-256 private
+    #: key, a secret of the installation, never shared between two. Empty: Web Push is off (the key
+    #: route answers
+    #: 404 and a subscription 409, `web_push_off`). Checked when the settings load: another curve or a broken
+    #: key refuses the start.
+    web_push_vapid_private_key: str = ""
+    #: The RFC 8292 contact (`TRANIBOR_WEB_PUSH_SUBJECT`): a `mailto:` or `https:` URI; the public
+    #: URL when empty.
+    web_push_subject: str = ""
+    #: Seconds between two passes of the Web Push loop (`TRANIBOR_WEB_PUSH_INTERVAL_S`, ADR 0194 §3).
+    web_push_interval_s: float = Field(default=15.0, ge=1.0)
+    #: Days without a confirmation after which a subscription is stale: sent nothing, then deleted
+    #: (`TRANIBOR_WEB_PUSH_CONFIRM_DAYS`, ADR 0194 §6).
+    web_push_confirm_days: int = Field(default=30, ge=1)
     #: Public keys announced beside the one that signs, for a rotation (ADR 0148 §13), as a JSON list
     #: (`TRANIBOR_OUTPOSTS_DOOR_ANNOUNCED_KEYS`): the next key before the door signs with it, the former
     #: one after. Each is the unpadded base64url of 32 raw bytes; three at most, since a policy file
@@ -831,6 +866,19 @@ class Settings(BaseSettings):
                     raise ValueError(
                         f"{name}: `{entry}` is not a hostname (no scheme, port or path; `*.` may lead)"
                     )
+        return self
+
+    @model_validator(mode="after")
+    def _the_web_push_key_is_a_p256_key(self) -> Settings:
+        """A key another curve or unreadable would fail at the first push, silently: refused here
+        (ADR 0194 §2)."""
+        if self.web_push_vapid_private_key:
+            try:
+                vapid_public_key(self.web_push_vapid_private_key)
+            except ValueError as error:
+                raise ValueError(f"TRANIBOR_WEB_PUSH_VAPID_PRIVATE_KEY: {error}") from None
+        if self.web_push_subject and not self.web_push_subject.startswith(("mailto:", "https:")):
+            raise ValueError("TRANIBOR_WEB_PUSH_SUBJECT: a `mailto:` or `https:` URI")
         return self
 
     @model_validator(mode="after")

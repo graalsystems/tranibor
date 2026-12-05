@@ -141,6 +141,7 @@ describe("the shell in French (ADR 0241)", () => {
       "shell.knowledge.documents",
       "shell.common.workflow",
       "shell.common.sessions",
+      "shell.notifications.title",
       "shell.common.organisation",
     ]);
     const keys = (Object.keys(en) as Key[]).filter((key) =>

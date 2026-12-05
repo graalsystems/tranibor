@@ -30,6 +30,12 @@ describe("the content security policy (S21-05)", () => {
     expect(scripts).not.toContain("'unsafe-inline'");
   });
 
+  it("names the worker and the manifest, which strict-dynamic would otherwise refuse (ADR 0194 §7)", async () => {
+    const csp = await directives();
+    expect(csp.get("worker-src")).toEqual(["'self'"]);
+    expect(csp.get("manifest-src")).toEqual(["'self'"]);
+  });
+
   it("lets an artifact's image be shown from its bytes, and nothing else from a blob (ADR 0049)", async () => {
     const csp = await directives();
     expect(csp.get("img-src")).toContain("blob:");

@@ -238,6 +238,21 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.sessions.yours": "Vos sessions", // lang: fr-ok
   "shell.sessions.notListed":
     "Ce navigateur s'est connecté avant que les sessions soient listées : il n'apparaît donc pas ici. Sa session prend fin d'elle-même sous huit heures ; se déconnecter des autres sessions le laisse connecté.", // lang: fr-ok
+  "shell.notifications.title": "Notifications",
+  "shell.notifications.intro":
+    "Prévenir cet appareil quand quelque chose attend votre décision. Une notification nomme un type et un lieu, jamais le contenu, et ne décide rien : elle ouvre la console.", // lang: fr-ok
+  "shell.notifications.homeScreen":
+    "Sur un iPhone, ajoutez d'abord cette page à l'écran d'accueil (Partager, puis Sur l'écran d'accueil), puis ouvrez-la de là.", // lang: fr-ok
+  "shell.notifications.unsupported": "Ce navigateur ne peut pas recevoir de notifications.", // lang: fr-ok
+  "shell.notifications.devices": "Vos appareils", // lang: fr-ok
+  "shell.notifications.thisDevice": "cet appareil", // lang: fr-ok
+  "shell.notifications.lastSent": "dernier envoi", // lang: fr-ok
+  "shell.notifications.test": "Envoyer un essai", // lang: fr-ok
+  "shell.notifications.remove": "Retirer", // lang: fr-ok
+  "shell.notifications.turnOn": "Activer les notifications sur cet appareil", // lang: fr-ok
+  "shell.notifications.denied": "Le navigateur a refusé l'autorisation. Autorisez les notifications pour ce site dans ses réglages, puis réessayez.", // lang: fr-ok
+  "shell.notifications.failed": "Les notifications n'ont pas pu être activées.", // lang: fr-ok
+  "shell.notifications.read": "vos appareils", // lang: fr-ok
   "shell.sessions.read": "vos sessions", // lang: fr-ok
   "shell.sessions.commandLine": "Ligne de commande", // lang: fr-ok
   "shell.sessions.editor": "Éditeur", // lang: fr-ok

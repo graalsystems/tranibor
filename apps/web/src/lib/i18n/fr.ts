@@ -701,6 +701,7 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "shell.activity.agent",
   "shell.activity.assistant",
   "shell.common.organisation",
+  "shell.notifications.title",
   "shell.common.sessions",
   "shell.common.workflow",
   "shell.device.code",

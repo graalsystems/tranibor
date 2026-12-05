@@ -14040,6 +14040,309 @@
    ]
   ]
  },
+ "push_deliveries": {
+  "columns": [
+   {
+    "name": "subscription_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "user_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "kind",
+    "type": "String(length=32)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "reference",
+    "type": "String(length=80)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "status",
+    "type": "String(length=16)",
+    "nullable": false,
+    "default": "'queued'",
+    "server_default": "'queued'"
+   },
+   {
+    "name": "attempts",
+    "type": "Integer()",
+    "nullable": false,
+    "default": "0",
+    "server_default": "'0'"
+   },
+   {
+    "name": "next_attempt_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": "<function uuid7>",
+    "server_default": null
+   },
+   {
+    "name": "created_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   },
+   {
+    "name": "updated_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   }
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "foreign_keys": [
+   [
+    [
+     "subscription_id"
+    ],
+    [
+     "push_subscriptions.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_push_deliveries_subscription_id_push_subscriptions"
+   ],
+   [
+    [
+     "user_id"
+    ],
+    [
+     "users.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_push_deliveries_user_id_users"
+   ]
+  ],
+  "uniques": [
+   [
+    "uq_push_deliveries_once",
+    [
+     "subscription_id",
+     "kind",
+     "reference"
+    ]
+   ]
+  ],
+  "checks": [],
+  "indexes": [
+   [
+    "ix_push_deliveries_subscription_id",
+    [
+     "push_deliveries.subscription_id"
+    ],
+    false
+   ],
+   [
+    "ix_push_deliveries_user_id",
+    [
+     "push_deliveries.user_id"
+    ],
+    false
+   ]
+  ]
+ },
+ "push_subscriptions": {
+  "columns": [
+   {
+    "name": "user_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "session_id",
+    "type": "String(length=36)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "endpoint",
+    "type": "String(length=2048)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "endpoint_hash",
+    "type": "String(length=64)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "host",
+    "type": "String(length=255)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "p256dh",
+    "type": "String(length=128)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "auth",
+    "type": "String(length=64)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "device_name",
+    "type": "String(length=80)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "kinds",
+    "type": "Json()",
+    "nullable": false,
+    "default": "<function list>",
+    "server_default": null
+   },
+   {
+    "name": "confirmed_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "last_success_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "last_failure_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "last_failure",
+    "type": "String(length=120)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "last_test_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": "<function uuid7>",
+    "server_default": null
+   },
+   {
+    "name": "created_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   },
+   {
+    "name": "updated_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   }
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "foreign_keys": [
+   [
+    [
+     "session_id"
+    ],
+    [
+     "user_sessions.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_push_subscriptions_session_id_user_sessions"
+   ],
+   [
+    [
+     "user_id"
+    ],
+    [
+     "users.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_push_subscriptions_user_id_users"
+   ]
+  ],
+  "uniques": [
+   [
+    "uq_push_subscriptions_endpoint",
+    [
+     "endpoint_hash"
+    ]
+   ]
+  ],
+  "checks": [],
+  "indexes": [
+   [
+    "ix_push_subscriptions_session_id",
+    [
+     "push_subscriptions.session_id"
+    ],
+    false
+   ],
+   [
+    "ix_push_subscriptions_user_id",
+    [
+     "push_subscriptions.user_id"
+    ],
+    false
+   ]
+  ]
+ },
  "received_events": {
   "checks": [],
   "columns": [

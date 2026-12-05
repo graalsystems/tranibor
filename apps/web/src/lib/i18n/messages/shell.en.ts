@@ -228,6 +228,21 @@ export const shell = {
   "shell.sessions.yours": "Your sessions",
   "shell.sessions.notListed":
     "This browser signed in before sessions were listed, so it is not shown here. It ends on its own within eight hours; signing out of the other sessions keeps it signed in.",
+  "shell.notifications.title": "Notifications",
+  "shell.notifications.intro":
+    "Tell this device when something waits for your decision. A notification names a kind and a place, never the content, and decides nothing: it opens the console.",
+  "shell.notifications.homeScreen":
+    "On an iPhone, add this page to the Home Screen first (Share, then Add to Home Screen), then open it from there.",
+  "shell.notifications.unsupported": "This browser cannot receive notifications.",
+  "shell.notifications.devices": "Your devices",
+  "shell.notifications.thisDevice": "this device",
+  "shell.notifications.lastSent": "last sent",
+  "shell.notifications.test": "Send a test",
+  "shell.notifications.remove": "Remove",
+  "shell.notifications.turnOn": "Turn on notifications on this device",
+  "shell.notifications.denied": "The browser refused the permission. Allow notifications for this site in its settings, then try again.",
+  "shell.notifications.failed": "Notifications could not be turned on.",
+  "shell.notifications.read": "your devices",
   "shell.sessions.read": "your sessions",
   "shell.sessions.commandLine": "Command line",
   "shell.sessions.editor": "Editor",

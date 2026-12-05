@@ -118,6 +118,7 @@ from .routers import (
     plugins,
     procedures,
     projects,
+    push_subscriptions,
     readiness,
     received_events,
     remote_credentials,
@@ -148,6 +149,8 @@ from .services.plugin_supply import index_refresh_loop, warm_shipping
 from .services.private_egress import refuse_unbound_ranges
 from .services.skill_scanner import mirror_loop
 from .services.temporal_keys import install_organisation_data_keys
+from .services.web_push import enabled as web_push_enabled
+from .services.web_push import web_push_loop
 from .subscription_ingress import install_subscription_ingress
 
 API_PREFIX = "/api/v1"
@@ -250,6 +253,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     a2a_push = asyncio.create_task(push_loop())
     # Assistant tasks (ADR 0137): each subscriber's schedules and polls, then the delivery of their outputs.
     assistant_task_loop = asyncio.create_task(task_loop())
+    # Web Push (ADR 0194 §3): what waits for a person, told to their devices; off without a VAPID key.
+    web_push_task = asyncio.create_task(web_push_loop(settings)) if web_push_enabled(settings) else None
     # The deployment's default plugins in every organisation (ADR 0093 §5), once the schema and the
     # bootstrap organisation exist. In the background: a slow source never holds the readiness probe.
     plugin_defaults = asyncio.create_task(reconcile_in_background(settings))
@@ -302,6 +307,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         mcp_catalogue_feed,
         assistant_retention,
         assistant_task_loop,
+        *([web_push_task] if web_push_task else []),
         *([audit_export] if audit_export else []),
         *([audit_retention] if audit_retention else []),
         plugin_defaults,
@@ -580,6 +586,7 @@ def create_app() -> FastAPI:
         device_sign_in.router,
         passkeys.router,
         my_sessions.router,
+        push_subscriptions.router,
         org_security.router,
         saml.router,
         ui.router,

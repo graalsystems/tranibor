@@ -15,14 +15,14 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import Select, func, or_, select, update
+from sqlalchemy import Select, delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.requests import HTTPConnection
 from tranibor_core import utcnow
 
 from .config import Settings
 from .db.base import uuid7
-from .db.models import User, UserSession
+from .db.models import PushSubscription, User, UserSession
 from .errors import unauthorized
 from .rate_limit import client_address
 
@@ -198,6 +198,8 @@ async def end_session(session: AsyncSession, user_id: str, sid: str) -> bool:
         .where(UserSession.id == sid, UserSession.user_id == user_id, UserSession.revoked_at.is_(None))
         .values(revoked_at=utcnow())
     )
+    # A subscription lives with the session that confirmed it (ADR 0194 §6): ended in the same transaction.
+    await session.execute(delete(PushSubscription).where(PushSubscription.session_id == sid))
     return bool(getattr(result, "rowcount", 0))
 
 
@@ -210,6 +212,12 @@ async def end_other_sessions(session: AsyncSession, user: User, keep: str | None
     if keep is not None:
         query = query.where(UserSession.id != keep)
     result = await session.execute(query.values(revoked_at=utcnow()))
+    forgotten = delete(PushSubscription).where(PushSubscription.user_id == user.id)
+    if keep is not None:
+        forgotten = forgotten.where(
+            or_(PushSubscription.session_id != keep, PushSubscription.session_id.is_(None))
+        )
+    await session.execute(forgotten)  # ADR 0194 §6: the devices of the sessions that end are told nothing
     # `iat` is in whole seconds: truncated, the cutoff refuses every cookie issued before this second.
     user.sessions_not_before = utcnow().replace(microsecond=0)
     return int(getattr(result, "rowcount", 0) or 0)
