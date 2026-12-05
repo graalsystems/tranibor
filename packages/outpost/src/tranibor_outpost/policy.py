@@ -10,7 +10,7 @@ cannot check who orders it does not serve (ADR 0101). Valid means four things, c
 order and all reported: the document is what `outpost-policy.schema.json` describes, the model
 `OutpostPolicy` reads it, every entry of `door_keys` parses as an Ed25519 public key, and a policy
 that enables runs describes a person's runner this daemon serves: one that serves no endpoint
-(ADR 0262 §1), in a mode this daemon runs (`docker`; the native mode is not served yet), on a network
+(ADR 0262 §1), in a mode this daemon runs (`docker`, or `native` off Windows), on a network
 that is none of Docker's own (`host`, `none`, `bridge`, `default`; ADR 0262 §10).
 
 Deny by default: an alias the file does not hold, a tool outside an endpoint's patterns, a write
@@ -24,6 +24,7 @@ import base64
 import binascii
 import json
 import re
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -105,16 +106,18 @@ def runner_faults(policy: OutpostPolicy) -> list[str]:
         return []
     faults: list[str] = []
     if runs.mode not in SERVED_MODES:
+        faults.append(f"runs.mode: `{runs.mode}` is not a mode this daemon serves: set `docker` or `native`")
+    if runs.mode == "native" and sys.platform == "win32":
         faults.append(
-            f"runs.mode: `{runs.mode}` is not served by this version of the daemon, which runs each run in "
-            "Docker: set `docker`"
+            "runs.mode: `native` is refused on Windows, where the daemon's journal and the launcher are "
+            "POSIX-only: use WSL2, or `docker` (ADR 0240 §10)"
         )
     if policy.endpoints:
         faults.append(
             "runs.enabled: a person's runner announces `runs` and nothing else (ADR 0262 §1): its "
             "`endpoints` is empty, and an organisation's tools go to an outpost of their own"
         )
-    if runs.network.lower() in REFUSED_NETWORKS:
+    if runs.mode == "docker" and runs.network.lower() in REFUSED_NETWORKS:
         faults.append(
             f"runs.network: `{runs.network}` is Docker's own network, which a run never joins: `host` would "
             "give its agent the machine's loopback, and the others reach outside without the egress proxy "

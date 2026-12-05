@@ -18,7 +18,10 @@ reads no database and calls nothing.
   `prefer_wait_minutes` at most; otherwise the platform. The platform runs on the organisation's gateway: a
   policy that lists only the subscription is refused rather than run on another credential.
 - **`never`** is the platform, on the gateway.
-- **In phase A a runner takes subscription runs only, in docker mode** (ADR 0262 §9, §10): a run there is the
+- **In phase A a runner takes subscription runs only, in docker mode or, by name, native** (ADR 0262 §9, §10):
+  the mode follows what the runner announced; a native run is placed only under
+  `sandbox.personal_runner.native: accepted` (`native_not_accepted` otherwise) and journals the opt-out
+  (`placement.decided`'s `agent_isolation`). A run there is the
   vendor's own CLI on the person's sign-in, so the backend must be one (`claude-code`, for `anthropic`); the
   `google` provider is refused until a record of its own decides it (ADR 0264 §12).
 - **Refused at placement, what a laptop cannot honour** (ADR 0262 §10): a `sandbox.runtime` of `gvisor` or
@@ -56,9 +59,16 @@ NEVER: Final = "never"
 PREFERRED: Final = "preferred"
 REQUIRED: Final = "required"
 
-#: The mode a person's runner runs a run in (ADR 0262 §10): docker, the agent in a container of its own.
-#: Native mode comes after the first end-to-end run (phase A2), and placement chooses no other until then.
+#: The modes a person's runner runs a run in (ADR 0262 §10): docker, the agent in a container of its own;
+#: native, the runner a process and the agent its child. A runner serves one of them (its own policy's
+#: `runs.mode`) and announces it at every poll; placement follows what it announced, and a native run is
+#: placed only under the organisation's `sandbox.personal_runner.native: accepted` (S89-51).
 DOCKER: Final = "docker"
+NATIVE: Final = "native"
+#: The policy's word for the named opt-out of ADR 0222 on a person's machine.
+NATIVE_ACCEPTED: Final = "accepted"
+#: Where each mode runs the agent (`StageJobSpec.agent_isolation`).
+ISOLATION_OF_MODE: Final = {DOCKER: "container", NATIVE: "process"}
 
 #: Why placement refused (`PlacementRefused.code`).
 NO_WORK_OWNER: Final = "no_work_owner"
@@ -67,6 +77,7 @@ NOT_FOR_A_RUNNER: Final = "not_for_a_runner"
 SUBSCRIPTION_NOT_LISTED: Final = "subscription_not_listed"
 GATEWAY_NOT_LISTED: Final = "gateway_not_listed"
 PROVIDER_HOST_DENIED: Final = "provider_host_denied"
+NATIVE_NOT_ACCEPTED: Final = "native_not_accepted"
 
 #: Why `start_run` refused a run that would start somewhere else than where it was placed.
 SUBSCRIPTION_NEEDS_PERSONAL_RUNNER: Final = "subscription_needs_personal_runner"
@@ -159,6 +170,15 @@ class RunnerSeen:
     outpost_id: str
     status: str
     online: bool
+    #: The modes its machines last announced (`docker`, `native`); empty for a runner that announced none,
+    #: which is a docker runner (the only mode there was).
+    modes: tuple[str, ...] = ()
+
+    @property
+    def native_only(self) -> bool:
+        """It runs natively and in no Docker: an offer of any other isolation would wait for a machine that
+        never claims it."""
+        return NATIVE in self.modes and DOCKER not in self.modes
 
 
 @dataclass(frozen=True, slots=True)
@@ -175,7 +195,7 @@ class Placement:
     policy: str
     #: Why here, in a sentence a person reads.
     why: str
-    #: `docker` on a person's runner; None on the platform.
+    #: `docker` or `native` on a person's runner; None on the platform.
     mode: str | None = None
     #: The vendor whose sign-in the run uses: a subscription run's only.
     provider: SubscriptionProvider | None = None
@@ -192,13 +212,18 @@ class Placement:
         return outpost_of(self.executed_at)
 
     @property
+    def isolation(self) -> str | None:
+        """Where the agent runs: `container` in docker mode, `process` in native mode; None elsewhere."""
+        return ISOLATION_OF_MODE.get(self.mode or "")
+
+    @property
     def subscription(self) -> bool:
         return self.credential is RunCredential.SUBSCRIPTION
 
     def journal(self) -> dict[str, Any]:
         """The run's `placement.decided` line (ADR 0262 §7's `run.placement`): what was decided and why, no
         secret, no address."""
-        return {
+        line: dict[str, Any] = {
             "executed_at": self.executed_at,
             "credential": self.credential.value,
             "placement": self.policy,
@@ -209,6 +234,16 @@ class Placement:
             "queue_minutes": self.queue_minutes,
             "why": self.why,
         }
+        if self.mode == NATIVE:
+            # The named opt-out of ADR 0222, journaled for each native run beside where it ran: the agent
+            # shares the runner's process owner, and nothing observes its egress (ADR 0240 §10, §12).
+            line["agent_isolation"] = {
+                "isolation": "process",
+                "none_accepted": True,
+                "accepted_by": "sandbox.personal_runner.native",
+                "egress": "not observed",
+            }
+        return line
 
 
 class PlacementRefused(Exception):  # noqa: N818 - a decision at placement, not a failure
@@ -328,6 +363,15 @@ def _obstacles(
     reasons = not_for_a_runner(facts)
     if reasons:
         found.append((NOT_FOR_A_RUNNER, "; ".join(reasons)))
+    if runner is not None and runner.native_only and policy.native != NATIVE_ACCEPTED:
+        found.append(
+            (
+                NATIVE_NOT_ACCEPTED,
+                f"{owner_name}'s runner runs natively (the agent beside the runner, on their machine, with "
+                "no wall and no observed egress) and `sandbox.personal_runner.native` is not `accepted`: the "
+                "organisation names that opt-out, never the person's machine alone (ADR 0222, ADR 0240 §10)",
+            )
+        )
     denied = denied_provider_hosts(facts)
     if denied:
         hosts = ", ".join(f"`{host}` (denied by `{pattern}`)" for host, pattern in denied)
@@ -399,7 +443,7 @@ def decide(
         work_owner_user_id=work_owner,
         policy=policy.placement,
         why=f"`{policy.placement}`: on {owner_name}'s runner, on their own subscription{waits}",
-        mode=DOCKER,
+        mode=NATIVE if runner.native_only else DOCKER,
         provider=provider_of(facts.backend),
         queue_minutes=policy.prefer_wait_minutes if policy.placement == PREFERRED else None,
     )
@@ -433,6 +477,10 @@ __all__ = [
     "BACKEND_PROVIDERS",
     "DOCKER",
     "GATEWAY_NOT_LISTED",
+    "ISOLATION_OF_MODE",
+    "NATIVE",
+    "NATIVE_ACCEPTED",
+    "NATIVE_NOT_ACCEPTED",
     "NEVER",
     "NOT_FOR_A_RUNNER",
     "NO_PERSONAL_RUNNER",

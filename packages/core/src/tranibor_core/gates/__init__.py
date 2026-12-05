@@ -30,6 +30,7 @@ from tranibor_contracts import StageResult
 from tranibor_contracts.delivery import commits_of
 
 from ..errors import GateError
+from ..placement import outpost_of
 from ..subscription_credentials import TOKEN_SHAPES as SUBSCRIPTION_TOKEN_SHAPES
 
 
@@ -65,6 +66,10 @@ class GateContext:
     #: facts here. A provider that was not called, or failed, has no key: its gates refuse. The diff
     #: and pipeline facts of software delivery are the `software-delivery` plugin's provider's (C2).
     facts: dict[str, Mapping[str, Any]] = field(default_factory=dict)
+    #: Where the run executed (`runs.executed_at`: `platform`, or `outpost:<id>` for a runner), `None`
+    #: for a run placed before placement was recorded or a context with no run. The runner of an outpost
+    #: run is a process on a person's machine: what it writes as measured is declared (ADR 0240 §12, S89-51).
+    executed_at: str | None = None
 
 
 @dataclass(slots=True, frozen=True)
@@ -682,7 +687,10 @@ def _evidence_facts(ctx: GateContext, params: dict[str, Any]) -> GateOutcome:
     if params.get("measured_only"):
         # A fact the platform did not measure is a sentence (ADR 0045): with `measured_only`, a
         # threshold judges only what a command computed — a job's facts, the project's `dod.facts`.
-        measured = set(ctx.result.evidence.measured or [])
+        # On a person's runner the runner that lists `measured` is that person's process, not the platform's:
+        # none of its facts is measured, whatever it says.
+        on_a_runner = outpost_of(ctx.executed_at) is not None
+        measured = set() if on_a_runner else set(ctx.result.evidence.measured or [])
         declared = [key for key in required if key in facts and f"facts.{key}" not in measured]
         if declared:
             return GateOutcome(

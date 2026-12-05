@@ -211,8 +211,8 @@ async def test_a_person_without_a_runner_is_refused() -> None:
 async def test_the_deployment_s_opt_out_never_offers_a_native_run() -> None:
     """ADR 0222's variable accepts the platform's own executors, never a member's laptop: the opt-out of a
     runner's native mode is the organisation's policy, placed by S89-51 (ADR 0262 §10, its amended ADR 0222
-    §2). Until then a run whose agent would share the runner's container is offered nowhere, and no line
-    says it was accepted."""
+    §2) and carried as `native_accepted`. A run whose agent would share the runner's container, without that,
+    is offered nowhere, and no line says it was accepted."""
     offers = FakeRunOffers()
     with structlog.testing.capture_logs() as logs, pytest.raises((RunNotOffered, AgentIsolationRefusedError)):
         await OutpostRunExecutor(offers).start(
@@ -222,6 +222,29 @@ async def test_the_deployment_s_opt_out_never_offers_a_native_run() -> None:
     assert not [log for log in logs if log["event"] == "agent_isolation.none_accepted"], (
         "the deployment's opt-out was read as a laptop's"
     )
+
+
+async def test_a_run_placed_natively_under_the_policy_is_offered_as_a_process_and_logged() -> None:
+    """The organisation's `native: accepted` is the opt-out, carried as `native_accepted` by the placement:
+    the run is offered to a native runner (`process`), in production too, and the acceptance is logged with
+    the outpost that took the offer."""
+    offers = FakeRunOffers()
+    with structlog.testing.capture_logs() as logs:
+        await OutpostRunExecutor(offers).start(
+            _spec(agent_isolation="process", native_accepted=True, environment="prod")
+        )
+    [offer] = offers.asked
+    assert offer.isolation == "process"
+    [line] = [log for log in logs if log["event"] == "agent_isolation.none_accepted"]
+    assert line["run_id"] == RUN and line["setting"] == "sandbox.personal_runner.native=accepted"
+
+
+async def test_native_accepted_does_not_turn_a_docker_run_native_and_logs_nothing() -> None:
+    offers = FakeRunOffers()
+    with structlog.testing.capture_logs() as logs:
+        await OutpostRunExecutor(offers).start(_spec(agent_isolation="container", native_accepted=True))
+    assert [offer.isolation for offer in offers.asked] == ["container"]
+    assert not [log for log in logs if log["event"] == "agent_isolation.none_accepted"]
 
 
 async def test_an_unisolated_agent_in_production_is_refused_before_anything_is_offered() -> None:

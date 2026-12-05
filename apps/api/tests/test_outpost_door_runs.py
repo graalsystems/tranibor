@@ -323,6 +323,33 @@ async def test_revocation_loses_the_runs_it_held_at_once(client: AsyncClient, ad
 # ───────────────────────── what the machine takes ─────────────────────────
 
 
+async def test_a_poll_records_the_modes_the_runner_announces_and_placement_follows_them(
+    client: AsyncClient, ada: str
+) -> None:
+    """S89-51: placement reads `outpost_instances.run_modes`, written by the poll from the runner block: the
+    last poll's modes, whatever they were before; a poll with no runner block leaves them."""
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.run_placement import runner_of as seen_runner
+
+    daemon = await runs_kit.runner_daemon(client)
+    owner = (await runs_kit.a_run_of()).owner_id
+    outpost_row = await runs_kit.runner_of(owner)
+
+    async def modes() -> tuple[str, ...]:
+        async with session_scope(orgs="*") as session:
+            seen = await seen_runner(session, str(outpost_row.org_id), owner)
+        assert seen is not None
+        return seen.modes
+
+    assert await modes() == ()  # nothing announced yet: a docker runner
+    await runs_kit.handed(daemon, client, runner={"modes": ["native"]})
+    assert await modes() == ("native",)
+    await runs_kit.handed(daemon, client, runner={"modes": ["docker", "native"]})
+    assert await modes() == ("docker", "native")
+    await runs_kit.handed(daemon, client, runner={"modes": ["docker"]})
+    assert await modes() == ("docker",)
+
+
 async def test_an_instance_without_the_provider_never_claims_a_subscription_offer(
     client: AsyncClient, ada: str
 ) -> None:

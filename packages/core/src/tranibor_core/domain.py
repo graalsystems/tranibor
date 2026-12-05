@@ -352,6 +352,10 @@ class StageJobSpec(Model):
     #: or the run's `queue_timeout_minutes`). An offer to a person's runner expires at it (ADR 0262 §6).
     #: None: the executor's own bound.
     queue_timeout_minutes: int | None = None
+    #: The run was placed natively on a person's runner under the organisation's
+    #: `sandbox.personal_runner.native: accepted` (ADR 0262 §10, S89-51), still the policy's at its start.
+    #: Only the outpost executor reads it; the deployment's `TRANIBOR_AGENT_ISOLATION` never stands for it.
+    native_accepted: bool = False
     #: The vendor whose sign-in a run placed on a person's runner uses (ADR 0264 §2), as placement chose it
     #: from the run's backend (`tranibor_core.placement.provider_of`). None: no subscription, or a run
     #: placed before placement named it. Only the outpost executor reads it.

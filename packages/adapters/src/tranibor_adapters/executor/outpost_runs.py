@@ -16,10 +16,13 @@ mints none for it, because it declares `claim` (`start_run`).
 
 Its capabilities are `queue` (an offer waits without anything running), `claim` (the token is the claim's)
 and `separate_agent` (the docker mode starts the agent in a container of its own, ADR 0262 §10). Every run is
-offered as `container`, whatever the deployment's setting or its opt-out: a machine claims it only in docker
-mode (`outposts/runs.py`, `ISOLATION_OF_MODE`), whose host refuses anything else
-(`tranibor_outpost.runhost_docker`). Native mode is placed under the organisation's policy (S89-51), never
-here. What a laptop cannot honour (a remote agent, a hosted agent's container, a job, an agent in an image of
+offered as `container`, whatever the deployment's setting or its opt-out: a machine claims it only in the
+mode it runs (`outposts/runs.py`, `ISOLATION_OF_MODE`), whose host refuses anything else
+(`tranibor_outpost.runhost_docker`). A run is offered as `process`, for a native runner, only when its
+placement chose native under the organisation's `sandbox.personal_runner.native: accepted`
+(`StageJobSpec.native_accepted`, S89-51); that opt-out is logged here (`agent_isolation.none_accepted`) and
+the deployment's own never stands for it. What a laptop cannot honour (a remote agent, a hosted agent's
+container, a job, an agent in an image of
 its own, a `sandbox.runtime` of `gvisor` or `kata`) is offered nowhere: placement refuses most of it first,
 and `start` refuses all of it, for a run that reaches it unplaced (a job is never placed) or whose policy
 changed since its placement.
@@ -40,6 +43,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Final, Literal, Protocol, runtime_checkable
 
+import structlog
 from tranibor_contracts import ExecutorKind, StageInput
 from tranibor_contracts.enums import SubscriptionProvider
 from tranibor_core.agent_isolation import SEPARATE_AGENT
@@ -50,6 +54,8 @@ from tranibor_core.production import ENVIRONMENT_VARIABLE
 from ..base import CLAIM
 from ..errors import ConfigurationError
 from .isolation import refuse_unless_separate
+
+log = structlog.get_logger(__name__)
 
 #: An offer's life, as the door's runs lane writes it (`services.outpost_runs.OutpostRunState`).
 OFFERED: Final = "offered"
@@ -259,13 +265,15 @@ class OutpostRunExecutor:
                 f"the policy's `sandbox.runtime` is `{spec.sandbox_runtime}`: a person's machine has no such "
                 "runtime class, and the run is not offered there without it (ADR 0262 §10)",
             )
-        if spec.agent_isolation != "container":
+        if spec.agent_isolation != "container" and not (
+            spec.agent_isolation == "process" and spec.native_accepted
+        ):
             raise RunNotOffered(
                 NOT_FOR_A_RUNNER,
                 "a person's runner runs the agent in a container of its own (docker mode, ADR 0262 §10): its "
-                "native mode, the agent beside the runner, is placed under the organisation's "
-                "`sandbox.personal_runner.native` only (S89-51), never under the deployment's "
-                "TRANIBOR_AGENT_ISOLATION",
+                "native mode, the agent beside the runner, is offered only to a run placed natively "
+                "under the organisation's `sandbox.personal_runner.native: accepted` (S89-51), never "
+                "under the deployment's TRANIBOR_AGENT_ISOLATION",
             )
         if not spec.work_owner_user_id:
             raise RunNotOffered(
@@ -279,9 +287,13 @@ class OutpostRunExecutor:
         """Offer the run; start nothing, mint nothing. Replayable: a second start meets the first offer."""
         # The deployment's opt-out (`TRANIBOR_AGENT_ISOLATION=none-accepted`) accepts the platform's own
         # executors, never a member's laptop (ADR 0262 §10 and its amended ADR 0222 §2): it is not read here.
-        refuse_unless_separate(
-            str(self.kind), self.capabilities, spec.model_copy(update={"agent_isolation_accepted": False})
-        )
+        native = spec.agent_isolation == "process" and spec.native_accepted
+        if not native:
+            # A native run is judged by its placement: the organisation's policy is its opt-out, which the
+            # deployment's `agent_isolation` and its judgment (`refuse_unless_separate`) do not stand for.
+            refuse_unless_separate(
+                str(self.kind), self.capabilities, spec.model_copy(update={"agent_isolation_accepted": False})
+            )
         step = self._step_a_runner_runs(spec)
         seen = await self.offers.offer(
             RunOffer(
@@ -299,6 +311,16 @@ class OutpostRunExecutor:
                 env={ENVIRONMENT_VARIABLE: spec.environment} if spec.environment else {},
             )
         )
+        if native:
+            log.warning(
+                "agent_isolation.none_accepted",
+                run_id=spec.run_id,
+                project=spec.project_slug,
+                executor=str(self.kind),
+                outpost=seen.outpost_id,
+                setting="sandbox.personal_runner.native=accepted",
+                detail="the agent runs beside the runner on the person's machine (ADR 0222, ADR 0240 §10)",
+            )
         return ExecRef(
             kind=self.kind,
             name=reference(seen.outpost_id, spec.run_id),

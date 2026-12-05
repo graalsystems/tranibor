@@ -29,10 +29,20 @@ from typing import Any
 
 import structlog
 from temporalio.exceptions import ApplicationError
-from tranibor_api.services.run_placement import acting_for, journal, name_of, record, runner_of
+from tranibor_api.services.run_placement import (
+    acting_for,
+    journal,
+    name_of,
+    placed_mode,
+    record,
+    runner_of,
+)
 from tranibor_contracts.enums import RunCredential, SubscriptionProvider
 from tranibor_core.models import ModelPolicy, SubscriptionResolver
 from tranibor_core.placement import (
+    ISOLATION_OF_MODE,
+    NATIVE,
+    NATIVE_ACCEPTED,
     NEVER,
     PREFERRED,
     Placement,
@@ -102,6 +112,18 @@ async def place_run(
         raise ApplicationError(
             f"run refused at placement (`{refusal.code}`): {refusal}", type=REFUSED_TYPE, non_retryable=True
         ) from refusal
+    if placed.mode == NATIVE:
+        # The organisation's named opt-out of ADR 0222 is used: logged here and journaled with the run's
+        # placement (`placement.decided`'s `agent_isolation`), for each native run (ADR 0240 §10).
+        logger.warning(
+            "agent_isolation.none_accepted",
+            project=bundle.slug,
+            work_item=item.tracker_key,
+            executed_at=placed.executed_at,
+            setting="sandbox.personal_runner.native=accepted",
+            detail="the agent runs beside the runner on the person's machine; its egress is not observed "
+            "(ADR 0222, ADR 0240 §10)",
+        )
     placed = replace(
         placed,
         on_behalf_of=await acting_for(
@@ -143,10 +165,13 @@ def placed_on_a_runner(run: Any) -> bool:
     )
 
 
-def start_facts(run: Any, bundle: Any, environment: str, queue_minutes: int) -> dict[str, Any]:
+def start_facts(
+    run: Any, bundle: Any, environment: str, queue_minutes: int, mode: str | None = None
+) -> dict[str, Any]:
     """What the start of a placed run takes from its placement: the work owner recorded (never recomputed from
-    the initiator), the docker mode's isolation (the agent in a container of its own, ADR 0262 §10), the
-    provider, and the queue bound (a `preferred` run waits `prefer_wait_minutes` at most). A run placed before
+    the initiator), the placed mode's isolation (`container` in docker mode, `process` in native mode, which
+    the organisation's policy must still accept at the start, ADR 0262 §10), the provider, and the queue
+    bound (a `preferred` run waits `prefer_wait_minutes` at most). A run placed before
     S89-18 starts as it did."""
     if run is None or run.executed_at is None:
         return {"work_owner_user_id": work_owner(bundle.project), "queue_timeout_minutes": queue_minutes}
@@ -157,7 +182,9 @@ def start_facts(run: Any, bundle: Any, environment: str, queue_minutes: int) -> 
     if placed_on_a_runner(run):
         provider = provider_of(run.backend)
         policy = effective_runner_policy(bundle.policy.sandbox.personal_runner, environment)
-        facts["agent_isolation"] = "container"
+        native = mode == NATIVE and policy.native == NATIVE_ACCEPTED
+        facts["agent_isolation"] = ISOLATION_OF_MODE[NATIVE] if native else ISOLATION_OF_MODE["docker"]
+        facts["native_accepted"] = native
         facts["subscription_provider"] = provider.value if provider is not None else None
         if policy.placement == PREFERRED:
             facts["queue_timeout_minutes"] = min(queue_minutes, policy.prefer_wait_minutes)
@@ -167,6 +194,7 @@ def start_facts(run: Any, bundle: Any, environment: str, queue_minutes: int) -> 
 __all__ = [
     "REFUSED_TYPE",
     "place_run",
+    "placed_mode",
     "placed_on_a_runner",
     "record_placement",
     "start_facts",

@@ -43,7 +43,7 @@ from ..config import get_settings
 from ..gitops import PRIVATE_RANGES
 from .base import db, project_bundle, without_secrets
 from .outcome import close_run_spend
-from .placement import placed_on_a_runner, start_facts
+from .placement import placed_mode, placed_on_a_runner, start_facts
 from .remote import mint_remote_token
 from .run_key import mint_run_key
 
@@ -352,7 +352,8 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
         )
         # Whose run, in which mode, how long it waits: as placement decided it (ADR 0262 §7, S89-18).
         queue_bound = int(payload.get("queue_timeout_minutes", QUEUE_MAX_MINUTES))
-        spec = spec.model_copy(update=start_facts(run, bundle, settings.env, queue_bound))
+        mode = await placed_mode(session, run.id) if run is not None and placed_on_a_runner(run) else None
+        spec = spec.model_copy(update=start_facts(run, bundle, settings.env, queue_bound, mode))
         try:
             # Where it was placed or not at all, before any key is minted (ADR 0262 §9, ADR 0264 §2).
             _refuse_another_place(bundle.adapters.executor, spec, run)

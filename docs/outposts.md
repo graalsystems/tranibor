@@ -303,9 +303,17 @@ only ([Deployment](deployment.md#outposts-adrs-0147-0149)).
   after its placement): a remote agent's step, a hosted agent's container, a job (it calls no
   model, and its command would run beside the person's sign-in), an agent in an image of its own (an offer
   carries no image), a policy whose `sandbox.runtime` is `gvisor` or `kata`, and the agent beside the runner
-  (`process`): every run is offered as `container`, whatever `TRANIBOR_RUNNER_AGENT_ISOLATION` says, and
-  `TRANIBOR_AGENT_ISOLATION=none-accepted` is never read for it. Native mode waits for the organisation's
-  `sandbox.personal_runner.native` (S89-51).
+  (`process`) unless the run was placed natively: every other run is offered as `container`, whatever
+  `TRANIBOR_RUNNER_AGENT_ISOLATION` says, and `TRANIBOR_AGENT_ISOLATION=none-accepted` is never read for it.
+- **Native mode is a named opt-out, twice** (S89-51, [ADR 0222](adr/0222-an-agent-does-not-ship-unisolated-in-production-without-a-named-opt-out.md),
+  ADR 0240 §10). The person writes `runs.mode: native` in the daemon's own policy; the runner then announces
+  `native` at each poll, and the door stores what it announced (`outpost_instances.run_modes`). A run goes to a
+  native runner only under the organisation's `sandbox.personal_runner.native: accepted`: otherwise placement
+  refuses it (`native_not_accepted`; `preferred` keeps it on the platform) and nothing is offered. A run so
+  placed is offered as `process`, logged (`agent_isolation.none_accepted`) and journaled in its
+  `placement.decided` line (`agent_isolation`, with `egress: not observed`); the acceptance is read again at the
+  start, and one withdrawn since is never offered as a process. A runner that runs Docker is placed in Docker
+  whatever the policy says.
 - **Where the runner calls back.** An offer's `api_url` is the run's API at a run door
   (`TRANIBOR_RUN_DOOR_HOSTS`, [ADR 0144](adr/0144-the-run-s-api-answers-only-where-runs-are.md)), over TLS,
   or the runner's own loopback, or, in a personal installation, the edge on its `runs` network; `offer_run`
@@ -346,11 +354,11 @@ before anything is reserved, and it reads the policy's `sandbox.personal_runner`
 - **`required`** takes the work owner's runner or nothing: no runner, a policy whose `credential` leaves
   out `subscription`, a step a person's machine cannot honour (`sandbox.runtime` `gvisor` or `kata`, an
   A2A step, a hosted agent, `sandbox.llm_security_analyzer`, a backend that is no vendor's CLI, the
-  `google` provider), or a deny list that covers the provider's host (the instance's, the organisation's
+  `google` provider), a native runner while `sandbox.personal_runner.native` is not `accepted`, or a deny list that covers the provider's host (the instance's, the organisation's
   ceiling or the project's;
   [ADR 0264](adr/0264-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)
   §9) is refused before any model or money, with the code (`no_work_owner`, `no_personal_runner`,
-  `subscription_not_listed`, `not_for_a_runner`, `provider_host_denied`) and a sentence the work item's
+  `subscription_not_listed`, `not_for_a_runner`, `native_not_accepted`, `provider_host_denied`) and a sentence the work item's
   escalation shows; it is never run on the platform instead. A runner that exists but is offline or paused
   is placed, and the offer waits for one of its machines.
 - **`preferred`** takes the runner when one of its machines polled lately and it can honour the step,

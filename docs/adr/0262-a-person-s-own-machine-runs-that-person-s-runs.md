@@ -287,8 +287,10 @@ guarantee (ADR 0101).
 - A laptop that sleeps loses its runs, and the retry repeats their work. A sleep inhibitor held by the daemon
   while it runs (phase A2, S89-53) reduces this; it does not remove it.
 - A run waiting for an offline runner holds nothing: no token, no key, no reservation.
-- Native mode, the gate change for `measured_only` and local write roots come after the first end-to-end run
-  (phase A2, S89-51 and S89-52). Until then a runner runs in docker mode only, and the status rows say so.
+- Native mode and the gate change for `measured_only` are built (S89-51): `GateContext.executed_at` makes
+  `measured_only` treat an outpost run's facts as declared, and a native runner (`runs.mode: native`, announced at
+  each poll and stored in `outpost_instances.run_modes`) is placed only under `native: accepted`, logged and
+  journaled per run. Local write roots come after the first end-to-end run (phase A2, S89-52).
 - Stories S89-08, S89-15 to S89-18, S89-25, S89-34 to S89-39 and S89-51 to S89-55 build it. This record proves
   nothing; each guarantee above names the test that will hold it.
 

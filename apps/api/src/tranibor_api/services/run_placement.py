@@ -24,11 +24,13 @@ from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_contracts.enums import OutpostInstanceStatus
 from tranibor_core import utcnow
 from tranibor_core.placement import Placement, RunnerSeen
 from tranibor_core.run_journal import RUN_PLACEMENT
 
-from ..db.models import Outpost, Run, RunEvent, User
+from ..db.models import Outpost, OutpostInstance, Run, RunEvent, User
+from ..db.session import in_outpost_scope
 from ..knowledge.on_behalf import person_of
 from .outposts import presence
 
@@ -43,7 +45,19 @@ async def runner_of(session: AsyncSession, org_id: str, user_id: str) -> RunnerS
     if runner is None:
         return None
     seen = await presence(session, runner)
-    return RunnerSeen(outpost_id=str(runner.id), status=str(runner.status), online=seen.online)
+    # What its machines announced at their last poll, those still approved: placement follows the modes a
+    # machine runs (S89-51), and an offline runner is placed on what it last said.
+    async with in_outpost_scope(session, runner.id):
+        announced = await session.execute(
+            select(OutpostInstance.run_modes).where(
+                OutpostInstance.outpost_id == runner.id,
+                OutpostInstance.status == OutpostInstanceStatus.ACTIVE.value,
+            )
+        )
+        modes = sorted({str(mode) for each in announced.scalars() for mode in each or []})
+    return RunnerSeen(
+        outpost_id=str(runner.id), status=str(runner.status), online=seen.online, modes=tuple(modes)
+    )
 
 
 async def name_of(session: AsyncSession, user_id: str | None) -> str:
@@ -106,4 +120,20 @@ async def journal(session: AsyncSession, run_id: str, placement: Placement) -> N
     )
 
 
-__all__ = ["acting_for", "journal", "name_of", "record", "runner_of"]
+async def placed_mode(session: Any, run_id: str) -> str | None:
+    """The mode a run was placed in on its work owner's runner (`docker` or `native`), read from its
+    `placement.decided` line: the journal is where placement recorded it. None for a run with no such line."""
+    payload = (
+        (
+            await session.execute(
+                select(RunEvent.payload).where(RunEvent.run_id == run_id, RunEvent.type == RUN_PLACEMENT)
+            )
+        )
+        .scalars()
+        .first()
+    )
+    mode = (payload or {}).get("mode")
+    return str(mode) if mode else None
+
+
+__all__ = ["acting_for", "journal", "name_of", "placed_mode", "record", "runner_of"]

@@ -678,6 +678,36 @@ async def test_an_offer_signed_by_the_door_that_this_runner_cannot_start_is_refu
     assert again["event"] == "replayed"
 
 
+# ───────────────────────── the native mode ─────────────────────────
+
+
+async def test_a_native_runner_announces_native_and_takes_only_a_process_offer(
+    tmp_path: Path, daemon_log: io.StringIO
+) -> None:
+    b = await runs_bench(tmp_path, daemon_log, mode="native")
+    b.host = FakeRunHost("native")
+    docker_offer = b.door.submit_run(isolation="container")
+    native_offer = b.door.submit_run(isolation="process")
+    await b.start()
+    await until(lambda: len(b.host.started) == 1)
+    await b.stop()
+    assert b.polls()[0]["runner"]["modes"] == ["native"]
+    [(run, _)] = b.host.started
+    assert run.id == native_offer.id and run.isolation == "process"
+    assert docker_offer.state == "offered", "the door never hands a `container` offer to a native runner"
+
+
+async def test_a_docker_runner_is_never_handed_a_process_offer(
+    tmp_path: Path, daemon_log: io.StringIO
+) -> None:
+    b = await runs_bench(tmp_path, daemon_log)
+    offer = b.door.submit_run(isolation="process")
+    await b.start()
+    await b.door.polled(3)
+    await b.stop()
+    assert b.host.attempts == [] and offer.state == "offered"
+
+
 # ───────────────────────── what the policy says ─────────────────────────
 
 
@@ -687,10 +717,21 @@ def _faults(tmp_path: Path, document: dict[str, Any]) -> list[str]:
     return refused.value.faults
 
 
-def test_native_mode_is_refused_with_a_clear_message(tmp_path: Path) -> None:
+def test_native_mode_is_a_mode_the_daemon_serves_off_windows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(policies.sys, "platform", "linux")
+    document = runs_policy(FakeDoor(personal=True), tmp_path, mode="native")
+    assert policies.parse(yaml.safe_dump(document), tmp_path / "policy.yaml").runs.mode == "native"  # type: ignore[union-attr]
+
+
+def test_native_mode_is_refused_on_windows_with_a_clear_message(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(policies.sys, "platform", "win32")
     faults = _faults(tmp_path, runs_policy(FakeDoor(personal=True), tmp_path, mode="native"))
     (fault,) = [fault for fault in faults if fault.startswith("runs.mode:")]
-    assert "native" in fault and "docker" in fault
+    assert "Windows" in fault and "WSL2" in fault
 
 
 def test_a_runner_serves_no_endpoint(tmp_path: Path) -> None:

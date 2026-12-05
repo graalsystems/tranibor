@@ -95,9 +95,9 @@ log = get_logger()
 OFFER_KINDS: Final = (OfferKind.STAGE_RUN,)
 #: Where each mode runs a run's agent (ADR 0262 §10): an offer's isolation must be its mode's.
 ISOLATION_OF_MODE: Final[Mapping[str, str]] = MappingProxyType({"docker": "container", "native": "process"})
-#: The modes this daemon serves. `native`, the runner as a process and the agent its child, is not served by
-#: this version: a policy that names it is refused (`policy.py`).
-SERVED_MODES: Final[tuple[RunnerMode, ...]] = ("docker",)
+#: The modes this daemon serves: `docker`, and `native` (the runner a process and the agent its child,
+#: `runhost_native.py`), which a policy names on purpose and the organisation must accept too (ADR 0262 §10).
+SERVED_MODES: Final[tuple[RunnerMode, ...]] = ("docker", "native")
 #: Docker's own networks, which a run's containers never join (ADR 0262 §10): `host` is the machine's (its
 #: loopback, where the door and the internal API listen), `none` reaches nothing, not even the run's API, and
 #: `bridge` and `default` reach outside without the egress proxy. Any other must be internal, which the

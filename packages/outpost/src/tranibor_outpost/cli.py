@@ -50,6 +50,7 @@ from .daemon import Daemon, Exit
 from .journal import Journal, JournalError, held_run_ids
 from .journal import take_lock as journal_lock
 from .runhost_docker import DockerRunHost, forget_subscription_copies
+from .runhost_native import NativeRunHost, NativeUnavailableError
 from .settings import DEFAULT_POLICY, DEFAULT_STATE_DIR, Settings, SettingsError
 from .toolhost import ToolHost
 
@@ -264,20 +265,32 @@ async def _serve(
         return int(Exit.CANNOT_RECORD)
     host: runs.RunHost | None = None
     if (asked := runs.runs_on(loaded)) is not None:
-        try:
-            docker = DockerRunHost.of(asked)
-            fault = await docker.network_fault()
-        except ValueError as error:
-            fault = str(error)
-        except runs.HostUnavailableError as error:
-            # Docker is not up yet: the daemon serves, and each run's start checks its network again.
-            typer.echo(f"tranibor-outpost: Docker does not answer yet ({error}): runs wait for it", err=True)
-            fault = None
-        if fault is not None:
-            typer.echo(f"tranibor-outpost: {fault}", err=True)
-            journal.close()
-            return CANNOT_START
-        host = docker
+        if asked.mode == "native":
+            try:
+                native = NativeRunHost(directory=settings.state_dir / "native")
+                native.check()
+            except NativeUnavailableError as error:
+                typer.echo(f"tranibor-outpost: {error}", err=True)
+                journal.close()
+                return CANNOT_START
+            host = native
+        else:
+            try:
+                docker = DockerRunHost.of(asked)
+                fault = await docker.network_fault()
+            except ValueError as error:
+                fault = str(error)
+            except runs.HostUnavailableError as error:
+                # Docker is not up yet: the daemon serves, and each run's start checks its network again.
+                typer.echo(
+                    f"tranibor-outpost: Docker does not answer yet ({error}): runs wait for it", err=True
+                )
+                fault = None
+            if fault is not None:
+                typer.echo(f"tranibor-outpost: {fault}", err=True)
+                journal.close()
+                return CANNOT_START
+            host = docker
     door = uplink.Uplink(
         loaded.control_plane,
         own,

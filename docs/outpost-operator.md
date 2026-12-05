@@ -496,8 +496,13 @@ With `runs.enabled`, the daemon enrols and polls with door protocol 2 and announ
 ([ADR 0262](adr/0262-a-person-s-own-machine-runs-that-person-s-runs.md) §1, §3). Each poll says what it takes:
 its mode, the providers whose sign-in it holds at that moment ([above](#a-persons-own-runner-the-vendor-sign-in)),
 the runs of a stage it knows, and the room it has left (`max_concurrent` less what it runs). A policy that
-enables runs and lists endpoints, or that names `mode: native`, is refused at start: the native mode, the
-runner as a process, is not served by this version.
+enables runs and lists endpoints, or that names `mode: native` on Windows, is refused at start. `mode: native`
+(S89-51) runs each run's runner as a process of the daemon's user, with the agent its child, confined by
+Landlock on Linux (writes only, `TRANIBOR_RUNNER_CONFINEMENT=best_effort`) and not at all on macOS; nothing
+observes its egress. It needs `tranibor-runner` beside the daemon or on its `PATH` (the daemon does not start
+without it), and the platform offers it runs only under the organisation's
+`sandbox.personal_runner.native: accepted` ([the outposts page](outposts.md)): without that the runner waits for
+runs that placement refuses.
 
 For each offer the door hands over, in this order: the journal decides first, and an id it holds is never
 started again, whoever sends it, after a restart too; the door's signature is checked against `door_keys`
@@ -643,8 +648,8 @@ beside it. Four files, one per platform, under names that carry no version:
 | `tranibor-outpost-macos-x86_64` | macOS on Intel |
 
 The file holds the daemon and the runner it starts for each run in native mode, the agent its child
-(ADR 0262 §10): called with the word `runner` first, the same file is the runner. Native mode itself is not
-served by this version (S89-51); docker mode does not use that word. Copy the file somewhere on your PATH under
+(ADR 0262 §10): called with the word `runner` first, the same file is the runner. Native mode is served by this version (S89-51), starting the runner from that file is not proved;
+docker mode does not use that word. Copy the file somewhere on your PATH under
 the daemon's own name, and every command of this page works as written:
 
 ```bash
@@ -809,7 +814,7 @@ Not there in this version:
 - **Runs at an organisation's outpost.** A whole run executing at an organisation's outpost is not
   decided ([ADR 0149](adr/0149-a-tool-may-live-at-an-outpost.md) §12): such an outpost announces one
   capability, `tools`. A person's own runner runs that person's runs in docker mode
-  ([above](#a-persons-own-runner-its-runs)); its native mode and a conversation's turns are not there yet.
+  or, by name, natively ([above](#a-persons-own-runner-its-runs)); a conversation's turns are not there yet.
 - **A person's token.** A call reaches your server under the credential the policy names for the
   alias, and under no other identity.
 - **A generic relay.** The platform names an alias and a tool, never a host: an internal API is

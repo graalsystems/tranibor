@@ -109,6 +109,9 @@ class OutpostInstance(Base, TimestampMixin):
     capabilities: Mapped[list[str]] = mapped_column(Json, default=list)
     #: The aliases its policy file serves, as its last poll announced them: names only (ADR 0147 §7).
     endpoints: Mapped[list[str]] = mapped_column(Json, default=list)
+    #: The modes a person's runner announced at its last poll (`docker`, `native`; `OutpostRunner.modes`),
+    #: which placement reads to place a run where the machine can run it (S89-51). Empty: it announced none.
+    run_modes: Mapped[list[str]] = mapped_column(Json, default=list, server_default="[]")
     #: The last sequence number the door took from it: a request not above it is a replay (ADR 0148 §4).
     #: 64 bits: the contract allows 1 to 2^53 - 1, and a daemon raises it to its clock in milliseconds.
     sequence: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
