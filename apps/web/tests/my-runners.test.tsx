@@ -134,7 +134,33 @@ describe("My runner", () => {
     expect(screen.getByTestId("runs-waiting")).toHaveTextContent("3 runs waiting");
     const desk = screen.getByTestId("instance-i-desk");
     expect(within(desk).getByText("none announced")).toBeInTheDocument();
+    expect(within(desk).getByText("none announced yet")).toBeInTheDocument();
     expect(within(desk).getByText(/never seen/i)).toBeInTheDocument();
+  });
+
+  it("joins several modes, and says the modes and the providers are none separately", async () => {
+    vi.mocked(api.myRunners).mockResolvedValue({
+      items: [
+        runner([
+          instance({ modes: ["docker", "native"], providers: [] }),
+          instance({ id: "i-desk", facts: { hostname: "desk" }, modes: [], providers: ["claude"] }),
+        ]),
+      ],
+    });
+    wrap(<MyRunnersPage />);
+    const laptop = await screen.findByTestId("instance-i-laptop");
+    expect(within(laptop).getByText("docker, native")).toBeInTheDocument();
+    expect(within(laptop).queryByText("none announced yet")).toBeNull();
+    expect(within(laptop).getByText("none announced")).toBeInTheDocument();
+    const desk = screen.getByTestId("instance-i-desk");
+    expect(within(desk).getByText("none announced yet")).toBeInTheDocument();
+    expect(within(desk).queryByText("none announced")).toBeNull();
+  });
+
+  it("says one run waiting in the singular", async () => {
+    vi.mocked(api.myRunners).mockResolvedValue({ items: [runner([instance()], { runs_waiting: 1 })] });
+    wrap(<MyRunnersPage />);
+    expect(await screen.findByTestId("runs-waiting")).toHaveTextContent("1 run waiting for an instance to poll");
   });
 
   it("says Claude connected or not for each instance, and the next step only where it is not", async () => {
