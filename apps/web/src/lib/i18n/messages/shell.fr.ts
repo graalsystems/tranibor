@@ -611,4 +611,38 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.search.kindKnowledgeBase": "Bases de connaissances", // lang: fr-ok
   "shell.search.kindConnector": "Connecteurs et serveurs MCP", // lang: fr-ok
   "shell.search.kindMember": "Membres", // lang: fr-ok
+  "shell.myRunners.title": "Mon runner", // lang: fr-ok
+  "shell.myRunners.lead": "Vos propres machines, qui exécutent vos runs avec votre propre connexion. Chacune montre ce qu'elle a annoncé ; aucune page ici ne détient un jeton.", // lang: fr-ok
+  "shell.myRunners.reading": "vos runners", // lang: fr-ok
+  "shell.myRunners.empty": "Vous n'avez pas encore de runner. Enrôlez une machine avec `tranibor-outpost personal enrol`, puis revenez comparer son empreinte.", // lang: fr-ok
+  "shell.myRunners.org": "Organisation : {org}", // lang: fr-ok
+  "shell.myRunners.owner": "Propriétaire {owner}", // lang: fr-ok
+  "shell.myRunners.waiting": "{count} runs attendent qu'une instance interroge", // lang: fr-ok
+  "shell.myRunners.waitingOne": "1 run attend qu'une instance interroge", // lang: fr-ok
+  "shell.myRunners.pausedBy": "Mis en pause par {who}", // lang: fr-ok
+  "shell.myRunners.noInstances": "Aucune machine enrôlée pour l'instant.", // lang: fr-ok
+  "shell.myRunners.instances": "Machines (instances)", // lang: fr-ok
+  "shell.myRunners.modes": "Modes d'exécution", // lang: fr-ok
+  "shell.myRunners.modesNone": "aucun annoncé pour l'instant", // lang: fr-ok
+  "shell.myRunners.providers": "Fournisseurs annoncés", // lang: fr-ok
+  "shell.myRunners.providersNone": "aucun annoncé", // lang: fr-ok
+  "shell.myRunners.lastSeen": "Vue pour la dernière fois", // lang: fr-ok
+  "shell.myRunners.running": "{running} en cours sur {capacity}", // lang: fr-ok
+  "shell.myRunners.claudeConnected": "Claude connecté", // lang: fr-ok
+  "shell.myRunners.claudeNot": "Claude non connecté", // lang: fr-ok
+  "shell.myRunners.next": "Étape suivante", // lang: fr-ok
+  "shell.myRunners.stepLink": "Ouvrir la fenêtre Connect Claude de l'application de bureau", // lang: fr-ok
+  "shell.myRunners.stepLinkNote": "Le lien ne transporte rien. Collez dans cette fenêtre le jeton qu'a affiché `claude setup-token`, jamais dans une page.", // lang: fr-ok
+  "shell.myRunners.stepCli": "Lancez ceci dans un terminal, puis collez ce qu'a affiché `claude setup-token` quand on vous le demande :", // lang: fr-ok
+  "shell.myRunners.stepDocker": "Lancez ceci là où Docker tourne, puis collez ce qu'a affiché `claude setup-token` quand on vous le demande :", // lang: fr-ok
+  "shell.run.where": "Où il a tourné", // lang: fr-ok
+  "shell.run.whereRunner": "Sur votre runner ({id})", // lang: fr-ok
+  "shell.run.wherePlatform": "Sur la plateforme", // lang: fr-ok
+  "shell.run.whereUnknown": "Non enregistré pour ce run", // lang: fr-ok
+  "shell.run.credential": "Identifiant", // lang: fr-ok
+  "shell.run.credentialSubscription": "Votre propre abonnement", // lang: fr-ok
+  "shell.run.credentialGateway": "La passerelle de l'organisation", // lang: fr-ok
+  "shell.run.signInTitle": "Ce run s'est arrêté : Claude n'est pas connecté sur votre runner", // lang: fr-ok
+  "shell.run.signIn": "Il n'a pas été rejoué et n'est pas passé sur la passerelle de l'organisation. Connectez Claude sur votre runner, puis rejouez l'étape.", // lang: fr-ok
+  "shell.run.signInLink": "Ouvrir Mon runner", // lang: fr-ok
 };

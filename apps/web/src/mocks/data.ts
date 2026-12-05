@@ -121,7 +121,7 @@ import { MOCK_INSTALLATIONS, activityApi } from "./activity";
 import { peopleOps, peopleOpsApi, peopleOpsFixtures } from "./joiners-leavers";
 import { sectionAppearance, themeSwitchApi } from "./theme-switch";
 import mcpCatalogueFile from "./mcp-catalogue.json";
-import { changeOperationAtOutpost, checkOutpostConnector, discoverAtOutpost, outpostsApi, toolSchema, whereItLivesNow } from "./outposts";
+import { changeOperationAtOutpost, checkOutpostConnector, discoverAtOutpost, myRunners, outpostsApi, toolSchema, whereItLivesNow } from "./outposts";
 import { pluginsApi, serverConnectorOf } from "./plugins";
 import skillCatalogueFile from "./skill-catalogue.json";
 import { proceduresApi } from "./procedures";
@@ -3940,6 +3940,8 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   if (activity !== undefined) return activity as T;
   const plugins = pluginsApi(method, bare, body, orgConnectors);
   if (plugins !== undefined) return plugins as T;
+  // The person's own runner (S89-54): read-only in the demo.
+  if (method === "GET" && bare === "/me/runners") return structuredClone(myRunners) as T;
   // The organisation's outposts (ADR 0147): the list, one outpost, its instances and its recent calls.
   if (/^\/orgs\/[^/]+\/outposts(\/|$)/.test(bare)) {
     return structuredClone(outpostsApi(method, bare, path.split("?")[1] ?? "", body, orgConnectors, me.email)) as T;

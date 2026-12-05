@@ -286,6 +286,26 @@ async def test_an_admin_cannot_approve_a_personal_instance(
     assert len(issued) == 1, "the administrator issued no enrolment token"
 
 
+async def test_the_administrators_list_marks_a_personal_runner_apart(
+    client: AsyncClient, org: str, runners: kit.Door
+) -> None:
+    """S89-54: an outpost carries `personal`, true for a person's runner and false for the organisation's own,
+    so the administrators' page can show the first apart without an approve action."""
+    await login(client, "admin@northwind.dev")
+    created = await client.post(BASE, json={"slug": "factory-floor"})
+    assert created.status_code == 201, created.text
+    await login(client, ADA)
+    ada = await _enrol_my_machine(client)
+
+    await login(client, "admin@northwind.dev")
+    listed = (await client.get(BASE)).json()["items"]
+    assert {o["slug"]: o["personal"] for o in listed} == {"factory-floor": False, ada.outpost.slug: True}
+    for outpost in listed:
+        _valid("Outpost", outpost)
+    one = (await client.get(f"{BASE}/{ada.outpost.slug}")).json()
+    assert one["personal"] is True
+
+
 async def test_every_admin_route_is_classified_for_a_personal_outpost(
     client: AsyncClient, org: str, runners: kit.Door
 ) -> None:

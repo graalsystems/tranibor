@@ -82,6 +82,9 @@ class OutpostDto(Dto):
     door_keys: list[str]
     created_by: str | None
     created_at: datetime
+    #: A person's own runner (ADR 0262 §1), which its owner enrols and approves through `/me/runners`: an
+    #: administrator sees it apart, with no approve action. Names no one (S89-54).
+    personal: bool = False
 
 
 class OutpostList(Dto):

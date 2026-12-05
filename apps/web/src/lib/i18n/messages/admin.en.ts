@@ -1079,4 +1079,8 @@ export const admin = {
   "admin.connectors.detail.uninstallWithPlugin": "Uninstalled with its plugin",
   "admin.connectors.detail.tools": "Tools ({count})",
   "admin.connectors.detail.operations": "Operations ({count})",
+  "admin.outposts.personalTitle": "People's own runners",
+  "admin.outposts.personalNote": "Each is enrolled and approved by its owner in My runner, never here: you can pause or revoke one, and nothing more.",
+  "admin.outpost.personalTitle": "A person's own runner",
+  "admin.outpost.personal": "Its owner enrols and approves its machines. An administrator cannot enrol, approve or read the calls of one: only pause, revoke or delete it.",
 } as const;

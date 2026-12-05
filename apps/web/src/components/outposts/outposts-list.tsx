@@ -49,7 +49,10 @@ export function OutpostsList({ org }: { org: string }) {
     queryKey: ["outposts", org],
     queryFn: () => api.outposts(org),
   });
-  const items = outposts.data?.items ?? [];
+  const all = outposts.data?.items ?? [];
+  // A person's own runner is enrolled and approved by its owner, never here: apart, and with no action (S89-54).
+  const items = all.filter((outpost) => !outpost.personal);
+  const personal = all.filter((outpost) => outpost.personal);
   // What the deployment would refuse, said before anyone tries (S65-24).
   const readiness = deploymentReadiness(outposts.data);
   const unready = readiness.create ?? readiness.enrol;
@@ -71,7 +74,7 @@ export function OutpostsList({ org }: { org: string }) {
           </Alert>
         </div>
       )}
-      {outposts.data && items.length === 0 && (
+      {outposts.data && all.length === 0 && (
         <Empty title={t("admin.outposts.emptyTitle")}>
           {t("admin.outposts.empty")}
         </Empty>
@@ -97,12 +100,32 @@ export function OutpostsList({ org }: { org: string }) {
           </Table>
         </Card>
       )}
+      {personal.length > 0 && (
+        <Card title={t("admin.outposts.personalTitle")} padding="sm" data-testid="personal-runners">
+          <p className="px-3 pb-2 text-sm text-ink-muted">{t("admin.outposts.personalNote")}</p>
+          <Table>
+            <THead>
+              <TR>
+                <TH>{t("admin.refusal.outpost")}</TH>
+                <TH>{t("admin.outposts.status")}</TH>
+                <TH>{t("admin.outposts.instances")}</TH>
+                <TH>{t("admin.outposts.presence")}</TH>
+              </TR>
+            </THead>
+            <TBody>
+              {personal.map((outpost) => (
+                <OutpostRow key={outpost.slug} outpost={outpost} personal />
+              ))}
+            </TBody>
+          </Table>
+        </Card>
+      )}
       <NewOutpost org={org} switchedOff={readiness.create !== null} />
     </div>
   );
 }
 
-function OutpostRow({ outpost }: { outpost: Outpost }) {
+function OutpostRow({ outpost, personal = false }: { outpost: Outpost; personal?: boolean }) {
   const { t } = useMessages();
   const seen = presence(outpost);
   const { pending, active, revoked } = outpost.instances;
@@ -164,12 +187,16 @@ function OutpostRow({ outpost }: { outpost: Outpost }) {
           {seen.label}
         </Badge>
       </TD>
-      <TD className="text-xs" data-verbatim>
-        {outpost.endpoints.join(", ") || "—"}
-      </TD>
-      <TD className="text-xs" data-verbatim>
-        {outpost.connectors.join(", ") || "—"}
-      </TD>
+      {!personal && (
+        <TD className="text-xs" data-verbatim>
+          {outpost.endpoints.join(", ") || "—"}
+        </TD>
+      )}
+      {!personal && (
+        <TD className="text-xs" data-verbatim>
+          {outpost.connectors.join(", ") || "—"}
+        </TD>
+      )}
     </TR>
   );
 }

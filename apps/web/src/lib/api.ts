@@ -281,6 +281,7 @@ import type {
   OutpostInstanceApprove,
   OutpostInstanceList,
   OutpostList,
+  PersonalRunnerList,
   OutpostRefusalCode,
   NetworkActivity,
   ProjectNetwork,
@@ -1461,6 +1462,8 @@ export const api = {
    * credential of an outpost's side, so none is ever here.
    */
   outposts: (org: string) => request<OutpostList>(`/orgs/${org}/outposts`),
+  /** The caller's own runners, one per organisation at most (ADR 0262 §1, S89-54): names and counts, never a credential. */
+  myRunners: () => request<PersonalRunnerList>("/me/runners"),
   createOutpost: (org: string, body: OutpostCreate) =>
     request<Outpost>(`/orgs/${org}/outposts`, { method: "POST", body: JSON.stringify(body) }),
   outpost: (org: string, slug: string) => request<Outpost>(`/orgs/${org}/outposts/${slug}`),

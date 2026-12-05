@@ -1108,4 +1108,8 @@ export const admin: Record<keyof typeof english, string> = {
     "Se désinstalle avec son plugin", // lang: fr-ok
   "admin.connectors.detail.tools": "Outils ({count})", // lang: fr-ok
   "admin.connectors.detail.operations": "Opérations ({count})", // lang: fr-ok
+  "admin.outposts.personalTitle": "Runners personnels", // lang: fr-ok
+  "admin.outposts.personalNote": "Chacun est enrôlé et approuvé par son propriétaire dans Mon runner, jamais ici : vous pouvez le mettre en pause ou le révoquer, rien de plus.", // lang: fr-ok
+  "admin.outpost.personalTitle": "Le runner personnel d'une personne", // lang: fr-ok
+  "admin.outpost.personal": "Son propriétaire enrôle et approuve ses machines. Un administrateur ne peut ni enrôler, ni approuver, ni lire les appels d'un runner : seulement le mettre en pause, le révoquer ou le supprimer.", // lang: fr-ok
 };

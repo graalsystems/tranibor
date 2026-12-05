@@ -88,6 +88,7 @@ async def test_an_administrator_creates_an_outpost_and_reads_it_back(
         "door_keys": door.keys,
         "created_by": admin,
         "created_at": None,
+        "personal": False,
     }
     assert (await client.get(ONE)).json() == outpost
     listing = (await client.get(BASE)).json()

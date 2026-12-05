@@ -435,6 +435,16 @@ claude setup-token                          # on this machine, signed in to your
 tranibor-outpost personal login claude      # paste what it printed, then Enter (it is not shown)
 ```
 
+The console's **My runner** page (`/me/runners`, S89-54) lists a person's machines with the modes and the
+provider names each announced, when it was last seen and the runs that wait for it. It shows each instance as
+*Claude connected* or *not connected* and, for one that is not, the next step: the link `tranibor://connect-claude`
+on a hosted deployment (it opens the desktop app's Connect Claude window), the terminal's
+`tranibor local runner login claude` on a personal installation, or `docker run --rm -i -v ... <image> personal login claude`
+for a machine that runs the daemon's image (Windows). No page of the platform has a field for the token. A run's
+page says where it executed (`executed_at`) and on which credential, and a run stopped on
+`subscription_login_required` links there. The administrators' Outposts page lists a person's runner apart,
+with no approve action.
+
 `personal login claude` reads the token from standard input only: given as an argument or an option it is
 refused, since the shell's history and the process list keep both, and an environment variable is not
 read. The refusal never prints back what was typed, even when the token took the vendor's place

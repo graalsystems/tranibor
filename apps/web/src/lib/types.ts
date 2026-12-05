@@ -502,6 +502,9 @@ export type {
   OutpostList,
   OutpostRefusalCode,
   OutpostStatus,
+  PersonalRunner,
+  PersonalRunnerInstance,
+  PersonalRunnerList,
 } from "@tranibor/contracts/api";
 
 // The embedded assistant (S63-12).

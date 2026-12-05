@@ -437,6 +437,7 @@ async def view(session: AsyncSession, outpost: Outpost) -> OutpostDto:
         door_keys=get_settings().outposts_door_keys,
         created_by=outpost.created_by,
         created_at=_aware(outpost.created_at),
+        personal=is_personal(outpost),
     )
 
 
