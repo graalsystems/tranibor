@@ -88,6 +88,7 @@ def test_all_declared_schemas_exist() -> None:
         ("plugin-profile.example.json", "plugin-profile.schema.json"),
         ("assistant.example.json", "assistant.schema.json"),
         ("conversation-evals.example.json", "conversation-evals.schema.json"),
+        ("agent-export.example.json", "agent-export.schema.json"),
     ],
 )
 def test_example_matches_json_schema(example: str, schema_name: str) -> None:

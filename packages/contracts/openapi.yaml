@@ -5187,6 +5187,34 @@ paths:
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AgentAccess" } } } }
         "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/agents/{slug}/export:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: slug, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [agents]
+      operationId: exportAgent
+      description: >-
+        The agent's definition as the platform enforces it, for a person to read and keep (ADR 0249): identity and
+        provenance, the instructions in full, the model, every tool offered with its access, policy, approvers,
+        argument constraints and approval conditions, what the agent is not offered and why, what it reads and
+        remembers, its bounds, how it reaches production, and an autonomy level computed from all of it. With
+        `project`, it is computed by the function `getAgentAccess` and a run's tool listing share, so it cannot say a
+        run is offered what it would not be; without it, the components that depend on a project are listed in
+        `unresolved`. `markdown` is a sheet rendered from the same document. Rights as `getAgentAccess`; audited
+        `agent.export`. Contract only until S90-20 serves it.
+      parameters:
+        - { name: project, in: query, required: false, description: "The project to resolve it in; absent: the version alone", schema: { type: string } }
+        - { name: version, in: query, required: false, description: "Absent: the version a run of the project takes, or the latest without a project", schema: { type: integer, minimum: 1 } }
+        - { name: format, in: query, required: false, schema: { type: string, enum: [json, yaml, markdown], default: json } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json: { schema: { $ref: "./schemas/agent-export.schema.json" } }
+            application/yaml: { schema: { $ref: "./schemas/agent-export.schema.json" } }
+            text/markdown: { schema: { type: string } }
+        "404": { $ref: "#/components/responses/NotFound" }
   /orgs/{org}/permissions/try:
     parameters: [{ $ref: "#/components/parameters/Org" }]
     post:

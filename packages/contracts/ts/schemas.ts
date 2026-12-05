@@ -7,6 +7,179 @@
  */
 
 
+export type AgentExportComponent = "instructions" | "model" | "tools" | "knowledge" | "memory" | "network" | "workspace" | "runtime";
+
+/** `agent`: the version names it; `project`: the version leaves it to the project; `organisation`: an organisation rule; `plugin`: a plugin's or a connector type's floor; `frame`: the platform's own, every run has it */
+export type AgentExportOrigin = "agent" | "project" | "organisation" | "plugin" | "frame" | "unresolved";
+
+export type AgentExportIdentity = {
+  slug: string;
+  display_name: string;
+  version: number;
+  /** The version's digest */
+  digest: string;
+  scope: "platform" | "org" | "project" | "personal";
+  /** The responsible person (ADR 0252); null for a platform agent or an orphaned personal agent */
+  responsible: {
+    email: string;
+  } | null;
+  /** The roles that hold the right to stop it (ADR 0252 §5), computed, never declared */
+  may_stop: Array<string>;
+  provenance: {
+    kind: "authored" | "plugin" | "fork";
+    /** `plugin:<plugin>/<slug>@<v>`, or the fork's upstream `<slug>@<v>` */
+    ref?: string;
+    /** The plugin's content digest (ADR 0093) */
+    plugin_digest?: string;
+    /** The plugin source it was installed from */
+    source?: string;
+  };
+};
+
+export type AgentExportNamed = {
+  /** A knowledge base's slug, or a memory binding as `scope:slug` */
+  name: string;
+  origin: AgentExportOrigin;
+  mode?: "read" | "write" | null;
+};
+
+export type AgentExportLevelled = {
+  level: "plugin" | "organisation" | "project" | "agent";
+  /** A JSON Schema over the call's arguments (ADR 0128 for `arguments`, ADR 0250 for `approval_when`) */
+  schema: {
+    [key: string]: unknown;
+  };
+  /** An approval condition at a level where the operation already needs a person for every call (ADR 0250 §6) */
+  inert?: boolean;
+};
+
+export type AgentExportApprovers = {
+  role: "contributor" | "approver" | "project_owner" | "org_admin";
+  /** The identity-provider group an approver must also belong to */
+  group: string | null;
+  min: number;
+  separation_of_duties: boolean;
+  step_up_minutes: number;
+};
+
+export type AgentExportTool = {
+  name: string;
+  source: "frame" | "catalogue" | "extension" | "connector" | "web";
+  /** The connector, for a tool of `connector` source */
+  connector?: string;
+  origin: AgentExportOrigin;
+  /** `unknown` counts as a write (ADR 0249 §3) */
+  access: "read" | "write" | "unknown";
+  /** What the write does beyond `access` (ADR 0253) */
+  effects?: Array<"destructive" | "external" | "exports_data">;
+  /** `conditional`: a person is needed for the calls an `approval_when` matches (ADR 0250) */
+  policy: "allowed" | "approval" | "conditional";
+  approvers?: AgentExportApprovers | null;
+  /** The argument constraints per level, all of which a call must satisfy (ADR 0128) */
+  arguments?: Array<AgentExportLevelled>;
+  /** The approval conditions per level, any of which needs a person (ADR 0250) */
+  approval_when?: Array<AgentExportLevelled>;
+};
+
+export type AgentExportNotOffered = {
+  name: string;
+  source: "catalogue" | "extension" | "connector" | "web";
+  connector?: string;
+  /** Why a run is not offered it */
+  reason: "forbidden_by_organisation" | "forbidden_by_project" | "not_named_by_version" | "undeclared_by_plugin" | "closed_by_drift" | "not_opened_by_project";
+  detail?: string;
+};
+
+/** A summary of `can`, computed, never declared (ADR 0249 §3). The table is the truth. */
+export type AgentExportAutonomy = {
+  /** null when tools are unresolved */
+  level: number | null;
+  label: "advisory" | "supervised" | "bounded" | "self_initiated" | null;
+  /** The tools and settings that set the level */
+  reasons: Array<string>;
+  /** What starts a run of it in the project: a run is never started by the agent itself */
+  started_by: Array<{
+    kind: "workflow" | "trigger" | "schedule" | "person";
+    name: string;
+  }>;
+};
+
+/** An agent's definition as the platform enforces it, for a person to read and keep (ADR 0249). Computed, never written: with a project, by the function GET /orgs/{org}/agents/{slug}/access and a run's tool listing share; without one, from the stored version, every component that depends on a project listed in `unresolved`. */
+export type AgentExport = {
+  apiVersion: "tranibor/v1";
+  kind: "AgentExport";
+  /** When it was computed: the organisation's rules may change, so two exports of one version may differ */
+  exported_at: string;
+  /** The platform's version that computed it */
+  platform_version: string;
+  /** The project's slug the export is resolved in; null for the version alone */
+  project: string | null;
+  /** The components that depend on a project and were not resolved (every one of them when `project` is null) */
+  unresolved: Array<AgentExportComponent>;
+  identity: AgentExportIdentity;
+  purpose: {
+    description: string;
+    /** The version's instructions in full (ADR 0249 §2): whoever may read the version may read them */
+    instructions: string;
+  };
+  model: {
+    /** A model or `profile:<tier>`; null when the version names none */
+    requested: string | null;
+    /** The model it resolves to in the project; null when unresolved or not resolvable */
+    resolved: string | null;
+    origin: AgentExportOrigin;
+  };
+  /** Every tool a run is offered, by source */
+  can: Array<AgentExportTool>;
+  /** What the agent will not be offered, with the reason (ADR 0249 §2): every operation of the connectors it reaches that it is not offered, and the tools its project opens that its version leaves out. Computed, never declared: it replaces a `forbidden_tools` list */
+  cannot: Array<AgentExportNotOffered>;
+  reads: {
+    knowledge: Array<AgentExportNamed>;
+    skills: Array<{
+      slug: string;
+      /** null: the latest, read at run time */
+      version: number | null;
+    }>;
+    memories: Array<AgentExportNamed>;
+    /** null when unresolved */
+    workspace: "none" | "read" | "write" | null;
+    network: {
+      /** The hosts a run may reach; [] for none; null when it is the project's list and unresolved */
+      domains: Array<string> | null;
+      per_host_per_minute: number | null;
+    };
+  };
+  bounds: {
+    limits: {
+      max_turns: number | null;
+      max_minutes: number | null;
+    };
+    /** What happens at each ceiling: a run's key is minted at what is left and a refusal stops the step (ADR 0047); the monthly ceiling suspends the agent */
+    budget: {
+      run_usd: number | null;
+      daily_usd: number | null;
+      monthly_usd: number | null;
+    };
+    runtime: {
+      kind: "acp" | "code" | "a2a" | "prompt" | "voice" | "hosted";
+      /** How a run of it is isolated in the project's deployment (`container`, `process`, `remote`); null when unresolved */
+      isolation: string | null;
+    };
+  };
+  release: {
+    on_publish: "stable" | "candidate" | "none";
+    /** The release policy's gates, as the version stores them */
+    gates?: {
+      [key: string]: unknown;
+    };
+    evals: Array<{
+      name: string;
+      live: boolean;
+    }>;
+  };
+  autonomy: AgentExportAutonomy;
+};
+
 export type ArtifactDisplay = {
   /** The type it is drawn as; null only in a stage's input, when its value will settle it. */
   type?: string | null;
@@ -2346,6 +2519,7 @@ export type Workflow = {
 };
 
 export type ChoregosContract =
+  | AgentExport
   | Artifact
   | Assistant
   | ContextPack
