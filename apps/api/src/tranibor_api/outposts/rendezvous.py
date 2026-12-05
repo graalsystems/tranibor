@@ -1201,6 +1201,10 @@ async def sweep(now: datetime | None = None) -> int:
                 at = now or utcnow()
                 moved += await _close(scope.session, outpost_id, at)
                 moved += await outpost_runs.sweep_outpost(scope.session, outpost_id, at)
+                runner = await scope.session.get(Outpost, outpost_id)
+                if runner is not None and runner.owner_user_id is not None:
+                    seen = await service.presence(scope.session, runner, now=at)
+                    await outpost_runs.notify_waiting(scope.session, outpost_id, at, online=seen.online)
                 await scope.session.execute(
                     update(OutpostCall)
                     .where(

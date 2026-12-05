@@ -75,6 +75,8 @@ class Outpost(Base, PkMixin, TimestampMixin):
     #: Who paused it, which is the side that lifts the pause (ADR 0262 §2): `administrator` or `owner`.
     #: Null while it is not paused.
     paused_by: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    #: When its owner was last told that runs wait for it while it was offline: one notice an hour (S89-55).
+    runs_noticed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class OutpostInstance(Base, TimestampMixin):

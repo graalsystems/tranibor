@@ -40,7 +40,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
-from typing import Any, Final
+from typing import Any, Final, Protocol
 from urllib.parse import urlsplit
 
 from pydantic import ValidationError
@@ -513,6 +513,132 @@ async def withdraw(
     return OutpostRunState(state) if state is not None else None
 
 
+# ───────────────────────── runs that wait for a runner that is offline ─────────────────────────
+
+#: A person is told at most once an hour, per runner, that runs wait for it (S89-55).
+NOTICE_EVERY: Final = timedelta(hours=1)
+
+
+@dataclass(frozen=True, slots=True)
+class WaitingRun:
+    run_id: str
+    work_item_key: str
+    project_slug: str
+    #: What is left before the run's queue bound closes it `queue_timeout`.
+    time_left: timedelta
+
+
+@dataclass(frozen=True, slots=True)
+class WaitingNotice:
+    """What a person is told: which of their runs wait for their runner, and for how long more."""
+
+    org_id: str
+    outpost_id: str
+    owner_user_id: str
+    runs: tuple[WaitingRun, ...]
+
+    @property
+    def line(self) -> str:
+        """The notice as one line: it names the runs and the time left, never a run's content."""
+        names = ", ".join(f"{run.work_item_key} ({_left(run.time_left)} left)" for run in self.runs)
+        noun = "run waits" if len(self.runs) == 1 else "runs wait"
+        return (
+            f"{len(self.runs)} {noun} for your runner, which is offline: {names}, before the queue timeout."
+        )
+
+
+def _left(span: timedelta) -> str:
+    minutes = max(0, -(-int(span.total_seconds()) // 60))
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours} h {minutes} min" if hours else f"{minutes} min"
+
+
+class NoticeSink(Protocol):
+    """Where a notice goes: Web Push once S89-45 lands (`set_notice_sink`)."""
+
+    async def send(self, notice: WaitingNotice) -> None: ...
+
+
+class _LogSink:
+    async def send(self, notice: WaitingNotice) -> None:
+        logger.info(
+            "outpost_runs.waiting_notice",
+            outpost=notice.outpost_id,
+            owner=notice.owner_user_id,
+            runs=[run.run_id for run in notice.runs],
+            line=notice.line,
+        )
+
+
+_sink: NoticeSink = _LogSink()
+
+
+def set_notice_sink(sink: NoticeSink) -> None:
+    global _sink  # noqa: PLW0603 - the one place a notice is delivered, set once at startup
+    _sink = sink
+
+
+async def notify_waiting(
+    session: AsyncSession, outpost_id: str, now: datetime, *, online: bool
+) -> WaitingNotice | None:
+    """Tell the runner's owner that runs wait for it, once per `NOTICE_EVERY`. Nothing is said while a
+    machine of the runner is online (it will claim them), when nothing waits within its queue bound, or
+    within the hour of the last notice: the hour is taken by a compare-and-set on the outpost's row, so
+    replicas that sweep together send one. The session is under the platform's scope."""
+    if online:
+        return None
+    async with in_outpost_scope(session, outpost_id):
+        waiting = (
+            await session.execute(
+                select(OutpostRun, Outpost.owner_user_id, Outpost.runs_noticed_at)
+                .join(Outpost, Outpost.id == OutpostRun.outpost_id)
+                .where(
+                    OutpostRun.outpost_id == outpost_id,
+                    OutpostRun.state == OFFERED.value,
+                    OutpostRun.expires_at > now,
+                    Outpost.owner_user_id.is_not(None),
+                )
+                .order_by(OutpostRun.expires_at, OutpostRun.id)
+            )
+        ).all()
+        if not waiting:
+            return None
+        owner, last = waiting[0][1], waiting[0][2]
+        was = None if last is None else _aware(last)
+        if was is not None and now - was < NOTICE_EVERY:
+            return None
+        taken = await session.execute(
+            update(Outpost)
+            .where(Outpost.id == outpost_id, Outpost.runs_noticed_at.is_(last))
+            .values(runs_noticed_at=now)
+            .execution_options(synchronize_session=False)
+        )
+        if taken.rowcount != 1:  # type: ignore[attr-defined]
+            return None  # another replica took the hour
+        notice = WaitingNotice(
+            org_id=waiting[0][0].org_id,
+            outpost_id=outpost_id,
+            owner_user_id=str(owner),
+            runs=tuple(
+                WaitingRun(row.id, row.work_item_key, row.project_slug, _aware(row.expires_at) - now)
+                for row, _, _ in waiting
+            ),
+        )
+        try:
+            await _sink.send(notice)
+        except Exception as error:
+            # Not told: the hour is given back, the next sweep tries again.
+            await session.execute(
+                update(Outpost)
+                .where(Outpost.id == outpost_id)
+                .values(runs_noticed_at=last)
+                .execution_options(synchronize_session=False)
+            )
+            logger.warning("outpost_runs.notice_failed", outpost=outpost_id, error=type(error).__name__)
+            return None
+    return notice
+
+
 @dataclass(frozen=True, slots=True)
 class Load:
     """What waits for a person's runner and what its machines run, as its owner's list shows it."""
@@ -634,20 +760,26 @@ __all__ = [
     "DEFAULT_QUEUE_MINUTES",
     "ENV_NOT_ALLOWED",
     "LOST_REASON",
+    "NOTICE_EVERY",
     "NOT_WORK_OWNER",
     "NO_RUN_DOOR",
     "TOKEN_MARGIN_MINUTES",
     "Load",
     "NotOffered",
+    "NoticeSink",
     "Offer",
     "OutpostRunState",
+    "WaitingNotice",
+    "WaitingRun",
     "close_lost",
     "lapse",
     "load",
     "lose_held",
+    "notify_waiting",
     "offer_run",
     "plaintext",
     "run_door_refusal",
+    "set_notice_sink",
     "status",
     "sweep_outpost",
     "withdraw",
