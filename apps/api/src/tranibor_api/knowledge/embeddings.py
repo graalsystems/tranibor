@@ -64,7 +64,9 @@ class GatewayEmbedder:
 
     A batch the gateway times out, rate-limits (429) or fails (5xx) is tried again after
     `RETRY_DELAYS`: one slow answer must not cost a whole reindex. A 4xx other than 429 (a refused
-    key, a budget exceeded) is not retried: it would only be refused again.
+    key, a budget exceeded) is not retried: it would only be refused again. Neither is a 429 that
+    says the credit or budget is spent (`exhausted`): the gateway reports an empty quota as a rate
+    limit, and waiting does not refill it.
     """
 
     #: Seconds to wait before each new try of a batch.
@@ -102,7 +104,10 @@ class GatewayEmbedder:
                     headers={"Authorization": f"Bearer {self.key}"},
                     json={"model": self.model, "input": batch},
                 )
-                if delay is not None and (response.status_code == 429 or response.status_code >= 500):
+                transient = response.status_code >= 500 or (
+                    response.status_code == 429 and not exhausted(response)
+                )
+                if delay is not None and transient:
                     await asyncio.sleep(delay)
                     continue
                 response.raise_for_status()
@@ -112,6 +117,15 @@ class GatewayEmbedder:
                     raise
                 await asyncio.sleep(delay)
         raise AssertionError("unreachable: the last try returns or raises")
+
+
+#: What a gateway says when a quota, not a rate, refuses: waiting would not change the answer.
+_EXHAUSTED = ("no credits", "budget", "quota", "insufficient")
+
+
+def exhausted(response: httpx.Response) -> bool:
+    """Whether a 429 is a spent credit or budget (not a rate limit that eases with time)."""
+    return response.status_code == 429 and any(word in response.text.lower() for word in _EXHAUSTED)
 
 
 def embedding_model(settings: Settings) -> str:
