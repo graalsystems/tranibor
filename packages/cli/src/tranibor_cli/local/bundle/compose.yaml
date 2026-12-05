@@ -1,0 +1,439 @@
+# SPDX-License-Identifier: Apache-2.0
+# A personal installation: one person's production on their own computer (ADR 0242; the guide is
+# `docs/personal.md`). Not the development install (`compose.yaml` at the root), which stays `dev`.
+#
+#   tranibor local init     # the data directory: secrets.env (mode 0600), the owner key pair, the runner's policy
+#   tranibor local up       # this file, on the images of the CLI's own version (release.env, by digest)
+#
+# Without the CLI, the same thing by hand, with a release.env written as `docs/personal.md` says:
+#
+#   export TRANIBOR_DATA_DIR=<the data directory> TRANIBOR_OWNER_EMAIL=<you>
+#   docker compose -f deploy/personal/compose.yaml --env-file "$TRANIBOR_DATA_DIR/secrets.env" \
+#     --env-file "$TRANIBOR_DATA_DIR/release.env" up -d
+#   # and `--profile runner` for the person's own runner beside the stack
+#
+# What holds here, each checked by `tests/deploy/test_personal_compose.py`:
+#
+# - Published images only: the release's `tranibor-*` images at `TRANIBOR_VERSION` and the release's
+#   digest, third-party images pinned by digest. Nothing is built.
+# - `TRANIBOR_ENV=personal` on every platform service: production, with every refusal staging and prod
+#   carry (the development sign-in, the fakes, a superuser, clear Temporal payloads, an unisolated agent).
+# - Only the edge publishes a port, on 127.0.0.1. The API is published nowhere and is not on the `runs`
+#   network: an edge names the door of every request, and the API answers 421 without one.
+# - One edge per door, each on its door's networks only, since a listener answers on every network its
+#   container joins: `edge` (`Caddyfile`, the loopback door) on `platform` and `runs`; `edge-relay`
+#   (`Caddyfile.relay`, the relay door) on `platform` and `relay`, listening on its own address on `relay`
+#   alone. A run cannot reach the relay listener, nor the relay agent the loopback one.
+# - No platform service reaches the Docker socket, by a mount, a directory above it, the runner's mounts
+#   or namespaces, a device or a capability: its holder could `docker inspect` the container that carries
+#   a person's subscription (ADR 0241 §6). The `runner` profile's one service, the person's own runner, is
+#   the only container that mounts it, and the only one that mounts its state.
+# - PostgreSQL keeps fsync (and synchronous commits and full-page writes): this is the person's data.
+# - No secret is written here. Each one is a variable of `secrets.env`, which `tranibor local init`
+#   generates and compose reads with `--env-file`; each service names exactly the ones it needs, so the
+#   superuser's password reaches PostgreSQL alone. No `env_file` and no pass-through entry: nothing reaches
+#   a container that this file does not name.
+# - The orchestrator places runs at the person's runner only (executor `outpost`, ADR 0240 §6). Runs and
+#   the runner reach the platform on the internal `runs` network, through the edge (the run door and the
+#   outposts' door), and nothing outside but the egress proxy.
+name: tranibor-personal
+
+# The variables `secrets.env` holds: what `tranibor local init` generates (S89-28) and what this file reads.
+x-secrets-env:
+  required:
+    - TRANIBOR_SESSION_SECRET
+    - TRANIBOR_DB_SUPERUSER_PASSWORD
+    - TRANIBOR_DB_APP_PASSWORD
+    - TRANIBOR_DB_TEMPORAL_PASSWORD
+    - TRANIBOR_DB_LITELLM_PASSWORD
+    - TRANIBOR_SECRETS_KEKS
+    - TRANIBOR_TEMPORAL_CODEC_KEYS
+    - TRANIBOR_RUN_TOKEN_PRIVATE_KEY
+    - TRANIBOR_OUTPOSTS_DOOR_SIGNING_KEY
+    - TRANIBOR_EGRESS_REPORT_KEY
+    - TRANIBOR_GATEWAY_MASTER_KEY
+    - TRANIBOR_OBJECT_STORE_ACCESS_KEY
+    - TRANIBOR_OBJECT_STORE_SECRET_KEY
+    - TRANIBOR_WEB_PUSH_VAPID_PRIVATE_KEY
+  # A provider key for the optional gateway (`--profile gateway`); empty without one. An API key, never a
+  # subscription token: the gateway refuses no shape at start, as the API and the workers do.
+  optional:
+    - ANTHROPIC_API_KEY
+    - OPENAI_API_KEY
+
+# The variables `release.env` holds: what `tranibor local up` writes from the signed release it starts
+# (S89-28), beside `secrets.env`. Each image of this repository is named by its version AND its digest,
+# `<image>:${TRANIBOR_VERSION}@${TRANIBOR_<COMPONENT>_DIGEST}`: the bytes pulled are the release's,
+# whatever the registry's tag says later (`tests/architecture/test_supply_chain_pinned.py`).
+x-release-env:
+  - TRANIBOR_VERSION
+  - TRANIBOR_API_DIGEST
+  - TRANIBOR_ORCHESTRATOR_DIGEST
+  - TRANIBOR_WEB_DIGEST
+  - TRANIBOR_OUTPOST_DIGEST
+
+# The `relay` network's addresses, fixed so that the relay edge's listener binds its own address there and
+# no other (`Caddyfile.relay`): outside Docker's and Podman's default pools; a computer whose networks
+# already use it sets both variables to another subnet and an address in it.
+x-relay-network:
+  subnet: &relay-subnet ${TRANIBOR_RELAY_SUBNET:-10.231.89.0/29}
+  edge: &relay-edge ${TRANIBOR_RELAY_EDGE_ADDRESS:-10.231.89.2}
+
+# What a backup holds (S89-30), by named volume: the person's data, and never a secret (ADR 0242 §7).
+x-backups:
+  data: [pgdata, objectstore]
+  # The runner's state holds the subscription token at rest and the runner's identity key; the relay edge's
+  # data and configuration hold the relay certificate's key and Caddy's internal CA key, which never leave
+  # the edge (ADR 0244 §5). A lost one is made again: the runner is enrolled anew, the certificate issued anew.
+  never: [runner-state, edge-data, edge-config]
+
+# What the API and the workers share.
+x-platform-env: &platform-env
+  TRANIBOR_ENV: personal
+  TRANIBOR_LOG_JSON: "true"
+  TRANIBOR_DATABASE_URL: postgresql+asyncpg://tranibor_app:${TRANIBOR_DB_APP_PASSWORD:?missing from secrets.env (tranibor local init, then --env-file)}@postgres:5432/tranibor
+  TRANIBOR_TEMPORAL_ADDRESS: temporal:7233
+  # Temporal payloads are encrypted (ADR 0220), and each organisation's sit under its own wrapped key (ADR 0225).
+  TRANIBOR_TEMPORAL_CODEC_KEYS: ${TRANIBOR_TEMPORAL_CODEC_KEYS:?missing from secrets.env (tranibor local init, then --env-file)}
+  TRANIBOR_SECRETS_KEKS: ${TRANIBOR_SECRETS_KEKS:?missing from secrets.env (tranibor local init, then --env-file)}
+  # The workers sign run tokens and the API verifies them: one key, the public half derived from it.
+  TRANIBOR_RUN_TOKEN_PRIVATE_KEY: ${TRANIBOR_RUN_TOKEN_PRIVATE_KEY:?missing from secrets.env (tranibor local init, then --env-file)}
+  # The console's address: the loopback door's, or the relay's once `tranibor local relay enable` set it.
+  TRANIBOR_PUBLIC_URL: ${TRANIBOR_PUBLIC_URL:-http://127.0.0.1:${TRANIBOR_LOOPBACK_PORT:-8700}}
+  TRANIBOR_API_URL: ${TRANIBOR_PUBLIC_URL:-http://127.0.0.1:${TRANIBOR_LOOPBACK_PORT:-8700}}
+  # What runs call back: the edge's loopback listener, by its name on the `runs` network (the run door).
+  TRANIBOR_INTERNAL_API_URL: http://edge:8080
+  # The run doors (ADR 0144): where the run's API answers (the computer's loopback and the edge's name on
+  # `runs`; under any public name, the relay's, it answers 404), and the only addresses the workers send a
+  # person's runner to (ADR 0240 §12).
+  TRANIBOR_RUN_DOOR_HOSTS: '["127.0.0.1", "localhost", "edge"]'
+  TRANIBOR_GATEWAY_URL: http://litellm:4000
+  TRANIBOR_GATEWAY_MASTER_KEY: ${TRANIBOR_GATEWAY_MASTER_KEY:?missing from secrets.env (tranibor local init, then --env-file)}
+  TRANIBOR_OBJECT_STORE_URL: s3://tranibor
+  TRANIBOR_OBJECT_STORE_ENDPOINT: http://objectstore:9000
+  TRANIBOR_OBJECT_STORE_ACCESS_KEY: ${TRANIBOR_OBJECT_STORE_ACCESS_KEY:?missing from secrets.env (tranibor local init, then --env-file)}
+  TRANIBOR_OBJECT_STORE_SECRET_KEY: ${TRANIBOR_OBJECT_STORE_SECRET_KEY:?missing from secrets.env (tranibor local init, then --env-file)}
+  # Each agent in a container of its own (ADR 0146, ADR 0222): production refuses an unisolated one.
+  TRANIBOR_RUNNER_AGENT_ISOLATION: container
+  TRANIBOR_PLUGINS_OFFLINE: /opt/tranibor/plugins
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f
+    restart: unless-stopped
+    # No `command`: fsync, synchronous_commit and full_page_writes keep their defaults, all on.
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${TRANIBOR_DB_SUPERUSER_PASSWORD:?missing from secrets.env (tranibor local init, then --env-file)}
+      POSTGRES_DB: tranibor
+      # Read by `initdb/01-roles.sh`, once, on an empty volume.
+      TRANIBOR_DB_APP_PASSWORD: ${TRANIBOR_DB_APP_PASSWORD:?missing from secrets.env (tranibor local init, then --env-file)}
+      TRANIBOR_DB_TEMPORAL_PASSWORD: ${TRANIBOR_DB_TEMPORAL_PASSWORD:?missing from secrets.env (tranibor local init, then --env-file)}
+      TRANIBOR_DB_LITELLM_PASSWORD: ${TRANIBOR_DB_LITELLM_PASSWORD:?missing from secrets.env (tranibor local init, then --env-file)}
+    volumes:
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+      - pgdata:/var/lib/postgresql/data
+    # A clean shutdown checkpoints; a killed one replays its WAL at the next start.
+    stop_grace_period: 2m
+    networks: [platform]
+    healthcheck:
+      # Over TCP: the temporary server of the first start listens on the socket only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d tranibor"]
+      interval: 3s
+      retries: 40
+      start_period: 120s
+
+  temporal:
+    # The production tier of the chart's Temporal (ADR 0195), on the same PostgreSQL, as its own role.
+    image: temporalio/auto-setup:1.29.1@sha256:5b3502a3b685f9eff1b925af90c57c9e3dbeccbef367cc28a2a9712c63379312
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      DB: postgres12
+      DB_PORT: "5432"
+      POSTGRES_SEEDS: postgres
+      POSTGRES_USER: temporal
+      POSTGRES_PWD: ${TRANIBOR_DB_TEMPORAL_PASSWORD:?missing from secrets.env (tranibor local init, then --env-file)}
+      DBNAME: temporal
+      VISIBILITY_DBNAME: temporal_visibility
+      # `initdb/01-roles.sh` made both databases; the server creates and migrates their schemas.
+      SKIP_DB_CREATE: "true"
+      DYNAMIC_CONFIG_FILE_PATH: config/dynamicconfig/docker.yaml
+    networks: [platform]
+    healthcheck:
+      test: ["CMD", "temporal", "operator", "cluster", "health", "--address", "temporal:7233"]
+      interval: 5s
+      retries: 60
+      start_period: 30s
+
+  objectstore:
+    # RustFS, the S3 server of the development stack and of the chart's embedded object store: the files a
+    # person hands to a work item and the files an agent writes (ADR 0049, ADR 0201).
+    image: rustfs/rustfs:1.0.1@sha256:1803faef57627e2d9c2e7d89d655d712ddded5389040054987163043fecb6a3c
+    restart: unless-stopped
+    command: ["/data"]
+    environment:
+      RUSTFS_ACCESS_KEY: ${TRANIBOR_OBJECT_STORE_ACCESS_KEY:?missing from secrets.env (tranibor local init, then --env-file)}
+      RUSTFS_SECRET_KEY: ${TRANIBOR_OBJECT_STORE_SECRET_KEY:?missing from secrets.env (tranibor local init, then --env-file)}
+    volumes: ["objectstore:/data"]
+    networks: [platform]
+
+  objectstore-bucket:
+    # The bucket the API writes to. `rclone mkdir` is idempotent, and is retried while the server starts.
+    image: rclone/rclone:1.68.2@sha256:74c51b8817e5431bd6d7ed27cb2a50d8ee78d77f6807b72a41ef6f898845942b
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        n=0
+        until rclone mkdir S3:tranibor; do
+          n=$$((n+1)); [ "$$n" -lt 30 ] || { echo "no bucket after 30 tries"; exit 1; }
+          sleep 2
+        done
+        echo "bucket tranibor ready"
+    environment:
+      HOME: /tmp
+      RCLONE_CONFIG_S3_TYPE: s3
+      RCLONE_CONFIG_S3_PROVIDER: Other
+      RCLONE_CONFIG_S3_ENDPOINT: http://objectstore:9000
+      RCLONE_CONFIG_S3_ACCESS_KEY_ID: ${TRANIBOR_OBJECT_STORE_ACCESS_KEY:?missing from secrets.env (tranibor local init, then --env-file)}
+      RCLONE_CONFIG_S3_SECRET_ACCESS_KEY: ${TRANIBOR_OBJECT_STORE_SECRET_KEY:?missing from secrets.env (tranibor local init, then --env-file)}
+      RCLONE_CONFIG_S3_REGION: us-east-1
+    depends_on: [objectstore]
+    networks: [platform]
+    restart: "no"
+
+  migrate:
+    image: ghcr.io/graalsystems/tranibor-api:${TRANIBOR_VERSION:?the release to run (release.env, which tranibor local up writes)}@${TRANIBOR_API_DIGEST:?the release's digest of tranibor-api (release.env, which tranibor local up writes)}
+    command: ["python", "-m", "tranibor_api.migrate"]
+    environment:
+      TRANIBOR_ENV: personal
+      TRANIBOR_LOG_JSON: "true"
+      TRANIBOR_DATABASE_URL: postgresql+asyncpg://tranibor_app:${TRANIBOR_DB_APP_PASSWORD:?missing from secrets.env (tranibor local init, then --env-file)}@postgres:5432/tranibor
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [platform]
+    restart: "no"
+
+  api:
+    image: ghcr.io/graalsystems/tranibor-api:${TRANIBOR_VERSION:?the release to run (release.env, which tranibor local up writes)}@${TRANIBOR_API_DIGEST:?the release's digest of tranibor-api (release.env, which tranibor local up writes)}
+    restart: unless-stopped
+    environment:
+      <<: *platform-env
+      TRANIBOR_SESSION_SECRET: ${TRANIBOR_SESSION_SECRET:?missing from secrets.env (tranibor local init, then --env-file)}
+      # The loopback door's origin, accepted beside the public one (ADR 0242 §5).
+      TRANIBOR_LOOPBACK_URL: http://127.0.0.1:${TRANIBOR_LOOPBACK_PORT:-8700}
+      TRANIBOR_CORS_ORIGINS: ${TRANIBOR_PUBLIC_URL:-http://127.0.0.1:${TRANIBOR_LOOPBACK_PORT:-8700}}
+      # The owner key's public half; the private half stays in the data directory, mounted nowhere.
+      TRANIBOR_OWNER_PUBLIC_KEY_FILE: /etc/tranibor/owner.pub
+      # The one person (ADR 0242 §2): the database refuses a second.
+      TRANIBOR_BOOTSTRAP_ORG: ${TRANIBOR_BOOTSTRAP_ORG:-personal}
+      TRANIBOR_BOOTSTRAP_ORG_NAME: ${TRANIBOR_BOOTSTRAP_ORG_NAME:-Personal}
+      TRANIBOR_BOOTSTRAP_ADMINS: ${TRANIBOR_OWNER_EMAIL:?the owner's address (tranibor local init asks it)}
+      # The person's runner is a personal outpost (ADR 0240): the outposts' door, at the root, on the
+      # loopback door only, as the runner reaches it on the `runs` network.
+      TRANIBOR_OUTPOSTS: "on"
+      TRANIBOR_OUTPOSTS_DOOR_URL: ${TRANIBOR_OUTPOSTS_DOOR_URL:-http://edge:8080}
+      TRANIBOR_OUTPOSTS_DOOR_SIGNING_KEY: ${TRANIBOR_OUTPOSTS_DOOR_SIGNING_KEY:?missing from secrets.env (tranibor local init, then --env-file)}
+      # The run's API answers at the run doors only (`TRANIBOR_RUN_DOOR_HOSTS`, above).
+      TRANIBOR_INTERNAL_API_GUARD: enforce
+      # The edge is the one proxy in front of the API; on the relay door it gives the phone's address.
+      TRANIBOR_TRUSTED_PROXY_HOPS: "1"
+      TRANIBOR_EGRESS_REPORT_KEY: ${TRANIBOR_EGRESS_REPORT_KEY:?missing from secrets.env (tranibor local init, then --env-file)}
+      TRANIBOR_WEB_PUSH_VAPID_PRIVATE_KEY: ${TRANIBOR_WEB_PUSH_VAPID_PRIVATE_KEY:?missing from secrets.env (tranibor local init, then --env-file)}
+    volumes:
+      - type: bind
+        source: ${TRANIBOR_DATA_DIR:?the data directory (tranibor local init writes it)}/owner.pub
+        target: /etc/tranibor/owner.pub
+        read_only: true
+        bind: { create_host_path: false }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      temporal: { condition: service_healthy }
+      objectstore-bucket: { condition: service_completed_successfully }
+    networks: [platform]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/healthz')"]
+      interval: 3s
+      retries: 60
+
+  worker:
+    image: ghcr.io/graalsystems/tranibor-orchestrator:${TRANIBOR_VERSION:?the release to run (release.env, which tranibor local up writes)}@${TRANIBOR_ORCHESTRATOR_DIGEST:?the release's digest of tranibor-orchestrator (release.env, which tranibor local up writes)}
+    restart: unless-stopped
+    # No Docker socket and no root: the workers start no container. A run is offered to the person's runner.
+    environment:
+      <<: *platform-env
+      TRANIBOR_EXECUTOR_KIND: outpost
+      TRANIBOR_RUNNER_IMAGE: ghcr.io/graalsystems/tranibor-runner:${TRANIBOR_VERSION:?the release to run (release.env, which tranibor local up writes)}
+      # No `TRANIBOR_RUNNER_EGRESS_PROXY`: an offer carries none of the platform's proxies, only one on the
+      # runner's own loopback (`tranibor_core.offer_environment`), so the setting would reach no run.
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      temporal: { condition: service_healthy }
+    networks: [platform]
+
+  egress:
+    # The per-run egress proxy (ADR 0070), the `runs` network's one way out. It asks the API what a run may
+    # reach through the edge: the API answers nothing without a door. The person's runner hands it to each
+    # run by this name and port (`runs.egress_proxy`, `http://egress:3128` by default, S89-24), and the run
+    # presents its own credentials to it; a subscription run may reach its provider's host, no other run.
+    image: ghcr.io/graalsystems/tranibor-api:${TRANIBOR_VERSION:?the release to run (release.env, which tranibor local up writes)}@${TRANIBOR_API_DIGEST:?the release's digest of tranibor-api (release.env, which tranibor local up writes)}
+    restart: unless-stopped
+    command: ["python", "-m", "tranibor_api.egress"]
+    environment:
+      TRANIBOR_ENV: personal
+      TRANIBOR_LOG_JSON: "true"
+      TRANIBOR_EGRESS_API_URL: http://edge:8080/api/v1
+      TRANIBOR_EGRESS_REPORT_KEY: ${TRANIBOR_EGRESS_REPORT_KEY:?missing from secrets.env (tranibor local init, then --env-file)}
+    networks: [runs, outside]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8081/healthz')"]
+      interval: 5s
+      retries: 30
+
+  web:
+    image: ghcr.io/graalsystems/tranibor-web:${TRANIBOR_VERSION:?the release to run (release.env, which tranibor local up writes)}@${TRANIBOR_WEB_DIGEST:?the release's digest of tranibor-web (release.env, which tranibor local up writes)}
+    restart: unless-stopped
+    environment:
+      TRANIBOR_ENV: personal
+      # What the console's server reads (its theme): through the edge, which names the door.
+      TRANIBOR_API_URL: http://edge:8080
+    networks: [platform]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 3s
+      retries: 60
+
+  edge:
+    # The loopback door (`Caddyfile`): the only service that publishes a port, on 127.0.0.1. On `runs`, the
+    # person's runner and its runs reach it by this name (the run door, the outposts' door). Never on
+    # `relay`: what reaches the relay listener does not reach this one.
+    image: caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
+    restart: unless-stopped
+    ports: ["127.0.0.1:${TRANIBOR_LOOPBACK_PORT:-8700}:8080"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    # Plain HTTP: no certificate and nothing to keep.
+    tmpfs: [/data, /config]
+    depends_on:
+      api: { condition: service_healthy }
+      web: { condition: service_started }
+    networks: [platform, runs]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      retries: 30
+
+  edge-relay:
+    # The relay door (`Caddyfile.relay`): TLS ended here, a PROXY v2 header required, published nowhere.
+    # Its listener binds the address below on `relay` and nothing else, so only what joins `relay` (the
+    # relay agent, S89-43, which dials `edge:8443` there) reaches it: no run on `runs`, no platform service
+    # on `platform`, where it only reaches the API and the console.
+    image: caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
+    restart: unless-stopped
+    environment:
+      # The relay door's name, `<id>.<relay-domain>`, once the relay is set up (S89-43).
+      TRANIBOR_RELAY_HOST: ${TRANIBOR_RELAY_HOST:-relay.invalid}
+      TRANIBOR_RELAY_EDGE_ADDRESS: *relay-edge
+    volumes:
+      - ./Caddyfile.relay:/etc/caddy/Caddyfile:ro
+      # The relay door's certificate and its key: made at the edge, they never leave it (ADR 0244 §5).
+      - edge-data:/data
+      - edge-config:/config
+    depends_on:
+      api: { condition: service_healthy }
+      web: { condition: service_started }
+    networks:
+      platform: {}
+      relay:
+        ipv4_address: *relay-edge
+        aliases: [edge]
+
+  litellm:
+    # Optional (`--profile gateway`): the platform's own model gateway, for gateway runs. A personal
+    # installation's runs use the person's subscription at their runner and need none (ADR 0241 §10).
+    profiles: [gateway]
+    image: ghcr.io/berriai/litellm-database:v1.108.12@sha256:1a5e629eee10f0a38a4eb276afea812411ed6c27031b826525134730c57f05ce
+    restart: unless-stopped
+    command: ["--config", "/litellm/config.yaml", "--port", "4000"]
+    environment:
+      LITELLM_MASTER_KEY: ${TRANIBOR_GATEWAY_MASTER_KEY:?missing from secrets.env (tranibor local init, then --env-file)}
+      DATABASE_URL: postgresql://litellm:${TRANIBOR_DB_LITELLM_PASSWORD:?missing from secrets.env (tranibor local init, then --env-file)}@postgres:5432/litellm
+      # Only the gateway holds a provider key: runs get a virtual key, minted by the platform.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    volumes:
+      - type: bind
+        source: ${TRANIBOR_DATA_DIR:?the data directory (tranibor local init writes it)}/litellm.yaml
+        target: /litellm/config.yaml
+        read_only: true
+        bind: { create_host_path: false }
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [platform]
+
+  runner:
+    # Optional (`--profile runner`), for a person without the CLI, which runs the runner beside the stack
+    # itself (S89-29): the person's own runner, `tranibor-outpost` (ADR 0240). It is the ONLY container
+    # that mounts the Docker socket: it starts the person's runs, each agent in a container of its own,
+    # on the `runs` network. It is the person's, not the platform's: it holds the person's subscription in
+    # its own store, never in this file, and the platform cannot reach the socket through it.
+    profiles: [runner]
+    image: ghcr.io/graalsystems/tranibor-outpost:${TRANIBOR_VERSION:?the release to run (release.env, which tranibor local up writes)}@${TRANIBOR_OUTPOST_DIGEST:?the release's digest of tranibor-outpost (release.env, which tranibor local up writes)}
+    restart: unless-stopped
+    # The socket's group on the host (`stat -c %g /var/run/docker.sock`): the daemon runs as user 1000.
+    group_add: ["${TRANIBOR_DOCKER_GID:-0}"]
+    volumes:
+      - type: bind
+        source: ${TRANIBOR_DOCKER_SOCKET:-/var/run/docker.sock}
+        target: /var/run/docker.sock
+      # Its policy names the door it dials, `http://edge:8080`, and the door's keys it pins (ADR 0148 §13).
+      - type: bind
+        source: ${TRANIBOR_DATA_DIR:?the data directory (tranibor local init writes it)}/runner/policy.yaml
+        target: /etc/tranibor-outpost/policy.yaml
+        read_only: true
+        bind: { create_host_path: false }
+      - runner-state:/var/lib/tranibor-outpost
+    # The daemon's files under the new name (ADR 0226 §6: a new deployment gets the new names); the image
+    # makes the state directory for the daemon's user.
+    environment:
+      TRANIBOR_OUTPOST_POLICY: /etc/tranibor-outpost/policy.yaml
+      TRANIBOR_OUTPOST_STATE_DIR: /var/lib/tranibor-outpost
+    networks: [runs]
+
+networks:
+  # The platform's own services. The API is here only: never on `runs`, never published.
+  platform:
+    name: tranibor-personal-platform
+  # Runs, their agents and the person's runner: no way out but the egress proxy, no platform service but
+  # the edge and the proxy. Its name is fixed, and is the one a runner's policy names by default
+  # (`runs.network`, `tranibor_contracts.outpost.DEFAULT_RUNS_NETWORK`): the runner attaches the
+  # containers it starts to it.
+  runs:
+    name: tranibor_runs
+    internal: true
+  # The egress proxy's way out.
+  outside:
+    name: tranibor-personal-outside
+  # The relay edge's listener and, from S89-43, the relay agent that splices a phone's bytes to it: nothing
+  # else. Its addresses are fixed (`x-relay-network`): the relay listener binds one of them.
+  relay:
+    name: tranibor-personal-relay
+    internal: true
+    ipam:
+      config:
+        - subnet: *relay-subnet
+
+# Named, and kept across `down`. `x-backups` says which a backup holds (S89-30, by these names): the
+# person's data, never the volumes that hold a secret.
+volumes:
+  pgdata:
+    name: tranibor-personal-pgdata
+  objectstore:
+    name: tranibor-personal-objectstore
+  edge-data:
+    name: tranibor-personal-edge-data
+  edge-config:
+    name: tranibor-personal-edge-config
+  runner-state:
+    name: tranibor-personal-runner-state

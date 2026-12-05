@@ -201,7 +201,14 @@ CLI = Target(
     ),
     # The data `tranibor_core` and `tranibor_contracts` read at run time; the workspace (`tranibor chat`,
     # S67-09): Textual's stylesheets, its themes and its Unicode tables.
-    package_data=("tranibor_core", "tranibor_contracts", "jsonschema_specifications", "textual"),
+    # `tranibor_cli` itself: the personal bundle `tranibor local up` writes (`local/bundle/`, S89-28).
+    package_data=(
+        "tranibor_cli",
+        "tranibor_core",
+        "tranibor_contracts",
+        "jsonschema_specifications",
+        "textual",
+    ),
     # Typer finds the shell for `--install-completion` by importing a module by name; Rich loads its
     # Unicode width tables by name too.
     included_packages=("shellingham", "rich._unicode_data"),

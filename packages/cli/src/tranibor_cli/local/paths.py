@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Where a personal installation keeps its data, and what is in that directory (ADR 0242 §7, ADR 0243 §2)."""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+DATA_DIR_ENV = "TRANIBOR_DATA_DIR"
+DEFAULT_PORT = 8700
+#: The data directory: others may pass through it (mode 0711), never list it. The containers read `owner.pub`
+#: and the extracted bundle through bind mounts as users of their own, and a bind mount keeps the host's
+#: permissions: a directory nobody else can traverse would stop them. Every secret is a file at mode 0600.
+DIRECTORY_MODE = 0o711
+
+
+def default_data_dir(environ: dict[str, str] | None = None, platform: str | None = None) -> Path:
+    """`$TRANIBOR_DATA_DIR`, else the OS's own place: XDG on Linux, Application Support, `%LOCALAPPDATA%`."""
+    env = os.environ if environ is None else environ
+    if env.get(DATA_DIR_ENV):
+        return Path(env[DATA_DIR_ENV]).expanduser()
+    system = platform or sys.platform
+    home = Path(env.get("HOME") or Path.home())
+    if system == "darwin":
+        return home / "Library" / "Application Support" / "Tranibor"
+    if system.startswith("win"):
+        return Path(env.get("LOCALAPPDATA") or home / "AppData" / "Local") / "Tranibor"
+    return Path(env.get("XDG_DATA_HOME") or home / ".local" / "share") / "tranibor"
+
+
+@dataclass(frozen=True)
+class Layout:
+    """The files of a data directory."""
+
+    root: Path
+
+    @property
+    def secrets_env(self) -> Path:
+        return self.root / "secrets.env"
+
+    @property
+    def release_env(self) -> Path:
+        return self.root / "release.env"
+
+    @property
+    def owner_key(self) -> Path:
+        return self.root / "owner.key"
+
+    @property
+    def owner_pub(self) -> Path:
+        return self.root / "owner.pub"
+
+    @property
+    def settings(self) -> Path:
+        return self.root / "local.json"
+
+    @property
+    def bundle(self) -> Path:
+        """The bundle extracted from the CLI: the compose file and what it mounts, rewritten at each `up`."""
+        return self.root / "bundle"
+
+    @property
+    def compose_file(self) -> Path:
+        return self.bundle / "compose.yaml"
+
+    def initialised(self) -> bool:
+        return all(p.is_file() for p in (self.secrets_env, self.owner_key, self.owner_pub, self.settings))
+
+
+@dataclass(frozen=True)
+class Settings:
+    """What is not secret and `init` was told: the owner's address and the loopback port."""
+
+    owner_email: str
+    loopback_port: int = DEFAULT_PORT
+
+    @property
+    def url(self) -> str:
+        return f"http://127.0.0.1:{self.loopback_port}"
+
+
+def read_settings(layout: Layout) -> Settings:
+    data = json.loads(layout.settings.read_text(encoding="utf-8"))
+    return Settings(
+        owner_email=str(data["owner_email"]), loopback_port=int(data.get("loopback_port", DEFAULT_PORT))
+    )

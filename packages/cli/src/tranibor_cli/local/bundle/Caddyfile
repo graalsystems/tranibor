@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: Apache-2.0
+# The loopback door of a personal installation (ADR 0242 §6), served by the `edge` service of
+# `compose.yaml`: the one service that publishes a port, on 127.0.0.1 only. The relay door is
+# `Caddyfile.relay`, served by `edge-relay`.
+#
+# One Caddy per door: a listener answers on every network its container joins, so a single Caddy on the
+# `runs` and the `relay` networks let a run reach the relay listener with a PROXY header naming any address,
+# and the relay agent reach this one. This edge is on `platform` and `runs` only.
+#
+# The listener SETS `X-Tranibor-Door: loopback`, replacing whatever the client sent; the API reads the door
+# from that header alone, never from `Host` (`apps/api/src/tranibor_api/doors.py`). It is reached by the
+# computer, on 127.0.0.1, and on the internal `runs` network by the person's runner and its runs, by the
+# name `edge` (the run door, ADR 0144, ADR 0240 §12; the outposts' door, ADR 0148). Plain HTTP: it never
+# leaves the machine.
+#
+# The API's routes live under `/api` (`/api/v1/auth/*` included); `/outposts`, `/mcp`, `/a2a`, the CLI's
+# downloads and the probes are mounted at the root (`apps/api/src/tranibor_api/main.py`). Everything else
+# is the console's, `/auth/owner` (where an owner ticket is exchanged) and `/pair` among its pages.
+#
+# Checked by `tests/deploy/test_personal_compose.py`, which reads this file as Caddy routes it.
+{
+	# Nothing reconfigures the edge at run time: a change is a new container (`tranibor local up`).
+	admin off
+	persist_config off
+	# No TLS on this door, and no listener on :80 or :443.
+	auto_https off
+	servers {
+		protocols h1
+	}
+}
+
+http://:8080 {
+	request_header X-Tranibor-Door loopback
+
+	@api path /api/* /outposts /outposts/* /mcp /mcp/* /a2a/* /downloads/* /cli/install.sh /cli/install.ps1 /.well-known/oauth-protected-resource* /healthz /readyz
+	handle @api {
+		reverse_proxy api:8000
+	}
+	handle {
+		reverse_proxy web:3000
+	}
+}

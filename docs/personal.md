@@ -69,7 +69,13 @@ edge's own and no phone can reach it. See [Running a relay](relay.md).
 
 ## The data directory
 
-`tranibor local init` (S89-28, not built yet) writes one directory, outside the bundle:
+`tranibor local init` (S89-28) writes one directory, outside the bundle (`~/.local/share/tranibor` on Linux,
+`~/Library/Application Support/Tranibor` on macOS, `%LOCALAPPDATA%\Tranibor` on Windows, or `--data-dir` /
+`$TRANIBOR_DATA_DIR`). It is mode 0711: others may pass through it, which the containers' bind mounts need, and
+never list it; each secret is a file of its own at 0600. `init` never overwrites one that exists. `up` writes the
+bundle under `bundle/` of it (the CLI's copy of `deploy/personal/`, byte for byte, four files) and runs that.
+`local.json` holds the owner's address and the loopback port. The runner's `runner/policy.yaml` and `litellm.yaml`
+are not written yet (S89-29 for the first):
 
 | File | What | Mounted |
 |:--|:--|:--|
@@ -94,9 +100,20 @@ database and the object store, the person's data (`x-backups` in the compose fil
 others: the runner's state holds the subscription token and the runner's identity key, the relay edge's
 volumes the certificate's key and Caddy's internal CA key.
 
+## Starting it
+
+`tranibor local init --email you@example.org`, then `tranibor local up` (it waits until the stack is healthy),
+`tranibor local open` (the console, signed in with a 60-second single-use owner ticket), `status`, `doctor`,
+`logs [service]` and `down` (which never removes a volume). `up` writes `release.env` for the CLI's own version
+from the release manifest the CLI ships, or, where it ships none, from `cosign verify` of each image against the
+release workflow's identity; with neither it refuses, and never falls back to a tag. Before it starts anything it
+refuses a model subscription credential's shape in `secrets.env` (a comment, a quote or `CLAUDE_CODE_OAUTH_TOKEN`
+included), in `release.env` and in the variables it sets itself, and it strips from compose's environment every
+variable the bundle names, so a shell's value never wins over the file.
+
 ## Starting it by hand
 
-Until `tranibor local up` exists, with a data directory written as above and a `release.env` holding
+Without the CLI, with a data directory written as above and a `release.env` holding
 `TRANIBOR_VERSION=<the release>` and, for each of `api`, `orchestrator`, `web` and `outpost`,
 `TRANIBOR_<COMPONENT>_DIGEST=sha256:<digest>`: the digest the image's verified signature names (`cosign
 verify … --output json`, as [Deployment](deployment.md) verifies a release's images), never one read
@@ -234,12 +251,10 @@ not shown to its owner.
   `requests` too, from 1.1.2 to 1.1.4, the first version PP-01 accepts (`uv run python -m
   tools.plugins.update_lock --plugin personal-assistant@0.1.0 --plugin requests@1.1.4`, with cosign v3);
   with `requests` 1.1.2 the seed is refused, and says so.
-- `tranibor local` (init, up, open, status, doctor) is S89-28; the runner beside the stack is S89-29;
-  backups and their restore are S89-30. Until S89-28, nothing writes `release.env` from a verified
-  signature, and nothing refuses a subscription token's shape in the values compose hands the
-  containers: `tranibor local up` is to refuse one (`tranibor_core.subscription_credentials`) in each
-  entry of `secrets.env` and in each shell variable the bundle names, the gateway's provider keys
-  included, before it starts anything.
+- `tranibor local init|up|down|status|doctor|open|logs` are built (S89-28); the runner beside the stack is S89-29
+  (`status` reports it `not_installed`, `up` does not start it); backups and their restore are S89-30; the
+  relay is S89-43. The release workflow does not yet write the release manifest (`release-images.json`) into the
+  CLI's binary: until it does, `up` needs `cosign` and the registry to name the digests.
 - The relay listener's isolation rests on the container engine keeping its networks apart: proved with
   Docker and the bundle's Caddy by `tests/deploy/test_personal_edge_networks.py` (skipped where no
   Docker engine answers), which starts the two edges as the bundle places them; not tried under Podman

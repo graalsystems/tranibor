@@ -953,6 +953,119 @@ Options:
   --help                Show this message and exit.
 ```
 
+## `tranibor local`
+
+Run Tranibor on this computer: one person's own installation, started with Docker or Podman.
+
+### `tranibor local doctor`
+
+```text
+Usage: tranibor local doctor [OPTIONS]
+
+  Check the engine, the data directory, the secrets and the release source;
+  exits 1 on a failed check.
+
+Options:
+  --json             Print the document `local-status.schema.json` describes.
+  --data-dir <path>  The data directory (default: $TRANIBOR_DATA_DIR, else the
+                     OS's own place).
+  --help             Show this message and exit.
+```
+
+### `tranibor local down`
+
+```text
+Usage: tranibor local down [OPTIONS]
+
+  Stop the stack. Its volumes (database, object store) stay; `down` never
+  removes data.
+
+Options:
+  --data-dir <path>  The data directory (default: $TRANIBOR_DATA_DIR, else the
+                     OS's own place).
+  --help             Show this message and exit.
+```
+
+### `tranibor local init`
+
+```text
+Usage: tranibor local init [OPTIONS]
+
+  Write the data directory: secrets.env (mode 0600), the owner key pair. Never
+  overwrites what exists.
+
+Options:
+  --data-dir <path>   The data directory (default: $TRANIBOR_DATA_DIR, else
+                      the OS's own place).
+  --email <str>       The owner's address (asked when omitted).
+  --port <int range>  The console's loopback port.  [default: 8700;
+                      1024<=x<=65535]
+  --help              Show this message and exit.
+```
+
+### `tranibor local logs`
+
+```text
+Usage: tranibor local logs [OPTIONS] [service]
+
+  The stack's logs.
+
+Arguments:
+  service  One service (default: all).
+
+Options:
+  -f, --follow
+  --tail <int>       Lines per service.  [default: 200]
+  --data-dir <path>  The data directory (default: $TRANIBOR_DATA_DIR, else the
+                     OS's own place).
+  --help             Show this message and exit.
+```
+
+### `tranibor local open`
+
+```text
+Usage: tranibor local open [OPTIONS]
+
+  Sign an owner ticket (60 seconds, single use) and open the console on the
+  loopback door.
+
+Options:
+  --print-url        Print the URL instead of opening a browser.
+  --json             Print the document `local-status.schema.json` describes.
+  --data-dir <path>  The data directory (default: $TRANIBOR_DATA_DIR, else the
+                     OS's own place).
+  --help             Show this message and exit.
+```
+
+### `tranibor local status`
+
+```text
+Usage: tranibor local status [OPTIONS]
+
+  The stack, its services and the runner.
+
+Options:
+  --json             Print the document `local-status.schema.json` describes.
+  --data-dir <path>  The data directory (default: $TRANIBOR_DATA_DIR, else the
+                     OS's own place).
+  --help             Show this message and exit.
+```
+
+### `tranibor local up`
+
+```text
+Usage: tranibor local up [OPTIONS]
+
+  Start the bundle of this CLI's own version and wait until it is healthy.
+
+Options:
+  --data-dir <path>  The data directory (default: $TRANIBOR_DATA_DIR, else the
+                     OS's own place).
+  --timeout <float>  Seconds to wait for the stack to be healthy.  [default:
+                     300.0]
+  --help             Show this message and exit.
+```
+
 ### `tranibor login`
 
 ```text

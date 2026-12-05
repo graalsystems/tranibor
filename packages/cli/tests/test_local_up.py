@@ -1,0 +1,302 @@
+"""`tranibor local up` (S89-28, ADR 0243 §2, ADR 0242 §7): the release it writes, its arguments to compose,
+and the subscription credentials it refuses.
+
+The bundle declares `x-release-env`: each image of this repository is `<image>:${TRANIBOR_VERSION}@${TRANIBOR_
+<COMPONENT>_DIGEST}`, so `up` writes `<data>/release.env` from a verified source and hands it to compose as a
+second `--env-file`. A real `docker compose config` on exactly `up`'s arguments checks the two meet.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+from local_harness import Fakes, digest_of, install
+from tranibor_cli.local import bundle, envfile, release
+from tranibor_cli.main import app
+from tranibor_core.publishing import PUBLISHING, SIGNING_ISSUER
+from typer.testing import CliRunner
+
+REAL_DOCKER = shutil.which("docker")
+VERSION = "1.2.3"
+SHA = "sha256:" + "ab" * 32
+TOKEN = "sk-ant-oat01-" + "Q" * 40
+COMPONENTS = ("api", "orchestrator", "web", "outpost")
+
+
+def cli(*args: str, data: Path) -> Any:
+    return CliRunner().invoke(app, ["local", *args, "--data-dir", str(data)])
+
+
+@pytest.fixture
+def data(tmp_path: Path) -> Path:
+    return tmp_path / "data"
+
+
+@pytest.fixture
+def fakes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Fakes:
+    found = install(tmp_path, monkeypatch)
+    monkeypatch.setattr("tranibor_cli.local.__version__", VERSION)
+    monkeypatch.setattr("tranibor_cli.local.POLL_S", 0.0)
+    return found
+
+
+@pytest.fixture
+def initialised(data: Path, fakes: Fakes) -> Path:
+    assert cli("init", "--email", "owner@example.org", data=data).exit_code == 0
+    return data
+
+
+def manifest(version: str = VERSION) -> dict[str, Any]:
+    return {"version": version, "images": {c: "sha256:" + f"{i:x}" * 64 for i, c in enumerate(COMPONENTS, 1)}}
+
+
+@pytest.fixture
+def shipped(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    document = manifest()
+    monkeypatch.setattr(release, "shipped_manifest", lambda: document)
+    return document
+
+
+# ───────────────────────────── release.env ─────────────────────────────
+
+
+def test_up_writes_release_env_from_the_manifest_the_cli_ships(
+    initialised: Path, fakes: Fakes, shipped: dict[str, Any]
+) -> None:
+    done = cli("up", data=initialised)
+    assert done.exit_code == 0, done.output
+    written = envfile.names_in((initialised / "release.env").read_text())
+    assert list(written) == bundle.release_names(), "the bundle's x-release-env, in its order"
+    assert written["TRANIBOR_VERSION"] == VERSION
+    for component in COMPONENTS:
+        assert written[f"TRANIBOR_{component.upper()}_DIGEST"] == shipped["images"][component]
+    assert fakes.calls("cosign") == [], "a shipped manifest needs no registry"
+    assert stat_mode(initialised / "release.env") == 0o600
+
+
+def stat_mode(path: Path) -> int:
+    return path.stat().st_mode & 0o777
+
+
+def test_up_gives_compose_the_release_as_a_second_env_file(
+    initialised: Path, fakes: Fakes, shipped: dict[str, Any]
+) -> None:
+    assert cli("up", data=initialised).exit_code == 0
+    (call,) = fakes.compose_verbs("up")
+    assert call["argv"] == [
+        "compose", "-f", str(initialised / "bundle" / "compose.yaml"),
+        "--env-file", str(initialised / "secrets.env"),
+        "--env-file", str(initialised / "release.env"),
+        "up", "-d",
+    ]  # fmt: skip
+    assert (initialised / "bundle" / "Caddyfile.relay").is_file(), "edge-relay mounts it"
+
+
+@pytest.mark.skipif(REAL_DOCKER is None, reason="no Docker CLI here")
+def test_compose_config_on_the_shipped_bundle_and_exactly_ups_arguments(
+    initialised: Path, fakes: Fakes, shipped: dict[str, Any]
+) -> None:
+    """`docker compose config`, with the arguments and the environment `up` gave compose, resolves every image
+    of the release to its version and digest, and refuses nothing: the CLI writes what the bundle reads."""
+    assert REAL_DOCKER
+    assert cli("up", data=initialised).exit_code == 0
+    (call,) = fakes.compose_verbs("up")
+    before_verb = call["argv"][: call["argv"].index("up")]
+    probe = subprocess.run(
+        [REAL_DOCKER, *before_verb, "config", "--format", "json"],
+        check=False, capture_output=True, text=True, env=call["env"],
+    )  # fmt: skip
+    assert probe.returncode == 0, probe.stderr
+    services = json.loads(probe.stdout)["services"]
+    expected = {
+        "api": "api", "migrate": "api", "egress": "api", "worker": "orchestrator", "web": "web",
+    }  # fmt: skip
+    for service, component in expected.items():
+        image = f"{PUBLISHING.image_name(component)}:{VERSION}@{shipped['images'][component]}"
+        assert services[service]["image"] == image, service
+    # Without the release the same arguments refuse and name the file: the second --env-file carries it.
+    without = [a for i, a in enumerate(before_verb) if i < before_verb.index("--env-file", 5)]
+    refused = subprocess.run(
+        [REAL_DOCKER, *without, "config", "--quiet"],
+        check=False,
+        capture_output=True,
+        text=True,
+        env=call["env"],
+    )
+    assert refused.returncode != 0 and "release.env" in refused.stderr
+
+
+def test_a_manifest_of_another_version_is_refused(
+    initialised: Path, fakes: Fakes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(release, "shipped_manifest", lambda: manifest("9.9.9"))
+    done = cli("up", data=initialised)
+    assert done.exit_code == 1 and "9.9.9" in done.output
+    assert fakes.compose_verbs("up") == [] and not (initialised / "release.env").exists()
+
+
+def test_a_manifest_digest_that_is_no_digest_is_refused(
+    initialised: Path, fakes: Fakes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    broken = manifest()
+    broken["images"]["web"] = "latest"
+    monkeypatch.setattr(release, "shipped_manifest", lambda: broken)
+    done = cli("up", data=initialised)
+    assert done.exit_code == 1 and "web" in done.output and fakes.compose_verbs("up") == []
+
+
+def test_without_a_manifest_the_digests_are_those_cosign_verified(
+    initialised: Path, fakes: Fakes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(release, "shipped_manifest", lambda: None)
+    assert cli("up", data=initialised).exit_code == 0
+    written = envfile.names_in((initialised / "release.env").read_text())
+    verifies = [c["argv"] for c in fakes.calls("cosign")]
+    assert len(verifies) == len(COMPONENTS)
+    for component in COMPONENTS:
+        image = f"{PUBLISHING.image_name(component)}:{VERSION}"
+        (argv,) = [a for a in verifies if a[1] == image]
+        assert argv[argv.index("--certificate-identity") + 1] == PUBLISHING.signing_identity(
+            f"refs/tags/v{VERSION}"
+        )
+        assert argv[argv.index("--certificate-oidc-issuer") + 1] == SIGNING_ISSUER
+        assert written[f"TRANIBOR_{component.upper()}_DIGEST"] == digest_of(image)
+
+
+def test_a_failed_verification_starts_nothing(
+    initialised: Path, fakes: Fakes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(release, "shipped_manifest", lambda: None)
+    monkeypatch.setenv("FAKE_COSIGN_FAILS", "1")
+    done = cli("up", data=initialised)
+    assert done.exit_code == 1 and "could not verify" in done.output
+    assert fakes.compose_verbs("up") == [] and not (initialised / "release.env").exists()
+
+
+def test_with_no_verified_source_there_is_no_tag_fallback(
+    data: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fakes = install(tmp_path, monkeypatch, cosign=False)
+    monkeypatch.setattr("tranibor_cli.local.__version__", VERSION)
+    monkeypatch.setattr(release, "shipped_manifest", lambda: None)
+    assert cli("init", "--email", "owner@example.org", data=data).exit_code == 0
+    done = cli("up", data=data)
+    assert done.exit_code == 1 and "cosign" in done.output and "cannot be verified" in done.output
+    assert fakes.compose_verbs("up") == [] and not (data / "release.env").exists()
+
+
+def test_a_tree_that_is_not_a_release_is_refused(
+    initialised: Path, fakes: Fakes, monkeypatch: pytest.MonkeyPatch, shipped: dict[str, Any]
+) -> None:
+    monkeypatch.setattr("tranibor_cli.local.__version__", "0.0.0+unknown")
+    done = cli("up", data=initialised)
+    assert done.exit_code == 1 and "no release" in done.output and fakes.compose_verbs("up") == []
+
+
+def test_every_name_of_x_release_env_is_one_this_cli_resolves() -> None:
+    needed = release.components()
+    assert set(needed) == set(COMPONENTS), "a new image of the release needs its digest resolved here"
+    assert sorted([*needed.values(), release.VERSION_VARIABLE]) == sorted(bundle.release_names())
+
+
+# ───────────────────────────── subscription credentials ─────────────────────────────
+
+
+def secrets_with(path: Path, line: str) -> None:
+    with (path / "secrets.env").open("a") as handle:
+        handle.write(line + "\n")
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        f"ANTHROPIC_API_KEY={TOKEN}",
+        f"OPENAI_API_KEY='{TOKEN}'",
+        f"# a comment that keeps a copy: {TOKEN}",
+        f'TRANIBOR_NOTE="{TOKEN}"',
+        "CLAUDE_CODE_OAUTH_TOKEN=whatever-it-looks-like",
+        "GOOGLE=ya29." + "a" * 30,
+    ],
+)
+def test_up_refuses_a_subscription_credential_in_secrets_env_and_starts_nothing(
+    initialised: Path, fakes: Fakes, shipped: dict[str, Any], line: str
+) -> None:
+    secrets_with(initialised, line)
+    done = cli("up", data=initialised)
+    assert done.exit_code == 1
+    assert "subscription credential" in done.output and "secrets.env" in done.output
+    assert TOKEN not in done.output and "whatever-it-looks-like" not in done.output, (
+        "the refusal names a shape, never a value"
+    )
+    assert fakes.calls() == [], "not one call to docker or cosign: compose never ran"
+    assert not (initialised / "release.env").exists() and not (initialised / "bundle").exists()
+
+
+def test_up_refuses_one_in_what_it_sets_itself(
+    initialised: Path, fakes: Fakes, shipped: dict[str, Any]
+) -> None:
+    (initialised / "local.json").write_text(
+        json.dumps({"owner_email": f"{TOKEN}@example.org", "loopback_port": 8700})
+    )
+    done = cli("up", data=initialised)
+    assert done.exit_code == 1 and "the variables `tranibor local up` sets" in done.output
+    assert TOKEN not in done.output and fakes.compose_verbs("up") == []
+
+
+def test_up_refuses_one_in_release_env(
+    initialised: Path, fakes: Fakes, shipped: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        release, "resolve", lambda version: {"TRANIBOR_VERSION": version, "TRANIBOR_API_DIGEST": TOKEN}
+    )
+    done = cli("up", data=initialised)
+    assert done.exit_code == 1 and "release.env" in done.output and TOKEN not in done.output
+    assert fakes.compose_verbs("up") == []
+
+
+def test_the_shell_s_variables_never_reach_compose(
+    initialised: Path, fakes: Fakes, shipped: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A subscription token exported in the shell (as the vendor's own tool asks) and another installation's
+    settings do not reach compose: it reads the shell before `secrets.env`, so `up` strips every variable the
+    bundle names, `x-secrets-env.optional` included, and sets only its own three."""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", TOKEN)
+    monkeypatch.setenv("TRANIBOR_PUBLIC_URL", "https://elsewhere.example")
+    monkeypatch.setenv("TRANIBOR_API_DIGEST", "sha256:" + "0" * 64)
+    monkeypatch.setenv("TRANIBOR_VERSION", "6.6.6")
+    assert cli("up", data=initialised).exit_code == 0
+    (call,) = fakes.compose_verbs("up")
+    env = call["env"]
+    assert "ANTHROPIC_API_KEY" not in env and "TRANIBOR_PUBLIC_URL" not in env
+    assert "TRANIBOR_API_DIGEST" not in env and "TRANIBOR_VERSION" not in env
+    assert env["TRANIBOR_DATA_DIR"] == str(initialised) and env["TRANIBOR_OWNER_EMAIL"] == "owner@example.org"
+    assert env["TRANIBOR_LOOPBACK_PORT"] == "8700"
+
+
+# ───────────────────────────── waiting ─────────────────────────────
+
+
+def test_up_fails_with_the_services_that_are_not_healthy(
+    initialised: Path, fakes: Fakes, shipped: dict[str, Any]
+) -> None:
+    fakes.services(api={"Health": "unhealthy"})
+    done = cli("up", "--timeout", "0", data=initialised)
+    assert done.exit_code == 1 and "api (running, unhealthy)" in done.output and "degraded" in done.output
+
+
+def test_up_fails_when_compose_fails(
+    initialised: Path, fakes: Fakes, shipped: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FAKE_UP_CODE", "3")
+    done = cli("up", data=initialised)
+    assert done.exit_code == 1 and "failed (3)" in done.output
+
+
+def test_up_needs_init_first(data: Path, fakes: Fakes) -> None:
+    done = cli("up", data=data)
+    assert done.exit_code == 1 and "tranibor local init" in done.output and fakes.calls() == []
