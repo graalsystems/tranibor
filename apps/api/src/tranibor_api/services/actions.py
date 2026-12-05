@@ -402,6 +402,18 @@ async def _agent_owner(session: AsyncSession, proposed_by: dict[str, Any], org_i
     return owner.email.lower() if owner is not None else None
 
 
+async def _excluded_now(session: AsyncSession, action: Action, approval: dict[str, Any]) -> set[str]:
+    """The addresses the action's `excluded` names, the responsible person's read again now (ADR 0247 §10):
+    the holder at the proposal is already in the list, a hand-over since adds the holder of this moment."""
+    excluded = {str(e).strip().lower() for e in approval.get("excluded") or []}
+    if RESPONSIBLE_TEMPLATE.lower() in excluded:
+        excluded.discard(RESPONSIBLE_TEMPLATE.lower())
+        holder = await responsible_email(session, action.work_item_id, lock=True)
+        if holder:
+            excluded.add(holder)
+    return excluded
+
+
 async def _one_of_its_approvers(
     session: AsyncSession,
     project: Project,
@@ -431,14 +443,7 @@ async def _one_of_its_approvers(
 
     # Named by the action itself (ADR 0196): the person it concerns, who asked for it. Before the
     # rank, so an organisation administrator is no exception; the sole member is (ADR 0242 §3).
-    excluded = {str(e).strip().lower() for e in approval.get("excluded") or []}
-    if RESPONSIBLE_TEMPLATE.lower() in excluded:
-        # Read again now (ADR 0247 §10): the holder at the proposal is already in the list, a hand-over
-        # since adds the holder of this moment.
-        excluded.discard(RESPONSIBLE_TEMPLATE.lower())
-        holder = await responsible_email(session, action.work_item_id, lock=True)
-        if holder:
-            excluded.add(holder)
+    excluded = await _excluded_now(session, action, approval)
     if principal.email.lower() in excluded:
         if not await by_themself():
             raise forbidden(
