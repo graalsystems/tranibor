@@ -415,6 +415,18 @@ async def propose_call(
     return _pending(project, action)
 
 
+def _action_title(tool: Any) -> str:
+    """The title of the action a governed tool call proposes: the tool's description, which an MCP server
+    writes for a model and can run to several paragraphs, cut to what an action's title may hold (300).
+    The connector's name closes it, so a person still reads where the action goes."""
+    suffix = f" ({tool.connector.name})"
+    head = " ".join(str(tool.operation.description or tool.operation.name).split())
+    room = 300 - len(suffix)
+    if len(head) > room:
+        head = head[: room - 1].rstrip() + "\u2026"
+    return head + suffix
+
+
 async def _propose_tool_action(
     session: AsyncSession,
     run: Run,
@@ -496,7 +508,7 @@ async def tool_action(  # noqa: PLR0913 - one action: what, by whom, why, keywor
     )
     body = ActionCreate(
         kind=f"{tool.connector.name}.{tool.operation.name}",
-        title=f"{tool.operation.description or tool.operation.name} ({tool.connector.name})",
+        title=_action_title(tool),
         justification=justification,
         params={"arguments": arguments},
         effects=[ActionEffectSpec.model_validate(effect)],
@@ -816,6 +828,12 @@ async def _call(
         # connector at an outpost (ADR 0149), through that outpost's rendezvous; a plugin's server
         # (ADR 0096), its Service and bearer token; any other, its type's adapter.
         client = await _client_for(session, tool, route.via_gateway, run, project, acting)
+        if run is not None and hasattr(client, "with_header"):
+            # The run's own W3C trace (the one the platform's spans of this run carry): the server that
+            # honours an incoming `traceparent` then names the same trace as the platform's journal.
+            from tranibor_core import telemetry
+
+            client.with_header("traceparent", telemetry.traceparent(run.id))
         # A server may take thirty seconds to answer: the caller's transaction, when it allows it,
         # does not wait for it on a pooled connection (#1354).
         async with outside_the_transaction(session):

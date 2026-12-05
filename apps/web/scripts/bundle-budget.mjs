@@ -104,7 +104,9 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // bring main with OR-1204's pages to 3696 kB, under this line; no new dependency.
 // 2026-12-05 (S63-96): 3725 -> 3750 kB. The proposal phrases of the server (about 35 keys, English and French) and the restricted mark
 // are said through the catalogue: the build measures 3725 kB, on the line.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 3750);
+// 2026-12-05 (S63-91): 3750 -> 3775 kB. The readable discussion (the effort chip, the row of actions, the waiting
+// bar's sentences, the source list, the code blocks) adds about 25 kB: the build measures 3750 kB. No new dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 3775);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {

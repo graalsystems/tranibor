@@ -206,3 +206,19 @@ def test_a_coherent_configuration_passes(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.delenv("TRANIBOR_FAKES", raising=False)
     validate_config("mcp", "mcp", CONFIG)
     validate_config("mcp", "mcp", {"url": "https://data.example.test/mcp", "auth_scheme": "basic"})
+
+
+async def test_a_header_added_to_the_client_goes_with_every_request(
+    provider: FakeOAuthProvider, server: FakeMcpServer
+) -> None:
+    """The broker adds the run's `traceparent` this way: the server sees it on the initialize, the call and
+    the rest, and the token still travels beside it."""
+    client = _client()
+    client.with_header("traceparent", "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01")
+    await client.call_tool("read_orders", {})
+    assert server.received
+    assert {headers.get("traceparent") for _, headers, _ in server.received} == {
+        "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+    }
+    (token,) = provider.client_tokens
+    assert set(_bearers(server)) == {f"Bearer {token}"}

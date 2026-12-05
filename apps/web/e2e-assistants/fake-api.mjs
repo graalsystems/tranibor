@@ -11,13 +11,17 @@ const json = (res, status, body) => {
   res.writeHead(status, { "Content-Type": "application/json" });
   res.end(JSON.stringify(body));
 };
-// A multipart upload (a discussion's file) is not JSON: its body is kept as text, never parsed.
+// A JSON body is read as JSON. A multipart upload (a discussion's file) is never parsed as JSON, which threw and took
+// the whole fake down: it is read for its files' names. Any other body is kept as its raw text.
 const readBody = (req) =>
   new Promise((done) => {
     let text = "";
     req.on("data", (c) => (text += c));
     req.on("end", () => {
-      if (!text || !String(req.headers["content-type"] ?? "").includes("json")) return done(text ? { raw: text } : null);
+      if (!text) return done(null);
+      const type = String(req.headers["content-type"] ?? "");
+      if (type.includes("multipart/")) return done({ multipart: true, filenames: [...text.matchAll(/filename="([^"]*)"/g)].map((m) => m[1]) });
+      if (!type.includes("json")) return done({ raw: text });
       done(JSON.parse(text));
     });
   });
@@ -142,7 +146,7 @@ createServer(async (req, res) => {
     if (rest === "" && req.method === "GET") return json(res, 200, talk);
     if (rest === "/actions") return json(res, 200, { items: [] });
     if (rest === "/files" && req.method === "POST") {
-      const name = /filename="([^"]+)"/.exec(String(payload?.raw ?? ""))?.[1] ?? "file";
+      const name = payload?.filenames?.[0] || "file";
       return json(res, 201, { items: [{ id: `${id}-f1`, filename: name, size: 7, created_at: new Date().toISOString(), state: "ready", title: name }] });
     }
     if (rest === "/files") return json(res, 200, { items: [] });
@@ -170,6 +174,12 @@ createServer(async (req, res) => {
     return json(res, 200, { installation: "coach", organisation: "acme", exported_at: "2026-11-11T08:00:00Z", spaces: [memory] });
   }
   if (path === "/me/assistants/acme/coach/memory/preferred_sources") return json(res, 200, memory);
+  // A discussion's files (S63-69): an upload answers the file as read and ready, as the API does once it has read it.
+  if (path === "/me/conversations/c1/files" && req.method === "POST") {
+    const filename = payload?.filenames?.[0] ?? "file";
+    return json(res, 201, { items: [{ id: `f${calls.length}`, filename, size: 1, created_at: "2026-11-11T08:00:00Z", state: "ready" }] });
+  }
+  if (path === "/me/conversations/c1/files") return json(res, 200, { items: [] });
   if (path === "/me/conversations/c1/feedback") return json(res, 201, { id: "fb1", rating: payload?.rating, response: payload?.response });
   // The installation page of `acme/coach` (S63-26): its event door, its journal, its Teams channel.
   if (path === "/orgs/acme/assistants/coach") {

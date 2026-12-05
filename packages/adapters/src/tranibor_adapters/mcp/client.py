@@ -181,6 +181,12 @@ class McpClient:
         self._next_id = 0
         self.server: dict[str, Any] = {}
 
+    def with_header(self, name: str, value: str) -> None:
+        """Sends one more header with every request of this client, as a gateway's routing header is: the
+        caller's `traceparent` (W3C Trace Context), so that the server's journal and the platform's name
+        the same trace for one call."""
+        self._static_headers[name] = value
+
     @property
     def negotiated_version(self) -> str | None:
         """The protocol version the server answered at `initialize`; None before it."""

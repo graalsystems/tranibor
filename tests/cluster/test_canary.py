@@ -96,31 +96,48 @@ def running_images() -> set[str]:
 
 
 def status() -> dict:
+    """The Rollout's `status`, or `{}` while there is none.
+
+    A Rollout just applied has no `status` until the Argo Rollouts controller reconciles it
+    (#2750): an absent status is a state to wait through, not an error.
+    """
     raw = kubectl("-n", NS, "get", "rollout", NAME, "-o", "json", check=False)
-    return json.loads(raw)["status"] if raw.strip() else {}
+    if not raw.strip():
+        return {}
+    return json.loads(raw).get("status") or {}
 
 
-def wait_for(predicate, timeout: float = 300) -> dict:
+def wait_for(predicate, what: str, timeout: float = 300, interval: float = 5) -> dict:
+    """Poll the Rollout's status until `predicate` holds; fail naming `what` was awaited."""
     deadline = time.monotonic() + timeout
     state: dict = {}
-    while time.monotonic() < deadline:
+    while True:
         state = status()
         if predicate(state):
             return state
-        time.sleep(5)
-    raise AssertionError(f"state never reached: {json.dumps(state)[:600]}")
+        if time.monotonic() >= deadline:
+            break
+        time.sleep(interval)
+    if not state:
+        raise AssertionError(
+            f"Rollout {NS}/{NAME} never reached {what} within {timeout:.0f}s: "
+            "it never got a status — is the Argo Rollouts controller running?"
+        )
+    raise AssertionError(
+        f"Rollout {NS}/{NAME} never reached {what} within {timeout:.0f}s: {json.dumps(state)[:600]}"
+    )
 
 
 def test_initial_rollout_deploys(namespace: None) -> None:
     kubectl("apply", "-f", "-", input_text=rollout("hashicorp/http-echo:1.0"))
-    state = wait_for(lambda s: s.get("phase") == "Healthy")
+    state = wait_for(lambda s: s.get("phase") == "Healthy", "phase Healthy")
     assert state.get("readyReplicas") == 4, state
 
 
 def test_a_new_version_is_kept_at_the_first_step(namespace: None) -> None:
     """The heart of S7-08: the next version does not replace the old one all at once."""
     kubectl("apply", "-f", "-", input_text=rollout("hashicorp/http-echo:0.2.3"))
-    state = wait_for(lambda s: s.get("phase") == "Paused", timeout=300)
+    state = wait_for(lambda s: s.get("phase") == "Paused", "phase Paused", timeout=300)
 
     assert state.get("currentStepIndex") in {1, 2}, state
     # The canary only carries a fraction of the traffic: the old version still serves.
@@ -147,7 +164,7 @@ def test_an_abort_restores_the_stable_version(namespace: None) -> None:
         check=False,
     )
     kubectl("apply", "-f", "-", input_text=rollout("hashicorp/http-echo:1.0"))
-    state = wait_for(lambda s: s.get("phase") == "Healthy", timeout=300)
+    state = wait_for(lambda s: s.get("phase") == "Healthy", "phase Healthy", timeout=300)
     assert state.get("readyReplicas") == 4, state
 
     # The aborted canary's pods shut down in the background: we wait for convergence rather

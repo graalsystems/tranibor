@@ -70,6 +70,8 @@ class McpCatalogueEntryDto(Dto):
     categories: list[str]
     stars: int | None = None
     stars_as_of: date | None = None
+    #: The vendor's logo, a path under the API (`/orgs/{org}/mcp-catalogue/{id}/icon?v=…`), or `None`.
+    icon_url: str | None = None
     install: Literal["installable", "needs_oauth", "needs_hosting"]
     #: How this organisation can install the entry: `direct` (Tranibor alone) and/or `gateway`.
     install_routes: list[Literal["direct", "gateway"]] = Field(default_factory=list)
