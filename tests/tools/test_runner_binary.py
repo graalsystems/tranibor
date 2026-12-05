@@ -210,6 +210,78 @@ def test_the_build_checks_the_closure_before_nuitka_runs(
     assert ran == [], "Nuitka ran on a closure that pulls in a forbidden module"
 
 
+def _build_with_report(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, report: str) -> pathlib.Path:
+    """`build.build` for the outpost with the Nuitka run replaced by one that writes `report` as its
+    compilation report and a file as its binary: what the build then says of that report is the test."""
+    name = FILES[("linux", "x86_64")]
+
+    def nuitka(command: list[str], **kwargs: object) -> None:
+        work = pathlib.Path(str(kwargs["cwd"]))
+        (work / "report.xml").write_text(report, encoding="utf-8")
+        (work / "nuitka").mkdir(exist_ok=True)
+        (work / "nuitka" / name).write_bytes(b"binary")
+
+    monkeypatch.setattr(build, "host_target", lambda: ("linux", "x86_64"))
+    monkeypatch.setattr(build, "prepare_environment", lambda work, python, target: tmp_path / "python")
+    monkeypatch.setattr(build, "environment_path", lambda python: [])
+    monkeypatch.setattr(build, "check_closure", lambda target, path: build.Closure(modules={}, missing={}))
+    monkeypatch.setattr(build, "nuitka_command", lambda *args, **kwargs: ["nuitka"])
+    monkeypatch.setattr(build, "_run", nuitka)
+    monkeypatch.setattr(build, "ROOT", tmp_path)
+    return build.build(tmp_path / "out", "3.12", build.OUTPOST)
+
+
+def _report(modules: tuple[str, ...], metadata: tuple[str, ...]) -> str:
+    body = "".join(f'<module name="{name}"/>' for name in modules)
+    body += "".join(f'<included_metadata name="{name}"/>' for name in metadata)
+    return f"<nuitka-compilation-report>{body}</nuitka-compilation-report>"
+
+
+def test_the_build_refuses_a_report_that_shows_the_server_in_the_binary(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    report = _report(("tranibor_outpost.cli", "sqlalchemy.orm"), build.OUTPOST.metadata)
+    with pytest.raises(SystemExit, match=r"must not carry.*sqlalchemy\.orm"):
+        _build_with_report(tmp_path, monkeypatch, report)
+    assert not (tmp_path / "out").exists(), "a binary that carries the server was still delivered"
+
+
+def test_the_build_refuses_a_report_without_the_metadata_the_binary_reads(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    report = _report(
+        ("tranibor_outpost.cli",), tuple(m for m in build.OUTPOST.metadata if m != "tranibor-outpost")
+    )
+    with pytest.raises(SystemExit, match=r"lacks the distribution metadata.*tranibor-outpost"):
+        _build_with_report(tmp_path, monkeypatch, report)
+    assert not (tmp_path / "out").exists()
+
+
+def test_the_build_delivers_a_report_that_is_clean_and_complete(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    report = _report(("tranibor_outpost.cli", "tranibor_runner.cli"), build.OUTPOST.metadata)
+    built = _build_with_report(tmp_path, monkeypatch, report)
+    assert built == tmp_path / "out" / FILES[("linux", "x86_64")] and built.read_bytes() == b"binary"
+
+
+def test_the_outpost_s_requirements_refuse_the_server_s_distributions(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The export is what the binary is built from: a pinned `sqlalchemy` there stops the build before
+    anything is installed."""
+    ran: list[list[str]] = []
+    monkeypatch.setattr(build, "_uv", lambda: "uv")
+    monkeypatch.setattr(build, "_run", lambda command, **kwargs: ran.append(command))
+    monkeypatch.setattr(build, "export_requirements", lambda target: "httpx==0.28.1\nSQLAlchemy==2.0.40\n")
+    with pytest.raises(SystemExit, match=r"must not.*SQLAlchemy"):
+        build.prepare_environment(tmp_path, "3.12", build.OUTPOST)
+    assert not [c for c in ran if "install" in c], "dependencies were installed after the refusal"
+    # The same export is clean for a target that does not forbid it.
+    monkeypatch.setattr(build, "export_requirements", lambda target: "httpx==0.28.1\n")
+    build.prepare_environment(tmp_path, "3.12", build.OUTPOST)
+
+
 def _target_modules() -> set[str]:
     """The top-level modules the build's environment holds for the outpost target: those of the
     distributions `uv export` pins for it, and the workspace packages it installs. The workspace's own
@@ -259,6 +331,50 @@ def test_the_entry_hands_a_command_to_the_daemon_or_to_the_runner(
     argv: list[str], expected: tuple[str, list[str]]
 ) -> None:
     assert outpost_entry.program(argv) == expected
+
+
+class _Stream:
+    """A text stream that starts as latin-1, as a terminal of a binary's host can."""
+
+    def __init__(self) -> None:
+        self.encoding = "latin-1"
+        self.reconfigured: list[str] = []
+
+    def reconfigure(self, *, encoding: str) -> None:
+        self.reconfigured.append(encoding)
+        self.encoding = encoding
+
+
+def _stub_daemon(monkeypatch: pytest.MonkeyPatch, seen: list[tuple[str, str]]) -> None:
+    """Replace the daemon's `main` and record the encodings of the streams when it is called."""
+    import tranibor_outpost.cli as daemon
+
+    monkeypatch.setattr(daemon, "main", lambda: seen.append((sys.stdout.encoding, sys.stderr.encoding)))
+
+
+def test_the_entry_makes_its_streams_utf8_before_the_daemon_speaks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    out, err = _Stream(), _Stream()
+    seen: list[tuple[str, str]] = []
+    _stub_daemon(monkeypatch, seen)
+    monkeypatch.setattr(sys, "stdout", out)
+    monkeypatch.setattr(sys, "stderr", err)
+    monkeypatch.setattr(sys, "argv", ["tranibor-outpost", "doctor"])
+    outpost_entry.main()
+    assert seen == [("utf-8", "utf-8")], "the daemon ran on a stream that was not UTF-8"
+    assert out.reconfigured == ["utf-8"] and err.reconfigured == ["utf-8"]
+
+
+def test_the_entry_leaves_a_utf8_stream_alone(monkeypatch: pytest.MonkeyPatch) -> None:
+    out = _Stream()
+    out.encoding = "UTF-8"
+    monkeypatch.setattr(sys, "stdout", out)
+    monkeypatch.setattr(sys, "stderr", _Stream())
+    monkeypatch.setattr(sys, "argv", ["tranibor-outpost"])
+    _stub_daemon(monkeypatch, [])
+    outpost_entry.main()
+    assert out.reconfigured == []
 
 
 def _entry(*args: str, cwd: pathlib.Path) -> subprocess.CompletedProcess[str]:
