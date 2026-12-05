@@ -28,6 +28,8 @@ export const admin: Record<keyof typeof english, string> = {
     "La forge est injoignable : un administrateur doit vérifier la liste des sorties autorisées.", // lang: fr-ok
   "admin.forge.linkError.instanceGone":
     "Cette forge n'est plus configurée dans l'organisation.", // lang: fr-ok
+  "admin.forge.linkError.foreignWorkspace":
+    "Ce compte appartient à un espace de travail que l'organisation n'a pas autorisé : demandez à un administrateur.", // lang: fr-ok
   "admin.forge.linkError.instanceUnusable":
     "La configuration de cette forge est inutilisable : demandez à un administrateur.", // lang: fr-ok
   "admin.ask.refused": "Refusé", // lang: fr-ok

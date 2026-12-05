@@ -44,6 +44,7 @@ FAMILIES: dict[str, str] = {
     "documents": "Documents",
     "identity": "Directory",
     "forge_account": "Member accounts",
+    "chat_account": "Member accounts",
     "mdm": "Device fleet",
     "shipping": "Carriers",
     "access_control": "Physical access",

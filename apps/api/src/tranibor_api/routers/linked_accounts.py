@@ -43,7 +43,7 @@ from ..services.organisations import organisation_by_slug
 router = APIRouter(tags=["admin"])
 me_router = APIRouter(tags=["session"])
 
-Provider = Literal["github", "gitlab", "forgejo"]
+Provider = Literal["github", "gitlab", "forgejo", "slack"]
 Tracker = Literal["github"]
 AccountId = Annotated[str, Path(min_length=1, max_length=36)]
 #: Where the console shows a member's links, and the callback sends the browser back.

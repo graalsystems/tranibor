@@ -12,6 +12,10 @@
   "type": "demo"
  },
  {
+  "kind": "chat_account",
+  "type": "slack-oidc"
+ },
+ {
   "kind": "ci",
   "type": "azure-pipelines"
  },

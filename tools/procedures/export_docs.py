@@ -188,6 +188,7 @@ SHIPPED_IN_REPOSITORY = "packages/core/src/tranibor_core/procedures"
 KIND_LABELS = {
     "access_control": "Physical access",
     "cd": "Deployment (CD)",
+    "chat_account": "Chat accounts",
     "ci": "CI pipelines",
     "documents": "Documents",
     "firewall": "Firewalls",

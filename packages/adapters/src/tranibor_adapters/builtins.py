@@ -783,6 +783,7 @@ def _register_documents_and_identity() -> None:
     register("network_policy", "cilium", _SHIPPED_SPECS[("network_policy", "cilium")])(_cilium)
     register("web_server", "nginx", _SHIPPED_SPECS[("web_server", "nginx")])(_nginx)
     _register_forge_accounts()
+    _register_chat_accounts()
 
 
 def _register_forge_accounts() -> None:
@@ -793,6 +794,17 @@ def _register_forge_accounts() -> None:
         type_name = connector_type(provider)
         register(KIND, type_name, _SHIPPED_SPECS[(KIND, type_name)])(
             lambda cfg, provider=provider: forge_accounts(provider, cfg)  # type: ignore[misc]
+        )
+
+
+def _register_chat_accounts() -> None:
+    """A chat tool's OAuth client (ADR 0245 §4): the factory builds the adapter that proves an account."""
+    from .chat_accounts import KIND, PROVIDERS, chat_accounts, connector_type
+
+    for provider in PROVIDERS:
+        type_name = connector_type(provider)
+        register(KIND, type_name, _SHIPPED_SPECS[(KIND, type_name)])(
+            lambda cfg, provider=provider: chat_accounts(provider, cfg)  # type: ignore[misc]
         )
 
 

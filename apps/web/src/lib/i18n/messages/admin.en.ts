@@ -24,6 +24,8 @@ export const admin = {
     "The forge could not be reached: an administrator checks the egress allowlist.",
   "admin.forge.linkError.instanceGone":
     "That forge is no longer configured in the organisation.",
+  "admin.forge.linkError.foreignWorkspace":
+    "That account belongs to a workspace the organisation did not allow: ask an administrator.",
   "admin.forge.linkError.instanceUnusable":
     "That forge's configuration cannot be used: ask an administrator.",
   "admin.ask.refused": "Refused",

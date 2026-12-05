@@ -2277,6 +2277,45 @@
   },
   {
     "capabilities": [
+      "chat_account"
+    ],
+    "config_schema": {
+      "properties": {
+        "allowed_tenants": {
+          "description": "the team ids whose accounts may be linked (T0123...)",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "client_id": {
+          "description": "the application's client id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "client_id",
+        "allowed_tenants"
+      ],
+      "type": "object"
+    },
+    "deprecated": false,
+    "dev_only": false,
+    "display": "Sign in with Slack (members link their account)",
+    "has_check_config": true,
+    "has_egress": true,
+    "has_factory": true,
+    "kind": "chat_account",
+    "operations": [],
+    "pooled_fields": [],
+    "secret_fields": [
+      "client_secret"
+    ],
+    "type": "slack-oidc"
+  },
+  {
+    "capabilities": [
       "web_search"
     ],
     "config_schema": {
