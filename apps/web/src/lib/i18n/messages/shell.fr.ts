@@ -521,6 +521,16 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.newProject.slugProcess": "arrivee-salarie", // lang: fr-ok
   "shell.newProject.nameProcess": "Arrivée d'un salarié", // lang: fr-ok
   "shell.newProject.repoInvalid": "Attendu : `owner/repo` ou une URL https", // lang: fr-ok
+  "shell.newProject.waitOtherRepos": "Corrigez les autres dépôts pour continuer", // lang: fr-ok
+  "shell.newProject.otherRepositories": "Autres dépôts", // lang: fr-ok
+  "shell.newProject.otherRepositoriesHint":
+    "Facultatif. Un dossier travaille sur un seul dépôt : le principal, sauf s'il en nomme un autre.", // lang: fr-ok
+  "shell.newProject.addRepository": "Ajouter un dépôt", // lang: fr-ok
+  "shell.newProject.otherRepoName": "Nom du dépôt {n}", // lang: fr-ok
+  "shell.newProject.otherRepoUrl": "URL du dépôt {n}", // lang: fr-ok
+  "shell.newProject.otherRepoRemove": "Retirer le dépôt {n}", // lang: fr-ok
+  "shell.newProject.twiceUrl":
+    "Deux dépôts ont la même URL ({url}) : déclarez-la une seule fois.", // lang: fr-ok
   "shell.newProject.trackerLabel":
     "Outil de suivi (d'où viennent les dossiers)", // lang: fr-ok
   "shell.newProject.settingsKept":
