@@ -59,8 +59,9 @@ test("a train is approved and abandoned in the page, abandoning requires a reaso
 });
 
 test("changing a role leaves only once confirmed", async ({ page }) => {
-  await page.goto("/admin/members");
-  const role = page.getByRole("combobox", { name: /^Role of / }).first();
+  // A member's organisation role is changed from their page since OR-1204-14 (the list is read-only).
+  await page.goto("/admin/members/u3");
+  const role = page.getByRole("combobox", { name: "Role of marc@acme.dev" });
   const avant = await role.inputValue();
   await role.selectOption("viewer" === avant ? "contributor" : "viewer");
   await expect(page.getByTestId("confirmation")).toBeVisible();
