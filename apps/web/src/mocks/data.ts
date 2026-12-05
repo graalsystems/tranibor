@@ -2361,6 +2361,15 @@ export const agentCredentials: AgentCredential[] = [
   },
 ];
 
+/** Where the demo keeps the time of the tab's last passkey re-authentication (S89-46). */
+const DEMO_REAUTH_KEY = "demo-passkey-reauth-at";
+
+/** Whether this tab re-authenticated with a passkey less than `minutes` ago. */
+function reauthenticatedWithin(minutes: number): boolean {
+  const at = Number(window.sessionStorage.getItem(DEMO_REAUTH_KEY) ?? 0);
+  return at > 0 && Date.now() - at < minutes * 60_000;
+}
+
 /** The demo person's passkeys (ADR 0242 §4): the demo simulates a personal installation's relay door. */
 let myPasskeys: Passkey[] = [];
 
@@ -4025,6 +4034,17 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     } as T;
   }
   if (deviceCode && method === "POST") return undefined as T;
+  // The relay door of a personal installation, as a phone meets it (ADR 0242 §4, S89-46): the sign-in page lists
+  // the passkey, a pairing link is exchanged, and a passkey assertion re-authenticates the session (the time kept
+  // in the tab's storage, which a full navigation, as the step-up's, does not empty).
+  if (method === "GET" && bare === "/auth/methods") {
+    return { posture: "personal", door: "relay", methods: ["passkey", "device_pairing"] } as T;
+  }
+  if (method === "POST" && bare === "/auth/device/session") return undefined as T;
+  if (method === "POST" && bare === "/auth/passkey") {
+    window.sessionStorage.setItem(DEMO_REAUTH_KEY, String(Date.now()));
+    return undefined as T;
+  }
   // Passkeys (ADR 0242 §4): the options name the page's own host as RP ID, so a browser's authenticator (or a
   // test's virtual one) can answer them; the demo keeps what is registered and verifies nothing.
   if (method === "GET" && bare === "/me/passkeys") return { items: structuredClone(myPasskeys) } as T;
@@ -4568,12 +4588,21 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   if (method === "POST" && decision) {
     const reqBody = JSON.parse(String(init.body ?? "{}")) as { decision: string; reason?: string };
     const action = actions.find((a) => a.id === decision[1]) ?? actions[0]!;
-    return {
-      ...action,
-      status: reqBody.decision === "approve" ? "approved" : "rejected",
-      decisions: [{ by: me.email, decision: reqBody.decision, reason: reqBody.reason ?? null, at: new Date().toISOString() }],
-      temporal_wf_id: `action-${action.id}`,
-    } as T;
+    // An approval under a rule with a `step_up_minutes` asks for a recent authentication; the demo's relay door
+    // answers as the API does (S89-14), naming the passkey's re-authentication, until one was made in this tab.
+    const minutes = action.approval?.step_up_minutes as number | undefined;
+    if (reqBody.decision === "approve" && minutes != null && !reauthenticatedWithin(minutes)) {
+      throw new ApiError(401, {
+        title: "Step-up required",
+        detail: "this decision needs a recent sign-in",
+        errors: [{ error: "step_up_required", reauth: "POST /api/v1/auth/passkey" }],
+      });
+    }
+    action.status = reqBody.decision === "approve" ? "approved" : "rejected";
+    action.decisions = [
+      { by: me.email, decision: reqBody.decision as "approve" | "reject", reason: reqBody.reason ?? null, at: new Date().toISOString(), auth_age_seconds: 0 },
+    ];
+    return structuredClone({ ...action, temporal_wf_id: `action-${action.id}` }) as T;
   }
   // An operation's rule (`updateConnectorOperation`): applied as the API applies it, and at an outpost the
   // two statements of a write judged first, as the API judges them (ADR 0149 §6).
@@ -4940,13 +4969,13 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     return { items: [...structuredClone(implicit), ...page.items], meta: page.meta } as T;
   }
   const actionLue = /^\/projects\/[^/]+\/actions\/([^/]+)$/.exec(route ?? "");
-  if (actionLue) return (actions.find((a) => a.id === actionLue[1]) ?? actions[0]) as T;
+  if (actionLue) return structuredClone(actions.find((a) => a.id === actionLue[1]) ?? actions[0]) as T;
   if (/^\/orgs\/[^/]+\/actions$/.test(route ?? "")) {
     const search = new URLSearchParams(path.split("?")[1] ?? "");
     const statusFilter = search.get("status");
     const project = search.get("project");
     return pageOfMock(
-      actions.filter((a) => (!statusFilter || a.status === statusFilter) && (!project || a.project_slug === project)),
+      structuredClone(actions.filter((a) => (!statusFilter || a.status === statusFilter) && (!project || a.project_slug === project))),
       search,
     ) as T;
   }

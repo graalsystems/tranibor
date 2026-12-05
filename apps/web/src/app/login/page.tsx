@@ -61,7 +61,7 @@ function Connexion() {
   const hostOrg = useHostOrg();
   const org = hostOrg ?? params.get("org") ?? undefined;
   const [workEmail, setWorkEmail] = useState("");
-  const methods = useAuthMethods();
+  const methods = useAuthMethods(params.get("reauth") === "passkey");
   if (methods?.posture === "personal") {
     return (
       <PersonalSignIn
@@ -142,11 +142,15 @@ function Connexion() {
   );
 }
 
-/** What `/auth/methods` says of this door; `null` until it answers, in demo mode, or when it cannot be read. */
-function useAuthMethods(): AuthMethods | null {
+/**
+ * What `/auth/methods` says of this door; `null` until it answers, or when it cannot be read. In demo mode only a
+ * step-up sent here (`?reauth=passkey`) asks: the demo's sign-in page stays the demo's, and a step-up is shown
+ * the relay door it came through.
+ */
+function useAuthMethods(stepUp: boolean): AuthMethods | null {
   const [methods, setMethods] = useState<AuthMethods | null>(null);
   useEffect(() => {
-    if (IS_MOCK) return;
+    if (IS_MOCK && !stepUp) return;
     let current = true;
     api.authMethods().then(
       (answer) => {
@@ -157,7 +161,7 @@ function useAuthMethods(): AuthMethods | null {
     return () => {
       current = false;
     };
-  }, []);
+  }, [stepUp]);
   return methods;
 }
 

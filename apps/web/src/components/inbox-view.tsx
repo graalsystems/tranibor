@@ -225,7 +225,7 @@ export function InboxView({
               >
                 <Link
                   href={`/p/${action.project_slug ?? ""}/actions/${action.id}`}
-                  className="font-medium hover:underline"
+                  className="inline-flex items-center font-medium hover:underline pointer-coarse:min-h-11"
                 >
                   {action.title}
                 </Link>

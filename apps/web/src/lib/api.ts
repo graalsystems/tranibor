@@ -528,7 +528,15 @@ export async function request<T>(written: string, init: RequestInit = {}): Promi
     // The fixtures go into the bundle only if demo mode is requested: imported statically, 460
     // lines of fake data went to every user.
     const { mockApi } = await import("@/mocks/data");
-    return mockApi<T>(path, init);
+    try {
+      return await mockApi<T>(path, init);
+    } catch (error) {
+      // The demo's relay door asks for a passkey as the API does, and the console follows it the same way.
+      if (error instanceof ApiError && error.status === 401 && asksForReauthentication(error.problem)) {
+        versLaReauthentification(error.problem);
+      }
+      throw error;
+    }
   }
   const response = await fetch(`${API_BASE}${path}`, {
     ...init,
@@ -762,7 +770,11 @@ export const api = {
    * (ADR 0242 §4). A 401 is a stale or used link, the caller's to show: it does not send the page to `/login`.
    */
   exchangeDevicePairing: async (code: string): Promise<void> => {
-    if (IS_MOCK) return;
+    if (IS_MOCK) {
+      // The demo keeps the code the phone posted, as its other writes (`window.__mockWrites`).
+      await request<void>("/auth/device/session", { method: "POST", body: JSON.stringify({ code }) });
+      return;
+    }
     const response = await fetch(`${API_BASE}/auth/device/session`, {
       method: "POST",
       credentials: "include",
@@ -811,7 +823,10 @@ export const api = {
    * (ADR 0242 §4). A 401 is an assertion that did not verify, the caller's to show: it does not go to `/login`.
    */
   signInWithPasskey: async (credential: Record<string, unknown>): Promise<void> => {
-    if (IS_MOCK) return;
+    if (IS_MOCK) {
+      await request<void>("/auth/passkey", { method: "POST", body: JSON.stringify({ credential }) });
+      return;
+    }
     const response = await fetch(`${API_BASE}/auth/passkey`, {
       method: "POST",
       credentials: "include",
