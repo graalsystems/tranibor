@@ -7510,16 +7510,6 @@ stories:
     acceptance:
       - "A server listing a pinned write as readOnlyHint true is still refused by an endpoint set to writes deny"
       - "The test is red against main"
-  - id: S90-08
-    title: "contract(schemas): approval_when at the plugin, organisation, project and agent levels"
-    stream: S90
-    sprint: 1
-    priority: 3
-    size: M
-    depends_on: [S90-01]
-    acceptance:
-      - "plugin-server.schema.json, openapi.yaml and the generated types carry approval_when, approval.reason and the 403 approval_required problem"
-      - "make contracts-check is green; a plugin server conditioning an undeclared argument is refused"
   - id: S90-09
     title: "contract(schemas): agent-export.schema.json and the export route"
     stream: S90
@@ -7530,16 +7520,6 @@ stories:
     acceptance:
       - "The AgentExport schema holds the sections of ADR 0249, their origins and the autonomy block; the route is in openapi.yaml"
       - "An example export validates and one missing a required section does not"
-  - id: S90-10
-    title: "contract(schemas): an operation's effects, and the access the organisation sets"
-    stream: S90
-    sprint: 1
-    priority: 5
-    size: S
-    depends_on: [S90-04]
-    acceptance:
-      - "plugin-server.schema.json declares effects per operation; OperationPatch carries access and effects; the operation DTO carries the server's suggestion"
-      - "A plugin read operation declared destructive is refused by the schema"
   - id: S90-11
     title: "feat(api,orchestrator): the outcome of a proposed call reaches the run and the next stage"
     stream: S90
@@ -7550,16 +7530,6 @@ stories:
     acceptance:
       - "A frame tool reads the run's own actions (another run's is a 404); a run may wait a bounded time on a proposed action"
       - "A settled tool action is recorded on the work item and listed, with an approver's message, in the next stage's context; a replayed history covers the changed workflow"
-  - id: S90-12
-    title: "feat(api): approval_when stored and refused when written"
-    stream: S90
-    sprint: 2
-    priority: 2
-    size: M
-    depends_on: [S90-08]
-    acceptance:
-      - "One test per refusal of ADR 0250 section 6; red with the validation removed"
-      - "A version without the field keeps its digest byte for byte"
   - id: S90-13
     title: "feat(api): the responsible person of an agent is kept true"
     stream: S90
@@ -7571,15 +7541,16 @@ stories:
       - "A member's removal hands their agents over as ADR 0252 says, audited; an orphaned personal agent shows in readiness"
       - "A transfer to someone who cannot manage the agent is refused; the responsible person is told of a suspension, a failed eval gate and a drift"
   - id: S90-14
-    title: "feat(api): the organisation classifies an operation's access and effects; the server only suggests"
+    title: "feat(api): the organisation classifies an operation's access and effects; the server only suggests (contract and implementation, S90-10 folded in)"
     stream: S90
     sprint: 2
     priority: 4
-    size: M
-    depends_on: [S90-10]
+    size: L
+    depends_on: [S90-04]
     acceptance:
+      - "plugin-server.schema.json declares effects per operation, destructive and external refused on a read; OperationPatch carries access and effects; the operation DTO carries effects and the server's hints"
       - "A tool the administrator set to write stays a write after a rediscovery where the server hints readOnlyHint true; red against main"
-      - "A drift is judged on the server's hint against its stored hint, never against the person's choice"
+      - "A drift is judged on the server's hint against its stored hint, never against the person's choice; an exports_data call after a restricted read is proposed to a person"
   - id: S90-15
     title: "feat(api): a tool's definition is pinned whole, and a change waits for a person"
     stream: S90
@@ -7591,13 +7562,14 @@ stories:
       - "A description-only change closes the operation and the agent still reads the former text; reopening shows both texts"
       - "An upgraded platform closes nothing at its first discovery"
   - id: S90-16
-    title: "feat(api): an operation's approval is decided per call"
+    title: "feat(api): approval_when, written, refused when it decides nothing, and decided per call (contract and implementation, S90-08 and S90-12 folded in)"
     stream: S90
     sprint: 3
     priority: 1
     size: L
-    depends_on: [S90-11, S90-12]
+    depends_on: [S90-11]
     acceptance:
+      - "plugin-server.schema.json, openapi.yaml and the generated types carry approval_when, approval.reason and the 403 approval_required problem; one test per refusal of ADR 0250 section 6; a version without the field keeps its digest"
       - "An Argo CD sync on a -prod application is proposed and on another is run; a payment of a string, of 1,500 or without an amount is proposed, of 50 is run; a workflow's action paying 5,000 waits for a person"
       - "A matching call in a session is refused 403 approval_required; the action records approval.reason; red with the per-call function replaced by the operation's policy"
   - id: S90-17
@@ -7616,7 +7588,7 @@ stories:
     sprint: 3
     priority: 3
     size: M
-    depends_on: [S90-12, S90-14]
+    depends_on: [S90-14, S90-16]
     acceptance:
       - "Every operation not offered is listed with its reason, a test per reason; constraints, conditions, access and effects are shown per tool"
       - "The run's listing and /access stay computed by one function"
